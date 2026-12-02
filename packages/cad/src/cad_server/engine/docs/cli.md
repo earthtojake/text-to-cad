@@ -152,9 +152,8 @@ snapshot refuses one as `snapshot.NoSuchFile`, a `SnapshotRefused`). A verb that
 `cad.registry.removed`), as `cad dfm` of one names KiCad's own check. `cad <verb>
 FILE --help` gives that file's type's options, `cad <verb> --help` every form. An integration's own operations on
 its tool's files are `cad <integration> <operation> <file>` (`cad kicad drc`, `cad kicad erc`, `cad mujoco check`:
-`cad_server.cli.integrations`). A model's document is a type of its own, `xbf`, saved as its `.xbf`: a verb answers
-from the build the engine holds while the file is the one that build wrote, and from the file otherwise, when its
-`inspect` says the file's state, lists its parameters read-only and names no `made_by`; the engine's verbs and the library's functions tell an id from the
+`cad_server.cli.integrations`). A model's document is a type of its own, `xbf`, saved as its `.xbf`: a verb reads
+the file, and `inspect` says the file's state, lists its parameters read-only and names no `made_by`; the engine's verbs and the library's functions tell an id from the
 file themselves (`cad._internal.document_type.is_file`). An argument is that file where its suffix is `.xbf`, in
 any case, which no document id ends in. The commands are the server's (`cad_server.cli.verbs`, over each type's
 runner, `cad_server.cli.document_types`), each verb's its own module (`python -m cad_server.cli.export ...`);
@@ -171,15 +170,16 @@ words).
 
 Every `SRC` and `FILE` is an on-disk CAD file's path, a model's its `.xbf`, which `cad run SCRIPT.py` writes,
 printing its page (`view: <engine>/<id>`). The id the engine names a document by (`ids`), which the viewer's
-pages and the CAD app pass, is read as the engine holds it, never built: one it does not hold is refused with the
-command that builds it again, `cad run <the script that defines it>`. A script is never a source: `x.py`
+pages and the CAD app pass, is its file, found in the library (`api.LOCATE`) and read as it is, never built: one
+that names no file is refused with the command that builds it again, `cad run <the script that defines it>`. A script is never a source: `x.py`
 and `x.py::fn` are refused as any other file that is no document is.
 
-Every build and every verb goes through the engine: no command runs one in its own process. A
-verb that starts the engine to answer says so, `engine started` on stderr, once, and only when the
+Every build goes through the engine. `export`, `inspect`, `dfm`, `fea` and `share` read the file in the
+command's own process (cad-occt), running what needs the kernel in a process of the installation's base, and need
+no server running. A verb that starts the engine to answer says so, `engine started` on stderr, once, and only when the
 engine that answers is the one it started (`client.on_started`); `cad server status` and `stop` never start
 one, nor does an MCP host closing its session.
-`daemon=False` on the Python functions (`Model.build`, `export`, `snapshot`) is a seam for tests
+`daemon=False` on the Python functions (`Model.build`, `snapshot`) is a seam for tests
 and debugging only: it runs in this process, cold, and no document is served: no page, and
 nothing for `inspect` to read of it.
 

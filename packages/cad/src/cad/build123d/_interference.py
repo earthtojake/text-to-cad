@@ -103,7 +103,7 @@ class Refused(ValueError):
 
 
 def held(source: Any, check: dict[str, Any], read: Any = None) -> dict[str, Any]:
-    """The check one of the engine's checks processes runs of a document it holds (``source``, an
+    """The check a measuring process runs of a document it read (``source``, an
     ``export.Source``: a STEP's or an xbf's file, a held document's bytes), as ``check`` asks it
     (``{"type", "process": "interference", "resolved"}``, its options resolved by the caller,
     ``cad._internal.interference.options``). Plain data: ``{"measured": {"process", "resolved", "report"}}``,

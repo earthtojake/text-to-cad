@@ -21,50 +21,27 @@ mesh's measures): numpy is the library's one required dependency, so neither int
 Molding's and a sheet's plane geometry are numpy alone too (`cad/_internal/molding_geometry.py`,
 `cad/_internal/sheet_plane.py`), measured with by the build123d integration alone.
 
-**Where exact geometry is measured.** In the engine's checks processes: the caller resolves the options
-(`manufacturing.options`) and asks the engine (`cad.engine.api.check`, an `export` carrying a `check` and the
-caller's release), which answers the report, which the caller finishes into its result (`manufacturing.finish`).
-
-- One of the engine's checks processes measures it when the server's library is the caller's (its release, code
-  and libraries): a STEP's or an xbf's file, read once while its bytes stay as they were (by their digest, four
-  files at most), or a document the engine holds, a model's, from its bytes, read once per version. They are a
-  small pool of warm kernels of their own, never a model's worker, so checks of different documents run at once,
-  a build or an inspection of a model waits for no check of it, and a long check or its crash costs no document
-  anything.
-- Otherwise it is another library's check, answered at once with no report. A file is then measured by its
-  caller (in a process of its own, held to a check's limits: below), a model's document exported by the engine
-  and read back there; a command whose environment holds no kernel sends either to the base's environment. So is
-  a file where no engine can be reached. One line on stderr says so: nothing keeps such a check, so it is
-  measured again each time.
+**Where exact geometry is measured.** By its caller, from the file: the caller resolves the options
+(`manufacturing.options`) and asks `cad.engine.api.check`, which measures a STEP's or an xbf's file -- a model's,
+its `.xbf` -- in a process of its own, held to a check's limits (below), the caller's Python where it holds the
+kernel, else the kernel's environment's (for the `cad` command, the installation's base), and answers the report,
+which the caller finishes into its result (`manufacturing.finish`). The same check of the same bytes is answered
+from the result kept on disk (`cad.engine.checks.Disk`), in any process, measuring nothing.
 
 Each part is measured on a copy that shares nothing with the document read (`_dfm_brep.of_source`), its result
-equal to the same document's read from its file. The engine keeps each clean result by the version it measured -- a model's generation, a file's bytes'
-digest -- with the check's type, process, options and the measuring library's release (128 results and 64 MB at
-most in the engine's memory, and written beside its cache, under a model's revision, so a restarted engine finds
-them), so the same check of an unchanged document measures nothing; a document holds one version's results. A
-document that did not read, a refused check or a family not measured is not kept.
+equal to the same document's read from its file. Each clean result is kept on disk by the file's bytes' digest
+with the check's type, process, options and the measuring library's release and code (1024 results and 256 MB at
+most, in the cache folder under the document's id), so the same check of the same bytes measures nothing, in any
+process; a document holds one version's results. A document that did not read, a refused check or a family not
+measured is not kept.
 
-A check outlives its caller, as a build does: a shell's time limit cutting its caller off leaves it running, its
-result kept, so the same check asked again finds it; asked while it still runs, it waits for that check and
-answers with its result, measuring nothing. A check waiting for a busy process says what it waits for. A check
-that does not complete is never a result: the engine's answer is a failure with one word for why (`reason`) --
-`stopped` (the engine stopped), `cancelled` (its callers all gone, its process given to a check someone waits
-for), `over_time` and `over_memory` (past a check's limits, `CAD_ENGINE_CHECK_SECONDS`, half an hour by default,
-and `CAD_ENGINE_CHECK_RSS_MB`, by default the engine's memory cap), `process_lost` (its process exited under it),
-`no_kernel`, `superseded` and `error` (the measuring raised). A model built again while a check of it runs
-stops that check as the build registers -- its process killed, so it holds neither a slot nor its caller for a
-result of a version that is gone -- and the check is asked again of the model as it is now for the callers still
-waiting, who get that result; `superseded` is the answer only where the model is built again under each of three
-tries (or a file is rewritten each time it is read), or no caller is left to ask it for. A run of a model's
-script that changes nothing, or a build of another model, disturbs no check.
-
-A mesh and a DXF are measured by their caller (or in the integration's environment) always, and so is a file
-where no engine can be reached: in a process of its own that the caller starts and holds to the same limits from
-outside (`manufacturing._watched`: `CAD_ENGINE_CHECK_SECONDS` and `CAD_ENGINE_CHECK_RSS_MB`, the same defaults,
-read each second), since a kernel call that never returns can be stopped from nowhere else; the process ends
-with its caller, so one a shell's time limit killed leaves nothing measuring. Past a limit the check is
-`not_checked` with the engine's reason for the same (`over_time`, `over_memory`); a process that exits with no
-answer is `process_lost`, and a measuring that raised is `error`, in one line. A mesh is read
+Every check of a file -- a B-rep's, a mesh's, a DXF's -- runs in a process of its own that the caller starts and
+holds to a check's limits from outside (`manufacturing._watched`: `CAD_ENGINE_CHECK_SECONDS`, half an hour by
+default, and `CAD_ENGINE_CHECK_RSS_MB`, read each second), since a kernel call that never returns can be stopped
+from nowhere else; the process ends with its caller, so one a shell's time limit killed leaves nothing measuring.
+Past a limit the check is `not_checked` by its reason (`over_time`, `over_memory`); a process that exits with no
+answer is `process_lost`, and a measuring that raised is `error`, in one line. A file rewritten under each of three
+reads of it is `superseded`. A mesh is read
 and cleaned (`cad/trimesh/_mesh.py`): corners at one place welded into one
 vertex, a triangle two of whose corners became one dropped (it opens nothing), a sliver (under 1e-8 of the
 diagonal squared) on an edge more than two triangles use dropped where its edges stay used once each way or

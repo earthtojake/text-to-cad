@@ -103,43 +103,26 @@ declares its own and a value of another kind are refused before anything is
 read, as a STEP given no process is (it keeps none). An xbf or a model given none is checked for the one
 its parts declare, its process's options refused once the document is read.
 
-**A B-rep's check is measured in the engine's checks processes.** The caller (the command, or `cad.dfm`
-in any Python) resolves the options and asks the engine (`api.check`): an `export` request carrying a
-`check`, its own release (`caller`), what measures in it (`measures`, `contract.measuring`: the digest of the
-library's code, every source file of the cad package -- a `.py`, or the `.pyc` an install of bytecode alone holds
-in its place -- and the versions of the libraries a B-rep check measures with -- build123d, OCP, bd_materials,
-numpy -- taken once, when the caller first asks a check, and at once as a checks process starts, before
-anything a check measures with loads; never as `cad.engine` is imported, which costs nothing for it. It is the code
-as the process loaded it: a source file changed since the library began to load there (`cad._LOADED_NS`) makes it
-a code no other process has, so no process measures for it. A process with no kernel, the `cad` command's, names
-no library) and no destinations.
-
-One class owns a check's life ([checks_runner.py](../checks_runner.py), whose docstring is the mechanism), and
-every check is measured in a checks process (`services.CHECKS`), never in a model's worker: a STEP's or an xbf's
-from its path, read once while its bytes stay as they were (by their digest, four files and 256 MB of them at
-most, `worker._file`); a model a live worker holds from the bytes its worker's protocol-1 `result` gives, one short request of that
-worker (`Daemon._check_document`), and one no worker holds from its `.xbf`, as a file -- read once per version (four and 256 MB at most, `worker._document`). So a build, an inspection, a snapshot or a view of a
-model waits for no check of it, a build has no check to cancel, and a long check or its crash costs no document
-anything. The engine measures only for a caller of its own release whose code and libraries are the checks
-processes' (`contract.measures_for`; theirs is the base's: the server's own, read at each check, where the kernel
-environment is the server's, else what the latest checks process started since the base was made said --
-unknown until one has, and again once the base is made again, which retires them all: `Pool.known`,
-`rebased`). Any other caller is answered at once with no `checked`, nothing measured, and measures a file in its
-own process and a model's document exported and read back there; a `cad` command with no kernel sends either to
-the base's environment (`manufacturing.through_engine`, `integration_env`). So does a file's check where no
-engine can be reached. Either way `api.check` says so in one line on stderr, in the process that can then
-measure it: nothing keeps such a check, so it is measured again each time it is asked. What the engine measured
-`api.check` returns as `measured_in: "engine"` (`api.IN_ENGINE`; `IN_CALLER` is the caller's to say of its own).
+**A B-rep's check is measured by its caller, from the file.** The caller (the command, or `cad.dfm` in any
+Python) resolves the options and asks `api.check`: a STEP's or an xbf's file -- a model's handle or document id is
+its `.xbf` (`api._file_of`: the handle's own, else where the process finds the id, `api.LOCATE`, which the `cad`
+command sets to its library's files) -- is measured in a process the caller starts and holds to a check's limits
+(`manufacturing._watched`, `checks.measure`): the caller's Python where it holds the kernel, else the kernel's
+environment's (`api.KERNEL`: for the `cad` command, the installation's base, made on first need). The process reads
+the file, takes its bytes' digest before and after, and measures in memory (`cad.build123d._dfm_check.held`) --
+nothing exported or written -- each part on a copy that shares nothing with the document read; a file rewritten
+while it was read is read again, three times at most (`superseded` past them). A handle whose document is no file
+(a shape a program holds) is exported to an xbf in a temporary folder first. The answer says the release that
+measured it and `measured_in: "caller"` (`api.IN_CALLER`); every finding's location is a ref `inspect` resolves,
+and the result equals the one the same document gets read from its file in any process.
 
 **The interference check** (`cad inspect FILE --interference`, `cad.inspect(source, interference=True)`: a model's,
-an xbf's, a STEP's)
-is asked and answered the same way and is no manufacturing process's: the caller resolves its options
-(`cad._internal.interference.options`: the poses, the mechanism states, the configuration sequences and their
-samples, the named fits, its limits) and asks `api.check` with `process: "interference"`, which the runner takes
-beside a process's (`checks_runner.INTERFERENCE`) and the checks process hands to its own measurer
-(`registry.interference_check`, `cad.build123d._interference`, whose docstring is the mechanism). So it has a
-check's whole life -- a slot of the pool, the limits, the kept result by the document's version and the options,
-`superseded` when the model is built again. What it measures: each pose is every part's placement (as built,
+an xbf's, a STEP's) is asked and answered the same way and is no manufacturing process's: the caller resolves its
+options (`cad._internal.interference.options`: the poses, the mechanism states, the configuration sequences and
+their samples, the named fits, its limits) and asks `api.check` with `process: "interference"`, which the
+measuring process hands to its own measurer (`registry.interference_check`, `cad.build123d._interference`, whose
+docstring is the mechanism), with a check's limits and its kept result by the file's bytes and the options.
+What it measures: each pose is every part's placement (as built,
 or the mechanism's forward kinematics at a pose or at a sample of a sequence); the pairs whose boxes meet there
 -- each part's tight box, turned with the part -- are answered once
 for each way two parts stand to one another, so the copies of a part and the parts no pose moves cost one
@@ -153,128 +136,55 @@ whose boxes meet have air between them, so the two parts are meshed (0.05 mm at 
 own proximity test (`BRepExtrema_ShapeProximity`: a tree of each mesh's triangles); with no triangle of one
 within the two meshes' deflections of the other's, and no shell of either inside a solid of the other, they share
 nothing. **Measured**: every other pair, by `overlap_volume` on the parts' own solids, the pairs of the fewest
-faces first. The pairs are measured in a few processes the checks process starts for the check (one a
-core, four at most, each a kernel of its own, outside the memory the engine's rule counts, each ended by a small guard process
-the moment the checks process is gone), because a
+faces first. The pairs are measured in a few processes the check's process starts for the check (one a
+core, four at most, each a kernel of its own, each ended by a small guard process the moment the check's process is
+gone), because a
 Boolean cannot be stopped from inside: a pair past its time (five minutes) has its process killed and is
 answered **unmeasured** (`over_time`), as is one whose process exited (`process_lost`), one the kernel refused
 (`error`) and every pair not reached
 within the check's own time (twenty minutes, kept under `CAD_ENGINE_CHECK_SECONDS`, so a long check answers with
 what it measured and goes on from there when asked again); neither limit is an option of the check. The result is a
 `CheckResult`: `failed` with an `overlapping_parts` finding a pair, as a stress study names the same fact; `not_checked` (`unmeasured`) where none was found
-but a pair went unmeasured; `ok` only with none of either. A caller of another release or code than the checks
-processes' is not measured for (`Unanswered`): there is no measuring in the caller.
+but a pair went unmeasured; `ok` only with none of either.
 
-The checks processes are a small pool (`checks.Pool`): `CAD_ENGINE_CHECKS` of them (held to one to the machine's
-cores, which `cad server status` says), else half the machine's cores, one at least and four at most, each a kernel
-process of its own key (`checks`, `checks-2`, ...), with the daemon's environment, outside the count cap,
-measuring one check at a time, so a file's check never retires a person's idle worker for its slot. A check
-takes a free slot whose process last measured its document (what it read is still held there), else one whose
-process is alive, else one whose process is to start, where the memory cap has room for one more beside those
-being started, each of a checks process's size (`Pool.size_of`), and the system is not under memory pressure;
-one that can take none says so to its caller on stderr at once ("waiting for another manufacturing check, started
-21 s ago: the 4 checks processes are all busy"). An idle checks process is shed for memory with the render
-processes; one over the memory cap after a check drops what it read (`worker.shed`) and, still over it, is
-retired.
+**A check that does not complete** is `not_checked` by one word for why (`reason`), for its caller to tell from a
+part that fails its rules: `over_time`, `over_memory` -- past a check's own limits, `CAD_ENGINE_CHECK_SECONDS`
+measuring (half an hour by default) or `CAD_ENGINE_CHECK_RSS_MB` resident in its process, `0` for no limit, which
+the caller reads every second from outside the process (`/proc`, `ps`, the system's count on Windows; where the
+system says no memory, the time limit alone), so a kernel call that never returns is stopped all the same;
+`process_lost` -- its process exited before it answered (one the system killed: usually for memory, and said so);
+`error` -- the measuring itself raised: its type and words, in one line. The process ends with its caller: it
+holds the read end of a pipe the caller keeps open and leaves when that closes. A check whose file was rewritten
+under every read of it raises an `api.EngineError` whose `reason` is `superseded`.
 
-The process measures in memory (`worker._check`, `cad.build123d._dfm_check.held`) -- nothing exported or
-written -- each part on a copy that shares nothing with the document read, and answers the report (`checked`,
-with the release that measured it, and whether it read the document anew: `read`), which the caller finishes
-into its result; every finding's location is a ref `inspect` resolves, and the result equals the one the same
-document gets read from its file.
-
-Each asked check is in one state (`checks_runner.State`): asked, waiting for a slot, starting its process,
-measuring, answered -- or stopped by the engine, which stops only a check that has not ended and kills only the
-process that check's own lease holds (signalled under the runner's lock, which the lease's end takes before it
-lets the process go; a checks process holds nothing of anyone's). A check that does not complete is never a
-result: it fails with one word for why (`reason`, `api.EngineError.reason`), for its caller to tell from a part
-that fails its rules:
-
-- `stopped`: the engine stopped under it -- an update's drain, which waits for no check, or `cad server stop` -- every
-  check waiting or measuring at once, and one asked meanwhile (`api.Stopped`, from the engine's answer or its
-  connection closing): run it again;
-- `cancelled`: every caller of it had gone -- its own and each attached since, each connection watched for its
-  end of file (`daemon._watched`) -- while a check whose caller is there could take no slot, so its process is
-  that one's (`Runner.reap`: one for each such waiter, the oldest first). Otherwise a check outlives its caller,
-  as a build does, and its clean result is kept; a check someone waits for is never cut short so; and a waiter
-  whose own callers have gone leaves a free slot to one someone waits for;
-- `over_time`, `over_memory`: past a check's own limits -- `CAD_ENGINE_CHECK_SECONDS` measuring (half an hour by
-  default) or `CAD_ENGINE_CHECK_RSS_MB` resident in its process (by default the engine's memory cap), `0` for no
-  limit -- which a watchdog reads every second from outside the process (`/proc`, `ps`, the system's count on
-  Windows; where the system says no memory, the time limit alone), so a kernel call that never returns is stopped
-  all the same, and the engine's memory rule counts what a measuring process holds now;
-- `process_lost`: its checks process exited under it (one the system killed: usually for memory, and said so);
-  the check is not run again, and the next starts a fresh process;
-- `no_kernel`: no checks process could be started;
-- `superseded`: its document changed under it -- a model built again, a file rewritten while it was read -- so
-  nothing of it is kept or answered. The daemon tells the runner of each document a build registers, a hand-over
-  replaces or a deletion removes (`Runner.built`): a check asked at a generation now gone stops there, its
-  process killed and its slot free, never measured to its end for a result no one can use (the generation, read
-  before its bytes and again after the check, catches a build the runner was not told of). While a caller of it
-  is still there the check is asked again, of the document as it is now, three times at most (`READS`), and its
-  callers -- the ones attached to it too -- get that result, saying once on stderr that the document changed;
-  `superseded` is answered only past those tries, or where no caller is left to ask again for. A run that changes
-  nothing keeps the generation and a build of another model is another document: neither disturbs a check;
-- `error`: the measuring itself raised: its type and words, in one line.
-
-A request that is no check -- a process the type has none of, options not resolved -- is refused in one line
-before anything is read. The same check asked while it runs waits for it (`Runner.running`, by document, version
-and check), says so ("waiting for the same manufacturing check, started 21 s ago") and answers with its answer
--- its result, or its failure -- so it is measured once.
-
-**The kept results** (`checks.py`): each result by the document's version -- a model's generation (the
-token its record keeps across a run that changed nothing in the worker that holds it), a file's bytes'
-digest -- and the check (type, process, resolved options, candidates, the options given with no process, the
-measuring library's release, which is the caller's, and its code's digest, `contract.measuring`'s `code`: so a
-result of other code at the same release is never served). What measured it -- that code and its libraries'
-versions -- is kept with the result, which is served to a caller that process measures for: a caller of another
-library's version (a kernel environment made again with other libraries) is measured again, the new result in the
-old one's place, and a caller with no kernel, which names no library, is served whatever its code measured -- so
-who asks, and a restarted engine that has heard from no process yet, never decide whether it is found. A file is
-keyed by its device and inode, so its hard links and the spellings of its case share one key in memory and while it runs
-(`checks_runner.file_key`; by its real path, its case folded where the file system says it folds it, where the system
-gives no inode); on disk each name keeps its own, under its document id. The same
-check of the same version is answered from the
-store, with no process asked and no bytes asked of a worker (`reused`) -- a model's looked for by the version its
-record says before any of its document's bytes are read; a version that differs after the check
-keeps nothing, and only a clean result is kept: never a document that did not read, a refused check or a family not
-measured. A document holds one version's results, so none outlives the document it describes. In memory the store
-holds 128 results and 64 MB at most, least recently used first; each is written to the engine's cache folder too
-(`checks.Disk`: `<cache>/documents/<id>/checks/`, under its document id, so deleting a document removes its
-results with it), under the version that outlives the engine -- a model's revision, its build closure's key (with
-its parameters' record where it has one, **Parameters**; a build with no key keeps nothing on disk), a file's digest -- so a restarted engine
-answers the same check of the same document without measuring, and a model built again from the same code and
-inputs is the same document there. Each is written whole, a document keeps one version's, the store holds 1024
-results and 256 MB at most, least recently used (by its time on disk, set again by a read) first, and an entry that
-does not read -- not the JSON written, another version's or check's under its name -- is removed, never served,
-and a document's `checks/` folder left empty goes with its last. The files are listed once, at the store's first
-use, the half-written ones a stopped engine left swept then; one gone since (its folder wiped) leaves the list as
-it is asked for; and a cache folder that cannot be written
-keeps nothing there, each result trying its own write. A forgotten document's results leave memory and its cache
-folder (`Models.forget`), and a check of it that began before keeps nothing.
-`cad server status` lists each check asked and not ended: its process, its document or file, where it measures or that it
-waits, for how long and whether its caller is gone; and `cad server status --json` counts the store (`checks`: held,
-bytes, measured, reused, restored: those reused from disk; read: the documents a process read for a check;
-waited: those that waited for the same check; asked: those not ended; disk: held and bytes on disk, once listed;
-pool: its size, how many are busy, each checks process, and the line said where `CAD_ENGINE_CHECKS` was held to its
-bounds; limits: a check's, in seconds and MB; running: each check asked and not ended -- type, process, document
-or file, its `state`, `where` it measures (None, and `waiting`, while it has no process), since, seconds, whether
-a caller is attached and how many are: `callers`, a caller gone never counted).
+**The kept results** ([checks.py](../../../cad/engine/checks.py), `checks.Disk`): each clean result -- never a
+document that did not read, a refused check or a family not measured -- is written to the cache folder under its
+document id (`<cache>/documents/<id>/checks/`, so deleting a document removes its results with it) by the file's
+bytes' digest and the check (type, process, resolved options, candidates, the options given with no process, the
+release, and the library code's digest, `contract.measuring`'s `code`: so a result of other code at the same
+release is never served), with what measured it -- that code and its libraries' versions -- beside it, served to a
+caller that process measures for (`contract.measures_for`). The same check of the same bytes, in any process, is
+answered from it with no process started (`reused`); other bytes, even of the same size and time, are measured
+again. Each is written whole, a document keeps one version's, the store holds 1024 results and 256 MB at most,
+least recently used (by its time on disk, set again by a read) first, and an entry that does not read is removed,
+never served, and a document's `checks/` folder left empty goes with its last. The half-written files a stopped
+process left are swept as the folder is first listed; one gone since (its folder wiped) leaves the list as it is
+asked for; and a cache folder that cannot be written keeps nothing there, each result trying its own write.
 
 A part an edit left untouched is
 measured again with its document: a check is the document's whole. A mesh is read as before (an STL as it is; a 3MF or a GLB written as one STL by
 the library's readers), by its caller, in a process of its own the caller holds to a check's limits
-(`cad._internal.manufacturing._watched`: the engine's, `worker.check_limits`). The process measures (`cad.build123d._dfm_<process>`, `cad.trimesh._<process>`),
+(`cad._internal.manufacturing._watched`, `worker.check_limits`), as a B-rep's is. The process measures (`cad.build123d._dfm_<process>`, `cad.trimesh._<process>`),
 the type side judges the report against the process's rules (`cad._internal.dfm.rules.evaluate`: general
 practice, each rule cited, no shop's limits), and the result is
 a `CheckResult` whose `measurements` is the report with every rule's outcome (`measurements["rules"]`). A
 mesh's or a DXF's command runs it in its own process when its environment holds the type's integration
 (`cad_server._internal.integration_env.carries`: a checkout's, one installed with the extras); else in that
-integration's environment at the installation's release -- `cad[build123d]` is the base the engine's kernel
-processes already run in, `cad[trimesh]` one the engine makes once, as `cad run` makes a program's
+integration's environment at the installation's release -- `cad[build123d]` is the base the kernel's
+processes already run in, `cad[trimesh]` one the first command that needs it makes once, as `cad run` makes a program's
 (`extras.ensure`) -- whose Python runs the library's runner of one operation (`cad._internal.operation`: the
 call on stdin, the result on stdout), the result printed as it would be here. A refusal there -- an option
-the declared process does not take, an id the engine does not hold -- comes back with its reason
+the declared process does not take, an id that names no document -- comes back with its reason
 (`invalid_argument`, `not_found`: `integration_env.Refused`), the command line's mistake, exit 2, as it is
 here. The families, the JSON and
 every rule are the library's `src/cad/_internal/dfm/README.md`.
@@ -284,8 +194,7 @@ every rule are the library's `src/cad/_internal/dfm/README.md`.
 `DocumentType`): with no study, the study's setup, which writes nothing; with a study and `--out`, the solve.
 The options of the other use (`--out` or `--deck` with no study, `--occurrence` beside one, an `--out` that is a
 file) are refused there, the standard library alone, before anything is read. The study reads a file's B-rep with
-the kernel in its own process (`cad._internal.fea.document`; a model's, from an `.xbf` the engine writes of it in a
-temporary folder), meshes it with netgen in a process of netgen's own (`cad.netgen._mesher`) and solves it with
+the kernel in its own process (`cad._internal.fea.document`; a model's, from its `.xbf`), meshes it with netgen in a process of netgen's own (`cad.netgen._mesher`) and solves it with
 CalculiX (`cad.calculix`: the `calculix` integration's probe, `CAD_CCX`, else the cad-ccx package's `ccx`, run headless
 in a private folder by `cad._internal.programs`; `--deck` keeps the input of the solve written). Its answer is a
 `cad.results.FeaResult`, a check's: findings, `measurements` and the files `written` into the folder `--out` names
@@ -294,14 +203,14 @@ texture), `result.vtu` (the volume's fields) and `stress.png` and `displacement.
 by this engine's snapshot in the study's own process (none, and a `solver_note`, where it cannot draw). The command runs the study in its own process when its environment holds the
 kernel, netgen and ccx (`integration_env.carries("calculix")`, the kernel and netgen being calculix's
 `alongside`: a checkout's with the extras, one installed with them); else in the environment of
-`cad[build123d,calculix,netgen]` at the installation's release, made once by the engine, by the library's runner
+`cad[build123d,calculix,netgen]` at the installation's release, made once by the command, by the library's runner
 of one operation, and the result is printed as it would be here (`FeaResult.from_data`).
 
 **The KiCad board's DRC, the schematic's ERC and their exports.** `cad kicad drc BOARD` and `cad export BOARD DST
 [--as KIND]` are the library's `cad.kicad.drc` and `cad.export(board, dst, as_=kind)`, the `kicad` integration's
 (`cad.kicad._check`, `_export`), run the same way: in the command's own process where it runs KiCad itself (`cad.kicad._program.carried`: `CAD_KICAD_CLI`
 names a `kicad-cli`, or kicode is installed there), else in the environment of `cad[kicad]` at the
-installation's release, made once by the engine (about 100 MB to download from PyPI, mostly kicode, and 340 MB on disk, the first time). kicad-cli
+installation's release, made once by the command (about 100 MB to download from PyPI, mostly kicode, and 340 MB on disk, the first time). kicad-cli
 is found by the library's helper (`cad._internal.programs`: the override, then `kicode.executable()`; never
 `PATH` or KiCad's installation folders) and run headless in a private folder, with `kicode.environment(root)`
 for kicode's. An export writes what DST says (`cad.kicad._destination`), checked before KiCad runs, so a refusal
@@ -327,7 +236,7 @@ refuses an error and what it warns a warning, in its words; the model-health che
 model collides as (the geoms with a `contype` or `conaffinity` not 0, by kind and by body, and the moving
 bodies that collide as nothing) and each contact exclude with how far apart its two bodies' collision geoms
 stand at `qpos0` (`mj_geomDistance`). It runs in the command's own process where that holds mujoco, else
-in the environment of `cad[mujoco]` at the installation's release, made once by the engine (`mujoco-core`
+in the environment of `cad[mujoco]` at the installation's release, made once by the command (`mujoco-core`
 and `mujoco-studio`, about 20 MB: the compiler and the bindings, and Studio's web viewer, no GL). A
 MuJoCo function's `save` says the same of the file it wrote.
 
@@ -357,10 +266,10 @@ logs from native code to file descriptor 1 and can die on a mesh it cannot repai
 kernel never loads it), keeping what it made. One decomposition is one mesh with one set of options. Each hull is a
 mesh asset `<mesh>_hull<i>` (a file in the engine's cache) and a collision geom `<part>_hull<i>`. A decomposition
 the cache does not hold needs coacd: where the calling environment does not hold it (a script `cad run` runs, whose
-imports name `cad[mujoco]`, or a Python of its own), the device's engine makes `cad[coacd]`'s environment on first
-need over its door (`{"op": "integration", "integration": "coacd"}`, `integration_env.made`) and the child runs
-there, so no script names it in its header. It is refused by name, naming the part and the extra, only where CoACD
-has no wheel, no engine answers, or the making fails; a hit needs no coacd at all. `cad[coacd]` is one wheel, about
+imports name `cad[mujoco]`, or a Python of its own), the installation's maker makes `cad[coacd]`'s environment on
+first need, in a process of its own (`python -m cad_server._internal.integration_env coacd`, `integration_env.made`)
+and the child runs there, so no script names it in its header. It is refused by name, naming the part and the
+extra, only where CoACD has no wheel, the library is installed without the `cad` command, or the making fails; a hit needs no coacd at all. `cad[coacd]` is one wheel, about
 3 MB, for macOS arm64, Linux x86-64 and aarch64 and Windows x86-64.
 
 **A GLB in Blender's scene.** `cad.blender.load` is the `blender` integration's one helper, for a script that
