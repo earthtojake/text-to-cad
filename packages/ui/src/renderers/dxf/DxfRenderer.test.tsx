@@ -213,16 +213,16 @@ it("a DXF's strip is Select (in hand), Draw and Measure, its zoom the corner's p
   for (const name of ['Orbit', 'Joints', 'Animation', 'Preview', 'Display settings', 'Projection', 'Explode', 'Clip']) {
     expect(inPane.queryByRole('button', { name }), name).toBeNull();
   }
-  // Its view settings, the navbar's Display: its card the viewport's Background alone, Light; a choice is the person's.
+  // Its view settings, the navbar's Display: its card the viewport's Background alone, System (the app's theme); a choice is the person's.
   expect([...pane.querySelectorAll('[data-navbar-view-controls] button')].map(button => button.getAttribute('aria-label'))).toEqual(['Display']);
   const user = userEvent.setup({ skipHover: true, pointerEventsCheck: 0 });
   await user.click(inPane.getByRole('button', { name: 'Display' }));
   const card = document.querySelector<HTMLElement>('[data-display-settings-card]')!;
   expect([[...card.querySelectorAll('[data-settings-row]')].map(row => [row.getAttribute('data-settings-row'), row.querySelector('[data-field-value]')!.textContent]),
-    card.querySelectorAll('[data-settings-rule]').length, within(card).queryByRole('button', { name: 'Reset' })]).toEqual([[['background', 'Light']], 0, null]);
+    card.querySelectorAll('[data-settings-rule]').length, within(card).queryByRole('button', { name: 'Reset' })]).toEqual([[['background', 'System']], 0, null]);
   // Its dropdown opened as a tap opens it, Dark chosen.
   fireEvent.pointerDown(within(card).getByRole('button', { name: 'Background' }), { button: 0, ctrlKey: false, pointerType: 'mouse' });
-  expect(screen.getAllByRole('menuitemradio').map(option => [option.textContent, option.getAttribute('data-state')])).toEqual([['System', 'unchecked'], ['Light', 'checked'], ['Dark', 'unchecked']]);
+  expect(screen.getAllByRole('menuitemradio').map(option => [option.textContent, option.getAttribute('data-state')])).toEqual([['System', 'checked'], ['Light', 'unchecked'], ['Dark', 'unchecked']]);
   fireEvent.click(screen.getByRole('menuitemradio', { name: 'Dark' }));
   await waitFor(() => expect(inPane.getByRole('button', { name: 'Display' }).getAttribute('data-view-background')).toBe('dark'));
   // A drawing always has its Layers (open, or its pill where the view starts it collapsed), one layer its one row.

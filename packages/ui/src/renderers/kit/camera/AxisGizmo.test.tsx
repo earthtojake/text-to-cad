@@ -23,11 +23,11 @@ function gizmo(orientation = ISO, mobile = false) {
 }
 const click = (element: Element, detail = 1) => fireEvent.click(element, { detail });
 
-it('every ball and button is a button with its view\'s name, in the Tab order Home, Flip, X, Y, Z, -X, -Y, -Z', () => {
+it('every ball and button is a button with its view\'s name, in the Tab order Home (the centre ball), X, Y, Z, -X, -Y, -Z, with no Flip', () => {
   gizmo();
   expect(screen.getByRole('group', { name: 'Axis balls' })).toBeTruthy();
   expect(screen.getAllByRole('button').map(button => button.getAttribute('aria-label'))).toEqual([
-    'Home view', 'Flip to the other side', 'Jump to right view', 'Jump to back view', 'Jump to top view',
+    'Home view', 'Jump to right view', 'Jump to back view', 'Jump to top view',
     'Jump to left view', 'Jump to front view', 'Jump to bottom view']);
   // A ball in front of another takes the press where they meet.
   const z = (id: string) => Number((document.querySelector(`[data-gizmo-ball-button="${id}"]`) as HTMLElement).style.zIndex);
@@ -49,17 +49,14 @@ it('a ball turns the view down its axis, the axis already looked down from the o
   expect(parent).not.toHaveBeenCalled();
 });
 
-it('Home, the centre ball, frames the opening view, and Flip, on the rim, turns the view to the other side of the model', () => {
-  const { activate, turn, home, store } = gizmo(TOP);
+it('Home, the centre ball, frames the opening view; the rim has no Flip button', () => {
+  const { activate, turn, home } = gizmo(TOP);
   click(screen.getByRole('button', { name: 'Home view' }));
-  expect(home).toHaveBeenCalledTimes(1);
-  click(screen.getByRole('button', { name: 'Flip to the other side' }));
-  expect(activate).toHaveBeenLastCalledWith('zNeg');
-  act(() => store.set(ISO));
-  click(screen.getByRole('button', { name: 'Flip to the other side' }), 0);
-  const eye = [ISO.x[2], ISO.y[2], ISO.z[2]];
-  const [direction] = turn.mock.calls[0];
-  direction.forEach((value: number, axis: number) => expect(value).toBeCloseTo(-eye[axis] / Math.hypot(...eye)));
+  click(screen.getByRole('button', { name: 'Home view' }), 0);
+  expect(home).toHaveBeenCalledTimes(2);
+  expect(screen.queryByRole('button', { name: 'Flip to the other side' })).toBeNull();
+  expect(activate).not.toHaveBeenCalled();
+  expect(turn).not.toHaveBeenCalled();
 });
 
 it('a drag on it orbits the camera, and the click that ends the drag picks nothing', () => {
@@ -88,18 +85,18 @@ it('a pointer over a ball lights it with a ring', () => {
   expect(document.querySelector('[data-gizmo-hover]')).toBeNull();
 });
 
-it('a tap on the disc near a ball picks it; far from every ball, nothing', () => {
+it('a finger\'s tap on the shell near a ball picks it; far from every ball, nothing', () => {
   const { activate } = gizmo(TOP, true);
   const root = screen.getByRole('group', { name: 'Axis balls' });
-  root.getBoundingClientRect = () => ({ left: 0, top: 0, width: 128, height: 128, right: 128, bottom: 128, x: 0, y: 0, toJSON() {} });
-  // X stands at 81% across, mid-height: 14px right of its edge is within a finger's 22px of its centre.
-  fireEvent.pointerDown(root, { button: 0, clientX: 118, clientY: 64, pointerType: 'touch' });
+  root.getBoundingClientRect = () => ({ left: 0, top: 0, width: 100, height: 100, right: 100, bottom: 100, x: 0, y: 0, toJSON() {} });
+  // X stands at 80% across, mid-height, 9.9px across: 14px right of its centre is within a finger's 22px of it.
+  fireEvent.pointerDown(root, { button: 0, clientX: 94, clientY: 50, pointerType: 'touch' });
   fireEvent.pointerUp(window);
-  fireEvent.click(root, { clientX: 118, clientY: 64, detail: 1 });
+  fireEvent.click(root, { clientX: 94, clientY: 50, detail: 1 });
   expect(activate).toHaveBeenLastCalledWith('x');
-  fireEvent.pointerDown(root, { button: 0, clientX: 20, clientY: 110, pointerType: 'touch' });
+  fireEvent.pointerDown(root, { button: 0, clientX: 10, clientY: 95, pointerType: 'touch' });
   fireEvent.pointerUp(window);
-  fireEvent.click(root, { clientX: 20, clientY: 110, detail: 1 });
+  fireEvent.click(root, { clientX: 10, clientY: 95, detail: 1 });
   expect(activate).toHaveBeenCalledTimes(1);
 });
 
