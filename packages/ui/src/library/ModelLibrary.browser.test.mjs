@@ -53,7 +53,7 @@ test("a wide home has its places in a 232px sidebar on the panel's surface, full
     const surface = page.locator("aside[data-library-sidebar]");
     const sidebar = page.getByRole("navigation", { name: "Places" });
     const side = await box(surface);
-    assert.deepEqual([side.x, side.width, side.y, side.bottom], [0, 232, navbar.bottom, 900], "232px at the window's edge, from the navbar to the bottom");
+    assert.deepEqual([side.x, side.width, side.y, side.bottom], [0, 216, navbar.bottom, 900], "232px at the window's edge, from the navbar to the bottom");
     assert.deepEqual(await style(surface, "backgroundColor", "borderRightWidth"), [await token(page, "--sidebar"), "1px"]);
     assert.equal(await sidebar.evaluate((node) => Boolean(node.closest("aside[data-library-sidebar]"))), true);
     // The logo first, its drawn mark on the panel's 16px inset (its 16px image 14px in, the artwork 2px inside it); then
@@ -85,7 +85,7 @@ test("a wide home has its places in a 232px sidebar on the panel's surface, full
     const title = page.locator("[data-library-title]");
     assert.deepEqual([await title.evaluate((node) => node.tagName), await title.textContent(), ...(await style(title, "fontSize", "lineHeight", "fontWeight"))], ["H1", "Recents", "15px", "20px", "500"]);
     const head = await box(page.locator("[data-library-head]"));
-    assert.deepEqual([head.x, head.y, head.right, head.height], [232 + 16, navbar.bottom + 16, 1440 - 16, 28]);
+    assert.deepEqual([head.x, head.y, head.right, head.height], [216 + 16, navbar.bottom + 16, 1440 - 16, 28]);
     // One row: Sort and the layout are in it, not under it, their vertical centres on the title's.
     const toolbar = await box(page.locator("[data-library-toolbar]"));
     assert.deepEqual([toolbar.right, toolbar.height, toolbar.y >= head.y, toolbar.bottom <= head.bottom], [1440 - 16, 28, true, true]);
@@ -106,7 +106,7 @@ test("a wide home has its places in a 232px sidebar on the panel's surface, full
     // Cards at least 200px a column, filling the place's width: five across beside the sidebar at 1440px.
     const cards = await page.locator(".cad-library-card").evaluateAll((nodes) => nodes.map((node) => node.getBoundingClientRect()).map(({ x, width }) => [x, width]));
     assert.deepEqual([cards.every(([, width]) => width >= 200), new Set(cards.slice(0, 5).map(([x]) => x)).size], [true, 5], "every card at least 200px, five across");
-    assert.equal(cards[0][0], 232 + 16);
+    assert.equal(cards[0][0], 216 + 16);
     // A card's line is its activity alone, as Figma's: no project before it.
     assert.match(await page.getByRole("link", { name: "Open housing.xbf", exact: true }).locator("[data-library-status]").textContent(), /^(Viewed|Edited) \d+h ago$/);
   } finally { await context.close(); }
@@ -231,14 +231,14 @@ test("the home's sidebar pushes the place while pinned and leaves nothing collap
   const { context, page } = await home();
   try {
     const content = page.locator("[data-library-content]");
-    assert.deepEqual([(await box(content)).x, (await box(page.locator("[data-library-title]"))).x], [232, 248]);
-    // Narrower than 872px (640 for the place beside the default 232) it collapses by itself, and opens again past it; nothing is kept.
-    await page.setViewportSize({ width: 871, height: 900 });
+    assert.deepEqual([(await box(content)).x, (await box(page.locator("[data-library-title]"))).x], [216, 216]);
+    // Narrower than 856px (640 for the place beside the default 216) it collapses by itself, and opens again past it; nothing is kept.
+    await page.setViewportSize({ width: 855, height: 900 });
     await page.locator(SIDEBAR).waitFor({ state: "hidden" });
-    assert.deepEqual([(await box(content)).x, (await box(content)).width, await page.locator(TOGGLE).getAttribute("aria-expanded")], [0, 871, "false"]);
-    await page.setViewportSize({ width: 872, height: 900 });
+    assert.deepEqual([(await box(content)).x, (await box(content)).width, await page.locator(TOGGLE).getAttribute("aria-expanded")], [0, 855, "false"]);
+    await page.setViewportSize({ width: 856, height: 900 });
     await page.locator(SIDEBAR).waitFor({ state: "visible" });
-    assert.deepEqual([(await box(content)).x, await kept(page)], [232, null]);
+    assert.deepEqual([(await box(content)).x, await kept(page)], [216, null]);
     // The toggle collapses it: the place takes the whole width, and that choice holds however wide the window.
     await page.locator(TOGGLE).click();
     await page.locator(SIDEBAR).waitFor({ state: "hidden" });
@@ -250,8 +250,8 @@ test("the home's sidebar pushes the place while pinned and leaves nothing collap
     await page.keyboard.press("Control+Backslash");
     await page.locator(SIDEBAR).waitFor({ state: "visible" });
     await page.setViewportSize({ width: 700, height: 900 });
-    await page.waitForFunction(() => document.querySelector("[data-library-content]").getBoundingClientRect().width === 700 - 232);
-    assert.deepEqual([(await box(content)).x, await kept(page)], [232, { open: true }]);
+    await page.waitForFunction(() => document.querySelector("[data-library-content]").getBoundingClientRect().width === 700 - 216);
+    assert.deepEqual([(await box(content)).x, await kept(page)], [216, { open: true }]);
   } finally { await context.close(); }
 });
 
@@ -266,7 +266,7 @@ test("resting on the toggle peeks the collapsed sidebar as a card over the place
     await still(page);
     // A card on the panel's surface, 4px in from the window's left, the navbar and the bottom, at the panel's width.
     const card = await box(page.locator(`${SIDEBAR} [data-panel-peek-card]`));
-    assert.deepEqual([card.x, card.y, card.right, card.bottom], [4, navbar.bottom + 4, 232 - 4, 900 - 4]);
+    assert.deepEqual([card.x, card.y, card.right, card.bottom], [4, navbar.bottom + 4, 216 - 4, 900 - 4]);
     assert.deepEqual(await style(page.locator(`${SIDEBAR} [data-panel-peek-card]`), "backgroundColor", "borderTopLeftRadius"), [await token(page, "--sidebar"), "10px"]);
     // Over the place, which has not moved; the toggle still says collapsed, and its hint is gone.
     assert.deepEqual([(await box(content)).x, await page.locator(TOGGLE).getAttribute("aria-expanded"), await page.getByRole("tooltip").count()], [0, "false", 0]);
@@ -290,7 +290,7 @@ test("resting on the toggle peeks the collapsed sidebar as a card over the place
     await page.locator(TOGGLE).hover();
     await page.locator(`${SIDEBAR}[data-panel-peek]`).waitFor();
     await page.locator(TOGGLE).click();
-    await page.waitForFunction(() => document.querySelector("[data-library-content]").getBoundingClientRect().x === 232);
+    await page.waitForFunction(() => document.querySelector("[data-library-content]").getBoundingClientRect().x === 216);
     assert.deepEqual([await page.locator(`${SIDEBAR}[data-panel-peek]`).count(), await page.locator(TOGGLE).getAttribute("aria-expanded"), await kept(page)], [0, "true", { open: true }]);
   } finally { await context.close(); }
 });
@@ -327,7 +327,7 @@ test("the sidebar ends in the panel's foot under a full-width rule: the host's l
     const foot = page.locator(`${SIDEBAR} [data-app-foot]`);
     const at = await box(foot);
     // Pinned at the sidebar's bottom, its rule a hairline in the border's colour from edge to edge (to the sidebar's own right rule).
-    assert.deepEqual([at.x, at.right, at.bottom], [0, 232 - 1, side.bottom]);
+    assert.deepEqual([at.x, at.right, at.bottom], [0, 216 - 1, side.bottom]);
     assert.deepEqual(await style(foot, "borderTopWidth", "borderTopColor"), ["1px", await token(page, "--border")]);
     // The tiles: the links in their order, then the cog; each the control's 28px, 8px under the rule and over the bottom.
     const tiles = foot.locator("a, button");
@@ -336,7 +336,7 @@ test("the sidebar ends in the panel's foot under a full-width rule: the host's l
     assert.deepEqual(boxes.map(({ width, height, y, bottom }) => [width, height, y, bottom]), boxes.map(() => [28, 28, at.y + 1 + 8, side.bottom - 8]));
     // The first glyph and the cog's stand on the panel's two lines, 16px in; the cog at the right corner, apart.
     const glyphs = await foot.locator("svg").evaluateAll((nodes) => nodes.map((node) => { const { x, right, width } = node.getBoundingClientRect(); return { x, right, width }; }));
-    assert.deepEqual([glyphs[0].x, glyphs.at(-1).right, glyphs.every(({ width }) => width === 14)], [16, 232 - 1 - 16, true]);
+    assert.deepEqual([glyphs[0].x, glyphs.at(-1).right, glyphs.every(({ width }) => width === 14)], [16, 216 - 1 - 16, true]);
     assert.ok(boxes[3].x - boxes[2].right > 28, "the cog stands apart, at the right");
     // Muted at rest, the foreground under the pointer, its name in a hint over it.
     const github = foot.getByRole("link", { name: "GitHub" });
@@ -669,7 +669,7 @@ const type = async (locator) => (await style(locator.first(), "fontSize", "lineH
 test("the place is padded by the panel's inset on every side, its blocks 16px apart; a card has a card's corners and inset, a folder is a tile of the cards' family, and a list's row is the search's", async () => {
   const { context, page } = await home("place=gearbox");
   try {
-    const line = 232 + 16;
+    const line = 216 + 16;
     // One inset on all four sides (16px), and the title's glyph, a folder's tile and the first card all on its line.
     assert.deepEqual(await px(page.locator("[data-library-content]"), "paddingTop", "paddingRight", "paddingBottom", "paddingLeft"), ["16px", "16px", "16px", "16px"]);
     // gearbox's top leads with Recent; the listing is under All files.
@@ -753,7 +753,7 @@ test("the place is padded by the panel's inset on every side, its blocks 16px ap
   try {
     const empty = bare.page.locator("[data-library-state]");
     assert.deepEqual([(await box(empty)).x, (await box(empty)).y - (await box(bare.page.locator("[data-library-head]"))).bottom, await type(empty), (await style(empty, "color", "textAlign")).join(" "),
-      await bare.page.locator("[data-library-toolbar]").count()], [232 + 16, 16, "13px 20px 400", `${await token(bare.page, "--muted-foreground")} start`, 0]);
+      await bare.page.locator("[data-library-toolbar]").count()], [216 + 16, 16, "13px 20px 400", `${await token(bare.page, "--muted-foreground")} start`, 0]);
   } finally { await bare.context.close(); }
 });
 
@@ -829,7 +829,7 @@ test("a project's top page leads with Recent, one row of the cards' grid, then A
     const [recentLabel, allLabel] = [await box(labels.nth(0)), await box(labels.nth(1))];
     const row = await box(page.getByRole("list", { name: "Recent" }));
     const folders = await box(page.locator("[data-library-folders]"));
-    assert.deepEqual([recentLabel.x, recentLabel.y - head.bottom, row.y - recentLabel.bottom, allLabel.y - row.bottom, folders.y - allLabel.bottom], [232 + 16, 16, 8, 16, 8]);
+    assert.deepEqual([recentLabel.x, recentLabel.y - head.bottom, row.y - recentLabel.bottom, allLabel.y - row.bottom, folders.y - allLabel.bottom], [216 + 16, 16, 8, 16, 8]);
     // One row of the cards' grid: as many as fit across at 1440px beside the sidebar, five, in the listing's columns (its
     // other files' tiles fill five).
     const cards = () => page.locator("[data-library-recent] .cad-library-card").evaluateAll((nodes) => nodes.map((node) => { const { x, y, width } = node.getBoundingClientRect(); return [x, y, width]; }));

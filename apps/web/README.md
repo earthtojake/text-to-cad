@@ -482,7 +482,7 @@ a folder opened as a project, as File… and Folder… do.
 
 The home's sidebar is the viewer's panel over the home ([the panel](../../packages/ui/docs/viewer-ux.md#the-panel)):
 the navbar's toggle, after the logo, shows and hides it (⌘\ or Ctrl+\ too), pinned it pushes the place and collapsed it leaves nothing,
-a mouse resting on the toggle peeks it, its grip sets its width (232px at first, 200 to 480), and on a phone it is a
+a mouse resting on the toggle peeks it, its grip sets its width (216px at first, 200 to 480), and on a phone it is a
 sheet. Until the person opens or closes it, the home's width decides. Their choice and their width are kept with this
 tab's settings (`settings.library.panel` in the tab's record, in sessionStorage), so a reload brings them back and a
 new tab starts without them. It ends in the panel's foot, the row a document's panel ends in too: under a rule,

@@ -1407,7 +1407,7 @@ it("its sidebar is the viewer's panel: pinned it pushes the place, its toggle in
     expect(where(home)).toEqual(['pinned', 'true', 'Hide panel']);
     const side = home.sidebar()!;
     expect([side.parentElement === home.frame(), side.nextElementSibling === screen.getByRole('main'), side.style.width, side.className.split(' ').includes('shrink-0'),
-      side.className.split(' ').includes('absolute'), home.frame().getAttribute('data-sidebar')]).toEqual([true, true, '232px', true, false, 'open']);
+      side.className.split(' ').includes('absolute'), home.frame().getAttribute('data-sidebar')]).toEqual([true, true, '216px', true, false, 'open']);
     // The same toggle as over a document: in the row after the logo, the sidebar's glyph, its key in its hint.
     const row = [...document.querySelectorAll('[data-viewer-navbar] nav > *')].map(node => node.querySelector('[data-navbar-panel]') ? 'toggle' : node.getAttribute('data-navbar-logo') ? 'logo' : '?');
     expect(row).toEqual(['logo', 'toggle']);
@@ -1426,12 +1426,12 @@ it("its sidebar is the viewer's panel: pinned it pushes the place, its toggle in
 
 it("until the person chooses, the home's width opens or collapses its sidebar, again at every resize, and nothing is written", async () => {
   const kept: object[] = [];
-  // 871px: one short of the 640px the place keeps beside the default 232px.
-  const home = page({ width: 871, onPanelChange: next => kept.push(next) });
+  // 855px: one short of the 640px the place keeps beside the default 216px.
+  const home = page({ width: 855, onPanelChange: next => kept.push(next) });
   try {
     await screen.findByRole('button', { name: 'Open loose.step' });
     expect(where(home)).toEqual(['gone', 'false', 'Show panel']);
-    await home.resize(872);
+    await home.resize(856);
     expect(where(home)).toEqual(['pinned', 'true', 'Hide panel']);
     await home.resize(700);
     expect([where(home), kept]).toEqual([['gone', 'false', 'Show panel'], []]);
@@ -1519,17 +1519,17 @@ it('⌘\\ and Ctrl+\\ show and hide the sidebar and pin a peek, as the toggle do
   } finally { vi.useRealTimers(); home.restore(); }
 });
 
-it("its width is the panel's: 232px at first, 200 to 480 by its grip, and what the person set is kept with their choice and drawn again", async () => {
+it("its width is the panel's: 216px at first, 200 to 480 by its grip, and what the person set is kept with their choice and drawn again", async () => {
   const kept: object[] = [];
   const home = page({ width: 1400, onPanelChange: next => kept.push(next) });
   try {
     await screen.findByRole('button', { name: 'Open loose.step' });
     const grip = () => within(home.sidebar()!).getByRole('separator', { name: 'Resize panel' });
     expect([home.sidebar()!.style.width, grip().getAttribute('aria-valuenow'), grip().getAttribute('aria-valuemin'), grip().getAttribute('aria-valuemax')])
-      .toEqual(['232px', '232', '200', '480']);
+      .toEqual(['216px', '216', '200', '480']);
     // The arrows nudge it; Home and End take it to its bounds. Each is written whole, the choice with it.
     fireEvent.keyDown(grip(), { key: 'ArrowRight' });
-    expect([home.sidebar()!.style.width, kept]).toEqual(['248px', [{ width: 248 }]]);
+    expect([home.sidebar()!.style.width, kept]).toEqual(['232px', [{ width: 232 }]]);
     fireEvent.keyDown(grip(), { key: 'End' });
     fireEvent.keyDown(grip(), { key: 'Home' });
     fireEvent.click(home.toggle());

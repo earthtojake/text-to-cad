@@ -424,7 +424,7 @@ frosted surface ([The frosted surface](design-system.md#the-frosted-surface)).
   formats the viewer opens, muted, 16px apart in a column centred in the place.
 - **On a phone and in a narrow home** nothing of the place's own changes: the same 16px inset, one card across on a
   phone, as many as fit elsewhere; Import is its icon in a navbar under 480px. The sidebar is collapsed there until the
-  person opens it (the panel's rule, from 872px down), and a phone's is the sheet. The width is the home's, never the
+  person opens it (the panel's rule, from 856px down), and a phone's is the sheet. The width is the home's, never the
   window's.
 
 ### The panel
@@ -454,11 +454,11 @@ rule below holds on both pages, but where the home's is said apart; "the view" i
   press on the model (on the home, on the place). Only a click on the toggle or ⌘\ pins it; nothing done inside it
   does (a place chosen in the home's is shown under it), and a peek is never kept.
   There is no peek for a finger, a held button or keyboard focus.
-- **Width.** 232px at first (`DEFAULT_PANEL_WIDTH`), 200 to 480 by its grip, the same at every desktop width. Why 232:
+- **Width.** 216px at first (`DEFAULT_PANEL_WIDTH`), 200 to 480 by its grip, the same at every desktop width. Why 216:
   the least width on the 8px grid where any three tabs fit beside the search icon, so the panel covers no more of the
   model than three tabs need.
 - **It opens by itself only until the person chooses.** Until they open or close it on a file, the view decides: open
-  where the view is at least 872px wide (`MIN_MODEL_WIDTH`, 640, plus 232), collapsed below, following resizes. Once
+  where the view is at least 856px wide (`MIN_MODEL_WIDTH`, 640, plus 216), collapsed below, following resizes. Once
   they open, close or pin it on that file, their choice holds at any width. A peek is no choice.
 - Its open state, width and tab are kept per file for the session, never globally ([Settings memory](#settings-memory)).
   Why: everything else about a file is kept per file, and forgotten with the tab. The home's open state and width are

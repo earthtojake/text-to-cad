@@ -303,7 +303,7 @@ moves for it, a fit framing the model on the whole view as if it were shut; coll
 resting on its toggle peeks it over the model, a floating card 4px in from the edges, its content where the docked
 panel's is, kept nowhere and pinned only by the toggle (`kit/shell/usePanelPeek.js`); until the
 person opens or closes it on a file, it follows the view, collapsed where under 640px of the view would stay clear, never
-written, and after that their choice holds on that file at any width (`kit/shell/sidebars.js`); it is 232px wide
+written, and after that their choice holds on that file at any width (`kit/shell/sidebars.js`); it is 216px wide
 (budgeted for three tabs) until its grip sets another width, from 200 to 480px at any window width, its toggle the navbar's, right after the logo (`file-viewer/panelToggles.js`; ⌘\); on a
 phone the toggle opens it as a sheet from the left (`primitives/sheet.jsx`). How it shares the page is one frame
 (`file-viewer/panelFrame.jsx`, on `file-viewer/PanelSurface.jsx`), which the home's sidebar mounts too: the same
