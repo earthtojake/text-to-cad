@@ -23,12 +23,12 @@ export const VIEWPORT_CUBE_TOP = `calc(${VIEWPORT_CUBE_TOP_PX}px + var(--cad-vie
 export const VIEWPORT_STACK_BOTTOM = "84px";
 // A flat view's zoom stands with its outer edge the corner's inset (`CORNER_INSET_PX`) in from the edge, measured as the
 // cube's box is, from the host's corner variable, so a host that moves the corner moves the zoom with it.
-export const PILL_FROM_CORNER_PX = CORNER_INSET_PX - VIEWPORT_CORNER_INSET_PX;
+const PILL_FROM_CORNER_PX = CORNER_INSET_PX - VIEWPORT_CORNER_INSET_PX;
 // The tool strip's bar (`FloatingToolBar.js`: 28px tiles, 5px in, its 1px border), 8px from the view's top; the zoom,
 // 28px tall (`ZoomControl.jsx`), stands on the strip's middle line.
 export const STRIP_BAR_PX = 40;
 export const ZOOM_CONTROL_PX = 28;
-export const ZOOM_TOP_PX = CHROME_INSET_PX + (STRIP_BAR_PX - ZOOM_CONTROL_PX) / 2;
+const ZOOM_TOP_PX = CHROME_INSET_PX + (STRIP_BAR_PX - ZOOM_CONTROL_PX) / 2;
 const TOP = "var(--cad-viewport-corner-top, 0px)";
 
 /**

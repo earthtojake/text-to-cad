@@ -18,7 +18,7 @@ import {
 import { buildRuntimeInitializationAlert } from "@cad/core/lib/viewer/webglSupport.js";
 import { THEME_FLOOR_MODES } from "@cad/core/lib/themeSettings.js";
 import ViewPlaneControl from "../camera/ViewPlaneControl.js";
-import AxisGizmo, { AXIS_GIZMO_MARGIN_PX } from "../camera/AxisGizmo.jsx";
+import AxisGizmo, { AXIS_GIZMO_PLACEMENT } from "../camera/AxisGizmo.jsx";
 import { DEFAULT_NAVIGATION_GIZMO, normalizeNavigationGizmo } from "../camera/navigationGizmo.js";
 import { CAD_DEFAULT_VERTICAL_FOV_DEGREES, explicitViewerFocalLength, perspectiveDistanceScale } from "../camera/cameraLens.js";
 import { PREVIEW_AUTO_ROTATE_SPEED } from "../camera/orbitControls.js";
@@ -64,7 +64,7 @@ import { renderThumbnail } from "../viewport/thumbnail.js";
 import { useViewerRuntime } from "../viewport/useViewerRuntime.js";
 import ViewportError from "../status/ViewportError.jsx";
 import { useI18n } from "@cad/ui/i18n";
-import { PILL_FROM_CORNER_PX, ZOOM_TOP_PX, VIEWPORT_CUBE_SIZE, VIEWPORT_CUBE_TOP, VIEWPORT_CORNER_INSET_PX } from "./viewportLayout.js";
+import { VIEWPORT_CUBE_SIZE, VIEWPORT_CUBE_TOP, VIEWPORT_CORNER_INSET_PX } from "./viewportLayout.js";
 
 const STORED_CAMERA_COORDINATES = "cad-z-up-v1";
 // The theme's lights on the viewer runtime (`useViewerRuntime`): what Render and a scene's own rig hide.
@@ -1318,11 +1318,11 @@ const ShellViewport = forwardRef(function ShellViewport({
       {viewCube && !isLoading && <div className="pointer-events-none absolute inset-0">
       {normalizeNavigationGizmo(navigationGizmo) === "axes" ? <AxisGizmo
         orientation={viewPlaneOrientation}
-        // The outermost ball where a flat view's zoom stands: 12px from the right edge (the host's corner inset and the
-        // zoom's own) and 14px down, on the strip's middle line; the box itself stands past that by its margin.
+        // The drawn balls 8px off the view's top and right edges in the opening view, as the strip stands off the navbar
+        // (`AXIS_GIZMO_PLACEMENT`), measured from the host's corner inset (2px unset) and lowered by its corner top.
         offsetRight={VIEWPORT_CORNER_INSET_PX}
-        inset={PILL_FROM_CORNER_PX - AXIS_GIZMO_MARGIN_PX}
-        offsetTop={`calc(${ZOOM_TOP_PX - AXIS_GIZMO_MARGIN_PX}px + var(--cad-viewport-corner-top, 0px))`}
+        inset={AXIS_GIZMO_PLACEMENT.right - VIEWPORT_CORNER_INSET_PX}
+        offsetTop={`calc(${AXIS_GIZMO_PLACEMENT.top}px + var(--cad-viewport-corner-top, 0px))`}
         scheme={appearance}
         activeViewPlaneFace={activeViewPlaneFace}
         activateViewPlaneFace={activateViewPlaneFace}
