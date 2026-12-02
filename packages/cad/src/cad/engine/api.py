@@ -357,8 +357,8 @@ def hand_over(shape: Any, name: Any, *, animations: Any = None, frame: Any = Non
 
     saved.parent.mkdir(parents=True, exist_ok=True)
     put(saved, lambda temporary: temporary.write_bytes(data), compare=True)
-    report = {"ok": True, "model": name, "id": ident, "url": url, "source": {"script": scope, "name": name},
-              "kind": "shape", "bytes": len(data)}
+    report = {"ok": True, "model": name, "id": ident, "url": url,
+              "source": {"script": scope, "name": name, "xbf": str(saved)}, "kind": "shape", "bytes": len(data)}
     if frame is not None and frame.f_globals.get("__name__") == "__main__":
         print(f"{name}: handed over ({len(data) / 1e6:.1f} MB)")
         print(f"  id: {ident}")
@@ -833,15 +833,18 @@ def _live(ident: str) -> dict[str, Any] | None:
 
 
 def _file_of(ident: str, held: Any = None) -> Path | None:
-    """The file of document ``ident``: the ``.xbf`` a handle's model writes (``held``), else where this process
-    finds the id (``LOCATE``) -- None for a handle whose document is no file; ``serve.NotHeld`` for an id that
-    names no file that is there (``no document <id> is held``)."""
+    """The file of document ``ident``: the ``.xbf`` a handle names (``held``: its report's ``source.xbf``, a model's
+    build's or a shape's ``hand_over``, a relative one beside the handle's ``cwd``), else where this process finds the
+    id (``LOCATE``) -- None for a handle whose document is no file; ``serve.NotHeld`` for an id that names no file
+    that is there (``no document <id> is held``)."""
     from cad.engine.serve import NotHeld
 
     if isinstance(held, Document):
         named = (held.report.get("source") or {}).get("xbf") or held.report.get("path")
-        if isinstance(named, str) and os.path.isfile(named):
-            return Path(named)
+        if isinstance(named, str) and named:
+            path = Path(named) if os.path.isabs(named) else held.cwd / named
+            if path.is_file():
+                return path
         if held._shape is not _UNSET:
             return None
     found = LOCATE(ident) if LOCATE is not None else None
