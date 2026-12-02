@@ -90,6 +90,10 @@
   --frost-tint: var(--sidebar);
   --frost-panel: 50%;
   --frost-blur: 3px;
+  /* Over a dark model area (the Background Dark, or System in a dark app) a light panel takes almost all its own
+   * colour, or the dark picture through it greys it: white at 94% measures as the navbar beside it. */
+  --frost-tint-over-dark: white;
+  --frost-panel-over-dark: 94%;
   --background: oklch(1 0 0);
   --foreground: oklch(0.145 0 0);
   --card: oklch(1 0 0);
@@ -160,6 +164,9 @@
    * a light model it measures as the dark navbar beside it. */
   --frost-tint: color-mix(in oklab, var(--sidebar) 10%, black);
   --frost-panel: 82%;
+  /* Over a dark model area a dark panel needs no darkening: the sidebar's own colour at 80% measures as the navbar. */
+  --frost-tint-over-dark: var(--sidebar);
+  --frost-panel-over-dark: 80%;
   --background: #2c2c2c;
   --foreground: oklch(0.985 0 0);
   --card: oklch(0.31 0 0);
