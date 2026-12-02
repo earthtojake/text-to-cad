@@ -24,7 +24,7 @@ are refused by name.
 
 **Meshes**: a link mesh is an STL or a 3MF (its numbers as they are, which the description's
 mesh scale makes metres) or a GLB (metres), each drawn as the stills draw that file; a box,
-cylinder or sphere is made by the kernel and meshed as a part is (``mesh.py``). The
+cylinder or sphere is meshed in numpy as the viewer meshes it (``lib/urdf/primitiveMesh.js``). The
 robot is drawn in millimetres, and a length of it -- where ``display.clip.at`` stands, a Quick Edit
 packet's camera, Measure's points, the ink -- is read in its metres, as the viewer reads and draws one
 (``millimetresPerUnit`` and ``millimetresPerSceneUnit`` 1000). A ``package://NAME/REST`` mesh is
@@ -45,6 +45,7 @@ import numpy as np
 
 from cad.engine import mesh_uri, urdf_source
 from cad.engine.formats import Foreign, FormatError, Part, Placed, assemble, files_of
+from cad.engine.formats.buffer import buffer
 from cad.engine.mesh_uri import package_root
 from cad.engine.robot_model import Dialect, SourceError
 from cad.engine.said import plain, quoted
@@ -399,30 +400,99 @@ def read_robot(path: Path) -> Robot:
 # --- meshes and the structure -------------------------------------------------------------------
 
 
+# A primitive's circles: the segments a circle takes (the viewer's ``lib/urdf/primitiveMesh.js``, whose numbers these are).
+CHORD, ANGLE, MIN_SEGMENTS, MAX_SEGMENTS = 5e-4, 0.35, 8, 512
+
+
+def primitive_segments(radius: float, diagonal: float) -> int:
+    """How many segments a circle of ``radius`` takes on a shape of bounding ``diagonal``."""
+    chord, theta = CHORD * diagonal, ANGLE
+    if 0 < chord < radius:
+        theta = min(theta, 2 * math.acos(1 - chord / radius))
+    return max(MIN_SEGMENTS, min(MAX_SEGMENTS, math.ceil(2 * math.pi / theta)))
+
+
+def _ring(segments: int, radius: float, latitude: float, z: float) -> tuple[np.ndarray, np.ndarray]:
+    angle = np.arange(segments) * (2 * math.pi / segments)
+    direction = np.stack([np.cos(angle) * math.cos(latitude), np.sin(angle) * math.cos(latitude),
+                          np.full(segments, math.sin(latitude))], 1)
+    return direction * radius + [0.0, 0.0, z], direction
+
+
+def _join(upper: int, lower: int, segments: int) -> np.ndarray:
+    at = np.arange(segments)
+    following = (at + 1) % segments
+    a, b, c, d = upper + at, upper + following, lower + at, lower + following
+    return np.stack([a, c, d, a, d, b], 1).reshape(-1, 3)
+
+
+def _fan(ring: int, pole: int, segments: int, top: bool) -> np.ndarray:
+    at = np.arange(segments)
+    following = (at + 1) % segments
+    first, second = (ring + at, ring + following) if top else (ring + following, ring + at)
+    return np.stack([first, second, np.full(segments, pole)], 1)
+
+
+def primitive_mesh(kind: str, size: list[float]) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """A box (``size`` its sides), a cylinder (radius, length; along Z) or a sphere (radius), centred on its own
+    origin as URDF places them: points, unit normals and triangles, as the viewer meshes it."""
+    points: list[np.ndarray] = []
+    normals: list[np.ndarray] = []
+    triangles: list[np.ndarray] = []
+    count = 0
+
+    def add(where: np.ndarray, normal: np.ndarray) -> int:
+        nonlocal count
+        points.append(np.asarray(where, float).reshape(-1, 3))
+        normals.append(np.broadcast_to(np.asarray(normal, float), points[-1].shape))
+        count += len(points[-1])
+        return count - len(points[-1])
+
+    if kind == "box":
+        h = np.asarray(size, float) / 2
+        for normal, corners in (((1, 0, 0), [(1, -1, -1), (1, 1, -1), (1, 1, 1), (1, -1, 1)]),
+                                ((-1, 0, 0), [(-1, 1, -1), (-1, -1, -1), (-1, -1, 1), (-1, 1, 1)]),
+                                ((0, 1, 0), [(1, 1, -1), (-1, 1, -1), (-1, 1, 1), (1, 1, 1)]),
+                                ((0, -1, 0), [(-1, -1, -1), (1, -1, -1), (1, -1, 1), (-1, -1, 1)]),
+                                ((0, 0, 1), [(-1, -1, 1), (1, -1, 1), (1, 1, 1), (-1, 1, 1)]),
+                                ((0, 0, -1), [(-1, 1, -1), (1, 1, -1), (1, -1, -1), (-1, -1, -1)])):
+            base = add(np.asarray(corners, float) * h, normal)
+            triangles.append(np.array([[base, base + 1, base + 2], [base, base + 2, base + 3]]))
+    elif kind == "cylinder":
+        radius, length = size
+        segments = primitive_segments(radius, math.sqrt(2 * (2 * radius) ** 2 + length ** 2))
+        top = add(*_ring(segments, radius, 0.0, length / 2))
+        bottom = add(*_ring(segments, radius, 0.0, -length / 2))
+        triangles.append(_join(top, bottom, segments))
+        for ring, z, up in ((top, length / 2, True), (bottom, -length / 2, False)):
+            normal = (0.0, 0.0, 1.0 if up else -1.0)
+            centre = add([0.0, 0.0, z], normal)
+            rim = add(np.concatenate(points)[ring:ring + segments], normal)
+            triangles.append(_fan(rim, centre, segments, up))
+    else:
+        radius = size[0]
+        segments = primitive_segments(radius, 2 * radius * math.sqrt(3))
+        rings = max(2, math.ceil(segments / 2))
+        north = add([0.0, 0.0, radius], (0.0, 0.0, 1.0))
+        south = add([0.0, 0.0, -radius], (0.0, 0.0, -1.0))
+        starts = [add(*_ring(segments, radius, math.pi / 2 - math.pi * ring / rings, 0.0)) for ring in range(1, rings)]
+        triangles.append(_fan(starts[0], north, segments, True))
+        triangles += [_join(upper, lower, segments) for upper, lower in zip(starts, starts[1:])]
+        triangles.append(_fan(starts[-1], south, segments, False))
+    shading = np.concatenate(normals)
+    return np.concatenate(points), shading / np.linalg.norm(shading, axis=1, keepdims=True), np.concatenate(triangles)
+
+
 def _primitive(kind: str, dimensions: tuple, where: str) -> Any:
-    """A box, cylinder or sphere (metres) as a part, centred on its frame as URDF centres them (a cylinder
-    along Z), in millimetres, meshed as a part is; its lines
-    the edges where its faces fold (the viewer draws a primitive as a mesh: its rims, no seam and
-    no tangent join)."""
-    from OCP.BRepPrimAPI import BRepPrimAPI_MakeBox, BRepPrimAPI_MakeCylinder, BRepPrimAPI_MakeSphere
-    from OCP.gp import gp_Ax2, gp_Dir, gp_Pnt
-
-    from cad.engine.mesh import SEAM, TANGENT, Mesh, mesh_shape
-
+    """A box, cylinder or sphere (metres) as a part, in millimetres, meshed as the viewer meshes it
+    (``primitive_mesh``); its lines the edges where its faces fold (``buffer.py``'s rule: its rims and a box's
+    edges, no seam)."""
     size = [1000.0 * float(value) for value in dimensions]
     if any(value <= 0 for value in size):
         raise RobotError(f"{plain(where)} is a {kind} with a dimension that is not positive")
-    if kind == "box":
-        shape = BRepPrimAPI_MakeBox(gp_Pnt(*(-value / 2 for value in size)), *size).Shape()
-    elif kind == "sphere":
-        shape = BRepPrimAPI_MakeSphere(size[0]).Shape()
-    else:
-        radius, length = size
-        shape = BRepPrimAPI_MakeCylinder(gp_Ax2(gp_Pnt(0, 0, -length / 2), gp_Dir(0, 0, 1)), radius, length).Shape()
-    meshed = mesh_shape(shape, parallel=False)
-    folds = ~np.isin(meshed.edges[:, 3], [SEAM, TANGENT])
-    return Mesh(meshed.positions, meshed.normals, meshed.indices, meshed.faces, meshed.edges[folds],
-                meshed.edge_points, meshed.vertices)
+    points, normals, triangles = primitive_mesh(kind, size)
+    mesh, _uvs = buffer(points, triangles, normals=normals)
+    return mesh
 
 
 def _mesh_parts(mesh: tuple, colour: str, where: str) -> list[tuple[Part, np.ndarray]]:
