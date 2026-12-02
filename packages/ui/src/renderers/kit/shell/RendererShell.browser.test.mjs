@@ -935,21 +935,25 @@ test('a file opens framed at 100% of its own ruler: the open fit is the fit, wha
     const camera = window.__cadCamera();
     const canvas = document.querySelector('[data-testid="one"] [aria-busy] > div > canvas');
     const frame = canvas.closest('[data-slot=cad-file-view]');
-    const strip = Number.parseFloat(getComputedStyle(frame).getPropertyValue('--cad-tools-bottom')) || 0;
-    // What an open panel leaves of the picture, which runs under it: the room a fit frames in.
-    const box = canvas.getBoundingClientRect();
-    const panel = frame.querySelector(':scope > aside[data-panel-overlay="docked"][data-open]:not([hidden])');
-    const width = box.width - (panel ? panel.getBoundingClientRect().right - box.left : 0);
-    return { projection: camera.projection, halfHeight: camera.halfHeight, zoomPercent: camera.zoomPercent,
-      bounds: camera.originalBounds, aspect: width / box.height, room: [strip, box.height] };
+    // The room a fit frames in: the whole picture across, the panel open or not, and down what the strip and Quick Edit
+    // leave of it, as the frame measures them (`lib/fitClearance.js`).
+    const box = canvas.getBoundingClientRect(), outer = frame.getBoundingClientRect(), style = getComputedStyle(frame);
+    const strip = Number.parseFloat(style.getPropertyValue('--cad-tools-bottom')) || 0, quick = Number.parseFloat(style.getPropertyValue('--cad-quick-edit-reserve')) || 0;
+    const top = strip ? Math.max(0, outer.top + strip - box.top) : 0, bottom = quick ? Math.max(0, box.bottom - (outer.bottom - quick)) : 0;
+    return { projection: camera.projection, halfHeight: camera.halfHeight, zoomPercent: camera.zoomPercent, viewShift: camera.viewShift,
+      bounds: camera.originalBounds, aspect: box.width / box.height, room: [top + bottom, box.height], shift: (top - bottom) / 2 };
   });
   assert.equal(opened.projection, 'orthographic');
+  // The panel is open over the picture's left edge, and the fit takes no account of it (below): a fit is the same open or
+  // shut, centred on the whole view across.
+  assert.equal(await pane.locator('[data-cad-surface]').getAttribute('data-sidebar'), 'open');
   // 100% means "framed as the file opens". It is a ruler the viewport computes independently
   // of the fit, so the two agreeing is the whole claim: a fit taken under the opening
   // PERSPECTIVE lens and then converted to orthographic used to land near 89% of it.
   assert.equal(Math.round(opened.zoomPercent), 100, `opened at ${opened.zoomPercent}% of its own ruler`);
-  // And it is the half-height the fit mathematics gives for this box at the aspect of what an open panel leaves of the
-  // canvas, in the room the strip leaves under it.
+  // And it is the half-height the fit mathematics gives for this box at the picture's whole aspect, in the room the strip
+  // and Quick Edit leave of its height; the picture moved down into the middle of that room.
+  assert.ok(Math.abs(opened.viewShift - opened.shift) <= 0.5, `moved into the room's middle: ${opened.viewShift} vs ${opened.shift}`);
   const expected = interactiveCameraFrameForBounds(THREE, {
     camera: Object.assign(new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 1000), { fov: CAD_DEFAULT_VERTICAL_FOV_DEGREES }),
     controls: { target: new THREE.Vector3() }, bounds: opened.bounds, frameAspect: opened.aspect,
@@ -1309,7 +1313,7 @@ test('a renderer says more about its load than a download: finding the file, edi
   const stripBox = await pane.getByRole('group', { name: 'Interaction tools' }).boundingBox();
   assert.ok(Math.abs(rest.x + rest.width / 2 - (stripBox.x + stripBox.width / 2)) <= 1 && Math.abs(frameBox.y + frameBox.height - 16 - rest.y - rest.height) <= 1,
     `Quick Edit is the bar on the strip's line, 16px off the bottom: ${JSON.stringify([rest, stripBox, frameBox])}`);
-  assert.ok(rest.width <= 400 && rest.height <= 44 && await pane.locator('[data-quick-edit-context]').count() === 0, `nothing picked: one row: ${JSON.stringify(rest)}`);
+  assert.ok(rest.width <= 560 && rest.height <= 44 && await pane.locator('[data-quick-edit-context]').count() === 0, `nothing picked: one row: ${JSON.stringify(rest)}`);
   await canvasElement.click({ button: 'right', position: { x: 300, y: 200 } });
   await page.getByRole('menuitem', { name: 'Note the press', exact: true }).click();
   await pane.locator('[data-quick-edit-context]').waitFor();
@@ -1441,7 +1445,7 @@ test('an alert the model survives, the loading step, the strip and Quick Edit ar
 });
 
 // The one panel (`sidebars.js`): it stands over the picture's left edge, the picture keeping the whole view; where open
-// it would leave under 640px of the view clear (872px of view, with its 232px) it starts collapsed (never written).
+// it would leave under 640px of the view clear (856px of view, with its 216px) it starts collapsed (never written).
 test('the panel stands over the picture, and starts collapsed where under 640px of the view would stay clear, without writing it', async (t) => {
   const origin = await serve(t);
   const page = await browser.newPage({ viewport: { width: 1400, height: 640 } });
@@ -1485,15 +1489,15 @@ test('the panel stands over the picture, and starts collapsed where under 640px 
   await waitMode('open');
   assert.ok(await centredOnArea(), 'open: the strip on the view\'s centre line');
   assert.ok(await overStage());
-  assert.equal(await drawnWidth(), 232);
-  // Down to 872px it still starts open: 640px of the view stay clear beside the 232px panel.
-  await width(872);
+  assert.equal(await drawnWidth(), 216);
+  // Down to 856px it still starts open: 640px of the view stay clear beside the 216px panel.
+  await width(856);
   await waitMode('open');
   assert.ok(await overStage());
-  assert.equal(await drawnWidth(), 232, 'a narrower view never narrows the panel');
+  assert.equal(await drawnWidth(), 216, 'a narrower view never narrows the panel');
   // Below it collapses on its own, unwritten, and wide again it opens on its own: with no choice on the file, it
   // follows the view across the line.
-  await width(867);
+  await width(851);
   await waitMode('closed');
   assert.ok(!/"open":/.test(await kept()), 'what the width does is not kept');
   await width(1300);
@@ -1504,7 +1508,7 @@ test('the panel stands over the picture, and starts collapsed where under 640px 
   await pane.locator('[data-navbar-panel="left"][aria-expanded="false"]').click();
   await waitMode('open');
   assert.ok(await overStage(), 'opened in a narrow view, over the picture');
-  assert.equal(await drawnWidth(), 232, 'opened in a narrow view, at its one width');
+  assert.equal(await drawnWidth(), 216, 'opened in a narrow view, at its one width');
   assert.ok(await centredOnArea(), 'the strip stays on the view\'s centre, over the panel');
   assert.ok(/"open":true/.test(await kept()), 'the choice is kept');
   await page.keyboard.press('Escape');
@@ -1530,7 +1534,7 @@ test('the panel stands over the picture, and starts collapsed where under 640px 
   await pane.getByRole('separator', { name: 'Resize panel' }).press('Home');
   await grip.press('ArrowRight');
   await grip.press('ArrowRight');
-  await page.waitForFunction(() => Math.round(document.querySelector('[data-testid="one"] aside[data-flat-panel]').getBoundingClientRect().width) === 232);
+  await page.waitForFunction(() => Math.round(document.querySelector('[data-testid="one"] aside[data-flat-panel]').getBoundingClientRect().width) === 216);
   await pane.locator('[data-navbar-panel="left"]').click();
   assert.equal(await mode(), 'closed');
   // A mouse resting on the toggle peeks it: over the view, the canvas the size it was and the camera where it was;
@@ -1605,8 +1609,8 @@ test('the strip and Quick Edit stay centred on the view at 1440, 867 and 620 wit
     await settle(page);
     const at = await read();
     assert.ok(Math.abs(at.strip - at.view) <= 1, `${width}: the strip on the view's centre: ${JSON.stringify(at)}`);
-    // Quick Edit on the view's centre too, 400px at most, 16px in from each side: over the panel where they meet.
-    assert.ok(Math.abs(at.bar - at.view) <= 1 && Math.abs(at.barWidth - Math.min(400, at.width - 32)) <= 1, `${width}: Quick Edit on the view's centre: ${JSON.stringify(at)}`);
+    // Quick Edit on the view's centre too, 560px at most, 16px in from each side: over the panel where they meet.
+    assert.ok(Math.abs(at.bar - at.view) <= 1 && Math.abs(at.barWidth - Math.min(560, at.width - 32)) <= 1, `${width}: Quick Edit on the view's centre: ${JSON.stringify(at)}`);
     assert.ok(at.panels > 0 && at.stripOver && at.barOver, `${width}: the strip and Quick Edit over the panel where they meet: ${JSON.stringify(at)}`);
     if (width === 620) assert.ok(at.overlap, 'at 620 the bar meets the panel, and stands over it');
   }
@@ -1623,7 +1627,7 @@ test('the strip and Quick Edit stay centred on the view at 1440, 867 and 620 wit
 // Copy Prompt, Quick Edit's one action where the host takes no message (the web's), is the copy glyph alone, primary:
 // 28px on a desktop, 36px on a phone, its name and its tooltip "Copy Prompt". Words beside it took a third of the note's
 // row and stood between the text and the note's scrollbar.
-test('Copy Prompt is the copy glyph alone, primary, named and hinted "Copy Prompt", at the 400px bar and a phone\'s', async (t) => {
+test('Copy Prompt is the copy glyph alone, primary, named and hinted "Copy Prompt", at the 560px bar and a phone\'s', async (t) => {
   const origin = await serve(t);
   const page = await browser.newPage({ viewport: { width: 1500, height: 900 } });
   t.after(() => page.close());
@@ -1641,8 +1645,8 @@ test('Copy Prompt is the copy glyph alone, primary, named and hinted "Copy Promp
     return { actions: buttons.length, bar: Math.round(element.getBoundingClientRect().width), size: [Math.round(box.width), Math.round(box.height)],
       name: copy.getAttribute('aria-label'), variant: copy.dataset.variant, words: copy.textContent.trim(), glyph: Boolean(copy.querySelector('svg')) };
   });
-  // 400px on a desktop; a phone's (432px) the window's full width less 8px a side, uncapped.
-  for (const [width, barWidth, size] of [[1440, 400, 28], [432, 416, 36]]) {
+  // 560px on a desktop; a phone's (432px) the window's full width less 8px a side, uncapped.
+  for (const [width, barWidth, size] of [[1440, 560, 28], [432, 416, 36]]) {
     await page.locator('#root > div').first().evaluate((element, width) => element.style.setProperty('width', `${width}px`, 'important'), width);
     await settle(page);
     // The button's size eases (the primitive's `transition-all`): read it once it has.
@@ -1656,10 +1660,10 @@ test('Copy Prompt is the copy glyph alone, primary, named and hinted "Copy Promp
 });
 
 // The panel is budgeted for three tabs: the widest three a model can have (Model, Params and Motion) and the search's icon
-// fit the 232px panel in English, with no ⋯. A fourth (the qdd actuator's Joints) puts the tabs that do not fit in ⋯, in
+// fit the 216px panel in English, with no ⋯. A fourth (the qdd actuator's Joints) puts the tabs that do not fit in ⋯, in
 // order, the open tab always shown, a tab chosen from it taking the last shown tab's place (`FlatPanel.jsx`'s `fitTabs`);
 // at the grip's 200px the same. Measured as drawn: nothing in the row overlapping, cut or past the panel.
-test('three tabs and the search fit the 232px panel with no ⋯; a fourth is ⋯\'s, the open tab still shown, at 232px and 200px; a phone\'s sheet draws the same tabs and rows', async (t) => {
+test('three tabs and the search fit the 216px panel with no ⋯; a fourth is ⋯\'s, the open tab still shown, at 216px and 200px; a phone\'s sheet draws the same tabs and rows', async (t) => {
   const origin = await serve(t);
   const { page, errors } = await newPage(t);
   await page.goto(`${origin}/?file=panel-qdd-three.harness`);

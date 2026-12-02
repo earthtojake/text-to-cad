@@ -176,7 +176,7 @@ function projector(camera, box) {
   return point => {
     const offset = sub(point, camera.target);
     const shift = camera.viewShift ?? 0;
-    return [box.x + shift + (dot(offset, right) / halfWidth * 0.5 + 0.5) * box.width, box.y + (0.5 - dot(offset, up) / camera.halfHeight * 0.5) * box.height];
+    return [box.x + (dot(offset, right) / halfWidth * 0.5 + 0.5) * box.width, box.y + shift + (0.5 - dot(offset, up) / camera.halfHeight * 0.5) * box.height];
   };
 }
 // Display: the navbar's (`kit/shell/DisplaySettings.jsx`), its card's Style the modes a file offers (an option each),
