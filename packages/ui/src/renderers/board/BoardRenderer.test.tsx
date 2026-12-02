@@ -162,7 +162,9 @@ async function open(name = 'blinky.kicad_pcb', { strict = false, systemBackgroun
     viewCore: fakeCore({ partOf: () => null }), events });
   let controller: any = null;
   const live = { bind(next: unknown) { controller = next; return () => { controller = null; }; } };
-// its card Side, Style (its presets) | Background, and Reset.
+  // The renderer's preferences: the viewport's Background among them (System unless a test picks).
+  const preferences = createCadPreferences(systemBackground ? { initial: { viewportBackground: 'system' } } : {});
+  const renderers = [createBoardRenderer({ client, live, preferences, kicadPlotter })];
   const host = {
     files: { id: 'one', stat: async (path: string) => ({ path, name: path.split('/').pop(), kind: 'file', size: 400, extension: 'kicad_pcb' }) },
     navigation: { openFile: noop },
@@ -200,7 +202,7 @@ const opened = async (pane: HTMLElement) => {
 };
 const strip = (pane: HTMLElement) => within(pane).getByRole('group', { name: 'Interaction tools' });
 // The board's view settings, the navbar's Display (`kit/shell/DisplaySettings.jsx`, `BoardDisplay.jsx`'s `boardViewGroups`):
-// its card Side | Style (its presets), Background, and Reset.
+// its card Side, Style (its presets) | Background, and Reset.
 const cornerStack = (pane: HTMLElement) => pane.querySelector<HTMLElement>('[data-navbar-view-controls]');
 const viewButtons = (pane: HTMLElement) => [...(cornerStack(pane)?.querySelectorAll('button') ?? [])]
   .map(button => button.getAttribute('aria-label') || button.textContent);
@@ -311,7 +313,7 @@ const tap = (pane: HTMLElement, at: [number, number], init: Record<string, unkno
   fireEvent.pointerUp(canvas, event);
 };
 
-  expect(cardSections(pane)).toEqual([[['side', 'Top'], ['display', 'Board']], [['background', 'System']]]);
+it("a board's strip is a drawing's — Select (in hand), Draw, Measure; its view settings (Side, Style | Background) the navbar's Display card; its panel is docked, open, the Parts, the Nets, then the Layers", async () => {
   const { pane, dispose } = await open();
   await opened(pane);
   const tools = strip(pane);
@@ -327,7 +329,7 @@ const tap = (pane: HTMLElement, at: [number, number], init: Record<string, unkno
   expect([cornerStack(pane)!.closest('[data-viewer-navbar]') !== null, pane.querySelector('[data-view-corner-stack]')]).toEqual([true, null]);
   // Each dropdown shows its choice with its icon; its options each theirs, the one on screen chosen. There is no
   // Projection; Reset is off while the board is as it opened for the first time.
-    .toEqual([[['side', 'display'], ['background']], null]);
+  expect(cardSections(pane)).toEqual([[['side', 'Top'], ['display', 'Board']], [['background', 'System']]]);
   expect(within(displayCard()!).getByRole('button', { name: 'Reset' }).hasAttribute('disabled')).toBe(true);
   expect(viewRows(pane, 'data-board-side-option')).toEqual([['Top', 'true', true], ['Bottom', 'false', true]]);
   expect(await presets(pane)).toEqual([['Board', 'true', true], ['Copper', 'false', true], ['Assembly', 'false', true], ['Placement', 'false', true]]);
@@ -1206,7 +1208,7 @@ it("at 900px the panel stands open over the board's left edge, and below 700px i
   await waitFor(() => expect(document.querySelector('[data-panel-sheet]')).toBeNull());
   expect(viewButtons(phone.pane)).toEqual(['Display', 'Preview']);
   expect([cardSections(phone.pane).map(rows => rows.map(([id]) => id)), document.querySelector('[data-vaul-drawer], [data-view-sheet]')])
-    .toEqual([[['side'], ['display', 'background']], null]);
+    .toEqual([[['side', 'display'], ['background']], null]);
   pickView(phone.pane, 'data-board-side-option', 'bottom');
   await waitFor(() => expect(drawn.at(-1)).toMatchObject({ side: 'bottom' }));
   expect([viewValue(phone.pane, 'side'), displayCard() !== null]).toEqual(['bottom', true]);
