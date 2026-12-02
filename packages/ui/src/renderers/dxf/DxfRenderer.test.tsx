@@ -168,14 +168,14 @@ it('Select draws the shared box on a plain drag, one solid blue box taking what 
     fireEvent.pointerUp(canvas, { ...press, ...at(...to) });
     return drawn;
   };
-  expect(drag([36, 42], [33, 39])).toBe('solid rgb(41, 121, 255)');
+  expect(drag([36, 42], [33, 39])).toBe('solid rgb(59, 140, 240)');
   const controller = await waitFor(() => { expect(drawing.controller).not.toBeNull(); return drawing.controller; });
   await waitFor(() => expect(controller.readState().selectedEntities).toEqual(['33']));
   expect(painted.at(-1)).toEqual(fitted);
   // The same box left to right looks the same and takes the same circle, after a tap on nothing lets go of it.
   drawing.tap(80, 10);
   await waitFor(() => expect(controller.readState().selectedEntities).toEqual([]));
-  expect(drag([33, 39], [36, 42])).toBe('solid rgb(41, 121, 255)');
+  expect(drag([33, 39], [36, 42])).toBe('solid rgb(59, 140, 240)');
   await waitFor(() => expect(controller.readState().selectedEntities).toEqual(['33']));
   // A Shift drag pans, as a right, middle, Ctrl or Cmd drag does: a press that wavers no further than a tap moves nothing.
   const shift = { ...press, shiftKey: true };

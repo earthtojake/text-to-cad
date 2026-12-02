@@ -51,7 +51,7 @@ export function resolveViewportTheme(background, systemColorScheme) {
   return { background: choice, ...VIEWPORT_LOOKS[scheme] };
 }
 
-const selectionColors = brand => Object.freeze({
+const selectionColors = (brand, brandText) => Object.freeze({
   // A picked part's outline, a picked face's and a picked edge: the brand itself, a line that reads on light faces.
   outline: brand,
   // What a picked part (and face) is pulled toward: a light blue, so the part keeps its shading under it.
@@ -59,19 +59,25 @@ const selectionColors = brand => Object.freeze({
   // A picked part in a view with no lines (a mesh file's): a shade deeper, as it has no outline.
   meshFill: "#6aaeff",
   // What the pointer is over: the fill's blue, pulled toward more weakly.
-  hover: "#8dc5ff"
+  hover: "#8dc5ff",
+  // A 2D view's selection drawn as ink on its paper (a board's, a schematic's): the brand's text blue,
+  // 4.5:1 on light paper (`--brand-text`); on a dark sheet the fill's light blue.
+  ink: brandText
 });
 
 /**
- * A picked part's colours in each viewport scheme (`outline`, `fill`, `meshFill`, `hover`): the
+ * A picked part's colours in each viewport scheme (`outline`, `fill`, `meshFill`, `hover`, and `ink`, a 2D view's): the
  * outline the brand (`appTheme.js`'s, the `--brand` token) of the viewport's scheme, the fills the
  * light blues under it. The design system takes its blue from the selection, not the other way round:
  * a selection drawn in a lighter brand read as washed out on a model.
  */
 export const SELECTION_COLORS = Object.freeze({
-  light: selectionColors(APP_THEME_COLORS.light.brand),
-  dark: selectionColors(APP_THEME_COLORS.dark.brand)
+  light: selectionColors(APP_THEME_COLORS.light.brand, APP_THEME_COLORS.light.brandText),
+  dark: selectionColors(APP_THEME_COLORS.dark.brand, "#8dc5ff")
 });
+
+/** A hex colour's `"r, g, b"`, for an `rgba()` wash of it. */
+export const rgbOf = hex => [1, 3, 5].map(at => parseInt(hex.slice(at, at + 2), 16)).join(", ");
 
 /** The selection's colours for a viewport scheme; anything but `"dark"` is light. */
 export function selectionColorsFor(scheme) {
@@ -79,19 +85,20 @@ export function selectionColorsFor(scheme) {
 }
 
 /**
- * The scene's colours. `selected` a measurement or a mark picked, `selectedFill` a picked part's or
- * reference's fill, `selectedEdge` a picked edge's line, `selectedMesh` a picked mesh's pull (a view
- * with no lines draws no outline round it), `hover` what the pointer is over;
- * `box` the box select's frame and its fill.
+ * The scene's colours, every one the selection's (`SELECTION_COLORS`), so a view has one blue for what is
+ * picked: `selected` a measurement or a mark picked (the outline's blue), `selectedFill` a picked
+ * reference's fill (it has no outline: the mesh's deeper fill), `selectedEdge` a picked edge's line,
+ * `selectedMesh` a picked mesh's pull (a view with no lines draws no outline round it), `hover` what the
+ * pointer is over; `box` the box select's frame and its fill, the outline's blue.
  */
 export const SCENE_COLORS = Object.freeze({
-  selected: "#2979ff",
-  selectedFill: "#4f9dff",
+  selected: SELECTION_COLORS.light.outline,
+  selectedFill: SELECTION_COLORS.light.meshFill,
   // The light scheme's selection colours (`SELECTION_COLORS`), for what draws in one scheme only.
   hover: SELECTION_COLORS.light.hover,
   selectedEdge: SELECTION_COLORS.light.outline,
   selectedMesh: SELECTION_COLORS.light.meshFill,
-  box: Object.freeze({ border: "#2979ff", fill: "rgba(41, 121, 255, 0.12)" })
+  box: Object.freeze({ border: SELECTION_COLORS.light.outline, fill: `rgba(${rgbOf(SELECTION_COLORS.light.outline)}, 0.12)` })
 });
 
 /**

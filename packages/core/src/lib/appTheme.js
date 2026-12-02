@@ -24,8 +24,8 @@
 
 /** `{ background, foreground, canvas }` as `#rrggbb`, per colour scheme. */
 export const APP_THEME_COLORS = Object.freeze({
-  light: Object.freeze({ background: "#ffffff", foreground: "#0a0a0a", canvas: "#dbe1e9", brand: "#3b8cf0" }),
-  dark: Object.freeze({ background: "#282b33", foreground: "#fafafa", canvas: "#2c323d", brand: "#3b8cf0" })
+  light: Object.freeze({ background: "#ffffff", foreground: "#0a0a0a", canvas: "#dbe1e9", brand: "#3b8cf0", brandText: "#2a6fd0" }),
+  dark: Object.freeze({ background: "#282b33", foreground: "#fafafa", canvas: "#2c323d", brand: "#3b8cf0", brandText: "#6aaeff" })
 });
 
 /**

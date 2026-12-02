@@ -26,6 +26,8 @@ for (const [scheme, selector] of [["light", ":root, .light"], ["dark", ".dark"]]
   test(`in the ${scheme} theme core's brand, the 3D selection's outline, is the --brand token`, () => {
     assert.equal(APP_THEME_COLORS[scheme].brand, declared(selector, "brand"));
     assert.equal(SELECTION_COLORS[scheme].outline, declared(selector, "brand"));
+    assert.equal(APP_THEME_COLORS[scheme].brandText, declared(selector, "brand-text"));
+    if (scheme === "light") assert.equal(SELECTION_COLORS.light.ink, declared(selector, "brand-text"));
   });
   test(`in the ${scheme} theme every view's canvas is the --canvas token`, () => {
     const canvas = declared(selector);

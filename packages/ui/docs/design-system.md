@@ -142,7 +142,7 @@ blue-grey in dark, over a canvas a step deeper in each.
 | `--primary` | oklch .205 | oklch .922 | the one filled button, a switch that is on |
 | `--brand`, `--ring` | #3b8cf0 | #3b8cf0 | focus rings; a text selection (`--selection`, the brand at 30%); a picked part's outline in the model |
 | `--brand-text`, `--brand-icon` | #2a6fd0, #2f7de0 | #6aaeff | a search's match; the tool in hand's glyph, the changed dot |
-| `--brand-subtle` | the brand 12% into the background | 22% | a selected row |
+| `--brand-subtle` | the brand 18% into the background | 22% | a selected row |
 | `--warning`, `--destructive` | amber, red | amber, red | a warning's icon, edge and tint (its words `--warning-foreground`); an error |
 
 - **The brand marks focus and state, never an action**: focus rings and a focused field's edge, a text selection, a
@@ -157,12 +157,24 @@ blue-grey in dark, over a canvas a step deeper in each.
   `--brand-text` is darker, for text, as that blue reads dark and odd on a glyph.
 - **A link in the chrome** (the app menu's version, "Made by") is muted `text-tiny` that turns the foreground and
   underlined under the pointer or keyboard focus. A slider's colours are its own `--slider-*` tokens.
-- **The scene's colours are core's** (`@cad/core/lib/viewportTheme.js`). A picked part's outline (a selected part's, a
-  picked face's, a picked edge) is `--brand`, #3b8cf0, deep enough to read as a line on a model's light faces; its fill
-  #8dc5ff, a mesh's (no outline) #6aaeff, hover #8dc5ff pulled toward more weakly (`SELECTION_COLORS`). The chrome's
-  blue is the selection's, not the other way round: a selection in the lighter logo blue read as washed out on a model. A measurement or a mark picked is #2979ff, the box select #2979ff over a 12% fill, the
-  grid's colour per scheme. `@cad/core/lib/appTheme.js` writes `--canvas`, `--background`, `--foreground` and `--brand`
-  out again for what cannot read a stylesheet; change both together (`styles/canvas.test.js` fails when they drift).
+- **One blue, in three strengths, for the chrome and the model alike.** What is focused, picked or in hand is blue,
+  and every blue that says so is one of these; nothing else is blue but the logo and what a file draws in its own
+  colours (a board's layers, a render look's lights and palettes, the X/Y/Z axes, the measurements' series).
+
+  | Blue | Where (token or `@cad/core/lib/viewportTheme.js`'s `SELECTION_COLORS`) | Used for |
+  | --- | --- | --- |
+  | #3b8cf0 | `--brand`, `--ring`; `outline` | a line or edge that marks: the focus ring, a picked part's, face's and edge's outline, a picked measurement or mark, the box select's frame (its fill this at 12%), the update button's fill |
+  | #8dc5ff | `fill`, `hover` | what a picked part is pulled toward under its outline, and what the pointer is over (pulled toward more weakly); a 2D selection on a dark sheet (`ink`) |
+  | #6aaeff | `meshFill`; `--brand-text`, `--brand-icon` in dark | a pick with no outline round it (a mesh file's part, a reference), a shade deeper as it has no line; brand text and glyphs on the dark theme |
+  | #2a6fd0, #2f7de0 | `--brand-text`, `--brand-icon` in light; `ink` | the same blue where it is text (4.5:1) or a glyph (3:1) on light chrome; a 2D selection's ink on light paper (a board's, a schematic's) |
+
+  Tints of these are `color-mix` of the token, never a new hex: `--brand-subtle` (a selected row), `--selection` (a
+  text selection). The chrome's blue is the selection's, not the other way round: a selection in the lighter logo
+  blue read as washed out on a model. The logo keeps its own #249ddd and is the only place it appears. A new blue
+  constant anywhere else is a bug (`renderers/kit/look/sceneColors.test.js` fails on the known ones);
+  `@cad/core/lib/appTheme.js` writes `--canvas`, `--background`, `--foreground`, `--brand` and `--brand-text` out
+  again for what cannot read a stylesheet; change both together (`styles/canvas.test.js` fails when they drift). The
+  grid's colour is per scheme (`GRID_COLORS`).
 
 ### The viewport's scheme
 
