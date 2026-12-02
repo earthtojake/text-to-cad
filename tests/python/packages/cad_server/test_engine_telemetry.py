@@ -592,10 +592,11 @@ class EngineTelemetryTest(unittest.TestCase):
         self.assertIn(f"ImportError: {refused}", sent[0]["failed"])
         self.assertIn("Windows refused to load _multiprocessing", sent[0]["failed"])
         self.assertEqual(len(built), 2, "each read tries the reader again")
-        # A refused pool is reported each time, as each read tried it (``engine_telemetry.first_report``).
+        # A refused pool is reported each time, as each read tried it (``engine_telemetry.first_report``): its own
+        # modules did not import, the cause ``import``.
         counted = self.spooled()
         self.assertEqual([[(crash["type"], crash["cause"]) for crash in line["crashes"]] for line in counted],
-                         [[(KERNEL, "pool")]] * 2)
+                         [[(KERNEL, "import")]] * 2)
         self.assertNotIn("Application Control", json.dumps(counted))
 
     def test_a_command_starts_the_sender_once_the_spool_has_waited_a_window(self) -> None:
