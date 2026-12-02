@@ -469,6 +469,8 @@ test('the library, Open, Reveal and the person\'s settings are guarded requests 
   await client.language(null);
   assert.deepEqual(await client.navigation(), { gizmo: 'axes' }, 'a server that keeps no navigation: the axis balls');
   await client.navigation('cube');
+  assert.deepEqual(await client.grid(), { show: false }, 'a server that keeps no grid: none');
+  await client.grid(true);
   assert.deepEqual(await client.link(), { link: '1700000000.mac', expires: 1700000000 }, 'a fresh link for the address');
   client.reportActivity({ touched: true });
   await new Promise((resolve) => setImmediate(resolve));
@@ -485,6 +487,7 @@ test('the library, Open, Reveal and the person\'s settings are guarded requests 
     ['/api/v1/settings', 'GET', null, null],
     ['/api/v1/settings', 'PUT', '1', { language: { locale: 'zh-CN' } }], ['/api/v1/settings', 'PUT', '1', { language: { locale: null } }],
     ['/api/v1/settings', 'GET', null, null], ['/api/v1/settings', 'PUT', '1', { navigation: { gizmo: 'cube' } }],
+    ['/api/v1/settings', 'GET', null, null], ['/api/v1/settings', 'PUT', '1', { grid: { show: true } }],
     ['/api/v1/local/link', 'GET', null, null],
     ['/api/v1/local/activity', 'POST', '1', { touched: true }],
   ]);

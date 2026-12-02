@@ -19,6 +19,9 @@ import { normalizePlayback } from "../tools/playbar/playbackPreferences.js";
 import { useAppliedViewSettings } from "../view-settings/useAppliedViewSettings.js";
 import { useViewSettings } from "../view-settings/useViewSettings.js";
 import { DISPLAY_RESET_PATCH, cameraForViewSettings, viewerDisplaySettingsForCamera } from "../view-settings/viewerDisplaySettings.js";
+
+// Display's Reset where the grid is the person's (`ViewerHost.showGrid`): the file's own Style and projection alone.
+const { grid: _personGrid, ...FILE_RESET_PATCH } = DISPLAY_RESET_PATCH;
 import { attachLiveBinding } from "./liveBinding.js";
 import { shellLoadReport } from "./loadReport.js";
 import { createViewPromptContext, promptDeliveryError } from "./promptContext.js";
@@ -683,7 +686,18 @@ export function useRendererShell({
     options: DISPLAY_MODE_OPTIONS.filter(option => offeredModes.includes(option.value)),
     onChange: value => { controls.used(`display_${String(value).replace(/-/g, "_")}`); viewSettingsStore.selectMode(value); },
   };
-  const grid = { value: desiredScene.view.grid.enabled, onChange: value => { controls.used("display_grid"); viewSettingsStore.setGrid(value); } };
+  // The grid: the person's, every file's and every view's, where the host keeps it (`ViewerHost.showGrid`), which the
+  // file's own display follows; else the file's own, as Reset puts it back.
+  const personGrid = host?.showGrid ?? null;
+  const gridShown = desiredScene.view.grid.enabled;
+  useEffect(() => {
+    if (personGrid && personGrid.value !== gridShown) viewSettingsStore.setGrid(personGrid.value);
+  }, [personGrid, gridShown, viewSettingsStore]);
+  const grid = { value: personGrid ? personGrid.value : gridShown, global: Boolean(personGrid), onChange: value => {
+    controls.used("display_grid");
+    viewSettingsStore.setGrid(value);
+    personGrid?.onChange(value);
+  } };
   // The scene Preview's own view draws (`PreviewView.jsx`): Render over the file's settings as they stand.
   // Keyed on the store's resolved scene, not the colour scheme: the store takes a new scheme (its
   // `configure`) after this render, and only its scene says the appearance has arrived — keyed on
@@ -746,8 +760,8 @@ export function useRendererShell({
       // Select is the tool in hand (the default one), where a press on ink picks it before a part.
       selecting: !previewing && Boolean(toolModes) && toolMode === toolModes.defaultMode,
       annotateToolActive, annotation, history, deletePicked, toolKeys: toolKeysRef, zoomKeys: zoomKeysRef, animation, previewSettings, displayMode, grid, projection, sceneEffects,
-      // Display's Reset: the Style, the grid and the projection a file with no saved record gets.
-      resetDisplay: () => viewSettingsStore.patch(DISPLAY_RESET_PATCH),
+      // Display's Reset: the file's own Style and projection, and its grid where the grid is not the person's.
+      resetDisplay: () => viewSettingsStore.patch(personGrid ? FILE_RESET_PATCH : DISPLAY_RESET_PATCH),
       previewDesiredScene,
       // The viewport's theme, and Display's Background (the person's, every view's).
       viewport, background: { value: viewport.background, onChange: viewport.setBackground }

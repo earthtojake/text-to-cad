@@ -1,4 +1,4 @@
-"""Display's Navigation: read and changed through `/api/v1/settings`, kept in the person's settings,
+"""Display's Navigation and Show grid, the person's: read and changed through `/api/v1/settings`, kept in the person's settings,
 where every CAD view -- another viewer, the CAD app -- reads the same choice."""
 
 from __future__ import annotations
@@ -33,18 +33,18 @@ class ViewerNavigationTest(unittest.TestCase):
         self.addCleanup(server.shutdown)
         self.port = server.server_address[1]
 
-    def request(self, method: str, body: object = None, *, guard: bool = True) -> tuple[int, object]:
+    def request(self, method: str, body: object = None, *, guard: bool = True, section: str = "navigation") -> tuple[int, object]:
         connection = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
         try:
             headers = {"content-type": "application/json"} if body is not None else {}
             if body is not None and guard:
                 headers["x-cad-viewer"] = "1"
-            payload = None if body is None else {"navigation": body}
+            payload = None if body is None else {section: body}
             connection.request(method, "/api/v1/settings", body=json.dumps(payload) if payload is not None else None, headers=headers)
             response = connection.getresponse()
             data = response.read()
             answer = json.loads(data) if data else None
-            return response.status, answer["navigation"] if response.status == 200 else answer
+            return response.status, answer[section] if response.status == 200 else answer
         finally:
             connection.close()
 
@@ -58,6 +58,14 @@ class ViewerNavigationTest(unittest.TestCase):
         self.assertEqual(self.request("PUT", {"gizmo": "axes"}, guard=False)[0], 403)
         self.assertEqual(self.request("GET"), (200, {"gizmo": "cube"}))
 
+
+    def test_no_grid_until_shown_and_kept_for_every_view(self) -> None:
+        self.assertEqual(self.request("GET", section="grid"), (200, {"show": False}))
+        self.assertEqual(self.request("PUT", {"show": "yes"}, section="grid")[0], 400)
+        self.assertEqual(self.request("PUT", {"show": True}, section="grid"), (200, {"show": True}))
+        self.assertEqual(json.loads(self.state.read_text(encoding="utf-8"))["grid"], {"show": True})
+        self.assertEqual(self.request("PUT", {"show": False}, guard=False, section="grid")[0], 403)
+        self.assertEqual(self.request("GET", section="grid"), (200, {"show": True}))
 
 if __name__ == "__main__":
     unittest.main()

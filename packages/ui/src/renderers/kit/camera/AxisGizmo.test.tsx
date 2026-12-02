@@ -2,8 +2,8 @@ import React from 'react';
 import { act, cleanup, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import AxisGizmo from '../../../../dist/renderers/kit/camera/AxisGizmo.js';
-import { useNavigationGizmo } from '../../../../dist/renderers/kit/camera/useNavigationGizmo.js';
-import { navigationGroup, viewGroups3d } from '../../../../dist/renderers/kit/shell/DisplaySettings.js';
+import { useNavigationGizmo, useShowGrid } from '../../../../dist/renderers/kit/camera/useNavigationGizmo.js';
+import { displaySections, navigationGroup, viewGroups3d } from '../../../../dist/renderers/kit/shell/DisplaySettings.js';
 import { ViewerMobileContext } from '../../../../dist/file-viewer/responsive.js';
 import { createViewPlaneOrientationStore } from './viewportCameraKit.js';
 
@@ -49,7 +49,7 @@ it('a ball turns the view down its axis, the axis already looked down from the o
   expect(parent).not.toHaveBeenCalled();
 });
 
-it('Home frames the opening view, and Flip turns the view to the other side of the model', () => {
+it('Home, the centre ball, frames the opening view, and Flip, on the rim, turns the view to the other side of the model', () => {
   const { activate, turn, home, store } = gizmo(TOP);
   click(screen.getByRole('button', { name: 'Home view' }));
   expect(home).toHaveBeenCalledTimes(1);
@@ -135,4 +135,28 @@ it('Display\'s Navigation: the camera\'s row after Projection, Axis balls then V
   const ids = viewGroups3d({ projection: { value: 'orthographic', onChange() {} }, navigation: { value: 'axes', onChange }, grid: { value: false, onChange() {} } })
     .map((entry: { id: string }) => entry.id);
   expect(ids).toEqual(['projection', 'navigation', 'grid']);
+});
+
+it('Display\'s two sections: the file\'s own (Projection, Style) over the person\'s (Background, Navigation, Show grid)', () => {
+  const groups = viewGroups3d({ projection: { value: 'orthographic', onChange() {} }, mode: { value: 'solid', options: [{ value: 'solid' }], onChange() {} },
+    background: { value: 'light', onChange() {} }, navigation: { value: 'axes', onChange() {} }, grid: { value: true, onChange() {} } });
+  expect(displaySections(groups).map((section: { id: string }[]) => section.map(row => row.id))).toEqual([['projection', 'display'], ['background', 'navigation', 'grid']]);
+  // Navigation's choices carry their glyphs.
+  expect(navigationGroup({ value: 'axes', onChange() {} }).options.every((option: { Icon?: unknown }) => typeof option.Icon === 'function')).toBe(true);
+});
+
+it('the grid: off until the person\'s settings say otherwise, a change kept and read again on return', async () => {
+  let kept = true;
+  const grid = vi.fn(async (show?: boolean) => { if (show !== undefined) kept = show; return { show: kept }; });
+  const { result } = renderHook(() => useShowGrid(grid));
+  expect(result.current?.value).toBe(false);
+  await waitFor(() => expect(result.current?.value).toBe(true));
+  act(() => result.current!.onChange(false));
+  expect(result.current?.value).toBe(false);
+  await waitFor(() => expect(grid).toHaveBeenLastCalledWith(false));
+  expect(kept).toBe(false);
+  kept = true;
+  act(() => { window.dispatchEvent(new Event('focus')); });
+  await waitFor(() => expect(result.current?.value).toBe(true));
+  expect(renderHook(() => useShowGrid(undefined)).result.current).toBeNull();
 });

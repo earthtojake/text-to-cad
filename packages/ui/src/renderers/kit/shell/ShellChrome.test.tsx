@@ -491,9 +491,9 @@ it('a load the model did not survive leaves only the card saying so, and a faile
 
 // A 3D view's settings under a file's navbar (`DisplaySettings.jsx`): Display then Preview at its right end, on a desktop
 // and a phone alike; Display a toggle (pressed while its card is open), its card under the navbar at the view's right
-// edge: Projection | Style, Background, Show grid, and Reset, which puts the file's own settings back, never the Background;
-// with the person's Navigation from the host, its row after Projection.
-it("a 3D view's Display is the navbar's toggle, left of Preview: its card Projection | Style, Background, Show grid and Reset, which leaves the Background; Escape, the X and the button close it, the same on a phone", async () => {
+// edge: Projection, Style | Background, Show grid, and Reset, which puts the file's own settings back, never the Background;
+// the file's rows (Projection, Style) over the person's (Background, and from the host Navigation and Show grid).
+it("a 3D view's Display is the navbar's toggle, left of Preview: its card Projection, Style | Background, Show grid and Reset, which leaves the Background; Escape, the X and the button close it, the same on a phone", async () => {
   const user = userEvent.setup({ skipHover: true });
   const host = testHost({ links: viewerLinks({ version: '0.7.5' }), environment: { colorScheme: 'light', platform: 'darwin' },
     files: { id: 'one', stat: async (path: string) => ({ path, name: path.split('/').pop()!, kind: 'file', extension: 'harness', size: 1 }) } });
@@ -507,7 +507,7 @@ it("a 3D view's Display is the navbar's toggle, left of Preview: its card Projec
   expect([right(), displayButton().querySelector('.lucide-chevron-down'), pressed(), displayCard()]).toEqual([['Display', 'Preview'], null, ['false', 'false'], null]);
   let card = await openDisplay(user);
   expect([pressed(), card.getAttribute('aria-label'), within(card).getByRole('heading', { level: 3 }).textContent]).toEqual([['true', 'true'], 'Display', 'Display']);
-  expect(cardSections(card)).toEqual([[['projection', 'Orthographic']], [['display', 'Solid'], ['background', 'Light'], ['grid', 'false']]]);
+  expect(cardSections(card)).toEqual([[['projection', 'Orthographic'], ['display', 'Solid']], [['background', 'Light'], ['grid', 'false']]]);
   expect(within(card).getAllByRole('button').filter(node => node.hasAttribute('data-value-dropdown')).map(box => box.getAttribute('aria-label'))).toEqual(['Projection', 'Style', 'Background']);
   // It slides in from the view's right edge, as the sidebar's peek does from the left: the peek's own motion.
   expect(card.closest('[data-settings-card-slide]')!.className).toContain(PANEL_PEEK_IN_RIGHT_CLASS);
@@ -519,7 +519,7 @@ it("a 3D view's Display is the navbar's toggle, left of Preview: its card Projec
   expect([displayButton().getAttribute('data-view-projection'), displayCard() !== null, reset().hasAttribute('disabled')]).toEqual(['perspective', true, false]);
   // Reset: the file's own settings as a file with no saved record has them; the Background, the person's, left.
   await user.click(reset());
-  expect(cardSections(displayCard()!)).toEqual([[['projection', 'Orthographic']], [['display', 'Solid'], ['background', 'Dark'], ['grid', 'false']]]);
+  expect(cardSections(displayCard()!)).toEqual([[['projection', 'Orthographic'], ['display', 'Solid']], [['background', 'Dark'], ['grid', 'false']]]);
   expect(reset().hasAttribute('disabled')).toBe(true);
   // Escape in it closes it and hands the keyboard back to the button; the button and the X close it too.
   act(() => within(displayCard()!).getByRole('button', { name: 'Style' }).focus());
@@ -539,20 +539,24 @@ it("a 3D view's Display is the navbar's toggle, left of Preview: its card Projec
   expect([right(), viewportProps.current.viewCube, viewportProps.current.navigationGizmo, document.querySelector('[data-zoom-pill]'),
     document.querySelector('[data-view-corner]')]).toEqual([['Display', 'Preview'], true, 'axes', null, null]);
   card = await openDisplay(user);
-  expect(cardSections(card)).toEqual([[['projection', 'Orthographic']], [['display', 'Solid'], ['background', 'Light'], ['grid', 'false']]]);
+  expect(cardSections(card)).toEqual([[['projection', 'Orthographic'], ['display', 'Solid']], [['background', 'Light'], ['grid', 'false']]]);
   cleanup();
   // The person's Navigation, the host's: its row after Projection, which Reset leaves; the view cube it chose is a
   // desktop's alone, so a phone's corner then has nothing.
   const onChange = vi.fn();
-  const chose = (gizmo: string) => <FileViewer file="/models/one.harness" host={{ ...host, navigationGizmo: { value: gizmo, onChange } } as any}
+  const gridChange = vi.fn();
+  const chose = (gizmo: string) => <FileViewer file="/models/one.harness" host={{ ...host, navigationGizmo: { value: gizmo, onChange }, showGrid: { value: true, onChange: gridChange } } as any}
     renderers={[createHarnessRenderer({ preferences: tabSettings() })]} state={{}} onStateChange={() => {}} layout={'mobile' as any} />;
   render(chose('cube'));
   await screen.findByRole('button', { name: 'Preview' });
   expect([viewportProps.current.viewCube, viewportProps.current.navigationGizmo]).toEqual([false, 'cube']);
   card = await openDisplay(user);
-  expect(cardSections(card)[0]).toEqual([['projection', 'Orthographic'], ['navigation', 'View cube']]);
+  // The person's rows below the hairline: Background, Navigation, then the grid, the person's here too.
+  expect(cardSections(card)).toEqual([[['projection', 'Orthographic'], ['display', 'Solid']], [['background', 'Light'], ['navigation', 'View cube'], ['grid', 'true']]]);
   await choose(user, card, 'Navigation', 'Axis balls');
   expect(onChange.mock.calls).toEqual([['axes']]);
+  await user.click(gridSwitch());
+  expect(gridChange.mock.calls).toEqual([[false]]);
 });
 
 it("an alert's own icon stands at the navbar's right for as long as the alert does, and toggles its card; it goes when the alert clears", async () => {

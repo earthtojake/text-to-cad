@@ -743,20 +743,35 @@ async function navigationGate() {
     await lookingFrom([0, 0, 1], "Flip from below");
     await ball("Jump to front view").click();
     await lookingFrom([0, -1, 0], "the -Y ring");
+    // A drag across the shell orbits off the axis; Home, the centre ball (under a ball looked straight down at), brings
+    // back the opening view.
+    const shell = await page.locator("[data-gizmo-disc-hit]").boundingBox();
+    await page.mouse.move(shell.x + shell.width * 0.25, shell.y + shell.height * 0.8);
+    await page.mouse.down();
+    await page.mouse.move(shell.x + shell.width * 0.25 + 30, shell.y + shell.height * 0.8 - 18, { steps: 6 });
+    await page.mouse.up();
+    await settledCameraFrame(page, { projection: "orthographic", stage: "navigation, an orbit by the shell" });
+    if ((await cameraState(page))?.untouched !== false) failures.push("navigation: a drag across the axis balls did not orbit");
     await ball("Home view").click();
     await lookingFrom(opening, "Home");
     await ball("Flip to the other side").click();
     await lookingFrom(opening.map(value => -value), "Flip from the opening view");
 
-    // Display's Navigation: the view cube, for this view and the next.
-    await page.locator("[data-viewer-navbar] button[data-display-settings]").click();
+    // Display's Navigation and Show grid, the person's (below the card's hairline): the view cube and the grid, for this
+    // view and the next.
+    const display = page.locator("[data-viewer-navbar] button[data-display-settings]");
+    if (await display.getAttribute("data-view-grid") !== "false") failures.push("navigation: a new person's view shows the grid");
+    await display.click();
+    const lower = await page.locator("[data-display-settings-card] [data-settings-row]").evaluateAll(rows => rows.map(row => row.getAttribute("data-settings-row")));
+    if (lower.join() !== "projection,display,background,navigation,grid") failures.push(`navigation: Display's rows are ${lower.join(", ")}`);
+    await page.getByRole("switch", { name: "Show grid", exact: true }).click();
     await page.locator('[data-settings-select="navigation"]').click();
     await page.locator('[role="menu"]').getByText("View cube", { exact: true }).click();
     await page.locator("[data-view-cube]").waitFor({ timeout: 10_000 }).catch(() => failures.push("navigation: choosing the view cube drew none"));
     if (await page.locator("[data-nav-gizmo]").count()) failures.push("navigation: the axis balls stayed beside the cube");
-    const chosen = await page.waitForFunction(async (url) => (await (await fetch(url)).json()).navigation?.gizmo === "cube",
+    const chosen = await page.waitForFunction(async (url) => { const kept = await (await fetch(url)).json(); return kept.navigation?.gizmo === "cube" && kept.grid?.show === true; },
       `${base}/api/v1/settings`, { timeout: 10_000 }).then(() => true).catch(() => false);
-    if (!chosen) failures.push(`navigation: the settings did not keep the view cube (${JSON.stringify(await settings())})`);
+    if (!chosen) failures.push(`navigation: the settings did not keep the view cube and the grid (${JSON.stringify(await settings())})`);
     if (errors.length) failures.push(`navigation: ${errors.join(" | ")}`);
   } finally {
     await context.close();
@@ -768,12 +783,15 @@ async function navigationGate() {
     await next.page.locator("[data-view-cube]").waitFor({ timeout: 30_000 }).catch(() => {});
     const shown = [await next.page.locator("[data-view-cube]").count(), await next.page.locator("[data-nav-gizmo]").count()];
     if (shown[0] !== 1 || shown[1] !== 0) failures.push(`navigation: the next view did not open with the chosen cube (cube ${shown[0]}, axis balls ${shown[1]})`);
+    const gridShown = await next.page.waitForFunction(() => document.querySelector("[data-viewer-navbar] button[data-display-settings]")?.getAttribute("data-view-grid") === "true",
+      null, { timeout: 10_000 }).then(() => true).catch(() => false);
+    if (!gridShown) failures.push("navigation: the next view did not show the grid the person turned on");
     // Put back: the gates after this one open on a new person's settings.
     const reset = await next.page.request.put(`${base}/api/v1/settings`, { headers: { Connection: "close", "content-type": "application/json", "x-cad-viewer": "1" },
-      data: { navigation: { gizmo: "axes" } } });
+      data: { navigation: { gizmo: "axes" }, grid: { show: false } } });
     if (!reset.ok()) failures.push(`navigation: putting the axis balls back answered ${reset.status()}`);
     if (next.errors.length) failures.push(`navigation, the next view: ${next.errors.join(" | ")}`);
-    console.log("  navigation: axis balls top-right; a ball, the same ball, Flip and Home turn the camera; the cube kept once chosen");
+    console.log("  navigation: axis balls top-right; a ball, the same ball, Flip and Home turn the camera; the cube and the grid kept once chosen");
   } finally {
     await next.context.close();
   }

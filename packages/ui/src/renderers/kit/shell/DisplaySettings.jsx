@@ -4,7 +4,7 @@ import { ToolbarButton } from "@cad/ui/primitives/toolbar-button";
 import { useI18n, english } from "@cad/ui/i18n";
 import { VIEWPORT_BACKGROUNDS } from "@cad/core/lib/viewportTheme.js";
 import { useViewerMobile } from "../../../file-viewer/responsive.js";
-import { OrthographicProjectionIcon, PerspectiveProjectionIcon } from "../camera/ProjectionModeIcons.js";
+import { AxisBallsIcon, OrthographicProjectionIcon, PerspectiveProjectionIcon, ViewCubeIcon } from "../camera/ProjectionModeIcons.js";
 import { NAVIGATION_GIZMOS, normalizeNavigationGizmo } from "../camera/navigationGizmo.js";
 import { SettingsCard } from "../view-settings/SettingsCard.jsx";
 import { NAVBAR_VIEW_BUTTON_CLASS } from "./NavbarViewControls.jsx";
@@ -12,11 +12,12 @@ import { NAVBAR_VIEW_BUTTON_CLASS } from "./NavbarViewControls.jsx";
 /**
  * The view's **Display** (`docs/viewer-ux.md`, "The Display card"): how the picture is looked at, one card for every
  * kind of file, opened by the navbar's Display button (the plain cube, left of Preview). Its rows are the view's groups, in two
- * sections and ONE hairline between them: the camera's (a board's **Side** and **Mode**, then **Projection** where the
- * view has one, and a 3D view's **Navigation**) and the picture's (**Style**, the display mode or a board's preset, then the **Background** and a 3D
- * view's **Show grid**). A drawing's or a schematic's is its Background alone. **Reset** puts the file's own settings
- * back to what a file opened for the first time gets, never the Background or the Navigation, which are the person's,
- * the same in every file. It stays open while the person works in the view; its X, its button, Escape, another file and Preview close it.
+ * sections and ONE hairline between them: the file's own, kept with its view (a board's **Side** and **Mode**, then
+ * **Projection** where the view has one, then **Style**, the display mode or a board's preset), and the person's, the same
+ * in every file and every CAD view, kept in their settings (the **Background**, a 3D view's **Navigation** and **Show
+ * grid**). A drawing's or a schematic's is its Background alone. **Reset** puts the file's own settings back to what a
+ * file opened for the first time gets, never the person's: the Background, the Navigation and, where the host keeps it,
+ * the grid. It stays open while the person works in the view; its X, its button, Escape, another file and Preview close it.
  *
  * A group is `{ id, label, value, options, onChange, data, reset? }` (a choice: `options` `{ value, label, Icon?,
  * disabled? }`, `data` the attribute each option carries) or `{ id, label, value, onChange, toggle: true, reset? }` (a
@@ -26,8 +27,9 @@ import { NAVBAR_VIEW_BUTTON_CLASS } from "./NavbarViewControls.jsx";
 
 // The Background's icons, the app menu's Theme's own: the sun and the moon.
 const BACKGROUND_ICONS = Object.freeze({ light: Sun, dark: Moon });
-// Which section each group stands in: the camera's, then the picture's.
-const CAMERA_GROUPS = Object.freeze(["side", "dimension", "projection", "navigation"]);
+// Which section each group stands in: the file's own (kept with its view, in this tab), then the person's, the same in
+// every file and every CAD view (kept in their settings): the Background, the Navigation and Show grid, in that order.
+const PERSON_GROUPS = Object.freeze(["background", "navigation", "grid"]);
 
 /** A 3D view's (or a board's) display modes, as **Style**. `mode`: `{ value, options, onChange }`; `reset`: its default. */
 export function displayGroup(mode, t = english, reset = undefined) {
@@ -56,7 +58,8 @@ export function navigationGroup(navigation, t = english) {
   if (!navigation?.onChange) return null;
   const value = normalizeNavigationGizmo(navigation.value);
   return { id: "navigation", label: t("display.navigation"), value, data: "data-display-navigation",
-    options: NAVIGATION_GIZMOS.map(gizmo => ({ value: gizmo, label: t(gizmo === "cube" ? "viewCube.label" : "display.navigation.axes") })),
+    options: NAVIGATION_GIZMOS.map(gizmo => ({ value: gizmo, label: t(gizmo === "cube" ? "viewCube.label" : "display.navigation.axes"),
+      Icon: gizmo === "cube" ? ViewCubeIcon : AxisBallsIcon })),
     onChange: next => { if (next !== value) navigation.onChange(next); } };
 }
 
@@ -76,12 +79,13 @@ export function backgroundGroup(background, t = english, used = null) {
 }
 
 /**
- * A 3D view's groups: Projection and Navigation, then Style, Background and Show grid. `defaults`: what a file with no
- * saved record gets (`viewerDisplaySettings.js`'s `DISPLAY_DEFAULTS`), Reset's.
+ * A 3D view's groups: the file's Projection and Style, then the person's Background, Navigation and Show grid.
+ * `defaults`: what a file with no saved record gets (`viewerDisplaySettings.js`'s `DISPLAY_DEFAULTS`), Reset's; the
+ * grid has none where it is the person's.
  */
 export function viewGroups3d({ mode = null, projection = null, navigation = null, grid = null, background = null, defaults = null, t = english, used = null }) {
-  return [projectionGroup(projection, t, defaults?.projection), navigationGroup(navigation, t), displayGroup(mode, t, defaults?.mode),
-    backgroundGroup(background, t, used), gridGroup(grid, t, defaults?.grid)].filter(Boolean);
+  return [projectionGroup(projection, t, defaults?.projection), displayGroup(mode, t, defaults?.mode),
+    backgroundGroup(background, t, used), navigationGroup(navigation, t), gridGroup(grid, t, defaults?.grid)].filter(Boolean);
 }
 
 /** What each group has on screen, said on Display's button (`data-view-display="solid"`, `data-view-side="top"` …), to a host or a test. */
@@ -98,12 +102,12 @@ export const DisplayIcon = OrthographicProjectionIcon;
 /** Whether Reset has something to put back: a group of the file's own away from its default. */
 export const displayChanged = groups => groups.some(group => group.reset !== undefined && group.value !== group.reset);
 
-/** The card's rows: the camera's section, then the picture's (`SettingsCard.jsx`'s rows). */
+/** The card's rows: the file's own section, then the person's (`SettingsCard.jsx`'s rows). */
 export function displaySections(groups) {
   const row = group => (group.toggle
     ? { kind: "switch", id: group.id, label: group.label, value: group.value, onChange: group.onChange, controlProps: { [group.data]: "" } }
     : { kind: "select", id: group.id, label: group.label, value: group.value, options: group.options, onChange: group.onChange, data: group.data });
-  return [groups.filter(group => CAMERA_GROUPS.includes(group.id)).map(row), groups.filter(group => !CAMERA_GROUPS.includes(group.id)).map(row)];
+  return [groups.filter(group => !PERSON_GROUPS.includes(group.id)).map(row), groups.filter(group => PERSON_GROUPS.includes(group.id)).map(row)];
 }
 
 /**

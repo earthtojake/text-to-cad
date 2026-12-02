@@ -296,6 +296,8 @@ export interface CadWorkspaceService {
    * leaves the viewer on the axis balls, with no Display row to change them.
    */
   navigation?(gizmo?: 'axes' | 'cube'): Promise<{ gizmo: 'axes' | 'cube' }>;
+  /** Whether the person's 3D views show the floor grid, for every CAD view (off by default); with `show`, their choice. Optional, as `navigation`. */
+  grid?(show?: boolean): Promise<{ show: boolean }>;
   /** What's new: the releases whose notes the person has seen and the one the engine runs (null from a server before it); with `seen`, releases to add to them. */
   whatsNew(seen?: readonly string[]): Promise<CadWhatsNew | null>;
   /** A fresh link (`<expires>.<mac>`) for the page's own address, and when it expires (Unix seconds). */

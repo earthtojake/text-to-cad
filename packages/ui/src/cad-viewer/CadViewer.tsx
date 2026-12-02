@@ -20,7 +20,7 @@ import { MissingCadFile } from './MissingCadFile.js';
 import { ControlUsageProvider } from '../usage/controls.js';
 import { WhatsNewDialog } from '../whats-new/WhatsNewDialog.js';
 import { hostAlertSlot } from './hostAlert.js';
-import { useNavigationGizmo } from '../renderers/kit/camera/useNavigationGizmo.js';
+import { useNavigationGizmo, useShowGrid } from '../renderers/kit/camera/useNavigationGizmo.js';
 
 // A STEP: read by the engine, at a length its size decides (the home's pictures ask first, as
 // they do for a model's document, by its id).
@@ -224,8 +224,11 @@ export function CadViewer<Model extends LibraryModel = LibraryModel>({ client, h
   // itself hands its own.
   const keptGizmo = useNavigationGizmo(client.navigation);
   const navigationGizmo = host.navigationGizmo !== undefined ? host.navigationGizmo : keptGizmo;
-  const viewerHost = useMemo<ViewerHost>(() => ({ ...host, navigationGizmo, navigation: homed ? { openFile, home } : {} }),
-    [host, navigationGizmo, openFile, home, homed]);
+  // And whether its 3D views show the floor grid, the same way (the client's `grid`).
+  const keptGrid = useShowGrid(client.grid);
+  const showGrid = host.showGrid !== undefined ? host.showGrid : keptGrid;
+  const viewerHost = useMemo<ViewerHost>(() => ({ ...host, navigationGizmo, showGrid, navigation: homed ? { openFile, home } : {} }),
+    [host, navigationGizmo, showGrid, openFile, home, homed]);
 
   // The home's pictures for cards without a current one, drawn out of sight one at a time and kept as
   // the file on screen's are. A STEP or a model's document the engine does not hold is left to

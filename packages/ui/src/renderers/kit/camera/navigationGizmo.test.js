@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import {
-  DEFAULT_NAVIGATION_GIZMO, GIZMO_BALL_RADIUS, NAVIGATION_GIZMOS, ballAt, ballTarget, eyeDirection, flipTarget, gizmoBalls,
+  DEFAULT_NAVIGATION_GIZMO, NAVIGATION_GIZMOS, ballAt, ballTarget, eyeDirection, flipTarget, gizmoBalls,
   normalizeNavigationGizmo, oppositeViewId, presetLookedFrom
 } from './navigationGizmo.js';
 
@@ -35,6 +35,8 @@ test('the balls turn with the camera, drawn back to front, the ones turned away 
   assert.equal(top[0].id, 'zNeg');
   const at = id => top.find(ball => ball.id === id);
   assert.deepEqual([at('z').x, at('z').y, at('z').depth], [50, 50, 1]);
+  // Nearer balls are larger: Z facing the eye, X across the screen, -Z turned away.
+  assert.ok(at('z').r > at('x').r && at('x').r > at('zNeg').r);
   assert.ok(at('x').x > 50 && Math.abs(at('x').y - 50) < 1e-9, 'X to the right');
   assert.ok(at('y').y < 50 && Math.abs(at('y').x - 50) < 1e-9, 'Y up the screen');
   const iso = gizmoBalls(ISO);
@@ -78,10 +80,10 @@ test('a press picks the ball under it, the one in front where two meet, or the n
   // Z in front of -Z at the centre.
   assert.equal(ballAt(top, 50, 50), 'z');
   const x = top.find(ball => ball.id === 'x');
-  assert.equal(ballAt(top, x.x + GIZMO_BALL_RADIUS - 0.5, x.y), 'x');
+  assert.equal(ballAt(top, x.x + x.r - 0.5, x.y), 'x');
   // Just off the ball: a pointer misses it, a finger's reach takes it.
-  assert.equal(ballAt(top, x.x + GIZMO_BALL_RADIUS + 4, x.y), '');
-  assert.equal(ballAt(top, x.x + GIZMO_BALL_RADIUS + 4, x.y, 17), 'x');
+  assert.equal(ballAt(top, x.x + x.r + 4, x.y), '');
+  assert.equal(ballAt(top, x.x + x.r + 4, x.y, 17), 'x');
   // Between two balls, the nearer.
   const y = top.find(ball => ball.id === 'y');
   assert.equal(ballAt(top, (x.x + y.x) / 2 + 3, (x.y + y.y) / 2 + 3, 30), 'x');
