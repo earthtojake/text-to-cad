@@ -23,11 +23,13 @@
 #include <algorithm>
 #include <atomic>
 #include <cmath>
+#include <cstdlib>
 #include <cstring>
 #include <exception>
 #include <map>
 #include <memory>
 #include <mutex>
+#include <new>
 #include <stdexcept>
 #include <vector>
 
@@ -42,6 +44,10 @@
 #endif
 
 #include "value.hpp"
+
+#if defined(__linux__)
+#include <sys/mman.h>
+#endif
 
 #if defined(VC_RENDER_TIMES)
 #include <chrono>
@@ -136,7 +142,7 @@ class Samples {
  public:
   void resize(size_t count) {
     if (count > room) {
-      held.reset(new T[count]);  // default-initialized: left as the memory is
+      held.reset(make(count));
       room = count;
     }
     used = count;
@@ -151,7 +157,28 @@ class Samples {
   void release() { held.reset(), room = used = 0; }
 
  private:
-  std::unique_ptr<T[]> held;
+  // Left as the memory is. On Linux a large one is laid on huge pages where the system lends them, so first touching
+  // a frame's samples costs a fault each 2 MB, not each 4 kB.
+  static T* make(size_t count) {
+#if defined(__linux__)
+    constexpr size_t HUGE_PAGE = (size_t)2 << 20;
+    const size_t bytes = count * sizeof(T);
+    if (bytes >= HUGE_PAGE) {
+      const size_t whole = (bytes + HUGE_PAGE - 1) / HUGE_PAGE * HUGE_PAGE;
+      if (void* memory = std::aligned_alloc(HUGE_PAGE, whole)) {
+        madvise(memory, whole, MADV_HUGEPAGE);  // advice: refused, the pages are small
+        return static_cast<T*>(memory);
+      }
+      throw std::bad_alloc();
+    }
+#endif
+    if (void* memory = std::malloc(std::max<size_t>(count, 1) * sizeof(T))) return static_cast<T*>(memory);
+    throw std::bad_alloc();
+  }
+  struct Free {
+    void operator()(T* memory) const { std::free(memory); }
+  };
+  std::unique_ptr<T[], Free> held;
   size_t room = 0, used = 0;
 };
 
