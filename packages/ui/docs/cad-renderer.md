@@ -494,8 +494,9 @@ its NATIVE glTF scene, always: one path whether or not a clip is playing.
   targets, authored materials) placed in CAD space by the document's root
   matrix. Embedded lights stay hidden, skinned and morphed meshes are never
   frustum-culled, every mesh casts shadows. The scene owns its document and
-  releases its geometry, materials and textures. Bounds are the box sampled
-  over every clip at load, so a playing clip never re-frames or re-lights.
+  releases its geometry, materials and textures. It is framed at rest, the pose
+  it opens in (`restBounds`, which also sizes the ground), and lit on the box
+  sampled over every clip at load (`bounds`), so a playing clip never re-lights.
 - **Look**: Inspect wears the viewer's surface (a physical stand-in with the
   viewer's roughness, metalness, clear coat and trace emissive) and keeps what
   identifies a part: its colour, maps and opacity. Photographic Render restores

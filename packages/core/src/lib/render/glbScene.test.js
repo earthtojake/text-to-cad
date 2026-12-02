@@ -40,10 +40,11 @@ test("the scene is the file's native hierarchy in CAD space, under the kit's con
   assert.equal(scene.meshCount, 3);
 });
 
-test("a file with clips is framed and lit on the box sampled over every pose", () => {
+test("a file with clips is framed at rest, the pose it opens in, and lit on the box sampled over every pose", () => {
   const animatedBounds = { min: [-500, -500, -500], max: [2500, 500, 500] };
-  const scene = createGlbScene(THREE, glbDocument({ animatedBounds }).document);
-  assert.deepEqual([scene.bounds, scene.restBounds], [animatedBounds, animatedBounds]);
+  const { document } = glbDocument({ animatedBounds });
+  const scene = createGlbScene(THREE, document);
+  assert.deepEqual([sceneFramingBounds(scene), scene.bounds], [document.restBounds, animatedBounds]);
 });
 
 test("Inspect wears the viewer's finish and keeps colour, map and opacity; Render restores the authored finish", () => {
