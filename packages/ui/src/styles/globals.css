@@ -144,7 +144,8 @@
   -webkit-backdrop-filter: blur(var(--frost-blur));
   backdrop-filter: blur(var(--frost-blur));
 }
-.cad-frost { --frost-alpha: var(--frost-bar); }
+/* Doubled so it outweighs the `:is(…)` rule above, whose specificity is its heaviest selector's. */
+.cad-frost.cad-frost { --frost-alpha: var(--frost-bar); }
 /* What a bar holds reads over whatever is under its thinner glass: a faint halo in the surface's own colour round its
  * text and icons, and the note's placeholder a step stronger than muted. */
 .cad-frost { text-shadow: 0 0 3px color-mix(in oklab, var(--sidebar) 75%, transparent); }

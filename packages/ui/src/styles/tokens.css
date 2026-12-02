@@ -87,12 +87,12 @@
   /* shadcn/ui v4 — neutral, light. `.light` too: a light viewport in a dark app (`kit/shell/ViewFrame.jsx`) scopes it. */
   --radius: 0.625rem;
   /* The frosted surface the chrome over the picture is (`globals.css`, "The frosted surface"): the sidebar's colour this
-   * opaque over an 8px blur of what is under it — the navbar and the panel (`--frost-panel`), and the small bars over
+   * opaque over a 12px blur of what is under it — the navbar and the panel (`--frost-panel`), and the small bars over
    * the model, more see-through so they read as glass (`--frost-bar`) — edged by a hairline a step stronger than
    * `--border` in the dark theme (`--frost-border`, the input's). */
-  --frost-panel: 72%;
-  --frost-bar: 55%;
-  --frost-blur: 8px;
+  --frost-panel: 60%;
+  --frost-bar: 45%;
+  --frost-blur: 12px;
   --frost-border: var(--input);
   --background: oklch(1 0 0);
   --foreground: oklch(0.145 0 0);
@@ -161,8 +161,8 @@
   /* Neutral grey surfaces (chroma 0, no hue), as Figma's and VS Code's dark themes are (a #1E1E1E canvas),
    * on the shadcn token steps; the lightness of each step is unchanged, so contrast is too. */
   /* A dark frost over a light model needs more of its own colour to read as a clean dark surface. */
-  --frost-panel: 84%;
-  --frost-bar: 65%;
+  --frost-panel: 68%;
+  --frost-bar: 52%;
   --background: #2c2c2c;
   --foreground: oklch(0.985 0 0);
   --card: oklch(0.31 0 0);

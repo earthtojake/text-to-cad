@@ -187,7 +187,7 @@ layout, never a surface. Why: chrome reads as chrome over any canvas, light or d
 
 | Surface | How | Look | Used by |
 | --- | --- | --- | --- |
-| Frosted chrome | `globals.css`, "The frosted surface" | the sidebar's colour at `--frost-panel`, an 8px blur, the `--frost-border` hairline on its inner edge | the navbar, the docked panel, a phone's sheet (its frost layer) |
+| Frosted chrome | `globals.css`, "The frosted surface" | the sidebar's colour at `--frost-panel`, a 12px blur, the `--frost-border` hairline on its inner edge | the navbar, the docked panel, a phone's sheet (its frost layer) |
 | Floating chrome | `FLOATING_CHROME_SURFACE_CLASS` (`.cad-frost`) | the same frost, thinner (`--frost-bar`), a hairline border, `shadow-sm`, a faint halo round what it holds | the strip, sub-toolbars, the tool stack, Quick Edit's bar, the bars over a pick and picked ink |
 | Popups | `FLOATING_SURFACE_CLASS` | the popover colour at 95%, a border, `shadow-sm`, `backdrop-blur-md` | dropdown lists, tool menus, the app menu, the view's menu, the name menu, chip lists |
 | Cards | `PANEL_PEEK_CARD_CLASS`, `SettingsCard` | opaque `bg-sidebar`, a border, `shadow-md`, 10px corners | the panel's peek, the Display card, Preview's Settings |
@@ -201,8 +201,8 @@ so the curves run parallel. A card is 10px. Rows, pills, fields, menus, chips an
 The picture fills the window and the chrome floats over it (`viewer-ux.md`, "Nothing moves under the pointer"). What
 floats is one surface, its values tokens (`tokens.css`), never literals in a component:
 
-- **Colour**: the app's `--sidebar`, mostly opaque: `--frost-panel` (72% light, 84% dark) for the navbar, the panel and
-  a phone's sheet; `--frost-bar` (55% light, 65% dark) for the small bars over the model, so they read as glass. A dark
+- **Colour**: the app's `--sidebar`, translucent: `--frost-panel` (60% light, 68% dark) for the navbar, the panel and
+  a phone's sheet; `--frost-bar` (45% light, 52% dark) for the small bars over the model, so they read as glass. A dark
   frost over a light model takes more of its own colour to read as a clean dark surface, not a grey box.
 - **Blur**: `--frost-blur`, 8px, no saturation: the model behind is softly recognisable and lends it no tint. Every
   `backdrop-filter` has its `-webkit-` twin (Safari).
