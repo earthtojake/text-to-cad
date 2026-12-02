@@ -15,11 +15,13 @@ const LOADING = Object.freeze({ phase: "geometry", label: "Loading geometry", do
  * drawn as one scene: an STL's or a 3MF's triangles by `buildMeshScene` (an object a part; an STL's bodies are split
  * after it is on screen, by the renderer), a GLB's native scene by `createGlbScene`. Its value says what differs by
  * format, so one renderer draws all three: `kind`; `scene` (null where the file holds no triangles: `empty`, and of
- * a slicer's print file, a 3MF of G-code, `sliced`); `meshData`, an STL's decode, whose bodies are split from it; and
- * `annotationUnits`, the unit of the scene's coordinates that a prompt's ink is written in. Released by `releaseMesh`.
+ * a slicer's print file, a 3MF of G-code, `sliced`); `meshData`, an STL's decode, whose bodies are split from it;
+ * `readShort`, an STL that holds fewer whole triangles than its header counts (`{ held, stated }`: those it holds are
+ * drawn, `readableStlBuffer`); and `annotationUnits`, the unit of the scene's coordinates that a prompt's ink is written
+ * in. Released by `releaseMesh`.
  * @param {{ name?: string }} [options]  `name`: the file's, an STL's one unnamed body's.
  * @returns {import("../workspace/document.js").DocumentReader<{ kind: string, scene: object | null, meshData: object | null,
- *   empty: boolean, sliced: boolean, annotationUnits: string }>}
+ *   empty: boolean, sliced: boolean, readShort: { held: number, stated: number } | null, annotationUnits: string }>}
  */
 export function meshReader({ name = "" } = {}) {
   return async (document, { signal, onProgress }) => {
@@ -29,7 +31,8 @@ export function meshReader({ name = "" } = {}) {
       // A read ended while it parsed: its native document is let go, never drawn.
       if (signal.aborted) { disposeGlbDocument(read.glb); throw signal.reason; }
       // A GLB's scene is in millimetres, whatever metres its file is written in.
-      return { kind: "glb", scene: createGlbScene(THREE, read.glb), meshData: null, empty: false, sliced: false, annotationUnits: "mm" };
+      return { kind: "glb", scene: createGlbScene(THREE, read.glb), meshData: null, empty: false, sliced: false, readShort: null,
+        annotationUnits: "mm" };
     }
     signal.throwIfAborted();
     return trianglesValue(read, name);
@@ -40,7 +43,7 @@ export function meshReader({ name = "" } = {}) {
 function trianglesValue({ kind, meshData }, name) {
   const scene = buildMeshScene(THREE, meshData, { name });
   return { kind, scene, meshData: kind === "stl" ? meshData : null, empty: !scene, sliced: !scene && Boolean(meshData.sliced),
-    annotationUnits: scene?.units?.unit || "" };
+    readShort: (scene && meshData.readShort) || null, annotationUnits: scene?.units?.unit || "" };
 }
 
 // The document each mesh file was last drawn of, by the backend that reads it (a host's `documents`) and the file as

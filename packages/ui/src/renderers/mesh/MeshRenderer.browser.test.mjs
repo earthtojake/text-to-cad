@@ -13,7 +13,7 @@ import { strToU8, zipSync } from 'three/examples/jsm/libs/fflate.module.js';
 // Inline fixtures, served from memory: an ASCII STL box (its solid named), a binary STL of one box and one of two
 // bodies (a box, then a smaller tetrahedron before it in the file), a 3MF package with two boxes of two base-material
 // colours, a 3MF whose objects carry no colour, a 3MF of one object, a well formed STL with no triangles, bytes
-// that are no STL at all, and a slicer's print file (a 3MF of G-code and an empty build).
+// that are no STL at all, a slicer's print file (a 3MF of G-code and an empty build), and a binary STL cut short.
 const CORNERS = [[0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0], [0, 0, 1], [1, 0, 1], [1, 1, 1], [0, 1, 1]];
 const TRIANGLES = [[0, 2, 1], [0, 3, 2], [4, 5, 6], [4, 6, 7], [0, 1, 5], [0, 5, 4], [2, 3, 7], [2, 7, 6], [1, 2, 6], [1, 6, 5], [3, 0, 4], [3, 4, 7]];
 const boxCorners = ([x, y, z], size) => CORNERS.map(corner => [x + corner[0] * size, y + corner[1] * size, z + corner[2] * size]);
@@ -63,6 +63,8 @@ const FILES = {
   'empty.stl': Buffer.alloc(84),
   'broken.stl': Buffer.from('solid this is prose and not a mesh\nfacet normal but never a vertex\n'),
   'plate.gcode.3mf': threeMf([], { 'Metadata/plate_1.gcode': strToU8('G28\nG1 X10 Y10 E1.2 F1500\n') }),
+  // The box's 12 facets counted, 10 and part of an 11th held: a download cut short.
+  'cut.stl': binaryStl(boxFacets([0, 0, 0], 20)).subarray(0, 84 + 10 * 50 + 20),
 };
 
 // A file's bytes held back until the test lets them go: the view as it is before the file arrives.
@@ -584,6 +586,25 @@ test('a corrupt mesh raises the viewer\'s load alert, an empty one says there is
   await sliced.pane.getByRole('alert').waitFor();
   assert.match(await sliced.pane.getByRole('alert').innerText(), /A print file, not a model[\s\S]*plate\.gcode\.3mf[\s\S]*G-code/);
   assert.equal(await sliced.pane.getByRole('alert').getByRole('button', { name: 'Retry', exact: true }).count(), 0);
+});
+
+test('an STL cut short draws the triangles it holds, and a warning says how many of how many, put away to work on', async (t) => {
+  const { pane, errors } = await open(t, 'cut.stl');
+  await ready(pane);
+  const card = pane.getByRole('alert');
+  await card.waitFor();
+  assert.match(await card.innerText(), /Part of this model may be missing[\s\S]*“\/models\/cut\.stl” holds 10 of the 12 triangles its header counts/);
+  // Nothing to retry or report: the same bytes read the same triangles.
+  for (const name of ['Retry', 'Report Issue']) assert.equal(await card.getByRole('button', { name, exact: true }).count(), 0, `no ${name}`);
+  // The model is there to work on: its tools, and its one body in the Model tab.
+  await meshTools(pane, STL_TOOLS);
+  assert.equal(await modelRows(pane).count(), 1);
+  // Put away, the card leaves its icon in the navbar, which brings it back.
+  await card.getByRole('button', { name: 'Dismiss', exact: true }).click();
+  await card.waitFor({ state: 'detached' });
+  await pane.locator('[data-viewer-navbar]').getByRole('button', { name: 'Part of this model may be missing' }).click();
+  await card.waitFor();
+  assert.deepEqual(errors, []);
 });
 
 test('a model\'s picture for the library is taken at 3:2, the model filling it, and is small', async (t) => {
