@@ -198,9 +198,9 @@ only the person plays it. The rules are in
 [viewer-ux.md](viewer-ux.md#camera-animation-and-preview).
 
 A renderer can publish `FileNavigationAction[]` through
-`RendererViewProps.onNavigationActionsChange`. The CAD renderers publish one, and only
-while a person has put away an alert card the model survives: the card's own icon in its
-colour, named after the alert, which brings the card back (`useAlertDismissal`,
+`RendererViewProps.onNavigationActionsChange`. The CAD renderers publish one, for as long
+as an alert stands: the card's own icon in its colour, named after the alert, which toggles a
+card the model survives, putting it away and bringing it back (`useAlertDismissal`,
 `kit/status/ViewerAlertCard.jsx`). The
 shared navbar shows these first at its right, before the host's actions, outermost. Each action declares its icon, accessible label, an
 optional shorter hover `hint`, disabled state and invocation callback. Registration belongs to the mounted

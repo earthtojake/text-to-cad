@@ -381,10 +381,10 @@ does not exist shows "File does not exist" and its path, and any other failure t
 says the same as the engine says it is gone (its document's `watch`, the view opening it again), its project's name
 kept, and opens again once it is back. A
 renderer's loading and update status is its own, in its viewport. An error appears as a
-card over the viewport; a failed update the
+card centred over the whole view (no panel moves it); a failed update the
 model survives can be dismissed, leaving the previous version to inspect, and the card's own
-icon, the first of the navbar's right-hand controls while it is put
-away, brings it back.
+icon, the first of the navbar's right-hand controls for as long as the alert stands,
+toggles it: it brings it back, or puts it away as its X does.
 Retry reloads only the selected renderer; Report Issue, where the host has a tracker, opens a
 new issue titled "Issue: ", labelled `bug`, filled in from the card, with the file's name and
 no path of the machine. The card's Details have a copy icon at their top-right corner, which
