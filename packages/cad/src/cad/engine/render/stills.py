@@ -271,8 +271,6 @@ def draw_each(document: Path, stills: list[Any]) -> list[tuple[bytes, dict[str, 
     (``timings``). ``core.NotDrawnYet`` for what is drawn by OpenGL instead, before any still is answered; what Preview
     does not draw refused (``snapshot.SnapshotRefused``)."""
     suffix = document.suffix.lower()
-    if suffix == DRAWING:
-        raise _not_yet("drawing")
     _readable()
     if suffix in KERNEL and not _kernel():
         raise _not_yet("kernel")
@@ -331,14 +329,25 @@ def _drawn_here(document: Path, stills: list[Any], suffix: str) -> list[tuple[by
     from cad.engine.render.service import Held, _drawn
 
     say("scene", detail=document.name)
-    # The renderer made ready for the first still's light while the file is read (``core.warm``).
-    warming = threading.Thread(target=_warm, args=(bool(stills and stills[0].preview),), daemon=True)
-    warming.start()
-    held = Held(document, software=True)
+    # The renderer made ready for the first still's light while the file is read (``core.warm``); a drawing has none.
+    if suffix != DRAWING:
+        threading.Thread(target=_warm, args=(bool(stills and stills[0].preview),), daemon=True).start()
+    held: Any = Held(document, software=True)
     started = time.perf_counter()
     if suffix in DOCUMENTS:
         structure, buffers, timings = read_document(document)
         held.hold(structure, buffers)
+    elif suffix == DRAWING:
+        from cad.engine.formats import FormatError
+        from cad.engine.render.drawing import Held as Drawing
+        from cad.engine.snapshot import SnapshotRefused
+
+        held = Drawing(document)
+        try:
+            opened = held.open()
+        except FormatError as error:
+            raise SnapshotRefused(str(error), part="source") from None
+        timings = {"readMs": opened["readMs"]}
     else:
         from cad.engine.formats import FormatError
 

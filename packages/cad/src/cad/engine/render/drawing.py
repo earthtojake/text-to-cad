@@ -192,97 +192,47 @@ def _area(ring: np.ndarray) -> float:
     return 0.5 * float(np.dot(x, np.roll(y, -1)) - np.dot(y, np.roll(x, -1)))
 
 
-def _inside(point: np.ndarray, ring: np.ndarray) -> bool:
-    """Whether ``point`` lies inside ``ring`` (crossings, even-odd)."""
-    x, y = point
-    a, b = ring, np.roll(ring, -1, axis=0)
-    spans = (a[:, 1] > y) != (b[:, 1] > y)
-    with np.errstate(divide="ignore", invalid="ignore"):
-        at = a[:, 0] + (y - a[:, 1]) * (b[:, 0] - a[:, 0]) / (b[:, 1] - a[:, 1])
-    return bool(np.count_nonzero(spans & (x < at)) % 2)
-
-
-def _convex(ring: np.ndarray) -> bool:
-    edges = np.roll(ring, -1, axis=0) - ring
-    turns = edges[:, 0] * np.roll(edges[:, 1], -1) - edges[:, 1] * np.roll(edges[:, 0], -1)
-    return bool((turns >= -1e-12 * np.abs(turns).max(initial=1.0)).all()
-                or (turns <= 1e-12 * np.abs(turns).max(initial=1.0)).all())
-
-
-def _faced(outer: np.ndarray, holes: list[np.ndarray]) -> np.ndarray | None:
-    """A ring and the rings it holds, filled: the kernel's face of them, meshed. (M, 3, 2) triangles, or None where
-    the kernel makes no face of them."""
-    from OCP.BRep import BRep_Tool
-    from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeFace, BRepBuilderAPI_MakePolygon
-    from OCP.BRepMesh import BRepMesh_IncrementalMesh
-    from OCP.TopAbs import TopAbs_FACE, TopAbs_REVERSED
-    from OCP.TopExp import TopExp_Explorer
-    from OCP.TopLoc import TopLoc_Location
-    from OCP.TopoDS import TopoDS
-    from OCP.gp import gp_Pnt
-
-    def wire(ring: np.ndarray, counterclockwise: bool) -> Any:
-        if (_area(ring) > 0) != counterclockwise:
-            ring = ring[::-1]
-        polygon = BRepBuilderAPI_MakePolygon()
-        for x, y in ring:
-            polygon.Add(gp_Pnt(float(x), float(y), 0.0))
-        polygon.Close()
-        return polygon.Wire()
-
-    try:
-        maker = BRepBuilderAPI_MakeFace(wire(outer, True), True)
-        for hole in holes:
-            maker.Add(wire(hole, False))
-        face = maker.Face()
-        span = float(np.ptp(outer, 0).max()) or 1.0
-        BRepMesh_IncrementalMesh(face, span * 1e-3, False, 0.5, False)
-    except Exception:  # noqa: BLE001 - a boundary the kernel cannot face is left unfilled
-        return None
-    found = []
-    explorer = TopExp_Explorer(face, TopAbs_FACE)
-    while explorer.More():
-        piece = TopoDS.Face(explorer.Current())
-        triangulation = BRep_Tool.Triangulation_s(piece, TopLoc_Location())
-        if triangulation is not None:
-            nodes = np.array([triangulation.Node(at).Coord()[:2] for at in range(1, triangulation.NbNodes() + 1)])
-            corners = np.array([triangulation.Triangle(at).Get() for at in range(1, triangulation.NbTriangles() + 1)]) - 1
-            if piece.Orientation() == TopAbs_REVERSED:
-                corners = corners[:, [0, 2, 1]]
-            if len(corners):
-                found.append(nodes[corners])
-        explorer.Next()
-    return np.concatenate(found) if found else None
-
-
-def _filled(rings: list[np.ndarray]) -> np.ndarray | None:
-    """Rings filled together, even-odd, as the pane fills them: each ring as deep as the rings it lies in, one of an
-    even depth filled but for the rings of the next depth inside it (its holes). A convex ring alone is a fan; any
-    other the kernel's face of it and its holes, meshed. (M, 3, 2) triangles, or None for nothing to fill."""
+def _rings(rings: list[np.ndarray]) -> list[np.ndarray]:
+    """Rings as a fill takes them: each without the point that closes it again, none of fewer than three points or of
+    no area."""
     rings = [ring[:-1] if len(ring) > 3 and np.array_equal(ring[0], ring[-1]) else ring for ring in rings]
-    rings = [ring for ring in rings if len(ring) >= 3 and abs(_area(ring)) > 0]
+    return [ring for ring in rings if len(ring) >= 3 and abs(_area(ring)) > 0]
+
+
+def covered(rings: list[np.ndarray], width: int, height: int) -> np.ndarray:
+    """Which pixels of a ``width`` x ``height`` picture rings filled together cover, even-odd, as the pane fills them:
+    each pixel by its centre, the rings in pixels (x right, y down). A row's crossings of the rings' edges at its
+    centre, in order, bound the spans it fills in pairs; an edge crosses the rows whose centres lie in its half-open
+    span of y, so a vertex on a row's centre is crossed once."""
+    found = np.zeros((height, width + 1), np.int32)
     if not rings:
-        return None
-    if len(rings) == 1 and _convex(rings[0]):
-        ring = rings[0]
-        return np.stack([np.repeat(ring[:1], len(ring) - 2, 0), ring[1:-1], ring[2:]], 1)
-    depth = [sum(_inside(ring[0], other) for other in rings if other is not ring) for ring in rings]
-    found = []
-    for at, ring in enumerate(rings):
-        if depth[at] % 2:
-            continue
-        holes = [other for other_at, other in enumerate(rings)
-                 if depth[other_at] == depth[at] + 1 and _inside(other[0], ring)]
-        triangles = _faced(ring, holes)
-        if triangles is not None:
-            found.append(triangles)
-    return np.concatenate(found) if found else None
+        return found[:, :width] > 0
+    a = np.concatenate(rings)
+    b = np.concatenate([np.roll(ring, -1, axis=0) for ring in rings])
+    sloped = a[:, 1] != b[:, 1]
+    a, b = a[sloped], b[sloped]
+    low, high = np.minimum(a[:, 1], b[:, 1]), np.maximum(a[:, 1], b[:, 1])
+    first = np.clip(np.ceil(low - 0.5), 0, height).astype(np.int64)
+    last = np.clip(np.ceil(high - 0.5), 0, height).astype(np.int64)
+    counts = np.maximum(last - first, 0)
+    edge = np.repeat(np.arange(len(a)), counts)
+    rows = first[edge] + (np.arange(int(counts.sum())) - np.repeat(np.cumsum(counts) - counts, counts))
+    y = rows + 0.5
+    x = a[edge, 0] + (y - a[edge, 1]) * (b[edge, 0] - a[edge, 0]) / (b[edge, 1] - a[edge, 1])
+    order = np.lexsort((x, rows))
+    rows, x = rows[order], x[order]
+    # Every row a whole ring crosses is crossed an even number of times: its crossings pair up, in order.
+    start = np.clip(np.ceil(x[0::2] - 0.5), 0, width).astype(np.int64)
+    end = np.clip(np.ceil(x[1::2] - 0.5), 0, width).astype(np.int64)
+    np.add.at(found, (rows[0::2], start), 1)
+    np.add.at(found, (rows[0::2], end), -1)
+    return np.cumsum(found, axis=1)[:, :width] > 0
 
 
 def flattened(payload: dict[str, Any]) -> Drawing:
     """A drawing's JSON (``vc_drawing``, schema 4), read, as OCCT and the painter draw it (``Drawing``): its segments
     and paths stroked, curves flattened within ``FLATNESS`` of its size (``_paths``); its filled paths and polygons
-    triangulated (``_filled``); a segment of no length a point; its strings and points as they are."""
+    as the rings each fills together (``_rings``); a segment of no length a point; its strings and points as they are."""
     bounds = payload.get("bounds")
     span = max(bounds[2] - bounds[0], bounds[3] - bounds[1]) if bounds else 0.0
     tolerance = (span or 1.0) * FLATNESS
@@ -334,86 +284,40 @@ def flattened(payload: dict[str, Any]) -> Drawing:
             path += len(geometry)
         else:
             rings = [np.asarray(geometry, float).reshape(-1, 2)]
-        triangles = _filled(rings)
-        if triangles is not None:
-            drawing.fills.append((triangles, pen))
+        rings = _rings(rings)
+        if rings:
+            drawing.fills.append((rings, pen))
     drawing.strokes = {pen: (np.concatenate(points), np.concatenate(counts)) for pen, (points, counts) in strokes.items()}
     return drawing
 
 
 class Held:
-    """One DXF as a renderer holds it: its drawing, its shapes, a canvas made on first use."""
+    """One DXF as a still draws it: its drawing, read and flattened once, each still drawn from it."""
 
     def __init__(self, path: Path) -> None:
         self.path = Path(path)
         self.kind = "dxf"
         self.drawing: Drawing | None = None
-        self.canvas: Any = None
-        self.shown: list[tuple[Any, str | None]] = []  # each presentation and its pen (None: the look's ink)
         self.files: dict[str, Any] = {}
         self.warnings: list[str] = []
 
-    def open(self, read: tuple[bytes, dict[str, Any]] | None = None) -> dict[str, Any]:
-        """The drawing held: ``read``, what a reader process of the server's drew of the file (``serve.Server.drawing``:
-        the drawing's JSON and the file's state), as the daemon hands it over; without it, read by a server of this
-        process's own (``draw_here``)."""
-        started = time.perf_counter()
-        self.close()
-        if read is None:
-            from cad.engine.serve import Server
+    def open(self) -> dict[str, Any]:
+        """The drawing held: the file read by cad-occt here (``serve._read_drawing``), flattened."""
+        from cad.engine.serve import _read_drawing
 
-            server = Server()
-            try:
-                read = server.drawing(self.path)
-            finally:
-                server.stop()
-        payload, files = read
+        started = time.perf_counter()
+        payload, files = _read_drawing(str(self.path))
         self.drawing = flattened(json.loads(payload))
         self.files, self.warnings = dict(files), self.drawing.warnings
         return {"readMs": round((time.perf_counter() - started) * 1000), "kind": "dxf", "files": self.files,
                 "warnings": self.warnings, "entities": self.drawing.entities}
 
     def close(self) -> None:
-        if self.canvas is not None:
-            self.canvas.close()
-        self.canvas, self.shown = None, []
-
-    def _show(self) -> None:
-        """Each pen's strokes and fills as one presentation: fills under the strokes, every one unlit."""
-        from OCP.AIS import AIS_Shape
-        from OCP.Graphic3d import Graphic3d_TypeOfShadingModel
-
-        from cad.engine.render.shapes import craft, read
-
-        assert self.drawing is not None
-        bounds = self.drawing.bounds
-        depth = max(bounds[2] - bounds[0], bounds[3] - bounds[1], 1e-9) * 1e-4 if bounds else 1.0
-        fills: dict[str | None, list[np.ndarray]] = {}
-        for triangles, pen in self.drawing.fills:
-            fills.setdefault(pen, []).append(triangles)
-        context = self.canvas.context
-        for pen, chunks in fills.items():
-            triangles = np.concatenate(chunks).reshape(-1, 2)
-            nodes = np.column_stack([triangles, np.full(len(triangles), -depth)])
-            shown = AIS_Shape(read(craft([(nodes, np.arange(len(nodes)).reshape(-1, 3), None)], {})))
-            shown.Attributes().SetupOwnShadingAspect()
-            shown.Attributes().ShadingAspect().Aspect().SetShadingModel(
-                Graphic3d_TypeOfShadingModel.Graphic3d_TypeOfShadingModel_Unlit)
-            context.Display(shown, 1, -1, False)
-            self.shown.append((shown, pen))
-        for pen, (points, counts) in self.drawing.strokes.items():
-            shown = AIS_Shape(read(craft([], {"feature": (np.column_stack([points, np.zeros(len(points))]), counts)})))
-            context.Display(shown, 0, -1, False)
-            self.shown.append((shown, pen))
+        """Nothing is held between stills but the drawing."""
 
     def draw(self, still: Any) -> tuple[bytes, dict[str, Any]]:
         """``still`` (a ``snapshot.Still``) drawn: the PNG's bytes and what was drawn."""
-        from OCP.Graphic3d import Graphic3d_Camera
-        from OCP.gp import gp_Dir, gp_Pnt
-
-        from cad.engine.render.context import Canvas
         from cad.engine.render.look import DRAWING
-        from cad.engine.render.occt import _color, occt_scale
         from cad.engine.render.overlay import REFERENCE_HEIGHT, paint_measurements
         from cad.engine.render.service import finished, picture
 
@@ -423,23 +327,7 @@ class Held:
         started = time.perf_counter()
         timings: dict[str, int] = {}
         width, height = still.drawn  # supersampled (a job's renderScale), brought down after (``picture``)
-        paper, ink = DRAWING.paper, DRAWING.ink
-        if self.canvas is None:
-            clock = time.perf_counter()
-            self.canvas = Canvas(width, height)
-            params = self.canvas.view.ChangeRenderingParams()
-            # Hairlines aliased, a pixel wide, as a 2D CAD viewer draws them: multisampled 1-pixel
-            # lines broke into dots on Mesa's llvmpipe, and drawn larger and brought down
-            # (RenderResolutionScale) they come out a quarter as dark, since a core-profile context
-            # draws no line wider than a pixel.
-            params.NbMsaaSamples = 0
-            self._show()
-            timings["sceneMs"] = round((time.perf_counter() - clock) * 1000)
-        self.canvas.width, self.canvas.height = width, height
-        for shown, pen in self.shown:
-            shown.SetColor(_color(pen or ink))
-            shown.SetWidth(DRAWING.line_width)
-        self.canvas.view.SetBackgroundColor(_color(paper))
+        ink = DRAWING.ink
         bounds = self.drawing.bounds or (0.0, 0.0, 1.0, 1.0)
         span_x, span_y = abs(bounds[2] - bounds[0]), abs(bounds[3] - bounds[1])
         if still.camera is not None:  # a plan view: the window it names, its half height half the picture's
@@ -452,21 +340,13 @@ class Held:
             scale = min(usable_x / span_x if span_x > 0 else np.inf, usable_y / span_y if span_y > 0 else np.inf)
             scale = scale if np.isfinite(scale) and scale > 0 else 1.0  # pixels a unit, the pane's fit
             centre = ((bounds[0] + bounds[2]) / 2, (bounds[1] + bounds[3]) / 2)
-        camera = self.canvas.view.Camera()
-        camera.SetProjectionType(Graphic3d_Camera.Projection_e.Projection_Orthographic)
-        camera.SetAspect(width / height)
-        reach = max(span_x, span_y, 1.0)
-        camera.SetEyeAndCenter(gp_Pnt(centre[0], centre[1], reach), gp_Pnt(centre[0], centre[1], 0.0))
-        camera.SetUp(gp_Dir(0, 1, 0))
-        camera.SetScale(occt_scale(height / scale, width / height))
-        self.canvas.view.ZFitAll(1.0)
+        canvas = Canvas(self.drawing, width, height, centre, scale)
         clock = time.perf_counter()
         texts, points = self.drawing.texts, self.drawing.points
 
         def place(point: Any) -> tuple[float, float]:
             return ((point[0] - centre[0]) * scale + width / 2, height / 2 - (point[1] - centre[1]) * scale)
 
-        view = self.canvas.view
         marks = (still.annotation or {}).get("marks") or []
         dimensions = still.measurements or []
 
@@ -480,11 +360,9 @@ class Held:
             if dimensions:
                 paint_measurements(frame, dimensions, lambda points: np.array([place(point) for point in points]))
 
-        def backdrop(colour: Any) -> None:  # the paper, or (a transparent picture's matte) black and white
-            view.SetBackgroundColor(_color(paper if colour is None else tuple(colour)))
-
-        data = picture(self.canvas, paint if texts or points or marks or dimensions else None, still, backdrop)
+        data = picture(canvas, paint if texts or points or marks or dimensions else None, still, canvas.backdrop)
         timings["drawMs"] = round((time.perf_counter() - clock) * 1000)
+        timings["softwareMs"] = round(canvas.seconds * 1000)
         timings["renderMs"] = round((time.perf_counter() - started) * 1000)
         return data, {"width": still.size[0], "height": still.size[1], **finished(still),
                       "camera": "plan" if still.camera is not None else "top", "projection": "orthographic",
@@ -492,8 +370,72 @@ class Held:
                       "entities": self.drawing.entities, "layers": self.drawing.layers,
                       "lines": self.drawing.lines, "fills": len(self.drawing.fills),
                       "texts": len(self.drawing.texts), "pose": None,
-                      "exploded": None, "unmeshed": {}, "renderer": "occt", "kind": "dxf",
+                      "exploded": None, "unmeshed": {}, "renderer": "software", "samples": 1, "kind": "dxf",
                       "warnings": self.warnings, "timings": timings}
+
+
+def _linear(colour: str) -> list[float]:
+    from cad.engine.render.finish import linear
+
+    return [float(c) for c in linear(colour)]
+
+
+class Canvas:
+    """A drawing framed on a picture of ``width`` x ``height`` (``centre`` in the drawing, ``scale`` pixels a unit),
+    drawn by cad-occt's renderer each time its frame is asked: the paper and the fills under everything -- each pixel
+    a fill covers by its centre (``covered``) in its pen, the later fill over the earlier -- as the frame's backdrop,
+    and each pen's strokes over them, a pixel wide, aliased (one sample a pixel), as a 2D CAD viewer draws hairlines."""
+
+    def __init__(self, drawing: Drawing, width: int, height: int, centre: tuple[float, float], scale: float) -> None:
+        self.drawing, self.width, self.height, self.centre, self.scale = drawing, width, height, centre, scale
+        self.behind: tuple[float, ...] | None = None  # the colour behind (a transparent picture's matte); None: paper
+        self.seconds = 0.0  # what the renderer drew for, every frame of the picture
+
+    def backdrop(self, colour: Any) -> None:
+        self.behind = None if colour is None else tuple(colour)
+
+    def _paper(self) -> np.ndarray:
+        """The paper (or the colour behind) and the fills over it, sRGB bytes (height, width, 3), rows top first."""
+        from cad.engine.render.look import DRAWING
+
+        if self.behind is None:
+            ground = [int(DRAWING.paper[at:at + 2], 16) for at in (1, 3, 5)]
+        else:
+            ground = [int(round(float(value) * 255)) for value in self.behind]
+        found = np.empty((self.height, self.width, 3), np.uint8)
+        found[...] = np.asarray(ground, np.uint8)
+        (cx, cy), scale = self.centre, self.scale
+        for rings, pen in self.drawing.fills:
+            placed = [np.column_stack([(ring[:, 0] - cx) * scale + self.width / 2,
+                                       self.height / 2 - (ring[:, 1] - cy) * scale]) for ring in rings]
+            colour = (pen or DRAWING.ink).lstrip("#")
+            found[covered(placed, self.width, self.height)] = [int(colour[at:at + 2], 16) for at in (0, 2, 4)]
+        return found
+
+    def frame(self) -> np.ndarray:
+        """The drawing drawn, as sRGB bytes (height, width, 3)."""
+        from cad.engine.render.core import _Payloads, render
+        from cad.engine.render.look import DRAWING
+
+        payloads = _Payloads()
+        paper = self._paper()
+        bounds = self.drawing.bounds or (0.0, 0.0, 1.0, 1.0)
+        reach = max(abs(bounds[2] - bounds[0]), abs(bounds[3] - bounds[1]), 1.0)
+        (cx, cy) = self.centre
+        draw = []
+        for pen, (points, counts) in self.drawing.strokes.items():
+            draw.append({"lines": {"positions": payloads.array(np.column_stack([points, np.zeros(len(points))]), "<f4"),
+                                   "counts": payloads.array(counts, "<u4")},
+                         "color": _linear(pen or DRAWING.ink), "width": DRAWING.line_width, "clip": False})
+        scene = {"width": self.width, "height": self.height, "samples": 1, "format": "rgba",
+                 "backdrop": {"payload": payloads.add(paper.tobytes()), "width": self.width, "height": self.height},
+                 "camera": {"projection": "orthographic", "eye": [cx, cy, reach], "target": [cx, cy, 0.0],
+                            "up": [0.0, 1.0, 0.0], "height": self.height / self.scale,
+                            "near": 0.0, "far": 2.0 * reach},
+                 "draw": draw}
+        data, seconds = render(scene, payloads.data)
+        self.seconds += seconds
+        return np.frombuffer(data, np.uint8).reshape(self.height, self.width, 4)[..., :3].copy()
 
 
 @lru_cache(maxsize=64)

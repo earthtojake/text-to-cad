@@ -601,8 +601,8 @@ def main() -> int:
                     held.close()
                 held = None
                 opened = holder(Path(request["path"]))
-                with pool():  # a DXF's drawing as the daemon's reader read it, with the file's state, when it says
-                    answer = opened.open((payload, request["files"])) if "files" in request else opened.open()
+                with pool():
+                    answer = opened.open()
                 held = opened
                 frames.write(protocol, {"id": ident, "opened": answer})
                 continue

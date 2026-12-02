@@ -173,9 +173,8 @@ class SoftwareStillTest(unittest.TestCase):
 
         drawing = self.folder / "plan.dxf"
         drawing.write_text("0\nEOF\n", encoding="utf-8")
-        with self.assertRaises(NotDrawnYet) as said:
+        with self.assertRaisesRegex(SnapshotRefused, r"^cannot read plan\.dxf: .*does not read as a DXF$"):
             draw_each(drawing, [Still({}, size=SIZE)])
-        self.assertEqual(said.exception.reason, "drawing")
         with self.assertRaisesRegex(SnapshotRefused, "^Preview is not drawn from under its floor: .*regular view"):
             draw_each(self.document, [Still({}, preview=True, camera="bottom", size=SIZE)])
         with self.assertRaises(NotDrawnYet) as said:
@@ -197,7 +196,7 @@ class SoftwareFormatsTest(unittest.TestCase):
         from cad.engine.render.stills import draw_each
         from cad.engine.snapshot import SnapshotRefused
 
-        from tests.python.packages.cad.engine.test_formats import (GOLDEN as FORMATS, KINEMATICS, box_soup,
+        from tests.python.packages.cad.engine.test_formats import (DXF, GOLDEN as FORMATS, KINEMATICS, box_soup,
                                                                    cylinder_soup, write_3mf, write_glb, write_stl)
 
         folder = Path(tempfile.mkdtemp(prefix="software-formats-")).resolve()
@@ -209,12 +208,14 @@ class SoftwareFormatsTest(unittest.TestCase):
         write_3mf(folder / "kit.3mf")
         write_glb(folder / "rig.glb")
         (folder / "kinematics.urdf").write_text(KINEMATICS, encoding="utf-8")
+        (folder / "plate.dxf").write_text(DXF, encoding="ascii")
         rows = {
             "stl": (folder / "part.stl", {}),
             "stl-wireframe": (folder / "part.stl", {"display": {"mode": "wireframe"}}),
             "3mf": (folder / "kit.3mf", {}),
             "3mf-parts": (folder / "kit.3mf", {"display": {"mode": "parts", "grid": True}}),
             "urdf": (folder / "kinematics.urdf", {"pose": {"spin": 75, "lift": 40, "reach": 0.03, "output_joint": 20}}),
+            "dxf": (folder / "plate.dxf", {}),
         }
         for name, (path, fields) in rows.items():
             with self.subTest(row=name):
