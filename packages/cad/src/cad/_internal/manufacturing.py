@@ -16,11 +16,11 @@ module of ``cad._internal.dfm`` (its options, rules, findings and summary):
 
 **Two layers.** The measurement is an integration's: a STEP, an xbf and a model's document are
 measured on their B-rep, exactly, by the build123d integration (``cad.build123d._dfm_check``), each
-finding at a ref ``cad inspect`` resolves (``plate/face 7``) -- through the engine, in one of its checks
-processes (``_held``, ``cad.engine.api.check``), a file by this caller only where no engine can be reached;
+finding at a ref ``cad inspect`` resolves (``plate/face 7``) -- by this caller from the file, a model's its
+``.xbf`` (``_held``, ``cad.engine.api.check``), the result kept on disk for the same bytes and reused;
 an STL, a 3MF and a GLB by the trimesh integration (``cad.trimesh._check``), by this caller, each finding at
 ``x, y, z``. What a caller measures itself of a file it measures in a process of its own that it holds to a
-check's limits (``_watched``), the engine's: no file's check runs unwatched. A live build123d shape is measured in the
+check's limits (``_watched``): no file's check runs unwatched. A live build123d shape is measured in the
 process that holds it (``cad.dfm(shape)``: ``cad.build123d._dfm_check.dfm``), as it holds it. The report is the
 result's ``measurements``,
 facts alone. The verdicts are the process's rules (``dfm.<process>.RULES``): general
@@ -520,8 +520,8 @@ def _unmeasured_families(report: dict[str, Any], record: dict[str, Any]) -> list
 
 def measure(document_type: str, source: Any, process: str | None, resolved: dict[str, Any] | None,
             candidates: bool, given: dict[str, Any] | None = None, strict: bool = False) -> CheckResult:
-    """Measure ``source`` with its integration, then ``finish`` it: a B-rep's through the engine, where the
-    document is held (``_held``), else in this process (``_here``). With no ``process`` (a B-rep type's, its
+    """Measure ``source`` with its integration, then ``finish`` it: a B-rep's file with the result kept for its bytes
+    (``_held``), a mesh's in a process of its own (``_here``). With no ``process`` (a B-rep type's, its
     options ``given`` unresolved) the integration reads the document, takes the process its parts declare and
     resolves the options for it (``declared``) before it measures."""
     label = _label(source)
@@ -538,7 +538,7 @@ def _here(document_type: str, source: Any, process: str | None, resolved: dict[s
           given: dict[str, Any] | None, label: Path, strict: bool = False) -> CheckResult:
     """``source`` (a path) measured by its integration for this caller -- in a process of its own, held to a
     check's limits (``_watched``) -- and finished here. One stopped at a limit, or whose process was lost, is
-    not checked (``over_time``, ``over_memory``, ``process_lost``: the engine's words for the same)."""
+    not checked (``over_time``, ``over_memory``, ``process_lost``)."""
     found = _watched({"type": document_type, "source": os.fspath(source), "process": process, "resolved": resolved,
                       "candidates": bool(candidates), "given": (given or {}) if process is None else {}})
     if "refused" in found:
@@ -552,7 +552,7 @@ def _here(document_type: str, source: Any, process: str | None, resolved: dict[s
 
 def _measured_here(request: dict[str, Any]) -> dict[str, Any]:
     """A check of a file (``_watched``'s ``request``) measured in this process by its integration: plain data,
-    as the engine's checks processes answer one (``_dfm_check.held``) -- ``{"measured": {"process", "resolved",
+    as a file's check process answers one (``_dfm_check.held``) -- ``{"measured": {"process", "resolved",
     "report"}}``, ``{"unmeasured": {"code", "message"}}`` or ``{"refused": words}`` (what ``declared`` refuses
     of a document given no process)."""
     document_type, source, process = request["type"], request["source"], request.get("process")
@@ -579,8 +579,8 @@ def _measured_here(request: dict[str, Any]) -> dict[str, Any]:
 
 #: How often a caller looks at the process that measures its check (``_watched``).
 WATCH_SECONDS = 1.0
-#: What a caller is told of a check it stopped, or lost, by the reason it is not checked for (the engine's
-#: reasons, ``cad.engine.api.check``).
+#: What a caller is told of a check it stopped, or lost, by the reason it is not checked for (``cad.engine.api.check``'s
+#: reasons too).
 _STOPPED = {
     "over_time": "the manufacturing check was stopped after {seconds:.0f} s, over a check's time limit of "
                  "{limit:g} s: nothing was measured. Check a smaller part or fewer samples, or raise the limit "
@@ -596,11 +596,12 @@ _STOPPED = {
 _CHILD = "from cad._internal.manufacturing import _child; _child()"
 
 
-def _watched(request: dict[str, Any]) -> dict[str, Any]:
+def _watched(request: dict[str, Any], python: str | None = None) -> dict[str, Any]:
     """A check of a file this caller measures itself (``request``: ``{"type", "source", "process", "resolved",
-    "candidates", "given"}``, plain data), measured in a process of its own (``_child``, this interpreter's)
-    that this one starts and holds to a check's limits from outside, as the engine holds its checks processes:
-    the same limits (``cad.engine.worker.check_limits``: ``CAD_ENGINE_CHECK_SECONDS``,
+    "candidates", "given"}``, plain data; or ``{"path", "check"}``, a STEP's or an xbf's check as
+    ``cad.engine.api.check`` asks it, ``cad.engine.checks.measure``'s), measured in a process of its own (``_child``:
+    ``python``'s, this interpreter's by default) that this one starts and holds to a check's limits from outside:
+    the limits (``cad.engine.worker.check_limits``: ``CAD_ENGINE_CHECK_SECONDS``,
     ``CAD_ENGINE_CHECK_RSS_MB``, the same defaults), read each ``WATCH_SECONDS``, the time from the process's
     start and its memory as the system counts it. From outside, because nothing inside can stop it: a kernel
     call holds the interpreter until it returns, and one that never returns would hold a watchdog there too.
@@ -611,11 +612,11 @@ def _watched(request: dict[str, Any]) -> dict[str, Any]:
     Its answer, ``_measured_here``'s; or ``{"unmeasured": {"code", "message"}}`` for one stopped at a limit
     (``over_time``, ``over_memory``: its process killed), whose process exited with no answer
     (``process_lost``) or whose measuring itself failed there (``error``: what was raised, in one line) -- the
-    engine's reasons for the same. An integration this environment lacks is raised here as there
+    same reasons for every check. An integration this environment lacks is raised here as there
     (``ModuleNotFoundError``, by the module's name). Where there is no interpreter to start
     (``sys.executable`` empty: an embedded one) the check is measured in this process, unwatched."""
     if not sys.executable:
-        return _measured_here(request)
+        return _answered(request)
     import site
     import subprocess
     import tempfile
@@ -640,7 +641,7 @@ def _watched(request: dict[str, Any]) -> dict[str, Any]:
     began = time.monotonic()
     with tempfile.TemporaryDirectory(prefix="cad-check-") as folder:
         written = Path(folder) / "answer.json"
-        process = subprocess.Popen([sys.executable, "-P", "-c", _CHILD, json.dumps(request), str(written)],
+        process = subprocess.Popen([python or sys.executable, "-P", "-c", _CHILD, json.dumps(request), str(written)],
                                    stdin=subprocess.PIPE, env=env, **windowless())
         try:
             while True:
@@ -676,6 +677,16 @@ def _watched(request: dict[str, Any]) -> dict[str, Any]:
     return answer
 
 
+def _answered(request: dict[str, Any]) -> dict[str, Any]:
+    """What a check's process answers (``_watched``'s ``request``): a file's check as ``api.check`` asks it
+    (``checks.measure``), else ``_measured_here``'s."""
+    if "check" in request:
+        from cad.engine.checks import measure as checked
+
+        return checked(request["path"], request["check"])
+    return _measured_here(request)
+
+
 def _child() -> None:
     """The process ``_watched`` starts: the request in its first argument measured (``_measured_here``) and
     answered in the file its second names, written whole as it ends. Its standard output is its standard error's
@@ -703,7 +714,7 @@ def _child() -> None:
 
     threading.Thread(target=orphaned, name="cad-check-caller", daemon=True).start()
     try:
-        answer = _measured_here(json.loads(sys.argv[1]))
+        answer = _answered(json.loads(sys.argv[1]))
     except ModuleNotFoundError as error:
         answer = {"missing": {"words": str(error), "name": error.name}}
     except Exception as error:  # noqa: BLE001 - a measuring that failed is the check's answer: not checked
@@ -723,20 +734,14 @@ def _child() -> None:
 
 
 def _held(document_type: str, source: Any, process: str | None, resolved: dict[str, Any] | None, candidates: bool,
-          given: dict[str, Any] | None, label: Path, *, local: bool = True, strict: bool = False) -> CheckResult | None:
-    """A B-rep's check through the engine (``cad.engine.api.check``): measured in memory in one of the
-    engine's checks processes -- a model's from the bytes the engine holds of it, a STEP's or an xbf's from its
-    file, each read once -- or answered from the result the engine kept for an unchanged document, then
-    finished here.
-
-    None -- measured by this caller instead (``_here``), as before the engine measured checks -- for a file when no
-    engine can be reached, when the engine is of a release that measures no check in memory, or when another
-    release of the library measured it (its report could differ from what this release finishes). A model's,
-    then, is exported by the engine and read back here (``_exported``), as before; with no engine at all it
-    fails to read, as it did. An id the engine does not hold is refused as its type. ``local`` False, for a
-    command whose environment holds no kernel (``through_engine``): None for a model too, nothing measured here."""
+          given: dict[str, Any] | None, label: Path, *, local: bool = True, strict: bool = False) -> CheckResult:
+    """A B-rep's check of a file (``cad.engine.api.check``): a STEP, an xbf, or a model's handle or document id read
+    as its ``.xbf``, measured by this caller in a process of its own held to a check's limits -- or answered from
+    the result kept on disk for the same bytes (``cad.engine.checks.Disk``) -- then finished here. A handle whose
+    document is no file (a shape this program holds) is exported in this process to an xbf in a temporary folder
+    and measured from it (``_exported``); ``local`` False, for a command whose environment holds no kernel
+    (``through_engine``), has no such handle. An id that names no file is refused as its type."""
     from cad.engine import api
-    from cad.engine.contract import release
 
     check = {"type": document_type, "process": process, "resolved": resolved, "candidates": bool(candidates),
              **({"given": {name: value for name, value in (given or {}).items() if value is not None and value is not False}}
@@ -744,28 +749,16 @@ def _held(document_type: str, source: Any, process: str | None, resolved: dict[s
     if process is None and (printer := check["given"].get("printer")) is not None:
         from cad._internal.dfm.printing import printer_settings
 
-        # The engine's cache key must include the settings its worker will use.
+        # The kept result's key must include the settings the measuring process will use.
         check["printer_settings"] = printer_settings(printer)
-    is_file = isinstance(source, (str, os.PathLike)) and label.is_absolute()
+    if local and isinstance(source, api.Document) and api._file_of(source.id, source) is None:
+        return _exported(document_type, source, process, resolved, candidates, given, label, strict)
     try:
-        found: dict[str, Any] | None = api.check(source, check)
-    except api.Unreached as error:
-        if is_file:
-            return None
-        # no engine and nothing to measure here instead: its own reason where the engine's client gives one
-        return _failed(label, f"failed to read the document: {error}",
-                       str(getattr(error, "reason", None) or "document_unreadable"))
-    except api.Unanswered:
-        found = None
+        found: dict[str, Any] = api.check(source, check)
     except ValueError as error:
         if any(kind.__module__ == "cad.engine.serve" and kind.__name__ == "NotHeld" for kind in type(error).__mro__):
             raise  # the caller's mistake (the command's not_found), not the check's failure
-        if is_file:
-            return None  # an engine that refused the check: measured here, as before
         return _failed(label, f"failed to read the document: {error}", "document_unreadable")
-    if found is None or found.get("release") != release():
-        return (None if is_file or not local else
-                _exported(document_type, source, process, resolved, candidates, given, label, strict))
     if "refused" in found:
         raise ArgumentRefused(found["refused"])
     if "unmeasured" in found:
@@ -776,10 +769,10 @@ def _held(document_type: str, source: Any, process: str | None, resolved: dict[s
 
 
 def through_engine(document_type: str, source: Any, process: str | None, given: dict[str, Any],
-                   candidates: bool, strict: bool = False) -> CheckResult | None:
-    """A B-rep's check asked of the engine by a command that holds no kernel: its result, or None where the
-    engine measured nothing (none to reach, another release's), which the command runs in the environment of
-    the integration (``cad_server.cli.document_types``), never here."""
+                   candidates: bool, strict: bool = False) -> CheckResult:
+    """A B-rep's check of a file for a command whose own environment holds no kernel: measured in a process of the
+    kernel's environment (``cad.engine.api.check``, its ``KERNEL``) or answered from the result kept for the same
+    bytes, and finished here (``_held``)."""
     from cad._internal.document_type import refuse_other
 
     document_type = refuse_other(document_type, source)
@@ -793,9 +786,9 @@ def through_engine(document_type: str, source: Any, process: str | None, given: 
 
 def _exported(document_type: str, source: Any, process: str | None, resolved: dict[str, Any] | None,
               candidates: bool, given: dict[str, Any] | None, label: Path, strict: bool = False) -> CheckResult:
-    """A model's document checked as before the engine measured checks: exported by the engine to an xbf in a
-    temporary folder, read back and measured here (``_here``). An id the engine does not hold is refused as
-    its type; any other failure to export it is the check's ``document_unreadable``."""
+    """A handle's document that is no file (a shape this program holds) checked: exported in this process to an
+    xbf in a temporary folder, read back and measured (``_here``). Any failure to export it is the check's
+    ``document_unreadable``."""
     import tempfile
 
     from cad.engine import api
@@ -896,7 +889,7 @@ _STATUSES = ("Exit 0: OK. Exit 1: FAILED, a finding is an error (with --strict, 
 _EXITS = """The last line and the exit status are the check's state. OK, exit 0: everything was measured and no
 finding is an error. FAILED, exit 1: a finding is an error (with --strict, a warning too): the part cannot be
 made by this process as drawn. NOT CHECKED, exit 3: the check did not judge what it was asked to -- a source
-that does not read or holds no solid, a family that could not be measured, an engine that stopped -- which
+that does not read or holds no solid, a family that could not be measured, a measuring process that stopped -- which
 is no verdict and never a pass. Exit 2: the command line's mistake."""
 _ABOUT = {
     "brep": """A STEP, an xbf or a model's document is measured on its exact geometry, each finding at a face ref

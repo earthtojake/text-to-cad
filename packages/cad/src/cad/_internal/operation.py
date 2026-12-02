@@ -14,6 +14,12 @@ dataclass as data (a ``Path`` as text), or ``{"error": ...}``, the exception's w
 where the exception is the caller's mistake rather than the work's (``REASONS``: an argument refused by name
 ``invalid_argument``, a document the engine does not hold ``not_found``), so the server's command says it
 as its own call would (exit 2), not as a failure. Anything else the operation says goes to stderr, untouched.
+
+One more job is the library's own: ``{"job": "export", "order"}``, an export a process with no kernel asks of the
+kernel's environment (``cad.engine.api._by_kernel``), run by the kernel's writers here (``worker._export``). Its
+lines on stdout are JSON, each as it comes: ``{"log"}`` a line of the export's log, ``{"frame"}`` a progress
+frame (``progress.py``), and last ``{"done"}``, what was written, or ``{"failed"}``, its words, with the type a
+refusal was raised as (``worker.refusal``: ``kind``) and a failure's (``type``), as ``api._failed`` reads them.
 """
 
 from __future__ import annotations
@@ -77,11 +83,50 @@ def _answer(request: dict[str, Any]) -> dict[str, Any]:
     return {"result": _plain(dataclasses.asdict(result))}
 
 
+def _export(order: dict[str, Any]) -> int:
+    """``{"job": "export"}`` (the module): the order run here, each line of its log, frame and answer on stdout."""
+    import os
+    import threading
+
+    # The answer's own channel: what the kernel and a library print goes to stderr, never between its lines.
+    sys.stdout.flush()
+    answers = os.fdopen(os.dup(1), "w", encoding="utf-8")
+    os.dup2(2, 1)
+    lock = threading.Lock()
+
+    def said(line: dict[str, Any]) -> None:
+        text = json.dumps(line, separators=(",", ":"), default=str)
+        with lock:
+            answers.write(text + "\n")
+            answers.flush()
+
+    from cad.engine import progress as progressing
+    from cad.engine.build import BuildError
+    from cad.engine.export import ExportIncomplete
+    from cad.engine.worker import _export as export, job_progress, refusal
+
+    try:
+        with progressing.building(job_progress(lambda frame: said({"frame": frame}), order)):
+            done = export(order, lambda text: said({"log": text}))
+    except BuildError as error:
+        said({"failed": str(error)})
+    except ExportIncomplete as error:
+        said({"failed": str(error), **error.failed_type()})
+    except Exception as error:  # noqa: BLE001 - the caller raises it as its own call would
+        said({"failed": str(error).strip() or type(error).__name__, **refusal(error),
+              **({} if isinstance(error, ValueError) else {"type": f"{type(error).__module__}.{type(error).__qualname__}"})})
+    else:
+        said({"done": done})
+    return 0
+
+
 def main() -> int:
     try:
         request = json.loads(sys.stdin.read() or "{}")
     except ValueError as error:
         request = {"error": f"no request: {error}"}
+    if isinstance(request, dict) and request.get("job") == "export" and isinstance(request.get("order"), dict):
+        return _export(request["order"])
     answer = {"error": request["error"]} if "error" in request else _answer(request)
     try:
         line = json.dumps(answer, separators=(",", ":"), allow_nan=False)

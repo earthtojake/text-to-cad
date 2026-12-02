@@ -23,33 +23,18 @@ assembly left untouched by an edit is measured again with the rest: a check meas
 findings, build volume and rules are the document's), so per-part reuse would be a second, finer key, not
 this one.
 
-**On disk** (``Disk``): each kept result is written in the engine's cache folder, under its document's
-folder there as every view derived from a document is (``<cache>/documents/<id>/checks/``: a document's id,
-``ids.file_id``, a model's its ``.xbf``'s), beside the file's note (``library.Notes``), and a restarted engine
-answers the same check of the same document from it; Remove forgets no result, which is the file's bytes'.
-Its version there is one that outlives the engine: a model's revision (its build closure's key, the same code
-and inputs the same revision in any process; a build with no key has none,
-and keeps nothing on disk), a file's bytes' digest. A file's name is the digest of that version and of the
-check; it holds both, the result and what measured it. Each is written whole (``state.Folder.write``), a
-document keeps one version's (a result of another version is removed as one of the new is written), and the
-whole store is held to ``DISK_LIMIT`` results and ``DISK_BYTES``, the least recently used (by its time on disk,
-set again by each read) going first. One that does not read -- not JSON, not the shape written, another
-version's or check's under its name -- is removed, never served, and a document's ``checks/`` folder left empty
-goes with its last. The files are listed once, at the store's first use (the half-written ones a stopped engine
-left, ``*.json.*.tmp``, swept then); one found gone since -- its folder wiped -- leaves the list as it is asked
-for. A cache folder that cannot be written keeps nothing
-on disk: each result kept tries its own write, and nothing is remembered of the failure.
+**On disk** (``Disk``): the library's store of kept results (``cad.engine.checks``, whose **On disk** says it), in
+the cache folder under each document's folder, which a check its caller measured fills too: a restarted engine,
+and a caller, answer the same check of the same document from it.
 """
 
 from __future__ import annotations
 
-import hashlib
 import json
 import os
 import threading
 import time
 from collections import OrderedDict
-from pathlib import Path
 from typing import Any, Callable
 
 __all__ = ["BYTES", "DISK_BYTES", "DISK_LIMIT", "LIMIT", "POOL", "Checks", "Disk", "Pool", "Withdrawn", "digest",
@@ -58,164 +43,9 @@ __all__ = ["BYTES", "DISK_BYTES", "DISK_LIMIT", "LIMIT", "POOL", "Checks", "Disk
 # At most this many results kept in memory, and this many bytes of them (their JSON).
 LIMIT = 128
 BYTES = 64 * 2**20
-# At most this many results kept on disk, and this many bytes of them.
-DISK_LIMIT = 1024
-DISK_BYTES = 256 * 2**20
-# The format of a result's file on disk: another is a file that does not read.
-FORMAT = 1
-
-
-def digest(path: Path) -> str | None:
-    """A file's version as a check's key holds it: the digest of its bytes; None when it does not read."""
-    found = hashlib.blake2b(digest_size=20)
-    try:
-        with open(path, "rb") as handle:
-            for block in iter(lambda: handle.read(1 << 20), b""):
-                found.update(block)
-    except OSError:
-        return None
-    return found.hexdigest()
-
-
-class Disk:
-    """The kept results on disk (the module's **On disk**), in ``folder()``'s ``documents/``: the engine's
-    cache folder (a ``state.Folder``); None: nothing is kept on disk."""
-
-    def __init__(self, folder: Callable[[], Any], limit: int = DISK_LIMIT, budget: int = DISK_BYTES) -> None:
-        self.folder, self.limit, self.budget = folder, limit, budget
-        self.lock = threading.Lock()
-        # Each result's file, by its place in the cache folder: its size and its time, listed at the first use
-        # of a cache folder (``root``: the one listed).
-        self.index: dict[str, tuple[int, float]] | None = None
-        self.root: Any = None
-        self.bytes = 0
-
-    @staticmethod
-    def _name(version: str, check: str) -> tuple[str, str]:
-        found = [hashlib.blake2b(text.encode("utf-8"), digest_size=10).hexdigest() for text in (version, check)]
-        return found[0], f"{found[0]}-{found[1]}.json"
-
-    @staticmethod
-    def _inside(ident: str, name: str = "") -> str:
-        from cad.engine.ids import is_id
-        from cad_server.engine.library import DOCUMENTS
-
-        if not is_id(ident):
-            raise ValueError(f"{ident!r} is not a document id")
-        return f"{DOCUMENTS}/{ident}/checks" + (f"/{name}" if name else "")
-
-    def _indexed(self, held: Any) -> dict[str, tuple[int, float]]:
-        """The index (call with the lock held): every result's file, listed and stated once per cache folder,
-        nothing read, the half-written files there swept."""
-        root = getattr(held, "root", held)
-        if self.index is not None and root == self.root:
-            return self.index
-        from cad.engine.ids import is_id
-        from cad_server.engine.library import DOCUMENTS
-
-        self.index, self.bytes, self.root = {}, 0, root
-        for ident in held.names(DOCUMENTS):
-            if not is_id(ident):
-                continue
-            for name in held.names(self._inside(ident)):
-                inside = self._inside(ident, name)
-                if ".json." in name and name.endswith(".tmp"):
-                    try:
-                        held.remove(inside)  # a write a stopped engine left half done
-                    except OSError:
-                        pass
-                    continue
-                if not name.endswith(".json"):
-                    continue
-                try:
-                    stat = held.path(inside).stat()
-                except OSError:
-                    continue
-                self.index[inside] = (stat.st_size, stat.st_mtime)
-                self.bytes += stat.st_size
-        return self.index
-
-    def _remove(self, held: Any, inside: str) -> None:
-        try:
-            held.remove(inside)
-        except OSError:
-            pass
-        self._remove_entry(inside)
-        try:
-            os.rmdir(held.path(inside.rsplit("/", 1)[0]))  # the document's ``checks/``, gone with its last result
-        except (OSError, ValueError):
-            pass  # not empty, or gone already
-
-    def _remove_entry(self, inside: str) -> None:
-        found = (self.index or {}).pop(inside, None)
-        if found is not None:
-            self.bytes -= found[0]
-
-    def get(self, ident: str, version: str, check: str) -> tuple[dict[str, Any], Any] | None:
-        """The result kept on disk of ``check`` of document ``ident`` at ``version`` and what measured it
-        (``by``), or None; a file that does not read as one is removed, and one gone leaves the index."""
-        held = self.folder()
-        if held is None:
-            return None
-        _prefix, name = self._name(version, check)
-        inside = self._inside(ident, name)
-        with self.lock:
-            data = held.read(inside)
-            if data is None:
-                self._remove_entry(inside)  # gone with its folder since it was listed
-                return None
-            try:
-                found = json.loads(data.decode("utf-8"))
-                good = (isinstance(found, dict) and found.get("format") == FORMAT and found.get("version") == version
-                        and found.get("check") == check and isinstance(found.get("result"), dict)
-                        and isinstance(found.get("by"), dict))
-            except (UnicodeDecodeError, ValueError):
-                good = False
-            if not good:
-                self._indexed(held)
-                self._remove(held, inside)  # never served: the next check measures and writes it again
-                return None
-            now = time.time()
-            try:
-                os.utime(held.path(inside), (now, now))  # read: the most recently used
-            except OSError:
-                pass
-            index = self._indexed(held)
-            if inside in index:
-                index[inside] = (index[inside][0], now)
-            return found["result"], found["by"]
-
-    def keep(self, ident: str, version: str, check: str, result: dict[str, Any], by: Any = None) -> None:
-        """``result`` written as ``check``'s of document ``ident`` at ``version``, measured ``by``, whole; the
-        document's results of any other version removed, the store held to its bounds. A folder that cannot be
-        written keeps nothing."""
-        held = self.folder()
-        if held is None:
-            return
-        prefix, name = self._name(version, check)
-        data = json.dumps({"format": FORMAT, "version": version, "check": check, "result": result,
-                           "by": by if isinstance(by, dict) else {}}, separators=(",", ":")).encode("utf-8")
-        if len(data) > self.budget:
-            return
-        inside = self._inside(ident, name)
-        with self.lock:
-            index = self._indexed(held)
-            for other in held.names(self._inside(ident)):
-                if other.endswith(".json") and not other.startswith(f"{prefix}-"):
-                    self._remove(held, self._inside(ident, other))
-            try:
-                held.write(inside, data)
-            except OSError:
-                return
-            self._remove_entry(inside)
-            index[inside] = (len(data), time.time())
-            self.bytes += len(data)
-            while index and (len(index) > self.limit or self.bytes > self.budget):
-                self._remove(held, min(index, key=lambda place: index[place][1]))
-
-    def status(self) -> dict[str, Any]:
-        with self.lock:
-            return {"held": None if self.index is None else len(self.index), "bytes": self.bytes}
+# The results on disk, and a file's version as a check's key holds it, are the library's
+# (``cad.engine.checks``): any process that measures a check keeps them there too.
+from cad.engine.checks import DISK_BYTES, DISK_LIMIT, FORMAT, Disk, digest  # noqa: E402,F401
 
 
 class Checks:
@@ -239,9 +69,9 @@ class Checks:
         """The check's half of a key: what it asks, which library answers it and the digest of that library's
         code (``contract.measuring``'s ``code``) -- never its token, the caller's ``measures`` it carries, nor the
         libraries' versions, which the result is kept with (``by``) and served by (``get``'s ``serves``)."""
-        asked = {name: value for name, value in check.items() if name not in ("token", "measures")}
-        return json.dumps({"check": asked, "release": release, "code": code}, sort_keys=True,
-                          separators=(",", ":"))
+        from cad.engine.checks import key
+
+        return key(check, release, code)
 
     def _drop(self, document: str, version: str | None = None) -> None:
         for held in [held for held, (kept, _text, _ident, _by) in self.kept.items()

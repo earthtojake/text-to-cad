@@ -1,10 +1,9 @@
-"""A manufacturing check's result (``cad dfm``, ``cad.<type>.dfm``) as the engine's checks processes
-measure it (``checks_runner.Runner``, ``worker._check``): a STEP's and an xbf's from its file, a model's from
-the bytes the engine holds of it. It equals the one the same document gets read from a file in a process of its
-own, for every process, with no process given and ranking candidates; the same check of an unchanged document
-is the engine's kept result (``checks``), measuring nothing, in memory and on disk across a restart; an edit,
-other options or another file's bytes -- even ones of the same size and time -- are measured again. On an
-engine, a state and a cache folder of this file's own."""
+"""A manufacturing check's result (``cad dfm``, ``cad.<type>.dfm``) as its caller measures it (``api.check``): a
+STEP's and an xbf's from its file, a model's from its ``.xbf``, in a process of its own (``manufacturing._watched``,
+``checks.measure``). It equals the one the same document gets read from a file in this process, for every process,
+with no process given and ranking candidates; the same check of the same bytes is the result kept on disk
+(``checks.Disk``), measuring nothing, in a new process as in this one; an edit, other options or another file's bytes
+-- even ones of the same size and time -- are measured again. In a state and a cache folder of this file's own."""
 
 from __future__ import annotations
 
@@ -14,34 +13,72 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import textwrap
 import unittest
 import uuid
 from pathlib import Path
 from unittest import mock
 
-from tests.python.support import engine_daemon
-from tests.python.support.manufacturing_fixtures import (DECLARED, MEASURES, MODELS, SRC, Fixture, _counts,
-                                                         _plain, _today, _until)
+from tests.python.support.manufacturing_fixtures import DECLARED, MEASURES, MODELS, SRC, _plain, _today
 
 PROCESSES = ("cnc", "sheet", "molding", "printing")
 
 
-def setUpModule() -> None:
-    engine_daemon.isolate(unittest.addModuleCleanup)
+class Fixture:
+    """A script of ``text`` in a folder of its own, built in this process; its models' ``.xbf`` files, which their
+    ids name here (``api.LOCATE``, as the ``cad`` command sets it), and how many checks were measured, not reused
+    (``measured``)."""
+
+    def __init__(self, case: unittest.TestCase, text: str) -> None:
+        from cad._internal import manufacturing
+        from cad.engine import api
+
+        self.case = case
+        self.folder = Path(os.path.realpath(tempfile.mkdtemp(prefix="engine-dfm-")))
+        case.addCleanup(shutil.rmtree, self.folder, True)
+        self.script = self.folder / "parts.py"
+        self.files: dict[str, str] = {}
+        located = mock.patch.object(api, "LOCATE", self.files.get)
+        located.start()
+        case.addCleanup(located.stop)
+        self.measured = 0
+        watched = manufacturing._watched
+
+        def counted(*args, **kwargs):
+            self.measured += 1
+            return watched(*args, **kwargs)
+
+        counting = mock.patch.object(manufacturing, "_watched", counted)
+        counting.start()
+        case.addCleanup(counting.stop)
+        self.ids = self.build(text)
+
+    def build(self, text: str | None = None) -> list[str]:
+        from cad.engine import build as engine_build
+        from cad.engine.ids import file_id
+
+        if text is not None:
+            self.script.write_text(textwrap.dedent(text), encoding="utf-8")
+        reports = engine_build.build(self.script, None, cwd=self.folder)
+        self.case.assertTrue(all(report["ok"] for report in reports), reports)
+        ids = []
+        for report in reports:
+            xbf = report["source"]["xbf"]
+            ids.append(file_id(xbf))
+            self.files[ids[-1]] = xbf
+        return ids
 
 
-def _restarted() -> dict[str, int]:
-    """The engine stopped and started again: its counts as it starts, which a test's own are counted from."""
-    from cad.engine import api, client
+def _restarted() -> None:
+    """This process's store of kept results forgotten, as a new process starts with none: what it reads is on disk."""
+    from cad.engine import checks
 
-    api.stop()
-    engine_daemon.start()
-    return client.request({"op": "status"})["checks"]
+    checks._DISK.clear()
 
 
 class SameResultTest(unittest.TestCase):
-    """The engine's check of a document equals the check of it read from a file, process by process, and
-    every finding's ref resolves in the engine's inspect."""
+    """The caller's check of a document equals the check of it read from a file, process by process, and every
+    finding's ref resolves in inspect."""
 
     def test_a_model_and_its_files_measure_as_they_read(self) -> None:
         import build123d as bd
@@ -81,9 +118,9 @@ class SameResultTest(unittest.TestCase):
                         self.assertEqual(of.inspect(path, finding.location)["kind"], "face")
 
     def test_a_declared_process_and_material_read_as_the_file_reads_them(self) -> None:
-        """No process given: the part's declared process and material, read from the engine's document as from
-        its xbf (``material_from_json`` against the XCAF label), from the bytes its worker gives and, the engine
-        stopped, from those its cache holds, alike."""
+        """No process given: the part's declared process and material, read from the model's xbf as from a copy of
+        it (``material_from_json`` against the XCAF label), in this process and, its kept results forgotten, from
+        those on disk, alike."""
         import cad
         from cad.engine import api
 
@@ -92,33 +129,33 @@ class SameResultTest(unittest.TestCase):
         exported = fixture.folder / "exported.xbf"  # not block.xbf: the file its model writes
         api.export(block, exported, progress=False)
         self.assertEqual(api.check(block, {"type": "xbf", "process": None, "resolved": None, "candidates": False,
-                                           "given": {}})["measured_in"], api.IN_ENGINE)
+                                           "given": {}})["measured_in"], api.IN_CALLER)
         held = cad.xbf.dfm(block)
         today = _today("xbf", exported, Path(block), None)
         self.assertEqual(_plain(held), _plain(today))
         self.assertEqual(held.measurements["process"], "cnc")
         self.assertTrue({"process_declared", "material_declared"} <= {f.code for f in held.findings})
         self.assertEqual(_plain(cad.xbf.dfm(exported)), _plain(_today("xbf", exported, exported.resolve(), None)))
-        before = _restarted()  # its worker gone: the restarted engine measures its .xbf, the file it is now
+        _restarted()
+        before = fixture.measured
         self.assertEqual(_plain(cad.xbf.dfm(block)), _plain(today))
-        self.assertEqual((_counts()["measured"], _counts()["restored"]), (before["measured"] + 1, before["restored"]))
-        # Other checks: measured by the restarted engine from the same file, read once for all three.
+        self.assertEqual(fixture.measured, before, "its result kept on disk: nothing measured")
         for process in ("cnc", "sheet"):
             with self.subTest(process=process):
                 self.assertEqual(_plain(cad.xbf.dfm(block, process=process, material="steel")),
                                  _plain(_today("xbf", exported, Path(block), process, material="steel")))
-        self.assertEqual((_counts()["measured"], _counts()["read"]), (before["measured"] + 3, before["read"] + 1))
+        self.assertEqual(fixture.measured, before + 2)
 
 
 class KeptResultTest(unittest.TestCase):
-    """The same check of the same document version is the engine's kept result: no process measures it."""
+    """The same check of the same bytes is the result kept on disk: no process measures it."""
 
-    def test_rewritten_printer_settings_change_the_engine_check_key(self) -> None:
+    def test_rewritten_printer_settings_change_the_check_key(self) -> None:
         from cad._internal import manufacturing
-        from cad.engine import api
-        from cad_server.engine.checks import Checks
+        from cad.engine import api, checks
 
-        with tempfile.TemporaryDirectory() as folder, mock.patch.object(api, "check", return_value=None) as check:
+        unmeasured = {"unmeasured": {"code": "c", "message": "m"}}
+        with tempfile.TemporaryDirectory() as folder, mock.patch.object(api, "check", return_value=unmeasured) as check:
             printer = Path(folder) / "printer.json"
             source = Path(folder) / "part.xbf"
             source.touch()
@@ -129,8 +166,8 @@ class KeptResultTest(unittest.TestCase):
                 for process in (None, "printing"):
                     manufacturing.through_engine("xbf", source, process, given, False)
             before, explicit_before, after, explicit_after = (call.args[1] for call in check.call_args_list)
-            self.assertNotEqual(Checks.key(before, "test"), Checks.key(after, "test"))
-            self.assertNotEqual(Checks.key(explicit_before, "test"), Checks.key(explicit_after, "test"))
+            self.assertNotEqual(checks.key(before, "test", None), checks.key(after, "test", None))
+            self.assertNotEqual(checks.key(explicit_before, "test", None), checks.key(explicit_after, "test", None))
             printer.unlink()  # The measuring process does not need the caller's file.
             options = manufacturing.options("xbf", "printing", after["given"], printer_snapshot=after["printer_settings"])
             self.assertEqual(options["build_volume"], "250x200x200")
@@ -143,24 +180,21 @@ class KeptResultTest(unittest.TestCase):
         fixture = Fixture(self, MODELS)
         plate = fixture.ids[0]
         first = cad.xbf.dfm(plate, process="cnc", material="aluminum")
-        # The runner answers a check's caller and then lets the check go: asked again before it has, the same
-        # check is joined, not read from what was kept. So the first is awaited gone before the second is asked.
-        _until(self, lambda: _counts()["asked"] == 0, "the first check is let go")
-        before = _counts()
+        before = fixture.measured
         again = cad.xbf.dfm(plate, process="cnc", material="aluminum")
         self.assertEqual(_plain(again), _plain(first))
-        self.assertEqual((_counts()["measured"], _counts()["reused"]), (before["measured"], before["reused"] + 1))
+        self.assertEqual(fixture.measured, before, "kept: nothing measured")
 
         cad.xbf.dfm(plate, process="cnc", material="steel")  # other options: measured
-        self.assertEqual(_counts()["measured"], before["measured"] + 1)
+        self.assertEqual(fixture.measured, before + 1)
 
-        fixture.build()  # the same code run again in the worker that holds it: the same version, kept
+        fixture.build()  # the same code run again: the same bytes, kept
         cad.xbf.dfm(plate, process="cnc", material="aluminum")
-        self.assertEqual(_counts()["measured"], before["measured"] + 1)
+        self.assertEqual(fixture.measured, before + 1)
 
         fixture.build(MODELS.replace("bd.Box(40, 30, 10)", "bd.Box(44, 30, 10)"))  # an edit: a new version
         edited = cad.xbf.dfm(plate, process="cnc", material="aluminum")
-        self.assertEqual(_counts()["measured"], before["measured"] + 2)
+        self.assertEqual(fixture.measured, before + 2)
         self.assertNotEqual(edited.measurements["bodies"][0]["bbox_mm"], first.measurements["bodies"][0]["bbox_mm"])
 
         # Two boxes' STEPs of one size (spaces after the end), the second written over the first at its time:
@@ -173,93 +207,75 @@ class KeptResultTest(unittest.TestCase):
         step.write_bytes(thin + b" " * (width - len(thin)))
         cad.step.dfm(step, process="printing")
         cad.step.dfm(step, process="printing")
-        self.assertEqual(_counts()["measured"], before["measured"] + 3, "an unchanged file is not read again")
+        self.assertEqual(fixture.measured, before + 3, "an unchanged file is not read again")
         stat = step.stat()
         step.write_bytes(thick + b" " * (width - len(thick)))
         os.utime(step, ns=(stat.st_atime_ns, stat.st_mtime_ns))
         self.assertEqual((step.stat().st_size, step.stat().st_mtime_ns), (stat.st_size, stat.st_mtime_ns))
         changed = cad.step.dfm(step, process="printing")
-        self.assertEqual(_counts()["measured"], before["measured"] + 4)
+        self.assertEqual(fixture.measured, before + 4)
         self.assertAlmostEqual(changed.measurements["bodies"][0]["volume_mm3"], 5400.0, delta=1e-6)
 
-    def test_a_file_is_read_once_across_checks_and_only_a_clean_result_is_kept(self) -> None:
+    def test_other_options_and_other_bytes_measure_again_and_only_a_clean_result_is_kept(self) -> None:
         import build123d as bd
 
         import cad
-        from cad_server.engine.checks_runner import _clean
+        from cad.engine.checks import clean
 
-        folder = Path(tempfile.mkdtemp(prefix="engine-dfm-read-"))
-        self.addCleanup(shutil.rmtree, folder, True)
-        step = folder / "part.step"
+        fixture = Fixture(self, MODELS)
+        step = fixture.folder / "part.step"
         bd.export_step(bd.Box(30, 20, 6), str(step))
-        before = _counts()["read"]
+        before = fixture.measured
         for technology in ("fdm", "sls", "sla"):
             cad.step.dfm(step, process="printing", technology=technology)
-        self.assertEqual(_counts()["read"], before + 1, "other options measure again and read nothing")
+        self.assertEqual(fixture.measured, before + 3, "other options measure again")
         bd.export_step(bd.Box(30, 20, 9), str(step))
         cad.step.dfm(step, process="printing", technology="fdm")
-        self.assertEqual(_counts()["read"], before + 2, "other bytes are read")
-        self.assertTrue(_clean({"measured": {"report": {"partial": False}}}))
+        self.assertEqual(fixture.measured, before + 4, "other bytes measure again")
+        self.assertTrue(clean({"measured": {"report": {"partial": False}}}))
         for unkept in ({"unmeasured": {"code": "c", "message": "m"}}, {"refused": "no"},
                        {"measured": {"report": {"partial": True}}},
                        {"measured": {"report": {"partial_sections": ["holes"]}}}):
-            self.assertFalse(_clean(unkept), unkept)
+            self.assertFalse(clean(unkept), unkept)
 
-    def test_a_model_is_read_once_per_version_for_every_process(self) -> None:
-        """A model's bytes are read once per version by the checks process that measures it (``worker._document``):
-        a second process checked reads nothing, and an edit is read anew."""
-        import cad
-
-        fixture = Fixture(self, MODELS)
-        plate = fixture.ids[0]
-        read = _counts()["read"]
-        for process in ("cnc", "sheet"):
-            cad.xbf.dfm(plate, process=process)
-        self.assertEqual(_counts()["read"], read + 1)
-        fixture.build(MODELS.replace("bd.Box(40, 30, 10)", "bd.Box(42, 30, 10)"))
-        edited = cad.xbf.dfm(plate, process="cnc")
-        self.assertEqual(_counts()["read"], read + 2)
-        self.assertAlmostEqual(edited.measurements["bodies"][0]["bbox_mm"][0], 42.0, delta=1e-6)
-
-    def test_a_kept_result_outlives_the_engine(self) -> None:
-        """Kept on disk beside the engine's cache: after a restart the same check of the same file, or of the same
-        model once a worker holds it again, measures nothing; another file's bytes, an edited model or an entry that
-        does not read measure again."""
+    def test_a_kept_result_outlives_the_process(self) -> None:
+        """Kept on disk in the cache folder: a new process's same check of the same file, or of the same model's
+        unchanged xbf, measures nothing; another file's bytes, an edited model or an entry that does not read measure
+        again."""
         import build123d as bd
 
         import cad
+
         fixture = Fixture(self, MODELS)
         plate = fixture.ids[0]
         step = fixture.folder / "kept.step"
         bd.export_step(bd.Box(30, 20, 6), str(step))
         first = cad.step.dfm(step, process="printing")
         model = cad.xbf.dfm(plate, process="cnc", tools="11")
-        before = _restarted()
-        fixture.build()  # taken from its .xbf by its key: a worker holds it at the revision the result was kept at
+        _restarted()
+        before = fixture.measured
+        fixture.build()
         self.assertEqual(_plain(cad.step.dfm(step, process="printing")), _plain(first))
         self.assertEqual(_plain(cad.xbf.dfm(plate, process="cnc", tools="11")), _plain(model))
-        self.assertEqual((_counts()["measured"], _counts()["restored"]), (before["measured"], before["restored"] + 2),
-                         "the restarted engine measured none")
+        self.assertEqual(fixture.measured, before, "the new process measured none")
 
         kept = list((Path(os.environ["CAD_CACHE_DIR"]) / "documents" / plate / "checks").glob("*.json"))
         self.assertEqual(len(kept), 1)
         kept[0].write_bytes(b"{not json")
-        before = _restarted()
-        fixture.build()
+        _restarted()
         self.assertEqual(_plain(cad.xbf.dfm(plate, process="cnc", tools="11")), _plain(model))
-        self.assertEqual(_counts()["measured"], before["measured"] + 1, "an entry that does not read is measured again")
+        self.assertEqual(fixture.measured, before + 1, "an entry that does not read is measured again")
         self.assertEqual(json.loads(kept[0].read_text(encoding="utf-8"))["result"]["measured"]["process"], "cnc")
 
         bd.export_step(bd.Box(30, 20, 9), str(step))
         fixture.build(MODELS.replace("bd.Box(40, 30, 10)", "bd.Box(46, 30, 10)"))
-        before = _restarted()
+        _restarted()
         cad.step.dfm(step, process="printing")
         cad.xbf.dfm(plate, process="cnc", tools="11")
-        self.assertEqual((_counts()["measured"], _counts()["restored"]), (before["measured"] + 2, before["restored"]),
-                         "other bytes, another build")
+        self.assertEqual(fixture.measured, before + 3, "other bytes, another build")
 
     def test_the_disk_store_holds_one_version_and_its_bounds_and_drops_what_does_not_read(self) -> None:
-        from cad_server.engine.checks import Disk
+        from cad.engine.checks import Disk
         from cad_server.engine.state import Folder
 
         folder = Folder(tempfile.mkdtemp(prefix="engine-dfm-disk-"))
@@ -300,7 +316,8 @@ class KeptResultTest(unittest.TestCase):
         """The half-written files a stopped engine left are swept as the folder is listed; a result gone since (its
         folder wiped) leaves the index as it is asked for; and a folder that takes no write keeps nothing, with
         nothing remembered of it."""
-        from cad_server.engine.checks import Checks, Disk
+        from cad.engine.checks import Disk
+        from cad_server.engine.checks import Checks
         from cad_server.engine.state import Folder
 
         root = Path(tempfile.mkdtemp(prefix="engine-dfm-wiped-"))

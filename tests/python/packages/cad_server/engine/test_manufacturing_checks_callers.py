@@ -10,12 +10,9 @@ engine of the test's. On an engine, a state and a cache folder of this file's ow
 from __future__ import annotations
 
 import itertools
-import json
 import os
 import shutil
 import signal
-import subprocess
-import sys
 import tempfile
 import threading
 import time
@@ -27,8 +24,8 @@ from typing import Any
 from unittest import mock
 
 from tests.python.support import engine_daemon
-from tests.python.support.manufacturing_fixtures import (JOIN_SECONDS, MEASURES, MODELS, Checking, Fixture, _counts,
-                                                         _plain, _until, box, held_check, held_engine)
+from tests.python.support.manufacturing_fixtures import (MEASURES, Checking, _counts,
+                                                         _until)
 
 
 def setUpModule() -> None:
@@ -38,201 +35,6 @@ def setUpModule() -> None:
 def _busy() -> list[int]:
     """The pids of the checks processes measuring now."""
     return [row["pid"] for row in _counts()["pool"]["processes"] if row["busy"]]
-
-
-class EngineTest(unittest.TestCase):
-    """A check on a running engine, with what goes on beside it: a build and an inspection of its model, its
-    caller going, a second caller, other checks in the pool. A check waits at the test's seam
-    (``held_engine``) until the test lets it go."""
-
-    def caller(self, call: str, env: dict[str, str], hold: Path) -> tuple[subprocess.Popen, int]:
-        """A process that calls a check, once its check says it is measuring: the process and the pid measuring."""
-        reached = Path(f"{hold}.reached")
-        reached.unlink(missing_ok=True)
-        process = subprocess.Popen([sys.executable, "-c", f"import cad; {call}"], env=env,
-                                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        self.addCleanup(process.wait)
-        self.addCleanup(process.kill)
-        _until(self, lambda: reached.exists() and reached.read_text(encoding="utf-8"), "the check reached its seam")
-        return process, int(reached.read_text(encoding="utf-8"))
-
-    def behind(self, call: str, env: dict[str, str]) -> tuple[subprocess.Popen, list[str]]:
-        """A process that calls a check, and its stderr as it comes."""
-        process = subprocess.Popen([sys.executable, "-c", f"import cad; {call}"], env=env, stdout=subprocess.DEVNULL,
-                                   stderr=subprocess.PIPE, text=True)
-        said: list[str] = []
-        reader = threading.Thread(target=lambda: said.extend(process.stderr), daemon=True)
-        reader.start()
-        self.addCleanup(process.stderr.close)  # last: once it is gone, its reader is done
-        self.addCleanup(reader.join, JOIN_SECONDS)
-        self.addCleanup(process.wait)
-        self.addCleanup(process.kill)
-        return process, said
-
-    def test_a_models_build_and_inspection_wait_for_no_check_of_it_and_only_a_new_version_supersedes_one(self) -> None:
-        """A model's check is measured in a checks process: while it measures, an inspection of the model answers
-        and a run of its script that changes nothing leaves the check alone, its result kept; a build that
-        changes the model lands at once too, and the check of the version gone is stopped as the build registers
-        -- its process killed, nothing of it measured to the end -- and its caller answered with the check of
-        the model as it is now, never a result of the version gone."""
-        import cad
-
-        _env, hold = held_engine(self)
-        fixture = Fixture(self, MODELS)
-        plate = fixture.ids[0]
-        before = _counts()
-        check, _pid = held_check(self, hold, lambda: cad.xbf.dfm(plate, process="cnc", tools="3"))
-        inspected = Checking(lambda: cad.xbf.inspect(plate))
-        inspected.start()
-        self.assertNotIsInstance(inspected.result(self), Exception)
-        fixture.build()  # the same code run again: the same version
-        self.assertTrue(check.is_alive(), "neither waited for the check nor stopped it")
-        hold.write_text("", encoding="utf-8")
-        self.assertEqual(check.result(self).measurements["process"], "cnc")
-        # The runner answers a check's caller and then lets the check go: asked again before it has, the same
-        # check is joined, not read from what was kept. So it is awaited gone before it is asked again.
-        _until(self, lambda: _counts()["asked"] == 0, "the check is let go")
-        cad.xbf.dfm(plate, process="cnc", tools="3")
-        self.assertEqual((_counts()["measured"], _counts()["reused"]), (before["measured"] + 1, before["reused"] + 1))
-
-        hold.unlink()
-        check, pid = held_check(self, hold, lambda: cad.xbf.dfm(plate, process="cnc", tools="4"))
-        measured = _counts()["measured"]
-        fixture.build(MODELS.replace("bd.Box(40, 30, 10)", "bd.Box(44, 30, 10)"))  # an edit, built under the check
-        _until(self, lambda: pid not in _busy(), "the check of the version gone was stopped, still held at its seam")
-        self.assertTrue(check.is_alive(), "its caller waits for the check of the model as it is now")
-        hold.write_text("", encoding="utf-8")
-        edited = check.result(self)
-        self.assertAlmostEqual(edited.measurements["bodies"][0]["bbox_mm"][0], 44.0, delta=1e-6)
-        self.assertEqual(_counts()["measured"], measured + 1, "the version gone was never measured to its end")
-        again = cad.xbf.dfm(plate, process="cnc", tools="4")
-        self.assertEqual((_plain(again), _counts()["measured"]), (_plain(edited), measured + 1), "and it is kept")
-
-    def test_a_check_outlives_its_caller_and_the_next_call_reuses_its_result(self) -> None:
-        """Its caller killed (a shell's time limit), a check runs to its end and keeps its result: the same call
-        again measures nothing. A check waiting behind another says so (a pool of one checks process), and
-        `cad server status` lists the one running; once that one's caller is gone, its process is killed for the one
-        waiting, which a fresh one measures, and it keeps nothing."""
-        import cad
-        from cad.engine import api
-
-        env, hold = held_engine(self, {"CAD_ENGINE_CHECKS": "1"})
-        fixture = Fixture(self, MODELS)
-        process, _pid = self.caller(f"cad.xbf.dfm({fixture.ids[0]!r}, process='cnc')", env, hold)
-        process.kill()
-        process.wait()
-        before = _counts()
-        hold.write_text("", encoding="utf-8")
-        _until(self, lambda: _counts()["asked"] == 0, "the check of a caller gone ends")
-        self.assertEqual(_counts()["measured"], before["measured"] + 1, "it ran to its end")
-        held = cad.xbf.dfm(fixture.ids[0], process="cnc")
-        self.assertEqual(_counts()["measured"], before["measured"] + 1, "and the next call reuses its result")
-        self.assertEqual(_counts()["reused"], before["reused"] + 1)
-        self.assertEqual(held.measurements["process"], "cnc")
-
-        hold.unlink()
-        (step,) = box(self, 6)
-        process, checks = self.caller(f"cad.step.dfm({str(step)!r}, process='printing')", env, hold)
-        self.assertEqual(_busy(), [checks])
-        (row,) = _counts()["running"]
-        self.assertEqual((row["file"], row["process"], row["state"], row["where"], row["attached"]),
-                         (str(step), "printing", "measuring", "checks", True))
-        behind, said = self.behind(f"cad.step.dfm({str(step)!r}, process='sheet')", env)
-        _until(self, lambda: any("waiting for another manufacturing check" in line for line in said),
-               "the other check says it waits")
-        self.assertEqual([row["process"] for row in _counts()["running"] if not row["waiting"]], ["printing"],
-                         "a check whose caller is there keeps its process")
-        before = _counts()
-        process.kill()
-        process.wait()
-        _until(self, lambda: [(row["process"], row["waiting"]) for row in _counts()["running"]] == [("sheet", False)],
-               "the abandoned check gives its process up to the one waiting")
-        from cad_server.engine.cli import status_text
-
-        self.assertIn("check    sheet of part0.step in checks", status_text(api.status()))
-        hold.write_text("", encoding="utf-8")
-        self.assertEqual(behind.wait(JOIN_SECONDS), 0, said)
-        _until(self, lambda: _counts()["asked"] == 0, "both checks end")
-        self.assertEqual(_counts()["measured"], before["measured"] + 1, "the abandoned one measured nothing")
-        self.assertNotIn(checks, [row["pid"] for row in _counts()["pool"]["processes"]],
-                         "its process killed at once, and a fresh one measured the one waiting")
-        cad.step.dfm(step, process="printing")
-        self.assertEqual(_counts()["measured"], before["measured"] + 2, "nothing of it was kept")
-
-    def test_a_killed_command_s_check_is_seen_gone_and_gives_its_process_to_a_caller_memory_has_no_room_for(
-            self) -> None:
-        """`cad dfm` killed (SIGKILL, as a shell's or `subprocess.run`'s time limit kills it): `cad server status`
-        says at once that no caller of its check is there. A check whose caller is there, waiting with a slot of
-        the pool free but no room in the engine's memory for another checks process (a cap of 1 MB), takes the
-        abandoned check's place: its process killed, a fresh one measures the one waited for."""
-        env, hold = held_engine(self, {"CAD_ENGINE_CHECKS": "2", "CAD_ENGINE_WORKER_RSS_MB": "1",
-                                       "CAD_ENGINE_CHECK_RSS_MB": "0"})  # no limit of a check's own: the cap's alone
-        reached = Path(f"{hold}.reached")
-        steps = box(self, 6, 7)
-        command = subprocess.Popen([sys.executable, "-m", "cad_server.cli", "dfm", str(steps[0]),
-                                    "--process", "printing", "--json"], env=env, stdout=subprocess.DEVNULL,
-                                   stderr=subprocess.DEVNULL)
-        self.addCleanup(command.wait)
-        self.addCleanup(command.kill)
-        _until(self, lambda: reached.exists() and reached.read_text(encoding="utf-8"), "the check reached its seam")
-        abandoned = int(reached.read_text(encoding="utf-8"))
-        (row,) = _counts()["running"]
-        self.assertEqual((row["attached"], row["callers"], row["waiting"], row["where"]), (True, 1, False, "checks"))
-        command.kill()
-        command.wait()
-        _until(self, lambda: [(row["attached"], row["callers"]) for row in _counts()["running"]] == [(False, 0)],
-               "its caller is seen gone")
-        reached.unlink()
-        behind, said = self.behind(f"cad.step.dfm({str(steps[1])!r}, process='printing')", env)
-        _until(self, lambda: reached.exists() and reached.read_text(encoding="utf-8"),
-               "the check someone waits for measures")
-        _until(self, lambda: any("no room for another checks process" in line for line in said), "it said why it waited")
-        (row,) = _counts()["running"]
-        self.assertEqual((row["file"], row["attached"], row["callers"], row["waiting"]), (str(steps[1]), True, 1, False))
-        self.assertNotEqual(int(reached.read_text(encoding="utf-8")), abandoned, "in a fresh checks process")
-        self.assertNotIn(abandoned, [row["pid"] for row in _counts()["pool"]["processes"]], "the abandoned one's killed")
-        hold.write_text("", encoding="utf-8")
-        self.assertEqual(behind.wait(JOIN_SECONDS), 0, said)
-
-    def test_different_checks_run_at_once_in_the_pool_and_one_past_it_waits_saying_so(self) -> None:
-        """Two files' checks measured at once, in two checks processes; a third, the pool full, says it waits
-        and runs once one is done."""
-        env, hold = held_engine(self, {"CAD_ENGINE_CHECKS": "2"})
-        before = _counts()["measured"]
-        callers = []
-        for step in box(self, 6, 7, 8):
-            callers.append(self.behind(f"cad.step.dfm({str(step)!r}, process='printing')", env))
-            if len(callers) == 2:
-                _until(self, lambda: len(_busy()) == 2, "two checks measure at once")
-        self.assertEqual(len(set(_busy())), 2, "in two processes")
-        _until(self, lambda: any("the 2 checks processes are all busy" in line for line in callers[2][1]),
-               "the third waits")
-        self.assertIn("waiting for another manufacturing check", "".join(callers[2][1]))
-        hold.write_text("", encoding="utf-8")
-        for process, said in callers:
-            self.assertEqual(process.wait(JOIN_SECONDS), 0, said)
-        self.assertEqual(_counts()["measured"], before + 3)
-
-    def test_the_same_check_asked_while_it_runs_waits_for_it_and_measures_once(self) -> None:
-        import cad
-
-        env, hold = held_engine(self)
-        fixture = Fixture(self, MODELS)
-        before = _counts()
-        first, _pid = held_check(self, hold, lambda: cad.xbf.dfm(fixture.ids[0], process="cnc", tools="7"))
-        code = (f"import cad, dataclasses, json; found = cad.xbf.dfm({fixture.ids[0]!r}, process='cnc', tools='7'); "
-                "print(json.dumps(dataclasses.asdict(found), default=str))")
-        second = subprocess.Popen([sys.executable, "-c", code], env=env, stdout=subprocess.PIPE,
-                                  stderr=subprocess.PIPE, text=True)
-        self.addCleanup(second.stdout.close)
-        self.addCleanup(second.stderr.close)
-        self.addCleanup(second.wait)
-        _until(self, lambda: _counts()["waited"] == before["waited"] + 1, "the second waits for the first")
-        hold.write_text("", encoding="utf-8")
-        out, said = second.communicate(timeout=JOIN_SECONDS)
-        self.assertIn("waiting for the same manufacturing check", said)
-        self.assertEqual(json.loads(out), _plain(first.result(self)))
-        self.assertEqual(_counts()["measured"], before["measured"] + 1, "measured once")
 
 
 class Process:
