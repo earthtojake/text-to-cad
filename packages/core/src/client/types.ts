@@ -252,6 +252,8 @@ export interface CadRenderSession {
   signal: AbortSignal;
   dispose(): void;
 }
+export type ViewportBackground = 'light' | 'dark' | 'system';
+
 /** Domain service consumed by renderers; HTTP metadata stays on its adapter. */
 export interface CadWorkspaceService {
   exports?: ExportService;
@@ -288,6 +290,11 @@ export interface CadWorkspaceService {
   openIn(id: string, target: string, app: string): Promise<void>;
   /** Whether the person's usage stats are sent; with `share`, their answer (the app menu's toggle). */
   consent(share?: boolean): Promise<CadConsent>;
+  background: {
+    getSnapshot(): ViewportBackground;
+    subscribe(listener: () => void): () => void;
+    update(mode: ViewportBackground): void;
+  };
   /** The language the person chose for every CAD view, or null (Automatic); with `locale`, their choice (null clears it). */
   language(locale?: string | null): Promise<{ locale: string | null }>;
   /**

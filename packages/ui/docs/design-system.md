@@ -164,9 +164,9 @@ The tokens are shadcn's neutral set (`styles/tokens.css`), greys with no hue, as
 
 ### The viewport's scheme
 
-- **Background is the person's, the same in every file of the tab**: Light (the default) or Dark. Light is a grey
+- **Background is shared by the browser viewer and CAD tabs**. Light is the default. System follows each viewer’s theme. Light is a grey
   gradient down a 3D view (#f4f5f6 to #dfe2e5) and the light canvas under a flat view; Dark is the dark canvas, flat.
-  There is no "follow the app" choice; any other stored value reads as Light. Why: the model area is its own surface,
+  The model area is its own surface,
   as in a CAD program, and never white, so a white part still reads.
 - **What belongs to the picture takes its scheme**, drawn inside a `.light` or `.dark` token scope (`ViewFrame.jsx`):
   the scene, grid and axes, the axis balls and the cube, labels and the hover tip, the corner's zoom and its halo, the loading covers

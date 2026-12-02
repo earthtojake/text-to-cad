@@ -148,8 +148,8 @@ beside the appearance and the home's layout; the panel — open or collapsed by 
 that file at any window width; what the view's width does is not kept, nor a peek), its width (200 to 480px) and its
 tab — is the file's, kept in its view as its camera is (`file-viewer/filePanel.js`, merged
 into the renderer's record by `FileViewer`).
-The model area is drawn in **the viewport's theme**, not the host's `colorScheme`: the person's Background
-(`settings.viewportBackground` of the tab record: Light by default, or Dark), resolved by
+The model area is drawn in **the viewport's theme**. The server keeps Display's Background alongside Language.
+System follows the viewer's `environment.colorScheme`. The choice is resolved by
 `kit/look/useViewportTheme.js` over `@cad/core/lib/viewportTheme.js`; a renderer draws its scene and its picture in
 its `scheme` and hands it to its frame, which scopes the canvas box and the corner to it
 ([the viewport's scheme](design-system.md#the-viewports-scheme)). A host's appearance still themes the chrome.

@@ -224,8 +224,8 @@ export function CadViewer<Model extends LibraryModel = LibraryModel>({ client, h
   // itself hands its own.
   const keptGizmo = useNavigationGizmo(client.navigation);
   const navigationGizmo = host.navigationGizmo !== undefined ? host.navigationGizmo : keptGizmo;
-  const viewerHost = useMemo<ViewerHost>(() => ({ ...host, navigationGizmo, navigation: homed ? { openFile, home } : {} }),
-    [host, navigationGizmo, openFile, home, homed]);
+  const viewerHost = useMemo<ViewerHost>(() => ({ ...host, background: client.background, navigationGizmo, navigation: homed ? { openFile, home } : {} }),
+    [host, client.background, navigationGizmo, openFile, home, homed]);
 
   // The home's pictures for cards without a current one, drawn out of sight one at a time and kept as
   // the file on screen's are. A STEP or a model's document the engine does not hold is left to
@@ -260,8 +260,7 @@ export function CadViewer<Model extends LibraryModel = LibraryModel>({ client, h
   const presentation = useMemo(() => ({
     home: library ? <ModelLibrary library={library} layout={layout} onLayoutChange={changeLayout} picture={picture}
       fileActions={host.fileActions} /> : undefined,
-    // On the viewport's Background as the tab has it, as the view's own cover and its picture are: no flash between them.
-    loading: <div className="relative h-full"><ViewerLoadingOverlay viewerLoading background={settings.viewportBackground} /></div>,
+    loading: <div className="relative h-full"><ViewerLoadingOverlay viewerLoading /></div>,
     // A document named by its id that the engine does not hold says why, and the command that
     // builds it again (the engine's words), under a title of the state the engine names; a file
     // that is not there, its path.
@@ -270,7 +269,7 @@ export function CadViewer<Model extends LibraryModel = LibraryModel>({ client, h
         title={isDocumentId(path) ? t(NOT_HELD_TITLES[String((error as { state?: unknown } | null)?.state)] ?? "file.notHeld") : t("file.missing")}
         description={isDocumentId(path) ? message : undefined} />
       : <EmptyState title={t("file.openFailed")} description={message} action={goHome} />,
-  }), [library, layout, changeLayout, path, picture, host.fileActions, entry, goHome, t, settings.viewportBackground]);
+  }), [library, layout, changeLayout, path, picture, host.fileActions, entry, goHome, t]);
   // The host's alert: its card, or put away, the navbar's way back to it (`FileViewer`'s `alert`).
   const hostAlert = useMemo(() => hostAlertSlot(alert, t), [alert, t]);
   // What a person does on the screen is counted for the host (`usage/controls.js`); never what a picture drawn
