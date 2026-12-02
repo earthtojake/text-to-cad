@@ -387,6 +387,8 @@ export default {
   "animation.clip": "Animasyon",
   "animation.sequence": "Sıra",
   "animation.reset": "Sıfırla",
+  "display.navigation": "Gezinme",
+  "display.navigation.axes": "Eksen topları",
   "display.background": "Arka plan",
   "display.background.light": "Açık",
   "display.background.dark": "Koyu",
@@ -587,6 +589,8 @@ export default {
   "viewCube.side.left": "sol",
   "viewCube.edgeView": "{a} {b} kenar görünümüne atla",
   "viewCube.cornerView": "{a} {b} {c} izometrik görünümüne atla",
+  "viewCube.home": "Başlangıç görünümü",
+  "viewCube.flip": "Diğer tarafa çevir",
 
   // Quick Edit, its chips and cards, and Measure's readings.
   "quickEdit.title": "Hızlı Düzenleme",

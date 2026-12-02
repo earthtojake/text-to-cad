@@ -290,6 +290,12 @@ export interface CadWorkspaceService {
   consent(share?: boolean): Promise<CadConsent>;
   /** The language the person chose for every CAD view, or null (Automatic); with `locale`, their choice (null clears it). */
   language(locale?: string | null): Promise<{ locale: string | null }>;
+  /**
+   * The control every 3D view's corner turns the camera with, the person's for every CAD view: the axis balls
+   * (`axes`, the default) or the view cube (`cube`); with `gizmo`, their choice. Optional: a client without it
+   * leaves the viewer on the axis balls, with no Display row to change them.
+   */
+  navigation?(gizmo?: 'axes' | 'cube'): Promise<{ gizmo: 'axes' | 'cube' }>;
   /** What's new: the releases whose notes the person has seen and the one the engine runs (null from a server before it); with `seen`, releases to add to them. */
   whatsNew(seen?: readonly string[]): Promise<CadWhatsNew | null>;
   /** A fresh link (`<expires>.<mac>`) for the page's own address, and when it expires (Unix seconds). */

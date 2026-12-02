@@ -18,6 +18,8 @@ import {
 import { buildRuntimeInitializationAlert } from "@cad/core/lib/viewer/webglSupport.js";
 import { THEME_FLOOR_MODES } from "@cad/core/lib/themeSettings.js";
 import ViewPlaneControl from "../camera/ViewPlaneControl.js";
+import AxisGizmo from "../camera/AxisGizmo.jsx";
+import { DEFAULT_NAVIGATION_GIZMO, normalizeNavigationGizmo } from "../camera/navigationGizmo.js";
 import { CAD_DEFAULT_VERTICAL_FOV_DEGREES, explicitViewerFocalLength, perspectiveDistanceScale } from "../camera/cameraLens.js";
 import { PREVIEW_AUTO_ROTATE_SPEED } from "../camera/orbitControls.js";
 import {
@@ -62,7 +64,7 @@ import { renderThumbnail } from "../viewport/thumbnail.js";
 import { useViewerRuntime } from "../viewport/useViewerRuntime.js";
 import ViewportError from "../status/ViewportError.jsx";
 import { useI18n } from "@cad/ui/i18n";
-import { VIEWPORT_CUBE_SIZE, VIEWPORT_CUBE_TOP, VIEWPORT_CORNER_INSET_PX } from "./viewportLayout.js";
+import { AXIS_GIZMO_INSET_PX, AXIS_GIZMO_PHONE_TOP, VIEWPORT_CUBE_SIZE, VIEWPORT_CUBE_TOP, VIEWPORT_CORNER_INSET_PX } from "./viewportLayout.js";
 
 const STORED_CAMERA_COORDINATES = "cad-z-up-v1";
 // The theme's lights on the viewer runtime (`useViewerRuntime`): what Render and a scene's own rig hide.
@@ -115,6 +117,9 @@ const ShellViewport = forwardRef(function ShellViewport({
   suspended = false,
   isLoading = false,
   viewCube = true,
+  // The corner's control, while `viewCube` draws one: the axis balls (`camera/AxisGizmo.jsx`, the default) or the view
+  // cube (`camera/ViewPlaneControl.js`), the person's choice (Display's Navigation, `navigationGizmo.js`).
+  navigationGizmo = DEFAULT_NAVIGATION_GIZMO,
   viewUpdate = null,
   loadingPresentation = null,
   annotationEnabled = false,
@@ -330,7 +335,7 @@ const ShellViewport = forwardRef(function ShellViewport({
     return live ? live.shownBounds?.() || live.bounds || null : null;
   }, []);
   const {
-    activateViewPlaneFace, orbitFromViewCube, applyInitialPerspective, emitPerspectiveChange,
+    activateViewPlaneFace, turnViewTo, orbitFromViewCube, applyInitialPerspective, emitPerspectiveChange,
     resetZoomAndPan, syncViewPlaneOrientation
   } = useViewportCamera({
     coordinateSystemFor, activeViewPlaneFaceRef,
@@ -339,6 +344,24 @@ const ShellViewport = forwardRef(function ShellViewport({
     runWithoutPerspectiveEvents, runtimeRef, sceneScaleModeRef, setActiveViewPlaneFace,
     setViewPlaneOrientation, suppressPerspectiveEventsRef
   });
+  // Home: the view it opened with — from the opening direction, what is shown framed whole. A board's 3D view
+  // eases to it as it opens (`Board3dView.jsx`), and the axis balls' Home button asks for it. A view seen from another
+  // side hands its own direction (`direction`, from the target to the eye, and its `up`), what is shown framed whole from there.
+  const goHome = useCallback(({ direction = DEFAULT_VIEW_DIRECTION, up = WORLD_UP } = {}) => {
+    const runtime = runtimeRef.current;
+    if (!runtime) return false;
+    const live = fitSceneRef.current;
+    const bounds = live?.shownBounds?.() || live?.bounds || runtime.zeroPoseBounds;
+    const moved = zoomRuntimeToBounds(runtime, bounds, sceneScaleModeRef.current, { animate: true, modelOffset: modelTransformRef.current.offset,
+      resetZoomBaseline: true, viewDirection: direction, viewUp: up });
+    if (moved) {
+      activeViewPlaneFaceRef.current = "";
+      setActiveViewPlaneFace("");
+      fitCamera(runtime);
+    }
+    return moved;
+  }, []);
+  const goHomeFromGizmo = useCallback(() => goHome(), [goHome]);
   // The open-time fit is taken under the lens the viewport opens with, and the file's own
   // projection arrives a moment later. CONVERTING that fit to the other projection is not the
   // same as fitting under it: a wide, flat model came up at ~89% of its own ruler. So while
@@ -559,19 +582,8 @@ const ShellViewport = forwardRef(function ShellViewport({
     // Frame the model again, from where the camera looks now. A renderer's "Zoom to
     // fit" and the live `resetCamera` command are both this one act.
     resetZoom() { return resetZoomAndPan({ animate: true }); },
-    // Home: the view it opened with — from the opening direction, what is shown framed whole. A board's 3D view
-    // eases to it as it opens (`Board3dView.jsx`). A view seen from another side hands its own direction
-    // (`direction`, from the target to the eye, and its `up`), what is shown framed whole from there.
-    goHome({ direction = DEFAULT_VIEW_DIRECTION, up = WORLD_UP } = {}) {
-      const runtime = runtimeRef.current;
-      if (!runtime) return false;
-      const live = fitSceneRef.current;
-      const bounds = live?.shownBounds?.() || live?.bounds || runtime.zeroPoseBounds;
-      const moved = zoomRuntimeToBounds(runtime, bounds, sceneScaleModeRef.current, { animate: true, modelOffset: modelTransformRef.current.offset,
-        resetZoomBaseline: true, viewDirection: direction, viewUp: up });
-      if (moved) fitCamera(runtime);
-      return moved;
-    },
+    // Home (`goHome`, above): the view it opened with, framed whole.
+    goHome,
     // The zoom's reading (`ZoomControl.jsx`'s `viewportZoom`): the zoom against the authored box (100%, which
     // nothing shown redefines), a step of it about the camera's target, and word of the camera moving.
     zoomPercent() { return runtimeRef.current?.camera ? readRuntimeZoomPercent(runtimeRef.current) : 100; },
@@ -649,7 +661,7 @@ const ShellViewport = forwardRef(function ShellViewport({
       if (zoomed) touchCamera(runtime, CAMERA_TOUCH.ZOOM_TO);
       return zoomed;
     }
-  }), [activateViewPlaneFace, modelKey, normalizedSceneScaleMode, resetZoomAndPan, scene]);
+  }), [activateViewPlaneFace, goHome, modelKey, normalizedSceneScaleMode, resetZoomAndPan, scene]);
 
   // Read-only debug/test seam: the LIVE camera of the view on screen, so a browser test can
   // assert that moving a model leaves the framing exactly where it was.
@@ -1301,10 +1313,21 @@ const ShellViewport = forwardRef(function ShellViewport({
       ) : null}
       {annotationOverlayActive ? <AnnotationOverlay annotation={annotation} runtimeRef={runtimeRef} viewOf={annotationView} touchesAt={annotationTouches} /> : null}
       {overlay}
-      {/* The cube is the tools view's: preview has no cube to draw or keep in step with the orbit,
+      {/* The corner's control is the tools view's: preview has none to draw or keep in step with the orbit,
           a model still loading has none to orient, and a compact view (`viewCube`) has no room. */}
       {viewCube && !isLoading && <div className="pointer-events-none absolute inset-0">
-      <ViewPlaneControl
+      {normalizeNavigationGizmo(navigationGizmo) === "axes" ? <AxisGizmo
+        orientation={viewPlaneOrientation}
+        // Close into the top-right corner (the bottom row is Quick Edit's), its disc a little in from the edge.
+        offsetRight={VIEWPORT_CORNER_INSET_PX + AXIS_GIZMO_INSET_PX}
+        offsetTop={VIEWPORT_CUBE_TOP}
+        phoneOffsetTop={AXIS_GIZMO_PHONE_TOP}
+        scheme={appearance}
+        activateViewPlaneFace={activateViewPlaneFace}
+        turnViewTo={turnViewTo}
+        orbitViewCube={orbitFromViewCube}
+        goHome={goHomeFromGizmo}
+      /> : <ViewPlaneControl
         showViewPlane
         isLoading={isLoading}
         meshData={scene}
@@ -1321,7 +1344,7 @@ const ShellViewport = forwardRef(function ShellViewport({
         scheme={appearance}
         activateViewPlaneFace={activateViewPlaneFace}
         orbitViewCube={orbitFromViewCube}
-      />
+      />}
       </div>}
       <ViewportError message={error} />
     </div>

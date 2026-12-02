@@ -278,7 +278,7 @@ function coverage(png) {
 }
 
 // A secondary press on the picture where no chrome floats over it: the canvas fills the window, the panel over its left
-// edge and Quick Edit at its bottom centre, so right of centre and low (the cube is top-right).
+// edge and Quick Edit at its bottom centre, so right of centre and low (the axis balls, or the cube, are top-right).
 const pictureMenuPoint = box => ({ x: box.x + box.width * 0.88, y: box.y + box.height * 0.7 });
 
 async function canvasMenuItems(page, canvas) {
@@ -702,6 +702,83 @@ async function modeCameraGate() {
   }
 }
 
+// --- navigation: the axis balls, and the person's choice of the view cube ------
+// A new person's 3D view has the axis balls in its top-right corner. A ball looks down its axis, the same ball again
+// from the other side, Flip turns the view to the opposite side and Home brings back the opening view; Display's
+// Navigation puts the view cube there instead, kept in the person's settings for every view after it.
+async function navigationGate() {
+  const base = args.url.replace(/\/$/, "");
+  const unit = values => { const length = Math.hypot(...values) || 1; return values.map(value => value / length); };
+  const opening = unit([2.1, -1.65, 1.08]);
+  const { context, page, errors } = await newPage();
+  const settings = async () => (await (await page.request.get(`${base}/api/v1/settings`, { headers: { Connection: "close" } })).json()).navigation;
+  // Where the camera looks from, once it has turned there: the eye's direction from the target.
+  const lookingFrom = async (want, what) => {
+    const reached = await page.waitForFunction((target) => {
+      const camera = window.__cadCamera?.();
+      if (!camera || camera.settling !== false) return false;
+      const offset = camera.position.map((value, axis) => value - camera.target[axis]);
+      const length = Math.hypot(...offset) || 1;
+      return offset.every((value, axis) => Math.abs(value / length - target[axis]) < 1e-4);
+    }, want, { timeout: 30_000 }).then(() => true).catch(() => false);
+    if (!reached) failures.push(`navigation: ${what} did not look from ${want.map(v => v.toFixed(3))} — ${describeCamera(await cameraState(page))}`);
+  };
+  try {
+    const kept = await settings();
+    if (kept?.gizmo !== "axes") failures.push(`navigation: a new person's settings say ${JSON.stringify(kept)}, not the axis balls`);
+    const canvas = await openFile(page, "smoke.step");
+    await settledCameraFrame(page, { projection: "orthographic", stage: "navigation, opened" });
+    const balls = page.getByRole("group", { name: "Axis balls", exact: true });
+    await balls.waitFor({ timeout: 30_000 });
+    const [box, view] = [await balls.boundingBox(), await canvas.boundingBox()];
+    const right = view.x + view.width - box.x - box.width, top = box.y - view.y;
+    if (!(right >= 0 && right <= 16 && top >= 0 && top <= 24)) failures.push(`navigation: the axis balls are not in the top-right corner (${right}px from the right, ${top}px down)`);
+    if (await page.locator("[data-view-cube]").count()) failures.push("navigation: a view cube beside the axis balls");
+    const ball = name => page.getByRole("button", { name, exact: true });
+    await ball("Jump to top view").click();
+    await lookingFrom([0, 0, 1], "the Z ball");
+    await ball("Jump to top view").click();
+    await lookingFrom([0, 0, -1], "the Z ball again (from below)");
+    await ball("Flip to the other side").click();
+    await lookingFrom([0, 0, 1], "Flip from below");
+    await ball("Jump to front view").click();
+    await lookingFrom([0, -1, 0], "the -Y ring");
+    await ball("Home view").click();
+    await lookingFrom(opening, "Home");
+    await ball("Flip to the other side").click();
+    await lookingFrom(opening.map(value => -value), "Flip from the opening view");
+
+    // Display's Navigation: the view cube, for this view and the next.
+    await page.locator("[data-viewer-navbar] button[data-display-settings]").click();
+    await page.locator('[data-settings-select="navigation"]').click();
+    await page.locator('[role="menu"]').getByText("View cube", { exact: true }).click();
+    await page.locator("[data-view-cube]").waitFor({ timeout: 10_000 }).catch(() => failures.push("navigation: choosing the view cube drew none"));
+    if (await page.locator("[data-nav-gizmo]").count()) failures.push("navigation: the axis balls stayed beside the cube");
+    const chosen = await page.waitForFunction(async (url) => (await (await fetch(url)).json()).navigation?.gizmo === "cube",
+      `${base}/api/v1/settings`, { timeout: 10_000 }).then(() => true).catch(() => false);
+    if (!chosen) failures.push(`navigation: the settings did not keep the view cube (${JSON.stringify(await settings())})`);
+    if (errors.length) failures.push(`navigation: ${errors.join(" | ")}`);
+  } finally {
+    await context.close();
+  }
+  // Another view, opened after: the cube the person chose.
+  const next = await newPage();
+  try {
+    await openFile(next.page, "smoke.step");
+    await next.page.locator("[data-view-cube]").waitFor({ timeout: 30_000 }).catch(() => {});
+    const shown = [await next.page.locator("[data-view-cube]").count(), await next.page.locator("[data-nav-gizmo]").count()];
+    if (shown[0] !== 1 || shown[1] !== 0) failures.push(`navigation: the next view did not open with the chosen cube (cube ${shown[0]}, axis balls ${shown[1]})`);
+    // Put back: the gates after this one open on a new person's settings.
+    const reset = await next.page.request.put(`${base}/api/v1/settings`, { headers: { Connection: "close", "content-type": "application/json", "x-cad-viewer": "1" },
+      data: { navigation: { gizmo: "axes" } } });
+    if (!reset.ok()) failures.push(`navigation: putting the axis balls back answered ${reset.status()}`);
+    if (next.errors.length) failures.push(`navigation, the next view: ${next.errors.join(" | ")}`);
+    console.log("  navigation: axis balls top-right; a ball, the same ball, Flip and Home turn the camera; the cube kept once chosen");
+  } finally {
+    await next.context.close();
+  }
+}
+
 // Every gate here runs in CI; there is no local-only set. Each assertion settles
 // on published state rather than a frame rate or a sleep toward a conclusion, so a
 // slow software-GL runner is slower, not redder. Picking parts, faces and robot
@@ -710,6 +787,7 @@ async function modeCameraGate() {
 const gates = [
   ["format", formatGate],
   ["camera", modeCameraGate],
+  ["navigation", navigationGate],
 ];
 
 const selected = args.only ? gates.filter(([name]) => name === args.only) : gates;

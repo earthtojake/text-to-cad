@@ -20,7 +20,7 @@ and no folder lists one.
 
 The host contains `files`, optional native `fileActions`, `clipboard`,
 `promptContext`, the optional `promptFiles`, `navigation` (the optional `openFile(path)` and
-`home()`), the optional `links` (the app menu's), the optional `usage`
+`home()`), the optional `links` (the app menu's), the optional `navigationGizmo` (the person's navigation: [below](#host-chrome-slots)), the optional `usage`
 (`used(feature)`: what the person used, for the host's telemetry to count, never what
 they made; absent, nothing is counted; and `controls(counts)`: which of the view's controls a
 person used, counted once by the shared UI for every host — see below) and `environment`. `environment` carries the resolved `colorScheme`,
@@ -31,7 +31,7 @@ the keyboard `platform` (`darwin` shows ⌘, anything else Ctrl), the app's own
 `reducedMotion`, honoured beside the system's `prefers-reduced-motion`, and
 `compact`: a view drawn as a picture (the home draws its thumbnails this way, out
 of sight), where a CAD renderer draws the model alone — no tools, view actions,
-view cube or Quick Edit — and FileViewer draws no navbar. A view shown small in a
+axis balls, view cube or Quick Edit — and FileViewer draws no navbar. A view shown small in a
 conversation is not compact: it is the whole viewer under its navbar, and its host hands
 its own way to full size as a navbar action (the CAD app's Full size, `CadViewerProps.fullSize`).
 
@@ -207,7 +207,7 @@ render loops. These actions use existing host capabilities for effects. What a
 person tells the agent about a CAD file is [Quick Edit](#prompt-handoff)'s.
 
 A renderer's controls for the view are the renderer's own: the viewer's for a 3D view, under a file's navbar
-portalled into its view slot (Display, then Preview), the cube alone at the top-right;
+portalled into its view slot (Display, then Preview), the axis balls or the cube (the person's `navigationGizmo`) alone at the top-right;
 and in Preview its bar's Display and Exit preview, the navbar hidden. The host draws none of them. The host's `captureRequest`
 command is the same capture: to a composer destination it delivers the view and
 the selection through `promptContext.deliver`. Neither route detects the platform.
@@ -603,7 +603,12 @@ prop), over a file and on the home alike; no host has a light/dark button of its
 Display holds no appearance control. `language` (`{ locale, inferred, choice, onChoiceChange }`, a `CadViewer` prop) is the person's
 language for the app menu's Language row: `choice` null is Automatic, `inferred` what Automatic
 means; both apps keep the choice in the person's settings (`/api/v1/settings`' `language`, the
-`language` section of `settings.json`), so it holds for every CAD view. `appSettings` (`{ id, label, checked, info?, disabled?, onCheckedChange }[]`, `info` the
+`language` section of `settings.json`), so it holds for every CAD view. `navigationGizmo` (`{ value, onChange }`, a
+`ViewerHost` field: `"axes"`, the axis balls, the default, or `"cube"`) is the person's navigation, the control every 3D
+view's corner turns the camera with, and Display's Navigation row that changes it; `CadViewer` reads and keeps it
+through its client's `navigation` (`useNavigationGizmo`: `/api/v1/settings`' `navigation`, the `navigation` section of
+`settings.json`, read as the view starts and when the person comes back to the page), so both apps share one choice;
+a host that keeps it itself hands its own, and one with neither gets the axis balls and no row. `appSettings` (`{ id, label, checked, info?, disabled?, onCheckedChange }[]`, `info` the
 hint of an info icon beside the name; a `CadViewer` prop) are the host's own on/off settings: checkbox items of the app menu, in the
 order they come (Telemetry, in both apps), the same in the
 logo's menu and the home's; nothing of them reaches a renderer, and Display holds none. The
@@ -648,13 +653,15 @@ moving as it opens or shuts (collapsed on its own where under 640px of the view 
 opens or closes it on that file; a mouse resting on its toggle peeks
 it over the model as a floating card, and only the toggle pins it), Quick Edit's bar always at the bottom, one row (its attachments a row above it while something is picked), centred on the window as the strip is
 (the panel never moves either; where they meet it they stand over it), the bottom row Quick Edit's alone, and at the
-top-right the camera's own control alone: the view cube (a 6rem box, 2px from the right edge and 8px off the top), or a flat view's
+top-right the camera's own control alone: the axis balls with their Home and Flip (a 7rem box, 8px from the right edge
+and 8px off the top) or the view cube (a 6rem box, 2px from the right edge and 8px off the top), as `navigationGizmo` says, or a flat view's
 "100%" zoom dropdown. Under a file's navbar the view's settings are its right end for every kind of file — **Display**,
-a toggle whose card docks under the navbar at the view's right edge, over the cube (a 3D view's Projection | Style,
+a toggle whose card docks under the navbar at the view's right edge, over the corner (a 3D view's Projection, Navigation | Style,
 Background, Show grid; a board's Side, Mode, in 3D Projection | Style, Background; a drawing's Background,
 `DisplaySettings.jsx`), then a 3D view's or a board's Preview: the
 file viewer draws a view slot there (`file-viewer/navbarSlots.js`'s `NavbarViewSlotContext`) and the view portals them
-in (`NavbarViewControls.jsx`). On a phone the slot holds the same Display and Preview, the picture has no cube or zoom,
+in (`NavbarViewControls.jsx`). On a phone the slot holds the same Display and Preview, the picture has no cube or zoom (a 3D view's corner is the
+axis balls alone, under the strip, where they are chosen),
 and the panel is a sheet from the left (shadcn's Sheet, portalled into the viewer's element:
 `ViewerElementContext`), so a host keeps the viewer's element round its view. A host that anchors the corner at the left (`--cad-viewport-corner-left`) moves the cube
 or the zoom with it, mirrored at the top-left. A host's one notice goes through the shell too: `notice` is drawn at the top-right,

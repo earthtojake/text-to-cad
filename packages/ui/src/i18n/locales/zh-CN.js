@@ -374,6 +374,8 @@ export default {
   "animation.clip": "动画",
   "animation.sequence": "序列",
   "animation.reset": "重置",
+  "display.navigation": "导航",
+  "display.navigation.axes": "坐标轴球",
   "display.background": "背景",
   "display.background.light": "浅色",
   "display.background.dark": "深色",
@@ -568,6 +570,8 @@ export default {
   "viewCube.side.left": "左",
   "viewCube.edgeView": "转到{a}{b}边视图",
   "viewCube.cornerView": "转到{a}{b}{c}等轴测视图",
+  "viewCube.home": "主视图",
+  "viewCube.flip": "翻转到另一侧",
 
   "quickEdit.title": "快速编辑",
   "quickEdit.ref": "{count} 个引用",

@@ -49,6 +49,7 @@ cad_server/
                          #   a command has said so, never after a no
   settings.py            # the person's settings: settings.json in the data folder
   language.py            # the language the person chose for the CAD views
+  navigation.py          # the control a 3D view's corner turns the camera with: the axis balls or the view cube
   whats_new.py           # the releases whose What's new the person has seen
   updates.py             # the hourly read of the version feed, and PyPI asked for `cad update`
   notices.py             # the project's notices the feed carries: said after a command, in `cad doctor`

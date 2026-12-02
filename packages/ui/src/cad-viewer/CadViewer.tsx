@@ -20,6 +20,7 @@ import { MissingCadFile } from './MissingCadFile.js';
 import { ControlUsageProvider } from '../usage/controls.js';
 import { WhatsNewDialog } from '../whats-new/WhatsNewDialog.js';
 import { hostAlertSlot } from './hostAlert.js';
+import { useNavigationGizmo } from '../renderers/kit/camera/useNavigationGizmo.js';
 
 // A STEP: read by the engine, at a length its size decides (the home's pictures ask first, as
 // they do for a model's document, by its id).
@@ -218,7 +219,13 @@ export function CadViewer<Model extends LibraryModel = LibraryModel>({ client, h
   const keepExplorerFolder = useCallback((folder: string) => {
     if (preferences.getSnapshot().explorer.folder !== folder) preferences.update({ explorer: { folder } });
   }, [preferences]);
-  const viewerHost = useMemo<ViewerHost>(() => ({ ...host, navigation: homed ? { openFile, home } : {} }), [host, openFile, home, homed]);
+  // The person's navigation, the axis balls or the view cube in every 3D view's corner: kept in their settings for
+  // every CAD view (the client's `navigation`), and changed from any 3D file's Display card. A host that keeps it
+  // itself hands its own.
+  const keptGizmo = useNavigationGizmo(client.navigation);
+  const navigationGizmo = host.navigationGizmo !== undefined ? host.navigationGizmo : keptGizmo;
+  const viewerHost = useMemo<ViewerHost>(() => ({ ...host, navigationGizmo, navigation: homed ? { openFile, home } : {} }),
+    [host, navigationGizmo, openFile, home, homed]);
 
   // The home's pictures for cards without a current one, drawn out of sight one at a time and kept as
   // the file on screen's are. A STEP or a model's document the engine does not hold is left to

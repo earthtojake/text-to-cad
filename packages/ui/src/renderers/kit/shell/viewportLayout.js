@@ -16,6 +16,9 @@ export const VIEWPORT_TOP_BAR_PX = 48;
 // the strip's, 8px down. The cube itself stands well inside its box: at rest its right edge is 22px from the view's and
 // the Z letter's top 16px down, a little inside a flat view's zoom (`CORNER_INSET_PX`, 12px, from the right; 14px down).
 export const VIEWPORT_CUBE_SIZE = "6rem";
+// The axis balls' box (`AxisGizmo.jsx`: 112px, 128px on a phone) stands this much further in than the cube's, so its
+// Flip button is as far from the view's right edge as a flat view's zoom (about 10px) and its disc about 14px.
+export const AXIS_GIZMO_INSET_PX = 6;
 export const VIEWPORT_CORNER_INSET_PX = 2;
 export const VIEWPORT_CUBE_TOP_PX = CHROME_INSET_PX;
 export const VIEWPORT_CUBE_TOP = `calc(${VIEWPORT_CUBE_TOP_PX}px + var(--cad-viewport-corner-top, 0px))`;
@@ -27,6 +30,8 @@ const PILL_FROM_CORNER_PX = CORNER_INSET_PX - VIEWPORT_CORNER_INSET_PX;
 // The tool strip's bar (`FloatingToolBar.js`: 28px tiles, 5px in, its 1px border), 8px from the view's top; the zoom,
 // 28px tall (`ZoomControl.jsx`), stands on the strip's middle line.
 export const STRIP_BAR_PX = 40;
+// A phone's strip spans the view's top (its 48px bar), so there the axis balls stand under it, a strip's gap below.
+export const AXIS_GIZMO_PHONE_TOP = `calc(${CHROME_INSET_PX + STRIP_BAR_PX + 8 + CHROME_INSET_PX}px + var(--cad-viewport-corner-top, 0px))`;
 export const ZOOM_CONTROL_PX = 28;
 const ZOOM_TOP_PX = CHROME_INSET_PX + (STRIP_BAR_PX - ZOOM_CONTROL_PX) / 2;
 const TOP = "var(--cad-viewport-corner-top, 0px)";
