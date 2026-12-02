@@ -1,4 +1,5 @@
-"""A model's parameters, the daemon's half: a page's look at other values of them (``preview``).
+"""A model's parameters, the viewer's half: a page's look at other values of them (``preview``). The worker's half,
+and ``Builds`` and ``ran``, are the library's (``cad.engine.previewing``).
 
 A build's report says where each parameter its model's script declares is spelled in the code
 (``cad.engine.parameters.rows``: the file, the line, the bytes of the default and the digest of the file
@@ -30,72 +31,22 @@ a person; nothing runs on its own.
 
 from __future__ import annotations
 
-import contextlib
 import re
 import secrets
 import threading
 import time
 from collections import OrderedDict
 from pathlib import Path
-from typing import Any, Iterator
+from typing import Any
 
 from cad.engine import parameters as declared
 from cad.engine.parameters import ParameterRefused
 
+from cad.engine.previewing import LAST_RUN, Builds, ran
+from cad.engine.previewing import busy as _busy
+from cad.engine.previewing import last_line as _last_line
+
 __all__ = ["LAST_RUN", "PREVIEW_IDLE", "Builds", "Previewing", "ran"]
-
-# Where a worker keeps where its last run ran (``Process.state``): the working folder and the environment a preview
-# loads the script in.
-LAST_RUN = "last_run"
-
-
-def ran(worker: Any, request: dict[str, Any]) -> None:
-    """A build ``worker`` ran for ``request``: its working folder and its environment kept, which a preview of its
-    model loads the script in, as the run did."""
-    worker.state[LAST_RUN] = {key: request[key] for key in ("cwd", "env") if key in request}
-
-
-def _last_line(text: str) -> str:
-    """A build's error as one line: the last line of its traceback, which says the error and its words."""
-    lines = [line.strip() for line in str(text).splitlines() if line.strip()]
-    return lines[-1] if lines else "the build failed"
-
-
-class Builds:
-    """The builds of each script under way, from request to answer (``building``, which the daemon's build path
-    enters), by its canonical path or a worker's label: what a preview of the script waits behind (``under_way``)."""
-
-    def __init__(self, daemon: Any) -> None:
-        self.daemon = daemon
-        self.lock = threading.Lock()
-        self.counts: dict[str, int] = {}
-
-    @contextlib.contextmanager
-    def building(self, key: str | None) -> Iterator[None]:
-        """A build of the script ``key`` names, from its request to its answer: counted, and a preview of it waiting
-        is answered ``busy`` (``Previewing.yield_to``)."""
-        if not key:
-            yield
-            return
-        with self.lock:
-            self.counts[key] = self.counts.get(key, 0) + 1
-        previewing = getattr(self.daemon, "previewing", None)
-        if previewing is not None:
-            previewing.yield_to(key)
-        try:
-            yield
-        finally:
-            with self.lock:
-                left = self.counts.get(key, 1) - 1
-                if left > 0:
-                    self.counts[key] = left
-                else:
-                    self.counts.pop(key, None)
-
-    def under_way(self, *keys: str | None) -> bool:
-        """Whether a build of any of the scripts ``keys`` names is under way."""
-        with self.lock:
-            return any(key and self.counts.get(key) for key in keys)
 
 
 # How long a preview is held with nothing reading it, in seconds: a page that closed without dropping its own.
@@ -346,8 +297,3 @@ class Previewing:
         server = getattr(self.daemon, "server", None)
         if dropped and server is not None:
             server.drop_previews(dropped)
-
-
-def _busy(text: str) -> ParameterRefused:
-    """A preview refused because a build of its script comes first."""
-    return ParameterRefused(text, "busy", "change the value again once the build is done")
