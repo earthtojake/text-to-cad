@@ -25,15 +25,15 @@ import {
 
 // The views each ball turns to, in the view's language (`viewCube.view.*`).
 const BALL_SIDES = Object.freeze({ x: "right", xNeg: "left", y: "back", yNeg: "front", z: "top", zNeg: "bottom" });
-// The box the axis balls are drawn in (the 0–100 view box): 122px. A positive ball facing the eye is then 26px across,
-// a ring 18px, a ball's centre 37px out from the centre, a letter 14px bold.
-const SIZE_PX = 122;
+// The box the axis balls are drawn in (the 0–100 view box): 100px, a unit a pixel. A positive ball facing the eye is
+// then 21px across, a ring 14.4px, a ball's centre 30px out from the centre, a letter 12px bold.
+const SIZE_PX = 100;
 const PX = SIZE_PX / 100;
 // A positive ball's letter against its radius: it grows and shrinks with the ball.
 const LETTER_SCALE = 1.15;
-// How far the balls stand off the view's top and right edges in the opening view (the drawn balls, as far as the tool
-// strip stands below the navbar), and never so close that a ball in another view, at its full reach, would leave it.
-const EDGE_PX = 8;
+// How far the balls stand off the view's top and right edges in the opening view (the drawn balls), and never so close
+// that a ball in another view, at its full reach, would leave it.
+const EDGE_PX = 12;
 const OPENING_BALLS = gizmoBalls(orientationLookingFrom(DEFAULT_VIEW_DIRECTION));
 const reachUp = Math.max(...OPENING_BALLS.map(ball => GIZMO_CENTER - ball.y + ball.r)) * PX;
 const reachRight = Math.max(...OPENING_BALLS.map(ball => ball.x + ball.r - GIZMO_CENTER)) * PX;
