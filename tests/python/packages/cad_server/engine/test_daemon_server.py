@@ -1444,8 +1444,8 @@ class DaemonServerTest(daemon_fixtures.DaemonCase):
         self.assertEqual(done.returncode, 0, done.stderr)
         workers = json.loads(self.cli("status", "--json").stdout)["workers"]
         self.assertEqual(([Path(row["script"]).name for row in self.mine(workers)],
-                          [row["script"] for row in workers if row["script"] == "documents"]), (["pair.py"], ["documents"]),
-                         "an export of an .xbf by its path reads the file: the documents worker, never the model's worker")
+                          [row["script"] for row in workers if row["script"] == "documents"]), (["pair.py"], []),
+                         "an export of an .xbf by its path reads the file in the command: no worker started for it")
         done = self.cli("export", "pair.step", "back.xbf")
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertTrue((self.folder / "back.xbf").is_file())

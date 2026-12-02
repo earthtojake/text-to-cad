@@ -65,6 +65,13 @@ class PreviewCase(unittest.TestCase):
         cls.plate = model_id(cls.script, "plate")
 
     def setUp(self) -> None:
+        from cad_server.engine.cli import found_here
+
+        # A document id read in this process is its file, found as the cad command finds it (``cli.found_here``).
+        hooks = (api.LOCATE, api.KERNEL, api.WROTE)
+        self.addCleanup(lambda: setattr(api, "LOCATE", hooks[0]) or setattr(api, "KERNEL", hooks[1])
+                        or setattr(api, "WROTE", hooks[2]))
+        found_here()
         self.script.write_text(SCRIPT, encoding="utf-8")
         report = api.build_script(self.script, None, progress=False)
         self.assertTrue(report.ok, report.models)
@@ -140,9 +147,14 @@ class PreviewCase(unittest.TestCase):
         self.assertTrue(report.ok, report.models)
 
     def wall(self, ident: str | None = None) -> tuple:
-        row = next(row for row in api.inspect(ident or self.ident, query="structure", progress=False)["summary"]
-                   ["parameters"] if row["name"] == "wall")
-        return row["value"], row["writable"]
+        """The wall's value, as the document holds it (``inspect``), and whether its page may preview another (the
+        page's read of its structure: what the live worker that built it recorded)."""
+        ident = ident or self.ident
+        row = next(row for row in api.inspect(ident, query="structure", progress=False)["summary"]["parameters"]
+                   if row["name"] == "wall")
+        shown = next(row for row in self.call("GET", ident)[1]["parameters"] if row["name"] == "wall")
+        self.assertEqual(shown["value"], row["value"])
+        return row["value"], shown["writable"]
 
 
 class PreviewTest(PreviewCase):

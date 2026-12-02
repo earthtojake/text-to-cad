@@ -89,7 +89,7 @@ class CommandTest(unittest.TestCase):
         self.assertEqual([(row["severity"], row["code"], row["refs"]) for row in result["findings"]],
                          [("info", "fit", ["kit/base", "kit/press"])])
         measured = result["measurements"]
-        self.assertEqual((measured["overlaps"], measured["unmeasured"], measured["measured_in"]), ([], [], "engine"))
+        self.assertEqual((measured["overlaps"], measured["unmeasured"], measured["measured_in"]), ([], [], "caller"))
         self.assertEqual([(row["between"], row["fit"], row["poses"]) for row in measured["fits"]],
                          [(["kit/base", "kit/press"], ["press", "base"], ["as built"])])
         self.assertEqual(measured["resolved"], {"poses": [], "fits": [["press", "base"]], "min_volume": 0.001})

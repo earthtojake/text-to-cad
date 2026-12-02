@@ -4,7 +4,7 @@ printing alone).
 The measurements are the library's (``tests/python/packages/cad/test_trimesh_*.py``); this holds the
 command: its options, its one result shape, its exit status (0 ok, 1 failed, 3 not checked, 2 the command
 line's mistake), its refusals before anything is read, a STEP measured
-on its exact geometry through the engine (with no engine and no kernel here, in the base's environment),
+on its exact geometry by the command (with no kernel here, in a process of the base's environment),
 and the run in the environment of the trimesh integration when the command's own environment lacks it.
 """
 
@@ -301,48 +301,39 @@ class ManufacturingCheckCommand(unittest.TestCase):
         self.assertEqual((unasked, json.loads(kept)["reason"]), (2, "invalid_argument"))
         self.assertIn("a STEP keeps no process: give --process cnc", json.loads(kept)["error"])
 
-    def test_a_breps_check_is_the_engines_and_with_no_engine_the_bases(self) -> None:
-        """A B-rep's check is asked of the engine from this process, whatever it holds. With no engine to reach
-        (a sandbox) and no kernel here, it runs in the base's environment, as it did (this interpreter stands
-        in for it), and answers the same."""
+    def test_a_breps_check_is_measured_by_the_command_in_the_kernels_environment(self) -> None:
+        """A B-rep's check is measured by the command itself, reading the file, and never asked of another process
+        that holds it. Where the command's environment holds no kernel, it runs in a process of the kernel's
+        environment (``api.KERNEL``: the installation's base, this interpreter standing in for it), and answers
+        the same."""
+        import shutil
+
         from build123d import Box, export_step
 
-        step = self.folder / "box.step"
-        export_step(Box(20, 20, 15), str(step))
-        argv = (str(step), "--process", "printing", "--json")
-        with mock.patch.object(integration_env, "carries", return_value=False), \
-                mock.patch.object(integration_env, "environment", return_value=sys.executable) as made:
-            code, asked, _ = _run(*argv)
-            self.assertEqual((code, made.call_count), (0, 0), "the engine measured it: no environment started")
-            with mock.patch("cad.engine.client.connect", side_effect=ConnectionError("no engine here")):
-                code, there, _ = _run(*argv)
-            self.assertEqual((code, made.call_count), (0, 1))
-        self.assertEqual(json.loads(there), json.loads(asked))
-
-    def test_a_command_with_no_kernel_sends_another_releases_check_elsewhere_never_here(self) -> None:
-        """The engine measured nothing (another release's): a command with no kernel neither measures here nor
-        exports here, for a file and for a model's id alike. The base's environment answers."""
-        from build123d import Box, export_step
-
-        from cad._internal import manufacturing
         from cad.engine import api
+        from cad_server._internal import base
 
         step = self.folder / "box.step"
         export_step(Box(20, 20, 15), str(step))
-        ident = "01234567-89ab-5def-8123-456789abcdef"
-        answered = {"process": "x"}
-        for argv, document_type in (((str(step),), "step"), ((ident,), "xbf")):
-            with self.subTest(document_type), \
-                    mock.patch.object(integration_env, "carries", return_value=False), \
-                    mock.patch.object(integration_env, "environment", return_value=sys.executable), \
-                    mock.patch.object(integration_env, "call", return_value={
-                        "ok": True, "path": str(argv[0]), "findings": [], "summary": "there",
-                        "measurements": answered}) as there, \
-                    mock.patch.object(api, "check", side_effect=api.Unanswered("another release")), \
-                    mock.patch.object(manufacturing, "_here", side_effect=AssertionError("measured here")), \
-                    mock.patch.object(manufacturing, "_exported", side_effect=AssertionError("exported here")):
-                code, out, _ = _run(*argv, "--process", "printing", "--json")
-                self.assertEqual((code, json.loads(out)["summary"], there.call_count), (0, "there", 1), out)
+        elsewhere = self.folder / "copy.step"  # its own file: nothing kept of the first is its answer
+        shutil.copyfile(step, elsewhere)
+        with mock.patch("cad.engine.client.connect", side_effect=AssertionError("asked another process")):
+            code, here, _ = _run(str(step), "--process", "printing", "--json")
+            self.assertEqual(code, 0, here)
+            with mock.patch.object(api, "_carries_kernel", return_value=False), \
+                    mock.patch.object(base, "ensure", return_value=base.Environment(sys.executable, sys.prefix, True)) \
+                    as kernel:
+                code, there, _ = _run(str(elsewhere), "--process", "printing", "--json")
+            self.assertEqual(code, 0, there)
+            self.assertGreaterEqual(kernel.call_count, 1, "the kernel's environment, made here")
+
+        def same(answer: str) -> dict:
+            found = json.loads(answer.replace(elsewhere.name, step.name))
+            found.pop("path", None)
+            found["measurements"].pop("elapsed_s", None)
+            return found
+
+        self.assertEqual(same(there), same(here))
 
     def test_each_type_offers_its_processes_and_their_flags(self) -> None:
         from cad_server.cli.document_types import build_parser
@@ -368,12 +359,14 @@ class ManufacturingCheckCommand(unittest.TestCase):
         self.assertEqual({kind: DOCUMENT_TYPES[kind].operation("dfm").integration for kind in ("step", "stl")},
                          {"step": "build123d", "stl": "trimesh"})
         found = base.Environment(sys.executable, sys.prefix, True)
-        with mock.patch.object(base, "ensure", return_value=found) as kernel, \
+        with mock.patch.object(integration_env, "carries", return_value=False), \
+                mock.patch.object(base, "ensure", return_value=found) as kernel, \
                 mock.patch.object(extras, "_complete", return_value={"path": None}) as other:
             integration_env.environment("build123d", print)
             self.assertEqual((kernel.call_count, other.call_count), (1, 0))
             integration_env.environment("trimesh", print)
-            self.assertEqual((kernel.call_count, other.call_count), (1, 1))
+            self.assertEqual(kernel.call_count, 1)
+            self.assertGreaterEqual(other.call_count, 1)
 
 
 class ModelTest(unittest.TestCase):

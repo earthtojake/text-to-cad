@@ -705,7 +705,7 @@ class ThroughTheDaemonTest(unittest.TestCase):
         script = self.run_in("plate.py")
         self.assertEqual(script.returncode, 0, script.stderr)
         self.assertEqual(self.run_in("plate.py").returncode, 0)  # unchanged: its xbf taken whole
-        # A command exports the xbf the script built: counted by the command, with the documents' worker started for it.
+        # A command exports the xbf the script built: counted by the command, which reads the file itself (no worker).
         command = self.run_in("-m", "cad_server.cli", "export", "XBF/plate.xbf", "plate.step")
         self.assertEqual(command.returncode, 0, command.stderr)
         self.assertEqual(self.run_in("raises.py").returncode, 1)  # the person's script: count alone
@@ -720,7 +720,7 @@ class ThroughTheDaemonTest(unittest.TestCase):
                                   ("step", "command", "ok", False), ("model", "script", "ok", False),
                                   ("model", "script", "crashed", False), ("model", "script", "ok", True)])
         self.assertEqual([counts.get("health") for counts in counted],
-                         [{"workers": 1}, None, {"workers": 1}, {"workers": 1}, {"workers": 1, "crashes": 1}, None])
+                         [{"workers": 1}, None, None, {"workers": 1}, {"workers": 1, "crashes": 1}, None])
         [died] = counted[4]["crashes"]
         self.assertEqual(died, analytics.died(3), "its exit status")
         self.assertNotIn("features", json.dumps(counted), "a build's features are usage: not counted")
