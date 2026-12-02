@@ -8,7 +8,8 @@
  * something, and the board's and the schematic's canvases are drawn from their theme's
  * palette, never from a token. All of them need the same colours as the app.
  *
- * So they live here, ONCE, as the numbers `packages/ui/src/styles/tokens.css` declares:
+ * So they live here, ONCE, as the numbers `packages/ui/src/styles/tokens.css` declares (and `brand`,
+ * `--brand`, `#249ddd` / `#62b7ec`, the logo's blue: the focus ring's and the 3D selection's):
  * `--background` `oklch(1 0 0)` / `#282b33`, `--foreground` `oklch(0.145 0 0)` /
  * `oklch(0.985 0 0)`, and `--canvas` `#dbe1e9` / `#2c323d`, light / dark.
  * `canvas` is the content area behind every view, 2D and 3D: the board's canvas, the
@@ -23,8 +24,8 @@
 
 /** `{ background, foreground, canvas }` as `#rrggbb`, per colour scheme. */
 export const APP_THEME_COLORS = Object.freeze({
-  light: Object.freeze({ background: "#ffffff", foreground: "#0a0a0a", canvas: "#dbe1e9" }),
-  dark: Object.freeze({ background: "#282b33", foreground: "#fafafa", canvas: "#2c323d" })
+  light: Object.freeze({ background: "#ffffff", foreground: "#0a0a0a", canvas: "#dbe1e9", brand: "#249ddd" }),
+  dark: Object.freeze({ background: "#282b33", foreground: "#fafafa", canvas: "#2c323d", brand: "#62b7ec" })
 });
 
 /**

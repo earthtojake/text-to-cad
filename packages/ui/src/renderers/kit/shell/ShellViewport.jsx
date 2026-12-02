@@ -250,8 +250,8 @@ const ShellViewport = forwardRef(function ShellViewport({
   // identity while its VALUE holds, so a guide or a stage setting never re-dresses the scene.
   const surfaceLookRef = useRef(null);
   const surfaceLook = useMemo(() => (surfaceLookRef.current = shareSettingsValue(surfaceLookRef.current, resolveSceneSurfaceLook({
-    themeSettings: normalizedThemeSettings, displaySettings: normalizedDisplaySettings, renderMode, renderConfiguration
-  }))), [normalizedThemeSettings, normalizedDisplaySettings, renderMode, renderConfiguration]);
+    themeSettings: normalizedThemeSettings, displaySettings: normalizedDisplaySettings, renderMode, renderConfiguration, appearance
+  }))), [normalizedThemeSettings, normalizedDisplaySettings, renderMode, renderConfiguration, appearance]);
   const floorSettings = normalizedThemeSettings.floor || {};
   const guideFloorSettings = useMemo(() => ({
     ...floorSettings,
