@@ -751,16 +751,14 @@ def _complete(env: Path, spec: Spec) -> dict[str, Any] | None:
     return marker if marker is not None and marker.get("spec") == spec.keyed() else None
 
 
-def ensure(installation: base.Installation, spec: Spec | list[str], *, told: Callable[[str], None],
-           engine: bool = False) -> base.Environment:
+def ensure(installation: base.Installation, spec: Spec | list[str], *, told: Callable[[str], None]) -> base.Environment:
     """The environment of ``spec``: the base for the base's own (``Spec.default``: ``base.ensure``), else one
-    beside it, made first when it is not complete -- with ``engine`` (a command: ``cad run``, an integration's) by
-    the server (``base._by_the_engine``), its lines said to ``told``, else here (the server's own making:
-    ``Making``). ``Refused`` in one line when uv cannot make it. A list of requirements is a spec of them."""
+    beside it, made first when it is not complete, by this process, its lines said to ``told`` (``Making``).
+    ``Refused`` in one line when uv cannot make it. A list of requirements is a spec of them."""
     spec = spec if isinstance(spec, Spec) else Spec(requirements=tuple(sorted(set(spec))))
     supported(spec.integrations, installation.arch)
     if spec.default():
-        found = base.ensure(installation, told=told, engine=engine)
+        found = base.ensure(installation, told=told)
         assert found is not None  # made, or refused
         return found
     prints = fingerprints(spec)
@@ -769,9 +767,6 @@ def ensure(installation: base.Installation, spec: Spec | list[str], *, told: Cal
     if marker is not None:
         _used(env)
         return base._found(env, marker)
-    if engine:
-        return base._found(env, base._by_the_engine(env, {"op": "base", "key": env.name, "spec": spec.as_dict()},
-                                                     lambda folder: _complete(folder, spec), told))
     return base._found(env, _make(env, installation, spec, prints, told))
 
 

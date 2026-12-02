@@ -102,26 +102,12 @@ def found(integration: Integrations) -> tuple[str, str, str]:
     return ("made" if made else "not made"), str(folder), installation.release
 
 
-def environment(integration: Integrations, told: Callable[[str], None], *, engine: bool = False) -> str:
+def environment(integration: Integrations, told: Callable[[str], None]) -> str:
     """The Python of the environment that holds ``integration``, made first when it is not complete, its lines said
     to ``told``: by this process (``made``: a command's, a viewer's export, a board's view), one making at a time
-    under the environment's own lock, so a making another process started is waited for and found. With
-    ``engine``, asked of a running server over the door, as an earlier release's commands asked it: no server
-    running, or one of another release, its one line (``client.NotRunning``, ``client.OtherRelease``). ``Failed``
+    under the environment's own lock, so a making another process started is waited for and found. ``Failed``
     in uv's words."""
-    if not engine:
-        return made(integration, told)
-    from cad.engine import client
-    from cad_server._internal import base, extras
-
-    try:
-        installation = base.Installation.here()
-        found = extras.ensure(installation, extras.integration_spec(_names(integration)), told=told, engine=True)
-    except (client.NotRunning, client.OtherRelease):
-        raise
-    except (base.Refused, OSError) as error:
-        raise Failed(str(error) if isinstance(error, base.Refused) else f"{error.strerror or error}") from None
-    return found.python
+    return made(integration, told)
 
 
 def made(integration: Integrations, told: Callable[[str], None]) -> str:

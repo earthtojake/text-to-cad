@@ -59,9 +59,8 @@ verbosity) key nothing. What it adds is two things:
   cad 0.10.0: drop the pin, ...`); a pin of the device's own release is as none, and an unpinned
   `cad` gets the device's pin.
 - **The environment.** `cad run` makes it itself, each line said as it comes, offline first from uv's
-  cache, with the base's link mode, find-links and index settings; where a sandbox refuses it the write, the
-  running server makes it, outside the sandbox, over its door (`{"op": "base", "key", "spec"}`:
-  `extras.Making`, `run._ensured`). Then `cad run`, which may run in an agent's sandbox, runs the
+  cache, with the base's link mode, find-links and index settings (`extras.Making`); a sandbox that refuses it
+  the write refuses the run, in uv's words. Then `cad run`, which may run in an agent's sandbox, runs the
   program with that environment's Python, in the caller's folder and environment, its folder last on
   its module search path (`cad._internal.program`). A command is the environment's own file, never
   one on PATH; one an integration declares runs through that integration's `_command` module in the
@@ -242,9 +241,8 @@ the engine's one making (`base.Making`, its lines in the engine's log and its st
 every kernel process asked for meanwhile waits on it; those processes start only once it exists. The
 standby stands only once the base exists -- at the engine's start where it is made already, else the
 moment its making is done -- and until then none stands and nothing waits on one. A
-`cad run` that finds no base makes it itself; where its sandbox refuses it the cache folder, it asks the
-running server, which a host's CAD app started outside any sandbox, over its door (`{"op": "base"}`, its key
-naming the installation's base) and follows its making, each line said as it comes (`run._ensured`). A base that cannot be made fails the
+`cad run` that finds no base makes it itself, each line said as it comes (`extras.ensure`). A base that cannot be
+made fails the
 request that needed it in one line (`serve.KernelProcessesUnavailable`) that says what to do next. The
 engine remembers the failure in memory alone (`base.Making.remembered`): every kernel process asked for
 after it is told it at once, as the earlier failure, rather than making the base again (uv run anew, every

@@ -134,8 +134,8 @@ class Refused(Exception):
 # happens (``Making.remembered``).
 PASSING = frozenset({"network", "killed", "files", "install", "resolve"})
 RETRY_SECONDS = 300.0
-# The command that makes the base again at once, each step said as it comes: ``cad run`` asks the engine's
-# making over its door (``_by_the_engine``), which always makes it (``Making.follow``).
+# The command that makes the base again at once, each step said as it comes: ``cad run`` makes it itself
+# (``Making.follow``).
 RETRY = 'cad run -c "import build123d"'
 
 
@@ -365,12 +365,11 @@ def _found(env: Path, marker: dict[str, Any]) -> Environment:
 
 
 def ensure(installation: Installation | None = None, *, make: bool = True,
-           told: Callable[[str], None] | None = None, engine: bool = False) -> Environment | None:
+           told: Callable[[str], None] | None = None) -> Environment | None:
     """The installation's base (see the module): the installation's own environment when it carries the
     kernel; else ``base/<key>`` in the cache folder, made first when it is not complete and ``make``
-    (None when it is not, and ``make`` is false), each line of the making said to ``told`` -- with
-    ``engine`` (a command: ``cad run``, an integration's), by the server (``_by_the_engine``), else here (the
-    server's own making: ``Making``). ``Refused`` in one line when it cannot be made."""
+    (None when it is not, and ``make`` is false), by this process, each line of the making said to ``told``
+    (``Making``). ``Refused`` in one line when it cannot be made."""
     installation = installation or Installation.here()
     if installation.kernel:
         return Environment(installation.executable, installation.prefix, True)
@@ -380,28 +379,7 @@ def ensure(installation: Installation | None = None, *, make: bool = True,
         return _found(env, marker)
     if not make:
         return None
-    if engine:
-        return _found(env, _by_the_engine(env, {"op": "base", "key": env.name}, complete, told or _say))
     return _found(env, _make(env, installation, told or _say))
-
-
-def _by_the_engine(env: Path, order: dict[str, Any], done: Callable[[Path], dict[str, Any] | None],
-                   told: Callable[[str], None]) -> dict[str, Any]:
-    """The environment at ``env`` made by the server (``order``: the door's ``base``, ``Making``): its making
-    followed, each line said to ``told``, and its marker (``done``) once made. ``Refused`` in the server's words
-    when it could not make it, and in one line when the server makes another one than ``env`` -- the same
-    release installed from elsewhere (a source tree, a wheel) or on another Python line. No server running, or one of another release:
-    its one line (``client.NotRunning``, ``client.OtherRelease``), as every command says it."""
-    from cad.engine import client
-
-    answer = client.request(order, on_log=lambda frame: told(str(frame.get("log", ""))))
-    if answer and answer.get("base") is True and answer.get("failed"):
-        raise Refused(str(answer["failed"]))
-    marker = done(env) if answer and answer.get("base") is True else None
-    if marker is None:
-        raise Refused("the running server is cad of this release installed from elsewhere or on another Python, "
-                      "and makes its own environments, not this one's: run `cad server stop`, then `cad server start`")
-    return marker
 
 
 def kernel(make: bool = True) -> dict[str, Any] | None:

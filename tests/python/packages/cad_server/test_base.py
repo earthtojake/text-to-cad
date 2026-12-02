@@ -186,52 +186,6 @@ class BaseTest(unittest.TestCase):
         self.assertEqual(fake.asked(), ["venv", "pip --offline"])
         self.assertEqual(making.status()["state"], "made")
 
-    def test_cad_run_has_the_device_s_engine_make_the_base_and_hears_its_making(self) -> None:
-        # A sandboxed `cad run` cannot write the cache folder: the engine, which a host's CAD app started
-        # outside the sandbox, makes the base, and the command says each line of it as it comes.
-        from cad.engine import client
-
-        env = base.where(self.installation)
-        engine_uv, own_uv, asked = Fake(), Fake(), []
-
-        def engine(answer):
-            def request(message, on_log=lambda _frame: None, *, start=True, on_progress=None):
-                asked.append((message, start))
-                on_log({"log": "making the CAD kernel environment, once"})
-                if answer.get("ok"):
-                    with mock.patch.object(base, "_uv", engine_uv):
-                        base.ensure(self.installation, told=lambda _line: None)
-                return answer
-            return request
-
-        with self.made(own_uv), mock.patch.object(client, "request", side_effect=engine({"ok": True, "base": True})):
-            found = base.ensure(self.installation, told=self.said.append, engine=True)
-        self.assertEqual(asked, [({"op": "base", "key": env.name}, True)], "the running server, which it needs")
-        self.assertEqual((found.prefix, own_uv.steps), (str(env), []), "made by the engine, not here")
-        self.assertEqual(self.said, ["making the CAD kernel environment, once"])
-        refused = {"failed": "the CAD kernel environment needs the network once: dns error", "base": True}
-        with self.made(own_uv), mock.patch.object(client, "request", side_effect=engine(refused)), \
-                mock.patch.object(base, "where", return_value=self.root / "cache" / base.BASE / "another"), \
-                self.assertRaisesRegex(base.Refused, "^the CAD kernel environment needs the network once: dns error$"):
-            base.ensure(self.installation, told=self.said.append, engine=True)
-        # No server running: its one line, and nothing made here (``cad server start`` starts it).
-        with self.made(own_uv), mock.patch.object(client, "request", side_effect=client.NotRunning(client.NOT_RUNNING)), \
-                mock.patch.object(base, "where", return_value=self.root / "cache" / base.BASE / "none"), \
-                self.assertRaises(client.NotRunning):
-            base.ensure(self.installation, told=self.said.append, engine=True)
-        # A server that makes another base than this command's (the release installed from elsewhere, or on another
-        # Python line), or none:
-        # one line, and nothing made here -- only the server makes it.
-        for answer in ({"ok": False, "other": True}, {"failed": "unknown request 'base'"}):
-            with self.subTest(answer=answer), self.made(own_uv), \
-                    mock.patch.object(client, "request", return_value=answer), \
-                    mock.patch.object(base, "where", return_value=self.root / "cache" / base.BASE / "other"), \
-                    self.assertRaisesRegex(base.Refused, "^the running server is cad of this release installed from "
-                                                         "elsewhere or on another Python, .+: run `cad server stop`, "
-                                                         "then `cad server start`$"):
-                base.ensure(self.installation, told=self.said.append, engine=True)
-        self.assertEqual(own_uv.steps, [])
-
     def test_one_release_has_one_base_per_python_line_wherever_cad_is_installed(self) -> None:
         # An agent app starts the server from uvx's cache; the `cad` in the agent's shell is installed elsewhere
         # (uv's tool folder): on the same Python line both name the one base, which the server makes.

@@ -257,7 +257,7 @@ class ExportJobs(Jobs):
             shutil.copyfile(held, target)
             return {"written": [str(target)], "warnings": [], "kept": True}
         progress({"kind": "export", "stage": "Preparing KiCad"})
-        python = integration_env.environment("kicad", lambda line: None, engine=False)
+        python = integration_env.environment("kicad", lambda line: None)
         out = target.parent / "kicad"
         progress({"kind": "export", "stage": "Running KiCad"})
         try:

@@ -18,8 +18,8 @@ cad adds two things:
   ``commands``) adds that integration, as ``--with cad[<integration>]`` would. A header or project that
   pins cad to another release is refused in one line; an unpinned ``cad`` is given the device's.
 - **The environment.** This command makes it where it is not made, its lines said as they come, offline
-  first from uv's cache (``cad_server._internal.extras``, the base for ``cad[build123d]`` alone: ``base``);
-  where a sandbox refuses this process the write, the running server makes it (``_ensured``). It then runs the
+  first from uv's cache (``cad_server._internal.extras``, the base for ``cad[build123d]`` alone: ``base``). It then
+  runs the
   program with that environment's Python, in the caller's folder and environment, with the program's own
   folder last on its module search path, not first (the library's ``cad._internal.program``): a project's
   ``cad.py`` never stands in for the library. A script's worker (``cad.engine.workers``) is started by that
@@ -49,7 +49,6 @@ import re
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Callable
 
 PROG = "cad run"
 # The library's runner of a program: ``python ARGS``, the program's folder last on its module search path.
@@ -523,7 +522,7 @@ def main(argv: list[str] | None = None) -> int:
         prepared = prepare(plan, installation.release, PYTHON)
         spec = prepared.spec
         assert isinstance(spec, extras.Spec)
-        env = _ensured(installation, spec, said)
+        env = extras.ensure(installation, spec, told=said)
         # Its Python's version as the environment's marker says it (this process's own, where its own environment
         # is the base), checked against the script's ``requires-python`` and the line an integration is built for.
         version = str(extras.marker(env).get("python_version") or platform.python_version())
@@ -551,21 +550,6 @@ def main(argv: list[str] | None = None) -> int:
         workers.prestart(plan.target, env.python, dict(os.environ))
     sys.stdout.flush()
     return _start(command)
-
-
-def _ensured(installation: Any, spec: Any, said: Callable[[str], None]) -> Any:
-    """The environment of ``spec``, made by this process where it is not made (``extras.ensure``). Where this
-    process may not write it (a sandbox's refusal), the running server makes it, as it did for every run."""
-    import errno
-
-    from cad_server._internal import extras
-
-    try:
-        return extras.ensure(installation, spec, told=said)
-    except OSError as error:
-        if not isinstance(error, PermissionError) and error.errno != errno.EROFS:
-            raise
-        return extras.ensure(installation, spec, told=said, engine=True)
 
 
 def _start(command: list[str]) -> int:
