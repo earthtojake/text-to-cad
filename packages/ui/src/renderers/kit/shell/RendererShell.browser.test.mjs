@@ -399,10 +399,12 @@ test('a phone\'s tools centre on the viewport as space runs out; its Display and
       return Math.abs(tools.left - expected) < 1 && tools.right <= view.right - 7;
     }, width);
   }
-  // At 599 every tool fits, and the navbar's right end is Display and Preview alone: no More, no cube, no zoom.
+  // At 599 every tool fits, and the navbar's right end is Display and Preview alone: no More, no cube, no zoom; the
+  // corner is the axis balls', which a finger reaches.
   assert.equal(await pane.getByRole('button', { name: 'More tools', exact: true }).count(), 0);
   assert.deepEqual(await pane.locator('[data-navbar-view] [data-navbar-view-controls] > *').evaluateAll(nodes => nodes.map(node => node.getAttribute('aria-label'))), ['Display', 'Preview']);
-  assert.deepEqual([await pane.locator('[data-view-cube]').count(), await pane.locator('[data-zoom-pill]').count()], [0, 0]);
+  assert.deepEqual([await pane.locator('[data-view-cube]').count(), await pane.locator('[data-zoom-pill]').count(),
+    await pane.locator('[data-nav-gizmo="axes"]').count()], [0, 0, 1]);
   assert.deepEqual(errors, []);
 });
 
@@ -486,6 +488,12 @@ for (const [what, file, route, groups] of [['a 3D view', 'panel.harness', undefi
     const phone = await measure();
     assert.ok(Math.abs(phone.strip - phone.view) <= 1, `on a phone the strip is at the view's centre: ${phone.strip} of ${phone.view}`);
     assert.equal(await pane.locator('[data-flat-panel], [data-zoom-pill], [data-view-cube]').count(), 0, 'a phone has no docked panel, pill or cube');
+    // A 3D view's corner is the axis balls, 128px, under the strip that spans the view's top.
+    if (groups.includes('projection')) {
+      const balls = await pane.locator('[data-nav-gizmo="axes"] [role="group"]').boundingBox();
+      const stripBox = await strip.boundingBox();
+      assert.ok(balls && Math.round(balls.width) === 128 && balls.y >= stripBox.y + stripBox.height, `the axis balls under a phone's strip: ${JSON.stringify({ balls, stripBox })}`);
+    }
     // Its panel is a sheet from the left under the navbar, over the model with no scrim and no slide, opened by the
     // navbar's toggle; a tap outside shuts it, at once, and focus goes back to the toggle.
     await pane.locator('[data-navbar-panel="left"]').click();
@@ -697,7 +705,8 @@ test('a shell renderer restores isolated view state on a remount', async (t) => 
   await page.goto(`${origin}/`);
   const first = page.getByTestId('one');
   // A view's settings are Display's, the navbar's. A pane narrower than a phone's breakpoint (each of two side by side)
-  // has a phone's strip and no cube: Display is still the navbar's, the same card (`DisplaySettings.jsx`).
+  // has a phone's strip and no cube (its corner, once its model is in, the axis balls): Display is still the navbar's, the
+  // same card (`DisplaySettings.jsx`).
   const displayButton = pane => pane.locator('[data-display-settings]');
   const viewButton = displayButton;
   const display = page.locator('[data-display-settings-card]');
@@ -720,7 +729,7 @@ test('a shell renderer restores isolated view state on a remount', async (t) => 
   // pane keeps the camera it was given.
   await page.evaluate(() => window.cadHarness.second(true));
   await viewButton(page.getByTestId('two')).waitFor();
-  assert.equal(await page.getByTestId('two').locator('[data-view-cube], [data-zoom-pill]').count(), 0, 'and no corner');
+  assert.equal(await page.getByTestId('two').locator('[data-view-cube], [data-zoom-pill]').count(), 0, 'and no cube or zoom');
   await page.waitForFunction(() => window.cadHarness.b.controller?.readState().loading === false);
   assert.equal(await cameraZoom('b'), 1, 'a sibling renderer opens at its own framing');
   assert.ok(requests.includes('/two/mesh.stl'));
@@ -993,8 +1002,8 @@ test('a file opens framed at 100% of its own ruler: the open fit is the fit, wha
   const snapped = await page.evaluate(() => window.__cadCamera());
   snapped.target.forEach((value, index) => assert.ok(Math.abs(value - beforeSnap.target[index]) < 1e-8));
   assert.equal(snapped.zoom, beforeSnap.zoom);
-  // No Home on the picture: the camera's way back is Zoom to fit (the view's menu and F) and the cube.
-  assert.equal(await pane.locator('[data-view-home]').count(), 0, 'no Home on the picture');
+  // Home is the axis balls', no other on the picture: the camera's way back is also Zoom to fit (the view's menu and F).
+  assert.equal(await pane.locator('[data-view-home]').count(), 0, 'no other Home on the picture');
   await page.evaluate(() => window.cadHarness.a.controller.resetCamera());
   const recovered = await settleInk(ink => ink > 0.05, 'Zoom to Fit frames the plate after panning away');
   assert.ok(recovered > lost * 5);
@@ -1175,24 +1184,26 @@ test('a renderer says more about its load than a download: finding the file, edi
   assert.equal(await overlay.count(), 0, 'a plain load covers nothing');
   assert.equal(await card.count(), 0, 'and raises nothing');
 
-  // THE CUBE IS THE TOP-RIGHT CORNER'S: its 6rem box (square: one uniform scale; the cube, its axes and their letters)
-  // 8px off the top and 2px from the right, and the bottom row is Quick Edit's alone: the tool stack stops clear of it.
-  // The cube stands alone in its corner; View and Preview are the navbar's, at its right end, View left of Preview; the
-  // strip is the tools alone, no rule. The bottom middle is the host's (a composer, on some).
+  // THE AXIS BALLS ARE THE TOP-RIGHT CORNER'S (the default; the view cube is the other choice): their 7rem box (square:
+  // one uniform scale; the disc, Home and Flip at its top corners) 8px off the top and 8px from the right, and the bottom
+  // row is Quick Edit's alone: the tool stack stops clear of it. They stand alone in their corner; View and Preview are
+  // the navbar's, at its right end, View left of Preview; the strip is the tools alone, no rule. The bottom middle is the
+  // host's (a composer, on some).
   const frameBox = await canvasElement.boundingBox();
-  const cubeBox = await pane.getByLabel('View cube', { exact: true }).boundingBox();
+  const cubeBox = await pane.getByRole('group', { name: 'Axis balls', exact: true }).boundingBox();
   const stackBox = await pane.locator('[data-cad-tool-groups]').boundingBox();
   const offTop = cubeBox.y - frameBox.y;
-  assert.deepEqual([Math.round(cubeBox.width), Math.round(cubeBox.height)], [96, 96], 'the cube\'s box, 6rem square');
-  assert.ok(Math.abs(offTop - 8) < 0.5, `the view cube sits 8px off the top: ${offTop}px`);
+  assert.deepEqual([Math.round(cubeBox.width), Math.round(cubeBox.height)], [112, 112], 'the axis balls\' box, 7rem square');
+  assert.ok(Math.abs(offTop - 8) < 0.5, `the axis balls sit 8px off the top: ${offTop}px`);
   const offRight = frameBox.x + frameBox.width - cubeBox.x - cubeBox.width;
-  assert.ok(Math.abs(offRight - 2) < 0.5, `the view cube stands 2px from the right edge: ${offRight}px`);
+  assert.ok(Math.abs(offRight - 8) < 0.5, `the axis balls stand 8px from the right edge: ${offRight}px`);
+  assert.equal(await pane.locator('[data-view-cube]').count(), 0, 'no cube beside them');
   assert.ok(stackBox.y + stackBox.height <= frameBox.y + frameBox.height - 84 + 0.5, 'the tool stack stops clear of Quick Edit\'s row');
   assert.deepEqual(await pane.locator('[data-viewer-navbar] [data-navbar-view-controls] button').evaluateAll(buttons => buttons.map(button => button.getAttribute('aria-label'))),
     ['Display', 'Preview'], 'Display and Preview, the navbar\'s');
   const [viewBox, previewBox] = [await pane.locator('[data-navbar-view-controls] [data-display-settings]').boundingBox(), await pane.locator('[data-view-preview]').boundingBox()];
   assert.ok(viewBox.x + viewBox.width <= previewBox.x && Math.abs(viewBox.y - previewBox.y) < 0.5, `Display left of Preview, on its line: ${JSON.stringify({ viewBox, previewBox })}`);
-  assert.equal(await pane.locator('[data-view-corner] *').count(), 0, 'the corner holds the cube alone');
+  assert.equal(await pane.locator('[data-view-corner] *').count(), 0, 'the corner holds the axis balls alone');
   assert.equal(await pane.locator('[data-cad-toolbar] [data-strip-rule]').count(), 0, 'no rule on the strip');
 
   // FINDING: the wait before the file is even located covers the viewport, and says
@@ -1727,8 +1738,8 @@ test('three tabs and the search fit the 232px panel with no ⋯; a fourth is ⋯
 
 // Display's card (`DisplaySettings.jsx`, `kit/view-settings/SettingsCard.jsx`), as a page lays it out: the sidebar's peek
 // card mirrored at the view's right edge (the same top, gaps and content inset), 288px wide so half its content holds its
-// widest option, over the whole 6rem cube; its dropdowns one width; nothing in it cut short.
-test('Display\'s card is the peek card\'s mirror at the view\'s right edge, over the cube: the same gaps and inset, 288px wide, its dropdowns one width, nothing cut', async (t) => {
+// widest option, over the whole of the axis balls; its dropdowns one width; nothing in it cut short.
+test('Display\'s card is the peek card\'s mirror at the view\'s right edge, over the axis balls: the same gaps and inset, 288px wide, its dropdowns one width, nothing cut', async (t) => {
   const origin = await serve(t);
   const { page, errors } = await newPage(t);
   await page.addInitScript(() => { window.Worker = undefined; });
@@ -1748,10 +1759,10 @@ test('Display\'s card is the peek card\'s mirror at the view\'s right edge, over
     const box = rect(card);
     const firstLabel = rect(card.querySelector('[data-settings-label]'));
     const peekLabel = rect(document.querySelector('[data-panel-peek] [data-flat-panel-tab-name]'));
-    const cube = rect(document.querySelector('[data-view-cube]'));
-    // What the cube draws (its faces, edges, axes and letters), which stands inside its box: the box's outer 2px at
-    // the right is the corner inset's, past the card's 4px gap, and holds nothing.
-    const ink = [...document.querySelectorAll('[data-view-cube] svg :is(polygon, line, circle, text)')].map(rect)
+    const cube = rect(document.querySelector('[data-nav-gizmo] [role="group"]'));
+    // What the axis balls draw (the disc, the balls, their lines and letters) and Home and Flip, which stand inside
+    // their box, 8px in from the view's right, past the card's 4px gap.
+    const ink = [...document.querySelectorAll('[data-nav-gizmo] :is(svg :is(line, circle, text), button[data-gizmo-home], button[data-gizmo-flip])')].map(rect)
       .filter(r => r.width || r.height);
     const drawn = { left: Math.min(...ink.map(r => r.left)), top: Math.min(...ink.map(r => r.top)),
       right: Math.max(...ink.map(r => r.right)), bottom: Math.max(...ink.map(r => r.bottom)) };
@@ -1770,8 +1781,8 @@ test('Display\'s card is the peek card\'s mirror at the view\'s right edge, over
   assert.ok(at.widths.length === 3 && at.widths.every(width => Math.abs(width - at.widths[0]) < 0.5) && at.widths[0] >= (at.card[2] - 24) / 2 - 0.5,
     `the dropdowns one width, half the content at least: ${at.widths}`);
   assert.deepEqual(at.cut, [], 'no label or value cut short');
-  assert.equal(at.cube, 96, 'the cube\'s 6rem box');
-  assert.ok(at.drawn.every(room => room >= 0), `all the cube draws inside the card's box: ${JSON.stringify(at)}`);
-  assert.equal(at.overCube, true, `the card over all the cube draws, its centre and its four corners: ${JSON.stringify(at)}`);
+  assert.equal(at.cube, 112, 'the axis balls\' 7rem box');
+  assert.ok(at.drawn.every(room => room >= 0), `all the axis balls draw inside the card's box: ${JSON.stringify(at)}`);
+  assert.equal(at.overCube, true, `the card over all the axis balls draw, their centre and four corners: ${JSON.stringify(at)}`);
   assert.deepEqual(errors, []);
 });

@@ -124,8 +124,8 @@ export function createCadClient({ origin = '', fetch: fetchImpl = globalThis.fet
     for (const listener of listeners) listener();
   }
 
-  // One read of the person's settings, shared by all that read them (the language, the consent, What's
-  // new): kept until one of them changes or the person comes back to the page, when each reader
+  // One read of the person's settings, shared by all that read them (the language, the navigation, the
+  // consent, What's new): kept until one of them changes or the person comes back to the page, when each reader
   // reads again -- this forgets it first, having listened first -- and they share the next. A read that fails
   // is not kept.
   let settingsRead = null;
@@ -413,6 +413,12 @@ export function createCadClient({ origin = '', fetch: fetchImpl = globalThis.fet
     language(locale) {
       return (locale === undefined ? readSettings() : changeSettings({ language: { locale } }, 'language'))
         .then((settings) => settings.language);
+    },
+    // How the person turns the camera: the control a 3D view's corner draws, the axis balls ("axes") or the
+    // view cube ("cube"); with `gizmo`, their choice. A server before it answers none: the axis balls.
+    navigation(gizmo) {
+      return (gizmo === undefined ? readSettings() : changeSettings({ navigation: { gizmo } }, 'navigation'))
+        .then((settings) => settings.navigation ?? { gizmo: 'axes' });
     },
     // What's new: the releases whose notes the person has seen and the one the engine runs; with
     // `seen`, the releases to add (the server adds, never takes away). A server before it answers none.

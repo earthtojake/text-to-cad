@@ -12,9 +12,9 @@ import { PNG } from 'pngjs';
 // Ink is read off screenshots of the viewport, by colour, with the chrome hidden -- and with the drawing
 // surface's own preview canvas hidden, so what is counted is the ink the scene draws in WebGL, in the model.
 
-// The chrome over the viewport (the strip and its panels, the cube and its axes, menus) and the
+// The chrome over the viewport (the strip and its panels, the corner's axis balls or cube, menus) and the
 // stroke preview: none of it is ink in the model.
-const HIDDEN = '[data-cad-tool-groups], [aria-label="View cube"], [data-slot=popover-content], '
+const HIDDEN = '[data-cad-tool-groups], [data-nav-gizmo], [aria-label="View cube"], [data-slot=popover-content], '
   + '[data-cad-annotation-overlay] canvas { visibility: hidden !important; }';
 // Neon red (#ff2d55, the pen's default) and neon green (#39ff14). The fixture's parts are blue and
 // grey-blue, neither of them red or green.

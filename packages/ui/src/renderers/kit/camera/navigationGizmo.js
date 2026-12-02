@@ -1,0 +1,130 @@
+import { VIEW_CUBE_CORNERS, VIEW_CUBE_EDGES, VIEW_PLANE_ACTIVE_DOT_THRESHOLD, VIEW_PLANE_FACES } from "./viewportCameraKit.js";
+
+// The axis balls (`AxisGizmo.jsx`): the geometry and the choices, apart from React, so each is tested on its own.
+
+/**
+ * The two controls a 3D view's corner can turn the camera with, the person's choice for every CAD view (Display's
+ * Navigation, kept in their settings: `cad_server/navigation.py`): the axis balls, the default, then the view cube.
+ */
+export const NAVIGATION_GIZMOS = Object.freeze(["axes", "cube"]);
+export const DEFAULT_NAVIGATION_GIZMO = NAVIGATION_GIZMOS[0];
+
+/** A stored or handed gizmo: one of `NAVIGATION_GIZMOS`, anything else the default. */
+export function normalizeNavigationGizmo(value) {
+  return NAVIGATION_GIZMOS.includes(value) ? value : DEFAULT_NAVIGATION_GIZMO;
+}
+
+// The balls, by the view each turns to (`VIEW_PLANE_FACES`' ids): a positive axis's ball looks down at the model from
+// that axis (X: the right view), its ring from the other side. Tab order: X, Y, Z, then -X, -Y, -Z.
+export const GIZMO_BALLS = Object.freeze([
+  { id: "x", axis: "x", positive: true },
+  { id: "y", axis: "y", positive: true },
+  { id: "z", axis: "z", positive: true },
+  { id: "xNeg", axis: "x", positive: false },
+  { id: "yNeg", axis: "y", positive: false },
+  { id: "zNeg", axis: "z", positive: false }
+].map(ball => Object.freeze({ ...ball, direction: VIEW_PLANE_FACES.find(face => face.id === ball.id).direction })));
+
+// The drawing, in the gizmo's 0-100 view box: the disc, a ball's centre from the disc's, a ball, and the corner buttons.
+export const GIZMO_CENTER = 50;
+export const GIZMO_DISC_RADIUS = 45;
+export const GIZMO_AXIS_LENGTH = 31;
+export const GIZMO_BALL_RADIUS = 8.5;
+
+const ORIENTATION_FALLBACK = Object.freeze({ x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] });
+
+function normalizeAxis(axis, fallback) {
+  if (!Array.isArray(axis) || axis.length !== 3) return [...fallback];
+  const [x, y, z] = axis.map(Number);
+  const length = Math.hypot(x, y, z);
+  if (![x, y, z].every(Number.isFinite) || length < 1e-6) return [...fallback];
+  return [x / length, y / length, z / length];
+}
+
+/** The camera's orientation as the cube's store holds it (each world axis in camera space), made whole. */
+export function normalizeGizmoOrientation(orientation) {
+  return {
+    x: normalizeAxis(orientation?.x, ORIENTATION_FALLBACK.x),
+    y: normalizeAxis(orientation?.y, ORIENTATION_FALLBACK.y),
+    z: normalizeAxis(orientation?.z, ORIENTATION_FALLBACK.z)
+  };
+}
+
+// A world direction in camera space: x right, y up, z toward the eye.
+function toView(orientation, [dx, dy, dz]) {
+  return [0, 1, 2].map(index => orientation.x[index] * dx + orientation.y[index] * dy + orientation.z[index] * dz);
+}
+
+/**
+ * Where each ball stands: its centre in the view box (`x`, `y`), how far toward the eye (`z`, -1 behind to 1 in front)
+ * and `depth`, 0 for a ball turned straight away to 1 for one facing the eye. In drawing order: the farthest first,
+ * so a ball in front covers the one behind it.
+ */
+export function gizmoBalls(orientation) {
+  const turned = normalizeGizmoOrientation(orientation);
+  return GIZMO_BALLS.map(ball => {
+    const [vx, vy, vz] = toView(turned, ball.direction);
+    return { ...ball, x: GIZMO_CENTER + vx * GIZMO_AXIS_LENGTH, y: GIZMO_CENTER - vy * GIZMO_AXIS_LENGTH, z: vz, depth: (vz + 1) / 2 };
+  }).sort((a, b) => a.z - b.z || a.id.localeCompare(b.id));
+}
+
+/** The world direction from the model to the eye: the camera's own +Z, read off the orientation. */
+export function eyeDirection(orientation) {
+  const turned = normalizeGizmoOrientation(orientation);
+  return [turned.x[2], turned.y[2], turned.z[2]];
+}
+
+const unit = direction => {
+  const length = Math.hypot(...direction);
+  return direction.map(value => value / length);
+};
+const PRESETS = [...VIEW_PLANE_FACES, ...VIEW_CUBE_EDGES, ...VIEW_CUBE_CORNERS].map(view => ({ id: view.id, direction: unit(view.direction) }));
+const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+
+/** The view preset (a face's, an edge's or a corner's id) the camera looks from now, or "" between them. */
+export function presetLookedFrom(orientation) {
+  const eye = eyeDirection(orientation);
+  const found = PRESETS.find(preset => dot(preset.direction, eye) >= VIEW_PLANE_ACTIVE_DOT_THRESHOLD);
+  return found ? found.id : "";
+}
+
+/** The preset seen from the other side: "x" for "xNeg", "iso-+-" for "iso+-+". */
+export function oppositeViewId(id) {
+  const preset = PRESETS.find(view => view.id === id);
+  if (!preset) return "";
+  return PRESETS.find(view => dot(view.direction, preset.direction) <= -VIEW_PLANE_ACTIVE_DOT_THRESHOLD)?.id || "";
+}
+
+/**
+ * What a ball turns the view to: down its axis, at the model, as a cube's face does; the view already down it, to the
+ * other side (a second click on X shows the left view).
+ */
+export function ballTarget(id, orientation) {
+  return presetLookedFrom(orientation) === id ? oppositeViewId(id) : id;
+}
+
+/**
+ * Flip: the view from the opposite side of the model, at the same distance. From a preset, the opposite preset (`id`),
+ * so it lands exactly; from anywhere else, the eye's direction reversed (`direction`), landing upright.
+ * @returns {{ id: string } | { direction: number[] }}
+ */
+export function flipTarget(orientation) {
+  const from = presetLookedFrom(orientation);
+  const id = from ? oppositeViewId(from) : "";
+  return id ? { id } : { direction: eyeDirection(orientation).map(value => (value === 0 ? 0 : -value)) };
+}
+
+/**
+ * The ball a press at (`x`, `y`) in the view box picks: of the balls under it, the one in front; under none, the
+ * nearest whose centre is within `reach` (a finger's), else "". `balls` in drawing order (`gizmoBalls`).
+ */
+export function ballAt(balls, x, y, reach = 0) {
+  let under = null, nearest = null, nearestDistance = Infinity;
+  for (const ball of balls) {
+    const distance = Math.hypot(ball.x - x, ball.y - y);
+    if (distance <= GIZMO_BALL_RADIUS) under = ball;
+    if (distance < nearestDistance) { nearest = ball; nearestDistance = distance; }
+  }
+  if (under) return under.id;
+  return nearest && nearestDistance <= reach ? nearest.id : "";
+}

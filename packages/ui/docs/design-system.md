@@ -72,7 +72,8 @@ holds.
 - **Weight.** Text is regular. Medium (500) marks a title: the open tab, a card's title and section headings, a chip,
   the Home's names. Semibold (600) is the heading step's and a dialog title's. A list's emphasis is colour, never
   bold; a search's match is `--brand-text` at medium weight. Numbers that change or line up are tabular.
-- **The picture's own text** keeps its own sizes, never under 10px: the cube's letters and face names 10px, a
+- **The picture's own text** keeps its own sizes, never under 10px: the cube's letters and face names 10px, the axis
+  balls' letters 10.6px (12px on a phone, the gizmo's box being larger), a
   measurement's label and the snap chip 10px semibold, a drawn text mark 16, 20 or 28px. Why: it is the picture's.
 - **Greyscale antialiasing** covers the page while a viewer is on it. Why: subpixel antialiasing draws light text on
   dark a weight heavier. A phone's fields stay at 15px; the page's `maximum-scale=1`, not a 16px font, stops a phone
@@ -168,8 +169,13 @@ The tokens are shadcn's neutral set (`styles/tokens.css`), greys with no hue, as
   There is no "follow the app" choice; any other stored value reads as Light. Why: the model area is its own surface,
   as in a CAD program, and never white, so a white part still reads.
 - **What belongs to the picture takes its scheme**, drawn inside a `.light` or `.dark` token scope (`ViewFrame.jsx`):
-  the scene, grid and axes, the cube, labels and the hover tip, the corner's zoom and its halo, the loading covers
+  the scene, grid and axes, the axis balls and the cube, labels and the hover tip, the corner's zoom and its halo, the loading covers
   (the page's own too), the update status, the alert card, and a 2D view's paper.
+- **The axis balls** (`AxisGizmo.jsx`) are drawn in the viewport's scheme: their disc the scheme's `--background` at 50%
+  (72% under the pointer) rimmed in the foreground at 12%, so it reads on the light gradient and the dark canvas alike;
+  the balls, lines and rings in `axisColors(scheme)`, the grid's, a positive ball's letter white at 700; a ball turned
+  away from the eye at down to 38% opacity. Home and Flip are circles of the disc's fill, 20px (26px on a phone) in a
+  24px (36px) button, with a 12% rim and a 12px (16px) lucide glyph, House and FlipVertical2, at 70% of the foreground.
 - **Preview's chrome takes its backdrop's scheme**: its bar, playbar and cover follow Preview's Background where that
   is at least 50% opaque, else the viewport's canvas (`backdropScheme`).
 - **What the person works with keeps the app's theme**: the navbar, the strip and sub-toolbars, the panel and the
@@ -238,8 +244,12 @@ The view's layers, bottom to top (`kit/shell/ViewFrame.jsx`). New chrome joins o
 - **Progress may move; decoration may not.** An indeterminate bar slides (1.15s a pass), the update status's spinner
   turns and placeholder rows pulse gently. A loading screen has no animated mark or model. Preview's cover and bar
   fade over 300ms.
+- **The camera's turns** (a cube face, an axis ball, Flip, Home, a fit) ease over 280ms (`VIEW_PLANE_TRANSITION_MS`). An
+  axis ball under the pointer grows 10% over 100ms in a ring of the foreground at 55%; the disc under the pointer
+  deepens over 150ms.
 - **Less motion** (the system's setting): cards and sheets come and go without sliding, fades are cut, placeholder
-  rows hold still, and an indeterminate bar stands across its track at 45%, as it does for the host's `reducedMotion`.
+  rows hold still, the axis balls' growth and the disc's fade are cut (they light at once), and an indeterminate bar
+  stands across its track at 45%, as it does for the host's `reducedMotion`.
 
 ## Icons
 
@@ -511,7 +521,9 @@ with one).
   flat view's canvas (`kit/viewport/useFlatCanvasView.js`) alike, each asking its view's `takesAway`. What each gesture
   does: [Selection and gestures](viewer-ux.md#selection-and-gestures).
 - **A finger reaches further on the picture**: an edge within 20px (within 16px it wins over the face under it), ink,
-  a measurement or the eraser within 16px (`TOUCH_HIT_PX`), a joint's knob within 22px.
+  a measurement or the eraser within 16px (`TOUCH_HIT_PX`), a joint's knob within 22px, an axis ball within 22px of its
+  centre (the nearest wins: a 44px circle round each where they stand apart). Each ball and the axis balls' Home and Flip are
+  buttons of the scale (24px; 36px on a phone), Home and Flip taking a 44px press on a phone; the view cube is a desktop's alone.
 - **The pointer's kind never sets the layout**; only the viewer's width does. It may change how input is read (reach,
   slop, zoom speed, when a menu opens) and what waits for a hover (row actions, a peek, key hints). A canvas shows no
   iOS callout and selects no text.

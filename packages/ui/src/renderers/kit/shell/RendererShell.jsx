@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import { useI18n } from "@cad/ui/i18n";
 import { useViewerMobile } from "../../../file-viewer/responsive.js";
 import { alertDismissible, useAlertDismissal } from "../status/ViewerAlertCard.jsx";
@@ -24,6 +24,8 @@ import DoubleClickFit from "./DoubleClickFit.jsx";
 import AnnotationSelectionBar from "../tools/annotate/AnnotationSelectionBar.jsx";
 import ViewFrame from "./ViewFrame.jsx";
 import { useControlUsage } from "../../../usage/controls.js";
+import { ViewerHostContext } from "../../../host/context.js";
+import { normalizeNavigationGizmo } from "../camera/navigationGizmo.js";
 
 // Two presses on the same ink this close together are one double-click.
 const DOUBLE_PRESS_MS = 600;
@@ -223,9 +225,12 @@ export default function RendererShell({ shell, tools, toolPanels = null, subTool
     // Over a mark or a measurement the part under it hears nothing of the pointer.
     if (over) event.stopPropagation();
   };
+  // The person's navigation, the host's (`ViewerHost.navigationGizmo`): the corner's axis balls, or the view cube.
+  const navigation = useContext(ViewerHostContext)?.navigationGizmo ?? null;
+  const gizmo = normalizeNavigationGizmo(navigation?.value);
   // The view's settings as Display's card draws them (`DisplaySettings.jsx`).
-  const viewGroups = viewGroups3d({ mode: frame.displayMode, projection: frame.projection, grid: frame.grid, background: frame.background,
-    defaults: DISPLAY_DEFAULTS, t, used: controls.used });
+  const viewGroups = viewGroups3d({ mode: frame.displayMode, projection: frame.projection, navigation, grid: frame.grid,
+    background: frame.background, defaults: DISPLAY_DEFAULTS, t, used: controls.used });
   // Preview's frame (`usePreviewFrame.jsx`): its cover, entering and leaving it, the host's navbar stepping aside, its
   // bar and settings panel, its view over the editor's (`PreviewView.jsx`) and its button. What moves its picture on
   // purpose is its Orbit, or its routine playing.
@@ -432,7 +437,10 @@ export default function RendererShell({ shell, tools, toolPanels = null, subTool
             // Under Preview the editor draws nothing; it draws what it owes as Preview goes.
             suspended={previewing}
             isLoading={viewerLoading}
-            viewCube={!compact && !failed && !mobile}
+            // The corner's control: none in a compact view or after a failure; on a phone only the axis balls, whose
+            // presses a finger reaches (the cube's faces and corners are too small for one).
+            viewCube={!compact && !failed && (!mobile || gizmo === "axes")}
+            navigationGizmo={gizmo}
             viewUpdate={frame.viewUpdate}
             loadingPresentation={frame.loading}
             annotationEnabled={frame.annotateToolActive}

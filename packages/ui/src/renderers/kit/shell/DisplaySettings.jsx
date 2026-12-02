@@ -5,6 +5,7 @@ import { useI18n, english } from "@cad/ui/i18n";
 import { VIEWPORT_BACKGROUNDS } from "@cad/core/lib/viewportTheme.js";
 import { useViewerMobile } from "../../../file-viewer/responsive.js";
 import { OrthographicProjectionIcon, PerspectiveProjectionIcon } from "../camera/ProjectionModeIcons.js";
+import { NAVIGATION_GIZMOS, normalizeNavigationGizmo } from "../camera/navigationGizmo.js";
 import { SettingsCard } from "../view-settings/SettingsCard.jsx";
 import { NAVBAR_VIEW_BUTTON_CLASS } from "./NavbarViewControls.jsx";
 
@@ -12,10 +13,10 @@ import { NAVBAR_VIEW_BUTTON_CLASS } from "./NavbarViewControls.jsx";
  * The view's **Display** (`docs/viewer-ux.md`, "The Display card"): how the picture is looked at, one card for every
  * kind of file, opened by the navbar's Display button (the plain cube, left of Preview). Its rows are the view's groups, in two
  * sections and ONE hairline between them: the camera's (a board's **Side** and **Mode**, then **Projection** where the
- * view has one) and the picture's (**Style**, the display mode or a board's preset, then the **Background** and a 3D
+ * view has one, and a 3D view's **Navigation**) and the picture's (**Style**, the display mode or a board's preset, then the **Background** and a 3D
  * view's **Show grid**). A drawing's or a schematic's is its Background alone. **Reset** puts the file's own settings
- * back to what a file opened for the first time gets, never the Background, which is the person's, the same in every
- * file. It stays open while the person works in the view; its X, its button, Escape, another file and Preview close it.
+ * back to what a file opened for the first time gets, never the Background or the Navigation, which are the person's,
+ * the same in every file. It stays open while the person works in the view; its X, its button, Escape, another file and Preview close it.
  *
  * A group is `{ id, label, value, options, onChange, data, reset? }` (a choice: `options` `{ value, label, Icon?,
  * disabled? }`, `data` the attribute each option carries) or `{ id, label, value, onChange, toggle: true, reset? }` (a
@@ -26,7 +27,7 @@ import { NAVBAR_VIEW_BUTTON_CLASS } from "./NavbarViewControls.jsx";
 // The Background's icons, the app menu's Theme's own: the sun and the moon.
 const BACKGROUND_ICONS = Object.freeze({ light: Sun, dark: Moon });
 // Which section each group stands in: the camera's, then the picture's.
-const CAMERA_GROUPS = Object.freeze(["side", "dimension", "projection"]);
+const CAMERA_GROUPS = Object.freeze(["side", "dimension", "projection", "navigation"]);
 
 /** A 3D view's (or a board's) display modes, as **Style**. `mode`: `{ value, options, onChange }`; `reset`: its default. */
 export function displayGroup(mode, t = english, reset = undefined) {
@@ -46,6 +47,19 @@ export function projectionGroup(projection, t = english, reset = undefined) {
     onChange: next => { if (next !== value) projection.onChange(next); } };
 }
 
+/**
+ * A 3D view's **Navigation**: the control its corner turns the camera with, the axis balls (the default) or the view
+ * cube (`camera/navigationGizmo.js`). The person's, the same in every file and every CAD view (`ViewerHost.navigationGizmo`):
+ * Reset leaves it alone. `navigation`: `{ value, onChange }`.
+ */
+export function navigationGroup(navigation, t = english) {
+  if (!navigation?.onChange) return null;
+  const value = normalizeNavigationGizmo(navigation.value);
+  return { id: "navigation", label: t("display.navigation"), value, data: "data-display-navigation",
+    options: NAVIGATION_GIZMOS.map(gizmo => ({ value: gizmo, label: t(gizmo === "cube" ? "viewCube.label" : "display.navigation.axes") })),
+    onChange: next => { if (next !== value) navigation.onChange(next); } };
+}
+
 /** The grid, a switch: every display mode draws it. */
 export function gridGroup(grid, t = english, reset = undefined) {
   if (!grid) return null;
@@ -62,12 +76,12 @@ export function backgroundGroup(background, t = english, used = null) {
 }
 
 /**
- * A 3D view's groups: Projection, then Style, Background and Show grid. `defaults`: what a file with no saved record
- * gets (`viewerDisplaySettings.js`'s `DISPLAY_DEFAULTS`), Reset's.
+ * A 3D view's groups: Projection and Navigation, then Style, Background and Show grid. `defaults`: what a file with no
+ * saved record gets (`viewerDisplaySettings.js`'s `DISPLAY_DEFAULTS`), Reset's.
  */
-export function viewGroups3d({ mode = null, projection = null, grid = null, background = null, defaults = null, t = english, used = null }) {
-  return [projectionGroup(projection, t, defaults?.projection), displayGroup(mode, t, defaults?.mode), backgroundGroup(background, t, used),
-    gridGroup(grid, t, defaults?.grid)].filter(Boolean);
+export function viewGroups3d({ mode = null, projection = null, navigation = null, grid = null, background = null, defaults = null, t = english, used = null }) {
+  return [projectionGroup(projection, t, defaults?.projection), navigationGroup(navigation, t), displayGroup(mode, t, defaults?.mode),
+    backgroundGroup(background, t, used), gridGroup(grid, t, defaults?.grid)].filter(Boolean);
 }
 
 /** What each group has on screen, said on Display's button (`data-view-display="solid"`, `data-view-side="top"` …), to a host or a test. */

@@ -90,6 +90,13 @@ export interface ViewerHost {
     openFile?(path: string): void;
     home?(): void;
   };
+  /**
+   * The person's navigation: the control every 3D view's corner turns the camera with, the axis balls (`axes`, the
+   * default) or the view cube (`cube`), and Display's Navigation row that changes it. Kept for every CAD view by the host
+   * (`CadViewer` reads and keeps it through its client's `navigation`: `useNavigationGizmo`). Absent: the axis balls, and
+   * no row.
+   */
+  navigationGizmo?: { value: 'axes' | 'cube'; onChange(value: 'axes' | 'cube'): void } | null;
   /** The navbar's links: the version, X, Discord, GitHub and new issues. A host with none gets none. */
   links?: ViewerLinks;
   /**

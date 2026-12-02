@@ -491,7 +491,8 @@ it('a load the model did not survive leaves only the card saying so, and a faile
 
 // A 3D view's settings under a file's navbar (`DisplaySettings.jsx`): Display then Preview at its right end, on a desktop
 // and a phone alike; Display a toggle (pressed while its card is open), its card under the navbar at the view's right
-// edge: Projection | Style, Background, Show grid, and Reset, which puts the file's own settings back, never the Background.
+// edge: Projection | Style, Background, Show grid, and Reset, which puts the file's own settings back, never the Background;
+// with the person's Navigation from the host, its row after Projection.
 it("a 3D view's Display is the navbar's toggle, left of Preview: its card Projection | Style, Background, Show grid and Reset, which leaves the Background; Escape, the X and the button close it, the same on a phone", async () => {
   const user = userEvent.setup({ skipHover: true });
   const host = testHost({ links: viewerLinks({ version: '0.7.5' }), environment: { colorScheme: 'light', platform: 'darwin' },
@@ -532,13 +533,26 @@ it("a 3D view's Display is the navbar's toggle, left of Preview: its card Projec
   expect(displayCard()).toBeNull();
   view.unmount();
   cleanup();
-  // A phone: Display and Preview in the navbar, no cube and nothing in the corner; the same card.
+  // A phone: Display and Preview in the navbar, the axis balls alone in the corner (a finger reaches them); the same card.
   render(viewer('mobile'));
   await screen.findByRole('button', { name: 'Preview' });
-  expect([right(), viewportProps.current.viewCube, document.querySelector('[data-zoom-pill]'), document.querySelector('[data-view-corner]')])
-    .toEqual([['Display', 'Preview'], false, null, null]);
+  expect([right(), viewportProps.current.viewCube, viewportProps.current.navigationGizmo, document.querySelector('[data-zoom-pill]'),
+    document.querySelector('[data-view-corner]')]).toEqual([['Display', 'Preview'], true, 'axes', null, null]);
   card = await openDisplay(user);
   expect(cardSections(card)).toEqual([[['projection', 'Orthographic']], [['display', 'Solid'], ['background', 'Light'], ['grid', 'false']]]);
+  cleanup();
+  // The person's Navigation, the host's: its row after Projection, which Reset leaves; the view cube it chose is a
+  // desktop's alone, so a phone's corner then has nothing.
+  const onChange = vi.fn();
+  const chose = (gizmo: string) => <FileViewer file="/models/one.harness" host={{ ...host, navigationGizmo: { value: gizmo, onChange } } as any}
+    renderers={[createHarnessRenderer({ preferences: tabSettings() })]} state={{}} onStateChange={() => {}} layout={'mobile' as any} />;
+  render(chose('cube'));
+  await screen.findByRole('button', { name: 'Preview' });
+  expect([viewportProps.current.viewCube, viewportProps.current.navigationGizmo]).toEqual([false, 'cube']);
+  card = await openDisplay(user);
+  expect(cardSections(card)[0]).toEqual([['projection', 'Orthographic'], ['navigation', 'View cube']]);
+  await choose(user, card, 'Navigation', 'Axis balls');
+  expect(onChange.mock.calls).toEqual([['axes']]);
 });
 
 it("an alert's own icon stands at the navbar's right for as long as the alert does, and toggles its card; it goes when the alert clears", async () => {
