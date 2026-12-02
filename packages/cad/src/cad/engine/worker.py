@@ -944,7 +944,14 @@ class _Lines(io.TextIOBase):
     def fileno(self) -> int:
         return 2
 
-    def write(self, text: str) -> int:
+    @property
+    def buffer(self) -> "_Lines":
+        """Bytes written through it (``sys.stdout.buffer.write``) said as their text."""
+        return self
+
+    def write(self, text: Any) -> int:
+        if isinstance(text, (bytes, bytearray)):
+            text = bytes(text).decode("utf-8", "replace")
         with self.lock:
             self.pending += str(text)
             if "\n" in self.pending:
