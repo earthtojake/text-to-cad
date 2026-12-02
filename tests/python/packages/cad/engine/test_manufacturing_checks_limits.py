@@ -53,7 +53,9 @@ class LimitsTest(unittest.TestCase):
         from cad._internal import manufacturing
 
         step = _box(self)
-        with mock.patch.object(manufacturing, "_CHILD", "import os; os._exit(3)"):
+        # A fresh process, not one kept warm by an earlier check.
+        with mock.patch.object(manufacturing, "_CHILD", "import os; os._exit(3)"), \
+                mock.patch.dict(manufacturing._Child._IDLE, clear=True):
             found = cad.step.dfm(step, process="printing")
         self.assertEqual((found.status, found.reason), ("not_checked", "process_lost"))
         self.assertIn("exited (3) before it answered", " ".join(finding.message for finding in found.findings))

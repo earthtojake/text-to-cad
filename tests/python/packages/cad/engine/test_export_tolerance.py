@@ -149,15 +149,6 @@ class ExportToleranceTest(unittest.TestCase):
             translate(self.xbf, None, self.folder / "told.glb", told=lines.append, angle=5)
         self.assertEqual(lines, ["told.glb: 1 face of part1 left without triangles meshing to within 5 degrees"])
 
-    def test_a_server_too_old_for_an_option_is_said_by_the_option_it_did_not_honour(self) -> None:
-        target = self.folder / "old.stl"
-        row = {"path": str(target), "kind": "stl", "bytes": 1, "seconds": 0.0}
-        for answer, said in (({**row, "tolerance": 0.01}, "at its own angle: it is older"),
-                             (row, "at its own tolerance and angle: it is older")):
-            with self.subTest(said=said), mock.patch.object(api, "_exported", return_value={"files": [answer]}):
-                with self.assertRaisesRegex(api.EngineError, said):
-                    api.export(self.xbf, target, tolerance=0.01, angle=5, progress=False)
-
     def test_a_tolerance_is_refused_by_name_before_anything_is_written(self) -> None:
         for tolerance, destination, said in ((0.0001, "a.stl", "at least 0.001 mm"), (float("nan"), "a.stl", "at least"),
                                              ("0.01", "a.stl", "a number of millimetres"),

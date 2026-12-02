@@ -600,7 +600,8 @@ def _watched(request: dict[str, Any], python: str | None = None) -> dict[str, An
     """A check of a file this caller measures itself (``request``: ``{"type", "source", "process", "resolved",
     "candidates", "given"}``, plain data; or ``{"path", "check"}``, a STEP's or an xbf's check as
     ``cad.engine.api.check`` asks it, ``cad.engine.checks.measure``'s), measured in a process of its own (``_child``:
-    ``python``'s, this interpreter's by default) that this one starts and holds to a check's limits from outside:
+    ``python``'s, this interpreter's by default; kept warm for this caller's next check, ``_Child``) that this one
+    starts and holds to a check's limits from outside:
     the limits (``cad.engine.worker.check_limits``: ``CAD_ENGINE_CHECK_SECONDS``,
     ``CAD_ENGINE_CHECK_RSS_MB``, the same defaults), read each ``WATCH_SECONDS``, the time from the process's
     start and its memory as the system counts it. From outside, because nothing inside can stop it: a kernel
@@ -638,34 +639,38 @@ def _watched(request: dict[str, Any], python: str | None = None) -> dict[str, An
     def stopped(reason: str, **said: Any) -> dict[str, Any]:
         return {"unmeasured": {"code": reason, "message": _STOPPED[reason].format(**said)}}
 
+    child = _Child.take(python or sys.executable, env)
     began = time.monotonic()
+    answer: Any = None
     with tempfile.TemporaryDirectory(prefix="cad-check-") as folder:
         written = Path(folder) / "answer.json"
-        process = subprocess.Popen([python or sys.executable, "-P", "-c", _CHILD, json.dumps(request), str(written)],
-                                   stdin=subprocess.PIPE, env=env, **windowless())
+        process = child.process
         try:
+            child.ask(request, written)
             while True:
-                try:
-                    process.wait(timeout=WATCH_SECONDS)
+                if child.answered(WATCH_SECONDS):
                     break
-                except subprocess.TimeoutExpired:
-                    pass
+                if process.poll() is not None:
+                    break
                 elapsed, limit = time.monotonic() - began, memory()
                 resident = resident_of(process.pid) if limit is not None else None
                 if seconds is not None and elapsed > seconds:
+                    child.end()
                     return stopped("over_time", seconds=elapsed, limit=seconds)
                 if limit is not None and resident is not None and resident > limit:
+                    child.end()
                     return stopped("over_memory", resident=resident, limit=limit)
-        finally:
-            if process.poll() is None:
-                process.kill()
-                process.wait()
-            if process.stdin is not None:
-                process.stdin.close()
-        try:
-            answer = json.loads(written.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
+            try:
+                answer = json.loads(written.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                answer = None
+        except OSError:
             answer = None
+        finally:
+            if isinstance(answer, dict) and process.poll() is None:
+                child.give_back()
+            else:
+                child.end()
     if not isinstance(answer, dict):
         killed = process.returncode is not None and process.returncode < 0
         return stopped("process_lost", code=process.returncode,
@@ -675,6 +680,79 @@ def _watched(request: dict[str, Any], python: str | None = None) -> dict[str, An
     if isinstance(missing, dict):
         raise ModuleNotFoundError(missing["words"], name=missing["name"])
     return answer
+
+
+class _Child:
+    """A process that measures checks (``_child``), kept warm between them for this caller: its kernel loaded once.
+    One check at a time each; an idle one is taken again (``take``), a busy one never, and one stopped at a limit,
+    lost or answering nothing is ended (``end``) and the next check starts another. It reads each check on its
+    standard input, a line, and says it answered on its standard output, a line; it ends with its caller (the pipe
+    closing)."""
+
+    _IDLE: dict[str, list["_Child"]] = {}
+    _LOCK = None
+
+    def __init__(self, process: Any) -> None:
+        import queue
+        import threading
+
+        self.process, self.python = process, ""
+        self.said: "queue.Queue[bool]" = queue.Queue()
+
+        def heard() -> None:
+            for _line in process.stdout:
+                self.said.put(True)
+            self.said.put(False)
+
+        threading.Thread(target=heard, name="cad-check-answers", daemon=True).start()
+
+    @classmethod
+    def take(cls, python: str, env: dict[str, str]) -> "_Child":
+        import subprocess
+        import threading
+
+        from cad.engine.places import windowless
+
+        if cls._LOCK is None:
+            cls._LOCK = threading.Lock()
+        with cls._LOCK:
+            idle = cls._IDLE.setdefault(python, [])
+            while idle:
+                found = idle.pop()
+                if found.process.poll() is None:
+                    return found
+        process = subprocess.Popen([python, "-P", "-c", _CHILD], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                   env=env, **windowless())
+        child = cls(process)
+        child.python = python
+        return child
+
+    def ask(self, request: dict[str, Any], written: Path) -> None:
+        assert self.process.stdin is not None
+        self.process.stdin.write((json.dumps({"request": request, "answer": str(written)}) + "\n").encode("utf-8"))
+        self.process.stdin.flush()
+
+    def answered(self, seconds: float) -> bool:
+        import queue
+
+        try:
+            return self.said.get(timeout=seconds)
+        except queue.Empty:
+            return False
+
+    def give_back(self) -> None:
+        with type(self)._LOCK:
+            type(self)._IDLE.setdefault(self.python, []).append(self)
+
+    def end(self) -> None:
+        if self.process.poll() is None:
+            self.process.kill()
+        self.process.wait()
+        if self.process.stdin is not None:
+            try:
+                self.process.stdin.close()
+            except OSError:
+                pass
 
 
 def _answered(request: dict[str, Any]) -> dict[str, Any]:
@@ -688,33 +766,39 @@ def _answered(request: dict[str, Any]) -> dict[str, Any]:
 
 
 def _child() -> None:
-    """The process ``_watched`` starts: the request in its first argument measured (``_measured_here``) and
-    answered in the file its second names, written whole as it ends. Its standard output is its standard error's
-    (the kernel's and a library's prints never reach its caller's answer). The pipe its caller holds open comes on
-    its standard input and is taken aside before anything reads it (``places.standard_input_aside``: on Windows a
-    thread reading standard input would hold the integration's first import of a DLL until the caller went),
-    standard input then the null device: at the pipe's end of file the caller is gone, and so is this process,
-    as soon as the interpreter runs. What the integration raised is the check's answer, not checked for
-    ``error``: its type, its words and where it was raised, in one line; a module this environment lacks is
-    answered as such (``missing``)."""
-    import threading
-
+    """The process ``_watched`` starts (``_Child``): each check a line on its standard input (``{"request",
+    "answer"}``), measured (``_measured_line``) and answered in the file ``answer`` names, written whole, then a line
+    on its standard output that says so; warm, its kernel loaded, for the next. Its standard output is otherwise its
+    standard error's (the kernel's and a library's prints never reach its caller's answer). The pipe comes on its
+    standard input and is taken aside before anything reads it (``places.standard_input_aside``: on Windows a thread
+    reading standard input would hold the integration's first import of a DLL), read between checks alone: at its
+    end of file the caller is gone, and so is this process."""
     from cad.engine.places import standard_input_aside
 
+    told = os.dup(1)  # where this process says it answered: its standard output, before that is its standard error's
     os.dup2(2, 1)
     caller = standard_input_aside()
+    pending = b""
+    while True:
+        while b"\n" not in pending:
+            try:
+                read = os.read(caller, 65536)
+            except OSError:
+                read = b""
+            if not read:
+                os._exit(0)  # the caller is gone
+            pending += read
+        line, _, pending = pending.partition(b"\n")
+        asked = json.loads(line)
+        Path(asked["answer"]).write_text(_measured_line(asked["request"]), encoding="utf-8")
+        os.write(told, b"\n")
 
-    def orphaned() -> None:
-        try:
-            while os.read(caller, 4096):  # a descriptor: no lock of a file object's is held as this process ends
-                pass
-        except OSError:
-            pass
-        os._exit(1)
 
-    threading.Thread(target=orphaned, name="cad-check-caller", daemon=True).start()
+def _measured_line(request: dict[str, Any]) -> str:
+    """``request`` measured (``_answered``), as the line ``_child`` writes: what was raised is the check's answer, not
+    checked for ``error``; a module this environment lacks is answered as such (``missing``)."""
     try:
-        answer = _answered(json.loads(sys.argv[1]))
+        answer = _answered(request)
     except ModuleNotFoundError as error:
         answer = {"missing": {"words": str(error), "name": error.name}}
     except Exception as error:  # noqa: BLE001 - a measuring that failed is the check's answer: not checked
@@ -726,11 +810,10 @@ def _child() -> None:
                                                              f"measured: {type(error).__name__}: {error}{where}"}}
     try:
         # allow_nan=False: a NaN is not JSON, and a report a parser rejects is worse than one that says it failed.
-        line = json.dumps(answer, separators=(",", ":"), allow_nan=False)
+        return json.dumps(answer, separators=(",", ":"), allow_nan=False)
     except ValueError as error:
-        line = json.dumps({"unmeasured": {"code": "not_finite", "message": "a measurement was not a finite number, "
+        return json.dumps({"unmeasured": {"code": "not_finite", "message": "a measurement was not a finite number, "
                                                                            f"so the report is not JSON: {error}"}})
-    Path(sys.argv[2]).write_text(line, encoding="utf-8")
 
 
 def _held(document_type: str, source: Any, process: str | None, resolved: dict[str, Any] | None, candidates: bool,
@@ -754,7 +837,7 @@ def _held(document_type: str, source: Any, process: str | None, resolved: dict[s
     if local and isinstance(source, api.Document) and api._file_of(source.id, source) is None:
         return _exported(document_type, source, process, resolved, candidates, given, label, strict)
     try:
-        found: dict[str, Any] = api.check(source, check)
+        found: dict[str, Any] = api.check(source, check, _watched)
     except ValueError as error:
         if any(kind.__module__ == "cad.engine.serve" and kind.__name__ == "NotHeld" for kind in type(error).__mro__):
             raise  # the caller's mistake (the command's not_found), not the check's failure

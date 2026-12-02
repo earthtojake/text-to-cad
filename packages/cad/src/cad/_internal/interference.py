@@ -244,8 +244,10 @@ def interference_for(document_type: str) -> Any:
 
         of = refuse_other(document_type, source)
         resolved = options(poses=poses, sweep=sweep, step=step, fits=fits, min_volume=min_volume)
+        from cad._internal.manufacturing import _watched
+
         checked = api.check(source, {"type": of, "process": "interference", "resolved": resolved,
-                                     "candidates": False, "given": {}})
+                                     "candidates": False, "given": {}}, _watched)
         return finish(_label(source), checked, resolved)
 
     interference.__name__ = interference.__qualname__ = "interference"

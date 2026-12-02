@@ -122,6 +122,7 @@ class SameResultTest(unittest.TestCase):
         it (``material_from_json`` against the XCAF label), in this process and, its kept results forgotten, from
         those on disk, alike."""
         import cad
+        from cad._internal import manufacturing
         from cad.engine import api
 
         fixture = Fixture(self, DECLARED)
@@ -129,7 +130,7 @@ class SameResultTest(unittest.TestCase):
         exported = fixture.folder / "exported.xbf"  # not block.xbf: the file its model writes
         api.export(block, exported, progress=False)
         self.assertEqual(api.check(block, {"type": "xbf", "process": None, "resolved": None, "candidates": False,
-                                           "given": {}})["measured_in"], api.IN_CALLER)
+                                           "given": {}}, manufacturing._watched)["measured_in"], api.IN_CALLER)
         held = cad.xbf.dfm(block)
         today = _today("xbf", exported, Path(block), None)
         self.assertEqual(_plain(held), _plain(today))
