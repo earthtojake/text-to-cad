@@ -327,42 +327,6 @@ test('the wheel zooms about the pointer, a middle drag pans (a plain one is Sele
   assert.deepEqual(errors, []);
 });
 
-// Zoom to fit is framed in the room there is: right of an open panel, which stands over the drawing's left edge.
-// Opening or closing the panel never moves the drawing; the next fit takes the room there is then.
-test('a fit frames the drawing right of an open panel, the panel moving nothing, and the next fit takes the room there is then', async (t) => {
-  const { page, pane, errors } = await open(t, 'sample.dxf');
-  await drawn(pane);
-  const canvas = await canvasOf(pane).boundingBox();
-  const fitNow = async before => {
-    await page.mouse.dblclick(canvas.x + canvas.width * 0.85, canvas.y + canvas.height * 0.85);
-    await page.mouse.move(canvas.x + 2, canvas.y + canvas.height - 2);
-    return frame(pane, before);
-  };
-  // The drawing where it was: its left, right and bottom edges.
-  const same = (a, b) => Math.abs(a.minX - b.minX) <= 1 && Math.abs(a.maxX - b.maxX) <= 1 && Math.abs(a.maxY - b.maxY) <= 1;
-  const toggle = pane.locator('[data-navbar-panel="left"]');
-  // Opened (this 800px view starts it collapsed): the drawing stays where it was.
-  const shutShot = await frame(pane);
-  if (await toggle.getAttribute('aria-expanded') === 'false') await toggle.click();
-  await pane.locator('aside[data-flat-panel]:not([hidden])').waitFor();
-  const openedShot = await frame(pane);
-  assert.ok(same(inkBox(openedShot), inkBox(shutShot)), `opening the panel moves nothing: ${JSON.stringify([inkBox(shutShot), inkBox(openedShot)])}`);
-  // A fit: centred in the room right of the panel.
-  const left = await covered(page);
-  assert.ok(left > 100, `the panel stands over the drawing's left edge: ${left}`);
-  const narrowShot = await fitNow(openedShot);
-  const narrow = inkBox(narrowShot);
-  assert.ok(Math.abs(narrow.centreX - (left + (narrowShot.width - left) / 2)) <= 2, `fitted right of the panel: ${narrow.centreX}`);
-  // Shut: nothing moves; a fit then takes the whole pane, centred on it, the drawing larger.
-  await toggle.click();
-  await pane.locator('aside[data-flat-panel]').first().waitFor({ state: 'hidden' });
-  const shut = await frame(pane);
-  assert.ok(same(inkBox(shut), narrow), 'shutting the panel moves nothing');
-  const wide = inkBox(await fitNow(shut));
-  assert.ok(Math.abs(wide.centreX - shut.width / 2) <= 2 && wide.width > narrow.width + 4, `fitted to the whole pane: ${JSON.stringify([narrow, wide])}`);
-  assert.deepEqual(errors, []);
-});
-
 test('a pane that is resized re-fits only while the view is still the one it opened with', async (t) => {
   const { page, pane, errors } = await open(t, 'sample.dxf');
   await drawn(pane);

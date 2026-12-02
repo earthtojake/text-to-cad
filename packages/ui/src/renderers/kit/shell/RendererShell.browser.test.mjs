@@ -1676,7 +1676,7 @@ test('three tabs and the search fit the 232px panel with no ⋯; a fourth is ⋯
       inside: shown.every(rect => rect.left >= box.left - 0.5 && rect.right <= box.left + aside.clientWidth + 0.5),
       whole: tabs.every(tab => tab.scrollWidth <= tab.clientWidth + 0.5) };
   });
-  assert.deepEqual(await head(), { width: 232, tabs: ['tree', 'parameters', 'animation'], names: ['Model', 'Params', 'Motion'],
+  assert.deepEqual(await head(), { width: 216, tabs: ['tree', 'parameters', 'animation'], names: ['Model', 'Params', 'Motion'],
     more: false, search: true, apart: true, inside: true, whole: true });
   // Four tabs: ⋯ holds what does not fit, in order; the open tab (the first) shown; the last chosen from ⋯ takes the
   // last shown tab's place.
@@ -1696,7 +1696,7 @@ test('three tabs and the search fit the 232px panel with no ⋯; a fourth is ⋯
     assert.deepEqual([...now.tabs, ...held].sort(), [...order].sort(), 'every tab shown or in ⋯');
     return held;
   };
-  await overflow(232, 'tree');
+  await overflow(216, 'tree');
   await page.locator('[data-flat-panel-more-tab="animation"]').click();
   await page.waitForFunction(() => document.querySelector('[data-testid="one"] [data-flat-panel-tab="animation"][aria-selected="true"]'));
   assert.equal((await head()).tabs.at(-1), 'animation', 'the tab chosen from ⋯ takes the last shown tab\'s place');

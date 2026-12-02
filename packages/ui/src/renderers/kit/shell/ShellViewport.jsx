@@ -681,9 +681,9 @@ const ShellViewport = forwardRef(function ShellViewport({
         // scene that grew in place has a new one, and only a commit re-reads it.
         near: Number(camera.near), far: Number(camera.far),
         originalBounds: active.zeroPoseBounds,
-        // How far right the last fit shifted the picture into what an open panel leaves of it, in CSS pixels
-        // (`runtimeCamera.js`'s `setRuntimeViewShift`): a point's pixel is its projection moved by it.
-        viewShift: Number(camera.userData?.cadViewShiftX) || 0,
+        // How far down the last fit shifted the picture into the room between the strip and Quick Edit, in CSS pixels
+        // (`runtimeCamera.js`'s `setRuntimeViewShift`): a point's pixel is its projection moved down by it.
+        viewShift: Number(camera.userData?.cadViewShiftY) || 0,
         // The camera is still the fit, nobody's yet: a rebuild whose box changed fits it again
         // (`camera/cameraTouch.js`).
         untouched: cameraUntouched(active),
