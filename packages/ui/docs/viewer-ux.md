@@ -217,8 +217,8 @@ phone's sheet, are the frosted surface ([The frosted surface](design-system.md#t
   or in a compact view. On a phone a 3D view's corner is the axis balls alone, a 8rem box under the strip (the cube's
   faces and corners are too small for a finger, so a phone shows none where the cube is chosen); a flat view's has no
   zoom (a pinch zooms; a long press opens the view's menu, with its framing).
-- A host whose own control floats over that corner may lower it, or anchor it at the top left, where the cube or the
-  zoom stand mirrored ([viewer-host.md](viewer-host.md)).
+- A host whose own control floats over that corner may lower it, or move it in from the right edge: the axis balls,
+  the cube and the zoom all follow ([viewer-host.md](viewer-host.md)).
 
 ### The Display card
 

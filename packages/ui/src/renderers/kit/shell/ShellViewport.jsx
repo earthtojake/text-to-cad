@@ -1319,7 +1319,8 @@ const ShellViewport = forwardRef(function ShellViewport({
       {normalizeNavigationGizmo(navigationGizmo) === "axes" ? <AxisGizmo
         orientation={viewPlaneOrientation}
         // Close into the top-right corner (the bottom row is Quick Edit's), its disc a little in from the edge.
-        offsetRight={VIEWPORT_CORNER_INSET_PX + AXIS_GIZMO_INSET_PX}
+        offsetRight={VIEWPORT_CORNER_INSET_PX}
+        inset={AXIS_GIZMO_INSET_PX}
         offsetTop={VIEWPORT_CUBE_TOP}
         phoneOffsetTop={AXIS_GIZMO_PHONE_TOP}
         scheme={appearance}

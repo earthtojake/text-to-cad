@@ -700,7 +700,7 @@ that edge (a chat's composer) sets `--cad-host-bottom-inset` on an ancestor to t
 covers: the model library scrolls its last rows clear of it. A host whose own control
 floats over the view's top-right corner sets `--cad-viewport-corner-top` to the room
 it takes from the top edge, and the view's whole corner sits that much lower; `--cad-viewport-corner-right` (the cube's
-right inset, 2px, unset) moves it in from the right edge. The cube and a flat view's zoom both follow (the zoom placed
+right inset, 2px, unset) moves it in from the right edge. The axis balls (6px further in), the cube and a flat view's zoom all follow (the zoom placed
 from the same variable, the corner's inset from the edge: `viewportLayout.js`'s `viewCornerLayout`).
 The shared viewer consumes these layout values without identifying the host.
 

@@ -45,7 +45,10 @@ const percent = value => `${value}%`;
 
 function AxisGizmo({
   orientation: orientationStore,
+  // The corner's inset from the view's right edge (a host's `--cad-viewport-corner-right`, else `offsetRight`), and how
+  // much further in the gizmo's box stands.
   offsetRight,
+  inset = 0,
   offsetTop,
   // On a phone, under the strip that spans the view's top.
   phoneOffsetTop = offsetTop,
@@ -167,7 +170,7 @@ function AxisGizmo({
   return (
     <div
       className="pointer-events-none absolute z-30" data-nav-gizmo="axes"
-      style={{ left: "var(--cad-viewport-corner-left, auto)", right: `var(--cad-viewport-corner-right, ${offsetRight}px)`, top: mobile ? phoneOffsetTop : offsetTop }}
+      style={{ right: `calc(var(--cad-viewport-corner-right, ${offsetRight}px) + ${inset}px)`, top: mobile ? phoneOffsetTop : offsetTop }}
     >
       <div
         ref={rootRef}
