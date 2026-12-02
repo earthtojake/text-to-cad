@@ -43,7 +43,7 @@ __all__ = ["BYTECODE", "DISPLAY", "EXTRAS", "HOME", "KERNEL", "SEPARATE", "NAME"
            "cache_dir", "current", "detached", "door_path", "earlier_cache_dir", "earlier_state_dir", "endpoints",
            "engine_dir", "engine_root", "extras", "failure_path", "folder_refusal", "home", "installation",
            "kernel", "lock", "lock_path", "make_engine_dir", "outside_package", "packaged", "port_path", "registered",
-           "state_dir", "tidy_handoff", "used", "windowless"]
+           "state_dir", "tidy_handoff", "used", "windowless", "workers_dir"]
 
 WINDOWS = os.name == "nt"
 # The engine's name in its engine folder: its lock, door (on Windows its port file) and failure note
@@ -375,6 +375,11 @@ def folder_refusal(folder: Path) -> str | None:
         return (f"the engine's folder {folder} can be written by others (mode {stat.S_IMODE(found.st_mode):o}): "
                 "run chmod go-w on it, or set CAD_ENGINE_DIR to a folder of your own")
     return None
+
+
+def workers_dir() -> Path:
+    """The record's workers: a folder per live worker, named by its key (``cad.engine.record``)."""
+    return engine_dir() / "workers"
 
 
 def lock_path() -> Path:

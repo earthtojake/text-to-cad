@@ -1,0 +1,454 @@
+"""The record: the files on disk that say which workers are alive, what each is doing and who
+watches it, in the folder every process of cad finds (``places.engine_dir``, this user's alone).
+
+```
+<root>/
+  registry.lock            held for an admission, a sweep, a claim or a let-go, never longer
+  workers/<key>/           one per live worker (``places.workers_dir``)
+    lock                   held by the worker for its whole life: alive iff held
+    door, clients/         its door (``door.open_at``); on Windows ``port``, its loopback port and token
+    record.json            what it is, written once (``Held.write``)
+    state.json             what it does now, written by it alone
+    retiring               an admission asked it to go
+    watch/<holder>.lease   a holder watching it, renewed by the file's time (``Lease``)
+    stderr.log             what it printed; kept as ``workers/<key>.crash.log`` for a day when it dies
+  ids.jsonl                id -> path, one JSON line each, appended under ids.lock
+```
+
+Every write is atomic (``write_json``: a temporary file beside the target, synced, renamed over it), and a
+reader takes a missing file or one that is no JSON object as unknown (``read_json``). Liveness is a held lock,
+never a signal: a process a sandbox cannot signal is still seen. An entry's folder is made by an admission
+(``admit``) before its process starts and is counted as starting until that process takes its lock
+(``claim``), ``STARTING_SECONDS`` at most; a folder whose lock is free after that is a dead process's, which
+``sweep`` removes. Admissions, sweeps, claims and let-gos each hold ``registry.lock`` for the moment they look
+and change, so none sees another half done.
+
+Two rules decide who goes. The count (``admit``): at the cap, the least recently used idle worker nobody
+watches is asked to retire; where there is none the cap is exceeded rather than retire one watched. Memory
+(``shed_order``): over the cap, the workers nobody watches, then the watched ones, the least recently used
+first, never the last worker and never a busy one: each member works the order out from
+the same files (``survey``), and those in it retire themselves.
+
+The standard library alone: a model's worker reads it in the script's own environment.
+"""
+
+from __future__ import annotations
+
+import contextlib
+import errno
+import json
+import os
+import re
+import secrets
+import shutil
+import time
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any, Iterable, Iterator
+
+from cad.engine import places
+from cad.engine.atomic_replace import RETRY_DELAYS_SECONDS, replace_atomic
+
+__all__ = ["LEASE_SECONDS", "STARTING_SECONDS", "Admit", "Entry", "Held", "Lease", "Seen",
+           "admit", "claim", "entries", "entry", "ids_append", "ids_lookup", "read_json", "shed_order", "survey",
+           "sweep", "worker_cap", "write_json"]
+
+LOCK = "lock"
+RECORD = "record.json"
+STATE = "state.json"
+RETIRING = "retiring"
+WATCH = "watch"
+STDERR = "stderr.log"
+REGISTRY_LOCK = "registry.lock"
+IDS = "ids.jsonl"
+IDS_LOCK = "ids.lock"
+# A lease younger than this watches its entry; a holder renews it every third of it.
+LEASE_SECONDS = 90.0
+# How long an admitted entry whose process has not taken its lock yet counts as starting.
+STARTING_SECONDS = 30.0
+# How long a dead entry's stderr.log is kept beside the entries, for a listing of the workers to show.
+CRASH_LOG_SECONDS = 24 * 3600.0
+# What a worker's state says when it may be asked to go: neither starting, building, previewing nor retiring.
+IDLE = "idle"
+# What msvcrt.locking raises where LK_LOCK gives up.
+_GAVE_UP = {getattr(errno, "EDEADLOCK", errno.EDEADLK), errno.EDEADLK, errno.EACCES}
+# A key, or a release: a name of one folder, never a path.
+_NAME = re.compile(r"[0-9A-Za-z][0-9A-Za-z.+_-]{0,63}")
+
+
+@dataclass(frozen=True)
+class Entry:
+    """A worker's folder in the record: its ``key`` and ``folder``."""
+
+    key: str
+    folder: Path
+
+    def record(self) -> dict[str, Any] | None:
+        return read_json(self.folder / RECORD)
+
+    def state(self) -> dict[str, Any] | None:
+        return read_json(self.folder / STATE)
+
+    def watched(self, now: float | None = None) -> bool:
+        """Whether a lease younger than ``LEASE_SECONDS`` watches it."""
+        now = time.time() if now is None else now
+        try:
+            with os.scandir(self.folder / WATCH) as found:
+                return any(each.name.endswith(".lease") and now - each.stat().st_mtime < LEASE_SECONDS
+                           for each in found)
+        except OSError:
+            return False
+
+
+def entry(key: str) -> Entry:
+    """The worker entry named ``key``; ``ValueError`` for a key that is no folder's name."""
+    if not _NAME.fullmatch(key):
+        raise ValueError(f"an entry's key is a folder's name, not {key!r}")
+    return Entry(key, places.workers_dir() / key)
+
+
+def entries() -> list[Entry]:
+    """Every worker entry whose folder is there, live or not, sorted by key."""
+    try:
+        with os.scandir(places.workers_dir()) as listed:
+            found = [Entry(item.name, Path(item.path)) for item in listed
+                     if _NAME.fullmatch(item.name) and item.is_dir(follow_symlinks=False)]
+    except OSError:
+        return []
+    return sorted(found, key=lambda item: item.key)
+
+
+# --- files --------------------------------------------------------------------------------------------------
+
+
+def write_json(path: Path, value: Any) -> None:
+    """``value`` as JSON at ``path``, whole or not at all: written beside it, synced and renamed over it."""
+    staged = path.with_name(f".{path.name}.{secrets.token_hex(4)}.tmp")
+    try:
+        with open(staged, "w", encoding="utf-8") as file:
+            json.dump(value, file, separators=(",", ":"))
+            file.flush()
+            os.fsync(file.fileno())
+        replace_atomic(staged, path)
+    finally:
+        with contextlib.suppress(OSError):
+            staged.unlink(missing_ok=True)
+
+
+def read_json(path: Path) -> dict[str, Any] | None:
+    """The JSON object at ``path``, or None for a file that is not there or holds no JSON object. Windows refuses
+    a reader while the file is renamed over (EACCES): that waits out the writer's ladder first."""
+    for delay in (*RETRY_DELAYS_SECONDS, None):
+        try:
+            text = path.read_text(encoding="utf-8")
+            break
+        except PermissionError:
+            if delay is None or not places.WINDOWS:
+                return None
+            time.sleep(delay)
+        except OSError:
+            return None
+    try:
+        value = json.loads(text)
+    except ValueError:
+        return None
+    return value if isinstance(value, dict) else None
+
+
+@contextlib.contextmanager
+def _exclusive(path: Path) -> Iterator[None]:
+    """``path`` locked for this process alone, waited for: held for a moment only, by whoever holds it."""
+    folder = places.make_engine_dir()
+    refusal = places.folder_refusal(folder)
+    if refusal is not None:
+        raise PermissionError(refusal)
+    with open(path, "a+b") as handle:
+        if places.WINDOWS:
+            import msvcrt
+
+            handle.seek(0)
+            while True:
+                try:
+                    msvcrt.locking(handle.fileno(), msvcrt.LK_LOCK, 1)
+                    break
+                except OSError as error:
+                    if error.errno not in _GAVE_UP:  # LK_LOCK gives up after ten tries a second apart: again
+                        raise
+            try:
+                yield
+            finally:
+                handle.seek(0)
+                msvcrt.locking(handle.fileno(), msvcrt.LK_UNLCK, 1)
+        else:
+            import fcntl
+
+            fcntl.flock(handle.fileno(), fcntl.LOCK_EX)
+            try:
+                yield
+            finally:
+                fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
+
+
+def _registry() -> contextlib.AbstractContextManager[None]:
+    return _exclusive(places.engine_dir() / REGISTRY_LOCK)
+
+
+# --- liveness -------------------------------------------------------------------------------------------------
+
+
+def _alive(item: Entry, now: float) -> bool:
+    """Whether ``item``'s process lives: its lock is held, or it was admitted and has not had time to take it.
+    Asked under ``registry.lock`` alone, so no claim meets the lock taken here to look."""
+    if not (item.folder / RECORD).exists():
+        try:
+            if now - os.stat(item.folder).st_mtime < STARTING_SECONDS:
+                return True
+        except OSError:
+            return False
+    try:
+        handle = places.lock(item.folder / LOCK)
+    except OSError:
+        return False
+    if handle is None:
+        return True
+    handle.close()
+    return False
+
+
+def _remove(item: Entry) -> None:
+    """A dead entry's folder removed, its stderr.log kept beside it as ``<key>.crash.log`` where it said
+    anything."""
+    log = item.folder / STDERR
+    with contextlib.suppress(OSError):
+        if log.stat().st_size:
+            replace_atomic(log, item.folder.with_name(f"{item.key}.crash.log"))
+    shutil.rmtree(item.folder, ignore_errors=True)
+
+
+def sweep(now: float | None = None) -> list[str]:
+    """Every dead entry removed (``_alive``), and crash logs older than ``CRASH_LOG_SECONDS``: the keys removed."""
+    now = time.time() if now is None else now
+    removed: list[str] = []
+    with _registry():
+        for item in entries():
+            if not _alive(item, now):
+                _remove(item)
+                removed.append(item.key)
+        try:
+            with os.scandir(places.workers_dir()) as listed:
+                logs = [each for each in listed if each.name.endswith(".crash.log")]
+        except OSError:
+            logs = []
+        for each in logs:
+            with contextlib.suppress(OSError):
+                if now - each.stat(follow_symlinks=False).st_mtime > CRASH_LOG_SECONDS:
+                    os.unlink(each.path)
+    return removed
+
+
+# --- an entry's own process ------------------------------------------------------------------------------------
+
+
+class Held:
+    """An entry this process holds for its life (``claim``): its lock open and taken."""
+
+    def __init__(self, item: Entry, handle: Any) -> None:
+        self.entry = item
+        self.handle = handle
+
+    def write(self, name: str, value: Any) -> None:
+        """One of its files written (``RECORD``, ``STATE``): only the holder writes them."""
+        write_json(self.entry.folder / name, value)
+
+    def let_go(self) -> None:
+        """Its folder removed and its lock let go: a clean exit, which leaves nothing. On POSIX the folder goes
+        while the lock is held (a lock file gone names no lock, ``places.names``); Windows removes no open
+        file, so there the lock goes first."""
+        with _registry():
+            if not places.WINDOWS:
+                shutil.rmtree(self.entry.folder, ignore_errors=True)
+            self.handle.close()
+            if places.WINDOWS:
+                shutil.rmtree(self.entry.folder, ignore_errors=True)
+
+
+def claim(key: str) -> Held | None:
+    """The worker entry ``key`` taken by this process for its life: its folder made (where an admission
+    has not made it), its lock taken, and a dead holder's record, state and retirement cleared. None when
+    another process holds it."""
+    item = entry(key)
+    with _registry():
+        item.folder.mkdir(parents=True, exist_ok=True, mode=0o700)
+        handle = places.lock(item.folder / LOCK)
+        if handle is None:
+            return None
+        for name in (RECORD, STATE, RETIRING):
+            with contextlib.suppress(OSError):
+                (item.folder / name).unlink(missing_ok=True)
+    return Held(item, handle)
+
+
+# --- the count ----------------------------------------------------------------------------------------------
+
+
+def worker_cap() -> int:
+    """The live workers' cap: ``CAD_ENGINE_WORKERS``, else the computer's cores."""
+    try:
+        given = int(os.environ.get("CAD_ENGINE_WORKERS", "").strip() or 0)
+    except ValueError:
+        given = 0
+    return given if given > 0 else (os.cpu_count() or 1)
+
+
+@dataclass(frozen=True)
+class Admit:
+    """An admission's answer: the worker it asked to retire (None for none), and whether it exceeded the cap
+    (``over``) because every worker at the cap was busy or watched. The admitted worker starts either way."""
+
+    retire: Entry | None
+    over: bool = False
+
+
+def _retiring(item: Entry) -> bool:
+    if (item.folder / RETIRING).exists():
+        return True
+    return (item.state() or {}).get("state") == "retiring"
+
+
+def admit(key: str, *, cap: int | None = None, now: float | None = None) -> Admit:
+    """Room for the worker ``key`` is about to start, decided under ``registry.lock``: its folder made, so the
+    next admission counts it as starting. Below the cap (``worker_cap``) nothing else changes. At the cap, the
+    least recently used idle worker nobody watches is marked to retire, which the caller asks of it; with none,
+    the cap is exceeded rather than retire a watched or busy one (``over``)."""
+    cap = worker_cap() if cap is None else cap
+    now = time.time() if now is None else now
+    own = entry(key)
+    with _registry():
+        if own.folder.exists() and not _alive(own, now):
+            _remove(own)
+        live = [item for item in entries()
+                if item.key != key and not _retiring(item) and _alive(item, now)]
+        own.folder.mkdir(parents=True, exist_ok=True, mode=0o700)
+        os.utime(own.folder)  # starting from now (``STARTING_SECONDS``)
+        if len(live) < cap:
+            return Admit(None)
+        idle = []
+        for item in live:
+            state = item.state() or {}
+            if state.get("state") == IDLE and not item.watched(now):
+                idle.append((_number(state.get("lastUsed")), item.key, item))
+        if not idle:
+            return Admit(None, over=True)
+        victim = min(idle)[2]
+        (victim.folder / RETIRING).touch()
+        return Admit(victim)
+
+
+# --- memory -------------------------------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class Seen:
+    """A live member as the memory rule sees it: its entry, its ``state.json`` and whether a lease watches it."""
+
+    entry: Entry
+    state: dict[str, Any]
+    watched: bool
+
+
+def survey(now: float | None = None) -> list[Seen]:
+    """Every entry with a record, as it is now: what ``shed_order`` ranks. Read without a lock."""
+    now = time.time() if now is None else now
+    return [Seen(item, item.state() or {}, item.watched(now)) for item in entries()
+            if (item.folder / RECORD).exists()]
+
+
+def _number(value: Any) -> float:
+    return float(value) if isinstance(value, (int, float)) and not isinstance(value, bool) else 0.0
+
+
+def shed_order(states: Iterable[Seen], cap_mb: float, pressure: bool) -> list[Entry]:
+    """Who retires so the workers' memory comes under ``cap_mb`` (half of it under ``pressure``): the shortest
+    run of this ranking that does it -- workers nobody watches, then watched ones, each the least recently used
+    first -- or all of it where none does. A worker busy (any state but idle) or retiring already is never in it,
+    and the last worker never: one is left. Retiring workers count for nothing. Pure: every worker works out the
+    same order from the same files."""
+    members = [each for each in states if each.state.get("state", IDLE) != "retiring"]
+    limit = cap_mb / 2 if pressure else cap_mb
+    total = sum(_number(each.state.get("rssMb")) for each in members)
+    if total <= limit:
+        return []
+    ranked = sorted((each for each in members if each.state.get("state", IDLE) == IDLE),
+                    key=lambda each: (each.watched, _number(each.state.get("lastUsed")), each.entry.key))
+    if ranked and len(ranked) == len(members):
+        ranked.pop()  # the last worker stays
+    order: list[Entry] = []
+    for each in ranked:
+        if total <= limit:
+            break
+        order.append(each.entry)
+        total -= _number(each.state.get("rssMb"))
+    return order
+
+
+# --- leases -------------------------------------------------------------------------------------------------
+
+
+class Lease:
+    """A holder's watch of an entry (``folder``): ``watch/<holder>.lease``, whose time is when it was renewed.
+    ``holder``: a name of one folder (the viewer, a page, a ``cad mcp`` process)."""
+
+    def __init__(self, folder: Path, holder: str) -> None:
+        if not _NAME.fullmatch(holder):
+            raise ValueError(f"a lease's holder is a name of letters, digits and .+_-, not {holder!r}")
+        self.path = folder / WATCH / f"{holder}.lease"
+
+    def renew(self) -> None:
+        """Made where it is not, and its time now. ``OSError`` when the entry is gone."""
+        self.path.parent.mkdir(mode=0o700, exist_ok=True)
+        self.path.touch()
+
+    def drop(self) -> None:
+        with contextlib.suppress(OSError):
+            self.path.unlink(missing_ok=True)
+
+
+# --- ids ----------------------------------------------------------------------------------------------------
+
+
+def _ids() -> Iterator[dict[str, Any]]:
+    try:
+        lines = (places.engine_dir() / IDS).read_bytes().splitlines()
+    except OSError:
+        return
+    for line in lines:
+        try:
+            found = json.loads(line)
+        except ValueError:
+            continue  # a line cut short by a writer killed mid-append
+        if isinstance(found, dict) and isinstance(found.get("id"), str) and isinstance(found.get("path"), str):
+            yield found
+
+
+def ids_lookup(ident: str) -> str | None:
+    """The path ``ident`` names (``ids.file_id``'s canonical path), as last said; None for an id never said."""
+    path = None
+    for found in _ids():
+        if found["id"] == ident:
+            path = found["path"]
+    return path
+
+
+def ids_append(ident: str, path: str) -> None:
+    """``ident`` said to name ``path``, appended under ids.lock where it names another path or none yet."""
+    with _exclusive(places.engine_dir() / IDS_LOCK):
+        if ids_lookup(ident) == path:
+            return
+        line = json.dumps({"id": ident, "path": path}, separators=(",", ":")).encode("utf-8") + b"\n"
+        with open(places.engine_dir() / IDS, "a+b") as file:
+            file.seek(0, os.SEEK_END)
+            if file.tell():
+                file.seek(-1, os.SEEK_END)
+                if file.read(1) != b"\n":
+                    line = b"\n" + line  # after a line a writer killed mid-append cut short
+            file.write(line)

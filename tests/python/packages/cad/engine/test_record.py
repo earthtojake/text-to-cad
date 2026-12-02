@@ -1,0 +1,239 @@
+"""The record (``cad.engine.record``): its atomic files, liveness by a held lock and the sweep of the dead, the
+count rule's admission (in one process, and two processes admitting at once), the memory rule's order, leases
+by their age, and the id -> path list. Every record is a temporary folder of the test's own
+(``CAD_ENGINE_DIR``, its state and cache folders beside it)."""
+
+from __future__ import annotations
+
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+import unittest
+from pathlib import Path
+from unittest import mock
+
+from cad.engine import places, record
+from cad.engine.record import Entry, Seen
+
+
+class RecordCase(unittest.TestCase):
+    def setUp(self) -> None:
+        self.root = Path(tempfile.mkdtemp(prefix="record-"))
+        self.addCleanup(shutil.rmtree, self.root, True)
+        patched = mock.patch.dict(os.environ, {"CAD_ENGINE_DIR": str(self.root),
+                                               "CAD_STATE_DIR": str(self.root / "state"),
+                                               "CAD_CACHE_DIR": str(self.root / "cache")})
+        patched.start()
+        self.addCleanup(patched.stop)
+
+    def worker(self, key: str, state: str = "idle", last_used: float = 0.0, rss: float = 0.0) -> record.Held:
+        """A live worker of this process's: its entry claimed, its record and state written."""
+        held = record.claim(key)
+        assert held is not None
+        self.addCleanup(held.handle.close)
+        held.write(record.RECORD, {"format": "cad worker/1", "key": key, "pid": os.getpid()})
+        held.write(record.STATE, {"state": state, "lastUsed": last_used, "rssMb": rss})
+        return held
+
+
+class Files(RecordCase):
+    def test_a_json_file_is_written_whole_and_read_back_and_a_bad_or_missing_one_is_unknown(self) -> None:
+        path = self.root / "state.json"
+        record.write_json(path, {"state": "idle", "rssMb": 12.5})
+        self.assertEqual(record.read_json(path), {"state": "idle", "rssMb": 12.5})
+        self.assertEqual(sorted(each.name for each in self.root.iterdir()), ["state.json"], "nothing staged is left")
+        for text in ("{\"state\": ", "[1, 2]", ""):
+            path.write_text(text, encoding="utf-8")
+            self.assertIsNone(record.read_json(path), text)
+        self.assertIsNone(record.read_json(self.root / "missing.json"))
+
+    def test_a_write_that_fails_leaves_the_file_as_it_was_and_nothing_beside_it(self) -> None:
+        path = self.root / "record.json"
+        record.write_json(path, {"pid": 1})
+        with self.assertRaises(TypeError):
+            record.write_json(path, {"pid": object()})
+        self.assertEqual(record.read_json(path), {"pid": 1})
+        self.assertEqual([each.name for each in self.root.iterdir()], ["record.json"])
+
+    def test_the_workers_are_in_the_record_and_a_key_is_one_folder_s_name(self) -> None:
+        self.assertEqual(places.workers_dir(), self.root.resolve() / "workers")
+        for bad in ("..", "../escape", "a/b", "", ".hidden"):
+            with self.assertRaises(ValueError):
+                record.entry(bad)
+
+
+class Liveness(RecordCase):
+    def test_a_held_entry_lives_and_a_second_claim_of_it_is_refused_and_a_let_go_leaves_nothing(self) -> None:
+        held = self.worker("a" * 16)
+        self.assertIsNone(record.claim("a" * 16))
+        self.assertEqual(record.sweep(), [])
+        self.assertEqual([each.key for each in record.entries()], ["a" * 16])
+        held.let_go()
+        self.assertEqual(record.entries(), [])
+
+    def test_an_entry_whose_lock_is_free_is_dead_and_swept_its_crash_log_kept_a_day(self) -> None:
+        held = self.worker("b" * 16)
+        (held.entry.folder / record.STDERR).write_text("Traceback: the kernel died\n", encoding="utf-8")
+        held.handle.close()  # killed: nothing let it go
+        self.assertEqual(record.sweep(), ["b" * 16])
+        self.assertEqual(record.entries(), [])
+        log = places.workers_dir() / f"{'b' * 16}.crash.log"
+        self.assertEqual(log.read_text(encoding="utf-8"), "Traceback: the kernel died\n")
+        self.assertEqual(record.sweep(now=time.time() + record.CRASH_LOG_SECONDS - 60), [])
+        self.assertTrue(log.exists(), "kept for a day")
+        record.sweep(now=time.time() + record.CRASH_LOG_SECONDS + 60)
+        self.assertFalse(log.exists())
+
+    def test_an_admitted_entry_counts_as_starting_until_it_is_too_old_to_be(self) -> None:
+        self.assertEqual(record.admit("c" * 16, cap=4), record.Admit(None))
+        self.assertEqual(record.sweep(), [], "starting: its process has not taken its lock yet")
+        self.assertEqual(record.sweep(now=time.time() + record.STARTING_SECONDS + 1), ["c" * 16])
+        again = record.claim("c" * 16)
+        self.assertIsNotNone(again, "a later claim makes it again")
+        self.addCleanup(again.handle.close)
+
+
+class Count(RecordCase):
+    def test_below_the_cap_a_worker_is_admitted_and_nothing_retires(self) -> None:
+        self.worker("1" * 16)
+        self.assertEqual(record.admit("2" * 16, cap=2), record.Admit(None))
+        self.assertTrue((places.workers_dir() / ("2" * 16)).is_dir(),
+                        "its folder is made: the next admission counts it")
+
+    def test_at_the_cap_the_least_recently_used_idle_unwatched_worker_retires(self) -> None:
+        self.worker("1" * 16, last_used=300)
+        oldest = self.worker("2" * 16, last_used=100)
+        watched = self.worker("3" * 16, last_used=50)
+        record.Lease(watched.entry.folder, "viewer").renew()
+        self.worker("4" * 16, state="building", last_used=10)
+        admitted = record.admit("5" * 16, cap=4)
+        self.assertEqual(admitted, record.Admit(oldest.entry))
+        self.assertTrue((oldest.entry.folder / record.RETIRING).exists())
+        # The next admission counts the one retiring as gone, and the one admitted as starting.
+        self.assertEqual(record.admit("6" * 16, cap=4).retire, self.worker_entry("1" * 16))
+
+    def worker_entry(self, key: str) -> Entry:
+        return record.entry(key)
+
+    def test_at_the_cap_with_every_worker_busy_or_watched_the_cap_is_exceeded(self) -> None:
+        watched = self.worker("1" * 16, last_used=1)
+        record.Lease(watched.entry.folder, "page-1").renew()
+        self.worker("2" * 16, state="previewing")
+        self.assertEqual(record.admit("3" * 16, cap=2), record.Admit(None, over=True))
+        self.assertFalse(any((each.folder / record.RETIRING).exists() for each in record.entries()))
+
+    def test_the_cap_is_the_variable_else_the_cores(self) -> None:
+        with mock.patch.dict(os.environ, {"CAD_ENGINE_WORKERS": "3"}):
+            self.assertEqual(record.worker_cap(), 3)
+        for unset in ("", "none", "0", "-2"):
+            with mock.patch.dict(os.environ, {"CAD_ENGINE_WORKERS": unset}):
+                self.assertEqual(record.worker_cap(), os.cpu_count() or 1)
+
+    def test_two_processes_admitting_at_once_retire_one_worker_and_count_each_other(self) -> None:
+        held = self.worker("0" * 16, last_used=1)
+        code = ("import json, sys\n"
+                "from cad.engine import record\n"
+                "sys.stdout.write('ready\\n'); sys.stdout.flush()\n"
+                "sys.stdin.readline()\n"
+                "admitted = record.admit(sys.argv[1], cap=1)\n"
+                "print(json.dumps([admitted.retire.key if admitted.retire else None, admitted.over]))\n")
+        children = []
+        for key in ("a" * 16, "b" * 16):
+            child = subprocess.Popen([sys.executable, "-c", code, key], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                     env=os.environ.copy(), text=True)
+            self.addCleanup(child.kill)
+            children.append(child)
+        for child in children:
+            self.assertEqual(child.stdout.readline(), "ready\n")
+        for child in children:  # both go at once
+            child.stdin.write("go\n")
+            child.stdin.flush()
+        said = sorted((json.loads(child.communicate(timeout=60)[0]) for child in children), key=json.dumps)
+        self.assertEqual(said, [["0" * 16, False], [None, True]],
+                         "one retires the idle worker; the other counts the first as starting and exceeds the cap")
+        self.assertTrue((held.entry.folder / record.RETIRING).exists())
+        self.assertEqual({each.key for each in record.entries()}, {"0" * 16, "a" * 16, "b" * 16})
+
+
+def seen(key: str, state: str = "idle", rss: float = 100, used: float = 0, watched: bool = False) -> Seen:
+    return Seen(Entry(key, Path(key)), {"state": state, "rssMb": rss, "lastUsed": used}, watched)
+
+
+class Memory(unittest.TestCase):
+    def test_the_order_that_brings_memory_under_the_cap(self) -> None:
+        old = seen("old", rss=200, used=10)
+        new = seen("new", rss=200, used=500)
+        kept = seen("kept", rss=200, used=1, watched=True)
+        busy = seen("busy", state="building", rss=900, used=0)
+        going = seen("going", state="retiring", rss=5000)
+        everyone = [kept, new, busy, old, going]
+        table = [
+            # (workers, cap, pressure, who goes): retiring workers count for nothing
+            (everyone, 1600, False, []),                       # 1500 is under 1600
+            (everyone, 1400, False, ["old"]),                  # unwatched, oldest first: 1300
+            (everyone, 1200, False, ["old", "new"]),           # 1100
+            (everyone, 1000, False, ["old", "new", "kept"]),   # then the watched: 900, the busy one stays
+            (everyone, 1600, True, ["old", "new", "kept"]),    # half the cap under pressure: never there
+            ([kept, new], 100, False, ["new"]),                # never the last worker: the watched stays
+            ([old, new], 100, False, ["old"]),                 # nor the most recently used of the unwatched
+            ([busy, old], 100, False, ["old"]),                # the busy one is left: no last-worker rule
+        ]
+        for members, cap, pressure, expected in table:
+            with self.subTest(cap=cap, pressure=pressure, members=[each.entry.key for each in members]):
+                self.assertEqual([each.key for each in record.shed_order(members, cap, pressure)], expected)
+
+    def test_a_state_with_no_numbers_counts_for_nothing(self) -> None:
+        odd = Seen(Entry("odd", Path("odd")), {"rssMb": "lots", "lastUsed": None}, False)
+        self.assertEqual(record.shed_order([odd, seen("w", rss=50)], 60, False), [])
+
+
+class Leases(RecordCase):
+    def test_a_lease_watches_while_it_is_younger_than_its_age_and_not_once_dropped(self) -> None:
+        held = self.worker("d" * 16)
+        lease = record.Lease(held.entry.folder, "mcp-1234")
+        self.assertFalse(held.entry.watched())
+        lease.renew()
+        self.assertTrue(held.entry.watched())
+        stale = time.time() - record.LEASE_SECONDS - 1
+        os.utime(lease.path, (stale, stale))
+        self.assertFalse(held.entry.watched(), "a holder that stopped renewing")
+        self.assertTrue(held.entry.watched(now=stale + 1))
+        lease.renew()
+        self.assertTrue(held.entry.watched())
+        lease.drop()
+        lease.drop()
+        self.assertFalse(held.entry.watched())
+        with self.assertRaises(ValueError):
+            record.Lease(held.entry.folder, "../x")
+
+    def test_a_survey_reads_every_member_with_a_record(self) -> None:
+        held = self.worker("e" * 16, rss=42)
+        record.Lease(held.entry.folder, "viewer").renew()
+        record.admit("f" * 16, cap=8)  # starting: no record yet
+        found = record.survey()
+        self.assertEqual([(each.entry.key, each.state["rssMb"], each.watched) for each in found],
+                         [("e" * 16, 42, True)])
+
+
+class Ids(RecordCase):
+    def test_an_id_s_path_round_trips_the_last_said_wins_and_a_cut_line_is_skipped(self) -> None:
+        self.assertIsNone(record.ids_lookup("abc"))
+        record.ids_append("abc", "/models/arm.xbf")
+        record.ids_append("abc", "/models/arm.xbf")
+        record.ids_append("def", "/models/base.xbf")
+        self.assertEqual(record.ids_lookup("abc"), "/models/arm.xbf")
+        lines = (self.root / record.IDS).read_text(encoding="utf-8").splitlines()
+        self.assertEqual(len(lines), 2, "saying the same again appends nothing")
+        with open(self.root / record.IDS, "ab") as file:
+            file.write(b'{"id": "abc", "pa')  # a writer killed mid-line
+        record.ids_append("abc", "/elsewhere/arm.xbf")
+        self.assertEqual(record.ids_lookup("abc"), "/elsewhere/arm.xbf")
+        self.assertEqual(record.ids_lookup("def"), "/models/base.xbf")
+
+
+if __name__ == "__main__":
+    unittest.main()
