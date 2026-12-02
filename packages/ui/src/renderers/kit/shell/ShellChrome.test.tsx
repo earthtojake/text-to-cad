@@ -340,7 +340,7 @@ it("a peek sliding out comes back as the pointer comes back onto it; where motio
   vi.useRealTimers();
 });
 
-it("a click on the toggle while it peeks pins it: open, pushing and kept, as a click on a collapsed panel always is", () => {
+it("a click on the toggle while it peeks pins it: open and kept, as a click on a collapsed panel always is", () => {
   const { writes, toggle, wait, peeked } = peeking();
   fireEvent.pointerEnter(toggle(), mouse);
   wait(PANEL_PEEK_DELAY_MS);
@@ -348,7 +348,7 @@ it("a click on the toggle while it peeks pins it: open, pushing and kept, as a c
   expect([peeked(), flatPanel().querySelector('[data-panel-grip]')]).toEqual([true, null]);
   fireEvent.click(toggle());
   expect([flatPanel().hidden, flatPanel().hasAttribute('data-panel-peek'), document.querySelector('[data-cad-surface]')!.getAttribute('data-sidebar'),
-    toggle().getAttribute('aria-expanded'), writes.at(-1), Boolean(flatPanel().querySelector('[data-panel-grip]'))]).toEqual([false, false, 'push', 'true', { open: true }, true]);
+    toggle().getAttribute('aria-expanded'), writes.at(-1), Boolean(flatPanel().querySelector('[data-panel-grip]'))]).toEqual([false, false, 'open', 'true', { open: true }, true]);
   // Pinned, the pointer leaving puts nothing away.
   fireEvent.pointerLeave(toggle(), mouse);
   wait(PANEL_PEEK_DELAY_MS * 2);
@@ -545,9 +545,9 @@ it("a 3D view's Display is the navbar's toggle, left of Preview: its card Projec
   expect(cardSections(card)).toEqual([[['projection', 'Orthographic']], [['display', 'Solid'], ['background', 'Light'], ['grid', 'false']]]);
 });
 
-it("a dismissed alert's own icon, at the navbar's right, brings its card back; it goes with the card's return, and when the alert clears", async () => {
+it("an alert's own icon stands at the navbar's right for as long as the alert does, and toggles its card; it goes when the alert clears", async () => {
   // The harness under the real FileViewer, whose navbar's right holds nothing of its own but a
-  // dismissed alert's icon and the view's controls (Display and Preview).
+  // standing alert's icon and the view's controls (Display and Preview).
   const host = testHost({ links: viewerLinks({ version: '0.7.5' }), environment: { colorScheme: 'light', platform: 'darwin' },
     files: { id: 'one', stat: async (path: string) => ({ path, name: path.split('/').pop()!, kind: 'file', extension: 'harness', size: 1 }) } });
   render(<FileViewer file="/models/one.harness" host={host as any} renderers={[createHarnessRenderer({ preferences: tabSettings() })]}
@@ -561,25 +561,26 @@ it("a dismissed alert's own icon, at the navbar's right, brings its card back; i
   expect([right(), barButtons()]).toEqual([view, ['Display', 'Preview']]);
   stage('failed');
   expect(card()!.textContent).toContain('Harness update failed');
-  expect(right()).toEqual(view, 'the card is up: no icon');
-  // Put away: the card's own icon, in the error's colour, named after the alert, at the navbar's right.
+  // The card up: its own icon, in the error's colour, named after the alert, at the navbar's right.
+  expect(right()).toEqual(['Harness update failed', ...view]);
+  const icon = () => screen.getByRole('button', { name: 'Harness update failed' });
+  expect(icon().querySelector('svg')!.getAttribute('class')).toMatch(/\blucide-circle-alert\b.*\btext-destructive\b/);
+  // Put away by its X: the icon stays.
   fireEvent.click(within(card()!).getByRole('button', { name: 'Dismiss' }));
   expect(card()).toBeNull();
   expect(right()).toEqual(['Harness update failed', ...view]);
-  const icon = screen.getByRole('button', { name: 'Harness update failed' });
-  expect(icon.querySelector('svg')!.getAttribute('class')).toMatch(/\blucide-circle-alert\b.*\btext-destructive\b/);
-  // Pressed, it brings the card back and goes.
-  fireEvent.click(icon);
+  // Pressed, it brings the card back, and stays; pressed again, it puts the card away as the X does.
+  fireEvent.click(icon());
   expect(card()!.textContent).toContain('Harness update failed');
-  expect(right()).toEqual(view);
-  // Put away again, and then the alert clears: no card, and no icon; raised again, the card shows.
-  fireEvent.click(within(card()!).getByRole('button', { name: 'Dismiss' }));
-  expect(right()[0]).toBe('Harness update failed');
+  expect(right()).toEqual(['Harness update failed', ...view]);
+  fireEvent.click(icon());
+  expect([card(), right()[0]]).toEqual([null, 'Harness update failed']);
+  // The alert clears: no card, and no icon; raised again, the card shows, its icon beside it.
   stage('idle');
   expect([card(), right()]).toEqual([null, view]);
   stage('failed');
   expect(card()).not.toBeNull();
-  expect(right()).toEqual(view);
+  expect(right()).toEqual(['Harness update failed', ...view]);
 });
 
 it("the host's notice waits for the model, then takes the top-right; Quick Edit is the bar at the view's bottom, on the strip's line", () => {
@@ -594,10 +595,10 @@ it("the host's notice waits for the model, then takes the top-right; Quick Edit 
   expect(screen.queryByRole('dialog', { name: 'A notice' })).toBeNull();
   stage('idle');
   expect(corner()).toEqual(['notice']);
-  // Quick Edit's row: at the bottom, where the frame's measure stands it (from the stage's left, 400px at most).
+  // Quick Edit's row: at the bottom, centred on the view by CSS alone (400px at most), whatever the panel does.
   const row = document.querySelector<HTMLElement>('[data-quick-edit-row]')!;
-  expect([row.querySelector('[data-quick-edit]') !== null, row.closest('[data-viewport-top-right]'), row.style.bottom, row.style.left, row.style.width])
-    .toEqual([true, null, '16px', 'var(--cad-quick-edit-left, 8px)', 'var(--cad-quick-edit-width, calc(100% - 2 * 8px))']);
+  expect([row.querySelector('[data-quick-edit]') !== null, row.closest('[data-viewport-top-right]'), row.style.bottom, row.style.left, row.style.transform])
+    .toEqual([true, null, '16px', '50%', 'translateX(-50%)']);
   cleanup();
   // Shown small, the view has no Quick Edit and no strip, and the notice still asks.
   frame({ notice, appearance: { colorScheme: 'light', compact: true } });
@@ -658,7 +659,7 @@ async function enterPreview(user: ReturnType<typeof userEvent.setup>) {
 }
 const previewSettings = () => document.querySelector<HTMLElement>('[data-settings-card-slide="in"] [data-preview-settings-panel]');
 
-it("the strip and the stack share the chrome surface; the docked panel and the settings cards are the chrome's colour, the navbar's, the panel's tabs no surface of their own", async () => {
+it("the strip and the stack share the chrome surface; the docked panel is the frosted surface over the picture and the settings cards the chrome's colour, the panel's tabs no surface of their own", async () => {
   const user = userEvent.setup({ skipHover: true });
   frame();
   const classes = (element: Element) => element.className.split(/\s+/);
@@ -666,8 +667,8 @@ it("the strip and the stack share the chrome surface; the docked panel and the s
   expect(has(screen.getByRole('group', { name: 'Interaction tools' }), FLOATING_CHROME_SURFACE_CLASS)).toBe(true);
   fireEvent.click(tool('Keep'));
   expect(has(panel('Kept controls')!, FLOATING_CHROME_SURFACE_CLASS)).toBe(true);
-  // The docked panel is chrome, not something floating: the chrome's colour, a step off the canvas, and its tabs no surface of their own.
-  expect(classes(flatPanel()).includes('bg-sidebar')).toBe(true);
+  // The docked panel stands over the picture on the frosted surface (`globals.css`, `data-panel-overlay`), its tabs no surface of their own.
+  expect([flatPanel().getAttribute('data-panel-overlay'), classes(flatPanel()).includes('absolute')]).toEqual(['docked', true]);
   expect(has(panel('Harness tree')!, FLOATING_CHROME_SURFACE_CLASS)).toBe(false);
   // There is one panel: nothing docked at the right.
   expect(document.querySelectorAll('aside').length).toBe(1);

@@ -841,7 +841,7 @@ function XbfSurface({ view, data }) {
   const inspect = useMemo(() => (scene && !previewing ? { describe, tip, hovered: pointed, data: "model" } : null), [scene, previewing, describe, tip, pointed]);
 
   // Under Select on a phone, what is hidden or isolated and its way back, under the strip (`VisibilityRow.jsx`): there
-  // the panel is a sheet over the model, so the row brings parts back without it. A desktop's panel says it beside the model.
+  // the panel is a sheet over the model, so the row brings parts back without it. A desktop's panel says it over the model's left edge.
   const visibilityRow = selectActive && mobile ? <VisibilityRow hiddenCount={hiddenIds.length} disabled={shell.idle}
     onShowAll={() => { usage.used("hidden_show_all"); showAll(); }} onUndo={undoable ? () => { usage.used("hidden_undo"); undoHide(); } : null}
     isolatedCount={assembly ? isolatedIds.length : 0} onExitIsolate={() => { usage.used("hidden_exit_isolate"); exitIsolate(); }} /> : null;

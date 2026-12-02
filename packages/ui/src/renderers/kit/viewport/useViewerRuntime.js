@@ -214,6 +214,14 @@ export function useViewerRuntime({
           targetCamera.top = halfHeight;
           targetCamera.bottom = -halfHeight;
         }
+        // The picture shifted into the room an open panel left it at the last fit (`runtimeCamera.js`'s
+        // `setRuntimeViewShift`), the same pixels at any size.
+        const shift = Number(targetCamera.userData?.cadViewShiftX) || 0;
+        if (shift && nextWidth > 0 && nextHeight > 0) {
+          targetCamera.setViewOffset?.(nextWidth, nextHeight, -shift, 0, nextWidth, nextHeight);
+        } else if (targetCamera.view?.enabled) {
+          targetCamera.clearViewOffset?.();
+        }
         targetCamera.updateProjectionMatrix?.();
       };
 

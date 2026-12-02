@@ -318,9 +318,13 @@ function coverage(png) {
   return covered / Math.max(sampled, 1);
 }
 
+// A secondary press on the picture where no chrome floats over it: the canvas fills the window, the panel over its left
+// edge and Quick Edit at its bottom centre, so right of centre and low (the cube is top-right).
+const pictureMenuPoint = box => ({ x: box.x + box.width * 0.88, y: box.y + box.height * 0.7 });
+
 async function canvasMenuItems(page, canvas) {
   const box = await canvas.boundingBox();
-  const point = { x: box.x + box.width * 0.12, y: box.y + box.height * 0.86 };
+  const point = pictureMenuPoint(box);
   await page.mouse.click(point.x, point.y, { button: "right" });
   await painted(page);  // a menu the press opened is drawn by then
   const menu = page.locator('[role="menu"]').first();
@@ -838,8 +842,8 @@ async function cameraHeld(page, zeroPose, what) {
 // Only a renderer with a viewport menu (STEP) offers it, and only under Select, whose menu it is.
 async function resetView(page) {
   await page.getByRole("button", { name: "Select", exact: true }).click();
-  const box = await page.locator("canvas").first().boundingBox();
-  await page.mouse.click(box.x + box.width * 0.12, box.y + box.height * 0.86, { button: "right" });
+  const point = pictureMenuPoint(await page.locator("canvas").first().boundingBox());
+  await page.mouse.click(point.x, point.y, { button: "right" });
   await page.getByRole("menuitem", { name: "Zoom to fit", exact: true }).click();
   // Reset changes framing on the presented model: presentation and a camera at
   // rest are what it waits for.

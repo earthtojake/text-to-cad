@@ -1,4 +1,5 @@
 import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useI18n } from "@cad/ui/i18n";
 import { Sheet, SheetContent, SheetTitle } from "@cad/ui/primitives/sheet";
 import { cn } from "@cad/ui/utils";
@@ -13,7 +14,8 @@ import { usePhoneSheetPlace } from "./usePhoneSheetPlace.js";
 // (`library/LibrarySidebar.jsx`: its places, beside the place on screen) are both this, so they open, collapse, peek
 // and turn into a phone's sheet the same way, from the same toggle in the navbar:
 //
-// - Pinned, it pushes what is beside it; collapsed, it leaves nothing (`panelToggles.js`'s `sidebarLayout`).
+// - Open, a document's panel stands over the picture's left edge, nothing moving for it, and the home's sidebar takes its
+//   width beside the place on screen; collapsed, it leaves nothing (`panelToggles.js`'s `sidebarLayout`).
 // - Until the person opens or closes it, the frame's width decides, again at every resize; their choice then holds at
 //   any width (`choice`, which `onChoice` hands back to whoever keeps it: a file's record, the home's).
 // - Collapsed, a mouse resting on the toggle peeks it over the page (`panelPeek.js`: the page's one peek where a file
@@ -31,7 +33,7 @@ import { usePhoneSheetPlace } from "./usePhoneSheetPlace.js";
  *   `frameWidth`: the frame's measured width (0 until measured). `choice`: the person's (open, closed, or none yet).
  *   `onChoice`: they chose, by the toggle; a stable function. `early`: the toggle is said before the first paint
  *   (`usePanelToggles`).
- * @returns {{ mode: "push" | "closed", peek: ReturnType<typeof usePanelPeek>, toggle(): void, closePeek(refocus?: boolean, instant?: boolean): void,
+ * @returns {{ mode: "open" | "closed", peek: ReturnType<typeof usePanelPeek>, toggle(): void, closePeek(refocus?: boolean, instant?: boolean): void,
  *   state: { current: { has: boolean, mobile: boolean } & object },
  *   sheet: { open: boolean, onOpenChange(open: boolean): void, close(): void, place: ReturnType<typeof usePhoneSheetPlace> } }}
  *   `mode`: where a desktop's panel is. `peek`: the peek, for the surface (`shown`, `leaving`, `entered`, `exited`,
@@ -82,7 +84,7 @@ export function usePanelFrame({ has, mobile, hidden = false, frameWidth, choice,
   const sheetPlace = usePhoneSheetPlace(viewerElement, has && mobile && sheetOpen && !hidden);
   // The toggle, the navbar's (`panelToggles.js`), after its logo. A collapsed panel leaves nothing over the page.
   const platform = useContext(ViewerHostContext)?.environment?.platform;
-  const panelOpen = mobile ? sheetOpen : mode === "push";
+  const panelOpen = mobile ? sheetOpen : mode === "open";
   const showToggle = has && !hidden;
   const toggles = useMemo(() => (!showToggle ? null : {
     left: { open: panelOpen, label: t(panelOpen ? "flatPanel.hide" : "flatPanel.show"), shortcut: panelShortcut(platform), toggle,
@@ -99,19 +101,27 @@ export function usePanelFrame({ has, mobile, hidden = false, frameWidth, choice,
 /**
  * A phone's panel: a sheet from the left (shadcn's Sheet) in the viewer's element, under the navbar and over the page
  * with no scrim, 85% of the width and at most 20rem, sliding in and out as the peek does (100ms in, 80ms out:
- * `PANEL_SHEET_LEFT_CLASS`). A tap outside it, a swipe back to the left or Escape put it away; the focus goes back to
- * the navbar's toggle (`usePhoneSheetPlace.js`). `children`: the panel's surface, as a page (`PanelSurface`'s "page").
+ * `PANEL_SHEET_LEFT_CLASS`), on the frosted surface. A tap outside it, a swipe back to the left or Escape put it away;
+ * the focus goes back to the navbar's toggle (`usePhoneSheetPlace.js`). `children`: the panel's surface, as a page
+ * (`PanelSurface`'s "page").
  * @param {{ sheet: ReturnType<typeof usePanelFrame>["sheet"], label: string, children: import("react").ReactNode }} props
  */
 export function PanelSheet({ sheet, label, children }) {
   const viewerElement = useContext(ViewerElementContext);
-  return <Sheet open={sheet.open} onOpenChange={sheet.onOpenChange}>
+  // The frost behind the sheet: one element always mounted in the viewer, never unmounted or faded, only moved, sliding
+  // in and out with the sheet by a transform transition on the sheet's own durations and curves (`globals.css`). The
+  // sheet (Radix's, mounted while open, its slide a keyframe animation) is transparent over it: WebKit could drop a
+  // backdrop filter that rode on that mount and animation, the frost there on one open and gone on the next.
+  const frost = viewerElement?.current ? createPortal(<div aria-hidden="true" data-panel-sheet-frost="" data-open={sheet.open ? "" : undefined}
+    className="pointer-events-none fixed bottom-0 left-0 z-50 w-[85%] max-w-[20rem]" style={{ top: sheet.place.style?.top ?? 0 }} />,
+  viewerElement.current) : null;
+  return <>{frost}<Sheet open={sheet.open} onOpenChange={sheet.onOpenChange}>
     <SheetContent side="left" showCloseButton={false} onSwipeClose={sheet.close} container={viewerElement?.current ?? undefined}
       scrim={false} animated={false} style={sheet.place.style} overlayStyle={sheet.place.style} onCloseAutoFocus={sheet.place.onCloseAutoFocus}
       onPointerDownOutside={sheet.place.onPointerDownOutside}
-      aria-describedby={undefined} className={cn("h-auto w-[85%] max-w-[20rem] gap-0 overflow-hidden border-border p-0", PANEL_SHEET_LEFT_CLASS)} data-panel-sheet="">
+      aria-describedby={undefined} className={cn("h-auto w-[85%] max-w-[20rem] gap-0 overflow-hidden border-border bg-transparent p-0 shadow-none", PANEL_SHEET_LEFT_CLASS)} data-panel-sheet="">
       <SheetTitle className="sr-only">{label}</SheetTitle>
       {children}
     </SheetContent>
-  </Sheet>;
+  </Sheet></>;
 }

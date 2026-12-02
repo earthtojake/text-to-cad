@@ -88,8 +88,9 @@ among them (`cad-viewer/CadViewer.tsx`); and ⌘K (Ctrl+K) searches the project 
 (`search/DocumentSearch.tsx`). The browser's tabs are the
 viewer's tabs: a document or a project opens in a new one from its link, Open in new tab, or ⌘Enter. A file's controls are
 the viewer's own: the tool strip at the view's top centre, the tool in hand's sub-toolbar
-under it, and the one panel docked at its left, the canvas the narrower for it while it pushes it aside (a mouse
-resting on its collapsed toggle peeks it over the view instead, a floating card pushing nothing, pinned only by the toggle).
+under it, and the one panel docked over its left edge, the picture keeping the whole window and nothing moving as it
+opens or shuts (a mouse resting on its collapsed toggle peeks it over the view, a floating card, pinned only by the
+toggle). The panel is a frosted surface that reads as the navbar beside it (`docs/design-system.md`).
 FileViewer is mobile below 600px of its own width; progress indicators use this same
 breakpoint. The panel never scrolls sideways: Joints' labels truncate to preserve its
 sliders and inputs.
@@ -297,10 +298,11 @@ it moving, its results one tree's hits or, where several tabs are searched (a bo
 by tab (one tab is a plain title, in the tabs' own block, so the head never changes height) — its lists at its full height, in one
 12px text size and 28px rows, a row's one glyph on the 16px line and its name 32px in. What is picked is read in Quick
 Edit's chip list (each reference its kind and key facts: `kit/inspector/inspect.js`'s descriptions); the hover tip over
-the canvas is the frame's (`kit/shell/ViewFrame.jsx`). Pinned open, the panel always pushes the model aside; collapsed, a mouse
+the canvas is the frame's (`kit/shell/ViewFrame.jsx`). Open, the panel stands over the picture's left edge and nothing
+moves for it, a fit framing the model in what it leaves (`lib/panelClearance.js`); collapsed, a mouse
 resting on its toggle peeks it over the model, a floating card 4px in from the edges, its content where the docked
-panel's is, pushing nothing, kept nowhere and pinned only by the toggle (`kit/shell/usePanelPeek.js`); until the
-person opens or closes it on a file, it follows the view, collapsed where it would leave the model under 640px, never
+panel's is, kept nowhere and pinned only by the toggle (`kit/shell/usePanelPeek.js`); until the
+person opens or closes it on a file, it follows the view, collapsed where under 640px of the view would stay clear, never
 written, and after that their choice holds on that file at any width (`kit/shell/sidebars.js`); it is 232px wide
 (budgeted for three tabs) until its grip sets another width, from 200 to 480px at any window width, its toggle the navbar's, right after the logo (`file-viewer/panelToggles.js`; ⌘\); on a
 phone the toggle opens it as a sheet from the left (`primitives/sheet.jsx`). How it shares the page is one frame
