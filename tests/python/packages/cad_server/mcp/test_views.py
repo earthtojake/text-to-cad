@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import tempfile
 import threading
 import time
 import unittest
+from pathlib import Path
 
 from cad_server.mcp import views
 from cad_server.mcp.views import NoAnswer, ViewRegistry
@@ -97,17 +99,18 @@ class ViewRegistryTest(unittest.TestCase):
 
 class SidebarViewsTest(unittest.TestCase):
     def test_expired_sidebar_and_its_queued_events_are_forgotten(self):
-        from cad_server.mcp.sidebar import SidebarViews
-        now = [0.0]
-        registry = views.ViewRegistry(clock=lambda: now[0])
-        serving, asking = SidebarViews(registry), SidebarViews(registry)
-        serving.publish('gone', model=None, state=None, touched=True)
-        asking.post('gone', {'type': 'show'})
-        now[0] += views.LIVE_SECONDS + 1
-        serving.publish('here', model=None, state=None, touched=True)
-        self.assertEqual([view.id for view in asking.live()], ['here'])
-        self.assertEqual(serving.take('gone'), [])
-        self.assertFalse(asking.answer('expired-request', {'png': 'late'}))
+        from cad_server.mcp.sidebar import SidebarViews, Views
+        now = [1_764_000_000.0]
+        with tempfile.TemporaryDirectory() as folder:
+            store = Views(Path(folder) / "sidebar.json", clock=lambda: now[0])
+            serving, asking = SidebarViews(store), SidebarViews(store)
+            serving.publish('gone', model=None, state=None, touched=True)
+            asking.post('gone', {'type': 'show'})
+            now[0] += views.LIVE_SECONDS + 1
+            serving.publish('here', model=None, state=None, touched=True)
+            self.assertEqual([view.id for view in asking.live()], ['here'])
+            self.assertEqual(serving.take('gone'), [])
+            self.assertFalse(asking.answer('expired-request', {'png': 'late'}))
 
 
 if __name__ == "__main__":

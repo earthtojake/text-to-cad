@@ -226,8 +226,9 @@ before dispatch and strips it, and refuses a call without it, before any route i
 answered. This is an MCP host/model boundary, not a sandbox against the
 local authenticated host, which already has the installation's file authority.
 Page protocol 10 requires the capability, on `cad_http` and on the page's own `cad_sync`; older
-pages must reopen. Sidebar views alone are shared through
-an in-memory registry; thread views remain session-local. The host's stdio process
+pages must reopen. Sidebar views alone are shared, through
+one file under a lock (`mcp/sidebar.json` in the engine's folder, `cad_server/mcp/sidebar.py`), so every process serving the app sees the
+same views; thread views remain session-local. The host's stdio process
 proxies JSON-RPC and owns no page, tool implementation, document list or view state.
 Its one act of its own is a text host's browser open: the engine runs in the environment of
 whatever started it (another agent's shell, another `BROWSER`, no display), so it never opens a

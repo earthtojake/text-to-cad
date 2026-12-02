@@ -259,9 +259,10 @@ list CAD twice in the Code tab.
   (`cad_view` lists it) but shows nothing in it: `cad_show` refuses its view, and
   the page ignores a show that reaches it anyway.
 - **An agent reads the sidebar too, and shows beside its thread.** Each MCP session
-  owns its conversation views. Sidebar views alone are shared across sessions in the
-  engine’s memory (`cad_server/mcp/sidebar.py`). Selection and capture replies cross sessions
-  directly, with no file registry. `cad_show` targets the thread’s tab unless it names
+  owns its conversation views. Sidebar views alone are shared across sessions, and across
+  the processes that serve the app, in one file, `mcp/sidebar.json` in the engine's folder, changed under a
+  lock (`cad_server/mcp/sidebar.py`). Selection, requests and capture replies cross sessions through it.
+  `cad_show` targets the thread’s tab unless it names
   the sidebar’s view. A session closing removes its sidebar views; stale views expire
   by the same heartbeat rule as other views.
 - **One request to the network of its own: analytics with consent.** It goes to `api.texttocad.dev`
@@ -595,5 +596,5 @@ there is one. Rebuilding the model updates the
 same view: its renderer follows the document's version, and the sync's events say its files changed.
 
 The stdio peer exits with its host session; it deletes only that MCP session.
-There is no viewer subprocess or file-backed sidebar registry to clean up.
+There is no viewer subprocess to clean up; the sidebar's views are a file (`mcp/sidebar.json`) whose entries expire.
 Restart the installation engine explicitly after editing its Python source.

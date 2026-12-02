@@ -780,7 +780,7 @@ class SidebarAcrossThreadsTest(_Session):
         # The sidebar's own session: another server over the engine's one router.
         from cad_server.mcp.sidebar import SidebarViews
         self.sidebar = session(self.tmp / "state", app=self.server.app, page=AppPage(self.tmp / "app"),
-                               sidebar_views=SidebarViews(self.server.sidebar_views.registry))
+                               sidebar_views=SidebarViews(self.server.sidebar_views.views))
         self.sidebar.handle("initialize", initialize_params({"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": CODEX},
                                                             CODEX_APP), None)
         self.model = self.bracket
@@ -837,16 +837,16 @@ class SidebarAcrossThreadsTest(_Session):
 
     def test_a_sidebar_that_stopped_syncing_is_not_reached(self) -> None:
         self.sync_sidebar(focused=True)
-        self.sidebar.sidebar_views.registry._clock = lambda: time.monotonic() + 120
+        self.sidebar.sidebar_views.views.clock = lambda: time.time() + 120
         self.assertEqual(self.call("cad_view")["structuredContent"]["views"], [])
         self.assertEqual(self.call("cad_show", {"source": self.bracket, "view": "s1"})["structuredContent"], {"delivered": 0})
 
-    def test_sidebar_sync_and_capture_create_no_disk_registry(self):
+    def test_a_requests_sync_hands_it_over_once_and_a_session_closing_removes_its_views(self):
         self.sync_sidebar(focused=True)
         self.call("cad_show", {"source": self.loose, "view": "s1"})
         (event,) = self.sync_sidebar()["requests"]
         self.assertEqual(event["launch"]["model"], self.loose)
-        self.assertFalse((self.tmp / "state" / "sidebar-views").exists())
+        self.assertEqual(self.sync_sidebar()["requests"], [])
         self.sidebar.sidebar_views.close()
         self.assertEqual(self.call("cad_view")["structuredContent"]["views"], [])
 

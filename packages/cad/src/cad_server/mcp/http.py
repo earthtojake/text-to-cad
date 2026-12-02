@@ -18,9 +18,8 @@ from cad_server.viewer.http_app import Caller
 from cad_server.viewer.scanner import to_posix_path
 from .protocol import INVALID_REQUEST, INVALID_PARAMS, PARSE_ERROR, INTERNAL_ERROR, RequestContext, RpcError
 from .server import Server, _PROTOCOL_VERSIONS
-from .sidebar import SidebarViews
+from .sidebar import SidebarViews, Views, location
 from .ui import AppPage
-from .views import ViewRegistry
 
 IDLE = 3600.0
 # The tools a CAD page calls of its own, never an agent: an update's drain does not wait for them.
@@ -47,7 +46,8 @@ class Sessions:
         self.engine = engine
         self.lock = threading.RLock()
         self.sessions: dict[str, Session] = {}
-        self.sidebar = ViewRegistry()
+        # The CAD sidebar's views: the file every process serving the app reads (``sidebar.py``).
+        self.sidebar = Views(location())
 
     def close(self):
         with self.lock:

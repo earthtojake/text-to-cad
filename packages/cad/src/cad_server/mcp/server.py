@@ -360,7 +360,7 @@ class Server:
 
     @property
     def sidebar_views(self):
-        """The CAD sidebar's views, which every session of the engine reaches (``sidebar.py``)."""
+        """The CAD sidebar's views, which every session of every process serving the app reaches (``sidebar.py``)."""
         if self._sidebar_views is None:
             from .sidebar import SidebarViews
 
