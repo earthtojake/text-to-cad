@@ -128,6 +128,33 @@ const Tone& tone() {
   return made;
 }
 
+// A frame's buffer of samples: grown, never filled when it grows. Each band of rows writes its own rows before it
+// reads them, on the thread that draws it, so the memory is first touched where it is used and nothing is cleared that
+// is overwritten next.
+template <typename T>
+class Samples {
+ public:
+  void resize(size_t count) {
+    if (count > room) {
+      held.reset(new T[count]);  // default-initialized: left as the memory is
+      room = count;
+    }
+    used = count;
+  }
+  size_t size() const { return used; }
+  size_t capacity() const { return room; }
+  T* data() { return held.get(); }
+  const T* data() const { return held.get(); }
+  T* begin() { return held.get(); }
+  T& operator[](size_t at) { return held[at]; }
+  const T& operator[](size_t at) const { return held[at]; }
+  void release() { held.reset(), room = used = 0; }
+
+ private:
+  std::unique_ptr<T[]> held;
+  size_t room = 0, used = 0;
+};
+
 // --- the environment ---------------------------------------------------------------------------------------------
 
 // A cube map's face and the point on it (s, t in -1..1) a direction reads, by OpenGL's rule; and back.
@@ -336,6 +363,94 @@ struct Environment {
     }
     for (int k = 0; k < 9; ++k)
       for (int c = 0; c < 3; ++c) sh[k][c] = (float)(4.0 * sums[k][c] * (cosine[k] * basis[k]) / DIFFUSE_SAMPLES);
+  }
+
+  // --- kept: the environment as bytes another process reads back as this one ---
+  // "VCENV001", then int32s: the cube map's side, the specular map's pow2 and samples, its levels and the cube map's
+  // levels; floats: the brightest texel and the nine harmonics' RGB; each cube map level (its side, then its texels);
+  // and each specular level (its side, 0 where none was made, and the count of texels baked, then each as its index and
+  // RGB). Read back (Environment(kept)) it is this environment texel for texel, the texels baked so far baked.
+  static constexpr const char* KEPT_MAGIC = "VCENV001";
+  size_t kept_size() const {
+    size_t size = 8 + 4 * 5 + 4 * 28;
+    for (const Level& mip : mips) size += 4 + mip.t.size() * 4;
+    for (const Prefiltered& found : levels) size += 8 + (size_t)16 * baked_count(found);
+    return size;
+  }
+  static size_t baked_count(const Prefiltered& found) {
+    if (!found.ready.load(std::memory_order_acquire)) return 0;
+    size_t count = 0;
+    for (size_t at = 0, end = (size_t)6 * found.n * found.n; at < end; ++at) count += found.baked(at);
+    return count;
+  }
+  std::string kept() const {
+    std::string out;
+    out.reserve(kept_size());
+    auto put = [&](const void* data, size_t size) { out.append((const char*)data, size); };
+    auto put32 = [&](int32_t value) { put(&value, 4); };
+    put(KEPT_MAGIC, 8);
+    put32(ENVIRONMENT_SIDE), put32(pow2), put32(samples), put32(SPECULAR_LEVELS), put32((int32_t)mips.size());
+    put(&brightest, 4), put(sh, sizeof sh);
+    for (const Level& mip : mips) put32(mip.n), put(mip.t.data(), mip.t.size() * 4);
+    for (const Prefiltered& found : levels) {
+      const bool made = found.ready.load(std::memory_order_acquire);
+      put32(made ? found.n : 0);
+      put32((int32_t)baked_count(found));
+      if (!made) continue;
+      for (size_t at = 0, end = (size_t)6 * found.n * found.n; at < end; ++at)
+        if (found.baked(at)) {
+          const uint32_t index = (uint32_t)at;
+          put(&index, 4), put(&found.t[at * 3], 12);
+        }
+    }
+    return out;
+  }
+  Environment(const uint8_t* data, size_t size, int pow2_, int samples_) : pow2(pow2_), samples(samples_) {
+    size_t at = 0;
+    auto take = [&](void* into, size_t count) {
+      if (count > size - at) throw std::invalid_argument("the environment kept is cut short");
+      std::memcpy(into, data + at, count);
+      at += count;
+    };
+    auto take32 = [&]() {
+      int32_t value;
+      take(&value, 4);
+      return value;
+    };
+    char magic[8];
+    take(magic, 8);
+    if (std::memcmp(magic, KEPT_MAGIC, 8) != 0) throw std::invalid_argument("the environment kept is no environment");
+    const int side = take32(), kept_pow2 = take32(), kept_samples = take32(), count = take32(), levels_kept = take32();
+    if (side != ENVIRONMENT_SIDE || kept_pow2 != pow2 || kept_samples != samples || count != SPECULAR_LEVELS ||
+        levels_kept < 1 || levels_kept > 16)
+      throw std::invalid_argument("the environment kept is another environment's");
+    take(&brightest, 4), take(sh, sizeof sh);
+    for (int k = 0, n = side; k < levels_kept; ++k, n /= 2) {
+      Level mip;
+      mip.n = take32();
+      if (mip.n != n) throw std::invalid_argument("the environment kept is another environment's");
+      mip.t.resize((size_t)6 * n * n * 3);
+      take(mip.t.data(), mip.t.size() * 4);
+      mips.push_back(std::move(mip));
+    }
+    if (mips.back().n != 1) throw std::invalid_argument("the environment kept is cut short");
+    for (int index = 0; index < SPECULAR_LEVELS; ++index) {
+      const int n = take32(), baked = take32();
+      if (n == 0 && baked == 0) continue;
+      Prefiltered& found = levels[index];
+      make_level(index, found);
+      if (n != found.n || baked < 0 || (size_t)baked > (size_t)6 * n * n)
+        throw std::invalid_argument("the environment kept is another environment's");
+      for (int k = 0; k < baked; ++k) {
+        uint32_t texel;
+        take(&texel, 4);
+        if (texel >= (size_t)6 * n * n) throw std::invalid_argument("the environment kept is another environment's");
+        take(&found.t[(size_t)texel * 3], 12);
+        found.done[texel].store(2, std::memory_order_relaxed);
+      }
+      found.ready.store(true, std::memory_order_release);
+    }
+    if (at != size) throw std::invalid_argument("the environment kept is another environment's");
   }
 
   // The irradiance over pi along a model normal.
@@ -557,11 +672,14 @@ struct Environment {
 
 // The environments of the last stills, kept for the next (Preview's frames share one); a still holds its own while it
 // draws, so another call's clearing the cache leaves it whole.
+// An environment is named by its image's bytes, or, read back from what another process kept (``saved``), by the name
+// the scene gives it (``named``, the bytes its key is hashed from), and made from whichever it was given.
 std::shared_ptr<Environment> environment(const uint8_t* image, size_t size, int width, int height, int pow2,
-                                         int samples, int threads) {
+                                         int samples, int threads, const uint8_t* saved = nullptr,
+                                         size_t saved_size = 0) {
   static std::mutex guard;
   static std::map<uint64_t, std::shared_ptr<Environment>> kept;
-  uint64_t hash = 1469598103934665603ull ^ ((uint64_t)width << 32 | (uint32_t)height);
+  uint64_t hash = 1469598103934665603ull ^ ((uint64_t)width << 32 | (uint32_t)height) ^ (saved ? 0x6b657074ull : 0);
   hash = (hash ^ (uint64_t)pow2) * 1099511628211ull, hash = (hash ^ (uint64_t)samples) * 1099511628211ull;
   size_t at = 0;
   for (; at + 8 <= size; at += 8) hash = (hash ^ load<uint64_t>(image + at)) * 1099511628211ull, hash ^= hash >> 29;
@@ -570,7 +688,8 @@ std::shared_ptr<Environment> environment(const uint8_t* image, size_t size, int 
   auto found = kept.find(hash);
   if (found != kept.end()) return found->second;
   if (kept.size() >= 2) kept.clear();
-  return kept[hash] = std::make_shared<Environment>(image, width, height, pow2, samples, threads);
+  return kept[hash] = saved ? std::make_shared<Environment>(saved, saved_size, pow2, samples)
+                            : std::make_shared<Environment>(image, width, height, pow2, samples, threads);
 }
 
 // OCCT's split-sum table (Graphic3d_PBRMaterial::GenerateEnvLUT): the scale and the bias of F0 in the environment's
@@ -829,7 +948,7 @@ struct Renderer {
   bool depth_only = false;   // the picture asked for is the depth
   int shadow_light = -1;     // the light that casts a shadow (the first that asks)
   const float* shadow_map = nullptr;  // the depth it sees, a texel a float 0..1, rows from the top
-  std::shared_ptr<const std::vector<float>> shadow_held;
+  std::shared_ptr<const Samples<float>> shadow_held;
   int shadow_size = 0;
   double shadow_axes[3][4];  // a point of the model to the map's texel (x, y) and its depth there
   std::vector<float> lit_at;  // three a point: where the shadow's light sees it
@@ -839,8 +958,8 @@ struct Renderer {
   Span backdrop;              // a picture behind everything, stretched over the frame: RGB bytes, sRGB
   int backdrop_width = 0, backdrop_height = 0;
   std::vector<uint32_t> behind;  // it, a pixel of the frame each
-  std::vector<float> own_depth;
-  std::vector<uint32_t> own_color;
+  Samples<float> own_depth;
+  Samples<uint32_t> own_color;
   std::vector<Span> payloads;
   Span matrices;  // sixteen doubles each, column-major: what an item's "matrix" numbers
   std::vector<Mesh> meshes;
@@ -856,18 +975,18 @@ struct Renderer {
 
   // Per sample: the depth, and a triangle's number while the opaque are drawn, then the colour stored. Kept from
   // one still to the next by the thread that asked for it: a frame's worth is not asked of the allocator each time.
-  static std::vector<float>& depths() {
-    static thread_local std::vector<float> kept;
+  static Samples<float>& depths() {
+    static thread_local Samples<float> kept;
     return kept;
   }
-  static std::vector<uint32_t>& colors() {
-    static thread_local std::vector<uint32_t> kept;
+  static Samples<uint32_t>& colors() {
+    static thread_local Samples<uint32_t> kept;
     return kept;
   }
   explicit Renderer(bool light = false)
       : shadow_pass(light), depth(light ? own_depth : depths()), color(light ? own_color : colors()) {}
-  std::vector<float>& depth;
-  std::vector<uint32_t>& color;
+  Samples<float>& depth;
+  Samples<uint32_t>& color;
   float* depth_at = nullptr;
   uint32_t* color_at = nullptr;
   int threads = 1;  // the threads the picture is drawn by (natively; WebAssembly's one)
@@ -977,16 +1096,27 @@ struct Renderer {
     if (light) {
       lit = true;
       if (const Value* image = light->get("environment")) {
-        Span span = payload(image->get("payload"), "environment");
-        const int w = (int)whole(image->get("width"), "environment's width", 1, TEXTURE_SIDE_MOST);
-        const int h = (int)whole(image->get("height"), "environment's height", 1, TEXTURE_SIDE_MOST);
-        if ((uint64_t)w * (uint64_t)h * 12 != span.size)
-          throw std::invalid_argument("the scene's environment is not width x height x 3 floats");
         const int pow2 = (int)whole_or(image->get("specularSize"), "environment's specularSize", 1, SPECULAR_POW2_MOST,
                                        SPECULAR_POW2);
         const int baked = (int)whole_or(image->get("specularSamples"), "environment's specularSamples", 1,
                                         SPECULAR_SAMPLES_MOST, SPECULAR_SAMPLES);
-        if (!shadow_pass) env_held = environment(span.data, span.size, w, h, pow2, baked, threads), env = env_held.get();
+        if (const Value* saved = image->get("kept")) {
+          // What another process kept of the environment (Environment::kept), named by "name".
+          Span span = payload(saved, "environment kept");
+          const std::string name = text(image->get("name"), "");
+          if (name.empty()) throw std::invalid_argument("the scene's environment kept has no name");
+          if (!shadow_pass)
+            env_held = environment((const uint8_t*)name.data(), name.size(), 0, 0, pow2, baked, threads, span.data,
+                                   span.size),
+            env = env_held.get();
+        } else {
+          Span span = payload(image->get("payload"), "environment");
+          const int w = (int)whole(image->get("width"), "environment's width", 1, TEXTURE_SIDE_MOST);
+          const int h = (int)whole(image->get("height"), "environment's height", 1, TEXTURE_SIDE_MOST);
+          if ((uint64_t)w * (uint64_t)h * 12 != span.size)
+            throw std::invalid_argument("the scene's environment is not width x height x 3 floats");
+          if (!shadow_pass) env_held = environment(span.data, span.size, w, h, pow2, baked, threads), env = env_held.get();
+        }
         ambient = (float)number(image->get("intensity"), 1);
       }
     } else {
@@ -2979,15 +3109,15 @@ std::string render(const std::string& scene_text, const uint8_t* blob, size_t si
   Value scene = Value::parse(scene_text);
   if (scene.kind != Value::OBJECT) throw std::invalid_argument("the scene is no object");
   const std::string format = text(scene.get("format"), "rgba");
-  if (format != "rgba" && format != "png" && format != "depth")
-    throw std::invalid_argument("the scene asks for a picture as " + format + ": rgba, png or depth");
+  if (format != "rgba" && format != "png" && format != "depth" && format != "environment")
+    throw std::invalid_argument("the scene asks for a picture as " + format + ": rgba, png or depth, or its environment");
   // A very large still's buffers are given back however it ends (and once drawn, before its picture is written out);
   // an ordinary one's are kept for the next.
   struct GiveBack {
     static void now() {
       if (Renderer::depths().capacity() > (size_t)1 << 24) {
-        std::vector<float>().swap(Renderer::depths());
-        std::vector<uint32_t>().swap(Renderer::colors());
+        Renderer::depths().release();
+        Renderer::colors().release();
       }
     }
     ~GiveBack() { now(); }
@@ -2996,6 +3126,13 @@ std::string render(const std::string& scene_text, const uint8_t* blob, size_t si
   renderer.depth_only = format == "depth";
   renderer.read(scene, blob, size);
   RENDER_SAY("read", started);
+  if (format == "environment") {
+    // No picture: the environment the scene's light names, as another process reads it back (Environment::kept);
+    // nothing where it would be as many bytes as "unless" says (what was read back, with no texel baked since).
+    if (!renderer.env) throw std::invalid_argument("the scene's light has no environment");
+    const double unless = number(scene.get("unless"), -1);
+    return unless == (double)renderer.env->kept_size() ? std::string() : renderer.env->kept();
+  }
   if (renderer.shadow_light >= 0 && !renderer.depth_only) {
     // The shadow's light looks at the scene first: its map, and where it sees each point.
     RENDER_CLOCK(casting);
@@ -3012,7 +3149,7 @@ std::string render(const std::string& scene_text, const uint8_t* blob, size_t si
     static struct {
       uint64_t key = 0;
       int size = 0;
-      std::shared_ptr<const std::vector<float>> map;
+      std::shared_ptr<const Samples<float>> map;
     } kept;
     const uint64_t key = seen.shadow_key();
     {
@@ -3021,7 +3158,7 @@ std::string render(const std::string& scene_text, const uint8_t* blob, size_t si
     }
     if (!renderer.shadow_held) {
       seen.draw_shadow();
-      renderer.shadow_held = std::make_shared<const std::vector<float>>(std::move(seen.own_depth));
+      renderer.shadow_held = std::make_shared<const Samples<float>>(std::move(seen.own_depth));
       std::lock_guard<std::mutex> hold(guard);
       kept.map = renderer.shadow_held, kept.key = key, kept.size = light.shadow_size;
     }

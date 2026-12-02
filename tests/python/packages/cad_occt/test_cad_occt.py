@@ -437,6 +437,31 @@ class CadOcct(unittest.TestCase):
         self.assertEqual(failed, [])
         self.assertEqual(got, [alone] * 4)
 
+    def test_the_environment_kept_draws_what_its_image_drew(self):
+        scene, payloads = self.still()
+        drawn = cad_occt.render(scene, payloads)
+        asked = json.loads(scene)
+        kept = cad_occt.render(json.dumps({**asked, "format": "environment"}), payloads)
+        self.assertEqual(kept[:8], b"VCENV001")
+        self.assertEqual(cad_occt.render(json.dumps({**asked, "format": "environment", "unless": len(kept)}), payloads),
+                         b"", "nothing baked since it was kept")
+
+        def lit_by(data, name, **changes):
+            environment = {key: value for key, value in asked["light"]["environment"].items()
+                           if key not in ("payload", "width", "height")}
+            environment.update(kept=len(asked["payloads"]), name=name, **changes)
+            again = {**asked, "payloads": asked["payloads"] + [len(data)],
+                     "light": {**asked["light"], "environment": environment}}
+            return cad_occt.render(json.dumps(again), payloads + data)
+
+        self.assertEqual(lit_by(kept, "the sky, kept"), drawn)
+        for at, (data, changes, words) in enumerate((
+                (kept[:-3], {}, "environment kept is"), (b"VCENV000" + kept[8:], {}, "no environment"),
+                (kept, {"specularSize": 3}, "another environment's"), (kept + b"\0", {}, "another environment's"),
+                (kept, {"name": ""}, "has no name"))):
+            with self.subTest(words=words), self.assertRaisesRegex(cad_occt.Refused, words):
+                lit_by(data, **{"name": f"the sky, broken {at}", **changes})
+
     def test_a_scene_out_of_range_is_refused_by_what_it_asks(self):
         scene, payloads = self.still()
         asked = json.loads(scene)

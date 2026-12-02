@@ -198,8 +198,10 @@ VC_API uint8_t *vc_drawing(int32_t doc, uint32_t *out_len);
  *   "width", "height"   the picture in pixels, 1 to 16384 each (required)
  *   "samples"           1, 2, 4 or 8 a pixel (8), OpenGL's standard positions; width x height x samples at most 2^26
  *   "format"            "rgba" (width x height x 4 bytes, sRGB, opaque, the top row first), "png" (a PNG of the same
- *                       RGB, deflated at level 6) or "depth" (a float32 a pixel, 0 at the near plane to 1 at the far
- *                       and where nothing is drawn) ("rgba")
+ *                       RGB, deflated at level 6), "depth" (a float32 a pixel, 0 at the near plane to 1 at the far
+ *                       and where nothing is drawn) or "environment" (no picture: the light's environment as another
+ *                       process reads it back, its "kept" below, with each specular texel baked so far; nothing where
+ *                       it would be "unless" bytes long) ("rgba")
  *   "threads"           how many threads draw it natively, 0 for one a processor (0); WebAssembly draws with one. The
  *                       bytes are the same at any number
  *   "background"        [r, g, b] linear, 0..1, behind everything ([1, 1, 1])
@@ -216,7 +218,9 @@ VC_API uint8_t *vc_drawing(int32_t doc, uint32_t *out_len);
  *                       {"resolution" (16 to 4096; 4096), "bias" (0.002)}: the first light with one casts it}...],
  *                       "environment": {"payload": float32 RGB a pixel, an equirectangular image, "width", "height",
  *                       "intensity" (1), "specularSize" (a power of two, 1 to 9; 9), "specularSamples" (1 to 4096;
- *                       256)}}: OCCT's PBR lighting
+ *                       256)}, or in place of its image {"kept": payload, an "environment" answer for the same
+ *                       "specularSize" and "specularSamples", "name": what it was made of, which a process holds it
+ *                       by}: the same pictures, with nothing decoded or baked again}: OCCT's PBR lighting
  *     or "phong"        {"ambient", "specular", "shininess" (0..1 of 128), "lights": as "light"'s}: OCCT's Phong
  *   "draw"              [item...], drawn in order: the opaque of the model's layer first, then each layer's
  *                       see-through items over them, blended in this order
