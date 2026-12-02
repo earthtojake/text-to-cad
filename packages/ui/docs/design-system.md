@@ -187,8 +187,9 @@ layout, never a surface. Why: chrome reads as chrome over any canvas, light or d
 
 | Surface | How | Look | Used by |
 | --- | --- | --- | --- |
-| Frosted chrome | `globals.css`, "The frosted surface" | the sidebar's colour at `--frost-panel`, a 12px blur, the `--frost-border` hairline on its inner edge | the navbar, the docked panel, a phone's sheet (its frost layer) |
-| Floating chrome | `FLOATING_CHROME_SURFACE_CLASS` (`.cad-frost`) | the same frost, thinner (`--frost-bar`), a hairline border, `shadow-sm`, a faint halo round what it holds | the strip, sub-toolbars, the tool stack, Quick Edit's bar, the bars over a pick and picked ink |
+| Docked chrome | `bg-sidebar` | opaque, a 1px rule on its inner edge | the navbar, a tab's actions row |
+| Frosted chrome | `globals.css`, "The frosted surface" | the sidebar's colour at `--frost-panel`, an 18px blur, a 1px rule on its inner edge | the docked panel, a phone's sheet (its frost layer) |
+| Floating chrome | `FLOATING_CHROME_SURFACE_CLASS` | the popover colour at 90%, a border, `shadow-md`, `backdrop-blur-sm` | the strip, sub-toolbars, the tool stack, Quick Edit's bar, the bar over picked ink |
 | Popups | `FLOATING_SURFACE_CLASS` | the popover colour at 95%, a border, `shadow-sm`, `backdrop-blur-md` | dropdown lists, tool menus, the app menu, the view's menu, the name menu, chip lists |
 | Cards | `PANEL_PEEK_CARD_CLASS`, `SettingsCard` | opaque `bg-sidebar`, a border, `shadow-md`, 10px corners | the panel's peek, the Display card, Preview's Settings |
 | On the picture | the picture's scheme | the zoom: the foreground at 6% (10% under the pointer, 14% open), haloed; the update status: the background at 95% | the corner's zoom, the update status; Preview's bar has no surface |
@@ -198,28 +199,27 @@ so the curves run parallel. A card is 10px. Rows, pills, fields, menus, chips an
 
 ### The frosted surface
 
-The picture fills the window and the chrome floats over it (`viewer-ux.md`, "Nothing moves under the pointer"). What
-floats is one surface, its values tokens (`tokens.css`), never literals in a component:
+The panel floats over the picture's left edge (`viewer-ux.md`, "Nothing moves under the pointer"), and a phone's sheet
+over the model. They are one surface, its values tokens (`tokens.css`), never literals in a component; nothing else
+is frosted (the navbar, the strip and Quick Edit keep their surfaces, above):
 
-- **Colour**: the app's `--sidebar`, translucent: `--frost-panel` (60% light, 68% dark) for the navbar, the panel and
-  a phone's sheet; `--frost-bar` (45% light, 52% dark) for the small bars over the model, so they read as glass. A dark
-  frost over a light model takes more of its own colour to read as a clean dark surface, not a grey box.
-- **Blur**: `--frost-blur`, 8px, no saturation: the model behind is softly recognisable and lends it no tint. Every
+- **Colour**: the app's `--sidebar` at `--frost-panel` (88% light, 96% dark), so the panel reads as the opaque navbar
+  beside it, with only a soft hint of the model through it. A dark frost over a light model takes more of its own
+  colour to read as the dark navbar, not a grey box.
+- **Blur**: `--frost-blur`, 18px, no saturation: the model behind is a soft shape and lends it no tint. Every
   `backdrop-filter` has its `-webkit-` twin (Safari).
-- **Edge**: one hairline, `--frost-border` (the input's colour: `--border` a step stronger in the dark theme): the
-  navbar's full-width bottom edge, the panel's right edge, a bar's border. The panel and a phone's sheet start under the
-  navbar's line.
+- **Edge**: the panel's rule on its right, `--border`, as before.
 - **Inside**: the sidebar's text and rows; accent fills (hover, the open tab) are washes of the text's colour, which
-  read on any frost. A bar's text and icons have a faint halo in the surface's colour, and Quick Edit's placeholder is
-  a step stronger than muted. Rows scrolling under the panel's head fade over 8px instead of being cut off.
-- **Presses**: a frosted surface takes every press over it; there is no orbiting through the panel.
+  read on any frost. Rows scrolling under the panel's head fade over 8px instead of being cut off.
+- **A phone's sheet**: transparent over a frost layer of its own, always mounted, that only moves with it, so WebKit
+  draws the frost on every open.
+- **Presses**: the frosted surface takes every press over it; there is no orbiting through the panel.
 
 ### Layering
 
 The view's layers, bottom to top (`kit/shell/ViewFrame.jsx`). New chrome joins one of them.
 
-1. **The picture** and what stands on it: the corner, the notice, the loading cover, Preview's chrome. It runs up under
-   the navbar; everything above stands in the view's area under it (`VIEW_AREA_STYLE`).
+1. **The picture** and what stands on it: the corner, the notice, the loading cover, Preview's chrome.
 2. **The panel**, docked over the picture's left edge (`z-20`); over both, **the alert card** (`z-30`), centred on the
    whole view and over the docked panel where they meet; and the panel's peek over all of them (`z-40`).
 3. **The top layer** (`data-view-top-layer`, `z-50`): the strip, its rows, the tool stack and Quick Edit.

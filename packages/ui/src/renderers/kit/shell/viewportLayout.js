@@ -3,11 +3,6 @@ import { CHROME_INSET_PX, CORNER_INSET_PX } from "../../../lib/chromeInset.js";
 // The chrome's inset from the viewer's edges: the gap between the tool strip and the stack under
 // it, so the strip sits as far from the corner as the panels sit from the strip.
 export const VIEWPORT_INSET_PX = CHROME_INSET_PX;
-// The view's area, where everything over the picture stands: the whole view under the frosted navbar, whatever the panel
-// does (`--cad-navbar-h`, the navbar's height where it floats over the view, `FileViewer.tsx`; 0 without one). The
-// frame's stage, its strip's layer and its alert card's all take it (`ViewFrame.jsx`), so what is centred over the
-// picture is centred on one box. The picture alone runs up under the navbar.
-export const VIEW_AREA_STYLE = Object.freeze({ top: "var(--cad-navbar-h, 0px)" });
 // The height of the row the update status stands in at the top centre where there is no strip (a load, a compact
 // host, Preview: `ViewFrame.jsx`), from the view's inset. Not the strip's: the strip is a 40px bar of 28px tiles
 // (`STRIP_BAR_PX`, below; `FloatingToolBar.js`).
@@ -23,8 +18,7 @@ export const VIEWPORT_TOP_BAR_PX = 48;
 export const VIEWPORT_CUBE_SIZE = "6rem";
 export const VIEWPORT_CORNER_INSET_PX = 2;
 export const VIEWPORT_CUBE_TOP_PX = CHROME_INSET_PX;
-// The cube is drawn in the picture's box, which runs up under the navbar: it stands below it.
-export const VIEWPORT_CUBE_TOP = `calc(${VIEWPORT_CUBE_TOP_PX}px + var(--cad-viewport-corner-top, 0px) + var(--cad-navbar-h, 0px))`;
+export const VIEWPORT_CUBE_TOP = `calc(${VIEWPORT_CUBE_TOP_PX}px + var(--cad-viewport-corner-top, 0px))`;
 // Where the tool stack under the strip stops: 84px off the bottom, clear of Quick Edit's bar there.
 export const VIEWPORT_STACK_BOTTOM = "84px";
 // A flat view's zoom stands with its outer edge the corner's inset (`CORNER_INSET_PX`) in from the edge, measured as the

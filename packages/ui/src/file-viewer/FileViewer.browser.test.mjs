@@ -103,13 +103,12 @@ test("the update button is the navbar's outermost control, and a failed update i
   const [row, box] = await Promise.all([navbar.boundingBox(), button.boundingBox()]);
   assert.equal(Math.max(...controls), box.x + box.width, "the last of the row's controls, outermost");
   assert.ok(row.x + row.width - (box.x + box.width) <= 16, `at the row's right end: ${JSON.stringify([row, box])}`);
-  // The one alert card, centred over what is under the navbar (which floats over the body), as a view's card is over the view.
+  // The one alert card, centred over what is under the navbar, as a view's card is over the view.
   const card = pane().locator("[data-host-alert] [role=alert]");
   await card.waitFor();
   const [at, body] = await Promise.all([card.boundingBox(), payload().evaluate((element) => element.closest(".overflow-hidden").parentElement.getBoundingClientRect().toJSON())]);
-  const under = row.y + row.height;
-  assert.ok(Math.abs(at.x + at.width / 2 - (body.x + body.width / 2)) <= 1 && Math.abs(at.y + at.height / 2 - (under + body.bottom) / 2) <= 1,
-    `centred over the view: ${JSON.stringify([body, under, at])}`);
+  assert.ok(Math.abs(at.x + at.width / 2 - (body.x + body.width / 2)) <= 1 && Math.abs(at.y + at.height / 2 - (body.y + body.height / 2)) <= 1,
+    `centred over the view: ${JSON.stringify([body, at])}`);
   assert.ok(at.y >= row.y + row.height, "under the navbar");
   assert.equal(await card.getByRole("heading").textContent(), "Couldn’t update to 0.9.1");
   assert.deepEqual((await card.innerText()).split("\n").filter(Boolean), ["Couldn’t update to 0.9.1",

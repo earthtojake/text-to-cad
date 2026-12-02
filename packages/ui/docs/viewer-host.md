@@ -648,7 +648,7 @@ moving as it opens or shuts (collapsed on its own where under 640px of the view 
 opens or closes it on that file; a mouse resting on its toggle peeks
 it over the model as a floating card, and only the toggle pins it), Quick Edit's bar always at the bottom, one row (its attachments a row above it while something is picked), centred on the window as the strip is
 (the panel never moves either; where they meet it they stand over it), the bottom row Quick Edit's alone, and at the
-top-right the camera's own control alone: the view cube (a 6rem box, 2px from the right edge and 8px under the navbar, the picture running up under it), or a flat view's
+top-right the camera's own control alone: the view cube (a 6rem box, 2px from the right edge and 8px off the top), or a flat view's
 "100%" zoom dropdown. Under a file's navbar the view's settings are its right end for every kind of file — **Display**,
 a toggle whose card docks under the navbar at the view's right edge, over the cube (a 3D view's Projection | Style,
 Background, Show grid; a board's Side, Mode, in 3D Projection | Style, Background; a drawing's Background,

@@ -309,21 +309,15 @@ export function FileViewer({ file, name, filePath = null, host, renderers, state
   // centred over what is under the navbar, as a view's card is over the view: one card at a time, so it waits while a
   // file's own card is up or the file would not open (its page says why).
   const hostCard = navbar && alert?.card && !fileCards && loaded.status !== "error" ? alert.card : null;
-  return <I18nProvider locale={locale}><ViewerMobileContext.Provider value={mobile}><ViewerHostContext.Provider value={host}><ViewerElementContext.Provider value={viewerElement}><NavbarSlotsContext.Provider value={homeSlots}><NavbarViewSlotContext.Provider value={navbar && path ? viewSlot : null}><PanelPeekContext.Provider value={peek}><div className="text-to-cad-file-viewer text-ui font-normal flex h-full min-h-0 min-w-0 flex-col overflow-hidden" ref={bindElement} data-viewer-layout={layout ? undefined : mobile ? "mobile" : "desktop"} data-viewer-pinned-layout={layout}
-    data-navbar-overlay={navbar ? "" : undefined} tabIndex={-1}>
+  return <I18nProvider locale={locale}><ViewerMobileContext.Provider value={mobile}><ViewerHostContext.Provider value={host}><ViewerElementContext.Provider value={viewerElement}><NavbarSlotsContext.Provider value={homeSlots}><NavbarViewSlotContext.Provider value={navbar && path ? viewSlot : null}><PanelPeekContext.Provider value={peek}><div className="text-to-cad-file-viewer text-ui font-normal flex h-full min-h-0 min-w-0 flex-col overflow-hidden" ref={bindElement} data-viewer-layout={layout ? undefined : mobile ? "mobile" : "desktop"} data-viewer-pinned-layout={layout} tabIndex={-1}>
     {navbar ? (path
       ? <ViewerNavbar onHome={host.navigation.home} menu={menu} history={history} file={navigationPath ?? path} name={shown?.file.name || name} kind={model ? "model" : "file"} explorer={explorer} recent={recentMenu} fileMenu={fileMenu} trailing={trailing} actions={navbarActions}
         update={update} panels={panelToggles} viewSlot={setViewSlot} />
       : <ViewerNavbar menu={menu} history={history} trailing={trailing} actions={navbarActions} update={update} homeSlots={home ? homeSlotRefs : null} />) : null}
     <div className="relative flex min-h-0 min-w-0 flex-1 overflow-hidden">
-      <ViewerAlertSlotContext.Provider value={alertSlot}><div ref={bodyBox} className="min-w-0 flex-1 overflow-hidden" style={BODY_UNDER_NAVBAR}>{body}</div></ViewerAlertSlotContext.Provider>
+      <ViewerAlertSlotContext.Provider value={alertSlot}><div ref={bodyBox} className="min-w-0 flex-1 overflow-hidden">{body}</div></ViewerAlertSlotContext.Provider>
       {hostCard ? <div className="contents" data-host-alert="">{hostCard}</div> : null}
       {overlay}
     </div>
   </div></PanelPeekContext.Provider></NavbarViewSlotContext.Provider></NavbarSlotsContext.Provider></ViewerElementContext.Provider></ViewerHostContext.Provider></ViewerMobileContext.Provider></I18nProvider>;
 }
-
-// The navbar floats over the body (`data-navbar-overlay`, `globals.css`): what the body shows starts under it, and a
-// view's frame (`ViewFrame.jsx`) and the home's library reach back up under it, the picture and the cards seen through
-// its frost.
-const BODY_UNDER_NAVBAR = { paddingTop: "var(--cad-navbar-h, 0px)" };

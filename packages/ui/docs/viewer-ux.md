@@ -37,12 +37,12 @@ These reasons decide the cases the table does not:
   board's layers, and not navbar switches, since the navbar is the same for every file.
 - **Tools go on the strip, and only tools.** Display and Preview are not tools: pressing one leaves the tool in hand.
 - **What is selected is read in Quick Edit's chips,** never in a panel pane: the panel's lists are the hierarchy.
-- **Nothing moves under the pointer.** No panel pushes anything, the model included: the picture fills the window and
-  the chrome floats over it, as Fusion's does. Everything drawn over the view (the strip and the tool row, Quick Edit,
-  the alert card, the loading step, the update line, the selection bars, a drawing's empty line, Preview's chrome) is
-  centred on the whole view under the navbar (`VIEW_AREA_STYLE`), the panel open or shut. Only a fit knows where the
-  panel stands: it frames the model in what the navbar and an open panel leave of the picture, and opening or closing
-  the panel later moves nothing ([The panel](#the-panel)). What is drawn on the model (labels, measurements, ink) and
+- **Nothing moves under the pointer.** No panel pushes anything, the model included: the picture fills the view under
+  the navbar and the panel floats over its left edge, as Fusion's Browser does. Everything drawn over the view (the
+  strip and the tool row, Quick Edit, the alert card, the loading step, the update line, the selection bars, a
+  drawing's empty line, Preview's chrome) is centred on the whole view, the panel open or shut. Only a fit knows where
+  the panel stands: it frames the model in the room there is (right of an open panel), opening or closing the panel
+  moves nothing, and the next fit frames in the room there is then ([The panel](#the-panel)). What is drawn on the model (labels, measurements, ink) and
   the corner stay with it. Search replaces the panel's head row. A card opens over the view and never pushes it.
 - **What belongs to the picture takes the picture's colours.** Whatever is drawn over a 2D or 3D view (the loading
   cover, the update line, the corner, Preview's bar and cover) follows the view's Background or Preview's backdrop,
@@ -51,10 +51,9 @@ These reasons decide the cases the table does not:
 
 ## The page
 
-The viewer has two pages. A file's page is the picture filling the window, with the navbar floating over its top, the
-panel over its left edge and the rest of the chrome over it. The home is the library scrolling under the navbar. The
-navbar, the panel, a phone's sheet and the small bars over the model (the strip, the tool row, the selection bars,
-Quick Edit) are the frosted surface ([The frosted surface](design-system.md#the-frosted-surface)).
+The viewer has two pages. A file's page is the navbar over the view: the picture filling the view, the panel over its
+left edge, and the chrome that floats over the picture. The home is the navbar over the library. The panel, and a
+phone's sheet, are the frosted surface ([The frosted surface](design-system.md#the-frosted-surface)).
 
 - `FileViewer.tsx` owns the navbar and its menus. `ViewFrame.jsx`, the one frame every renderer mounts (2D or 3D), owns
   everything in the view: the panel, the strip and the row under it, the update line, the corner, the Display card,
@@ -69,10 +68,8 @@ Quick Edit) are the frosted surface ([The frosted surface](design-system.md#the-
 
 ### The navbar
 
-- One row, the control's height plus 12px (40px; 48px on a phone), the strip's height, on the frosted surface with its
-  hairline under it, full width, the same over every file and the home (`ViewerNavbar.jsx`, `navbarRow.js`). It floats:
-  a file's picture runs up under it and the home's library scrolls under it, its column starting the navbar's height
-  lower so nothing is hidden at rest (`--cad-navbar-h`). The home's filter row is not sticky.
+- One row, the control's height plus 12px (40px; 48px on a phone), the strip's height, on `bg-sidebar` with a rule
+  under it, the same over every file and the home (`ViewerNavbar.jsx`, `navbarRow.js`).
 - It is there from the first paint: the web page draws a static bar before its script runs, then `StartingView.tsx`
   draws the real frame, toggle, logo and name included. Why: nothing appears or moves as the app takes over.
 - **Left**, edge to edge: the panel toggle (over a file that has a panel); the logo, which opens the app menu; Back and
@@ -132,13 +129,16 @@ Quick Edit) are the frosted surface ([The frosted surface](design-system.md#the-
 
 ### The panel
 
-- One panel, docked over the picture's left edge from the navbar to the window's bottom, on the frosted surface with a
-  hairline on its right (`FlatPanel.jsx`, `PanelSurface.jsx`, `sidebars.js`). It takes every press over it.
-- **Open, it overlays; nothing moves.** The picture keeps the whole window, and showing or hiding the panel moves
-  neither the model nor anything over it. A fit (the first framing, F, Zoom to fit, Zoom to selection, a cube face)
-  frames the model in what the navbar and an open panel leave of the picture, by the cameras' view offset, so the orbit
-  still turns about the model's centre (`lib/viewClearance.js`). Why: as in Fusion, a glance at the tree should not
-  move the model, and a panel that pushed moved it on every toggle.
+- One panel, docked over the picture's left edge at the view's full height, on the frosted surface with a rule on its
+  right: it reads as the navbar beside it, with a soft hint of the model through it (`FlatPanel.jsx`,
+  `PanelSurface.jsx`, `sidebars.js`). It takes every press over it.
+- **Open, it overlays; nothing moves.** The picture keeps the whole view, and showing or hiding the panel moves
+  neither the model nor anything over it. Zoom to fit is always based on the room there is: a fit (the first framing,
+  F, Zoom to fit, Zoom to selection, a cube face) frames the model right of an open panel, by the cameras' view offset
+  in 3D, so the orbit still turns about the model's centre, and by a flat view's own fit on a board, schematic or
+  drawing (`lib/panelClearance.js`). Toggling the panel changes the room but moves nothing; the next fit frames the
+  model in the room there is then. Why: as in Fusion, a glance at the tree should not move the model, and a panel that
+  pushed moved it on every toggle.
 - **Collapsed, it leaves nothing** over the model: no rail, no hot edge. A pick never opens it.
 - **The peek.** A mouse or pen resting 250ms on the toggle (`PANEL_PEEK_DELAY_MS`) shows the collapsed panel as a card
   over the view, 4px in from the window's left, the navbar and the view's bottom, its contents where a pinned panel's
@@ -249,7 +249,7 @@ The bar where a person writes a note to their agent about what is on screen (`Qu
   in Preview, and absent in a compact view. Why: a bar that came and went was not there when wanted.
 - **One row at rest**: the note ("Describe a change…") with its buttons at the right of its last line. A row of
   attachments appears above it only while something is attached; the bar grows upward, its bottom and note in place.
-  One surface, the strip's frosted glass, at rest and in use: no dimmed rest state.
+  One solid surface, the strip's, at rest and in use: no dimmed rest state.
 - **Placement**: 16px off the bottom, centred on the whole view, at most 400px wide (else the view less 16px a side),
   placed by CSS alone: no panel moves it, and where they meet it stands over the panel. On a phone it spans the view
   less 8px a side, above the safe area. The bottom of the view is Quick Edit's alone.
@@ -278,7 +278,7 @@ The bar where a person writes a note to their agent about what is on screen (`Qu
   ([Two scales](design-system.md#two-scales)); what changes in the layout is below.
 - **The page is pinned** (`fixed inset-0`) and never scrolls.
 - **The navbar** is 48px, with no Back or Forward (no room). Display and Preview stay in it, without tooltips.
-- **The panel is a sheet** from the left, under the navbar's hairline and over the model: 85% of the width, at most
+- **The panel is a sheet** from the left, under the navbar and over the model: 85% of the width, at most
   20rem, with no scrim, on the frosted surface (a frost layer of its own, always mounted, that slides with it: WebKit
   dropped a frost carried by the sheet's own mount and slide on alternate opens). It slides in over 100ms and out over
   80ms, starts closed, is never kept open, and has no grip and no peek. The strip and Quick Edit are hidden while it is
@@ -463,7 +463,7 @@ their handle ("#9C").
 **Opening a file** shows one indicator, `LoadingStep`, the same in every phase and every view:
 
 - A step line ("Reading model", its count at the right) over a thin bar (its share, or a sliding segment where the
-  share is unknown), 240px wide and centred on the whole view under the navbar (the
+  share is unknown), 240px wide and centred on the whole view (the
   cover is the picture's; no panel moves the step). No mark, no spinner, no headline. The steps are a
   closed vocabulary ("Finding file", "Reading model"…), never the engine's own words.
 - It stands on the viewer's Background, in that scheme's ink; Preview's cover stands on Preview's backdrop. Why: a
@@ -481,8 +481,8 @@ top centre of the whole view where there is none): after 150ms, a small spinner 
 model…"), or "Couldn't update view" with Retry. It never blocks anything. On a phone it is an icon with a popover.
 
 **The alert card** says what went wrong, over the view: Retry (which reloads the file), Report Issue where the host has
-a tracker, and Details with a copy button. It is centred on the whole view under the navbar, as the strip and Quick
-Edit are, and no panel moves it: where it meets the docked panel it stands over it. Its icon, first of the navbar's right-hand controls,
+a tracker, and Details with a copy button. It is centred on the whole view, as the strip and Quick Edit are, and no
+panel moves it: where it meets the docked panel it stands over it. Its icon, first of the navbar's right-hand controls,
 shows for as long as the alert stands, the card open or put away. A card the model survives (a failed update, a
 warning) has an X; it then stays away while that alert stands, and its icon toggles it, bringing it back or putting
 it away as the X does. A card the model does not survive stays: its icon only says it is there.
@@ -769,5 +769,8 @@ A file shown in a page of its own takes the keyboard where nothing else has it, 
   view's centre. The panel floats, as Fusion's Browser does, and only a fit accounts for it.
 - **A panel with no surface, its rows drawn on the picture.** Tried, with a halo round the text: it read as outlined
   text over geometry. The frosted surface reads in both themes over any model.
+- **A frosted navbar, strip and Quick Edit, the model running under the navbar.** Tried: thin glass over a busy model
+  read as washed out, and the bars lost their edge. They keep their solid surfaces; only the panel, which covers the
+  most model, is frosted, and as dense as the navbar beside it.
 - **A Motion tab beside Joints, and a Reset on the transport.** One subject is one tab, with one Reset.
 - **Pencil and Shapes as two tools.** Draw is the one drawing tool, and its row holds them all.

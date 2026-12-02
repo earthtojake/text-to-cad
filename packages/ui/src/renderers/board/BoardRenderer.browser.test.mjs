@@ -136,16 +136,15 @@ test('a board opens fitted on its own background, its track in KiCad’s red, an
   const pane = page.getByTestId('one');
   const fitted = await frame(pane);
   const canvas = await canvasOf(pane).boundingBox();
-  // The board's fit: its margin, in what the navbar (over its top) and an open panel (over its left edge) leave of the
-  // canvas, clear of the tool strip the frame measures there (`lib/viewClearance.js`).
-  const { strip, left, top } = await pane.evaluate(element => {
+  // The board's fit: its margin, in what an open panel (over its left edge) leaves of the canvas, clear of the tool
+  // strip the frame measures over its top (`lib/panelClearance.js`).
+  const { strip, left } = await pane.evaluate(element => {
     const frame = element.querySelector('[data-slot=cad-file-view]'), box = element.querySelector('[data-board-surface] canvas').getBoundingClientRect();
-    const stage = frame.querySelector(':scope > [data-cad-canvas]').getBoundingClientRect();
     const panel = frame.querySelector(':scope > aside[data-panel-overlay="docked"][data-open]:not([hidden])');
     return { strip: Number.parseFloat(getComputedStyle(frame).getPropertyValue('--cad-tools-bottom')) || 0,
-      left: panel ? panel.getBoundingClientRect().right - box.left : 0, top: stage.top - box.top };
+      left: panel ? panel.getBoundingClientRect().right - box.left : 0 };
   });
-  const room = fitPlotTransform(layoutPlot(BOARD), Math.round(canvas.width) - left, Math.round(canvas.height), { top: strip + top });
+  const room = fitPlotTransform(layoutPlot(BOARD), Math.round(canvas.width) - left, Math.round(canvas.height), { top: strip });
   const transform = { ...room, offsetX: room.offsetX + left };
   const at = ([x, y]) => pageToScreen(transform, x, y);
   // The board on the app's canvas: the theme's background off the page as on it, the board's area shadowed
@@ -177,8 +176,8 @@ const project3d = (camera, point, width, height) => {
   const unit = a => { const l = Math.hypot(...a); return a.map(v => v / l); };
   const forward = unit(sub(camera.target, camera.position)), right = unit(cross(forward, camera.up)), up = cross(right, forward);
   const d = sub(point, camera.target);
-  const shift = camera.viewShift ?? { x: 0, y: 0 };
-  return [shift.x + (dot(d, right) / (camera.halfHeight * camera.aspect) + 1) / 2 * width, shift.y + (1 - dot(d, up) / camera.halfHeight) / 2 * height];
+  const shift = camera.viewShift ?? 0;
+  return [shift + (dot(d, right) / (camera.halfHeight * camera.aspect) + 1) / 2 * width, (1 - dot(d, up) / camera.halfHeight) / 2 * height];
 };
 
 test('in 3D the board is its two faces in the 2D colours, a press on a pad’s pixels picks what the 2D press picks, and its view controls and the corner’s pill stay, the pill zooming the camera', async (t) => {

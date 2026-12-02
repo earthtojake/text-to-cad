@@ -927,25 +927,24 @@ test('a file opens framed at 100% of its own ruler: the open fit is the fit, wha
     const canvas = document.querySelector('[data-testid="one"] [aria-busy] > div > canvas');
     const frame = canvas.closest('[data-slot=cad-file-view]');
     const strip = Number.parseFloat(getComputedStyle(frame).getPropertyValue('--cad-tools-bottom')) || 0;
-    // What the navbar and an open panel leave of the picture, which runs under both: the room a fit frames in.
-    const box = canvas.getBoundingClientRect(), stage = frame.querySelector(':scope > [data-cad-canvas]').getBoundingClientRect();
+    // What an open panel leaves of the picture, which runs under it: the room a fit frames in.
+    const box = canvas.getBoundingClientRect();
     const panel = frame.querySelector(':scope > aside[data-panel-overlay="docked"][data-open]:not([hidden])');
-    const [width, height] = [box.width - (panel ? panel.getBoundingClientRect().right - box.left : 0), box.height - (stage.top - box.top)];
+    const width = box.width - (panel ? panel.getBoundingClientRect().right - box.left : 0);
     return { projection: camera.projection, halfHeight: camera.halfHeight, zoomPercent: camera.zoomPercent,
-      bounds: camera.originalBounds, aspect: width / height, room: [strip, height], viewShare: height / box.height };
+      bounds: camera.originalBounds, aspect: width / box.height, room: [strip, box.height] };
   });
   assert.equal(opened.projection, 'orthographic');
   // 100% means "framed as the file opens". It is a ruler the viewport computes independently
   // of the fit, so the two agreeing is the whole claim: a fit taken under the opening
   // PERSPECTIVE lens and then converted to orthographic used to land near 89% of it.
   assert.equal(Math.round(opened.zoomPercent), 100, `opened at ${opened.zoomPercent}% of its own ruler`);
-  // And it is the half-height the fit mathematics gives for this box at the aspect of what the navbar and an open
-  // panel leave of the canvas, in the room the strip leaves under it there, the camera's whole half-height spanning the
-  // canvas (`viewShare`).
+  // And it is the half-height the fit mathematics gives for this box at the aspect of what an open panel leaves of the
+  // canvas, in the room the strip leaves under it.
   const expected = interactiveCameraFrameForBounds(THREE, {
     camera: Object.assign(new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 1000), { fov: CAD_DEFAULT_VERTICAL_FOV_DEGREES }),
     controls: { target: new THREE.Vector3() }, bounds: opened.bounds, frameAspect: opened.aspect,
-    minRadius: 0, viewDirection: DEFAULT_VIEW_DIRECTION, viewUp: WORLD_UP, room: fitRoom(...opened.room), viewShare: opened.viewShare,
+    minRadius: 0, viewDirection: DEFAULT_VIEW_DIRECTION, viewUp: WORLD_UP, room: fitRoom(...opened.room),
   }).halfHeight;
   assert.ok(Math.abs(opened.halfHeight - expected) / expected < 0.01,
     `framed at the fit for this aspect: ${opened.halfHeight} vs ${expected}`);
@@ -954,10 +953,10 @@ test('a file opens framed at 100% of its own ruler: the open fit is the fit, wha
   const canvas = pane.locator('[aria-busy] > div > canvas').first();
   // The share of the drawn frame that is the model: read the middle/upper canvas region,
   // clear of the bottom prompt action and the viewport controls at the right edge, with the strip
-  // (the view's controls, over the top centre), the navbar and the panel (over the picture's top and left) hidden: the
-  // canvas's own pixels.
+  // (the view's controls, over the top centre) and the panel (over the picture's left edge) hidden: the canvas's own
+  // pixels.
   const inkFraction = async () => {
-    const png = PNG.sync.read(await canvas.screenshot({ style: '[data-cad-tool-groups], [data-viewer-navbar], aside[data-flat-panel] { visibility: hidden !important; }' }));
+    const png = PNG.sync.read(await canvas.screenshot({ style: '[data-cad-tool-groups], aside[data-flat-panel] { visibility: hidden !important; }' }));
     const background = [png.data[0], png.data[1], png.data[2]];
     const columns = Math.floor(png.width * 0.8);
     const rows = Math.floor(png.height * 0.8);
@@ -1177,17 +1176,15 @@ test('a renderer says more about its load than a download: finding the file, edi
   assert.equal(await card.count(), 0, 'and raises nothing');
 
   // THE CUBE IS THE TOP-RIGHT CORNER'S: its 6rem box (square: one uniform scale; the cube, its axes and their letters)
-  // 8px under the navbar (the picture runs up under it) and 2px from the right, and the bottom row is Quick Edit's
-  // alone: the tool stack stops clear of it.
+  // 8px off the top and 2px from the right, and the bottom row is Quick Edit's alone: the tool stack stops clear of it.
   // The cube stands alone in its corner; View and Preview are the navbar's, at its right end, View left of Preview; the
   // strip is the tools alone, no rule. The bottom middle is the host's (a composer, on some).
   const frameBox = await canvasElement.boundingBox();
   const cubeBox = await pane.getByLabel('View cube', { exact: true }).boundingBox();
   const stackBox = await pane.locator('[data-cad-tool-groups]').boundingBox();
-  const navbarBox = await pane.locator('[data-viewer-navbar]').boundingBox();
-  const offTop = cubeBox.y - Math.max(frameBox.y, navbarBox ? navbarBox.y + navbarBox.height : frameBox.y);
+  const offTop = cubeBox.y - frameBox.y;
   assert.deepEqual([Math.round(cubeBox.width), Math.round(cubeBox.height)], [96, 96], 'the cube\'s box, 6rem square');
-  assert.ok(Math.abs(offTop - 8) < 0.5, `the view cube sits 8px under the navbar: ${offTop}px`);
+  assert.ok(Math.abs(offTop - 8) < 0.5, `the view cube sits 8px off the top: ${offTop}px`);
   const offRight = frameBox.x + frameBox.width - cubeBox.x - cubeBox.width;
   assert.ok(Math.abs(offRight - 2) < 0.5, `the view cube stands 2px from the right edge: ${offRight}px`);
   assert.ok(stackBox.y + stackBox.height <= frameBox.y + frameBox.height - 84 + 0.5, 'the tool stack stops clear of Quick Edit\'s row');
