@@ -11,7 +11,9 @@ The engine keeps no record of a document: what it says of one is read from the f
 path. A document's state (`models.STATES`, what `cad server status` lists):
 
 - `live`: a live worker holds it, with its memo and its trace: its page is the model, its parameters editable
-  and its provenance asked of that worker.
+  and its provenance asked of that worker. A script's own worker (**A script's worker**), which builds what a
+  run calls, holds its documents the same way, said in its `state.json` (`documents`) and asked at its door
+  (`where`, `parameters`, `preview`); the pages read the running server's rows alone, of the builds it made.
 - `held`: no worker holds it, and its `.xbf` is there: the engine answers it from that file, as it answers any
   file -- a page reads it by its id and reads it again when its bytes change, `cad inspect`, an export and
   a snapshot by its id go to the documents worker with its path (`Daemon.document`), and what made an element is
@@ -48,10 +50,10 @@ build123d shape a program holds, from a script or a REPL. In the caller, the sha
 document as a build makes one (`document.collect`, `to_xcaf`) and serialised (`document.to_bytes`),
 the declarations on it with it -- its joints, mechanism states, configuration sequences and
 couplings -- and its GLB animations, passed as `animations=[...]` (the `animation()` builders, each
-on the shape or a part of it), since there is no body to declare them in. The daemon (`{"op":
-"shape"}`, `Models.hand_over`) reads the bytes through the documents worker, writes them as its `.xbf` (at
-the path given, relative to the calling script's folder or, where there is none, the working folder; the caller
-writes it where the engine could not) and serves its page from that file, a file like any model's from then on.
+on the shape or a part of it), since there is no body to declare them in. The caller writes them as its `.xbf`
+itself (at the path given, relative to the calling script's folder or, where there is none, the working
+folder; only where it differs or is missing), a file like any model's from then on, which a page serves as it
+serves any file.
 Its name is its path's stem (`cad.save(shape, "crate.xbf")` is `crate`); its id is its `.xbf`'s. The handle's `.shape` is the shape passed. Called inside a model's body it is
 refused: a body returns its shape.
 

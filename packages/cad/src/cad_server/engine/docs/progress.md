@@ -73,24 +73,16 @@ def hand():
 While a body runs the detail is its name, the innermost when they nest; when it ends the detail
 goes back to the body around it and `done` counts it. A body the memo replays begins and ends too; a
 placement of a result this build already made says nothing, and a body that raises says no end, so
-the build's last frame names it. The worker sends each frame on its pipe (`{"id", "progress"}`), and
-the daemon:
-
-- passes it to the build's caller as it does the log's lines (`client.request(on_progress=)`):
-  `python model.py` draws a bar on stderr when it is a terminal -- each
-  stage finished a line with its time, the one in flight repainted in place -- and nothing when
-  it is not (`progress.Bar`; `api.build_script(progress=)` takes the frames instead, `False` none);
-- keeps a busy worker's last, which `cad server status` shows (**The engine server and its workers**);
-- wakes the pages waiting on the model document it builds (below); a file among the frame's
-  `outputs`, a declared xbf among them, is no document of the build's: its page hears nothing of
-  the run and follows the file's bytes;
-- sends it on to a build request queued behind it, one of the same script (`Daemon.behind`): a
-  rerun after its client was killed (a shell's time limit) waits for the build that client left
-  running, nothing cancelled. Its client says so on stderr at once ("waiting for the build of
-  turbine.py started 21 s ago"), the frames follow as its own build's would, and its report's
-  `waited` (`{"script", "ago", "seconds"}`) ends its line: "took the build of turbine.py it
-  waited 206s for" when it takes the document that build made from its key, "replayed ..." when
-  the memo replays it.
+the build's last frame names it. A script's worker (**A script's worker**) sends each frame to the run that
+asked, on its connection (`{"progress"}`), and writes the latest to its `state.json` (`progress`, at most ten
+times a second), where any process reads where a build is. The run passes it on as it does the log's lines
+(`api._in_worker`): `python model.py` draws a bar on stderr when it is a terminal -- each stage finished a line
+with its time, the one in flight repainted in place -- and nothing when it is not (`progress.Bar`;
+`api.build_script(progress=)` takes the frames instead, `False` none); a build in the run's own process says
+its frames the same way. A run killed meanwhile (a shell's time limit) leaves its build running, nothing
+cancelled, and a rerun waits for it in the worker's line. The pages of the documents a script's worker builds
+hear nothing of it yet; the frames of a build the running server makes (an earlier release's library asks it)
+still wake them (below, `Daemon.progressed`).
 
 Each model's report holds its last frame (`progress`), so a failed build
 says where it was; a worker that dies during a build fails it with where it was in the words.

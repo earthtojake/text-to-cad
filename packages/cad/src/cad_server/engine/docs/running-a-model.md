@@ -58,10 +58,10 @@ verbosity) key nothing. What it adds is two things:
   the device's release (`extras.pinned`: `plate.py's header pins cad to ==0.9.0, and this device runs
   cad 0.10.0: drop the pin, ...`); a pin of the device's own release is as none, and an unpinned
   `cad` gets the device's pin.
-- **The environment.** The device's engine makes it, outside any sandbox, over its door (`{"op":
-  "base", "key", "spec"}`: `extras.Making`), each line said as it comes, offline first from uv's
-  cache, with the base's link mode, find-links and index settings; with no engine of its installation
-  answering, `cad run` makes it itself. Then `cad run`, which may run in an agent's sandbox, runs the
+- **The environment.** `cad run` makes it itself, each line said as it comes, offline first from uv's
+  cache, with the base's link mode, find-links and index settings; where a sandbox refuses it the write, the
+  running server makes it, outside the sandbox, over its door (`{"op": "base", "key", "spec"}`:
+  `extras.Making`, `run._ensured`). Then `cad run`, which may run in an agent's sandbox, runs the
   program with that environment's Python, in the caller's folder and environment, its folder last on
   its module search path (`cad._internal.program`). A command is the environment's own file, never
   one on PATH; one an integration declares runs through that integration's `_command` module in the
@@ -115,10 +115,8 @@ package is so another environment: the next run makes it, saying `making the env
 model's packages again, as <path> changed: ...`, and builds in a fresh worker of its Python. Its
 marker, written last, names the installation, the requirements (`with`), the spec, the
 integrations, its Python's version and the local fingerprints (`local`); a lock makes one maker. A
-process there reaches the device's engine as one in the base does, and -- the environment not being
-the base (`places.SEPARATE`) -- names its Python in its orders; the engine builds the script in a warm
-worker of that Python, as for **a Python of the script's own** below, of one release with the
-engine, so no notice of another release is said. A header's `requires-python` the Python does not meet is refused
+script run there is built by its worker in that Python, as every script is (**A script's worker** below). A
+header's `requires-python` the Python does not meet is refused
 in one line (read as PEP 440 reads it, `>=3.11.0rc1` too): before anything is made for the engine's
 Python, once the environment is made for one `--python` named.
 
@@ -139,8 +137,8 @@ a header or `--with` too -- is made on that line where the engine's own Python i
 3.13 --managed-python`: a Python uv fetches into its own folder, never `uv python install`, which writes
 `~/.local/bin/python3.13`), and on the engine's own where it is that line already. Nothing else differs: cad
 is pinned in it with every integration the program uses (`cad[blender,build123d]==<release>`), it is keyed
-and removed by its release as any other, the program runs through the library's runner, and the engine
-builds its models in a warm worker of that Python. The tool's settings folders (`BLENDER_USER_CONFIG` and
+and removed by its release as any other, the program runs through the library's runner, and its script's
+worker builds its models in that Python. The tool's settings folders (`BLENDER_USER_CONFIG` and
 the rest) are private ones in the cache folder (`homes/<name>`, the system's temporary folder where the cache
 cannot be written) unless the caller named them, for the program and for that worker, so nothing of a
 person's own Blender loads into a run. Refused in one line, before anything is made: a `--python` that names
@@ -158,29 +156,63 @@ the scan could not see, imported by name at run time -- is said as Python says i
 naming the extra (`cad._internal.program`, `integrations.missing`): `kicode comes with cad's kicad
 integration: add `cad[kicad]` to the script's header`; nothing runs again.
 
-**A Python of the script's own.** A script run by any other Python that has the library -- a venv's
-`python model.py`, `uv run`, a person's own interpreter with `cad[build123d]` -- names that Python in
-each order that starts or reaches its worker (`contract.interpreter`: its executable, its
-environment, the library's release and its worker contract); a process in a base (`places.HOME`)
-names none, and one in an environment of a model's packages names its own (above). The engine builds such a script in a warm worker running that Python
-(`Daemon.caller`, the worker service's `interpreter="lease"`), its import path that environment's own,
-so the script's own packages import in its worker as they do in its run; one whose environment is the
-base itself (an installation that carries the kernel) is built there as any other. The worker is
-keyed by its script, that Python's environment as the system resolves its folder, and the release of
-cad the build names: `python`, `python3` and `python3.14` of one environment share one warm worker,
-which runs the first of them to ask; the same script run from two environments is two workers; and
-another release of cad in one environment, under the same contract, gets a fresh worker, never the warm
-one that holds the release before's code. It keeps its memo and the warm edits as any worker, and
-adopts each run's environment the same way (`worker.adopt`, `places.RESTARTS`); it has no standby, so
-its first build loads the kernel cold, and it never takes or waits for the standby. At the cap it makes
-room by retiring an idle worker, as any build does; with none idle it waits for a busy worker to be free,
-and holds up no build in the base meanwhile, which may take the standby. Where the standby is all that
-holds the cap (`CAD_ENGINE_WORKERS=1`, or one core), it takes the standby's slot: the standby is retired
-and stands again at the first slot free (`Supervisor._restand`), so no cap leaves a build waiting on
-nothing. The rest of the engine's kernel processes stay in the base: the documents worker, the
-meshing and reading pools, the render processes and the standby. A document such a worker holds is
-asked of it alone (`via` and its environment's key): with that worker gone, an export or a shape of the
-document is refused as not held, never asked of another worker of its script.
+**A script's worker** (`cad.engine.workers`, `cad.engine.worker`'s `--serve`). A model called outside a
+build -- `python model.py`, `cad run model.py`, `Model.build()` -- is built by its script's worker: one
+process per script, per Python and per release, started by the script's own Python the first time and joined
+by every run after it, so a second run finds the kernel loaded and the memo warm. Its key
+(`workers.key`) digests the script's canonical path, the interpreter as the system resolves it, its
+environment (`sys.prefix`), the variables that change how it starts (`places.RESTARTS`) and the library's
+release: `python`, `python3` and `python3.14` of one environment share one worker; another environment or
+another release meets another, and the one it no longer uses exits by itself. A script's own packages import in
+its worker as in its run, and the worker takes each run's environment as its own before it builds
+(`worker.adopt`).
+
+Its record is a folder of the record folder (`places.engine_dir`, in the temporary folder):
+`workers/<key>/` holds its lock (alive while held: `cad.engine.record`), its door (a FIFO pair on POSIX, a
+loopback port with a token of its own on Windows: `cad.engine.door`), `record.json` (written once: its pid,
+script, Python, release), `state.json` (written as it goes: `state` -- `starting`, `idle`, `building`,
+`previewing`, `retiring` --, `lastUsed`, `rssMb`, `kernelLoaded`, a build's last `progress`, the last
+`outcome`, `queued`, its `documents`, the parameters each records and `overMemory`), the leases of those that
+watch it (`watch/<holder>.lease`) and `stderr.log`. **Reaching it** (`workers.reach`): the dead entries swept,
+its door dialled, and where none answers, a start: an admission (`record.admit`: at the count cap, the least
+recently used idle worker nobody watches is asked to retire), then the process, detached so that it outlives
+the script, its door awaited ten seconds at most. Its door opens before it loads the kernel, which loads on a
+thread of its own; the first build waits for it.
+
+What it answers, one frame each way (`cad.engine.frames`):
+
+| Request | Answer |
+|---|---|
+| `{"op": "build", "key", "script", "functions", "cwd", "verify", "profile", "run", "program", "env"}` | `log` and `progress` frames, then `{"done": reports, "worker": {"pid", "fresh"}, "release"}`; another key's build is refused `other_env` |
+| `{"op": "state"}` | `{"done": state.json}` |
+| `{"op": "parameters", "document"}` | `{"done": {script, name, rows, generation}}`, or null |
+| `{"op": "preview", "document", "values"}` | `{"done": ...}` and the `.xbf`'s bytes; refused `busy` while a build runs or waits (**Parameters**) |
+| `{"op": "where", "document", "key", "kind", "ordinal"}` | `{"done": made_by}` (law 7) |
+| `{"op": "retire"}` | `{"done": {}}`; it goes once its line is done |
+
+Builds and previews run one at a time, in the order asked; `state`, `parameters`, `where` and `retire` are
+answered at once, during a build too. A caller that goes is dropped: its build finishes and updates the state.
+What the model prints is said line by line to `stderr.log` (1 MiB, rotated once) and to the run that asked,
+which prints it as its own. **It goes** when asked (`retire`), when idle twenty minutes with no lease younger
+than 90 s watching it (`worker.IDLE_SECONDS`, `CAD_WORKER_IDLE_SECONDS`), when the memory rule puts it first
+(`record.shed_order`, every 2 s while idle: the workers' resident memory over `CAD_ENGINE_WORKER_RSS_MB`, half
+of it under memory pressure, the least recently used unwatched first, never the last), and past the memory
+ceiling of one build (`CAD_ENGINE_WORKER_CEILING_MB`, read twice a second apart: its state says `overMemory`
+and it exits 70; the run says the worker passed its memory ceiling). A worker that exits under a build is said
+with the last lines it printed (`workers.WorkerLost`); a build is never asked twice.
+
+**With no worker** -- `CAD_WORKER=0`, no script file (a notebook, `-c`), a record folder the system refuses, a
+start or a door that fails (a sandbox that refuses the bind) -- the run builds in its own process and says why
+once, on stderr: `cad: built in this process, with no worker (CAD_WORKER=0): each run loads the script again`.
+A sandbox that lets the worker write the temporary folder alone, where the cache folder is refused (macOS's,
+under Library), gets its cache, bytecode with it, in the record's own folder (`<record>/cache`), said once to
+the first build. A worker sends nothing: what it counts for telemetry waits as files in `<record>/facts/`
+(`cad.engine.facts`), none where the run's environment turns telemetry off.
+
+`cad run` starts the script's worker by the environment's Python as the program starts, never waiting for it
+(`workers.prestart`), so the program's first model call finds the kernel loading or loaded. A document's
+`.shape` is read in the calling process from its `.xbf`; a function with file decorators alone, which writes
+none, is built there to hand its shape over. `cad.save(shape, ...)` writes its `.xbf` in the calling process.
 
 What the two meet by is **the worker contract** (`cad.engine.contract.CONTRACT`), which the library
 and the server both state: the worker protocol's number (`PROTOCOL`, bumped by any release that
@@ -192,12 +224,9 @@ worker contract 1 (xbf/9, OCP 8.0); cad-server 0.10.2 speaks contract 2 (xbf/9, 
 cad package in this environment to 0.10.2` -- the library's side, which names no installer -- or, for a
 library newer than the server, `...: update cad-server to 0.10.3` (cad's messages still name the server
 `cad-server`, its alias) -- updating the computer's cad: installing cad into a project's environment neither replaces nor
-moves the computer's cad. One contract of two releases builds, and the build's answer carries the server's release
-(`release`): the script's run then says once, on stderr after its report, which package to update for
-the other's fixes (`contract.notice`, `api.say_notice`): `cad here is 0.10.0; cad-server is 0.10.2:
-update the cad package in this environment to 0.10.2 for its fixes and features`, or `cad here is
-0.10.3; cad-server is 0.10.2: update cad-server to 0.10.3`. A script in the base names
-no Python and hears neither.
+moves the computer's cad. One contract of two releases is served. A script's builds are its own worker's, of
+its own release (**A script's worker**), so no build meets another release. A script in the base names no
+Python.
 
 Every other process of the engine's that loads the kernel runs the base's Python (`places.kernel`,
 which the distribution makes as `places.KERNEL`): a model's worker but one in its script's own Python,
@@ -212,11 +241,10 @@ an operation that opens or draws a STEP or an xbf, or meshes one (`places.kernel
 the engine's one making (`base.Making`, its lines in the engine's log and its state in `status`), and
 every kernel process asked for meanwhile waits on it; those processes start only once it exists. The
 standby stands only once the base exists -- at the engine's start where it is made already, else the
-moment its making is done -- and until then none stands and nothing waits on one. An
-engine a host's CAD app started runs outside any sandbox, where an agent's command may not write the
-cache folder: a `cad run` that finds no base asks the device's engine over its door (`{"op": "base"}`,
-its key naming the installation's base) and follows its making, each line said as it comes; it makes the
-base itself only when no engine of its installation answers. A base that cannot be made fails the
+moment its making is done -- and until then none stands and nothing waits on one. A
+`cad run` that finds no base makes it itself; where its sandbox refuses it the cache folder, it asks the
+running server, which a host's CAD app started outside any sandbox, over its door (`{"op": "base"}`, its key
+naming the installation's base) and follows its making, each line said as it comes (`run._ensured`). A base that cannot be made fails the
 request that needed it in one line (`serve.KernelProcessesUnavailable`) that says what to do next. The
 engine remembers the failure in memory alone (`base.Making.remembered`): every kernel process asked for
 after it is told it at once, as the earlier failure, rather than making the base again (uv run anew, every

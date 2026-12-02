@@ -307,12 +307,15 @@ renumbers the list and every citation in the same change.
     *Pressure-test*: with every integration's environment made, and every request refused, then
     hanging, start a server, open a view, call each tool, and run a build, a snapshot and each
     integration's operation: each works, and nothing waits on a request.
-18. **Connected means warm.** *Models.* A document a page watches keeps its worker. No timer retires
-    a worker: memory does, and it retires a watched one only when no other is left; the worker-count
-    cap is exceeded rather than retire one. The engine outlives its clients, and a page closing never
-    stops a worker (the engine's **The engine server and its workers**).
-19. **One engine per computer; a tab selects a document at `/<id>`.** *Every document.* Every process
-    reaches the one engine through the one door in the engine folder, whatever release it is. Only
+18. **Connected means warm.** *Models.* A document a page watches keeps its worker, and no timer retires
+    it; an unwatched worker exits after 20 idle minutes. Memory retires a watched one only when no other is
+    left; the worker-count cap is exceeded rather than retire one. A worker outlives the script that started
+    it, and a page closing never stops one (the engine's **The engine server and its workers**, **A script's
+    worker**).
+19. **A worker per script, one server per computer; a tab selects a document at `/<id>`.** *Every
+    document.* A script's library starts its worker or joins the one alive, and builds in its own process
+    where none can run (**A script's worker**). Every other process reaches the one server through the one
+    door in the engine folder, whatever release it is. Only
     `cad server start` and `cad mcp` start it: any other client that finds none says so in a line and
     starts none, and no Python function starts, stops or serves it. A newer release's start replaces
     an older engine, and an older one joins a newer engine that runs: forward only. Launchers exit and
@@ -324,23 +327,22 @@ renumbers the list and every citation in the same change.
     (`cad.export`, `cad.inspect`, `cad.snapshot`, `cad.dfm`, `cad.fea`; a tool's check, its integration's:
     `cad.kicad.drc`), one to one with the command that calls it (`cad export`, `cad kicad drc`). Serving, the
     engine's status and stopping it are commands only, with no function of the library. Every successful
-    server-backed build reports its page.
-21. **Push, not pull: a model is what its last run told the engine.** *Models.* The engine's knowledge
+    build the server makes reports its page; one a script's worker makes reports its document's id and files.
+21. **Push, not pull: a model is what its last run told its worker.** *Models.* A worker's knowledge
     of a model comes from a run an agent or a person starts, which pushes the model's code, key and
-    document to it. The engine never reads a script to learn what a model is, never watches one, never
-    infers a document from a path and never runs code on its own: a script edited and not run changes
-    nothing it holds or says. One case reads a script outside a run and starts a build, and only when a
-    page asks: its Save of a model's parameters (law 30), and its preview of values before it saves them.
+    document to it. No worker reads a script to learn what a model is, watches one, infers a document from
+    a path or runs code on its own: a script edited and not run changes nothing it holds or says. One case
+    reads a script outside a run and starts a build, and only when a page asks: its preview of values.
     And one looks at a model's code outside a run and builds nothing: `cad share`, in its own process, never
     the engine's, sends the model's `.xbf` alone, as its last run made it, and of the script and modules its
     build closure names reads only their times, to say those modified since that `.xbf` was written (or since
-    the model's last run in the engine, where that is later: a run that takes the `.xbf` whole writes nothing),
+    the model's last run in its worker, where that is later: a run that takes the `.xbf` whole writes nothing),
     naming the run that makes the model again. A file document is the disk by definition and is read again when
     its bytes change. A project's page lists its folder, which is the disk's too, and reads no file of it.
     *Pressure-test*: build a model, then edit its script, its modules and the files its bodies read
-    without running it: every page, command and tool answers as before the edit, and no process of the
-    engine has opened a file of the model's code since its run, but a page's Save and preview, which
-    read the script and refuse since it changed (`script_changed`), and `cad share` of its `.xbf`, which
+    without running it: every page, command and tool answers as before the edit, and no worker has opened
+    a file of the model's code since its run, but a page's preview, which reads the script and refuses
+    since it changed (`script_changed`), and `cad share` of its `.xbf`, which
     shares the `.xbf` as the run made it and says the code changed since, naming `cad run SCRIPT`.
 22. **One table names every document type and integration.** *The package.* The registry
     (`cad.registry`) is the single source for every layer: each type's id, extensions, MIME type, view,
@@ -372,7 +374,7 @@ renumbers the list and every citation in the same change.
     writes one), `inspect` (`--interference`, `--ranges`), `snapshot`, `dfm` and `fea`, each meaning one thing;
     a tool's own operation on its files is `cad <integration> <operation> <file>` (`cad kicad drc`, `cad
     mujoco check`). `xbf` is a model, in the library and the command alike, by its handle or its `.xbf`, which
-    is its document: live while the engine holds the build that wrote it, else read as the file it is (it names no
+    is its document: live while its worker holds the build that wrote it, else read as the file it is (it names no
     `made_by` then: law 7). One type, one word, everywhere. One result shape per verb: a check returns
     findings, each with a severity, a code and a location (`cad.results.CheckResult`), and `export` says the
     files it wrote. A new verb must be code-free, frequently needed and meaningful across types. A name is a

@@ -73,6 +73,15 @@ the worker's to say: `Models.live` answers them only while the worker that recor
 supervisor and of the generation asked; a worker retired or gone (`prune`) takes them with it, and a build
 that records others replaces them.
 
+A script's own worker (**A script's worker**), which builds every model a run calls, keeps the rows itself
+(`cad.engine.previewing.Book`): it takes them out of each report before it answers, with the document's
+generation (kept by a build of the same revision, a closure's key and the rows it recorded) and where its last
+run ran, and answers them while it lives, `{"op": "parameters", "document"}`; its `state.json` says how many
+each document records. It answers `{"op": "preview", "document", "values"}` as steps 1 to 5 below do, in the
+same line as its builds: one asked while a build runs or waits is refused `busy`, one waiting when a build is
+asked is answered `busy`, and per document one waits, the newest (`superseded`). The page reaches no script's
+worker yet: what it reads and previews below is the running server's, of the builds it made.
+
 **What the page reads.** The page reads the parameters a document records in its `.xbf` itself, and hears what only
 the live worker knows of them in the document's read (`GET /api/documents/<id>`'s `parameters`, while a live worker
 holds its build: each row whole, with `writable` (whether a preview may set it), `reason` and `source`; none where
@@ -108,7 +117,7 @@ page reads what it makes). It writes nothing, and does in order:
    `not_a_number` whatever the range; a float is rounded to six decimals, and a value that is not zero but rounds
    to zero is `not_a_number`). Values that are all the document's build nothing: the page's previews are let go
    and the answer is `{"id", "preview": null}` (the page's Reset, a new version that holds them).
-2. A build of the script comes first: one under way (`parameters.Builds`, which the daemon's build path holds from
+2. A build of the script comes first: one under way (`previewing.Builds`, which the daemon's build path holds from
    a build's request to its answer) refuses the preview `busy`.
 3. Per document, one preview builds at a time and one waits: a request that comes while one builds waits in the
    slot, and a newer one takes its place, the one replaced answered `{"id", "superseded": true}`, never built. A
