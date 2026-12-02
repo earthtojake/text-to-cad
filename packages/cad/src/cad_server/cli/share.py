@@ -113,6 +113,9 @@ def main(argv: Sequence[str] | None = None, *, prog: str = DEFAULT_PROG) -> int:
         parser.error("delete names the file this computer shared, or a share's delete link")
     if args.target not in ACTIONS and args.link is not None:
         parser.error(f"unrecognized arguments: {args.link}")
+    from cad_server.engine.cli import found_here
+
+    found_here()
     try:
         if args.target == "status":
             return _status(args.json)
@@ -249,18 +252,14 @@ SOURCE = ("Its source goes too, for anyone with the link to read, build and edit
 
 
 def _made(xbf: str) -> float:
-    """When the model whose ``.xbf`` is at ``xbf`` was last made here: the file's time, or, where a live worker of
-    this engine holds the model and its last run is later, that run's (``model_info``'s ``builtAt``): a run that takes
+    """When the model whose ``.xbf`` is at ``xbf`` was last made here: the file's time, or, where a live worker
+    holds the model and its last run is later, that run's (``cad.engine.api.LIVE``'s ``builtAt``): a run that takes
     the ``.xbf`` whole, its key the model's, writes nothing."""
-    from cad.engine.client import request
+    from cad.engine import api
     from cad.engine.ids import canonical, file_id
 
     made = os.stat(xbf).st_mtime
-    try:
-        answer = request({"op": "model_info", "id": file_id(xbf)}, start=False) or {}
-    except ConnectionError:
-        answer = {}
-    model = answer.get("model") if isinstance(answer, dict) else None
+    model = api._live(file_id(xbf))
     told = (model or {}).get("source") or {}
     if isinstance(told.get("xbf"), str) and canonical(told["xbf"]) == xbf \
             and isinstance(model.get("builtAt"), (int, float)):
