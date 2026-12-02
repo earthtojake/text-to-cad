@@ -128,18 +128,19 @@
   --sidebar-border: #dde2e8;
   --sidebar-ring: var(--brand);
 
-  /* Beyond shadcn's set: the brand (`--brand`, the logo's blue; `--brand-text`, the brand where it is
-   * text, dark enough to read on the panel (a search's match); `--brand-icon`, the brand where it
-   * is a glyph, the tool in hand's icon: near the logo's hue, 3:1 at least on the pressed fill and on
-   * white (light #1683c7: 3.24:1 on #e4e4e4, 4.11:1 on white), the graphics minimum, where text's 4.5:1
-   * would make it read dark; `--brand-subtle`, a selected tree row's fill, the brand
+  /* Beyond shadcn's set: the brand (`--brand`, the 3D selection's outline blue #3b8cf0, 3.4:1 on white
+   * and 4.2:1 on the dark background, the graphics minimum; the logo keeps its own #249ddd); `--brand-text`,
+   * the brand where it is text, dark enough to read on the panel (a search's match: light #2a6fd0, 4.6:1
+   * on #f5f7f9); `--brand-icon`, the brand where it is a glyph, the tool in hand's icon, 3:1 at least on
+   * the pressed fill and on white (light #2f7de0: 3.3:1 on #e4e8ee, 4.1:1 on white), where text's 4.5:1
+   * would make it read dark; in the dark theme both #6aaeff (6.1:1 on #282b33); `--brand-subtle`, a selected tree row's fill, the brand
    * 12% into the background), the selection, the error's and the warning's ink. The brand is the focus
    * ring, a text selection, a selected row, the tool in hand's icon, a search's match and the logo: nothing else
    * (never a link in the chrome, which is muted, the foreground and underlined under the pointer),
    * and never a button's fill (`docs/design-system.md`, "The palette"). */
-  --brand: #249ddd;
-  --brand-text: #2c7197;
-  --brand-icon: #1683c7;
+  --brand: #3b8cf0;
+  --brand-text: #2a6fd0;
+  --brand-icon: #2f7de0;
   --brand-subtle: color-mix(in srgb, var(--brand) 12%, var(--background));
   --selection: color-mix(in srgb, var(--brand) 30%, transparent);
   --selection-foreground: var(--foreground);
@@ -198,9 +199,9 @@
   --sidebar-border: rgba(255, 255, 255, 0.1);
   --sidebar-ring: var(--brand);
 
-  --brand: #62b7ec;
-  --brand-text: #62b7ec;
-  --brand-icon: #62b7ec;
+  --brand: #3b8cf0;
+  --brand-text: #6aaeff;
+  --brand-icon: #6aaeff;
   --brand-subtle: color-mix(in srgb, var(--brand) 22%, var(--background));
   --selection: color-mix(in srgb, var(--brand) 30%, transparent);
   --selection-foreground: var(--foreground);

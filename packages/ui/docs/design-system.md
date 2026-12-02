@@ -140,27 +140,27 @@ blue-grey in dark, over a canvas a step deeper in each.
 | `--border`, `--input` | #dde2e8 | white at 10% (15%) | rules, borders, field edges |
 | `--foreground`, `--muted-foreground` | oklch .145, #6b7482 | oklch .985, #aeb5c1 | text and values; labels, details, glyphs |
 | `--primary` | oklch .205 | oklch .922 | the one filled button, a switch that is on |
-| `--brand`, `--ring` | #249ddd | #62b7ec | focus rings; a text selection (`--selection`, the brand at 30%) |
-| `--brand-text`, `--brand-icon` | #2c7197, #1683c7 | #62b7ec | a search's match; the tool in hand's glyph, the changed dot |
+| `--brand`, `--ring` | #3b8cf0 | #3b8cf0 | focus rings; a text selection (`--selection`, the brand at 30%); a picked part's outline in the model |
+| `--brand-text`, `--brand-icon` | #2a6fd0, #2f7de0 | #6aaeff | a search's match; the tool in hand's glyph, the changed dot |
 | `--brand-subtle` | the brand 12% into the background | 22% | a selected row |
 | `--warning`, `--destructive` | amber, red | amber, red | a warning's icon, edge and tint (its words `--warning-foreground`); an error |
 
 - **The brand marks focus and state, never an action**: focus rings and a focused field's edge, a text selection, a
   selected row, the tool in hand's glyph, a search's match, the changed dot, the Home's chosen layout and its focused
-  card, and the logo. It is never a button's fill or a link in the chrome, and the panel toggle stays neutral. Why:
-  blue says "on" only while nothing else is blue. The one brand fill is the update button's (`@cad/ui/update`: `--brand`, the logo's blue, not Tailwind's `blue-500`; its
+  card. The logo keeps its own blue (#249ddd). It is never a button's fill or a link in the chrome, and the panel toggle stays neutral. Why:
+  blue says "on" only while nothing else is blue. The one brand fill is the update button's (`@cad/ui/update`: `--brand`, the selection's blue, not Tailwind's `blue-500`; its
   hover `--brand-icon` in light and the brand at 75% in dark; its ring and spinner `--brand-icon`): a newer release is the one
   thing the chrome asks a person to act on, so it is the one thing that stands out ([viewer layout](viewer-ux.md#the-navbar)).
-  Its glyph is white in light (3.0:1 on `--brand`, 4.1:1 on hover) and `--primary-foreground` in dark, as white on #62b7ec is
-  only 2.2:1 (the dark glyph is 8:1); its glyph is a download arrow, or a restart arrow where a release is installed and
+  Its glyph is white in light (3.4:1 on `--brand`, 4.1:1 on hover) and `--primary-foreground` in dark (5:1 on
+  `--brand`); its glyph is a download arrow, or a restart arrow where a release is installed and
   only the restart is left, never words. `--brand-icon` is at least 3:1 on the pressed fill and on white;
   `--brand-text` is darker, for text, as that blue reads dark and odd on a glyph.
 - **A link in the chrome** (the app menu's version, "Made by") is muted `text-tiny` that turns the foreground and
   underlined under the pointer or keyboard focus. A slider's colours are its own `--slider-*` tokens.
-- **The scene's colours are core's** (`@cad/core/lib/viewportTheme.js`). A picked part is the brand's blue, as the
-  focus ring is: its outline (a selected part's, a picked face's, a picked edge) the `--brand` of the viewport's scheme,
-  its fill the brand half-way to white, a mesh's (no outline) 30% of the way, hover 60% of the way and pulled toward more
-  weakly (`SELECTION_COLORS`). A measurement or a mark picked is #2979ff, the box select #2979ff over a 12% fill, the
+- **The scene's colours are core's** (`@cad/core/lib/viewportTheme.js`). A picked part's outline (a selected part's, a
+  picked face's, a picked edge) is `--brand`, #3b8cf0, deep enough to read as a line on a model's light faces; its fill
+  #8dc5ff, a mesh's (no outline) #6aaeff, hover #8dc5ff pulled toward more weakly (`SELECTION_COLORS`). The chrome's
+  blue is the selection's, not the other way round: a selection in the lighter logo blue read as washed out on a model. A measurement or a mark picked is #2979ff, the box select #2979ff over a 12% fill, the
   grid's colour per scheme. `@cad/core/lib/appTheme.js` writes `--canvas`, `--background`, `--foreground` and `--brand`
   out again for what cannot read a stylesheet; change both together (`styles/canvas.test.js` fails when they drift).
 

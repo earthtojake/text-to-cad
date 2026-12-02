@@ -427,7 +427,7 @@ export function createCadClient({ origin = '', fetch: fetchImpl = globalThis.fet
       return (share === undefined ? readSettings() : changeSettings({ telemetry: { share } }, 'consent'))
         .then((settings) => settings.telemetry);
     },
-    // The model area's Background, Light (the default), Dark or System: a live store (`personSetting.js`).
+    // The model area's Background, System (the default: the app's theme), Light or Dark: a live store (`personSetting.js`).
     background,
     language(locale) {
       return (locale === undefined ? readSettings() : changeSettings({ language: { locale } }, 'language'))

@@ -301,7 +301,7 @@ export interface CadWorkspaceService {
   openIn(id: string, target: string, app: string): Promise<void>;
   /** Whether the person's usage stats are sent; with `share`, their answer (the app menu's toggle). */
   consent(share?: boolean): Promise<CadConsent>;
-  /** The model area's Background, the person's for every CAD view: Light (the default), Dark or System. */
+  /** The model area's Background, the person's for every CAD view: System (the default: the app's theme), Light or Dark. */
   background: PersonSetting<ViewportBackground>;
   /** The language the person chose for every CAD view, or null (Automatic); with `locale`, their choice (null clears it). */
   language(locale?: string | null): Promise<{ locale: string | null }>;

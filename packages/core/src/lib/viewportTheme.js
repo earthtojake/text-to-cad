@@ -7,9 +7,9 @@
  * on its `canvas` (a 3D view's background its `gradient`, top to bottom); the chrome over it
  * keeps the app's theme. `appTheme.js` keeps the app's own colours.
  *
- * A picked part is the brand's blue, as the chrome's focus ring is (`SELECTION_COLORS`): its outline
- * the brand of the viewport's scheme, its fill a tint of it. A measurement or a mark picked keeps
- * the more saturated `selected` blue.
+ * A picked part's outline is the brand's blue, as the chrome's focus ring is (`SELECTION_COLORS`):
+ * #3b8cf0, deep enough to read as a line on a model's light faces; its fill a light blue under it.
+ * A measurement or a mark picked keeps the more saturated `selected` blue.
  *
  * No DOM, no React, no imports but core's own colours: the headless bundle, `node --test` and
  * the viewer all load this file directly.
@@ -51,25 +51,22 @@ export function resolveViewportTheme(background, systemColorScheme) {
   return { background: choice, ...VIEWPORT_LOOKS[scheme] };
 }
 
-const mixHex = (from, to, by) => `#${[1, 3, 5].map((at) => {
-  const a = parseInt(from.slice(at, at + 2), 16), b = parseInt(to.slice(at, at + 2), 16);
-  return Math.round(a + (b - a) * by).toString(16).padStart(2, "0");
-}).join("")}`;
 const selectionColors = brand => Object.freeze({
-  // A picked part's outline, a picked face's and a picked edge: the brand itself.
+  // A picked part's outline, a picked face's and a picked edge: the brand itself, a line that reads on light faces.
   outline: brand,
-  // What a picked part (and face) is pulled toward: a light tint of the brand.
-  fill: mixHex(brand, "#ffffff", 0.5),
+  // What a picked part (and face) is pulled toward: a light blue, so the part keeps its shading under it.
+  fill: "#8dc5ff",
   // A picked part in a view with no lines (a mesh file's): a shade deeper, as it has no outline.
-  meshFill: mixHex(brand, "#ffffff", 0.3),
-  // What the pointer is over: a lighter tint, pulled toward more weakly.
-  hover: mixHex(brand, "#ffffff", 0.6)
+  meshFill: "#6aaeff",
+  // What the pointer is over: the fill's blue, pulled toward more weakly.
+  hover: "#8dc5ff"
 });
 
 /**
- * A picked part's colours in each viewport scheme, all from the brand (`appTheme.js`'s, the
- * `--brand` token): `outline`, `fill`, `meshFill`, `hover`. The outline sits on the model area, so
- * it is the brand of the viewport's scheme, not the chrome's.
+ * A picked part's colours in each viewport scheme (`outline`, `fill`, `meshFill`, `hover`): the
+ * outline the brand (`appTheme.js`'s, the `--brand` token) of the viewport's scheme, the fills the
+ * light blues under it. The design system takes its blue from the selection, not the other way round:
+ * a selection drawn in a lighter brand read as washed out on a model.
  */
 export const SELECTION_COLORS = Object.freeze({
   light: selectionColors(APP_THEME_COLORS.light.brand),
