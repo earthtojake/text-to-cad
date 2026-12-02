@@ -570,7 +570,6 @@ export default {
   "viewCube.edgeView": "{a}{b}のエッジビューに移動",
   "viewCube.cornerView": "{a}{b}{c}の等角ビューに移動",
   "viewCube.home": "ホームビュー",
-  "viewCube.flip": "反対側から見る",
 
   "quickEdit.title": "クイック編集",
   "quickEdit.ref": "参照 {count} 件",

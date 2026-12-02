@@ -709,7 +709,8 @@ async function modeCameraGate() {
 async function navigationGate() {
   const base = args.url.replace(/\/$/, "");
   const unit = values => { const length = Math.hypot(...values) || 1; return values.map(value => value / length); };
-  const opening = unit([2.1, -1.65, 1.08]);
+  // The opening view is the standard isometric, front-right-top (`DEFAULT_VIEW_DIRECTION`).
+  const opening = unit([1, -1, 1]);
   const { context, page, errors } = await newPage();
   const settings = async () => (await (await page.request.get(`${base}/api/v1/settings`, { headers: { Connection: "close" } })).json()).navigation;
   // Where the camera looks from, once it has turned there: the eye's direction from the target.

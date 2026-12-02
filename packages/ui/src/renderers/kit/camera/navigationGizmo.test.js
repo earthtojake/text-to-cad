@@ -9,7 +9,7 @@ import {
 // The camera's orientation as the cube's store holds it: each world axis in camera space (x right, y up, z to the eye).
 const TOP = { x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] };
 const FRONT = { x: [1, 0, 0], y: [0, 0, -1], z: [0, 1, 0] };
-// The opening view, from the right, front and above (`DEFAULT_VIEW_DIRECTION`): an orientation whose eye is it.
+// An orientation whose eye looks from `direction`.
 function lookingFrom(direction) {
   const length = Math.hypot(...direction);
   const back = direction.map(value => value / length);
@@ -18,7 +18,9 @@ function lookingFrom(direction) {
   // World axis i in camera space: its components along the camera's right, up and back.
   return Object.fromEntries(['x', 'y', 'z'].map((axis, i) => [axis, [right[i], up[i], back[i]]]));
 }
+// A view between the presets, from the right, front and above; and the opening view, the true isometric (`iso+-+`).
 const ISO = lookingFrom([2.1, -1.65, 1.08]);
+const OPENING = lookingFrom([1, -1, 1]);
 const near = (a, b) => a.every((value, i) => Math.abs(value - b[i]) < 1e-9);
 
 test('the axis balls are the default, and anything but the two gizmos reads as them', () => {
@@ -52,7 +54,8 @@ test('a ball looks down its axis, and the axis already looked down from the othe
   assert.deepEqual(eyeDirection(TOP), [0, 0, 1]);
   assert.equal(presetLookedFrom(TOP), 'z');
   assert.equal(presetLookedFrom(FRONT), 'yNeg');
-  assert.equal(presetLookedFrom(ISO), '', 'the opening view is between the presets');
+  assert.equal(presetLookedFrom(ISO), '', 'a view between the presets');
+  assert.equal(presetLookedFrom(OPENING), 'iso+-+', 'the opening view is the cube\'s home corner');
   assert.equal(ballTarget('x', ISO), 'x');
   assert.equal(ballTarget('zNeg', ISO), 'zNeg');
   assert.equal(ballTarget('z', TOP), 'zNeg', 'Z again, from below');
@@ -69,7 +72,7 @@ test('Flip turns the view to the opposite side: a preset to its opposite, any ot
   assert.equal(oppositeViewId('nothing'), '');
   assert.deepEqual(flipTarget(TOP), { id: 'zNeg' });
   assert.deepEqual(flipTarget(FRONT), { id: 'y' });
-  assert.deepEqual(flipTarget(lookingFrom([1, -1, 1])), { id: 'iso-+-' });
+  assert.deepEqual(flipTarget(OPENING), { id: 'iso-+-' }, 'Flip from the opening view');
   const { direction } = flipTarget(ISO);
   const eye = eyeDirection(ISO);
   assert.ok(near(direction, eye.map(value => -value)), `reversed: ${direction}`);

@@ -570,7 +570,6 @@ export default {
   "viewCube.edgeView": "{a} {b} 모서리 뷰로 이동",
   "viewCube.cornerView": "{a} {b} {c} 등각 뷰로 이동",
   "viewCube.home": "홈 뷰",
-  "viewCube.flip": "반대쪽에서 보기",
 
   "quickEdit.title": "빠른 편집",
   "quickEdit.ref": "참조 {count}개",

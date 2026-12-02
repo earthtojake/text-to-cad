@@ -571,7 +571,6 @@ export default {
   "viewCube.edgeView": "转到{a}{b}边视图",
   "viewCube.cornerView": "转到{a}{b}{c}等轴测视图",
   "viewCube.home": "主视图",
-  "viewCube.flip": "翻转到另一侧",
 
   "quickEdit.title": "快速编辑",
   "quickEdit.ref": "{count} 个引用",

@@ -164,15 +164,3 @@ it('the grid: off until the person\'s settings say otherwise, a change shown at 
   expect([result.current?.value, grid.update.mock.calls.at(-1)]).toEqual([false, [false]]);
   expect(renderHook(() => useShowGrid(undefined)).result.current).toBeNull();
 });
-  const { result } = renderHook(() => useShowGrid(grid));
-  expect(result.current?.value).toBe(false);
-  await waitFor(() => expect(result.current?.value).toBe(true));
-  act(() => result.current!.onChange(false));
-  expect(result.current?.value).toBe(false);
-  await waitFor(() => expect(grid).toHaveBeenLastCalledWith(false));
-  expect(kept).toBe(false);
-  kept = true;
-  act(() => { window.dispatchEvent(new Event('focus')); });
-  await waitFor(() => expect(result.current?.value).toBe(true));
-  expect(renderHook(() => useShowGrid(undefined)).result.current).toBeNull();
-});

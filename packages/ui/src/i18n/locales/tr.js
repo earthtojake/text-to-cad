@@ -590,7 +590,6 @@ export default {
   "viewCube.edgeView": "{a} {b} kenar görünümüne atla",
   "viewCube.cornerView": "{a} {b} {c} izometrik görünümüne atla",
   "viewCube.home": "Başlangıç görünümü",
-  "viewCube.flip": "Diğer tarafa çevir",
 
   // Quick Edit, its chips and cards, and Measure's readings.
   "quickEdit.title": "Hızlı Düzenleme",

@@ -89,7 +89,7 @@ test('near the pole, and from any side of it, the turn is the same: no frame jum
 test("a camera that comes up from under the board to Home's tilt from below stays under it all the way", () => {
   // Entered in 3D from a board's bottom: head on from below (looking up, the 2D view's up), easing to Home turned over.
   const runtime = runtimeAt([0, 0, -1], 150, [0, 1, 0]);
-  const home = new THREE.Vector3(2.1, -1.65, 1.08).normalize();
+  const home = new THREE.Vector3(1, -1, 1).normalize();
   const below = [home.x, -home.y, -home.z];
   const frames = framesOf(runtime, { position: below.map((value, axis) => TARGET[axis] + value * 150), target: [...TARGET], up: [...WORLD_UP] });
   assertTurns(frames, 'from below');

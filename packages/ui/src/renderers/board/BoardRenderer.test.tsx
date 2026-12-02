@@ -1397,7 +1397,7 @@ it("entering 3D eases to a camera on the side 2D showed, so Flip keeps it: Home'
   viewport3d.homes.length = 0;
   switchDimension(pane);
   await waitFor(() => expect(viewport3d.homes).toHaveLength(1));
-  expect([viewport3d.homes[0], side()]).toEqual([{ direction: [2.1, 1.65, -1.08], up: [0, 0, 1] }, 'bottom']);
+  expect([viewport3d.homes[0], side()]).toEqual([{ direction: [1, 1, -1], up: [0, 0, 1] }, 'bottom']);
   // The camera at rest under the board, kept with the file; back in 2D, still the bottom, which Flip turns to the top.
   act(() => { viewport3d.props.onPerspectiveChange({ position: [10, 40, -30], target: [10, 0, 0], up: [0, 0, 1] }); });
   await waitFor(() => expect(view.state.renderers?.[KEY]?.renderer?.board3d?.value?.camera?.position).toEqual([10, 40, -30]));
