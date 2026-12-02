@@ -10,6 +10,7 @@ import * as THREE from 'three';
 import { fitRoom, interactiveCameraFrameForBounds } from '../../../../dist/renderers/kit/camera/viewportCameraFit.js';
 import { DEFAULT_VIEW_DIRECTION, WORLD_UP } from '../../../../dist/renderers/kit/camera/viewportCameraKit.js';
 import { CAD_DEFAULT_VERTICAL_FOV_DEGREES } from '../../../../dist/renderers/kit/camera/cameraLens.js';
+import { AXIS_GIZMO_PLACEMENT } from '../../../../dist/renderers/kit/camera/AxisGizmo.js';
 
 // A software WebGL renderer (SwiftShader, llvmpipe: Linux CI) caps the pixel ratio at 1, idle and
 // moving (`useViewerRuntime.js`), so the hardware-only ratio checks read the policy that applies.
@@ -190,14 +191,17 @@ for (const phone of [true, false]) {
     // Quick Edit's bar, at rest (its one row) and with an attachment.
     await pane.locator('[data-quick-edit-box]').waitFor();
     await walk('Quick Edit at rest');
-    await pane.locator('[data-cad-canvas]').first().click({ button: 'right', position: { x: 120, y: 200 } });
+    await pane.locator('[data-cad-canvas]').first().click({ button: 'right', position: { x: phone ? 120 : 600, y: 200 } });
     await page.getByRole('menuitem', { name: 'Note the press', exact: true }).click();
     await pane.locator('[data-quick-edit-box] [data-quick-edit-context]').waitFor();
     await walk('Quick Edit with an attachment');
     await press(pane.locator('[data-view-preview]'));
     await pane.locator('[data-preview-bar]').waitFor();
     // Preview's cover holds over its bar until its first frame is drawn (slow on a software GPU): a press waits for it.
-    await pane.locator('[data-preview-cover]').waitFor({ state: 'detached' });
+    // The cover lifted and faded out (it fades over the bar as it goes).
+  await pane.locator('[data-preview-cover]').waitFor({ state: 'detached' });
+  await page.waitForFunction(() => [...document.querySelectorAll('[data-testid="one"] [data-scheme][aria-hidden="true"].z-40')]
+    .every(cover => getComputedStyle(cover).opacity === '0'));
     const view = await pane.locator('[data-cad-canvas] canvas').first().boundingBox();
     if (phone) await page.touchscreen.tap(view.x + view.width / 2, view.y + view.height / 2); else await page.mouse.move(view.x + view.width / 2, view.y + view.height / 2);
     await pane.locator('[data-preview-bar][data-state="visible"]').waitFor();
@@ -268,7 +272,10 @@ test('a phone: every popup trigger opens on one tap and shuts on a second tap on
   await page.locator('[data-panel-sheet]').waitFor({ state: 'detached' });
   await pane.locator('[data-view-preview]').tap();
   // Preview's cover holds over its bar until its first frame is drawn (slow on a software GPU): a tap waits for it.
+  // The cover lifted and faded out (it fades over the bar as it goes).
   await pane.locator('[data-preview-cover]').waitFor({ state: 'detached' });
+  await page.waitForFunction(() => [...document.querySelectorAll('[data-testid="one"] [data-scheme][aria-hidden="true"].z-40')]
+    .every(cover => getComputedStyle(cover).opacity === '0'));
   // Its bar, brought up by a tap on the picture if it has gone, then its Settings.
   const view = await pane.locator('[data-cad-canvas] canvas').first().boundingBox();
   await page.touchscreen.tap(view.x + view.width / 2, view.y + view.height / 2);
@@ -378,7 +385,7 @@ test('a finger on a phone: the navbar\'s menus stay open, a held press opens the
   assert.deepEqual(errors, []);
 });
 
-test('a phone\'s tools centre on the viewport as space runs out; its Display and Preview are the navbar\'s', async (t) => {
+test('a phone\'s tools centre on the viewport as space runs out; its Display and Preview are the navbar\'s and it draws no axis balls', async (t) => {
   const origin = await serve(t);
   const { page, errors } = await newPage(t);
   await page.goto(`${origin}/?file=panel.harness`);
@@ -399,17 +406,18 @@ test('a phone\'s tools centre on the viewport as space runs out; its Display and
       return Math.abs(tools.left - expected) < 1 && tools.right <= view.right - 7;
     }, width);
   }
-  // At 599 every tool fits, and the navbar's right end is Display and Preview alone: no More, no cube, no zoom.
+  // At 599 every tool fits, and the navbar's right end is Display and Preview alone: no More, no cube, no zoom; the
+  // corner is empty: the axis balls are not drawn on a phone.
   assert.equal(await pane.getByRole('button', { name: 'More tools', exact: true }).count(), 0);
   assert.deepEqual(await pane.locator('[data-navbar-view] [data-navbar-view-controls] > *').evaluateAll(nodes => nodes.map(node => node.getAttribute('aria-label'))), ['Display', 'Preview']);
-  assert.deepEqual([await pane.locator('[data-view-cube]').count(), await pane.locator('[data-zoom-pill]').count()], [0, 0]);
+  assert.deepEqual([await pane.locator('[data-view-cube]').count(), await pane.locator('[data-zoom-pill]').count(),
+    await pane.locator('[data-nav-gizmo="axes"]').count()], [0, 0, 0]);
   assert.deepEqual(errors, []);
 });
 
 // ONE FRAME (`kit/shell/ViewFrame.jsx`), over a 3D view (the harness) and a flat one (a drawing with
-// layers): the strip stands on the centre of the WHOLE view however the left panel is opened and shut; a panel that
-// pushes takes its width out of the canvas, the picture drawn in what it leaves, centred on it; and on a phone the
-// strip is centred with no panel.
+// layers): the strip stands on the centre of the WHOLE view however the left panel is opened and shut; the panel stands
+// over the picture, which keeps the whole view, open or shut; and on a phone the strip is centred with no panel.
 const LAYERED = JSON.parse(await readFile(new URL('../../dxf/__fixtures__/layered.drawing.json', import.meta.url), 'utf8'));
 const drawingRoute = (url, root, response) => {
   if (url.pathname.endsWith('/drawing')) { response.setHeader('Content-Type', 'application/json'); response.end(JSON.stringify(LAYERED)); return true; }
@@ -421,7 +429,7 @@ const drawingRoute = (url, root, response) => {
 };
 for (const [what, file, route, groups] of [['a 3D view', 'panel.harness', undefined, ['projection', 'display', 'background', 'grid']],
   ['a flat view', 'layered.dxf', drawingRoute, ['background']]]) {
-  test(`${what}: the strip stays at the view's centre as the panel opens and shuts, the picture is centred in what a pushed panel leaves, and a phone's panel is a sheet, its Display the desktop's card`, async (t) => {
+  test(`${what}: the strip stays at the view's centre as the panel opens and shuts, the picture keeps the whole view under the panel, and a phone's panel is a sheet, its Display the desktop's card`, async (t) => {
     const origin = await serve(t, route);
     const { page, errors } = await newPage(t);
     await page.addInitScript(() => { window.Worker = undefined; });
@@ -437,16 +445,16 @@ for (const [what, file, route, groups] of [['a 3D view', 'panel.harness', undefi
       const tools = box(pane.querySelector('[aria-label="Interaction tools"]'));
       const canvas = [...pane.querySelectorAll('[data-cad-canvas] canvas')].map(box).sort((a, b) => b.width * b.height - a.width * a.height)[0];
       const panel = pane.querySelector('aside[data-flat-panel]');
-      // An overlaid panel covers the stage's edge: the model's area is what it leaves.
+      // The open panel covers the stage's left edge: the view's area clear of it.
       const over = [...pane.querySelectorAll('aside[data-flat-panel]')].filter(aside => !aside.hidden && getComputedStyle(aside).position === 'absolute').map(box);
       const left = Math.max(stage.left, ...over.filter(aside => aside.left <= stage.left + 1).map(aside => aside.right));
       const right = Math.min(stage.right, ...over.filter(aside => aside.right >= stage.right - 1).map(aside => aside.left));
       return { view: view.left + view.width / 2, area: (left + right) / 2, strip: tools.left + tools.width / 2, stage: stage.left + stage.width / 2, stageWidth: stage.width,
         canvas: canvas.left + canvas.width / 2, canvasWidth: canvas.width, panel: panel && !panel.hidden ? box(panel).width : 0,
-        pushed: Boolean(panel && !panel.hidden && getComputedStyle(panel).position !== 'absolute') };
+        over: Boolean(panel && !panel.hidden && getComputedStyle(panel).position === 'absolute') };
     });
-    // At 960px the left panel starts open (the model keeps 640px beside its 240px), pushing the model aside; shut
-    // from the navbar's toggle, and opened again from it.
+    // At 960px the left panel starts open (640px of the view clear beside its 240px), over the picture; shut from the
+    // navbar's toggle, and opened again from it.
     await page.waitForFunction(() => !document.querySelector('[data-testid="one"] aside[data-flat-panel]')?.hidden);
     await settle(page);
     const open = await measure();
@@ -473,13 +481,13 @@ for (const [what, file, route, groups] of [['a 3D view', 'panel.harness', undefi
     await pane.getByRole('button', { name: 'Show panel', exact: true }).click();
     await page.waitForFunction(() => !document.querySelector('[data-testid="one"] aside[data-flat-panel]').hidden);
     await settle(page);
-    const pushed = await measure();
-    for (const [state, at] of [['open', open], ['shut', shut], ['opened again', pushed]]) {
+    const reopened = await measure();
+    for (const [state, at] of [['open', open], ['shut', shut], ['opened again', reopened]]) {
       assert.ok(Math.abs(at.strip - at.view) <= 1, `${state}, the strip is at the view's centre: ${at.strip} of ${at.view}`);
-      assert.ok(Math.abs(at.canvas - at.stage) <= 1 && Math.abs(at.canvasWidth - at.stageWidth) <= 1, `${state}, the picture fills the stage, centred on it: ${JSON.stringify(at)}`);
+      assert.ok(Math.abs(at.canvas - at.view) <= 1 && Math.abs(at.stage - at.view) <= 1, `${state}, the picture and the stage are the whole view, centred on it: ${JSON.stringify(at)}`);
     }
-    assert.ok(open.pushed && pushed.pushed && shut.panel === 0, 'the panel always pushes');
-    assert.ok(pushed.stageWidth <= shut.stageWidth - pushed.panel + 1, 'a pushed panel takes its width out of the canvas');
+    assert.ok(open.over && reopened.over && shut.panel === 0, 'the panel stands over the picture');
+    assert.ok(Math.abs(reopened.stageWidth - shut.stageWidth) <= 1 && Math.abs(reopened.canvasWidth - shut.canvasWidth) <= 1, 'the panel takes nothing from the picture');
     // A phone: no docked panel, no pill, the strip centred in the view.
     await page.locator('#root > div').evaluate(element => element.style.setProperty('width', '390px', 'important'));
     await page.waitForFunction(() => document.querySelector('[data-testid="one"] [data-cad-tool-groups]')?.hasAttribute('data-mobile'));
@@ -487,6 +495,10 @@ for (const [what, file, route, groups] of [['a 3D view', 'panel.harness', undefi
     const phone = await measure();
     assert.ok(Math.abs(phone.strip - phone.view) <= 1, `on a phone the strip is at the view's centre: ${phone.strip} of ${phone.view}`);
     assert.equal(await pane.locator('[data-flat-panel], [data-zoom-pill], [data-view-cube]').count(), 0, 'a phone has no docked panel, pill or cube');
+    // A phone's 3D view has no axis balls: the picture is turned by a finger, and Fit and the navbar are the rest.
+    if (groups.includes('projection')) {
+      assert.equal(await pane.locator('[data-nav-gizmo]').count(), 0, 'a phone draws no axis balls');
+    }
     // Its panel is a sheet from the left under the navbar, over the model with no scrim and no slide, opened by the
     // navbar's toggle; a tap outside shuts it, at once, and focus goes back to the toggle.
     await pane.locator('[data-navbar-panel="left"]').click();
@@ -615,7 +627,8 @@ test('a toolbar button under the pointer is seen on its surface in the dark, ove
 });
 
 // Preview's chrome over the model is drawn in the backdrop's ink, not the app's: in the dark app over a light backdrop
-// (the viewport's Background light, so Preview's own backdrop white), its name and its buttons read dark on it.
+// (the viewport's Background light, so Preview's own backdrop its light blue-grey), its bar is the light frost, and its
+// name and its buttons read dark on it, as the navbar's do on the navbar.
 test('Preview\'s bar takes the backdrop\'s ink: dark text on a light backdrop in the dark app, at 4.5:1 or more', async (t) => {
   const origin = await serve(t);
   const { page, errors } = await newPage(t);
@@ -626,17 +639,31 @@ test('Preview\'s bar takes the backdrop\'s ink: dark text on a light backdrop in
   await pane.getByRole('button', { name: 'Preview', exact: true }).click();
   const bar = pane.locator('[data-preview-bar]');
   await bar.waitFor();
-  const read = await bar.evaluate(element => {
+  // The cover lifted and faded out (it fades over the bar as it goes).
+  await pane.locator('[data-preview-cover]').waitFor({ state: 'detached' });
+  await page.waitForFunction(() => [...document.querySelectorAll('[data-testid="one"] [data-scheme][aria-hidden="true"].z-40')]
+    .every(cover => getComputedStyle(cover).opacity === '0'));
+  // The bar up (the pointer over the view) and faded in.
+  const box = await bar.boundingBox();
+  await page.mouse.move(box.x + box.width / 2, box.y + 120);
+  await page.waitForFunction(() => getComputedStyle(document.querySelector('[data-testid="one"] [data-preview-bar]')).opacity === '1');
+  // The ground the bar's ink stands on, as drawn: its frost over the backdrop, read between its name and its controls.
+  const shot = PNG.sync.read(await page.screenshot({ clip: { x: box.x + box.width / 2 - 8, y: box.y + box.height / 2 - 4, width: 16, height: 8 } }));
+  const ground = [0, 1, 2].map(channel => {
+    let sum = 0;
+    for (let at = channel; at < shot.data.length; at += 4) sum += shot.data[at];
+    return sum / (shot.data.length / 4);
+  });
+  const read = await bar.evaluate((element, ground) => {
     const rgb = value => value.match(/[\d.]+/g).slice(0, 3).map(Number);
     const lum = ([r, g, b]) => [r, g, b].map(v => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; })
       .reduce((sum, v, at) => sum + v * [0.2126, 0.7152, 0.0722][at], 0);
     const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
-    const backdrop = [255, 255, 255];
     const name = element.querySelector('[data-preview-name]'), button = element.querySelector('[data-preview-controls] button');
-    return { scheme: element.getAttribute('data-scheme'), name: ratio(rgb(getComputedStyle(name).color), backdrop), button: ratio(rgb(getComputedStyle(button).color), backdrop) };
-  });
+    return { scheme: element.getAttribute('data-scheme'), ground, name: ratio(rgb(getComputedStyle(name).color), ground), button: ratio(rgb(getComputedStyle(button).color), ground) };
+  }, ground);
   assert.equal(read.scheme, 'light');
-  assert.ok(read.name >= 4.5 && read.button >= 4.5, `the bar reads on the backdrop: ${JSON.stringify(read)}`);
+  assert.ok(read.name >= 4.5 && read.button >= 4.5, `the bar reads on its frost: ${JSON.stringify(read)}`);
   assert.deepEqual(errors, []);
 });
 
@@ -698,7 +725,8 @@ test('a shell renderer restores isolated view state on a remount', async (t) => 
   await page.goto(`${origin}/`);
   const first = page.getByTestId('one');
   // A view's settings are Display's, the navbar's. A pane narrower than a phone's breakpoint (each of two side by side)
-  // has a phone's strip and no cube: Display is still the navbar's, the same card (`DisplaySettings.jsx`).
+  // has a phone's strip and no cube (its corner, once its model is in, the axis balls): Display is still the navbar's, the
+  // same card (`DisplaySettings.jsx`).
   const displayButton = pane => pane.locator('[data-display-settings]');
   const viewButton = displayButton;
   const display = page.locator('[data-display-settings-card]');
@@ -721,7 +749,7 @@ test('a shell renderer restores isolated view state on a remount', async (t) => 
   // pane keeps the camera it was given.
   await page.evaluate(() => window.cadHarness.second(true));
   await viewButton(page.getByTestId('two')).waitFor();
-  assert.equal(await page.getByTestId('two').locator('[data-view-cube], [data-zoom-pill]').count(), 0, 'and no corner');
+  assert.equal(await page.getByTestId('two').locator('[data-view-cube], [data-zoom-pill]').count(), 0, 'and no cube or zoom');
   await page.waitForFunction(() => window.cadHarness.b.controller?.readState().loading === false);
   assert.equal(await cameraZoom('b'), 1, 'a sibling renderer opens at its own framing');
   assert.ok(requests.includes('/two/mesh.stl'));
@@ -926,17 +954,26 @@ test('a file opens framed at 100% of its own ruler: the open fit is the fit, wha
   const opened = await page.evaluate(() => {
     const camera = window.__cadCamera();
     const canvas = document.querySelector('[data-testid="one"] [aria-busy] > div > canvas');
-    const strip = Number.parseFloat(getComputedStyle(canvas.closest('[data-slot=cad-file-view]')).getPropertyValue('--cad-tools-bottom')) || 0;
-    return { projection: camera.projection, halfHeight: camera.halfHeight, zoomPercent: camera.zoomPercent,
-      bounds: camera.originalBounds, aspect: canvas.clientWidth / canvas.clientHeight, room: [strip, canvas.clientHeight] };
+    const frame = canvas.closest('[data-slot=cad-file-view]');
+    // The room a fit frames in: the whole picture across, the panel open or not, and down what the strip and Quick Edit
+    // leave of it, as the frame measures them (`lib/fitClearance.js`).
+    const box = canvas.getBoundingClientRect(), outer = frame.getBoundingClientRect(), style = getComputedStyle(frame);
+    const strip = Number.parseFloat(style.getPropertyValue('--cad-tools-bottom')) || 0, quick = Number.parseFloat(style.getPropertyValue('--cad-quick-edit-reserve')) || 0;
+    const top = strip ? Math.max(0, outer.top + strip - box.top) : 0, bottom = quick ? Math.max(0, box.bottom - (outer.bottom - quick)) : 0;
+    return { projection: camera.projection, halfHeight: camera.halfHeight, zoomPercent: camera.zoomPercent, viewShift: camera.viewShift,
+      bounds: camera.originalBounds, aspect: box.width / box.height, room: [top + bottom, box.height], shift: (top - bottom) / 2 };
   });
   assert.equal(opened.projection, 'orthographic');
+  // The panel is open over the picture's left edge, and the fit takes no account of it (below): a fit is the same open or
+  // shut, centred on the whole view across.
+  assert.equal(await pane.locator('[data-cad-surface]').getAttribute('data-sidebar'), 'open');
   // 100% means "framed as the file opens". It is a ruler the viewport computes independently
   // of the fit, so the two agreeing is the whole claim: a fit taken under the opening
   // PERSPECTIVE lens and then converted to orthographic used to land near 89% of it.
   assert.equal(Math.round(opened.zoomPercent), 100, `opened at ${opened.zoomPercent}% of its own ruler`);
-  // And it is the half-height the fit mathematics gives for this box at the REAL canvas aspect, in the
-  // room the strip leaves under it.
+  // And it is the half-height the fit mathematics gives for this box at the picture's whole aspect, in the room the strip
+  // and Quick Edit leave of its height; the picture moved down into the middle of that room.
+  assert.ok(Math.abs(opened.viewShift - opened.shift) <= 0.5, `moved into the room's middle: ${opened.viewShift} vs ${opened.shift}`);
   const expected = interactiveCameraFrameForBounds(THREE, {
     camera: Object.assign(new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 1000), { fov: CAD_DEFAULT_VERTICAL_FOV_DEGREES }),
     controls: { target: new THREE.Vector3() }, bounds: opened.bounds, frameAspect: opened.aspect,
@@ -949,9 +986,10 @@ test('a file opens framed at 100% of its own ruler: the open fit is the fit, wha
   const canvas = pane.locator('[aria-busy] > div > canvas').first();
   // The share of the drawn frame that is the model: read the middle/upper canvas region,
   // clear of the bottom prompt action and the viewport controls at the right edge, with the strip
-  // (the view's controls, over the top centre) hidden: the canvas's own pixels.
+  // (the view's controls, over the top centre) and the panel (over the picture's left edge) hidden: the canvas's own
+  // pixels.
   const inkFraction = async () => {
-    const png = PNG.sync.read(await canvas.screenshot({ style: '[data-cad-tool-groups] { visibility: hidden !important; }' }));
+    const png = PNG.sync.read(await canvas.screenshot({ style: '[data-cad-tool-groups], aside[data-flat-panel] { visibility: hidden !important; }' }));
     const background = [png.data[0], png.data[1], png.data[2]];
     const columns = Math.floor(png.width * 0.8);
     const rows = Math.floor(png.height * 0.8);
@@ -988,8 +1026,8 @@ test('a file opens framed at 100% of its own ruler: the open fit is the fit, wha
   const snapped = await page.evaluate(() => window.__cadCamera());
   snapped.target.forEach((value, index) => assert.ok(Math.abs(value - beforeSnap.target[index]) < 1e-8));
   assert.equal(snapped.zoom, beforeSnap.zoom);
-  // No Home on the picture: the camera's way back is Zoom to fit (the view's menu and F) and the cube.
-  assert.equal(await pane.locator('[data-view-home]').count(), 0, 'no Home on the picture');
+  // Home is the axis balls', no other on the picture: the camera's way back is also Zoom to fit (the view's menu and F).
+  assert.equal(await pane.locator('[data-view-home]').count(), 0, 'no other Home on the picture');
   await page.evaluate(() => window.cadHarness.a.controller.resetCamera());
   const recovered = await settleInk(ink => ink > 0.05, 'Zoom to Fit frames the plate after panning away');
   assert.ok(recovered > lost * 5);
@@ -1170,24 +1208,27 @@ test('a renderer says more about its load than a download: finding the file, edi
   assert.equal(await overlay.count(), 0, 'a plain load covers nothing');
   assert.equal(await card.count(), 0, 'and raises nothing');
 
-  // THE CUBE IS THE TOP-RIGHT CORNER'S: its 6rem box (square: one uniform scale; the cube, its axes and their letters)
-  // 8px off the top and 2px from the right, and the bottom row is Quick Edit's alone: the tool stack stops clear of it.
-  // The cube stands alone in its corner; View and Preview are the navbar's, at its right end, View left of Preview; the
-  // strip is the tools alone, no rule. The bottom middle is the host's (a composer, on some).
+  // THE AXIS BALLS ARE THE TOP-RIGHT CORNER'S (the default; the view cube is the other choice): their 100px box
+  // (square: one uniform scale; the balls alone, the yellow centre ball being Home: no disc, no rim buttons) where the cube's
+  // stood, its drawn balls 12px off the top and right edges, and the bottom
+  // row is Quick Edit's alone: the tool stack stops clear of it. They stand alone in their corner; View and Preview are
+  // the navbar's, at its right end, View left of Preview; the strip is the tools alone, no rule. The bottom middle is the
+  // host's (a composer, on some).
   const frameBox = await canvasElement.boundingBox();
-  const cubeBox = await pane.getByLabel('View cube', { exact: true }).boundingBox();
+  const cubeBox = await pane.getByRole('group', { name: 'Axis balls', exact: true }).boundingBox();
   const stackBox = await pane.locator('[data-cad-tool-groups]').boundingBox();
   const offTop = cubeBox.y - frameBox.y;
-  assert.deepEqual([Math.round(cubeBox.width), Math.round(cubeBox.height)], [96, 96], 'the cube\'s box, 6rem square');
-  assert.ok(Math.abs(offTop - 8) < 0.5, `the view cube sits 8px off the top: ${offTop}px`);
+  assert.deepEqual([cubeBox.width, cubeBox.height], [100, 100], 'the axis balls\' box, 100px square');
+  assert.ok(Math.abs(offTop - AXIS_GIZMO_PLACEMENT.top) < 0.5, `the axis balls' box stands where its balls draw 12px off the top: ${offTop}px`);
   const offRight = frameBox.x + frameBox.width - cubeBox.x - cubeBox.width;
-  assert.ok(Math.abs(offRight - 2) < 0.5, `the view cube stands 2px from the right edge: ${offRight}px`);
+  assert.ok(Math.abs(offRight - AXIS_GIZMO_PLACEMENT.right) < 0.5, `the axis balls' box stands where its balls draw 12px off the right edge: ${offRight}px`);
+  assert.equal(await pane.locator('[data-view-cube]').count(), 0, 'no cube beside them');
   assert.ok(stackBox.y + stackBox.height <= frameBox.y + frameBox.height - 84 + 0.5, 'the tool stack stops clear of Quick Edit\'s row');
   assert.deepEqual(await pane.locator('[data-viewer-navbar] [data-navbar-view-controls] button').evaluateAll(buttons => buttons.map(button => button.getAttribute('aria-label'))),
     ['Display', 'Preview'], 'Display and Preview, the navbar\'s');
   const [viewBox, previewBox] = [await pane.locator('[data-navbar-view-controls] [data-display-settings]').boundingBox(), await pane.locator('[data-view-preview]').boundingBox()];
   assert.ok(viewBox.x + viewBox.width <= previewBox.x && Math.abs(viewBox.y - previewBox.y) < 0.5, `Display left of Preview, on its line: ${JSON.stringify({ viewBox, previewBox })}`);
-  assert.equal(await pane.locator('[data-view-corner] *').count(), 0, 'the corner holds the cube alone');
+  assert.equal(await pane.locator('[data-view-corner] *').count(), 0, 'the corner holds the axis balls alone');
   assert.equal(await pane.locator('[data-cad-toolbar] [data-strip-rule]').count(), 0, 'no rule on the strip');
 
   // FINDING: the wait before the file is even located covers the viewport, and says
@@ -1292,7 +1333,7 @@ test('a renderer says more about its load than a download: finding the file, edi
   const stripBox = await pane.getByRole('group', { name: 'Interaction tools' }).boundingBox();
   assert.ok(Math.abs(rest.x + rest.width / 2 - (stripBox.x + stripBox.width / 2)) <= 1 && Math.abs(frameBox.y + frameBox.height - 16 - rest.y - rest.height) <= 1,
     `Quick Edit is the bar on the strip's line, 16px off the bottom: ${JSON.stringify([rest, stripBox, frameBox])}`);
-  assert.ok(rest.width <= 400 && rest.height <= 44 && await pane.locator('[data-quick-edit-context]').count() === 0, `nothing picked: one row: ${JSON.stringify(rest)}`);
+  assert.ok(rest.width <= 560 && rest.height <= 44 && await pane.locator('[data-quick-edit-context]').count() === 0, `nothing picked: one row: ${JSON.stringify(rest)}`);
   await canvasElement.click({ button: 'right', position: { x: 300, y: 200 } });
   await page.getByRole('menuitem', { name: 'Note the press', exact: true }).click();
   await pane.locator('[data-quick-edit-context]').waitFor();
@@ -1338,36 +1379,94 @@ test('a renderer says more about its load than a download: finding the file, edi
   assert.deepEqual(errors, []);
 });
 
-test('an alert the model survives is drawn on the canvas, beside the docked panel and its tree', async (t) => {
+// Nothing moves with the panel, the model included (`docs/viewer-ux.md`): the alert card, the loading step, the strip and
+// Quick Edit are centred on the whole view with the panel open, as wide as it goes, and shut; the card over the panel
+// where they meet; and the camera where it was as the panel opens and shuts.
+test('an alert the model survives, the loading step, the strip and Quick Edit are centred on the whole view with the panel open and shut, and the model does not move', async (t) => {
   const origin = await serve(t);
   const { page, errors } = await newPage(t);
   await page.addInitScript(() => { window.Worker = undefined; });
-  // A view wide enough for the panel to push the model aside (`sidebars.js`: the model keeps 600px).
+  // A view wide enough for the panel to start open (`sidebars.js`).
   await page.setViewportSize({ width: 1200, height: 600 });
   await page.goto(`${origin}/?file=panel.harness`);
   await page.addStyleTag({ content: '#root > div { width: 1100px !important; }' });
   const pane = page.getByTestId('one');
-  // The tree is the view's panel's, docked at the view's left, made as wide as it goes.
+  // The tree is the view's panel's, docked at the view's left.
   const harnessTab = pane.locator('[data-flat-panel]').getByRole('tab', { name: 'Harness tree', exact: true });
   await pane.locator('[data-flat-panel] [role=tab], [data-flat-panel] [data-flat-panel-heading]').first().waitFor();
   if (await harnessTab.count()) await harnessTab.click();
-  const tree = pane.locator('[data-flat-panel]');
-  await pane.getByRole('separator', { name: 'Resize panel', exact: true }).press('End');
-  // A failed update keeps the model, and with it the tools: the card stands on the canvas, the panel docked beside it untouched.
+  const tree = pane.locator('aside[data-flat-panel]');
+  // A failed update keeps the model, and with it the tools and the panel: the card stands over the view.
   await pane.locator('[data-harness-stage="failed"]').click();
   const card = pane.getByRole('alert');
   await card.waitFor();
-  const [over, beside] = [await card.boundingBox(), await tree.boundingBox()];
-  assert.ok(over.x >= beside.x + beside.width - 1, `the card is the canvas's, right of the panel: ${JSON.stringify({ over, beside })}`);
-  const drawn = await page.evaluate(({ x, y }) => Boolean(document.elementFromPoint(x, y)?.closest('[role="alert"]')),
-    { x: over.x + over.width / 2, y: over.y + over.height / 2 });
-  assert.ok(drawn, 'the card is drawn where it stands');
+  const view = await pane.locator('[data-cad-surface]').boundingBox();
+  const centre = view.x + view.width / 2;
+  const middle = box => box.x + box.width / 2;
+  const camera = () => page.evaluate(() => { const camera = window.__cadCamera(); return camera && [...camera.position, ...(camera.target || []), camera.zoom].map(value => Math.round(value * 1e6) / 1e6); });
+  const fitted = await camera();
+  // At the panel's own width, made as wide as it goes, and shut: nothing over the view moves, nor the model.
+  for (const step of ['open', 'widest', 'shut']) {
+    if (step === 'widest') await pane.getByRole('separator', { name: 'Resize panel', exact: true }).press('End');
+    if (step === 'shut') await pane.getByRole('button', { name: 'Hide panel', exact: true }).click();
+    await settle(page);
+    const [panel, over] = [await tree.boundingBox(), await card.boundingBox()];
+    const [strip, bar] = [await pane.getByRole('group', { name: 'Interaction tools' }).boundingBox(), await pane.locator('[data-quick-edit-box]').boundingBox()];
+    for (const [what, box] of [['the card', over], ['the strip', strip], ['Quick Edit', bar]]) {
+      assert.ok(Math.abs(middle(box) - centre) <= 1, `${step}: ${what} on the whole view's centre: ${JSON.stringify({ box, view, panel })}`);
+    }
+    assert.deepEqual(await camera(), fitted, `${step}: the model where it was`);
+    if (step === 'shut') { assert.equal(panel, null, 'shut, no panel'); continue; }
+    assert.ok(panel && panel.width > 0 && panel.x + panel.width > view.x, `${step}: the panel is docked open: ${JSON.stringify(panel)}`);
+    // Drawn where it stands, over the panel too where they meet.
+    const points = [{ x: over.x + over.width / 2, y: over.y + over.height / 2 }, { x: Math.min(over.x + over.width - 2, Math.max(over.x + 2, panel.x + panel.width - 8)), y: over.y + over.height / 2 }];
+    for (const point of points) {
+      const drawn = await page.evaluate(({ x, y }) => Boolean(document.elementFromPoint(x, y)?.closest('[role="alert"]')), point);
+      assert.ok(drawn, `${step}: the card is drawn at ${JSON.stringify(point)}`);
+    }
+  }
+  // The file loading again, the panel docked open: the step stands on the whole view's centre.
+  await pane.getByRole('button', { name: 'Show panel', exact: true }).click();
+  await pane.locator('[data-harness-stage="finding"]').click();
+  const step = pane.locator('[data-loading-step]').first();
+  await step.waitFor();
+  await settle(page);
+  const [panel, loading] = [await tree.boundingBox(), await step.boundingBox()];
+  assert.ok(panel && panel.width > 0, `the panel is docked open while the file loads: ${JSON.stringify(panel)}`);
+  assert.ok(Math.abs(loading.x + loading.width / 2 - centre) <= 1, `the loading step on the whole view's centre: ${JSON.stringify({ loading, view, panel })}`);
+  // Opening, the cover over the picture stands under the open panel, on every frame through to the model: the panel is
+  // drawn where it stands, never hidden by the cover (the cover made hit-testable, so the point says what is on top).
+  await pane.locator('[data-harness-stage="idle"]').click();
+  await settle(page);
+  await page.addStyleTag({ content: '.cad-loading-overlay { pointer-events: auto !important; }' });
+  const point = { x: panel.x + panel.width / 2, y: panel.y + panel.height * 0.75 };
+  await page.evaluate(point => {
+    const frames = window.__panelFrames = [];
+    const sample = () => {
+      if (!window.__panelFrames) return;
+      const covered = Boolean(document.querySelector('.cad-loading-overlay'));
+      frames.push({ covered, panel: Boolean(document.elementFromPoint(point.x, point.y)?.closest('aside[data-flat-panel]')) });
+      requestAnimationFrame(sample);
+    };
+    requestAnimationFrame(sample);
+  }, point);
+  // Pressed by event: the cover, hit-testable now, would take a pointer's press.
+  await pane.locator('[data-harness-stage="opening"]').dispatchEvent('click');
+  await pane.locator('.cad-loading-overlay').waitFor();
+  await settle(page);
+  await pane.locator('[data-harness-stage="idle"]').dispatchEvent('click');
+  await pane.locator('.cad-loading-overlay').waitFor({ state: 'detached' });
+  await settle(page);
+  const frames = await page.evaluate(() => { const frames = window.__panelFrames; window.__panelFrames = null; return frames; });
+  assert.ok(frames.some(frame => frame.covered), 'the cover was up on some frames');
+  const hidden = frames.filter(frame => !frame.panel);
+  assert.equal(hidden.length, 0, `the panel drawn on every frame (${hidden.length} of ${frames.length} not, the cover up on ${frames.filter(frame => frame.covered).length})`);
   assert.deepEqual(errors, []);
 });
 
-// The one panel (`sidebars.js`): it always pushes the model aside, never over it; where open it would leave the model
-// under 640px (872px of view, with its 232px) it starts collapsed (never written), and opened then it pushes.
-test('the panel always pushes, and starts collapsed where the model would keep under 640px without writing it', async (t) => {
+// The one panel (`sidebars.js`): it stands over the picture's left edge, the picture keeping the whole view; where open
+// it would leave under 640px of the view clear (856px of view, with its 216px) it starts collapsed (never written).
+test('the panel stands over the picture, and starts collapsed where under 640px of the view would stay clear, without writing it', async (t) => {
   const origin = await serve(t);
   const page = await browser.newPage({ viewport: { width: 1400, height: 640 } });
   t.after(() => page.close());
@@ -1395,43 +1494,45 @@ test('the panel always pushes, and starts collapsed where the model would keep u
     const on = document.elementFromPoint(strip.left + 6, strip.top + strip.height / 2);
     return Math.abs(strip.left + strip.width / 2 - (view.left + view.width / 2)) <= 1 && Boolean(on?.closest('[aria-label="Interaction tools"]'));
   });
-  // The open panel is beside the stage, never over it; there is one.
-  const besideStage = () => page.evaluate(() => {
+  // The open panel stands over the stage's left edge, the stage the whole view; there is one.
+  const overStage = () => page.evaluate(() => {
     const pane = document.querySelector('[data-testid="one"]');
+    const view = pane.querySelector('[data-cad-surface]').getBoundingClientRect();
     const stage = pane.querySelector('[data-cad-canvas]').getBoundingClientRect();
     const open = [...pane.querySelectorAll('aside[data-panel-surface]:not([hidden])')];
-    return open.length === 1 && open.every(aside => aside.getBoundingClientRect().right <= stage.left + 1);
+    return Math.abs(stage.width - view.width) <= 1 && open.length === 1
+      && open.every(aside => { const box = aside.getBoundingClientRect(); return box.left <= stage.left + 1 && box.right > stage.left + 100; });
   });
   // The panel's drawn width: one number at every view width, never the view's share.
   const drawnWidth = () => pane.locator('aside[data-flat-panel]').evaluate(aside => Math.round(aside.getBoundingClientRect().width));
   await width(1300);
-  await waitMode('push');
-  assert.ok(await centredOnArea(), 'pushed: the strip on the view\'s centre line');
-  assert.ok(await besideStage());
-  assert.equal(await drawnWidth(), 232);
-  // Down to 872px it still pushes: the model keeps 640px beside the 232px panel.
-  await width(872);
-  await waitMode('push');
-  assert.ok(await besideStage());
-  assert.equal(await drawnWidth(), 232, 'a narrower view never narrows the panel');
+  await waitMode('open');
+  assert.ok(await centredOnArea(), 'open: the strip on the view\'s centre line');
+  assert.ok(await overStage());
+  assert.equal(await drawnWidth(), 216);
+  // Down to 856px it still starts open: 640px of the view stay clear beside the 216px panel.
+  await width(856);
+  await waitMode('open');
+  assert.ok(await overStage());
+  assert.equal(await drawnWidth(), 216, 'a narrower view never narrows the panel');
   // Below it collapses on its own, unwritten, and wide again it opens on its own: with no choice on the file, it
   // follows the view across the line.
-  await width(867);
+  await width(851);
   await waitMode('closed');
   assert.ok(!/"open":/.test(await kept()), 'what the width does is not kept');
   await width(1300);
-  await waitMode('push');
+  await waitMode('open');
   await width(700);
   await waitMode('closed');
-  // Opened by the person in the narrow view: it pushes, and that choice holds (kept), narrower still or wide.
+  // Opened by the person in the narrow view: over the picture, and that choice holds (kept), narrower still or wide.
   await pane.locator('[data-navbar-panel="left"][aria-expanded="false"]').click();
-  await waitMode('push');
-  assert.ok(await besideStage(), 'opened in a narrow view, it pushes');
-  assert.equal(await drawnWidth(), 232, 'opened in a narrow view, at its one width');
+  await waitMode('open');
+  assert.ok(await overStage(), 'opened in a narrow view, over the picture');
+  assert.equal(await drawnWidth(), 216, 'opened in a narrow view, at its one width');
   assert.ok(await centredOnArea(), 'the strip stays on the view\'s centre, over the panel');
   assert.ok(/"open":true/.test(await kept()), 'the choice is kept');
   await page.keyboard.press('Escape');
-  assert.equal(await mode(), 'push');
+  assert.equal(await mode(), 'open');
   // Its grip's bounds are fixed whatever the view: 200px and 480px, in a 700px view too; the width is kept.
   const grip = pane.getByRole('separator', { name: 'Resize panel' });
   assert.deepEqual([await grip.getAttribute('aria-valuemin'), await grip.getAttribute('aria-valuemax')], ['200', '480']);
@@ -1440,7 +1541,7 @@ test('the panel always pushes, and starts collapsed where the model would keep u
   await grip.press('End');
   await page.waitForFunction(() => Math.round(document.querySelector('[data-testid="one"] aside[data-flat-panel]').getBoundingClientRect().width) === 480);
   await width(1300);
-  assert.equal(await mode(), 'push');
+  assert.equal(await mode(), 'open');
   // A person's close is kept, and holds as the view widens; reopened, at the width it had.
   await pane.locator('[data-navbar-panel="left"]').click();
   assert.equal(await mode(), 'closed');
@@ -1448,16 +1549,15 @@ test('the panel always pushes, and starts collapsed where the model would keep u
   await width(1400);
   assert.equal(await mode(), 'closed', 'closed by the person, a wide view leaves it closed');
   await pane.locator('[data-navbar-panel="left"]').click();
-  await waitMode('push');
+  await waitMode('open');
   assert.equal(await drawnWidth(), 480, 'reopened at the width it was dragged to');
   await pane.getByRole('separator', { name: 'Resize panel' }).press('Home');
   await grip.press('ArrowRight');
-  await grip.press('ArrowRight');
-  await page.waitForFunction(() => Math.round(document.querySelector('[data-testid="one"] aside[data-flat-panel]').getBoundingClientRect().width) === 232);
+  await page.waitForFunction(() => Math.round(document.querySelector('[data-testid="one"] aside[data-flat-panel]').getBoundingClientRect().width) === 216);
   await pane.locator('[data-navbar-panel="left"]').click();
   assert.equal(await mode(), 'closed');
   // A mouse resting on the toggle peeks it: over the view, the canvas the size it was and the camera where it was;
-  // a click then pins it, and the canvas narrows by the panel's width, as it always has.
+  // a click then pins it, and still nothing moves: the canvas keeps its size and the camera its place.
   const view = () => page.evaluate(() => {
     const pane = document.querySelector('[data-testid="one"]');
     const stage = pane.querySelector('[data-cad-canvas]').getBoundingClientRect(), canvas = pane.querySelector('canvas').getBoundingClientRect();
@@ -1477,20 +1577,22 @@ test('the panel always pushes, and starts collapsed where the model would keep u
   await settle(page);
   const peeked = await view();
   assert.deepEqual([peeked.stage, peeked.canvas, peeked.camera, peeked.over, await mode()], [before.stage, before.canvas, before.camera, true, 'closed'],
-    `a peek pushes nothing: ${JSON.stringify({ before, peeked })}`);
+    `a peek moves nothing: ${JSON.stringify({ before, peeked })}`);
   assert.ok(!/"open":true/.test(await kept()), 'a peek is kept nowhere');
   await pane.locator('[data-navbar-panel="left"]').click();
-  await waitMode('push');
+  await waitMode('open');
+  await settle(page);
   await settle(page);
   const pinned = await view();
-  assert.deepEqual([pinned.stage[0] - before.stage[0], before.canvas[0] - pinned.canvas[0], pinned.over], [232, 232, false], `pinned, it pushes: ${JSON.stringify(pinned)}`);
+  assert.deepEqual([pinned.stage, pinned.canvas, pinned.camera, pinned.over], [before.stage, before.canvas, before.camera, true],
+    `pinned, nothing moves: ${JSON.stringify({ before, pinned })}`);
   assert.ok(/"open":true/.test(await kept()));
   assert.deepEqual(errors, []);
 });
 
 // The strip and Quick Edit's bar are centred on the whole view, always: no panel moves or narrows them, and where they
 // meet the panel they stand over it, and take the press. The panel's tab scrolls as one.
-test('the strip stays centred on the view at 1440, 867 and 620 with the panel open, over it where they meet; Quick Edit too, or on the model beside a panel it would cover; the panel is one scroller', async (t) => {
+test('the strip and Quick Edit stay centred on the view at 1440, 867 and 620 with the panel open, over it where they meet; the panel is one scroller', async (t) => {
   const origin = await serve(t);
   const page = await browser.newPage({ viewport: { width: 1500, height: 900 } });
   t.after(() => page.close());
@@ -1526,13 +1628,10 @@ test('the strip stays centred on the view at 1440, 867 and 620 with the panel op
     await settle(page);
     const at = await read();
     assert.ok(Math.abs(at.strip - at.view) <= 1, `${width}: the strip on the view's centre: ${JSON.stringify(at)}`);
-    // Quick Edit on the view's centre, unless so centred it would stand over the pinned panel: then on the model's.
-    const fit = room => Math.min(400, room - 32), centred = fit(at.width);
-    const beside = at.pinned > (at.width - centred) / 2 - 16;
-    const [centre, barWidth] = beside ? [at.left + at.pinned + (at.width - at.pinned) / 2, fit(at.width - at.pinned)] : [at.view, centred];
-    assert.ok(Math.abs(at.bar - centre) <= 1 && Math.abs(at.barWidth - barWidth) <= 1, `${width}: Quick Edit ${beside ? 'on the model beside the panel' : 'on the view\'s centre'}: ${JSON.stringify(at)}`);
-    assert.ok(at.panels > 0 && at.stripOver && !at.overlap, `${width}: the strip over the panel where they meet, Quick Edit never: ${JSON.stringify(at)}`);
-    if (width === 620) assert.ok(beside, 'at 620 the bar would meet the panel, so it stands beside it');
+    // Quick Edit on the view's centre too, 560px at most, 16px in from each side: over the panel where they meet.
+    assert.ok(Math.abs(at.bar - at.view) <= 1 && Math.abs(at.barWidth - Math.min(560, at.width - 32)) <= 1, `${width}: Quick Edit on the view's centre: ${JSON.stringify(at)}`);
+    assert.ok(at.panels > 0 && at.stripOver && at.barOver, `${width}: the strip and Quick Edit over the panel where they meet: ${JSON.stringify(at)}`);
+    if (width === 620) assert.ok(at.overlap, 'at 620 the bar meets the panel, and stands over it');
   }
   // The panel: one scroller for its tabs; nothing in a tab scrolls on its own.
   await page.locator('#root > div').first().evaluate(element => element.style.setProperty('width', '1440px', 'important'));
@@ -1547,7 +1646,7 @@ test('the strip stays centred on the view at 1440, 867 and 620 with the panel op
 // Copy Prompt, Quick Edit's one action where the host takes no message (the web's), is the copy glyph alone, primary:
 // 28px on a desktop, 36px on a phone, its name and its tooltip "Copy Prompt". Words beside it took a third of the note's
 // row and stood between the text and the note's scrollbar.
-test('Copy Prompt is the copy glyph alone, primary, named and hinted "Copy Prompt", at the 400px bar and a phone\'s', async (t) => {
+test('Copy Prompt is the copy glyph alone, primary, named and hinted "Copy Prompt", at the 560px bar and a phone\'s', async (t) => {
   const origin = await serve(t);
   const page = await browser.newPage({ viewport: { width: 1500, height: 900 } });
   t.after(() => page.close());
@@ -1565,8 +1664,8 @@ test('Copy Prompt is the copy glyph alone, primary, named and hinted "Copy Promp
     return { actions: buttons.length, bar: Math.round(element.getBoundingClientRect().width), size: [Math.round(box.width), Math.round(box.height)],
       name: copy.getAttribute('aria-label'), variant: copy.dataset.variant, words: copy.textContent.trim(), glyph: Boolean(copy.querySelector('svg')) };
   });
-  // 400px on a desktop; a phone's (432px) the window's full width less 8px a side, uncapped.
-  for (const [width, barWidth, size] of [[1440, 400, 28], [432, 416, 36]]) {
+  // 560px on a desktop; a phone's (432px) the window's full width less 8px a side, uncapped.
+  for (const [width, barWidth, size] of [[1440, 560, 28], [432, 416, 36]]) {
     await page.locator('#root > div').first().evaluate((element, width) => element.style.setProperty('width', `${width}px`, 'important'), width);
     await settle(page);
     // The button's size eases (the primitive's `transition-all`): read it once it has.
@@ -1580,10 +1679,10 @@ test('Copy Prompt is the copy glyph alone, primary, named and hinted "Copy Promp
 });
 
 // The panel is budgeted for three tabs: the widest three a model can have (Model, Params and Motion) and the search's icon
-// fit the 232px panel in English, with no ⋯. A fourth (the qdd actuator's Joints) puts the tabs that do not fit in ⋯, in
+// fit the 216px panel in English, with no ⋯. A fourth (the qdd actuator's Joints) puts the tabs that do not fit in ⋯, in
 // order, the open tab always shown, a tab chosen from it taking the last shown tab's place (`FlatPanel.jsx`'s `fitTabs`);
 // at the grip's 200px the same. Measured as drawn: nothing in the row overlapping, cut or past the panel.
-test('three tabs and the search fit the 232px panel with no ⋯; a fourth is ⋯\'s, the open tab still shown, at 232px and 200px; a phone\'s sheet draws the same tabs and rows', async (t) => {
+test('three tabs and the search fit the 216px panel with no ⋯; a fourth is ⋯\'s, the open tab still shown, at 216px and 200px; a phone\'s sheet draws the same tabs and rows', async (t) => {
   const origin = await serve(t);
   const { page, errors } = await newPage(t);
   await page.goto(`${origin}/?file=panel-qdd-three.harness`);
@@ -1600,7 +1699,7 @@ test('three tabs and the search fit the 232px panel with no ⋯; a fourth is ⋯
       inside: shown.every(rect => rect.left >= box.left - 0.5 && rect.right <= box.left + aside.clientWidth + 0.5),
       whole: tabs.every(tab => tab.scrollWidth <= tab.clientWidth + 0.5) };
   });
-  assert.deepEqual(await head(), { width: 232, tabs: ['tree', 'parameters', 'animation'], names: ['Model', 'Params', 'Motion'],
+  assert.deepEqual(await head(), { width: 216, tabs: ['tree', 'parameters', 'animation'], names: ['Model', 'Params', 'Motion'],
     more: false, search: true, apart: true, inside: true, whole: true });
   // Four tabs: ⋯ holds what does not fit, in order; the open tab (the first) shown; the last chosen from ⋯ takes the
   // last shown tab's place.
@@ -1620,7 +1719,7 @@ test('three tabs and the search fit the 232px panel with no ⋯; a fourth is ⋯
     assert.deepEqual([...now.tabs, ...held].sort(), [...order].sort(), 'every tab shown or in ⋯');
     return held;
   };
-  await overflow(232, 'tree');
+  await overflow(216, 'tree');
   await page.locator('[data-flat-panel-more-tab="animation"]').click();
   await page.waitForFunction(() => document.querySelector('[data-testid="one"] [data-flat-panel-tab="animation"][aria-selected="true"]'));
   assert.equal((await head()).tabs.at(-1), 'animation', 'the tab chosen from ⋯ takes the last shown tab\'s place');
@@ -1663,8 +1762,8 @@ test('three tabs and the search fit the 232px panel with no ⋯; a fourth is ⋯
 
 // Display's card (`DisplaySettings.jsx`, `kit/view-settings/SettingsCard.jsx`), as a page lays it out: the sidebar's peek
 // card mirrored at the view's right edge (the same top, gaps and content inset), 288px wide so half its content holds its
-// widest option, over the whole 6rem cube; its dropdowns one width; nothing in it cut short.
-test('Display\'s card is the peek card\'s mirror at the view\'s right edge, over the cube: the same gaps and inset, 288px wide, its dropdowns one width, nothing cut', async (t) => {
+// widest option, over the whole of the axis balls; its dropdowns one width; nothing in it cut short.
+test('Display\'s card is the peek card\'s mirror at the view\'s right edge, over the axis balls: the same gaps and inset, 288px wide, its dropdowns one width, nothing cut', async (t) => {
   const origin = await serve(t);
   const { page, errors } = await newPage(t);
   await page.addInitScript(() => { window.Worker = undefined; });
@@ -1684,10 +1783,10 @@ test('Display\'s card is the peek card\'s mirror at the view\'s right edge, over
     const box = rect(card);
     const firstLabel = rect(card.querySelector('[data-settings-label]'));
     const peekLabel = rect(document.querySelector('[data-panel-peek] [data-flat-panel-tab-name]'));
-    const cube = rect(document.querySelector('[data-view-cube]'));
-    // What the cube draws (its faces, edges, axes and letters), which stands inside its box: the box's outer 2px at
-    // the right is the corner inset's, past the card's 4px gap, and holds nothing.
-    const ink = [...document.querySelectorAll('[data-view-cube] svg :is(polygon, line, circle, text)')].map(rect)
+    const cube = rect(document.querySelector('[data-nav-gizmo] [role="group"]'));
+    // What the axis balls draw (the shell, its orbits, the balls, their stems and letters) and Flip on the rim, which
+    // stand inside their box, 2px in from the view's right, past the card's 4px gap.
+    const ink = [...document.querySelectorAll('[data-nav-gizmo] :is(svg :is(line, circle, ellipse, text), [data-gizmo-button-face])')].map(rect)
       .filter(r => r.width || r.height);
     const drawn = { left: Math.min(...ink.map(r => r.left)), top: Math.min(...ink.map(r => r.top)),
       right: Math.max(...ink.map(r => r.right)), bottom: Math.max(...ink.map(r => r.bottom)) };
@@ -1706,8 +1805,8 @@ test('Display\'s card is the peek card\'s mirror at the view\'s right edge, over
   assert.ok(at.widths.length === 3 && at.widths.every(width => Math.abs(width - at.widths[0]) < 0.5) && at.widths[0] >= (at.card[2] - 24) / 2 - 0.5,
     `the dropdowns one width, half the content at least: ${at.widths}`);
   assert.deepEqual(at.cut, [], 'no label or value cut short');
-  assert.equal(at.cube, 96, 'the cube\'s 6rem box');
-  assert.ok(at.drawn.every(room => room >= 0), `all the cube draws inside the card's box: ${JSON.stringify(at)}`);
-  assert.equal(at.overCube, true, `the card over all the cube draws, its centre and its four corners: ${JSON.stringify(at)}`);
+  assert.equal(at.cube, 100, 'the axis balls\' 100px box');
+  assert.ok(at.drawn.every(room => room >= 0), `all the axis balls draw inside the card's box: ${JSON.stringify(at)}`);
+  assert.equal(at.overCube, true, `the card over all the axis balls draw, their centre and four corners: ${JSON.stringify(at)}`);
   assert.deepEqual(errors, []);
 });

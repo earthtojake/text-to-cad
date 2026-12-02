@@ -80,11 +80,13 @@ cad dxf dfm FILE [--process sheet] [--thickness T] [--k-factor K] [--bend-radius
                                              rules' verdicts (no shop's limits) and
                                              every measurement
 cad model|xbf|step interference SRC [--pose NAME|NAME@SECONDS|JSON]...
-                [--fit A B]... [--min-volume MM3] [--json]
+                [--sweep JOINT FROM TO [--step STEP]] [--fit A B]... [--min-volume MM3] [--json]
                                              which parts share volume: every pair whose boxes meet
                                              answered, by the kernel wherever their meshes do not show
-                                             air between them, as built and at each pose given; a named fit
-                                             listed apart; each pair not measured said, and never passed
+                                             air between them, as built, at each pose given and a pose
+                                             each step of a sweep, each pair saying the runs of the sweep
+                                             it shares volume over; a named fit listed apart; each pair
+                                             not measured said, and never passed
 cad model|xbf|step solve SRC [--occurrence PART] [--json]
                                              a stress study's setup, the kernel's: the parts, the pairs
                                              that touch and a part's faces by ref; writes nothing

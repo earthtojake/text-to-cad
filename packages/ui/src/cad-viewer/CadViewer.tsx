@@ -20,6 +20,7 @@ import { MissingCadFile } from './MissingCadFile.js';
 import { ControlUsageProvider } from '../usage/controls.js';
 import { WhatsNewDialog } from '../whats-new/WhatsNewDialog.js';
 import { hostAlertSlot } from './hostAlert.js';
+import { useNavigationGizmo, useShowGrid } from '../renderers/kit/camera/useNavigationGizmo.js';
 
 // A STEP: read by the engine, at a length its size decides (the home's pictures ask first, as
 // they do for a model's document, by its id).
@@ -218,7 +219,16 @@ export function CadViewer<Model extends LibraryModel = LibraryModel>({ client, h
   const keepExplorerFolder = useCallback((folder: string) => {
     if (preferences.getSnapshot().explorer.folder !== folder) preferences.update({ explorer: { folder } });
   }, [preferences]);
-  const viewerHost = useMemo<ViewerHost>(() => ({ ...host, navigation: homed ? { openFile, home } : {} }), [host, openFile, home, homed]);
+  // The person's navigation, the axis balls or the view cube in every 3D view's corner: kept in their settings for
+  // every CAD view (the client's `navigation`), and changed from any 3D file's Display card. A host that keeps it
+  // itself hands its own.
+  const keptGizmo = useNavigationGizmo(client.navigation);
+  const navigationGizmo = host.navigationGizmo !== undefined ? host.navigationGizmo : keptGizmo;
+  // And whether its 3D views show the floor grid, the same way (the client's `grid`).
+  const keptGrid = useShowGrid(client.grid);
+  const showGrid = host.showGrid !== undefined ? host.showGrid : keptGrid;
+  const viewerHost = useMemo<ViewerHost>(() => ({ ...host, background: client.background, navigationGizmo, showGrid, navigation: homed ? { openFile, home } : {} }),
+    [host, client.background, navigationGizmo, showGrid, openFile, home, homed]);
 
   // The home's pictures for cards without a current one, drawn out of sight one at a time and kept as
   // the file on screen's are. A STEP or a model's document the engine does not hold is left to
@@ -253,8 +263,7 @@ export function CadViewer<Model extends LibraryModel = LibraryModel>({ client, h
   const presentation = useMemo(() => ({
     home: library ? <ModelLibrary library={library} layout={layout} onLayoutChange={changeLayout} picture={picture}
       fileActions={host.fileActions} /> : undefined,
-    // On the viewport's Background as the tab has it, as the view's own cover and its picture are: no flash between them.
-    loading: <div className="relative h-full"><ViewerLoadingOverlay viewerLoading background={settings.viewportBackground} /></div>,
+    loading: <div className="relative h-full"><ViewerLoadingOverlay viewerLoading /></div>,
     // A document named by its id that the engine does not hold says why, and the command that
     // builds it again (the engine's words), under a title of the state the engine names; a file
     // that is not there, its path.
@@ -263,7 +272,7 @@ export function CadViewer<Model extends LibraryModel = LibraryModel>({ client, h
         title={isDocumentId(path) ? t(NOT_HELD_TITLES[String((error as { state?: unknown } | null)?.state)] ?? "file.notHeld") : t("file.missing")}
         description={isDocumentId(path) ? message : undefined} />
       : <EmptyState title={t("file.openFailed")} description={message} action={goHome} />,
-  }), [library, layout, changeLayout, path, picture, host.fileActions, entry, goHome, t, settings.viewportBackground]);
+  }), [library, layout, changeLayout, path, picture, host.fileActions, entry, goHome, t]);
   // The host's alert: its card, or put away, the navbar's way back to it (`FileViewer`'s `alert`).
   const hostAlert = useMemo(() => hostAlertSlot(alert, t), [alert, t]);
   // What a person does on the screen is counted for the host (`usage/controls.js`); never what a picture drawn

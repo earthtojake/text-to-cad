@@ -18,11 +18,11 @@ export function interactiveFitPadding(aspect) {
   return { x: INTERACTIVE_CAMERA_FIT_PADDING, y: INTERACTIVE_CAMERA_FIT_PADDING + WIDE_VIEWPORT_EXTRA_VERTICAL_PADDING * wide };
 }
 
-/** The share of the viewport's height a fit frames in: what the strip over its top leaves
- * (`clearTop` CSS pixels of a `height`-pixel viewport), never under half of it; 1 with no strip. */
-export function fitRoom(clearTop, height) {
-  if (!(Number(clearTop) > 0) || !(Number(height) > 0)) return 1;
-  return Math.max(1 - Number(clearTop) / Number(height), 0.5);
+/** The share of the viewport's height a fit frames in: what the chrome over its top and bottom leaves
+ * (`covered` CSS pixels of a `height`-pixel viewport: the strip's and Quick Edit's), never under half of it; 1 with none. */
+export function fitRoom(covered, height) {
+  if (!(Number(covered) > 0) || !(Number(height) > 0)) return 1;
+  return Math.max(1 - Number(covered) / Number(height), 0.5);
 }
 
 /** Fit the projected bounding box, including perspective depth, rather than
@@ -30,9 +30,9 @@ export function fitRoom(clearTop, height) {
  * Returns a plan; never mutates the camera, controls or saved view. Without a
  * `padding` the viewport's own applies (`interactiveFitPadding`); a number is
  * both axes' padding (a library card's picture). `room`: the share of the height
- * under the view's tool strip (`fitRoom`), the bottom of the viewport: the box is
- * fitted in it and centred in it, as a flat view's fit keeps clear of the strip, so
- * the target stands above the box's centre by half of what the strip takes.
+ * the chrome leaves (`fitRoom`): the box is fitted in that much of it; the picture is
+ * moved into the room's middle by the camera's view offset (`runtimeCamera.js`), so the
+ * target stays the box's centre.
  */
 export function interactiveCameraFrameForBounds(THREE, {
   camera, controls, bounds, modelOffset = null, frameAspect = camera?.aspect || 1,
@@ -83,9 +83,7 @@ export function interactiveCameraFrameForBounds(THREE, {
   if (camera.isOrthographicCamera) {
     distance = fitDistanceForRadius(camera, frame.radius, { aspect, minRadius, padding: Math.max(roomPadding.x, roomPadding.y) });
   }
-  // Centred in the room: the room's middle stands (1 - share) of the half height under the viewport's.
-  const lift = (1 - share) * (camera.isOrthographicCamera ? halfHeight : distance * verticalSlope);
-  const target = frame.center.clone().addScaledVector(screenUp, lift);
+  const target = frame.center.clone();
   return {
     ...frame, halfHeight, distance, direction, up,
     position: target.clone().addScaledVector(direction, distance),

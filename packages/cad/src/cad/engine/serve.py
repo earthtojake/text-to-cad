@@ -344,14 +344,19 @@ class Pressure:
     """The operating system's memory-pressure signal, polled (``under``): macOS's
     ``kern.memorystatus_vm_pressure_level`` (``sysctlbyname``: 1 normal, 2 warning, 4 critical),
     Windows' low-memory resource notification (``CreateMemoryResourceNotification``, asked with
-    ``QueryMemoryResourceNotification``), Linux's pressure stall information (the cgroup's
-    ``memory.pressure``, else ``/proc/pressure/memory``: ``some avg10`` past ``PSI_SOME``). None of
-    them anywhere else, or unreadable: never under pressure, and the budget alone applies.
+    ``QueryMemoryResourceNotification``) or the system's commit nearly spent (``GlobalMemoryStatusEx``:
+    less than ``COMMIT_HEADROOM`` of the commit limit left), Linux's pressure stall information (the
+    cgroup's ``memory.pressure``, else ``/proc/pressure/memory``: ``some avg10`` past ``PSI_SOME``).
+    None of them anywhere else, or unreadable: never under pressure, and the budget alone applies.
     ``simulate`` is the test hook: it answers in place of the system's signal and wakes the poller.
     ``CAD_ENGINE_PRESSURE`` is its form for a daemon in another process (``from_environment``):
     ``0`` never under pressure, ``1`` always, unset measured; any other value is refused."""
 
     PSI_SOME = 10.0
+    # Windows: the share of the system's commit limit left below which it is under pressure. The
+    # physical-memory notification misses a system out of commit while RAM is free (an idle worker's
+    # pages written out still hold their commit), and there an allocation fails rather than waits.
+    COMMIT_HEADROOM = 0.1
     ENVIRONMENT = "CAD_ENGINE_PRESSURE"
 
     def __init__(self) -> None:
@@ -409,6 +414,8 @@ class Pressure:
         import ctypes
         from ctypes import wintypes
 
+        from cad.engine.worker import _memory_status
+
         kernel = ctypes.windll.kernel32
         if self._windows is None:
             kernel.CreateMemoryResourceNotification.argtypes = [ctypes.c_int]
@@ -416,10 +423,16 @@ class Pressure:
             kernel.QueryMemoryResourceNotification.argtypes = [wintypes.HANDLE, ctypes.POINTER(wintypes.BOOL)]
             kernel.QueryMemoryResourceNotification.restype = wintypes.BOOL
             self._windows = kernel.CreateMemoryResourceNotification(0) or False  # LowMemoryResourceNotification
-        if not self._windows:
+        if self._windows:
+            state = wintypes.BOOL(0)
+            if kernel.QueryMemoryResourceNotification(self._windows, ctypes.byref(state)) and state.value:
+                return True
+        try:
+            status = _memory_status()
+        except Exception:  # noqa: BLE001 - a commit that cannot be read is no pressure
             return False
-        state = wintypes.BOOL(0)
-        return bool(kernel.QueryMemoryResourceNotification(self._windows, ctypes.byref(state))) and bool(state.value)
+        return (status is not None and status.ullTotalPageFile > 0
+                and status.ullAvailPageFile < self.COMMIT_HEADROOM * status.ullTotalPageFile)
 
     def _linux(self) -> bool:
         paths = []
@@ -472,11 +485,13 @@ class KernelProcessesUnavailable(RuntimeError):
     most often the loader refusing ``_multiprocessing.pyd`` (``DLL load failed while importing ...``).
     It is a ``RuntimeError``, as ``api.EngineError`` is, and not the ``ImportError`` it wraps: no model
     is missing a module. Its message carries the original error's type and words, and ``__cause__`` the
-    error itself; ``cause`` is a word saying which failure it was, never read from the words (``pool``:
-    the pool refused; else the word the server gave the environment's failure). There is no in-process
-    fallback, because kernel work never runs in the engine's threads (law 19). A refused pool is tried
-    again by the next request; a failed making of the environment is remembered by the server that made
-    it, which says what clears it."""
+    error itself; ``cause`` is a word saying which failure it was, never read from the words (``import``:
+    the pool's own modules did not import, the loader's refusal among them; ``pool``: Python refused the
+    pool otherwise; ``broken``: the pool's processes died as it started them, in a new pool too; else the
+    word the server gave the environment's failure). There is no in-process fallback, because kernel work
+    never runs in the engine's threads (law 19). A refused or broken pool is tried again by the next
+    request; a failed making of the environment is remembered by the server that made it, which says what
+    clears it."""
 
     def __init__(self, message: str = "", cause: str = "other") -> None:
         super().__init__(message)
@@ -507,7 +522,7 @@ def _process_pool(workers: int, **options: Any) -> concurrent.futures.ProcessPoo
         where = "" if found["own"] else f" in {found['python']}"
         raise KernelProcessesUnavailable(
             f"The CAD engine could not start its kernel processes{where} ({type(error).__name__}: {error})",
-            "pool") from error
+            "import" if isinstance(error, ImportError) else "pool") from error
 
 
 # The import path the pool's processes start with when they run another environment's Python than this
@@ -624,6 +639,12 @@ def _ready() -> bool:
 
 
 MODES = ("inline", "processes")
+# The most processes a pool holds on Windows, where the standard library refuses more
+# (``concurrent.futures.process._MAX_WINDOWS_WORKERS``, 61 in every Python cad runs on: its wait takes 64
+# handles, three of them its own) with a ``ValueError``: a machine of 62 logical processors or more has more
+# cores than a pool may hold. Not read from that module, whose import here would import the pool's own
+# modules with the server's, which a refused ``_multiprocessing`` must fail only where a pool starts.
+WINDOWS_POOL = 61
 # A free process takes a fact before any queued mesh, an inspected document's measurement after its build too.
 # At most one job per process is handed over, so facts can wait for running meshes only.
 FACT, MESH = 0, 1
@@ -643,6 +664,8 @@ class Mesher:
         if self.mode not in MODES:
             raise ValueError(f"CAD_ENGINE_MESH is one of {', '.join(MODES)}")
         self.workers = workers or max(1, (os.cpu_count() or 2))
+        if sys.platform == "win32":
+            self.workers = min(self.workers, WINDOWS_POOL)
         # One thread runs inline meshing: the kernel's threads are its parallelism.
         self._inline = concurrent.futures.ThreadPoolExecutor(1, thread_name_prefix="mesh")
         self._processes: concurrent.futures.ProcessPoolExecutor | None = None
@@ -661,19 +684,35 @@ class Mesher:
         and a pool started then would hold ``workers`` kernels nobody asked for. ``warm`` (a mesh,
         a page's warm): every process started at once, its kernel loaded; else (a fact) a process
         starts only for a job no started one is free for, so an inspection that meshes nothing
-        starts the few its batches take."""
+        starts the few its batches take. A pool whose processes died is replaced, and one whose
+        processes die as it starts them (``BrokenProcessPool`` as it is handed their first jobs) is
+        replaced once: a second that breaks so is ``KernelProcessesUnavailable`` (``broken``), and the
+        next use tries a new one."""
         with self.lock:
-            if self._processes is not None and getattr(self._processes, "_broken", False):
-                self._processes.shutdown(wait=False, cancel_futures=True)  # a child died; rebuild on next use
-                self._processes = None
-            if self._processes is None:
-                self._processes = _process_pool(self.workers, initializer=exit_with_parent)
-                self._warm = False
-            if warm and not self._warm:
+            broke: BaseException | None = None
+            for _ in range(2):
+                if self._processes is not None and getattr(self._processes, "_broken", False):
+                    self._processes.shutdown(wait=False, cancel_futures=True)  # a child died; rebuild on next use
+                    self._processes = None
+                if self._processes is None:
+                    self._processes = _process_pool(self.workers, initializer=exit_with_parent)
+                    self._warm = False
+                if not warm or self._warm:
+                    return self._processes
+                try:
+                    for _ in range(self.workers):
+                        self._processes.submit(_ready)
+                except concurrent.futures.BrokenExecutor as error:  # a process died as it started
+                    broke = error
+                    self._processes.shutdown(wait=False, cancel_futures=True)
+                    self._processes = None
+                    continue
                 self._warm = True
-                for _ in range(self.workers):
-                    self._processes.submit(_ready)
-            return self._processes
+                return self._processes
+            raise KernelProcessesUnavailable(
+                "The CAD engine's kernel processes exited as they started, in a new pool too "
+                f"({type(broke).__name__}: {broke}); the model was not the cause. "
+                "`cad doctor` says whether the CAD kernel loads, and the next request tries again", "broken") from broke
 
     @property
     def warm(self) -> bool:

@@ -163,7 +163,7 @@ it("the panel's tabs are there whatever the tool, a tool's own section coming an
     return this.hasAttribute('data-sidebar') ? DOMRect.fromRect({ x: 0, y: 0, ...VIEWER }) : rect.call(this);
   } });
   const { preferences } = frame();
-  expect(flatPanel().style.width).toBe('232px');
+  expect(flatPanel().style.width).toBe('216px');
   fireEvent.click(tool('Draw'));
   expect(tabNames()).toEqual(['Harness tree', 'Reference']);
   fireEvent.click(tool('Pose'));
@@ -336,7 +336,7 @@ it("a peek sliding out comes back as the pointer comes back onto it; where motio
   vi.useRealTimers();
 });
 
-it("a click on the toggle while it peeks pins it: open, pushing and kept, as a click on a collapsed panel always is", () => {
+it("a click on the toggle while it peeks pins it: open and kept, as a click on a collapsed panel always is", () => {
   const { writes, toggle, wait, peeked } = peeking();
   fireEvent.pointerEnter(toggle(), mouse);
   wait(PANEL_PEEK_DELAY_MS);
@@ -344,7 +344,7 @@ it("a click on the toggle while it peeks pins it: open, pushing and kept, as a c
   expect([peeked(), flatPanel().querySelector('[data-panel-grip]')]).toEqual([true, null]);
   fireEvent.click(toggle());
   expect([flatPanel().hidden, flatPanel().hasAttribute('data-panel-peek'), document.querySelector('[data-cad-surface]')!.getAttribute('data-sidebar'),
-    toggle().getAttribute('aria-expanded'), writes.at(-1), Boolean(flatPanel().querySelector('[data-panel-grip]'))]).toEqual([false, false, 'push', 'true', { open: true }, true]);
+    toggle().getAttribute('aria-expanded'), writes.at(-1), Boolean(flatPanel().querySelector('[data-panel-grip]'))]).toEqual([false, false, 'open', 'true', { open: true }, true]);
   // Pinned, the pointer leaving puts nothing away.
   fireEvent.pointerLeave(toggle(), mouse);
   wait(PANEL_PEEK_DELAY_MS * 2);
@@ -491,8 +491,9 @@ it('a load the model did not survive leaves only the card saying so, and a faile
 
 // A 3D view's settings under a file's navbar (`DisplaySettings.jsx`): Display then Preview at its right end, on a desktop
 // and a phone alike; Display a toggle (pressed while its card is open), its card under the navbar at the view's right
-// edge: Projection | Style, Background, Show grid, and Reset, which puts the file's own settings back, never the Background.
-it("a 3D view's Display is the navbar's toggle, left of Preview: its card Projection | Style, Background, Show grid and Reset, which leaves the Background; Escape, the X and the button close it, the same on a phone", async () => {
+// edge: Projection, Style | Background, Show grid, and Reset, which puts the file's own settings back, never the Background;
+// the file's rows (Projection, Style) over the person's (Background, and from the host Navigation and Show grid).
+it("a 3D view's Display is the navbar's toggle, left of Preview: its card Projection, Style | Background, Show grid and Reset, which leaves the Background; Escape, the X and the button close it, the same on a phone", async () => {
   const user = userEvent.setup({ skipHover: true });
   const host = testHost({ links: viewerLinks({ version: '0.7.5' }), environment: { colorScheme: 'light', platform: 'darwin' },
     files: { id: 'one', stat: async (path: string) => ({ path, name: path.split('/').pop()!, kind: 'file', extension: 'harness', size: 1 }) } });
@@ -506,7 +507,7 @@ it("a 3D view's Display is the navbar's toggle, left of Preview: its card Projec
   expect([right(), displayButton().querySelector('.lucide-chevron-down'), pressed(), displayCard()]).toEqual([['Display', 'Preview'], null, ['false', 'false'], null]);
   let card = await openDisplay(user);
   expect([pressed(), card.getAttribute('aria-label'), within(card).getByRole('heading', { level: 3 }).textContent]).toEqual([['true', 'true'], 'Display', 'Display']);
-  expect(cardSections(card)).toEqual([[['projection', 'Orthographic']], [['display', 'Solid'], ['background', 'Light'], ['grid', 'false']]]);
+  expect(cardSections(card)).toEqual([[['projection', 'Orthographic'], ['display', 'Solid']], [['background', 'System'], ['grid', 'false']]]);
   expect(within(card).getAllByRole('button').filter(node => node.hasAttribute('data-value-dropdown')).map(box => box.getAttribute('aria-label'))).toEqual(['Projection', 'Style', 'Background']);
   // It slides in from the view's right edge, as the sidebar's peek does from the left: the peek's own motion.
   expect(card.closest('[data-settings-card-slide]')!.className).toContain(PANEL_PEEK_IN_RIGHT_CLASS);
@@ -518,7 +519,7 @@ it("a 3D view's Display is the navbar's toggle, left of Preview: its card Projec
   expect([displayButton().getAttribute('data-view-projection'), displayCard() !== null, reset().hasAttribute('disabled')]).toEqual(['perspective', true, false]);
   // Reset: the file's own settings as a file with no saved record has them; the Background, the person's, left.
   await user.click(reset());
-  expect(cardSections(displayCard()!)).toEqual([[['projection', 'Orthographic']], [['display', 'Solid'], ['background', 'Dark'], ['grid', 'false']]]);
+  expect(cardSections(displayCard()!)).toEqual([[['projection', 'Orthographic'], ['display', 'Solid']], [['background', 'Dark'], ['grid', 'false']]]);
   expect(reset().hasAttribute('disabled')).toBe(true);
   // Escape in it closes it and hands the keyboard back to the button; the button and the X close it too.
   act(() => within(displayCard()!).getByRole('button', { name: 'Style' }).focus());
@@ -532,18 +533,35 @@ it("a 3D view's Display is the navbar's toggle, left of Preview: its card Projec
   expect(displayCard()).toBeNull();
   view.unmount();
   cleanup();
-  // A phone: Display and Preview in the navbar, no cube and nothing in the corner; the same card.
+  // A phone: Display and Preview in the navbar, no corner control at all (the axis balls are hidden on a phone); the same card.
   render(viewer('mobile'));
   await screen.findByRole('button', { name: 'Preview' });
-  expect([right(), viewportProps.current.viewCube, document.querySelector('[data-zoom-pill]'), document.querySelector('[data-view-corner]')])
-    .toEqual([['Display', 'Preview'], false, null, null]);
+  expect([right(), viewportProps.current.viewCube, viewportProps.current.navigationGizmo, document.querySelector('[data-zoom-pill]'),
+    document.querySelector('[data-view-corner]')]).toEqual([['Display', 'Preview'], false, 'axes', null, null]);
   card = await openDisplay(user);
-  expect(cardSections(card)).toEqual([[['projection', 'Orthographic']], [['display', 'Solid'], ['background', 'Light'], ['grid', 'false']]]);
+  expect(cardSections(card)).toEqual([[['projection', 'Orthographic'], ['display', 'Solid']], [['background', 'System'], ['grid', 'false']]]);
+  cleanup();
+  // The person's Navigation, the host's: its row after Projection, which Reset leaves; the view cube it chose is a
+  // desktop's alone, so a phone's corner then has nothing.
+  const onChange = vi.fn();
+  const gridChange = vi.fn();
+  const chose = (gizmo: string) => <FileViewer file="/models/one.harness" host={{ ...host, navigationGizmo: { value: gizmo, onChange }, showGrid: { value: true, onChange: gridChange } } as any}
+    renderers={[createHarnessRenderer({ preferences: tabSettings() })]} state={{}} onStateChange={() => {}} layout={'mobile' as any} />;
+  render(chose('cube'));
+  await screen.findByRole('button', { name: 'Preview' });
+  expect([viewportProps.current.viewCube, viewportProps.current.navigationGizmo]).toEqual([false, 'cube']);
+  card = await openDisplay(user);
+  // The person's rows below the hairline: Background, Navigation, then the grid, the person's here too.
+  expect(cardSections(card)).toEqual([[['projection', 'Orthographic'], ['display', 'Solid']], [['background', 'System'], ['navigation', 'View cube'], ['grid', 'true']]]);
+  await choose(user, card, 'Navigation', 'Axis balls');
+  expect(onChange.mock.calls).toEqual([['axes']]);
+  await user.click(gridSwitch());
+  expect(gridChange.mock.calls).toEqual([[false]]);
 });
 
-it("a dismissed alert's own icon, at the navbar's right, brings its card back; it goes with the card's return, and when the alert clears", async () => {
+it("an alert's own icon stands at the navbar's right for as long as the alert does, and toggles its card; it goes when the alert clears", async () => {
   // The harness under the real FileViewer, whose navbar's right holds nothing of its own but a
-  // dismissed alert's icon and the view's controls (Display and Preview).
+  // standing alert's icon and the view's controls (Display and Preview).
   const host = testHost({ links: viewerLinks({ version: '0.7.5' }), environment: { colorScheme: 'light', platform: 'darwin' },
     files: { id: 'one', stat: async (path: string) => ({ path, name: path.split('/').pop()!, kind: 'file', extension: 'harness', size: 1 }) } });
   render(<FileViewer file="/models/one.harness" host={host as any} renderers={[createHarnessRenderer({ preferences: tabSettings() })]}
@@ -557,25 +575,26 @@ it("a dismissed alert's own icon, at the navbar's right, brings its card back; i
   expect([right(), barButtons()]).toEqual([view, ['Display', 'Preview']]);
   stage('failed');
   expect(card()!.textContent).toContain('Harness update failed');
-  expect(right()).toEqual(view, 'the card is up: no icon');
-  // Put away: the card's own icon, in the error's colour, named after the alert, at the navbar's right.
+  // The card up: its own icon, in the error's colour, named after the alert, at the navbar's right.
+  expect(right()).toEqual(['Harness update failed', ...view]);
+  const icon = () => screen.getByRole('button', { name: 'Harness update failed' });
+  expect(icon().querySelector('svg')!.getAttribute('class')).toMatch(/\blucide-circle-alert\b.*\btext-destructive\b/);
+  // Put away by its X: the icon stays.
   fireEvent.click(within(card()!).getByRole('button', { name: 'Dismiss' }));
   expect(card()).toBeNull();
   expect(right()).toEqual(['Harness update failed', ...view]);
-  const icon = screen.getByRole('button', { name: 'Harness update failed' });
-  expect(icon.querySelector('svg')!.getAttribute('class')).toMatch(/\blucide-circle-alert\b.*\btext-destructive\b/);
-  // Pressed, it brings the card back and goes.
-  fireEvent.click(icon);
+  // Pressed, it brings the card back, and stays; pressed again, it puts the card away as the X does.
+  fireEvent.click(icon());
   expect(card()!.textContent).toContain('Harness update failed');
-  expect(right()).toEqual(view);
-  // Put away again, and then the alert clears: no card, and no icon; raised again, the card shows.
-  fireEvent.click(within(card()!).getByRole('button', { name: 'Dismiss' }));
-  expect(right()[0]).toBe('Harness update failed');
+  expect(right()).toEqual(['Harness update failed', ...view]);
+  fireEvent.click(icon());
+  expect([card(), right()[0]]).toEqual([null, 'Harness update failed']);
+  // The alert clears: no card, and no icon; raised again, the card shows, its icon beside it.
   stage('idle');
   expect([card(), right()]).toEqual([null, view]);
   stage('failed');
   expect(card()).not.toBeNull();
-  expect(right()).toEqual(view);
+  expect(right()).toEqual(['Harness update failed', ...view]);
 });
 
 it("the host's notice waits for the model, then takes the top-right; Quick Edit is the bar at the view's bottom, on the strip's line", () => {
@@ -590,10 +609,10 @@ it("the host's notice waits for the model, then takes the top-right; Quick Edit 
   expect(screen.queryByRole('dialog', { name: 'A notice' })).toBeNull();
   stage('idle');
   expect(corner()).toEqual(['notice']);
-  // Quick Edit's row: at the bottom, where the frame's measure stands it (from the stage's left, 400px at most).
+  // Quick Edit's row: at the bottom, centred on the view by CSS alone (400px at most), whatever the panel does.
   const row = document.querySelector<HTMLElement>('[data-quick-edit-row]')!;
-  expect([row.querySelector('[data-quick-edit]') !== null, row.closest('[data-viewport-top-right]'), row.style.bottom, row.style.left, row.style.width])
-    .toEqual([true, null, '16px', 'var(--cad-quick-edit-left, 8px)', 'var(--cad-quick-edit-width, calc(100% - 2 * 8px))']);
+  expect([row.querySelector('[data-quick-edit]') !== null, row.closest('[data-viewport-top-right]'), row.style.bottom, row.style.left, row.style.transform])
+    .toEqual([true, null, '16px', '50%', 'translateX(-50%)']);
   cleanup();
   // Shown small, the view has no Quick Edit and no strip, and the notice still asks.
   frame({ notice, appearance: { colorScheme: 'light', compact: true } });
@@ -654,7 +673,7 @@ async function enterPreview(user: ReturnType<typeof userEvent.setup>) {
 }
 const previewSettings = () => document.querySelector<HTMLElement>('[data-settings-card-slide="in"] [data-preview-settings-panel]');
 
-it("the strip and the stack share the chrome surface; the docked panel and the settings cards are the chrome's colour, the navbar's, the panel's tabs no surface of their own", async () => {
+it("the strip and the stack share the chrome surface; the docked panel is the frosted surface over the picture and the settings cards the chrome's colour, the panel's tabs no surface of their own", async () => {
   const user = userEvent.setup({ skipHover: true });
   frame();
   const classes = (element: Element) => element.className.split(/\s+/);
@@ -662,8 +681,8 @@ it("the strip and the stack share the chrome surface; the docked panel and the s
   expect(has(screen.getByRole('group', { name: 'Interaction tools' }), FLOATING_CHROME_SURFACE_CLASS)).toBe(true);
   fireEvent.click(tool('Keep'));
   expect(has(panel('Kept controls')!, FLOATING_CHROME_SURFACE_CLASS)).toBe(true);
-  // The docked panel is chrome, not something floating: the chrome's colour, a step off the canvas, and its tabs no surface of their own.
-  expect(classes(flatPanel()).includes('bg-sidebar')).toBe(true);
+  // The docked panel stands over the picture on the frosted surface (`globals.css`, `data-panel-overlay`), its tabs no surface of their own.
+  expect([flatPanel().getAttribute('data-panel-overlay'), classes(flatPanel()).includes('absolute')]).toEqual(['docked', true]);
   expect(has(panel('Harness tree')!, FLOATING_CHROME_SURFACE_CLASS)).toBe(false);
   // There is one panel: nothing docked at the right.
   expect(document.querySelectorAll('aside').length).toBe(1);
@@ -782,6 +801,8 @@ it("Preview's bar is its name and its two controls alone; it and the playbar go 
     expect([previewBar()!.querySelector('[data-preview-name]')!.textContent, cornerButtons(), previewBar()!.querySelectorAll('a, input, [role=menu]').length])
       .toEqual(['panel.harness', ['Display', 'Exit preview'], 0]);
     expect(screen.getByText('Host notice').closest('[data-preview-chrome]')!.hasAttribute('hidden')).toBe(true);
+    // The playbar is on the strip's surface, as the tools view's floating bars are.
+    expect(FLOATING_CHROME_SURFACE_CLASS.split(' ').every(name => playbar().classList.contains(name))).toBe(true);
     expect(hidden()).toBe(false);
     // Two seconds counted from the frame that shows it (16 ms frames here), so a long frame is never idle time.
     await wait(1900);
@@ -963,28 +984,29 @@ it("what a person uses is counted for the host by name: a tool taken up and how 
   vi.restoreAllMocks();
 });
 
-it("the model area follows the viewport's Background, not the app's theme: Light in a dark app draws the scene, the cube and what stands on the picture light, the chrome dark; Dark from Display's Background, and Light again", async () => {
+it("the model area follows the viewport's Background, the app's theme by default (System): in a dark app it is dark; Dark from Display's Background, and Light, which draws the scene, the cube and what stands on the picture light, the chrome dark", async () => {
   const user = userEvent.setup({ skipHover: true });
   const { preferences } = frame({ appearance: { colorScheme: 'dark' } });
   const box = () => document.querySelector<HTMLElement>('[data-cad-canvas-box]')!;
   const corner = () => document.querySelector<HTMLElement>('[data-view-corner]')!;
-  // Light, the default: the scene's look, the cube's axes and the canvas box's tokens light; the strip (chrome) not scoped.
-  // Unset in the tab's settings (a host that hands over less): Light.
+  // System, the default: the model area follows the app's theme, here dark: the scene's look, the cube's axes and the canvas box's tokens dark.
+  // Unset in the tab's settings (a host that hands over less): System.
   expect(preferences.getSnapshot().viewportBackground).toBeUndefined();
-  expect([viewportProps.current.appearance, box().classList.contains('light'), corner().classList.contains('light'),
-    document.querySelector('[data-viewport-scheme]')!.getAttribute('data-viewport-scheme')]).toEqual(['light', true, true, 'light']);
+  expect([viewportProps.current.appearance, box().classList.contains('dark'), corner().classList.contains('dark'),
+    document.querySelector('[data-viewport-scheme]')!.getAttribute('data-viewport-scheme')]).toEqual(['dark', true, true, 'dark']);
   expect(screen.getByRole('group', { name: 'Interaction tools' }).closest('.light')).toBeNull();
-  // The light viewport's scene stands on its gradient, top to bottom, whatever the app's theme.
-  expect([viewportProps.current.themeSettings.background.type, viewportProps.current.themeSettings.background.solidColor]).toEqual(['linear', '#dfe2e5']);
-  // Display's Background: Dark, then Light again, each the person's, kept in the tab's settings; Light and Dark alone.
   const card = await openDisplay(user);
   await user.click(within(card).getByRole('button', { name: 'Background' }));
-  expect(screen.getAllByRole('menuitemradio').map(option => option.textContent)).toEqual(['Light', 'Dark']);
+  expect(screen.getAllByRole('menuitemradio').map(option => option.textContent)).toEqual(['System', 'Light', 'Dark']);
   await user.click(screen.getByRole('menuitemradio', { name: 'Dark' }));
   await waitFor(() => expect(viewportProps.current.appearance).toBe('dark'));
   expect([preferences.getSnapshot().viewportBackground, box().classList.contains('dark'), viewportProps.current.themeSettings.background]).toEqual(['dark', true,
-    expect.objectContaining({ type: 'solid', solidColor: '#1e1e1e' })]);
+    expect.objectContaining({ type: 'linear', solidColor: '#282e39' })]);
   await choose(user, card, 'Background', 'Light');
   await waitFor(() => expect(preferences.getSnapshot().viewportBackground).toBe('light'));
   await waitFor(() => expect(viewportProps.current.appearance).toBe('light'));
+  // Light forces the light model area in the dark app: its scene, cube and canvas box light, on its gradient, the strip (chrome) not scoped.
+  expect([box().classList.contains('light'), corner().classList.contains('light'), document.querySelector('[data-viewport-scheme]')!.getAttribute('data-viewport-scheme')]).toEqual([true, true, 'light']);
+  expect(screen.getByRole('group', { name: 'Interaction tools' }).closest('.light')).toBeNull();
+  expect([viewportProps.current.themeSettings.background.type, viewportProps.current.themeSettings.background.solidColor]).toEqual(['linear', '#cdd4df']);
 });

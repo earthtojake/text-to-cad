@@ -33,20 +33,31 @@ class ViewerLanguageTest(unittest.TestCase):
         self.addCleanup(server.shutdown)
         self.port = server.server_address[1]
 
-    def request(self, method: str, body: object = None, *, guard: bool = True) -> tuple[int, object]:
+    def request(self, method: str, body: object = None, *, guard: bool = True, section: str = "language") -> tuple[int, object]:
         connection = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
         try:
             headers = {"content-type": "application/json"} if body is not None else {}
             if body is not None and guard:
                 headers["x-cad-viewer"] = "1"
-            payload = None if body is None else {"language": body}
+            payload = None if body is None else {section: body}
             connection.request(method, "/api/v1/settings", body=json.dumps(payload) if payload is not None else None, headers=headers)
             response = connection.getresponse()
             data = response.read()
             answer = json.loads(data) if data else None
-            return response.status, answer["language"] if response.status == 200 else answer
+            return response.status, answer[section] if response.status == 200 else answer
         finally:
             connection.close()
+
+    def test_background_is_system_until_chosen_and_persists_beside_language(self) -> None:
+        self.assertEqual(self.request("GET", section="background"), (200, {"mode": "system"}))
+        self.request("PUT", {"locale": "ja"})
+        for mode in ("dark", "system", "light"):
+            self.assertEqual(self.request("PUT", {"mode": mode}, section="background"), (200, {"mode": mode}))
+            self.assertEqual(self.request("GET", section="background"), (200, {"mode": mode}))
+            kept = json.loads(self.state.read_text(encoding="utf-8"))
+            self.assertEqual((kept["language"], kept["background"]), ({"locale": "ja"}, {"mode": mode}))
+        self.assertEqual(self.request("PUT", {"mode": "theme"}, section="background")[0], 400)
+        self.assertEqual(self.request("GET", section="background"), (200, {"mode": "light"}))
 
     def test_automatic_until_chosen_and_kept_for_every_view(self) -> None:
         self.assertEqual(self.request("GET"), (200, {"locale": None}))

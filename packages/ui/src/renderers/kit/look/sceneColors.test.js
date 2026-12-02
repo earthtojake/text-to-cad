@@ -1,14 +1,17 @@
-// The scene's blues are written once (`@cad/core/lib/viewportTheme.js`): no 3D view spells one again.
+// The scene's blues are written once (`@cad/core/lib/viewportTheme.js`): no 3D or 2D view spells one again,
+// nor one of the blues they replaced.
 import assert from "node:assert/strict";
 import { readFile, readdir } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { SCENE_COLORS } from "@cad/core/lib/viewportTheme.js";
+import { SCENE_COLORS, SELECTION_COLORS, rgbOf } from "@cad/core/lib/viewportTheme.js";
 
-const ROOTS = ["..", "../../../../../core/src/common", "../../../../../core/src/lib/viewer"].map(path => fileURLToPath(new URL(path, import.meta.url)));
-const BLUES = [SCENE_COLORS.selected, SCENE_COLORS.selectedFill, SCENE_COLORS.hover, SCENE_COLORS.selectedEdge, "41, 121, 255"];
+const ROOTS = ["..", "../../../../../core/src/common", "../../../../../core/src/lib/viewer", "../../../../../core/src/lib/board2d",
+  "../../../../../core/src/lib/schematic2d"].map(path => fileURLToPath(new URL(path, import.meta.url)));
+const BLUES = [...new Set([...Object.values(SELECTION_COLORS.light), ...Object.values(SELECTION_COLORS.dark), rgbOf(SCENE_COLORS.selected),
+  "#2979ff", "41, 121, 255", "#4f9dff", "#1f6feb", "31, 111, 235", "#447ab0", "68, 122, 176", "141, 197, 255"])];
 
 async function sources(dir) {
   const found = [];
@@ -20,7 +23,7 @@ async function sources(dir) {
   return found;
 }
 
-test("no 3D view hard-codes a selection, hover or box blue: each is lib/viewportTheme.js's", async () => {
+test("no view hard-codes a selection, hover or box blue: each is lib/viewportTheme.js's", async () => {
   const stray = [];
   for (const root of ROOTS) for (const file of await sources(root)) {
     const text = (await readFile(file, "utf8")).toLowerCase();

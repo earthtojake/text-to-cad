@@ -243,10 +243,11 @@ const BUILD_FAILURES_9 = new Set([...BUILD_FAILURES, 'no_kernel']);
 const FAILURES_10 = new Set([...FAILURES, 'no_kernel']);
 const BUILD_FAILURES_10 = new Set([...BUILD_FAILURES_9, 'outdated']);
 // Why the engine could start no kernel process, on that crash (`exception`'s `cause`), schema 10's
-// (`cad_server/analytics.py`: `KERNEL_CAUSES`): the system refused the process pool, or the kernel environment could
+// (`cad_server/analytics.py`: `KERNEL_CAUSES`): the process pool's own modules did not import (`import`), the system
+// refused the pool otherwise (`pool`), its processes died as it started them (`broken`), or the kernel environment could
 // not be made -- the network, a denial, uv killed, the installation's Python, resolving or installing the release, a
 // file, no uv, the made environment not running -- or none of these.
-const KERNEL_CAUSES = new Set(['pool', 'network', 'denied', 'killed', 'python', 'resolve', 'install', 'files', 'uv',
+const KERNEL_CAUSES = new Set(['pool', 'import', 'broken', 'network', 'denied', 'killed', 'python', 'resolve', 'install', 'files', 'uv',
   'probe', 'other']);
 const KERNEL_UNAVAILABLE = 'cad.engine.serve.KernelProcessesUnavailable';
 // Which part of a snapshot's request a refusal (`bad_request`) named, schema 9's (`cad_server/analytics.py`:

@@ -138,7 +138,7 @@ function cornersArePlausible(view, facets) {
 }
 
 /**
- * The bytes three's STLLoader can read, or an error that says what is wrong with the file.
+ * The bytes three's STLLoader can read (`buffer`), or an error that says what is wrong with the file.
  *
  * STLLoader reads a file as binary unless "solid" is in its first few bytes, and takes the
  * facet count a binary file states on trust: it allocates for that many facets before it reads
@@ -152,11 +152,15 @@ function cornersArePlausible(view, facets) {
  *
  * A binary STL whose count is more than its size holds (a download cut short, or an exporter's
  * count too high) has the whole facets it holds read, as cad's STL reader reads them: a copy
- * states that many, and a partial last facet is left out. That is done only for a file that is
- * plausibly a binary STL, since the "count" of one that is not is whatever its bytes spell, and
- * its "facets" would be drawn as garbage: it holds a whole facet, it does not open with text, and
- * its corners are finite, none beyond a model's size and not all specks. Text is refused as text
- * that does not start with "solid"; anything else, with the count its header states.
+ * states that many, and a partial last facet is left out, and `readShort` says how many it holds
+ * (`held`) of the count its header states (`stated`), so the view can say part may be missing. That is
+ * done only for a file that is plausibly a binary STL, since the "count" of one that is not is whatever
+ * its bytes spell, and its "facets" would be drawn as garbage: it holds a whole facet, it does not open
+ * with text, and its corners are finite, none beyond a model's size and not all specks. Text is refused
+ * as text that does not start with "solid"; anything else, with the count its header states.
+ *
+ * @param {ArrayBuffer} buffer
+ * @returns {{ buffer: ArrayBuffer, readShort: { held: number, stated: number } | null }}
  */
 export function readableStlBuffer(buffer) {
   const bytes = new Uint8Array(buffer);
@@ -173,18 +177,18 @@ export function readableStlBuffer(buffer) {
       ? `This STL file holds no triangles: it is ${count(bytes.length)} bytes.`
       : `This is not an STL file: it is ${count(bytes.length)} bytes, and a binary STL is at least ${STL_HEADER_BYTES}.`);
   }
-  if (loaderReadsText) return buffer;
+  if (loaderReadsText) return { buffer, readShort: null };
   const view = new DataView(buffer);
   const facets = view.getUint32(80, true);
   const stated = STL_HEADER_BYTES + facets * STL_FACET_BYTES;
-  if (stated <= bytes.length) return buffer;
-  if (text >= 0) return buffer.slice(text);
+  if (stated <= bytes.length) return { buffer, readShort: null };
+  if (text >= 0) return { buffer: buffer.slice(text), readShort: null };
   if (opensWithText(bytes)) throw new Error(notSolidText);
   const whole = Math.floor((bytes.length - STL_HEADER_BYTES) / STL_FACET_BYTES);
   if (whole > 0 && cornersArePlausible(view, whole)) {
     const held = buffer.slice(0, STL_HEADER_BYTES + whole * STL_FACET_BYTES);
     new DataView(held).setUint32(80, whole, true);
-    return held;
+    return { buffer: held, readShort: { held: whole, stated: facets } };
   }
   throw new Error(
     `This is not a complete STL file: its header counts ${count(facets)} triangles (${count(stated)} bytes), `
@@ -192,15 +196,21 @@ export function readableStlBuffer(buffer) {
   );
 }
 
+/**
+ * An STL file's mesh data (`buildMeshDataFromStlGeometry`), with `readShort` where it holds fewer whole triangles
+ * than its header counts (`readableStlBuffer`): what the view says beside the triangles it draws.
+ */
 export async function buildMeshDataFromStlBuffer(buffer, { bodies = false } = {}) {
   const [{ STLLoader }, { toCreasedNormals }] = await Promise.all([
     import("three/examples/jsm/loaders/STLLoader.js"),
     import("three/examples/jsm/utils/BufferGeometryUtils.js"),
   ]);
   const loader = new STLLoader();
-  const geometry = loader.parse(readableStlBuffer(buffer));
+  const readable = readableStlBuffer(buffer);
+  const geometry = loader.parse(readable.buffer);
   try {
-    return buildMeshDataFromStlGeometry(geometry, { toCreasedNormals, bodies });
+    const meshData = buildMeshDataFromStlGeometry(geometry, { toCreasedNormals, bodies });
+    return readable.readShort ? { ...meshData, readShort: readable.readShort } : meshData;
   } finally {
     geometry.dispose?.();
   }

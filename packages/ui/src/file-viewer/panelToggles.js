@@ -54,23 +54,23 @@ export function usePanelToggles(toggles) {
 // rule in full): here, so the file viewer draws the toggle, and the panel's frame, the view will have before any
 // renderer is loaded.
 
-/** The least width the model's area keeps beside the default-width panel; narrower, a file with no choice of the person's has it collapsed. */
+/** The least width of the view left clear beside the default-width panel; narrower, a file with no choice of the person's has it collapsed. */
 export const MIN_MODEL_WIDTH = 640;
 /**
  * The panel's width where none is given (`FlatPanel.jsx`'s `FLAT_PANEL_DEFAULT_WIDTH`): one fixed number, never the
  * view's or the tabs', budgeted for three tabs: the least width on the 8px grid where every three tabs a file can have
  * (a model's Model and two of Params, Joints and Motion; a board's Parts, Nets and Layers; a schematic's Parts, Nets and
  * Hierarchy) stand in English beside the search's icon with no ⋯ (the widest, Model, Params and Motion, needs 213px with
- * the pills' 6px padding, so 19px to spare, kept for longer translations). A fourth tab is ⋯'s.
+ * the pills' 6px padding, so 3px to spare). A fourth tab is ⋯'s.
  */
-export const DEFAULT_PANEL_WIDTH = 232;
+export const DEFAULT_PANEL_WIDTH = 216;
 /** The narrowest the grip takes the panel (`FlatPanel.jsx`'s `FLAT_PANEL_MIN_WIDTH`). */
 export const MIN_PANEL_WIDTH = 200;
 /** The widest the grip takes the panel, at any window width: on the 8px grid, about twice the default. */
 export const MAX_PANEL_WIDTH = 480;
 
 /**
- * Whether the view's width collapses the panel on its own: open, it would leave the model under `MIN_MODEL_WIDTH`
+ * Whether the view's width collapses the panel on its own: open, it would leave under `MIN_MODEL_WIDTH` of the view clear
  * (a `frameWidth` of 0, not measured yet, does not).
  */
 export function sidebarCollapsed(frameWidth, panelWidth = DEFAULT_PANEL_WIDTH) {
@@ -78,18 +78,18 @@ export function sidebarCollapsed(frameWidth, panelWidth = DEFAULT_PANEL_WIDTH) {
 }
 
 /**
- * Where the panel is: `"push"` (beside the model, the model narrower for it) or `"closed"`; and whether that is the
+ * Where the panel is: `"open"` (over the picture's left edge) or `"closed"`; and whether that is the
  * view's doing (`auto`: the person has made no choice on this file, so the view's width decides).
  *
  * @param {{ frameWidth: number, choice?: boolean, has: boolean }} state
  *   `choice`: the person's, on this file (`filePanel.js`'s `open`): open (true), closed (false), or none (absent): then
  *   the view's width decides, against the default width (`sidebarCollapsed`).
- * @returns {{ mode: "push" | "closed", auto: boolean }}
+ * @returns {{ mode: "open" | "closed", auto: boolean }}
  */
 export function sidebarLayout({ frameWidth, choice, has }) {
   const auto = typeof choice !== "boolean";
   const open = Boolean(has) && (auto ? !sidebarCollapsed(frameWidth) : choice);
-  return { mode: open ? "push" : "closed", auto };
+  return { mode: open ? "open" : "closed", auto };
 }
 
 /** A width as the panel draws it: the person's (or the default), within the fixed bounds, whatever was stored. */

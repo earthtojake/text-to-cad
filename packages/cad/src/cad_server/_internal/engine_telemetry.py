@@ -346,12 +346,14 @@ def model_build(facts: dict[str, Any]) -> dict[str, Any]:
 
 
 def first_report(error: BaseException) -> bool:
-    """Whether the engine's ``KernelProcessesUnavailable`` is reported as a crash now: a pool the system refused,
-    each time (each request tried it); a kernel environment that could not be made, once per making that failed
+    """Whether the engine's ``KernelProcessesUnavailable`` is reported as a crash now: a pool that did not start
+    (``analytics.POOL_CAUSES``), each time (each request tried it); a kernel environment that could not be made, once per making that failed
     (``base.Making.claim``), whichever meets it first -- a CAD tool's call (``mcp.server``), a build the daemon
     answered (``answered``) or an export or a snapshot it could start no worker for (``unavailable``) -- however
     many are told it afterwards without making it again."""
-    if getattr(error, "cause", None) == "pool":
+    from cad_server.analytics import POOL_CAUSES
+
+    if getattr(error, "cause", None) in POOL_CAUSES:
         return True
     from cad_server._internal.base import MAKING
 

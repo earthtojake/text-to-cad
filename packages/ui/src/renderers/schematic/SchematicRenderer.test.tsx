@@ -63,7 +63,7 @@ beforeEach(() => {
 });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
-async function open({ colorScheme = 'light', promptFiles = undefined as any, background = 'light' } = {}) {
+async function open({ colorScheme = 'light', promptFiles = undefined as any, background = 'system' } = {}) {
   const file = '/models/divider.kicad_sch';
   const fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = new URL(String(input));
@@ -157,6 +157,18 @@ it('opens on the root sheet, read with the index, drawn in the theme, its panel 
   expect((await screen.findByRole('tooltip')).textContent).toMatch(/\.kicad_sch$/);
   fireEvent.pointerLeave(loadButton, { pointerType: 'mouse' });
   await waitFor(() => expect(screen.queryByRole('tooltip')).toBeNull());
+  // Its rows walk by every tree's keys (`tree-keys`): Down to Load, Left up to the root, Left again shuts it, Right opens it.
+  const rootButton = within(rows[0]).getByRole('button', { name: 'Show sheet divider' });
+  const sheets = () => [...pane.querySelectorAll<HTMLElement>('[data-schematic-sheet-row]')].map(row => row.dataset.schematicSheetRow);
+  rootButton.focus();
+  fireEvent.keyDown(rootButton, { key: 'ArrowDown' });
+  expect(document.activeElement).toBe(loadButton);
+  fireEvent.keyDown(loadButton, { key: 'ArrowLeft' });
+  expect(document.activeElement).toBe(rootButton);
+  fireEvent.keyDown(rootButton, { key: 'ArrowLeft' });
+  expect(sheets()).toEqual(['/']);
+  fireEvent.keyDown(rootButton, { key: 'ArrowRight' });
+  expect(sheets()).toEqual(['/', '/Load/']);
   // The Parts: a block per sheet, shut while it holds several parts; the Nets a list of their own.
   const blocks = [...pane.querySelectorAll<HTMLElement>('[data-flat-panel-section="parts"] [data-schematic-row]')].map(row => row.dataset.schematicRow);
   expect(blocks).toEqual(['sheet:/', 'sheet:/Load/']);
@@ -361,16 +373,16 @@ it("Select's filter is KiCad's boxes in one row's submenu, each its name alone; 
   view.dispose();
 });
 
-it('the sheet is drawn in the viewport\'s theme: light in the dark app by default, and by a stored Follow theme, read as Light; dark where the Background is Dark; the view a snapshot replays names no theme', async () => {
+it('the sheet is drawn in the viewport\'s theme: System by default, so dark in the dark app and light in the light app, and a stored Follow theme read as System; dark where the Background is Dark; the view a snapshot replays names no theme', async () => {
   const light = await open({ colorScheme: 'dark' });
   await onSheet(light.pane, '/');
-  expect([drawn.includes('dark'), light.pane.querySelector('[data-viewport-scheme]')!.getAttribute('data-viewport-scheme')]).toEqual([false, 'light']);
+  expect([drawn.includes('dark'), light.pane.querySelector('[data-viewport-scheme]')!.getAttribute('data-viewport-scheme')]).toEqual([true, 'dark']);
   light.dispose();
   cleanup();
   drawn.length = 0;
   const old = await open({ colorScheme: 'dark', background: 'theme' });
   await onSheet(old.pane, '/');
-  expect([drawn.includes('dark'), old.pane.querySelector('[data-viewport-scheme]')!.getAttribute('data-viewport-scheme')]).toEqual([false, 'light']);
+  expect([drawn.includes('dark'), old.pane.querySelector('[data-viewport-scheme]')!.getAttribute('data-viewport-scheme')]).toEqual([true, 'dark']);
   old.dispose();
   cleanup();
   drawn.length = 0;

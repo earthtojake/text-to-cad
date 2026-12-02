@@ -23,7 +23,7 @@ import { PANEL_SURFACE_PX } from "../../../file-viewer/panelToggles.js";
  *
  * - **Collapsed, it goes completely**, nothing of it left over the model: its toggle is the navbar's
  *   (`file-viewer/panelToggles.js`). ⌘\ (Ctrl+\) shows and hides it, and / opens it on its search. A mouse resting
- *   on the toggle shows it over the view (`peek`, `usePanelPeek.js`), the same panel, pushing nothing.
+ *   on the toggle shows it over the view (`peek`, `usePanelPeek.js`), the same panel, as a card.
  * - **Search** is the panel's one query over its tree-like tabs (`isStructureTab`: the `tree` section, every tab
  *   handed in but one marked `search: false`), never Parameters, Joints or Animation: an icon at the head row's right
  *   end, there only where some tab is searchable. Pressed (or /), the head's row BECOMES the search box — the same row,
@@ -39,7 +39,7 @@ import { PANEL_SURFACE_PX } from "../../../file-viewer/panelToggles.js";
  *   is drawn), Enter picks under the cursor.
  * - **The tabs** take the head row's width as they fit it, measured; those that do not fit are a ⋯ menu's items at the
  *   row's end, with their icons (`fitTabs`), and the open tab always shows.
- * - **Two ways to be shown**: `docked` beside the canvas, the canvas always the narrower for it, its
+ * - **Two ways to be shown**: `docked` over the picture's left edge, nothing moving for it, its
  *   width the person's (a grip on its right edge, kept); `page`, on a phone, the whole of the sidebar sheet it is in,
  *   the same head, tabs, search and rows as docked (no grip, no Back); a pick in it closes it.
  *
@@ -504,7 +504,7 @@ export default function FlatPanel({ mode, open, onClose, label, searchLabel, tab
     style={SEARCH_BOX_HANG} /> : null;
   // Nothing found: one line, where the one tree finds nothing, or where no searched tab does.
   const nothing = searching && (grouped ? tabs.every(entry => !searchable.has(entry.id) || counts[entry.id] === 0) : counts[displayed] === 0);
-  const aside = <PanelSurface mode={page ? "page" : "push"} label={label} open={open} hidden={hidden} peek={peek} peekLeaving={peekLeaving} peekEntered={peekEntered} onPeekExited={onPeekExited}
+  const aside = <PanelSurface mode={page ? "page" : "docked"} label={label} open={open} hidden={hidden} peek={peek} peekLeaving={peekLeaving} peekEntered={peekEntered} onPeekExited={onPeekExited}
     asideRef={surfaceRef} {...surfaceProps}
     width={drawnWidth} grip={page ? null : grip} gripLabel={t("flatPanel.resize")} onKeyDown={onPanelKeyDown} data-flat-panel={mode} headRule={!single}
     headRef={head} headInsets={HEAD_INSETS} headProps={{ "data-flat-panel-head": "", "data-searching": searchOpen ? "" : undefined }} scrollerRef={scroller}

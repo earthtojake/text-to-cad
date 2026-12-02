@@ -15,6 +15,7 @@ import { resolveViewSceneSettings } from "../../common/sceneSettings.js";
 import { viewFeaturesForKind } from "../../common/viewSettings.js";
 import { recordingRenderer } from "../viewer/__tests__/recordingRenderer.js";
 import { isKitScene } from "../viewer/sceneContract.js";
+import { SCENE_COLORS } from "../viewportTheme.js";
 import { applySceneRig, renderWithSceneRig, sceneRigFor } from "../viewer/sceneRig.js";
 import { fetchXbfElementFacts, loadXbfDocument, placeXbfFacts, waitForXbfVersion, xbfDocumentSource } from "./xbfDocument.js";
 import { parseXbfLook, xbfLookRig, xbfLookSurface, xbfLookXrayRig, xbfLookXraySurface } from "./xbfLook.js";
@@ -934,6 +935,40 @@ test("Select's Filter: every mix of Faces, Edges and Parts picks and boxes only 
     if (faces) assert.ok(taken.some(hit => hit.kind === "face"), `box ${said}: a face`);
     if (edges) assert.ok(taken.some(hit => hit.kind === "edge"), `box ${said}: an edge`);
   }
+  scene.dispose();
+  document.release();
+});
+
+
+test("a selected occurrence is outlined as wide as a picked face, with edges on or off, hidden behind solid parts; a hovered one is not", async () => {
+  const document = await loadXbfDocument(URL_BASE, { fetch: engine().fetch });
+  const scene = createXbfScene(THREE, document);
+  const peg = scene.object3D.children[1].children[0];
+  const edges = () => peg.children.filter(child => child.isLineSegments);
+  const outline = () => peg.children.find(child => child.name === "selected outline");
+  const originals = edges();
+  assert.ok(originals.length > 0);
+  const materials = originals.map(edge => edge.material);
+  const blue = new THREE.Color(SCENE_COLORS.selectedEdge);
+  scene.setEdgeLook({ enabled: false });
+  scene.setHighlight({ selected: ["i1"] });
+  assert.deepEqual(edges(), originals);
+  for (const edge of edges()) assert.equal(edge.visible, false);
+  const line = outline().children[0];
+  assert.ok(line.material.color.equals(blue));
+  assert.equal(line.material.depthTest, true);
+  assert.equal(line.material.linewidth, 3);
+  assert.equal(scene.screenSpaceLineMaterialCount, 1);
+  scene.setEdgeLook({ enabled: true, visibility: "all" });
+  assert.equal(outline().children[0].material.depthTest, true);
+  scene.setHighlight({ hovered: ["i1"] });
+  assert.equal(outline(), undefined);
+  assert.equal(scene.screenSpaceLineMaterialCount, 0);
+  scene.setHighlight({});
+  assert.deepEqual(edges().map(edge => edge.material), materials);
+  scene.setElementHighlight({ selected: ["i1/edge/1"] });
+  const selected = peg.children.find(child => child.name === "selected edge");
+  assert.ok(selected.children[0].material.color.equals(blue));
   scene.dispose();
   document.release();
 });

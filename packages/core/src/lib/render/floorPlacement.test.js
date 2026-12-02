@@ -21,7 +21,7 @@ function floorObjectsFor(bounds, floor = {}) {
   );
   const grid = scene.children.find((child) => child.userData.cadGrid);
   const plane = scene.children.find((child) => child.isMesh && !child.userData.cadGrid);
-  assert.ok(grid, "world-origin grid should have been added");
+  assert.ok(grid, "the grid should have been added");
   return { grid, plane };
 }
 
@@ -44,14 +44,14 @@ test("a model authored above z=0 genuinely floats", () => {
   assert.ok(Math.abs(plane.position.z) < 1.0);
 });
 
-test("a grid-only canvas is pinned to world z=0 even for below-zero geometry", () => {
-  // followModel is a floor-DEPENDENT trait: with no stage floor plane (grid
-  // mode), it is inert, so the reference grid stays the true z=0 plane and
-  // geometry authored below z=0 visibly extends below it.
+test("the grid lies under the model: on world z=0, or at the model's lowest point below it", () => {
+  // A ground plane the model stands on, never one crossing it: geometry authored below z=0 takes the
+  // grid down with it; a model above z=0 floats over the grid at z=0, as it does over the floor.
   const gridOnly = floorObjectsFor(belowFloor);
   assert.equal(gridOnly.plane, undefined);
-  assert.equal(gridOnly.grid.position.z, 0, "grid canvas must not chase the model down");
-  assert.equal(floorObjectsFor(belowFloor, { followModel: true }).grid.position.z, 0, "followModel is inert without a floor");
+  assert.equal(gridOnly.grid.position.z, -350, "the grid drops to the model's lowest point");
+  assert.equal(floorObjectsFor(liftedOffFloor).grid.position.z, 0, "a lifted model floats over the grid at z=0");
+  assert.equal(floorObjectsFor(grounded).grid.position.z, -0.55);
 });
 
 test("an enabled stage floor follows below-zero geometry down so nothing clips", () => {

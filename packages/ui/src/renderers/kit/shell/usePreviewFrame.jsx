@@ -159,7 +159,7 @@ export function usePreviewFrame({ previewing, setPreviewing, modelKey, fileView,
   // Preview: the tools put away and the host's navbar too (FileViewer hides it while
   // `fileView.onPreviewChange` says Preview is up), the model in Render — the tools view never is — and
   // still until Orbit is turned on. In the navbar's place, Preview's own bar over the view's top edge,
-  // on no surface, gone while the pointer rests (`PreviewChrome`): the file's name, and at its right its
+  // on the frosted surface, gone while the pointer rests (`PreviewChrome`): the file's name, and at its right its
   // settings (a toggle, the panel docked under it at the view's right edge: Orbit, Render's own), closed
   // as it opens, and the way out. The same in every host.
   // Its chrome over the model in the backdrop's ink (Preview's Background, else the viewport's canvas), never the app's.

@@ -390,6 +390,8 @@ export default {
   "animation.clip": "Animation",
   "animation.sequence": "Sequence",
   "animation.reset": "Reset",
+  "display.navigation": "Navigation",
+  "display.navigation.axes": "Axis balls",
   "display.background": "Background",
   "display.background.light": "Light",
   "display.background.dark": "Dark",
@@ -590,6 +592,7 @@ export default {
   "viewCube.side.left": "left",
   "viewCube.edgeView": "Jump to {a} {b} edge view",
   "viewCube.cornerView": "Jump to {a} {b} {c} isometric view",
+  "viewCube.home": "Home view",
 
   // Quick Edit, its chips and cards, and Measure's readings.
   "quickEdit.title": "Quick Edit",
@@ -805,6 +808,10 @@ export default {
   "alert.sliced.title": "A print file, not a model",
   "alert.sliced.message": "“{file}” was exported by a slicer: it holds G-code for a 3D printer, and no model to display.",
   "alert.sliced.recovery": "Open it in the slicer that made it, or open the model or project it was sliced from.",
+  "alert.readShort.summary": "Incomplete STL",
+  "alert.readShort.title": "Part of this model may be missing",
+  "alert.readShort.message": "“{file}” holds {held} of the {stated} triangles its header counts. The {held} it holds are shown.",
+  "alert.readShort.recovery": "If the model is cut off, save, export or download the file again. If it looks whole, its exporter wrote the count wrong, and what is shown is the whole model.",
   "alert.openModelFailed": "Couldn’t open the model",
   "alert.openDrawingFailed": "Couldn’t open the drawing",
   "alert.catalogFailed": "The viewer couldn’t retrieve this file’s information.",

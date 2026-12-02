@@ -1,13 +1,12 @@
 import { shareGeometry, releaseGeometry } from "../render/sharedGeometry.js";
 import { ROBOT_SCENE_UNITS } from "../viewer/sceneUnits.js";
-import { resolveCadEdgeSettings } from "../../common/cadInk.js";
 import { jointMotionMatrix, jointValues, normalizeControlValues } from "../../common/articulation.js";
 import {
   PART_HOVER_EMISSIVE_INTENSITY, PART_HOVER_HIGHLIGHT_BLEND, PART_SELECTED_EMISSIVE_INTENSITY,
-  PART_SELECTED_HIGHLIGHT_BLEND, partHighlightSurfaceColor, syncPartOcclusionGhost
+  PART_SELECTED_HIGHLIGHT_BLEND, partHighlightPaint, syncPartOcclusionGhost
 } from "../viewer/partHighlight.js";
+import { selectionColorsFor } from "../viewportTheme.js";
 import { scheduleRuntimeRaycastBvh } from "../viewer/raycastBvh.js";
-import { REFERENCE_HOVER_COLOR } from "../viewer/referenceGeometry.js";
 import { createSurfaceLook } from "../viewer/surfaceLook.js";
 import { shapeSourceColor } from "../viewer/surfaceMaterials.js";
 
@@ -250,8 +249,10 @@ export function createRobotScene(THREE, { robot, parts }, { shareFrom = null } =
   let highlight = { hoveredLink: "", hoveredComponent: "", selectedLinks: [], selectedComponents: [] };
   const highlighted = new Set();
   // The viewer's highlight ink: a selection wears the colour a selected STEP part does.
-  const hoverColor = new THREE.Color(REFERENCE_HOVER_COLOR);
-  const selectedColor = new THREE.Color(resolveCadEdgeSettings().highlightColor);
+  // In the brand of the look's viewport scheme; a robot's meshes have no lines, so no outline:
+  // a selection pulls toward the deeper tint.
+  const hoverColor = new THREE.Color(selectionColorsFor("light").hover);
+  const selectedColor = new THREE.Color(selectionColorsFor("light").meshFill);
 
   // Vertex colours take the same grading a material colour takes, so a link coloured
   // per vertex and one coloured by its description read as one robot.
@@ -281,16 +282,9 @@ export function createRobotScene(THREE, { robot, parts }, { shareFrom = null } =
   }
   function paint(record, selected) {
     const material = record.mesh.material;
-    const color = selected ? selectedColor : hoverColor;
-    material.color.copy(partHighlightSurfaceColor(THREE, material.color, color, selected ? PART_SELECTED_HIGHLIGHT_BLEND : PART_HOVER_HIGHLIGHT_BLEND));
-    if (material.emissive) {
-      material.emissive.copy(color);
-      material.emissiveIntensity = selected ? PART_SELECTED_EMISSIVE_INTENSITY : PART_HOVER_EMISSIVE_INTENSITY;
-    }
-    // A highlighted surface is drawn after its neighbours, opaque: the cue must not
-    // depend on the surface opacity the Display tab set.
-    if (!material.transparent) { material.transparent = true; material.needsUpdate = true; }
-    material.opacity = 1;
+    // The look puts back what this changes (`surfaceLook.js`), vertex colours included.
+    if (selected) partHighlightPaint(THREE, record.mesh, material, selectedColor, PART_SELECTED_HIGHLIGHT_BLEND, PART_SELECTED_EMISSIVE_INTENSITY);
+    else partHighlightPaint(THREE, record.mesh, material, hoverColor, PART_HOVER_HIGHLIGHT_BLEND, PART_HOVER_EMISSIVE_INTENSITY);
     record.mesh.renderOrder = HIGHLIGHT_RENDER_ORDER;
     highlighted.add(record);
   }
@@ -302,6 +296,8 @@ export function createRobotScene(THREE, { robot, parts }, { shareFrom = null } =
     }
     highlighted.clear();
     look.apply(lastLook);
+    hoverColor.set(selectionColorsFor(lastLook?.scheme).hover);
+    selectedColor.set(selectionColorsFor(lastLook?.scheme).meshFill);
     const selected = recordsFor(highlight.selectedLinks, highlight.selectedComponents);
     // Selection outranks hover: hovering what is already picked must not weaken it.
     for (const record of recordsFor(highlight.hoveredLink, highlight.hoveredComponent ? [highlight.hoveredComponent] : [])) {

@@ -24,7 +24,8 @@ display). Native snapshots remain technical images rendered by OCCT.
 
 A file without CAD edges (STL, 3MF, GLB, a robot) offers Solid, drawn without edges, and
 Parts where it has several parts, objects or links; Shaded would be Solid again there. The
-grid is off by default and the same measuring grid in every mode. Appearance, camera, Clip
+grid is the same measuring grid in every mode, off in a file's own settings and on where the
+host keeps the person's Show grid (on by default). Appearance, camera, Clip
 and Explode are shared. Camera defaults to orthographic with a 50mm lens; Render resolves to
 perspective without overwriting that shared camera choice.
 
@@ -124,16 +125,19 @@ and floor/grid planes on every frame; a perspective near plane stays at or beyon
 1/256 of the orbit pivot's depth, so a closeup never trades depth resolution for
 a near plane at the eye. The grid's bounds also fit the far plane;
 it is independent of the studio floor used by Render. The grid
-(`lib/viewer/stageGrid.js`, one shader quad the viewer and the snapshot both draw) is graph
-paper on the floor, after Tinkercad's workplane: thin minor lines at a round step (1, 2 or
-5 x 10^n) near twenty across the default framing at density 1, a heavier major line every 5 or
-10 of them, in one cool cyan-blue ink (`GRID_LINE_DEFAULTS`: `#4ea8cc` at 0.45 on a light
-backdrop, `#5d9ac0` at 0.35 on a dark one; minors are the same ink at 0.6 of its strength), with
-a red X and a green Y axis through the origin, anti-aliased in the fragment shader. Each family
-of lines fades only once its cells crowd under about 3.5 pixels, so there is no moire zoomed
-out or at a grazing angle; the sheet is at full strength to 1.5 framings from the origin, past
-the default view's corners, and dissolves gently by 6, and fades a little as the plane turns
-edge-on, so it reaches the edges of the view yet has no edge of its own. Display has no separate Axes setting. The grid, the stage and the Render studio's floor are
+(`lib/viewer/stageGrid.js`, one shader quad the viewer and the snapshot both draw) is a ground
+plane of fine, even lines under the model: on z=0, or at the model's lowest point where it
+reaches below, so it never crosses the part. One hairline (one device pixel wide at any zoom and pixel ratio) at a
+round step (1, 2 or 5 x 10^n), about fourteen across the default framing at density 1, every
+line alike and no axis lines through the origin, in one quiet blue-grey (`GRID_LINE_DEFAULTS`:
+`#c3c9d2` at 0.75 on the light gradient, so it is plainest at the top and fainter where the
+gradient darkens; `#8792a5` at 0.12 on the dark one), anti-aliased in the fragment shader. A
+coarser family every 5 or 10 cells, drawn the same, holds the sheet where the fine lines crowd:
+each family fades only once its cells crowd under about 3.5 pixels, so there is no moire zoomed
+out or at a grazing angle. The sheet is at full strength to 1 framing from the origin and gone
+by 4; along the view, past 0.6 framings beyond its centre, it hazes out by 3, so it dissolves
+toward the horizon; and it fades as the plane turns edge-on. It reaches the edges of the view
+yet has no edge of its own. Display has no separate Axes setting. The grid, the stage and the Render studio's floor are
 SIZED from the model's rest placement for every renderer: a pose, a
 playing routine, or a pose set in Preview never rescales or
 slides the ground; its height, the lighting and the shadow reach follow the model. Enabling photographic effects updates that live scene;
@@ -177,9 +181,12 @@ reflection with it, so a low camera or a wide view shows no horizon line or corn
 Behind it, Background is a studio backdrop rather than a flat fill: its color lifted
 toward white behind the middle of the frame, shaded toward the corners (more for a dark
 color) and above the horizon. Its opacity carries the gradient; at zero it draws nothing.
-Light Render defaults to a pure white background and retains the slightly gray
-floor (`#e7e7e5`); dark Render's background and floor are one neutral charcoal (`#222222`), never
-black. Explicit background colors still override the mode default.
+Render's defaults are the model area's cool greys (`viewSettings.js`'s `PREVIEW_STUDIO_COLORS`), so Preview
+reads as the same app as the view it replaces, not a second scheme: light, a pale blue-grey background (`#eef1f5`,
+a step over the light gradient's top) over a floor a step deeper (`#dde2e8`); dark, background and floor one dark
+blue-grey, the dark canvas (`#2c323d`), never black. The studio's lift and shading make it a backdrop rather than
+the model area's gradient. A snapshot's Preview draws the light studio's (`engine/render/occt.py`). Explicit
+background colors still override the mode default.
 Pose and animation passes publish current placed bounds before
 drawing, and so does the exploded view wherever it comes to rest (a slider move,
 the end of its ease) and at most every 100 ms while it eases in or out. Depth and

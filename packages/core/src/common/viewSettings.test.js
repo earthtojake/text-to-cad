@@ -90,7 +90,7 @@ test("viewer preview and snapshot final are environment defaults, not changes", 
 test("the grid is a switch every mode draws, off by default, the same measuring grid wherever it is on, and never in Preview", () => {
   for (const appearance of ["light", "dark"]) {
     const dark = appearance === "dark";
-    const grid = { color: dark ? "#5d9ac0" : "#4ea8cc", opacity: dark ? 0.35 : 0.45, density: 1 };
+    const grid = { color: dark ? "#8792a5" : "#c3c9d2", opacity: dark ? 0.12 : 0.75, density: 1 };
     assert.deepEqual(viewGridDefaults(appearance), grid);
     for (const mode of VIEW_MODE_VALUES) {
       assert.deepEqual(resolveViewSettings({ mode }, { appearance }).grid, { enabled: false, ...grid }, `${mode} (${appearance})`);
@@ -210,23 +210,23 @@ test("a view is resolved from the lists it opts into, one feature at a time", ()
   assert.deepEqual(EDGELESS_VIEW_FEATURES.modes, ["solid"]);
 });
 
-test("light Preview separates a white background from the gray floor", () => {
+test("light Preview is the viewer's cool greys: a pale blue-grey background over a floor a step deeper", () => {
   const view = resolveViewSettings({ appearance: "light" }, PREVIEW);
-  assert.equal(view.background.color, "#ffffff");
-  assert.equal(view.floor.color, "#e7e7e5");
+  assert.equal(view.background.color, "#eef1f5");
+  assert.equal(view.floor.color, "#dde2e8");
   const scene = resolveViewSceneSettings({ display: { appearance: "light" }, ...PREVIEW });
-  assert.equal(scene.render.configuration.backdrop.color, "#ffffff");
-  assert.equal(scene.render.configuration.backdrop.groundColor, "#e7e7e5");
+  assert.equal(scene.render.configuration.backdrop.color, "#eef1f5");
+  assert.equal(scene.render.configuration.backdrop.groundColor, "#dde2e8");
   assert.equal(resolveViewSettings({}, { ...PREVIEW, previewSettings: { background: { color: "#abc123" } } }).background.color, "#abc123");
 });
 
-test("dark Preview is a charcoal studio, not a black void: background and floor share one charcoal", () => {
+test("dark Preview is the dark canvas's blue-grey, not a black void: background and floor share one colour", () => {
   const view = resolveViewSettings({ appearance: "dark" }, PREVIEW);
-  assert.equal(view.background.color, "#222222");
-  assert.equal(view.floor.color, "#222222");
+  assert.equal(view.background.color, "#2c323d");
+  assert.equal(view.floor.color, "#2c323d");
   const scene = resolveViewSceneSettings({ display: { appearance: "dark" }, ...PREVIEW });
-  assert.equal(scene.render.configuration.backdrop.color, "#222222");
-  assert.equal(scene.render.configuration.backdrop.groundColor, "#222222");
+  assert.equal(scene.render.configuration.backdrop.color, "#2c323d");
+  assert.equal(scene.render.configuration.backdrop.groundColor, "#2c323d");
 });
 
 test("the floor is matte until Glossy is chosen, and a snapshot's Preview is the viewer's at its defaults", () => {

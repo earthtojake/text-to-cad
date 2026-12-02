@@ -2,6 +2,8 @@ import React from 'react';
 import { act, cleanup, fireEvent, render } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import ViewFrame from '../../../../dist/renderers/kit/shell/ViewFrame.js';
+import { testHost } from '../../../../dist/host/testing/host.js';
+import { ViewerHostContext } from '../../../../dist/host/context.js';
 import { HOVER_TIP_DELAY_MS } from '../../../../dist/renderers/kit/shell/HoverTip.js';
 
 globalThis.ResizeObserver ??= class { observe() {} unobserve() {} disconnect() {} } as any;
@@ -91,7 +93,7 @@ it("the loading covers, Preview's, the update status and the alert card are in t
     moving: false, orbit: false, onOrbitChange() {}, orbitSpeed: 1, onOrbitSpeedChange() {}, render: null, disabled: false, mobile: false }).frame.overlays;
   // A dark app over a Light Background, and a light app over a Dark one: each cover, the status and the card take the
   // viewport's, whatever the app's.
-  for (const [app, background] of [['dark', 'light'], ['light', 'dark']]) {
+  for (const [app, background] of [['dark', 'light'], ['light', 'dark']] as const) {
     const page = render(<div className={app}><ViewerLoadingOverlay viewerLoading background={background} /></div>);
     const view = render(<div className={app}><ViewFrame file="part.step" mobile={false} compact={false} chromeHidden tools={[]} layout={{}} onLayoutChange={() => {}}
       viewport={{ scheme: background }} loading={{ opening: true }} status={{ update: { pending: false, error: 'the GPU went away' } }}>{null}</ViewFrame></div>);
@@ -103,6 +105,10 @@ it("the loading covers, Preview's, the update status and the alert card are in t
       schemeOf(view.container.querySelector('[data-viewport-status]')), schemeOf(alerted.container.querySelector('[data-viewport-status]')),
       schemeOf(alerted.container.querySelector('[role="alert"]')), schemeOf(preview.container.querySelector('[data-preview-cover] [data-loading-step]'))])
       .toEqual([background, background, background, background, background, background]);
+    page.rerender(<ViewerHostContext.Provider value={testHost({ environment: { colorScheme: app } })}>
+      <ViewerLoadingOverlay viewerLoading background="system" />
+    </ViewerHostContext.Provider>);
+    expect(schemeOf(page.container.querySelector('.cad-loading-overlay'))).toBe(app);
     // The one indicator: a step line over a progress bar, and no mark.
     const indicator = view.container.querySelector('[data-viewer-loading]')!;
     expect([indicator.querySelector('[data-loading-step]')?.textContent, Boolean(indicator.querySelector('[role="progressbar"]')),

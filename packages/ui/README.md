@@ -71,7 +71,7 @@ clipped. Native HTML `title` attributes are not used for interface tooltips.
 The token uses rems so a host's UI scaling still works without changing the
 normal 16px root or shrinking layout spacing.
 
-The model area takes the person's Background (Light by default, or Dark), never the app's theme: the
+The model area takes the person's Background: the
 scene, its overlays and a 2D view's paper are drawn in the viewport's theme (`@cad/core/lib/viewportTheme.js`, the
 scene's colours written once), the chrome in the app's ([the palette](docs/design-system.md#the-palette),
 [the viewport's scheme](docs/design-system.md#the-viewports-scheme)).
@@ -93,8 +93,9 @@ the explorer's rows (`ModelList.jsx`, `FolderExplorer.jsx`),
 17.5rem wide, no taller than 28rem or the room below it, with no resize handle. It
 floats over the view and never resizes it or moves its tools. A file's controls are
 the viewer's own: the tool strip at the view's top centre, the tool in hand's sub-toolbar
-under it, and the one panel docked at its left, the canvas the narrower for it while it pushes it aside (a mouse
-resting on its collapsed toggle peeks it over the view instead, a floating card pushing nothing, pinned only by the toggle).
+under it, and the one panel docked over its left edge, the picture keeping the whole window and nothing moving as it
+opens or shuts (a mouse resting on its collapsed toggle peeks it over the view, a floating card, pinned only by the
+toggle). The panel is a frosted surface that reads as the navbar beside it (`docs/design-system.md`).
 FileViewer is mobile below 600px of its own width; progress indicators use this same
 breakpoint. The panel never scrolls sideways: Joints' labels truncate to preserve its
 sliders and inputs.
@@ -298,10 +299,11 @@ it moving, its results one tree's hits or, where several tabs are searched (a bo
 by tab (one tab is a plain title, in the tabs' own block, so the head never changes height) — its lists at its full height, in one
 12px text size and 28px rows, a row's one glyph on the 16px line and its name 32px in. What is picked is read in Quick
 Edit's chip list (each reference its kind and key facts: `kit/inspector/inspect.js`'s descriptions); the hover tip over
-the canvas is the frame's (`kit/shell/ViewFrame.jsx`). Pinned open, the panel always pushes the model aside; collapsed, a mouse
+the canvas is the frame's (`kit/shell/ViewFrame.jsx`). Open, the panel stands over the picture's left edge and nothing
+moves for it, a fit framing the model on the whole view as if it were shut; collapsed, a mouse
 resting on its toggle peeks it over the model, a floating card 4px in from the edges, its content where the docked
-panel's is, pushing nothing, kept nowhere and pinned only by the toggle (`kit/shell/usePanelPeek.js`); until the
-person opens or closes it on a file, it follows the view, collapsed where it would leave the model under 640px, never
+panel's is, kept nowhere and pinned only by the toggle (`kit/shell/usePanelPeek.js`); until the
+person opens or closes it on a file, it follows the view, collapsed where under 640px of the view would stay clear, never
 written, and after that their choice holds on that file at any width (`kit/shell/sidebars.js`); it is 232px wide
 (budgeted for three tabs) until its grip sets another width, from 200 to 480px at any window width, its toggle the navbar's first control, before the logo (`file-viewer/panelToggles.js`; ⌘\); on a
 phone the toggle opens it as a sheet from the left (`primitives/sheet.jsx`).
@@ -367,10 +369,10 @@ Delete, which asks first. A file that
 does not exist shows "File does not exist" and its path, and any other failure to open
 "Could not open that file" and why, each with Go home where the host has a home. A
 renderer's loading and update status is its own, in its viewport. An error appears as a
-card over the viewport; a failed update the
+card centred over the whole view (no panel moves it); a failed update the
 model survives can be dismissed, leaving the previous version to inspect, and the card's own
-icon, the first of the navbar's right-hand controls while it is put
-away, brings it back.
+icon, the first of the navbar's right-hand controls for as long as the alert stands,
+toggles it: it brings it back, or puts it away as its X does.
 Retry reloads only the selected renderer; Report Issue, where the host has a tracker, opens a
 new issue titled "Issue: ", labelled `bug`, filled in from the card, with the file's name and
 no path of the machine. The card's Details have a copy icon at their top-right corner, which

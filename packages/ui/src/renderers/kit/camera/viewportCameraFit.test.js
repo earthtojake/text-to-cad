@@ -156,20 +156,21 @@ for (const orthographic of [false, true]) {
   });
 }
 
-// A 3D fit keeps clear of the view's tool strip as a flat view's does: the box fitted in the room
-// under the strip, centred in it, whatever the projection.
+// A 3D fit keeps clear of the view's tool strip and Quick Edit as a flat view's does: the box fitted in the share of the
+// height they leave (`fitRoom`, the two together), its target still the box's centre, so the orbit turns about the model;
+// the runtime moves the picture into the room's middle by the camera's view offset (`runtimeCamera.js`).
 for (const orthographic of [false, true]) {
-  test(`${orthographic ? 'orthographic' : 'perspective'} fit frames the box in the room under the strip, centred in it`, () => {
+  test(`${orthographic ? 'orthographic' : 'perspective'} fit frames the box in the room the strip and Quick Edit leave, its target the box's centre`, () => {
     const bounds = { min: [0, 0, 0], max: [40, 30, 120] };
-    const room = fitRoom(100, 800);
+    // 64px of strip and 36px of Quick Edit in an 800px view.
+    const room = fitRoom(64 + 36, 800);
     assert.equal(room, 0.875);
     const whole = frameBounds(bounds, 1, orthographic);
-    const under = frameBounds(bounds, 1, orthographic, undefined, room);
+    const inRoom = frameBounds(bounds, 1, orthographic, undefined, room);
     const span = points => [Math.min(...points.map(point => point.y)), Math.max(...points.map(point => point.y))];
-    const [wholeLow, wholeHigh] = span(whole.projected), [low, high] = span(under.projected);
-    // In NDC (1 the top) the strip takes 2 * (1 - room) off the top, so the room's middle is (1 - room) lower.
-    assert.ok(Math.abs((low + high) / 2 - ((wholeLow + wholeHigh) / 2 - (1 - room))) < 0.02, `centred in the room: ${low}..${high}`);
+    const [wholeLow, wholeHigh] = span(whole.projected), [low, high] = span(inRoom.projected);
+    assert.ok(Math.abs((low + high) / 2 - (wholeLow + wholeHigh) / 2) < 0.02, `about the same middle: ${low}..${high}`);
     assert.ok(Math.abs((high - low) / (wholeHigh - wholeLow) - room) < 0.03, `fitted in the room: ${(high - low) / (wholeHigh - wholeLow)}`);
-    assert.ok(high < 1 - 2 * (1 - room), 'below the strip');
+    assert.ok(high - low <= 2 * room, 'no taller than the room');
   });
 }

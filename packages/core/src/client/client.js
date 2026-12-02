@@ -1,3 +1,6 @@
+import { createPersonSetting } from './personSetting.js';
+import { DEFAULT_VIEWPORT_BACKGROUND, normalizeViewportBackground } from '../lib/viewportTheme.js';
+import { DEFAULT_NAVIGATION_GIZMO, normalizeNavigationGizmo } from '../lib/navigationGizmo.js';
 import { createExportService } from './exports.js';
 import { encodeBase64 } from './base64.js';
 import { isEngineGone, isEngineRefused, requestViewerJson, ViewerRequestError } from "./request.js";
@@ -124,14 +127,28 @@ export function createCadClient({ origin = '', fetch: fetchImpl = globalThis.fet
     for (const listener of listeners) listener();
   }
 
-  // One read of the person's settings, shared by all that read them (the language, the consent, What's
-  // new): kept until one of them changes or the person comes back to the page, when each reader
+  // One read of the person's settings, shared by all that read them (the language, the navigation, the grid,
+  // the consent, What's new): kept until one of them changes or the person comes back to the page, when each reader
   // reads again -- this forgets it first, having listened first -- and they share the next. A read that fails
   // is not kept.
   let settingsRead = null;
   const forgetSettings = () => { settingsRead = null; };
   const page = typeof window !== 'undefined' ? window : null;
-  page?.addEventListener?.('focus', forgetSettings);
+  // Display's Background, Navigation and Show grid, the person's for every CAD view: one live store each, read through the one
+  // read above, on open and again as the person comes back to the page (`personSetting.js`).
+  const background = createPersonSetting(readSettings, mode => changeSettings({ background: { mode } }, 'background'),
+    settings => normalizeViewportBackground(settings.background?.mode), DEFAULT_VIEWPORT_BACKGROUND);
+  const navigation = createPersonSetting(readSettings, gizmo => changeSettings({ navigation: { gizmo } }, 'navigation'),
+    settings => normalizeNavigationGizmo(settings.navigation?.gizmo), DEFAULT_NAVIGATION_GIZMO);
+  const grid = createPersonSetting(readSettings, show => changeSettings({ grid: { show } }, 'grid'),
+    settings => settings.grid?.show !== false, true);
+  function onSettingsFocus() {
+    forgetSettings();
+    background.refresh();
+    navigation.refresh();
+    grid.refresh();
+  }
+  page?.addEventListener?.('focus', onSettingsFocus);
 
   function readSettings() {
     if (settingsRead) return settingsRead;
@@ -410,10 +427,18 @@ export function createCadClient({ origin = '', fetch: fetchImpl = globalThis.fet
       return (share === undefined ? readSettings() : changeSettings({ telemetry: { share } }, 'consent'))
         .then((settings) => settings.telemetry);
     },
+    // The model area's Background, System (the default: the app's theme), Light or Dark: a live store (`personSetting.js`).
+    background,
     language(locale) {
       return (locale === undefined ? readSettings() : changeSettings({ language: { locale } }, 'language'))
         .then((settings) => settings.language);
     },
+    // How the person turns the camera: the control a 3D view's corner draws, the axis balls ("axes") or the
+    // view cube ("cube"), a live store as the Background is. A server before it answers none: the axis balls.
+    navigation,
+    // Whether the person's 3D views show the floor grid (Display's Show grid), a live store as the Navigation is. A server
+    // before it answers none: the grid shown.
+    grid,
     // What's new: the releases whose notes the person has seen and the one the engine runs; with
     // `seen`, the releases to add (the server adds, never takes away). A server before it answers none.
     whatsNew(seen) {
@@ -589,7 +614,7 @@ export function createCadClient({ origin = '', fetch: fetchImpl = globalThis.fet
       stopPolling();
       for (const request of requests) request.abort();
       requests.clear();
-      page?.removeEventListener?.('focus', forgetSettings);
+      page?.removeEventListener?.('focus', onSettingsFocus);
       for (const session of [...sessions]) session.dispose();
       pendingRefreshes.clear();
       listeners.clear();

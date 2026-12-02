@@ -387,6 +387,8 @@ export default {
   "animation.clip": "Animasyon",
   "animation.sequence": "Sıra",
   "animation.reset": "Sıfırla",
+  "display.navigation": "Gezinme",
+  "display.navigation.axes": "Eksen topları",
   "display.background": "Arka plan",
   "display.background.light": "Açık",
   "display.background.dark": "Koyu",
@@ -587,6 +589,7 @@ export default {
   "viewCube.side.left": "sol",
   "viewCube.edgeView": "{a} {b} kenar görünümüne atla",
   "viewCube.cornerView": "{a} {b} {c} izometrik görünümüne atla",
+  "viewCube.home": "Başlangıç görünümü",
 
   // Quick Edit, its chips and cards, and Measure's readings.
   "quickEdit.title": "Hızlı Düzenleme",
@@ -802,6 +805,10 @@ export default {
   "alert.sliced.title": "Bir baskı dosyası, model değil",
   "alert.sliced.message": "“{file}” bir dilimleyici tarafından dışa aktarılmış: içinde bir 3B yazıcı için G-code var, gösterilecek model yok.",
   "alert.sliced.recovery": "Dosyayı onu üreten dilimleyicide açın ya da dilimlendiği modeli ya da projeyi açın.",
+  "alert.readShort.summary": "Eksik STL",
+  "alert.readShort.title": "Modelin bir kısmı eksik olabilir",
+  "alert.readShort.message": "“{file}”, başlığında belirtilen {stated} üçgenden yalnızca {held} tanesini içeriyor. İçerdiği {held} üçgen gösteriliyor.",
+  "alert.readShort.recovery": "Model yarım kalmışsa dosyayı yeniden kaydedin, dışa aktarın ya da indirin. Model tam görünüyorsa, onu dışa aktaran program üçgen sayısını yanlış yazmıştır ve gösterilen, modelin tamamıdır.",
   "alert.openModelFailed": "Model açılamadı",
   "alert.openDrawingFailed": "Çizim açılamadı",
   "alert.catalogFailed": "Görüntüleyici bu dosyanın bilgisini alamadı.",
