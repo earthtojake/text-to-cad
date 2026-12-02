@@ -45,7 +45,7 @@ const style = (locator, ...names) => locator.evaluate((node, wanted) => { const 
 // A colour as the browser computes it, from a token: what the stylesheet says a surface is.
 const token = (page, name) => page.evaluate((variable) => { const probe = document.createElement("i"); probe.style.color = `var(${variable})`; document.body.append(probe); const colour = getComputedStyle(probe).color; probe.remove(); return colour; }, name);
 
-test("a wide home has its places in a 232px sidebar on the panel's surface, full height under the navbar, and the place on screen beside it", async () => {
+test("a wide home has its places in a 216px sidebar on the panel's surface, full height under the navbar, and the place on screen beside it", async () => {
   const { context, page } = await home();
   try {
     const navbar = await box(page.locator("[data-viewer-navbar]"));
@@ -53,7 +53,7 @@ test("a wide home has its places in a 232px sidebar on the panel's surface, full
     const surface = page.locator("aside[data-library-sidebar]");
     const sidebar = page.getByRole("navigation", { name: "Places" });
     const side = await box(surface);
-    assert.deepEqual([side.x, side.width, side.y, side.bottom], [0, 216, navbar.bottom, 900], "232px at the window's edge, from the navbar to the bottom");
+    assert.deepEqual([side.x, side.width, side.y, side.bottom], [0, 216, navbar.bottom, 900], "216px at the window's edge, from the navbar to the bottom");
     assert.deepEqual(await style(surface, "backgroundColor", "borderRightWidth"), [await token(page, "--sidebar"), "1px"]);
     assert.equal(await sidebar.evaluate((node) => Boolean(node.closest("aside[data-library-sidebar]"))), true);
     // The logo first, its drawn mark on the panel's 16px inset (its 16px image 14px in, the artwork 2px inside it); then
@@ -231,7 +231,7 @@ test("the home's sidebar pushes the place while pinned and leaves nothing collap
   const { context, page } = await home();
   try {
     const content = page.locator("[data-library-content]");
-    assert.deepEqual([(await box(content)).x, (await box(page.locator("[data-library-title]"))).x], [216, 216]);
+    assert.deepEqual([(await box(content)).x, (await box(page.locator("[data-library-title]"))).x], [216, 232]);
     // Narrower than 856px (640 for the place beside the default 216) it collapses by itself, and opens again past it; nothing is kept.
     await page.setViewportSize({ width: 855, height: 900 });
     await page.locator(SIDEBAR).waitFor({ state: "hidden" });
@@ -304,13 +304,13 @@ test("the sidebar's grip sets its width between 200 and 480px, the place taking 
     await page.mouse.move(x, y);
     await page.mouse.down();
     await page.mouse.move(x + 100, y, { steps: 4 });
-    assert.deepEqual([(await box(page.locator(SIDEBAR))).width, (await box(page.locator("[data-library-content]"))).x, await kept(page)], [332, 332, null]);
+    assert.deepEqual([(await box(page.locator(SIDEBAR))).width, (await box(page.locator("[data-library-content]"))).x, await kept(page)], [316, 316, null]);
     // Past its bounds it stops; it is written once, as the drag lets go.
     await page.mouse.move(x + 900, y, { steps: 4 });
     assert.equal((await box(page.locator(SIDEBAR))).width, 480);
     await page.mouse.move(x - 500, y, { steps: 4 });
     assert.equal((await box(page.locator(SIDEBAR))).width, 200);
-    await page.mouse.move(x + 68, y, { steps: 4 });
+    await page.mouse.move(x + 84, y, { steps: 4 });
     await page.mouse.up();
     assert.deepEqual([(await box(page.locator(SIDEBAR))).width, await kept(page)], [300, { width: 300 }]);
   } finally { await context.close(); }
@@ -841,7 +841,7 @@ test("a project's top page leads with Recent, one row of the cards' grid, then A
     assert.equal(await page.locator("[data-library-recent] [data-library-status]").first().textContent(), "Viewed 30m ago");
     // A narrower window takes cards out of the row, a wider one puts them back, with no reload.
     await page.setViewportSize({ width: 1100, height: 900 });
-    await page.waitForFunction(() => document.querySelectorAll("[data-library-recent] .cad-library-card").length === 3);
+    await page.waitForFunction(() => document.querySelectorAll("[data-library-recent] .cad-library-card").length === 4);
     assert.equal(new Set((await cards()).map(([, y]) => y)).size, 1);
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.waitForFunction(() => document.querySelectorAll("[data-library-recent] .cad-library-card").length === 5);

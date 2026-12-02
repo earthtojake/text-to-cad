@@ -446,7 +446,7 @@ test('a document\'s panel ends in the panel\'s foot: under a full-width rule, on
   await foot.waitFor();
   const side = await rect(panel), at = await rect(foot);
   // Pinned at the panel's bottom, its rule a hairline from the panel's left edge to its own right rule.
-  assert.deepEqual([at.x - side.x, at.right - side.x, at.bottom], [0, 231, side.bottom]);
+  assert.deepEqual([at.x - side.x, at.right - side.x, at.bottom], [0, 215, side.bottom]);
   assert.equal(await foot.evaluate(node => getComputedStyle(node).borderTopWidth), '1px');
   // The links and the cog: the control's 28px, 8px under the rule and over the panel's bottom, the first glyph and the
   // cog's on the panel's two lines (16px in), as in the home's sidebar.
@@ -454,7 +454,7 @@ test('a document\'s panel ends in the panel\'s foot: under a full-width rule, on
   assert.deepEqual(tiles.map(({ name, width, height, y, bottom }) => [name, width, height, y, bottom]),
     ['GitHub', 'Discord', 'Send feedback', 'Settings'].map(name => [name, 28, 28, at.y + 9, side.bottom - 8]));
   const glyphs = await foot.locator('svg').evaluateAll(nodes => nodes.map(node => { const { x, right } = node.getBoundingClientRect(); return { x, right }; }));
-  assert.deepEqual([glyphs[0].x - side.x, glyphs.at(-1).right - side.x], [INSET, 231 - INSET]);
+  assert.deepEqual([glyphs[0].x - side.x, glyphs.at(-1).right - side.x], [INSET, 215 - INSET]);
   // The navbar's first glyph over the panel, the logo's drawn mark (its artwork 2px inside its image), on the same line;
   // the panel's toggle after it.
   const mark = await rect(pane.locator('[data-viewer-navbar] [data-navbar-logo] img'));
