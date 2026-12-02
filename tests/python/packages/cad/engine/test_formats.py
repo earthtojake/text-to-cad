@@ -1181,8 +1181,8 @@ class PictureTest(FixtureTest):
 
 
 class DaemonFileTest(unittest.TestCase):
-    """A file drawn through the daemon: a render process of its own reads it, warm from its second
-    picture, and reads it again when the file changes. Nothing is written but the pictures."""
+    """A file drawn with the daemon running: a mesh file in software in the command, a drawing by a render process
+    of the daemon's. Nothing is written but the pictures."""
 
     def setUp(self) -> None:
         import subprocess
@@ -1208,20 +1208,17 @@ class DaemonFileTest(unittest.TestCase):
         self.assertEqual(done.returncode, 0, done.stderr)
         return json.loads(done.stdout.strip().splitlines()[-1])
 
-    def test_a_file_is_read_by_a_render_process_of_its_own_and_again_when_it_changes(self) -> None:
+    def test_a_mesh_file_is_read_in_the_command_and_again_when_it_changes(self) -> None:
+        # Drawn in software in the command's own process, read by its reader each time: no render process.
         write_stl(self.folder / "part.stl", box_soup((20, 10, 4)))
         first = self.snapshot("first.png")
-        self.assertEqual((first["renderer"], first["kind"]), ("occt", "stl"))
-        self.assertIn("openMs", first["timings"])
-        warm = self.snapshot("warm.png")
-        self.assertEqual(warm["process"]["pid"], first["process"]["pid"])
-        self.assertFalse({"openMs", "sceneMs"} & set(warm["timings"]), warm["timings"])
+        self.assertEqual((first["renderer"], first["kind"], "process" in first), ("software", "stl", False))
+        self.assertIn("readMs", first["timings"])
         write_stl(self.folder / "part.stl", np.concatenate([box_soup((20, 10, 4)), cylinder_soup(3, 12, at=(0, 0, 2))]))
         changed = self.snapshot("changed.png")
-        self.assertEqual(changed["process"]["pid"], first["process"]["pid"])
-        self.assertIn("openMs", changed["timings"], "read again: the file changed")
+        self.assertEqual(changed["renderer"], "software")
         self.assertNotEqual((self.folder / "changed.png").read_bytes(), (self.folder / "first.png").read_bytes())
-        self.assertEqual(sorted(path.name for path in self.folder.iterdir()), ["changed.png", "first.png", "part.stl", "warm.png"])
+        self.assertEqual(sorted(path.name for path in self.folder.iterdir()), ["changed.png", "first.png", "part.stl"])
         # The daemon's socket (on Windows the port file standing in for it) and its lock, nothing else.
         self.assertEqual({path.suffix or path.name for path in self.state.iterdir()},
                          {".port", ".lock"} if os.name == "nt" else {".door", ".lock", "clients"})

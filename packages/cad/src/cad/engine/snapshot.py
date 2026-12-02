@@ -961,14 +961,15 @@ def _job_scope(document: Path, outputs: list[Path], progress: Callable[[dict[str
 
 
 def _occt(document: Path, out: Path, still: Still, daemon: bool, source: Any, started: float,
-          progress: Callable[[dict[str, Any]], None] | None = None) -> dict[str, Any]:
+          progress: Callable[[dict[str, Any]], None] | None = None, *, software: bool = True) -> dict[str, Any]:
     """A document drawn by OCCT from the engine's meshes, or a file from what its reader read
     (``render/service.py``): by the daemon's render process for it, warm, or in this process
     (``daemon=False``, a model's own document from its worker's memory). The answer is the PNG's
     bytes; this writes the one file. A document named by its id is drawn by the engine from what
     it holds (``api._source``): read, never built. Its stages are said as the picture reaches them
     (``progress.py``): the daemon's or the worker's frames relayed to ``progress``, this process's
-    said by itself (``_job_scope``), and ``write`` as the file is written."""
+    said by itself (``_job_scope``), and ``write`` as the file is written. A file's still is drawn in software first
+    (``_in_software``), unless ``software`` is false: a job's picture the software renderer already declined."""
     from cad.engine.progress import say
 
     with _job_scope(document, [out], progress):
@@ -985,7 +986,10 @@ def _occt(document: Path, out: Path, still: Still, daemon: bool, source: Any, st
                     raise
                 return _held_here(document, out, still, started)
             return {**drawn, "document": str(document)}  # the id it was named by, not the worker's stand-in
-        if daemon and source is None:
+        drawn = _in_software(document, [still], source) if software else None
+        if drawn is not None:
+            [(data, report)] = drawn
+        elif daemon and source is None:
             try:
                 data, report = _drawn_by_engine(document, out, still, progress)
             except Exception as error:
@@ -999,6 +1003,22 @@ def _occt(document: Path, out: Path, still: Still, daemon: bool, source: Any, st
         stand_in = source is not None and getattr(source, "path", None) is None
         say("write", detail=out.name)
         return _written(document, out, data, report, started, named=None if stand_in else str(document))
+
+
+def _in_software(document: Path, stills: list[Still], source: Any) -> list[tuple[bytes, dict[str, Any]]] | None:
+    """The stills of a file drawn in this process by the software renderer (``render/stills.py``): each one's PNG
+    bytes and report; None for what it does not draw yet, which OpenGL draws as before: a build's document held in
+    memory (``source``), one named by its id, and ``render.core.NOT_YET``'s."""
+    # WP5b removes this: the stills the software renderer does not draw yet, sent on to OpenGL's route.
+    if source is not None or by_id(document):
+        return None
+    from cad.engine.render.core import NotDrawnYet
+    from cad.engine.render.stills import draw_each
+
+    try:
+        return draw_each(document, stills)
+    except NotDrawnYet:
+        return None
 
 
 #: What an engine that has no OpenGL context to draw in fails a picture with (``render.context.Unavailable``,
@@ -1390,8 +1410,9 @@ def draw_pictures(pictures: list[tuple[Path, Path, Still]], *, daemon: bool = Tr
 
 def _draw_staged(staged: list[tuple[Path, Path, Path, Still]], daemon: bool,
                  progress: Callable[[dict[str, Any]], None] | None = None) -> list[dict[str, Any]]:
-    """Each picture of a job drawn into its staged file (``draw_pictures``)."""
-    if daemon or any(by_id(document) for document, _out, _stage, _still in staged):
+    """Each picture of a job drawn into its staged file (``draw_pictures``): a file's pictures in a row drawn from one
+    read of it, in software where that draws them (``_in_software``), else as before."""
+    if any(by_id(document) for document, _out, _stage, _still in staged):
         return [_occt(document, stage, still, daemon, None, time.perf_counter(), progress)
                 for document, _out, stage, still in staged]
     from cad.engine.formats import FormatError
@@ -1407,15 +1428,21 @@ def _draw_staged(staged: list[tuple[Path, Path, Path, Still]], daemon: bool,
         group = staged[at:at + next((n for n, picture in enumerate(staged[at:]) if picture[0] != document),
                                     len(staged) - at)]
         started = time.perf_counter()
+        at += len(group)
         with _job_scope(document, [out for _document, out, _stage, _still in group], progress):
-            try:
-                answers = draw_here_each(document, [still for _document, _out, _stage, still in group])
-            except FormatError as error:
-                raise SnapshotRefused(str(error), part="source") from None
-            for index, ((_document, out, stage, _still), (data, report)) in enumerate(zip(group, answers)):
+            stills = [still for _document, _out, _stage, still in group]
+            answers = _in_software(document, stills, None)
+            if answers is None and not daemon:
+                try:
+                    answers = draw_here_each(document, stills)
+                except FormatError as error:
+                    raise SnapshotRefused(str(error), part="source") from None
+            for index, ((_document, out, stage, _still), (data, report)) in enumerate(zip(group, answers or [])):
                 say("write", detail=out.name, count=[index, len(group)] if len(group) > 1 else None)
                 drawn.append(_written(document, stage, data, report, started))
-        at += len(group)
+        if answers is None:  # through the daemon, each picture by the file's render process
+            drawn.extend(_occt(document, stage, still, daemon, None, time.perf_counter(), progress, software=False)
+                         for _document, _out, stage, still in group)
     return drawn
 
 

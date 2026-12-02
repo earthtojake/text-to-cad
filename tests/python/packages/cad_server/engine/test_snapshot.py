@@ -1,11 +1,12 @@
-"""`cad snapshot`: a document drawn by OCCT (`engine/render`) into a PNG, its timings
+"""`cad snapshot`: a document drawn into a PNG -- a file's in software in the command's process, a model's by OCCT
+(`engine/render`) --, its timings
 reported, and what an engine document's view does not offer refused by name before anything
 renders, with OUT untouched; the document's own mesh exports drawn by OCCT too, read by their
 readers (`engine/formats`, and `test_formats.py` for every kind), in this process and through the
 daemon. A page on this machine may read a served document; a page from anywhere else may not.
 
-A test that draws a document makes an OpenGL context and is skipped, saying why, where none can be
-made (`test_render.py` says where that is); the refusals need none."""
+A test that draws by OCCT makes an OpenGL context and is skipped, saying why, where none can be
+made (`test_render.py` says where that is); a file's still in software and the refusals need none."""
 
 from __future__ import annotations
 
@@ -82,15 +83,18 @@ class SnapshotTest(unittest.TestCase):
     def test_a_document_is_drawn_into_a_png_with_its_timings(self) -> None:
         from PIL import Image
 
-        gl()
         out = self.folder / "solid.png"
         report = snapshot(self.document, out, display=parse_display("solid", grid=False), camera=parse_camera("iso"),
                           size=(320, 240), daemon=False)
         self.assertEqual((report["width"], report["height"], report["camera"]), (320, 240, "iso"))
         self.assertEqual((report["parts"], report["instances"], report["unmeshed"], report["renderer"]),
-                         (2, 3, {}, "occt"))
-        for stage in ("serveMs", "meshMs", "sceneMs", "presentMs", "frameMs", "drawMs", "renderMs", "totalMs"):
-            self.assertIsInstance(report["timings"][stage], int, stage)
+                         (2, 3, {}, "software"))
+        # Drawn in this process in software: the file read and meshed (or read back from the cache), then drawn.
+        timings = report["timings"]
+        read = ("readMs", "meshMs") if timings["cache"] == "made" else ()
+        for stage in ("hashMs", *read, "holdMs", "sceneMs", "presentMs", "frameMs", "drawMs", "softwareMs", "renderMs",
+                      "totalMs"):
+            self.assertIsInstance(timings[stage], int, stage)
         with Image.open(out) as image:
             self.assertEqual(image.size, (320, 240))
             data = image.convert("RGB").tobytes()
@@ -104,10 +108,9 @@ class SnapshotTest(unittest.TestCase):
         self.assertTrue(any(r - b > 60 for r, g, b in drawn))
 
     def test_preview_is_drawn_lit_in_its_studio_in_perspective(self) -> None:
-        gl()
         out = self.folder / "preview.png"
         report = snapshot(self.document, out, preview=True, size=(320, 240), daemon=False)
-        self.assertEqual((report["preview"], report["projection"], report["renderer"]), (True, "perspective", "occt"))
+        self.assertEqual((report["preview"], report["projection"], report["renderer"]), (True, "perspective", "software"))
         self.drawn(out, (320, 240))
 
     def test_the_cli_prints_what_it_drew_and_its_timings(self) -> None:
@@ -287,14 +290,14 @@ class SnapshotTest(unittest.TestCase):
         from unittest import mock
 
         from cad.engine import snapshot as drawing
-        from cad.engine.render import service
+        from cad.engine.render import stills
 
         folder = Path(tempfile.mkdtemp(prefix="engine-kept-")).resolve()
         self.addCleanup(shutil.rmtree, folder, ignore_errors=True)
         first, second = folder / "first.png", folder / "second.png"
         first.write_bytes(b"first, earlier")
         second.write_bytes(b"second, earlier")
-        with mock.patch.object(service, "draw_here", side_effect=RuntimeError("the render broke")), \
+        with mock.patch.object(stills, "draw_each", side_effect=RuntimeError("the render broke")), \
                 self.assertRaisesRegex(RuntimeError, "the render broke"):
             snapshot(self.document, first, daemon=False)
         self.assertEqual(first.read_bytes(), b"first, earlier")
@@ -308,7 +311,7 @@ class SnapshotTest(unittest.TestCase):
                 raise OSError("the disk is full")
             return written(document, out, data, report, started)
 
-        with mock.patch.object(service, "draw_here_each", return_value=[(b"new 1", dict(drawn)), (b"new 2", dict(drawn))]):
+        with mock.patch.object(stills, "draw_each", return_value=[(b"new 1", dict(drawn)), (b"new 2", dict(drawn))]):
             with mock.patch.object(drawing, "_written", side_effect=second_fails), \
                     self.assertRaisesRegex(OSError, "disk is full"):
                 drawing.draw_pictures(pictures, daemon=False)

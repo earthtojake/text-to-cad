@@ -1,6 +1,6 @@
-"""cadgen's stills drawn by OCCT through the engine (`engine/render`): the render process the daemon
-keeps warm per served document, a still drawn in this process with ``daemon=False``, and on Linux an
-engine that draws on a display of its own where its request names none. The stills themselves are
+"""cadgen's stills of a model and its file through the engine (`engine/render`): the file's drawn in software in
+the command's own process, the model's by OCCT in its worker, a still drawn in this process with ``daemon=False``, and
+on Linux an engine that draws on a display of its own where its request names none. The stills themselves are
 `test_render.py`'s, which says where a test that draws can make its OpenGL context."""
 
 from __future__ import annotations
@@ -47,10 +47,9 @@ if __name__ == "__main__":
 
 
 class DaemonRenderTest(unittest.TestCase):
-    """`cad snapshot` drawn by OCCT through the daemon: a render process per served
-    document, warm from its second picture, sent its model's new version by the next picture with
-    only the parts it lacks, gone with the daemon; and in this process with ``daemon=False`` from Python. Nothing is written but
-    the pictures, and the daemon's door, lock and clients' pipes."""
+    """`cad snapshot` with a daemon running: a model's file drawn in the command, read back from the cache until a
+    build rewrites it, the model by its id in its worker; and in this process with ``daemon=False`` from Python.
+    Nothing is written but the pictures, and the daemon's door, lock and clients' pipes."""
 
     def setUp(self) -> None:
         gl()
@@ -85,20 +84,19 @@ class DaemonRenderTest(unittest.TestCase):
     def status(self) -> dict:
         return json.loads(self.cli("status", "--json").stdout)
 
-    def test_a_served_document_is_drawn_warm_and_follows_its_builds(self) -> None:
+    def test_a_file_is_drawn_in_the_command_and_follows_its_builds(self) -> None:
+        # A model's .xbf is a file: drawn in software in the command's own process, its read kept in the cache,
+        # read back while the file is unchanged and read again once a build rewrote it; no render process.
         self.build(10)
         first = self.snapshot("first.png")
-        self.assertEqual(first["renderer"], "occt")
-        pid = first["process"]["pid"]
+        self.assertEqual((first["renderer"], "process" in first, first["timings"]["cache"]), ("software", False, "made"))
         warm = self.snapshot("warm.png")
-        self.assertEqual(warm["process"]["pid"], pid)
-        self.assertFalse({"meshMs", "holdMs", "sceneMs"} & set(warm["timings"]), warm["timings"])
-        self.build(14)  # built again: the .xbf is the model's document, and the next picture makes the new part alone
+        self.assertEqual(warm["timings"]["cache"], "kept")
+        self.assertFalse({"readMs", "meshMs"} & set(warm["timings"]), warm["timings"])
+        self.build(14)  # built again: the .xbf is the model's document, read again for the next picture
         edited = self.snapshot("edited.png")
-        self.assertEqual(edited["process"]["pid"], pid, "the same process, sent the model's new version")
-        status = self.status()
-        [model], [render] = status["models"], status["renders"]
-        self.assertEqual((render["version"], render["held"]["made"], render["held"]["kept"]), (model["version"], 1, 1))
+        self.assertEqual(edited["timings"]["cache"], "made")
+        self.assertEqual(self.status()["renders"], [], "the daemon drew none of them")
         self.assertNotEqual((self.folder / "edited.png").read_bytes(), (self.folder / "first.png").read_bytes())
         # A model, by its id, is drawn from the document its worker holds, in that worker.
         from tests.python.support.ids import model_id
@@ -108,17 +106,14 @@ class DaemonRenderTest(unittest.TestCase):
         self.assertEqual(done.returncode, 0, done.stderr)
         model = json.loads(done.stdout.strip().splitlines()[-1])
         self.assertEqual((model["renderer"], "process" in model), ("occt", False))
+        self.assertLessEqual(mismatch(drawn((self.folder / "model.png").read_bytes(), (200, 150)),
+                                      drawn((self.folder / "edited.png").read_bytes(), (200, 150))), 0.015,
+                             "the model as its file is drawn")
         # The daemon's socket (on Windows the port file standing in for it) and its lock, nothing else.
         self.assertEqual({path.suffix or path.name for path in self.state.iterdir()},
                          {".port", ".lock"} if os.name == "nt" else {".door", ".lock", "clients"})
         self.assertEqual(sorted(path.relative_to(self.folder).as_posix() for path in self.folder.rglob("*") if path.is_file()),
                          ["XBF/pair.xbf", "edited.png", "first.png", "model.png", "pair.py", "warm.png"])
-        self.cli("stop")
-        if os.name != "nt":  # os.kill(pid, 0) asks after a process on POSIX alone
-            deadline = time.monotonic() + 30
-            while time.monotonic() < deadline and _alive(pid):
-                time.sleep(0.1)
-            self.assertFalse(_alive(pid), "gone with the daemon")
 
     def test_daemon_false_draws_in_this_process(self) -> None:
         # A seam of the Python function's alone: no command draws outside the engine.
@@ -129,7 +124,7 @@ class DaemonRenderTest(unittest.TestCase):
                               text=True, timeout=300)
         self.assertEqual(done.returncode, 0, done.stderr)
         report = json.loads(done.stdout.strip().splitlines()[-1])
-        self.assertEqual((report["renderer"], report["exploded"]), ("occt", 0.5))
+        self.assertEqual((report["renderer"], report["exploded"]), ("software", 0.5))
         self.assertNotIn("process", report)
         self.assertEqual([path for path in self.state.iterdir() if path.suffix == ".door"], [], "no daemon started")
 
@@ -166,7 +161,8 @@ class EngineDisplayTest(unittest.TestCase):
             done = self.run_in(env, "-m", "cad_server.engine", "snapshot", source, f"{name}.png", "--width", "200",
                                "--height", "150", "--json")
             self.assertEqual(done.returncode, 0, done.stderr)
-            self.assertEqual(json.loads(done.stdout.strip().splitlines()[-1])["renderer"], "occt")
+            self.assertEqual(json.loads(done.stdout.strip().splitlines()[-1])["renderer"],
+                             "occt" if name == "model" else "software", name)
             found[name] = drawn((self.folder / f"{name}.png").read_bytes(), (200, 150))
         return found
 
