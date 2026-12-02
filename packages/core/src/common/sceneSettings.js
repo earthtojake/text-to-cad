@@ -264,7 +264,7 @@ export function scenePhotographicLighting({ renderMode = false, renderConfigurat
  *   `render.configuration` of `resolveViewSceneSettings`.
  * @returns {import("../lib/viewer/sceneContract.js").SurfaceLook}
  */
-export function resolveSceneSurfaceLook({ themeSettings = null, displaySettings = null, renderMode = false, renderConfiguration = null } = {}) {
+export function resolveSceneSurfaceLook({ themeSettings = null, displaySettings = null, renderMode = false, renderConfiguration = null, appearance = "light" } = {}) {
   const photographic = scenePhotographicLighting({ renderMode, renderConfiguration });
   const display = normalizeDisplaySettings(displaySettings);
   // Grouped view resolution already decided the surface policy; normalization must not undo it.
@@ -275,7 +275,9 @@ export function resolveSceneSurfaceLook({ themeSettings = null, displaySettings 
       display.partColor
     ),
     authored: photographic,
-    surface: surfaces ? { style: surfaces.style, opacity: surfaces.opacity } : null
+    surface: surfaces ? { style: surfaces.style, opacity: surfaces.opacity } : null,
+    // The viewport's scheme: a selection is drawn in its brand (`viewportTheme.js`'s `SELECTION_COLORS`).
+    scheme: appearance === "dark" ? "dark" : "light"
   };
 }
 

@@ -1,8 +1,8 @@
-import { resolveCadEdgeSettings } from "../../common/cadInk.js";
+import { selectionColorsFor } from "../viewportTheme.js";
 import { syncMaterialClipPlanes } from "./clipPlane.js";
 import {
-  PART_HOVER_COLOR, PART_HOVER_EMISSIVE_INTENSITY, PART_HOVER_HIGHLIGHT_BLEND, PART_SELECTED_EMISSIVE_INTENSITY,
-  PART_SELECTED_FILL_WITHOUT_OUTLINE, PART_SELECTED_HIGHLIGHT_BLEND, partHighlightPaint, syncPartOcclusionGhost
+  PART_HOVER_EMISSIVE_INTENSITY, PART_HOVER_HIGHLIGHT_BLEND, PART_SELECTED_EMISSIVE_INTENSITY,
+  PART_SELECTED_HIGHLIGHT_BLEND, partHighlightPaint, syncPartOcclusionGhost
 } from "./partHighlight.js";
 
 const HIGHLIGHT_RENDER_ORDER = 23;
@@ -25,8 +25,15 @@ const HIGHLIGHT_RENDER_ORDER = 23;
  *   keeps its ghost (`ghostRecord`) from one selection to the next.
  */
 export function createSceneHighlight(THREE, look, { outlined = false } = {}) {
-  const hoverColor = new THREE.Color(PART_HOVER_COLOR);
-  const selectedColor = new THREE.Color(outlined ? resolveCadEdgeSettings().highlightColor : PART_SELECTED_FILL_WITHOUT_OUTLINE);
+  // In the brand of the look's viewport scheme (`look.scheme`), set as each look is applied.
+  const hoverColor = new THREE.Color();
+  const selectedColor = new THREE.Color();
+  const wear = (scheme) => {
+    const colors = selectionColorsFor(scheme);
+    hoverColor.set(colors.hover);
+    selectedColor.set(outlined ? colors.fill : colors.meshFill);
+  };
+  wear("light");
   const highlighted = new Map();
   const ghosted = new Set();
   function paint(record, selected) {
@@ -56,6 +63,7 @@ export function createSceneHighlight(THREE, look, { outlined = false } = {}) {
       }
       highlighted.clear();
       look.apply(lookSettings);
+      wear(lookSettings?.scheme);
       const picked = new Set(selected);
       // Selection outranks hover: hovering what is already picked must not weaken it.
       for (const record of hovered) if (!picked.has(record)) paint(record, false);

@@ -7,8 +7,9 @@
  * on its `canvas` (a 3D view's background its `gradient`, top to bottom); the chrome over it
  * keeps the app's theme. `appTheme.js` keeps the app's own colours.
  *
- * The selection blue is more saturated than the brand on purpose: it is read against a model's
- * greys and colours, not against the chrome.
+ * A picked part is the brand's blue, as the chrome's focus ring is (`SELECTION_COLORS`): its outline
+ * the brand of the viewport's scheme, its fill a tint of it. A measurement or a mark picked keeps
+ * the more saturated `selected` blue.
  *
  * No DOM, no React, no imports but core's own colours: the headless bundle, `node --test` and
  * the viewer all load this file directly.
@@ -50,6 +51,36 @@ export function resolveViewportTheme(background, systemColorScheme) {
   return { background: choice, ...VIEWPORT_LOOKS[scheme] };
 }
 
+const mixHex = (from, to, by) => `#${[1, 3, 5].map((at) => {
+  const a = parseInt(from.slice(at, at + 2), 16), b = parseInt(to.slice(at, at + 2), 16);
+  return Math.round(a + (b - a) * by).toString(16).padStart(2, "0");
+}).join("")}`;
+const selectionColors = brand => Object.freeze({
+  // A picked part's outline, a picked face's and a picked edge: the brand itself.
+  outline: brand,
+  // What a picked part (and face) is pulled toward: a light tint of the brand.
+  fill: mixHex(brand, "#ffffff", 0.5),
+  // A picked part in a view with no lines (a mesh file's): a shade deeper, as it has no outline.
+  meshFill: mixHex(brand, "#ffffff", 0.3),
+  // What the pointer is over: a lighter tint, pulled toward more weakly.
+  hover: mixHex(brand, "#ffffff", 0.6)
+});
+
+/**
+ * A picked part's colours in each viewport scheme, all from the brand (`appTheme.js`'s, the
+ * `--brand` token): `outline`, `fill`, `meshFill`, `hover`. The outline sits on the model area, so
+ * it is the brand of the viewport's scheme, not the chrome's.
+ */
+export const SELECTION_COLORS = Object.freeze({
+  light: selectionColors(APP_THEME_COLORS.light.brand),
+  dark: selectionColors(APP_THEME_COLORS.dark.brand)
+});
+
+/** The selection's colours for a viewport scheme; anything but `"dark"` is light. */
+export function selectionColorsFor(scheme) {
+  return scheme === "dark" ? SELECTION_COLORS.dark : SELECTION_COLORS.light;
+}
+
 /**
  * The scene's colours. `selected` a measurement or a mark picked, `selectedFill` a picked part's or
  * reference's fill, `selectedEdge` a picked edge's line, `selectedMesh` a picked mesh's pull (a view
@@ -59,11 +90,10 @@ export function resolveViewportTheme(background, systemColorScheme) {
 export const SCENE_COLORS = Object.freeze({
   selected: "#2979ff",
   selectedFill: "#4f9dff",
-  hover: "#8dc5ff",
-  // A picked edge, a picked face's outline and a picked part's: deep enough to read as a line on a model's light faces.
-  selectedEdge: "#3b8cf0",
-  // A picked part in a view with no lines (a mesh file's): a shade deeper than a B-rep part's, as it has no outline.
-  selectedMesh: "#6aaeff",
+  // The light scheme's selection colours (`SELECTION_COLORS`), for what draws in one scheme only.
+  hover: SELECTION_COLORS.light.hover,
+  selectedEdge: SELECTION_COLORS.light.outline,
+  selectedMesh: SELECTION_COLORS.light.meshFill,
   box: Object.freeze({ border: "#2979ff", fill: "rgba(41, 121, 255, 0.12)" })
 });
 
