@@ -1370,7 +1370,11 @@ async function kicadShares() {
         await card.locator('[data-settings-select="side"]').waitFor();
         await card.getByRole("button", { name: "Close display settings", exact: true }).click();
         await card.waitFor({ state: "detached" });
-        await page.locator("[data-board-surface] canvas[role=img]").click();
+        // A press on the canvas beside the board, where nothing is picked (a pick hands the keyboard to Quick Edit's note),
+        // gives the view the keyboard.
+        const canvas = page.locator("[data-board-surface] canvas[role=img]");
+        const box = await canvas.boundingBox();
+        await canvas.click({ position: { x: box.width * 0.9, y: box.height * 0.5 } });
         await page.keyboard.press("Shift+F");
         await page.locator(`${DISPLAY}[data-view-side="bottom"]`).waitFor();
       } else {
