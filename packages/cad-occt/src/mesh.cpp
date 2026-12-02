@@ -119,7 +119,13 @@ std::string mesh_bytes(const std::string& data, std::set<int>* unmeshed, std::ma
   parameters.Deflection = linear;
   parameters.Angle = angular;
   parameters.Relative = false;
+  // The faces meshed at once natively, as cad's mesh_shape meshes them (each face's triangles its own, so the bytes are
+  // the same); WebAssembly has one thread.
+#if defined(__EMSCRIPTEN__) || defined(__wasi__)
   parameters.InParallel = false;
+#else
+  parameters.InParallel = true;
+#endif
   parameters.EnableControlSurfaceDeflectionAllSurfaces = true;
   parameters.ForceFaceDeflection = false;
   refuse_unbounded(shape);
