@@ -136,6 +136,13 @@
  * viewport's): it reads as the opaque navbar beside it, with a soft hint of the model through it. It takes every press
  * over it. Nothing moves for it: what is centred over the picture is centred on the whole view, and only a fit frames in
  * what it leaves (`lib/panelClearance.js`). */
+/* The frost is tuned to the model area behind it as well as to the app's theme: over a dark model area
+ * (`data-viewport-scheme`, the viewport's Background) it takes the "over dark" tint and strength, so the panel reads as
+ * the navbar beside it in all four pairs of app and model-area themes. */
+[data-viewport-scheme="dark"] [data-panel-overlay="docked"], [data-panel-sheet-frost][data-viewport-scheme="dark"] {
+  --frost-tint: var(--frost-tint-over-dark);
+  --frost-panel: var(--frost-panel-over-dark);
+}
 :is([data-panel-overlay="docked"], [data-panel-sheet-frost]) {
   background: color-mix(in oklab, var(--frost-tint) var(--frost-panel), transparent);
   -webkit-backdrop-filter: blur(var(--frost-blur));
