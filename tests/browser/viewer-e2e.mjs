@@ -544,7 +544,11 @@ async function pickedOutline(scope, what) {
 /** A drag across the whole drawing under Select: its box takes every entity it touches. */
 async function boxAll(page, canvas) {
   const box = await canvas.boundingBox();
-  await page.mouse.move(box.x + 6, box.y + 6);
+  // From the left of the room a fit frames the drawing in: right of an open panel, which stands over the picture.
+  const docked = page.locator('aside[data-panel-overlay="docked"][data-open]:not([hidden])').first();
+  const panel = (await docked.count()) ? await docked.boundingBox() : null;
+  const left = panel ? Math.max(box.x, panel.x + panel.width) : box.x;
+  await page.mouse.move(left + 6, box.y + 6);
   await page.mouse.down();
   await page.mouse.move(box.x + box.width - 6, box.y + box.height - 6, { steps: 10 });
   await page.mouse.up();
