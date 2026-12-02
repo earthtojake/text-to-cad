@@ -5,18 +5,17 @@ an xbf's and a DXF's, build123d's; a B-rep type's ``solve`` reads the document w
 netgen and solves it with CalculiX, so it runs where all three are (``cad[build123d,calculix,netgen]``:
 calculix's registry entry names the others ``alongside``); a KiCad board's ``drc``, a schematic's ``erc`` and
 their ``export`` are the kicad integration's, run by kicode's kicad-cli. The command's own environment -- the
-server's installation -- holds the library without them, so the operation runs in the environment of that
-integration instead: for build123d alone, the installation's base, the environment the engine's kernel
-processes run in (``base``); for another, ``cad[<integration>]`` at the installation's release, made once by the
-device's engine outside any sandbox and used again, as ``cad run`` makes a program's
+command's installation -- holds the library without them, so the operation runs in the environment of that
+integration instead: for build123d alone, the installation's base, the environment the kernel's processes run
+in (``base``); for another, ``cad[<integration>]`` at the installation's release, made once by the first command
+that needs it and used again, as ``cad run`` makes a program's
 (``cad_server._internal.extras``: offline first, from uv's cache). Its
 Python runs the library's runner of one operation (``cad._internal.operation``), handed the call on
 stdin and answering it on stdout; what the operation says beside goes to stderr as it comes.
 
 A process that needs an integration its environment lacks -- a MuJoCo function's decomposition of a part's
-collision, the coacd integration's (``cad.engine.hulls``, for ``cad.mujoco.decompose``) -- asks the device's engine for it over the door
-(``{"op": "integration", "integration"}``, ``made``), which makes the same environment the same way, and runs
-the integration's code there in a process of its own.
+collision, the coacd integration's (``cad.engine.hulls``, for ``cad.mujoco.decompose``) -- makes the same environment
+the same way (``made``) and runs the integration's code there in a process of its own.
 
 An installation whose own environment carries the integration (one installed with its extra; a
 checkout's development environment for trimesh alone, as the checkout's ``uv sync`` installs the library
@@ -59,7 +58,7 @@ class Failed(RuntimeError):
 
 class Refused(Failed, Failure):
     """The operation refused its call in the integration's process -- an argument refused by name, a document
-    the engine does not hold -- said by the reason the runner gave (``invalid_argument``, ``not_found``): the
+    that names no file -- said by the reason the runner gave (``invalid_argument``, ``not_found``): the
     command line's mistake, exit 2, as the same call refused in this process is. A ``Failure`` the command's
     report says as it is, and a ``Failed`` still to a caller that catches those."""
 
@@ -87,7 +86,7 @@ def carries(integration: Integrations) -> bool:
 def found(integration: Integrations) -> tuple[str, str, str]:
     """Where ``integration``'s operations run, read and nothing made or marked used (``cad doctor``):
     ``(state, folder, release)`` -- ``carried`` (this process's environment holds it; no folder), ``made`` or
-    ``not made`` (made on first need, by the server, for the first command that needs it), the folder of its
+    ``not made`` (made on first need, by the first command that needs it), the folder of its
     environment either way, and the release of ``cad[<integration>]`` there."""
     from cad_server._internal import base, extras
 
@@ -103,12 +102,13 @@ def found(integration: Integrations) -> tuple[str, str, str]:
     return ("made" if made else "not made"), str(folder), installation.release
 
 
-def environment(integration: Integrations, told: Callable[[str], None], *, engine: bool = True) -> str:
-    """The Python of the environment that holds ``integration``, made first when it is not complete: by the
-    server, its lines said to ``told`` -- asked over the door by a command (``engine``), followed by the server
-    itself (``made``: a viewer's export, a board's view). ``Failed`` in uv's or the server's words; no server
-    running, or one of another release, its one line (``client.NotRunning``, ``client.OtherRelease``), which the
-    command says as it says every one."""
+def environment(integration: Integrations, told: Callable[[str], None], *, engine: bool = False) -> str:
+    """The Python of the environment that holds ``integration``, made first when it is not complete, its lines said
+    to ``told``: by this process (``made``: a command's, a viewer's export, a board's view), one making at a time
+    under the environment's own lock, so a making another process started is waited for and found. With
+    ``engine``, asked of a running server over the door, as an earlier release's commands asked it: no server
+    running, or one of another release, its one line (``client.NotRunning``, ``client.OtherRelease``). ``Failed``
+    in uv's words."""
     if not engine:
         return made(integration, told)
     from cad.engine import client
@@ -125,11 +125,10 @@ def environment(integration: Integrations, told: Callable[[str], None], *, engin
 
 
 def made(integration: Integrations, told: Callable[[str], None]) -> str:
-    """The Python of the environment that holds ``integration``, in the server (``{"op": "integration"}``, for a
-    process that lacks it: ``cad.mujoco.decompose``'s, ``cad.engine.hulls``; ``environment`` without ``engine``):
-    this process's own where it carries it, else the one the server's one making of it made -- the one under way
-    followed, or one started (``extras.making``, as the door's ``base`` makes a command's) -- each of its lines
-    said to ``told``. ``Failed`` in one line: an integration the registry does not name, or uv's words."""
+    """The Python of the environment that holds ``integration``, for a process that lacks it (a command's,
+    ``cad.engine.hulls``'s for ``cad.mujoco.decompose``, the viewer's ``{"op": "integration"}``): this process's own
+    where it carries it, else the one this process's one making of it made -- the one under way followed, or one
+    started (``extras.making``) -- each of its lines said to ``told``. ``Failed`` in one line: an integration the registry does not name, or uv's words."""
     import sys
 
     from cad.registry import INTEGRATIONS
@@ -174,3 +173,25 @@ def call(python: str, document_type: str, operation: str, args: list[Any], kwarg
             raise Refused(str(answer["error"]), reason)
         raise Failed(str(answer["error"]))
     return answer["result"]
+
+
+def _main(argv: list[str]) -> int:
+    """``python -m cad_server._internal.integration_env INTEGRATION``: the Python of ``INTEGRATION``'s environment
+    on stdout, made first where it is not (``made``), each line of its making on stderr; a failure in one line on
+    stderr, exit 1. For a library process that needs one and imports nothing of this package's
+    (``cad.engine.hulls``)."""
+    import sys
+
+    try:
+        python = made(argv[0], lambda line: print(line, file=sys.stderr, flush=True))
+    except (Failed, IndexError) as error:
+        print(str(error) or "an integration's name is needed", file=sys.stderr, flush=True)
+        return 1
+    print(python, flush=True)
+    return 0
+
+
+if __name__ == "__main__":
+    import sys
+
+    sys.exit(_main(sys.argv[1:]))

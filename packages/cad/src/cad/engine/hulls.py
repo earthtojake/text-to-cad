@@ -30,16 +30,15 @@ the hulls used longest ago going first.
 
 **Where coacd is.** An integration runs where its extra is installed: the child runs this interpreter where this
 environment holds coacd (one installed with ``cad[coacd]``, or a model's whose header names it), else the Python
-of the coacd integration's environment, ``cad[coacd]`` at the installation's release, which the device's engine
-makes once, outside any sandbox, on first need and keeps (``{"op": "integration", "integration": "coacd"}``
-over its door, as the ``cad`` command's ``solve`` has netgen's and CalculiX's: ``cad_server._internal.
-integration_env``), each line of its making said on stderr as it comes -- a worker's, which its caller is
-shown -- offline first, from uv's cache, and the network for what that lacks; one that cannot reach it says
-so in a line. So no script names ``cad[coacd]`` in its header: a MuJoCo function run with ``cad run``, or in a
-Python of its own, decomposes wherever the device's engine answers. ``Unavailable`` says, naming the extra, why no environment can hold it: CoACD
-publishes no wheel for this platform (``PLATFORMS``: none for an Intel Mac, Windows on ARM or a musl Linux),
-no engine answers to make it (a model's own process with none running), or its making failed (uv's words).
-``PROVIDE`` stands in for the engine (a test's provisioner).
+of the coacd integration's environment, ``cad[coacd]`` at the installation's release, which the ``cad``
+installation's maker makes once on first need and keeps (``cad_server._internal.integration_env``, run as a module
+in a process of its own, as the ``cad`` command's ``solve`` has netgen's and CalculiX's), each line of its making
+said on stderr as it comes -- offline first, from uv's cache, and the network for what that lacks; one that cannot
+reach it says so in a line. So no script names ``cad[coacd]`` in its header: a MuJoCo function run with ``cad run``,
+or in a Python of its own where cad is installed, decomposes. ``Unavailable`` says, naming the extra, why no
+environment can hold it: CoACD publishes no wheel for this platform (``PLATFORMS``: none for an Intel Mac, Windows on
+ARM or a musl Linux), the library is installed without the ``cad`` command that makes it, or its making failed (uv's
+words). ``PROVIDE`` stands in for the maker (a test's provisioner).
 """
 
 from __future__ import annotations
@@ -72,7 +71,7 @@ RECIPE = "coacd 1.0; welded; seed 0; v1"
 PLATFORMS = "macOS arm64, Linux x86_64 and aarch64 (glibc) and Windows x86_64"
 #: The Python of the coacd integration's environment, for a process whose own lacks coacd: ``PROVIDE(told)``,
 #: made first where it is not, each line of its making said to ``told``; None where nothing answers to make
-#: it; ``Unavailable`` in its maker's words where it cannot be made. None: the device's engine's (``_engine``).
+#: it; ``Unavailable`` in its maker's words where it cannot be made. None: the installation's maker's (``_made``).
 PROVIDE: Callable[[Callable[[str], None]], str | None] | None = None
 #: The longest one child may take (s): past it the child is stopped and the decomposition says so, rather
 #: than a decomposition that never returns holding its caller (a MuJoCo function, and the process it runs in).
@@ -309,11 +308,11 @@ def _python() -> tuple[str, bool]:
     if not published():
         raise Unavailable(f"coacd comes with cad's coacd integration, {EXTRA}, which installs it only where CoACD "
                           f"publishes wheels, {PLATFORMS}, and this is {platform.system()} {platform.machine()}")
-    python = (PROVIDE or _engine)(_told)
+    python = (PROVIDE or _made)(_told)
     if python is None:
         raise Unavailable(f"coacd comes with cad's coacd integration, {EXTRA}, which this environment does not hold, "
-                          "and no engine answered to make its environment: run the script with cad run, whose engine "
-                          f"makes it on first need, or install {EXTRA} here")
+                          "and this installation has no maker of its environment (the cad command's): run the script "
+                          f"with cad run, which makes it on first need, or install {EXTRA} here")
     return python, False
 
 
@@ -321,23 +320,33 @@ def _told(line: str) -> None:
     print(f"cad: {line}", file=sys.stderr, flush=True)
 
 
-def _engine(told: Callable[[str], None]) -> str | None:
-    """The Python of the coacd integration's environment, made by the device's engine where it is not (``{"op":
-    "integration"}``), its lines said to ``told``; None where no engine answers, or one that has no such request
-    (another release's). ``Unavailable`` in the engine's words where it cannot be made."""
-    from cad.engine import client
+def _made(told: Callable[[str], None]) -> str | None:
+    """The Python of the coacd integration's environment, made where it is not by the ``cad`` installation's own
+    maker in a process of its own (``cad_server._internal.integration_env``, run as a module: this library imports
+    nothing of it), its lines said to ``told``; None where this installation has no such maker (the library alone).
+    ``Unavailable`` in the maker's words where it cannot be made."""
+    import importlib.util
+    import subprocess
+
+    from cad.engine.places import windowless
 
     try:
-        answer = client.request({"op": "integration", "integration": "coacd"}, start=False,
-                                on_log=lambda frame: told(str(frame.get("log", ""))))
-    except (ConnectionError, OSError, ValueError):
+        if importlib.util.find_spec("cad_server") is None:
+            return None
+    except (ImportError, ValueError):
         return None
-    if not answer or str(answer.get("failed") or "").startswith("unknown request"):
-        return None
-    if answer.get("failed"):
-        raise Unavailable(f"the engine could not make {EXTRA}'s environment: {answer['failed']}")
-    python = answer.get("python")
-    return python if isinstance(python, str) and python else None
+    process = subprocess.Popen([sys.executable, "-P", "-m", "cad_server._internal.integration_env", "coacd"],
+                               stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+                               encoding="utf-8", errors="replace", **windowless())
+    assert process.stderr is not None and process.stdout is not None
+    lines = []
+    for line in process.stderr:
+        lines.append(line.rstrip("\n"))
+        told(lines[-1])
+    python = process.stdout.read().strip()
+    if process.wait() != 0 or not python:
+        raise Unavailable(f"{EXTRA}'s environment could not be made: {lines[-1] if lines else 'no answer'}")
+    return python
 
 
 def _foreign_env() -> dict[str, str]:

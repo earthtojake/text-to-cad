@@ -8,22 +8,25 @@ wrote; ``dfm``, ``interference``, ``solve``, ``ranges`` and ``validate`` their f
 and a location; ``--json`` the ``cad.results.CheckResult``). A type's own options live with the type.
 
 A B-rep type's ``interference`` (``xbf``, ``step``; ``cad inspect FILE --interference``) is the check that no two parts
-of the document share volume: ``cad inspect arm.xbf --interference --pose open --fit pin base``. The engine measures
-it, in a checks process (``cad._internal.interference``); this command holds no kernel and needs none.
+of the document share volume: ``cad inspect arm.xbf --interference --pose open --fit pin base``. This command
+measures it from the file, in a process of the kernel's environment that it holds to a check's limits
+(``cad._internal.interference``, ``cad.engine.api.check``); its own environment holds no kernel.
 
 A 3D type's ``dfm`` (``xbf``, ``step``, ``stl``, ``threemf``, ``glb``) is the manufacturing
 check, and a DXF's the check of a sheet's cut file: ``cad dfm part.step --process molding --pull -z``,
 ``cad dfm arm.xbf --process printing --candidates``, ``cad dfm cut.dxf``. A B-rep's (an xbf,
 a STEP) and a DXF's are the build123d integration's, for cnc, sheet, molding or printing (a DXF: sheet); a
 mesh's (STL, 3MF, GLB) the trimesh integration's, for printing (molding, CNC and sheet are judged on exact
-geometry: a mesh asked for one is refused with the check to run instead). A B-rep's is the engine's: asked
-from here, measured in the kernel process that holds the document. A DXF's and a mesh's run here when this
+geometry: a mesh asked for one is refused with the check to run instead). A B-rep's is measured by this command
+from the file (a model's, its ``.xbf``) in a process of the kernel's environment, and the result kept for the same
+bytes answers the next check of them. A DXF's and a mesh's run here when this
 environment holds its integration, else in the environment that does -- for build123d the installation's
-base, for trimesh the one the engine makes for ``cad[trimesh]`` (``cad_server._internal.integration_env``) --
+base, for trimesh the one made for ``cad[trimesh]`` (``cad_server._internal.integration_env``) --
 and a call refused there is the command line's mistake as it is here (exit 2). The check's exit status is
 its state (``_verdict``): 0 ok, 1 failed (an error, or with ``--strict`` a warning), 3 not checked -- nothing
 was judged, or not all of it: a source that does not read or holds no solid, a family that could not be
-measured, an engine that stopped or failed, a check that crashed -- and 2 the command line's mistake, as ever.
+measured, a measuring process stopped at a limit or lost, a check that crashed -- and 2 the command line's
+mistake, as ever.
 A B-rep type's ``solve`` (``xbf``, ``step``; ``cad fea``) is the stress study: ``cad fea part.step`` lists the parts,
 the pairs that touch and a part's faces a study names, and ``cad fea part.step --study study.json --out DIR`` solves
 it, writing its results into DIR; it runs here when this environment holds the kernel, netgen and CalculiX, else in
@@ -38,11 +41,10 @@ runners here), are the kicad integration's, run the same way: here when this pro
 A source that is not there is refused by name before anything runs (``no such file: part.stl``: ``not_found``), a
 check of the operation's parser (``_typed``), so it is the command line's failure with ``--json`` and without
 (``cad_server._internal.cli_errors``). An ``xbf``'s file is the ``.xbf`` a model is saved as, as it is the
-library's: ``cad inspect arm.xbf`` answers from the build the engine holds while the file is the one that build
-wrote, and from the file otherwise, and the engine and the library's functions tell an id from the file
+library's: ``cad inspect arm.xbf`` reads the file, and the library's functions tell an id from the file
 themselves.
 
-Dispatch stays lazy: the engine and the checks import when an operation runs, never for ``--help``.
+Dispatch stays lazy: the library's verbs and the checks import when an operation runs, never for ``--help``.
 """
 
 from __future__ import annotations
@@ -168,7 +170,7 @@ def pull_value(argv: list[str]) -> list[str]:
 #: The exit status of a manufacturing check that did not judge what it was asked to (``_verdict``).
 NOT_CHECKED = 3
 # What a check's failure is not checked for, by the type that raised it, where it carries no ``reason`` of
-# its own (the engine's errors do, from the release that gave them one).
+# its own (an ``EngineError`` that gives one says it).
 _UNCHECKED = (("cad.engine.api", "Stopped", "engine_stopped"), ("cad.engine.api", "EngineError", "engine_failed"))
 
 
@@ -203,13 +205,13 @@ def _stated(parser: argparse.ArgumentParser) -> argparse.ArgumentParser:
 def _verdict(invoke: Callable[[], object], *, prog: str, as_json: bool, source: str) -> int:
     """A manufacturing check run and said, and its exit status, which is its state: 0 ``ok``, 1 ``failed``
     (the part: an error finding, or with ``--strict`` a warning), 3 ``not_checked`` -- the result's own
-    (a source that does not read, a family not measured), or the check did not run to its end: the engine
-    stopped, cancelled it or lost its worker, its environment gave no answer, it crashed. Never 1 for those:
+    (a source that does not read, a family not measured), or the check did not run to its end: its process
+    stopped at a limit or lost, its environment gave no answer, it crashed. Never 1 for those:
     1 says the part fails. Under ``--json`` such a failure is the contract's document with ``"status":
-    "not_checked"`` and its ``reason`` -- the engine's own (``error.reason``) where it gives one --; without,
+    "not_checked"`` and its ``reason`` -- the error's own (``error.reason``) where it gives one --; without,
     one line on stderr (``<prog>: NOT CHECKED (<reason>): <its words>``: no part failed, so nothing there says
     FAILED, and no frame of the command's is named) and ``NOT CHECKED <source>: <reason>`` on stdout. The
-    command line's mistake (a value refused by name, a document the engine does not hold) stays exit 2, its
+    command line's mistake (a value refused by name, an id that names no document) stays exit 2, its
     ``--json`` document's ``status`` ``usage`` (``_mistake``)."""
     import json
 
@@ -254,9 +256,9 @@ def _verdict(invoke: Callable[[], object], *, prog: str, as_json: bool, source: 
 def _dfm(document_type: str) -> Callable[[list[str], str], int]:
     """``cad dfm FILE``: the library's manufacturing check (``cad.dfm``), its ``--process`` the
     type's -- cnc, sheet, molding or printing for a B-rep, printing for a mesh, sheet for a DXF.
-    A B-rep's (a model, an xbf, a STEP) is asked of the engine, which measures it in the kernel process that
-    holds the document (``cad.engine.api.check``). Where the engine measures nothing (none to reach, another
-    release's), and for a DXF and a mesh, it runs here when this environment holds the type's integration
+    A B-rep's (a model, an xbf, a STEP) is measured from its file in a process of the kernel's environment, the
+    result kept for the same bytes (``cad.engine.api.check``). A DXF's and a mesh's run here when this
+    environment holds the type's integration
     (build123d for a B-rep and a DXF, trimesh for a mesh), else in the environment that holds it
     (``cad_server._internal.integration_env``), its options refused here first, before one is made. An xbf or a model given no ``--process`` is checked for the one
     its parts declare: the options every process shares are refused here, the rest in the integration once
@@ -265,7 +267,9 @@ def _dfm(document_type: str) -> Callable[[list[str], str], int]:
 
     def run(argv: list[str], prog: str) -> int:
         from cad_server._internal import integration_env
+        from cad_server.engine.cli import found_here
 
+        found_here()
         argv = pull_value(argv)
         refused = _exact_only(document_type, argv)
         if refused is not None:
@@ -340,14 +344,16 @@ def _interference_parser(document_type: str, prog: str) -> argparse.ArgumentPars
 
 def _interference(document_type: str) -> Callable[[list[str], str], int]:
     """``cad inspect FILE --interference``: the library's interference check (``cad.inspect(source,
-    interference=True)``), asked of the engine, which measures it in a checks process; this command holds no kernel
-    and needs none. Its ``--fit`` takes two values a time, which no signature derives a flag for, so its parser is an
+    interference=True)``), measured from the file in a process of the kernel's environment (``cad.engine.api.check``);
+    this command's own environment holds no kernel. Its ``--fit`` takes two values a time, which no signature derives a flag for, so its parser is an
     adapter's; its exit status is a check's (``_verdict``): 0 clear, 1 parts share volume,
     3 none found but a pair unmeasured, 2 an option refused by name."""
 
     def run(argv: list[str], prog: str) -> int:
         from cad_server._internal.cli_from_function import JSON_FLAG_DEST
+        from cad_server.engine.cli import found_here
 
+        found_here()
         args = _typed(_interference_parser(document_type, prog), document_type, "interference",
                       "document").parse_args(argv)
 
@@ -435,12 +441,10 @@ def _checked_elsewhere(document_type: str, target: tuple[str, str], integration:
         # what it refuses comes back with its reason (``integration_env.Refused``), the command line's mistake.
         options(document_type, keywords.get("process"), given, candidates=bool(keywords.get("candidates")))
         if document_type in BREP_TYPES:
-            # A B-rep's check is the engine's, measured where it holds the document. Only where it measured
-            # nothing -- none to reach, another release's -- is it this environment's to send elsewhere.
-            found = through_engine(document_type, positional[0], keywords.get("process"), given,
-                                   bool(keywords.get("candidates")), bool(keywords.get("strict")))
-            if found is not None:
-                return found
+            # A B-rep's check is measured from the file in a process of the kernel's environment, or answered from
+            # the result kept for the same bytes: never this command's integration environment.
+            return through_engine(document_type, positional[0], keywords.get("process"), given,
+                                  bool(keywords.get("candidates")), bool(keywords.get("strict")))
         python = integration_env.environment(integration, said)
         found = integration_env.call(python, document_type, target[1], [str(value) for value in positional],
                                      {**keywords, "_command": True})
@@ -454,10 +458,18 @@ def _checked_elsewhere(document_type: str, target: tuple[str, str], integration:
 
 def _named(source: Any) -> str:
     """A source as the library's runner in another environment takes it (``integration_env.call``): a file's
-    path made absolute, as this folder reads it, and a model's document id as it is."""
+    path made absolute, as this folder reads it, and a document id its file's path where this command finds it
+    (``cad.engine.api.LOCATE``), else as it is."""
     from cad.engine.ids import is_id
 
-    return str(source) if is_id(str(source)) else str(Path(source).expanduser().resolve())
+    if is_id(str(source)):
+        from cad.engine import api
+        from cad_server.engine.cli import found_here
+
+        found_here()
+        located = api._file_or_none(str(source))
+        return str(located) if located is not None else str(source)
+    return str(Path(source).expanduser().resolve())
 
 
 # --- a B-rep type's stress study: read by the kernel, meshed by netgen, solved by CalculiX ------------------

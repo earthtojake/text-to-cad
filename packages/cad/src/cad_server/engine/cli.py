@@ -566,6 +566,7 @@ def answered(runner: Callable[[argparse.Namespace, str], int], args: argparse.Na
     from cad_server._internal.cli_errors import classify, write
 
     as_json = bool(getattr(args, "json", False))
+    found_here()
     try:
         return runner(args, prog)
     except (Failure, ConnectionError) as failure:
@@ -581,28 +582,45 @@ def answered(runner: Callable[[argparse.Namespace, str], int], args: argparse.Na
         return write(Failure(f"{type(error).__name__}: {error}", "internal_error"), prog=prog, as_json=True)
 
 
+def found_here() -> None:
+    """What the library's verbs (``cad.engine.api``) ask of this command, set as it starts: where a document id's
+    file is (``api.LOCATE``: the library's files, every one a page opened or a build wrote) and the Python of the
+    kernel's environment for a process whose own holds none (``api.KERNEL``: the installation's base, made here on
+    first need, each line of its making said on stderr)."""
+    from cad.engine import api
+
+    def located(ident: str) -> str | None:
+        from cad_server.engine.library import Library
+
+        return Library().path_of(ident)
+
+    def kernel() -> str:
+        from cad_server._internal import base
+
+        return str(base.ensure(told=lambda line: print(line, file=sys.stderr, flush=True)).python)
+
+    api.LOCATE, api.KERNEL = located, kernel
+
+
 def told_state(source: Any, doing: str) -> None:
     """A model document read by its id, said once on stderr once a verb has read it, when its last
-    run failed, so the previous good build is read: from what the engine reports of it
-    (``model_info``). The verb goes on: a notice, never a refusal, and nothing reruns."""
+    run failed, so the previous good build is read: from what a live worker holds of it
+    (``api.LIVE``). The verb goes on: a notice, never a refusal, and nothing reruns."""
     from cad.engine.ids import is_id
 
     ident = os.fspath(source).partition("#")[0]
     if not is_id(ident):
         return
-    from cad.engine.client import request
+    from cad.engine import api
 
-    try:
-        model = (request({"op": "model_info", "id": ident}, start=False) or {}).get("model")
-    except (OSError, ValueError):
-        return
+    model = api._live(ident)
     words = state_notice(model, doing) if isinstance(model, dict) else None
     if words:
         print(words, file=sys.stderr)
 
 
 def state_notice(model: dict[str, Any], doing: str) -> str | None:
-    """The words ``told_state`` says of a model document (``model_info``'s record), or None when its
+    """The words ``told_state`` says of a model document (a live worker's record), or None when its
     last run did not fail."""
     name = (model.get("source") or {}).get("name") or model.get("id")
     if model.get("state") == "failed":
