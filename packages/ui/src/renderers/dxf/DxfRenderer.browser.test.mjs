@@ -175,16 +175,16 @@ const wheelAt = (page, box, point, deltaY) => page.mouse.move(box.x + point.x, b
 /** The wheel delta this renderer reads as `factor`: it zooms by exp(-deltaY * 0.0015). */
 const deltaForFactor = factor => -Math.log(factor) / 0.0015;
 
-// The room the view measures for its tool strip at the pane's top, which a fit keeps clear of.
 // Both margins of a fit: every flat view's, 6% of the room's shorter side and at least 16px (`fitBoardBounds`).
 const margins = (width, height) => 2 * Math.max(16, 0.06 * Math.min(width, height));
-const stripRoom = page => page.evaluate(() => Number.parseFloat(getComputedStyle(document.querySelector('[data-slot="cad-file-view"]')).getPropertyValue('--cad-tools-bottom')) || 0);
-// What an open docked panel (over the pane's left edge) covers of the pane, which a fit frames clear of
-// (`lib/panelClearance.js`).
-const covered = page => page.evaluate(() => {
+// What the tool strip and Quick Edit cover of the pane's top and bottom, as the frame measures them, which a fit keeps
+// clear of (`lib/fitClearance.js`); an open panel it does not.
+const clearance = page => page.evaluate(() => {
   const canvas = document.querySelector('[data-testid="one"] [data-drawing-surface] canvas');
-  const panel = canvas.closest('[data-slot=cad-file-view]').querySelector(':scope > aside[data-panel-overlay="docked"][data-open]:not([hidden])');
-  return panel ? panel.getBoundingClientRect().right - canvas.getBoundingClientRect().left : 0;
+  const frame = canvas.closest('[data-slot=cad-file-view]'), box = canvas.getBoundingClientRect(), outer = frame.getBoundingClientRect();
+  const style = getComputedStyle(frame);
+  const strip = Number.parseFloat(style.getPropertyValue('--cad-tools-bottom')) || 0, quick = Number.parseFloat(style.getPropertyValue('--cad-quick-edit-reserve')) || 0;
+  return { top: strip ? Math.max(0, outer.top + strip - box.top) : 0, bottom: quick ? Math.max(0, box.bottom - (outer.bottom - quick)) : 0 };
 });
 
 test('a drawing opens fitted and centred, in the viewport’s ink, and flips with the viewport’s Background', async (t) => {
@@ -198,21 +198,20 @@ test('a drawing opens fitted and centred, in the viewport’s ink, and flips wit
 
   const light = await frame(pane);
   const box = inkBox(light);
-  const strip = await stripRoom(page);
-  const left = await covered(page);
-  // Fitted: the drawing's own aspect, centred in what the docked Layers panel leaves of the pane, below its tool strip,
-  // filling it but for its margin.
-  assert.ok(strip > 0, `the strip's room is measured: ${strip}`);
-  const [roomWidth, roomHeight] = [light.width - left, light.height];
-  assert.ok(Math.abs(box.centreX - (left + roomWidth / 2)) <= 2, `centred across, right of the panel: ${box.centreX} of ${light.width} (${left} covered)`);
-  assert.ok(Math.abs(box.centreY - (strip + (roomHeight - strip) / 2)) <= 2, `centred down, under the strip: ${box.centreY} of ${light.height}`);
+  const { top, bottom } = await clearance(page);
+  // Fitted: the drawing's own aspect, centred on the whole pane across (the docked Layers panel open or not) and down
+  // between the tool strip and Quick Edit, filling that room but for its margin.
+  assert.ok(top > 0 && bottom > 0, `the strip's and Quick Edit's room are measured: ${top}, ${bottom}`);
+  const [roomWidth, roomHeight] = [light.width, light.height - top - bottom];
+  assert.ok(Math.abs(box.centreX - roomWidth / 2) <= 2, `centred across the whole pane: ${box.centreX} of ${light.width}`);
+  assert.ok(Math.abs(box.centreY - (top + roomHeight / 2)) <= 2, `centred down, between the strip and Quick Edit: ${box.centreY} of ${light.height}`);
   const aspect = box.width / box.height;
   assert.ok(Math.abs(aspect - MODEL.width / MODEL.height) < 0.05, `the drawing's own aspect: ${aspect}`);
   // Fitted on its binding axis: the ink reaches the margin there and no further.
-  // (The margin is the fit's, on the room's width and the pane's height, `useFlatCanvasView.js`'s `fitOn`.)
-  const margin = margins(roomWidth, light.height);
-  const tall = Math.abs(box.height - (roomHeight - strip - margin)) <= 3, wide = Math.abs(box.width - (roomWidth - margin)) <= 3;
-  assert.ok((tall || wide) && box.height <= roomHeight - strip - margin + 3 && box.width <= roomWidth - margin + 3,
+  // (The margin is the fit's, on the room's size, `useFlatCanvasView.js`'s `fitOn`.)
+  const margin = margins(roomWidth, roomHeight);
+  const tall = Math.abs(box.height - (roomHeight - margin)) <= 3, wide = Math.abs(box.width - (roomWidth - margin)) <= 3;
+  assert.ok((tall || wide) && box.height <= roomHeight - margin + 3 && box.width <= roomWidth - margin + 3,
     `fitted to the margin: ${box.width} × ${box.height} in ${roomWidth} × ${roomHeight}`);
 
   // Default pen: the theme's foreground, on the canvas. The outline is
@@ -341,10 +340,10 @@ test('a pane that is resized re-fits only while the view is still the one it ope
   const resized = await frame(pane, fittedShot);
   const refitted = inkBox(resized);
   assert.ok(refitted.height < fitted.height * 0.8, `re-fitted smaller: ${fitted.height} -> ${refitted.height}`);
-  // The room a fit fills: the pane less what an open panel covers, below the strip, inside the margin.
+  // The room a fit fills: the pane between the strip and Quick Edit, inside the margin.
   const room = async shot => {
-    const [left, strip] = [await covered(page), await stripRoom(page)];
-    return shot.height - strip - margins(shot.width - left, shot.height);
+    const { top, bottom } = await clearance(page);
+    return shot.height - top - bottom - margins(shot.width, shot.height - top - bottom);
   };
   assert.ok(Math.abs(refitted.height - await room(resized)) <= 3, `fitted to the new pane: ${refitted.height} in ${resized.height}`);
 

@@ -255,7 +255,7 @@ for (const file of Object.keys(FILES)) {
     const { page, pane, errors } = await open(t, file);
     for (const { tab, clientWidth, items } of await report(page, pane, file)) {
       assert.ok(items.length > 0, `${file}, ${tab}: something measured`);
-      assert.equal(clientWidth, 231, `${file}, ${tab}: the 232px panel, inside its 1px rule`);
+      assert.equal(clientWidth, 215, `${file}, ${tab}: the 216px panel, inside its 1px rule`);
       assert.deepEqual(offInset({ clientWidth, items }), [], `${file}, ${tab}: every piece on the inset`);
     }
     // The navbar's panel toggle's icon, over the panel, on the same line.
@@ -378,21 +378,21 @@ test('a loading tab\'s placeholder rows stand on the inset, where the page\'s ow
   assert.deepEqual(errors, []);
 });
 
-// The peek from the page's first frame: collapsed (an 860px window: under 640px + the 232px panel), a mouse resting on
+// The peek from the page's first frame: collapsed (an 840px window: under 640px + the 216px panel), a mouse resting on
 // the navbar's toggle while the page itself is still looking the file up peeks the stand-in, the view's peek's card;
 // when the view arrives with the card up, the view's panel takes the card over where it stands: never gone, no slide.
 test('the collapsed panel peeks from the page\'s first frame, and the view takes the card over where it stands', async t => {
   let release;
   held = new Promise(resolve => { release = resolve; });
   t.after(() => { release(); held = null; });
-  const page = await browser.newPage({ viewport: { width: 860, height: 700 }, deviceScaleFactor: 1 });
+  const page = await browser.newPage({ viewport: { width: 840, height: 700 }, deviceScaleFactor: 1 });
   t.after(() => page.close().catch(() => {}));
   page.setDefaultTimeout(20000);
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
   await page.addInitScript(() => { window.Worker = undefined; window.__cadHoldStat = new Promise(resolve => { window.__cadReleaseStat = resolve; }); });
   await page.goto(`http://127.0.0.1:${server.address().port}/?file=layered.dxf`);
-  await page.addStyleTag({ content: '#root > div { width: 860px !important; height: 700px !important; }' });
+  await page.addStyleTag({ content: '#root > div { width: 840px !important; height: 700px !important; }' });
   const pane = page.getByTestId('one');
   const toggle = pane.locator('[data-navbar-panel="left"]');
   await toggle.waitFor();
