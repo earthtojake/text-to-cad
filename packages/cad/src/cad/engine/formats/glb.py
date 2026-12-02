@@ -1,42 +1,41 @@
-"""A GLB read by OCCT's glTF reader (``RWGltf_CafReader``) into an XCAF document, as the stills
-hold it: its node tree as the structure's tree, each mesh a part (one face per primitive), each
-placement an instance, each primitive's material the structure's material and its base colour
-texture drawn on it.
+"""A GLB read with numpy and Pillow alone, no kernel, as the stills hold it: its node tree as the
+structure's tree, each mesh a part (one face per primitive), each placement an instance, each
+primitive's material the structure's material and its base colour texture drawn on it. The
+container, accessors and node transforms are ``gltf.py``'s.
 
-- **Frame**: OCCT reads glTF's Y-up metres as Z-up millimetres, as the viewer places a GLB
-  (``glbMeshData.js``: a build123d root correction undone, else Y up turned to Z up, times 1000);
-  a file whose nodes declare ``extras.cadUpAxis: "z"`` is read Z up, as the viewer reads it. A
-  placement is the product of the nodes' down the tree; the uniform scale a part's every
-  placement shares (OCCT keeps the file's units in its nodes' locations) is moved into the part's
-  points, so its placements are rigid and its points millimetres. A length of the file -- where
-  ``display.clip.at`` stands -- is in glTF's metres, as the viewer reads one (``millimetresPerUnit``
-  1000); the viewer's scene draws those metres as millimetres (core's ``lib/render/glbScene.js``), so a
-  Quick Edit packet's camera, Measure's points and the ink are millimetres already
-  (``millimetresPerSceneUnit`` 1).
-- **Paths**: an instance's path is its nodes' names from the root down, a node named by its whole
-  path below the root (the engine's GLB names every node so) standing in for its parent's
+- **Frame**: glTF's Y-up metres read as Z-up millimetres, as the viewer places a GLB
+  (``glbMeshData.js``: Y up turned to Z up, times 1000); a file whose nodes declare
+  ``extras.cadUpAxis: "z"`` is read Z up, as the viewer reads it. A placement is the product of
+  the nodes' down the tree; the uniform scale a part's every placement shares is moved into the
+  part's points, so its placements are rigid and its points millimetres. A length of the file --
+  where ``display.clip.at`` stands -- is in glTF's metres, as the viewer reads one
+  (``millimetresPerUnit`` 1000); the viewer's scene draws those metres as millimetres (core's
+  ``lib/render/glbScene.js``), so a Quick Edit packet's camera, Measure's points and the ink are
+  millimetres already (``millimetresPerSceneUnit`` 1).
+- **Tree and paths**: a node with children is an assembly, a node with a mesh and none a part's
+  instance; a node is called by its name, else its mesh's, else its parent's and its place
+  (``rig.2``). An instance's path is its nodes' names from the root down, a node named by its
+  whole path below the root (the engine's GLB names every node so) standing in for its parent's
   (``_below``): ``model/board/D44/housing``, as a flat file's would be.
-- **Parts**: a mesh's triangulations (nodes, triangles, normals, texture coordinates), read from
-  OCCT's binary shape format with numpy (``mesh.py``'s way); one face per primitive, with the
-  viewer's feature edges (``buffer.py``, three's rounding at 1e-4 of the file's metres).
-- **Materials**: each primitive's ``XCAFDoc_VisMaterial`` -- base colour (linear), metallic,
-  roughness, emission, alpha (a ``BLEND`` material's; an opaque one is opaque, a transmissive one
-  previewed: ``gltf.preview_alpha``, the alpha an xbf's still draws it at) -- with what OCCT
-  does not read of the file's material (the engine's KHR extensions: IOR, transmission, clear coat,
-  anisotropy, emissive strength) taken from the file's own JSON, the material matched by its name
-  and factors. A primitive without one is the look's fill. Its base colour texture is OCCT's own
-  (``XCAFDoc_VisMaterial.FillAspect``'s texture set), drawn over the material's colour in the lit
-  looks (Solid, Shaded, Preview) and not in the colour-only ones (Parts, X-ray, Hidden line).
+- **Parts**: a mesh's triangle primitives (strips and fans unrolled; points and lines are no
+  surface), one face each, with their normals where every primitive has them (else three's
+  smoothing) and the viewer's feature edges (``buffer.py``, three's rounding at 1e-4 of the
+  file's metres).
+- **Materials**: each primitive's material as ``gltf.material_of`` reads it -- base colour
+  (linear), metallic, roughness, emission, alpha (a ``BLEND`` material's; an opaque one is
+  opaque, a transmissive one previewed: ``gltf.preview_alpha``) and the engine's KHR extensions.
+  A primitive without one is the look's fill. Its base colour texture (decoded by Pillow, read by
+  the texture coordinates its ``texCoord`` names, repeated) is drawn over the material's colour in
+  the lit looks (Solid, Shaded, Preview) and not in the colour-only ones (Parts, X-ray, Hidden line).
 
 What a GLB holds and a still does not draw is said (``warnings``): animations (drawn at rest),
 skins and morph targets (their meshes as authored), and textures beyond the base colour.
+Compressed geometry and buffers or images outside the file are refused by name.
 """
 
 from __future__ import annotations
 
-import json
 import math
-import struct
 from pathlib import Path
 from typing import Any
 
@@ -44,45 +43,10 @@ import numpy as np
 
 from cad.engine.formats import Foreign, FormatError, Part, Placed, assemble, files_of
 from cad.engine.formats.buffer import buffer
-from cad.engine.formats.gltf import look_extensions
+from cad.engine.formats.gltf import (_COMPRESSED, _Z_UP, GltfError, _accessor, _buffers, _chunks, _local, _triangles,
+                                     material_of)
 
 __all__ = ["glb_file", "read_glb"]
-
-
-def _json(path: Path) -> dict[str, Any]:
-    """The GLB's JSON chunk (what OCCT does not read of it: the materials' extensions, the up axis),
-    framed by the container's constants as the engine's GLB writer declares them."""
-    from cad.engine.export.glb import JSON_CHUNK, MAGIC
-
-    data = path.read_bytes()
-    if len(data) < 20 or struct.unpack_from("<I", data)[0] != MAGIC:
-        raise FormatError(f"{path.name} is not a GLB (binary glTF): it does not begin with glTF")
-    length, kind = struct.unpack_from("<II", data, 12)
-    if kind != JSON_CHUNK:
-        raise FormatError(f"{path.name}: a GLB's first chunk is its JSON")
-    try:
-        return json.loads(data[20:20 + length])
-    except (UnicodeDecodeError, json.JSONDecodeError) as error:
-        raise FormatError(f"{path.name}: its JSON does not read ({error})") from None
-
-
-def _quiet() -> Any:
-    """OCCT's messages to the terminal held back while it reads (the render process's stdout is
-    its protocol); the gravity of each printer before, to give back."""
-    from OCP.Message import Message, Message_Gravity
-
-    printers = Message.DefaultMessenger_s().Printers()
-    kept = []
-    for at in range(1, printers.Size() + 1):
-        printer = printers.Value(at)
-        kept.append((printer, printer.GetTraceLevel()))
-        printer.SetTraceLevel(Message_Gravity.Message_Fail)
-    return kept
-
-
-def _loud(kept: Any) -> None:
-    for printer, level in kept:
-        printer.SetTraceLevel(level)
 
 
 def _whole_from_itself(path: Path, gltf: dict[str, Any]) -> None:
@@ -97,162 +61,6 @@ def _whole_from_itself(path: Path, gltf: dict[str, Any]) -> None:
                                   "a GLB is read whole from itself")
 
 
-def _document(path: Path, z_up: bool) -> Any:
-    from OCP.Message import Message_ProgressRange
-    from OCP.RWGltf import RWGltf_CafReader
-    from OCP.RWMesh import RWMesh_CoordinateSystem
-    from OCP.TCollection import TCollection_AsciiString, TCollection_ExtendedString
-    from OCP.TDocStd import TDocStd_Document
-    from OCP.XCAFApp import XCAFApp_Application
-
-    application = XCAFApp_Application.GetApplication_s()
-    document = TDocStd_Document(TCollection_ExtendedString("BinXCAF"))
-    application.InitDocument(document)
-    reader = RWGltf_CafReader()
-    reader.SetDocument(document)
-    reader.SetSystemLengthUnit(0.001)
-    reader.SetSystemCoordinateSystem(RWMesh_CoordinateSystem.RWMesh_CoordinateSystem_Zup)
-    reader.SetFileLengthUnit(1.0)
-    reader.SetFileCoordinateSystem(RWMesh_CoordinateSystem.RWMesh_CoordinateSystem_Zup if z_up
-                                   else RWMesh_CoordinateSystem.RWMesh_CoordinateSystem_glTF)
-    kept = _quiet()
-    try:
-        done = reader.Perform(TCollection_AsciiString(str(path)), Message_ProgressRange())
-    finally:
-        _loud(kept)
-    if not done:
-        raise FormatError(f"{path.name}: OCCT's glTF reader could not read it")
-    return document
-
-
-def _find(label: Any, attribute: Any, guid: Any) -> bool:
-    return label.IsAttribute(guid) and label.FindAttribute(guid, attribute)
-
-
-def _name(label: Any) -> str:
-    from OCP.TDataStd import TDataStd_Name
-
-    found = TDataStd_Name()
-    return found.Get().ToExtString() if _find(label, found, TDataStd_Name.GetID_s()) else ""
-
-
-def _matrix(location: Any) -> np.ndarray:
-    value = location.Transformation().Value
-    matrix = np.eye(4)
-    matrix[:3, :] = [[value(row, column) for column in (1, 2, 3, 4)] for row in (1, 2, 3)]
-    return matrix
-
-
-def _material_label(label: Any) -> Any:
-    from OCP.TDF import TDF_Label
-    from OCP.XCAFDoc import XCAFDoc_VisMaterialTool
-
-    found = TDF_Label()
-    return found if XCAFDoc_VisMaterialTool.GetShapeMaterial_s(label, found) else None
-
-
-def _triangulations(faces: list[Any]) -> list[tuple]:
-    """Each face's triangulation as arrays: nodes (n, 3), 0-based triangles (m, 3), normals (n, 3)
-    or None, texture coordinates (n, 2) or None; read from one binary shape dump with numpy."""
-    import io
-
-    from OCP.BinTools import BinTools, BinTools_FormatVersion_VERSION_4
-    from OCP.BRep import BRep_Builder, BRep_Tool
-    from OCP.TopLoc import TopLoc_Location
-    from OCP.TopoDS import TopoDS_Compound, TopoDS_Face
-
-    builder = BRep_Builder()
-    holder = TopoDS_Compound()
-    builder.MakeCompound(holder)
-    for face in faces:
-        triangulation = BRep_Tool.Triangulation_s(face, TopLoc_Location())
-        bare = TopoDS_Face()
-        builder.MakeFace(bare, triangulation)
-        builder.Add(holder, bare)
-    stream = io.BytesIO()
-    BinTools.Write_s(holder, stream, True, True, BinTools_FormatVersion_VERSION_4)
-    data = stream.getvalue()
-    at = data.index(b"\nTriangulations ")
-    end = data.index(b"\n", at + 1)
-    count, at = int(data[at + 16:end]), end + 1
-    found = []
-    for _ in range(count):
-        nodes, triangles = (int(value) for value in np.frombuffer(data, "<i4", 2, at))
-        has_uv, has_normals = data[at + 8], data[at + 9]
-        at += 18
-        points = np.frombuffer(data, "<f8", 3 * nodes, at).reshape(-1, 3)
-        at += 24 * nodes
-        uvs = None
-        if has_uv:
-            uvs = np.frombuffer(data, "<f8", 2 * nodes, at).reshape(-1, 2)
-            at += 16 * nodes
-        corners = np.frombuffer(data, "<i4", 3 * triangles, at).reshape(-1, 3).astype(np.int64) - 1
-        at += 12 * triangles
-        normals = None
-        if has_normals:
-            normals = np.frombuffer(data, "<f4", 3 * nodes, at).reshape(-1, 3).astype(np.float64)
-            at += 12 * nodes
-        found.append((points, corners, normals, uvs))
-    if len(found) != len(faces):
-        raise FormatError("OCCT's triangulations did not read back one per face")
-    return found
-
-
-def _authored(gltf: dict[str, Any]) -> list[dict[str, Any]]:
-    """The file's materials as JSON, for what OCCT does not read of them."""
-    return [material for material in gltf.get("materials") or [] if isinstance(material, dict)]
-
-
-def _extensions(authored: list[dict[str, Any]], name: str, colour: tuple, metallic: float, roughness: float) -> dict:
-    """The material OCCT read, matched in the file by name and factors: what its extensions say."""
-    def close(a: Any, b: Any) -> bool:
-        return all(abs(float(x) - float(y)) < 1e-4 for x, y in zip(a, b))
-
-    for material in authored:
-        pbr = material.get("pbrMetallicRoughness") or {}
-        if (str(material.get("name") or "") == name and close(pbr.get("baseColorFactor", (1, 1, 1, 1)), colour)
-                and close([pbr.get("metallicFactor", 1.0), pbr.get("roughnessFactor", 1.0)], [metallic, roughness])):
-            return material.get("extensions") or {}
-    return {}
-
-
-def _vis_material(label: Any, authored: list[dict[str, Any]]) -> tuple[tuple, dict[str, Any], Any]:
-    """A material label as the structure's colour (linear RGBA) and material, and its texture set
-    (None without a base colour texture)."""
-    from OCP.Graphic3d import Graphic3d_AlphaMode, Graphic3d_AspectFillArea3d
-    from OCP.XCAFDoc import XCAFDoc_VisMaterialTool
-
-    material = XCAFDoc_VisMaterialTool.GetMaterial_s(label)
-    pbr = material.PbrMaterial() if material.HasPbrMaterial() else None
-    if pbr is not None:
-        rgb = pbr.BaseColor.GetRGB()
-        alpha = pbr.BaseColor.Alpha() if material.AlphaMode() == Graphic3d_AlphaMode.Graphic3d_AlphaMode_Blend else 1.0
-        colour = (rgb.Red(), rgb.Green(), rgb.Blue(), alpha)
-        metallic, roughness, ior = float(pbr.Metallic), float(pbr.Roughness), float(pbr.RefractionIndex)
-        glow = material.ConvertToCommonMaterial().EmissiveColor
-        emissive = [float(glow.Red()), float(glow.Green()), float(glow.Blue())]
-    else:  # a material OCCT read as the common (Phong) model: its diffuse colour
-        common = material.CommonMaterial()
-        rgb = common.DiffuseColor
-        colour = (rgb.Red(), rgb.Green(), rgb.Blue(), 1.0 - float(common.Transparency))
-        metallic, roughness, ior, emissive = 0.0, 0.5, 1.5, [0.0, 0.0, 0.0]
-    colour = tuple(round(float(c), 6) for c in colour)
-    raw = material.RawName()
-    name = raw.ToCString() if raw is not None else _name(label)
-    from cad.engine.formats.gltf import material_of
-
-    # Matched as the file writes it, at its own alpha; drawn at its preview, which ``material_of`` works out.
-    found = material_of({"name": name or "glTF material", "alphaMode": "BLEND" if colour[3] < 1 else "OPAQUE",
-                         "pbrMetallicRoughness": {"baseColorFactor": colour, "metallicFactor": round(metallic, 6),
-                                                 "roughnessFactor": round(roughness, 6)}, "emissiveFactor": emissive,
-                         "extensions": _extensions(authored, name, colour, metallic, roughness)})
-    colour = (*colour[:3], float(found["pbr"]["values"]["opacity"]))
-    aspect = Graphic3d_AspectFillArea3d()
-    material.FillAspect(aspect)
-    texture = aspect.TextureSet() if aspect.ToMapTexture() else None
-    return colour, found, texture
-
-
 def _smooth(positions: np.ndarray, triangles: np.ndarray) -> np.ndarray:
     """three's ``computeVertexNormals`` on an indexed mesh: each vertex the sum of its triangles'
     area-weighted normals."""
@@ -264,176 +72,205 @@ def _smooth(positions: np.ndarray, triangles: np.ndarray) -> np.ndarray:
     return summed
 
 
-def _scale(matrix: np.ndarray) -> float:
-    return float(np.cbrt(abs(np.linalg.det(matrix[:3, :3])))) or 1.0
+def _picture(path: Path, gltf: dict[str, Any], buffers: list[bytes], index: int) -> np.ndarray:
+    """Texture ``index``'s image as RGBA bytes, rows from the top: decoded by Pillow from its buffer view or its
+    embedded ``data:`` URI."""
+    import base64
+    import io
+
+    from PIL import Image
+
+    image = gltf["images"][int(gltf["textures"][index]["source"])]
+    if "bufferView" in image:
+        view = gltf["bufferViews"][int(image["bufferView"])]
+        begin = int(view.get("byteOffset", 0))
+        data = buffers[view.get("buffer", 0)][begin:begin + int(view["byteLength"])]
+    else:
+        data = base64.b64decode(str(image["uri"]).partition(";base64,")[2])
+    try:
+        with Image.open(io.BytesIO(data)) as opened:
+            return np.asarray(opened.convert("RGBA"), np.uint8).copy()
+    except OSError as error:
+        raise FormatError(f"{path.name}: texture {index}'s image does not read ({error})") from None
 
 
 def read_glb(path: Path) -> tuple[list[Part], list[Placed], dict[str, Any], list[str]]:
     """The GLB at ``path`` as parts, their placements, the tree and the warnings (see the module docstring)."""
-    from OCP.TDF import TDF_Label
-    from OCP.collections import Sequence_TDF_Label
-    from OCP.TopAbs import TopAbs_FACE, TopAbs_REVERSED
-    from OCP.TopExp import TopExp_Explorer
-    from OCP.TopoDS import TopoDS
-    from OCP.XCAFDoc import XCAFDoc_DocumentTool, XCAFDoc_ShapeTool
-
     path = Path(path)
-    gltf = _json(path)
-    _whole_from_itself(path, gltf)
+    try:
+        gltf, binary = _chunks(path)
+        compressed = [name for name in gltf.get("extensionsUsed") or [] if name in _COMPRESSED]
+        if compressed:
+            raise FormatError(f"{path.name} is compressed ({', '.join(compressed)}): its numbers are not read")
+        _whole_from_itself(path, gltf)
+        return _read(path, gltf, _buffers(path, gltf, binary))
+    except FormatError:
+        raise
+    except GltfError as error:
+        raise FormatError(str(error)) from None
+    except (KeyError, IndexError, TypeError, ValueError, AttributeError) as error:
+        raise FormatError(f"{path.name}: its glTF does not read ({type(error).__name__}: {error})") from None
+
+
+def _read(path: Path, gltf: dict[str, Any], buffers: list[bytes]) -> tuple[list[Part], list[Placed], dict, list[str]]:
+    nodes = gltf.get("nodes") or []
+    meshes = gltf.get("meshes") or []
+    authored = [entry if isinstance(entry, dict) else {} for entry in gltf.get("materials") or []]
     z_up = any(str(((node or {}).get("extras") or {}).get("cadUpAxis") or "").lower() == "z"
-               for node in gltf.get("nodes") or [] if isinstance(node, dict))
-    document = _document(path, z_up)
-    authored = _authored(gltf)
-    shapes = XCAFDoc_DocumentTool.ShapeTool_s(document.Main())
+               for node in nodes if isinstance(node, dict))
+    scenes = gltf.get("scenes") or []
+    if scenes:
+        roots = [int(at) for at in (scenes[int(gltf.get("scene", 0))] or {}).get("nodes") or []]
+    else:
+        children = {int(child) for node in nodes for child in (node or {}).get("children") or []}
+        roots = [at for at in range(len(nodes)) if at not in children]
 
-    leaves: dict[str, int] = {}  # a leaf label's entry: its part
-    sources: list[Any] = []  # each part's label
+    # Each material once, in the order the parts first wear it: its colour, the structure's material, its texture.
+    looks: dict[int, tuple[tuple, dict[str, Any], np.ndarray | None, int]] = {}
+
+    def look(index: int) -> tuple[tuple, dict[str, Any], np.ndarray | None, int]:
+        if index not in looks:
+            entry = authored[index]
+            pbr = entry.get("pbrMetallicRoughness") or {}
+            found = material_of(entry)
+            rgb = [round(float(c), 6) for c in pbr.get("baseColorFactor", (1.0, 1.0, 1.0, 1.0))[:3]]
+            colour = (*rgb, float(found["pbr"]["values"]["opacity"]))
+            given = pbr.get("baseColorTexture")
+            picture = _picture(path, gltf, buffers, int(given["index"])) if isinstance(given, dict) else None
+            looks[index] = (colour, found, picture, int(given.get("texCoord", 0)) if picture is not None else 0)
+        return looks[index]
+
+    part_of: dict[int, int] = {}
+    parts: list[Part] = []
+    raw: list[tuple] = []  # each part's points (millimetres), triangles, faces, normals, texture coordinates
+
+    def part(index: int) -> int:
+        if index in part_of:
+            return part_of[index]
+        mesh = meshes[index] or {}
+        points, corners, ordinals, normals, uvs = [], [], [], [], []
+        face_colors, face_materials, textures = {}, {}, {}
+        colour, base = None, 0
+        for primitive in mesh.get("primitives") or []:
+            mode = int(primitive.get("mode", 4))
+            attributes = primitive.get("attributes") or {}
+            if mode not in (4, 5, 6) or "POSITION" not in attributes:
+                continue  # points and lines are no surface
+            found = _accessor(gltf, buffers, attributes["POSITION"])
+            count = len(found)
+            rows = _triangles(mode, _accessor(gltf, buffers, primitive["indices"]).reshape(-1)
+                              if "indices" in primitive else np.arange(count, dtype=np.int64))
+            if len(rows) and (rows.min() < 0 or rows.max() >= count):
+                raise FormatError(f"{path.name}: mesh {index} has a triangle naming a vertex it lacks")
+            ordinal = len(ordinals) + 1
+            worn = look(int(primitive["material"])) if "material" in primitive else None
+            texel = None
+            if worn is not None:
+                rgba, material, picture, channel = worn
+                paint = (*rgba, list(looks).index(int(primitive["material"])))
+                face_colors[ordinal], face_materials[ordinal] = paint, material
+                colour = colour or rgba
+                if picture is not None and f"TEXCOORD_{channel}" in attributes:
+                    textures[paint] = picture
+                    texel = _accessor(gltf, buffers, attributes[f"TEXCOORD_{channel}"])[:, :2]
+            points.append(found * 1000.0)
+            normals.append(_accessor(gltf, buffers, attributes["NORMAL"]) if "NORMAL" in attributes else None)
+            uvs.append(texel)
+            corners.append(rows + base)
+            ordinals.append(np.full(len(rows), ordinal, np.int64))
+            base += count
+        parts.append(Part(str(mesh.get("name") or "") or f"part{len(parts) + 1}", None, colour, face_colors, None,
+                          face_materials, None, textures))
+        raw.append((points, corners, ordinals, normals, uvs))
+        part_of[index] = len(parts) - 1
+        return part_of[index]
+
+    # glTF's metres as millimetres, in each placement's translation (the points are made millimetres above), and its
+    # Y up as Z up unless the file says it is Z up already.
+    turn = np.eye(4) if z_up else _Z_UP
     placements: list[tuple[int, np.ndarray, str]] = []
-
-    def entry(label: Any) -> str:
-        from OCP.TCollection import TCollection_AsciiString
-        from OCP.TDF import TDF_Tool
-
-        text = TCollection_AsciiString()
-        TDF_Tool.Entry_s(label, text)
-        return text.ToCString()
-
-    # OCCT keeps a node listed by several parents as one label they share; the walk places it once
-    # for each, so a small file can name an exponential tree: bounded as a document's assembly is.
     from cad.engine.document import MAX_ASSEMBLY_DEPTH, MAX_OCCURRENCES
 
     visited = 0
 
-    def visit(label: Any, world: np.ndarray, names: list[str], name: str) -> dict[str, Any]:
+    def visit(index: int, world: np.ndarray, names: list[str], name: str, trail: tuple[int, ...]) -> dict[str, Any]:
         nonlocal visited
         visited += 1
         if visited > MAX_OCCURRENCES:
             raise FormatError(f"{path.name}: its node tree names more than {MAX_OCCURRENCES} occurrences")
         if len(names) > MAX_ASSEMBLY_DEPTH:
             raise FormatError(f"{path.name}: its node tree is deeper than {MAX_ASSEMBLY_DEPTH} levels")
-        if XCAFDoc_ShapeTool.IsReference_s(label):
-            referred = TDF_Label()
-            XCAFDoc_ShapeTool.GetReferredShape_s(label, referred)
-            return visit(referred, world @ _matrix(XCAFDoc_ShapeTool.GetLocation_s(label)), names,
-                         name or _name(referred))
-        if XCAFDoc_ShapeTool.IsAssembly_s(label):
-            node: dict[str, Any] = {"name": name, "children": []}
-            components = Sequence_TDF_Label()
-            XCAFDoc_ShapeTool.GetComponents_s(label, components, False)
-            for at in range(1, components.Length() + 1):
-                component = components.Value(at)
-                referred = TDF_Label()
-                XCAFDoc_ShapeTool.GetReferredShape_s(component, referred)
-                child = _name(component) or _name(referred) or f"{name}.{at}"
-                node["children"].append(visit(referred, world @ _matrix(XCAFDoc_ShapeTool.GetLocation_s(component)),
-                                              _below(names, child), child))
-            return node
-        key = entry(label)
-        if key not in leaves:
-            leaves[key] = len(sources)
-            sources.append(label)
-        shape = XCAFDoc_ShapeTool.GetShape_s(label)
-        placements.append((leaves[key], world @ _matrix(shape.Location()), "/".join(names)))
-        return {"name": name, "prototype": leaves[key], "instance": len(placements) - 1}
+        if index in trail:
+            raise FormatError(f"{path.name}: node {index} holds itself")
+        node = nodes[index] or {}
+        local = _local(node)
+        local[:3, 3] *= 1000.0
+        world = world @ local
+        children = [int(child) for child in node.get("children") or []]
+        if "mesh" in node and not children:
+            placements.append((part(int(node["mesh"])), world, "/".join(names)))
+            return {"name": name, "prototype": part_of[int(node["mesh"])], "instance": len(placements) - 1}
+        held: dict[str, Any] = {"name": name, "children": []}
+        if "mesh" in node:  # a node with a mesh and children: its mesh its first child
+            own = str((meshes[int(node["mesh"])] or {}).get("name") or "") or f"{name}.0"
+            placements.append((part(int(node["mesh"])), world, "/".join(_below(names, own))))
+            held["children"].append({"name": own, "prototype": part_of[int(node["mesh"])],
+                                     "instance": len(placements) - 1})
+        for at, child in enumerate(children, 1):
+            below = nodes[child] or {}
+            called = str(below.get("name") or "") or (str((meshes[int(below["mesh"])] or {}).get("name") or "")
+                                                     if "mesh" in below else "") or f"{name}.{at}"
+            held["children"].append(visit(child, world, _below(names, called), called, (*trail, index)))
+        return held
 
-    free = Sequence_TDF_Label()
-    shapes.GetFreeShapes(free)
-    roots = []
-    for at in range(1, free.Length() + 1):
-        label = free.Value(at)
-        name = _name(label) or (path.stem if free.Length() == 1 else f"{path.stem}{at}")
-        roots.append(visit(label, np.eye(4), [name], name))
-    tree = roots[0] if len(roots) == 1 else {"name": path.stem, "children": roots}
+    tops = []
+    for at, root in enumerate(roots, 1):
+        node = nodes[root] or {}
+        name = (str(node.get("name") or "") or (str((meshes[int(node["mesh"])] or {}).get("name") or "")
+                                                if "mesh" in node else "")
+                or (path.stem if len(roots) == 1 else f"{path.stem}{at}"))
+        tops.append(visit(root, turn, [name], name, ()))
+    tree = tops[0] if len(tops) == 1 else {"name": path.stem, "children": tops}
 
     # Each part's scale, when every placement of it shares one: moved into its points.
     scales: dict[int, float] = {}
-    for part, matrix, _path in placements:
+    for index, matrix, _where in placements:
         scale = _scale(matrix)
-        scales[part] = scale if scales.get(part, scale) == scale or math.isclose(scales[part], scale, rel_tol=1e-9) \
-            else float("nan")
-    parts: list[Part] = []
-    materials: dict[str, tuple] = {}
-    for index, label in enumerate(sources):
-        shape = XCAFDoc_ShapeTool.GetShape_s(label)
-        own = _material_label(label)
-        subs = Sequence_TDF_Label()
-        XCAFDoc_ShapeTool.GetSubShapes_s(label, subs)
-        by_face = {}
-        for at in range(1, subs.Length() + 1):
-            sub = subs.Value(at)
-            found = _material_label(sub)
-            if found is not None:
-                by_face[XCAFDoc_ShapeTool.GetShape_s(sub).TShape()] = found
-        faces, materials_of = [], []
-        explorer = TopExp_Explorer(shape, TopAbs_FACE)
-        while explorer.More():
-            face = TopoDS.Face(explorer.Current())
-            faces.append(face)
-            materials_of.append(by_face.get(face.TShape(), own))
-            explorer.Next()
-        triangulations = _triangulations(faces) if faces else []
-        points, corners, normals, uvs, ordinals = [], [], [], [], []
-        base = 0
-        for ordinal, (face, (nodes, triangles, shading, uv)) in enumerate(zip(faces, triangulations), 1):
-            location = face.Location()
-            if not location.IsIdentity():
-                transform = _matrix(location)
-                nodes = nodes @ transform[:3, :3].T + transform[:3, 3]
-                if shading is not None:
-                    shading = shading @ transform[:3, :3].T
-            if face.Orientation() == TopAbs_REVERSED:
-                triangles = triangles[:, [0, 2, 1]]
-            points.append(nodes)
-            corners.append(triangles + base)
-            normals.append(shading)
-            uvs.append(uv)
-            ordinals.append(np.full(len(triangles), ordinal))
-            base += len(nodes)
+        held = scales.get(index, scale)
+        scales[index] = scale if math.isclose(held, scale, rel_tol=1e-9) else math.nan
+    for index, (points, corners, ordinals, normals, uvs) in enumerate(raw):
         scale = scales.get(index, 1.0)
         scale = 1.0 if math.isnan(scale) else scale
         positions = np.concatenate(points) * scale if points else np.zeros((0, 3))
         triangles = np.concatenate(corners) if corners else np.zeros((0, 3), np.int64)
-        has_normals = all(item is not None for item in normals) and bool(normals)
-        has_uvs = any(item is not None for item in uvs)
         # Without normals of its own, three's glTF loader smooths the mesh over its shared vertices.
-        shading = np.concatenate([item for item in normals]) if has_normals else _smooth(positions, triangles)
+        shading = np.concatenate(normals) if normals and all(item is not None for item in normals) \
+            else _smooth(positions, triangles)
         length = np.linalg.norm(shading, axis=1, keepdims=True)
         shading = np.where(length > 0, shading / np.where(length > 0, length, 1), 0.0)
-        uv_all = np.concatenate([item if item is not None else np.zeros((len(p), 2)) for item, p in zip(uvs, points)]) \
-            if has_uvs else None
+        textured = any(item is not None for item in uvs)
+        # The renderer reads a texture's rows from v = 1 down (OpenGL's way): glTF's v, from the image's top, turned.
+        texels = np.concatenate([np.c_[item[:, 0], 1.0 - item[:, 1]] if item is not None else np.zeros((len(p), 2))
+                                 for item, p in zip(uvs, points)]) if textured else None
         # three's rounding: 1e-4 of the file's numbers (metres), here 0.1 mm times the part's scale.
-        mesh, uv_drawn = buffer(positions, triangles, faces=np.concatenate(ordinals) if ordinals else None,
-                                normals=shading, uvs=uv_all, weld=0.1 * scale, hashed=10.0 * scale)
-        face_colors, face_materials, textures = {}, {}, {}
-        colour = None
-        for ordinal, material_label in enumerate(materials_of, 1):
-            if material_label is None:
-                continue
-            key = entry(material_label)
-            if key not in materials:
-                materials[key] = _vis_material(material_label, authored)
-            rgba, found, texture = materials[key]
-            # A paint is its colour and its material's place: two materials of one colour stay apart.
-            paint = (*rgba, list(materials).index(key))
-            face_colors[ordinal], face_materials[ordinal] = paint, found
-            colour = colour or rgba
-            if texture is not None:
-                textures[paint] = texture
-        name = _name(label) or f"part{index + 1}"
-        parts.append(Part(name, mesh, colour, face_colors, None, face_materials,
-                          uv_drawn if (has_uvs and textures) else None, textures))
+        mesh, drawn = buffer(positions, triangles, faces=np.concatenate(ordinals) if ordinals else None,
+                             normals=shading, uvs=texels, weld=0.1 * scale, hashed=10.0 * scale)
+        parts[index].mesh = mesh
+        parts[index].uvs = drawn if textured else None
+        if not textured:
+            parts[index].textures = {}
     placed = []
-    for part, matrix, where in placements:
-        scale = scales.get(part, 1.0)
+    for index, matrix, where in placements:
+        scale = scales.get(index, 1.0)
         rigid = matrix.copy()
         if not math.isnan(scale) and scale != 1.0:
             rigid[:3, :3] /= scale
-        placed.append(Placed(part, rigid, where))
+        placed.append(Placed(index, rigid, where))
     warnings = []
     animations = len(gltf.get("animations") or [])
     if animations:
         warnings.append(f"its {animations} animation{'s are' if animations > 1 else ' is'} not played: drawn at rest")
-    if gltf.get("skins") or any(primitive.get("targets") for mesh in gltf.get("meshes") or []
+    if gltf.get("skins") or any(primitive.get("targets") for mesh in meshes
                                 for primitive in (mesh or {}).get("primitives") or []):
         warnings.append("its skins and morph targets are drawn as authored, unposed")
     unused = sorted({key for material in authored for key in ("normalTexture", "occlusionTexture", "emissiveTexture")
@@ -442,6 +279,10 @@ def read_glb(path: Path) -> tuple[list[Part], list[Placed], dict[str, Any], list
     if unused:
         warnings.append(f"its {', '.join(unused)} are not drawn: the base colour texture is")
     return parts, placed, tree, warnings
+
+
+def _scale(matrix: np.ndarray) -> float:
+    return float(np.cbrt(abs(np.linalg.det(matrix[:3, :3])))) or 1.0
 
 
 def _below(names: list[str], child: str) -> list[str]:

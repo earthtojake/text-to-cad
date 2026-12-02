@@ -196,12 +196,10 @@ class SoftwareStillTest(unittest.TestCase):
 
 class SoftwareFormatsTest(unittest.TestCase):
     """The files no document, each read by its reader and drawn in software as its golden (`test_formats.py`'s
-    `PictureTest`, its goldens); a GLB's textures are drawn by OpenGL in a regular view, and refused in Preview."""
+    `PictureTest`, its goldens); a GLB's base colour texture drawn in the lit looks, Preview's among them."""
 
     def test_each_kind_draws_as_its_golden(self) -> None:
-        from cad.engine.render.core import NotDrawnYet
         from cad.engine.render.stills import draw_each
-        from cad.engine.snapshot import SnapshotRefused
 
         from tests.python.packages.cad.engine.test_formats import (DXF, GOLDEN as FORMATS, KINEMATICS, box_soup,
                                                                    cylinder_soup, write_3mf, write_glb, write_stl)
@@ -221,6 +219,7 @@ class SoftwareFormatsTest(unittest.TestCase):
             "stl-wireframe": (folder / "part.stl", {"display": {"mode": "wireframe"}}),
             "3mf": (folder / "kit.3mf", {}),
             "3mf-parts": (folder / "kit.3mf", {"display": {"mode": "parts", "grid": True}}),
+            "glb": (folder / "rig.glb", {}),
             "urdf": (folder / "kinematics.urdf", {"pose": {"spin": 75, "lift": 40, "reach": 0.03, "output_joint": 20}}),
             "dxf": (folder / "plate.dxf", {}),
         }
@@ -230,11 +229,14 @@ class SoftwareFormatsTest(unittest.TestCase):
                 self.assertEqual(report["renderer"], "software")
                 share = mismatch(drawn(data, SIZE), pixels((FORMATS / f"{name}.png").read_bytes()))
                 self.assertLessEqual(share, 0.015, f"{name}: {share:.1%} of its pixels are not the golden's")
-        with self.assertRaises(NotDrawnYet) as said:
-            draw_each(folder / "rig.glb", [Still({}, size=SIZE)])
-        self.assertEqual(said.exception.reason, "textures")
-        with self.assertRaisesRegex(SnapshotRefused, "^Preview does not draw a part's textures: use a regular view"):
-            draw_each(folder / "rig.glb", [Still({}, preview=True, size=SIZE)])
+        # The checker's texture in Solid and in Preview, its yellow band seen; in Parts the cube one flat palette
+        # colour, no checker under it (the texture is not modulated by the fill).
+        solid, preview, parts = (drawn(data, SIZE) for data, _report in draw_each(folder / "rig.glb", [
+            Still({}, size=SIZE), Still({}, preview=True, size=SIZE), Still({"mode": "parts"}, size=SIZE)]))
+        for name, picture in (("solid", solid), ("preview", preview)):
+            yellow = (np.abs(picture - np.array([250, 220, 60])).max(-1) < 70).sum()
+            self.assertGreater(yellow, 50, f"the texture's yellow band in {name}")
+        self.assertLess(((parts[..., 2] - parts[..., 0]) > 90).sum(), 5, "Parts paints over the texture")
 
 
 class SoftwareCapTest(unittest.TestCase):

@@ -47,7 +47,6 @@ INK_OFFSET = (1.0, 1.0)
 
 #: What the renderer does not draw yet, by what it is.
 NOT_YET = {
-    "textures": "a part's textures are drawn by OpenGL",
     "path-trace": "the path tracer is OpenGL's",
     "drawing": "a DXF's still is drawn by OpenGL",
     "unread": "a file cad-occt does not read here is read, and said, by the route that draws by OpenGL",
@@ -58,7 +57,6 @@ NOT_YET = {
 #: What Preview does not draw, refused in one line: the regular views draw it.
 PREVIEW_REFUSED = {
     "under": "Preview is not drawn from under its floor: use a camera above it, or a regular view (--display solid)",
-    "textures": "Preview does not draw a part's textures: use a regular view (--display solid), which does",
 }
 
 
@@ -89,13 +87,14 @@ def samples_for(width: int, height: int) -> int:
 @dataclass
 class PartMesh:
     """A part as ``shapes.PartShapes`` holds it, for the renderer: each face group's index ranges in the part's mesh
-    (``[[first, count]...]``, or None for all of them), the edge classes it has, each group's material. It has no
-    textures: a part that has some is drawn by OpenGL."""
+    (``[[first, count]...]``, or None for all of them), the edge classes it has, each group's material, and -- a GLB's
+    -- each group's base colour texture (RGBA bytes, rows from the top) with each node's texture coordinates."""
 
     faces: dict[Any, list[list[int]] | None] = field(default_factory=dict)
     edges: dict[str, bool] = field(default_factory=dict)
     materials: dict[Any, Any] = field(default_factory=dict)
-    textures: dict[Any, Any] = field(default_factory=dict)
+    textures: dict[Any, np.ndarray] = field(default_factory=dict)
+    texels: np.ndarray | None = None
 
 
 def _ranges(rows: np.ndarray, chosen: np.ndarray) -> list[list[int]]:
@@ -418,7 +417,7 @@ class CoreScene(Scene):
         draw: list[dict[str, Any]] = []
         for kind, index, p, which, color in self.shown:
             if kind == "faces":
-                draw.append(self._faces_draw(p, which, color, look, backdrop, mesh(p), placed(index)))
+                draw.append(self._faces_draw(p, which, color, look, backdrop, mesh(p), placed(index), payloads))
             elif kind == "edges":
                 draw.append({"edges": mesh(p), "classes": sorted(c for c, n in _LINE_OF.items() if n == which),
                              "matrix": placed(index), "color": _linear(EDGE[which]), "width": LOOK.edge_width,
@@ -475,7 +474,7 @@ class CoreScene(Scene):
         return found
 
     def _faces_draw(self, p: int, group: Any, color: Any, look: str, backdrop: list[float], mesh: int,
-                    matrix: int) -> dict[str, Any]:
+                    matrix: int, payloads: _Payloads) -> dict[str, Any]:
         """A face group's draw: ``Scene._faces``'s presentation in the renderer's numbers."""
         from cad.engine.render import finish
 
@@ -504,8 +503,12 @@ class CoreScene(Scene):
             item.update(shading="pbr", color=[float(c) for c in made["color"]], alpha=float(made["alpha"]),
                         metallic=float(made["metallic"]), roughness=float(made["roughness"]), ior=float(made["ior"]),
                         emission=[float(c) for c in made["emission"]])
-        if look in ("lit", "pbr") and not fill and self.parts[p].textures.get(group) is not None:
-            raise NotDrawnYet("textures")
+        picture = self.parts[p].textures.get(group) if look in ("lit", "pbr") and not fill else None
+        if picture is not None:  # a GLB's base colour texture, over its material's colour
+            key = self.prototypes[p]["key"]
+            item["texels"] = payloads.add(self.parts[p].texels.tobytes(), f"texels:{key}")
+            item["texture"] = {"payload": payloads.add(picture.tobytes(), f"texture:{key}:{id(picture)}"),
+                               "width": picture.shape[1], "height": picture.shape[0]}
         see_through = look == "xray" or (look != "hidden" and item["alpha"] < 1)
         item["offset"] = list(SEE_THROUGH_OFFSET if see_through else EDGES_WIN_OFFSET)
         return item

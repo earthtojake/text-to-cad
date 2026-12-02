@@ -21,11 +21,11 @@ and a still reads them through it (``render/occt.py`` ``camera_in_millimetres``,
 | --- | --- | --- |
 | ``.stl`` | ``stl.py`` (numpy) | one part, its numbers as millimetres |
 | ``.3mf`` | ``threemf.py`` (zip + XML) | its objects placed by its build, each triangle's colour, its unit |
-| ``.glb`` | ``glb.py`` (OCCT's ``RWGltf_CafReader``) | its node tree, meshes, materials and textures |
+| ``.glb`` | ``glb.py`` (numpy, Pillow) | its node tree, meshes, materials and textures |
 | ``.urdf``, ``.srdf`` | ``robot.py`` (XML) | the link meshes placed by forward kinematics |
 
-A conversion reads a mesh file with these readers' numpy halves and no kernel
-(``export/mesh_file.py``): a GLB through ``gltf.py``, not OCCT's reader.
+No reader imports the kernel. A conversion reads a mesh file with these readers' numpy halves
+(``export/mesh_file.py``): a GLB through ``gltf.py``.
 
 Nothing is written, nothing is cached on disk: a reader's answer lives in the process that drew
 it (the daemon's render process for the file keeps it, warm, until a file it read changes:
@@ -61,7 +61,7 @@ class FormatError(ValueError):
 class Part:
     """A prototype: its name, its buffer (millimetres, its own frame), its colour (linear RGBA, or
     None for the look's fill), its faces' colours and materials, and -- a GLB's -- each vertex's
-    texture coordinates and each paint's texture (an OCCT texture set, by the face group it paints)."""
+    texture coordinates and each paint's texture (RGBA bytes, rows from the top, by the paint it is drawn on)."""
 
     name: str
     mesh: Mesh
@@ -140,7 +140,9 @@ def assemble(kind: str, path: Path, name: str, parts: list[Part], placed: list[P
     is the millimetres one of the viewer's scene coordinates is (``millimetresPerSceneUnit``), what a
     packet's camera, Measure's points and the ink are in: the file's unit unless given (a GLB's 1, the
     viewer drawing glTF's metres as millimetres)."""
-    from cad.engine.render.shapes import prototype_shapes
+    import numpy as np
+
+    from cad.engine.render.core import part_meshes
 
     buffers: dict[str, bytes] = {}
     prototypes = []
@@ -156,8 +158,11 @@ def assemble(kind: str, path: Path, name: str, parts: list[Part], placed: list[P
             "material": part.material,
             "faceMaterials": {str(ordinal): value for ordinal, value in sorted(part.face_materials.items())},
         })
-        if part.uvs is not None:
-            made = prototype_shapes(prototypes[-1], part.mesh, uvs=part.uvs, textures=part.textures)
+        if part.uvs is not None and part.textures:
+            made = part_meshes(prototypes[-1], part.mesh)
+            made.textures = {group: part.textures[group.color] for group in made.faces
+                             if group is not None and group.color in part.textures}
+            made.texels = np.ascontiguousarray(part.uvs, "<f4")
             shapes[key] = made
     instances = [{"prototype": item.part, "path": item.path, "matrix": _column_major(item.matrix),
                   "color": None if item.color is None else list(item.color),

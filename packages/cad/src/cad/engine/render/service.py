@@ -278,10 +278,6 @@ class Held:
         started = time.perf_counter()
         found = formats.read(self.path)
         read = round((time.perf_counter() - started) * 1000)
-        if self.software and found.shapes:  # a GLB's textured parts: OpenGL draws their textures
-            from cad.engine.render.core import NotDrawnYet
-
-            raise NotDrawnYet("textures")
         self.kind, self.poser, self.files, self.warnings = found.kind, found.pose, found.files, found.warnings
         held = self.hold(found.structure, found.buffers, found.shapes)
         return {**held, "readMs": read, "kind": found.kind, "files": found.files, "warnings": found.warnings}
