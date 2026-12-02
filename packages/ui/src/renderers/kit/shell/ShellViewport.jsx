@@ -1318,7 +1318,7 @@ const ShellViewport = forwardRef(function ShellViewport({
       {viewCube && !isLoading && <div className="pointer-events-none absolute inset-0">
       {normalizeNavigationGizmo(navigationGizmo) === "axes" ? <AxisGizmo
         orientation={viewPlaneOrientation}
-        // The drawn balls 8px off the view's top and right edges in the opening view, as the strip stands off the navbar
+        // The drawn balls 12px off the view's top and right edges in the opening view, and their full reach inside it
         // (`AXIS_GIZMO_PLACEMENT`), measured from the host's corner inset (2px unset) and lowered by its corner top.
         offsetRight={VIEWPORT_CORNER_INSET_PX}
         inset={AXIS_GIZMO_PLACEMENT.right - VIEWPORT_CORNER_INSET_PX}
