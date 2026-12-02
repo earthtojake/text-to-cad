@@ -17,11 +17,15 @@ export const GIZMO_BALLS = Object.freeze([
   { id: "zNeg", axis: "z", positive: false }
 ].map(ball => Object.freeze({ ...ball, direction: VIEW_PLANE_FACES.find(face => face.id === ball.id).direction })));
 
-// The drawing, in the gizmo's 0-100 view box: the disc, a ball's centre from the disc's, a ball, and the corner buttons.
+// The drawing, in the gizmo's 0-100 view box, as the viewer's first orientation sphere drew it: the shell; a ball's
+// centre 28 units out from the shell's; a ball 4.95 units turned away to 6 facing the eye (`GIZMO_BALL_GROWTH`).
 export const GIZMO_CENTER = 50;
-export const GIZMO_DISC_RADIUS = 45;
-export const GIZMO_AXIS_LENGTH = 31;
-export const GIZMO_BALL_RADIUS = 8.5;
+export const GIZMO_DISC_RADIUS = 44;
+export const GIZMO_AXIS_LENGTH = 28;
+export const GIZMO_BALL_RADIUS = 4.95;
+export const GIZMO_BALL_GROWTH = 1.05;
+// The centre ball, the default view's (Home).
+export const GIZMO_HOME_RADIUS = 7.3;
 
 const ORIENTATION_FALLBACK = Object.freeze({ x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] });
 
@@ -48,15 +52,17 @@ function toView(orientation, [dx, dy, dz]) {
 }
 
 /**
- * Where each ball stands: its centre in the view box (`x`, `y`), how far toward the eye (`z`, -1 behind to 1 in front)
- * and `depth`, 0 for a ball turned straight away to 1 for one facing the eye. In drawing order: the farthest first,
- * so a ball in front covers the one behind it.
+ * Where each ball stands: its centre in the view box (`x`, `y`), how far toward the eye (`z`, -1 behind to 1 in front),
+ * `depth`, 0 for a ball turned straight away to 1 for one facing the eye, and its radius `r`, larger the nearer it is.
+ * In drawing order: the farthest first, so a ball in front covers the one behind it.
  */
 export function gizmoBalls(orientation) {
   const turned = normalizeGizmoOrientation(orientation);
   return GIZMO_BALLS.map(ball => {
     const [vx, vy, vz] = toView(turned, ball.direction);
-    return { ...ball, x: GIZMO_CENTER + vx * GIZMO_AXIS_LENGTH, y: GIZMO_CENTER - vy * GIZMO_AXIS_LENGTH, z: vz, depth: (vz + 1) / 2 };
+    const depth = (vz + 1) / 2;
+    return { ...ball, x: GIZMO_CENTER + vx * GIZMO_AXIS_LENGTH, y: GIZMO_CENTER - vy * GIZMO_AXIS_LENGTH, z: vz, depth,
+      r: GIZMO_BALL_RADIUS + GIZMO_BALL_GROWTH * depth };
   }).sort((a, b) => a.z - b.z || a.id.localeCompare(b.id));
 }
 
@@ -114,7 +120,7 @@ export function ballAt(balls, x, y, reach = 0) {
   let under = null, nearest = null, nearestDistance = Infinity;
   for (const ball of balls) {
     const distance = Math.hypot(ball.x - x, ball.y - y);
-    if (distance <= GIZMO_BALL_RADIUS) under = ball;
+    if (distance <= ball.r) under = ball;
     if (distance < nearestDistance) { nearest = ball; nearestDistance = distance; }
   }
   if (under) return under.id;

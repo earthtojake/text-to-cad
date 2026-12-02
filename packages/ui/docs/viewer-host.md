@@ -20,7 +20,7 @@ and no folder lists one.
 
 The host contains `files`, optional native `fileActions`, `clipboard`,
 `promptContext`, the optional `promptFiles`, `navigation` (the optional `openFile(path)` and
-`home()`), the optional `links` (the app menu's), the optional `navigationGizmo` (the person's navigation: [below](#host-chrome-slots)), the optional `usage`
+`home()`), the optional `links` (the app menu's), the optional `navigationGizmo` and `showGrid` (the person's navigation and grid: [below](#host-chrome-slots)), the optional `usage`
 (`used(feature)`: what the person used, for the host's telemetry to count, never what
 they made; absent, nothing is counted; and `controls(counts)`: which of the view's controls a
 person used, counted once by the shared UI for every host — see below), the optional `background` (Display's
@@ -611,7 +611,10 @@ view's corner turns the camera with, and Display's Navigation row that changes i
 through its client's `navigation` (`useNavigationGizmo` over the client's live store, `@cad/core/client/personSetting.js`:
 `/api/v1/settings`' `navigation`, the `navigation` section of `settings.json`, read as the view starts and when the
 person comes back to the page, in the one read that brings the Background too), so both apps share one choice;
-a host that keeps it itself hands its own, and one with neither gets the axis balls and no row. `appSettings` (`{ id, label, checked, info?, disabled?, onCheckedChange }[]`, `info` the
+a host that keeps it itself hands its own, and one with neither gets the axis balls and no row. `showGrid` (`{ value, onChange }`) is the person's Show
+grid the same way (the client's `grid` store: `/api/v1/settings`' `grid`, the `grid` section of `settings.json`, off by
+default): every 3D view's grid follows it and Display's Reset leaves it; a host with neither keeps the grid per file, as
+before. Display's card puts these, with the Background, in its lower section, the person's, under the file's own. `appSettings` (`{ id, label, checked, info?, disabled?, onCheckedChange }[]`, `info` the
 hint of an info icon beside the name; a `CadViewer` prop) are the host's own on/off settings: checkbox items of the app menu, in the
 order they come (Telemetry, in both apps), the same in the
 logo's menu and the home's; nothing of them reaches a renderer, and Display holds none. The
@@ -656,11 +659,10 @@ moving as it opens or shuts (collapsed on its own where under 640px of the view 
 opens or closes it on that file; a mouse resting on its toggle peeks
 it over the model as a floating card, and only the toggle pins it), Quick Edit's bar always at the bottom, one row (its attachments a row above it while something is picked), centred on the window as the strip is
 (the panel never moves either; where they meet it they stand over it), the bottom row Quick Edit's alone, and at the
-top-right the camera's own control alone: the axis balls with their Home and Flip (a 7rem box, 8px from the right edge
-and 8px off the top) or the view cube (a 6rem box, 2px from the right edge and 8px off the top), as `navigationGizmo` says, or a flat view's
+top-right the camera's own control alone: the axis balls with their Home (the centre ball) and Flip (a 6.71875rem box,
+2px from the right edge and 8px off the top) or the view cube (a 6rem box, 2px from the right edge and 8px off the top), as `navigationGizmo` says, or a flat view's
 "100%" zoom dropdown. Under a file's navbar the view's settings are its right end for every kind of file — **Display**,
-a toggle whose card docks under the navbar at the view's right edge, over the corner (a 3D view's Projection, Navigation | Style,
-Background, Show grid; a board's Side, Mode, in 3D Projection | Style, Background; a drawing's Background,
+a toggle whose card docks under the navbar at the view's right edge, over the corner (a 3D view's Projection, Style | Background, Navigation, Show grid; a board's Side, Mode, in 3D Projection, Style | Background; a drawing's Background,
 `DisplaySettings.jsx`), then a 3D view's or a board's Preview: the
 file viewer draws a view slot there (`file-viewer/navbarSlots.js`'s `NavbarViewSlotContext`) and the view portals them
 in (`NavbarViewControls.jsx`). On a phone the slot holds the same Display and Preview, the picture has no cube or zoom (a 3D view's corner is the
@@ -703,7 +705,7 @@ that edge (a chat's composer) sets `--cad-host-bottom-inset` on an ancestor to t
 covers: the model library scrolls its last rows clear of it. A host whose own control
 floats over the view's top-right corner sets `--cad-viewport-corner-top` to the room
 it takes from the top edge, and the view's whole corner sits that much lower; `--cad-viewport-corner-right` (the cube's
-right inset, 2px, unset) moves it in from the right edge. The axis balls (6px further in), the cube and a flat view's zoom all follow (the zoom placed
+right inset, 2px, unset) moves it in from the right edge. The axis balls, the cube and a flat view's zoom all follow (the zoom placed
 from the same variable, the corner's inset from the edge: `viewportLayout.js`'s `viewCornerLayout`).
 The shared viewer consumes these layout values without identifying the host.
 

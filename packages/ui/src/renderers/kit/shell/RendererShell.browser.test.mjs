@@ -1184,8 +1184,9 @@ test('a renderer says more about its load than a download: finding the file, edi
   assert.equal(await overlay.count(), 0, 'a plain load covers nothing');
   assert.equal(await card.count(), 0, 'and raises nothing');
 
-  // THE AXIS BALLS ARE THE TOP-RIGHT CORNER'S (the default; the view cube is the other choice): their 7rem box (square:
-  // one uniform scale; the disc, Home and Flip at its top corners) 8px off the top and 8px from the right, and the bottom
+  // THE AXIS BALLS ARE THE TOP-RIGHT CORNER'S (the default; the view cube is the other choice): the first orientation
+  // sphere's 6.71875rem box (square: one uniform scale; the shell, its balls and Flip on its rim) where the cube's stood,
+  // 8px off the top and 2px from the right, and the bottom
   // row is Quick Edit's alone: the tool stack stops clear of it. They stand alone in their corner; View and Preview are
   // the navbar's, at its right end, View left of Preview; the strip is the tools alone, no rule. The bottom middle is the
   // host's (a composer, on some).
@@ -1193,10 +1194,10 @@ test('a renderer says more about its load than a download: finding the file, edi
   const cubeBox = await pane.getByRole('group', { name: 'Axis balls', exact: true }).boundingBox();
   const stackBox = await pane.locator('[data-cad-tool-groups]').boundingBox();
   const offTop = cubeBox.y - frameBox.y;
-  assert.deepEqual([Math.round(cubeBox.width), Math.round(cubeBox.height)], [112, 112], 'the axis balls\' box, 7rem square');
+  assert.deepEqual([cubeBox.width, cubeBox.height], [107.5, 107.5], 'the axis balls\' box, 6.71875rem square');
   assert.ok(Math.abs(offTop - 8) < 0.5, `the axis balls sit 8px off the top: ${offTop}px`);
   const offRight = frameBox.x + frameBox.width - cubeBox.x - cubeBox.width;
-  assert.ok(Math.abs(offRight - 8) < 0.5, `the axis balls stand 8px from the right edge: ${offRight}px`);
+  assert.ok(Math.abs(offRight - 2) < 0.5, `the axis balls stand 2px from the right edge: ${offRight}px`);
   assert.equal(await pane.locator('[data-view-cube]').count(), 0, 'no cube beside them');
   assert.ok(stackBox.y + stackBox.height <= frameBox.y + frameBox.height - 84 + 0.5, 'the tool stack stops clear of Quick Edit\'s row');
   assert.deepEqual(await pane.locator('[data-viewer-navbar] [data-navbar-view-controls] button').evaluateAll(buttons => buttons.map(button => button.getAttribute('aria-label'))),
@@ -1760,9 +1761,9 @@ test('Display\'s card is the peek card\'s mirror at the view\'s right edge, over
     const firstLabel = rect(card.querySelector('[data-settings-label]'));
     const peekLabel = rect(document.querySelector('[data-panel-peek] [data-flat-panel-tab-name]'));
     const cube = rect(document.querySelector('[data-nav-gizmo] [role="group"]'));
-    // What the axis balls draw (the disc, the balls, their lines and letters) and Home and Flip, which stand inside
-    // their box, 8px in from the view's right, past the card's 4px gap.
-    const ink = [...document.querySelectorAll('[data-nav-gizmo] :is(svg :is(line, circle, text), button[data-gizmo-home], button[data-gizmo-flip])')].map(rect)
+    // What the axis balls draw (the shell, its orbits, the balls, their stems and letters) and Flip on the rim, which
+    // stand inside their box, 2px in from the view's right, past the card's 4px gap.
+    const ink = [...document.querySelectorAll('[data-nav-gizmo] :is(svg :is(line, circle, ellipse, text), [data-gizmo-button-face])')].map(rect)
       .filter(r => r.width || r.height);
     const drawn = { left: Math.min(...ink.map(r => r.left)), top: Math.min(...ink.map(r => r.top)),
       right: Math.max(...ink.map(r => r.right)), bottom: Math.max(...ink.map(r => r.bottom)) };
@@ -1781,7 +1782,7 @@ test('Display\'s card is the peek card\'s mirror at the view\'s right edge, over
   assert.ok(at.widths.length === 3 && at.widths.every(width => Math.abs(width - at.widths[0]) < 0.5) && at.widths[0] >= (at.card[2] - 24) / 2 - 0.5,
     `the dropdowns one width, half the content at least: ${at.widths}`);
   assert.deepEqual(at.cut, [], 'no label or value cut short');
-  assert.equal(at.cube, 112, 'the axis balls\' 7rem box');
+  assert.equal(at.cube, 107.5, 'the axis balls\' 6.71875rem box');
   assert.ok(at.drawn.every(room => room >= 0), `all the axis balls draw inside the card's box: ${JSON.stringify(at)}`);
   assert.equal(at.overCube, true, `the card over all the axis balls draw, their centre and four corners: ${JSON.stringify(at)}`);
   assert.deepEqual(errors, []);

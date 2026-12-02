@@ -64,7 +64,7 @@ import { renderThumbnail } from "../viewport/thumbnail.js";
 import { useViewerRuntime } from "../viewport/useViewerRuntime.js";
 import ViewportError from "../status/ViewportError.jsx";
 import { useI18n } from "@cad/ui/i18n";
-import { AXIS_GIZMO_INSET_PX, AXIS_GIZMO_PHONE_TOP, VIEWPORT_CUBE_SIZE, VIEWPORT_CUBE_TOP, VIEWPORT_CORNER_INSET_PX } from "./viewportLayout.js";
+import { AXIS_GIZMO_INSET_PX, AXIS_GIZMO_PHONE_TOP, AXIS_GIZMO_TOP, VIEWPORT_CUBE_SIZE, VIEWPORT_CUBE_TOP, VIEWPORT_CORNER_INSET_PX } from "./viewportLayout.js";
 
 const STORED_CAMERA_COORDINATES = "cad-z-up-v1";
 // The theme's lights on the viewer runtime (`useViewerRuntime`): what Render and a scene's own rig hide.
@@ -1318,12 +1318,13 @@ const ShellViewport = forwardRef(function ShellViewport({
       {viewCube && !isLoading && <div className="pointer-events-none absolute inset-0">
       {normalizeNavigationGizmo(navigationGizmo) === "axes" ? <AxisGizmo
         orientation={viewPlaneOrientation}
-        // Close into the top-right corner (the bottom row is Quick Edit's), its disc a little in from the edge.
+        // Close into the top-right corner (the bottom row is Quick Edit's), where the cube stands.
         offsetRight={VIEWPORT_CORNER_INSET_PX}
         inset={AXIS_GIZMO_INSET_PX}
-        offsetTop={VIEWPORT_CUBE_TOP}
+        offsetTop={AXIS_GIZMO_TOP}
         phoneOffsetTop={AXIS_GIZMO_PHONE_TOP}
         scheme={appearance}
+        activeViewPlaneFace={activeViewPlaneFace}
         activateViewPlaneFace={activateViewPlaneFace}
         turnViewTo={turnViewTo}
         orbitViewCube={orbitFromViewCube}

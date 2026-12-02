@@ -127,23 +127,26 @@ export function createCadClient({ origin = '', fetch: fetchImpl = globalThis.fet
     for (const listener of listeners) listener();
   }
 
-  // One read of the person's settings, shared by all that read them (the language, the navigation, the
-  // consent, What's new): kept until one of them changes or the person comes back to the page, when each reader
+  // One read of the person's settings, shared by all that read them (the language, the navigation, the grid,
+  // the consent, What's new): kept until one of them changes or the person comes back to the page, when each reader
   // reads again -- this forgets it first, having listened first -- and they share the next. A read that fails
   // is not kept.
   let settingsRead = null;
   const forgetSettings = () => { settingsRead = null; };
   const page = typeof window !== 'undefined' ? window : null;
-  // Display's Background and Navigation, the person's for every CAD view: one live store each, read through the one
+  // Display's Background, Navigation and Show grid, the person's for every CAD view: one live store each, read through the one
   // read above, on open and again as the person comes back to the page (`personSetting.js`).
   const background = createPersonSetting(readSettings, mode => changeSettings({ background: { mode } }, 'background'),
     settings => normalizeViewportBackground(settings.background?.mode), DEFAULT_VIEWPORT_BACKGROUND);
   const navigation = createPersonSetting(readSettings, gizmo => changeSettings({ navigation: { gizmo } }, 'navigation'),
     settings => normalizeNavigationGizmo(settings.navigation?.gizmo), DEFAULT_NAVIGATION_GIZMO);
+  const grid = createPersonSetting(readSettings, show => changeSettings({ grid: { show } }, 'grid'),
+    settings => settings.grid?.show === true, false);
   function onSettingsFocus() {
     forgetSettings();
     background.refresh();
     navigation.refresh();
+    grid.refresh();
   }
   page?.addEventListener?.('focus', onSettingsFocus);
 
@@ -433,6 +436,9 @@ export function createCadClient({ origin = '', fetch: fetchImpl = globalThis.fet
     // How the person turns the camera: the control a 3D view's corner draws, the axis balls ("axes") or the
     // view cube ("cube"), a live store as the Background is. A server before it answers none: the axis balls.
     navigation,
+    // Whether the person's 3D views show the floor grid (Display's Show grid), a live store as the Navigation is. A server
+    // before it answers none: no grid.
+    grid,
     // What's new: the releases whose notes the person has seen and the one the engine runs; with
     // `seen`, the releases to add (the server adds, never takes away). A server before it answers none.
     whatsNew(seen) {

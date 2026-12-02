@@ -230,7 +230,7 @@ export default function RendererShell({ shell, tools, toolPanels = null, subTool
   const gizmo = normalizeNavigationGizmo(navigation?.value);
   // The view's settings as Display's card draws them (`DisplaySettings.jsx`).
   const viewGroups = viewGroups3d({ mode: frame.displayMode, projection: frame.projection, navigation, grid: frame.grid,
-    background: frame.background, defaults: DISPLAY_DEFAULTS, t, used: controls.used });
+    background: frame.background, defaults: frame.grid?.global ? { ...DISPLAY_DEFAULTS, grid: undefined } : DISPLAY_DEFAULTS, t, used: controls.used });
   // Preview's frame (`usePreviewFrame.jsx`): its cover, entering and leaving it, the host's navbar stepping aside, its
   // bar and settings panel, its view over the editor's (`PreviewView.jsx`) and its button. What moves its picture on
   // purpose is its Orbit, or its routine playing.

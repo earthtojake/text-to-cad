@@ -605,6 +605,21 @@ function cameraTurn(runtime, endPosition, endTarget, endUp) {
   return { from, to, startDistance, endDistance };
 }
 
+/**
+ * How long a turn to a view preset (a cube face, an axis ball, Flip) takes: `VIEW_PLANE_TRANSITION_MS` for a quarter
+ * turn, less for a small one and more for a half turn (200ms plus 160ms a half turn), so the camera swings at one even
+ * pace whatever the jump; at once where less motion is asked for.
+ */
+export function viewTurnDurationMs(turn, reducedMotion = prefersReducedMotion()) {
+  if (reducedMotion) return 1;
+  if (!turn) return VIEW_PLANE_TRANSITION_MS;
+  const angle = 2 * Math.acos(Math.min(1, Math.abs(turn.from.dot(turn.to))));
+  return Math.round(VIEW_TURN_BASE_MS + VIEW_TURN_HALF_MS * angle / Math.PI);
+}
+const VIEW_TURN_BASE_MS = 200;
+const VIEW_TURN_HALF_MS = 2 * (VIEW_PLANE_TRANSITION_MS - VIEW_TURN_BASE_MS);
+const prefersReducedMotion = () => typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true;
+
 /** The orientation `turn` has at `t` (0 to 1), along the way its end was chosen to go round. */
 function turnAt(THREE, turn, t) {
   const { from, to } = turn;
@@ -904,16 +919,17 @@ export function transitionCameraToViewPreset(runtime, preset) {
   const nextDirection = new runtime.THREE.Vector3(...basis.direction);
   const nextUp = new runtime.THREE.Vector3(...basis.up);
   const endPosition = currentTarget.clone().add(nextDirection.multiplyScalar(distance));
+  const turn = cameraTurn(runtime, endPosition, currentTarget, nextUp);
   runtime.cameraTransition = {
     startTime: performance.now(),
-    durationMs: VIEW_PLANE_TRANSITION_MS,
+    durationMs: viewTurnDurationMs(turn),
     startPosition: runtime.camera.position.clone(),
     endPosition,
     startTarget: currentTarget.clone(),
     endTarget: currentTarget.clone(),
     startUp: runtime.camera.up.clone(),
     endUp: nextUp,
-    turn: cameraTurn(runtime, endPosition, currentTarget, nextUp)
+    turn
   };
   runtime.controls.enableDamping = false;
   runtime.beginInteraction?.();

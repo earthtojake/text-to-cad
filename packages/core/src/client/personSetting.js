@@ -1,6 +1,6 @@
 /**
  * One of the person's settings a view shows live, kept by the server for every CAD view (`/api/v1/settings`):
- * Display's Background and Navigation. One store per setting, on the client, so a page's starting frame, its viewer
+ * Display's Background, Navigation and Show grid. One store per setting, on the client, so a page's starting frame, its viewer
  * and every renderer read the same value (`getSnapshot`, `subscribe`, the shape `useSyncExternalStore` takes).
  *
  * It reads the settings as its first listener subscribes and again when the client asks (`refresh`: the person came
@@ -9,9 +9,9 @@
  * is lost is read again.
  *
  * @param {() => Promise<object>} read  The client's shared read of the settings.
- * @param {(value: string) => Promise<object>} write  Keeps a choice, answering the settings as they now are.
- * @param {(settings: object) => string} pick  This setting's value in the settings, normalized (a server before it: the default).
- * @param {string} fallback  The value until the first read answers.
+ * @param {(value: any) => Promise<object>} write  Keeps a choice, answering the settings as they now are.
+ * @param {(settings: object) => any} pick  This setting's value in the settings, normalized (a server before it: the default).
+ * @param {any} fallback  The value until the first read answers.
  */
 export function createPersonSetting(read, write, pick, fallback) {
   let saved = fallback;

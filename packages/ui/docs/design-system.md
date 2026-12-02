@@ -72,9 +72,10 @@ holds.
 - **Weight.** Text is regular. Medium (500) marks a title: the open tab, a card's title and section headings, a chip,
   the Home's names. Semibold (600) is the heading step's and a dialog title's. A list's emphasis is colour, never
   bold; a search's match is `--brand-text` at medium weight. Numbers that change or line up are tabular.
-- **The picture's own text** keeps its own sizes, never under 10px: the cube's letters and face names 10px, the axis
-  balls' letters 10.6px (12px on a phone, the gizmo's box being larger), a
+- **The picture's own text** keeps its own sizes, never under 10px: the cube's letters and face names 10px, a
   measurement's label and the snap chip 10px semibold, a drawn text mark 16, 20 or 28px. Why: it is the picture's.
+  The one exception is the axis balls' letters, the first orientation sphere's own: 9.7px (a negative end's "−X" 7px)
+  on a desktop, 11.5px (8.3px) on a phone, as it drew them in balls about 11px across.
 - **Greyscale antialiasing** covers the page while a viewer is on it. Why: subpixel antialiasing draws light text on
   dark a weight heavier. A phone's fields stay at 15px; the page's `maximum-scale=1`, not a 16px font, stops a phone
   zooming into one.
@@ -171,11 +172,12 @@ The tokens are shadcn's neutral set (`styles/tokens.css`), greys with no hue, as
 - **What belongs to the picture takes its scheme**, drawn inside a `.light` or `.dark` token scope (`ViewFrame.jsx`):
   the scene, grid and axes, the axis balls and the cube, labels and the hover tip, the corner's zoom and its halo, the loading covers
   (the page's own too), the update status, the alert card, and a 2D view's paper.
-- **The axis balls** (`AxisGizmo.jsx`) are drawn in the viewport's scheme: their disc the scheme's `--background` at 50%
-  (72% under the pointer) rimmed in the foreground at 12%, so it reads on the light gradient and the dark canvas alike;
-  the balls, lines and rings in `axisColors(scheme)`, the grid's, a positive ball's letter white at 700; a ball turned
-  away from the eye at down to 38% opacity. Home and Flip are circles of the disc's fill, 20px (26px on a phone) in a
-  24px (36px) button, with a 12% rim and a 12px (16px) lucide glyph, House and FlipVertical2, at 70% of the foreground.
+- **The axis balls** (`AxisGizmo.jsx`) are the first orientation sphere's look, in the viewport's scheme: the shell
+  `--sidebar` with a `--sidebar-border` edge and two orbit ellipses of the foreground at 12%; each ball's colour mixed
+  from its back shade (`axisColors(scheme)` 55% into #0a101c) to the colour itself by depth, its edge from #0a101c, its
+  stem the ball's colour at 32–80%, 1.6–2.4 units wide; its label black or white by its luminance, regular weight; the
+  centre ball yellow (#fcd74a). Flip is a 19px circle (26px on a phone) of the shell's surface and edge in the scale's
+  24px (36px) button, its U-turn glyph 12px (16px) on lucide's grid and stroke.
 - **Preview's chrome takes its backdrop's scheme**: its bar, playbar and cover follow Preview's Background where that
   is at least 50% opaque, else the viewport's canvas (`backdropScheme`).
 - **What the person works with keeps the app's theme**: the navbar, the strip and sub-toolbars, the panel and the
@@ -244,11 +246,11 @@ The view's layers, bottom to top (`kit/shell/ViewFrame.jsx`). New chrome joins o
 - **Progress may move; decoration may not.** An indeterminate bar slides (1.15s a pass), the update status's spinner
   turns and placeholder rows pulse gently. A loading screen has no animated mark or model. Preview's cover and bar
   fade over 300ms.
-- **The camera's turns** (a cube face, an axis ball, Flip, Home, a fit) ease over 280ms (`VIEW_PLANE_TRANSITION_MS`). An
-  axis ball under the pointer grows 10% over 100ms in a ring of the foreground at 55%; the disc under the pointer
-  deepens over 150ms.
+- **The camera's turns** to a view (a cube face, an axis ball, Flip) swing at one even pace, eased: 280ms for a quarter
+  turn (`VIEW_PLANE_TRANSITION_MS`), 200ms plus 160ms a half turn (`viewTurnDurationMs`); Home and a fit ease over
+  280ms. An axis ball under the pointer grows 10% over 150ms in a faint ring of the foreground at 72%.
 - **Less motion** (the system's setting): cards and sheets come and go without sliding, fades are cut, placeholder
-  rows hold still, the axis balls' growth and the disc's fade are cut (they light at once), and an indeterminate bar
+  rows hold still, a turn to a view is made at once, the axis balls' growth is cut (they light at once), and an indeterminate bar
   stands across its track at 45%, as it does for the host's `reducedMotion`.
 
 ## Icons
@@ -261,7 +263,7 @@ The view's layers, bottom to top (`kit/shell/ViewFrame.jsx`). New chrome joins o
   document is lucide's Box (a model) or File, 16px.
 - **No icon for decoration.** An icon says what the words do not: a tool, a kind, a tone (the alert card's red or
   amber). There is none beside a card's title and none on a status screen.
-- **An option's icon shows only where it adds information**: Projection, Style, Side and Background keep theirs; the
+- **An option's icon shows only where it adds information**: Projection, Style, Side, Background and Navigation keep theirs; the
   board's Mode (2D, 3D) has none. Why: an icon of the same words says them twice.
 - **Display and Preview are a pair**: Display is the plain orthographic cube on every file, Preview a play triangle
   (`PreviewIcon.jsx`, lucide's path at 15/16). Both have a 1.45 stroke on the 24-unit grid, so each shows 12.5px of
@@ -453,7 +455,9 @@ so the two look and move alike.
   body scrolls in a `ScrollArea` between the head and Reset. Its rows are a grid, the label column taking the rest and
   the control column at least half; controls are 24px (36 on a phone), 8px apart.
 - **Sections** are parted by one hairline, never a line between rows. A section heading is the foreground at medium
-  weight; the Display card has none. Under a heading a label is short ("Opacity"), its accessible name whole.
+  weight; the Display card has none. Under a heading a label is short ("Opacity"), its accessible name whole. The
+  Display card's two sections are always the file's own settings over the person's (kept in `settings.json`, the same
+  in every file and view: Background, Navigation, Show grid), so where a choice is kept is where it stands.
 - **Reset** is a ghost button at the bottom right, the control tall, its text ending on the inset, off while nothing
   differs. What it puts back: [The Display card](viewer-ux.md#the-display-card),
   [Camera, animation and Preview](viewer-ux.md#camera-animation-and-preview).
@@ -522,8 +526,8 @@ with one).
   does: [Selection and gestures](viewer-ux.md#selection-and-gestures).
 - **A finger reaches further on the picture**: an edge within 20px (within 16px it wins over the face under it), ink,
   a measurement or the eraser within 16px (`TOUCH_HIT_PX`), a joint's knob within 22px, an axis ball within 22px of its
-  centre (the nearest wins: a 44px circle round each where they stand apart). Each ball and the axis balls' Home and Flip are
-  buttons of the scale (24px; 36px on a phone), Home and Flip taking a 44px press on a phone; the view cube is a desktop's alone.
+  centre (the nearest wins: a 44px circle round each where they stand apart). Each ball, Home (the centre ball) and Flip
+  are buttons of the scale (24px; 36px on a phone), Flip taking a 44px press on a phone; the view cube is a desktop's alone.
 - **The pointer's kind never sets the layout**; only the viewer's width does. It may change how input is read (reach,
   slop, zoom speed, when a menu opens) and what waits for a hover (row actions, a peek, key hints). A canvas shows no
   iOS callout and selects no text.

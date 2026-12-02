@@ -535,6 +535,12 @@ test('the library, Open, Reveal and the person\'s settings are guarded requests 
   client.navigation.update('cube');
   assert.equal(client.navigation.getSnapshot(), 'cube', 'a choice shows at once');
   await new Promise((resolve) => setImmediate(resolve));
+  t.after(client.grid.subscribe(() => {}));
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(client.grid.getSnapshot(), false, 'a server that keeps no grid: none');
+  client.grid.update(true);
+  assert.equal(client.grid.getSnapshot(), true, 'a choice shows at once');
+  await new Promise((resolve) => setImmediate(resolve));
   assert.deepEqual(await client.link(), { link: '1700000000.mac', expires: 1700000000 }, 'a fresh link for the address');
   client.reportActivity({ touched: true });
   await new Promise((resolve) => setImmediate(resolve));
@@ -551,6 +557,7 @@ test('the library, Open, Reveal and the person\'s settings are guarded requests 
     ['/api/v1/settings', 'GET', null, null],
     ['/api/v1/settings', 'PUT', '1', { language: { locale: 'zh-CN' } }], ['/api/v1/settings', 'PUT', '1', { language: { locale: null } }],
     ['/api/v1/settings', 'GET', null, null], ['/api/v1/settings', 'PUT', '1', { navigation: { gizmo: 'cube' } }],
+    ['/api/v1/settings', 'GET', null, null], ['/api/v1/settings', 'PUT', '1', { grid: { show: true } }],
     ['/api/v1/local/link', 'GET', null, null],
     ['/api/v1/local/activity', 'POST', '1', { touched: true }],
   ]);

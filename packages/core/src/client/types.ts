@@ -255,11 +255,11 @@ export interface CadRenderSession {
 export type ViewportBackground = 'light' | 'dark' | 'system';
 export type NavigationGizmo = 'axes' | 'cube';
 /**
- * One of the person's settings kept for every CAD view and shown live (`personSetting.js`): Display's Background and
- * Navigation. Read as its first listener subscribes and as the person comes back to the page; `update` shows a choice
+ * One of the person's settings kept for every CAD view and shown live (`personSetting.js`): Display's Background,
+ * Navigation and Show grid. Read as its first listener subscribes and as the person comes back to the page; `update` shows a choice
  * at once and keeps it.
  */
-export interface PersonSetting<Value extends string> {
+export interface PersonSetting<Value extends string | boolean> {
   getSnapshot(): Value;
   subscribe(listener: () => void): () => void;
   update(value: Value): void;
@@ -311,6 +311,8 @@ export interface CadWorkspaceService {
    * balls, with no Display row to change them.
    */
   navigation?: PersonSetting<NavigationGizmo>;
+  /** Whether the person's 3D views show the floor grid, for every CAD view (off by default): a live store. Optional, as `navigation`. */
+  grid?: PersonSetting<boolean>;
   /** What's new: the releases whose notes the person has seen and the one the engine runs (null from a server before it); with `seen`, releases to add to them. */
   whatsNew(seen?: readonly string[]): Promise<CadWhatsNew | null>;
   /** A fresh link (`<expires>.<mac>`) for the page's own address, and when it expires (Unix seconds). */
