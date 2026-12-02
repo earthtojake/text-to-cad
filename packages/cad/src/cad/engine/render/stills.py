@@ -255,6 +255,15 @@ def _warm(preview: bool) -> None:
         pass
 
 
+def _keep_light() -> None:
+    from cad.engine.render.core import keep_light
+
+    try:
+        keep_light()
+    except Exception:  # noqa: BLE001 - the stills are drawn: a light not kept is made again by the next process
+        pass
+
+
 def draw_each(document: Path, stills: list[Any]) -> list[tuple[bytes, dict[str, Any]]]:
     """Each of ``stills`` (``snapshot.Still``) of the file at ``document`` drawn here (see the module): the PNG's bytes
     and what was drawn, as the stills' renderer reports it (``service.Held.draw``), with how the file was come by
@@ -309,6 +318,7 @@ def _drawn_here(document: Path, stills: list[Any], suffix: str) -> list[tuple[by
         drawn = _drawn(held, stills)
     finally:
         held.close()
+    _keep_light()
     for _data, report in drawn:
         report["timings"] = {**timings, **report["timings"]}
     return drawn

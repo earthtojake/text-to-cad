@@ -129,6 +129,31 @@ class SoftwareStillTest(unittest.TestCase):
         _structure, _buffers, timings = read_document(self.document)
         self.assertEqual(timings["cache"], "made")
 
+    def test_the_look_s_light_is_kept_for_the_next_process_and_draws_the_same(self) -> None:
+        from cad.engine.places import cache_dir
+        from cad.engine.render import core
+        from cad.engine.render.stills import draw_each
+
+        stills = [Still(size=SIZE, display={"mode": "solid"})]
+
+        def a_new_process() -> bytes:
+            with mock.patch.dict(core._KEPT, clear=True):
+                [(data, _report)] = draw_each(self.document, stills)
+                return data
+
+        first = a_new_process()
+        [light] = (cache_dir() / "stills").glob("light-*.env")
+        written = light.stat().st_mtime_ns
+        self.assertEqual(a_new_process(), first)
+        self.assertEqual(light.stat().st_mtime_ns, written, "read back, and nothing baked since: not written again")
+        with mock.patch.dict(core._KEPT, clear=True):
+            self.assertIsNotNone(core._kept_light())
+        light.write_bytes(light.read_bytes()[:-1])  # one it does not read back is made again, and kept anew
+        self.assertEqual(a_new_process(), first)
+        self.assertEqual([found.name for found in (cache_dir() / "stills").iterdir()], [light.name])
+        with mock.patch.dict(core._KEPT, clear=True):
+            self.assertIsNotNone(core._kept_light())
+
     def test_a_part_s_mesh_is_the_same_bytes_meshed_on_threads(self) -> None:
         from cad.engine.render.stills import read_document
 

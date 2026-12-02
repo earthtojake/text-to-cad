@@ -3,8 +3,9 @@
 The cache is what cad makes again when it needs it, in its cache folder (``places.cache_dir``: ``CAD_CACHE_DIR``,
 else ``~/.cache/cad``): the CAD kernel environment and the environments ``cad run`` makes (``base/``, one per release
 and set of integrations, ``cad_server._internal.base``), the engine's bytecode, hulls, MJCF assets, integrations'
-homes and kept interference measurements (``OWN``), and what the engine derived of each document (``documents/<id>/``:
-the file's note and picture, a KiCad board's kept exports, kept checks, and where a shared file's share's files are).
+homes, kept interference measurements and the software stills' light (``OWN``), and what the engine derived of each
+document (``documents/<id>/``: the file's note and picture, a KiCad board's kept exports, kept checks, a file's read
+for its stills, and where a shared file's share's files are).
 The library and the settings in the state folder stay, and anything else in the folder, which may be another
 program's.
 
@@ -56,7 +57,7 @@ UNUSED_DAYS = 30
 #: minutes, when it is next needed.
 HULL_BYTES = 2**30
 # What cad keeps in its cache folder, each made again on demand (the module): ``documents/`` is its documents', and stays.
-OWN = ("base", "pycache", "hulls", "mjcf", "homes", "interference")
+OWN = ("base", "pycache", "hulls", "mjcf", "homes", "interference", "stills")
 #: What ``prune`` removes, by kind, as its ``--json`` document names each: the environments made for another release,
 #: the release folders of 0.11.11 and earlier, a document's folder whose file is gone, one whose note names no file
 #: unwritten for ``UNUSED_DAYS``, the hulls past ``HULL_BYTES``, and on Windows each ``cad.exe`` cad's update moved aside (``_tidy``). What came of uv's cache is its own key, ``uv``: ``cleaned``, ``busy`` or ``linked``

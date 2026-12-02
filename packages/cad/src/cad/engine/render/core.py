@@ -19,9 +19,12 @@ here. What Preview does not draw -- seen from under its floor, a part's textures
 
 from __future__ import annotations
 
+import hashlib
 import json
+import threading
 import time
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any
 
 import numpy as np
@@ -587,16 +590,115 @@ def _preview_light(payloads: _Payloads) -> dict[str, Any]:
     key = -np.asarray(KEY_DIRECTION, float) / np.linalg.norm(KEY_DIRECTION)
     return {"lights": [{"direction": [float(v) for v in key], "intensity": KEY_ILLUMINANCE,
                         "shadow": {"resolution": 4096, "bias": 0.002}}],
-            "environment": {**_look_environment(payloads), "intensity": 1.0,
+            "environment": {**_look_image(payloads), "intensity": 1.0,
                             "specularSize": STUDIO_BAKE["PbrEnvPow2Size"],
                             "specularSamples": STUDIO_BAKE["PbrEnvBakingSpecNbSamples"]}}
 
 
-def _look_environment(payloads: _Payloads) -> dict[str, Any]:
-    """The look's environment as the renderer's light takes it, at the look's strength."""
+def _look_image(payloads: _Payloads) -> dict[str, Any]:
+    """The look's environment as an image the renderer makes its light of, at the look's strength."""
     data, width, height = _radiance()
     return {"payload": payloads.add(data, "environment:look"), "width": width, "height": height,
             "intensity": LOOK.environment.intensity}
+
+
+def _look_environment(payloads: _Payloads) -> dict[str, Any]:
+    """The look's environment as the renderer's light takes it, at the look's strength: what an earlier process kept of
+    the light the renderer made of it (``LIGHT``) where there is one, else its image."""
+    _KEPT["light used"] = True
+    found = _kept_light()
+    if found is None:
+        return _look_image(payloads)
+    name, data = found
+    return {"kept": payloads.add(data, "environment:kept"), "name": name, "intensity": LOOK.environment.intensity}
+
+
+#: The light the renderer makes of the look's environment, kept between processes in the cache folder
+#: (``cache_dir() / "stills" / "light-<name>.env"``): the environment's cube map and each specular texel the stills
+#: have baked of it, as cad-occt keeps it (its ``"environment"`` format). A process that reads it back neither decodes
+#: the image nor makes the cube map, and bakes only the texels no still asked for before; what it draws is the same.
+#: Named by the digest of what it is made from: cad-occt (``stills._reader``), the image and the code that decodes it,
+#: and ``LIGHT``'s own number. One is kept: a new one written removes the others.
+LIGHT = 1
+_LIGHT_GUARD = threading.Lock()
+
+
+def _light_name() -> str:
+    from cad.engine.render import finish
+    from cad.engine.render.stills import _reader
+
+    digest = hashlib.blake2b(_reader(), digest_size=20)
+    for made_of in (LOOK.environment_path, Path(finish.__file__)):
+        digest.update(b"\0" + made_of.read_bytes())
+    digest.update(b"\0" + str(LIGHT).encode())
+    return digest.hexdigest()
+
+
+def _light_file(name: str) -> Path:
+    from cad.engine.places import cache_dir
+
+    return cache_dir() / "stills" / f"light-{name}.env"
+
+
+def _kept_light() -> tuple[str, bytes] | None:
+    """What an earlier process kept of the look's light (``LIGHT``): its name and its bytes, read once a process and
+    tried on the renderer; None where there is none, or none it reads back (removed then)."""
+    with _LIGHT_GUARD:
+        if "light" not in _KEPT:
+            _KEPT["light"] = None
+            try:
+                name = _light_name()
+                path = _light_file(name)
+                data = path.read_bytes()
+            except OSError:
+                return None
+            payloads = _Payloads()
+            light = {"environment": {"kept": payloads.add(data), "name": name,
+                                     "intensity": LOOK.environment.intensity}}
+            try:
+                render({**_NOTHING, "light": light}, payloads.data)
+            except Exception:  # noqa: BLE001 - one it does not read back is made again from the image, and kept anew
+                try:
+                    path.unlink()
+                except OSError:
+                    pass
+                return None
+            _KEPT["light"] = (name, data)
+        return _KEPT["light"]
+
+
+def keep_light() -> None:
+    """The look's light as the renderer holds it now kept for the next process (``LIGHT``), where a still of this
+    process lit by it baked a texel the kept one lacks; written beside its place and moved over it, so two processes at
+    once each keep a whole one. A cache folder that cannot be written keeps nothing."""
+    if not _KEPT.get("light used"):
+        return
+    from cad.engine.atomic_replace import replace_atomic, staging
+
+    found = _KEPT.get("light")
+    payloads = _Payloads()
+    scene = {**_NOTHING, "format": "environment", "light": {"environment": _look_environment(payloads)},
+             "unless": len(found[1]) if found else -1}
+    data, _seconds = render(scene, payloads.data)
+    if not data:
+        return
+    name = _light_name()
+    path = _light_file(name)
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with staging(path) as temporary:
+            temporary.write_bytes(data)
+            replace_atomic(temporary, path)
+    except OSError:
+        return
+    with _LIGHT_GUARD:
+        _KEPT["light"] = (name, data)
+    for other in path.parent.glob("light-*.env"):
+        if other != path:
+            try:
+                other.unlink()
+            except OSError:
+                pass
 
 
 def warm(preview: bool) -> None:
@@ -605,9 +707,12 @@ def warm(preview: bool) -> None:
     would make it. Run beside what a still reads first; what it makes is the same whoever makes it."""
     payloads = _Payloads()
     light = _preview_light(payloads) if preview else {"environment": _look_environment(payloads)}
-    render({"width": 1, "height": 1, "samples": 1, "light": light, "draw": [],
-            "camera": {"projection": "orthographic", "eye": [0, 0, 1], "target": [0, 0, 0], "up": [0, 1, 0],
-                       "height": 1}}, payloads.data)
+    render({**_NOTHING, "light": light}, payloads.data)
+
+
+# A scene of nothing: one pixel, its light alone asked of the renderer.
+_NOTHING = {"width": 1, "height": 1, "samples": 1, "draw": [],
+            "camera": {"projection": "orthographic", "eye": [0, 0, 1], "target": [0, 0, 0], "up": [0, 1, 0], "height": 1}}
 
 
 def occt_depth(depth: np.ndarray) -> np.ndarray:
