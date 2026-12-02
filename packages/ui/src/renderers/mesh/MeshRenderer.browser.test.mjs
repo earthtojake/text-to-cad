@@ -322,7 +322,8 @@ test('an STL opens in Select, its one body the file: display settings, orbit, ho
   // The press has reached the page, and a menu it opened would be up two frames on.
   await page.waitForFunction(() => window.nativeMenu.length > 0);
   await settle(page);
-  assert.deepEqual(await page.getByRole('menuitem').allTextContents(), ['Copy Reference', 'Select', 'Zoom to fit', 'Zoom to selection']);
+  // A file of one body hides it, as a part file's eye does; Isolate and Hide others need several.
+  assert.deepEqual(await page.getByRole('menuitem').allTextContents(), ['Copy Reference', 'Select', 'Hide', 'Zoom to fit', 'Zoom to selection']);
   assert.deepEqual(await page.evaluate(() => window.nativeMenu), [true], 'the native menu is still prevented');
   await page.keyboard.press('Escape');
   await page.getByRole('menu').waitFor({ state: 'detached' });
@@ -491,6 +492,72 @@ test('an STL of several bodies lists them largest first once split, and Select p
   await page.mouse.click(...at([10 / 3 + 30, 10 / 3, 10 / 3]));
   await page.waitForFunction(() => window.cadHarness.a.controller.readState().selectedObjects?.join() === 'b2');
   assert.equal(await modelRows(pane).nth(1).locator('button[aria-pressed]').getAttribute('aria-pressed'), 'true', 'its row lit');
+  assert.deepEqual(errors, []);
+});
+
+test('a 3MF\'s rows hide and isolate its objects: out of the picture and the pick, Escape leaving isolation, kept with the file\'s view', async (t) => {
+  const { page, pane, errors } = await open(t, 'pair.3mf', { width: 1000 });
+  await ready(pane);
+  await page.waitForFunction(() => window.cadHarness.a.controller?.readState().loading === false);
+  await modelRows(pane).nth(1).waitFor();
+  await display(page, GUIDES_OFF);
+  await settle(page);
+  const at = projector(await page.evaluate(() => window.__cadCamera()), await pane.locator('[data-cad-surface] canvas').first().boundingBox());
+  const picked = () => page.evaluate(() => window.cadHarness.a.controller.readState().selectedObjects?.join() || '');
+  const rider = [35, 5, 10];
+  // The rider is the blue object: whether the picture holds its colour, with nothing lit and the pointer off the model.
+  const away = async () => { await page.mouse.move(...at([-30, -30, 0])); await settle(page); };
+  const blueShown = async () => { await away(); return dominantColors(await capture(page)).some(([r, g, b]) => b > r + 60); };
+  assert.equal(await blueShown(), true, 'both objects drawn at first');
+  // The rider picked, then hidden from its row: the pick lets go of it, and a press where it was finds nothing.
+  await page.mouse.click(...at(rider));
+  await page.waitForFunction(() => window.cadHarness.a.controller.readState().selectedObjects?.join() === 'o2');
+  await modelRows(pane).nth(1).hover();
+  await pane.getByRole('button', { name: 'Hide rider', exact: true }).click();
+  await pane.getByRole('button', { name: 'Reveal rider', exact: true }).waitFor();
+  assert.equal(await picked(), '', 'what is hidden is let go of');
+  assert.equal(await blueShown(), false, 'and it is out of the picture');
+  await page.mouse.click(...at(rider));
+  await settle(page);
+  assert.notEqual(await picked(), 'o2', 'a press passes through a hidden object (to the base behind it, or to nothing)');
+
+  // The view's menu over empty space brings it back.
+  await page.mouse.click(...at(rider), { button: 'right' });
+  await page.getByRole('menuitem', { name: 'Show all', exact: true }).click();
+  await pane.getByRole('button', { name: 'Hide rider', exact: true }).waitFor({ state: 'attached' });
+  assert.equal(await blueShown(), true, 'Show all draws it again');
+
+  // Isolate the base: the rider is out of reach; its row's X, and Escape, leave isolation.
+  await modelRows(pane).first().hover();
+  await pane.getByRole('button', { name: 'Isolate base', exact: true }).click();
+  await pane.getByRole('button', { name: 'Exit isolate base', exact: true }).waitFor();
+  await page.mouse.click(...at(rider));
+  await settle(page);
+  assert.notEqual(await picked(), 'o2', 'only the isolated object is in reach');
+  // Escape lets go of what is picked first (the press may have reached the base, its pick perhaps still on its way
+  // under load), then of the isolation: pressed, a step each, until the isolation is left.
+  await page.mouse.move(...at([-30, -30, 0]));
+  await page.locator('[data-slot="tooltip-content"]').waitFor({ state: 'detached' });
+  const isolated = pane.getByRole('button', { name: 'Exit isolate base', exact: true });
+  for (let press = 0; press < 3 && await isolated.count(); press += 1) {
+    await page.keyboard.press('Escape');
+    await settle(page);
+  }
+  await pane.getByRole('button', { name: 'Isolate base', exact: true }).waitFor({ state: 'attached' });
+  await page.mouse.click(...at(rider));
+  await page.waitForFunction(() => window.cadHarness.a.controller.readState().selectedObjects?.join() === 'o2');
+
+  // Hide others over the rider leaves the base hidden, and the file's view keeps it, against the file's revision.
+  await page.mouse.click(...at(rider), { button: 'right' });
+  await page.getByRole('menuitem', { name: 'Hide others', exact: true }).click();
+  await pane.getByRole('button', { name: 'Reveal base', exact: true }).waitFor();
+  await page.evaluate(() => window.cadHarness.mounted(false));
+  await pane.locator('[data-flat-panel]').waitFor({ state: 'detached' });
+  await page.waitForFunction(() => Object.values(window.cadHarness.state.renderers || {}).some(record => record?.renderer?.visibility?.value?.hidden?.includes('o1')));
+  const record = await page.evaluate(() => Object.values(window.cadHarness.state.renderers).find(record => record?.renderer?.visibility));
+  assert.deepEqual(record.renderer.visibility.value, { hidden: ['o1'], isolated: [] });
+  await page.evaluate(() => window.cadHarness.mounted(true));
+  await pane.getByRole('button', { name: 'Reveal base', exact: true }).waitFor();
   assert.deepEqual(errors, []);
 });
 

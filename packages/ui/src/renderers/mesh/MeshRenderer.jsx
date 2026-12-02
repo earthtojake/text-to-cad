@@ -5,7 +5,9 @@ import { scenePartCount, viewFeaturesForKind } from "@cad/core/common/viewSettin
 import { buildMeshScene } from "@cad/core/lib/render/meshScene.js";
 import { loadStlBodies } from "@cad/core/lib/render/stlMeshWorkerClient.js";
 import { useExportView } from "../../export/context.js";
+import { useViewerMobile } from "../../file-viewer/responsive.js";
 import { useViewerHost } from "../../host/context.js";
+import { useControlUsage } from "../../usage/controls.js";
 import RendererShell from "../kit/shell/RendererShell.jsx";
 import { usePreviewState, useRendererShell } from "../kit/shell/useRendererShell.js";
 import { usePreviewScene } from "../kit/shell/usePreviewScene.js";
@@ -16,6 +18,8 @@ import { PointerPick } from "../kit/tools/select/usePointerPick.js";
 import { sceneCopyText, useSceneDescribe, useSceneInspect, useSceneReferences } from "../kit/tools/select/sceneReferences.jsx";
 import { sceneMenuEntries } from "../kit/tools/select/sceneMenu.js";
 import { useSceneSelection } from "../kit/tools/select/useSceneSelection.js";
+import { useSceneVisibility } from "../kit/tools/select/useSceneVisibility.js";
+import VisibilityRow from "../kit/tools/select/VisibilityRow.jsx";
 import SceneTreeSection from "../kit/inspector/SceneTreeSection.jsx";
 import { useDocument } from "../workspace/useDocument.js";
 import { useDeclinedSelectReference, useDocumentResource, useViewServices } from "../workspace/viewServices.js";
@@ -116,6 +120,13 @@ function MeshSurface({ view, data }) {
   // An STL's bodies arrive after its first scene (one body, the whole file): what was picked in it goes, since its
   // `b1` now names the largest body.
   useEffect(() => { if (bodies) selectionRef.current.clear(); }, [bodies]);
+  // What is hidden and isolated (`useSceneVisibility.js`), a row's parts or a whole file's: the scene told, the frame
+  // drawn and the file's view saved, so they come back with the file.
+  const [stored] = useState(() => view.state);
+  const requestVisibilityRender = useCallback(() => { shellRef.current?.requestRender(); shellRef.current?.scheduleStateSave(); }, []);
+  const visibility = useSceneVisibility({ scene, selection, stored, revision: loaded.version, requestRender: requestVisibilityRender });
+  const visibilityRef = useRef(visibility);
+  visibilityRef.current = visibility;
   // Parts where the file has several objects, bodies or meshes to colour; Explode where it has several rigid nodes that
   // draw (`glbScene.js`).
   const features = useMemo(() => viewFeaturesForKind(kind, { parts: scenePartCount(scene), explodeParts: scene?.explodeParts || 0 }), [kind, scene]);
@@ -127,8 +138,8 @@ function MeshSurface({ view, data }) {
   const measureRef = useRef(measure);
   measureRef.current = measure;
   const escape = useMemo(() => ({
-    active: selection.active || measure.drafting || measure.selected.length > 0,
-    // Escape cancels a measurement in progress, then lets go of what is picked.
+    active: selection.active || measure.drafting || measure.selected.length > 0 || visibility.isolated.length > 0,
+    // Escape cancels a measurement in progress, then lets go of what is picked, then of the isolation.
     handle: ({ toolInHand = false } = {}) => {
       const now = measureRef.current;
       if (now.drafting) { now.cancelDraft(); return true; }
@@ -136,15 +147,16 @@ function MeshSurface({ view, data }) {
       if (toolInHand) return false;
       if (now.selected.length) { now.select([]); return true; }
       if (selectionRef.current.active) { selectionRef.current.clear(); return true; }
+      if (visibilityRef.current.isolated.length) { visibilityRef.current.exitIsolate(); return true; }
       return false;
     }
-  }), [selection.active, measure.drafting, measure.selected.length]);
+  }), [selection.active, measure.drafting, measure.selected.length, visibility.isolated.length]);
 
   const shell = useRendererShell({
     view, services: workspace.services, resource: resource, modelKey: workspace.modelKey, revisionKey: loaded.version,
     features, toolModes, tool: tools.tool, previewable: true, preview, scene, sceneEffects: true,
     load: { busy: loaded.busy && !scene, updating: loaded.updating, progress: loaded.progress, alert: loadAlert },
-    animation: routine, live, escape, deleteSelection: measure.removeSelected,
+    animation: routine, live, escape, deleteSelection: measure.removeSelected, rendererState: visibility.rendererState,
     // A prompt's annotation is in the scene's coordinates: the file's own unit, a GLB's millimetres.
     annotationUnits: value?.annotationUnits ?? ""
   });
@@ -190,14 +202,15 @@ function MeshSurface({ view, data }) {
     if (hit && !modifiers?.multiSelect) measureRef.current.select([]);
   }, [selection.pick]);
 
-  // The view's menu, under Select (`kit/tools/select/sceneMenu.js`): the reference, Select, the framing.
+  // The view's menu, under Select (`kit/tools/select/sceneMenu.js`): the reference, Select and Isolate, what is shown,
+  // the framing.
   const viewportRef = useRef(null);
   const contextMenuItems = scene && !previewing && shell.toolMode === MESH_TOOL.SELECT ? press => sceneMenuEntries({
     press, viewport: viewportRef.current, scene, selected: selectionRef.current.selected, t,
     copyText: hit => sceneCopyText(shell.frame.resource, [...new Set([...selectionRef.current.selected, hit.id])], host.promptSubject),
     onCopy: text => { void Promise.resolve(host.clipboard.writeText(text)).catch(() => {}); },
     onSelect: (hit, selected) => selection.select(hit.id, { multiSelect: selected }),
-    viewer: () => shellRef.current?.frame.viewerRef.current || null
+    viewer: () => shellRef.current?.frame.viewerRef.current || null, visibility
   }) : null;
 
   const zoomToSelection = {
@@ -210,13 +223,21 @@ function MeshSurface({ view, data }) {
   // loads. A file of one part has its one row; a GLB with no node, its one row too, the file's, which picks nothing.
   const tree = useMemo(() => (scene ? glb && !scene.nodeTree?.length ? [{ id: "file", label: view.file.name, part: null, children: [] }] : scene.nodeTree : null),
     [scene, glb, view.file.name]);
-  const sidebar = <SceneTreeSection tree={tree} selection={selection} active={!previewing}
+  const sidebar = <SceneTreeSection tree={tree} selection={selection} active={!previewing} visibility={visibility}
     onPick={() => { if (shellRef.current?.toolMode !== MESH_TOOL.SELECT) shellRef.current?.selectTool(MESH_TOOL.SELECT); }} />;
   // What is picked, as the frame reads it: the hover tip, and the chips' cards' rows.
   const described = useSceneDescribe(scene);
   const inspect = useSceneInspect({ scene: previewing ? null : scene, selection, describe: described });
 
-  return <RendererShell shell={shell} tools={strip} contextMenuItems={contextMenuItems} zoomToSelection={zoomToSelection} subToolbar={sceneTools.subToolbar} previewView={previewView}
+  // Under Select on a phone, what is hidden or isolated and its way back, under the strip (`VisibilityRow.jsx`): there
+  // the panel is a sheet over the model. A desktop's panel says it beside the model.
+  const usage = useControlUsage();
+  const mobile = useViewerMobile();
+  const visibilityRow = selectActive && mobile ? <VisibilityRow hiddenCount={visibility.hidden.length} disabled={shell.idle}
+    onShowAll={() => { usage.used("hidden_show_all"); visibility.showAll(); }}
+    onUndo={visibility.undoable ? () => { usage.used("hidden_undo"); visibility.undoHide(); } : null}
+    isolatedCount={visibility.isolated.length} onExitIsolate={() => { usage.used("hidden_exit_isolate"); visibility.exitIsolate(); }} /> : null;
+  return <RendererShell shell={shell} tools={strip} contextMenuItems={contextMenuItems} zoomToSelection={zoomToSelection} subToolbar={sceneTools.subToolbar ?? visibilityRow} previewView={previewView}
     inspect={inspect} sidebar={sidebar}
     references={previewing ? NO_REFERENCES : references} referenceChips={previewing ? NO_REFERENCES : chips} nameReference={namePart}
     onClearReferences={() => { selection.clear(); measure.select([]); }}
