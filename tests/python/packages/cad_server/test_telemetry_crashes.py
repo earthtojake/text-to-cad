@@ -591,14 +591,13 @@ class CommandCrashTest(unittest.TestCase):
         from cad_server.cli.document_types import _verdict
 
         closed = 128 + signal.SIGPIPE if hasattr(signal, "SIGPIPE") else 1
-        # A check's answer (`cad step dfm --json`: `_verdict`) and a study's (`cad step solve`: `emit`) on a stdout
+        # A check's answer (`cad dfm --json`: `_verdict`) and a study's (`cad fea`: `emit`) on a stdout
         # whose reader left, as Windows says it (EINVAL or EPIPE), where there is no `poll` to ask: written unbuffered
         # (`-u`, PYTHONUNBUFFERED), or in one write larger than the stream's buffer, it leaves nothing in the buffer
         # for a flush to fail on. No traceback, nothing reported, and the status of a reader gone.
         answer = CheckResult(ok=True, path=Path("part.step"), summary="x" * 300_000)
-        renderers = {"_verdict": lambda: _verdict(lambda: answer, prog="cad step dfm", as_json=True,
-                                                  source="part.step"),
-                     "emit": lambda: emit(lambda: answer, prog="cad step solve", as_json=False)}
+        renderers = {"_verdict": lambda: _verdict(lambda: answer, prog="cad dfm", as_json=True, source="part.step"),
+                     "emit": lambda: emit(lambda: answer, prog="cad fea", as_json=False)}
         for renderer, run in renderers.items():
             for gone in (_einval, lambda: BrokenPipeError(errno.EPIPE, "Broken pipe")):
                 for buffered in (False, True):
@@ -608,7 +607,7 @@ class CommandCrashTest(unittest.TestCase):
                         with mock.patch.object(sys, "stdout", _output(self, gone, buffered=buffered)), \
                                 mock.patch.object(sys, "stderr", stderr), mock.patch.object(cli, "_tell"), \
                                 mock.patch.object(cli, "_run", lambda *_: run()):
-                            self.assertEqual(cli.main(["step", "dfm", "--json"]), closed)
+                            self.assertEqual(cli.main(["dfm", "--json"]), closed)
                         self.assertEqual((stderr.getvalue(), self.crashes()), ("", []))
 
     def test_a_commands_reported_failure_is_a_crash_only_when_it_is_a_mistake_in_cadgens_code(self) -> None:
