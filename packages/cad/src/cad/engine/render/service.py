@@ -248,10 +248,12 @@ def picture(canvas: Any, paint: Callable[[np.ndarray], None] | None, still: Any,
 
 
 class Held:
-    """One document as a renderer holds it (see the module docstring)."""
+    """One document as a renderer holds it (see the module docstring); ``software``: drawn by the software renderer
+    (``core.CoreScene``), in the process that asks, else by OpenGL (``occt.Scene``)."""
 
-    def __init__(self, path: Path, name: str | None = None) -> None:
+    def __init__(self, path: Path, name: str | None = None, *, software: bool = False) -> None:
         self.path = Path(path)
+        self.software = software
         # What a picture's refusals call the document: its file's name, or the model's own for a build's
         # document that no file holds, drawn under a stand-in path (``snapshot._occt``).
         self.name = name or self.path.name
@@ -276,6 +278,10 @@ class Held:
         started = time.perf_counter()
         found = formats.read(self.path)
         read = round((time.perf_counter() - started) * 1000)
+        if self.software and found.shapes:  # a GLB's textured parts: OpenGL draws their textures
+            from cad.engine.render.core import NotDrawnYet
+
+            raise NotDrawnYet("textures")
         self.kind, self.poser, self.files, self.warnings = found.kind, found.pose, found.files, found.warnings
         held = self.hold(found.structure, found.buffers, found.shapes)
         return {**held, "readMs": read, "kind": found.kind, "files": found.files, "warnings": found.warnings}
@@ -286,8 +292,12 @@ class Held:
         those a reader made already, by key: a GLB's textured parts); a scene of the modes that was
         drawn is made again from them now too, its presentations computed for the display it last
         showed, so the next picture waits on neither."""
-        from cad.engine.mesh import Mesh
-        from cad.engine.render.occt import prototype_shapes
+        from cad.engine.mesh_format import Mesh
+
+        if self.software:
+            from cad.engine.render.core import part_meshes as part
+        else:
+            from cad.engine.render.occt import prototype_shapes as part
 
         started = time.perf_counter()
         keys = {p["key"] for p in structure["prototypes"]}
@@ -302,7 +312,7 @@ class Held:
             if found not in self.shapes:
                 given = (shapes or {}).get(found[0])
                 self.shapes[found] = given if given is not None else \
-                    prototype_shapes(prototype, Mesh.from_bytes(self.buffers[found[0]]))
+                    part(prototype, Mesh.from_bytes(self.buffers[found[0]]))
                 made += 1
         for gone in set(self.shapes) - set(wanted):
             del self.shapes[gone]
@@ -334,7 +344,10 @@ class Held:
         gc.collect()
 
     def _scene(self, preview: bool, size: tuple[int, int]) -> tuple[Any, bool]:
-        from cad.engine.render.occt import Scene
+        if self.software:
+            from cad.engine.render.core import CoreScene as Scene
+        else:
+            from cad.engine.render.occt import Scene
 
         scene = self.scenes.get(preview)
         if scene is not None:
@@ -413,8 +426,16 @@ class Held:
             scene.restage()  # the floor's shadow follows a pose or Explode
         timings["frameMs"] = round((time.perf_counter() - clock) * 1000)
         clock = time.perf_counter()
+        if self.software:
+            scene.canvas.seconds = 0.0
         data = picture(scene.canvas, scene.painter(), still, scene.backdrop)
         timings["drawMs"] = round((time.perf_counter() - clock) * 1000)
+        drawn_by: dict[str, Any] = {"renderer": "occt"}
+        if self.software:  # what the renderer drew for, of the draw, and the samples a pixel it drew
+            from cad.engine.render.core import samples_for
+
+            timings["softwareMs"] = round(scene.canvas.seconds * 1000)
+            drawn_by = {"renderer": "software", "samples": samples_for(*still.drawn)}
         timings["renderMs"] = round((time.perf_counter() - started) * 1000)
         unmeshed = {p.get("name") or p["key"]: p["unmeshed"] for p in self.structure["prototypes"] if p.get("unmeshed")}
         untextured = {p.get("name") or p["key"]: p["untextured"] for p in self.structure["prototypes"]
@@ -425,7 +446,7 @@ class Held:
                       "parts": len(self.structure["prototypes"]), "instances": len(shown["instances"]),
                       "unmeshed": unmeshed, **({"untextured": untextured} if untextured else {}),
                       "pose": posed, "exploded": exploded_amount(display) or None,
-                      "renderer": "occt", **({"font": ", ".join(sorted(scene.fonts))} if scene.fonts else {}),
+                      **drawn_by, **({"font": ", ".join(sorted(scene.fonts))} if scene.fonts else {}),
                       **({"kind": self.kind, "warnings": self.warnings} if self.kind else {}), "timings": timings}
 
 
