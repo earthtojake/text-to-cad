@@ -112,9 +112,10 @@ computed (kg: the solids below no declared mass, at their densities), masses (ea
 path and grams), pointMasses (each part's, by name, in grams), scaled (the parts scaled to a declared
 mass)}`, or `{mass: null, refused}` in the description's words.
 A ref of several selectors answers a list. A ref that names nothing, or several things where
-it names one, is refused by name (exit 2). Without a REF it serves the document the same way and
-summarises it before its closure (`api._summary`, `query="summary"`): its state (`model_info`'s for a model a
-live worker holds; `file` for a document read from its file, a model's `.xbf` among them), its parts,
+it names one, is refused by name (exit 2). Without a REF it reads the document the same way and
+summarises it before its closure (`api._summary`, `query="summary"`): its state (a live worker's for a model one
+holds, where the process can tell, `api.LIVE`; `file` for a document read from its file, a model's `.xbf` among
+them), its parts,
 its bounds (each part's box beside its volume placed where its occurrences stand), its
 volume, its materials and their masses (`declared`, as a ref's: as the robot description weighs a
 declared mass and point masses), its joints, mechanism states, configuration sequences and
@@ -122,8 +123,9 @@ animations (the structure's `animations`: each name and duration), and a model's
 `query="structure"` (`--query structure`) is the same without its bounds, volume and masses, and
 measures nothing: the lists alone.
 
-**What an inspection costs.** It meshes nothing: it reads the structure through the engine's door
-(`Server.read`), which sends no part to the mesher, where a page's read sends every part not held
+**What an inspection costs.** It meshes nothing: it reads the file in its own process, with no server, through
+a reader of its own (`api._reader`, a `serve.Server` with no port: an `.xbf` read by cad-occt in process, a STEP in
+a reader process as every STEP is; `Server.read`), which sends no part to the mesher, where a page's read sends every part not held
 yet, as it is about to ask for them all. What it measures of a part as a whole -- its volume, its
 solids, how many of them are inside out (`inverted`) and its box in its own frame (cad-occt's `vc_measure`)
 -- are the part's facts, kept by its geometry
@@ -131,7 +133,8 @@ key beside its tessellation (`serve.FactCache`), under the same memory budget an
 tessellations (**Document lifetime**), and written nowhere: a memo of them beside the document or
 in the cache folder would be a derived file (law 2).
 They are measured once, whichever document or version holds the part, so an edit measures only
-the parts whose key it changed. The engine's `/api/doc/<id>/volumes` (`?keys=K,...` for some) answers every part's
+the parts whose key it changed. An inspection's own reader measures them in its process, by cad-occt, and keeps
+them for that process alone. The engine's `/api/doc/<id>/volumes` (`?keys=K,...` for some) answers every part's
 at once: the parts no one measured yet go to the pool together, in batches of about a megabyte of shape bytes (`serve.FACT_BYTES`: a light document is one
 job, a heavy one spread over the pool where a snapshot started it, else over two processes at most,
 `serve.FACT_PROCESSES_COLD`, so an inspection with no page open starts no more), each in the pool's

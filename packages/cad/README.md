@@ -431,8 +431,8 @@ renumbers the list and every citation in the same change.
 
 ## Inspection
 
-`cad inspect` and `cad.inspect()` read existing files or the
-documents the engine holds (`cad inspect arm.xbf`, `cad.inspect(handle)`); the command takes a
+`cad inspect` and `cad.inspect()` read existing files -- a model's document is its `.xbf` (`cad inspect arm.xbf`,
+`cad.inspect(handle)`) -- in their own process, with no server; the command takes a
 share's link too, for this computer's copy of it (the engine's **Sharing**). They never execute source to obtain a
 missing model or write its declared outputs. A model with no `.xbf` requires an explicit build. With no reference,
 `cad inspect` prints what the document holds -- its state, parts, bounds, volume (and a part
@@ -615,8 +615,8 @@ and one at its end, at most 1,441; each row then says the runs of the sweep it h
 sweep's order, so its first is the first pose that collides). `fits` names the pairs meant to share volume, listed
 apart. A pair with air between its two parts is ruled out on their meshes (the kernel's own proximity test, and
 a point of each shell classified against the other's solids, so a part swallowed whole is not missed); every
-other pair is measured exactly, on the parts' own solids. The engine measures it and keeps each answer by the
-two parts' geometries and how one stands to the other: a document edited is measured again only where a part
+other pair is measured exactly, on the parts' own solids. The caller measures it from the file, in a process of the
+kernel's environment, and keeps each answer by the two parts' geometries and how one stands to the other: a document edited is measured again only where a part
 that changed is one of the two, and the same check of an unchanged document is answered at once.
 
 ```python
@@ -643,8 +643,8 @@ A 3D document's `dfm` says whether a part can be made by a process, and what to 
 with `cad dfm SRC --process cnc|sheet|molding|printing` (a mesh -- STL, 3MF, GLB -- takes `printing`
 alone, its default: CNC, sheet and molding are judged on exact geometry, and a mesh asked for one is refused
 with the check to run instead, the STEP's or the model's), and a DXF's, `cad dfm part.dxf`, as a sheet's cut file
-(its one process, `sheet`, the default). The source is a file, a model's document the engine holds (the handle its
-call returns) or a live build123d shape a script holds, checked in that script's process, so a check script measures
+(its one process, `sheet`, the default). The source is a file, a model's document (the handle its call returns, read
+as its `.xbf`) or a live build123d shape a script holds, checked in that script's process, so a check script measures
 the model it builds:
 
 ```python
@@ -673,13 +673,11 @@ if found.status != "ok":                                       # "ok", "failed" 
 was not judged, and the line says both. Read the state from `status` (or the exit), never from a finding's
 severity: a `not_checked` result carries an `error` finding too, the one whose code is its `reason`, which
 says why nothing was judged. The command exits 3 too for a check that did not run to its end --
-the engine stopped it (its document changed under every try of it, it went past its time or its memory), lost its process
-or stopped itself, its environment gave no answer, it crashed -- where `--json` is the failure's document with `"status": "not_checked"` and a
-`reason`, and one line on stderr says `NOT CHECKED (<reason>)` and why; a library call raises those. A check its
-caller measures (a mesh's, a cut file's, a file's with no engine to reach) runs in a process of its own held to
-the same limits (`CAD_ENGINE_CHECK_SECONDS`, `CAD_ENGINE_CHECK_RSS_MB`): past one its result is `not_checked`,
+its document changed under every try of it, its environment gave no answer, it crashed -- where `--json` is the failure's document with `"status": "not_checked"` and a
+`reason`, and one line on stderr says `NOT CHECKED (<reason>)` and why; a library call raises those. Every check
+of a file runs in a process of its own its caller holds to a check's limits (`CAD_ENGINE_CHECK_SECONDS`, `CAD_ENGINE_CHECK_RSS_MB`): past one its result is `not_checked`,
 `over_time` or `over_memory`. Exit 2 stays the command line's mistake (`"status": "usage"` in its `--json`
-document): an option refused by name, a file of another type or not there, a document the engine does not hold.
+document): an option refused by name, a file of another type or not there, an id that names no document.
 
 - **CNC machining** (`--axes 3|4|5`, `--turning`, `--tools`, `--stock`): holes (drill sizes, depth, drill
   points, counterbores, threads, a wall that cuts a hole's mouth), pockets and slots, internal corners against
@@ -700,9 +698,9 @@ document): an option refused by name, a file of another type or not there, a doc
 
 **Facts, then verdicts.** A STEP, an xbf, a model's document or a live build123d shape is measured exactly on its
 B-rep (the `build123d` integration), each finding at a face ref that `cad inspect DOC REF` resolves (`plate/face 7`;
-a shape's, of the document the engine would make of it): a document in one of the engine's checks processes (a file
-read once, a model from the bytes the engine holds of it, the same check of an unchanged document answered from the
-result the engine kept), a shape in the process that holds it; a mesh by the `trimesh` integration (`cad[trimesh]`),
+a shape's, of the document cad would make of it): a document by its caller, from its file in a process of the
+kernel's environment held to a check's limits (a model's, its `.xbf`; the same check of the same bytes answered
+from the result kept on disk), a shape in the process that holds it; a mesh by the `trimesh` integration (`cad[trimesh]`),
 by its caller, each at `x, y, z` in millimetres.
 The measurements are facts and always reported (`measurements`). The verdicts are general: each process has
 one table of rules: general practice from published design guides, each rule citing its guide as the
@@ -841,8 +839,7 @@ them says so in one line.
 A document with a mechanism -- a model, an xbf, a STEP -- answers its joint stops: `cad.inspect(source,
 ranges=True)`, one to one with `cad inspect SRC --ranges`. It is a check (law 26): a `CheckResult` whose finding per joint (`joint_stops`, at the joint) says
 where it stops each way and which two parts meet past each, every number in `measurements["joints"]`. The document is read in the
-calling process, as a study reads one (a model exported by the engine to an `.xbf` in a temporary folder
-first), described as a robot (`engine.describe`) and each joint swept alone against its parts' surfaces
+calling process, as a study reads one (a model's, its `.xbf`), described as a robot (`engine.describe`) and each joint swept alone against its parts' surfaces
 (`engine.ranges`: surfaces sampled to a fixed resolution and measured gap by gap, the other joints as
 built): its stop is where its child link meets its parent link, and a clash with any other link before it is
 said beside; a larger clearance only narrows a range. Every part is tested against every other on its own

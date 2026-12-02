@@ -52,9 +52,7 @@ new file (read-only), the bytes are made aside and compared, so an unchanged fil
 changed or new one fails in one line naming the folder and its mode.
 
 - **Sources are documents**: an `.xbf` or a `.step` (read into a document first), or a
-  document's id (written from what the engine holds of it -- its worker's document, or the whole
-  document the server took from the worker before it went (**Document lifetime**) -- byte for byte
-  what it would write however the script has changed since, and nothing is built); from Python, a
+  document's id (its file, the model's `.xbf`, read as it is, and nothing is built); from Python, a
   `Model` (called first, as the program's own call of it is: taken from its key or the engine's
   cache, or replayed, when nothing changed; then exported by its handle) too. An xbf is written from a
   STEP, and from another xbf: a copy of its document (`cad export a.xbf b.xbf`, as `cp` makes one), as a
@@ -68,15 +66,17 @@ changed or new one fails in one line naming the folder and its mode.
   destinations, nor their folder. A failure only writing can meet (the disk, OCCT's STEP writer) fails
   once some are written: the earlier files stay, and the error says which were written and which not
   (`export.ExportIncomplete`, told by its cause's type), an export that failed (exit 1), never a
-  refusal. An export
-  runs in the worker that built the document while the file is as it left it, else in the
-  daemon's documents worker, which reads it.
+  refusal. An export runs in the calling process, which reads the file: a STEP, an STL, a 3MF or a
+  GLB of an `.xbf` or a STEP at the default mesh, and nothing drawn, is written by cad-occt there
+  (`api._by_occt`: the same bytes as the kernel's writers); every other export by the kernel's
+  writers (`worker._export`) -- in the calling process where it holds the kernel, else in a process
+  of the kernel's environment (`api._by_kernel`, `cad._internal.operation`'s `export` job: for the
+  `cad` command, the installation's base).
 - **A mesh file is a source of the other mesh kinds**: `cad export part.stl part.3mf`, any
   pair of GLB, STL and 3MF either way. It is read as a document of its own kind
   (`export/mesh_file.py`): triangles, with the parts, names, colours and placements its format
   carries, each part's mesh the file's own (never meshed again, never cached); the GLB, STL and
-  3MF writers write it as any document. It runs where a file's export runs (the daemon's
-  documents worker; in this process with `daemon=False`) and loads no CAD kernel: its readers
+  3MF writers write it as any document. It runs in the calling process and loads no CAD kernel: its readers
   are numpy and the standard library (a GLB through `formats/gltf.py`, not OCCT's reader). A mesh
   has no B-rep, so no xbf, STEP or DXF is made from one (`part.stl is a mesh: it has no B-rep, and
   no STEP export is made from one`), and a mesh file is not written from one of its own kind.
@@ -257,10 +257,11 @@ The xbf is saved first, then each derived file. Nothing of them is sent to a pag
 a declared file follows that file's bytes (**Document lifetime**).
 
 **Functions** (`api`, behind the library's verbs, `cad.export`, `cad.snapshot` and `cad.inspect`; `serve`,
-`status` and `stop` only the CLI calls): one per command, each through the daemon. No function builds source text;
+`status` and `stop` only the CLI calls): one per command; a build through the daemon, `export`, `inspect` and
+`check` in the calling process, reading the file. No function builds source text;
 a shape made elsewhere is saved, never built (`cad.save(shape, "plate.xbf")`, **Shapes handed over**).
 `export(source, *destinations)` a list of `Written`; `check(source, check)` a manufacturing check's report,
-measured in the engine's checks processes (**Document types and integrations**); `snapshot(source, out, ...)` a `Drawn`, and `snapshot(job=PACKET, ...)` (with `source` in place of the packet's input, as `--job PACKET SRC`) a list of them, one verb with two input shapes, anything else refused as Python refuses a call; `inspect(doc)` what
+measured by its caller from the file (**Document types and integrations**); `snapshot(source, out, ...)` a `Drawn`, and `snapshot(job=PACKET, ...)` (with `source` in place of the packet's input, as `--job PACKET SRC`) a list of them, one verb with two input shapes, anything else refused as Python refuses a call; `inspect(doc)` what
 the document holds and its build closure (`query="summary"`; `"structure"` the same with nothing measured, and with no
 query the closure alone), `inspect(doc, ref)` an element's facts. Each takes a handle (what a model call
 returns), a document id or a file path; `export` and `snapshot` take the decorated function too,
