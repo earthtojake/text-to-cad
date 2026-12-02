@@ -17,7 +17,8 @@ Read the board back ([checks](checks.md#read-it)): every part with its pads and 
 its tracks, vias and pours. Two inputs may have to come from elsewhere:
 
 - **Which pads are IC power inputs.** A board imported from its schematic's netlist carries each pad's pin
-  type (`pad.type == "power_in"`); one made without a schematic carries none, and the datasheets say.
+  type (`pad.symbol_pin.type == ElectricalPinType.EPT_POWER_INPUT`); one made without a schematic carries
+  none (`EPT_UNKNOWN`), and the datasheets say.
 - **What current each power net carries**: the person, or the brief. Without one, compute nothing: ask, or
   mark the check **unverified**.
 
@@ -25,7 +26,7 @@ its tracks, vias and pours. Two inputs may have to come from elsewhere:
 | --- | --- | --- |
 | Decoupling missing | for each IC power pad, no capacitor pad on the same net whose other pad is on ground | **fail** unless the datasheet needs none or the capacitor sits on a differently named net; say which |
 | Decoupling far | the nearest such capacitor pad is over 3 mm from the pin, pad centre to pad centre | **review**: move it beside the pin, on the same side, short return to the ground pour; bulk capacitors may sit further |
-| Track too thin | a power net's narrowest track (`min(track.width for track in net.tracks)`) is below what its current needs ([IPC-2221](layout.md#the-method): at 1 oz outer copper and a 10 °C rise, 0.30 mm for 1 A, 0.78 mm for 2 A, 1.37 mm for 3 A) | **fail** for a power net carrying that current; widen, pour, or split across layers. A short stub at a fine-pitch pad's width is the connector's limit, not a defect, if it widens within a millimetre or two |
+| Track too thin | a power net's narrowest track (`min(t.width for t in b.get_tracks() if t.net.name == net)`, nm) is below what its current needs ([IPC-2221](layout.md#the-method): at 1 oz outer copper and a 10 °C rise, 0.30 mm for 1 A, 0.78 mm for 2 A, 1.37 mm for 3 A) | **fail** for a power net carrying that current; widen, pour, or split across layers. A short stub at a fine-pitch pad's width is the connector's limit, not a defect, if it widens within a millimetre or two |
 | Ground path | every ground pad reaches the pour: a via within a millimetre or two of each surface-mount ground pad, through-hole ground pins in the pour | **review** when a pad hangs on a thin track to a distant via |
 
 Then by inspection:

@@ -40,7 +40,7 @@ import { useI18n } from "@cad/ui/i18n";
 
 /** The kinds Quick Edit's chips are grouped by, each with its count's words (`chip.group.<kind>`). */
 export const CHIP_GROUPS = Object.freeze(["part", "face", "edge", "vertex", "drawing", "measurement", "component", "pad", "net", "track", "via",
-  "zone", "area", "text", "pin", "label", "sheet", "wire", "link", "entity", "node", "object", "reference", "item"]);
+  "zone", "area", "text", "pin", "label", "sheet", "wire", "link", "entity", "node", "object", "reference", "item", "parameters"]);
 const GLYPH_GROUPS = Object.freeze({ solid: "part", face: "face", edge: "edge", vertex: "vertex", pencil: "drawing", ruler: "measurement" });
 export const chipGroup = chip => (CHIP_GROUPS.includes(chip.group) ? chip.group : GLYPH_GROUPS[chip.glyph ?? chip.compact?.kind] ?? "item");
 export const chipCount = chip => Math.max(1, Number(chip.count ?? chip.compact?.count) || 1);
@@ -65,14 +65,14 @@ export function groupReferenceChips(chips, t) {
     text: entry.count === 1 ? entry.members[0].text ?? entry.members[0].label : t(`chip.group.${entry.group}`, { count: entry.count }) }));
 }
 
-// What Quick Edit keeps apart from the geometry: the annotation and the measurements, each its own chip.
-export const OWN_CHIPS = Object.freeze(["drawing", "measurement"]);
+// What Quick Edit keeps apart from the geometry: the annotation, the measurements and the parameters, each its own chip.
+export const OWN_CHIPS = Object.freeze(["drawing", "measurement", "parameters"]);
 
 /**
  * Quick Edit's chips: every reference into the file, whatever a view picks (a part, a face, an edge, an item of a
  * sheet), is ONE chip — a single one by its name, several by their count ("5 refs", `quickEdit.refs`) — whose list (a
  * press, or a rest of the pointer) names each with its glyph, its kind and its X, its key facts under it, and whose X
- * drops them all; the annotation and the measurements stand beside it, their own chips.
+ * drops them all; the annotation, the measurements and the Params chip stand beside it, their own chips.
  */
 export function groupedChips(chips, t) {
   const geometry = chips.filter(chip => !OWN_CHIPS.includes(chipGroup(chip)));

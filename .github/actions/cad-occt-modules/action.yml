@@ -1,0 +1,102 @@
+name: View core modules
+description: >-
+  cad-occt's WebAssembly module (packages/cad-occt/dist/cad-occt.wasm), which the viewer's page reads every model,
+  .xbf and STEP with, so every build of the page and every wheel needs it: this run's (the cad-occt-modules artifact
+  test.yml's cad-occt-build job uploads) where the run has it, else built here
+  -- Emscripten, OCCT for WebAssembly restored from the cache its pins key (built when the cache has none, and saved),
+  then the core's link. Linux only where it builds.
+
+# Every install here is a download, and the OCCT build is long: a caller bounds the step with a `timeout-minutes` of its
+# own (a composite's steps take none), 70 minutes where the cache may be cold.
+
+inputs:
+  build:
+    description: Build the module here even where the run holds it (the job that uploads it).
+    default: "false"
+  occt:
+    description: Leave OCCT's WebAssembly build at $RUNNER_TEMP/occt-wasm too (its headers build the core natively).
+    default: "false"
+  emsdk-version:
+    description: The Emscripten release the module is built with (packages/cad-occt/README.md).
+    default: "7.0.1"
+
+runs:
+  using: composite
+  steps:
+    - name: Take this run's module
+      id: take
+      if: inputs.build != 'true'
+      continue-on-error: true
+      uses: actions/download-artifact@v8
+      with:
+        name: cad-occt-modules
+        path: packages/cad-occt/dist
+
+    - name: Decide what to build
+      id: plan
+      shell: bash
+      env:
+        BUILD: ${{ inputs.build }}
+        TAKEN: ${{ steps.take.outcome }}
+        OCCT: ${{ inputs.occt }}
+      run: |
+        build=false
+        if [ "$BUILD" = true ] || [ "$TAKEN" != success ] || [ ! -f packages/cad-occt/dist/cad-occt.wasm ]; then
+          build=true
+        fi
+        occt=false
+        if [ "$build" = true ] || [ "$OCCT" = true ]; then occt=true; fi
+        if [ "$build" = true ] && [ "$RUNNER_OS" != Linux ]; then
+          echo "::error::this run holds no view core module, and it is built on Linux alone: run test.yml's cad-occt-build first"
+          exit 1
+        fi
+        echo "build=$build" >>"$GITHUB_OUTPUT"
+        echo "occt=$occt" >>"$GITHUB_OUTPUT"
+        # The OCCT tag the build fetches: the release packages/cad-occt/VERSION names.
+        echo "tag=$(packages/cad-occt/scripts/version.sh --tag)" >>"$GITHUB_OUTPUT"
+
+    - name: Set up Emscripten
+      if: steps.plan.outputs.occt == 'true'
+      shell: bash
+      env:
+        EMSDK_VERSION: ${{ inputs.emsdk-version }}
+      run: |
+        git clone --depth 1 --branch "$EMSDK_VERSION" https://github.com/emscripten-core/emsdk.git "$RUNNER_TEMP/emsdk"
+        "$RUNNER_TEMP/emsdk/emsdk" install "$EMSDK_VERSION"
+        "$RUNNER_TEMP/emsdk/emsdk" activate "$EMSDK_VERSION"
+
+    - name: Restore OCCT for WebAssembly
+      id: occt
+      if: steps.plan.outputs.occt == 'true'
+      uses: actions/cache/restore@v4
+      with:
+        path: ${{ runner.temp }}/occt-wasm
+        key: cad-occt-wasm-${{ inputs.emsdk-version }}-${{ steps.plan.outputs.tag }}-${{ hashFiles('packages/cad-occt/scripts/occt.sh', 'packages/cad-occt/scripts/occt-config.sh') }}
+
+    - name: Build OCCT for WebAssembly
+      if: steps.plan.outputs.occt == 'true' && steps.occt.outputs.cache-hit != 'true'
+      shell: bash
+      run: |
+        packages/cad-occt/scripts/fetch.sh occt "$RUNNER_TEMP/occt-src"
+        packages/cad-occt/scripts/occt.sh "$RUNNER_TEMP/emsdk" "$RUNNER_TEMP/occt-src" "$RUNNER_TEMP/occt-build" \
+          "$RUNNER_TEMP/occt-wasm"
+        rm -rf "$RUNNER_TEMP/occt-build"
+
+    # Saved as soon as it is built, so a later step that fails does not cost the next run the build. A job building the
+    # same key at once as another links from its own build; the second save is a warning, never a failure.
+    - name: Save OCCT for WebAssembly
+      if: steps.plan.outputs.occt == 'true' && steps.occt.outputs.cache-hit != 'true'
+      uses: actions/cache/save@v4
+      with:
+        path: ${{ runner.temp }}/occt-wasm
+        key: ${{ steps.occt.outputs.cache-primary-key }}
+
+    - name: Link the module
+      if: steps.plan.outputs.build == 'true'
+      shell: bash
+      run: packages/cad-occt/scripts/core.sh "$RUNNER_TEMP/emsdk" "$RUNNER_TEMP/occt-wasm"
+
+    # The module as the page loads it: the ABI its host speaks, and every function it declares.
+    - name: Check the module
+      shell: bash
+      run: node packages/cad-occt/tools/modules.mjs packages/cad-occt/dist/cad-occt.wasm

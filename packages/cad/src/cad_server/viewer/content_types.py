@@ -32,10 +32,8 @@ _STATIC_CONTENT_TYPES = {
     ".woff2": "font/woff2",
 }
 
-# CAD files by path (/api/v1/local/files) and a document's source. Unknown -> octet-stream.
-#
-# Exactly the extensions that route can emit: the cataloged formats (scanner.SOURCE_EXTENSIONS,
-# scanner.is_served_cad_asset), each with its document type's MIME type (``cad.registry``).
+# A document's files (``GET /api/documents/<id>/file``), each with its document type's MIME type
+# (``cad.registry``). An .xbf, and any other file, is sent as bytes: octet-stream.
 _ASSET_CONTENT_TYPES = {extension: entry.mime for entry in DOCUMENT_TYPES.values() if entry.id != "xbf"
                         for extension in entry.extensions}
 

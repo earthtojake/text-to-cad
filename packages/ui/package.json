@@ -65,6 +65,10 @@
       "types": "./dist/update/index.d.ts",
       "import": "./dist/update/index.js"
     },
+    "./shell": {
+      "types": "./dist/shell/index.d.ts",
+      "import": "./dist/shell/index.js"
+    },
     "./tab-store": {
       "types": "./dist/tab-store/index.d.ts",
       "import": "./dist/tab-store/index.js"

@@ -11,12 +11,13 @@ A change to a skill is a change to what agents do, and reading the diff does not
 the task's fixtures, an ``env.sh`` that gives the run a cad server of its own (and starts it), and a ``BRIEF.md``
 to hand to an agent. It runs no agent and grades nothing: start one agent per folder on the model you are testing for
 (weaker than the one that wrote the change), then read each task's ``Expect`` against what the agent made, with
-your own ``cad`` commands and never the agent's word. ``runs.tsv`` says which folder had which skills; keep it
-from the agents.
+your own ``cad`` commands or the grader it names, and never the agent's word. ``runs.tsv`` says which folder had
+which skills; keep it from the agents.
 
 A task is a Markdown file: ``skill: <name>`` on its first line, optional ``fixtures:`` (``FILE -> DEST`` copies
 a file of ``skill_ab/fixtures``, or a sample's by its path from ``models/``; ``FILE.py => DEST.step`` builds
-that model and exports it) and ``id:``
+that model and exports it), ``seed:`` (a function of ``skill_ab/seeds.py``, which then changes the copied
+fixtures; a board it changes has its pours refilled by KiCad, through ``cad run``) and ``id:``
 (``SCRIPT::FUNCTION``, whose document id replaces ``{ID}`` in the request), then ``## Request`` (what the
 person asks, copied into the brief) and ``## Expect`` (the objective answer, never shown to the agent).
 
@@ -26,6 +27,7 @@ The standard library and the checkout's own ``cad``. Its output is never committ
 from __future__ import annotations
 
 import argparse
+import contextlib
 import os
 import shutil
 import subprocess
@@ -77,6 +79,7 @@ def parse(path: Path) -> dict:
     if "skill" not in fields or not request.strip() or not expect.strip():
         raise SystemExit(f"{path}: a task needs `skill:`, `## Request` and `## Expect`")
     return {"skill": fields["skill"].strip(), "id": fields.get("id", "").strip(), "request": request.strip(),
+            "seed": fields.get("seed", "").strip(),
             "expect": expect.strip(), "fixtures": [item.strip() for item in fields.get("fixtures", "").split(",")
                                                     if item.strip()]}
 
@@ -96,11 +99,14 @@ def exported(model: Path, scratch: Path) -> Path:
         return out
     env = {**os.environ, **environment(scratch), "PATH": f"{BIN}{os.pathsep}{os.environ.get('PATH', '')}"}
     cad = str(BIN / "cad")
+    # Built from a copy in the scratch folder: a run saves a model's .xbf beside its script, and nothing is
+    # written into the tree.
+    script = Path(shutil.copy(model, scratch / model.name))
     subprocess.run([cad, "server", "start"], env=env, check=True, capture_output=True)
     try:
-        built = subprocess.run([cad, "run", str(model)], env=env, check=True, capture_output=True, text=True)
+        built = subprocess.run([cad, "run", str(script)], env=env, check=True, capture_output=True, text=True)
         ids = [line.split("id:", 1)[1].strip() for line in built.stdout.splitlines() if line.strip().startswith("id:")]
-        subprocess.run([cad, "model", "export", ids[0], str(out)], env=env, check=True, capture_output=True)
+        subprocess.run([cad, "export", ids[0], str(out)], env=env, check=True, capture_output=True)
     finally:
         subprocess.run([cad, "server", "stop"], env=env, check=False, capture_output=True)
     return out
@@ -119,10 +125,26 @@ def skills_of(ref: str | None, into: Path) -> None:
         shutil.copytree(Path(scratch) / "skills", into)
 
 
-def prepare(run: Path, task: dict, ref: str | None, scratch: Path) -> None:
-    work = run / "work"
-    work.mkdir(parents=True)
-    skills_of(ref, run / "skills")
+@contextlib.contextmanager
+def server(env: dict[str, str]):
+    """The cad server of ``env``'s folders for a ``with`` block (it yields the ``cad`` to run): started where none
+    runs, and then stopped at the block's end."""
+    cad = str(BIN / "cad")
+    started = subprocess.run([cad, "server", "start"], env=env, check=True, capture_output=True, text=True)
+    try:
+        yield cad
+    finally:
+        if "already running" not in started.stdout:
+            subprocess.run([cad, "server", "stop"], env=env, check=False, capture_output=True)
+
+
+#: What refills a seeded board's pours: KiCad, opened on each board named, through ``cad run``.
+REFILL = "import sys\nfrom cad import kicad_pcb\nfor board in sys.argv[1:]:\n    with kicad_pcb.edit(board) as b:\n" \
+         "        b.refill_zones()\n"
+
+
+def lay_fixtures(task: dict, work: Path, scratch: Path, seed: bool = True) -> None:
+    """The task's fixtures copied into ``work``, then its seed applied to them (``seed=False``: as copied)."""
     for fixture in task["fixtures"]:
         built = "=>" in fixture
         source, destination = (part.strip() for part in fixture.split("=>" if built else "->"))
@@ -130,6 +152,28 @@ def prepare(run: Path, task: dict, ref: str | None, scratch: Path) -> None:
         source = REPO / source if source.startswith("models/") else HOME / "fixtures" / source
         (work / destination).parent.mkdir(parents=True, exist_ok=True)
         shutil.copy(exported(source, scratch) if built else source, work / destination)
+    if not (seed and task["seed"]):
+        return
+    if str(HOME) not in sys.path:
+        sys.path.insert(0, str(HOME))
+    import seeds
+
+    boards = getattr(seeds, task["seed"])(work)
+    if boards:
+        env = {**os.environ, **environment(scratch), "PATH": f"{BIN}{os.pathsep}{os.environ.get('PATH', '')}"}
+        with server(env) as cad:
+            done = subprocess.run([cad, "run", "-c", REFILL, *(str(board.resolve()) for board in boards)], env=env, cwd=work, capture_output=True,
+                                  text=True, check=False)
+        if done.returncode:
+            last = (done.stderr or done.stdout).strip().splitlines()[-1:] or ["no output"]
+            raise SystemExit(f"seed {task['seed']}: KiCad (cad run, cad[kicad]) could not refill the board: {last[0]}")
+
+
+def prepare(run: Path, task: dict, ref: str | None, scratch: Path) -> None:
+    work = run / "work"
+    work.mkdir(parents=True)
+    skills_of(ref, run / "skills")
+    lay_fixtures(task, work, scratch)
     variables = environment(run)
     # The checkout's own cad comes first on PATH: an agent's shell has no cad of its own, or another release's.
     # The run's server is its own, so nothing has started it: sourcing this does, as a person's computer has one
@@ -140,20 +184,22 @@ def prepare(run: Path, task: dict, ref: str | None, scratch: Path) -> None:
                                 encoding="utf-8")
     request = task["request"]
     if task["id"]:
-        sys.path.insert(0, str(REPO / "packages/cad/src"))
-        from cad.engine import ids
-
         script, function = task["id"].split("::")
-        request = request.replace("{ID}", ids.model_id(work / script, function))
+        module = Path(script).stem
         # A request that names a document's id speaks of one the person has built: build it on the run's own
-        # server, which keeps it, so the id resolves as it would on their computer.
+        # server, which keeps it, so the id resolves as it would on their computer. The id is the model's own
+        # (`Model.id`, its .xbf's), asked of it as a script beside it would.
         env = {**os.environ, **variables, "PATH": f"{BIN}{os.pathsep}{os.environ.get('PATH', '')}"}
         cad = str(BIN / "cad")
         subprocess.run([cad, "server", "start"], env=env, check=True, capture_output=True)
         try:
             subprocess.run([cad, "run", script], env=env, cwd=work, check=True, capture_output=True)
+            asked = subprocess.run([cad, "run", "-c", f"import {module}; print({module}.{function}.id)"],
+                                   env={**env, "PYTHONDONTWRITEBYTECODE": "1"}, cwd=(work / script).parent,
+                                   check=True, capture_output=True, text=True)
         finally:
             subprocess.run([cad, "server", "stop"], env=env, check=False, capture_output=True)
+        request = request.replace("{ID}", asked.stdout.split()[-1])
     (run / "BRIEF.md").write_text(BRIEF.format(run=run, skill=task["skill"], request=request), encoding="utf-8")
 
 

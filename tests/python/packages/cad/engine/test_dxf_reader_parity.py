@@ -1,0 +1,227 @@
+"""cad-occt's DXF reader (vc_drawing, schema 4) held to ezdxf on drawings this test writes: to ezdxf's own path of each
+curve. (It held the core to the viewer's pane's earlier payload too, ezdxf's drawing add-on's, until the pane drew by
+the core and that payload was gone.)
+
+The drawings: cad-occt's DXF fixtures (``packages/cad-occt/tools/dxf_fixtures.py``, one per family of what a DXF holds,
+written by ezdxf), a drawing cad's own DXF export writes (lines, arcs, circles, ellipses, splines: ``export.dxf._emit``)
+and an engineering sheet's (``eng_drawing._render_sheet``: dimensions, leaders, text, linetypes).
+
+Against ezdxf's paths (``ezdxf.path.make_path``, what ezdxf itself makes of a curve, no drawing
+add-on): every modelspace curve the core strokes lies on ezdxf's path of it within 1e-3 of the drawing's size, and the
+path on the core's strokes. Where the core departs on purpose, the check that would fail is named in ``DEPARTS`` with
+why; nothing else is excused.
+"""
+
+from __future__ import annotations
+
+import importlib.util
+import json
+import math
+import tempfile
+import unittest
+from pathlib import Path
+
+import numpy as np
+from scipy.spatial import cKDTree
+
+from tests.python.support.paths import add_repo_path
+
+add_repo_path("packages/cad/src")
+
+import cad_occt  # noqa: E402
+
+REPO = Path(__file__).resolve().parents[5]
+FIXTURES = REPO / "packages" / "cad-occt" / "tools" / "dxf_fixtures.py"
+BAR = 1e-3  # of the drawing's size
+
+# Where the core departs from ezdxf on purpose: (drawing, entity kind, the check it is excused from: "paths", against
+# ezdxf's paths) and why.
+DEPARTS = {
+    # A polyline with widths is filled as its band here, which no stroke of it draws: the pane's way.
+    ("curves", "LWPOLYLINE", "paths"): "widths",
+}
+
+
+def departs(drawing: str, kind: str, check: str) -> bool:
+    return any((d in (drawing, "*")) and k == kind and c == check for d, k, c in DEPARTS)
+
+
+def _fixtures():
+    spec = importlib.util.spec_from_file_location("dxf_fixtures", FIXTURES)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def _emitted(path: Path) -> None:
+    """A drawing cad's DXF export writes: every converter build123d's ExportDXF has (as the viewer's test of it)."""
+    import build123d as bd
+
+    from cad.engine.export.dxf import _emit
+
+    with bd.BuildSketch() as blank:
+        bd.Rectangle(60, 40)
+    holes = [bd.Circle(6).face(), (bd.Pos(20, 0) * bd.Ellipse(8, 4).face())]
+    with bd.BuildSketch() as mark:
+        bd.Text("R", font_size=8)
+    drawing = [("CUT", list(bd.offset(blank.sketch, amount=0.2).edges())),
+               ("CUT_HOLES", [edge for hole in holes for edge in hole.edges()]), ("ENGRAVE", list(mark.sketch.edges()))]
+    _, document = _emit(drawing, "parity")
+    document.saveas(path)
+
+
+def _sheet(path: Path) -> None:
+    """An engineering sheet's drawing as it is laid out before its PDF: dimensions, leaders, notes, linetypes."""
+    from build123d import Align, Box, Cylinder, Pos
+
+    from cad.eng_drawing import Sheet, _render_sheet
+
+    align = (Align.CENTER, Align.CENTER, Align.MIN)
+    part = Box(80, 50, 12, align=align) - Pos(25, 10, 0) * Cylinder(4, 12, align=align)
+    sheet = Sheet("A3", title="PARITY PLATE", part_number="P-1", revision="A", notes=["BREAK ALL EDGES 0.5"])
+    sheet.three_views(part)
+    top = sheet.view(part, "top", at=(150, 200))
+    top.overall()
+    top.hole((25, 10, 12), 8, thru=True)
+    _render_sheet(sheet, index=1, count=1, label="parity").saveas(path)
+
+
+# --- what each reader drew -------------------------------------------------------------------------------------------
+
+
+def _bezier(points, n=48):
+    t = np.linspace(0, 1, n + 1)[:, None]
+    p0, p1, p2, p3 = (np.asarray(points[i:i + 2]) for i in (0, 2, 4, 6))
+    return (1 - t) ** 3 * p0 + 3 * (1 - t) ** 2 * t * p1 + 3 * (1 - t) * t * t * p2 + t ** 3 * p3
+
+
+def _parts(commands):
+    parts, current, start = [], [], None
+    for command in commands:
+        letter = command[0]
+        if letter == "M":
+            if len(current) > 1:
+                parts.append(current)
+            current, start = [list(command[1:3])], list(command[1:3])
+        elif letter == "L":
+            current.append(list(command[1:3]))
+        elif letter == "C":
+            current.extend(_bezier([*current[-1], *command[1:7]]).tolist()[1:])
+        elif letter == "Q":
+            q0, q1, q2 = np.asarray(current[-1]), np.asarray(command[1:3]), np.asarray(command[3:5])
+            t = np.linspace(0, 1, 25)[1:, None]
+            current.extend(((1 - t) ** 2 * q0 + 2 * (1 - t) * t * q1 + t * t * q2).tolist())
+        elif letter == "Z" and start is not None:
+            current.append(start)
+    if len(current) > 1:
+        parts.append(current)
+    return parts
+
+
+def _polylines(primitive, strokes_only=False):
+    kind, geometry = primitive["type"], primitive.get("geometry")
+    if kind == "lines":
+        return [[segment[:2], segment[2:]] for segment in geometry]
+    if kind == "path":
+        return _parts(geometry)
+    if strokes_only:
+        return []
+    if kind == "filled-paths":
+        return [part for commands in geometry for part in _parts(commands)]
+    if kind == "filled-polygon":
+        return [geometry + geometry[:1]]
+    if kind == "point":
+        return [[geometry, geometry]]
+    return []
+
+
+def _dense(polylines, step):
+    out = []
+    for line in polylines:
+        points = np.asarray(line, float)
+        out.append(points[:1])
+        for p, q in zip(points[:-1], points[1:]):
+            n = int(min(4000, max(1, math.ceil(float(np.hypot(*(q - p))) / step))))
+            out.append(p + (q - p) * (np.arange(1, n + 1) / n)[:, None])
+    return np.concatenate(out) if out else np.zeros((0, 2))
+
+
+def _farthest(a, b):
+    """How far a point of `a` lies from `b`'s points (both dense)."""
+    if not len(a):
+        return 0.0
+    if not len(b):
+        return math.inf
+    return float(cKDTree(b).query(a)[0].max())
+
+
+class DxfReaderParity(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.folder = Path(tempfile.mkdtemp(prefix="dxf-parity-"))
+        paths = _fixtures().write(cls.folder)
+        _emitted(cls.folder / "export.dxf")
+        _sheet(cls.folder / "sheet.dxf")
+        paths += [cls.folder / "export.dxf", cls.folder / "sheet.dxf"]
+        cls.drawings = {}
+        for path in paths:
+            with cad_occt.open(path.read_bytes(), format="dxf") as drawing:
+                core = json.loads(drawing.drawing())
+            cls.drawings[path.stem] = (core, path)
+
+    @classmethod
+    def tearDownClass(cls):
+        import shutil
+
+        shutil.rmtree(cls.folder, ignore_errors=True)
+
+    def test_every_drawing_draws_and_says_what_it_does_not(self):
+        for name, (core, _path) in self.drawings.items():
+            with self.subTest(drawing=name):
+                self.assertEqual(core["schemaVersion"], 4)
+                self.assertTrue(core["primitives"])
+                for what in core["skipped"]:
+                    self.assertNotIn("unreadable", what)  # every entity these writers write reads
+
+    def test_each_curve_lies_on_ezdxf_s_own_path_of_it(self):
+        import ezdxf
+        from ezdxf import path as paths
+
+        for name, (core, path) in self.drawings.items():
+            span = max(core["bounds"][2] - core["bounds"][0], core["bounds"][3] - core["bounds"][1]) or 1.0
+            step = 2e-4 * span
+            strokes = {}
+            for primitive in core["primitives"]:
+                strokes.setdefault(primitive["entity"], []).extend(_polylines(primitive, strokes_only=True))
+            drew = {row["handle"] for row in core["entities"]}
+            for entity in ezdxf.readfile(path).modelspace():
+                kind, handle = entity.dxftype(), entity.dxf.handle
+                if kind not in CURVES or handle not in drew or departs(name, kind, "paths") \
+                        or (kind == "POLYLINE" and (entity.is_poly_face_mesh or entity.is_polygon_mesh)):
+                    continue  # a mesh is no curve
+                theirs = np.array([(point.x, point.y) for point in paths.make_path(entity).flattening(step / 4)])
+                ours = _dense(strokes.get(handle, []), step)
+                with self.subTest(drawing=name, entity=handle, kind=kind, check="on ezdxf's path"):
+                    self.assertTrue(len(ours))
+                    self.assertLessEqual(_farthest(ours, _dense([theirs.tolist()], step)) / span, BAR)
+                if _continuous(entity):  # a dashed curve's dashes lie on the path, and leave its gaps
+                    with self.subTest(drawing=name, entity=handle, kind=kind, check="ezdxf's path drawn"):
+                        self.assertLessEqual(_farthest(_dense([theirs.tolist()], step), ours) / span, BAR)
+
+
+# The curves ezdxf makes a path of (``ezdxf.path.make_path``), drawn by the core as strokes.
+CURVES = {"LINE", "CIRCLE", "ARC", "ELLIPSE", "SPLINE", "LWPOLYLINE", "POLYLINE", "HELIX"}
+
+
+def _continuous(entity) -> bool:
+    """Whether the entity's linetype, by its layer where it says BYLAYER, draws it whole (no dashes)."""
+    linetype = entity.dxf.get("linetype", "BYLAYER")
+    if linetype.upper() == "BYLAYER":
+        name = entity.dxf.get("layer", "0")
+        layer = entity.doc.layers.get(name) if entity.doc.layers.has_entry(name) else None
+        linetype = layer.dxf.get("linetype", "CONTINUOUS") if layer is not None else "CONTINUOUS"
+    return linetype.upper() in ("CONTINUOUS", "BYBLOCK")
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -57,6 +57,30 @@ export function failureAlert(fileRef, error, failure, compile = false, t = engli
     recovery: t("alert.service.recovery"),
     reload: true
   };
+  // The page reads a kernel document itself, by the view core (WebAssembly in a Worker): a browser that
+  // cannot run it, or a document larger than it has memory for, is the person's to act on, never an issue to report.
+  if (kind === "view-core-unavailable" || kind === "view-core-too-large") {
+    const name = kind === "view-core-unavailable" ? "viewCore" : "tooLarge";
+    return { ...common, summary: t(`alert.${name}.summary`), title: t(`alert.${name}.title`),
+      message: t(`alert.${name}.message`, { file: fileRef }), reason: detail, recovery: t(`alert.${name}.recovery`),
+      reportable: false, reload: kind === "view-core-too-large" };
+  }
+  // A read the person stopped: nothing failed, and Retry reads it again.
+  if (kind === "view-core-cancelled") return { ...common, severity: "warning", summary: t("alert.cancelled.summary"), title: t("alert.cancelled.title"),
+    message: t("alert.cancelled.message", { file: fileRef }), recovery: t("alert.cancelled.recovery"), reportable: false, reload: true };
+  // The view core failed on this document alone (it trapped on its bytes, or its Worker stopped: a deadline passed, or
+  // the Worker ended): the document is refused, every other one stays as it is, and opening it again reads it afresh.
+  if (kind === "view-core-unreadable" || kind === "view-core-stopped") {
+    const name = kind === "view-core-unreadable" ? "coreUnreadable" : "coreStopped";
+    return { ...common, summary: t(`alert.${name}.summary`), title: t(`alert.${name}.title`),
+      message: t(`alert.${name}.message`, { file: fileRef }), reason: detail, recovery: t(`alert.${name}.recovery`),
+      reload: true };
+  }
+  // The page's KiCad reader ran past its deadline and its Worker was ended (`@cad/core`'s `lib/kicad/plotWorkerClient.js`):
+  // the project's files are too large for this device, or written so that reading them never ends.
+  if (kind === "kicad-plot-stopped") return { ...common, summary: t("alert.plotStopped.summary"), title: t("alert.plotStopped.title"),
+    message: t("alert.plotStopped.message", { file: fileRef, seconds: failure?.seconds ?? "" }), reason: detail,
+    recovery: t("alert.plotStopped.recovery"), reload: true };
   // The engine may not read the file (`code: "unreadable"`), so nothing is known about its contents:
   // on Windows, another program holding it, or saving, syncing or scanning it, or an account that
   // may not read it. The person's to free, and no issue of CAD's to report.
@@ -87,6 +111,88 @@ export function failureAlert(fileRef, error, failure, compile = false, t = engli
       : t("alert.load.recovery"),
     reload: true
   };
+}
+
+// The view core's refusals of a drawing, said of a drawing (`documentAlert`'s `drawing`): each alert's name, and the
+// words it has of its own for one.
+const DRAWING_WORDS = Object.freeze({
+  "view-core-unavailable": ["viewCore", ["summary", "title"]], "view-core-too-large": ["tooLarge", ["summary", "title"]],
+  "view-core-cancelled": ["cancelled", ["title"]], "view-core-unreadable": ["coreUnreadable", ["summary", "title", "message"]],
+  "view-core-stopped": ["coreStopped", ["title", "message"]],
+});
+
+/**
+ * A document that would not load: `failureAlert`'s card, the view core's own refusals (a browser that cannot run it,
+ * a document too large for it, a read stopped) said as such, and of a drawing in a drawing's words (`drawing`). A
+ * refusal that says what it is itself (its `failure`: a request's, a reader's past its deadline) is said as that.
+ */
+function loadFailedAlert(fileRef, error, t, drawing) {
+  const code = String(error?.code || "");
+  const alert = failureAlert(fileRef, error?.message || error, error?.failure || (/^view-core-/.test(code) ? { kind: code } : undefined), false, t);
+  const words = drawing ? DRAWING_WORDS[code] : null;
+  if (!words) return alert;
+  const [name, fields] = words;
+  return { ...alert, ...Object.fromEntries(fields.map(field => [field, t(`alert.${name}.drawing${field[0].toUpperCase()}${field.slice(1)}`, { file: fileRef })])) };
+}
+
+/**
+ * The card of a view whose frame refuses the reader (an app host's that allows no WebAssembly): why, in one sentence,
+ * the file's picture where the host keeps one, and the host's way to the browser where it offers one.
+ */
+function frameBlockedAlert(t, { drawing, picture, reason, openInBrowser }) {
+  return { severity: "error", kind: "status", title: t(drawing ? "alert.frameBlocked.drawingTitle" : "alert.frameBlocked.title"),
+    message: t(drawing ? "alert.frameBlocked.drawingMessage" : "alert.frameBlocked.message"),
+    ...(drawing ? { reason } : { picture }), reportable: false, reload: false,
+    ...(openInBrowser ? { action: { label: t("home.openBrowser"), onInvoke: openInBrowser } } : {}) };
+}
+
+/**
+ * A slicer's print file, which holds a print's instructions and no model (`documentAlert`'s `sliced`): nothing to draw,
+ * and nothing broken to retry or report.
+ */
+function slicedFileAlert(fileRef, t) {
+  return { severity: "warning", reportable: false, summary: t("alert.sliced.summary"), title: t("alert.sliced.title"),
+    message: t("alert.sliced.message", { file: fileRef }), recovery: t("alert.sliced.recovery") };
+}
+
+/**
+ * THE alert of a document's load (`useDocument`'s `DocumentLoad`), as `useRendererShell` and the flat frame take it:
+ * one composer for every renderer, in this order -- a frame that refuses the reader; the open or the first read failed (over a value on screen, a card that can be put away); its last build
+ * failed; a value on screen lacking some of its parts (`partial`: the family's own title, message and details); a
+ * later version that could not be read, the one on screen kept; the reader of the value on screen broken
+ * since; nothing to draw (`empty`), or a slicer's print file (`sliced`). A document gone says nothing: its host
+ * reloads. `name` is the file as the view names it; `drawing` says it all of a drawing; `words` are a family's own
+ * for a failure said over the value on screen (`kept(message)`, the message with what stays); `picture` and `openInBrowser` are what a refused frame offers. A
+ * reader's refusal that says itself (its error's `alertIn(t)`: what was looked for and how to put it right, in `t`'s
+ * words) is said in those words, over the card a failure has.
+ * @param {{ value: unknown, failure: { error: any, version: string } | null, faulted?: unknown, gone?: boolean,
+ *   build?: { state: string, failure: object | null } | null, retry(): void }} load  A document's load (`useDocument`'s).
+ * @param {{ name: string, t?: (key: string, params?: Record<string, unknown>) => string,
+ *   drawing?: boolean, words?: { kept(message: string): string } | null, empty?: boolean, sliced?: boolean,
+ *   picture?: string | null, openInBrowser?: (() => void) | null,
+ *   partial?: { title: string, message: string, details?: string } | null }} options
+ */
+export function documentAlert(load, { name, t = english, drawing = false, words = null, empty = false, sliced = false,
+  picture = null, openInBrowser = null, partial = null }) {
+  const shown = load.value !== null && load.value !== undefined;
+  const failure = load.failure;
+  const error = failure?.error;
+  if (error?.blocked && !shown) return frameBlockedAlert(t, { drawing, picture, reason: String(error.message || ""), openInBrowser });
+  if (load.gone) return null;
+  if (failure && (!shown || !failure.version)) {
+    const alert = typeof error?.alertIn === "function"
+      ? { ...failureAlert(name, error.message, undefined, false, t), ...error.alertIn(t), reason: undefined } : loadFailedAlert(name, error, t, drawing);
+    return shown ? { ...alert, blocking: false, message: words ? words.kept(alert.message) : t(drawing ? "alert.drawingStillShown" : "alert.modelStillShown", { message: alert.message }) } : alert;
+  }
+  if (load.build?.state === "failed" && load.build.failure) return buildFailedAlert(name, load.build.failure, shown, t);
+  // A value on screen that lacks some of its parts (one of its files would not read): said in the family's words.
+  if (partial && shown) return { severity: "warning", kind: "partial", title: partial.title, message: partial.message,
+    ...(partial.details ? { details: partial.details } : {}), blocking: false };
+  // A later version that could not be read: the one on screen stays, and the view updates when a newer one reads.
+  if (failure) return unreadVersionAlert(name, failure, t, load.retry);
+  // The reader of the value on screen failed after it was drawn: what it answers has gone until a Retry.
+  if (load.faulted && shown) return coreFailedAlert(name, load.faulted, load.retry, t);
+  return sliced ? slicedFileAlert(name, t) : empty ? noGeometryAlert(name, t) : null;
 }
 
 /**
@@ -123,6 +229,35 @@ export function buildFailedAlert(fileRef, failed, hasModel, t = english) {
     ...(failed?.reportable === false ? { reportable: false } : {}),
     ...(hasModel ? { blocking: false } : {})
   };
+}
+
+/**
+ * A later version of the file that could not be read in the page (`unread`: its version and the error), said over the
+ * version on screen, which stays: the view updates by itself when a newer one reads.
+ */
+export function unreadVersionAlert(fileRef, unread, t = english, onRetry = null) {
+  const error = unread?.error;
+  const reason = String(error?.message || error || "").trim();
+  const details = [`File: ${fileRef}`, unread?.version && `Version: ${unread.version}`, "Operation: reading the latest version",
+    error?.code && `Code: ${error.code}`, reason].filter(Boolean).join("\n");
+  return {
+    severity: "error", kind: "unread-version", details, reason,
+    summary: t("alert.unreadVersion.summary"), title: t("alert.unreadVersion.title"),
+    message: t("alert.unreadVersion.message", { file: fileRef }), recovery: t("alert.unreadVersion.recovery"),
+    blocking: false, ...(onRetry ? { action: { label: t("alert.retry"), onInvoke: onRetry } } : {})
+  };
+}
+
+/**
+ * The page's reader of the document on screen failed after it was drawn (`error`: why): the model stays, picks have no
+ * measurements, and `onRetry` reads it afresh. Never blocking.
+ */
+export function coreFailedAlert(fileRef, error, onRetry, t = english) {
+  const reason = String(error?.message || error || "").trim();
+  return { severity: "error", kind: "core-failed", reason, blocking: false,
+    details: [`File: ${fileRef}`, "Operation: answering a pick", error?.code && `Code: ${error.code}`, reason].filter(Boolean).join("\n"),
+    summary: t("alert.coreFailed.summary"), title: t("alert.coreFailed.title"), message: t("alert.coreFailed.message", { file: fileRef }),
+    ...(onRetry ? { action: { label: t("alert.retry"), onInvoke: onRetry } } : {}) };
 }
 
 /** The file is listed, loading raised nothing, and nothing came out of it. */

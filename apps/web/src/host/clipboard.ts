@@ -25,16 +25,27 @@ function writeContent({ text, image }: { text?: string; image?: Blob | Promise<B
 /** The browser's clipboard: the host port, and the one write only the web's prompt delivery uses. */
 export type WebClipboard = ClipboardPort & { writeContent?(content: { text?: string; image?: Blob | Promise<Blob> }): Promise<void> };
 
+/** The engine's page's: a picture goes onto this computer's clipboard through the engine, which asks the browser for no permission. */
 export const browserClipboard: WebClipboard = {
   writeText: copyTextToClipboard,
   async writeImage(image) {
     const png = await image;
     if (png.type !== 'image/png') throw new Error('Screenshot must be a PNG.');
-    const response = await fetch('/api/v1/local/clipboard', { method: 'POST', headers: { 'x-cad-viewer': '1', 'content-type': 'image/png' }, body: png });
+    const response = await fetch('/api/local/clipboard', { method: 'POST', headers: { 'x-cad-viewer': '1', 'content-type': 'image/png' }, body: png });
     if (!response.ok) {
       const detail = await response.json().catch(() => null);
       throw new Error(detail?.error || 'Could not copy screenshot to the local clipboard.');
     }
   },
+  get writeContent() { return browserClipboardSupportsImages() ? writeContent : undefined; },
+};
+
+/**
+ * A page with no engine behind it (a share's, `BundleApp.tsx`): every copy the browser's own clipboard, a picture
+ * as a PNG clipboard item, as the service it is served from keeps no clipboard of this computer's.
+ */
+export const pageClipboard: WebClipboard = {
+  writeText: copyTextToClipboard,
+  async writeImage(image) { await copyImageBlobToClipboard(image); },
   get writeContent() { return browserClipboardSupportsImages() ? writeContent : undefined; },
 };

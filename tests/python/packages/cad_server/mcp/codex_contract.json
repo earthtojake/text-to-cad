@@ -8,7 +8,7 @@
     "listChanged": false
    }
   },
-  "instructions": "CAD shows local CAD models (XBF, STEP, STL, GLB, 3MF, DXF, URDF, SRDF, KiCad PCB, KiCad schematic) in a viewer tab beside the chat. To show a model, call cad_show with its document id (running its script prints it) or a CAD file's absolute path: it switches an open viewer and never opens a tab. Only when cad_show reports no open viewer, call cad_open, once. Viewers follow every rebuild of a model and every save of a file, so never reopen after a rebuild. cad_view reports what the user is looking at and has selected; cad_screenshot returns what they see. To export a model, inspect it or snapshot it for yourself, run `cad model export <id> <file>`, `cad model inspect <id>` or `cad model snapshot <id> out.png` in a shell (a file: `cad <type> ...` with its path, as `cad step inspect part.step`).",
+  "instructions": "CAD shows local CAD models (XBF, STEP, STL, GLB, 3MF, DXF, URDF, SRDF, KiCad PCB, KiCad schematic) in a viewer tab beside the chat. To show a model, call cad_show with the absolute path of its .xbf (running its script writes it) or of any CAD file: it switches an open viewer and never opens a tab. Only when cad_show reports no open viewer, call cad_open, once. Viewers follow every rebuild of a model and every save of a file, so never reopen after a rebuild. cad_view reports what the user is looking at and has selected; cad_screenshot returns what they see. To export a model, inspect it or snapshot it for yourself, run `cad export model.xbf model.step`, `cad inspect model.xbf` or `cad snapshot model.xbf out.png` in a shell, with the model's .xbf or any CAD file's path (`cad inspect part.step`).",
   "protocolVersion": "2025-06-18",
   "serverInfo": {
    "icons": [
@@ -28,7 +28,47 @@
  "launches": {
   "cad_file": {
    "_meta": {
-    "dev.texttocad/httpToken": "<app-token>"
+    "dev.texttocad/document": {
+     "exports": [
+      "threemf",
+      "glb"
+     ],
+     "files": [
+      {
+       "name": "bracket.stl",
+       "size": 105,
+       "version": "<version>"
+      }
+     ],
+     "id": "<id>",
+     "kind": "stl",
+     "local": {
+      "path": "<tmp>/project/parts/bracket.stl",
+      "producers": [],
+      "project": null,
+      "sourcePresent": false
+     },
+     "name": "bracket.stl",
+     "version": "<version>"
+    },
+    "dev.texttocad/httpToken": "<app-token>",
+    "dev.texttocad/server": {
+     "capabilities": {
+      "activity": "<activity>",
+      "link": "<link>",
+      "pick": "<pick>",
+      "pickAny": "<pickAny>",
+      "reveal": "<reveal>"
+     },
+     "home": "<home>",
+     "identityToken": "<identityToken>",
+     "instance": "<instance>",
+     "notices": "<notices>",
+     "platform": "<platform>",
+     "release": "<release>",
+     "start": "<start>",
+     "update": "<update>"
+    }
    },
    "content": [
     {
@@ -40,9 +80,7 @@
     "launch": {
      "model": "<tmp>/project/parts/bracket.stl",
      "page": "viewer",
-     "pick": "<pick>",
-     "platform": "<platform>",
-     "protocol": 9,
+     "protocol": 11,
      "surface": "file",
      "version": "<version>"
     }
@@ -50,7 +88,33 @@
   },
   "cad_home": {
    "_meta": {
-    "dev.texttocad/httpToken": "<app-token>"
+    "dev.texttocad/home": {
+     "place": "recents",
+     "projects": [],
+     "q": null,
+     "recent": [],
+     "revision": "<revision>",
+     "rows": [],
+     "truncated": false
+    },
+    "dev.texttocad/httpToken": "<app-token>",
+    "dev.texttocad/server": {
+     "capabilities": {
+      "activity": "<activity>",
+      "link": "<link>",
+      "pick": "<pick>",
+      "pickAny": "<pickAny>",
+      "reveal": "<reveal>"
+     },
+     "home": "<home>",
+     "identityToken": "<identityToken>",
+     "instance": "<instance>",
+     "notices": "<notices>",
+     "platform": "<platform>",
+     "release": "<release>",
+     "start": "<start>",
+     "update": "<update>"
+    }
    },
    "content": [
     {
@@ -62,10 +126,7 @@
     "launch": {
      "model": null,
      "page": "home",
-     "pick": "<pick>",
-     "platform": "<platform>",
-     "protocol": 9,
-     "recents": [],
+     "protocol": 11,
      "surface": "sidebar",
      "version": "<version>"
     }
@@ -73,7 +134,47 @@
   },
   "cad_open": {
    "_meta": {
-    "dev.texttocad/httpToken": "<app-token>"
+    "dev.texttocad/document": {
+     "exports": [
+      "threemf",
+      "glb"
+     ],
+     "files": [
+      {
+       "name": "bracket.stl",
+       "size": 105,
+       "version": "<version>"
+      }
+     ],
+     "id": "<id>",
+     "kind": "stl",
+     "local": {
+      "path": "<tmp>/project/parts/bracket.stl",
+      "producers": [],
+      "project": null,
+      "sourcePresent": false
+     },
+     "name": "bracket.stl",
+     "version": "<version>"
+    },
+    "dev.texttocad/httpToken": "<app-token>",
+    "dev.texttocad/server": {
+     "capabilities": {
+      "activity": "<activity>",
+      "link": "<link>",
+      "pick": "<pick>",
+      "pickAny": "<pickAny>",
+      "reveal": "<reveal>"
+     },
+     "home": "<home>",
+     "identityToken": "<identityToken>",
+     "instance": "<instance>",
+     "notices": "<notices>",
+     "platform": "<platform>",
+     "release": "<release>",
+     "start": "<start>",
+     "update": "<update>"
+    }
    },
    "content": [
     {
@@ -85,9 +186,7 @@
     "launch": {
      "model": "<tmp>/project/parts/bracket.stl",
      "page": "viewer",
-     "pick": "<pick>",
-     "platform": "<platform>",
-     "protocol": 9,
+     "protocol": 11,
      "surface": "agent",
      "version": "<version>"
     }
@@ -96,7 +195,7 @@
   "cad_screenshot": {
    "content": [
     {
-     "text": "No CAD viewer with a model is open in this thread. Open one with cad_open, or render headless with `cad <type> snapshot`.",
+     "text": "No CAD viewer with a model is open in this thread. Open one with cad_open, or render headless with `cad snapshot`.",
      "type": "text"
     }
    ],
@@ -116,7 +215,47 @@
   },
   "cad_tab": {
    "_meta": {
-    "dev.texttocad/httpToken": "<app-token>"
+    "dev.texttocad/document": {
+     "exports": [
+      "threemf",
+      "glb"
+     ],
+     "files": [
+      {
+       "name": "bracket.stl",
+       "size": 105,
+       "version": "<version>"
+      }
+     ],
+     "id": "<id>",
+     "kind": "stl",
+     "local": {
+      "path": "<tmp>/project/parts/bracket.stl",
+      "producers": [],
+      "project": null,
+      "sourcePresent": false
+     },
+     "name": "bracket.stl",
+     "version": "<version>"
+    },
+    "dev.texttocad/httpToken": "<app-token>",
+    "dev.texttocad/server": {
+     "capabilities": {
+      "activity": "<activity>",
+      "link": "<link>",
+      "pick": "<pick>",
+      "pickAny": "<pickAny>",
+      "reveal": "<reveal>"
+     },
+     "home": "<home>",
+     "identityToken": "<identityToken>",
+     "instance": "<instance>",
+     "notices": "<notices>",
+     "platform": "<platform>",
+     "release": "<release>",
+     "start": "<start>",
+     "update": "<update>"
+    }
    },
    "content": [
     {
@@ -128,9 +267,7 @@
     "launch": {
      "model": "<tmp>/project/parts/bracket.stl",
      "page": "viewer",
-     "pick": "<pick>",
-     "platform": "<platform>",
-     "protocol": 9,
+     "protocol": 11,
      "surface": "tab",
      "version": "<version>"
     }
@@ -380,7 +517,7 @@
     "additionalProperties": false,
     "properties": {
      "source": {
-      "description": "A CAD file's absolute path, or a document id (a model's, which running its script prints).",
+      "description": "A CAD file's absolute path: a model's .xbf, which running its script writes, or any CAD file.",
       "type": "string"
      }
     },
@@ -412,7 +549,7 @@
     "additionalProperties": false,
     "properties": {
      "source": {
-      "description": "A CAD file's absolute path, or a document id (a model's, which running its script prints).",
+      "description": "A CAD file's absolute path: a model's .xbf, which running its script writes, or any CAD file.",
       "type": "string"
      },
      "view": {
@@ -494,7 +631,7 @@
     "openWorldHint": false,
     "readOnlyHint": true
    },
-   "description": "This view's one call each second: what it shows and watches, and what is waiting for it.",
+   "description": "This view's one call each second: what it shows and watches, its answer to a capture, and what is waiting for it and what changed since its cursor.",
    "inputSchema": {
     "additionalProperties": false,
     "properties": {
@@ -502,8 +639,26 @@
       "description": "The view's capability, from its launch's metadata.",
       "type": "string"
      },
-     "closed": {
-      "type": "boolean"
+     "capture": {
+      "additionalProperties": false,
+      "properties": {
+       "error": {
+        "type": "string"
+       },
+       "png": {
+        "type": "string"
+       },
+       "requestId": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "requestId"
+      ],
+      "type": "object"
+     },
+     "cursor": {
+      "type": "string"
      },
      "focused": {
       "type": "boolean"
@@ -526,11 +681,23 @@
      "watch": {
       "additionalProperties": false,
       "properties": {
-       "file": {
-        "type": [
-         "string",
-         "null"
-        ]
+       "documents": {
+        "items": {
+         "type": "string"
+        },
+        "type": "array"
+       },
+       "exports": {
+        "items": {
+         "type": "string"
+        },
+        "type": "array"
+       },
+       "places": {
+        "items": {
+         "type": "string"
+        },
+        "type": "array"
        }
       },
       "type": "object"
@@ -545,46 +712,6 @@
    },
    "name": "cad_sync",
    "title": "CAD sync"
-  },
-  {
-   "_meta": {
-    "ui": {
-     "visibility": [
-      "app"
-     ]
-    }
-   },
-   "annotations": {
-    "destructiveHint": false,
-    "openWorldHint": false,
-    "readOnlyHint": true
-   },
-   "description": "Answer the server's request for a capture.",
-   "inputSchema": {
-    "additionalProperties": false,
-    "properties": {
-     "app": {
-      "description": "The view's capability, from its launch's metadata.",
-      "type": "string"
-     },
-     "error": {
-      "type": "string"
-     },
-     "png": {
-      "type": "string"
-     },
-     "requestId": {
-      "type": "string"
-     }
-    },
-    "required": [
-     "requestId",
-     "app"
-    ],
-    "type": "object"
-   },
-   "name": "cad_capture_reply",
-   "title": "Answer CAD"
   },
   {
    "_meta": {

@@ -1,14 +1,33 @@
-import { createCadClient } from "@cad/core/client";
+import { createCadClient, createEventStream, createWorkspace } from "@cad/core/client";
 
 /**
- * The web viewer's connection to the server it was loaded from. Its catalog is read every two
- * seconds while the page is seen. A hidden page asks nothing: it is read again the moment it is
- * shown (`CadViewer` refreshes the catalog on visibility and focus), so a tab in the background is
- * current when it is shown, and a build's feed reads the catalog itself when the build settles.
- * The CAD app polls nothing; this is the web's alone.
+ * Whether the page is seen, and its changes (`visibilitychange`), as the event stream asks them.
+ * @param {Document} page
  */
-export function createWebCadClient({ document: page = globalThis.document, ...options } = {}) {
-  // The page is the engine's one page, at its origin: every request goes to the server's root,
-  // whichever document's path (`/<id>`) the page is at.
-  return createCadClient({ origin: "", ...options, shouldPoll: () => page.visibilityState !== "hidden" });
+export function pageVisibility(page) {
+  return {
+    hidden: () => page.visibilityState === "hidden",
+    subscribe(listener) {
+      page.addEventListener?.("visibilitychange", listener);
+      return () => page.removeEventListener?.("visibilitychange", listener);
+    },
+  };
+}
+
+/**
+ * The web viewer's connection to the engine it was loaded from, at the server's root whichever document's path
+ * (`/<id>`) the page is at: ONE stream of the engine's events for the tab (`GET /api/events`, `createEventStream`),
+ * opened for what the tab shows and watches, closed while the page is hidden and opened again, a resync, the moment it
+ * is shown, which says when the engine goes and comes back; the page's documents (`createCadClient`) and its workspace
+ * (`createWorkspace`: the home, the settings, the engine), each heard on that stream. Nothing is asked on a timer.
+ */
+export function createWebEngine({ document: page = globalThis.document, EventSource = globalThis.EventSource, fetch = globalThis.fetch } = {}) {
+  const events = typeof EventSource === "function" ? createEventStream({ origin: "", EventSource, fetch, visibility: pageVisibility(page) }) : null;
+  const client = createCadClient({ origin: "", fetch, events });
+  const workspace = createWorkspace({ origin: "", fetch, events });
+  return {
+    client,
+    workspace,
+    dispose() { client.dispose(); events?.dispose(); },
+  };
 }

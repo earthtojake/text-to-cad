@@ -1,8 +1,8 @@
 """A robot description as its readers articulate it: a tree of links, each placed at rest, with the
 visuals drawn on it and the joints between them -- what the engine's readers of a robot
 description make (``urdf_source``: a URDF and an SRDF's group states over it)
-and what the viewer's payload (the server's ``robot_payload``) and the
-stills (``formats/robot.py``) each take a view of. A description is read once, here; the two views
+and what the stills (``formats/robot.py``) take a view of, as the viewer's payload did (made in the viewer's page
+now, ``@cad/core``'s port of it). A description is read once, here; the two views
 translate shapes and units, and decide what each can draw.
 
 **The articulation** (``Articulation``): each link's rest frame in the description's space (the
@@ -100,7 +100,11 @@ class Dialect:
     def error(self, code: str, **fields: Any) -> SourceError:
         template = self.words.get(code, WORDS[code])
         assert template is not None, f"{code} is not refused in this dialect"
-        return SourceError(template.format(**fields), code, fields)
+        # What the file names (a joint's, a link's, a file's) said in one line, bounded, with no control character.
+        from cad.engine.bounded import plain
+
+        shown = {key: plain(value, 200) if isinstance(value, str) else value for key, value in fields.items()}
+        return SourceError(template.format(**shown), code, fields)
 
 
 # --- the articulation ---------------------------------------------------------------------------

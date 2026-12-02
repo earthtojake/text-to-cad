@@ -1,14 +1,18 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import * as THREE from "three";
 import { MousePointer2 } from "lucide-react";
 import { scenePartCount, viewFeaturesForKind } from "@cad/core/common/viewSettings.js";
+import { buildMeshScene } from "@cad/core/lib/render/meshScene.js";
+import { loadStlBodies } from "@cad/core/lib/render/stlMeshWorkerClient.js";
 import { useExportView } from "../../export/context.js";
-import { useViewerHost } from "../../host/context.js";
 import { useViewerMobile } from "../../file-viewer/responsive.js";
+import { useViewerHost } from "../../host/context.js";
 import { useControlUsage } from "../../usage/controls.js";
 import RendererShell from "../kit/shell/RendererShell.jsx";
 import { usePreviewState, useRendererShell } from "../kit/shell/useRendererShell.js";
 import { usePreviewScene } from "../kit/shell/usePreviewScene.js";
-import { noGeometryAlert } from "../kit/status/loadAlerts.js";
+import { documentAlert } from "../kit/status/loadAlerts.js";
+import { useMotionExclusion } from "../kit/tools/model-effects/motionExclusion.js";
 import { useSceneToolState, useSceneTools } from "../kit/tools/sceneTools.jsx";
 import { PointerPick } from "../kit/tools/select/usePointerPick.js";
 import { sceneCopyText, useSceneDescribe, useSceneInspect, useSceneReferences } from "../kit/tools/select/sceneReferences.jsx";
@@ -17,25 +21,24 @@ import { useSceneSelection } from "../kit/tools/select/useSceneSelection.js";
 import { useSceneVisibility } from "../kit/tools/select/useSceneVisibility.js";
 import VisibilityRow from "../kit/tools/select/VisibilityRow.jsx";
 import SceneTreeSection from "../kit/inspector/SceneTreeSection.jsx";
-import { useDeclinedSelectReference, useWorkspaceDocument, workspaceLoadAlert } from "../workspace/useWorkspaceDocument.js";
-import { MESH_DECLINED_LIVE_COMMANDS, MESH_TOOL, STL_TOOL_MODES, THREE_MF_TOOL_MODES } from "./tools.js";
-import { useMeshScene } from "./useMeshScene.js";
+import { useDocument } from "../workspace/useDocument.js";
+import { useDeclinedSelectReference, useDocumentResource, useViewServices } from "../workspace/viewServices.js";
+import { GLB_DECLINED_LIVE_COMMANDS, MEASURED_TOOL_MODES, MESH_DECLINED_LIVE_COMMANDS, MESH_TOOL, STL_TOOL_MODES } from "./tools.js";
+import { useGlbAnimation } from "./useGlbAnimation.js";
+import { MESH_OPENING, heldMesh, meshReader, rememberMesh, releaseMesh } from "./meshReader.js";
 import { TOOL_SHORTCUTS } from "../kit/tools/toolShortcuts.js";
 import { useI18n } from "@cad/ui/i18n";
 
 const SELECT_ICON = <MousePointer2 className="size-3" strokeWidth={2} aria-hidden="true" />;
 const NO_REFERENCES = Object.freeze([]);
-
-/** A slicer's print file (a 3MF of G-code, `useMeshScene`'s `sliced`): no model to draw, and nothing broken to retry or report. */
-function slicedFileAlert(fileRef, t) {
-  return { severity: "warning", reportable: false, summary: t("alert.sliced.summary"), title: t("alert.sliced.title"),
-    message: t("alert.sliced.message", { file: fileRef }), recovery: t("alert.sliced.recovery") };
-}
+const EXPLODE_OFF = Object.freeze({ exploded: { enabled: false, amount: 0 } });
+const CLIP_OFF = Object.freeze({ clip: { enabled: false, axis: "x", invert: false } });
+const suffixKind = path => String(path || "").split(/[?#]/)[0].split(".").pop().toLowerCase();
 
 /**
- * An STL that holds fewer whole triangles than its header counts (`useMeshScene`'s `readShort`): those it holds are
- * drawn, and the card says part of the model may be missing. A warning the person can put away and work on under;
- * nothing to retry or report, since reading the same bytes again reads the same triangles.
+ * An STL that holds fewer whole triangles than its header counts (`meshReader.js`'s `readShort`: `held` of `stated`):
+ * those it holds are drawn, and the card says part of the model may be missing. A warning the person can put away and
+ * work on under; nothing to retry or report, since reading the same bytes again reads the same triangles.
  */
 function readShortAlert(fileRef, { held, stated }, t, locale) {
   const number = value => new Intl.NumberFormat(locale).format(value);
@@ -44,29 +47,85 @@ function readShortAlert(fileRef, { held, stated }, t, locale) {
     recovery: t("alert.readShort.recovery") };
 }
 
+/**
+ * An STL's bodies (`stlBodies.js`, split in the STL worker), once its first scene -- one body, the whole file -- is on
+ * screen: a scene of a body a part in its place where there are several, owned here, else null.
+ */
+function useStlBodies(value, name) {
+  const [parted, setParted] = useState(null);
+  useEffect(() => {
+    const meshData = value?.meshData;
+    if (!value?.scene || !meshData || meshData.parts?.length) return undefined;
+    const controller = new AbortController();
+    let made = null;
+    // A split that fails keeps the scene shown.
+    loadStlBodies(meshData, { signal: controller.signal }).then((bodies) => {
+      if (controller.signal.aborted || !(bodies.parts?.length > 1)) return;
+      made = buildMeshScene(THREE, bodies, { name });
+      setParted({ of: value, scene: made });
+    }, () => {});
+    return () => { controller.abort(); made?.dispose(); };
+  }, [value, name]);
+  return parted?.of === value ? parted.scene : null;
+}
+
+/**
+ * ONE renderer for the mesh files -- an STL, a 3MF, a GLB -- over one reader (`meshReader.js`) and one set of tools:
+ * what differs by format is the reader's value's (`kind`, its scene, an STL's decode, its unit) and the scene's (a GLB's
+ * clips and rigid nodes, a 3MF's or an STL's objects), never a second file.
+ */
 function MeshSurface({ view, data }) {
   const { t, locale } = useI18n();
-  const document = useWorkspaceDocument({ view, data });
-  const loaded = useMeshScene({ entry: document.entry, resources: document.client.resources, name: view.file.name });
-  const scene = loaded.scene;
-  const loadAlert = useMemo(() => workspaceLoadAlert({
-    catalogError: document.catalogError, error: loaded.error, modelKey: document.modelKey, hasScene: Boolean(scene), t
-  }) || (loaded.sliced ? slicedFileAlert(document.modelKey, t) : loaded.empty ? noGeometryAlert(document.modelKey, t)
-    : loaded.readShort ? readShortAlert(document.modelKey, loaded.readShort, t, locale) : null),
-  [document.catalogError, loaded.error, loaded.empty, loaded.sliced, loaded.readShort, document.modelKey, scene, t, locale]);
-  // A 3MF has objects and a unit; an STL has bodies (`stlBodies.js`) and no unit, so nothing to measure in.
-  const threeMf = /\.3mf$/i.test(view.file.path);
-  const toolModes = threeMf ? THREE_MF_TOOL_MODES : STL_TOOL_MODES;
-  // Parts where the file has several objects or bodies to colour.
-  const features = useMemo(() => viewFeaturesForKind(threeMf ? "3mf" : "stl", { parts: scenePartCount(scene) }), [threeMf, scene]);
+  const host = useViewerHost();
+  const workspace = useViewServices({ view, data });
+  const { client } = workspace;
+  // The file on screen, read from its document and followed as it changes (`useDocument`): a GLB changes when any of
+  // its files does, its own or one it names beside it. One no longer there has the host reopen it, once.
+  // An STL or a 3MF opened again is drawn at once of the decode the page still holds, and read only where it moved.
+  const read = useMemo(() => meshReader({ name: view.file.name }), [view.file.name]);
+  const adopt = useCallback((_value, document) => { rememberMesh(client.documents, view.file.path, document); }, [client, view.file.path]);
+  const loaded = useDocument({ documents: client.documents, file: view.file.path, read, release: releaseMesh, adopt, opening: MESH_OPENING,
+    onGone: view.reload, initial: () => heldMesh(client.documents, view.file.path, view.file.name) });
+  const resource = useDocumentResource(view.file, loaded.version);
+  const value = loaded.value;
+  const kind = value?.kind || loaded.document?.kind || suffixKind(view.file.path);
+  const glb = kind === "glb";
+  // An STL draws its bodies once they are split; anything else its value's scene.
+  const bodies = useStlBodies(value, view.file.name);
+  const scene = bodies || value?.scene || null;
+  // An STL cut short draws the triangles it holds, under a warning that counts them (`readShort`), when nothing else is said.
+  const loadAlert = useMemo(() => documentAlert(loaded, { name: workspace.modelKey, t, empty: Boolean(value?.empty), sliced: Boolean(value?.sliced) })
+    || (value?.readShort ? readShortAlert(workspace.modelKey, value.readShort, t, locale) : null), [loaded, value, workspace.modelKey, t, locale]);
+  // A GLB and a 3MF have a unit; an STL has bodies (`stlBodies.js`) and no unit, so nothing to measure in.
+  const measurable = kind !== "stl";
+  const toolModes = measurable ? MEASURED_TOOL_MODES : STL_TOOL_MODES;
 
   const shellRef = useRef(null);
   const sceneRef = useRef(scene);
   sceneRef.current = scene;
+  // A GLB's clips: a routine let go puts its nodes back at rest, under Explode's -- Explode puts them back out.
+  const animation = useGlbAnimation(scene?.document || null, () => { sceneRef.current?.syncExplode?.(); shellRef.current?.requestRender(); });
   const preview = usePreviewState();
   const previewing = preview.previewing;
-  const tools = useSceneToolState({ toolModes, previewing, fileKey: document.modelKey, revision: loaded.revision,
-    measurable: threeMf, resource: document.resource });
+  // A routine takes the nodes where they were authored: Explode lets go of them before it plays,
+  // so the routine starts from (and goes back to) rest, never from where Explode put them.
+  const explodeAppliedRef = useRef(false);
+  const routine = useMemo(() => {
+    if (!animation) return null;
+    const settle = run => (...args) => {
+      if (explodeAppliedRef.current) {
+        sceneRef.current?.setExplode?.(0);
+        shellRef.current?.viewSettings.store.patch(EXPLODE_OFF);
+      }
+      return run(...args);
+    };
+    return { ...animation, onPlayToggle: settle(animation.onPlayToggle), onScrub: settle(animation.onScrub),
+      onClipSelect: settle(animation.onClipSelect), onRestart: settle(animation.onRestart) };
+  }, [animation]);
+
+  // ---- tools: Select (its parts), Draw, Measure where the file has a unit, Explode where it moves apart, Clip ------
+  const tools = useSceneToolState({ toolModes, previewing, fileKey: workspace.modelKey, revision: loaded.version,
+    measurable, resource: resource });
   const { measure } = tools;
   const requestHighlightFrame = useCallback(() => shellRef.current?.requestFrame?.(), []);
   const selection = useSceneSelection({ scene, requestRender: requestHighlightFrame });
@@ -74,22 +133,27 @@ function MeshSurface({ view, data }) {
   selectionRef.current = selection;
   // An STL's bodies arrive after its first scene (one body, the whole file): what was picked in it goes, since its
   // `b1` now names the largest body.
-  useEffect(() => { if (loaded.split) selectionRef.current.clear(); }, [loaded.split]);
-  // What is hidden and isolated (`useSceneVisibility.js`): the scene told, the frame drawn and the file's view saved.
+  useEffect(() => { if (bodies) selectionRef.current.clear(); }, [bodies]);
+  // What is hidden and isolated (`useSceneVisibility.js`), a row's parts or a whole file's: the scene told, the frame
+  // drawn and the file's view saved, so they come back with the file.
   const [stored] = useState(() => view.state);
   const requestVisibilityRender = useCallback(() => { shellRef.current?.requestRender(); shellRef.current?.scheduleStateSave(); }, []);
-  const visibility = useSceneVisibility({ scene, selection, stored, revision: loaded.revision, requestRender: requestVisibilityRender });
+  const visibility = useSceneVisibility({ scene, selection, stored, revision: loaded.version, requestRender: requestVisibilityRender });
   const visibilityRef = useRef(visibility);
   visibilityRef.current = visibility;
+  // Parts where the file has several objects, bodies or meshes to colour; Explode where it has several rigid nodes that
+  // draw (`glbScene.js`).
+  const features = useMemo(() => viewFeaturesForKind(kind, { parts: scenePartCount(scene), explodeParts: scene?.explodeParts || 0 }), [kind, scene]);
+  const live = useMemo(() => ({
+    declined: glb ? GLB_DECLINED_LIVE_COMMANDS : MESH_DECLINED_LIVE_COMMANDS,
+    commands: { clearSelection: () => selectionRef.current.clear() },
+    state: () => ({ [glb ? "selectedNodes" : "selectedObjects"]: [...selectionRef.current.selected] })
+  }), [glb]);
   const measureRef = useRef(measure);
   measureRef.current = measure;
-  const live = useMemo(() => ({
-    declined: MESH_DECLINED_LIVE_COMMANDS,
-    commands: { clearSelection: () => selectionRef.current.clear() },
-    state: () => ({ selectedObjects: [...selectionRef.current.selected] })
-  }), []);
   const escape = useMemo(() => ({
     active: selection.active || measure.drafting || measure.selected.length > 0 || visibility.isolated.length > 0,
+    // Escape cancels a measurement in progress, then lets go of what is picked, then of the isolation.
     handle: ({ toolInHand = false } = {}) => {
       const now = measureRef.current;
       if (now.drafting) { now.cancelDraft(); return true; }
@@ -103,34 +167,46 @@ function MeshSurface({ view, data }) {
   }), [selection.active, measure.drafting, measure.selected.length, visibility.isolated.length]);
 
   const shell = useRendererShell({
-    view, services: document.services, resource: document.resource, modelKey: document.modelKey, revisionKey: loaded.revision,
+    view, services: workspace.services, resource: resource, modelKey: workspace.modelKey, revisionKey: loaded.version,
     features, toolModes, tool: tools.tool, previewable: true, preview, scene, sceneEffects: true,
-    load: { busy: loaded.busy && !scene, updating: loaded.busy && Boolean(scene), progress: loaded.progress, alert: loadAlert },
-    live, escape, deleteSelection: measure.removeSelected, rendererState: visibility.rendererState,
-    // A prompt's annotation is in the scene's coordinates: the file's own unit.
-    annotationUnits: scene?.units?.unit || ""
+    load: { busy: loaded.busy && !scene, updating: loaded.updating, progress: loaded.progress, alert: loadAlert },
+    animation: routine, live, escape, deleteSelection: measure.removeSelected, rendererState: visibility.rendererState,
+    // A prompt's annotation is in the scene's coordinates: the file's own unit, a GLB's millimetres.
+    annotationUnits: value?.annotationUnits ?? ""
   });
   shellRef.current = shell;
-  useDeclinedSelectReference(document);
-  // Preview's own scene: the editor's sibling, over its geometry.
-  const previewScene = usePreviewScene(scene, previewing);
-  const previewView = useMemo(() => ({ scene: previewScene }), [previewScene]);
+  useDeclinedSelectReference(workspace);
 
-  // Export converts the file shown to the other two mesh kinds: its path names it and the bytes on
-  // screen (their catalog hash) are its revision; the server refuses a file that has changed since.
-  const host = useViewerHost();
-  const exportView = useMemo(() => scene && loaded.revision && document.modelKey && !host.environment.compact ? {
-    doc: document.modelKey, revision: loaded.revision, file: view.file.path, name: view.file.name
-  } : null, [scene, loaded.revision, document.modelKey, host.environment.compact, view.file.path, view.file.name]);
+  // ---- one motion at a time: Explode, the routine and Clip --------------------------------
+  const { view: viewSettings, store } = shell.viewSettings;
+  const explodeApplied = Boolean(viewSettings.exploded?.enabled && viewSettings.exploded.amount > 0);
+  const clipApplied = Boolean(viewSettings.clip?.enabled);
+  explodeAppliedRef.current = explodeApplied;
+  useMotionExclusion(workspace.modelKey, {
+    explode: { applied: explodeApplied, reset: () => store.patch(EXPLODE_OFF) },
+    clip: { applied: clipApplied, reset: () => store.patch(CLIP_OFF) },
+    animation: { applied: Boolean(animation?.enabled), reset: () => animation?.onRelease() }
+  });
+
+  // ---- Preview: its own scene, the editor's sibling over its geometry, and a GLB's own routine ---
+  const previewScene = usePreviewScene(scene, previewing);
+  const previewAnimation = useGlbAnimation(previewScene?.document || null, () => shell.frame.previewViewRef.current?.requestRender?.());
+  const previewView = useMemo(() => ({ scene: previewScene, animation: previewAnimation }), [previewScene, previewAnimation]);
+
+  // Export converts the file shown to the other mesh kinds: the document's own exports, at the version on screen, which
+  // its backend refuses where its files have changed since. A document with none (a share's, a file in hand) offers none.
+  const exportView = useMemo(() => scene && loaded.document?.exports && !host.environment.compact ? {
+    doc: loaded.document.id, revision: loaded.version, file: view.file.path, name: view.file.name, exports: loaded.document.exports
+  } : null, [scene, loaded.document, loaded.version, host.environment.compact, view.file.path, view.file.name]);
   useExportView(exportView);
-  const sceneTools = useSceneTools({ shell, scene, features, state: tools, measurable: threeMf, clearParts: selection.clear });
+  const sceneTools = useSceneTools({ shell, scene, features, state: tools, measurable, clearParts: selection.clear });
   const selectActive = !previewing && Boolean(scene) && shell.toolMode === MESH_TOOL.SELECT;
-  // Select picks a 3MF's objects and an STL's bodies.
+  // Select picks a GLB's nodes, a 3MF's objects and an STL's bodies.
   const strip = [shell.tools.own({ id: MESH_TOOL.SELECT, label: t("tool.select"), shortcut: TOOL_SHORTCUTS.select, icon: SELECT_ICON }), ...sceneTools.tools];
-  // The picked objects or bodies, as references (`model.3mf#o2.1`, `model.stl#b2`).
-  const { references, chips } = useSceneReferences({ scene, selection, resource: shell.frame.resource });
+  // The picked parts, as references (`model.glb#n12`, `model.3mf#o2.1`, `model.stl#b2`).
+  const { references, chips } = useSceneReferences({ scene, selection, resource: shell.frame.resource, subject: host.promptSubject });
   const resourcePath = shell.frame.resource?.path;
-  const nameObject = useCallback(reference => {
+  const namePart = useCallback(reference => {
     const id = reference?.resource?.path === resourcePath && reference.target?.kind === "cad-selector" ? reference.target.selectors[0] : "";
     const part = id ? sceneRef.current?.describePart?.(id) : null;
     return part ? { name: part.name, kind: "solid" } : "";
@@ -145,7 +221,7 @@ function MeshSurface({ view, data }) {
   const viewportRef = useRef(null);
   const contextMenuItems = scene && !previewing && shell.toolMode === MESH_TOOL.SELECT ? press => sceneMenuEntries({
     press, viewport: viewportRef.current, scene, selected: selectionRef.current.selected, t,
-    copyText: hit => sceneCopyText(shell.frame.resource, [...new Set([...selectionRef.current.selected, hit.id])]),
+    copyText: hit => sceneCopyText(shell.frame.resource, [...new Set([...selectionRef.current.selected, hit.id])], host.promptSubject),
     onCopy: text => { void Promise.resolve(host.clipboard.writeText(text)).catch(() => {}); },
     onSelect: (hit, selected) => selection.select(hit.id, { multiSelect: selected }),
     viewer: () => shellRef.current?.frame.viewerRef.current || null, visibility
@@ -156,14 +232,17 @@ function MeshSurface({ view, data }) {
     run: () => { const box = scene?.selectionBounds?.(selectionRef.current.selected); if (box) shellRef.current?.frame.viewerRef.current?.zoomToBounds?.(box); }
   };
 
+  // The view's panel, from the first frame: the Model tab, the file's nodes, objects or bodies (`SceneTreeSection.jsx`),
+  // a row each, a pick in it taking Select up and picking the part as a press on the model does; empty while the file
+  // loads. A file of one part has its one row; a GLB with no node, its one row too, the file's, which picks nothing.
+  const tree = useMemo(() => (scene ? glb && !scene.nodeTree?.length ? [{ id: "file", label: view.file.name, part: null, children: [] }] : scene.nodeTree : null),
+    [scene, glb, view.file.name]);
+  const sidebar = <SceneTreeSection tree={tree} selection={selection} active={!previewing} visibility={visibility}
+    onPick={() => { if (shellRef.current?.toolMode !== MESH_TOOL.SELECT) shellRef.current?.selectTool(MESH_TOOL.SELECT); }} />;
   // What is picked, as the frame reads it: the hover tip, and the chips' cards' rows.
   const described = useSceneDescribe(scene);
   const inspect = useSceneInspect({ scene: previewing ? null : scene, selection, describe: described });
 
-  // The view's panel, from the first frame: its Model tab the file's objects or bodies (`SceneTreeSection.jsx`), as a
-  // GLB's nodes are, a row each — a 3MF of one object, or an STL of one body, its one row — empty while the file loads.
-  const sidebar = <SceneTreeSection tree={scene ? scene.nodeTree : null} selection={selection} active={!previewing} visibility={visibility}
-    onPick={() => { if (shellRef.current?.toolMode !== MESH_TOOL.SELECT) shellRef.current?.selectTool(MESH_TOOL.SELECT); }} />;
   // Under Select on a phone, what is hidden or isolated and its way back, under the strip (`VisibilityRow.jsx`): there
   // the panel is a sheet over the model. A desktop's panel says it over the model's left edge.
   const usage = useControlUsage();
@@ -174,7 +253,7 @@ function MeshSurface({ view, data }) {
     isolatedCount={visibility.isolated.length} onExitIsolate={() => { usage.used("hidden_exit_isolate"); visibility.exitIsolate(); }} /> : null;
   return <RendererShell shell={shell} tools={strip} contextMenuItems={contextMenuItems} zoomToSelection={zoomToSelection} subToolbar={sceneTools.subToolbar ?? visibilityRow} previewView={previewView}
     inspect={inspect} sidebar={sidebar}
-    references={previewing ? NO_REFERENCES : references} referenceChips={previewing ? NO_REFERENCES : chips} nameReference={nameObject}
+    references={previewing ? NO_REFERENCES : references} referenceChips={previewing ? NO_REFERENCES : chips} nameReference={namePart}
     onClearReferences={() => { selection.clear(); measure.select([]); }}
     onSelectPress={sceneTools.onSelectPress} onSelectHover={sceneTools.onSelectHover}
     viewportOverlay={viewport => { viewportRef.current = viewport; return <>

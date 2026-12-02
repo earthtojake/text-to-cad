@@ -211,6 +211,20 @@ class EngineTelemetryTest(unittest.TestCase):
         self.assertNotIn("private", json.dumps(payload))
         self.assertNotIn(ident, json.dumps(payload))
 
+    def test_a_kicad_file_s_refused_snapshot_counts_nothing(self) -> None:
+        # cad drew a board and a schematic until 0.12; a still asked of one now (a board's Quick Edit packet, the
+        # library's api.snapshot) is refused, naming KiCad's own plot: no snapshot of a kind that failed.
+        from cad.engine import api
+        from cad.engine.snapshot import SnapshotRefused
+
+        for name in ("board.kicad_pcb", "design.kicad_sch"):
+            with self.subTest(name):
+                (self.tmp / name).touch()
+                refusal = SnapshotRefused("cad snapshot no longer draws one", part="source")
+                for args, heard in (((self.tmp / name, self.tmp / "out.png"), {}), ((), {"source": self.tmp / name})):
+                    told = api._facts("snapshot", args, {}, heard, None, refusal, 0.5)
+                    self.assertEqual(engine_telemetry.counts(told, "command"), {})
+
     def test_a_refused_snapshot_is_counted_by_the_part_of_its_request_it_refused_never_the_value(self) -> None:
         from cad.engine import api, worker
         from cad.engine.mechanism import KinematicsError
@@ -542,6 +556,49 @@ class EngineTelemetryTest(unittest.TestCase):
         self.assertEqual(Making.claims, [], "the second met the claim taken; the third, no consent, never asked")
         self.assertNotIn("secret", json.dumps(counted))
 
+    def test_an_inspection_of_a_step_meets_a_refused_reader_where_a_page_s_open_starts_nothing(self) -> None:
+        # A STEP is read with the kernel by the engine's own reads alone (``cad inspect``'s serve, a snapshot, an
+        # export): one whose reader the system refuses is that request's answer -- its one line with the loader's
+        # blocker named, and its type -- reported once per making by the daemon, as an export's is. A page's read of
+        # the same STEP reads nothing of it, so it starts no process and fails on none.
+        from cad.engine import serve
+        from cad_server._internal import kernel_load_hint
+        from cad_server.engine import daemon
+        from tests.python.support.router import router
+
+        refused = "DLL load failed while importing _multiprocessing: An Application Control policy has blocked this file."
+        built = []
+
+        def pool(*_args, **_kwargs):
+            built.append(True)
+            raise ImportError(refused, name="_multiprocessing")
+
+        KERNEL = "cad.engine.serve.KernelProcessesUnavailable"
+        step = self.tmp / "secret.step"
+        step.write_text("ISO-10303-21;\nEND-ISO-10303-21;\n", encoding="utf-8")
+        engine = daemon.Daemon(cap=1)
+        own = serve.Server(isolated=True)
+        self.addCleanup(own.stop)
+        sent: list[dict] = []
+        with mock.patch.object(serve.concurrent.futures, "ProcessPoolExecutor", pool), \
+                mock.patch.object(engine, "serve", return_value=own), \
+                mock.patch.object(kernel_load_hint, "sys", mock.Mock(platform="win32")):
+            read = router(server=own).read_document(path=str(step))
+            self.assertEqual((read["kind"], read["files"][0]["name"]), ("step", "secret.step"))
+            self.assertEqual(built, [], "a page's read starts no kernel process")
+            for _ in range(2):
+                engine.handle({"op": "serve", "path": str(step), "env": {}}, sent.append)
+        self.assertEqual([answer.get("type") for answer in sent], [KERNEL] * 2)
+        self.assertIn(f"ImportError: {refused}", sent[0]["failed"])
+        self.assertIn("Windows refused to load _multiprocessing", sent[0]["failed"])
+        self.assertEqual(len(built), 2, "each read tries the reader again")
+        # A refused pool is reported each time, as each read tried it (``engine_telemetry.first_report``): its own
+        # modules did not import, the cause ``import``.
+        counted = self.spooled()
+        self.assertEqual([[(crash["type"], crash["cause"]) for crash in line["crashes"]] for line in counted],
+                         [[(KERNEL, "import")]] * 2)
+        self.assertNotIn("Application Control", json.dumps(counted))
+
     def test_a_command_starts_the_sender_once_the_spool_has_waited_a_window(self) -> None:
         self.assertTrue(analytics.spool({"builds": [{"kind": "xbf", "via": "script", "outcome": "ok", "seconds": 1.0}]},
                                         path=self.settings))
@@ -611,7 +668,7 @@ class ThroughTheDaemonTest(unittest.TestCase):
 
     def spooled(self, lines: int) -> list[dict]:
         """The spool once it holds ``lines`` lines: the daemon keeps a build's count after its answer is sent."""
-        from tests.python.support.cache_fixtures import await_
+        from tests.python.support.store_fixtures import await_
 
         spool = self.state / analytics.SPOOL
 
@@ -633,9 +690,9 @@ class ThroughTheDaemonTest(unittest.TestCase):
             (self.folder / f"{name}.py").write_text(textwrap.dedent(f"""
                 import os
                 import build123d as bd
-                from cad.engine import stl, xbf
+                from cad.engine import stl, model
 
-                @xbf("XBF/{name}.xbf")
+                @model("XBF/{name}.xbf")
                 @stl("{name}.stl")
                 def {name}():
                     {{body}}
@@ -649,7 +706,7 @@ class ThroughTheDaemonTest(unittest.TestCase):
         self.assertEqual(script.returncode, 0, script.stderr)
         self.assertEqual(self.run_in("plate.py").returncode, 0)  # unchanged: its xbf taken whole
         # A command exports the xbf the script built: counted by the command, with the documents' worker started for it.
-        command = self.run_in("-m", "cad_server.cli", "xbf", "export", "XBF/plate.xbf", "plate.step")
+        command = self.run_in("-m", "cad_server.cli", "export", "XBF/plate.xbf", "plate.step")
         self.assertEqual(command.returncode, 0, command.stderr)
         self.assertEqual(self.run_in("raises.py").returncode, 1)  # the person's script: count alone
         self.assertEqual(self.run_in("dies.py").returncode, 1)  # its worker died under it: crashed
@@ -689,7 +746,8 @@ class ThroughTheDaemonTest(unittest.TestCase):
     def test_a_telemetry_batch_holds_no_id_and_no_path(self) -> None:
         """Verbs by document id -- a pointer model's and a shape's handed over, one refused, one whose body
         raised -- count kinds, outcomes and times: no id, script or state folder reaches the spool or the batch."""
-        from cad.engine.ids import canonical, model_id
+        from cad.engine.ids import canonical
+        from tests.python.support.ids import model_id
 
         (self.folder / "part.py").write_text(textwrap.dedent("""
             import build123d as bd
@@ -706,15 +764,15 @@ class ThroughTheDaemonTest(unittest.TestCase):
                 raise ValueError(f"broken in {__file__}")
         """), encoding="utf-8")
         run = self.run_in("-c", "import part, build123d as bd, cad\npart.part()\n"
-                                "print('SHAPE', cad.model(bd.Box(1, 2, 3), name='handed').id)\n"
+                                "print('SHAPE', cad.xbf(bd.Box(1, 2, 3), name='handed').id)\n"
                                 "try:\n    part.broken()\nexcept Exception:\n    pass\n")
         self.assertEqual(run.returncode, 0, run.stderr)
         pointer, handed = model_id(self.folder / "part.py", "part"), run.stdout.split("SHAPE ", 1)[1].split()[0]
         refused = model_id(self.folder / "part.py", "nowhere")
         for ident in (pointer, handed):
-            done = self.run_in("-m", "cad_server.cli", "model", "export", ident, str(self.folder / f"{ident}.stl"))
+            done = self.run_in("-m", "cad_server.cli", "export", ident, str(self.folder / f"{ident}.stl"))
             self.assertEqual(done.returncode, 0, done.stderr)
-        self.assertNotEqual(self.run_in("-m", "cad_server.cli", "model", "export", refused, str(self.folder / "x.stl")).returncode, 0)
+        self.assertNotEqual(self.run_in("-m", "cad_server.cli", "export", refused, str(self.folder / "x.stl")).returncode, 0)
         from tests.python.packages.cad_server.engine.test_snapshot import gl
 
         try:
@@ -723,7 +781,7 @@ class ThroughTheDaemonTest(unittest.TestCase):
         except unittest.SkipTest:
             drawn = False
         if drawn:
-            done = self.run_in("-m", "cad_server.cli", "model", "snapshot", pointer, str(self.folder / "part.png"))
+            done = self.run_in("-m", "cad_server.cli", "snapshot", pointer, str(self.folder / "part.png"))
             self.assertEqual(done.returncode, 0, done.stderr)
         spool = self.state / analytics.SPOOL
         spooled = spool.read_text(encoding="utf-8")
@@ -734,7 +792,11 @@ class ThroughTheDaemonTest(unittest.TestCase):
         self.assertEqual(outcomes.count(("stl", "ok")), 2, "both exports by id were counted")
         if drawn:
             self.assertTrue(any(counts.get("snapshots") for counts in counted), "the snapshot by id was counted")
-        # What the sender sends: the spool taken into a batch, kept beside the settings when nothing answers.
+        # What the sender sends: the spool taken into a batch, kept beside the settings when nothing answers. The
+        # engine stopped first, as in the test above: a recorder of its takes the kept file aside while it sends
+        # (``Recorder.send_kept``), so a read of that file beside a live engine may find none.
+        stopped = self.run_in("-m", "cad_server.engine", "stop")
+        self.assertEqual(stopped.returncode, 0, stopped.stderr)
         env = {**self.env, "CAD_API_URL": "http://127.0.0.1:9"}
         sent = subprocess.run([sys.executable, "-P", "-m", "cad_server._internal.telemetry_send"], env=env,
                               capture_output=True, text=True, timeout=120)

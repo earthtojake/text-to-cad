@@ -12,7 +12,7 @@ import threading
 import time
 import unittest
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import quote, urlsplit
 
 from cad_server.viewer.engine_app import LINK_EXPIRED_PAGE, TOKEN_NEEDED_PAGE, sign
 from tests.python.support import engine_daemon
@@ -123,6 +123,44 @@ class LauncherTest(unittest.TestCase):
                                                 r'HttpOnly; SameSite=Strict$')
         return {'Cookie': headers['set-cookie'].split(';')[0]}
 
+    def test_a_folder_named_opens_as_a_project_on_the_home(self):
+        work = self.root / 'work'
+        (work / 'STL').mkdir(parents=True)
+        (work / 'STL' / 'tag.stl').write_bytes(b'solid t\nendsolid t\n')
+        launched = self.launch('work')
+        [project] = launched['projects']
+        # Its page is the home at the project (`?project=<id>`, which the client reads), not the home itself, and the
+        # link signs it as it signs any page.
+        page = f"{launched['apiUrl']}/?project={project['id']}&token={launched['token']}"
+        self.assertEqual((project['name'], project['made'], launched['url'], project['url'], launched['documents']),
+                         ('work', True, page, page, []))
+        self.assertNotEqual(launched['url'], launched['home'])
+        status, _, body = self.get(launched, page[len(launched['apiUrl']):], token=False)
+        self.assertEqual((status, body), (200, b'<html>viewer</html>'))
+        # Without --json, the same page is the line printed, after each file's.
+        done = subprocess.run([sys.executable, '-m', 'cad_server.viewer', '--no-open', '--dist', str(self.dist),
+                               'work', 'work/STL/tag.stl'], env=self.env, cwd=self.root, capture_output=True, text=True,
+                              timeout=60)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        [file_page, project_page] = done.stdout.splitlines()
+        self.assertRegex(file_page, r'^http://127\.0\.0\.1:\d+/[0-9a-f-]{36}\?token=')
+        self.assertEqual(project_page, page)
+        status, _, body = self.get(launched, '/api/home?place=projects')
+        [listed] = json.loads(body)['projects']
+        self.assertEqual((status, listed['id'], listed['name']), (200, project['id'], 'work'))
+        folder = json.loads(self.get(launched, f"/api/home?place=project/{project['id']}/STL")[2])
+        self.assertEqual([row['name'] for row in folder['rows']], ['tag.stl'])
+        # Again, from inside it: the same project; a file in it is its page, as any file's is.
+        again = self.launch('.', 'tag.stl', cwd=work / 'STL')
+        self.assertEqual((again['projects'][0]['id'], again['projects'][0]['made']), (project['id'], False))
+        self.assertEqual(again['url'], again['documents'][0]['url'])
+        # The home folder is no project, and says what to open instead; nothing named beside it is opened.
+        other = self.root / 'other'
+        other.mkdir()
+        self.assertIn('home folder', self.launch('other', str(Path.home()), ok=False, reason='invalid_argument'))
+        self.assertEqual([listed['name'] for listed in json.loads(self.get(launched, '/api/home?place=projects')[2])['projects']],
+                         ['work'])
+
     def test_launches_reuse_one_engine_which_keeps_the_latest_launch_s_folder(self):
         b, c = self.root / 'b', self.root / 'c'
         b.mkdir()
@@ -134,10 +172,9 @@ class LauncherTest(unittest.TestCase):
         self.assertEqual({r['port'] for r in (first, again, latest)}, {first['port']})
         self.assertEqual([urlsplit(r['url']).path for r in (first, latest)], ['/', '/'])
         # One page: the most recent launch's folder, c, replacing b, which its relative files are read from.
-        status, _, data = self.get(first, '/api/v1/server')
+        status, _, data = self.get(first, '/api/server')
         self.assertEqual(status, 200)
         self.assertEqual(os.path.realpath(json.loads(data)['start']), os.path.realpath(c))
-        self.assertEqual(json.loads(data)['pid'], first['pid'])
         # Both launchers have exited; the shared server still serves the page.
         self.assertEqual(self.get(first, '/')[0], 200)
         self.assertIn('already serves', self.launch('--port', str(first['port']+1), ok=False))
@@ -153,19 +190,19 @@ class LauncherTest(unittest.TestCase):
         ident = file_id(part)
         self.assertEqual(urlsplit(launched['url']).path, f'/{ident}')
         self.assertEqual([row['id'] for row in launched['documents']], [ident])
-        # A symlink to it is the same document: one id, one catalog row.
+        # A symlink to it is the same document: one id.
         self.assertEqual(urlsplit(self.launch('link.stl')['url']).path, f'/{ident}')
         self.assertEqual(self.get(launched, f'/{ident}')[0], 200)
-        status, _, data = self.get(launched, f'/api/v1/documents/{ident}')
+        status, _, data = self.get(launched, f'/api/documents/{ident}')
         self.assertEqual(status, 200)
-        envelope = json.loads(data)
-        self.assertEqual((envelope['id'], os.path.realpath(envelope['entry']['file'])), (ident, os.path.realpath(part)))
-        status, _, data = self.get(launched, '/api/v1/documents?path=' + str(link))
-        self.assertEqual([row['id'] for row in json.loads(data)['documents']], [ident])
+        read = json.loads(data)
+        self.assertEqual((read['id'], os.path.realpath(read['local']['path'])), (ident, os.path.realpath(part)))
+        status, _, data = self.get(launched, '/api/documents?path=' + quote(str(link)))
+        self.assertEqual((status, json.loads(data)['id']), (200, ident))
         # An id nothing holds is missing, and says so; a script is no CAD file to open.
-        status, _, data = self.get(launched, '/api/v1/documents/6f1c2a4e-1b2c-5d3e-8f4a-0123456789ab')
+        status, _, data = self.get(launched, '/api/documents/6f1c2a4e-1b2c-5d3e-8f4a-0123456789ab')
         self.assertEqual(status, 404)
-        self.assertIn('is held', json.loads(data)['error'])
+        self.assertIn('is here', json.loads(data)['error'])
         # A script, a file of no type and one that is not there are the command line's (refused before the engine
         # is asked, as the engine refuses them), an id it does not hold the engine's to say: each by its reason.
         (self.root / 'model.py').write_text('print(1)\n', encoding='utf-8')
@@ -189,7 +226,7 @@ class LauncherTest(unittest.TestCase):
 
     def test_every_route_requires_token_and_keeps_host_and_post_gates(self):
         launch = self.launch()
-        for route in ('/', '/assets/app.js', '/app', '/api/v1/server', '/api/v1/documents', '/api/docs', '/mcp'):
+        for route in ('/', '/assets/app.js', '/app', '/api/server', '/api/server', '/api/documents', '/mcp'):
             self.assertEqual(self.get(launch, route, token=False)[0], 403, route)
             self.assertEqual(self.get(launch, route, headers={'Host': 'evil.example'})[0], 403, route)
         # A page load without a credential is refused with a static page (no script, no asset), never
@@ -225,7 +262,7 @@ class LauncherTest(unittest.TestCase):
                                          headers={**navigation, 'Sec-Fetch-Site': 'cross-site'})
         self.assertEqual((status, body, 'location' in headers), (200, b'<html>viewer</html>', False))
         arrived = self.session(headers)
-        self.assertEqual(self.get(launch, '/api/v1/server', token=False,
+        self.assertEqual(self.get(launch, '/api/server', token=False,
                                   headers={**arrived, 'Sec-Fetch-Site': 'same-origin'})[0], 200)
         # The link a launch prints lasts until the token is rotated, and the next launch prints the same text.
         self.assertGreater(int(link.split('.')[0]), time.time() + 100 * 365 * 86400)
@@ -248,13 +285,13 @@ class LauncherTest(unittest.TestCase):
             self.assertEqual((status, 'set-cookie' in headers), (200, False), (sent, site))
             self.assertIn(f'url=/?token={expired}'.encode(), body)
         # The link for the page's own address: the cookie's, as every route's, and none without.
-        status, _, data = self.get(launch, '/api/v1/local/link', token=False, headers={**cookie, 'Sec-Fetch-Site': 'same-origin'})
+        status, _, data = self.get(launch, '/api/local/link', token=False, headers={**cookie, 'Sec-Fetch-Site': 'same-origin'})
         fresh = json.loads(data)
         self.assertEqual((status, set(fresh)), (200, {'link', 'expires'}))
         self.assertEqual(int(fresh['link'].split('.')[0]), fresh['expires'])
         self.assertEqual(fresh['link'], link, 'the one link the launch printed, lasting until the token is rotated')
         self.assertEqual(self.get(launch, f"/?token={fresh['link']}", token=False)[0], 200, 'it opens the page')
-        self.assertEqual(self.get(launch, '/api/v1/local/link', token=False)[0], 403)
+        self.assertEqual(self.get(launch, '/api/local/link', token=False)[0], 403)
         for body in (TOKEN_NEEDED_PAGE, LINK_EXPIRED_PAGE):
             self.assertNotIn(b'<script', body)
             self.assertNotIn(b'?token=', body)
@@ -262,24 +299,24 @@ class LauncherTest(unittest.TestCase):
         status, headers, _ = self.get(launch, '/', token=False, headers={**cookie, **navigation})
         self.assertEqual((status, headers['referrer-policy']), (200, 'no-referrer'))
         self.session(headers)
-        self.assertNotIn('set-cookie', self.get(launch, '/api/v1/server', token=False, headers=cookie)[1])
+        self.assertNotIn('set-cookie', self.get(launch, '/api/server', token=False, headers=cookie)[1])
         old = {'Cookie': f'{name}={sign(master, "session", 30 * 86400, now=time.time() - 2 * 86400)}'}
-        self.session(self.get(launch, '/api/v1/server', token=False, headers=old)[1])
+        self.session(self.get(launch, '/api/server', token=False, headers=old)[1])
         # A sibling cookie that another page on this host set (cookies are host-scoped, not
         # port-scoped), even one a strict parser rejects, must not drop the engine's own cookie.
         for header in (f"x=y z; {cookie['Cookie']}", f"{cookie['Cookie']}; a[b]=1"):
-            status, _, _ = self.get(launch, '/api/v1/server', token=False, headers={'Cookie': header})
+            status, _, _ = self.get(launch, '/api/server', token=False, headers={'Cookie': header})
             self.assertEqual(status, 200, header)
-        self.assertEqual(self.get(launch, '/api/v1/server?token=%C3%A9', token=False)[0], 403)
+        self.assertEqual(self.get(launch, '/api/server?token=%C3%A9', token=False)[0], 403)
         # The cookie reaches every port of this host, so it admits only what the browser says came
         # from this origin or from the person (or from a client that is not a browser); a token or a
         # link in the header or the URL is admitted from anywhere, and another origin with neither not.
         for site, expected in (('same-origin', 200), ('none', 200), ('same-site', 403), ('cross-site', 403)):
-            status, _, body = self.get(launch, '/api/v1/server', token=False,
+            status, _, body = self.get(launch, '/api/server', token=False,
                                        headers={**cookie, 'Sec-Fetch-Site': site})
             self.assertEqual(status, expected, site)
-            self.assertEqual(self.get(launch, '/api/v1/server', headers={'Sec-Fetch-Site': site})[0], 200, site)
-            self.assertEqual(self.get(launch, '/api/v1/server', token=False, headers={'Sec-Fetch-Site': site})[0], 403)
+            self.assertEqual(self.get(launch, '/api/server', headers={'Sec-Fetch-Site': site})[0], 200, site)
+            self.assertEqual(self.get(launch, '/api/server', token=False, headers={'Sec-Fetch-Site': site})[0], 403)
         self.assertIn(b'cross-origin request refused', self.get(
             launch, '/', token=False, headers={**cookie, 'Sec-Fetch-Site': 'same-site'})[2])
         # Every page may be framed by its own origin alone: the client's, and the link-gone page.
@@ -289,7 +326,7 @@ class LauncherTest(unittest.TestCase):
                       headers={'Sec-Fetch-Dest': 'document'})[1]['content-security-policy'])
         conn = http.client.HTTPConnection('127.0.0.1', launch['port'], timeout=10)
         try:
-            conn.request('PATCH', '/api/v1/documents', body=b'{}', headers={'Authorization': 'Bearer '+launch['token']})
+            conn.request('POST', '/api/home', body=b'{}', headers={'Authorization': 'Bearer '+launch['token']})
             reply = conn.getresponse()
             self.assertEqual(reply.status, 403)
             reply.read()
@@ -311,7 +348,7 @@ class LauncherTest(unittest.TestCase):
         done = launch()
         self.assertEqual(done.returncode, 0, done.stderr)
         launched = json.loads(done.stdout)
-        status, _, data = self.get(launched, '/api/v1/server')
+        status, _, data = self.get(launched, '/api/server')
         self.assertEqual((status, os.path.realpath(json.loads(data)['start'])),
                          (200, os.path.realpath(os.path.expanduser('~'))))
         gone.mkdir()
@@ -325,7 +362,7 @@ class LauncherTest(unittest.TestCase):
                               env=self.env, cwd=self.root, capture_output=True, text=True, timeout=60)
         self.assertEqual(done.returncode, 0, done.stderr)
         launch = json.loads(done.stdout)
-        self.assertEqual(self.get(launch, '/api/v1/server')[0], 200)
+        self.assertEqual(self.get(launch, '/api/server')[0], 200)
 
 
 if __name__ == '__main__':

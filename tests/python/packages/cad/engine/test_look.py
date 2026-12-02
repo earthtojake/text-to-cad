@@ -1,8 +1,7 @@
-"""The regular display modes' look (``render/look.py``): one record, served at ``GET /api/v1/look``
-as the viewer reads it, with its environment image where the record says it is
-(``GET /api/v1/look/environment``), and the copy
-of it the viewer's tests parse (``packages/core/src/lib/xbf/__fixtures__/look.json``) the same
-record; the image decodes as three's HDRLoader decodes it, and maps onto the cube map OCCT reads."""
+"""The regular display modes' look (``render/look.py``): one record, its environment image served where the
+record says it is (``GET /api/look/environment``, the viewer's engine's), and the copy of it
+@cad/core holds (``packages/core/src/lib/xbf/look.generated.js``: what every page of the viewer draws by, with its
+build's own copy of the image, and what the viewer's tests parse) the module the record makes; the image decodes as three's HDRLoader decodes it, and maps onto the cube map OCCT reads."""
 
 from __future__ import annotations
 
@@ -15,32 +14,29 @@ from pathlib import Path
 import numpy as np
 
 from cad.engine.render.finish import cube_faces, decode_hdr, sample
-from cad.engine.render.look import LOOK
-from cad.engine.serve import Server
-from tests.python.support.http_listener import listener
+from cad.engine.render.look import LOOK, as_js
+from tests.python.support.event_stream import EngineFixture
 
-FIXTURE = Path(__file__).resolve().parents[5] / "packages" / "core" / "src" / "lib" / "xbf" / "__fixtures__" / "look.json"
-REGENERATE = ("regenerate it: PYTHONPATH=packages/cad/src python -c \"import json; from cad.engine.render.look "
-              "import LOOK; print(json.dumps(LOOK.json(), indent=2))\" > packages/core/src/lib/xbf/__fixtures__/look.json")
+GENERATED = Path(__file__).resolve().parents[5] / "packages" / "core" / "src" / "lib" / "xbf" / "look.generated.js"
 
 
 class LookTest(unittest.TestCase):
-    def test_the_engine_serves_the_record_and_its_environment(self) -> None:
-        server = Server(mesh_mode="inline", http_factory=listener)
-        server.start()
-        self.addCleanup(server.stop)
-        # As a page reads it (core's ``fetchXbfLook``): the record, then the image at the URL it names.
-        with urllib.request.urlopen(f"{server.url}/api/v1/look", timeout=30) as answer:
-            self.assertEqual(answer.status, 200)
-            served = json.loads(answer.read())
-        self.assertEqual(served, LOOK.json())
-        self.assertEqual(served["environment"]["url"], "/api/v1/look/environment")
-        with urllib.request.urlopen(f"{server.url}{served['environment']['url']}", timeout=30) as answer:
+    def test_the_engine_serves_the_environment_where_the_record_names_it(self) -> None:
+        fixture = EngineFixture()
+        self.addCleanup(fixture.close)
+        # The record is the page's own copy (below); the image is read at the URL it names.
+        self.assertEqual(LOOK.json()["environment"]["url"], "/api/look/environment")
+        url = f"http://127.0.0.1:{fixture.port}{LOOK.json()['environment']['url']}"
+        with urllib.request.urlopen(url, timeout=30) as answer:
             self.assertEqual(answer.status, 200)
             self.assertEqual(answer.read(), LOOK.environment_path.read_bytes())
 
     def test_the_viewers_copy_is_the_record(self) -> None:
-        self.assertEqual(json.loads(FIXTURE.read_text(encoding="utf-8")), LOOK.json(), REGENERATE)
+        text = GENERATED.read_text(encoding="utf-8")
+        self.assertEqual(text, as_js(), "regenerate: scripts/generated/regenerate.py")
+        # A module whose one export is the record, as the engine serves it.
+        body = text[text.index("Object.freeze(") + len("Object.freeze("):text.rindex(");")]
+        self.assertEqual(json.loads(body), LOOK.json())
 
     def test_the_environment_is_the_studio_in_the_documents_frame(self) -> None:
         image = decode_hdr(LOOK.environment_path.read_bytes())

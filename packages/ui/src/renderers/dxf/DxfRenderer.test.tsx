@@ -2,6 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { createCadClient } from '@cad/core/client';
+import { fakeCore, fixtureDxf } from '@cad/core/lib/xbf/__fixtures__/served.js';
 import userEvent from '@testing-library/user-event';
 import { FileViewer } from '../../../dist/file-viewer/index.js';
 import { createDxfRenderer } from '../../../dist/renderers/dxf/index.js';
@@ -12,7 +13,9 @@ import LAYERED from './__fixtures__/layered.drawing.json';
 
 // The DXF tab's chrome and its answers to the host, mounted the way a host mounts it: the
 // FileViewer over the real DXF registration and a real CAD client, whose backend is a fetch that
-// answers with the committed drawing payload (a DXF document's `drawing`). Only the canvas's 2D context and PNG
+// answers the document's read and its file's bytes at their version, and an events port that says when the file is
+// written again (`rewrite`), read by the page's stand-in for the view core, which draws them as
+// the committed drawing (what the core makes of the fixture). Only the core, the canvas's 2D context and PNG
 // encoder are stand-ins — what is PAINTED is the browser suite's; what the tab offers, what the
 // cursor says and what a host is told are decided here, above the pixels.
 
@@ -31,16 +34,24 @@ vi.mock('@cad/core/lib/drawing2d/index.js', async (importOriginal) => {
 const noop = () => {};
 const json = (body: unknown) => new Response(JSON.stringify(body), { headers: { 'content-type': 'application/json' } });
 
-// The file as the backend serves it: a test rewrites it, and decides how its next read answers.
+// The file as the backend serves it: a test rewrites it (its version), and decides how its next read answers: the
+// drawing the core makes of its bytes, or the server's own answer.
 let revision = 'one-sample';
-let readDrawing: () => Response | Promise<Response> = () => json(SAMPLE);
+let readDrawing: () => unknown = () => SAMPLE;
+// What hears the engine's events (the client's events port): `rewrite` writes the file again and says so, as a stream does.
+const hearing = new Set<(event: { event: string, data: unknown }) => void>();
+const rewrite = (next: string) => {
+  revision = next;
+  for (const onEvent of [...hearing]) onEvent({ event: 'document', data: { id: 'sample', version: next, files: [] } });
+};
+const events = { subscribe(_watched: unknown, onEvent: (event: { event: string, data: unknown }) => void) { hearing.add(onEvent); return () => { hearing.delete(onEvent); }; } };
 let copied: Promise<string> | string = '';
 const context2d = new Proxy({}, { get: (_target, key) => (key === 'canvas' ? undefined : key === 'measureText' ? (text: string) => ({ width: text.length * 7 }) : noop), set: () => true });
 
 beforeEach(() => {
   painted.length = 0;
   revision = 'one-sample';
-  readDrawing = () => json(SAMPLE);
+  readDrawing = () => SAMPLE;
   copied = '';
   vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => setTimeout(() => callback(performance.now()), 0));
   vi.stubGlobal('cancelAnimationFrame', (handle: number) => clearTimeout(handle));
@@ -58,21 +69,21 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
 /** One pane of the harness: a host, a workspace, host commands and a live binding, and the tab. */
-async function openDrawing(destinationKind = 'composer', notice: ReactNode = null, promptFiles?: any, { drawn = true } = {}) {
-  const fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+async function openDrawing(destinationKind = 'composer', notice: ReactNode = null, promptFiles?: any, { drawn = true, subject = null as object | null } = {}) {
+  const fetch = vi.fn(async (input: RequestInfo | URL) => {
     const url = new URL(String(input));
-    if (url.pathname.endsWith('/api/v1/documents') && init?.method === 'POST') {
-      return new Response(JSON.stringify({ id: 'sample', kind: 'dxf', api: '/api/v1/documents/dxf/sample' }), { status: 201, headers: { 'content-type': 'application/json' } });
+    // The document's read: its one file at the version it is now.
+    if (url.pathname.endsWith('/api/documents') && url.searchParams.get('path') === FILE) {
+      return json({ id: 'sample', kind: 'dxf', name: 'sample.dxf', version: revision, files: [{ name: 'sample.dxf', size: 4096, version: revision }], exports: [] });
     }
-    if (url.pathname.endsWith('/api/v1/documents')) {
-      return json({ documents: [{ entry: { kind: 'dxf', file: FILE, url: '/sample.dxf', hash: revision, bytes: 4096 }, revision }] });
+    if (url.pathname.endsWith('/api/documents/sample/file') && url.searchParams.get('name') === 'sample.dxf') {
+      const found = await readDrawing();
+      return found instanceof Response ? found : new Response(fixtureDxf(found as object), { headers: { 'x-cad-version': revision } });
     }
-    if (url.pathname.endsWith('/api/v1/server')) return json({ backend: 'cadgen' });
-    if (url.pathname.endsWith('/api/v1/documents/dxf/sample/drawing')) return readDrawing();
     return new Response('', { status: 404 });
   });
-  const client = createCadClient({ origin: 'http://viewer.test/one', pollIntervalMs: 0, fetch: fetch as typeof globalThis.fetch });
-  await client.refresh();
+  const client = createCadClient({ origin: 'http://viewer.test/one', fetch: fetch as typeof globalThis.fetch,
+    viewCore: fakeCore({ partOf: () => null }) as never, events });
 
   let commandSnapshot: Record<string, any> = {};
   const listeners = new Set<() => void>();
@@ -94,7 +105,7 @@ async function openDrawing(destinationKind = 'composer', notice: ReactNode = nul
   const destination = { kind: destinationKind, available: destinationKind !== 'unavailable' };
   const delivered: Array<{ type: string; parts: string[] }> = [];
   const host = {
-    promptFiles,
+    promptFiles, ...(subject ? { promptSubject: subject } : {}),
     files: {
       id: 'one',
       stat: async (path: string) => ({ path, name: path.split('/').pop(), kind: 'file', size: 400, extension: 'dxf' })
@@ -129,7 +140,6 @@ async function openDrawing(destinationKind = 'composer', notice: ReactNode = nul
   });
   // The fitted picture is on the canvas.
   await waitFor(() => expect(painted.length).toBeGreaterThan(0));
-  const refresh = () => act(async () => { await client.refresh(); });
   // A press that lets go where it went down, at a drawing point under the fitted view (the pane is
   // 1200 × 700 at the page's origin).
   const tap = (x: number, y: number, init: Record<string, unknown> = {}) => {
@@ -138,7 +148,7 @@ async function openDrawing(destinationKind = 'composer', notice: ReactNode = nul
     fireEvent.pointerDown(canvas, at);
     fireEvent.pointerUp(canvas, at);
   };
-  return { pane, canvas, commands, request, delivered, refresh, tap, get controller() { return controller; }, dispose: () => client.dispose() };
+  return { pane, canvas, commands, request, delivered, tap, get controller() { return controller; }, dispose: () => client.dispose() };
 }
 
 it('Select draws the shared box on a plain drag, one solid blue box taking what it touches whichever way it is drawn, and a Shift drag pans, with the 3D views\' cursor; a tap does not move the view', async () => {
@@ -276,6 +286,18 @@ it('Select picks an entity by handle: lit, a Quick Edit chip by type and layer (
   dispose();
 });
 
+it("where the host's prompts name the drawing otherwise (a shared model's link), Copy Reference names an entity by it", async () => {
+  const link = 'https://cad.example/AbCdEfGhIjKlMnOpQrSt_-';
+  const drawing = await openDrawing('clipboard', null, undefined, { subject: { resource: { kind: 'url', url: link } } });
+  // A secondary press on the red circle (handle 33): its reference first in the view's menu.
+  drawing.tap(34, 40, { pointerId: 2, button: 2 });
+  const menu = await screen.findByRole('menu');
+  fireEvent.click(within(menu).getByRole('menuitem', { name: 'Copy Reference' }));
+  await waitFor(() => expect(copied).not.toBe(''));
+  expect(await copied).toBe(`${link}#h33`);
+  drawing.dispose();
+});
+
 // A finger has no Shift: its tap adds what it lands on and takes out what is picked, and on nothing it clears at once.
 // A tap that would take something out waits the double-click window, which a double-click drops: a double-click never
 // takes the selection away (`docs/viewer-ux.md`, "Selection and gestures").
@@ -372,7 +394,7 @@ it('host commands a flat drawing cannot answer are declined in words', async () 
 });
 
 it('a drawing with layers and blocks has the docked panel and its Layers tab: a layer hidden is not drawn, a block reference is picked from it', async () => {
-  readDrawing = () => json(LAYERED);
+  readDrawing = () => LAYERED;
   const { pane, dispose } = await openDrawing();
   // The view's panel, a board's: docked at the left, its search, then its one tab, Layers, its title.
   const aside = await waitFor(() => { const element = pane.querySelector<HTMLElement>('[data-flat-panel]'); expect(element).not.toBeNull(); return element!; });
@@ -381,7 +403,7 @@ it('a drawing with layers and blocks has the docked panel and its Layers tab: a 
   expect(within(aside).getByRole('tabpanel', { name: 'Layers' })).toBeTruthy();
   const list = aside.querySelector<HTMLElement>('[data-drawing-layers]')!;
   expect([...list.querySelectorAll('[data-layer-row]')].map(row => row.getAttribute('data-layer-row')))
-    .toEqual(['CUT', 'BEND', 'ENGRAVE', 'HARDWARE', 'CENTRE', '0']);
+    .toEqual(['CUT', 'BEND', 'ENGRAVE', 'HARDWARE', 'CENTRE']);
   // The Model tree's rows: ONE glyph slot each. A layer's colour takes it; a layer with blocks under it has its
   // chevron there, and its colour after its name; its block references hang a level under it, their slot a block's glyph.
   const slots = (row: Element) => [...row.querySelectorAll('[data-tree-row-glyph]')];
@@ -460,20 +482,23 @@ it('a select-reference request is consumed without a notification', async () => 
   dispose();
 });
 
-it('an unreadable drawing shows the server\'s own sentence, and an empty one says it is empty', async () => {
-  readDrawing = () => new Response(JSON.stringify({ error: 'broken.dxf is not a readable DXF document' }),
-    { status: 400, headers: { 'content-type': 'application/json' } });
+it('a drawing the core answers no drawing of is said as a drawing the CAD reader could not read, and an empty one says it is empty', async () => {
+  readDrawing = () => ({ ...SAMPLE, primitives: [{ type: 'nurbs-surface', layer: '0', color: null, geometry: [] }] });
   const broken = await openDrawing('composer', null, undefined, { drawn: false });
   const text = (await within(broken.pane).findByRole('alert')).textContent;
-  for (const said of [/The viewer couldn’t complete the request/, /HTTP 400/, /not a readable DXF document/, /Retry/]) expect(text).toMatch(said);
+  for (const said of [/The drawing could not be read/, /The viewer’s CAD reader failed while reading “\/models\/sample\.dxf”/, /nurbs-surface/, /Retry/]) expect(text).toMatch(said);
+  expect(text).not.toMatch(/the model|other open models|3D kernel/i);
   expect(broken.pane.querySelector('[data-viewer-loading]')).toBeNull();
   broken.dispose();
   cleanup();
 
-  readDrawing = () => json({ schemaVersion: SAMPLE.schemaVersion, units: SAMPLE.units, bounds: null, layers: [], entities: [], fonts: [], primitives: [] });
+  readDrawing = () => ({ schemaVersion: SAMPLE.schemaVersion, units: SAMPLE.units, bounds: null, layers: [], entities: [], fonts: [], primitives: [],
+    skipped: { '3DSOLID': 2 } });
   const empty = await openDrawing('composer', null, undefined, { drawn: false });
   const said = await waitFor(() => { const found = empty.pane.querySelector('[data-drawing-empty]'); expect(found).not.toBeNull(); return found!; });
   expect(said.textContent).toMatch(/no geometry in its modelspace/);
+  // What it holds and does not draw is in its details, as the core names it.
+  expect(said.getAttribute('title')).toBe('3DSOLID × 2');
   expect(within(empty.pane).queryByRole('alert')).toBeNull();
   empty.dispose();
 });
@@ -482,7 +507,7 @@ it('an unreadable drawing shows the server\'s own sentence, and an empty one say
 // panel open then as it is once the drawing is on screen.
 it('a drawing has its Layers from the first frame, open as it stays once the drawing is in', async () => {
   let release = noop;
-  readDrawing = () => new Promise(resolve => { release = () => resolve(json(LAYERED)); });
+  readDrawing = () => new Promise(resolve => { release = () => resolve(LAYERED); });
   const { pane, dispose } = await openDrawing('composer', null, undefined, { drawn: false });
   const aside = await waitFor(() => { const element = pane.querySelector<HTMLElement>('aside[data-flat-panel]'); expect(element).not.toBeNull(); return element!; });
   const toggle = () => pane.querySelector('[data-viewer-navbar] [data-navbar-panel]')!.getAttribute('aria-expanded');
@@ -493,20 +518,20 @@ it('a drawing has its Layers from the first frame, open as it stays once the dra
   expect([first, aside.querySelector('[data-flat-panel-heading]')!.textContent, pane.querySelector('[aria-busy="true"]') !== null, rows(), placeholders(),
     within(aside).getByRole('status').textContent]).toEqual(['true', 'Layers', true, [], 6, 'Loading']);
   await act(async () => { release(); });
-  await waitFor(() => expect(rows()).toEqual(['CUT', 'BEND', 'ENGRAVE', 'HARDWARE', 'CENTRE', '0']));
+  await waitFor(() => expect(rows()).toEqual(['CUT', 'BEND', 'ENGRAVE', 'HARDWARE', 'CENTRE']));
   expect([placeholders(), aside.querySelector('[aria-busy="true"]')]).toEqual([0, null]);
   expect(toggle()).toBe(first);
   dispose();
 });
 
-it('a rewritten drawing stays on screen while its next revision is read, and after one that will not read', async () => {
-  const { pane, canvas, refresh, dispose } = await openDrawing();
+it('a rewritten drawing stays on screen while its next version is read, and after one that will not read', async () => {
+  const { pane, canvas, dispose } = await openDrawing();
   let release = noop;
-  readDrawing = () => new Promise(resolve => { release = () => resolve(json(SAMPLE)); });
-  revision = 'two-sample';
-  await refresh();
+  readDrawing = () => new Promise(resolve => { release = () => resolve(LAYERED); });
+  // The file written again: the page hears its next version, and reads it.
+  rewrite('two-sample');
   // The same drawing on the same canvas, nothing covering it: the update is said top-centre.
-  expect(await within(pane).findByText('Updating drawing…')).toBeTruthy();
+  expect(await within(pane).findByText('Updating drawing…', {}, { timeout: 5000 })).toBeTruthy();
   expect(pane.querySelector('[data-drawing-surface] canvas')).toBe(canvas);
   expect(pane.querySelector('[aria-busy="true"]')).not.toBeNull();
   expect(pane.textContent).not.toContain('Reading drawing');
@@ -514,11 +539,10 @@ it('a rewritten drawing stays on screen while its next revision is read, and aft
   await waitFor(() => expect(pane.querySelector('[aria-busy="false"]')).not.toBeNull());
   expect(within(pane).queryByText('Updating drawing…')).toBeNull();
 
-  // A revision that will not read leaves the last drawing to use, with the failure beside it.
-  readDrawing = () => new Response('the drawing is truncated', { status: 500 });
-  revision = 'three-sample';
-  await refresh();
-  expect(await within(pane).findByText(/The existing drawing remains visible/)).toBeTruthy();
+  // A version that will not read leaves the last drawing to use, with the failure beside it.
+  readDrawing = () => ({ ...SAMPLE, primitives: 'none' });
+  rewrite('three-sample');
+  expect(await within(pane).findByText(/couldn’t be read in this page. You’re still viewing the previous version/, {}, { timeout: 5000 })).toBeTruthy();
   expect(pane.querySelector('[data-drawing-surface] canvas')).toBe(canvas);
   expect(pane.textContent).not.toContain('Reading drawing');
   dispose();
@@ -526,8 +550,7 @@ it('a rewritten drawing stays on screen while its next revision is read, and aft
 
 
 it('a measurement on a drawing is Measure\'s row\'s chip, and opens no Quick Edit', async () => {
-  const promptFiles = { create: vi.fn(async () => ({ snapshot: '/tmp/drawing.snapshot.json' })), read: vi.fn(), save: vi.fn() };
-  const { tap, dispose } = await openDrawing('clipboard', null, promptFiles);
+  const { tap, dispose } = await openDrawing('clipboard');
   fireEvent.click(screen.getByRole('button', { name: 'Measure', exact: true }));
   expect(screen.queryByRole('toolbar', { name: 'Measurements' })).toBeNull();
   tap(0, 0);
@@ -535,6 +558,5 @@ it('a measurement on a drawing is Measure\'s row\'s chip, and opens no Quick Edi
   const row = await screen.findByRole('toolbar', { name: 'Measurements' });
   expect(within(row).getByRole('button', { name: 'Measurement 1: 100.00 mm' })).toBeTruthy();
   expect(screen.getByRole('region', { name: 'Quick Edit' }).querySelector('[data-quick-edit-context]')).toBeNull();
-  expect(promptFiles.create).not.toHaveBeenCalled();
   dispose();
 });

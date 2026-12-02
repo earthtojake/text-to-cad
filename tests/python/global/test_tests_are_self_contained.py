@@ -6,7 +6,9 @@ outputs are generated (gitignored, absent in CI), and a test that reaches into i
 either fails on a fresh clone or passes only because a developer built something
 earlier. Each test writes the small model it
 needs (a `bd.Box` is enough for every contract that is not about geometry), or
-reads a tiny fixture committed with the tests.
+reads a tiny fixture committed with the tests. A policy test may read a source file
+tracked there, through the code it holds to it (test_skill_ab_tasks.py: the A/B
+bench's seeds and the sample boards they edit).
 
 The runner gives every test file an engine daemon of its own; a test that spawns a
 build should still set CAD_ENGINE_DIR itself so a direct `python -m unittest`
@@ -14,7 +16,7 @@ never builds on the developer's daemon (that is a convention, not something this
 guard can tell apart from a subprocess that merely runs Python). A test module that names
 an engine folder names its own state and cache folders too, or calls
 ``engine_daemon.isolate``: an engine with only its folder its own still records and caches
-its documents in the developer's (they then show in every `cad status`).
+its documents in the developer's (they then show in every `cad server status`).
 """
 
 from __future__ import annotations

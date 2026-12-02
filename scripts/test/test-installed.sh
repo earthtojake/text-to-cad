@@ -17,8 +17,10 @@
 # editable ones, or this would silently test the source tree again. See _link_repo_deps.
 #
 # Usage: scripts/test/test-installed.sh [--wheels DIR]
-#   DIR holds cad's wheel and its aliases' (cad, cad_server, cad_mcp), as
-#   scripts/release/check-wheel-contents.sh leaves them; without it they are built.
+#   DIR holds cad's wheel and its aliases' (cad, cad_server, cad_mcp), as scripts/release/check-wheel-contents.sh
+#   leaves them (and in DIR/cad-occt, with the wheels kept, the cad-occt wheel cad requires); without it they are built.
+#   --cad-occt DIR: the folder holding that cad-occt wheel (a release's, from PyPI), else DIR/cad-occt, else it is
+#   built from what packages/cad-occt/dist holds (packages/cad-occt/scripts/wheel.sh).
 # The uv tool and the old way install the same wheels written again as a release no index holds, above PyPI's
 # newest (scripts/test/real_computer.py stamp and publish): an index's release never stands in. They need uv and
 # the network (the wheels' dependencies).
@@ -34,15 +36,22 @@ source "$SCRIPT_DIR/common.sh"
 # cad's command, and the one its cad-mcp alias keeps.
 COMMAND=cad
 SHIM_COMMAND=cad-mcp
-USAGE="Usage: scripts/test/test-installed.sh [--wheels DIR]"
+USAGE="Usage: scripts/test/test-installed.sh [--wheels DIR] [--cad-occt DIR]"
 
 WHEELS=""
+OCCT_WHEELS=""
 while [ "$#" -gt 0 ]; do
   case "$1" in
     --wheels)
       [ "$#" -ge 2 ] || { echo "--wheels requires a folder" >&2; exit 2; }
       [ -d "$2" ] || { echo "no such folder: $2" >&2; exit 2; }
       WHEELS="$(cd "$2" && pwd -P)"
+      shift 2
+      ;;
+    --cad-occt)
+      [ "$#" -ge 2 ] || { echo "--cad-occt requires a folder" >&2; exit 2; }
+      [ -d "$2" ] || { echo "no such folder: $2" >&2; exit 2; }
+      OCCT_WHEELS="$(cd "$2" && pwd -P)"
       shift 2
       ;;
     -h|--help)
@@ -120,8 +129,20 @@ if [ -z "$WHEELS" ]; then
 else
   step "Use the supplied wheels"
 fi
+# The cad-occt wheel cad requires: --cad-occt's, else the wheels' cad-occt folder's (as check-wheel-contents.sh leaves
+# it), else built from the tree's (packages/cad-occt/scripts/wheel.sh: the library and module its dist/ holds). The
+# releases below are written from this run's own folder of both, so a folder given is never written to.
+if [ -z "$OCCT_WHEELS" ] && [ -d "$WHEELS/cad-occt" ]; then OCCT_WHEELS="$WHEELS/cad-occt"; fi
+if [ -z "$OCCT_WHEELS" ]; then
+  OCCT_WHEELS="$WORK/cad-occt"
+  PYTHON="$PYTHON_BIN" "$REPO_ROOT/packages/cad-occt/scripts/wheel.sh" "$OCCT_WHEELS" >"$WORK/occt.log" 2>&1 \
+    || { cat "$WORK/occt.log" >&2; fail "cad-occt's wheel, which cad requires"; }
+fi
+occt=("$OCCT_WHEELS"/cad_occt-[0-9]*-py3-none-*.whl)
+[ "${#occt[@]}" -eq 1 ] && [ -f "${occt[0]}" ] || fail "expected one cad-occt wheel in $OCCT_WHEELS"
+echo "   $(basename "${occt[0]}")"
 # cad's wheel and its two aliases': a wheel's name spells a distribution's hyphens as underscores.
-installing=()
+installing=("${occt[0]}")
 for distribution in cad cad_server cad_mcp; do
   found=("$WHEELS/$distribution"-[0-9]*.whl)
   [ "${#found[@]}" -eq 1 ] && [ -f "${found[0]}" ] || fail "expected one $distribution wheel in $WHEELS"
@@ -155,8 +176,14 @@ for package in (cad, cad_server, cad_mcp, cadgen):
     if "site-packages" not in where.parts:
         sys.exit(f"FAIL: imported {package.__name__} from {where}, not an installed wheel")
     print(f"   {package.__name__} at {where.parent}")
+# cad-occt, which cad requires: the wheel's, with the native library its reads load.
+import cad_occt
+library = cad_occt.library()
+if library is None or "site-packages" not in library.resolve().parts:
+    sys.exit(f"FAIL: cad-occt's native library is {library}, not the installed wheel's")
+print(f"   cad_occt at {library.parent}")
 import cad.build123d
-if cadgen.build123d is not cad.build123d or cadgen.model is not cad.model:
+if cadgen.build123d is not cad.build123d or cadgen.model is not cad.xbf:
     sys.exit("FAIL: the cadgen alias is not the library's own modules and names")
 # One distribution, cad: each package that reports a release reports cad's, never an alias's (cad_mcp, the
 # transport inside cad, reports none of its own).
@@ -219,7 +246,11 @@ done <"$WORK/commands.txt"
 RELEASE="$("$VENV/bin/python" -c 'import cad; print(cad.__version__)')"
 STAMP="$("$PYTHON_BIN" "$REPO_ROOT/scripts/test/real_computer.py" stamp "$((9000 + $$ % 900))")" \
   || fail "the release to stamp the wheels with"
-"$PYTHON_BIN" "$REPO_ROOT/scripts/test/real_computer.py" publish "$WHEELS" "$STAMP" "$WORK/stamped" >/dev/null \
+RELEASED="$WORK/released"
+mkdir -p "$RELEASED/cad-occt"
+cp "$WHEELS"/*.whl "$RELEASED/"
+cp "${occt[0]}" "$RELEASED/cad-occt/"
+"$PYTHON_BIN" "$REPO_ROOT/scripts/test/real_computer.py" publish "$RELEASED" "$STAMP" "$WORK/stamped" >/dev/null \
   || fail "writing the wheels again as $STAMP"
 UV=(uv)
 command -v uv >/dev/null 2>&1 || UV=("$PYTHON_BIN" -m uv)
@@ -320,10 +351,10 @@ step "Serve the CAD app over MCP through the shim, as an agent host starts it"
 cat >"$WORK/host.py" <<'PY'
 import json, os, subprocess, sys, threading
 
-# Served cards through the development switch (CAD_MCP_PRESENTATION): a host that is not the Codex app is
-# offered no tools, and cards show the page and its launch with no tab to wait for.
+# Served tabs through the development switch (CAD_MCP_PRESENTATION): a host that is not the Codex app is
+# offered no tools otherwise.
 server = subprocess.Popen([sys.argv[1]], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True,
-                          env={**os.environ, "CAD_MCP_PRESENTATION": "inline"})
+                          env={**os.environ, "CAD_MCP_PRESENTATION": "tabs"})
 # Bounds a hang, not the work.
 watchdog = threading.Timer(900, server.kill)
 watchdog.daemon = True
@@ -346,24 +377,24 @@ def call(request_id, method, params):
     sys.exit(f"FAIL: {os.path.basename(sys.argv[1])} exited during {method}")
 
 
-# As an MCP Apps host shown cards: it is served the page.
+# As an MCP Apps host shown tabs: it is served the page.
 ui = {"extensions": {"io.modelcontextprotocol/ui": {"mimeTypes": ["text/html;profile=mcp-app"]}}}
 call(1, "initialize", {"protocolVersion": "2025-06-18", "capabilities": ui, "clientInfo": {"name": "test-installed", "version": "0"}})
 send({"method": "notifications/initialized"})
 tools = {tool["name"]: tool for tool in call(2, "tools/list", {})["tools"]}
-uri = tools["cad_show"]["_meta"]["ui"]["resourceUri"]
+uri = tools["cad_open"]["_meta"]["ui"]["resourceUri"]
 page = call(3, "resources/read", {"uri": uri})["contents"][0]["text"]
 # The page is package data: a wheel without it serves a placeholder that says so.
 if "missing from this install" in page or "<script" not in page:
     sys.exit(f"FAIL: {uri} is not the packaged CAD app")
-# Showing a model mounts a view whose launch says which server serves it: the release expected.
+# Opening a model launches a view whose launch says which server serves it: the release expected.
 mesh = os.path.join(sys.argv[2], "shown.stl")
 with open(mesh, "w", encoding="utf-8") as handle:
     handle.write("solid t\nfacet normal 0 0 1\nouter loop\nvertex 0 0 0\nvertex 1 0 0\nvertex 0 1 0\nendloop\nendfacet\nendsolid t\n")
-shown = call(4, "tools/call", {"name": "cad_show", "arguments": {"source": mesh}})
+shown = call(4, "tools/call", {"name": "cad_open", "arguments": {"source": mesh}})
 launch = (shown.get("structuredContent") or {}).get("launch") or {}
 if shown.get("isError") or launch.get("version") != sys.argv[3] or launch.get("model") != os.path.abspath(mesh):
-    sys.exit(f"FAIL: cad_show answered {shown}")
+    sys.exit(f"FAIL: cad_open answered {shown}")
 server.stdin.close()
 if server.wait(30) != 0:
     sys.exit(f"FAIL: {os.path.basename(sys.argv[1])} exited {server.returncode} when the host closed its input")
@@ -413,11 +444,11 @@ done
 echo "   built an xbf and the STEP and STL it declares"
 
 # The script above wrote the files the model DECLARES. This is the other half: an export of
-# the document to a destination the command names.
+# the document to a destination the command names, one a command.
 step "Export the document"
-"$COMMAND_PATH" xbf export models/XBF/probe.xbf models/exported.step models/exported.stl \
-  >"$WORK/export.log" 2>&1 || { cat "$WORK/export.log" >&2; fail "$COMMAND xbf export"; }
 for written in exported.step exported.stl; do
+  "$COMMAND_PATH" export models/XBF/probe.xbf "models/$written" >"$WORK/export.log" 2>&1 \
+    || { cat "$WORK/export.log" >&2; fail "$COMMAND export models/XBF/probe.xbf models/$written"; }
   [ -s "$EMPTY/models/$written" ] || { cat "$WORK/export.log" >&2; fail "export wrote no models/$written"; }
 done
 echo "   wrote a STEP and an STL from the document"
@@ -427,13 +458,117 @@ echo "   wrote a STEP and an STL from the document"
 step "Check the part for each process"
 for process in cnc sheet molding printing; do
   status=0
-  "$COMMAND_PATH" step dfm models/probe.step --process "$process" >"$WORK/dfm-$process.log" 2>&1 || status=$?
+  "$COMMAND_PATH" dfm models/probe.step --process "$process" >"$WORK/dfm-$process.log" 2>&1 || status=$?
   # A verdict either way (a cube is no sheet): 0 or 1. 2 is the command refused, 3 a check that did not run.
   case "$status" in
     0|1) ;;
-    *) cat "$WORK/dfm-$process.log" >&2; fail "$COMMAND step dfm --process $process exited $status" ;;
+    *) cat "$WORK/dfm-$process.log" >&2; fail "$COMMAND dfm --process $process exited $status" ;;
   esac
 done
 echo "   a verdict for cnc, sheet, molding and printing"
+
+# The page's view core is the installed cad-occt's, an install's one copy of it (cad's wheel carries none): the
+# server serves its module by its digest's name, the page's manifest naming it and the texts beside it, and the CAD
+# app's tunnel the same files: asked as its page asks them, by the card's requests (cad_http, with the capability a
+# launch hands the page) of an MCP session the cad-mcp alias's command serves, as an agent host starts it. The
+# module's digest is the one the cad-occt wheel's manifest records.
+step "The page's view core: the installed cad-occt's module, from the server and through the CAD app's tunnel"
+"$COMMAND_PATH" viewer --json >"$WORK/viewer.json" || fail "$COMMAND viewer --json"
+"$VENV/bin/python" - "$WORK/viewer.json" "${occt[0]}" "$VENV/bin/$SHIM_COMMAND" <<'PY' || exit 1
+import base64, gzip, hashlib, json, os, subprocess, sys, threading, urllib.request, zipfile
+from pathlib import Path
+
+import cad_occt
+from cad_server.mcp.tunnel import MAX_REPLY_BYTES
+
+launch = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
+texts = ("NOTICE.txt", "LICENSE_LGPL_21.txt", "OCCT_LGPL_EXCEPTION.txt")
+with zipfile.ZipFile(sys.argv[2]) as archive:
+    listed = json.loads(archive.read("cad_occt/modules/manifest.json"))["modules"]
+    carried = {name: archive.read(f"cad_occt/modules/{name}") for name in texts}
+wheel = next(module for module in listed if module["wasm"] == "cad-occt.wasm")
+folder = cad_occt.modules()
+if "site-packages" not in folder.resolve().parts:
+    sys.exit(f"FAIL: cad-occt's modules are {folder}, not the installed wheel's")
+want = {"wasm": f"cad-occt.{wheel['sha256'][:16]}.wasm", "sha256": wheel["sha256"], "bytes": wheel["bytes"]}
+opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+
+
+def served(name):
+    with opener.open(f"{launch['apiUrl']}/cad-occt/{name}?token={launch['token']}", timeout=60) as answer:
+        return answer.read(), answer.headers
+
+
+# The CAD app as an agent host starts it (served tabs: CAD_MCP_PRESENTATION), and a card's capability from a launch.
+shim = subprocess.Popen([sys.argv[3]], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True,
+                        env={**os.environ, "CAD_MCP_PRESENTATION": "tabs"})
+watchdog = threading.Timer(600, shim.kill)  # bounds a hang, not the work
+watchdog.daemon = True
+watchdog.start()
+calls = iter(range(1, 1 << 30))
+
+
+def send(message):
+    shim.stdin.write(json.dumps({"jsonrpc": "2.0", **message}) + "\n")
+    shim.stdin.flush()
+
+
+def call(method, params):
+    ident = next(calls)
+    send({"id": ident, "method": method, "params": params})
+    for line in shim.stdout:
+        message = json.loads(line)
+        if message.get("id") == ident:
+            if "error" in message:
+                sys.exit(f"FAIL: {method}: {message['error']}")
+            return message["result"]
+    sys.exit(f"FAIL: {os.path.basename(sys.argv[3])} exited during {method}")
+
+
+ui = {"extensions": {"io.modelcontextprotocol/ui": {"mimeTypes": ["text/html;profile=mcp-app"]}}}
+call("initialize", {"protocolVersion": "2025-06-18", "capabilities": ui, "clientInfo": {"name": "test-installed", "version": "0"}})
+send({"method": "notifications/initialized"})
+card = call("tools/call", {"name": "cad_tab", "arguments": {}})
+capability = (card.get("_meta") or {}).get("dev.texttocad/httpToken")
+if card.get("isError") or not capability:
+    sys.exit(f"FAIL: cad_tab launched no card with a capability: {card}")
+
+
+def through(name):
+    """A file as the CAD app's page reads it through its tunnel: a range at a time, put together."""
+    parts, offset, total = [], 0, None
+    while total is None or offset < total:
+        result = call("tools/call", {"name": "cad_http", "arguments": {
+            "method": "GET", "url": f"http://cad.invalid/cad-occt/{name}",
+            "headers": {"x-cad-app": capability, "Range": f"bytes={offset}-{offset + MAX_REPLY_BYTES - 1}"}}})
+        answer = result.get("structuredContent") or {}
+        if result.get("isError") or "status" not in answer:
+            sys.exit(f"FAIL: cad_http of /cad-occt/{name} answered {result}")
+        if answer["status"] not in (200, 206):
+            sys.exit(f"FAIL: the tunnel answered /cad-occt/{name} {answer['status']}: {base64.b64decode(answer['body'])!r}")
+        body = base64.b64decode(answer["body"])
+        parts.append(gzip.decompress(body) if answer.get("encoding") == "gzip" else body)
+        total = int(answer["headers"]["content-range"].rsplit("/", 1)[1]) if answer["status"] == 206 else len(parts[-1])
+        offset += len(parts[-1])
+    return b"".join(parts)
+
+
+manifest, _ = served("manifest.json")
+if json.loads(manifest)["module"] != want or json.loads(through("manifest.json"))["module"] != want:
+    sys.exit(f"FAIL: the page's manifest names {json.loads(manifest)['module']}, not the cad-occt wheel's {want}")
+module, headers = served(want["wasm"])
+if hashlib.sha256(module).hexdigest() != wheel["sha256"] or hashlib.sha256(through(want["wasm"])).hexdigest() != wheel["sha256"]:
+    sys.exit("FAIL: the module served is not the one the cad-occt wheel's manifest records")
+if headers["cache-control"] != "public, max-age=31536000, immutable":
+    sys.exit(f"FAIL: the module is sent {headers['cache-control']}, not immutable")
+for name in texts:
+    if served(name)[0] != carried[name] or through(name) != carried[name]:
+        sys.exit(f"FAIL: {name} served is not the cad-occt wheel's")
+shim.stdin.close()
+if shim.wait(30) != 0:
+    sys.exit(f"FAIL: {os.path.basename(sys.argv[3])} exited {shim.returncode} when the host closed its input")
+watchdog.cancel()
+print(f"   {want['wasm']}: {wheel['bytes']} bytes, the cad-occt wheel's (sha256 {wheel['sha256'][:16]}...), from {folder}")
+PY
 
 printf '\nInstalled-mode checks passed.\n'

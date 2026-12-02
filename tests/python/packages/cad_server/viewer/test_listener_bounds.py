@@ -68,7 +68,7 @@ class ListenerBoundsTest(unittest.TestCase):
         for sock in held:
             sock.close()
         self.assertTrue(until(lambda: fixture.server._slots._value == 2), "slots come back as connections end")
-        status, _headers, _body = fixture.request("GET", "/api/v1/server", headers={"Host": "localhost"})
+        status, _headers, _body = fixture.request("GET", "/api/server", headers={"Host": "localhost"})
         self.assertEqual(status, 200)
 
 
@@ -86,7 +86,7 @@ class GateOrderTest(unittest.TestCase):
     def request(self, *, host="127.0.0.1:4242", token=""):
         headers = {"host": host, "authorization": f"Bearer {token}" if token else ""}
         return types.SimpleNamespace(header=lambda name, default="": headers.get(name, default), query={},
-                                     path="/api/v1/server", method="GET")
+                                     path="/api/server", method="GET")
 
     def test_a_refused_request_neither_touches_the_engine_nor_counts_as_active(self) -> None:
         app, server = self.engine()
@@ -105,42 +105,23 @@ class GateOrderTest(unittest.TestCase):
         self.assertEqual(app.active_requests, 0)
         self.assertGreaterEqual(server.touch.call_count, 1)
 
-    def test_a_build_s_page_is_served_while_its_kernel_processes_still_start(self) -> None:
-        # A model built in an environment of its own leaves the CAD kernel's unmade, and the page's warm of its
-        # processes waits while uv makes it: the page is answered at once all the same, never after that wait, and
-        # loaded again meanwhile it starts no second warm. Once that one ends, a page load warms again.
+    def test_a_documents_page_load_starts_nothing_in_the_engine(self) -> None:
+        # A page reads its document's bytes itself, a STEP's as an .xbf's: loading it starts no kernel process (a
+        # model built in an environment of its own leaves the CAD kernel's unmade, which a page never waits on).
+        from cad.engine import serve
+
         app, server = self.engine()
-        warms, made = [], threading.Event()
-        self.addCleanup(made.set)
-        server.holds = lambda _ident: True
-        server.warm = lambda: (warms.append(True), made.wait(30))
         ident = "31eaed41-89d6-5b23-ada5-2f249f1ebb9d"
         request = types.SimpleNamespace(header=lambda name, default="": {"host": "127.0.0.1:4242"}.get(name, default),
-                                        query={"token": app.token},
-                                        path=f"/{ident}", method="GET")
+                                        query={"token": app.token}, path=f"/{ident}", method="GET")
         served = []
-
-        def load(times):
-            for _ in range(times):
-                app.handle(request, types.SimpleNamespace(also=()))
-
-        with mock.patch.object(app, "default_app") as default:
+        with mock.patch.object(app, "default_app") as default, \
+                mock.patch.object(serve, "_process_pool", side_effect=AssertionError("a page started a kernel process")):
             default.return_value.handle.side_effect = lambda _request, _response: served.append(True)
-            loading = threading.Thread(target=load, args=(10,), daemon=True)
-            loading.start()
-            try:
-                loading.join(5)
-                self.assertFalse(loading.is_alive(), "the page is served while its warm waits on the environment")
-                self.assertEqual(len(served), 10)
-                self.assertTrue(until(lambda: warms), "the page's load starts its kernel processes")
-                self.assertEqual(warms, [True], "ten loads during one warm start it once")
-                made.set()
-                self.assertTrue(until(lambda: not app._warming), "the warm ends with the making")
-                load(1)
-                self.assertTrue(until(lambda: len(warms) == 2), "a later load warms again")
-            finally:
-                made.set()
-                loading.join(10)  # a load still waiting ends under the patch
+            for path in ("/models/part.step", "/models/part.xbf"):
+                server.file_of = lambda _ident, path=path: path
+                app.handle(request, types.SimpleNamespace(also=()))
+        self.assertEqual(len(served), 2, "each page served, and no kernel process started for it")
 
 
 if __name__ == "__main__":

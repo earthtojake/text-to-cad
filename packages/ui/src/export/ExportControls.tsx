@@ -1,6 +1,6 @@
 import { useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { toast } from 'sonner';
-import { ExportRequestError, exportPause, type ExportJob, type ExportRequest, type ExportService } from '@cad/core/client';
+import { ExportRequestError, exportPause, type CadDocumentExports, type ExportJob, type ExportRequest, type ExportService } from '@cad/core/client';
 import type { DownloadPort, ExportRecord } from '../host/types.js';
 import { ViewerElementContext } from '../host/context.js';
 import { DropdownMenuItem, DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger } from '../primitives/dropdown-menu.jsx';
@@ -16,6 +16,39 @@ const message = (error: unknown) => error instanceof Error ? error.message : Str
 // A refusal (4xx) is the export's answer; a dropped connection or a 5xx is asked again.
 const retryable = (error: unknown) => !(error instanceof ExportRequestError) || error.status >= 500;
 const running = (job: ExportJob) => job.state === 'queued' || job.state === 'running' || job.state === 'cancelling';
+
+const REFUSED = Symbol('refused');
+/**
+ * A job's states, as the engine's events say them where its service hears them (`follow`): ONE watch for the job's
+ * whole run, its first event the state now, so nothing said before it began is missed; `next(job)` answers the first
+ * state after `job` -- and, where the engine would not watch the job, asks its status route, which waits for a change.
+ * A service that hears no events has none: its jobs are asked of their status route.
+ */
+function jobFeed(service: ExportService & Partial<Pick<CadDocumentExports, 'follow'>>, id: string) {
+  if (!service.follow) return null;
+  const heard: (ExportJob | typeof REFUSED)[] = [];
+  let waiting: ((item: ExportJob | typeof REFUSED) => void) | null = null;
+  const say = (item: ExportJob | typeof REFUSED) => { if (waiting) { const resolve = waiting; waiting = null; resolve(item); } else heard.push(item); };
+  const stop = service.follow(id, say, () => say(REFUSED));
+  let refused = false;
+  return {
+    async next(job: ExportJob, signal: AbortSignal): Promise<ExportJob> {
+      for (;;) {
+        if (refused) return service.status(job.id, job.sequence, signal);
+        const item = heard.length ? heard.shift()! : await new Promise<ExportJob | typeof REFUSED>((resolve, reject) => {
+          const abort = () => { waiting = null; reject(signal.reason); };
+          if (signal.aborted) { abort(); return; }
+          signal.addEventListener('abort', abort, { once: true });
+          waiting = (value) => { signal.removeEventListener('abort', abort); resolve(value); };
+        });
+        if (item === REFUSED) { refused = true; continue; }
+        if (item.sequence === job.sequence && running(item)) continue;
+        return item;
+      }
+    },
+    stop,
+  };
+}
 
 /**
  * One export, as a browser download is: its toast says it is being prepared ("Preparing
@@ -37,15 +70,17 @@ async function runExport({ record, service, downloads, t, signal, onRequest }: {
   toast.loading(t()('export.preparing', { name: record.filename }), { id });
   const fail = (reason: string) => toast.error(reason || t()('export.failed'), { id, duration: Infinity, closeButton: true });
   let job: ExportJob | null = null;
+  let feed: ReturnType<typeof jobFeed> = null;
   let failures = 0;
-  for (;;) {
+  try { for (;;) {
     try {
       if (!request.epoch) {
         request = { ...request, epoch: await service.epoch(signal) };
         if (signal.aborted) return;
         onRequest(request);
       }
-      job = job ? await service.status(job.id, job.sequence, signal) : await service.create(request, signal);
+      if (job && !feed) feed = jobFeed(service, job.id);
+      job = job ? await (feed ? feed.next(job, signal) : service.status(job.id, job.sequence, signal)) : await service.create(request, signal);
       if (signal.aborted) return;
       failures = 0;
       if (running(job)) continue;
@@ -64,6 +99,8 @@ async function runExport({ record, service, downloads, t, signal, onRequest }: {
       // The toast keeps spinning: the job may still be running, and the poll resumes on its own.
       await exportPause(Math.min(1000 * 2 ** failures++, 10000), signal);
     }
+  } } finally {
+    feed?.stop();
   }
 }
 
@@ -114,9 +151,23 @@ function ExportToaster() {
 }
 
 /**
+ * The ⋯ menu's Download files, on a shared file document's page alone (`ViewerHost.sharedFiles`): a link to the share's
+ * zip of the file and its assets, which the service sends as an attachment, so the browser saves it and the page stays.
+ */
+export function SharedFilesItem({ url }: { url: string }) {
+  const { t } = useI18n();
+  const usage = useControlUsage();
+  return <DropdownMenuItem asChild>
+    <a href={url} download data-share-files="" onClick={() => usage.used('file_download_files')}>{t('file.downloadFiles')}</a>
+  </DropdownMenuItem>;
+}
+
+/**
  * Export, for the document on screen: `menu`, a submenu of the formats its kind writes, which the
  * view puts in the file's ⋯ menu (`FileViewerProps.fileMenuItems`), and `overlay`, the exports'
- * toasts. Both need the host's downloads and the client's exports; neither is there without them.
+ * toasts. Both need the host's downloads, and the document's own exports (`ExportView.exports`) or
+ * else the client's (`service`); neither is there without them. An export kept across a reload is
+ * picked up by the client's service, whose job family every document's export shares.
  */
 export function ExportControls({ service, downloads, file, children }: {
   service?: ExportService; downloads?: DownloadPort; file: string;
@@ -130,13 +181,13 @@ export function ExportControls({ service, downloads, file, children }: {
   const pending = useRef(new Map<string, ExportRecord>());
   const runs = useRef(new Set<AbortController>());
   const keep = useCallback(() => { downloads?.remember?.([...pending.current.values()]); }, [downloads]);
-  const start = useCallback((record: ExportRecord) => {
-    if (!service || !downloads) return;
+  const start = useCallback((record: ExportRecord, jobs: ExportService | undefined = service) => {
+    if (!jobs || !downloads) return;
     const controller = new AbortController();
     runs.current.add(controller);
     pending.current.set(record.request.requestId, record);
     keep();
-    void runExport({ record, service, downloads, t: () => translate.current, signal: controller.signal,
+    void runExport({ record, service: jobs, downloads, t: () => translate.current, signal: controller.signal,
       onRequest: request => { pending.current.set(request.requestId, { ...record, request }); keep(); } })
       .catch(() => {})
       .finally(() => {
@@ -152,8 +203,12 @@ export function ExportControls({ service, downloads, file, children }: {
     return () => { for (const controller of live) controller.abort(); live.clear(); };
   }, [downloads, start]);
   const displayed = source?.file === file ? source : null;
+  // The document's own exports where it has them, else the host's.
+  const jobs = displayed?.exports ?? service;
   // What the file on screen saves as, known from its kind: the menu has nothing to wait for.
-  const choices = displayed ? exportChoices(displayed) : [];
+  // A service that makes only some formats (a document's, a page's own with no engine) says which: no other is offered.
+  const made = jobs?.formats;
+  const choices = displayed && jobs ? exportChoices(displayed).filter(choice => !made || made.includes(choice.format)) : [];
   const usage = useControlUsage();
   const begin = (choice: ExportChoice) => {
     if (!displayed) return;
@@ -163,17 +218,17 @@ export function ExportControls({ service, downloads, file, children }: {
     const requestId = Array.from(crypto.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, '0')).join('');
     const request: ExportRequest = { requestId, epoch: '', source: { doc: displayed.doc, revision: displayed.revision }, format: choice.format };
     const stem = (displayed.name.split('::').pop() || 'model').replace(/\.[^.]+$/, '').replace(/[<>:"/\\|?*\u0000-\u001f]/g, '_').slice(0, 100);
-    start({ request, filename: (stem || 'model') + choice.extension });
+    start({ request, filename: (stem || 'model') + choice.extension }, jobs);
   };
-  const enabled = Boolean(service && downloads);
+  const enabled = Boolean(downloads);
   const label = t('export.button');
   // The file menu's Export: a submenu of the formats, a choice closing the menu and starting that export.
-  const menu = enabled && choices.length ? <DropdownMenuSub>
+  const menu = enabled && jobs && choices.length ? <DropdownMenuSub>
     <DropdownMenuSubTrigger data-export-menu="">{label}</DropdownMenuSubTrigger>
     <DropdownMenuSubContent aria-label={label}>
       {choices.map(choice => <DropdownMenuItem key={choice.format} onSelect={() => begin(choice)} data-export-format={choice.format}>{choice.labelKey ? t(choice.labelKey as Parameters<typeof t>[0]) : choice.label}</DropdownMenuItem>)}
     </DropdownMenuSubContent>
   </DropdownMenuSub> : null;
-  const overlay = enabled ? <ExportToaster /> : null;
+  const overlay = enabled && (service || displayed?.exports) ? <ExportToaster /> : null;
   return <ExportContext.Provider value={enabled ? setSource : null}>{children({ menu, overlay })}</ExportContext.Provider>;
 }

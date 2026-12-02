@@ -3,11 +3,18 @@
 A page of [the engine's documentation](../README.md). A name in bold in parentheses, such as (**Kinematics**), is another page or a named paragraph of one: the index says which.
 
 The viewer and its document reads share the daemon's HTTP listener. The page
-reads its document's kind's routes (`/api/v1/documents/<kind>/<id>/structure`, `parts/<key>`) and
-waits on `/api/v1/documents/<id>/version`; dispatch calls the engine's own reads directly, in process
-(`/api/doc/<id>...`, `serve.py`'s, which binds no listener of its own: the engine's reads are served
-only through the daemon's).
-XBF/STEP loading, the DXF pane's drawing (`drawing_payload.py`) and geometry facts run in child processes. A launcher starts or reuses the
+reads a document's files (`/api/documents/<id>/file?name=`, as its read lists them: an `.xbf`'s or a STEP's file, a
+preview's `.xbf`) and derives what it draws from them in the browser with the view core (a WebAssembly build of the
+kernel), and hears what changes on its event stream (`/api/events`, **Wire format**), which the engine's one watcher
+feeds. The engine's server (`serve.py`) binds no listener of its own: its documents are served only through the
+daemon's. Reading a document for a page reads nothing of it in the engine.
+The view core comes from the same listener, beside the page at `/cad-occt/` (`cad_server/viewer/view_core.py`): the
+module the cad-occt distribution carries (`cad_occt.modules()`), the installation's one copy of it, named by its
+digest and sent as immutable, the page's manifest naming it, and OCCT's licence texts and the notice beside it; the
+CAD app's page reads the same files through its tunnel. Where cad-occt holds no module, each is refused in one line.
+The engine's own XBF/STEP reads (an inspection's, a snapshot's), a DXF's read for its still and geometry facts run in
+child processes; the DXF pane's drawing is the page's own, by the view core, of the file's bytes (its `file?name=`), as a
+kernel document is read. A launcher starts or reuses the
 engine's one page, prints its authenticated URL -- a file's page, `/<id>`, for each file it names,
 else the home's -- and exits. A library server made without the daemon's listener (a render
 process's) binds nothing and is read in process.
@@ -37,13 +44,14 @@ are the backdrop's colour. A face that writes depth steps back a hair in the dep
 edges on it win; a see-through one (a translucent part's, X-ray's), which writes none, steps a
 hair forward (`render/occt.py`'s `SEE_THROUGH_OFFSET`), so lying on an opaque face it is in front
 of it at every pixel, never in shards along the two faces' triangles: the viewer's rule (the
-bundled `@cad/core`'s `lib/viewer/surfaceLook.js`). The engine serves the record as
-`GET /api/v1/look` and its image as `GET /api/v1/look/environment`; the page reads both once per
-engine, beside the document, and the document's scene brings them as its own lighting and surface
-rule (the bundled `@cad/core`'s `lib/xbf/xbfLook.js`), which the viewer's viewport and the snapshot
+bundled `@cad/core`'s `lib/viewer/surfaceLook.js`). The engine serves the record's image as
+`GET /api/look/environment`. The viewer's page asks for neither, on any host:
+it draws by its own copies of both, the bundled `@cad/core`'s record of the release's look and the image a file of
+its own build, read once for the page, and the document's scene brings them as its own lighting
+and surface rule (the bundled `@cad/core`'s `lib/xbf/xbfLook.js`), which the viewer's viewport and the snapshot
 page put up in place of the theme's. Preview is drawn as any file's is.
 
-`cad <type> snapshot` writes PNG images with OCCT, and no video. `--preview` (a job's `"preview": true`,
+`cad snapshot` writes PNG images with OCCT, and no video. `--preview` (a job's `"preview": true`,
 `snapshot(preview=True)`) draws the viewer's Preview in place of a display mode, by the same raster: the
 model in its materials under the viewer's rig (`photographicStudioRig.js`: its key from the same direction
 at the same strength, shadowing the model, and the look's `studio.hdr` -- the viewer's room and softboxes --
@@ -58,11 +66,11 @@ draws it: a frame holds no light past 1, so a highlight comes out the tone a ful
 ambient occlusion and no reflection in the floor; glass is drawn at its preview alpha; and OCCT's baked
 reflections read lighter on a polished metal. The first Preview of a document bakes its light (seconds).
 
-`cad <type> snapshot` draws a document as the viewer does. The engine serves and meshes it (the
+`cad snapshot` draws a document as the viewer does. The engine serves and meshes it (the
 daemon's meshes, or with `daemon=False` a server of this process), and OCCT draws it from those meshes
 (`render/`, below), in the look the viewer resolves for the same display settings. Every snapshot is
 light -- a 3D document on the look's flat backdrop (`#f0f4f9`; the shaded studio sweep is Preview's,
-drawn only when asked for), a drawing's white paper, a board's and a schematic's light colours --
+drawn only when asked for), a drawing's white paper --
 whatever theme the viewer is in or the view it replays was seen in: a snapshot is a tool for an agent,
 and dark is the harder to read, so no flag, tool argument or packet names a theme. A mesh file
 passed through a worker's export request still uses its render reader, preserving textures,
@@ -90,10 +98,10 @@ object's `preset` (a preset or a pair), `position`, `target`, `up`, `direction`,
 `orthographicHalfHeight` and `name` are checked as the viewer checks a camera, its lens (`projection`,
 `focalLength`) is the display's (`display.camera`), and a view straight down or up with no `up` has +Y
 up the picture, as `top` and `bottom` do. SRC is a whole document: one that names something inside a
-document (`ID#bracket`, `arm.step#arm/face 3`) is refused, saying how to draw a part alone
+document (`arm.xbf#bracket`, `arm.step#arm/face 3`) is refused, saying how to draw a part alone
 (`display.isolated`). `--annotation FILE` draws the viewer's annotation over the
 model -- each mark on the part it was drawn on, wherever the picture places that part -- from an
-annotation file or the Quick Edit packet that carries one (the `.snapshot.json` the viewer writes),
+annotation or the Quick Edit packet that carries one, as its JSON, a file of it, or `-` (standard input),
 and `--measurements FILE` Measure's dimensions (`[{start, end, label, color}]`). A camera object's
 lengths (`position`, `target`, `orthographicHalfHeight`), a measurement's points and the ink are in
 the viewer's scene coordinates, as a Quick Edit packet carries them -- a document's and a GLB's
@@ -102,15 +110,20 @@ millimetres, a robot's metres, a 3MF's declared unit (the structure's `millimetr
 (`render/occt.py` `camera_in_millimetres`, `measure`, `annotate`). A mark names the
 view it was drawn in by label alone (`"view": "view 1"`); the view itself -- its camera
 (`position`, `target`, `up`, `orthographicHalfHeight`, the snapshot's own camera object), size and
-projection -- is a job of the packet. `--camera authored` draws the picture from the view of the
+projection -- is a job of the packet. A mark as a packet carries it shortened reads as the whole one
+(`snapshot.parse_annotation`): no `id`, `opacity` 1 and `closed` false where it gives neither, no
+`triangles` (no still reads them), an area's points its outline alone, and what it was drawn over
+(`touches`, which no still draws) the refs of the file it touches, or the `{part, ref}` objects of an
+earlier packet. `--camera authored` draws the picture from the view of the
 last mark, exactly (no fit), at its size and projection unless the flags say otherwise: from the
-packet given as `--annotation`, else the newest packet beside the annotation file that draws this
-document; with none, it is refused by name. A face the mesher left without triangles is named in a
+packet given as `--annotation`, else the newest packet saved beside the annotation file as a
+`.snapshot.json` that draws this document; with none, it is refused by name. A face the mesher left without triangles is named in a
 warning. Nothing is written but OUT. OUT may be a folder -- one that is there, or a path ending in a
 separator -- and the picture is then `<SRC's stem>_<UTC time>.png` in it (a model's name for a model,
 `snapshot.picture_path`), the path the verb prints and reports (`output`).
 
-**A job.** `--job PACKET` replays a whole Quick Edit packet -- or a job file in its words: a job, a list
+**A job.** `--job PACKET` replays a whole Quick Edit packet -- the JSON a Quick Edit's message carries,
+given as it is, a file of it, or `-` (standard input), or a job file in its words: a job, a list
 of jobs, or `{"input", "jobs": [...], "annotation", "measurements"}` -- in one call
 (`snapshot.job_pictures`, `api.snapshot(job=)`), on the machinery above: each job is a view, drawn with
 its own `camera` (an output's own `camera` over it), its `display` (its `hidden` and `isolated` parts
@@ -119,7 +132,11 @@ takes it), and -- a robot's -- the visuals its `selection.hide` names by the vie
 (`link:v1`, each robot instance carrying its visual's), the packet's ink and dimensions over each
 (a job's own `annotation` and `measurements` over the packet's); and each of its `outputs` (`path`,
 `width`, `height`, `camera`, `label`) is a picture written at its path (a folder takes
-`<stem>[_j<m>][_<n>]_<UTC time>.png`, the job's and the output's place where there are several). A
+`<stem>[_j<m>][_<n>]_<UTC time>.png`, the job's and the output's place where there are several), or,
+where it names none, in `--out DIR` (the current folder unless given) as `<its input's
+stem>-<its label>.png`, each a slug (`view-<n>` for the `n`-th job's where it has no label), and
+`-2`, `-3` after it where two would share a name. The input, the packet's or a job's, is a path, a
+document's id or a share's link, which names this computer's copy of it (**Sharing**). A
 job's `output` settings finish its pictures: `padding` (0 to 0.15 of the picture each side, 0.04
 unless given) and `tightFrame` (true unless given: the fit on every drawn vertex, else on the drawn
 parts' box) frame a fitted camera, and a view's own camera -- a position, a target and, orthographic,
@@ -134,36 +151,29 @@ drawing's hairlines) stay one pixel of the larger frame and read finer: OCCT's c
 line wider than a pixel, and this is that, not a bug; `sizeProfile` sizes an output that gives no
 size. SRC, given, is drawn in place of every job's input, and a flag given overrides every job: the
 display, the grid, the camera, the pose, the ink, the dimensions, the size of every
-output; an OUT is refused. Every job is checked before anything renders (an unknown key, a setting
+output; an OUT is refused (`--out DIR` names the folder). Every job is checked before anything renders (an unknown key, a setting
 out of range, two outputs at one path, a file that is not there: refused by name, every file left as
 it was), and a picture that fails writes none of the job's: every picture is staged beside its
 output and moved into place only when all are drawn, and a failed snapshot leaves every existing picture as it was. Through the daemon each picture is a frame
 of the file's warm render process; `daemon=False` serves each file once for all its pictures.
-`--json` prints `{"ok": true, "pictures": [what each drew]}`.
+Each picture's line says the file it wrote; `--json` prints `{"ok": true, "pictures": [what each drew,
+its `output` the file]}`.
 
-**Native KiCad stills.** A `.kicad_pcb` is a file source, with no XCAF document or model worker.
-`formats/kicad/plot.py` builds the plot payload from the board and its sibling project, its pours KiCad's
-refill of a copy (`formats/kicad/poured.py`: the server's `_internal/boards.refill`, kicode in the
-environment of `cad[kicad]`), kept by the bytes it reads (`poured.key`) in the engine's memory
-(`viewer/plots.py`) and gzipped in the document cache beside the board's document,
-`<cache>/documents/<its id>/kicad/<key>/` (with its DRC and its kept exports, `_internal/boards.py`; a
-`cad delete` of the board deletes them with it), which a board's snapshot is drawn from too
-(`renders.py` keeps it before the render process reads it; a payload drawn as saved says why in
-`pours` and in the snapshot's warnings). `render/board.py` paints the same layer primitives
-with Pillow in sheet millimetres, including top/bottom mirroring, Display presets, saved
-plan cameras, annotation and measurements. Its render-service handle holds only a path; no
-board plot or parsed model is persisted. It refuses Preview, pose and transparent output.
-Viewing a board needs no KiCad installed: its first plot fetches kicode, the `kicad` integration's, for the
-refill (`_internal/boards.refills`: `CAD_KICAD_REFILL=0` plots the pours as saved, fetching nothing), and
-KiCad's own CLI (kicode's) performs DRC and exports.
-A `.kicad_sch` is drawn the same way, one sheet a picture: `formats/kicad/schematic_plot.py` rereads
-the hierarchy from its project's root and builds the page the display names (`{sheet, border, title}`: the
-root, `/`, unless it names another; KiCad's default title block on unless `title` is false; the page's
-edge and the drawing sheet's frame off unless `border`), and `render/schematic.py`
-paints it in KiCad's light schematic colours, framed on what the page draws
-(the title block with the rest, the whole page with its border on) or through a plan camera. Its handle watches every sheet file of
-the hierarchy, so an edit to any sheet draws anew. It refuses Preview, pose, transparent output and
-references; KiCad's own CLI (kicode's) performs ERC and the exports.
+Windows PowerShell 5.1 takes the double quotes out of every argument it passes a program (and cuts what is
+left at its spaces), so `--job '<packet>'` arrives there as `{input:...}`: a `--job` or `--annotation` given JSON
+with its quotes taken out is refused before anything is read (`invalid_argument`, exit 2), in one line saying so
+and to pipe it in instead, `'<packet>' | cad snapshot --job -` (the parser's screen, `engine/cli.py`
+`_unquoted`). The page writes a packet in ASCII alone, every other character its `\u` escape, since a pipe there
+is ASCII by default.
+
+**KiCad's own plots.** cad draws no still of a KiCad board or schematic: `cad snapshot` of a `.kicad_pcb` or a
+`.kicad_sch`, a Quick Edit packet of one among them, is refused before anything is read (`snapshot._kicad_refused`,
+exit 2), in one line naming KiCad's own plot, `cad run kicad-cli pcb export png ...` or `sch export png ...`
+(`cad.registry.INSTEAD`), and its telemetry counts no snapshot (`engine_telemetry.DRAWN`). The engine plots no board
+or schematic either: the page plots each itself, from the project's files the engine lists and sends it
+(`viewer/kicad_project.py`, **Wire format**), again whenever one of them changes, the pours as the file saved them
+(nothing refills them). Viewing a board needs no KiCad: KiCad's own CLI (kicode's, the `kicad` integration's)
+performs DRC, ERC and the exports, each fetching kicode on its first need.
 
 **The OCCT stills.** A document is drawn by OCCT's own OpenGL renderer from the engine's meshes
 (`render/`): one presentation per part and look, each
@@ -189,7 +199,7 @@ stops with it;
 where none can be made the engine fails the picture (`snapshot.NO_GL`). The caller then draws it itself where it
 can (`snapshot.drawable_here`: the kernel in its process and a context it makes, on its own `DISPLAY`), saying so
 on stderr -- a held document's picture from an xbf the engine exports to a temporary folder --; a `cad` command
-that carries no kernel but has a display (`xvfb-run cad urdf snapshot ...`) runs the same snapshot in the
+that carries no kernel but has a display (`xvfb-run cad snapshot ...`) runs the same snapshot in the
 installation's base from its own process, which draws it so (`cli._drawn_elsewhere`); and with neither the
 snapshot fails, naming what to install. Nothing is written but OUT.
 
@@ -218,28 +228,34 @@ per file (read again when a file it read changes) or with `daemon=False` in this
   lines a pixel apart that hide its colour; the line modes draw them. A URDF (and an SRDF's group states over it) is read
   once, in the engine (`urdf_source.py`, into the one
   articulation of `robot_model.py`: every link's frame at rest, its visuals, its joints with their
-  mimics and four-bars, its named poses), and the viewer's payload (the server's
-  `robot_payload.py`) and the stills (`formats/robot.py`) are two views of that read, each
-  translating shapes and units and deciding what it can draw; where the two have always read a
-  detail differently, each consumer's `Dialect` keeps its own (its words for a refusal, among
-  them). The stills place the links by forward kinematics held to a golden its own code made
+  mimics and four-bars, its named poses), and the stills (`formats/robot.py`) are a view of that read,
+  translating shapes and units and deciding what they can draw. The viewer's page resolves a robot itself, from its
+  files (**Wire format**: its document's read, `GET /api/documents/<id>`), on every host: `@cad/core`'s port of the payload the engine once
+  resolved for it, held by a fixture of descriptions to the payloads the engine resolved them to then, its record;
+  where the stills and the page have always read a detail differently, each keeps its own (the stills' `Dialect`, its
+  words for a refusal among them). The stills place the links by forward kinematics held to a golden its own code made
   (mimic joints and four-bar linkages followed, the linkage solved as `fourBarCoupling.js` solves
   it) where the viewer opens the robot -- every control at zero, an SRDF's `home`
   group state over that. `--pose` names an SRDF group state (`group/name`, or a name one group
   has), or gives joint values (degrees, metres) over the opening pose; an unknown joint, a joint
   that is no control and a value past its limits are refused by name.
-- **A drawing** (`.dxf`) is drawn as the viewer's DXF pane draws it: from above, fitted with its
-  16 px margin, lines, arcs, polylines, splines, ellipses, solids, solid hatches, blocks and
-  dimensions one pixel wide in their pens (ACI 7 the look's ink), words set in the platform's UI
-  face, on the light theme's white paper (`render/look.py`'s `DRAWING`); it takes no display. Its
+- **A drawing** (`.dxf`) is drawn as the viewer's DXF pane draws it, from what cad-occt reads of it
+  (`vc_drawing`, read in the server's reader process, `serve.Server.drawing`: the daemon's for its
+  render process, a server of the snapshot's own without one): from above, fitted with its 16 px
+  margin, its strokes (linetypes dashed, hatch patterns, leaders with their arrowheads, blocks clipped
+  by their XCLIP) one pixel wide in their pens (ACI 7 the look's ink), its fills flat, its points dots,
+  its strings where the core laid them out (MTEXT wrapped), each set in the platform's UI face at its
+  cap height and stretched to the width the core measured, on the light theme's white paper
+  (`render/look.py`'s `DRAWING`); it takes no display. Its
   camera is a plan view, the window a Quick Edit view of it names (`render/drawing.py`'s
   `plan_view`: `{position, target, up, orthographicHalfHeight}` looking straight down at the sheet,
   +Y up), drawn as that window -- given as `--camera`, as `authored` (the view the ink was last
   drawn in), or as a job's view; `--annotation`'s ink lies on the sheet in drawing coordinates,
   painted as the pane paints it (`paint_ink`: strokes round-capped as wide as the viewer drew them
   against its height, areas filled, a text mark's words filling its box), and `--measurements`
-  Measure's dimensions over it. Every other flag is refused by name; what it does not draw
-  (points, hatch patterns, images) is named in a warning.
+  Measure's dimensions over it. Every other flag is refused by name; what it holds and does not draw
+  (the drawing's `skipped`: an image's picture, paper space, a 3D solid) is named in a warning,
+  `not drawn: ...`, and a file the core does not read as a DXF is refused in its one line.
 
 `SRC` may be a document's id too: it is drawn from the document the worker holding it has,
 served by a server of the worker's over its one mesh cache, whether or not the model declares an

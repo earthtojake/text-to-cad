@@ -17,19 +17,19 @@ reach. Where a rule and that purpose disagree on a board, follow the purpose; wh
 notes or the vendor's reference layout disagree with either, follow them: a ground pad tied to one pin, a
 via to one layer only and a length limit are requirements.
 
-Read the schematic first (`kicad_sch.read`): note each part's job and the pin or part it serves. Where a pin
-is on the package comes from the board's pads (`board.part("U1").pads`), never from how the sheet draws the
-symbol. Use the parts the schematic gives and add none: no ferrite, capacitor or via pattern that neither
-the schematic nor the vendor's reference design has. Where the documents leave a choice open, make it, say
-it is your inference, and go on.
+Read the schematic first ([its netlist](schematic.md#read-it)): note each part's job and the pin or part it
+serves. Where a pin is on the package comes from the board's pads (the footprint's `definition.pads`), never
+from how the sheet draws the symbol. Use the parts the schematic gives and add none: no ferrite, capacitor
+or via pattern that neither the schematic nor the vendor's reference design has. Where the documents leave
+a choice open, make it, say it is your inference, and go on.
 
 Rank the connections by how little length each bears, and place in that order, while the space at the
 pins is free:
 
 1. What the mechanics fix: connectors, buttons, LEDs, mounting holes, an antenna and its keep-out, anything
    the enclosure locates. These go first and are locked. A horizontal connector sits at a board edge with
-   its mating face out over it: check it in a GLB export opened in the viewer (`cad kicad_pcb export
-   board.kicad_pcb --to glb -o tmp/glb`).
+   its mating face out over it: check it in a GLB export opened in the viewer (`cad export
+   board.kicad_pcb tmp/board.glb`).
 2. What the vendor fixes, and the high-frequency paths: an RF network, a regulator's hot loop, a ground
    tied to one pin.
 3. Decoupling and filter capacitors, each at its own pin, supply pad toward the pin, even when a
@@ -79,8 +79,9 @@ Where it most often goes wrong:
 ## Keep every pad reachable
 
 Every size here comes from the board's own rules ([where they live](board-api.md#design-rules)), never
-from habit, and every position from pad coordinates (`pad.at` and `part.outline` from `kicad_pcb.read`): a
-position judged from a snapshot is easily a few tenths of a millimetre out, half a small part.
+from habit, and every position from pad coordinates (each pad's `position` and the courtyard, from KiPy's
+`Board`: [checks](checks.md#read-it)): a
+position judged from a plot is easily a few tenths of a millimetre out, half a small part.
 
 - **A channel** wherever a track passes between parts: a track's width and a clearance each side.
 - **A clear front** before each fine-pitch row, deep enough for its tracks to spread before they turn.
@@ -138,12 +139,13 @@ DRC then warns `lib_footprint_mismatch` ("does not match copy in library") on a 
 
 After each group:
 
-- **DRC.** `cad kicad_pcb drc board.kicad_pcb`: fix every courtyard, clearance and edge error.
+- **DRC.** `cad kicad drc board.kicad_pcb`: fix every courtyard, clearance and edge error.
   Unconnected items are expected until routing.
 - **Your own measurements.** A check script reading the saved board measures each pin to its part,
   each ground pad's via site and each crystal's gaps ([layout's list](layout.md#a-property-check)).
-- **The ratsnest**, in the placement snapshot ([SKILL.md](../SKILL.md#check-each-change)). A line that
-  must cross a pad row, or ends at a pad walled in by parts, is a lane still to open.
+- **The ratsnest**, DRC's unconnected items, each a line between two pads
+  ([SKILL.md](../SKILL.md#check-each-change)), read against the parts' plot. A line that must cross a
+  pad row, or ends at a pad walled in by parts, is a lane still to open.
 
 Routing shows where lanes run short, so expect to move parts again. A routed part moved leaves its tracks
 and vias where they were, and those now cross other pads (`shorting_items` at the next DRC): delete its

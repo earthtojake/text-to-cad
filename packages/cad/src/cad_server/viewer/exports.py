@@ -1,4 +1,4 @@
-"""Session-owned, in-memory export jobs and explicitly requested temporary downloads.
+"""The engine's in-memory export jobs, one set for its one router, and explicitly requested temporary downloads.
 
 No native save dialog: the destination is chosen on the browser's computer. Kernel
 work goes through the engine worker. Disconnecting a request never cancels a job. Nothing is
@@ -8,16 +8,17 @@ cannot write fails, saying why.
 An artifact is deleted as soon as the browser has fetched it whole (the server saw its GET
 end), and one nobody fetches within ``ARTIFACT_SECONDS`` (ten minutes) is deleted then; either
 way its job is ``expired`` (``fetched`` says which), and the page offers to export it again. A
-job's record lives as long as the engine that ran it -- the page session -- bounded by the
+job's record lives as long as the engine that ran it -- every page and CAD app view it serves shares its jobs, and an
+event stream or a sync hears of a job only where it names it -- bounded by the
 history, never by a day.
 
 A KiCad board's exports (``BOARD``) are KiCad's: the job runs ``cad.kicad_pcb.export`` in the environment
 of ``cad[kicad]`` (kicode's kicad-cli, ``cad_server._internal.integration_env``, made on first need), on the
-job's own thread, never a request's, from the board's bytes the page shows (the catalog's hash of them,
-checked before and, by ``mtime_ns-size``, after). One file is downloaded as it is; a folder of files (the
-Gerbers, the drill files, the PDF's two pages) as one ``.zip``. A download of the board's key is kept
-(``boards.KEPT``: every kind but those reading files outside the key -- 3D models, schematic sheets) and
-answered again for the same bytes without KiCad. A KiCad schematic's (``SCHEMATIC``) are KiCad's the same
+job's own thread, never a request's, from the board's bytes the page shows (its version, checked before and
+after), as the file saved them: its zones' fills are the file's, never
+refilled. One file is downloaded as it is; a folder of files (the Gerbers, the drill files, the PDF's two pages) as
+one ``.zip``. A download of a kind that reads nothing but the board, its project file and KiCad (``KEPT``) is kept by
+those (``export_key``) and answered again for the same key without KiCad. A KiCad schematic's (``SCHEMATIC``) are KiCad's the same
 way (``cad.kicad_sch.export``: the PDF, the SVGs a sheet each, the netlist, the BOM), from the hierarchy the
 sheet on screen belongs to, never kept: a schematic is many files.
 """
@@ -29,9 +30,10 @@ import os
 import re
 import shutil
 import tempfile
-import threading
 import time
 from pathlib import Path
+
+from .threads import start_shared
 
 FORMATS = {"step": ".step", "glb": ".glb", "stl": ".stl", "threemf": ".3mf", "dxf": ".dxf", "xbf": ".xbf", "original": ".xbf"}
 # A KiCad board's (``cad.kicad._export.EXPORTS``), by the end of the download's name after the board's stem.
@@ -41,14 +43,18 @@ BOARD_SUFFIX = ".kicad_pcb"
 # A KiCad schematic's (``cad.kicad._schematic.EXPORTS``): the PDF of every sheet, an SVG a sheet (zipped).
 SCHEMATIC = {"pdf": ".pdf", "svg": "-svg.zip", "netlist": ".net", "bom": "-bom.csv"}
 SCHEMATIC_SUFFIX = ".kicad_sch"
+#: The board exports whose downloads are kept (``kept``, ``keep``): those that read nothing but the board, its project
+#: file and KiCad -- not ``step`` and ``glb``, whose 3D models are files of their own, nor a BOM, whose schematic's
+#: sheets are too.
+KEPT = frozenset({"gerbers", "drill", "pos", "odb", "ipc2581", "pdf", "dxf"})
 
 
 def is_board(spec) -> bool:
-    return str(spec.get("doc") or "").lower().endswith(BOARD_SUFFIX)
+    return str(spec.get("file") or spec.get("doc") or "").lower().endswith(BOARD_SUFFIX)
 
 
 def is_schematic(spec) -> bool:
-    return str(spec.get("doc") or "").lower().endswith(SCHEMATIC_SUFFIX)
+    return str(spec.get("file") or spec.get("doc") or "").lower().endswith(SCHEMATIC_SUFFIX)
 
 
 def kicad_kinds(spec) -> dict | None:
@@ -91,6 +97,71 @@ def pack(written, folder, target):
             archive.write(path, path.relative_to(folder).as_posix())
 
 
+def export_key(board: Path) -> str:
+    """The key a board's kept downloads are kept by: what a kind ``KEPT`` reads -- the board's bytes as saved, its
+    project file's beside it (``.kicad_pro``: its text variables and net classes), and the KiCad that writes it, the
+    environment of ``cad[kicad]`` its exports run in (``integration_env.found``: its folder is keyed by cad's release
+    and its extra's pins, kicode's among them; kicode's own version where this process carries it) -- and the code
+    that writes KiCad's command lines (``cad.kicad._export``), so a checkout's change to one is a new key."""
+    import hashlib
+    from importlib import metadata
+
+    from cad.kicad import _export
+    from cad_server._internal import integration_env
+
+    digest = hashlib.sha256()
+    for file in (board, board.with_suffix(".kicad_pro")):
+        digest.update(file.suffix.encode())
+        digest.update(file.read_bytes() if file.is_file() else b"\0none")
+    state, folder, release = integration_env.found("kicad")
+    if state == "carried":
+        try:
+            folder = f"kicode {metadata.version('kicode')}"
+        except metadata.PackageNotFoundError:
+            folder = "kicode"
+    digest.update(f"\0{folder}\0{release}\0".encode("utf-8", "surrogateescape"))
+    digest.update(Path(_export.__file__).read_bytes())
+    return digest.hexdigest()
+
+
+def _kept_folder(board: Path, key: str) -> Path:
+    """Where the downloads of the board at ``board`` with ``key`` are kept: under its document in the engine's document
+    cache, ``<cache>/documents/<the file's document id>/kicad/<key>/exports``, which forgetting the document removes."""
+    from cad.engine.ids import file_id
+    from cad.engine.places import cache_dir
+
+    return cache_dir() / "documents" / file_id(board) / "kicad" / key / "exports"
+
+
+def kept(board: Path, key: str, kind: str, filename: str) -> Path | None:
+    """The download an earlier export of the board with ``key`` as ``kind`` made, kept; None for none."""
+    if kind not in KEPT:
+        return None
+    path = _kept_folder(board, key) / kind / filename
+    return path if path.is_file() else None
+
+
+def keep(board: Path, key: str, kind: str, made: Path) -> None:
+    """The download ``made`` kept for the board with ``key`` as ``kind``, and every other key's removed: a board's
+    document keeps what was made of it as it is now (an earlier release's plots beside them too)."""
+    from cad._internal.atomic_replace import replace_atomic
+
+    if kind not in KEPT:
+        return
+    folder = _kept_folder(board, key)
+    target = folder / kind / made.name
+    try:
+        target.parent.mkdir(parents=True, exist_ok=True)
+        partial = target.with_name(f".{target.name}.part")
+        shutil.copyfile(made, partial)
+        replace_atomic(partial, target)
+    except OSError:
+        return
+    for other in folder.parent.parent.iterdir():
+        if other != folder.parent and other.is_dir():
+            shutil.rmtree(other, ignore_errors=True)
+
+
 class ExportJobs(Jobs):
     def __init__(self, server, *, run=None, clock=time.time, root=None):
         self.server, self.clock = server, clock
@@ -122,7 +193,7 @@ class ExportJobs(Jobs):
             if active:
                 self.server.touch()
             else:
-                # Only run a janitor while this session owns anything.
+                # Only run a janitor while this engine holds a job.
                 with self.changed:
                     if not self.jobs:
                         self.started = False
@@ -136,7 +207,7 @@ class ExportJobs(Jobs):
     def _start(self):
         if not self.started:
             self.started = True
-            threading.Thread(target=self._maintenance, daemon=True, name="cad-export-cleanup").start()
+            start_shared(self._maintenance, name="cad-export-cleanup")
 
     def _prune(self):
         now = self.clock()
@@ -145,43 +216,17 @@ class ExportJobs(Jobs):
                 self._remove(job)
                 self._change(job, state="expired", stage="Export downloaded" if job.get("fetched") else "Export expired")
 
-    def _source(self, spec):
-        if self.server is None:
-            raise ExportError("This host does not serve exportable documents.")
-        from cad.engine.export import MESHES
-
-        if Path(spec["doc"]).suffix.lower() in MESHES or kicad_kinds(spec) is not None:
-            return self._mesh_source(spec)
-        with self.server.load_lock:
-            doc = self.server.served.get(spec["doc"])
-            if doc is None or doc.version != spec["revision"]:
-                raise ExportError("The source changed. Open Export again to use the displayed revision.", 409)
-            path, digest = str(doc.path), doc.structure.get("exportRevision")
-            label = str(doc.structure.get("name") or "")
-        from cad.engine.ids import is_id
-
-        if is_id(path):
-            # A document known by its id alone (a model's) is exported from what the engine holds,
-            # never built again (``Daemon.document``).
-            if not digest:
-                raise ExportError("Reopen this model before exporting.", 409)
-            source, expected = {"id": path}, {"digest": digest, "id": path, "modelRevision": spec["revision"]}
-            return source, expected, label or "export"
-        return {"path": path}, {"version": spec["revision"]}, Path(path).stem
-
     @staticmethod
-    def _mesh_source(spec):
-        """A mesh file or a KiCad board the page shows (``doc`` its absolute path, ``revision`` the catalog's
-        hash of the bytes on screen), exported from the file as it is now: refused
-        when its bytes are not the ones shown, and by the worker when it changes after this check
-        (``{"version": "<mtime_ns>-<size>"}``, ``export/viewer.check``)."""
-        from cad_server.viewer.scanner import _file_stats, _sha256_file, is_served_cad_asset
+    def _source(spec):
+        """The document's own file as ``POST /api/documents/<id>/exports`` names it (``create``'s ``file``), a model's
+        ``.xbf`` among them, exported from the file as it is now, which must be the version the request was checked
+        against; the export's worker refuses bytes that change after this check (``expected``)."""
+        from .document_files import file_stamp
 
-        path = Path(spec["doc"])
-        stat = _file_stats(str(path)) if path.is_absolute() and is_served_cad_asset(str(path)) else None
-        if stat is None or _sha256_file(str(path), stat) != spec["revision"]:
+        path = Path(spec["file"])
+        if file_stamp(str(path)) != spec["version"]:
             raise ExportError("The source changed. Open Export again to use the displayed revision.", 409)
-        return {"path": str(path)}, {"version": f"{stat.st_mtime_ns}-{stat.st_size}"}, path.stem
+        return {"path": str(path)}, {"version": spec["version"]}, path.stem
 
     def _worker(self, spec, target, progress):
         if kicad_kinds(spec) is not None:
@@ -199,18 +244,17 @@ class ExportJobs(Jobs):
         """KiCad's ``spec["format"]`` of the board or the schematic, run where kicode is (``integration_env``),
         into a folder of its own beside ``target``; then the one file it wrote moved to ``target``, or every
         file it wrote zipped into it. A file whose bytes changed while KiCad read it is refused."""
-        from cad.engine.formats.kicad.poured import key
-        from cad_server._internal import boards, integration_env
+        from cad_server._internal import integration_env
 
         source, expected, _name = self._source(spec)
         board = Path(source["path"])
         schematic = is_schematic(spec)
-        # An export of a board's bytes made before is the same file (``boards.KEPT``): answered without
-        # KiCad. A schematic's reads every sheet of its hierarchy: never kept.
-        board_key = None if schematic else key(board)
-        kept = None if schematic else boards.exported(board, board_key, spec["format"], target.name)
-        if kept is not None:
-            shutil.copyfile(kept, target)
+        # An export of the same key made before is the same file (``KEPT``, ``export_key``): answered without KiCad.
+        # A schematic's reads every sheet of its hierarchy: never kept.
+        board_key = None if schematic or spec["format"] not in KEPT else export_key(board)
+        held = None if board_key is None else kept(board, board_key, spec["format"], target.name)
+        if held is not None:
+            shutil.copyfile(held, target)
             return {"written": [str(target)], "warnings": [], "kept": True}
         progress({"kind": "export", "stage": "Preparing KiCad"})
         python = integration_env.environment("kicad", lambda line: None, engine=False)
@@ -221,20 +265,25 @@ class ExportJobs(Jobs):
                                          [str(board), spec["format"], str(out)], {})
         except integration_env.Failed as error:
             raise ExportError(str(error)) from None
-        stat = board.stat()
-        if f"{stat.st_mtime_ns}-{stat.st_size}" != expected["version"]:
+        from .document_files import file_stamp
+
+        if file_stamp(str(board)) != expected["version"]:
             raise ExportError("The source changed. Open Export again to use the displayed revision.", 409)
         written = [Path(path) for path in found.get("written") or ()]
         pack(written, out, target)
         shutil.rmtree(out, ignore_errors=True)
-        if board_key is not None and key(board) == board_key:
-            boards.keep_export(board, board_key, spec["format"], target)
+        if board_key is not None and export_key(board) == board_key:
+            keep(board, board_key, spec["format"], target)
         return {"written": [str(target)], "warnings": list(found.get("warnings") or ())}
 
-    def create(self, payload):
+    def create(self, payload, file):
+        """A job for an export ``payload`` asks: ``{requestId, epoch, source: {doc, revision}, format}``. ``file``: the
+        document's own file and its version, ``(path, version)``, where its route checked ``revision`` against the
+        document's files (``POST /api/documents/<id>/exports``)."""
         if not isinstance(payload, dict) or set(payload) != {"requestId", "epoch", "source", "format"}:
             raise ExportError("Export requires requestId, epoch, source and format.")
         spec = specification(payload["source"])
+        spec["file"], spec["version"] = str(file[0]), str(file[1])
         kind, request_id = payload["format"], payload["requestId"]
         kinds = kicad_kinds(spec) or FORMATS
         if not isinstance(kind, str) or kind not in kinds or not isinstance(request_id, str) or not re.fullmatch(r"[\w-]{16,100}", request_id):
@@ -249,7 +298,7 @@ class ExportJobs(Jobs):
             if sum(j.get("bytes", 0) for j in self.jobs.values() if j["state"] == "ready") >= MAX_RETAINED_BYTES:
                 raise ExportError("Export storage is full. Download the exports waiting first.", 429)
             # An expired, failed or cancelled job holds no file: past the history bound
-            # it is forgotten (its request ID stays a tombstone), so the session keeps exporting.
+            # it is forgotten (its request ID stays a tombstone), so the engine keeps exporting.
             for ident in [i for i, j in self.jobs.items() if j["state"] in TERMINAL and not j["directory"] and not j["readers"]]:
                 if len(self.jobs) < 128:
                     break
@@ -356,11 +405,11 @@ class ExportJobs(Jobs):
             response.send_json(status, {"error": str(error), "hint": _HINTS.get(status, "open Export again")})
 
     def handle(self, request, response, tail):
-        """``GET /api/v1/exports[/<job>[/file]]`` (``tail``: what follows ``exports``): the session's
-        epoch, a job's state, a finished job's file. A job is made by its document's route
-        (``POST /api/v1/documents/<id>/exports``: ``create``)."""
+        """``GET /api/exports[/<job>[/file]]`` (``tail``: what follows ``exports``): this start of the
+        engine's epoch, a job's state, a finished job's file. A job is made by its document's route
+        (``POST /api/documents/<id>/exports``: ``create``)."""
         if not tail:
-            # The session's epoch, which a new request names (``create``): a request a page
+            # This start's epoch, which a new request names (``create``): a request a page
             # kept across a reload is refused once this server has gone, never run again.
             return self.answer(response, lambda jobs: (200, {"epoch": jobs.epoch}))
         if len(tail) == 1:

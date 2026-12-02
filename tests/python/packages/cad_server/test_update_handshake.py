@@ -9,8 +9,12 @@ name, asks it ``status`` and ``http``, stops it with ``stop`` (``drain``), and r
 failure it only logs (B has no ``cad plugin``); B reads the ``current`` file, the installation records, the flat
 release folders and the token those releases wrote. And across the update, what A's pages and a host's kept card
 shell read of B's engine over HTTP (``http``): the page a tab is at (``/<id>``), the CAD app's module a kept shell
-imports (``/app``), and ``GET /api/v1/server``'s ``release`` and ``instance``, which a page reloads on (A's pages
-read its ``notice`` and ``update`` with optional chaining: B sends neither).
+imports (``/app``), and what a page reloads on. A page of 0.11 and before reads ``GET /api/v1/server`` (the hand-over,
+directly and through the CAD app's tunnel): ``release`` (the tab that followed the update reloads once it is
+another), ``identityToken`` and then ``instance`` (any other tab sees another engine, stops, and reloads once another
+start of it answers); a 404 there leaves the tab stuck, and B answers nothing else at that address. A page of this
+release reads ``GET /api/server`` and the ``engine`` event of ``GET /api/events``: the same three facts, and ``update``,
+whose ``state`` it follows while an update works.
 
 And cad's own update from this release on (``update``), where release A, installed, starts release B's worker and
 reads what it writes: A has the person's uv build the newest cad in its cache and say its release (``build``: the
@@ -66,34 +70,64 @@ def _flags(parser) -> list[str]:
 
 def _ask(app, path: str) -> tuple[int, str, bytes]:
     """``app``'s answer to ``GET path``, in process: its status, its content type and its body."""
-    from cad_server.mcp.tunnel import _CapturedHandler
-    from cad_server.viewer.response import Request, Response
+    from cad_server.viewer.response import Captured, Request, Response
 
-    handler = _CapturedHandler()
+    handler = Captured()
     app.handle(Request(raw_method="GET", path=path, query=[], headers={}, read_body=lambda: b""), Response(handler))
     return handler.status, handler.headers.get("content-type", ""), handler.wfile.getvalue()
 
 
+# What a page of this release reads of its engine to follow an update and reload into the next release (the next
+# release's engine answers them): the page's ``Workspace`` (``@cad/core``'s ``client/workspace.js``: ``engineOf``),
+# its update button (``@cad/ui``'s ``useUpdate``) and the web page's ``useEngine``.
+_ENGINE_KEYS = ("identityToken", "instance", "release", "update")
+
+
 def http_surface() -> dict:
-    """What a page or a kept card shell of one release reads of another release's engine over HTTP."""
+    """What a page or a kept card shell of one release reads of another release's engine over HTTP: an earlier
+    release's (the hand-over, ``http_app.HANDOVER_ROUTE``, directly and through the CAD app's tunnel), and this
+    release's (``GET /api/server`` and the ``engine`` event of ``GET /api/events``, which its pages reload on); the
+    page a tab is at, and the CAD app's module a kept shell imports."""
     import tempfile
 
     from cad_server.mcp import tunnel
-    from cad_server.viewer.http_app import create_cad_app
+    from cad_server.viewer.http_app import HANDOVER_ROUTE, Caller
+    from tests.python.support.event_stream import EngineFixture
 
-    with tempfile.TemporaryDirectory() as dist:
-        Path(dist, "index.html").write_text("<!doctype html><title>page</title>", encoding="utf-8")
-        app = create_cad_app(host="127.0.0.1", port=0, dist_dir=dist)
-        status, kind, body = _ask(app, "/api/v1/server")
-        server = json.loads(body) if status == 200 else {}
-        page = _ask(app, "/6f1c2a4e-1b2c-5d3e-8f4a-0123456789ab")
-        module = _ask(app, tunnel._APP_ROUTE)
+    fixture = EngineFixture()
+    try:
+        with tempfile.TemporaryDirectory() as dist:
+            Path(dist, "index.html").write_text("<!doctype html><title>page</title>", encoding="utf-8")
+            app = fixture.app
+            app.dist_dir = dist
+            handover = _ask(app, HANDOVER_ROUTE)
+            server = _ask(app, "/api/server")
+            page = _ask(app, "/6f1c2a4e-1b2c-5d3e-8f4a-0123456789ab")
+            module = _ask(app, tunnel._APP_ROUTE)
+            through = tunnel.ViewerTunnel(lambda: app, Caller(analytics=None, start=str(fixture.base)))
+            tunneled = {route: through.serve(method="GET", url=f"http://cad.invalid{route}", headers={}, body=b"")["status"]
+                        for route in (HANDOVER_ROUTE, "/api/server")}
+        stream = fixture.events()
+        try:
+            kind = dict((name.lower(), value) for name, value in stream.headers).get("content-type", "")
+            event, data = stream.next()
+        finally:
+            stream.close()
+    finally:
+        fixture.close()
     # The CAD app's module is the route's whether or not this install has a build of it: never the page.
     routed = module[1].startswith("text/javascript") or (
         module[0] == 404 and json.loads(module[2]).get("error") == "this install has no CAD app build")
+    said = json.loads(handover[2]) if handover[0] == 200 else {}
+    read = json.loads(server[2]) if server[0] == 200 else {}
     return {
-        "server": {"route": "/api/v1/server", "status": status, "type": kind,
-                   "keys": sorted(key for key in ("instance", "notice", "release", "update") if key in server)},
+        # Exactly what an earlier release's page reads to reload: nothing more is answered there.
+        "handover": {"route": HANDOVER_ROUTE, "status": handover[0], "type": handover[1], "keys": sorted(said)},
+        "server": {"route": "/api/server", "status": server[0], "type": server[1],
+                   "keys": sorted(key for key in _ENGINE_KEYS if key in read)},
+        "events": {"route": "/api/events", "type": kind, "first": event,
+                   "keys": sorted(key for key in _ENGINE_KEYS if key in data)},
+        "tunnel": tunneled,
         "page": {"route": "/<id>", "status": page[0], "type": page[1]},
         "app": {"route": tunnel._APP_ROUTE, "routed": routed},
     }
@@ -104,7 +138,7 @@ def surface() -> dict:
     from cad_server._internal import installations, releases
     from cad_server.cli import setup as setup_cli
     from cad.engine import client
-    from cad_server.engine import daemon, registry
+    from cad_server.engine import daemon, state as engine_state
     from cad_server.viewer.engine_app import EngineApp
 
     # A server started by this release (``client.start``): its Python, these arguments, as the helper starts one.
@@ -183,7 +217,7 @@ def surface() -> dict:
             "current_bytes": (root / installations.CURRENT).read_bytes().decode("ascii"),
             "record": f"{installations.FOLDER}/<version>.json",
             "record_keys": sorted(record),
-            "token": registry.TOKEN,
+            "token": engine_state.TOKEN,
             "releases": releases.FOLDER,
             "release_marker": releases.MARKER,
             "release_schema": releases.SCHEMA,

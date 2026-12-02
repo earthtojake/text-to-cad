@@ -9,10 +9,9 @@ person may be using a page or the CAD app for hours without a build. It stops in
 release's start or cad's own update (**Starting and updating**); when
 its door is gone -- its folder removed, a
 temporary folder cleaned up, or another file put in the door's place -- so that no one can reach it
-(`Daemon.tend` sees it within a round, and it stops as `stop` does, saving what it holds to the
-cache); and with the machine. **No timer retires a worker either**: memory alone does. Idle
-documents are saved to the cache, past the memory budget what no page watches leaves memory for it
-(**Document lifetime**), and past the workers' memory cap, or under the system's memory pressure,
+(`Daemon.tend` sees it within a round, and it stops as `stop` does); and with the machine. **No timer retires a
+worker either**: memory alone does. A model's document is its `.xbf`, which its build wrote; past the memory budget
+what no page watches leaves memory (**Document lifetime**), and past the workers' memory cap, or under the system's memory pressure,
 idle workers go (below). It holds a pool of warm workers, one per model script and Python (and one for
 the documents no worker built), each a process whose memo lives as long as it does, and one standby.
 Its rules are a standard pool's and one ceiling on a busy process (below): no admission guess, no
@@ -23,8 +22,8 @@ tessellations, is under one memory budget: **Document lifetime**.)
   cores). A build for a script whose worker is alive goes to it, waiting while it builds
   something else: one build at a time per worker, builds of different scripts at once.
 - **First come, first served.** A build for a script with no worker starts one under the cap.
-  At the cap, the least recently used idle worker no page watches is retired first (drained of
-  its documents, then its stdin closed, so it exits), and its slot is the new one's. With every worker busy, the build waits
+  At the cap, the least recently used idle worker no page watches is retired first (its documents their
+  `.xbf` files from then on, its stdin closed, so it exits), and its slot is the new one's. With every worker busy, the build waits
   for the first to come free, and every build that needs a slot after it waits behind it. A
   build that waits for its own script's busy worker takes no slot.
 - **The cap never retires a watched worker.** When every idle worker has a document a page
@@ -56,14 +55,14 @@ tessellations, is under one memory budget: **Document lifetime**.)
   `0` for no cap; `Supervisor.shed`). After each build and picture, and each `Daemon.tend` round, past
   it idle processes are retired, least recently used first within each rank: the standby, render
   processes, the workers no page watches, then the watched ones, only when no other is left; a
-  worker is drained first, so its documents stay held. Under the system's memory pressure (the server's
+  worker's documents are their `.xbf` files from then on. Under the system's memory pressure (the server's
   `serve.Pressure`, polled every two seconds), the standby goes at once, none starts while it lasts, and
   the rest go down to half the cap (`CAD_ENGINE_PRESSURE`: `0` never under it, `1` always, unset
   measured; a test's seam, `Pressure.from_environment`), each counted as the more of its resident
   memory and what the system charges it (`worker.footprint_mb`: on Windows its private commit, which a
   worker paged out still holds). A busy process is never retired, and an idle worker under the cap lives as long as the
   engine. A worker alone over the cap after a build is retired at once: the report says so
-  (`retired`), and once it has answered the daemon drains it and closes its stdin.
+  (`retired`), and once it has answered the daemon closes its stdin.
 - **A busy process has a ceiling.** Retiring never takes a busy process, and a build in native code
   (an OCCT boolean that runs away, say) cannot stop itself, so a process past
   `CAD_ENGINE_WORKER_CEILING_MB` (default: half the machine's memory, at least 4 GiB; `0` for none;
@@ -71,7 +70,7 @@ tessellations, is under one memory budget: **Document lifetime**.)
   (`Supervisor.overrun`). Two readings, so a peak that comes back down is never taken for a runaway: a
   runaway runs up to two rounds, a minute by default, past the ceiling. A reading under it, or another
   request, starts the count again, and a process whose request ended while it was measured is never
-  killed: an idle worker is drained before it stops. Its memory is read from outside, as the system
+  killed: an idle worker is retired instead. Its memory is read from outside, as the system
   counts it (`worker.footprint_mb`: compressed and swapped pages too), since a busy worker says its own
   only when it answers; a platform that will not say has no ceiling. Its build fails as a build out of
   memory (`MemoryError`, `daemon._overran`): the error says the engine stopped it, at what size and
@@ -96,17 +95,17 @@ caller's (`interpreter`: the worker's), what one process serves (its key: a scri
 document's id; with a Python a lease named, that Python too), what binds a process to its caller's
 interpreter (`places.RESTARTS`), whether it
 counts toward the count cap, its rank when memory is shed (the standby 0, a render process 1, a
-worker 2, a watched worker 3), whether the daemon drains it before it stops, whether its retirements
+worker 2, a watched worker 3), whether the daemon lets go of its documents before it stops, whether its retirements
 are listed in `status`, whether it keeps a standby and how long its start may take: a process that
 has not said it is ready by then -- a worker in 300 s, the standby in 600, a render process in 120 --
 is killed, and the request that waited for it refused in one line saying so, never asked again (a
 standby is simply not there, and the daemon's log says why, once). The rules above
 are the supervisor's, for every service alike: a new kind of process is a declaration, and no code of
 the daemon's. A new service's large outputs go by path, a file on disk its caller reads, and its small
-answers in frames; today's children keep their bulk in frames as they always have (a drained
-document's xbf, a version's meshes sent to a render process, a picture). Not services: the build's
+answers in frames; today's children keep their bulk in frames as they always have (a document's xbf for a
+check, a version's meshes sent to a render process, a picture). Not services: the build's
 STEP reader (the worker's own child for one build), the meshing and reading pools (the library's,
-which run with no daemon too) and the processes that outlive the engine (the telemetry sender, a new release's
+which run with no daemon too, **The pools**) and the processes that outlive the engine (the telemetry sender, a new release's
 setup an update runs). A known limit: the meshing and reading pools' memory, and the STEP reader's
 and its helpers', count toward neither cap (12 processes and 3.2 GB measured with the meshing pool started on a 10-core
 machine, below; 2.3 GB parsing a 354 MB STEP).
@@ -125,31 +124,39 @@ stdin on a thread of its own. It exits when its stdin closes. The supervisor hol
 the kernel), so none outlives the engine. Its memory is what it says (`rssMb`):
 a child that cannot measure itself is never retired for memory.
 
-The meshing pool starts with the first page, view or inspection, never with a build. A build
-serves its document, so the daemon's server starts with the first `python model.py`; its meshing
-pool waits. Every process starts on the first mesh a page asks for, or on `Server.warm`: sent by
-`cad viewer` at launch (`CAD_VIEWER_WARM=0` skips it), called when an app launches a view the kernel
-reads (a model, an xbf, a STEP, a robot: never a mesh the page parses itself, a DXF or a KiCad file, whose
-view must not wait for, or fail on, a pool it never uses) and when a build's `view:` link lands -- there on a
-thread of its own, one at a time (`EngineApp._warm`), so the page is answered at once even where the pool's start
-waits for the base to be made (a model built in an environment of its own leaves it unmade): the page shows its
-loading state while its document's requests wait on that making, and a base that cannot be made is its
-document's error. An inspection's measurements, picked elements and poses start
-only the processes their jobs need (`Mesher.processes`, `warm=False`; a
-document's measurements take two at most while no page has warmed the pool, **Mesh**). With no page
-and no inspection, the daemon's only children are the worker and the standby. Measured (before the
-standby) on a 24-part model (5 shapes) on a 10-core machine: 1 child and 0.5 GB with no page,
-against 12 and 3.2 GB when the pool started with the server. The pool's start costs a first page
-about 0.8 s, less the time the page takes to load after the warm.
+The meshing pool starts with the first inspection or snapshot, never with a build or a page: a page reads a
+document's bytes and meshes it in the browser. A build serves its document, so the daemon's server starts with the
+first `python model.py`; its meshing pool waits. A snapshot (`mesh_all`) starts every process at once; an
+inspection's measurements and picked elements start only the processes their jobs need (`Mesher.processes`,
+`warm=False`; a document's measurements take two at most while the pool is cold, **Mesh**). A STEP's reader
+starts when the engine's own read of a STEP first needs it. Nothing a page does starts a kernel process -- not a
+launch, not a page's load, not opening a document -- and so a page never waits for, nor fails on, a kernel
+environment it does not need. With no inspection and no snapshot, the daemon's only children are the worker and the standby, however many pages are open.
+Measured (before the standby) on a 24-part model (5 shapes) on a 10-core machine: 1 child and 0.5 GB with no pool,
+against 12 and 3.2 GB when the pool started with the server.
+
+**The pools.** What the engine reads of a kernel file -- an `.xbf`'s or a STEP's structure and each part's shape
+bytes, a part's mesh and the faces it leaves without triangles, an element's facts, a part's measures -- and a
+DXF's drawing for its still (by the reader or a helper, as a STEP is read) is answered by cad-occt (`cad_occt`, the distribution cad requires): one C++ implementation on OCCT, the one the
+viewer's page runs too, loaded as a native library. It is loaded in the pools' processes alone, never in the
+daemon's: the reader (one read a process, the next started meanwhile), its helpers (small files beside it) and the
+meshing pool, each process importing `cad_occt` and no kernel, so one starts in about 0.1 s at 25 MB (measured on a
+4-core Linux machine; one that loaded the kernel took 0.7 s and 287 MB) and holds the parts it was last asked the
+facts of open, 32 at most. A damaged file can end such a process natively, inside OCCT, as the kernel could: its
+pool reports the read as failed (`the reader exited reading ...`), starts the next process afresh and serves every
+other document. Each answer crosses as plain data; cad-occt's refusal of a file is said in the engine's own words.
+The pools run in the base's environment (**Running a model**), which holds cad-occt as cad does. A worker meshing a
+document it draws itself, in its own thread (`inline`), meshes with the kernel it holds, the same mesher by the
+same rule, byte for byte.
 
 The pool takes its jobs from two queues and is handed one job per process at a time
-(`Mesher.run`): facts (an inspection's measurements, picked elements, poses, and an inspected
+(`Mesher.run`): facts (an inspection's measurements, picked elements, and an inspected
 document's measurement after its next build), then tessellations. A fact waits for a running job
 at most, never queued meshes.
 
 A retired script's next build is a fresh worker's: a restart, which takes each model's document
-whole from the cache when its key is unchanged (**Build closure**, **The cache**), and else builds
-the model cold. A render
+whole from its `.xbf` when its key is unchanged (**Build closure**,
+**The store**), and else builds the model cold. A render
 process (**The viewer and the snapshot**) is no worker and does not count toward the count cap; its
 memory counts toward the workers' memory cap, which retires an idle one before any worker, and one
 alone over it after a picture is retired at once.
@@ -223,7 +230,6 @@ documents:
   live      tom      8c1f5a0e-1d3b-5d6e-9a7f-2b4c6d8e0f12
   held      bracket  3e9b7c21-55aa-5f0e-8d11-6c2a9b4e7d30  memory and disk
   held      lid      0a6f2d94-7c1e-5b38-9e40-1d5c7a2b8f63  disk
-  unsaved   arm      71d0c4e8-9b2a-5c13-a6f4-0e8d2b5c9a17  run `cad run /work/assemble.py`
 ```
 
 A worker's memory is as it measured it after its last build; a busy one's build is where its
@@ -237,11 +243,8 @@ the header gives against the cap (`--json`: `standby`, `rssMb`, `rssCapMb`). A r
 that shape the interpreter's import system: its worker is replaced in its slot) or `exited` (it died).
 A render process's retirement is listed too, by its document (`--json`: `document` where a worker's
 row says `script`; `retired: part.xbf's renderer (RSS) 2m ago`). The `documents:` lines are each model
-document, its state and, for one not held, the command that builds it again (**Document
-lifetime**), and a held one where it is held: in memory, on disk (the cache), or both. The
-`cache` line is the cache folder, the documents and bytes in it -- no cap: they stay until a person
-deletes them -- and the last save that failed. `--json` lists the documents as `models`, the cache as
-`cache`, and `serving.documents` the files served, each `held` or `evicted` (out of memory for its
+document a live worker holds and its state (**Document lifetime**). `--json` lists them as `models`, and
+`serving.documents` the files served, each `held` or `evicted` (out of memory for its
 budget: read again from its file when asked), with the bytes it holds. It
 also says its `version` (its release), its `installation` (the version it runs as) and what uses it -- `holders`, `watched` (the documents pages watch), `busy`
 (builds and draws running) and `active` (HTTP work underway) -- what a later release's engine asks of

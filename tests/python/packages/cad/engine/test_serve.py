@@ -1,8 +1,8 @@
-"""Serving a document: its structure, one plain buffer per part in the wire format, the
-same buffer whichever way it is meshed, a document read again after another process
+"""Serving a document to the engine's own reads: its structure, one plain buffer per part in the wire format (a
+snapshot's), the same buffer whichever way it is meshed, a document read again after another process
 rebuilt it, a model's declared xbf served as a file following its bytes alone, and the cap on
 the buffers held; an inspection's read, which meshes nothing; each part's facts, measured once by
-its key, in batches, on the pool's queue for facts."""
+its key, in batches, on the pool's queue for facts; and a page's watch of one, with nothing read."""
 
 from __future__ import annotations
 
@@ -24,22 +24,23 @@ import numpy as np
 
 from cad.engine import build as engine_build
 from cad.engine import mesh, serve
+from cad.engine.ids import stamp
 from cad.engine.serve import FACT, FACT_BYTES, MESH, Server
 from tests.python.support.http_listener import listener
 
 MODEL = """
 import build123d as bd
-from cad.engine import xbf
+from cad.engine import model
 
 SIZE = {size}
 
 
-@xbf("XBF/post.xbf")
+@model("XBF/post.xbf")
 def post():
     return bd.fillet((bd.Box(SIZE, 4, 10) - bd.Cylinder(1, 20)).edges().filter_by(bd.Axis.Z), 0.5)
 
 
-@xbf("XBF/rack.xbf")
+@model("XBF/rack.xbf")
 def rack():
     left = post().shape
     right = post().shape.moved(bd.Location((20, 0, 0)))
@@ -65,8 +66,8 @@ class ServeTest(unittest.TestCase):
         reports = engine_build.build(self.script, ["rack"], cwd=self.folder)
         self.assertTrue(reports[-1]["ok"], reports)
 
-    def get(self, path: str, method: str = "GET") -> bytes:
-        request = urllib.request.Request(self.server.url + path, method=method)
+    def get(self, path: str) -> bytes:
+        request = urllib.request.Request(self.server.url + path)
         with urllib.request.urlopen(request, timeout=120) as response:
             return response.read()
 
@@ -74,11 +75,13 @@ class ServeTest(unittest.TestCase):
         return json.loads(self.get(f"/api/doc/{self.ident}"))
 
     def test_a_part_is_one_plain_buffer_with_face_and_edge_ranges(self) -> None:
+        # What a snapshot draws: each part's mesh, as the engine's mesher makes it (``mesh_all``).
         structure = self.structure()
         self.assertEqual([i["path"] for i in structure["instances"]], ["rack/post", "rack/right", "rack/part2"])
         self.assertEqual(len(structure["prototypes"]), 2, "the post placed twice is one prototype")
         post = structure["prototypes"][structure["instances"][0]["prototype"]]
-        data = self.get(f"/api/doc/{self.ident}/part/{post['key']}")
+        self.server.mesh_all(self.server.document(self.ident), None)
+        data = self.server.cache.get(post["key"])
         self.assertEqual(data[:4], b"XBM2")
         part = mesh.Mesh.from_bytes(data)
         self.assertEqual(part.positions.dtype, np.float32)
@@ -92,53 +95,35 @@ class ServeTest(unittest.TestCase):
         self.assertEqual(int(part.edges[:, 2].sum()), len(part.edge_points))
         self.assertTrue(len(part.edges))
 
-    def test_a_version_wait_that_is_no_number_is_refused_and_a_negative_one_waits_not_at_all(self) -> None:
-        version = self.structure()["version"]
-        for wait in ("nan", "inf", "-inf"):
-            with self.subTest(wait=wait), self.assertRaises(urllib.error.HTTPError) as refused:
-                self.get(f"/api/doc/{self.ident}/version?after={version}&wait={wait}")
-            self.assertEqual(refused.exception.code, 400)
-        with mock.patch.object(self.server, "wait", wraps=self.server.wait) as waited:
-            answer = json.loads(self.get(f"/api/doc/{self.ident}/version?after={version}&wait=-5"))
-        self.assertEqual(answer["version"], version)
-        self.assertEqual(waited.call_args.args[2], 0.0, "a negative wait waits not at all")
-
-    def test_a_version_wait_on_a_model_deleted_meanwhile_ends_not_found(self) -> None:
-        # A page waits on a model's next version; `cad delete` forgets the model: the wait ends 404,
-        # as every read of it does now, never as the server's own failure.
-        held = self.server.document(self.ident)
-        model = "a0000000-0000-5000-8000-00000000000d"
-        self.server.register_model(model, "rack", lambda: (dict(held.structure), dict(held.shapes)), 1)
-        version = json.loads(self.get(f"/api/doc/{model}/version"))["version"]
-        answered: list = []
-
-        def wait() -> None:
-            try:
-                self.get(f"/api/doc/{model}/version?after={version}&wait=10")
-                answered.append(200)
-            except urllib.error.HTTPError as error:
-                answered.append(error.code)
-
-        waiter = threading.Thread(target=wait)
-        waiter.start()
-        deadline = time.monotonic() + 10
-        while model not in self.server.watchers and time.monotonic() < deadline:
-            time.sleep(0.01)
-        self.server.forget_model(model)
-        waiter.join(15)
-        self.assertEqual(answered, [404])
-
     def test_inline_and_processes_mesh_the_same_buffers(self) -> None:
+        doc = self.server.document(self.ident)
         keys = [p["key"] for p in self.structure()["prototypes"]]
-        first = json.loads(self.get(f"/api/doc/{self.ident}/mesh?mode=inline&drop=1", "POST"))
+        first = self.server.mesh_all(doc, "inline")
         self.assertEqual(first["meshed"], 2)
         inline = {key: self.server.cache.get(key) for key in keys}
-        again = json.loads(self.get(f"/api/doc/{self.ident}/mesh?mode=processes&drop=1", "POST"))
+        self.server.cache.drop(doc.shapes)
+        again = self.server.mesh_all(doc, "processes")
         self.assertEqual((again["meshed"], again["mode"]), (2, "processes"))
         for key in keys:
             self.assertEqual(self.server.cache.get(key), inline[key])
-        held = json.loads(self.get(f"/api/doc/{self.ident}/mesh", "POST"))
-        self.assertEqual(held["meshed"], 0, "a part held is not meshed again")
+        self.assertEqual(self.server.mesh_all(doc, None)["meshed"], 0, "a part held is not meshed again")
+
+    def test_a_page_s_reads_are_gone_and_a_document_known_by_its_id_is_read_by_no_one(self) -> None:
+        # A page reads a document's bytes itself: the engine answers it no structure-derived read, no pose and no
+        # mesh run -- what its own clients read through the door (``read``) is all there is.
+        key = self.structure()["prototypes"][0]["key"]
+        for path in (f"/api/doc/{self.ident}/part/{key}", f"/api/doc/{self.ident}/part/{key}/groups",
+                     f"/api/doc/{self.ident}/part/{key}/elements", f"/api/doc/{self.ident}/part/{key}/volume",
+                     f"/api/doc/{self.ident}/mesh", f"/api/doc/{self.ident}/pose", "/api/docs"):
+            with self.subTest(path=path), self.assertRaises(urllib.error.HTTPError) as refused:
+                self.get(path)
+            self.assertEqual(refused.exception.code, 404)
+        fresh = Server(mesh_mode="inline")
+        self.addCleanup(fresh.stop)
+        ident = fresh.add(self.folder / "XBF/rack.xbf")
+        self.assertEqual(Path(fresh.file_of(ident)), (self.folder / "XBF/rack.xbf").resolve())
+        fresh.watch(ident, page=True)  # a page's stream names it
+        self.assertEqual((fresh.served, fresh.model_loaders), ({}, {}), "known by its id, read by no one")
 
     def test_a_served_document_is_read_again_after_a_rebuild(self) -> None:
         before = self.structure()
@@ -153,12 +138,12 @@ class ServeTest(unittest.TestCase):
 
 SHELF = """
 import build123d as bd
-from cad.engine import paint, step, xbf
+from cad.engine import paint, step, model
 
 SIZE = {size}
 
 
-@xbf("XBF/shelf.xbf")
+@model("XBF/shelf.xbf")
 @step("shelf.step")
 def shelf():
     post = bd.fillet(bd.Box(SIZE, 4, 10).edges().filter_by(bd.Axis.Z), 0.5)
@@ -182,8 +167,8 @@ def shelf():
 
 class DeclaredFileTest(unittest.TestCase):
     """A model's declared xbf served as a file: the structure made from the build's tree is the
-    file's, and a page waiting on the file's version is answered when the model's run rewrites
-    it, from the file, with nothing of the model consulted."""
+    file's, and one a page watches while the model's run rewrites it is read again from the file at its own
+    version, with nothing of the model consulted."""
 
     def setUp(self) -> None:
         self.folder = Path(tempfile.mkdtemp(prefix="engine-declared-")).resolve()
@@ -219,26 +204,20 @@ class DeclaredFileTest(unittest.TestCase):
         ident = server.add(self.path)
         before = server.document(ident)
         server.mesh_all(before, None)
-        answers = []
         consulted = AssertionError("a model was consulted")
         with mock.patch.object(engine_build, "held", side_effect=consulted), \
                 mock.patch.object(engine_build, "taken", side_effect=consulted), \
                 mock.patch.object(engine_build, "made_by", side_effect=consulted), \
                 mock.patch.object(document, "saved", side_effect=consulted):
-            waiting = threading.Thread(target=lambda: answers.append(server.wait(ident, before.version, 60)))
-            waiting.start()  # a page waits on the file's version while the model runs again
-            parked = time.monotonic() + 60
-            while ident not in server.watchers:  # it watches before the model runs
-                self.assertLess(time.monotonic(), parked, "the page's wait began")
-                time.sleep(0.01)
+            server.watch(ident, page=True)  # a page's stream names the file while the model runs again
             self.build(6)
-            waiting.join(60)
-            self.assertFalse(waiting.is_alive(), "the page's wait was answered")
-            after = answers[0]
-            stat = self.path.stat()
-            self.assertEqual(after.version, f"{stat.st_mtime_ns}-{stat.st_size}", "the file's own version")
+            self.assertIs(server.served[ident], before, "a page's watch reads nothing of the file")
+            after = server.document(ident)
+            self.assertEqual(after.version, stamp(self.path.stat()), "what the engine reads of it is the file's own version")
+            read = document.Loaded(self.path)
             self.assertEqual(json.loads(json.dumps(after.structure)),
-                             json.loads(json.dumps(document.Loaded(self.path).structure())))
+                             json.loads(json.dumps({**read.structure(), "closure": read.closure})),
+                             "the file's structure, and the build closure its head holds")
             self.assertIs(server.document(ident), after, "the file, unchanged since, is not read again")
             kept = {p["key"] for p in before.structure["prototypes"]} & {p["key"] for p in after.structure["prototypes"]}
             self.assertTrue(kept, "the parts the edit left alone keep their keys")
@@ -282,13 +261,14 @@ class ServedStepTest(unittest.TestCase):
         self.assertEqual(self.server.document(self.server.add(copy)).structure["read"], served.structure["read"])
         later = time.time_ns() + 5_000_000_000
         os.utime(self.step, ns=(later, later))
-        touched = self.server.wait(ident, served.version, 60)
+        touched = self.server.document(ident, fresh=True)
         self.assertNotEqual(touched.version, served.version)
-        self.assertEqual(touched.structure["read"], served.structure["read"])
+        self.assertEqual(touched.version, stamp(self.step.stat()), "its version is the file's state")
+        self.assertEqual(touched.structure["read"], served.structure["read"], "the same bytes: not parsed again")
         self.assertEqual(sorted(touched.shapes), sorted(served.shapes), "its parts' keys are the bytes'")
         # Other bytes are read again, in a reader of their own.
         self.step.write_bytes(self.step.read_bytes() + b"\n")
-        rewritten = self.server.wait(ident, touched.version, 60)
+        rewritten = self.server.document(ident, fresh=True)
         self.assertNotEqual(rewritten.structure["read"]["process"], served.structure["read"]["process"])
 
     def test_a_steps_import_says_its_stages_while_it_runs_and_nothing_once_it_is_in(self) -> None:
@@ -299,7 +279,7 @@ class ServedStepTest(unittest.TestCase):
         heard: list[dict] = []
         done = threading.Event()
 
-        def listen() -> None:  # what a page polling the version route would hear, as it moves
+        def listen() -> None:  # what a page's stream would hear of its build, as it moves
             while not done.is_set():
                 frame = self.server.build_of(ident)["building"]
                 if frame is not None and (not heard or heard[-1] != frame):
@@ -310,6 +290,7 @@ class ServedStepTest(unittest.TestCase):
         listener.start()
         try:
             self.assertEqual(self.server.add(self.step), ident)
+            self.server.document(ident)  # an inspection's read of it
         finally:
             done.set()
             listener.join()
@@ -325,7 +306,7 @@ class ServedStepTest(unittest.TestCase):
         self.assertGreaterEqual(after["progress"], 2, "each stage, and the end, moved the count")
         # The reader counts the parts it collects (the counts the server turns into frames).
         counts = self.folder / "counts.json"
-        read = serve._read_foreign(str(self.step), "0" * 40, str(counts))
+        read = serve._read_foreign(str(self.step), serve._digest(self.step), str(counts))
         self.assertEqual(json.loads(counts.read_text(encoding="utf-8")), {"done": len(read["shapes"]), "total": len(read["shapes"])})
         self.assertEqual(serve._import_counts(str(self.folder / "none.json")), None)
 
@@ -333,8 +314,7 @@ class ServedStepTest(unittest.TestCase):
         ident = self.server.add(self.step)
         served = self.server.document(ident)
         self.step.write_text("not a step file\n", encoding="utf-8")
-        stat = self.step.stat()
-        self.server._reread(ident, served, (stat.st_mtime_ns, stat.st_size))  # as a version ask starts it
+        self.server._reread(ident, served, serve._stat(self.step))  # as a version ask starts it
         self.assertIs(self.server.document(ident), served, "the page keeps the version it has")
         self.assertNotIn(ident, self.server.rereading, "and nothing reads the file again until it changes")
 
@@ -388,8 +368,8 @@ class ServerUrlTest(unittest.TestCase):
         server.start()
         self.addCleanup(server.stop)
         self.assertEqual((server.http, server.port, server.url), (None, None, None))
-        status, body = server.read("/api/v1/look")
-        self.assertEqual(status, 200, body)
+        status, body = server.read("/api/doc/6f1c2a4e-1b2c-5d3e-8f4a-0123456789ab")
+        self.assertEqual((status, json.loads(body)), (404, {"error": "no document 6f1c2a4e-1b2c-5d3e-8f4a-0123456789ab is held"}))
 
 
 class NamedKeyTest(unittest.TestCase):
@@ -441,12 +421,13 @@ class NamedKeyTest(unittest.TestCase):
                 return answer.read()
 
         other = server.add(named)
-        for prototype in json.loads(get(f"/api/doc/{other}"))["prototypes"]:
-            get(f"/api/doc/{other}/part/{prototype['key']}")  # the stranger's meshes and facts held first
-            get(f"/api/doc/{other}/part/{prototype['key']}/volume")
+        server.mesh_all(server.document(other), None)  # the stranger's meshes and facts held first
+        json.loads(get(f"/api/doc/{other}/volumes"))
         mine = server.add(users)
-        self.assertEqual(get(f"/api/doc/{mine}/part/{keys[0]}"), mesh.mesh_shape(mesh.shape_bytes(own.wrapped)).to_bytes())
-        self.assertAlmostEqual(json.loads(get(f"/api/doc/{mine}/part/{keys[0]}/volume"))["volume"], 1000.0, places=6)
+        server.mesh_all(server.document(mine), None)
+        self.assertEqual(server.cache.get(keys[0]), mesh.mesh_shape(mesh.shape_bytes(own.wrapped)).to_bytes())
+        self.assertAlmostEqual(json.loads(get(f"/api/doc/{mine}/volumes?keys={keys[0]}"))[keys[0]]["volume"], 1000.0,
+                               places=6)
 
 
 PLATE = "a0000000-0000-5000-8000-0000000000aa"
@@ -476,7 +457,7 @@ def kernel_facts(data: bytes) -> dict:
 
 
 class InspectionReadTest(unittest.TestCase):
-    """What ``cad <type> inspect`` reads through the engine's door (``Server.read``): a structure that
+    """What ``cad inspect`` reads through the engine's door (``Server.read``): a structure that
     sends no part to the mesher, and each part's facts measured once by its geometry key -- an edit
     measures only the parts whose key is new. Measuring is lazy: a build of a document no inspection
     measured reads and measures nothing; once one has, each later build's new parts are measured
@@ -486,7 +467,15 @@ class InspectionReadTest(unittest.TestCase):
         self.server = Server(mesh_mode="inline", http_factory=listener)
         self.server.start()
         self.addCleanup(self.server.stop)
-        self.kernel = mock.patch("cad.engine.mesh.measured", side_effect=kernel_facts).start()
+        # cad-occt's measure, standing in (``serve._topology_fact``, in this process for a server of its own): a part
+        # measured as a whole, each counted.
+        self.kernel = kernel = mock.Mock(side_effect=kernel_facts)
+
+        def measured(_key: str, data: bytes, method: str, _args: tuple) -> dict:
+            assert method == "measured", method
+            return kernel(data)
+
+        mock.patch("cad.engine.serve._topology_fact", measured).start()
         self.addCleanup(mock.patch.stopall)
 
     def read(self, route: str):
@@ -494,21 +483,20 @@ class InspectionReadTest(unittest.TestCase):
         self.assertEqual(status, 200, body)
         return json.loads(body)
 
-    def test_an_inspection_s_structure_meshes_nothing_where_a_page_s_meshes_every_part(self) -> None:
+    def test_an_inspection_s_structure_meshes_nothing_and_no_read_does(self) -> None:
         registered(self.server, {"k1": b"one", "k2": b"two"})
         with mock.patch.object(self.server, "_submit") as meshing:
             self.assertEqual([p["key"] for p in self.read("")["prototypes"]], ["k1", "k2"])
             self.assertEqual(sorted(self.read("/volumes")), ["k1", "k2"])
-            meshing.assert_not_called()
             with urllib.request.urlopen(f"{self.server.url}/api/doc/{PLATE}", timeout=60) as page:
                 self.assertEqual(page.status, 200)
-        self.assertEqual(sorted(call.args[0] for call in meshing.call_args_list), ["k1", "k2"], "pages still prefetch")
+            meshing.assert_not_called()  # a page meshes in itself: no read sends a part to the engine's mesher
 
     def test_a_part_is_measured_once_by_its_key_and_an_edit_measures_only_the_new_one(self) -> None:
         registered(self.server, {"k1": b"one", "k2": b"three"})
         self.assertEqual(self.read("/volumes"), {"k1": kernel_facts(b"one"), "k2": kernel_facts(b"three")})
         self.assertEqual(self.read("/volumes?keys=k2"), {"k2": kernel_facts(b"three")})
-        self.assertEqual(self.read("/part/k1/volume"), kernel_facts(b"one"))
+        self.assertEqual(self.read("/volumes?keys=k1"), {"k1": kernel_facts(b"one")})
         self.assertEqual(self.kernel.call_count, 2, "each part measured once, however often it is asked")
         registered(self.server, {"k1": b"one", "k3": b"seven"}, version=2)  # the next build: k2 became k3
         self.assertEqual(sorted(self.read("/volumes")), ["k1", "k3"])
@@ -540,7 +528,7 @@ class InspectionReadTest(unittest.TestCase):
         # A program calls its models one after another: what its builds made is read once the worker
         # settles (the daemon's word), never between two of its builds.
         registered(self.server, {"k1": b"one"})
-        self.read("/part/k1/volume")  # inspected: its facts asked for
+        self.read("/volumes?keys=k1")  # inspected: its facts asked for
         asked = registered(self.server, {"k1": b"one", "k2": b"three"}, version=2)
         settled = threading.Event()
         later = self.server.measure_later([PLATE], settled=settled.is_set)
@@ -706,6 +694,19 @@ class PoolStopTest(unittest.TestCase):
             time.sleep(0.05)
 
 
+class PoolLetGoTest(unittest.TestCase):
+    def test_a_reader_pool_shut_down_without_waiting_starts_no_worker_in_a_leaver_s_place(self) -> None:
+        """A pool whose workers leave after their tasks (the readers') has its manager thread replace each that
+        left. Shut down without waiting, the pool has let go of its processes, and replaces none: Python 3.11 and
+        3.12's thread died of it there (``TypeError``, CPython's gh-132969)."""
+        import sys
+
+        with mock.patch("cad.engine.places.kernel", return_value={"own": True, "python": sys.executable, "path": []}):
+            pool = serve._process_pool(1, max_tasks_per_child=1)
+        pool.shutdown(wait=False)
+        self.assertIsNone(pool._adjust_process_count())  # what the manager thread calls as a worker leaves
+
+
 class MeshCacheTest(unittest.TestCase):
     def test_mesh_all_publishes_buffers_and_unmeshed_notes_before_done_callbacks_finish(self) -> None:
         from types import SimpleNamespace
@@ -718,7 +719,7 @@ class MeshCacheTest(unittest.TestCase):
         server.isolated = False
         server.mesher = SimpleNamespace(submit=mock.Mock(return_value=completed), mode="inline", workers=1)
         server.shape_of = lambda doc, key: doc.shapes[key]
-        doc = SimpleNamespace(shapes={"part": b"shape"}, names={"part": "peg"})
+        doc = SimpleNamespace(shapes={"part": b"shape"}, names={"part": "peg"}, held={}, claimed=False)
         server._submit("part", b"shape", None)
         entered, release = threading.Event(), threading.Event()
         put = server.cache.put

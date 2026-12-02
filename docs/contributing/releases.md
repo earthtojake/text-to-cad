@@ -21,7 +21,7 @@ tests, so those still run when a stamp is wrong.
 - **Making one**: [shipping](#shipping-a-release),
   [the OpenAI upload](#submitting-the-plugin-to-openai), [resuming](#resuming-and-republishing),
   [rehearsing](#rehearsing-on-build-test), [fallbacks](#local-and-manual-fallbacks),
-  [the docs site](#redeploying-the-docs-site)
+  [the docs site](#redeploying-the-docs-site), [cad-occt](#cad-occt)
 - **What it stands on**: [the install branches](#the-install-branches),
   [the version feed](#the-version-feed), [repository settings](#repository-settings)
 
@@ -47,7 +47,7 @@ What a release builds, and where it goes:
 The PyPI project `cad` was transferred to this project on 2026-10-31, and its previous owner had
 published these versions: `0.8.0`, `0.8.1`, `0.8.2`, `0.8.3`, `0.8.4`, `0.8.5`, `0.9.0`, `0.9.1`, `0.9.5`, `0.9.6`, `0.9.7`, `0.9.8`, `0.9.9.1`, `0.9.9.3`, `1.0`, `1.0.1`, `1.0.2`, `1.0.3`, `1.0.4`, `1.1.1`, `1.1.2`.
 PyPI never accepts a filename again, yanked or deleted or not, and `VERSION` is one number for every
-distribution, so no release can carry any of them, nor 1.0.0: a trailing `.0` is insignificant to
+distribution (but `cad-occt`, versioned by OCCT's release in `packages/cad-occt/VERSION`, which no release stamps), so no release can carry any of them, nor 1.0.0: a trailing `.0` is insignificant to
 PyPI. `scripts/release/unavailable-versions.txt` is the machine-checked list. `check-version.sh` and
 `bump-version.sh` (which `Prepare Release` runs) refuse a `VERSION` on it, and
 `tests/python/global/test_unavailable_versions.py` keeps this list identical to the file. So
@@ -81,19 +81,19 @@ compatibility each keeps. This table says which slot a change in each tier takes
 
 | Law 14's tier | Breaks nothing: the patch below 1.0, the minor or patch from 1.0 | Breaking: the breaking slot, with a migration guide |
 | --- | --- | --- |
-| 1. What an agent reads each session: the skills, the `cad` command's verbs and options, the CAD tools | any change, in any release, once no skill text of the last 30 days uses what it removes | nothing: the 30-day rule keeps what released skills use |
+| 1. What an agent reads each session: the skills, the `cad` command's verbs and options, the CAD tools | an addition; a command or option replaced, its old spelling answering in one line with the new one | a command or option removed with nothing to name in its place |
 | 2. The library's public imports | an addition; a rename or a move whose earlier spelling stays an alias of the same object, its interface unchanged (a deprecation, which bumps the minor from 1.0) | the alias's removal; a change to a name's contract (what it takes or returns), including a spelling kept by something that is not the same object with the same interface |
 | 3. A person's data | a new form, with the previous shipped release's read and migrated on first touch | a release that cannot read what the previous shipped release wrote, or reads it as meaning something else |
 | 4. Protocols where two releases meet while both run | an addition within a number; a new number whose newer side keeps answering the previous one | a new number whose newer side stops answering the previous one |
 
-- **Tier 1, the 30-day rule.** What the skills of any release in the last 30 days use keeps working,
-  hidden if need be: a `cad` command, an option, a `--json` key, an exit status, an MCP tool or its
-  arguments. No test holds it: the change that removes one says which releases' skills used it.
-  Past the window it may change or go in any release, a hard cutover and not a breaking
-  change. A person's own script that runs `cad` commands may then need an edit: the release notes say
-  what changed.
-- **Tier 2 changes in two steps, and only the second breaks.** The rename keeps its alias for a
-  release at least: the non-breaking slot, and no guide, since its warning names the new spelling and
+- **Tier 1, replaced, not kept.** A `cad` command or option the skills used is replaced, not kept: its
+  old spelling runs nothing and answers in one line with the new one, from one table
+  (`cad_server/cli/__init__.py`'s `_hint`), and the change that replaces it says which releases' skills
+  used it. Nothing another program calls (an installer, an earlier release's updater, an agent app's
+  launch) is removed before its replacement ships. A person's own script that runs `cad` commands may then
+  need an edit: the migration guide says what changed.
+- **Tier 2 changes in two steps, and only the second breaks.** The rename keeps its alias, with a warning,
+  for at least one minor release: the non-breaking slot, and no guide, since its warning names the new spelling and
   `cad._internal.aliases` pins the table. It is listed in a migration guide when a breaking release
   next writes one, at the latest the release that removes it, where it must be. The removal takes the
   breaking slot.
@@ -152,7 +152,7 @@ major](#before-the-first-release-of-a-higher-major).
   it is on PyPI, unless the project yanks it there. 0.11.12 to 0.11.18 read
   [the version feed](#the-version-feed) instead: an hour after, unless the project holds it back.
 - **A plugin store** (Codex's directory, claude.ai's) updates the copy it installed. Its skills may
-  be older than cad, which the 30-day rule covers.
+  be older than cad: a command they run that cad replaced answers with the new one (tier 1, below).
 - **Releases 0.10.0 to 0.11.11** are carried over once by their own updater
   ([No version left behind](#no-version-left-behind)).
 
@@ -315,6 +315,27 @@ A mention of the release must never reach anything an installer tracks before Py
 whoever updated in between would get a server that cannot start. That is why the install commands
 follow `latest` ([The install branches](#the-install-branches)), and why it moves last.
 
+**cad-occt goes first.** cad requires `cad-occt` (`packages/cad-occt`), pinned to exactly its tree's
+`packages/cad-occt/VERSION` (a policy test holds the pin to that file), and cad-occt is released apart, by its own
+workflow, `cad-occt wheels` (`.github/workflows/cad-occt.yml`), never by `Publish Release`. So a cad release whose
+pin PyPI does not hold yet would install nowhere: `Publish Release`'s gate refuses it before anything irreversible,
+unless PyPI holds that cad-occt with a wheel for each of the five platforms cad installs on (Linux x86_64 and aarch64,
+macOS arm64 and x86_64, Windows amd64). The order: the pull request that bumps cad-occt's `VERSION` moves cad's pin
+with it (one change, the policy test), cad-occt's workflow publishes that version from `main`, and only then does a
+cad release that carries the pin merge. A cad release that leaves cad-occt's `VERSION` alone needs nothing of it but
+the gate's check. Its publish job installs cad's wheels with that cad-occt from PyPI.
+
+**The page's module ships in cad-occt, not in cad.** The WebAssembly module the viewer's page reads every model with,
+and OCCT's licence texts and the notice that go with it, are cad-occt's (its every wheel carries them, the
+`py3-none-any` one too); cad's wheel carries none, and its server serves the pinned cad-occt's at `/cad-occt/`. So
+the module a person's page runs is the one cad-occt's workflow built, tested and published, and a cad release checks
+that it gets it: the wheel-contents check fails a cad wheel that carries any of it and a cad-occt wheel, built from the
+tree, without the module, its texts or the tree's sources' digest; the gate holds PyPI's wheels of the pinned version
+to the tree's sources; and the install test serves the page's manifest and module from the installed cad and the
+pinned cad-occt from PyPI and holds the module's digest to that wheel's manifest. The share service deploys its own
+copy of the page, the module and its texts beside it, built in its deploy from the tree
+([apps/share](../../apps/share/README.md)).
+
 The steps, for whoever ships one:
 
 1. **Choose the bump**, by [Which number a release bumps](#which-number-a-release-bumps). If the
@@ -395,7 +416,8 @@ On the merge commit, in this order (the workflow's comments say why each step is
    `v0.5.0` and the bare `0.4.28` before it, and it compares versions, not tag strings. On `main` the
    install branches' deploy key and the PostHog secrets must be set
    ([Repository settings](#repository-settings)), so a release that could not finish stops before
-   the PyPI upload.
+   the PyPI upload; and PyPI must hold the `cad-occt` cad pins, with its five platforms' wheels
+   ([Shipping a release](#shipping-a-release)).
 2. **Tested?** `scripts/github-workflows/tested_tree.py` looks for the record of a successful `Test`
    run of this repository (never a fork's) that ran every job on exactly this tree
    ([a tree is tested once](testing.md#a-tree-is-tested-once)): the pull request's own, since `main`
@@ -408,11 +430,13 @@ On the merge commit, in this order (the workflow's comments say why each step is
    `bundle.sh --clean` (the release commit carries no runtime; `CAD_RELEASE` makes the pages show
    `v<VERSION>`, where every other build shows `v<VERSION>-dev.<commit>`), `check-builds.sh`, the
    pages' source maps (`scripts/release/sourcemaps.py`: a page whose maps PostHog could not use
-   stops the release), the wheel-contents check, and `python -m build` of the four projects into one
+   stops the release), the wheel-contents check (cad's wheel with no page module, cad-occt's built from the tree
+   with one), and `python -m build` of the four projects into one
    folder, which must hold a wheel and an sdist of each at the release's version and nothing else.
-4. **Install test.** The `cad`, `cad-server` and `cad-mcp` wheels together into a fresh venv
-   (`cad --help`, `cad viewer --help`, `cad-mcp --help`, `cad doctor`), then
-   `scripts/test/test-installed.sh --wheels <the built folder>`, then an `unzip -l` assertion that
+4. **Install test.** The `cad`, `cad-server` and `cad-mcp` wheels together into a fresh venv with the pinned
+   `cad-occt` from PyPI (`cad --help`, `cad viewer --help`, `cad-mcp --help`, `cad doctor`), then
+   `scripts/test/test-installed.sh --wheels <the built folder> --cad-occt <PyPI's>` (which serves the page's module
+   from them), then an `unzip -l` assertion that
    the `cad` wheel about to ship holds `_runtime/viewer` and `_runtime/mcp`. The distributions are
    kept as the workflow artifact `dist-<version>`.
 
@@ -579,6 +603,62 @@ gh workflow run deploy-docs.yml --ref my-branch -f ref=my-branch -f preview=true
 `apps/api` on `main`, and redeploys `main` on dispatch (`gh workflow run deploy-api.yml`). It follows
 no release.
 
+`Deploy Share` (`.github/workflows/deploy-share.yml`) deploys the share service (`apps/share`) on
+dispatch alone (`gh workflow run deploy-share.yml --ref main`). It follows no release either; its
+one-time set-up is in its [README](../../apps/share/README.md#set-up-once).
+
+## cad-occt
+
+`cad-occt` (`packages/cad-occt`) is a distribution of its own, released apart from cad and never by
+`Publish Release`. Its version is its own `VERSION`: OCCT's release, then this package's build on it from 1
+(`8.0.1.1`). A rebuild on the same OCCT bumps the build number (`8.0.1.2`); a new OCCT is its release and
+build 1 (`8.0.2.1`), with that release's commit beside it in `scripts/occt-config.sh`, which pins OCCT and zlib
+by commit: every build refuses a checkout at another one, so a tag moved upstream builds nothing. PyPI never takes a
+file name twice, so a version once published is not published again.
+
+A version names its sources. Every wheel carries the digest of the sources it was built from
+(`scripts/sources.py`: the core, the build scripts and their pins, the Python package, its metadata and the licence
+texts; `cad_occt.SOURCES`), and the tree computes the same one, so a change to them is a new version, held two ways,
+each asking PyPI:
+
+- `cad-occt wheels`' `Sources and VERSION` job fails a change to the sources that leaves `VERSION` at a version PyPI
+  already holds (`sources.py --pypi`): bump the build number with it.
+- `Publish Release`'s gate, beside its check that PyPI holds the pinned version's five platform wheels, checks that
+  each was built from this tree's sources (`sources.py --pypi --require`), so cad never ships a page whose module is
+  this tree's beside a native library PyPI built from other sources under the same version.
+
+A wheel published before the digest was recorded carries none, and counts as built from other sources.
+
+A release is six wheels (no sdist: building one needs OCCT and Emscripten), all from one run of
+`cad-occt wheels` (`.github/workflows/cad-occt.yml`, [Testing](testing.md#cad-occts-wheels)): Linux
+x86_64 and aarch64 (`manylinux_2_28`), macOS arm64 and x86_64 (`macosx_11_0`), Windows amd64 and the
+wheel of the page's modules alone (`py3-none-any`). Every run builds and checks them; only a manual run
+publishes. To release: merge the pull request that sets `packages/cad-occt/VERSION`, then run the
+workflow on `main` with its `publish` input typed exactly `publish cad-occt <VERSION>`:
+
+```bash
+gh workflow run cad-occt.yml --ref main -f publish="publish cad-occt 8.0.1.1"
+```
+
+Its `publish` job runs only for that: a manual run, on `main`, with the confirmation matching `VERSION`.
+It needs every other job of the run green, uploads the run's own `cad-occt-wheels` artifact (the six
+wheels it built and tested, nothing else), refuses a version PyPI already holds, and is the one job of
+the workflow that may mint a PyPI token, in the `release` environment (deployments from `main` alone),
+with `pypa/gh-action-pypi-publish` as `Publish Release` uses it.
+
+**Before the first release**, PyPI has no project `cad-occt`; it takes a pending trusted publisher
+(PyPI, Your projects, Publishing, Add a new pending publisher, GitHub):
+
+| Field | Value |
+| --- | --- |
+| PyPI Project Name | `cad-occt` |
+| Owner | `earthtojake` |
+| Repository name | `text-to-cad` |
+| Workflow name | `cad-occt.yml` |
+| Environment name | `release` |
+
+The first upload creates the project under the account that added the publisher.
+
 ## The install branches
 
 Installers clone a branch and take its tree as the plugin. On `main` that tree is the monorepo: 1 GB
@@ -724,8 +804,9 @@ What the workflows count on, in GitHub's, PyPI's and Vercel's settings and not i
   whose deployment branches are `main` alone, and the trusted publisher of each of the four projects
   on PyPI names this repository, `release-publish.yml` and that environment, so no run on another
   branch (or a workflow changed on one) can mint a token PyPI takes. A project PyPI does not have yet
-  takes a pending publisher, the same three names, before its first release. No other job asks for
-  `id-token`.
+  takes a pending publisher, the same three names, before its first release. The one other job that
+  asks for `id-token` is `cad-occt wheels`' `publish`, in the same environment, for `cad-occt` alone,
+  whose publisher names `cad-occt.yml` ([cad-occt](#cad-occt)).
 - **The install branches**, `latest`, `claude-plugin` and `codex-plugin`, have two rulesets.
   `Install branches` refuses their deletion and any force push, from anyone.
   `Install branches: release only` lets only a deploy key update them, so `Publish Release` is their

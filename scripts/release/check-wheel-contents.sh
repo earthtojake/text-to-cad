@@ -3,7 +3,9 @@ set -euo pipefail
 
 # Assert the four projects' wheels carry what they must, and only their own packages: cad's (the library,
 # the server and the shim), and its aliases' (cad-server, cad-mcp, cadgen), which carry nothing but cad at
-# the release and the commands each shipped until 0.11.11 (cad-server's `cad`, cad-mcp's `cad-mcp`).
+# the release and the commands each shipped until 0.11.11 (cad-server's `cad`, cad-mcp's `cad-mcp`). And the
+# cad-occt wheel cad requires, built from what packages/cad-occt/dist holds (its native library and the page's module
+# built first: packages/cad-occt/README.md): it carries the page's view core, which cad's wheel does not.
 #
 # The server ships JavaScript it serves (the viewer's built client, the CAD app page) and
 # non-Python data it reads (collation.json); the library ships the page `serve` shows a document
@@ -54,13 +56,15 @@ REQUIRED=(
   "cad.start"
   "cad/_internal/lazy_kernel.py"
   # The document types and their registry, and the robot checks' library: a packaging regression
-  # here would ship a server whose `cad urdf validate` cannot import.
+  # here would ship a server whose `cad inspect robot.urdf` cannot import.
   "cad/registry.py"
   "cad/_internal/document_type.py"
   "cad/_internal/aliases.py"
   "cad/_internal/programs.py"
   "cad/urdf/_source.py"
+  "cad/urdf/_check.py"
   "cad/srdf/_validation.py"
+  "cad/_internal/verbs.py"
   "cad/_internal/findings.py"
   "cad/kicad_pcb/__init__.py"
   "cad/kicad/_program.py"
@@ -79,13 +83,13 @@ REQUIRED=(
   "cad_server/__init__.py"
   "cad_server/assets.py"
   "cad_server/cli/__init__.py"
+  "cad_server/cli/verbs.py"
   "cad_server/cli/viewer.py"
-  "cad_server/cli/urdf.py"
   "cad_server/cli/document_types.py"
   "cad_server/viewer/__init__.py"
   "cad_server/viewer/__main__.py"
   "cad_server/viewer/main.py"
-  "cad_server/viewer/documents.py"
+  "cad_server/viewer/http_app.py"
   "cad_server/viewer/collation.json"
   # The engine's server half: its daemon and the commands. Without the daemon the server starts no
   # engine, and every build fails.
@@ -129,6 +133,8 @@ REQUIRED=(
   "cad_server/_runtime/viewer/index.html"
   # Each page's third-party notice, written by its build: the wheel redistributes what they inline.
   "cad_server/_runtime/viewer/THIRD_PARTY_LICENSES.txt"
+  # The view core beside the page, which the server serves from cad-occt (held below, with cad-occt's wheel).
+  "cad_server/viewer/view_core.py"
   # CAD in an agent host: the server's MCP endpoint and the one page it serves.
   "cad_server/mcp/server.py"
   "cad_server/mcp/tunnel.py"
@@ -288,6 +294,71 @@ if [ "$shipped_runtime" != "$expected_runtime" ]; then
 fi
 
 "$PYTHON_BIN" "$SCRIPT_DIR/wheel_contents.py" verify "$wheel" "$REPO_ROOT/packages/cad"
+
+# The view core, which the page reads every model, .xbf and STEP, with: cad-occt's module alone, never a copy in cad's
+# wheel (the server serves cad-occt's: cad_server/viewer/view_core.py).
+carried="$(grep -E '^cad_server/_runtime/viewer/cad-occt/|\.wasm$' "$listing" || true)"
+if [ -n "$carried" ]; then
+  echo "The cad wheel carries a view core, which is cad-occt's alone:" >&2
+  printf '%s\n' "$carried" >&2
+  echo "Rebuild the runtime with scripts/bundle/bundle.sh, whose viewer stage leaves the build's cad-occt/ out." >&2
+  exit 1
+fi
+# cad requires cad-occt at exactly its tree's version (packages/cad-occt/VERSION).
+occt_version="$(tr -d '[:space:]' < "$REPO_ROOT/packages/cad-occt/VERSION")"
+"$PYTHON_BIN" - "$wheel" "$occt_version" <<'PY' || exit 1
+import sys, zipfile
+wheel, version = sys.argv[1], sys.argv[2]
+with zipfile.ZipFile(wheel) as archive:
+    metadata = next(archive.read(name).decode() for name in archive.namelist() if name.endswith(".dist-info/METADATA"))
+pins = [line for line in metadata.splitlines() if line.replace("_", "-").lower().startswith("requires-dist: cad-occt")]
+if pins != [f"Requires-Dist: cad-occt=={version}"]:
+    sys.exit(f"the cad wheel requires {pins or 'no cad-occt'}, not cad-occt=={version} (packages/cad-occt/VERSION)")
+PY
+# That cad-occt's wheel, built beside cad's in OUT_DIR/cad-occt (kept with the wheels for whatever installs them:
+# scripts/test/test-installed.sh, the rehearsals): the platform's, with the native library and the module
+# packages/cad-occt/dist holds (scripts/library.sh, scripts/core.sh; scripts/wheel.sh), so a missing one fails here,
+# in one line. It must carry what the server serves the page: the module its manifest names, the bytes its SHA-256
+# says, loaded as the page loads it (the ABI the page's host speaks, every function it declares:
+# packages/cad-occt/tools/modules.mjs), OCCT's licence texts and the notice beside it; and the digest of the sources
+# it was built from, the tree's (packages/cad-occt/scripts/sources.py).
+PYTHON="$PYTHON_BIN" "$REPO_ROOT/packages/cad-occt/scripts/wheel.sh" "$OUT_DIR/cad-occt" >"$OUT_DIR/cad-occt-build.log" 2>&1 || {
+  echo "cad-occt's wheel, which cad requires, could not be built: $(tail -1 "$OUT_DIR/cad-occt-build.log")" >&2
+  exit 1
+}
+occt_wheels=("$OUT_DIR"/cad-occt/cad_occt-"$occt_version"-py3-none-*.whl)
+[ "${#occt_wheels[@]}" -eq 1 ] && [ -f "${occt_wheels[0]}" ] || {
+  echo "No single cad-occt $occt_version wheel in $OUT_DIR/cad-occt" >&2
+  exit 1
+}
+modules="$BUILD_SCRATCH/cad-occt"
+mkdir -p "$modules"
+"$PYTHON_BIN" - "${occt_wheels[0]}" "$modules" "$("$PYTHON_BIN" "$REPO_ROOT/packages/cad-occt/scripts/sources.py")" <<'PY' || exit 1
+import hashlib, json, sys, zipfile
+wheel, out, sources = sys.argv[1], sys.argv[2], sys.argv[3]
+folder = "cad_occt/modules/"
+with zipfile.ZipFile(wheel) as archive:
+    names = set(archive.namelist())
+    listed = json.loads(archive.read(folder + "manifest.json"))["modules"] if folder + "manifest.json" in names else []
+    entry = next((module for module in listed if module.get("wasm") == "cad-occt.wasm"), None)
+    if entry is None:
+        sys.exit(f"{wheel}'s {folder}manifest.json lists no cad-occt.wasm, the module the server serves the page")
+    data = archive.read(folder + "cad-occt.wasm")
+    if hashlib.sha256(data).hexdigest() != entry["sha256"] or len(data) != entry["bytes"]:
+        sys.exit(f"{wheel}'s cad-occt.wasm is not the module its manifest names")
+    missing = [text for text in ("NOTICE.txt", "LICENSE_LGPL_21.txt", "OCCT_LGPL_EXCEPTION.txt") if folder + text not in names]
+    if missing:
+        sys.exit(f"{wheel} carries its module without {', '.join(missing)} beside it")
+    carried = archive.read("cad_occt/SOURCES").decode().strip() if "cad_occt/SOURCES" in names else None
+    if carried != sources:
+        sys.exit(f"{wheel} carries the sources' digest {carried}, not this tree's {sources}")
+    open(f"{out}/cad-occt.wasm", "wb").write(data)
+PY
+node "$REPO_ROOT/packages/cad-occt/tools/modules.mjs" "$modules/cad-occt.wasm" || {
+  echo "cad-occt's module is not the one the page loads (above): rebuild it with packages/cad-occt/scripts/core.sh." >&2
+  exit 1
+}
+echo "Built $(basename "${occt_wheels[0]}"), the cad-occt cad requires: it carries the page's module, its texts and its sources' digest"
 echo "The four wheels carry their own packages (the aliases none, only cad at the release), each the same built from its sdist; cad's carries its runtime ($runtime_count entries under cad_server/_runtime)."
 if [ "$KEEP_WHEEL" != "1" ]; then
   rm -rf "$OUT_DIR"

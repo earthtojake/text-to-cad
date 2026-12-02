@@ -1,0 +1,50 @@
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import test from "node:test";
+
+import crypto from "node:crypto";
+
+import { VIEW_CORE_LICENCES, VIEW_CORE_NOTICE, viewCoreAssets } from "./viewcoreAssets.mjs";
+
+const REPO = path.resolve(path.dirname(new URL(import.meta.url).pathname), "../../..");
+
+/** A checkout of the files the build reads, in a temporary folder: a module where `wasm`, the licences where `licences`. */
+function checkout(t, { wasm = true, licences = true } = {}) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "viewcore-assets-"));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const put = (at, bytes) => {
+    fs.mkdirSync(path.dirname(path.join(root, at)), { recursive: true });
+    fs.writeFileSync(path.join(root, at), bytes);
+  };
+  if (wasm) put("packages/cad-occt/dist/cad-occt.wasm", Buffer.from([0, 97, 115, 109]));
+  if (licences) for (const name of [VIEW_CORE_NOTICE, ...VIEW_CORE_LICENCES]) put(`packages/cad-occt/licenses/${name}`, `the text of ${name}\n`);
+  return root;
+}
+
+test("the module ships with OCCT's licence texts and the notice, cad-occt's own files", (t) => {
+  const files = viewCoreAssets(checkout(t), {});
+  for (const name of [VIEW_CORE_NOTICE, ...VIEW_CORE_LICENCES]) assert.equal(files[name].toString(), `the text of ${name}\n`);
+  // The manifest the page reads first: the module by its name beside it, and its SHA-256, which names the page's
+  // cache of what the module derives.
+  const manifest = JSON.parse(files["manifest.json"].toString());
+  const sha256 = crypto.createHash("sha256").update(Buffer.from([0, 97, 115, 109])).digest("hex");
+  const module = { wasm: `cad-occt.${sha256.slice(0, 16)}.wasm`, sha256, bytes: 4 };
+  assert.deepEqual(manifest, { module, notice: "NOTICE.txt", licences: VIEW_CORE_LICENCES }, "the module, named by its digest");
+  assert.deepEqual(Object.keys(files).sort(), ["NOTICE.txt", ...VIEW_CORE_LICENCES, "manifest.json", module.wasm].sort(),
+    "the module's Worker is the page's own script, bundled with it");
+});
+
+test("no module, nothing shipped, unless the build must ship it; a module without its licence texts is no build", (t) => {
+  assert.equal(viewCoreAssets(checkout(t, { wasm: false }), {}), null);
+  assert.throws(() => viewCoreAssets(checkout(t, { wasm: false }), { CAD_VIEWCORE: "required" }), /must ship the view core/);
+  assert.throws(() => viewCoreAssets(checkout(t, { licences: false }), {}), /ENOENT/);
+});
+
+test("the licence texts are OCCT's own, as its tag V8_0_1 holds them, and the notice names them", () => {
+  const held = (name) => fs.readFileSync(path.join(REPO, "packages/cad-occt/licenses", name), "utf8");
+  assert.match(held("LICENSE_LGPL_21.txt"), /GNU LESSER GENERAL PUBLIC LICENSE\s+Version 2\.1, February 1999/);
+  assert.match(held("OCCT_LGPL_EXCEPTION.txt"), /Open CASCADE exception \(version 1\.0\) to GNU LGPL version 2\.1/);
+  for (const name of [...VIEW_CORE_LICENCES, "Open CASCADE", "V8_0_1"]) assert.match(held(VIEW_CORE_NOTICE), new RegExp(name));
+});

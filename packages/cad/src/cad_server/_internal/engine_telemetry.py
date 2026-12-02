@@ -22,7 +22,8 @@ events (``analytics.EVENTS``):
   raises an interrupt itself is the person's;
 - an export: a ``build`` of each destination's kind, asked as a build is, the verb's time shared out;
 - a ``snapshot`` of the source's kind (``model`` for a live model; ``xbf`` for an actual file), and why one failed
-  (``snapshot_failure``), a refused one with the part of its request it refused (``part``);
+  (``snapshot_failure``), a refused one with the part of its request it refused (``part``); a file of a kind cad
+  does not draw (a KiCad board's or schematic's since 0.12: ``DRAWN``) is no snapshot, and counts nothing;
 - ``feature``: an export or a snapshot posing joints (``kinematics``). A build's features (``assembly``,
   ``declared_mesh``, a model's ``drawing``) are usage, not CAD failing, and are not counted;
 - ``health``: a warm worker started for a build, an export or a snapshot, one that died under the work, one
@@ -55,16 +56,22 @@ def _types():
     return DOCUMENT_TYPES
 
 
-# The ``cad`` command this process runs (``cad_server.cli``, as it starts one); None for a model script or a
-# Python caller.
+# The ``cad`` command this process runs (``cad_server.cli``, as it starts one: a verb, ``cad export``, or a command);
+# None for a model script or a Python caller. A spelling the command had runs nothing, so it is never one.
 command: str | None = None
 # Commands that serve others and count their own work: a verb one asks for is a view's, not a build.
 SERVERS = frozenset({"viewer", "mcp", "server"})
 API = "cad.engine.api"
 # An engine kind as telemetry names it (``analytics.KINDS``): models are distinct from file formats.
-# A document type's id to its analytics spelling (``cad.registry``'s ``wire``), and a live model's.
-KINDS = {**{entry.id: entry.wire for entry in _types().values()}, "model": "model"}
+# A document type's id to its analytics spelling (``cad.registry``'s ``wire``), and a live model's; a file a
+# verb read or wrote as an .xbf (``cad.engine.api``'s ``xbf``, the export's kind) keeps the schemas' own word for
+# that format, ``xbf``, as ``analytics.FILE_KINDS`` does.
+KINDS = {**{entry.id: entry.wire for entry in _types().values()}, "model": "model", "xbf": "xbf"}
 MESHES = frozenset(entry.id for entry in _types().values() if entry.view == "mesh")
+# The kinds a snapshot is counted of: a live model's, and each type's cad draws (its registry entry's ``snapshot``). A
+# KiCad board or schematic, which cad drew until 0.12, is refused now, naming KiCad's own plot of it: no snapshot that
+# failed, so counted as none, as the command's refusal of one before the engine is (``cad_server.cli.verbs``).
+DRAWN = frozenset({"model", *(entry.id for entry in _types().values() if "snapshot" in entry.operation_names)})
 
 
 class _Analytics:
@@ -163,7 +170,7 @@ def counts(facts: dict[str, Any], via: str) -> dict[str, Any]:
                    if isinstance(output, dict) and output.get("kind") in KINDS]
         builds += [{"kind": kind, "via": via, "outcome": outcome, "seconds": seconds / len(written), "cached": False,
                     **failure} for kind in written]
-    elif verb == "snapshot" and facts.get("source") in KINDS:
+    elif verb == "snapshot" and facts.get("source") in DRAWN:
         ok = outcome == "ok"
         reason = None if ok else _snapshot_failure(facts, error, outcome)
         snapshots.append({"format": KINDS[facts["source"]], "ok": ok, "seconds": seconds,

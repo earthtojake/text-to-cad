@@ -5,24 +5,27 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { createServer } from 'node:http';
 import { harnessBundle } from '../harness/bundle.mjs';
+import { documentRoutes } from '../harness/documents.mjs';
 import { pressInPreview } from '../harness/preview.mjs';
 import { chromium } from 'playwright';
 import { PNG } from 'pngjs';
 
-// The robot renderer end to end in a real browser, over the fixture descriptions in `__fixtures__`
-// as cadgen resolved them (`make_fixtures.py`; the Python suite holds the files current): a URDF of
-// primitives, the SRDF paired with it (a "home" state, a named pose, an end effector), a
-// long chain, a four-bar linkage cadgen closes, and the two cadgen refuses (their alerts are
-// `useRobotDocument.test.tsx`'s and `ViewportError.test.tsx`'s: no GPU needed). This server answers a robot document's `structure` as the viewer's does, from
-// those files, so the page here is the page a viewer serves. Scene, pose store and handle adapter
-// have unit tests; these are the flows a person actually uses.
+// The robot renderer end to end in a real browser, over the fixture descriptions in `__fixtures__`, which the page
+// resolves itself from their files: a URDF of primitives, the SRDF paired with it (a "home" state, a named pose, an
+// end effector), a long chain, a four-bar linkage the resolver closes, and the two it refuses (their alerts are
+// `robotReader.test.tsx`'s and `ViewportError.test.tsx`'s: no GPU needed). This server answers a robot's document as
+// the engine does (its read, its files each by its name and version, what its reader needs beside them), so the page
+// here is the page a viewer serves. Scene, pose store and handle adapter have unit tests; these are the flows a person
+// actually uses.
 
 const FIXTURES = new URL('./__fixtures__/', import.meta.url);
 const DESCRIPTIONS = ['arm.urdf', 'arm.srdf', 'chain.urdf', 'linkage.urdf', 'gone.urdf', 'lonely.srdf'];
-const payloadFile = name => new URL(`${name.slice(0, name.lastIndexOf('.'))}.${name.split('.').pop()}.robot.json`, FIXTURES);
-// cadgen's answer for each description: its payload, or the sentence it refuses it with.
+const payloadFile = name => new URL(`${name}.robot.json`, FIXTURES);
+// The page's resolver's answer for each description it resolves (`make_fixtures.mjs`), which a test reads beside it.
 const PAYLOADS = Object.fromEntries(DESCRIPTIONS.filter(name => existsSync(payloadFile(name))).map(name => [name, readFileSync(payloadFile(name), 'utf8')]));
-const REFUSALS = JSON.parse(readFileSync(new URL('refusals.json', FIXTURES), 'utf8'));
+// The robot's files the server lists, every description by its name and the link mesh beside them; an SRDF's URDF.
+const FILES = [...DESCRIPTIONS, 'meshes/head.glb'];
+const PAIRED = { 'arm.srdf': 'arm.urdf' };
 // A chain long enough that a per-pose cost proportional to the robot would show.
 // The strip with Select in hand: a robot's four tools (`robot/tools.js`).
 // The tools that can be in hand, Clip among them (a model effect, as Draw is a tool).
@@ -35,42 +38,25 @@ const HARNESS_SIZE = '<style>#root > div { width: 800px !important; height: 500p
 let server, browser;
 // Bumped by a test to publish a new revision of every description.
 let revision = 1;
+// Each description a document, as the engine reads a robot (`GET /api/documents`): its own file first, then every
+// other file of the folder its reader may read (the other descriptions, the link mesh), each at its version now; an
+// SRDF's URDF named beside them.
+const routes = documentRoutes(DESCRIPTIONS.map(file => ({ path: `/models/${file}`, id: file,
+  files: () => [file, ...FILES.filter(each => each !== file)].map(each => ({ name: each, version: `${revision}-1`,
+    size: readFileSync(new URL(each, FIXTURES)).byteLength, bytes: () => readFileSync(new URL(each, FIXTURES)) })),
+  facts: () => (PAIRED[file] ? { urdf: PAIRED[file] } : {}) })));
 before(async () => {
   const { bundle } = await harnessBundle();
   const css = await readFile(new URL('../../../dist/styles.css', import.meta.url));
   server = createServer((request, response) => {
     const url = new URL(request.url, 'http://test');
-    const [, root, ...rest] = url.pathname.split('/');
-    const name = rest.join('/');
+    const [, root] = url.pathname.split('/');
     const json = (status, body) => { response.statusCode = status; response.setHeader('Content-Type', 'application/json'); response.end(body); };
-    if (url.pathname.endsWith('/api/v1/documents') && request.method === 'POST') {
-      // A file opened by its path: its document's reads are under its kind, by an id (here its name).
-      let body = '';
-      request.on('data', chunk => { body += chunk; });
-      request.on('end', () => {
-        const file = String(JSON.parse(body || '{}').path || '').split('/').pop();
-        response.statusCode = 201;
-        response.setHeader('Content-Type', 'application/json');
-        response.end(JSON.stringify({ id: file, kind: file.split('.').pop(), api: `/api/v1/documents/${file.split('.').pop()}/${file}` }));
-      });
-      return;
-    }
+    if (routes.answer(request, response, url)) return;
     if (url.pathname === '/harness.js') { response.setHeader('Content-Type', 'text/javascript'); response.end(bundle); }
     else if (url.pathname === '/styles.css') { response.setHeader('Content-Type', 'text/css'); response.end(css); }
-    else if (url.pathname.endsWith('/api/v1/documents') && request.method === 'GET') {
-      const entry = file => ({ kind: file.split('.').pop(), file: `/models/${file}`, url: `/${file}`, hash: `${root}-${file}-${revision}`, bytes: 1 });
-      json(200, JSON.stringify({ documents: (DESCRIPTIONS.map(file => (file === 'arm.srdf' ? { ...entry(file), relations: { urdf: entry('arm.urdf') } } : entry(file)))).map(entry => ({ entry, revision: entry.hash })) }));
-    } else if (url.pathname.endsWith('/api/v1/server')) json(200, JSON.stringify({ backend: 'cadgen' }));
-    else if (url.pathname.endsWith('/structure')) {
-      // As the viewer's route answers: the payload, or cadgen's refusal as a 400.
-      const file = url.pathname.split('/').at(-2);
-      if (PAYLOADS[file]) json(200, PAYLOADS[file]);
-      else json(REFUSALS[file] ? 400 : 404, JSON.stringify({ error: REFUSALS[file] || `${file}: no such description` }));
-    } else {
-      // A link mesh file beside the descriptions, or a primitive cadgen meshed, by the URL the payload names.
-      const asset = [url.pathname.slice(1), name].find(candidate => /^(meshes|primitives)\/[^/]+\.glb$/.test(candidate) && existsSync(new URL(candidate, FIXTURES)));
-      if (asset) { response.setHeader('Content-Type', 'model/gltf-binary'); response.end(readFileSync(new URL(asset, FIXTURES))); }
-      else if (/\.(woff2|ttf|stl|glb)$/.test(url.pathname)) { response.statusCode = 404; response.end(); }
+    else {
+      if (/\.(woff2|ttf|stl|glb)$/.test(url.pathname)) { response.statusCode = 404; response.end(); }
       else { response.setHeader('Content-Type', 'text/html'); response.end(`<!doctype html><html><head><title>Host</title><link rel="stylesheet" href="/styles.css">${HARNESS_SIZE}</head><body><div id="root"></div><script type="module" src="/harness.js"></script></body></html>`); }
     }
   });
@@ -706,7 +692,8 @@ test('a reload of the tab brings the pose and the hidden visuals back, and nothi
   assert.deepEqual(Object.keys(record.renderer).sort(), ['pose', 'visibility'], 'two slices: the pose and the hidden visuals, and no selection or tree');
   assert.deepEqual(record.renderer.visibility.value, { hiddenPartIds: ['upper_arm:v1'] });
   assert.equal('tool' in record, false, 'the view keeps no tool');
-  assert.match(record.renderer.pose.signature, /arm\.urdf-1$/);
+  // Against the version of the robot's files the page resolved it from.
+  assert.match(record.renderer.pose.signature, /^arm\.urdf:1-1\|/);
   assert.equal(record.renderer.visibility.signature, record.renderer.pose.signature, 'both against the description');
   await page.evaluate(() => window.cadHarness.mounted(true));
   // The tool is never saved, nor what it picks: the reloaded file opens in Select picking links and
@@ -728,8 +715,9 @@ test('a reload of the tab brings the pose and the hidden visuals back, and nothi
   await pane.locator('[data-flat-panel]').waitFor({ state: 'detached' });
   revision += 1;
   t.after(() => { revision = 1; });
-  await page.evaluate(() => window.cadHarness.a.client.refresh());
   await page.evaluate(() => window.cadHarness.mounted(true));
+  // The new revision is no warm robot: it is resolved from its files again, and its panel's tabs come with it.
+  await pane.locator('[data-flat-panel] [role=tab]').filter({ hasText: 'Joints' }).waitFor();
   await robot.openSection('Joints');
   await robot.jointField('shoulder').waitFor();
   assert.deepEqual([await robot.jointField('shoulder').inputValue(), await robot.jointField('lift', 'm').inputValue()], ['0', '0'], 'a pose belongs to the description it was made on');

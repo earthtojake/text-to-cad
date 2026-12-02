@@ -4,8 +4,8 @@ A page of [the engine's documentation](../README.md). A name in bold in parenthe
 
 One server per computer -- reached through one door, which clients of 0.11.11 and earlier find too
 (**Starting and updating**) -- owns its processes, run by one supervisor (**Services**), served documents
-and HTTP listener. `cad serve` and `cad viewer` reuse that server and return its URL; where none runs
-they say so in one line.
+and HTTP listener. `cad viewer` reuses that server and returns its URL; where none runs
+it says so in one line.
 The background process is implemented in `daemon.py`; warm workers remain separate.
 Every successful build registers its document by id and gives it a URL, `/<id>`; registration does not mesh it.
 A model's worker is a separate process, holding its memo and live kernel objects; the daemon holds
@@ -14,15 +14,15 @@ The daemon takes its HTTP application -- the viewer's and the CAD app's -- from 
 composition root (`daemon.HTTP_FACTORY`, `cad_server._internal.engine_host`); the library's engine imports
 no application module. Beside the library's own dependencies (numpy) it imports the `build123d`
 extra's -- OCP, build123d, bd_materials, threejs_materials, Pillow (the renderer's rasteriser) and
-ezdxf (build123d's own DXF library, which the DXF export writes and checks a drawing with, and the
-viewer's DXF pane is flattened by in a drawing process) -- in the base its workers run in, and an integration's extra only in that integration's environment; a test
+ezdxf (build123d's own DXF library, which the DXF export writes and checks a drawing with) -- in the base its workers run in, and an integration's extra only in that integration's environment; a test
 holds each extra's list (law 3). The application serves the built
 viewer's one page on that listener, every document at `/<id>`. Document routes run in
-process, with no network relay. Kernel reads, topology, poses and meshes run in
-reader/mesh subprocesses; even an inline-mesh request stays outside the daemon. The daemon's own
-process imports no kernel: its installation may have none (the wheel's core), and every process
-of the engine's that loads the kernel -- a model's worker, the documents worker, the standby, the
-meshing and reading pools, the DXF pane's drawing process, the render processes -- runs in an environment that has it (**Running a
+process, with no network relay. Kernel reads, a DXF's read for its still, topology, poses and meshes run in
+reader/mesh subprocesses, through cad-occt's library (**The pools**); even an inline-mesh request stays outside the
+daemon. The daemon's own process imports no kernel and loads no cad-occt library: its installation may have no kernel
+(the wheel's core), and every process of the engine's that loads the kernel -- a model's worker, the documents
+worker, the standby, the render processes -- or cad-occt's library -- the meshing and
+reading pools -- runs in an environment that has it (**Running a
 model**): the base, or the Python a script was run with, for that script's worker. If Python cannot
 start those processes (on Windows, a loader refusing `_multiprocessing.pyd`), they die as they start in
 a new pool as in the one before it, or the environment they run in cannot be made, the request fails with
@@ -33,60 +33,46 @@ is tried again by the next request; a failed making of the environment is rememb
 model**).
 
 Every document has one id (law 6), a lower-case UUID string (the library's `cad.engine.ids`), by one formula
-(`derived_id`: uuid5 of a scope's canonical path, `::` and a name): a model's scope is its script
-and its name its function's (`model_id`), worked out in the script's own process (`Model.id`) as in
-the engine; a file's is its canonical path and no name (`file_id`), inside the engine only; a shape
-handed over is its calling script's (or the working folder's) and its name. Identity is namespace
-plus name: a model's namespace is its script's folder, with no project detection.
-A model's name is its identity within its namespace, the function's name by default, `name=` gives
-it another. `@model(name="arm")` and `@step("arm.step", name="arm")` use the folder and explicit
-name in the same formula, independent of the declaring file. An explicit name is refused at
-declaration while another declaration holds it -- another function in this process (`model.claim`),
-or another file of the folder whose last run declared it, as the name's record says
-(`identity.claimed`) -- naming both `file:line` locations. A function renamed keeps its name and its
-document; so does a name moved to another file of its folder, once the file it left is gone or has
-run again without it: each run records the explicit names its script declares (`declares`) and gives
-up those it declares no more (`identity.released`), and no script but the run's own is read (law
-22). The same explicit name in two folders is two documents, and there are no global names. Two unnamed functions in different files may share a name:
-their ids still include their script paths. A name holding `::`, the formula's separator, is refused
-at declaration. The canonical path (`ids.canonical`) is `realpath` and, on
+(`derived_id`: uuid5 of a scope's canonical path, `::` and a name): a file's is its canonical path and no name
+(`file_id`), and a model's document is its `.xbf`, so its id is that file's -- at `@xbf`'s path, else
+`<name>.xbf` beside its script (`Model.xbf`, `Model.id`) -- worked out in the script's own process as in the
+engine; so is a shape handed over's (its `.xbf` at the path given, else `<name>.xbf` beside its calling script or
+in the working folder). A model's name, the function's by default, `name=` gives it another, is the name of the
+file it writes where no path is given. Two models that write one file share its id: the last build wins. The canonical path (`ids.canonical`) is `realpath` and, on
 macOS, the name as the file system spells it, so a symlink and a case variant of one file are one
 document; the viewer's document reads (by id) and its Recents key by the same function, so it
 serves one document and keeps one Recents entry for it too, while a page names a file by the path
 it was given. The server keys everything by the id: its served documents and
 the models registered to be served, their watchers and syncs, their builds, the documents a build
-holds; its API takes it (`/api/v1/documents/<id>`, `/api/v1/documents/<kind>/<id>/...`: **Wire
-format**), and a document served at a pose is `<id>~<digest>`. The
+holds; its API takes it (`/api/documents/<id>`: **Wire format**), and a model's preview at other values is `<id>~preview-<token>`. The
 daemon keys by it the worker that built each model document (`builders`, from which `connected`
-asks the server's watched ids; a file the build wrote is no key there) and the live models' book
-(`models.py`); a worker keys by it what its builds named (`build._BUILT`, which `made_by` answers
-from).
+asks the server's watched ids) and the live models' book (`models.py`); a worker keys by it what its builds named
+(`build._BUILT`, which `made_by` answers from), and by `script::function` the documents it holds (`build._WRITTEN`),
+a process's key, not a document's.
 The workers alone are keyed otherwise: by the canonical path of the script a worker runs, and the
 environment and cad release of the Python a build of it named where that is not the base's (**Running a
 model**), a process's key, not a document's.
 
 The daemon maps each built document to its worker. HTTP watcher accounting has its
 own lock, independent of document reads and the supervisor's leases. A page watches a document (law 18)
-while it has a version wait outstanding or completed a sync within `serve.LIVE` seconds; its heartbeats
-name the document by its id (`ids`): a file's `file_id`, a model's `model_id`, never turning
-a model into a file path. To admit a new script at the worker-count cap, the
+while its event stream names it, or once it completed a sync within
+`serve.LIVE` seconds (`serve.Server.watch`, for every kind of document); its heartbeats
+name the document by its id (`ids.file_id`: a file's, a model's its `.xbf`'s). To admit a new script at the worker-count cap, the
 standby goes first, then the least recently used unwatched idle worker. When every idle worker is
 watched, the new worker starts past the cap instead: a build never waits on an open page, and never
 costs one its warm worker. The workers' memory cap retires a watched worker only when no unwatched one
-is left to retire. A retired worker's documents stay served: the daemon takes them from it first, and
-holds them under one memory budget that never evicts a watched one (**Document lifetime**).
+is left to retire. A retired worker's documents stay served: each is its `.xbf`, read as any file is from then on, under one memory
+budget that never evicts a watched one (**Document lifetime**).
 
 The installation's door (**The door**) supplies its HTTP token, which programmatic clients send as a
 Bearer header; no URL carries it. A page URL the engine prints or opens carries a link instead, good
 until the token is rotated and the same text every time it is printed (its expiry one fixed instant,
 `LINK_EXPIRES`, the first second of the year 3000), for which a browser is given a SameSite=Strict session cookie (the link
-stays in the page's address, which the page gives one where it has none: `GET /api/v1/local/link`), one name on every port of
+stays in the page's address, which the page gives one where it has none: `GET /api/local/link`), one name on every port of
 the host, that lasts 30 days from its last use (a page load renews it, as any request does once it
 is a day old): both are the token's signatures of an expiry, checked by signing again, so no engine
-keeps a session (`viewer.engine_app`: `EngineApp.link`, `sign`, `standing`). A request whose
-`Authorization` Bearer is a link -- a CAD card reading the engine from its host's sandbox -- is the
-one cross-origin read answered, for the origin that sent it and with no credentials, as is its
-preflight (`EngineApp.preflight`); the cookie, a link in a URL, the token and `/mcp` never are. All routes
+keeps a session (`viewer.engine_app`: `EngineApp.link`, `sign`, `standing`). No request is answered
+with CORS headers. All routes
 retain the application's Host and cross-site mutation checks. Explicit host/port
 requests must match an existing listener. Every client reaches the one engine of the device, in the engine
 folder (`places.engine_dir`; **Starting and updating**): its door, lock and port file are named `engine`
@@ -94,7 +80,7 @@ folder (`places.engine_dir`; **Starting and updating**): its door, lock and port
 `engines/engine.json`, beside the page token, which every release reads.
 
 **A link outlives its engine.** The port is the device's and the page token the user's, not one
-engine's (`daemon.bind`). A port named -- `--port` (`cad server --port`, or a `serve`/`viewer`
+engine's (`daemon.bind`). A port named -- `--port` (`cad server start --port`, or a `serve`/`viewer`
 request's), else `CAD_ENGINE_PORT` (0: any free port), read from the engine's own environment --
 is taken or refused. Else the engine's own port: 3245 (`daemon.DEFAULT_PORT`, 0xCAD) when it can, as
 Vite, Jupyter and Next.js take theirs; when another program holds it, the next free port
@@ -190,7 +176,7 @@ An engine asks no other process anything, another engine no more than any progra
 the port is rolled from as above, or refused where the port is named, as below.
 
 A named port another process holds is refused in one line naming the holder (`daemon.PortHeld`).
-`cad server` binds at its start, so the command fails at once with that line on stderr and exits
+`cad server start --foreground` binds at its start, so the command fails at once with that line on stderr and exits
 1, no engine left. An engine a client starts binds on the first request that serves, but for one that replaces
 a server that served pages: a client that stops a server (`client.sweep`: `cad server stop`, the bridge's move
 before it starts the next, a start that replaces an older server, and cad's own update's switch) first asks it where
@@ -206,9 +192,9 @@ held by <name> (pid N): stop it, or start the server with another CAD_ENGINE_POR
 --port` for a port `--port` named).
 
 The token is made at the first engine's start and every start serves with it: the engine's record,
-`engines/engine.json` in the state folder (`places.state_dir`), keeps the port it rolled to (`registry.Registry.engine`,
-its own `registry.ENGINE_SCHEMA`), and the token is the user's one file beside it, `engines/token`,
-which every release's engine serves with (`registry.Registry.token`; both this user's alone, 0600), so a link
+`engines/engine.json` in the state folder (`places.state_dir`), keeps the port it rolled to (`state.State.engine`,
+its own `state.ENGINE_SCHEMA`), and the token is the user's one file beside it, `engines/token`,
+which every release's engine serves with (`state.State.token`; both this user's alone, 0600), so a link
 outlives an update too. So a page link
 -- the `cad viewer` output, a model's `view:` line, the CAD app's card -- works across `cad
 server stop`, a crash, a reboot and an update until the token is rotated, the session it left in a browser for 30 days past that
@@ -227,19 +213,22 @@ an opaque `Mcp-Session-Id`. Every subsequent request identifies that session;
 DELETE releases it, and a missing/expired session must initialize again (the stdio shim
 does so for its host). JSON replies
 are used; GET returns 405 because this server has no unsolicited SSE events.
-Each session owns its tool server, view registry and immutable UI resource. `cad_http`,
-the page's requests of the viewer's routes, dispatches into the same application in
-process. It is app-only, as `cad_sync` and `cad_capture_reply` are, and absent where
-no page is drawn: no agent reaches a viewer route. Launch results carry the app
+Each session owns its tool server, view registry and immutable UI resource, and nothing of the viewer's:
+`cad_http`, the page's requests of the viewer's routes, dispatches in process into the engine's one
+application, the browser page's, as the session's own caller (its usage recorder, its agent's folder,
+a brief hold of a call). It is app-only, as `cad_sync` is, and absent where
+no page is drawn: no agent reaches a viewer route. `cad_sync` carries the engine's events of what
+a view watches since its cursor (the ones a page's event stream carries), and those documents stay
+watched while it syncs. Launch results carry the app
 capability (the stdio peer's, one for its host, which every session it opens is given) in UI-only `_meta["dev.texttocad/httpToken"]`, never content, structured
 content or the resource. The page sends it in `x-cad-app`; the server checks it
-before dispatch and strips it, and refuses a call without it. Authorization precedes
-the range cache. This is an MCP host/model boundary, not a sandbox against the
+before dispatch and strips it, and refuses a call without it, before any route is
+answered. This is an MCP host/model boundary, not a sandbox against the
 local authenticated host, which already has the installation's file authority.
-Page protocol 9 requires the capability, on `cad_http` and on the page's own `cad_sync` and
-`cad_capture_reply`; older pages must reopen. Sidebar views alone are shared through
+Page protocol 10 requires the capability, on `cad_http` and on the page's own `cad_sync`; older
+pages must reopen. Sidebar views alone are shared through
 an in-memory registry; thread views remain session-local. The host's stdio process
-proxies JSON-RPC and owns no page, tool implementation, catalog or view state.
+proxies JSON-RPC and owns no page, tool implementation, document list or view state.
 Its one act of its own is a text host's browser open: the engine runs in the environment of
 whatever started it (another agent's shell, another `BROWSER`, no display), so it never opens a
 browser for a `cad_show`. The stdio process says at initialize that it opens one, and whether its
@@ -256,7 +245,7 @@ was asked to open settles the ask, so a failed open records nothing and the next
 the page again, and a word on any other page, from any client, is ignored. A client that declared
 no such peer is given the URL in words, and nothing opens.
 Host differences stay at the boundary (law 19): the stdio process translates host capabilities, the app
-page keeps its version reads short enough for the host's tool-call slots, and the engine's request
+page keeps its reads (a file a range at a time, its sync) short enough for the host's tool-call slots, and the engine's request
 handlers act on declared capabilities, never on a host's identity.
 Active HTTP calls keep the daemon alive; quiet MCP sessions expire after an hour. The host's
 stdio process holds the engine from its start while the host runs (**The door**), under a name it

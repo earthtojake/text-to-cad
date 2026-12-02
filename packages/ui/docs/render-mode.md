@@ -43,7 +43,7 @@ contains `colorMode` (`original`, `single`, `by-part`), `color` and `colors`; `l
 contains `quality`, `exposure`, `rotation`, `size`, `fill`; `background` contains `color`,
 `opacity`; `floor` contains `enabled`, `placement`, `color`, `opacity`, `finish`.
 
-Viewer appearance inherits the host. A snapshot is always light, whatever the viewer's: `cad <type> snapshot`'s
+Viewer appearance inherits the host. A snapshot is always light, whatever the viewer's: `cad snapshot`'s
 display takes no `appearance`, and a view a Quick Edit packet carries names none. Preview's lighting quality
 defaults to Preview. There is no Custom state, legacy alias or
 migration. A stored display or Preview settings record is read setting by setting at the
@@ -83,7 +83,7 @@ softbox environment; the other modes use neutral CAD lighting, but for an engine
 `lib/viewer/sceneRig.js`): the viewport lights it by that in place of the theme's lights, with
 the look's environment and under its own tone curve. Authored finishes show in Solid and Shaded:
 a file's reflect a small neutral environment; an engine document's reflect its look's
-environment, the studio image its engine serves beside the look (`GET /api/v1/look/environment`),
+environment, the engine's studio image, which the page's build holds beside core's record of the look,
 which lights every surface of the document and which the engine's OCCT stills reflect too, and
 every surface of it answers light as OCCT's PBR program does (core's `lib/viewer/surfaceBrdf.js`,
 the look's `brdf`), not by three's own physical model. Parts draws a plain finish. An engine
@@ -225,7 +225,7 @@ has Preview too, outside the shell, and every view has Display's card:
 | `mesh` | STL, 3MF | Yes |
 | `robot` | URDF, SRDF | Yes |
 | `dxf` | DXF | Display, its card the Background alone; no Preview: a 2D drawing, on a surface of its own, without the shell |
-| `board` | KiCad board | Preview, outside the shell (`kit/shell/useFlatPreview.jsx`: the board in 3D as it is made, lit, with Render's settings less Part colours); Display, the same card with the board's rows (`BoardDisplay.jsx`: Side, Mode, in 3D Projection, then Style, its layer presets, and the Background), drawn flat or in 3D in the viewport's Background; its layers, Others, Pours and the zones' and tracks' opacities are its Layers tab's |
+| `board` | KiCad board | Preview, outside the shell (`kit/shell/useFlatPreview.jsx`: the board in 3D as it is made, lit, with Render's settings less Part colours); Display, the same card with the board's rows (`BoardDisplay.jsx`: Side, then Style, its layer presets, and the Background), drawn flat in the viewport's Background; its layers, Others, Pours and the zones' and tracks' opacities are its Layers tab's |
 
 A view without Preview has no Preview control, not a disabled one, and a
 request for Preview leaves its normal view as it is.

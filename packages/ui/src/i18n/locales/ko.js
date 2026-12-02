@@ -29,9 +29,7 @@ export default {
   "board.text.unconnected_pins": "연결되지 않은 핀",
   "board.text.names": "이름",
   "board.text.board_area": "보드 영역",
-  "board.text.couldn_t_open_the_board": "기판을 열 수 없습니다",
   "board.text.message_the_existing_board_remains_visible": "{message} 기존 기판이 계속 표시됩니다.",
-  "board.text.this_app_and_the_server_disagree_about_boards": "이 앱과 서버의 기판 형식 버전이 일치하지 않습니다",
   "board.text.ics": "IC",
   "board.text.transistors": "트랜지스터",
   "board.text.diodes": "다이오드",
@@ -56,13 +54,9 @@ export default {
   "board.text.value": "값",
   "board.text.footprint": "풋프린트",
   "board.text.side": "면",
-  "board.text.mode": "모드",
   "board.text.top": "윗면",
   "board.text.bottom": "아랫면",
   "board.text.view_from_bottom": "아랫면에서 보기",
-  "board.text.view_2d": "2D",
-  "board.text.view_3d": "3D",
-  "board.text.view_in_3d": "3D 보기",
   "board.text.number": "번호",
   "board.text.pin": "핀",
   "board.text.class": "클래스",
@@ -72,20 +66,7 @@ export default {
   "board.text.net": "네트",
   "board.text.not_assembled": "미실장",
   "board.text.model_3d": "3D 모델",
-  "board.text.models_3d": "3D 모델",
-  "board.text.no_3d_model": "3D 모델 없음",
   "board.text.no_model_named": "지정 없음",
-  "board.text.model_missing": "{reason} · {file}",
-  "board.text.model_reason_not_found": "찾을 수 없음",
-  "board.text.model_reason_vrml_only": "VRML만 있음",
-  "board.text.model_reason_outside": "허용된 폴더 밖",
-  "board.text.model_reason_too_large": "너무 큼",
-  "board.text.model_reason_not_step": "STEP 파일 아님",
-  "board.text.model_reason_embedded": "보드에 포함됨",
-  "board.text.model_reason_too_many": "모델이 너무 많음",
-  "board.text.model_reason_unreadable": "읽을 수 없음",
-  "board.text.show_models": "3D 모델 표시",
-  "board.text.hide_models": "3D 모델 숨기기",
   "board.text.count_pad": "패드 {count}개",
   "board.text.count_pads": "패드 {count}개",
   "board.text.net_name": "네트 {name}",
@@ -146,9 +127,9 @@ export default {
   "schematic.text.reading_schematic": "회로도 읽는 중",
   "schematic.text.updating_schematic": "회로도 업데이트 중…",
   "schematic.text.schematic_file": "회로도: {file}, 시트 {sheet}",
-  "schematic.text.couldn_t_open_the_schematic": "회로도를 열 수 없습니다",
-  "schematic.text.this_app_and_the_server_disagree_about_schematics": "이 앱과 서버의 회로도 형식이 다릅니다",
   "schematic.text.message_the_existing_schematic_remains_visible": "{message} 표시된 회로도는 이전 그대로입니다.",
+  "schematic.text.couldn_t_read_the_sheet": "시트를 읽을 수 없습니다",
+  "schematic.text.sheet_could_not_be_read": "시트 “{sheet}”을(를) 읽을 수 없습니다({reason}).",
   "schematic.text.schematic_parts": "회로도 부품",
   "schematic.text.schematic_nets": "회로도 넷",
   "schematic.text.schematic_search_results": "회로도 검색 결과",
@@ -192,12 +173,32 @@ export default {
   "app.engine.linkReplaced": "이 링크는 더 이상 유효하지 않습니다.",
   "app.engine.openNewLink": "에이전트에게 모델을 다시 열어 달라고 한 뒤 새 링크를 사용하세요.",
   "app.engine.reload": "새로 고침",
+  "share.gone.title": "이 공유 모델은 만료되었거나 삭제되었습니다.",
+  "share.gone.detail": "공유 모델은 마지막으로 공유된 후 7일 동안 유지됩니다. 공유한 사람이 다시 공유할 수 있습니다.",
+  "share.damaged.title": "이 공유 모델이 손상되었습니다.",
+  "share.damaged.detail": "공유한 사람에게 다시 공유해 달라고 요청하세요.",
+  "share.unsupported.title": "이 공유 모델은 여기에서 열 수 없습니다.",
+  "share.failed.title": "이 공유 모델을 열 수 없습니다.",
+  "share.retry": "다시 시도",
+  "share.delete.title": "이 공유 모델을 삭제할까요?",
+  "share.delete.detail": "모든 사람에게 링크가 더 이상 작동하지 않습니다.",
+  "share.delete.action": "삭제",
+  "share.delete.deleting": "삭제 중…",
+  "share.deleted.title": "이 공유 모델이 삭제되었습니다.",
+  "share.deleted.detail": "이제 누구도 이 링크로 열 수 없습니다.",
+  "share.delete.gone.title": "이 공유 모델은 이미 없습니다.",
+  "share.delete.gone.detail": "만료되었거나 이미 삭제되었습니다.",
+  "share.delete.refused.title": "이 삭제 링크는 이 공유 모델의 것이 아닙니다.",
+  "share.delete.refused.detail": "공유할 때 받은 삭제 링크를 사용하세요.",
+  "share.delete.damaged.title": "이 삭제 링크가 불완전하거나 손상되었습니다.",
+  "share.delete.damaged.detail": "받은 삭제 링크를 # 뒤의 내용까지 모두 포함해 여세요.",
+  "share.delete.failed.title": "이 공유 모델을 삭제할 수 없습니다.",
+  "share.delete.pageTitle": "공유 모델 삭제",
 
   "file.opening": "여는 중…",
   "file.missing": "파일이 없습니다",
-  "file.notHeld": "이 모델은 더 이상 유지되지 않습니다",
-  "file.notSaved": "이 모델은 저장되지 않았습니다",
-  "file.detached": "이 모델의 스크립트가 없습니다",
+  "file.notKnown": "알 수 없는 문서입니다",
+  "file.notKnownDetail": "이 컴퓨터에는 이 ID의 문서가 없습니다. 다른 컴퓨터의 링크일 수 있습니다.",
   "file.openFailed": "이 파일을 열 수 없습니다",
   "file.displayFailed": "이 파일을 표시할 수 없습니다",
   "file.goHome": "홈으로",
@@ -207,10 +208,10 @@ export default {
   "navbar.back": "뒤로",
   "navbar.forward": "앞으로",
   "navbar.fileActions": "파일 작업",
-  "navbar.fullSize": "전체 크기",
 
   "file.copyPath": "경로 복사",
   "file.copyLink": "링크 복사",
+  "file.downloadFiles": "파일 다운로드",
   "file.revealFinder": "Finder에서 보기",
   "file.revealExplorer": "파일 탐색기에서 보기",
   "file.revealFileManager": "파일 관리자에서 보기",
@@ -218,17 +219,16 @@ export default {
   "file.browser": "브라우저",
   "file.fileExplorer": "파일 탐색기",
   "file.fileManager": "파일 관리자",
-  "file.sourceMissing": "소스가 이동되었거나 삭제되었습니다.",
+  "file.sourceMissing": "소스가 이동되었거나 없습니다.",
   "file.kicadBoardTooNew": "{app}에서 이 기판을 열 수 없습니다. 더 새로운 버전의 KiCad로 저장되었습니다.",
   "file.kicadSchematicTooNew": "{app}에서 이 회로도를 열 수 없습니다. 더 새로운 버전의 KiCad로 저장되었습니다.",
   "file.defaultApp": "기본 앱",
 
-  "menu.backToHome": "홈으로",
   "menu.theme": "테마",
   "menu.language": "언어",
   "menu.languageAutomatic": "자동({language})",
   "menu.feedback": "피드백 보내기",
-  "menu.madeBy": "만든 사람 @{handle}",
+  "menu.settings": "설정",
 
   "consent.shareUsage": "원격 분석",
   "consent.shareUsageEnvironment": "원격 분석(환경에서 설정됨)",
@@ -245,64 +245,191 @@ export default {
   "language.ko": "한국어",
   "language.tr": "Türkçe",
 
-  "explorer.folders": "폴더",
-  "explorer.foldersAbove": "상위 폴더",
-  "explorer.filterLabel": "파일 필터",
-  "explorer.filterPlaceholder": "파일 필터…",
-  "explorer.loading": "불러오는 중…",
-  "explorer.searching": "검색 중…",
-  "explorer.readFailed": "이 폴더를 읽을 수 없습니다",
-  "explorer.searchFailed": "이 폴더를 검색할 수 없습니다",
-  "explorer.noCadFiles": "CAD 파일 없음",
-  "explorer.noCadFilesHere": "여기에 CAD 파일이 없습니다",
-  "explorer.noMatches": "일치하는 파일이 없습니다",
-  "explorer.noMatchesYet": "아직 일치하는 파일이 없습니다. 계속 입력해 검색 범위를 좁혀 보세요.",
-  "explorer.stoppedEarly": "검색을 일찍 멈췄습니다. 계속 입력해 범위를 좁혀 보세요.",
-  "explorer.models": "모델",
-  "explorer.files": "파일",
-  "explorer.noModels": "아직 모델이 없습니다",
-  "explorer.modelsFailed": "모델을 읽을 수 없습니다",
-  "explorer.filterModelsLabel": "모델 필터",
-  "explorer.filterModelsPlaceholder": "모델 필터…",
-  "explorer.noModelsMatch": "일치하는 모델이 없습니다",
 
-  "home.recentFiles": "최근",
+  "project.importFolder": "이 폴더를 프로젝트로 가져오기…",
+  "project.openNewTab": "새 탭에서 열기",
+  "project.openBrowser": "브라우저에서 열기",
+  "project.previous": "프로젝트의 이전 문서",
+  "project.next": "프로젝트의 다음 문서",
+  "search.menu": "문서 검색",
+  "search.title": "문서 검색",
+  "search.label": "문서 검색",
+  "search.placeholder": "모든 문서 검색…",
+  "search.results": "문서",
+  "search.inProject": "{name} 안",
+  "search.otherProjects": "다른 프로젝트",
+  "search.recent": "최근",
+  "search.kindPart": "부품",
+  "search.kindAssembly": "어셈블리",
+  "search.current": "보는 중",
+  "search.reading": "문서를 읽는 중…",
+  "search.failed": "문서를 읽을 수 없습니다.",
+  "search.nothingFound": "“{query}”와 일치하는 항목이 없습니다",
+  "search.empty": "아직 문서가 없습니다.",
+  "search.more": "{total}개 중 {shown}개 표시: 입력해서 좁혀 보세요",
+  "search.openNewTab": "새 탭에서 열기",
+  "search.openBrowser": "브라우저에서 열기",
+  "search.keyMove": "이동",
+  "search.keyOpen": "열기",
+  "search.keyClose": "닫기",
+
+
+  "home.title": "홈",
+
+
+  "home.import": "가져오기",
+
+
+  "home.importFile": "파일…",
+
+
+  "home.importFolder": "폴더…",
+
+
+  "home.importFileButton": "파일 가져오기",
+
+
+  "home.importFolderButton": "폴더 가져오기",
+
+
+
+
+  "home.projectActionsAria": "프로젝트 {name} 작업",
+
+
+  "home.projectRemove": "CAD에서 제거",
+
+
+  "home.projectRemoved": "{name}을(를) 제거했습니다. 디스크의 내용은 바뀌지 않았습니다.",
+
+
+  "home.projectMade": "{name}이(가) 이제 프로젝트입니다. 폴더에는 아무것도 쓰지 않았습니다.",
+
+
+  "home.projectAgain": "{name}은(는) 이미 프로젝트입니다.",
+
+
+  "home.projectInside": "{name}은(는) 이미 프로젝트인 {project} 안에 있습니다.",
+
+
+  "home.projectEmpty": "이 폴더는 비어 있습니다.",
+  "home.folderFailed": "이 폴더를 읽을 수 없습니다. 이동되었거나 이름이 바뀌었을 수 있습니다.",
+
+
+  "home.projectMissing": "이 프로젝트의 폴더가 없습니다. 제거하거나 폴더를 원래 자리에 되돌려 놓으세요.",
+
+
+  "home.projectTruncated": "일부 파일만 표시됩니다. 이 폴더에는 한 번에 표시할 수 있는 것보다 많은 파일이 있습니다.",
+
+
+  "home.listTruncated": "일부 파일만 표시됩니다. 가장 최근 파일만 표시됩니다.",
+
+
+  "home.place.recents": "최근 항목",
+
+
+  "home.place.starred": "별표",
+
+
+  "home.project": "프로젝트",
+
+
+  "home.projects": "프로젝트",
+
+
+  "home.placesAria": "위치",
+  "home.sidebar": "사이드바",
+
+
+  "home.addProject": "폴더를 프로젝트로 열기",
+
+
+  "home.loadingProjects": "프로젝트 불러오는 중",
+
+
+  "home.projectsEmpty": "아직 프로젝트가 없습니다.",
+
+
+  "home.projectsFailed": "프로젝트를 읽을 수 없습니다.",
+
+
+  "home.projectGone": "이 프로젝트는 더 이상 CAD에 없습니다. 되돌리려면 폴더를 다시 여세요.",
+
+
+  "home.recentsEmpty": "최근에 연 항목이 없습니다.",
+
+
+  "home.starredEmpty": "아직 별표한 항목이 없습니다. 파일에 별표를 표시하면 여기에 표시됩니다.",
+
+
+
+
+
+
+  "home.sortAria": "정렬",
+
+
+  "home.sortByAria": "정렬: {sort}",
+
+
+  "home.sort.activity": "최근 활동",
+
+
+  "home.sort.name": "이름",
+  "home.sort.viewed": "마지막 조회",
+  "home.sort.edited": "마지막 수정",
+
+
+
+
+  "home.openNewTab": "새 탭에서 열기",
+
+
+  "home.openBrowser": "브라우저에서 열기",
+
+
+  "home.backTo": "{name}(으)로 돌아가기",
+  "home.parentFoldersAria": "상위 폴더",
+
+
+
+
+
+
+  "home.emptyTitle": "아직 아무것도 없습니다",
+
+
+  "home.emptyBody": "파일이나 폴더를 가져오거나 에이전트에게 모델을 만들어 달라고 하세요.",
+
+
   "home.searchAria": "모델 검색",
   "home.searchPlaceholder": "검색",
   "home.layout": "레이아웃",
-  "home.open": "열기",
   "home.grid": "그리드",
   "home.list": "목록",
   "home.openAria": "{name} 열기",
-  "home.emptyTitle": "아직 연 항목이 없습니다",
-  "home.emptyBody": "CAD 파일을 열거나 에이전트에게 모델을 만들어 달라고 하세요.",
-  "home.openFile": "파일 열기",
-  "home.formatModel": "모델",
-  "home.noMatchingModels": "일치하는 모델이 없습니다.",
+  "home.noAppOpens": "이 컴퓨터에는 {name}을(를) 열 수 있는 앱이 없습니다.",
+  "format.xbf": "XBF",
+  "home.formatPart": "부품",
+  "home.formatAssembly": "어셈블리",
+  "home.noMatchingModels": "일치하는 항목이 없습니다.",
   "home.filesAria": "파일",
+  "home.foldersAria": "폴더",
+  "home.otherFilesAria": "기타 파일",
+  "home.recent": "최근",
+  "home.allFiles": "모든 파일",
   "home.loadingFiles": "파일 불러오는 중",
   "home.modelsAria": "CAD 모델",
   "home.fileUnavailable": "파일을 사용할 수 없음",
   "home.actionsAria": "{name} 작업",
   "home.menuOpen": "열기",
-  "home.pin": "고정",
-  "home.unpin": "고정 해제",
-  "home.delete": "삭제",
-  "home.deleteModelTitle": "{name}을(를) 삭제할까요?",
-  "home.deleteModelBody": "엔진의 기록과 저장된 빌드를 삭제합니다. 스크립트와 내보낸 파일은 디스크에 남습니다. 다시 빌드하려면 스크립트를 실행하세요.",
-  "home.deleteFileTitle": "뷰어에서 {name}을(를) 삭제할까요?",
-  "home.deleteFileBody": "이 파일에 대한 엔진의 기록을 삭제합니다. 파일 자체는 디스크에 남습니다.",
-  "home.cancel": "취소",
-  "home.kindsAria": "표시",
-  "home.kind.all": "전체",
-  "home.kind.models": "모델",
-  "home.kind.files": "파일",
-  "home.kindAria": "표시: {kind}",
+  "home.star": "별표 표시",
+  "home.unstar": "별표 해제",
   "home.columnName": "이름",
-  "home.columnKind": "종류",
-  "home.columnSize": "크기",
-  "home.columnUpdated": "업데이트",
-  "home.columnCreated": "생성 날짜",
+  "home.columnType": "종류",
+  "home.columnViewed": "마지막 조회",
+  "home.columnEdited": "마지막 수정",
+  "home.folderType": "폴더",
   "home.openingAria": "{name} 여는 중",
   "home.ageNow": "방금",
   "home.ageEdited": "{age} 편집됨",
@@ -634,6 +761,7 @@ export default {
   "quickEdit.promptCopied": "프롬프트를 복사함",
   "quickEdit.notSent": "프롬프트를 보내지 못했습니다.",
   "quickEdit.annotation": "주석",
+  "quickEdit.parameters": "매개변수",
   "chip.remove": "{name} 제거",
   "chip.copyReference": "참조 {name} 복사",
   "chip.more": "{count}개 더",
@@ -673,6 +801,7 @@ export default {
   "part.part": "부품",
   "part.size": "크기",
   "part.type": "유형",
+  "part.measuring": "측정 중",
   "part.sizeHint": "XYZ 경계 상자 크기",
   "part.volume": "부피",
   "part.volumeHint": "메시 부피 근사값",
@@ -703,27 +832,19 @@ export default {
   "position.noJoints": "움직일 수 있는 관절이 없습니다.",
   "parameters.title": "매개변수",
   "parameters.controls": "매개변수 컨트롤",
-  "parameters.save": "저장",
-  "parameters.saving": "저장 중…",
   "parameters.reset": "초기화",
-  "parameters.saved": "저장됨",
-  "parameters.error.failed": "저장하지 못했습니다.",
-  "parameters.error.no_worker": "편집하려면 스크립트를 다시 실행하세요.",
   "parameters.error.unknown_parameter": "없는 매개변수가 있습니다. 스크립트를 다시 실행하세요.",
   "parameters.error.not_writable": "여기서 바꿀 수 없는 값이 있습니다.",
   "parameters.error.not_a_number": "올바른 숫자가 아닌 값이 있습니다.",
   "parameters.error.out_of_range": "범위를 벗어난 값이 있습니다.",
   "parameters.error.script_changed": "스크립트가 바뀌었습니다. 다시 실행하세요.",
-  "parameters.error.busy": "빌드 중입니다. 잠시 후 다시 시도하세요.",
   "parameters.error.build_failed": "이 값으로는 빌드되지 않습니다.",
-  "parameters.error.preview_build_failed": "이 값으로는 빌드되지 않습니다.",
   "parameters.error.preview_failed": "이 값을 표시하지 못했습니다.",
-  "parameters.reason.file": "스크립트에서 편집하세요.",
   "parameters.reason.no_worker": "편집하려면 스크립트를 다시 실행하세요.",
   "parameters.reason.shared": "다른 파일에서 설정됩니다.",
   "parameters.reason.sharedIn": "{source}에서 설정됩니다.",
   "parameters.reason.expression": "코드에서 계산됩니다.",
-  "parameters.reason.unavailable": "이 보기에서는 저장할 수 없습니다.",
+  "parameters.reason.unavailable": "이 보기에서는 미리 볼 수 없습니다.",
   "parameters.reason.unknown": "여기서 바꿀 수 없습니다.",
   "colorPicker.saturationBrightnessValue": "채도 {saturation}%, 밝기 {brightness}%",
   "spinner.loading": "불러오는 중",
@@ -751,6 +872,49 @@ export default {
   "alert.request.status": "“{file}”의 {operation} 중 서버가 HTTP {status}을(를) 반환했습니다.",
   "alert.request.unexpected": "“{file}”의 {operation} 중 서버가 예기치 않은 응답을 반환했습니다.",
   "alert.request.recovery": "새로 고쳐 다시 시도하세요. 계속되면 뷰어의 터미널 출력에서 세부 정보에 표시된 요청을 확인하세요.",
+  "alert.frameBlocked.title": "여기서는 3D 커널을 실행할 수 없습니다",
+  "alert.frameBlocked.message": "이 앱의 프레임은 뷰어의 3D 커널(WebAssembly) 실행을 허용하지 않아 여기서는 모델을 그릴 수 없습니다. 브라우저에서는 평소처럼 열립니다.",
+  "alert.frameBlocked.drawingTitle": "여기서는 CAD 리더를 실행할 수 없습니다",
+  "alert.frameBlocked.drawingMessage": "이 앱의 프레임은 뷰어의 CAD 리더(WebAssembly) 실행을 허용하지 않아 여기서는 도면을 그릴 수 없습니다. 브라우저에서는 평소처럼 열립니다.",
+  "alert.viewCore.summary": "브라우저에서 모델을 읽을 수 없음",
+  "alert.viewCore.title": "이 브라우저에서는 모델을 표시할 수 없습니다",
+  "alert.viewCore.message": "“{file}”은(는) 페이지 안에서 읽으므로 Worker의 WebAssembly가 필요합니다.",
+  "alert.viewCore.recovery": "Chrome 또는 Edge 95, Firefox 114, Safari 15.2 이상에서 페이지 스크립트를 막는 것이 없는 상태로 여세요.",
+  "alert.viewCore.drawingSummary": "브라우저에서 도면을 읽을 수 없음",
+  "alert.viewCore.drawingTitle": "이 브라우저에서는 도면을 표시할 수 없습니다",
+  "alert.tooLarge.summary": "이 기기에는 너무 큰 모델",
+  "alert.tooLarge.title": "이 기기에는 모델이 너무 큽니다",
+  "alert.tooLarge.message": "“{file}”은(는) 이 기기가 페이지의 읽기에 허용하는 메모리보다 더 많이 필요합니다.",
+  "alert.tooLarge.recovery": "다른 탭을 닫고 다시 시도하거나, 메모리가 더 많은 컴퓨터에서 여세요.",
+  "alert.tooLarge.drawingSummary": "이 기기에는 너무 큰 도면",
+  "alert.tooLarge.drawingTitle": "이 기기에는 도면이 너무 큽니다",
+  "loading.stop": "중지",
+  "loading.nearMemory": "이 기기의 메모리 한도에 가까워 공간을 확보하면서 읽으므로 몇 분 걸릴 수 있습니다.",
+  "alert.cancelled.summary": "읽기 중지됨",
+  "alert.cancelled.title": "모델 읽기를 중지했습니다",
+  "alert.cancelled.message": "“{file}”을(를) 읽지 않았습니다: 중지했습니다.",
+  "alert.cancelled.recovery": "다시 시도하면 다시 읽습니다.",
+  "alert.cancelled.drawingTitle": "도면 읽기를 중지했습니다",
+  "alert.coreFailed.summary": "모델 읽기 실패",
+  "alert.coreFailed.title": "지금은 모델을 측정할 수 없습니다",
+  "alert.coreFailed.message": "이 페이지의 “{file}” 읽기가 실패하여 선택해도 측정값이 표시되지 않습니다. 화면의 모델은 그대로 있습니다.",
+  "alert.coreUnreadable.summary": "모델을 읽을 수 없음",
+  "alert.coreUnreadable.title": "모델을 읽을 수 없습니다",
+  "alert.coreUnreadable.message": "뷰어의 3D 커널이 “{file}”을(를) 읽는 중 실패하여 표시되지 않습니다. 열려 있는 다른 모델에는 영향이 없습니다.",
+  "alert.coreUnreadable.recovery": "파일을 다시 저장하고 새로 고치세요. 계속 실패하면 파일이 손상되었을 수 있습니다. 표시된 세부 정보와 함께 문제를 보고하세요.",
+  "alert.coreUnreadable.drawingSummary": "도면을 읽을 수 없음",
+  "alert.coreUnreadable.drawingTitle": "도면을 읽을 수 없습니다",
+  "alert.coreUnreadable.drawingMessage": "뷰어의 CAD 리더가 “{file}”을(를) 읽는 중 실패하여 표시되지 않습니다. 열려 있는 다른 파일에는 영향이 없습니다.",
+  "alert.coreStopped.summary": "읽기가 중지됨",
+  "alert.coreStopped.title": "모델 읽기가 중지되었습니다",
+  "alert.coreStopped.message": "뷰어의 3D 커널이 “{file}”을(를) 읽는 중 중지되었습니다. 너무 오래 걸렸거나 워커가 종료되었습니다. 열려 있는 다른 모델에는 영향이 없습니다.",
+  "alert.coreStopped.recovery": "새로 고쳐 다시 읽으세요. 다시 중지되면 다른 탭을 닫거나 더 빠른 컴퓨터에서 여세요.",
+  "alert.plotStopped.summary": "읽기가 중지됨",
+  "alert.plotStopped.title": "KiCad 파일 읽기가 중지되었습니다",
+  "alert.plotStopped.message": "뷰어가 {seconds}초 후 “{file}” 읽기를 중지했습니다. 이 기기에서 다루기에 파일이 너무 크거나, 읽기가 끝나지 않도록 작성되었을 수 있습니다.",
+  "alert.plotStopped.recovery": "새로 고쳐 다시 읽거나 더 빠른 컴퓨터에서 여세요. 다시 중지되면 프로젝트의 넷 클래스 패턴을 확인하세요.",
+  "alert.coreStopped.drawingTitle": "도면 읽기가 중지되었습니다",
+  "alert.coreStopped.drawingMessage": "뷰어의 CAD 리더가 “{file}”을(를) 읽는 중 중지되었습니다. 너무 오래 걸렸거나 워커가 종료되었습니다. 열려 있는 다른 파일에는 영향이 없습니다.",
   "alert.unreadable.summary": "파일을 읽을 수 없음",
   "alert.unreadable.title": "모델을 읽을 수 없습니다",
   "alert.unreadable.message": "“{file}”을(를) 읽을 수 없습니다.",
@@ -767,6 +931,10 @@ export default {
   "alert.update.summary": "업데이트 실패",
   "alert.update.title": "모델을 업데이트할 수 없습니다",
   "alert.update.message": "모델의 최신 빌드가 실패했습니다. 이전 버전을 계속 보고 있습니다.",
+  "alert.unreadVersion.summary": "업데이트를 읽지 못함",
+  "alert.unreadVersion.title": "최신 버전을 읽을 수 없습니다",
+  "alert.unreadVersion.message": "“{file}”의 최신 버전을 이 페이지에서 읽을 수 없습니다. 이전 버전을 계속 보고 있으며, 새 버전을 읽으면 보기가 업데이트됩니다.",
+  "alert.unreadVersion.recovery": "파일을 다시 저장하세요. 계속 읽을 수 없으면 표시된 세부 정보와 함께 문제를 보고하세요.",
   "alert.build.summary": "빌드 실패",
   "alert.build.title": "모델을 빌드할 수 없습니다",
   "alert.build.message": "“{file}”을(를) 빌드할 수 없습니다.",
@@ -786,15 +954,9 @@ export default {
   "alert.readShort.recovery": "모델이 잘려 있다면 파일을 다시 저장하거나 내보내거나 다운로드하세요. 모델이 온전해 보인다면 내보낸 프로그램이 개수를 잘못 기록한 것이며, 표시된 것이 모델 전체입니다.",
   "alert.openModelFailed": "모델을 열 수 없습니다",
   "alert.openDrawingFailed": "도면을 열 수 없습니다",
-  "alert.catalogFailed": "뷰어가 이 파일의 정보를 가져오지 못했습니다.",
-  "alert.catalogRecovery": "다시 시도하세요. 계속되면 뷰어가 실행 중인지 확인하세요.",
   "alert.modelStillShown": "{message} 기존 모델은 계속 표시됩니다.",
   "alert.drawingStillShown": "{message} 기존 도면은 계속 표시됩니다.",
   "alert.captureDrawingFailed": "도면을 캡처할 수 없습니다",
-  "alert.schema.summary": "버전 불일치",
-  "alert.schema.title": "이 앱과 서버의 도면 형식이 일치하지 않습니다",
-  "alert.schema.message": "뷰어가 받은 도면 데이터는 schemaVersion {received}이지만 이 앱 빌드는 버전 {version}을 읽습니다.",
-  "alert.schema.recovery": "이 페이지를 새로 고치거나 이 페이지를 표시하는 앱을 다시 시작하세요.",
   "alert.srdf.summary": "URDF를 찾을 수 없음",
   "alert.srdf.title": "이 SRDF 옆에 URDF가 없습니다",
   "alert.srdf.message": "SRDF는 로봇의 모양이 아니라 계획 방식을 설명하므로 뷰어는 SRDF가 속한 URDF를 그립니다. “{folder}”에서 같은 <robot name>을 가진 .urdf 파일을 정확히 하나 찾았지만 없거나 둘 이상이었습니다. {detail}",
@@ -930,9 +1092,7 @@ export default {
   "cad.unreachable.staleViewer": "이 보기는 CAD가 다시 시작되기 전에 열려 연결할 수 없습니다. 에이전트에게 CAD를 다시 열도록 요청하거나 브라우저에서 CAD를 여세요.",
   "cad.openInViewer": "브라우저에서 열기",
   "cad.lost.tabs": "이 스레드에서 CAD 플러그인이 응답하지 않습니다. {host}을(를) 종료했다가 다시 열어 다시 시작하세요.",
-  "cad.lost.inline": "CAD 플러그인이 응답하지 않습니다. {host}을(를) 종료했다가 다시 열어 다시 시작한 다음, 에이전트에게 모델을 다시 표시하도록 요청하세요.",
   "cad.lost.thisApp": "이 앱",
-  "cad.superseded": "아래에 최신 뷰가 있습니다",
   "cad.stopped.title": "CAD가 중지되었습니다",
   "cad.stopped.message": "이 뷰에서 문제가 발생했습니다. 탭을 닫고 CAD를 다시 여세요.",
   "cad.updated.title": "CAD가 업데이트되었습니다",
@@ -972,8 +1132,6 @@ export default {
   "update.cause.pinned": "cad가 현재 릴리스에 고정되어 있어 스스로 업데이트하지 않습니다. 터미널에서 `{command}`로 고정 없이 설치하세요.",
   "update.cause.unknown": "uv가 cad가 알 수 없는 이유로 실패했습니다. 이유를 보려면 터미널에서 `cad update`를 실행하세요.",
   "update.cause.other": "업데이트가 설치되지 않았습니다. 이유를 보려면 터미널에서 업데이트하세요.",
-  "cad.nothingToShow": "CAD가 표시할 내용을 받지 못했습니다. 이 탭을 닫고 CAD를 다시 여세요.",
-  "cad.couldNotOpen": "CAD를 열 수 없습니다.",
   "cad.couldNotOpenTitle": "CAD를 열 수 없습니다",
   "cad.outsideAgent": "이 페이지는 에이전트 앱 안에서 실행됩니다. 사용하려면 CAD 플러그인을 설치하세요.",
   "cad.prompt.noContext": "이 채팅은 추가 컨텍스트를 받지 않습니다.",

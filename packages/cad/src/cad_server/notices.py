@@ -8,16 +8,20 @@ updates are set to: a notice is the project's word to everyone it is for.
 
 Three places say them, and with none posted, none says anything: a ``cad`` command, after its own output, one line on
 stderr per notice at most once a day (``lines``, ``cad_server.cli``); ``cad doctor``, a line of its report each
-(``applying``); and the viewer, a card each until the person dismisses it (``GET /api/v1/server``'s ``cadNotices``,
-``for_viewer``). A notice is only ever shown as text: nothing in it is run.
+(``applying``); and the viewer, a card each until the person dismisses it (the engine's ``notices``, which ``GET /api/server`` and
+the ``engine`` event say: ``for_viewer``). The notices the person dismissed are the ``notices`` section of their settings (``cad_server/settings.py``:
+``settings.json`` in the state folder), ``{"dismissed": ["<id>", ...]}``, which the views read and add to through
+``/api/settings`` (``dismissed``, ``dismiss``), so a dismissal in one view holds in every view of both apps. A
+notice is only ever shown as text: nothing in it is run.
 
-Nothing here raises.
+Nothing here raises but ``dismiss``, refusing what is no dismissal and saying when the settings cannot be written.
 """
 
 from __future__ import annotations
 
 import json
 import logging
+import re
 import time
 from pathlib import Path
 from typing import Any
@@ -28,6 +32,10 @@ LOG = logging.getLogger("cad_server.notices")
 # notices reads.
 FILE = "notices.json"
 DAY = 86400.0  # how long after a command said a notice the next one may say it again
+SECTION = "notices"  # this module's part of the settings file: the notices the person dismissed
+# A notice's id, as the feed names it (``updates._NOTICE_ID``), and how many dismissals are kept, the oldest let go.
+_ID = re.compile(r"[a-z0-9-]{1,40}")
+KEPT = 100
 
 
 def applying() -> list[dict[str, str]]:
@@ -51,7 +59,7 @@ def said(notice: dict[str, str]) -> str:
 
 
 def for_viewer() -> list[dict[str, str]]:
-    """The notices for this cad as the viewer shows them (``GET /api/v1/server``'s ``cadNotices``): ``{"id", "text",
+    """The notices for this cad as the viewer shows them (the engine's ``notices``: ``GET /api/server``, the ``engine`` event): ``{"id", "text",
     "url"?}`` each; ``[]`` where there is none."""
     return [{key: notice[key] for key in ("id", "text", "url") if key in notice} for notice in applying()]
 
@@ -94,3 +102,38 @@ def lines(now: float | None = None, path: Path | None = None) -> list[str]:
 
 def _time(value: Any) -> bool:
     return isinstance(value, (int, float)) and not isinstance(value, bool)
+
+
+def _ids(value: Any) -> list[str]:
+    """The ids a section names as dismissed: notice ids only, once each, in the order dismissed, the newest ``KEPT``."""
+    found: list[str] = []
+    for item in value if isinstance(value, list) else []:
+        if isinstance(item, str) and _ID.fullmatch(item) and item not in found:
+            found.append(item)
+    return found[-KEPT:]
+
+
+def dismissed(*, path: Path | None = None) -> dict[str, list[str]]:
+    """The notices the person dismissed (``{"dismissed": ["<id>", ...]}``); none where the settings cannot be read."""
+    from cad_server.settings import read_section
+
+    try:
+        kept = read_section(SECTION, path=path)
+    except OSError:
+        LOG.debug("could not read the dismissed notices in %s", path, exc_info=True)
+        kept = {}
+    return {"dismissed": _ids(kept.get("dismissed"))}
+
+
+def dismiss(choice: Any, *, path: Path | None = None) -> dict[str, list[str]]:
+    """Keep the notices a view says the person dismissed (``{"dismissed": ["<id>", ...]}``) beside those kept, under
+    the state folder's one lock -- a notice once dismissed stays dismissed, whichever view put back what -- and answer
+    as ``dismissed``. Raises ``ValueError`` for anything else, and ``OSError`` when the settings cannot be written."""
+    from cad_server.settings import update_section
+
+    if not isinstance(choice, dict) or set(choice) != {"dismissed"} or not isinstance(choice["dismissed"], list) \
+            or not all(isinstance(item, str) and _ID.fullmatch(item) for item in choice["dismissed"]):
+        raise ValueError('a dismissal of notices is {"dismissed": ["<notice id>", ...]}')
+    update_section(SECTION, lambda kept: {**kept, "dismissed": _ids(_ids(kept.get("dismissed")) + choice["dismissed"])},
+                   path=path)
+    return dismissed(path=path)

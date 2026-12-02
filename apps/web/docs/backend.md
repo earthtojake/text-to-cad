@@ -46,7 +46,7 @@ home, `/`. `--json` prints the launch record without opening a browser. An expli
 must match a running engine. There is one page per engine and no page session: each launch's
 folder becomes the folder the home shows, replacing the last. Always use the printed URL,
 including its token query; the browser is given a same-site HTTP-only cookie for it, and the link
-stays in the address, which the page gives one where it has none (`GET /api/v1/local/link`). The
+stays in the address, which the page gives one where it has none (`GET /api/local/link`). The
 link is the same text at every launch until the token is rotated.
 
 `cad server stop` stops the whole engine, including its workers and
@@ -68,7 +68,7 @@ VIEWER_PYTHON=<checkout>/.venv/bin/python \
 The launch's folder is the first of `INIT_CWD` and the process working
 directory that is outside `apps/web`; otherwise Vite launches in `<checkout>/apps`. npm preserves its
 invocation directory in `INIT_CWD`, so the command above chooses that folder
-while `--prefix` locates the app. The folder is `serverInfo.start`: a launch's relative files
+while `--prefix` locates the app. The folder is `GET /api/server`'s `start`: a launch's relative files
 are read from it, and it bounds nothing.
 
 Vite serves the client from source with HMR. It spawns
@@ -94,45 +94,41 @@ containment, and no rule about hidden folders on the way to a named file. A
 UNC path (`\\host\share\a.step`) is refused, because any web page can make the
 browser send a GET, and a GET must never send the machine to the network.
 
-A view shows one file and browses from that file's folder, one folder at a
-time, so nothing walks a tree to show it. `GET /api/v1/documents?path=<abs>` is
-that file's envelope (below), its row (`scanner.catalog_entry`) its `entry` — `file` is its absolute path with
-`/` separators, `url` where its bytes are served, `id` its document's id (the id of its
-canonical path, so a symlink and its target, or two case spellings, are one row) — or no row
-for a file that is not a CAD file, is gone, or has a hidden name (no envelope); with an empty
-`path`, none. A file asked for is registered by its id. `GET /api/v1/documents/<uuid>` is the envelope
-of the document of that id: a file registered (by a launch or a row), or in Recents; else a model
-the engine holds (`file` is its id, `name` its function, `sourcePath` null: it has no file to
-browse); else a 404 whose `error` is the engine's words for why, naming the command that builds
-it again, and whose `state` the engine's (`unsaved`, `detached`). A script is never a row. An
-envelope says what the document is: `id`, `kind` (`model`, or a file's by its extension: `xbf`,
-`step`, `stl`, `glb`, `3mf`, `dxf`, `urdf`, `srdf`, `kicad_pcb`, `kicad_sch`), `name`, `version`, `state` (a model's,
-the engine's: `live`, `held`, `building`, `failed`; a file's `live`), `source` (a model's script and
-function, a file's path), `producers`, `api` (where its kind's reads are,
-`/api/v1/documents/<kind>/<id>`), `exports` (the formats its Export offers), and for a document
-the engine serves, `held` (whether the engine holds its read now, asked without starting one). A row is computed from the file when it is asked for. It also carries `revision`, a digest of its entries that moves whenever
-anything a client would see in them does: a host that cannot afford to read the
-catalog on a timer (the CAD app relays every request through its host's few
-shared slots) compares the revision it is told with the client's
-`catalogRevision`, and reads the catalog again only when they differ.
+A view shows one document and browses from its file's folder, one folder at a time, so nothing walks a tree to show
+it. A page names every document by its id, and asks for one by its file's absolute path only to learn that id:
+`GET /api/documents?path=<abs>` is that file's document read (its `id`, the id of its canonical path, so a symlink and
+its target, or two case spellings, are one document; its `kind`, `name`, `version`, `files`, `exports` and, as this
+computer knows it, `local`: its path, the project it is in with the folder below the project's root, a model's
+producers and whether its source is there), and `GET /api/documents/<id>` the read of the document of that id; a file
+that is not a CAD file, is gone, or has a hidden name is a 404 in the engine's words, with the `path` of the file an
+id was where the engine knows it. A script is never a document. The reads, a document's files and its next versions on
+the event stream are the [wire format](../../../packages/cad/src/cad_server/engine/docs/wire-format.md)'s.
 
-Every format's row is its file's: `kind` (its extension), `url`, `hash` and
-`bytes`, and an SRDF's paired URDF. A STEP's and an `.xbf`'s say no more than that:
-they are drawn from what the engine serves of them (below), and their rows
-are what a view watches for a change of the file. A row's digest is the file's
-sha256, computed once per version of the file (its mtime and size). Reading a
-file to hash it never holds up its deletion: the catalog opens models with delete
-sharing on Windows, and a model that vanishes mid-read gets an empty hash on that
-request and has no row on the next.
+The home is the engine's too (`cad_server.viewer.home`): ONE read of a place (`GET /api/home?place=`: `recents`,
+`starred`, `projects`, `project/<id>[/<path>]`; with `&q=` a search), each row the engine's (`{id, kind, name, path,
+project, folder, gone, version, size, updated, opened, starred, picture, parts}`), with the projects, a project's
+leading files (`recent`), whether it was listed only in part (`truncated`) and the place's `revision`, which the event
+stream says again as it moves; and a change to what it shows (`POST /api/home`: star, unstar, opened, a
+picture kept, a model's part count). A page reads a place again only when its revision moves.
 
-The explorer's two reads are `GET /api/v1/local/folder?path=<abs>` (one folder's
-subfolders and CAD files, natural order) and the same with `&q=`
-(the CAD files under a folder whose path below it holds `q`, bounded by matches,
-depth and time, and saying when it stopped early; `cad_server.viewer.folders`). A
-relative path is a 400, a path that is not a folder a 404, one that cannot be
-read a 403.
+A file's version is its state on disk (its time and size), and a document's files each have one: a page reads a
+file again only at a version it does not hold. Reading a file to hash it never holds up its deletion: the engine opens
+models with delete sharing on Windows, and a model that vanishes mid-read is gone on the next read.
 
-`/api/v1/local/files` (and a file document's `source`) sends only CAD files, and never a file whose own name is hidden:
+Nothing browses the disk but a project's folder (`cad_server.viewer.projects`). A project is a folder a person
+opened as one -- `POST /api/projects` with `{"path"}` (Import's Folder on the home, a standalone document's Import
+its folder as a project), or `cad viewer <folder>` -- kept in the library in the state folder (its id derived from the
+folder's canonical path); nothing is written to the folder. A folder inside a project is that project (`made:
+false`): projects do not nest by accident. The home folder, a folder above it and a disk's root are no project (a 400
+saying what to open instead); a path that is not a folder is a 404, one that is not absolute a 400. A document is in
+the nearest project above it: a file by its path as reached (one in a linked folder inside a project's is that
+project's, as one stored there is), a model by its `.xbf`. A project's page reads one folder of it at a time
+(`GET /api/home?place=project/<id>/<path>`): its subfolders that hold a CAD file somewhere below (hidden and build folders
+never), then the CAD files directly in it, each a row as the library's; with `q`, every CAD file below that folder
+whose path below it holds every word, the walk bounded at 1000 files, depth 24 or 1.5 s (`truncated`). Each file
+answered is known by its id from then on.
+
+A document's files send only CAD files, and never a file whose own name is hidden:
 a model script, a config, a `.json` beside a model or a key is a 404 whatever path names
 it. It and the engine's document routes serve files as data, never as pages: each
 response carries `x-content-type-options: nosniff`
@@ -140,94 +136,81 @@ and `content-security-policy: default-src 'none'; sandbox`, so a file opened
 straight in the browser (a robot description's XML can carry an XHTML
 `<script>`) runs no script and has an origin of its own. The renderers fetch the
 bytes, which neither header affects. No `Access-Control-*` header is ever
-served to a page by its cookie or a link in its URL, so another site can make the
-browser send a request but never read the answer. The one exception is the
-engine's, before any route: a request carrying a link as its `Authorization`
-Bearer (a CAD card reading the engine directly, `apps/mcp`), and its preflight,
-are answered for the origin that sent them, with no credentials
-(`cad_server.viewer.engine_app.EngineApp.preflight`).
+served, so another site can make the browser send a request but never read the
+answer.
 
 ## Engine documents: a STEP and an `.xbf`
 
 A STEP (`.step`, `.stp`) and an `.xbf` open in the engine document renderer
-(`@cad/ui`'s `renderers/xbf`), drawn from what the engine serves
-of them (`cad_server.viewer.documents`). `POST /api/v1/documents` with `{"path": <abs>}` (or
-`{"id"}`) acquires the file, or the document of that id as the engine holds it (never built), in
-the already-running engine and answers `201 {id, kind, api}`, where `api` is
-`/api/v1/documents/<kind>/<id>` on this same origin. The engine reads a file once and
-holds it. XBF and STEP reads run in child processes; their kernel objects never
-enter the HTTP process. A request waits at most two seconds before returning
-`202 {"id", "kind", "api", "state": "reading", "retryMs": 0, "building"}` with `Retry-After`. The
-envelope's `held` answers whether the engine holds it, without starting a read; the home
-pictures a STEP only when it is held.
+(`@cad/ui`'s `renderers/xbf`), read by the page from their files. The page reads the document
+(`GET /api/documents?path=<abs>`, or `/api/documents/<id>`: its id, kind, files and their versions, its build, its
+parameters where a live worker holds its build, its exports), then its file's bytes
+(`GET /api/documents/<id>/file?name=`, its version in `x-cad-version`), and derives everything it draws in the page:
+the engine is never asked for its reading of a kernel document. A model built from code is its `.xbf`, read the same
+whether it is named by its id or its path. The engine reads a file once and holds it for what it does itself (its
+exports, snapshots, `cad inspect`, a preview at other values). XBF and STEP reads run in child processes; their kernel
+objects never enter the HTTP process.
 
-A kind's routes (`/api/v1/documents/<kind>/<id>/structure`, `parts/<key>` and its
-`faces|edges|vertices/<ordinal>`, `groups` and `volume`, `measure`, `kinematics`, `pose`, `mesh`),
-`/api/v1/look` and its `environment`, and `/api/v1/documents/<id>/version` dispatch directly to
-the engine's own document reads, in process: structure, one buffer per part, element facts,
-groups, volume, look, environment image and version wait. There is no network relay or separate viewer port.
-The web page uses bounded version waits; the MCP page asks with `wait=0` so a
-version check occupies no host call slot while waiting for an edit. The same
-router handles reads tunneled through `cad_http`, in process. Document buffers
+The page hears a document's changes on one event stream a tab (`GET /api/events?doc=<id>&home=<place>&export=<job>`),
+which it closes while the tab is hidden and opens again, a resync, when it is shown; the CAD app hears the same events
+on its once-a-second sync. A model's preview (`POST /api/documents/<id>/preview`) is a document of its own id, read by
+the same two routes. The same router handles reads tunneled through `cad_http`, in process. Document buffers
 and routes retain the raw-file response headers and engine authentication.
 The wire format is the engine's **Wire format** page
 (`packages/cad/src/cad_server/engine/docs/wire-format.md`).
 
-The browser host constructs a `CadClient` from `@cad/core/client` and
-injects it into the viewer renderers. Catalog subscriptions share the client's
-two-second poll and stop when its last subscriber leaves. The client's
-`engineDocument(file)` answers the document's API URL on the client's origin and the
-fetch every read of it is made with (the CAD app's goes over its tunnel).
+The browser host constructs a `CadClient` from `@cad/core/client` with its event stream (`createEventStream`) and
+injects it into the viewer renderers; nothing is asked on a timer. The client's
+`documents` open a document (`CadDocument`): its read, its files' bytes at their versions and, through the stream, its
+changes, each made on the client's origin with the client's fetch (the CAD app's goes over its tunnel).
 
 ## HTTP routes
 
-Everything a page calls is under `/api/v1` (the pages themselves are `/`, `/<id>` and the CAD app's
-module `/app`). Every refusal is JSON, `{"error", "hint"}` (what is wrong, and what to do), with its
-status: an unknown route, kind or id is a 404 (never the page), a route asked with a method it does
-not take a 405 naming the ones it does (`Allow`), a body over its route's limit a 413. A route on a
-document of another kind is a 404 naming the right one (`"<id> is a step"`).
+Everything a page of this release calls is under `/api` (the pages themselves are `/`, `/<id>` and the CAD app's
+module `/app`); its shapes are the [wire format](../../../packages/cad/src/cad_server/engine/docs/wire-format.md)'s. Every refusal is JSON, `{"error", "hint"}` (what is wrong,
+and what to do), with its status: an unknown route or id is a 404 (never the page), a route asked with a method
+it does not take a 405 naming the ones it does (`Allow`), a body over its route's limit a 413.
 
 | Route | Purpose |
 |---|---|
-| `GET /api/v1/server` | Server identity: `app` (`cad-viewer`), `release` (the release the engine runs), `identityToken`, `platform` (which file manager Reveal opens), `user`, `home` (the person's home folder: where a model's Files starts with nowhere else to start), `start` (the folder of the most recent launch, which its relative files are read from), `pick` (whether the home offers Open: the machine has a file chooser), `port`, `pid`; `instance`, a random token of this start of the engine (a page that reconnects to another reloads); `kinds` (`reads`, the document kinds, and `exports`, each kind's formats); and `cadUpdate`, what the update button shows (`auto_update.button`): null where cad cannot update itself (no global install, `CAD_UPDATE_CHECK=0`), else `{version, latest, state}` -- `latest` the newer release of its own major the feed names, or null; `state` `idle`, `ready` (a release is installed beside this one and only the server's restart onto it is left: `ready` names it), `waiting` (a person's update waits for the work in flight), `working` (an attempt underway: its `at`, `asked`) or `failed` (its `at`, `cause`, `said`, `installer`, `log` -- the update's log on this computer, where there is one -- and `dismissed` once the person put it away); and `cadNotices`, the project's notices for this cad (`cad_server/notices.py`), `[{id, text, url?}]`, `[]` where there is none, each shown as the alert card until dismissed in this browser. |
-| `GET`/`PUT /api/v1/settings` | The person's settings, one for every CAD view: `{grid: {show}, language: {locale}, navigation: {gizmo}, telemetry: {share, reason, policy}}` (`cad_server/language.py`; `cad_server/navigation.py`, the axis balls `axes` by default or the view cube `cube` in every 3D view's corner; `cad_server/grid.py`, the floor grid, on by default; whether usage stats are sent, and why: nothing asks). PUT takes part of it, `{language: {locale}}` (null is Automatic), `{navigation: {gizmo}}` (Display's Navigation), `{grid: {show}}` (Display's Show grid), `{telemetry: {share}}` (the app menu's toggle; `saved` says whether it was kept), and answers the whole; it takes what GET answers, the read-only `reason` and `policy` ignored, so a page puts back what it read with one value changed. `telemetry` is null on a server that keeps no usage stats. |
-| `GET /api/v1/look`, `/api/v1/look/environment` | The look the regular display modes are drawn in, and its Radiance image. |
-| `GET /api/v1/documents` | The model library every CAD view shares, `{documents}`: pinned first, then by last activity; each row with `opened` (when a page last opened it) and `updated` (a file's time on disk, a model's run: a script is never read for it), its document's `id`, `kind` and `api`, and its record's kind (`record`: `file`, `model`, `shape`). `?kind=`, `?q=` (in its name or path), `?limit=`; `?path=<abs>` one file's envelope (above). `GET /api/v1/documents/<kind>` is that kind's rows. |
-| `POST /api/v1/documents` | `{path}` (or `{id}`): a file opened as a document (above). |
-| `PATCH /api/v1/documents` | `{action, path, png?}`: `open` (an existing CAD file on screen, counted for analytics; a model's id, whose record notes the time), `pin`, `unpin`, `remove` (a file's record, the file kept), `delete` (a model's document and record: the engine's `delete`), `thumbnail`; answers the library as it now is. |
-| `GET /api/v1/documents/<id>` | The document's envelope (above), or a 404 saying why. |
-| `DELETE /api/v1/documents/<id>` | A model's document and record deleted (the engine's `delete`); a file's record forgotten, the file kept. 204. |
-| `GET /api/v1/documents/<id>/version` | Its version, waited on (`?after=&wait=&progress=`): the engine's version wait. |
-| `GET /api/v1/documents/<id>/thumbnail` | Its library picture (`?v=` its name, which the page sends to keep an older one out of a cache). |
-| `POST /api/v1/documents/<id>/exports` | An export of it (below). |
-| `GET /api/v1/documents/<kind>/<id>/...` | Its kind's reads: a model's, an `.xbf`'s and a STEP's `structure`, `parts/<key>` (and `faces\|edges\|vertices/<ordinal>`, `groups`, `volume`), `measure`, `kinematics`, `POST pose`, `POST mesh`; a DXF's `drawing` (below); a KiCad board's `plot` and `drc`, and a schematic's `plot` (`cad_server.viewer.plots`; the payload is `@cad/core`'s `docs/plot-payload.md`); a robot description's `structure` (`cad_server.robot_payload`: its articulation, its visuals at rest) and `parts/<hash>`, a primitive the engine meshed, by its digest; and every file's `source`, its bytes. |
-| `GET /api/v1/local/files?path=...` | A CAD file's bytes, by its absolute path (a robot's link mesh, a file a model's file names beside it). |
-| `GET /api/v1/local/folder?path=...[&q=...]` | One folder's subfolders and CAD files; with `q`, the CAD files under it whose path holds `q`, bounded. |
-| `POST /api/v1/local/reveal` | `{path}`: show a file in the desktop's file manager. |
-| `POST /api/v1/local/pick` | Open the machine's own file chooser (`cad_server._internal.picker`) and answer the file picked; the home offers it where the server's `pick` says there is one. |
-| `POST /api/v1/local/clipboard` | A PNG onto this machine's clipboard: the web page's picture copy, which asks the browser for no permission. |
-| `GET /api/v1/local/link` | `{link, expires}`: the link (the same text every call until the token is rotated) the page writes into its own address (`token=`), so the address copied into another browser on this machine opens the same page (`src/host/addressLink.js`). The page's alone: a CAD card's tunnel never reaches it. |
-| `POST /api/v1/local/update` | The update button. `{}`: a person's update of cad, as `cad update` asks the engine (inside its major; it spends none of the automatic tries), answered `202` with `release`, `instance` and `cadUpdate` as `GET /api/v1/server` says them; refused `409` where cad cannot update itself (with `cause` and `said` where the reason is one, such as `no_installer`) or no engine serves the page. `{dismiss: at}`: the failure of the attempt begun at `at` put away for every page (`cadUpdate` says it `dismissed` from then on), answered `200` the same way. |
-| `POST /api/v1/local/activity` | What the page did, for telemetry: `{touched: true}`, a person touched it; `{quickEdit: true}`, a Quick Edit went; `{controls: [{control, count, seconds}]}`, the view controls used (names from `cad_server.analytics.CONTROLS`); `{crash}`, the page crashed (core's `crashOf`: its type and frames, checked again by the server, never a message). Its body may run to 16 KiB. |
+| `GET /api/documents?path=`, `GET /api/documents/<id>`, `GET /api/documents/<id>/file?name=` | A document's read, by its file's path or its id, and its files' bytes at their version (`x-cad-version`). |
+| `POST /api/documents/<id>/preview`, `POST /api/documents/<id>/exports` | A model at other values of its parameters, for this page; an export of the document (below). |
+| `GET /api/documents/<id>/thumbnail?v=` | Its picture, of the file as it now is, or a 404 (`v` the row's `picture`, which keeps an older one out of a cache). |
+| `GET /api/events?doc=&home=&export=` | The page's one stream of the engine's events: its documents' versions and builds, the home's places' revisions, its export jobs, the engine's facts and the settings, each as it changes; a name it does not watch said among its first events (`refused`). |
+| `GET /api/home?place=&q=`, `POST /api/home` | The home's read of a place, and a change to what it shows (above). |
+| `POST /api/projects`, `DELETE /api/projects/<id>` | A folder opened as a project (`201 {project, made: true}`, or `200` with the project it already is or is inside; 400 for the home folder, one above it or a disk's root), a project forgotten (nothing in its folder; its documents are standalone again). |
+| `GET /api/server` | Who this engine is (`instance`, `identityToken`, `release`, `update`, `notices`, `platform`, `home`, `start`), what it does here for who asks, as data (`capabilities`: `pick`, `pickAny`, `reveal`, `link`, `activity`). What a document exports is its read's `exports`. |
+| `GET`/`PUT /api/settings` | The person's settings, one for every CAD view: `{background: {mode}, grid: {show}, language: {locale}, navigation: {gizmo}, telemetry: {share, reason, policy}, whats_new: {seen, release}, notices: {dismissed}}` (`cad_server/background.py`, the model area's Background, `system` by default (the app's theme), `light` or `dark`; `cad_server/navigation.py`, the axis balls `axes` by default or the view cube `cube` in every 3D view's corner; `cad_server/grid.py`, the floor grid, on by default). PUT takes part of it and answers the whole; it takes what GET answers, the read-only fields ignored. `telemetry` is null on an engine that keeps no usage stats. |
+| `GET /api/exports`, `GET /api/exports/<job>`, `GET /api/exports/<job>/file` | The session's epoch, a job's state, the download (below). |
+| `POST /api/local/reveal` | `{path}`: show a file in the desktop's file manager; 404 for a file that is not there, 501 where the machine has no file manager to open (`capabilities.reveal`). |
+| `POST /api/local/pick` | Open the machine's own chooser (`cad_server._internal.picker`) and answer the file picked, `{path}` or `{cancelled: true}`; with `{folder: true, start?}`, a folder, the chooser opening in `start`; with `{any: true}`, either, where one chooser takes both (`capabilities.pickAny`), answered `{path, folder}`. |
+| `GET /api/local/open-in?id=`, `POST /api/local/open` | The apps on this computer for a document's files, and one opened in an app or the OS's own handler. |
+| `POST /api/local/clipboard` | A PNG onto this machine's clipboard: the web page's picture copy, which asks the browser for no permission. |
+| `GET /api/local/link` | `{link, expires}`: the link (the same text every call until the token is rotated) the page writes into its own address (`token=`), so the address copied into another browser on this machine opens the same page (`src/host/addressLink.js`), and Copy link puts after a document's page. |
+| `POST /api/local/update` | The update button. `{}`: a person's update of cad, as `cad update` asks the engine, answered `202` with the engine's facts as they are now (what the `engine` event says); `{dismiss: <at>}` puts a failed update's card away for every page, answered the same way. |
+| `POST /api/local/activity` | What the page did, for telemetry, where the engine counts usage (`capabilities.activity`): `{touched: true}`, `{quickEdit: true}`, `{controls: [{control, count, seconds}]}`. |
+| `POST /api/local/browser/open` | The CAD app's alone, through its `cad_http` (no HTTP listener answers it): `{model}`, a document's page opened in the person's browser by the CAD app's server, where a launch carried a page. |
+| `GET /api/look/environment` | The Radiance image of the regular display modes' look; the page holds its own copy and asks for none. |
 | `GET /app` | The CAD app's module (`app.js`), which the shell a host keeps loads (`cad_server.mcp.ui`); 404 with none built. |
-| `POST /api/v1/local/prompt-files` | `{name, input, views: [{label, camera, display?, kinematics?, jointValues?, animation?, selection?, width?, height?}], annotation?, acceptInline?}` (at most 16 views; Measure's measurements never travel in one): validate a Quick Edit's packet in memory and answer `200 {ok, inline}` (compact JSON up to 1024 bytes, only with `acceptInline: true`), else `200 {ok, snapshot}` (the absolute path of the `.snapshot.json` written, in a folder of the server's own under `/tmp` on POSIX, so a message names it without the home or the per-user temporary folder), or a 400. Nothing renders and no PNG is written: `cad <type> snapshot --job` draws the packet later. Carries `x-cad-viewer`, as the GET below does. |
-| `GET /api/v1/local/prompt-files/<name>` | One of those JSON files, from this process's prompt-files directory only. |
+
+The API has no version number: the page, the CAD app and the engine ship together, and it changes with them. One
+route outside it stays at an earlier release's address, `GET /api/v1/server`, the hand-over: a page of an earlier
+release, open while cad updated, reads it (`{release, instance, identityToken}`, nothing else) to reload into this
+release's page. No page of this release reads it, and nothing else answers under `/api/v1`.
 
 Every request that changes something (POST, PUT, PATCH, DELETE) must send `x-cad-viewer: 1`.
-The custom header forces a browser preflight for cross-origin requests, and the engine answers that preflight only when it asks for
-`authorization` among the card's headers; the request it clears must then carry a link as
-its Bearer credential (above). When
+The custom header forces a browser preflight for cross-origin requests, which no route answers. When
 bound to loopback, Host validation also refuses non-local names as a
 DNS-rebinding defense. The trust model is documented in
 `cad_server.viewer.http_app`; keep these gates intact.
 
 The service serves local bytes and JSON; its host-native actions are the ones above (reveal,
 clipboard, pick), and its one write to the person's machine is a browser download:
-`POST /api/v1/documents/<id>/exports` `{requestId, epoch, source: {doc, revision}, format}` queues an
+`POST /api/documents/<id>/exports` `{requestId, epoch, source: {doc, revision}, format}` queues an
 export (202) of the displayed document as its code built it -- the document of that id, which the
 request's `source` must name (a mesh file by its path)
-([the app README](../README.md#export-and-job-status)); `GET /api/v1/exports` is the session's
-epoch, `GET /api/v1/exports/<job>` a job's state (`?after=&wait=`), and `GET /api/v1/exports/<job>/file`
+([the app README](../README.md#export-and-job-status)); `GET /api/exports` is the session's
+epoch, `GET /api/exports/<job>` a job's state (heard on the event stream), and `GET /api/exports/<job>/file`
 the download, whose file goes once the browser has it whole or after ten minutes. CLI exports
 remain outside this HTTP interface.
 
@@ -235,89 +218,29 @@ Backend tests live in `tests/python/packages/cad_server/viewer` and are run by
 `scripts/test/test-python.sh`. The web app's `npm run test` covers its JavaScript
 host only.
 
-## A DXF's `drawing`
+## A DXF
 
-A 2D drawing is rendered on the SERVER. `cad.engine.drawing_payload` runs ezdxf's
-drawing add-on over the `.dxf`'s modelspace, in a kernel process (ezdxf is the kernel
-environment's, never the server's own), and returns what every entity flattens to — text placed, dimensions exploded, hatches filled or patterned,
-block inserts placed — so the client draws primitives and never parses DXF.
+A 2D drawing is read in the PAGE, as a kernel document is: the server derives nothing of it. The page reads it
+(`GET /api/documents?path=`, by its absolute path, as every file is: a relative ref, or anything that is not a CAD
+file, is 400, and a missing file 404), reads its bytes
+(`GET /api/documents/<id>/file?name=`, the version they are in `x-cad-version` and their `etag`, as a kernel
+document's), and follows its next version on the event stream; the view core in the page draws them
+(cad-occt's `vc_open_dxf` and `vc_drawing`, schema 4: `@cad/core`'s `lib/drawing2d/drawingDocument.js`). The
+drawing's shape is cad-occt's to define (its `include/viewcore.h`): coordinates in modelspace, y up; `color: null`
+the default pen; five primitive shapes and `text`, each string laid out by the core's own font metrics; and
+`skipped`, what the drawing holds and does not draw. No route draws a drawing on the server: its `drawing` is a 404
+naming the routes a DXF has.
 
-`cad <type> snapshot` draws a drawing by OCCT in the engine (`engine/render/drawing.py`),
-from the engine's own reading of the file, as this pane draws it: from above, fitted,
-hairlines in their pens, on white paper (every snapshot is light). This route
-(`GET /api/v1/documents/dxf/<id>/drawing`) is the pane's alone.
+## A KiCad board and schematic
 
-The drawing is opened by its absolute path (`POST /api/v1/documents`), as every file is: a
-relative ref, or anything that is not a CAD file, is 400, and a missing file 404. An unreadable drawing is 400 with the
-reason and the repair; the server retries a damaged file through
-`ezdxf.recover` before giving up. Where no kernel process can start, the drawing is 400 with the
-engine's one line, as a STEP's open is, and the next request tries again. The answer is `application/json;
-charset=utf-8`, uncompressed (the backend has no gzip helper and this route did
-not add one).
+A board or a schematic is plotted in the PAGE, from its project's files: no route plots one. The page reads its
+document as every file's (`GET /api/documents?path=`): its files are the board and the `.kicad_pro` beside it, or the
+schematic's sheet, its project file and every other sheet its hierarchy names (`cad_server.viewer.kicad_project`),
+each by its path from the document's folder; it reads each (`GET /api/documents/<id>/file?name=`, its version in
+`x-cad-version`), a file it read before at its version from the page's memory, and the page's KiCad reader plots them
+(`@cad/core`'s `lib/kicad/kicadDocument.js`; the payload is its `docs/plot-payload.md`). A save of any of them is the
+document's next version on the event stream, which the page plots again. Its Export is the document's
+(`POST /api/documents/<id>/exports`: KiCad's files of it).
 
-```jsonc
-{
-  "schemaVersion": 3,
-  "units": { "insunits": 4, "name": "Millimeters", "toMillimetres": 1.0 },
-  "bounds": [minX, minY, maxX, maxY],        // null when nothing was drawn
-  "layers": [{ "name": "CUT", "color": "#ff0000", "count": 12 }],
-  "fonts": [{ "family": "Arial", "weight": 400, "italic": false }],
-  "primitives": [{ "type": "lines", "layer": "CUT", "color": "#ff0000",
-                   "geometry": [[0, 0, 40, 0]] },
-                 { "type": "text", "layer": "0", "color": null, "text": "NOTE 1",
-                   "font": 0, "height": 2.5, "width": 12.94,
-                   "transform": [1, 0, 0, 1, 10, 20] }]
-}
-```
-
-- **Coordinates** are DXF modelspace coordinates, **y up**, rounded to 4
-  decimals and written as integers where they are whole. `bounds` is computed
-  from those same rounded numbers and includes Bezier control points and each
-  string's box, so it is a conservative box that never clips.
-- **`color: null`** means the drawing's default pen (ACI 7 — "whatever
-  contrasts with the background"). The client paints those with the theme's
-  foreground, which is why one payload serves both the light and the dark
-  theme. Every other ACI and every true colour is a literal `#rrggbb`. A layer
-  row's `color` is null on the same rule. Lineweights are not in the payload:
-  the client draws hairlines, as AutoCAD does with LWDISPLAY off.
-- **`primitives[].type`** is ezdxf's own vocabulary: `point` (`[x, y]`),
-  `lines` (`[[x0,y0,x1,y1], …]`), `path` (SVG-like `["M"|"L"|"Q"|"C"|"Z", …]`
-  commands), `filled-paths` (a list of those command lists, even-odd filled)
-  and `filled-polygon` (an explicitly closed `[[x, y], …]` ring) — and `text`.
-- **`text`** is one line of text where ezdxf placed it (a TEXT, an MTEXT line or
-  word, a dimension's measurement): the string, its face (`font`, an index into
-  `fonts`), its cap `height`, the advance `width` ezdxf measured in that face, and
-  `transform`, `[a, b, c, d, e, f]` in Canvas 2D's order, from the string's own
-  space (baseline-left at the origin, y up) to the drawing — alignment, rotation,
-  width factor, mirroring and block transforms already in it. The client sets the
-  string at that cap height in the face it has under that name and stretches it to
-  `width`, so a face that differs from the server's keeps the server's layout.
-  Text inside a clipped block reference arrives outlined (`filled-paths`), since
-  only paths can be clipped. Outlined, a line of text was ~23 KB; as `text` it is
-  ~150 bytes.
-- **`layers`** lists only layers that drew something, in first-seen order.
-
-The route reads the file whole on every request and holds each answer in the
-viewer's memory by those bytes — the last 8, the one asked for least recently
-going first; nothing is written. A second request for unchanged bytes (the file
-touched, copied or put back) is answered from memory without entering — or
-importing — ezdxf, and other bytes are rendered from the bytes read, so an
-answer is always the payload of the bytes it is held by. Every DXF takes this one
-path, one a model wrote and a vendor's alike.
-
-Bytes it holds no answer for are rendered OFF the request
-(`cad_server/viewer/drawings.py`): the request starts the render on a thread of its
-own, or joins the one already running for those bytes, and waits on it at most
-2 s. A render that ends within that is the answer; one still running answers
-`202 {"state": "drawing", "retryMs": 0}`, and the client asks again after
-`retryMs` (the CAD app's tunnel holds 0.25 s and asks for 750 ms, since its calls
-share the host's few slots). The client bounds each request by how long the
-server stays silent — 10 s to the headers, then 10 s between parts of the body —
-never by how long a drawing takes, so a drawing that renders for a minute opens,
-and a server that stopped answering still fails. One render per drawing: every
-request for the same bytes joins it, and its answer is held when it ends.
-Rendering is CPU-bound Python (~0.2 s for 2,000 lines of text, ~1 s for 6,000,
-~3 s for 100,000 LINEs on a warm laptop) and still holds the GIL against the
-server's other threads while it runs. If drawings that size become routine, the
-escalation is a process of its own — as the engine reads a STEP — not a thread
-pool here.
+`cad snapshot` draws a drawing by OCCT in the engine (`engine/render/drawing.py`), as the pane draws it: from above,
+fitted, hairlines in their pens, on white paper (every snapshot is light).

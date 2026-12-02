@@ -23,12 +23,12 @@ The stages keep ownership narrow:
 - A family builder owns its scene: `createGlbScene` (`lib/render/glbScene.js`),
   `buildMeshScene` (`lib/render/meshScene.js`), `createRobotScene`
   (`lib/urdf/robotScene.js`), `createXbfScene` (`lib/xbf/xbfScene.js`, an engine
-  document read by `loadXbfDocument` from the engine that serves it: one geometry per
+  document read by `loadXbfDocument` from its source's bytes: one geometry per
   prototype over its XBM2 buffer's own typed-array views, one placed group per instance, CAD
   edges by class from the edge table, faces, edges and vertices picked by ordinal; the
   document's edges are the view's `edges`, which the scene wears through `setEdgeLook`; its
-  regular modes are drawn in the engine's look, `GET /api/v1/look`, and its environment image,
-  `GET /api/v1/look/environment`, read beside the document: `lib/xbf/xbfLook.js`). Each returns the
+  regular modes are drawn in the engine's look as the page holds it, core's record of it and the environment image
+  the page's build holds, read once for the page: `lib/xbf/xbfLook.js`'s `xbfPageLook`). Each returns the
   scene contract of
   `lib/viewer/sceneContract.js`, and each scene gives a sibling (`createSibling()`): a
   second scene of the same file with its own objects, materials and look over the first's
@@ -69,7 +69,7 @@ The stages keep ownership narrow:
   is then in front of it at every pixel; stepped back alike, the two were decided pixel by pixel by
   how each one's triangles rounded their depth, in shards.
 - `captureModel` draws the scene headless and returns its pictures, with no filesystem
-  writes. The engine's stills are OCCT's (`cad <type> snapshot`); this headless scene is what the
+  writes. The engine's stills are OCCT's (`cad snapshot`); this headless scene is what the
   renderer parity measurement drives beside OCCT (`scripts/bench/occt_parity.py`).
 
 ## Modules
@@ -77,7 +77,7 @@ The stages keep ownership narrow:
 ### `common/viewSettings.js` and `common/sceneSettings.js`
 
 `normalizeViewSettings(display)` is the strict public schema shared with the parity page's
-snapshot job and mirrored by `cad <type> snapshot`'s `--display`, but for `appearance`, which a snapshot never takes (every
+snapshot job and mirrored by `cad snapshot`'s `--display`, but for `appearance`, which a snapshot never takes (every
 snapshot is light). It preserves omitted groups and inherited appearance, defaulting
 only `mode` to `solid`. A file's modes, in order, are `solid`, `shaded`, `parts`,
 `xray`, `hidden-line`, and `wireframe` (`VIEW_MODE_VALUES`); `grid` is a boolean
@@ -570,14 +570,15 @@ STL and 3MF; URDF and SRDF; an engine document, `xbf`, whose `resolved.url` is i
 URL on the engine: `loadXbfDocument` + `createXbfScene`), or null for a STEP document. The
 dress carries the view's `edges` too, for a scene that draws CAD edges of its own (an engine
 document's), as the xbf renderer hands them to its scene in the viewer. A family is
-`{ load(job, { resources }), build(THREE, loaded, job), release(loaded) }`, each a call to
-the module the viewer's renderer calls: `loadRenderGlbDocument` + `createGlbScene`,
-`loadRenderMeshByUrl` + `buildMeshScene`, `loadRobot` + `createRobotScene`. A robot is
-drawn from the payload the engine resolved for it (`resolved.robot`: the articulation, the
-visuals at their rest placements, each mesh by a URL the snapshot's asset server answers)
-and posed as it is built, at the articulation's opening (every control at rest, then an
-SRDF's `home` group state: where the viewer opens it) with the job's `resolved.controls` on
-top, the bench's control values (`cad <type> snapshot` poses a robot by `--pose`).
+`{ load(job), build(THREE, loaded, job), release(loaded) }`, each a call to the module the
+viewer's reader calls: `loadMeshDocument` + `createGlbScene` or `buildMeshScene`,
+`loadRobotDocument` + `createRobotScene`. A mesh file's or a robot's job is read as the viewer
+reads it, as its document: opened on the engine at `resolved.url`'s origin by its file's
+path (`resolved.inputPath`, `GET /api/documents?path=`), each file by the name it lists. A
+robot is resolved in the page from its files and posed as it is built, at the articulation's
+opening (every control at rest, then an SRDF's `home` group state: where the viewer opens it)
+with the job's `resolved.controls` on top, the bench's control values (`cad snapshot` poses a
+robot by `--pose`).
 
 `headlessSceneModel(THREE, scene, headlessSceneDress(context.sceneSettings))` dresses the
 scene exactly as the viewer's viewport dresses one it adopts, with the look
@@ -591,7 +592,7 @@ The still's tight frame reads a skinned or morphed mesh where the GPU draws it.
 
 A still of a robot is posed as the viewer opens it — every control at rest, then an SRDF's
 `home` group state — with the job's `resolved.controls` on top (`scene.setControlValues`,
-`common/articulation.js`), the parity bench's control values. `cad <type> snapshot` poses a
+`common/articulation.js`), the parity bench's control values. `cad snapshot` poses a
 document's or a robot's mechanism by `--pose`: a mechanism state's name, or a JSON object of
 joint values; a Quick Edit packet carries the same as `jointValues`.
 

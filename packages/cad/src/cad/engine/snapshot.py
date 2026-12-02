@@ -1,4 +1,4 @@
-"""``cad <type> snapshot SRC OUT.png``: a picture of a document or of a file the viewer opens,
+"""``cad snapshot SRC OUT.png``: a picture of a document or of a file the viewer opens,
 drawn by OCCT as the viewer draws it. One dispatcher by SRC's suffix:
 
 - ``.xbf``, ``.step``: a document, served by the engine (the daemon, so its meshes are the ones
@@ -11,17 +11,9 @@ drawn by OCCT as the viewer draws it. One dispatcher by SRC's suffix:
 - ``.urdf``, ``.srdf``: a robot, its link meshes placed by the viewer's forward
   kinematics (``formats/robot.py``), drawn as a document is; ``--pose`` poses it.
 - ``.dxf``: a drawing, from above, in its pens, in the viewer's 2D look (``render/drawing.py``).
-- ``.kicad_pcb``: a KiCad board, read from the file on each draw and painted flat in its layer
-  colours, from the top or mirrored from below (``render/board.py``); its ``--display`` is a board
-  mode (``board``, ``copper``, ``assembly``, ``placement``) or ``{mode, side, poured, layers,
-  active, others, zones, tracks, window}`` (the active layer drawn on top, ``others`` the rest
-  ``shown``, ``dimmed`` or ``hidden`` -- the outline and the holes through an active copper layer kept at full
-  strength; the earlier ``dim: true`` reads as ``dimmed`` -- the zones' and tracks' opacities from 0 to 1,
-  and ``window``, ``[x0, y0, x1, y1]`` in KiCad's millimetres, the box of the board the still frames, filling it).
-- ``.kicad_sch``: a KiCad schematic, its hierarchy read from the files on each draw and one sheet
-  painted flat in KiCad's schematic colours (``render/schematic.py``); its ``--display`` is
-  ``{sheet, border, title}`` (the root sheet, ``/``, unless it names another: ``/Power/``; KiCad's title
-  block drawn unless ``title`` is false, the page's edge and frame with ``border``).
+
+A KiCad board or schematic, which cad drew until 0.12, is refused by name, naming KiCad's own plot of it (``cad run
+kicad-cli pcb export png ...``, ``sch export png``: ``cad.registry.INSTEAD``).
 
 Through the daemon each file drawn gets a render process of its own, warm, read again when a file
 it read changes; ``daemon=False`` (Python's alone) draws in this process. An engine that cannot make an
@@ -33,7 +25,7 @@ Every kind is drawn in the engine's one
 look (``render/look.py``). The modes, the camera fit, clip, grid and Preview are the viewer's, in
 the look the viewer's viewport resolves for the same display settings. Every picture is light: a 3D
 document on the look's flat backdrop (Preview's studio sweep only for a still asked for Preview,
-``--preview``), the drawing's white paper, KiCad's light colours,
+``--preview``), the drawing's white paper,
 whatever theme the person's viewer is in: a snapshot is a tool for an agent, and dark is the harder
 to read, so no request, flag or packet names a theme. The answer is PNG bytes, which this writes to
 OUT.
@@ -46,8 +38,8 @@ refused by name before anything renders: ``parts`` and ``exploded`` for a file t
 part, ``--pose`` for a mesh, and every display setting for a drawing. ``--display
 exploded=0.6`` (or ``display.exploded``) moves the parts apart as the viewer's Explode does, by its
 amount (0.5 unless one is given). ``--annotation FILE`` draws the viewer's annotation over the
-model (its ink on the parts it was drawn on, wherever they stand): an annotation file, or the Quick
-Edit packet that carries one (a ``.snapshot.json``). ``--measurements FILE`` draws Measure's
+model (its ink on the parts it was drawn on, wherever they stand): an annotation, or the Quick
+Edit packet that carries one, as JSON or a file of it. ``--measurements FILE`` draws Measure's
 dimensions. A camera object's lengths (``position``, ``target``, ``orthographicHalfHeight``), a
 measurement's points and the ink are in the viewer's scene coordinates, as a Quick Edit packet
 carries them -- a document's and a GLB's millimetres, a robot's metres, a 3MF's declared unit --
@@ -64,12 +56,12 @@ a slide is in the file's unit, a document's millimetres or a robot's metres. An 
 configuration, joint or coupling, a value out of range and a mechanism that is not a tree are
 refused by name before anything renders.
 
-``--job PACKET`` replays a Quick Edit packet (the ``.snapshot.json`` the viewer writes) or a job
-file in its words (``job_pictures``): every output of every job drawn, each job a view with its
-own camera, display (its hidden and isolated parts among it), pose (``jointValues``, or ``motion``: a
-configuration sequence at a time, ``{"name", "at"}``) and, a
-robot's, the visuals it hid (``selection.hide``), a board's, what its prompt named lit
-(``references``: board references, ``render/board_refs.py``), the packet's ink and dimensions over each, at
+``--job PACKET`` replays a Quick Edit packet (the JSON a Quick Edit's message carries) or a job
+file in its words (``job_pictures``): every output of every job drawn -- at its path, or, naming
+none, in the folder given (``--out``) as ``<its input's stem>-<its label>.png`` --, each job a view
+with its own camera, display (its hidden and isolated parts among it), pose (``jointValues``, or
+``motion``: a configuration sequence at a time, ``{"name", "at"}``) and, a
+robot's, the visuals it hid (``selection.hide``), the packet's ink and dimensions over each, at
 the output settings the job gives (``output``: ``padding``, ``tightFrame``, ``transparent``, ``background``,
 ``renderScale``, ``sizeProfile``). A view's own camera with the tight frame off is drawn exactly;
 any other camera is fitted with the job's padding. Every request is checked before anything
@@ -84,6 +76,7 @@ import functools
 import json
 import math
 import os
+import re
 import sys
 import time
 from dataclasses import dataclass, field
@@ -94,8 +87,7 @@ from cad.engine.atomic_replace import replace_atomic, staging
 
 __all__ = ["NO_GL", "SnapshotRefused", "Still", "authored", "by_id", "draw", "draw_pictures", "drawable_here",
            "job_input", "job_pictures", "no_gl", "options", "parse_annotation", "parse_camera", "parse_display",
-           "parse_measurements", "parse_pose",
-           "parse_references", "picture_path", "refusing", "snapshot"]
+           "parse_job", "parse_measurements", "parse_pose", "picture_path", "refusing", "snapshot"]
 
 DISPLAY_MODES = ("solid", "shaded", "parts", "xray", "hidden-line", "wireframe")
 DISPLAY_KEYS = frozenset({"mode", "grid", "camera", "clip", "exploded", "hidden", "isolated", "edges"})
@@ -121,11 +113,13 @@ CAMERA_KEYS = frozenset({"preset", "name", "position", "target", "up", "directio
 LENS_KEYS = ("projection", "focalLength")
 # ``--camera authored``: the view the annotation's ink was drawn in, exactly (``authored``).
 AUTHORED = "authored"
-# The Quick Edit packets an annotation file is looked for beside (``cad_server.viewer`` writes them).
+# The Quick Edit packets an annotation file is looked for beside: each saved as a file of this name.
 PACKETS = "*.snapshot.json"
 # The viewer's annotation file (``@cad/core`` ``common/annotation.js``) and Measure's marks.
 ANNOTATION_KEYS = frozenset({"units", "parts", "marks"})
 MARK_KINDS = ("stroke", "area", "text")
+# What a mark's ``touches`` objects hold, as a packet before refs alone wrote them (a part, and its ref where one).
+TOUCH_KEYS = frozenset({"part", "ref"})
 MARK_MAX = 8192  # a still's annotation holds at most this many marks
 TEXT_MAX_CHARS, TEXT_MAX_LINES = 10000, 256  # a text mark's words
 FONT_PX_MAX, STROKE_WIDTH_MAX = 512.0, 256.0  # a mark sizes a raster from these; bound them
@@ -139,11 +133,11 @@ SIZE_PROFILES = {
 }
 DEFAULT_SIZE = SIZE_PROFILES["diagnostic"]
 MAX_SIDE = 8192
-# ``--job``: a Quick Edit packet (``cad_server.viewer``'s ``.snapshot.json``), a job, or a list of jobs; each job a
-# view, its outputs the pictures it writes, its output settings how they are framed and finished.
-PACKET_KEYS = frozenset({"input", "jobs", "annotation", "measurements", "hidden", "isolated", "references"})
+# ``--job``: a Quick Edit packet (the JSON its message carries), a job, or a list of jobs; each job a view, its
+# outputs the pictures it writes, its output settings how they are framed and finished.
+PACKET_KEYS = frozenset({"input", "jobs", "annotation", "measurements", "hidden", "isolated"})
 JOB_KEYS = frozenset({"input", "camera", "display", "preview", "jointValues", "selection", "annotation", "measurements",
-                      "output", "outputs", "references"})
+                      "output", "outputs"})
 OUTPUT_KEYS = frozenset({"path", "width", "height", "camera", "label"})
 SETTINGS_KEYS = frozenset({"sizeProfile", "padding", "tightFrame", "transparent", "renderScale", "background"})
 SELECTION_KEYS = {"hide": "hidden", "focus": "isolated"}  # a view's selection, as the display says it
@@ -156,7 +150,7 @@ class SnapshotRefused(ValueError):
     """A request the snapshot will not draw, said before anything renders. ``part``: which part of the
     request it refused, one word (``refusing``: ``source``, ``out``, ``display``, ``display.mode``,
     ``display.exploded``, ``display.clip``, ``display.grid``, ``display.visibility``, ``camera``, ``pose``,
-    ``size``, ``annotation``, ``measurements``, ``references``, ``job``), never the value given: what the
+    ``size``, ``annotation``, ``measurements``, ``job``), never the value given: what the
     server's telemetry counts a refusal by (``cad_server.analytics.SNAPSHOT_PARTS``); None where none said."""
 
     part: str | None = None
@@ -265,19 +259,9 @@ def exploded_amount(display: dict[str, Any]) -> float:
 
 
 @refusing("display")
-def parse_display(value: str | None, grid: bool, *, board: bool = False, schematic: bool = False) -> dict[str, Any]:
+def parse_display(value: str | None, grid: bool) -> dict[str, Any]:
     """``--display``: a mode, ``exploded=AMOUNT``, ``edges=CLASS``, by commas (``hidden-line,exploded=0.6``), or
-    the viewer's display object (JSON, or a JSON file); a drawing takes none. A KiCad board's
-    (``board``) is its own vocabulary (``render/board.py``), and so is a schematic's (``schematic``:
-    ``render/schematic.py``)."""
-    if schematic:
-        from cad.engine.render.schematic import display_options as schematic_options
-
-        return schematic_options(value, grid)
-    if board:
-        from cad.engine.render.board import display_options
-
-        return display_options(value, grid)
+    the viewer's display object (JSON, or a JSON file); a drawing takes none."""
     display: dict[str, Any] = {}
     if value:
         text = value.strip()
@@ -510,8 +494,8 @@ def _color(value: Any) -> bool:
 
 
 def _packet(found: Any) -> bool:
-    """A Quick Edit packet: an annotation and the views it was drawn in -- the ``.snapshot.json``
-    the viewer writes (``jobs``), or the request it posts (``views``)."""
+    """A Quick Edit packet: an annotation and the views it was drawn in -- a packet (``jobs``), or the
+    request a viewer of an earlier release posted for one (``views``)."""
     return isinstance(found, dict) and isinstance(found.get("annotation"), dict) and (
         isinstance(found.get("jobs"), list) or isinstance(found.get("views"), list))
 
@@ -520,7 +504,11 @@ def _packet(found: Any) -> bool:
 def parse_annotation(value: Any) -> dict[str, Any] | None:
     """``--annotation``: the viewer's annotation (its file's path, its JSON, or a Quick Edit packet
     that carries it), checked where a still reads it: its marks and each part's placement. The page
-    and the stills draw it; neither refuses it after this."""
+    and the stills draw it; neither refuses it after this. A mark as a packet carries it shortened
+    reads as the whole one: no ``id``, its ``opacity`` 1 and ``closed`` false where it gives none,
+    an area's points its outline alone where it gives no ``outline`` count (and no ``triangles``,
+    which no still reads), and what it was drawn over (``touches``) its refs in the file, or the
+    ``{part, ref}`` objects a packet held before."""
     if value is None:
         return None
     found = _load(value, "--annotation")
@@ -555,12 +543,36 @@ def parse_annotation(value: Any) -> dict[str, Any] | None:
         if text is not None and (not isinstance(text, str) or len(text) > TEXT_MAX_CHARS
                                  or text.count("\n") + 1 > TEXT_MAX_LINES):
             raise SnapshotRefused(f"{at}.text is at most {TEXT_MAX_CHARS} characters on {TEXT_MAX_LINES} lines")
-        for key, high in (("fontPx", FONT_PX_MAX), ("width", STROKE_WIDTH_MAX)):
+        for key, high in (("fontPx", FONT_PX_MAX), ("width", STROKE_WIDTH_MAX), ("opacity", 1.0)):
             value = mark.get(key)
             if value is not None and not (isinstance(value, (int, float)) and not isinstance(value, bool)
                                           and math.isfinite(value) and 0 <= value <= high):
                 raise SnapshotRefused(f"{at}.{key} is a number from 0 to {high:g}")
+        _mark_shape(mark, len(points) // 3, at)
     return found
+
+
+def _mark_shape(mark: dict[str, Any], count: int, at: str) -> None:
+    """What a still reads of a mark's shape beside its points, where the mark gives it: ``closed`` a stroke's loop,
+    ``widths`` the pen's share of its width at each point, ``outline`` how many of an area's points are its outline
+    (all of them where it gives none); and ``touches``, what it was drawn over, which no still draws: refs in the file
+    (``head_shell/f:...``), or ``{part, ref}`` objects."""
+    if mark.get("closed") is not None and not isinstance(mark["closed"], bool):
+        raise SnapshotRefused(f"{at}.closed is true or false")
+    widths = mark.get("widths")
+    if widths is not None and (not _numbers(widths) or len(widths) != count):
+        raise SnapshotRefused(f"{at}.widths are a number for each of its {count} points")
+    outline = mark.get("outline")
+    if outline is not None and (isinstance(outline, bool) or not isinstance(outline, int) or not 1 <= outline <= count):
+        raise SnapshotRefused(f"{at}.outline counts the points of an area's outline: 1 to its {count}")
+    touches = mark.get("touches")
+    if touches is not None and not (isinstance(touches, list) and all(
+            isinstance(touch, str) or (isinstance(touch, dict) and set(touch) <= TOUCH_KEYS
+                                       and isinstance(touch.get("part"), str)
+                                       and isinstance(touch.get("ref"), (str, type(None))))
+            for touch in touches)):
+        raise SnapshotRefused(f"{at}.touches lists what it was drawn over: refs in the file "
+                              "(head_shell/f:build_head.helmet~5df450b1dd03), or {part, ref} objects")
 
 
 @refusing("measurements")
@@ -601,8 +613,8 @@ class View:
 
 
 def _view_of(packet: dict[str, Any], label: str) -> View | None:
-    """The view ``label`` names in a packet: a job whose output carries the label (the
-    ``.snapshot.json``), or a view of the label (the request the viewer posts)."""
+    """The view ``label`` names in a packet: a job whose output carries the label, or a view of the
+    label (the request an earlier viewer posted for a packet)."""
     def size(width: Any, height: Any) -> tuple[int, int] | None:
         return (int(width), int(height)) if isinstance(width, int) and isinstance(height, int) else None
 
@@ -626,9 +638,9 @@ def authored(camera: Any, annotation: dict[str, Any] | None, source: Any, docume
     the view it came from. ``authored`` is the view the annotation's ink was drawn in: a mark names
     its view by label alone ("view 1", the last mark's), and the view is a job of the Quick Edit
     packet that carried the annotation -- ``source`` itself when it is one (``--annotation`` given a
-    ``.snapshot.json``), else the newest packet beside the annotation file that draws ``document``.
-    Anything else is itself, fitted. Refused by name when the marks name no view or no packet holds
-    it."""
+    packet), else the newest packet saved beside the annotation file (``PACKETS``) that draws
+    ``document``. Anything else is itself, fitted. Refused by name when the marks name no view or no
+    packet holds it."""
     if camera != AUTHORED:
         return camera, False, None
     if annotation is None:
@@ -660,7 +672,7 @@ def authored(camera: Any, annotation: dict[str, Any] | None, source: Any, docume
             return parse_camera(view.camera), False, view
     where = f"beside {Path(source).name} " if beside is not None else ""
     raise SnapshotRefused(f"--camera authored: the annotation's ink was drawn in {label!r}, and no Quick Edit packet "
-                          f"(.snapshot.json) {where}holds that view of {document.name}: give the packet as --annotation")
+                          f"{where}holds that view of {document.name}: give the packet as --annotation")
 
 
 @refusing("pose")
@@ -701,7 +713,9 @@ def parse_size(width: int | None, height: int | None, profile: str | None) -> tu
 
 DOCUMENTS = (".xbf", ".step", ".stp")
 # The files no document, each read by its reader (``formats.KINDS``): meshes, robots, a drawing.
-FILES = (".stl", ".3mf", ".glb", ".urdf", ".srdf", ".dxf", ".kicad_pcb", ".kicad_sch")
+FILES = (".stl", ".3mf", ".glb", ".urdf", ".srdf", ".dxf")
+# The KiCad files, drawn until 0.12 and refused now, naming KiCad's own plot of each (``_kicad_refused``).
+KICAD = {".kicad_pcb": "kicad_pcb", ".kicad_sch": "kicad_sch"}
 MESHES = (".stl", ".3mf", ".glb")
 
 
@@ -728,15 +742,13 @@ class Still:
     tight: bool = True
     transparent: bool = False
     scale: float = 1.0
-    references: list[str] | None = None  # a board's: what its prompt named, lit (``parse_references``)
     background: str | None = None  # the flat colour behind a 3D document (``#rrggbb``); None: the look's own
 
     def as_json(self) -> dict[str, Any]:
         return {"display": self.display, "camera": self.camera, "exact": self.exact, "preview": self.preview,
                 "size": list(self.size), "pose": self.pose, "annotation": self.annotation,
                 "measurements": self.measurements, "padding": self.padding, "tight": self.tight,
-                "transparent": self.transparent, "scale": self.scale, "references": self.references,
-                "background": self.background}
+                "transparent": self.transparent, "scale": self.scale, "background": self.background}
 
     @staticmethod
     def from_json(found: dict[str, Any]) -> "Still":
@@ -744,37 +756,12 @@ class Still:
                      bool(found.get("preview")), tuple(found.get("size") or DEFAULT_SIZE), found.get("pose"),
                      found.get("annotation"), found.get("measurements"), float(found.get("padding", PADDING)),
                      bool(found.get("tight", True)), bool(found.get("transparent")), float(found.get("scale") or 1.0),
-                     found.get("references"), found.get("background"))
+                     found.get("background"))
 
     @property
     def drawn(self) -> tuple[int, int]:
         """The size the picture is drawn at: its size, times ``scale`` (brought down after)."""
         return (max(1, round(self.size[0] * self.scale)), max(1, round(self.size[1] * self.scale)))
-
-
-@refusing("references")
-def parse_references(value: Any, document: Path) -> list[str] | None:
-    """A board's ``references`` (a packet's, or a job's): what its prompt named, each a board reference
-    (``#R1``, ``#track:<uuid>``, ``#F.Cu@x10y5..x20y15``), lit over the board; ``None`` for none. Each is
-    checked as the language says it (``cad.engine.formats.kicad.refs``) and kept canonical."""
-    if value is None:
-        return None
-    if Path(os.fspath(document)).suffix.lower() != ".kicad_pcb":
-        raise SnapshotRefused(f"references light what a board's prompt named; {Path(os.fspath(document)).name} is no board")
-    from cad.engine.formats.kicad.refs import parse_board_selector
-    from cad.engine.render.board_refs import MAX_REFERENCES
-
-    if not isinstance(value, list) or not all(isinstance(item, str) for item in value):
-        raise SnapshotRefused("references lists board references: #R1, #R1.2, #net:GND, #track:<uuid>, #F.Cu@x10y5..x20y15")
-    if len(value) > MAX_REFERENCES:
-        raise SnapshotRefused(f"references names at most {MAX_REFERENCES} things")
-    canonical = []
-    for item in value:
-        selector = parse_board_selector(item)
-        if selector is None:
-            raise SnapshotRefused(f"references: {item!r} is not a board reference (#R1, #R1.2, #net:GND, #track:<uuid>, #F.Cu@x10y5)")
-        canonical.append(selector.canonical)
-    return canonical
 
 
 def refusals(still: Still, structure: dict[str, Any], name: str) -> None:
@@ -845,12 +832,11 @@ def write_png(out: Path, data: bytes) -> None:
 
 
 def options(display: Any = None, camera: Any = None, grid: bool = False, width: int | None = None,
-            height: int | None = None, size_profile: str | None = None, *,
-            board: bool = False, schematic: bool = False) -> tuple[dict[str, Any], Any, tuple[int, int]]:
+            height: int | None = None, size_profile: str | None = None) -> tuple[dict[str, Any], Any, tuple[int, int]]:
     """A snapshot's options as a function gives them -- ``display`` a mode, a
     JSON text or the display object, ``camera`` a preset, a pair, JSON text or a camera object --
     checked as the verb checks its flags."""
-    return (parse_display(_flag_text(display, "--display"), bool(grid), board=board, schematic=schematic),
+    return (parse_display(_flag_text(display, "--display"), bool(grid)),
             parse_camera(_flag_text(camera, "--camera")), parse_size(width, height, size_profile))
 
 
@@ -917,6 +903,7 @@ def _checked(document: Path, out: Path, source: Any = None) -> str:
             raise SnapshotRefused(f"a snapshot is a .png; {out.name} is not one", part="out")
         return ".xbf"
     suffix = document.suffix.lower()
+    _kicad_refused(document)
     if suffix not in DOCUMENTS and suffix not in FILES:
         raise SnapshotRefused(f"{document.name} is neither a document (.xbf, .step) nor a file the stills draw "
                               f"({', '.join(FILES)})", part="source")
@@ -925,6 +912,17 @@ def _checked(document: Path, out: Path, source: Any = None) -> str:
     if out.suffix.lower() != ".png":
         raise SnapshotRefused(f"a snapshot is a .png; {out.name} is not one", part="out")
     return suffix
+
+
+def _kicad_refused(document: Path) -> None:
+    """A KiCad board or schematic refused by name, before anything else of the request is read: cad drew one until
+    0.12, and KiCad's own plot of it draws it now (``cad.registry.removed``)."""
+    document_type = KICAD.get(Path(os.fspath(document)).suffix.lower())
+    if document_type is not None:
+        from cad.registry import removed
+
+        raise SnapshotRefused(removed("snapshot", document_type, Path(os.fspath(document)).name, "cad snapshot"),
+                              part="source")
 
 
 def _snapshot(document: Path, out: Path, *, display: dict[str, Any] | None, camera: Any, preview: bool,
@@ -1115,11 +1113,18 @@ def by_id(document: Any) -> bool:
     return is_id(os.fspath(document))
 
 
+@refusing("job")
+def parse_job(value: Any) -> Any:
+    """``--job``: a Quick Edit packet, a job or a list of jobs, as given -- the object itself, its JSON,
+    or the path of a file of it -- read, and checked when it is drawn (``job_pictures``)."""
+    return _load(value, "--job")
+
+
 def job_input(job: Any) -> str | None:
     """The file a job draws, as it names it (its first job's, else the packet's), for whoever
     counts what was drawn; None where it names none, or cannot be read."""
     try:
-        found = _load(job, "--job")
+        found = parse_job(job)
     except SnapshotRefused:
         return None
     first = found[0] if isinstance(found, list) and found else found
@@ -1199,10 +1204,32 @@ def _job_size(output: dict[str, Any], settings: dict[str, Any], flags: tuple[Any
     return SIZE_PROFILES[settings["sizeProfile"]] if settings.get("sizeProfile") else DEFAULT_SIZE
 
 
+_SLUG = re.compile(r"[^A-Za-z0-9._-]+")
+
+
+def _slug(text: str) -> str:
+    """``text`` as a file's name takes it: each run of anything but a letter, a digit, ``.``, ``-`` and ``_`` one
+    ``-``, none at either end, 48 characters at most."""
+    return _SLUG.sub("-", text).strip("-.")[:48].strip("-.")
+
+
+def _unnamed_output(folder: Path, document: Path, label: Any, job: int, taken: set[Path]) -> Path:
+    """Where an output that names no path is written: ``<the input's stem>-<its label>.png`` in ``folder``, each a
+    slug (``_slug``; the label lower-cased, ``view-<n>`` for the ``n``-th job's output with none), and ``-2``, ``-3``
+    ... after it where an earlier output of the packet is written there already (``taken``)."""
+    stem = _slug(stem_of(document)) or "snapshot"
+    base = f"{stem}-{(_slug(label.lower()) if isinstance(label, str) else '') or f'view-{job + 1}'}"
+    out, count = folder / f"{base}.png", 1
+    while out in taken:
+        count += 1
+        out = folder / f"{base}-{count}.png"
+    return out
+
+
 @refusing("job")
-def job_pictures(job: Any, source: Any = None, *, display: Any = None, camera: Any = None, grid: bool = False,
-                 preview: bool = False, pose: Any = None, width: int | None = None, height: int | None = None,
-                 size_profile: str | None = None, annotation: Any = None,
+def job_pictures(job: Any, source: Any = None, *, folder: Any = None, display: Any = None, camera: Any = None,
+                 grid: bool = False, preview: bool = False, pose: Any = None, width: int | None = None,
+                 height: int | None = None, size_profile: str | None = None, annotation: Any = None,
                  measurements: Any = None) -> list[tuple[Path, Path, Still]]:
     """Every picture a job names (``--job``: a Quick Edit packet, a job, or a list of jobs), each
     ``(the file drawn, the picture written, what it shows)``, checked before anything renders.
@@ -1211,10 +1238,21 @@ def job_pictures(job: Any, source: Any = None, *, display: Any = None, camera: A
     isolated among it, and -- a robot's -- the visuals its ``selection`` hid), its pose
     (``jointValues``), Preview, the ink and dimensions over it (its own, else the packet's), and its
     output settings (``_settings``); each of its ``outputs`` a picture at its ``path`` (a folder
-    gives a name in it: ``picture_path``) and size. ``source`` is drawn in place of every job's
-    input; a flag given overrides every job: the display, the grid, the camera, Preview, the pose,
-    the ink, the dimensions, and the size of every output."""
-    given = _load(job, "--job")
+    gives a name in it: ``picture_path``), or, naming none, in ``folder`` (the current folder by
+    default) by its input and its label (``_unnamed_output``), at its size. ``source`` is drawn in
+    place of every job's input; a flag given overrides every job: the display, the grid, the
+    camera, Preview, the pose, the ink, the dimensions, and the size of every output."""
+    given = parse_job(job)
+    into = Path(os.fspath(folder)).expanduser() if folder is not None else Path.cwd()
+    if into.exists() and not into.is_dir():
+        raise SnapshotRefused(f"--out {os.fspath(folder)} is a file: it names the folder pictures are written into",
+                              part="out")
+    into = into.resolve()
+    taken: set[Path] = set()
+    # A KiCad file's packet (a board's Quick Edit) is refused as such, before the words it was written in are read.
+    first = source if source is not None else job_input(given)
+    if isinstance(first, (str, os.PathLike)):
+        _kicad_refused(Path(os.fspath(first)))
     if isinstance(given, dict) and isinstance(given.get("jobs"), list):
         unknown = sorted(set(given) - PACKET_KEYS)
         if unknown:
@@ -1229,7 +1267,7 @@ def job_pictures(job: Any, source: Any = None, *, display: Any = None, camera: A
                               "outputs, ...}) or a list of jobs")
     if not jobs:
         raise SnapshotRefused("--job names no job")
-    shown_flags = None  # parsed per file: each file family owns its Display vocabulary
+    shown_flags = None  # parsed per file
     display = _flag_text(display, "--display")
     camera_flag = parse_camera(_flag_text(camera, "--camera"))
     pose_flag = parse_pose(pose) if isinstance(pose, str) else pose
@@ -1244,19 +1282,19 @@ def job_pictures(job: Any, source: Any = None, *, display: Any = None, camera: A
         where = f"--job: jobs[{j}]"
         if not isinstance(view, dict):
             raise SnapshotRefused(f"{where} is an object: {{input, camera, display, outputs, ...}}")
+        named = source if source is not None else view.get("input") or shared.get("input")
+        if isinstance(named, (str, os.PathLike)):
+            _kicad_refused(Path(os.fspath(named)))
         unknown = sorted(set(view) - JOB_KEYS)
         if unknown:
             raise SnapshotRefused(f"{where} has no {', '.join(unknown)}; a job takes {', '.join(sorted(JOB_KEYS))}")
-        named = source if source is not None else view.get("input") or shared.get("input")
         if not named:
             raise SnapshotRefused(f"{where} names no input, and no SRC is given")
         document = Path(os.fspath(named))
         if not by_id(document):
             document = document.expanduser().resolve()
-        board = document.suffix.lower() == ".kicad_pcb"
-        schematic = document.suffix.lower() == ".kicad_sch"
-        drawing = board or schematic or document.suffix.lower() == ".dxf"
-        shown_flags = parse_display(display, grid, board=board, schematic=schematic) if display is not None else None
+        drawing = document.suffix.lower() == ".dxf"
+        shown_flags = parse_display(display, grid) if display is not None else None
         settings = _settings(view.get("output"), f"{where}.output", drawing)
         tight, padding = settings.get("tightFrame", True), float(settings.get("padding", PADDING))
         scale = float(settings.get("renderScale", 1.0))
@@ -1265,7 +1303,7 @@ def job_pictures(job: Any, source: Any = None, *, display: Any = None, camera: A
         else:
             if view.get("display") is not None and not isinstance(view["display"], dict):
                 raise SnapshotRefused(f"{where}.display is the view's display object")
-            shown = (parse_display(json.dumps(view["display"]), grid, board=board, schematic=schematic)
+            shown = (parse_display(json.dumps(view["display"]), grid)
                      if view.get("display") else ({"grid": True} if grid else {}))
         selection = view.get("selection")
         if selection is not None:
@@ -1282,7 +1320,6 @@ def job_pictures(job: Any, source: Any = None, *, display: Any = None, camera: A
         ink = ink_flag if annotation is not None else parse_annotation(view.get("annotation", shared.get("annotation")))
         dimensions = dimensions_flag if measurements is not None else parse_measurements(
             view.get("measurements", shared.get("measurements")))
-        lit = parse_references(view.get("references", shared.get("references")), document)
         posed = pose_flag if pose is not None else view.get("jointValues")
         if isinstance(posed, str):
             posed = parse_pose(posed)
@@ -1294,13 +1331,17 @@ def job_pictures(job: Any, source: Any = None, *, display: Any = None, camera: A
         for o, output in enumerate(outputs):
             at_output = f"{where}.outputs[{o}]"
             output = {"path": output} if isinstance(output, str) else output
-            if not isinstance(output, dict) or not output.get("path"):
-                raise SnapshotRefused(f"{at_output} is a path, or an object with a path")
+            if not isinstance(output, dict) or (output.get("path") is not None and not isinstance(output["path"], str)):
+                raise SnapshotRefused(f"{at_output} is a path, or an object of {', '.join(sorted(OUTPUT_KEYS))}")
             unknown = sorted(set(output) - OUTPUT_KEYS)
             if unknown:
                 raise SnapshotRefused(f"{at_output} has no {', '.join(unknown)}; an output takes "
                                       f"{', '.join(sorted(OUTPUT_KEYS))}")
-            out = picture_path(output["path"], document, at=at, job=(j, len(jobs)), output=(o, len(outputs)))
+            if output.get("label") is not None and not isinstance(output["label"], str):
+                raise SnapshotRefused(f"{at_output}.label is the view's name, a string")
+            out = (picture_path(output["path"], document, at=at, job=(j, len(jobs)), output=(o, len(outputs)))
+                   if output.get("path") else _unnamed_output(into, document, output.get("label"), j, taken))
+            taken.add(out)
             _checked(document, out)
             size = _job_size(output, settings, sizes, at_output)
             if max(size) * scale > 2 * MAX_SIDE:
@@ -1313,21 +1354,13 @@ def job_pictures(job: Any, source: Any = None, *, display: Any = None, camera: A
                 framed, exact, _view = authored(AUTHORED, ink, given if isinstance(given, dict) else None, document)
             pictures.append((document, out, Still(shown, framed, exact, studio, size,
                                                   posed, ink, dimensions, padding, tight,
-                                                  bool(settings.get("transparent")), scale, lit,
+                                                  bool(settings.get("transparent")), scale,
                                                   settings.get("background"))))
     written = [out for _document, out, _still in pictures]
     twice = sorted({str(out) for out in written if written.count(out) > 1})
     if twice:
         raise SnapshotRefused(f"--job writes {', '.join(twice)} twice: give each output a path of its own")
     for document, _out, still in pictures:
-        if document.suffix.lower() == ".kicad_pcb":
-            from cad.engine.render.board import refusals as board_refusals
-
-            board_refusals(still, document.name)
-        if document.suffix.lower() == ".kicad_sch":
-            from cad.engine.render.schematic import refusals as schematic_refusals
-
-            schematic_refusals(still, document.name)
         if document.suffix.lower() == ".dxf":
             from cad.engine.render.drawing import refusals as drawing_refusals
 

@@ -56,7 +56,7 @@ silkscreen 1.0/0.15 mm. Netclasses Default, Power (+5V, VBUS 0.8 mm) and USB in 
 **The libraries.** The project carries its own symbols and footprints (`orbit.kicad_sym`, `power.kicad_sym`,
 `orbit.pretty`), copied from KiCad's stock ones by `scripts/build_libraries.py`, so ERC and DRC need no library of
 the person's. Each footprint names the stock 3D model KiCad's library holds for it (`${KICAD10_3DMODEL_DIR}/...`),
-which the board's 3D view and its exports find, but for the two KiCad names and does not ship: the WS2812B-2020
+which the board's exports find, but for the two KiCad names and does not ship: the WS2812B-2020
 and the LTR-303ALS-01, whose models `src/part_models.py` draws into `orbit.3dshapes/` (`${KIPRJMOD}`).
 
 **The printed parts** (`src/orbit.py`) read the board: the outline (its arc's circle and its flat), the four M3
@@ -103,28 +103,29 @@ cad run build.py                                 # about 30 s: the steps below, 
 #   scripts/schematic.py                         the schematic (a sheet that holds symbols is left alone)
 #   scripts/board.py all                         setup, place, route, zones, silk
 
-# the two 3D models KiCad's library lacks: run this before opening the board in 3D or exporting its STEP or GLB
+# the two 3D models KiCad's library lacks: run this before exporting the board's STEP or GLB
 cad run src/part_models.py                       # orbit.3dshapes/
 
 # check the board
-cad kicad_sch erc orbit.kicad_sch
-cad kicad_pcb drc orbit.kicad_pcb
+cad kicad erc orbit.kicad_sch
+cad kicad drc orbit.kicad_pcb
 cad run check_orbit.py                           # prints nothing when the board is clean
 
 # fabrication files
-for k in gerbers drill pos bom pdf; do cad kicad_pcb export orbit.kicad_pcb --to $k -o fab/$k; done
-cad kicad_sch export orbit.kicad_sch --to pdf -o fab/schematic
-cad kicad_pcb export orbit.kicad_pcb --to dxf -o DXF            # the outline and drilled holes
-cad kicad_pcb export orbit.kicad_pcb --to glb -o GLB            # the board with its parts, to look at
+for k in gerbers drill pdf; do cad export orbit.kicad_pcb fab/$k/ --as $k; done
+for k in pos bom; do cad export orbit.kicad_pcb fab/$k.csv --as $k; done
+cad export orbit.kicad_sch fab/schematic.pdf
+cad export orbit.kicad_pcb DXF/orbit-outline.dxf   # the outline and drilled holes
+cad export orbit.kicad_pcb GLB/orbit.glb           # the board with its parts, to look at
 
 # the printed parts, read from the board: its STEP with every part, converted once to an xbf
-cad kicad_pcb export orbit.kicad_pcb --to step -o STEP          # STEP/orbit.step
-cad step export STEP/orbit.step XBF/orbit.xbf
+cad export orbit.kicad_pcb STEP/orbit.step
+cad export STEP/orbit.step XBF/orbit.xbf
 cad run src/orbit.py                             # prints each model's id
 cad run src/check_fit.py                         # interference and clearances, also written to tmp/fit.txt
 cad run src/exports.py                           # 3MF/ of each printed part and the two-material front,
                                                  # STEP/orbit_assembly.step, GLB/orbit_assembly.glb
-cad threemf dfm 3MF/baffle.3mf --process printing --angle-limit 45 --samples 20000   # and stand.3mf, diffuser.3mf
+cad dfm 3MF/baffle.3mf --process printing --angle-limit 45 --samples 20000   # and stand.3mf, diffuser.3mf
 ```
 
 `build_libraries.py` writes the same libraries on every run, and `board.py all` makes the same placement, tracks
@@ -136,7 +137,7 @@ and vias. After a board change, export the STEP and the xbf again before
 `render.py` is a Blender scene as a plain `import bpy` script, written the render skill's way: the clock at the
 end of its explode, out of the stand, with the LEDs lit to show 2:14:23. It reads `GLB/orbit_assembly.glb` (every
 part and the explode, `cad run src/exports.py`) and `GLB/orbit.glb` (the board's copper, mask and silkscreen,
-`cad kicad_pcb export orbit.kicad_pcb --to glb -o GLB`), laying the board's layers on the assembly's PCB, so make
+`cad export orbit.kicad_pcb GLB/orbit.glb`), laying the board's layers on the assembly's PCB, so make
 both first. `cad run` gives it cad's blender integration: Blender's module on Python 3.13, with cad, whose
 `cad.blender.load` it loads both GLBs with.
 
@@ -165,7 +166,7 @@ downloaded.
   (it rests on it when screwed), 0.40 mm over every part in a pocket (R3/R4/R6/R8/R9, C9/C10, U5); stand
   0.30 mm round the board's rim (the slot), 0.40 mm round the receptacle and the polyfuse; diffuser 0.30 mm from
   the stand; baffle 0.80 mm from the stand.
-- **Printing** (`cad threemf dfm --process printing --angle-limit 45 --samples 20000` of each 3MF, the files a
+- **Printing** (`cad dfm --process printing --angle-limit 45 --samples 20000` of each 3MF, the files a
   slicer gets; FDM limits from the cad skill's printing reference): baffle walls p05 1.6 mm (FDM unsupported 1.6:
   pass), 48.6 mm2 of pocket and pilot-hole ceilings (bridges of 2.6-4 mm, under FDM's 10 mm), support 0.2 %; its
   thinnest readings, 0.46 mm, are the webs between the light sensor's window and the pockets of C9 and R9, 0.3 and
@@ -197,7 +198,7 @@ cells that line up because the CAD reads the same board."*
 | 2 | "Place the LEDs on the board from a radius and a count, each with its capacitor beside it." | The board in 2D, `placement` view: 72 LEDs and 72 caps snapping into two perfect rings, ratsnest lines | 25 s | Parametric placement: change `R_MINUTE` and the ring moves |
 | 3 | "Route the LED data chain round the rings as arcs." | Copper view, zoom on the ring: the smooth arcs, DOUT to DIN, the hop between the rings at 12 | 30 s | Arcs, not jagged segments, all from code |
 | 4 | "Show me the back." | Flip, to the bottom: the ESP32 at the top edge with its antenna keep-out, USB-C on the flat, the regulator, level shifter | 20 s | Two-sided, 4 layers, a real power design (3 A worst case in the planes) |
-| 5 | "Show it in 3D." | The corner's 2D/3D button: the board with every part's 3D model, orbiting round the LED rings | 30 s | THE shot: 144 tiny parts in two rings, in 3D, in the browser |
+| 5 | "Show it in 3D." | `GLB/orbit.glb`, the board exported with its parts: the board with every part's 3D model, orbiting round the LED rings | 30 s | THE shot: 144 tiny parts in two rings, in 3D, in the browser |
 | 6 | "Now design a baffle with a cell for every LED, read from the board, and a diffuser and a stand." | The baffle: 60 wedge cells and 12 light pipes; the stand with its slot | 25 s | The cells come from the board file, not a copy of its numbers |
 | 7 | "Prove it fits." | Terminal: interference 0 mm3 between the board's 172 parts and the baffle, diffuser and stand | 15 s | A measured fit, not a picture |
 | 8 | "Play the explode." | The assembly: the diffuser flies forward, then the baffle, then the board rises out of the stand | 25 s | The 72 cells over the 72 LEDs, visible as the parts separate |

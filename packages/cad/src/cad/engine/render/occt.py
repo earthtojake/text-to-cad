@@ -4,10 +4,10 @@
 [--preview] [--pose NAME|JSON] [--explode AMOUNT] [--annotation FILE] [--measurements FILE]
 [--path-trace N] [--mesh-cache DIR] [--width W --height H] [--json]``
 
-The flags are ``cad <type> snapshot``'s where it has them, and mean what the viewer means:
+The flags are ``cad snapshot``'s where it has them, and mean what the viewer means:
 
 - The document is read (``document.Loaded``: structure, names, colours, the mechanism) and every
-  part's mesh is the engine's XBM buffer -- from the daemon, or a folder of them -- turned into
+  part's mesh is the engine's XBM buffer -- its mesher's (``meshes.engine_meshes``), or a folder of them -- turned into
   triangulation-only faces and polygon edges (``shapes.py``). OCCT meshes nothing.
 - One presentation per part and look (``AIS_Shape``), placed per instance by
   ``AIS_ConnectedInteractive``: an instance shares its part's arrays, as the viewer's instances do.
@@ -78,7 +78,7 @@ EDGES_WIN_OFFSET = (1.0, 1.0)
 SEE_THROUGH_OFFSET = (0.0, -4.0)
 FOCAL_LENGTH = 50.0  # the view's default camera.focalLength (viewSettings.js), on three's 35 mm film gauge
 # Preview's studio is the viewer's, light (viewSettings.js previewDefaults, photographicStudioRig.js),
-# drawn only in a still asked for Preview (``snapshot(preview=True)``, ``cad <type> snapshot --preview``):
+# drawn only in a still asked for Preview (``snapshot(preview=True)``, ``cad snapshot --preview``):
 # the backdrop its pale blue-grey, lifted toward white behind the middle of the frame and shaded
 # toward its corners (a dark and a light colour's share) and above the horizon (studioBackdrop.js);
 BACKDROP = "#eef1f5"
@@ -1431,7 +1431,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--annotation")
     parser.add_argument("--measurements")
     parser.add_argument("--path-trace", type=int, default=0)
-    parser.add_argument("--mesh-cache", help="a folder of the engine's XBM buffers (<key>.xbm); else the daemon's")
+    parser.add_argument("--mesh-cache", help="a folder of the engine's XBM buffers (<key>.xbm); else the engine's mesher's")
     parser.add_argument("--width", type=int, default=1600)
     parser.add_argument("--height", type=int, default=1200)
     parser.add_argument("--json", action="store_true")
@@ -1451,9 +1451,9 @@ def main(argv: list[str] | None = None) -> int:
 
         buffers = load(Path(args.mesh_cache), [p["key"] for p in structure["prototypes"]])
     else:
-        from cad.engine.render.meshes import from_daemon
+        from cad.engine.render.meshes import engine_meshes
 
-        _structure, buffers, _timings = from_daemon(Path(args.document))
+        _structure, buffers, _timings = engine_meshes(Path(args.document))
     timings["meshes"] = time.perf_counter() - clock
     scene = Scene(Path(args.document), buffers, size=(args.width, args.height), structure=structure,
                   pose=_json_arg(args.pose))

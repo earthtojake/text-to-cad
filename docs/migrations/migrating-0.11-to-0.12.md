@@ -1,0 +1,235 @@
+# Migrating from 0.11 to 0.12
+
+This guide covers what changes for a person and for a program that talks to the cad server when cad
+stops keeping a record of each document, and when every command and the library's functions become a verb,
+then a file. A document is its file: cad keeps one small library file (the project folders, the files you
+opened or pinned) and nothing else about a document. Nothing needs doing by hand: the first start of the new
+release carries what it can and removes the rest; a command line of 0.11 says what to type now, and a script
+of 0.11 keeps running, with a warning for each spelling it should change, but for the few changes that end
+without one ([How long an earlier spelling lasts](#how-long-an-earlier-spelling-lasts) names them).
+
+Each change names its tier of the compatibility law ([law 14](../../packages/cad/README.md#the-design-laws),
+"Compatibility, by who pays for a break"), which says what a change of its kind keeps working.
+
+## Your data (tier 3)
+
+The first start reads the records 0.11 kept in the state folder (`documents/`, `recents/`) once,
+writes `library.json` there, and removes them. `cad server status` says what it did in one line
+while that server runs.
+
+| 0.11 | Now |
+| --- | --- |
+| A CAD file you opened, with its pin | Carried: it is in Recents as before, pinned as before |
+| A model a script built | Listed again, as its `.xbf`, the next time its script runs. Its pin and its opened time are not carried: 0.11's record of a model named no file |
+| A model's id (from its script and function) | The id of its `.xbf`. An old id, in a link or a command, names nothing: `no document <id> is held`. Running the script prints the new id and link |
+| A card's picture | Taken again the next time its page is open |
+| A file that was already gone | Not carried |
+| An `.xbf` written by cadgen 0.8.0 or earlier (format `xbf/8` or older) | Refused in one line, which names its format and what to do: run its model's script again. An `xbf/8` without its script can be converted once with 0.11, the last release that reads it: `cad xbf export OLD.xbf NEW.xbf`. Every `.xbf` written since 0.8.1 (`xbf/9`) opens as before |
+
+## Documents and the server (tier 1)
+
+- **A document lives while its file does.** With a model's `.xbf` gone, its id names nothing, and
+  running its script writes the file again. The states `unsaved` and `detached` are gone, and no
+  message names a command that builds a document again.
+- **`cad delete` is removed.** It is answered as any unknown command is: it has no replacement to name. cad has
+  no copy of a document to delete: to be rid of one, delete its file.
+- **A run takes a model from its `.xbf` whenever the file holds the model's key**, whoever wrote
+  the file last. 0.11 built again when the file was not the one the server had written.
+- **A script moved to another folder is a new document**, with the id of its `.xbf` there. Moved
+  together with its `.xbf`, it is taken from that file; moved alone, it is built.
+- **The first run after the server restarts says no "was ..." line** under its report: what it
+  compares against is kept in memory.
+- **`cad server status`** lists `live`, `building`, `failed` and `held` documents, and no command
+  beside any. With `--json`, the key `identity` is gone and `library` says what the first start
+  carried.
+
+## The command line (tier 1)
+
+Every command is a verb, then a file, and the file's suffix says its type: `cad export SRC DST`, `cad inspect
+FILE`, `cad snapshot FILE OUT.png`, `cad dfm FILE`, `cad fea FILE`. A verb a type lacks is refused in one line
+naming the types that have it. A tool's own checks are its integration's: `cad kicad drc BOARD`, `cad kicad erc
+SCHEMATIC`, `cad mujoco check MODEL.xml`. A model is given by its `.xbf`, which its run writes; the id a run
+prints still works, and no text asks for it.
+
+A spelling 0.11 had runs nothing now: it answers in one line with the one that does it, and exits 2
+(`'cad xbf export' is 'cad export SRC DST' now; 'cad export --help' says its options`).
+
+| 0.11 | 0.12 |
+| --- | --- |
+| `cad xbf export arm.xbf arm.step arm.stl`, `cad step export ...`, any `cad <type> export` | `cad export arm.xbf arm.step`, then `cad export arm.xbf arm.stl`: one destination a command, its format by its suffix |
+| `cad <type> snapshot FILE OUT.png` | `cad snapshot FILE OUT.png` |
+| `cad <type> inspect FILE [REF]` | `cad inspect FILE [REF]` |
+| `cad <type> dfm FILE` | `cad dfm FILE` |
+| `cad xbf interference FILE`, `cad step interference FILE` | `cad inspect FILE --interference` |
+| `cad xbf ranges FILE`, `cad step ranges FILE` | `cad inspect FILE --ranges` |
+| `cad xbf solve FILE`, `cad step solve FILE` | `cad fea FILE` |
+| `cad urdf validate ROBOT.urdf`, `cad srdf validate ROBOT.srdf` | `cad inspect ROBOT.urdf`, `cad inspect ROBOT.srdf`: the same check, options and exit status |
+| `cad kicad_pcb drc BOARD`, `cad kicad_sch erc SCHEMATIC` | `cad kicad drc BOARD`, `cad kicad erc SCHEMATIC` |
+| `cad kicad_pcb export BOARD --to KIND -o DIR`, a schematic's the same | `cad export BOARD DST [--as KIND]`: DST a file by its suffix (`board.step`, `board.glb`, `outline.dxf`, `board.xml` for the IPC-2581, `pos.csv --as pos`), or a folder (ending in `/`) or a `.zip` for the Gerbers, drill files, ODB++ or PDF (`fab/gerbers/ --as gerbers`); a schematic's `.pdf`, `.net`, `.csv`, or its SVGs into a folder or a `.zip` |
+| `cad model <operation> ...` | the verb above |
+| `cad status`, `cad stop` | `cad server status`, `cad server stop` |
+| bare `cad server` | `cad server start` (`--foreground` runs it in that process) |
+| `cad orcaslicer presets\|complete` | none: OrcaSlicer's own command line slices a project saved from its app as it is |
+| `cad serve DOC` | `cad viewer DOC`; `cad serve` is answered as any unknown command is |
+| `cad export <id> arm.step` | `cad export arm.xbf arm.step` (the id still works) |
+| `cad snapshot BOARD.kicad_pcb OUT.png` (`--display MODE`, `--window X0,Y0,X1,Y1`), `cad snapshot SCHEMATIC.kicad_sch OUT.png` (`--sheet PATH`, `--border`), and `cad snapshot --job` of a board's Quick Edit packet | none in cad: KiCad's own plot, `cad run kicad-cli pcb export png ...` (a schematic's `sch export png ...`), which the line names ([What cad drew and read of a board or a schematic](#what-cad-drew-and-read-of-a-board-or-a-schematic)) |
+| `cad inspect BOARD.kicad_pcb`, `cad inspect SCHEMATIC.kicad_sch [REF]` | none in cad: KiCad's own summary of a board, `cad run kicad-cli pcb export stats ...`, and KiPy, which reads a board or a schematic inside its edit, which the line names |
+
+`cad export a.xbf b.xbf`, refused in 0.11, writes a copy of the document, its build closure with it.
+`cad dfm` of a KiCad board or schematic is refused, naming `cad kicad drc` or `cad kicad erc`; `cad snapshot` of one,
+naming KiCad's own plot of it; and `cad inspect` of one, naming what reads it now. `cad kicad_pcb snapshot`, `cad
+kicad_pcb inspect` and the schematic's name the same, not the verb.
+
+## The library (tier 2)
+
+The verbs are the library's too, one to one with the command's, each taking a file, the handle a model's
+call returns, or for `export` and `dfm` a shape: `cad.export(source, dst, as_=None)`, `cad.inspect(source, ...)`
+(`interference=True`, `ranges=True`), `cad.snapshot(source, out)`, `cad.dfm(source, ...)` (a live build123d shape
+checked in the script's own process, as `cad.build123d.dfm` checked it), `cad.fea(source, ...)`, and
+`cad.save(shape, "plate.xbf")`, a shape a program holds saved as a model.
+KiCad's checks are `cad.kicad.drc(board)` and `cad.kicad.erc(schematic)`. A source with no destination is
+refused in one line, as is a `.xbf` given to `cad.export` with a shape (`cad.save`'s) and any other file given
+to `cad.save` (`cad.export`'s). A model's file is its `.xbf`, and the document type is `xbf`.
+
+Each spelling of 0.11 still works, says once a process that it is deprecated and which spelling to use
+(`CadDeprecationWarning`, at the line that spelled it), and keeps working for at least one minor release:
+
+| 0.12 writes | Still works, with a warning |
+| --- | --- |
+| `cad.export("arm.xbf", "arm.glb")`, `cad.export(arm(), "arm.glb")` | `cad.xbf.export(...)`, `cad.step.export(...)` and every `cad.<type>.export` |
+| `cad.snapshot(source, "arm.png")`, `cad.inspect(source)` | `cad.<type>.snapshot(...)`, `cad.<type>.inspect(...)` (a KiCad file's: [gone](#what-cad-drew-and-read-of-a-board-or-a-schematic)) |
+| `cad.inspect(source, interference=True, poses=[...], fits=[...])` | `cad.xbf.interference(...)`, `cad.step.interference(...)` |
+| `cad.inspect(source, ranges=True)` | `cad.xbf.ranges(...)`, `cad.step.ranges(...)` |
+| `cad.inspect("robot.urdf")`, `cad.inspect("robot.srdf", urdf=...)` | `cad.urdf.validate(...)`, `cad.srdf.validate(...)` |
+| `cad.dfm(source, process="cnc", ...)` | `cad.<type>.dfm(...)` |
+| `cad.dfm(shape, process="cnc", ...)`, a live build123d shape | `cad.build123d.dfm(shape, ...)` |
+| `cad.fea(source, study=..., out=...)` | `cad.xbf.solve(...)`, `cad.step.solve(...)` |
+| `cad.kicad.drc(board)`, `cad.kicad.erc(schematic)` | `cad.kicad_pcb.drc(...)`, `cad.kicad_sch.erc(...)` |
+| `cad.export(board, "fab/gerbers/", as_="gerbers")`, `cad.export(board, "board.step")` | `cad.kicad_pcb.export(board, to="gerbers", out="fab/gerbers")`, a schematic's the same |
+| `cad.save(shape, "plate.xbf")` | `xbf(shape, "plate.xbf")`, `xbf(shape, name="plate")`, `model(shape, ...)` |
+| `cad.export(shape, "plate.step")` | `step(shape, "plate.step")`, and `glb`, `stl`, `threemf` and `dxf` given a shape |
+| `from cad import xbf`, `@xbf`, `@xbf("XBF/arm.xbf")` | `from cad import model` and `@model` (`cad.model is deprecated; use cad.xbf`) |
+| `xbf.param(...)`, `xbf.read(path)` | the same on `model` |
+| `cad.xbf.read(path)` | `cad.read_xbf(path)` |
+
+The decorators, `xbf.read` and `xbf.param` are as they were, and warn of nothing. A model's `.xbf` is written by
+every run that declares a model, at the decorator's path or, with none, `<name>.xbf` beside the script.
+
+## KiCad's checks and edits (tiers 1 and 2)
+
+What `cad kicad drc`, `cad kicad erc` and a board's edit say, by the command and the library alike:
+
+- **`cad kicad drc` says KiCad's report as KiCad wrote it.** Each item of a finding (its `items`, and
+  `measurements["drc"]`'s) is KiCad's `uuid`, `description` and `pos`: `kind`, `layers`, `net`, `ref` and `part`
+  are gone, and so are a finding's `layer`, `at_source` and `note` in `measurements["drc"]`. KiCad's words name the
+  part, the pad and the net (`Pad 2 [GND] of R1 on F.Cu`). A copper sliver, which KiCad reports with no item and no
+  position, has none: cad no longer looks for it in the saved copper.
+- **`cad kicad erc` lists KiCad's ERC alone.** The two warnings cad added from its own reading of the sheets,
+  `pin_on_wire_span` and `wire_end_on_wire_span` (a pin, or a wire's end, on another wire's span with no junction,
+  which KiCad joins and its ERC passes), are gone, and the summary's count of warnings with them. The check still
+  runs on the project's root sheet, whichever sheet it is given.
+- **A board edit's `net_changes` are asked of KiCad's open board, and no file is read.** Each item is held to the
+  net the block gave it, else the one KiCad held for it as the block began, where 0.11 took the one the file had.
+  Copper the block places or moves onto another net's pad is said as before, with the same fields (`kind`, `id`,
+  `ref`, `was`, `now`, `pad`, `joined`). Copper KiCad moved as it loaded the board (a via the file saves on `GND`
+  through a `VBUS` pad) is on the pad's net when the block begins, so it is no longer said, and the save writes it
+  on that net. `pad` is a pad of the new net that KiCad connects the item to and finds under its copper; `joined`,
+  for an item over no such pad, another moved item KiCad connects it to, not only one it touches.
+
+### The router is no longer part of cad
+
+| 0.11 | 0.12 |
+| --- | --- |
+| `from cad.kicad import route`, `route(b, plan)` inside a `kicad_pcb.edit` block, and its answer `cad.kicad.Routed` | Gone: either name raises `ImportError` in one line saying so. cad routes no board: make the tracks and vias with KiPy inside the edit (`Track`, `ArcTrack`, `Via`, written with `b.create_items([...])` in a commit) and check them with `cad kicad drc` |
+
+A script that called `route` stops at that line; nothing it saved before changes, and a board it routed keeps its
+copper.
+
+### What cad drew and read of a board or a schematic
+
+cad no longer draws a still of a KiCad board or schematic, says what one holds, or reads one for a script. A board and
+a schematic are looked at with KiCad's own plots and reports, run by its own command line through `cad run
+kicad-cli`, and read through KiPy inside their edit; the viewer shows them as before.
+
+| 0.11 | 0.12 |
+| --- | --- |
+| `cad.snapshot(board, "board.png")`, `cad.snapshot(schematic, ...)` | Refused (`ValueError`), in one line naming KiCad's own plot: `cad run kicad-cli pcb export png ...` (a schematic's `sch export png ...`) |
+| `cad.kicad_pcb.snapshot(...)`, `cad.kicad_sch.snapshot(...)` (0.11's spellings of the line above) | Gone: either name raises `ImportError` in one line naming the same plot |
+| `cad.inspect(board)`, `cad.inspect(schematic, ref)`: a board's format, thickness, size, layers, parts and nets; a schematic's sheets, parts and nets, and what a reference names | Refused (`ValueError`), in one line naming what reads it now: KiCad's own summary of a board, `cad run kicad-cli pcb export stats ...`, and KiPy inside the file's edit (`with kicad_pcb.edit(path) as board:` `board.get_footprints()`, `board.get_nets()`; a schematic's `schematic.get_symbols()`) |
+| `cad.kicad_pcb.inspect(board)`, `cad.kicad_sch.inspect(schematic, ref)` (0.11's spellings of the line above) | Gone: either name raises `ImportError` in one line naming the same |
+| `cad.kicad_pcb.read(board)` (the board's index: its parts, pads, nets, tracks, vias, zones and outline, and `resolve(ref)`), `cad.kicad_pcb.inside(...)` (the even-odd test of its shapes), `cad.kicad_sch.read(schematic)` (the hierarchy's sheets, symbols, pins and nets, and `resolve(ref)`) | Gone: each name raises `ImportError` in one line saying so, and that a board or a schematic is read through KiPy inside its edit: `with kicad_pcb.edit(path) as board:` then `board.get_footprints()`, `board.get_nets()`, `board.get_tracks()`; a schematic's `schematic.get_symbols()`. A block that changes nothing saves nothing, and KiCad's netlist of a schematic is `cad export SCHEMATIC design.net` |
+
+## How long an earlier spelling lasts
+
+A `cad` command or option the skills used is replaced, not kept: its old spelling answers in one line with the
+new one. A library spelling keeps working, with a warning, for at least one minor release. These changes of 0.12
+end without that release, because what they answered is no longer in cad to answer it:
+
+- `cad.kicad.route` and `cad.kicad.Routed` ([The router is no longer part of cad](#the-router-is-no-longer-part-of-cad)):
+  the router left the product, and cad refers to no code outside itself that could take the call;
+- the fields `cad kicad drc` and `cad kicad erc` no longer report ([KiCad's checks and edits](#kicads-checks-and-edits-tiers-1-and-2)):
+  cad worked them out from its own reading of the saved files, which it no longer does; KiCad's own report is
+  what is left;
+- `cad.kicad_pcb.snapshot` and `cad.kicad_sch.snapshot`, `cad.kicad_pcb.inspect` and `cad.kicad_sch.inspect`
+  ([What cad drew and read of a board or a schematic](#what-cad-drew-and-read-of-a-board-or-a-schematic)): the
+  painters that drew a board and a schematic, and the summaries that said what one holds, left the product, and
+  KiCad's own plots and reports and KiPy are what is left;
+- `cad.kicad_pcb.read`, `cad.kicad_pcb.inside` and `cad.kicad_sch.read` (the same section): the reader they answered
+  with is the viewer's alone now, and leaves cad when the page reads the files itself; a release that kept them working
+  would keep it in the library a script imports, and KiPy, inside the file's edit, is what is left.
+
+Nothing another program calls (an installer, an earlier release's updater, an agent app's launch) is removed
+before its replacement ships: `cad setup --engine-update`, `cad plugin update` and `cad plugin --refresh` run as they did.
+
+## The viewer
+
+- **Recents lists a model as its file** (`arm.xbf`), with the file's size and time, and a file that
+  is gone is on no list.
+- **A KiCad board and a schematic are plotted in the page**, from the files of their project, on the engine's page,
+  the CAD app's and a share's alike: the view is drawn again when the `.kicad_pro` or any sheet is saved, and a Quick
+  Edit of either carries no snapshot packet. A sheet outside the schematic's folder (`../common/power.kicad_sch`) is
+  drawn as before where the server opens it (a KiCad sheet the hierarchy names); files opened in the page itself
+  hold none past their folder, and draw such a sheet as not there.
+- **A board is drawn flat; its 3D view is gone.** Display has no 2D/3D Mode and the key 3 does nothing; a board's
+  Preview is the bare board, lit, its faces the 2D pictures. To see the board with its parts' 3D models, export it
+  (`cad export BOARD board.glb`, or `board.step`) and open that file.
+- **The Params tab has no Save; it hands the values to the agent.** Values tried in a model's Params tab are still
+  previewed at once, and nothing writes the model's script: Quick Edit's Params chip puts the values chosen in the
+  prompt, and the agent sets them in the code and runs the script. A notice dismissed in a CAD view is kept in the
+  person's settings, so it stays dismissed in every view of both apps.
+- **A board's pours are drawn as the file saved them.** 0.11 had KiCad refill a copy's zones before it drew a board
+  (fetching kicode to do it); nothing refills them now, so a pour KiCad has not filled since the copper last moved is
+  drawn as it was saved, or not at all. Fill the zones in KiCad (`B`) and save, or refill and save them with KiCad's
+  own command line: `cad run kicad-cli pcb drc --refill-zones --save-board BOARD.kicad_pcb` (which writes its DRC
+  report too). `CAD_KICAD_REFILL`, which turned 0.11's refill off, is gone and read by nothing.
+- **A board's export downloads** are KiCad's of the board as saved, as in 0.11 (its pours the file's: no export
+  refills them). A download kept from an earlier export of the same board is answered again only for the same board
+  and project file and the same KiCad (cad's release and its `kicode`), where 0.11's key was the board, its project
+  file and rules, and cad's plotting code: the first export after an update runs KiCad again, and a change to the
+  board's `.kicad_dru` alone no longer does.
+
+## The HTTP API (tier 4)
+
+The engine's HTTP API is the release's own: the page, the CAD app and the engine ship together, and the API changes
+with them, unnumbered, under `/api` ([Wire format](../../packages/cad/src/cad_server/engine/docs/wire-format.md)).
+Every route under `/api/v1` is gone -- a 404 naming the API's routes -- but one: `GET /api/v1/server` answers
+`{"release", "instance", "identityToken"}` and nothing else, so a page of 0.11 open while cad updated sees the new
+release and reloads into its page. A program that read the engine's routes reads these instead:
+
+| 0.11 | 0.12 |
+| --- | --- |
+| `GET /api/v1/server` | `GET /api/server`: `instance`, `identityToken`, `release`, `update` (0.11's `cadUpdate`), `notices` (0.11's `cadNotices`), `platform`, `home`, `start` and `capabilities` (`pick`, `pickAny`, `reveal`, `link`, `activity`). No `app`, `user`, `port`, `pid` or `kinds`: what a document exports is its read's `exports`. The engine's facts are said again on the event stream (`engine`) as they change |
+| `GET /api/v1/documents` (Recents), `GET /api/v1/projects`, `GET /api/v1/projects/<id>?path=&q=` | `GET /api/home?place=recents`, `starred`, `projects`, `project/<id>[/<path>]` (`&q=` a search): one read of a place, its rows, the projects and its `revision`, which the event stream's `home` event says again as it moves. A row is starred (0.11's `pinned`), and a file that is gone is listed `gone` |
+| `PATCH /api/v1/documents` | `POST /api/home` with `{"action", "id"}`: `star`, `unstar` (0.11's `pin`, `unpin`), `opened`, `picture` (0.11's `thumbnail`, with the `version` it was read at) and `count`. `remove` is gone: nothing a page asks forgets a file that is there |
+| `POST /api/v1/documents`, `GET /api/v1/documents?path=`, `GET /api/v1/documents/<id>` | `GET /api/documents?path=<absolute path>`, `GET /api/documents/<id>`: a document's one read for every type -- its files, each with its size and version, its build, a model's parameters with whether a preview may set them, its `exports` and what this computer knows of it -- in place of the envelope. A 404 is `{"error", "hint", "path"?}` |
+| `/api/v1/documents/<kind>/<id>/source`, `.../project`, `.../source?name=`, a DXF's `drawing` | `GET /api/documents/<id>/file?name=`: each file its read lists, by that name, its version in `x-cad-version`. A KiCad board's files are the board and the `.kicad_pro` beside it, a schematic's every sheet and its root's project file, read and plotted by the page itself |
+| `GET /api/v1/documents/<id>/version?after=` | `GET /api/events?doc=<id>`: the document's `document` and `build` events as they change, beside the home's places, export jobs, the engine's facts and the settings, on one stream a page |
+| `GET /api/v1/documents/<id>/thumbnail` | `GET /api/documents/<id>/thumbnail` |
+| `POST /api/v1/documents/xbf/<id>/preview` | `POST /api/documents/<id>/preview`, answered with the preview's read; the preview's file is read by `file?name=` under its own id. 0.11's `POST /api/v1/documents/model/<id>/parameters` is gone with the Params tab's Save: no route writes a model's code |
+| `POST /api/v1/documents/<id>/exports`, `GET /api/v1/exports[/<job>[/file]]` | `POST /api/documents/<id>/exports` with `source: {"doc", "revision"}` (the read's `version`), `GET /api/exports[/<job>[/file]]`; a job is heard on the event stream (`export`) |
+| `POST /api/v1/projects`, `DELETE /api/v1/projects/<id>` | `POST /api/projects`, `DELETE /api/projects/<id>` |
+| `GET\|PUT /api/v1/settings` | `GET\|PUT /api/settings`, which gains `notices`, `{"dismissed": [<notice id>, ...]}`: the notices the person dismissed, added to by `PUT` and never taken from |
+| `/api/v1/local/reveal`, `clipboard`, `pick`, `activity`, `link`, `open-in`, `open` | The same under `/api/local`. Open in offers the operating system's own handler only for the kinds listed for it (text, PDF, images, other CAD tools' files, cad's own formats but KiCad's), never for code, a model's script included (`default: false`), and on Linux only where `xdg-open` is installed; `POST /api/local/open` refuses what is not offered, and an app that cannot be started, with 400 (it was 500). `folder` and `files` are gone |
+| `POST /api/v1/local/update` | `POST /api/local/update`, answered with the engine's facts as the `engine` event says them |
+| `GET /api/v1/look/environment` | `GET /api/look/environment` |
+| Kind `model` and every kind's reads: a kernel document's `structure`, `parts/...`, `measure`, `kinematics`, `pose`, `mesh`; a board's and a schematic's `plot`, a board's `models` and `drc` | Gone. A model's document is its `.xbf`, kind `xbf`, whoever made it, exporting what an `.xbf` exports (its own bytes as `original`). The page reads a document's files and derives what it draws itself; a board's 3D with its parts' models is `cad export BOARD board.glb`, and KiCad's design rule check `cad kicad drc BOARD` |

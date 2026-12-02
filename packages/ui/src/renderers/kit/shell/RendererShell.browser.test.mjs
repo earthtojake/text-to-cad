@@ -1,11 +1,14 @@
 import assert from 'node:assert/strict';
+import { pressInPreview } from '../../harness/preview.mjs';
 import { after, before, test } from 'node:test';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { createServer } from 'node:http';
 import { harnessBundle } from '../../harness/bundle.mjs';
+import { documentRoutes } from '../../harness/documents.mjs';
 import { chromium } from 'playwright';
 import { PNG } from 'pngjs';
+import { fixtureDxf } from '@cad/core/lib/xbf/__fixtures__/served.js';
 import * as THREE from 'three';
 import { fitRoom, interactiveCameraFrameForBounds } from '../../../../dist/renderers/kit/camera/viewportCameraFit.js';
 import { DEFAULT_VIEW_DIRECTION, WORLD_UP } from '../../../../dist/renderers/kit/camera/viewportCameraKit.js';
@@ -44,15 +47,16 @@ after(async () => {
  * behind it (it answers `true` for what it served). A harness-only renderer's files are its own,
  * so an empty catalog serves it, and the fonts it asks for are not found.
  */
+/** A mesh file the engine holds as its document (`/api/documents`, its bytes by name), at `/models/<name>`. */
+const meshDocument = (name, bytes) => documentRoutes([{ path: `/models/${name}`, id: name, version: () => 'v1', size: () => bytes.length, bytes: () => bytes }]);
+
 async function serve(t, route = () => false) {
   const server = createServer((request, response) => {
     const url = new URL(request.url, 'http://test');
     const root = url.pathname.split('/')[1];
     if (url.pathname === '/harness.js') { response.setHeader('Content-Type', 'text/javascript'); response.end(bundle); }
     else if (url.pathname === '/styles.css') { response.setHeader('Content-Type', 'text/css'); response.end(compiledCss); }
-    else if (route(url, root, response)) return;
-    else if (url.pathname.endsWith('/api/v1/documents')) { response.setHeader('Content-Type', 'application/json'); response.end(JSON.stringify({ documents: ([]).map(entry => ({ entry, revision: entry.hash })) })); }
-    else if (url.pathname.endsWith('/api/v1/server')) { response.setHeader('Content-Type', 'application/json'); response.end(JSON.stringify({ backend: 'cadgen' })); }
+    else if (route(url, root, response, request)) return;
     else if (/\.(woff2|ttf)$/.test(url.pathname)) { response.statusCode = 404; response.end(); }
     else { response.setHeader('Content-Type', 'text/html'); response.end(`<!doctype html><html><head><title>Host title</title><link rel="stylesheet" href="/styles.css">${HARNESS_SIZE}</head><body><div id="root"></div><script type="module" src="/harness.js"></script></body></html>`); }
   });
@@ -95,7 +99,7 @@ test('a phone\'s scale: the primitives read the tokens (36px controls, each text
   await page.addStyleTag({ content: '#root > div { width: 390px !important; height: 700px !important; }' });
   const pane = page.getByTestId('one');
   await pane.locator('[data-viewer-navbar] [data-testid="file-actions"]').waitFor();
-  const SELECTORS = ['[data-navbar-panel="left"]', '[data-navbar-menu]', '[data-file-name]', '[data-testid="file-actions"]'];
+  const SELECTORS = ['[data-navbar-logo]', '[data-navbar-panel="left"]', '[data-file-name]', '[data-testid="file-actions"]'];
   const row = () => pane.locator('[data-viewer-navbar]').evaluate((bar, selectors) => {
     const top = bar.getBoundingClientRect();
     const boxes = selectors.map(selector => bar.querySelector(selector).getBoundingClientRect());
@@ -103,7 +107,9 @@ test('a phone\'s scale: the primitives read the tokens (36px controls, each text
       gaps: boxes.slice(1).map((box, at) => Math.round(box.left - boxes[at].right)), centred: boxes.every(box => Math.abs(box.top + box.height / 2 - (top.top + top.height / 2)) < 1) };
   }, SELECTORS);
   await page.waitForFunction(() => document.querySelector('[data-testid="one"] [data-viewer-navbar]').getBoundingClientRect().height === 48);
-  assert.deepEqual(await row(), { left: 10, heights: [36, 36, 36, 36], widths: [36, 36, 36], gaps: [0, 0, 0], centred: true }, 'the left end, regular');
+  // The name is text, no control: its line's height, centred on the row with the controls either side of it.
+  // The logo first, on the row's 8px, then the toggle, the name and the ⋯.
+  assert.deepEqual(await row(), { left: 8, heights: [36, 36, 20, 36], widths: [36, 36, 36], gaps: [0, 0, 0], centred: true }, 'the left end, regular');
   // What each primitive draws at, read off the page: [height, font size / line height].
   const drawn = selector => page.locator(selector).first().evaluate(element => {
     const style = getComputedStyle(element);
@@ -124,11 +130,14 @@ test('a phone\'s scale: the primitives read the tokens (36px controls, each text
     const style = getComputedStyle(element);
     return { fill: style.backgroundColor, ring: element.matches(':focus-visible') };
   });
-  for (const selector of ['[data-navbar-menu]', '[data-file-name]']) {
+  // The logo is the way home where the host has one (no menu of its own); the ⋯ opens its menu.
+  for (const selector of ['[data-navbar-logo]', '[data-testid="file-actions"]']) {
     await pane.locator(`[data-viewer-navbar] ${selector}`).tap();
-    await page.waitForFunction(selector => document.querySelector(`[data-testid="one"] [data-viewer-navbar] ${selector}`).getAttribute('data-state') === 'open', selector);
-    await page.touchscreen.tap(200, 500);
-    await page.waitForFunction(selector => document.querySelector(`[data-testid="one"] [data-viewer-navbar] ${selector}`).getAttribute('data-state') === 'closed', selector);
+    if (selector !== '[data-navbar-logo]') {
+      await page.waitForFunction(selector => document.querySelector(`[data-testid="one"] [data-viewer-navbar] ${selector}`).getAttribute('data-state') === 'open', selector);
+      await page.touchscreen.tap(200, 500);
+      await page.waitForFunction(selector => document.querySelector(`[data-testid="one"] [data-viewer-navbar] ${selector}`).getAttribute('data-state') === 'closed', selector);
+    }
     // Its colour transition (`transition-colors`) run out: what is left is what stays.
     await page.waitForFunction(selector => document.querySelector(`[data-testid="one"] [data-viewer-navbar] ${selector}`).getAnimations()
       .every(animation => animation.playState === 'finished'), selector);
@@ -219,6 +228,37 @@ for (const phone of [true, false]) {
   });
 }
 
+// The logo is the way home, so it stands in one place on every page (`docs/viewer-ux.md`, "The navbar"): first in the
+// row, its drawn mark on the page's 16px line, over the home (its sidebar's toggle after it), over a document with a
+// panel (the panel's toggle after it) and over a page with no toggle (a file no renderer opens) alike.
+test('the logo stands in one place on every page: over the home, over a document with a panel, and over a page with no toggle', async (t) => {
+  const origin = await serve(t);
+  const { page } = await newPage(t);
+  const pane = page.getByTestId('one');
+  const lead = () => pane.locator('[data-viewer-navbar] nav').evaluate(nav => {
+    const mark = nav.querySelector('[data-navbar-logo] img').getBoundingClientRect(), bar = nav.closest('[data-viewer-navbar]').getBoundingClientRect();
+    const toggle = nav.querySelector('[data-navbar-panel="left"]');
+    return { mark: mark.left + 2 - bar.left, first: nav.firstElementChild.hasAttribute('data-navbar-logo'),
+      toggle: toggle ? toggle.getBoundingClientRect().left - bar.left : null };
+  });
+  const seen = {};
+  const pages = [['home', 'home', () => pane.locator('[data-viewer-navbar] [data-navbar-home] input')], ['panel', 'panel.harness', () => pane.locator('[data-viewer-navbar] [data-navbar-panel="left"]')],
+    ['none', 'nothing.unopenable', () => pane.getByText('Could not open that file')]];
+  for (const [name, address, ready] of pages) {
+    await page.goto(`${origin}/?file=${address}&home=1`);
+    await ready().first().waitFor();
+    await settle(page);
+    seen[name] = await lead();
+    // The keyboard goes as the eye does: from the logo to the toggle.
+    if (name === 'panel') {
+      await pane.locator('[data-viewer-navbar] [data-navbar-logo]').focus();
+      await page.keyboard.press('Tab');
+      assert.equal(await page.evaluate(() => document.activeElement?.getAttribute('data-navbar-panel')), 'left', 'Tab from the logo is the toggle');
+    }
+  }
+  assert.deepEqual(seen, { home: { mark: 16, first: true, toggle: 36 }, panel: { mark: 16, first: true, toggle: 36 }, none: { mark: 16, first: true, toggle: null } });
+});
+
 // Every popup trigger a finger reaches on a phone (`docs/design-system.md`, "Dropdowns": ONE touch rule, the trigger's): on the
 // view (the navbar, the strip), in the Display card, in the sidebar sheet and in Preview's Settings, a tap opens its
 // popup and a second tap on the same trigger shuts it.
@@ -305,7 +345,8 @@ test('a finger on a phone: the navbar\'s menus stay open, a held press opens the
   await page.addStyleTag({ content: '#root > div { width: 390px !important; height: 700px !important; }' });
   const pane = page.getByTestId('one');
   await pane.locator('[data-viewer-navbar] [data-testid="file-actions"]').waitFor();
-  for (const [selector, name] of [['[data-navbar-menu]', 'app menu'], ['[data-testid="file-actions"]', '⋯']]) {
+  // The ⋯ (the app's menu is the home's where the host has a home: `ModelLibrary.browser.test.mjs` taps it there).
+  for (const [selector, name] of [['[data-testid="file-actions"]', '⋯']]) {
     const trigger = pane.locator(`[data-viewer-navbar] ${selector}`);
     await trigger.tap();
     await page.locator('[role=menu]').first().waitFor();
@@ -419,13 +460,9 @@ test('a phone\'s tools centre on the viewport as space runs out; its Display and
 // layers): the strip stands on the centre of the WHOLE view however the left panel is opened and shut; the panel stands
 // over the picture, which keeps the whole view, open or shut; and on a phone the strip is centred with no panel.
 const LAYERED = JSON.parse(await readFile(new URL('../../dxf/__fixtures__/layered.drawing.json', import.meta.url), 'utf8'));
-const drawingRoute = (url, root, response) => {
-  if (url.pathname.endsWith('/drawing')) { response.setHeader('Content-Type', 'application/json'); response.end(JSON.stringify(LAYERED)); return true; }
-  if (!url.pathname.endsWith('/api/v1/documents')) return false;
-  response.setHeader('Content-Type', 'application/json');
-  response.end(JSON.stringify({ id: 'layered.dxf', kind: 'dxf', api: '/api/v1/documents/dxf/layered.dxf',
-    documents: [{ entry: { kind: 'dxf', file: '/models/layered.dxf', url: '/layered.dxf', hash: `${root}-layered`, bytes: 4096 }, revision: `${root}-layered` }] }));
-  return true;
+const layered = documentRoutes([{ path: '/models/layered.dxf', id: 'layered.dxf', version: () => 'v1', bytes: () => Buffer.from(fixtureDxf(LAYERED)) }]);
+const drawingRoute = (url, root, response, request) => {
+  return layered.answer(request, response, url);
 };
 for (const [what, file, route, groups] of [['a 3D view', 'panel.harness', undefined, ['projection', 'display', 'background', 'grid']],
   ['a flat view', 'layered.dxf', drawingRoute, ['background']]]) {
@@ -669,20 +706,10 @@ test('Preview\'s bar takes the backdrop\'s ink: dark text on a light backdrop in
 
 test('a shell renderer restores isolated view state on a remount', async (t) => {
   const requests = [];
-  const catalogFiles = [];
-  const origin = await serve(t, (url, root, response) => {
-    requests.push(url.pathname);
-    if (url.pathname.endsWith('/api/v1/documents')) {
-      // The catalog holds the files on screen: asked for one by its absolute path, it lists it.
-      response.setHeader('Content-Type', 'application/json');
-      catalogFiles.push({ root, file: url.searchParams.get('path') });
-      const entries = url.searchParams.get('path') === '/models/part.stl'
-        ? [{ kind: 'stl', file: '/models/part.stl', url: '/mesh.stl', hash: root, bytes: mesh.length }] : [];
-      response.end(JSON.stringify({ documents: entries.map(entry => ({ entry, revision: entry.hash })) }));
-      return true;
-    }
-    if (url.pathname.endsWith('/mesh.stl')) { response.end(mesh); return true; }
-    return false;
+  const part = meshDocument('part.stl', Buffer.from(mesh));
+  const origin = await serve(t, (url, root, response, request) => {
+    requests.push(`${url.pathname}${url.search}`);
+    return part.answer(request, response, url);
   });
   // A Retina page: the drawing buffer is device pixels, and a quality switch resizes it.
   const { page, errors } = await newPage(t, { deviceScaleFactor: 2, timeout: 10000 });
@@ -733,7 +760,7 @@ test('a shell renderer restores isolated view state on a remount', async (t) => 
   const cameraZoom = id => page.evaluate(pane => window.cadHarness[pane].controller?.readState().camera?.zoom ?? null, id);
   await displayButton(first).waitFor().catch(async (error) => { throw new Error(`${error.message}; page errors: ${errors.join('; ')}; body: ${await page.locator("body").innerText()}; requests: ${requests.join(", ")}`); });
   await page.waitForFunction(() => Object.keys(window.cadHarness.state.renderers || {}).length > 0);
-  assert.ok(catalogFiles.some(({ root, file }) => root === 'one' && file === '/models/part.stl'), 'the file was read by its absolute path');
+  assert.ok(requests.includes('/one/api/documents?path=%2Fmodels%2Fpart.stl'), 'the file was read by its absolute path');
 
   // The camera is moved through the live controller: there is no zoom control in the viewer to press.
   // A view refuses commands until it has drawn its file (`liveBinding.ts`), which a software GL
@@ -752,7 +779,7 @@ test('a shell renderer restores isolated view state on a remount', async (t) => 
   assert.equal(await page.getByTestId('two').locator('[data-view-cube], [data-zoom-pill]').count(), 0, 'and no cube or zoom');
   await page.waitForFunction(() => window.cadHarness.b.controller?.readState().loading === false);
   assert.equal(await cameraZoom('b'), 1, 'a sibling renderer opens at its own framing');
-  assert.ok(requests.includes('/two/mesh.stl'));
+  assert.ok(requests.includes('/two/api/documents?path=%2Fmodels%2Fpart.stl'), 'the second pane opened the document through its own backend');
   assert.ok(Math.abs(await cameraZoom('a') - 1.1) < 1e-6, 'the first pane kept the camera it was given');
   // A second pane changes the first viewport's dimensions. Let its resize
   // observer and camera event publish before taking the saved snapshot.
@@ -811,7 +838,8 @@ test('a shell renderer restores isolated view state on a remount', async (t) => 
   await page.waitForFunction(() => Math.abs((window.cadHarness.a.controller.readState().camera?.zoom ?? 0) - 1.1) < 1e-6);
   const after = await page.evaluate(() => window.cadHarness.state);
   assert.deepEqual(structuredClone(after.renderers), structuredClone(before.renderers));
-  assert.equal(requests.filter((path) => path === '/one/mesh.stl').length, 1, 'reopening a file reuses its decoded mesh without another asset request');
+  assert.equal(requests.filter((path) => path === '/one/api/documents/part.stl/file?name=part.stl').length, 1,
+    'reopening a file reuses its decoded mesh: its bytes are not read again');
 
   // The live canvas at Retina: a drag drops the drawing buffer to the interaction pixel ratio
   // and its end restores it. Every buffer that clears is drawn again in the same task.
@@ -834,13 +862,9 @@ test('a shell renderer restores isolated view state on a remount', async (t) => 
 });
 
 test('every view draws through the one GPU device: a view that goes leaves it and no listener on the page, and a lost device is recovered for the view on screen', async (t) => {
-  const origin = await serve(t, (url, root, response) => {
-    if (url.pathname.endsWith('/api/v1/documents')) {
-      response.setHeader('Content-Type', 'application/json');
-      response.end(JSON.stringify({ documents: ([{ kind: 'stl', file: '/models/part.stl', url: '/mesh.stl', hash: root, bytes: mesh.length }]).map(entry => ({ entry, revision: entry.hash })) }));
-      return true;
-    }
-    if (url.pathname.endsWith('/mesh.stl')) { response.end(mesh); return true; }
+  const part = meshDocument('part.stl', Buffer.from(mesh));
+  const origin = await serve(t, (url, root, response, request) => {
+    if (part.answer(request, response, url)) return true;
     return false;
   });
   const { page, errors } = await newPage(t);
@@ -933,14 +957,9 @@ const widePlate = `solid plate\n${WIDE_TRIANGLES.map(triangle =>
 ).join('\n')}\nendsolid plate\n`;
 
 test('a file opens framed at 100% of its own ruler: the open fit is the fit, whatever lens it was taken under', async (t) => {
-  const origin = await serve(t, (url, root, response) => {
-    if (url.pathname.endsWith('/api/v1/documents')) {
-      response.setHeader('Content-Type', 'application/json');
-      response.end(JSON.stringify({ documents: ([
-        { kind: 'stl', file: '/models/plate.stl', url: '/plate.stl', hash: root, bytes: widePlate.length }]).map(entry => ({ entry, revision: entry.hash })) }));
-      return true;
-    }
-    if (url.pathname.endsWith('/plate.stl')) { response.end(widePlate); return true; }
+  const plate = meshDocument('plate.stl', Buffer.from(widePlate));
+  const origin = await serve(t, (url, root, response, request) => {
+    if (plate.answer(request, response, url)) return true;
     return false;
   });
   const { page, errors } = await newPage(t);
@@ -1373,7 +1392,9 @@ test('a renderer says more about its load than a download: finding the file, edi
   await pane.getByRole('button', { name: 'Preview', exact: true }).click();
   await pane.locator('[data-preview-bar]').waitFor();
   assert.equal(await quickEdit.isVisible(), false, 'Quick Edit is away in Preview: nothing of it meets the playbar');
-  await pane.getByRole('button', { name: 'Exit preview', exact: true }).click();
+  // Preview's bar goes while the pointer rests (`usePreviewIdle`): pressed as a person presses it, the bar brought back
+  // first (`harness/preview.mjs`), else the press can land on the view under a bar gone already.
+  await pressInPreview(page, pane, pane.getByRole('button', { name: 'Exit preview', exact: true }));
   await quickEdit.waitFor();
   assert.match(await note.innerText(), /^One line\./, 'its note kept');
   assert.deepEqual(errors, []);

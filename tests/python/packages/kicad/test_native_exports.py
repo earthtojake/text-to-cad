@@ -5,8 +5,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from cad.engine.formats.kicad import sexpr
 from tests.python.support import kicode
+from tests.python.support.kicad_reader import quote
 
 # Stable KiCad 9 syntax, so the same file loads in 9, 10 and the nightly: a 40 x 30 mm board, one 0603-like
 # resistor R1 at (20, 15) and a mounting hole H1 at (5, 5) that the placement file leaves out.
@@ -159,7 +159,7 @@ class StepWithoutModels(unittest.TestCase):
             (root / "only.wrl").write_text("#VRML V2.0 utf8\nShape { geometry Box { size 1 1 1 } }\n", encoding="utf-8")
             r1 = '(attr smd)\n  (pad "1"'
             # The paths are written as KiCad writes a string: a Windows path's backslashes escaped.
-            gone, vrml = (sexpr.quote(str(path)) for path in (root / "gone" / "missing.step", root / "only.wrl"))
+            gone, vrml = (quote(str(path)) for path in (root / "gone" / "missing.step", root / "only.wrl"))
             board = BOARD.replace(r1, f'(attr smd)\n  (model {gone})\n  (pad "1"', 1)
             board = board.replace('(attr board_only', f'(model {vrml})\n  (attr board_only', 1)
             self.assertEqual(board.count("(model "), 2)
@@ -169,7 +169,7 @@ class StepWithoutModels(unittest.TestCase):
             (step,) = [Path(written) for written in found["written"]]
             self.assertTrue(step.read_text(encoding="utf-8", errors="replace").startswith("ISO-10303-21"))
             said = " ".join(found["warnings"])
-            self.assertIn("board.step is written", said)
+            self.assertIn("the STEP is written", said)
             self.assertIn("R1", said)
             self.assertIn("VRML", said)
 
@@ -204,10 +204,10 @@ class StepWithoutModels(unittest.TestCase):
 
 
 class StepWithLibraryModels(unittest.TestCase):
-    """A part whose 3D model names KiCad's 3D library: kicad-cli is given the library the board's view reads."""
+    """A part whose 3D model names KiCad's 3D library: kicad-cli is given the library the resolver finds it in."""
 
-    def test_library_models_are_read_where_the_board_view_reads_them(self):
-        """A model named in KiCad's 3D library is in the STEP, read in the folders the board's 3D view reads
+    def test_library_models_are_read_where_the_resolver_finds_them(self):
+        """A model named in KiCad's 3D library is in the STEP, read in the folders the resolver reads
         (here two that ``CAD_KICAD_3DMODELS`` names, standing for KiCad's installed library), never where the
         caller's own ``KICAD10_3DMODEL_DIR`` points: any library variable, a KiCad 8 ``.wrl`` name read as
         the STEP beside it, each in whichever folder holds it. ``cad run kicad-cli`` reads the first folder."""

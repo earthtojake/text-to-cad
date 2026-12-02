@@ -489,7 +489,7 @@ class Computer:
 
     def stop(self, cad: Path | None = None, seconds: float = GONE_SECONDS) -> list[str]:
         """The computer's cad server stopped by its own command, every process from its folder awaited until gone
-        (``cad stop`` returns once the server's door is shut and its lock free: the server's process is still
+        (``cad server stop`` returns once the server's door is shut and its lock free: the server's process is still
         exiting then, and a kernel worker's multiprocessing resource tracker ends only after the worker), then what
         is still running after ``seconds`` ended. What had to be ended, which the caller treats as left behind."""
         if cad is not None and cad.exists():
@@ -800,14 +800,23 @@ def stamp(patch: int = 9999, version: str | None = None) -> str:
 def publish(wheels: Path, version: str, out: Path, *, replace: dict[str, bytes] | None = None,
             commands: bool = True, requires: list[str] | None = None) -> list[Path]:
     """Every wheel of one release in ``wheels`` (cad's and its aliases': cad-server, cad-mcp, cadgen) written into
-    ``out`` as release ``version`` (``rewrite``; ``replace``, ``commands`` and ``requires`` apply to cad's own wheel).
-    The wheels written."""
+    ``out`` as release ``version`` (``rewrite``; ``replace``, ``commands`` and ``requires`` apply to cad's own wheel),
+    and beside them, as it is, the cad-occt wheel cad requires, from ``wheels``' ``cad-occt`` folder (where
+    scripts/release/check-wheel-contents.sh and tests/python/support/machine.py leave it): cad-occt is its own
+    distribution, at its own version, which no release of cad's restamps. The wheels written."""
     found = sorted(Path(wheels).glob("*.whl"))
     releases = {path.name.split("-")[1] for path in found}
     if len(releases) != 1 or not any(path.name.startswith("cad-") for path in found):
         raise Failed(f"{wheels}: expected the wheels of one release, cad's among them: {[path.name for path in found]}")
-    return [rewrite(path, out, version, **({"replace": replace, "commands": commands, "requires": requires}
-                                            if path.name.startswith("cad-") else {})) for path in found]
+    occt = sorted((Path(wheels) / "cad-occt").glob("cad_occt-*.whl"))
+    if not occt:
+        raise Failed(f"{wheels}: no cad-occt wheel in its cad-occt folder, which cad requires")
+    out.mkdir(parents=True, exist_ok=True)
+    for wheel in occt:
+        shutil.copy2(wheel, out / wheel.name)
+    return [*(out / wheel.name for wheel in occt),
+            *(rewrite(path, out, version, **({"replace": replace, "commands": commands, "requires": requires}
+                                              if path.name.startswith("cad-") else {})) for path in found)]
 
 
 def quiet(state: Path) -> None:

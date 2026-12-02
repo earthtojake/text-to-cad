@@ -7,6 +7,7 @@ tolerance of forward kinematics, and the keys' of the bake."""
 
 from __future__ import annotations
 
+import hashlib
 import json
 import math
 import os
@@ -22,18 +23,19 @@ from typing import Any
 import numpy as np
 
 from cad.engine import build as engine_build
+from cad.engine.arithmetic import inverse, matmul, norm
 from cad.engine import document, mechanism
 from cad.engine.export.keys import KEY_DEGREES, KEY_MM
-from tests.python.support import engine_cache
+from tests.python.support import engine_restart
 
 ARM = """
 import math
 import build123d as bd
 from cad.build123d import configuration_sequence, mechanism_state
-from cad.engine import xbf
+from cad.engine import model
 
 
-@xbf("XBF/arm.xbf")
+@model("XBF/arm.xbf")
 def arm():
     base = bd.Box(100, 60, 20)
     link = bd.Pos(40, 0, 25) * bd.Box(120, 20, 10, align=(bd.Align.MIN, bd.Align.CENTER, bd.Align.CENTER))
@@ -251,11 +253,11 @@ def table(t):
 HINGE = """
 import build123d as bd
 from cad.build123d import configuration_sequence
-from cad.engine import xbf
+from cad.engine import model
 import moves
 
 
-@xbf("XBF/hinge.xbf")
+@model("XBF/hinge.xbf")
 def hinge():
     base = bd.Box(100, 60, 20)
     arm = bd.Pos(40, 0, 25) * bd.Box(120, 20, 10, align=(bd.Align.MIN, bd.Align.CENTER, bd.Align.CENTER))
@@ -295,8 +297,8 @@ class MotionReadsTest(unittest.TestCase):
         self.table(40)
 
     def restart(self) -> None:
-        """A fresh worker: nothing held but what the engine's cache kept (``engine_cache``)."""
-        engine_cache.restart(self.folder / "cache")
+        """A fresh worker: nothing held but the models' .xbf files (``engine_restart``)."""
+        engine_restart.restart()
 
     def table(self, base: float) -> None:
         path = self.folder / "table.json"
@@ -304,8 +306,8 @@ class MotionReadsTest(unittest.TestCase):
         os.utime(path, ns=(time.time_ns(), time.time_ns()))
 
     def hinge(self, *, verify: bool = False) -> dict:
-        [report] = engine_build.build(self.folder / "hinge.py", ["hinge"], cwd=self.folder, verify=verify,
-                                      cache=str(self.folder / "cache"))
+        [report] = engine_restart.build(self.folder / "hinge.py", ["hinge"], cwd=self.folder,
+                                        verify=verify)
         self.assertTrue(report["ok"], report)
         return report
 
@@ -313,7 +315,7 @@ class MotionReadsTest(unittest.TestCase):
         return document.Loaded(self.xbf).mechanism.motions["table"].keys[0][2]["elbow"][0]
 
     def test_a_file_a_motion_reads_changed_builds_the_model_again(self) -> None:
-        self.assertEqual(self.hinge()["cache"]["reason"], "the engine's cache holds none of it")
+        self.assertEqual(self.hinge()["cache"]["reason"], "it has no .xbf")
         self.assertIn(["read", "../table.json"], [row[:2] for row in document.Loaded(self.xbf).closure["inputs"]])
         self.assertEqual(self.hinge()["cache"], {"used": True, "from": "memory"})
         self.table(45)
@@ -323,7 +325,7 @@ class MotionReadsTest(unittest.TestCase):
                          "the body replayed, and its harvest is not reused: a file its function read changed")
         self.assertEqual(self.first(), 45.0, "sampled again, from the file as it is")
         self.restart()
-        self.assertEqual(self.hinge()["cache"], {"used": True, "from": "cache"})
+        self.assertEqual(self.hinge()["cache"], {"used": True, "from": "xbf"})
         self.table(50)
         self.assertEqual(self.hinge()["cache"]["reason"], "../table.json changed")
         self.assertEqual(self.first(), 50.0)
@@ -437,9 +439,15 @@ class HarvestKeptTest(unittest.TestCase):
         self.assertEqual(self.written(), cold, "the xbf, the GLB and the served structure are the fresh harvest's")
         nod = document.Loaded(self.xbf).mechanism.motions["nod"].keys
 
-        # An edit the body does not reach: replayed, and the harvest is reused.
+        # An edit the body does not reach: replayed, and the harvest is reused. What is written is the cold build's
+        # but for what names the edit: the build record's SHA-256 of the module's bytes.
+        moves = self.folder / "moves.py"
+        before = hashlib.sha256(moves.read_bytes()).hexdigest().encode("ascii")
         self.assertEqual(self.build(unused=1)["harvest"], "reused")
-        self.assertEqual(self.written(), cold)
+        after = hashlib.sha256(moves.read_bytes()).hexdigest().encode("ascii")
+        xbf, glb, structure = self.written()
+        self.assertEqual((glb, structure), cold[1:])
+        self.assertEqual((xbf.count(after), xbf.replace(after, before)), (1, cold[0]))
         # An edit of the sequence's function, in the module it is defined in: sampled again.
         report = self.build(amplitude=30)
         self.assertEqual((report["bodies"], report["harvest"]), ({"hinge.py::hinge": "run"}, "run"))
@@ -612,17 +620,54 @@ class GlbTest(_Folder):
                     self.assertTrue(np.array_equal(got, want), (name, t))
                 for at, index in enumerate(moving.instances):
                     link = moving.owner[index]
-                    matrix = worlds[link] @ moving.unrest[link] @ moving.base[index]
+                    matrix = matmul(matmul(worlds[link], moving.unrest[link]), moving.base[index])
                     self.assertTrue(np.array_equal(translations[at], matrix[:3, 3]), (name, t))
                     self.assertTrue(np.array_equal(rotations[at], _quaternion(matrix)), (name, t))
         # Every branch of the stacked quaternion (the trace's and each diagonal's), as one matrix's.
         turns = [np.eye(4)]
         for axis in range(3):
             for degrees in (10.0, 179.0, -170.0, 90.0):
-                turns.append(mechanism._rotation(axis, degrees) @ mechanism._rotation((axis + 1) % 3, degrees / 3))
+                turn = mechanism._rotation((axis + 1) % 3, degrees / 3)
+                turns.append(matmul(mechanism._rotation(axis, degrees), turn))
         stacked = motion.quaternions(np.array(turns))
         for turn, got in zip(turns, stacked, strict=True):
             self.assertTrue(np.array_equal(got, _quaternion(turn)))
+
+    def test_a_glb_s_arithmetic_is_the_same_on_every_computer(self) -> None:
+        """A GLB's bytes are a function of its document alone: the bake, the keys and the tree compute with numpy's
+        elementwise operations in index order (``engine/arithmetic.py``), never with BLAS or LAPACK, whose kernel (and
+        so whose order of summing, and whether it fuses a multiply into its add) the CPU picks; so the export is the
+        same bytes with every one of those entry points refusing, and no mirrored module spells one, ``@`` included.
+        cad-occt's core writes the same bytes from the same arithmetic (``scripts/test/test-cad-occt.sh``)."""
+        import ast
+        import inspect
+        from unittest import mock
+
+        from cad.engine.export import animation, glb, keys, motion, stl, translate
+        from cad.engine.export import mesh as placing
+
+        self.arm()
+        out = self.folder / "arm.glb"
+        translate(self.xbf, None, out)
+        refused = mock.Mock(side_effect=AssertionError("BLAS or LAPACK in a GLB's arithmetic"))
+        again = self.folder / "again.glb"
+        with mock.patch.multiple(np, dot=refused, matmul=refused, einsum=refused, inner=refused, vdot=refused), \
+                mock.patch.multiple(np.linalg, inv=refused, norm=refused, solve=refused):
+            translate(self.xbf, None, again)
+        self.assertEqual(again.read_bytes(), out.read_bytes())
+        self.assertFalse(refused.called)
+        spelled = [*(inspect.getsource(module) for module in (animation, glb, keys, motion, stl, placing)),
+                   *(inspect.getsource(item) for item in (mechanism.LinkWorlds, mechanism.pair_motion,
+                                                          mechanism.frame_matrix, mechanism._interpolated))]
+        blas = {"dot", "matmul", "einsum", "inner", "vdot", "inv", "norm", "solve", "arccos", "sum", "mean"}
+        for source in spelled:
+            for node in ast.walk(ast.parse(textwrap.dedent(source))):
+                self.assertFalse(isinstance(node, ast.BinOp) and isinstance(node.op, ast.MatMult),
+                                 f"@ at line {getattr(node, 'lineno', '?')}: arithmetic.matmul")
+                if isinstance(node, ast.Attribute) and node.attr in blas:
+                    self.assertFalse(isinstance(node.value, ast.Name) and node.value.id == "np"
+                                     or isinstance(node.value, ast.Attribute) and node.value.attr == "linalg",
+                                     f"np.{node.attr} at line {node.lineno}: engine/arithmetic.py's own")
 
     def test_a_glb_keeps_its_clips_and_the_other_exports_ignore_motions(self) -> None:
         from cad.engine.export import translate
@@ -676,7 +721,7 @@ def _quaternion(matrix: np.ndarray) -> np.ndarray:
     else:
         s = math.sqrt(1.0 + m[2, 2] - m[0, 0] - m[1, 1]) * 2
         q = np.array([(m[0, 2] + m[2, 0]) / s, (m[1, 2] + m[2, 1]) / s, 0.25 * s, (m[1, 0] - m[0, 1]) / s])
-    q /= np.linalg.norm(q)
+    q /= norm(q)
     return -q if q[3] < 0 else q
 
 
@@ -694,15 +739,15 @@ def _link_worlds(kinematics: dict, values: dict) -> list[np.ndarray]:
         for pair in list(pending):
             first, second = pair["links"]
             if pair["label"] not in values:
-                item_1, item_2 = np.linalg.inv(read(links[first]["matrix"])), np.linalg.inv(read(links[second]["matrix"]))
+                item_1, item_2 = inverse(read(links[first]["matrix"])), inverse(read(links[second]["matrix"]))
                 moved = np.eye(4)
             else:
                 item_1, item_2 = (read(frame) for frame in pair["frames"])
                 moved = mechanism.pair_motion(pair["type"], values[pair["label"]])
             if found[first] is not None and found[second] is None:
-                found[second] = found[first] @ item_1 @ moved @ np.linalg.inv(item_2)
+                found[second] = matmul(matmul(matmul(found[first], item_1), moved), inverse(item_2))
             elif found[second] is not None and found[first] is None:
-                found[first] = found[second] @ item_2 @ np.linalg.inv(moved) @ np.linalg.inv(item_1)
+                found[first] = matmul(matmul(matmul(found[second], item_2), inverse(moved)), inverse(item_1))
             elif found[first] is None:
                 continue
             pending.remove(pair)

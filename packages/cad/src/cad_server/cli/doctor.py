@@ -120,7 +120,7 @@ def _report() -> list[dict]:
 
     checks = [_check("python", INFO, f"{sys.version.split()[0]} ({sys.executable})"), _check("install", *install()),
               *(_check("private", WARNING, line) for line in private_folders()),
-              _check("data", INFO, str(state_dir())), read("cache", _cache), _kernel(),
+              _check("data", INFO, str(state_dir())), read("cache", _cache), _kernel(), read("reader", _reader),
               *(_check(line.split(" ", 1)[0], status, line.split(" ", 1)[1]) for status, line in _integrations()),
               read("server", _server), read("update", _update), _newest(), *_notices(), _installer(),
               read("attempt", _attempt),
@@ -344,15 +344,22 @@ def _catch_up() -> tuple[str, str]:
 
 
 def _cache() -> tuple[str, str]:
-    """The cache folder, and what ``cad cache prune`` would remove there and free."""
+    """The cache folder, and what ``cad cache prune`` would remove there and free: the folders of other releases, the
+    documents' folders no file needs, the hulls past their cap."""
     from cad_server.cli import cache
 
     going, _kept = cache.prunable()
-    if not going:
+    documents = cache.documents()
+    over, _held = cache.hulls()
+    said = [f"{count} {one if count == 1 else many}" for count, one, many in (
+        (len(going), "folder of other releases", "folders of other releases"),
+        (len(documents), "document's folder no file needs", "documents' folders no file needs"),
+        (len(over), "hull past the cap", "hulls past the cap")) if count]
+    if not said:
         return INFO, f"{cache.folder()}: nothing for `cad cache prune` to remove"
-    return INFO, (f"{cache.folder()}: `cad cache prune` would remove {len(going)} "
-                  f"{'folder' if len(going) == 1 else 'folders'} of other releases and free "
-                  f"{cache.size(cache.freed(path for path, _what in going))}")
+    space = cache.freed(path for path, _what, _kind in [*going, *documents]) + sum(disk for _path, disk in over)
+    listed = said[0] if len(said) == 1 else f"{', '.join(said[:-1])} and {said[-1]}"
+    return INFO, f"{cache.folder()}: `cad cache prune` would remove {listed} and free {cache.size(space)}"
 
 
 def _server() -> tuple[str, str]:
@@ -404,6 +411,21 @@ def _kernel() -> dict:
         return _check("kernel", WARNING, f"not installed — OCP is absent from {found.python} ({where})")
     return _check("kernel", FAILED, f"FAILED — {detail}", list(kernel_load_hint(detail) or system_library_hint(detail)
                                                                  or ()))
+
+
+def _reader() -> tuple[str, str]:
+    """The native reader the server reads an .xbf or a STEP with: cad-occt's library, loaded in a fresh interpreter,
+    never here (``serve.no_native_reader``'s ``load``). An install without one (the wheel of the page's module alone, a
+    checkout before its build, a library that does not load here or speaks another ABI) is a warning, said in the
+    words each read it refuses says."""
+    from cad.engine.serve import no_native_reader
+
+    lacking = no_native_reader(load=True)
+    if lacking is not None:
+        return WARNING, lacking
+    import cad_occt
+
+    return OK, f"cad-occt {cad_occt.__version__} ({cad_occt.library()})"
 
 
 def _probe_kernel(python: str | None = None) -> tuple[str, str]:

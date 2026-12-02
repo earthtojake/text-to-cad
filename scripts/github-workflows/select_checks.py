@@ -10,7 +10,7 @@ reads a file to decide.
 
 One flag, one job: a job runs whole on its flag or is skipped. `static` needs none: the
 version and tree checks, the light contracts (every policy test but HEAVY_POLICY, and
-LIGHT_SKILL_TESTS: tests that need nothing installed) and the API's tests run on every change,
+LIGHT_SKILL_TESTS: tests that need nothing installed), the API's and the share service's tests run on every change,
 so a path only they read selects nothing. The release tier (`floor`, `installer`) runs on a
 full run: a VERSION change, the nightly schedule, a dispatch, Publish Release's call.
 
@@ -47,7 +47,15 @@ PACKAGES_SUITE = "tests/python/packages"
 POLICY_SUITE = "tests/python/global"
 SKILL_SUITES = "tests/python/skills"
 FLAGS = ("core_js", "web_ui", "web_client", "web_viewer", "mcp", "docs", "packaging", "kicad", "fea", "bpy", "floor",
-         "routing", "installer")
+         "installer", "cad_occt", "cad_occt_build")
+# The jobs that take what test.yml's cad-occt-build makes for the run: the view core's module (the cad-occt-modules
+# action) -- the view core's check, the wheel's (packaging), the bundled viewer's (web_viewer) and the installers'
+# rehearsals (installer), which build wheels -- and cad-occt's native library for the job's system (the
+# cad-occt-library action), which every job that installs cad takes: the packages' suites (packages, on Linux and
+# Windows, and on the floor), the integrations' (fea, bpy, kicad) and the skills'.
+# Wherever one runs, cad_occt_build runs first.
+CAD_OCCT_CONSUMERS = ("cad_occt", "packaging", "web_viewer", "installer", "packages", "floor", "fea", "bpy", "kicad",
+                      "skills")
 # How many jobs the packages' suites are split over when they run whole (CAD_TEST_SHARD); a
 # narrowed selection runs in one. Windows starts every process slower, so it takes one more.
 SHARDS = {"linux": 2, "windows": 3}
@@ -105,12 +113,12 @@ LIGHT_SKILL_TESTS = (
 PACKAGES = ("packages/cad/**", "packages/aliases/**", "scripts/bundle/**")
 # Whatever runs the packages: their suites on both platforms, the policy tests and skill suites
 # that load them, the wheels, the bundled viewer served through them, and the jobs that run them
-# with a tool installed as a person has it (netgen and CalculiX, KiCad, Blender) or on the third
-# C library. Those four are minutes together and never the longest job, so every package change
+# with a tool installed as a person has it (netgen and CalculiX, KiCad, Blender). Those three are
+# minutes together and never the longest job, so every package change
 # runs them: a list of the modules each one reaches was the table's most intricate part, and
 # the one a new import silently outgrew.
 PACKAGE_CONSUMERS = select(
-    flags=["packaging", "web_viewer", "fea", "kicad", "bpy", "routing"],
+    flags=["packaging", "web_viewer", "fea", "kicad", "bpy"],
     packages=[PACKAGES_SUITE], policy=[POLICY_SUITE], skills=[SKILL_SUITES],
 )
 
@@ -193,7 +201,21 @@ RULES: tuple[Rule, ...] = (
     Rule(("packages/ui/**",), select(flags=["web_ui", "web_client", "web_viewer", "mcp", "packaging"])),
     Rule(("apps/web/**",), select(flags=["web_client", "web_viewer", "packaging"])),
     Rule(("apps/mcp/**",), select(flags=["mcp", "packaging"])),
+    # cad-occt: its job holds the module, the native library and the wheel to the engine, whose code the core follows
+    # (packages/cad-occt/README.md names it), so a change to that code runs it too. Its suite and runner are that job's
+    # alone. cad requires cad-occt: whatever runs the packages reads every kernel file through its library, the wheels
+    # carry it and the page reads every model with its module, so a change to the package runs all of that too.
+    Rule(("scripts/test/test-cad-occt.sh", "tests/python/packages/cad_occt/**"), select(flags=["cad_occt"]), final=True),
+    Rule(("packages/cad-occt/**",), PACKAGE_CONSUMERS | select(flags=["cad_occt"])),
+    Rule(("packages/cad-occt/licenses/**",), select(flags=["web_client"])),  # the viewer's asset script ships them
+    Rule(tuple(f"packages/cad/src/cad/engine/{path}" for path in (
+        "mesh.py", "mesh_format.py", "document.py", "mechanism.py", "kernel/bounds.py", "export/**",
+        "step_style.py")),
+        select(flags=["cad_occt"])),
     Rule(("apps/api/**",), NOTHING),  # its tests need no install: static runs them on every change
+    Rule(("apps/share/**",), NOTHING),  # likewise the share service's
+    # ...but viewer-e2e's share gate opens a share from the Worker itself, through its local runner.
+    Rule(("apps/share/src/worker.mjs", "apps/share/src/local.mjs", "apps/share/serve.mjs"), select(flags=["web_viewer"])),
     # js-core, beside docs: check-dependencies.mjs walks every app's source, and the web and mcp
     # jobs run it for theirs.
     Rule(("apps/docs/**",), select(flags=["docs", "core_js"])),
@@ -241,12 +263,11 @@ RULES: tuple[Rule, ...] = (
     Rule(("scripts/install/install.sh", "scripts/install/install.ps1", "scripts/install/install.py"),
          select(flags=["docs"])),
 
-    # A fixture one language writes and another asserts is current: the robot renderer's browser
-    # fixtures are the payloads the server resolves, the board renderer's the test board's plot.
-    Rule(("packages/ui/src/renderers/robot/__fixtures__/**",),
-         select(packages=[f"{PACKAGES_SUITE}/cad_server/test_robot_payload.py"])),
-    Rule(("packages/ui/src/renderers/board/__fixtures__/**",),
-         select(packages=[f"{PACKAGES_SUITE}/cad/test_pcb_plot.py"])),
+    # A fixture another suite asserts is current: the board's and the schematic's are the KiCad reader's goldens,
+    # which core's job checks (scripts/generated/kicad-goldens.mjs, as is that script). (The robot renderer's are
+    # the page's resolver's, which the UI suite holds current itself.)
+    Rule(("packages/ui/src/renderers/board/__fixtures__/**", "packages/ui/src/renderers/schematic/__fixtures__/**",
+          "scripts/generated/kicad-goldens.mjs"), select(flags=["core_js"])),
 
     # Tests. A suite with a job of its own (a tool installed, the floor's Python) is that job's
     # alone; a package, policy or skill test file runs itself, and anything else in its suite
@@ -255,8 +276,6 @@ RULES: tuple[Rule, ...] = (
     Rule((f"{PACKAGES_SUITE}/fea/**", "scripts/test/test-fea.sh"), select(flags=["fea"]), final=True),
     Rule((f"{PACKAGES_SUITE}/blender/**", "scripts/test/test-blender.sh"), select(flags=["bpy"]), final=True),
     Rule(("scripts/test/test-floor.sh",), select(flags=["floor"]), final=True),
-    # The router's unit files run themselves in the packages jobs (below), and all of them on macOS.
-    Rule((f"{PACKAGES_SUITE}/cad/test_kicad_routing*.py", "scripts/test/test-routing.sh"), select(flags=["routing"])),
     Rule((f"{PACKAGES_SUITE}/**",), _test_file(PACKAGES_SUITE, whole=PACKAGES_SUITE)),
     Rule((f"{POLICY_SUITE}/**",), _test_file(POLICY_SUITE, whole=POLICY_SUITE)),
     Rule((f"{SKILL_SUITES}/**",), _test_file(SKILL_SUITES)),
@@ -267,7 +286,8 @@ RULES: tuple[Rule, ...] = (
     Rule(("scripts/test/test-global.sh",), select(policy=[POLICY_SUITE])),
     Rule(("scripts/test/test-js.sh", "scripts/test/check-*.mjs"), select(flags=["core_js", "web_ui", "web_client", "mcp"])),
     Rule(("scripts/test/test-docs.sh", "scripts/brand/**"), select(flags=["docs"])),
-    Rule(("scripts/test/test-viewer-launch.sh", "scripts/test/test-viewer-browser.sh"), select(flags=["web_viewer"])),
+    Rule(("scripts/test/test-viewer-launch.sh", "scripts/test/test-viewer-browser.sh", "scripts/test/viewer-damaged-xbf.mjs"),
+         select(flags=["web_viewer"])),
     # What builds and checks the wheel: bundle.sh stamps metadata with sync-version.mjs.
     Rule((
         "scripts/test/test-installed.sh", "scripts/release/sync-version.mjs",
@@ -277,14 +297,15 @@ RULES: tuple[Rule, ...] = (
 
     # Read by the light contracts alone, which every change runs -- or by nothing a test runs: the
     # runners static calls, the release scripts and workflows the contracts pin, the plugin
-    # manifests, configs and root prose, the manual benchmarks, and the sample models no test
-    # may read.
+    # manifests, configs and root prose, the manual benchmarks, and the sample models, whose tracked
+    # sources a light contract alone reads.
     Rule((
-        "scripts/test/test-api.sh", "scripts/test/test.sh",
+        "scripts/test/test-api.sh", "scripts/test/test-share.sh", "scripts/test/test.sh",
         "scripts/release/**", "scripts/github-workflows/deploy-vercel-app.sh", "scripts/look/**",
-        "scripts/git-hooks/**", "scripts/bench/**", "scripts/README.md",
+        "scripts/git-hooks/**", "scripts/bench/**", "scripts/generated/**", "scripts/README.md",
         ".github/workflows/release-publish.yml", ".github/workflows/release-prepare.yml",
-        ".github/workflows/deploy-docs.yml", ".github/workflows/deploy-api.yml",
+        ".github/workflows/deploy-docs.yml", ".github/workflows/deploy-api.yml", ".github/workflows/deploy-share.yml",
+        ".github/workflows/cad-occt.yml",  # cad-occt's wheels: a workflow of its own, run on its own paths
         ".github/dependabot.yml", ".github/release.yml", ".github/FUNDING.yml", ".githooks/**",
         ".claude-plugin/**", ".codex-plugin/**", ".cursor-plugin/**", ".grok-plugin/**", "gemini-extension.json",
         ".antigravity-plugin/**", ".kimi-plugin/**", ".devin-plugin/**", ".muse-plugin/**",
@@ -418,6 +439,10 @@ def outputs(chosen: Select, paths: Iterable[str] = ()) -> dict[str, str]:
         "skills_tests": " ".join(heavy_skills),
         "full": chosen.full,
     })
+    # The view core's modules and cad-occt's Linux library are made once for the run wherever a job takes them
+    # (CAD_OCCT_CONSUMERS): every build of the viewer's page and every wheel, which carry the modules, the view core's
+    # own check, and every job that reads a kernel file.
+    result["cad_occt_build"] = any(result[flag] for flag in CAD_OCCT_CONSUMERS)
     return {key: (("true" if value else "false") if isinstance(value, bool) else value) for key, value in result.items()}
 
 

@@ -18,8 +18,8 @@ Applications use the registrations and the shared
 `src/renderers/kit` is the format-blind half of the viewer: small modules a
 renderer composes, none of which asks what it is showing. There is one renderer
 per file family, each a vertical slice over the kit: `src/renderers/board` (a KiCad board),
-`src/renderers/dxf` ([DXF renderer](#dxf-renderer)), `src/renderers/glb` ([GLB renderer](#glb-renderer)),
-`src/renderers/mesh` (STL and 3MF, [Mesh renderer](#mesh-renderer)),
+`src/renderers/dxf` ([DXF renderer](#dxf-renderer)),
+`src/renderers/mesh` (STL, 3MF and GLB, [Mesh renderer](#mesh-renderer)),
 `src/renderers/robot` (URDF and SRDF, [Robot renderer](#robot-renderer)) and
 `src/renderers/xbf` (an `.xbf`, a STEP and an STP, [Engine document renderer](#engine-document-renderer)). The kit imports itself, shared UI
 (`primitives`, `lib`, `drawing`) and the format-blind half of `@cad/core`
@@ -34,7 +34,7 @@ the reverse.
 | `look/` | `stageEffects` (lighting rig scaled to the model, floor, glow and shadow catcher, grid and origin axes), the Render studio boundary (`renderStudioChunk`, `studioEnvironmentCache` and its worker). `canvasColor` (the canvas a scene is drawn on, the `--canvas` token, and the colour of the box it fills), `useViewportTheme` (the viewport's theme: the person's Background resolved to Light or Dark). The surface LOOK is data the viewport resolves and a scene applies to its own materials: `@cad/core/lib/viewer/surfaceLook.js` (`createSurfaceLook(THREE, root).apply(look)`) does it for any authored material tree. The viewport resolves it with core's `resolveSceneSurfaceLook` (`common/sceneSettings.js`), the resolver the snapshot CLI dresses the same scenes with. |
 | `view-settings/` | The settings model and store (`viewSettingsStore`, `useViewSettings`, `viewerDisplaySettings`, `renderState`), applying a change to a viewport (`useAppliedViewSettings`, `viewUpdateCoordinator`, `viewUpdateGate`, `viewUpdatePlan`), the content of Display's card (`DisplayModeOptions`: the modes and the Grid switch's icons, its Style's options), the settings cards (`SettingsCard`: the Display card's and Preview's one card, its placement, slide, rows and sections), and Preview's Render sections (`PreviewRenderSettings`). |
 | `tools/` | `FloatingToolBar` (the dumb strip at Figma's toolbar's proportions, a 40px bar of 28px tiles 5px in, a phone's tiles 36px: the tools it is handed, one row with no rule, and only tools; a phone's those that do not fit in its More), `SubToolbar` (the tool in hand's row under the strip, Draw's two, its groups parted by `SubToolbarSeparator`; `SLIDER_SUB_TOOLBAR_CLASS`, the one width of a slider row; Explode's and Clip's rows are the same component, `model-effects/ModelTools.jsx`), `toolModes` (the tool-mode state machine), `ToolModeMenu` (`ToolSettingsMenu`: a tool's settings dropdown, from a chevron right after its button on the strip, or a sliders button in a panel's heading), `ToolPopover` (an ordinary dropdown from its button, on a `side` and `align`ed start or end: Preview's playbar's Playback settings), `ToolStack` (the bounded column under the strip and sub-toolbar for a renderer's own `toolPanels`, which scrolls only when what cannot give way still does not fit), `ToolPanel` (one panel of the stack, or one tab of the view's panel, `kit/shell/FlatPanel.jsx`: `fit` says how it gives way when the viewer is short, `resizable` makes a stack panel the person's to size by the grip in its bottom-right corner alone, moving only it, and a panel with a heading can fold to it), `ResizeGrip` (the one resize grip of a box over the viewport: a resizable panel's, at its bottom-right), `toolStackLayout` (every panel's width, the resizable panels' sizes and the folded stack panels — defaults, bounds and the tab's stored record, whose old shared fields for the view's panel it still reads so that `file-viewer/filePanel.js` adopts them once; the view's panel itself is the file's, `filePanel.js`), and the format-blind tools: `annotate/` (`AnnotationOverlay`, the surface the drawing tools' gestures land on; `annotation3d`, its ink projected into the model; `AnnotationSelectionBar`, the bar of the annotations Select picked), `PreviewChrome` (Preview's chrome: the tools view's controls hidden and inert while it is up, and its own corner, `end`, with its settings panel under it, `panel`), `PlaybackMenu` (the Playback settings — Speed, Loop — and `ORBIT_SPEEDS`, Preview's Orbit speeds), `playbar/` (`AnimationSection` (the tools view's routines, the panel's Animation tab for a file with routines, one set of controls at rest, playing and paused: the Clip dropdown row, always, then Play/Pause and the scrubber, whose start is the rest pose, with no time readout, then Speed and Loop rows, and Reset at the tab's bottom right; `AnimationControls` and `JointsMotionContext`, the rows a mechanism's Joints tab draws first), `PreviewPlaybar`, Preview's playbar under the model: the routine where there are several, Play/Pause, the scrubber, Playback settings; `AnimationTimeControl`, the scrubber, and `animationControlsHaveContent`; `animationClock`, `usePlaybackFrames`, `playbackPreferences`: the file's playback settings — Orbit's speed, the chosen Speed and Loop), `pose/` (the handle overlay, canvas, drag mathematics), `select/` (`SelectFilterMenu`, every picking tool's Filter on its chevron, its one row `SelectionSettings.jsx`'s `FilterRow`; `selectFilter`, its pure ticks, the strip's badge and the telemetry name of each box; `usePointerPick`: taps and hover through a scene's own `pick`, each with where the pointer was; `useBoxSelectGesture`, the one box of every viewer (a window left to right, a crossing right to left, each its own look), which draws its box over a scene and holds the camera for the press, mounted by `RendererShell` for a renderer's `boxSelect` and by `useFlatBoxSelect` for a flat view's Select; `boxTake`, what a box takes of each kind, Shift adding; `useSceneSelection` and `sceneReferences`: the parts a scene's pick names, selected, lit and handed to Quick Edit as references), `measure/` (Measure, for any 3D view: `useMeasureSession`, the session; `useMeasureOverlay`, its drawing; `MeasurementCard`; `measurementChips`, its chips and its row under the strip (`MeasurementsBar`); `measureSelection`, Select's press, hover and box on a measurement; `SceneMeasure`, two points on a scene's surface, and the model's size row), `model-effects/` (Explode and Clip, for any scene that opts in: `ModelTools`, their strip tools and slider rows, each the slider control `inline`; `useSceneEffects`, the viewport applying them to the scene; `motionExclusion`, one motion at a time), `sceneTools` (the tools a scene's renderer composes around the shell: the tool in hand, Draw, Measure and the model effects), `quick-edit/` (`QuickEdit`, the note to the agent, and `quickEditPrompt`, the context it builds and the text it copies). Screenshot capture is `@cad/core/lib/viewer/screenshotCapture.js`. |
-| `inspector/` | `FileSheet` and its row and section primitives, `SliderField` (the slider control: every number a slider sets, in a panel or `inline` in a toolbar row), `modelTreeSearch` (`useTreeSearch`, the ranked flat search every tree shares), `VirtualRows` (a long tree's rows, windowed), `referenceRows` (`InfoRow`, `MonoValue`, `CoordValue`), `kinematicsControls` (the `Pose` row over a Joints tab's joints, a settings row labelled Position whose dropdown is as wide as its value: Default, the named poses, Custom; and its Reset, the tab's actions row, last, `KinematicsResetRow`), `PanelActions` (a tab's actions row, last and sticky: Params' Reset and Save, Joints' Reset), `CircuitTree` (a board's or a schematic's Parts and Nets), `ItemDetail` (what a pick is, in a Quick Edit chip's card, the one place a pick is read in detail: the pick in focus alone, its name and a few key facts, no list of what it holds) over `inspect.js` (the view's one description of a pick, `DetailItem`, and the `Inspect` it hands its frame: the cards' and the hover tip's), `layerRows` (`LayerSwatch`, a layer's colour in a row's glyph slot; `LayerColorMark`, a branch layer's after its name), `SceneTreeSection` (a GLB's nodes, a 3MF's objects, an STL's bodies: the Model tab, there from the view's first frame, the panel's placeholder rows in it while the file loads). Every panel view reuses the STEP/xbf Model tree's base components, never its own: `primitives/tree-row`'s one row (`TreeRowSurface` with its `depth`, `TreeRowGlyph`, `TreeRowToggle`, `TreeRowName`, `TreeRowDetail` — every count's style — `TreeRowActions`, `TreeRowHeading`), which alone sets a row's horizontal geometry — its gutter (the chevron's column), its glyph and its name, a column further a level — from the panel's `--tree-row-pad` and `--tree-row-actions-pad`; `primitives/tree-filter` (the filter box, `TreeFilterHighlight` and `TreeFilterMatch`, a search's lit match, `TreeSearchStatus`, its count); `VirtualRows`; no text size of a view's own. |
+| `inspector/` | `FileSheet` and its row and section primitives, `SliderField` (the slider control: every number a slider sets, in a panel or `inline` in a toolbar row), `modelTreeSearch` (`useTreeSearch`, the ranked flat search every tree shares), `VirtualRows` (a long tree's rows, windowed), `referenceRows` (`InfoRow`, `MonoValue`, `CoordValue`), `kinematicsControls` (the `Pose` row over a Joints tab's joints, a settings row labelled Position whose dropdown is as wide as its value: Default, the named poses, Custom; and its Reset, the tab's actions row, last, `KinematicsResetRow`), `PanelActions` (a tab's actions row, last and sticky: Params' Reset, Joints' Reset), `CircuitTree` (a board's or a schematic's Parts and Nets), `ItemDetail` (what a pick is, in a Quick Edit chip's card, the one place a pick is read in detail: the pick in focus alone, its name and a few key facts, no list of what it holds) over `inspect.js` (the view's one description of a pick, `DetailItem`, and the `Inspect` it hands its frame: the cards' and the hover tip's), `layerRows` (`LayerSwatch`, a layer's colour in a row's glyph slot; `LayerColorMark`, a branch layer's after its name), `SceneTreeSection` (a GLB's nodes, a 3MF's objects, an STL's bodies: the Model tab, there from the view's first frame, the panel's placeholder rows in it while the file loads). Every panel view reuses the STEP/xbf Model tree's base components, never its own: `primitives/tree-row`'s one row (`TreeRowSurface` with its `depth`, `TreeRowGlyph`, `TreeRowToggle`, `TreeRowName`, `TreeRowDetail` — every count's style — `TreeRowActions`, `TreeRowHeading`), which alone sets a row's horizontal geometry — its gutter (the chevron's column), its glyph and its name, a column further a level — from the panel's `--tree-row-pad` and `--tree-row-actions-pad`; `primitives/tree-filter` (the filter box, `TreeFilterHighlight` and `TreeFilterMatch`, a search's lit match, `TreeSearchStatus`, its count); `VirtualRows`; no text size of a view's own. |
 | `status/` | `LoadingIndicator` (the view's step, said over `loading/LoadingStep.jsx`'s line and bar) and `ViewerLoadingOverlay`, `ViewerAlertCard` (the card over the viewport for every alert, and `useAlertDismissal`: a card put away, and its icon in the navbar, there while the alert stands, that toggles it) and `reportIssue` (`alertIssueUrl`: its Report Issue's new issue), `ViewUpdateStatus`, `loadingState` (`viewerLoadingState`), `loadAlerts` (`failureAlert`, `noGeometryAlert`). |
 | `shell/` | The host glue every renderer needs that is not about its scene: see [Shell](#shell). |
 
@@ -51,7 +51,7 @@ for a drawing. Render is no mode. Every
 renderer hands its list to the shell, which configures the view-settings store
 (`configure({ features })`) and Display's settings from it, and to its Explode and Clip
 tools. The OCCT parity bench's headless page (core's `common/renderMeshScene.js`) resolves a job
-of each family under the same rule; `cad <type> snapshot` itself draws every family by OCCT in the
+of each family under the same rule; `cad snapshot` itself draws every family by OCCT in the
 engine.
 
 **Tools.** The strip draws the list it is handed: `{ id, label, icon, active,
@@ -112,7 +112,7 @@ short allowlist that carries a reason per line and fails when an entry goes
 stale. The same script holds every split-out renderer to its slice
 (`RENDERER_SLICES`): a renderer imports the kit, `renderers/workspace` (the
 backend connection a file is prepared against, the host's viewer preferences and
-command types, and `useWorkspaceDocument`), shared UI and core, and never another
+command types, and `useViewServices`), shared UI and core, and never another
 renderer. It holds the host's file viewer (`src/file-viewer`) to the mirror of
 that rule: the file viewer mounts a renderer through the registry and imports
 none itself, so no host pays for a family it is not showing. The
@@ -126,7 +126,7 @@ flattener.
 
 ### One scene builder per family: the viewer and the parity page
 
-`cad <type> snapshot` draws every family by OCCT in the engine (`engine/snapshot.py`,
+`cad snapshot` draws every family by OCCT in the engine (`engine/snapshot.py`,
 `render/occt.py`; a DXF through `render/drawing.py`), never through these builders. What calls
 them beside the viewer is the OCCT parity bench's headless page, which draws each family beside
 OCCT's still to measure how alike they are (`scripts/bench/occt_parity.py`): a family's scene
@@ -137,10 +137,10 @@ not: the camera fit, the studio set up per output, and PNG encoding.
 
 | family | builder (core) | viewer caller | parity page caller |
 | --- | --- | --- | --- |
-| GLB | `lib/render/glbScene.js` `createGlbScene`, over `loadRenderGlbDocument` | `glb/useGlbScene.js` | `GLB_FAMILY` |
-| STL, 3MF | `lib/render/meshScene.js` `buildMeshScene`, over `loadRenderMeshByUrl` | `mesh/useMeshScene.js` | `MESH_FAMILY` |
-| URDF, SRDF | `lib/urdf/robotScene.js` `createRobotScene` over `robotParts.js`, loaded by `lib/urdf/loadRobot.js` | `robot/RobotRenderer.jsx`, `robot/useRobotDocument.js` | `ROBOT_FAMILY` |
-| an engine document (`.xbf`, STEP) | `lib/xbf/xbfScene.js` `createXbfScene`, over `loadXbfDocument` | `xbf/useXbfScene.js` | `XBF_FAMILY` |
+| GLB | `lib/render/glbScene.js` `createGlbScene`, over `lib/render/meshDocument.js`'s `loadMeshDocument` | `mesh/meshReader.js` | `GLB_FAMILY` |
+| STL, 3MF | `lib/render/meshScene.js` `buildMeshScene`, over `loadMeshDocument` | `mesh/meshReader.js` | `MESH_FAMILY` |
+| URDF, SRDF | `lib/urdf/robotScene.js` `createRobotScene` over `robotParts.js`, read by `lib/urdf/loadRobot.js`'s `loadRobotDocument` | `robot/RobotRenderer.jsx`, `robot/robotReader.js` | `ROBOT_FAMILY` |
+| an engine document (`.xbf`, STEP) | `lib/xbf/xbfScene.js` `createXbfScene`, over `loadXbfDocument` | `xbf/xbfReader.js` | `XBF_FAMILY` |
 
 Both callers dress a scene the same way: the look from `resolveSceneSurfaceLook`, shadows
 while the lighting is on, `keepsAuthoredFinish` for Inspect's reflection environment, and
@@ -151,7 +151,7 @@ file's unit, the cut capped as a STEP's is), Explode through the scene's `setExp
 Quick Edit's view hid come back in its job's `selection.hide`. A robot opens at
 `openingControlValues` (core's `common/articulation.js`: every joint's default, then an SRDF's
 `home` state) and the job's `resolved.controls` go on top through the same joint matrices
-(`cad <type> snapshot` poses a robot by `--pose`). A GLB's clips play in the viewer's Animation
+(`cad snapshot` poses a robot by `--pose`). A GLB's clips play in the viewer's Animation
 section and have no snapshot flag. The pieces are pinned by `common/headlessScene.test.js`
 (core) and `kit/view-settings/renderState.test.js` (one look from either route); the engine's
 stills of each family are `tests/python/packages/cad_server/engine/test_snapshot.py`'s.
@@ -178,8 +178,7 @@ calls one hook; the shell owns the rest.
 | `loadReport.js` | `shellLoadReport`: what the shell asks the status kit about one document load, as one pure function, and all it returns is the loading presentation over the viewport. A renderer whose document is a plain download passes `load` and nothing more. One whose document can be EDITED or PREVIEWED while it is open knows more than the shell can: `load.editPending` (queued work of the person's own, with nothing of it on screen), `load.currentPreview` (that work IS what is drawn, so the wait is over even though the write is not) and `load.finding` (the file is not even located yet). An alert is `load.alert`, which the frame draws as the alert card (`ViewerAlertCard`: every alert; one the model survives, a warning beside it included, can be dismissed). |
 | `useViewerShortcuts.js` | Which mounted viewer an Escape or a ⌘C / Ctrl+C belongs to (focus inside it, or the page after a press inside it); the renderer says what Escape means, and a copy is the active tool's (the drawing tools' view with its annotations, else the selection's references, `copySelection`). The order is [the viewer's](viewer-ux.md#keyboard). |
 | `viewportLayout.js` | The chrome's geometry: its inset from the viewer's edges (`VIEWPORT_INSET_PX`, 8px), the strip's row (`VIEWPORT_TOP_BAR_PX`, 48px, which the status takes where there is no strip; the bar itself `STRIP_BAR_PX`, 40px), the cube's size and place (`VIEWPORT_CUBE_SIZE`, 6rem; top-right, 2px from the right, `VIEWPORT_CORNER_INSET_PX`, and `VIEWPORT_CUBE_TOP`, 8px off the top as the strip is, plus `--cad-viewport-corner-top`, which a host whose control floats over that corner sets to lower it clear), the tool column's bottom (`VIEWPORT_STACK_BOTTOM`: clear of Quick Edit's row), and where a flat view's zoom stands (`viewCornerLayout()`'s `pill`: its outer edge the corner's inset from the right edge, `chromeInset.js`'s `CORNER_INSET_PX`, its middle on the strip's, `STRIP_BAR_PX`). The corner, at the top-right (the bottom row is Quick Edit's), holds the camera's own control alone: a 3D view's cube (the viewport's) or a flat view's "100%" zoom dropdown (`ZoomControl.jsx`) ([the tool strip and the corner](viewer-ux.md#the-tool-strip-and-the-corner)). |
-| `TextGlyph.jsx` | A word as an icon, two or three characters (a board's 2D/3D: **2D**, **3D**), where the word is clearer than a picture: an `svg` on Lucide's 24-unit grid, so a strip tile and a More row size it as they size a Lucide icon, the word semibold, its figures tabular, tightly spaced, centred by its capitals, in `currentColor` and `aria-hidden`. `textGlyphIcon(text)` makes one the `Icon` a menu option or a More row takes. |
-| `useStageViewport.js` | A `ShellViewport` outside the shell: the applied view settings as its props (`useStageView`, Preview's view's too) and the projection's control (`projectionControl`, the shell's too); `useStageViewport`, a flat view's picture shown in 3D: its own settings, no grid or floor, its stage's background the flat canvas's colour. |
+| `useStageViewport.js` | A `ShellViewport` outside the shell: the applied view settings as its props (`useStageView`, Preview's view's) and the projection's control (`projectionControl`, the shell's too). |
 | `DoubleClickFit.jsx` | A double-click on nothing under Select fits: every 3D view's. Under Select only, by the rule a flat view's canvas keeps too (`viewport/dom.js`'s `doubleClickFits`: the frame's root says Select is in hand, `ViewFrame.jsx`'s `selecting`). |
 | `ViewportContextMenu.jsx` | The viewport's menu on a secondary TAP (a secondary drag pans; primary and secondary together is the pan chord). The gesture, the anchor, the clamping and the dismissal are the shell's; the ITEMS are the renderer's (`contextMenuItems(press)`), asked at the moment of the press, and `onContextMenuOpenChange(open)` says while the menu is up. Every view passes its items, built from one set of groups (`viewMenu.js`, below); a flat view hands its own canvas (`canvasRef`) and pane in place of a 3D runtime. |
 | `viewMenu.js` | The entries of every view's menu, in one order: the reference (Copy Reference), the pick (Select or Deselect, Isolate, Exit all isolates), what is shown (Hide others, Show all, Hide or Reveal), the view's own (a tree's Expand and Collapse, a schematic's sheets, a drawing's layers, a board's Flip), and last the framing (Zoom to fit; Zoom to selection, off with nothing picked). Over something, the menu opens with its reference; over empty space it is the view as a whole and the framing. `menuGroups` joins the groups with a rule between them. A 3D scene's is `kit/tools/select/sceneMenu.js`'s (`scene.selectionBounds` for Zoom to selection). |
@@ -235,81 +234,26 @@ proportion to its height (to 96px or its content), never `"fixed"`; the column s
 if the rest still does not fit. Every panel is `TOOL_PANEL_WIDTH` wide (164px); `resizable` makes a panel the person's to size on its own, from the grip in its
 bottom-right corner alone, kept under its `id`. The engine document's and the robot renderer hand none.
 
-A board is a flat view with two canvases in one frame (`ViewFrame.jsx`, through `FlatViewFrame.jsx`): the flat canvas
-(`board/useBoardView.js`) and, under 2D/3D, the board in 3D (`board/Board3dView.jsx`, a lazy
-chunk, so a board in 2D loads no three.js): a `ShellViewport` (its settings through
-`useStageViewport.js`) around core's bare board (`@cad/core/lib/board3d/`: `boardStage.js`, a slab cut
-to the outline, and round it, at each face's height, a see-through surround with what the file draws
-past the outline; `boardFaces.js`, its two faces the 2D drawer's own `drawPlot` of each side (a board made in its
-stack-up's colours, in Board mode: `drawPlot`'s `finish`, the side as it is made) over the
-face's box (`faceBox`: the outline's box and what lies past it, symmetric about the sheet's centre line,
-at most half the sheet farther) and an overlay of `drawBoardOverlay` and the ink, drawn through one scratch canvas per kind into textures
-overwritten in place, at most 8 megapixels a face (a quarter of it on software WebGL) and 2 an
-overlay, freed when 3D is left; `boardFrame.js`, the sheet to the world and back). The frame, the
-strip, the panel, the selection (`useSceneSelection` over the board's one scene), the tools'
-sessions and Quick Edit never unmount: the board view hands the active canvas's half — where a pane
-point lands on the board and how far a pick reaches, Measure's camera, the drawing tools' surface
-(`board/board3dAnnotation.js`), the framing, the zoom (`ZoomControl.jsx`'s `viewportZoom` in 3D)
-and the capture — to the same handlers. The view's controls (Display's card's Side, Mode, Style and Background, `BoardDisplay.jsx`'s
-`boardViewGroups`) are the same in both, the card adding Projection in 3D, and the corner is the flat
-view's: its zoom, whose zoom in 3D is `viewportZoom` over the 3D
-viewport, made again once that viewport is up so the pill hears its camera; the 3D viewport draws no cube
-(`viewCube={false}`). A tap and the
-pointer resting go
-through the 3D views' `usePointerPick`, handed the pointer alone: the board view picks once a frame
-(the bodies, each baked geometry with its accelerator, `viewer/raycastBvh.js`, then the face); a drag
-turns the view. Its faces' bytes are put on screen as
-drawn (no sRGB decode and encode), so they match the flat canvas's colours. The switch shows nothing but
-the board: entering, the 3D viewport mounts see-through and deaf to the pointer over the flat canvas, its
-stage `presentable` (the frame presentation, `viewport/framePresentation.js`, keeps a new canvas covered
-until its scene says so) only once the face its camera sees is drawn, and the board view swaps the two
-canvases in one commit when that frame is up, head on (in perspective, its eye where the face is drawn
-at the flat scale for the viewport's lens, `boardFrame.js`'s `perspectiveHeadOn`); then the camera
-eases to a camera on the side the 2D view showed (`boardFrame.js`'s `cameraOnSide`, the opening's
-`side`): the camera the file was left at in 3D, turned over to that side when it looks at the other, or
-Home's direction so turned, handed to the viewport's `goHome`, so the ease never crosses the board's plane.
-Leaving, the flat canvas paints its own window again (`usePlotView`'s `settle`) under the 3D viewport,
-which then goes: the window it held all the while 3D was up, as the 2D view was left (a file reopened in
-3D: the window it was left at in 2D, or the fit), whatever the 3D camera did, as KiCad's 3D viewer, a
-window of its own, never moves the PCB editor's view. Each mode keeps its own last view: entering eases
-to the 3D camera, leaving gives back the 2D window. Only the side carries over, both ways: Flip's icon is
-one state, the camera's side in 3D. The camera's window (`boardFrame.js`'s `planFromCamera`) is what a
-prompt's view of the board in 3D is, and nothing leaving frames.
-
-The board's parts stand on it (`@cad/core/lib/board3d/boardParts.js`, placed by `partPlacement.js`): the
-board's models table (`board/useBoardModels.js`, `GET …/kicad_pcb/<id>/models`, asked on every revision
-and when the window takes the focus back, in 2D too, for a part's card's fact and the Parts' No 3D
-model block) names each model a STEP by its document id; the 3D view opens each by that id
-(`client.engineDocument`), four at a time, reads it (`loadXbfDocument`, no look, no version wait: the
-engine may let it go), bakes it into ONE geometry with a material per colour, and shares it with every
-placement of it, at the placement's own opacity (KiCad's per-model `opacity`: see-through below 1); a placement is diffed by reference on every revision (a moved part a matrix, a model
-held never asked for again), and a model no placement uses is released, and loaded again if a
-placement wants it back (a part deleted and put back, a model hidden and shown). A named model that is missing
-is a see-through block on the part's outline, a millimetre tall. A press tries the bodies before the
-face (the board's `pickAt` and the stage's `pickBody`), as the filter's Footprints takes them; the
-highlight and an isolation light and fade them (`bodyInk`); the Layers tab's 3D models hides them. Zoom to fit and the opening's ease (`goHome`) frame the slab with
-the bodies and blocks shown on it at that moment (the stage's `shownBounds`), while its `bounds` stay
-the slab's (what 100% means): a body arriving moves no camera, and the next fit takes it in. The
-canvas element says what it holds: `data-board-bodies`, `-blocks`, `-models`, `-mesh-mb`,
-`-models-waiting`, `-models-failed`.
+A board is a flat view (`ViewFrame.jsx`, through `FlatViewFrame.jsx`): one canvas (`board/useBoardView.js`), drawn
+from its project's files alone, with the view's controls (Display's card's Side, Style and Background,
+`BoardDisplay.jsx`'s `boardViewGroups`) and the flat view's corner, its zoom.
 
 A board has Preview (`kit/shell/useFlatPreview.jsx`, through `FlatViewFrame.jsx`'s `preview`), where it has the layers to
 be shown in 3D: the frame's Preview is every view's (`usePreviewFrame.jsx`), and what it draws is the board's own
-(`board/BoardPreviewView.jsx`, a lazy chunk mounted only while Preview is up): `PreviewView.jsx` around a scene built
-as Preview opens, from the plot, the parts and the models table — core's stage in its `lit` form (`boardStage.js`'s
-`lit`: the two faces `MeshStandardMaterial`s whose `map` is the 2D drawer's picture, sRGB, both wanted from the start;
-the slab casting; no overlay and no surround) and its parts (`boardParts.js`'s `shadows` and `blocks: false`: the
-bodies casting, no block for a missing model), with a model loader of its own. Its scene's `bounds` are the slab with
-the bodies on it as they stand (`shownBounds`), `complete: false` while models are still wanted, each arrival adopted
-in place (`viewport.commitScene()`, once a frame) and said to the frame (`view.onComplete`, the cover's
-`view.complete`); it takes shadows on every surface (`setShadowReception`) and wears no surface look, so Preview's
-settings leave Part colours out. It draws `BOARD_DISPLAY_DEFAULTS` in the viewport's theme, whatever the Layers tab
-shows; the 3D models eye alone carries over. The working view stays mounted under it and is never told: the flat
-canvas is `suspended` (`useFlatCanvasView`'s: its size, view and fit held while the page's chrome goes and comes back
-round it, so it is uncovered exactly as it was left), the board in 3D's viewport `suspended` as a 3D file's editor
-is, both out of sight (Preview's Background may be see-through), and the flat views' keys are Preview's
-(`useFlatHandover`'s `previewing`). A live `capture` and `resetCamera` act on the view on screen, Preview's while it
-is up. Preview's settings and Orbit's speed are written with the file's view (`preview`, `playback`).
+(`board/BoardPreviewView.jsx`, a lazy chunk mounted only while Preview is up, so a board never previewed loads no
+three.js): `PreviewView.jsx` around a scene built as Preview opens, from the plot — core's stage
+(`@cad/core/lib/board3d/boardStage.js`: a slab cut to the outline, casting, its two faces `MeshStandardMaterial`s whose
+`map` is the 2D drawer's own `drawPlot` of that side, `boardFaces.js`, sRGB, drawn through one scratch canvas into
+textures overwritten in place, at most 8 megapixels a face, a quarter of it on software WebGL; a board made in its
+stack-up's colours, in Board mode: `drawPlot`'s `finish`, the side as it is made; `presentable` once both faces are
+drawn). Its scene's `bounds` are the slab's; it takes shadows on every surface (`setShadowReception`) and wears no
+surface look, so Preview's settings leave Part colours out. It draws `BOARD_DISPLAY_DEFAULTS` in the viewport's theme,
+whatever the Layers tab shows. The working view stays mounted under it and is never told: the flat canvas is
+`suspended` (`useFlatCanvasView`'s: its size, view and fit held while the page's chrome goes and comes back round it,
+so it is uncovered exactly as it was left), out of sight (Preview's Background may be see-through), and the flat
+views' keys are Preview's (`useFlatHandover`'s `previewing`). A live `capture` and `resetCamera` act on the view on
+screen, Preview's while it is up. Preview's settings and Orbit's speed are written with the file's view (`preview`,
+`playback`).
 
 A renderer whose model moves outside React (a robot's pose) keeps that state in
 its own store: `rendererState.read()` is called at the moment the view is
@@ -318,15 +262,15 @@ says it changed; `shell.syncSceneBounds()` carries the moved bounds to the stage
 None of them renders a component.
 
 The workspace half of a renderer's surface is one hook too
-(`renderers/workspace/useWorkspaceDocument.js`): `useWorkspaceDocument({ view, data })`
-returns the live catalog entry of the prepared file, the prompt `resource`, the
-`services` object the shell takes and the host's commands;
-`workspaceLoadAlert` turns a catalog or loader failure into `load.alert`; and
+(`renderers/workspace/viewServices.js`): `useViewServices({ view, data })`
+returns the CAD service the file was prepared against, the view's key, the
+`services` object the shell takes and the host's commands; `useDocumentResource(file, version)` is the prompt
+`resource` of the document on screen at the version drawn; and
 `useDeclinedSelectReference` consumes a host's request to select a reference in
 a file that has none without changing the view. A renderer is then its
-scene hook, its tool list, its tools' rows and its panel's sections, if it has any
-(`glb/GlbRenderer.jsx`, `mesh/MeshRenderer.jsx`, `robot/RobotRenderer.jsx`). The DXF renderer uses the workspace module without the
-shell: it has no scene, so it reaches the same catalog entry and commands directly.
+document's load ([the document hook](#a-document-on-screen-the-document-hook)), its tool list, its tools' rows and its
+panel's sections, if it has any (`mesh/MeshRenderer.jsx`, `robot/RobotRenderer.jsx`). The DXF renderer uses the
+workspace module without the shell: it has no scene, so it reaches the same service and commands directly.
 
 The shell's behaviour has one real-browser test,
 `kit/shell/RendererShell.browser.test.mjs` (deferred files, warm reopen, isolated
@@ -341,6 +285,112 @@ and what a renderer says about a load that is more than a download) are driven
 through `renderers/shell-harness` in `RendererShell.browser.test.mjs`, and each
 renderer's own browser test asserts that the Display sections it does not offer are
 absent from it.
+
+## A document on screen: the document hook
+
+Every renderer that reads a `CadDocument` ([@cad/core's documents](../../core/docs/documents.md)) reads it through ONE
+hook, `useDocument` (`renderers/workspace/useDocument.js`), with its type's ONE reader, and says its load with ONE
+composer, `documentAlert` (`kit/status/loadAlerts.js`). Neither knows the backend: the host's CAD service gives the
+documents (`client.documents`) and the view core they are read by (`client.viewCore()`).
+
+```ts
+useDocument<T>({
+  documents,            // client.documents
+  file,                 // the file's path or id, as the viewer names it
+  read,                 // DocumentReader<T>: (document, { previous, previousDocuments, signal, onProgress, nearMemory, preview }) => Promise<T>
+  release,              // (value: T) => void, once a value's replacement is drawn, or the view goes
+  adopt,                // (value, document, { fail, moved }) => undo | void, as a value goes on screen
+  preview,              // a CadDocument drawn in the document's place (a model at other values), or null
+  opening,              // the loading line before the reader says anything
+  onGone,               // the document is not there: view.reload (the document opened again, the view reloaded)
+  initial,              // () => { document, value } | null: a value the family holds for `file`, drawn at once
+}): DocumentLoad<T>
+
+interface DocumentLoad<T> {
+  document: CadDocument | null;  value: T | null;  version: string;   // what is on screen (kept while a newer one loads)
+  busy: boolean;  updating: boolean;                                   // a read under way; behind a value on screen
+  progress: Record<string, unknown> | null;                           // before the first value; a long one's elapsed and stop()
+  failure: { error; version; retryable; stopped } | null;             // with nothing on screen, or version '': the open or
+                                                                       // first read failed, or a watch refused; else a later version
+  faulted: unknown;  gone: boolean;  build: CadDocumentBuild | null;
+  previewing: string | null;  previewFailure: unknown;  drawn: T | null;  drawnVersion: string;
+  retry(): void;
+}
+```
+
+What it does for every renderer:
+- **Reads.** It opens the document and reads it; a value the family already holds (`initial`) is drawn at once and
+  read again only where the document's version is not its own. A new version is opened and read behind the value on
+  screen, with that value and its document as `previous` and `previousDocuments` (a reader of several files compares
+  each file's `version` and reads again only what moved), and replaces it when ready; the value replaced is released
+  only after React drew its replacement. A version heard while another is read ends that read (its signal aborts):
+  only the newest is read and drawn.
+- **Never stops following.** No failure ends it: each is said (`failure`, with its version) and the next news is read
+  as ever. A later version that will not read is said over the one kept and waited past; a failure that is no word on
+  the bytes is read once more; a file that moved while it was read has the document opened again (three times at
+  once, then at its next version). A value that finds its file moved after it was drawn (`adopt`'s `moved()`: a sheet
+  read later, a late mesh) has the document opened and read again; one that broke (`fail(error)`) is `faulted` until
+  Retry.
+- **Stop, Retry, the engine back.** Stop on a first read past ten seconds; Retry reads afresh; when the host's events
+  port says the engine is back (`connection`, which every host says), a failure that may pass is retried by itself.
+- **Gone, refused, build, preview.** A document gone asks the host to reopen once, and is read again if it comes back;
+  a watch the backend refused is the load's failure until the next attempt (a read landing does not clear it); its
+  build as its backend says it; a preview read with what is held and drawn over the document.
+
+`documentAlert(load, { name, t, drawing, words, empty, sliced, picture, openInBrowser, partial })` says, in
+this order: a frame that refuses the reader, the open or first read failed, the last build failed, a
+value on screen lacking some of its parts (`partial: { title, message, details? }`, the family's own words: one robot
+mesh missing, a schematic's sheet that would not plot), a later version unread, the value's reader broken since,
+nothing to draw (`empty`), or a slicer's print file (`sliced`); `drawing` says it of a drawing, `words` are a family's
+own for a failure said over the value on screen (`{ kept(message) }`: a
+board's, a schematic's), and a refusal that carries its own failure record (a request's, the KiCad reader's past its
+deadline) is said as that. A reader's refusal that says itself (its error's `alertIn(t)`: an SRDF with no URDF beside
+it) is said in those words, over the failure's card.
+
+**The bytes are lent.** `document.read(name)` answers the page's own bytes for that version, shared by every reader:
+a reader never writes them and copies before it hands them to a Worker (the view core copies them itself).
+
+**The xbf renderer as the worked example.** Its reader (`xbf/xbfReader.js`) is `xbfReader(client.viewCore())`:
+`loadXbfDocument(document, { core, previous })` then `createXbfScene`, its value `{ document, scene }`, released by
+`releaseXbf` (the scene, then the document); a preview's read takes the document's parts and the preview's before it,
+and the document's word on its parameters. `adoptXbf` counts a file's parts for its Recents row and hears the core
+fail. The renderer draws `load.drawn`, gives the shell `load: { busy, updating, editPending: build building,
+progress: load.progress || the build's frame, alert: documentAlert(load, …) }`, hands Export `load.document.exports`
+at `load.version`, and the Params tab `load.document.parameters`. The DXF renderer is the same with
+`dxf/drawingReader.js` (its value `{ document, drawing }`) and `documentAlert`'s `drawing`; the mesh renderer with
+`mesh/meshReader.js` (an STL, a 3MF, a GLB: its value says which, and its scene) and `documentAlert`'s `empty` and
+`sliced`; the robot renderer with `robot/robotReader.js` (its value the robot and its part list, its scene built by
+the renderer, which keeps the pose).
+
+**The KiCad board and schematic** read through it too, with the page's KiCad reader (`@cad/core`'s
+`plotKicadDocument`, its Worker the renderer's `kicadPlotter` option where a test stands one in, else the page's one;
+the Worker is sent a clone of the lent bytes, nothing transferred). The board's reader (`board/boardReader.js`) plots
+its files once a version: its value `{ layout, board, sheet, index }`, the payload laid out and its index made ready to
+point at. The schematic's (`schematic/schematicReader.js`) reads the hierarchy's index with the sheet the view asks for
+then: its value `{ index, pages, readPage, moved }`, one version's pages, and `useSchematicSheet(load, sheet)` shows the
+sheet asked for (else the root), reading a sheet not yet read from the SAME document (`readPage`: no new open), the
+page shown before kept while it is read and where it will not plot: that is the load's `partial` (the sheet's name and
+the reader's words, beside the sheet on screen). A sheet whose file moved or went since the document was read calls
+`adopt`'s `moved()` (`adoptSchematic`), so the hook opens and reads the document again (three times running, then it
+is the sheet's failure); no sheet is read of a value while the load reads its next version. What a new version reads
+again follows `previousDocuments` (`sameKicadFiles`): a plot is drawn from every file its document lists (a board from
+its project's settings too; every page of a hierarchy from all its sheets), so a version that moved any file plots the
+board again, or the index and the sheet on screen behind the one shown, every other sheet as it is shown; a read of a
+document none of whose files moved keeps what was plotted; and a file whose own version did not move is the backend's
+to answer from its memory. Both publish Export from `load.document.exports` (KiCad's files, the engine's export jobs);
+a share's and the files in hand have none.
+
+**Moving a family onto it.** (1) Its reader: a `DocumentReader<T>` over the family's core loader, taking the
+`CadDocument`'s files by `read(name)` (every file it needs is listed; `facts` carries what resolves names; the bytes
+are lent: copy before a Worker takes them), reusing `previous` where it can (`previousDocuments` says which of its
+files moved), throwing a `view-core-*`-coded (or other final) error for bytes it refuses. (2) Its renderer:
+`useDocument` with that reader, `release`, `onGone: view.reload`, `initial` where the family keeps values across
+opens, and an `adopt` whose `moved()` a later read of the value's calls on a `cad-document-moved` or missing file; draw
+`load.value` (`load.drawn` where it previews); give its shell `busy`, `updating`, `progress` and `documentAlert(load,
+…)` (with `partial` for a value that lacks some parts); publish its export view from `load.document.exports` where the
+document has them. (3) Delete its own loop, ticker, 404 handling, alert builders and
+the client method it read through. A test of a moved behaviour is the hook's (`useDocument.test.tsx`) or the
+reader's.
 
 ## DXF renderer
 
@@ -393,26 +443,31 @@ where the drawing has a Layers tab, kind `drawing`), Quick Edit's bar at the bot
   panel docking or going leaves a view the person framed where it was (`useDrawingView.js`).
 - **Quick Edit** carries the picks and the ink; its views are the window on screen as a
   plan-view camera (`planCamera`: looking straight down, `up` +Y, `orthographicHalfHeight` the
-  window's half height), each with its label, which the ink's marks name. `cad <type> snapshot --job
+  window's half height), each with its label, which the ink's marks name. `cad snapshot --job
   PACKET` draws each view's window with the ink on the sheet, and `--annotation PACKET
   --camera authored` the view the ink was last drawn in. Quick Edit puts no measurement in its
   packet: they are the person's.
 
-- **The picture comes from the BACKEND.** `client.drawing(file)` is the DXF document's
-  `drawing` (`GET /api/v1/documents/dxf/<id>/drawing`, `apps/web/docs/backend.md`), asked again while the server
-  renders a drawing it has not drawn before: ezdxf flattens the modelspace on the
-  server, in a kernel process — text placed, dimensions exploded, hatches filled, blocks placed — and the
-  client receives five primitive shapes and `text` in DXF coordinates, y up. **This
-  renderer never parses DXF.** The payload is cached server-side by the document's
-  content hash, so reopening a file costs a round trip and nothing else.
+- **The picture is made in the PAGE, as a kernel document's is** (`dxf/drawingReader.js`, read through
+  [the document hook](#a-document-on-screen-the-document-hook)): the host's documents say where the file comes from
+  (an engine's, a share's, a file in hand), the page reads its bytes, and the view core in a Worker
+  draws them (`@cad/core`'s `lib/drawing2d/drawingDocument.js`: cad-occt's `vc_open_dxf`, then `vc_drawing`, schema
+  4) — text placed by the core's own font metrics, dimensions exploded, hatches filled, blocks placed — into five
+  primitive shapes and `text` in DXF coordinates, y up. **This renderer never parses DXF.** The drawing is kept in
+  the browser by the file's digest, so the same bytes reopen without the core. The core's deadlines, its memory
+  budget, the loading line's Stop after ten seconds, its refusals (said of a drawing: `documentAlert`'s `drawing`) and
+  a frame that refuses WebAssembly are a kernel document's; then the view follows the file's next version (its
+  document's `watch`) and reads it behind the drawing on screen, a version that will not read leaving that one with
+  the failure beside it. What the drawing holds and the core does not draw (`skipped`: a 3D solid, an image's
+  picture…) is in the empty pane's details where nothing is drawn, and never a card.
 - **Drawing is core's** (`@cad/core/lib/drawing2d`), which the OCCT parity bench's page
   paints a drawing with too: `fitTransform` / `zoomTransform`
   / `panTransform` (one uniform scale and a translation; the y flip lives in the
   transform, not in the geometry), `prepareDrawing(payload)` (paths built ONCE, per
   colour for strokes and per primitive for fills; text kept as strings) and
   `drawDrawing(ctx, drawable, …)` (text set with `fillText`, stretched to the width the
-  server measured, so the page's face keeps the drawing's layout).
-  `cad <type> snapshot` draws a drawing by OCCT in the engine (`engine/render/drawing.py`) as
+  core measured, so the page's face keeps the drawing's layout).
+  `cad snapshot` draws a drawing by OCCT in the engine (`engine/render/drawing.py`) as
   this pane draws it: from above, fitted, hairlines in their pens, on the light theme's paper
   whatever the pane's theme (every snapshot is light), with the plan-view `camera` and the
   `annotation` on the sheet a Quick Edit's view carries.
@@ -456,11 +511,10 @@ where the drawing has a Layers tab, kind `drawing`), Quick Edit's bar at the bot
   `captureRequest` is the canvas as a PNG, background included, delivered through
   `host.promptContext`.
 - **Empty and failed drawings.** `bounds: null` (nothing in the modelspace) is a quiet
-  sentence over the empty pane, not an error. A non-200 becomes the ordinary actionable
-  alert card (`ViewerAlertCard`) carrying the SERVER's sentence (`failureAlert`,
-  `kind: "http"`); a payload from
-  a server that disagrees about `schemaVersion` gets its own alert whose recovery is to
-  reload the page, or restart the app that shows it.
+  sentence over the empty pane, not an error. A read that fails becomes the ordinary actionable
+  alert card (`ViewerAlertCard`): the core's refusals said of a drawing (`documentAlert`'s `drawing`), a source the
+  server would not answer in its own sentence (`failureAlert`); a drawing of another `schemaVersion` than the page
+  reads is one the core answered that the page cannot use, refused as unreadable.
 - **Host commands**: `resetCamera` fits the drawing again, `capture` hands over the
   PNG, `clearSelection` lets go of the picks, and `readState` reports `camera: null`,
   an empty `display`, the selection as references and `selectedEntities` (handles).
@@ -476,152 +530,131 @@ where the drawing has a Layers tab, kind `drawing`), Quick Edit's bar at the bot
   without its pane is taken as it is. A hard cutover: every record the 3D DXF
   viewer wrote (thickness, bends, hidden layers, 2D/3D, a camera) reads as nothing
   stored.
-- **Fixture and test**: `dxf/__fixtures__/sample.drawing.json` is exactly what the route
-  answered for `sample.dxf` (default-pen line-work, a red circle, a solid hatch with an
-  island, TEXT, a bulged LWPOLYLINE); `make_fixture.py` regenerates the pair.
+- **Fixture and test**: `dxf/__fixtures__/sample.drawing.json` is exactly the drawing the view core makes of
+  `sample.dxf` (default-pen line-work, a red circle, a solid hatch with an
+  island, TEXT, a bulged LWPOLYLINE); `make_fixture.py` regenerates the pair, and the viewer's Python suite holds
+  them to the core (`test_drawing_fixtures.py`). The UI's tests load no module: the harness's stand-in core
+  (`@cad/core`'s `lib/xbf/__fixtures__/served.js`, `fixtureDxf`) draws a served file as that drawing.
   `DxfRenderer.browser.test.mjs` serves it and asserts on PIXELS — the fit, the theme
   flip, the red circle, the unfilled island, the hairline at 800%, zoom about the
   pointer, pan, re-fit and the resize rule; `DxfRenderer.test.tsx` asserts its strip
   (Select, in hand, Draw and Measure), the corner's zoom, no Preview, a Display card of the Background alone, and
   its Layers tab from the first frame.
 
-## GLB renderer
-
-`createGlbRenderer` (`@cad/ui/renderers/glb`, id `glb`) shows a `.glb` as
-its NATIVE glTF scene, always: one path whether or not a clip is playing.
-
-- **Scene** (core's `lib/render/glbScene.js`): the file's hierarchy (nodes, skins, morph
-  targets, authored materials) placed in CAD space by the document's root
-  matrix. Embedded lights stay hidden, skinned and morphed meshes are never
-  frustum-culled, every mesh casts shadows. The scene owns its document and
-  releases its geometry, materials and textures. It is framed at rest, the pose
-  it opens in (`restBounds`, which also sizes the ground), and lit on the box
-  sampled over every clip at load (`bounds`), so a playing clip never re-lights.
-- **Look**: Inspect wears the viewer's surface (a physical stand-in with the
-  viewer's roughness, metalness, clear coat and trace emissive) and keeps what
-  identifies a part: its colour, maps and opacity. Photographic Render restores
-  the authored materials exactly. Surfaces apply in both: Flat is unlit, Single
-  colour and By part override source colours and maps (the palette cycles per
-  mesh), opacity scales the authored opacity. A material without a source colour
-  (`userData.cadSourceColor === false`: no materials in the file, a writer's
-  flag, or the grey a STEP export stamps on uncoloured parts) takes the viewer's
-  surface colour in Inspect.
-- **Display**: `viewFeaturesForKind("glb", { parts, explodeParts })`: Solid and Clip, Parts where
-  the file has several meshes, and Explode where it has two or more rigid nodes that draw
-  (`explodeParts`); Preview draws Render.
-- **Tools** (`glb/tools.js`): **Select** (in hand as the file opens), **Draw**,
-  **Measure**, **Explode** (several parts only) and **Clip**. Select picks a NODE: the glTF
-  node a mesh belongs to, marked on load (`userData.gltfNode`, `glbMeshData.js`), named
-  `n<index>` after the file's `nodes[index]`; a selection is any number of nodes, each a chip
-  in Quick Edit (its name, told apart by its id where several share it) whose card says
-  `nodes[i]`, its triangles and, for a GLB the engine exported, the STEP occurrence it came from;
-  the scene lights it with a STEP part's highlight ink (`sceneHighlight.js`). Measure takes
-  points on its surface and reads glTF's metres, approximately (see
-  [Measure on a mesh](#measure-on-a-mesh)). Explode moves the rigid nodes that draw along the
-  file's tree (`sceneExplode.js`); Clip cuts every surface and caps the cut. There is no filter
-  menu and no copy-references key; its viewport menu (`kit/tools/select/sceneMenu.js`) is a node's
-  reference, Select and the framing, and a double-click on empty space fits.
-- **One motion at a time** (`kit/tools/model-effects/motionExclusion.js`): Explode set, the
-  routine playing (or owning the pose) and Clip set each put the other two back, decided by
-  value. A routine lets go of Explode before it plays, so it starts from where the nodes were
-  authored; a routine let go puts them back under Explode's (`syncExplode`).
-- **Animation** (`glb/useGlbAnimation.js`): clips play from the shell's Animation tab (the panel's last) in the tools view
-  (`AnimationSection.jsx`: the Clip dropdown row, always, one clip too, the transport, Speed and Loop, Reset at its bottom right; its scrubber's
-  start the rest pose) and from Preview's playbar in
-  Preview (`PreviewPlaybar.jsx`). The file OPENS AT REST — one `AnimationMixer` on the native scene, built by
-  the first play, scrub or clip choice. Preview plays a routine of its own, a second
-  `useGlbAnimation` on its own scene's document: at rest each time it opens, played only by
-  the person, gone as it closes; the tools view's clip is never touched.
-- **Panels**: the view's panel from the first frame, its Model tab the file's node tree (`kit/inspector/SceneTreeSection.jsx`,
-  the panel's placeholder rows in it while the file loads; a GLB with no node, one row named for the file, which picks nothing), then, for a file
-  with clips, the shell's Animation tab. Preview is the shell's, as for every 3D file; it draws the
-  scene's sibling (`createSibling()` in core's `glbScene.js`: a SkeletonUtils clone wearing
-  copies of the file's authored materials, kept before any look, over the editor's geometry
-  and textures, with a sibling `document` for its routine; `kit/shell/usePreviewScene.js`).
-- **Quick Edit**: as a STEP's — the picked nodes as references (`model.glb#n12`), the
-  annotation and the views (Clip and Explode in their `display`), Copy, Queue and Send; no
-  measurement, as no renderer's Quick Edit carries one.
-- **Host commands**: the base live commands, and `clearSelection`; `select` is declined with
-  a sentence (a node is picked by a person), a `selectReference` host request is consumed and
-  acknowledged without changing the view, and live state reports `selectedNodes`.
-- **State**: the shell record under `[path, "glb"]`. Records written under
-  `[path, "cad"]` are not migrated.
-
 ## Mesh renderer
 
-`createMeshRenderer` (`@cad/ui/renderers/mesh`, id `mesh`) shows an `.stl`
-or a `.3mf` as what it is: triangles, and in a 3MF a colour per object.
+`createMeshRenderer` (`@cad/ui/renderers/mesh`, id `mesh`) shows a mesh file -- an `.stl`, a `.3mf`, a `.glb` -- as what
+it is: an STL's and a 3MF's triangles (in a 3MF, a colour per object), a GLB's NATIVE glTF scene, always, one path
+whether or not a clip is playing. One renderer, one set of tools and one registration for the three; what differs by
+format is the reader's value's (`kind`, its scene, an STL's decode, its unit) and its scene's (a GLB's clips and rigid
+nodes, a 3MF's objects, an STL's bodies), never a second renderer.
 
-- **Scene** (core's `lib/render/meshScene.js`, `buildMeshScene`): one `Mesh` per object of the file (a 3MF has one per
-  object and material; an STL one per body, `b<n>`, else one, `b1`) and nothing else: no part table,
-  display records, edges or selectors. An STL's bodies are core's `lib/render/stlBodies.js` (`withStlBodies`): the
-  connected pieces of its triangles, corners welded at `STL_WELD_TOLERANCE` (a millionth) of the bounding diagonal,
+- **Reading** (`mesh/meshReader.js`, through [the document hook](#a-document-on-screen-the-document-hook)): the file's
+  document, whatever its backend, its bytes by `read(name)` and decoded by core (`lib/render/meshDocument.js`'s
+  `loadMeshDocument`): an STL in the STL worker where there is one (a copy of its bytes transferred to it), a 3MF on the
+  page (falling back to the package reader where three's loader rejects it), a GLB on the page with the files it names
+  beside it (its external buffers and images), each read by its name among the document's files -- nothing is fetched by
+  an address, and a GLB that names a file its document does not list is refused. An STL's or a 3MF's decode is kept in
+  the page's one bounded memory of decodes by its document, its name and its version, so a file opened again reads and
+  parses nothing: it is drawn on its first render of the decode still held (the hook's `initial`: `heldMesh`, the
+  document it was last drawn of and a scene built of that decode), and read only where its version has moved. A GLB's
+  native scene is mutable animation state with one owner, never kept. A GLB changes when any of
+  its files does (the document's version covers its buffers and images). Progress reads "Reading model", then
+  "Loading geometry 0/1". A new version replaces the scene when it is ready, the old one kept on screen meanwhile.
+- **Scene**: an STL's or a 3MF's (core's `lib/render/meshScene.js`, `buildMeshScene`): one `Mesh` per object of the
+  file (a 3MF has one per object and material; an STL one per body, `b<n>`, else one, `b1`) and nothing else: no part
+  table, display records, edges or selectors. An STL's bodies are core's `lib/render/stlBodies.js` (`withStlBodies`):
+  the connected pieces of its triangles, corners welded at `STL_WELD_TOLERANCE` (a millionth) of the bounding diagonal,
   joined by union-find, numbered largest first by triangles, an ASCII STL's named solids kept apart; past
-  `STL_BODY_LIMIT` (2,000) the file is one body. One unnamed body is named for the file (`buildMeshScene`'s `name`).
-  A 3MF's object knows its place in the build (`o2.1`:
-  the second build item, its first component; `threeMfMeshData.js` reads it from three's
-  loader and from the package reader alike) and its unit the one the model declares
-  (`<model unit>`, read from the head of the root model part alone). Geometries
-  come from `@cad/core/lib/render/meshObjects.js` (`buildMeshObjects`): views
-  over the arrays core decoded, never copies, with the display normals of
-  `meshNormals.js` (creased at 30° up to `CREASED_NORMAL_MAX_TRIANGLES`, plain
-  vertex normals above it) and a 3MF's build transforms baked in.
-- **Loading** (`mesh/useMeshScene.js`): core's `loadRenderMeshByUrl`, so an STL is
-  parsed in the STL worker where there is one, a 3MF that three's loader rejects
-  falls back to the package reader, and the decode is cached per file revision:
-  reopening a file fetches and parses nothing. Progress reads "Reading model",
-  then "Loading geometry 0/1". A new revision replaces the scene when it is ready. An STL shows first as
-  one body, the whole file; its bodies are split after (core's `loadStlBodies`, `stlMeshWorkerClient.js`: in the STL
-  worker over a copy of the triangles, else on the page, once per decode, the decode never written — on a million
-  triangles the split takes about twice the parse) and, where there are several, replace the scene, what was picked
-  in the first one let go.
-- **Look**: a mesh authors no finish, so Solid wears the viewer's surface and
-  Render the studio's, over the same colours (`setSurfaceLook` never keeps an
-  "authored" finish). Original keeps each object's source colour; an object
-  without one takes the viewer's surface colour, and once one object of a 3MF is
-  coloured the rest keep the colour their material carried. Flat is unlit,
-  Single colour and Color by part override source colours (the palette is dealt
-  in the order it always was, `paletteIndex`), opacity applies to every object.
-- **Display**: `viewFeaturesForKind` (Solid and Clip, and Parts for a 3MF of several objects or an STL of several bodies;
-  Preview drawing Render).
-- **Tools** (`mesh/tools.js`): a 3MF has **Select** (its objects, by their place in the
-  build: `model.3mf#o2.1`; an unnamed one is "Object o2.1"), **Draw**, **Measure** (in the
-  unit the file declares, approximately) and **Clip**, Select in hand as it opens. An STL is
-  in no unit: **Select** (its bodies, by their number: `model.stl#b2`), **Draw** and **Clip**, Select in hand as it
-  opens. Neither has parts to move apart, and their viewport menu is an object's or a body's reference and Select,
-  then the framing; a double-click on empty space fits.
-- **Panels**: the view's panel from the first frame, its Model tab the file's objects or bodies
-  (`kit/inspector/SceneTreeSection.jsx`, a row each, the panel's placeholder rows while the file loads; one row for a 3MF of one object or an
-  STL of one body). Preview is the shell's, as for every 3D file;
-  it draws the scene's sibling (`createSibling()`: its own meshes, materials and look over the
-  editor's geometry; `kit/shell/usePreviewScene.js`).
-- **Alerts**: a file that fails to parse raises the load alert ("Couldn’t load
-  the model", with the loader's error in Details); one that parses to no
-  triangles raises "No geometry to display", unless it is a 3MF that carries G-code: a slicer's print file
-  (a `.gcode.3mf`), which says so and that it opens in the slicer, a warning with no Retry or Report Issue. A binary
+  `STL_BODY_LIMIT` (2,000) the file is one body. One unnamed body is named for the file (`buildMeshScene`'s `name`). An
+  STL shows first as one body, the whole file; its bodies are split after (core's `loadStlBodies`,
+  `stlMeshWorkerClient.js`: in the STL worker over a copy of the triangles, else on the page, once per decode, the decode
+  never written -- on a million triangles the split takes about twice the parse) and, where there are several, replace
+  the scene (`MeshRenderer.jsx`'s `useStlBodies`), what was picked in the first one let go. A 3MF's object knows its
+  place in the build (`o2.1`: the second build item, its first component; `threeMfMeshData.js` reads it from three's
+  loader and from the package reader alike) and its unit the one the model declares (`<model unit>`, read from the head
+  of the root model part alone). Geometries come from `@cad/core/lib/render/meshObjects.js` (`buildMeshObjects`):
+  views over the arrays core decoded, never copies, with the display normals of `meshNormals.js` (creased at 30° up to
+  `CREASED_NORMAL_MAX_TRIANGLES`, plain vertex normals above it) and a 3MF's build transforms baked in. A GLB's (core's
+  `lib/render/glbScene.js`): the file's hierarchy (nodes, skins, morph targets, authored materials) placed in CAD space
+  by the document's root matrix. Embedded lights stay hidden, skinned and morphed meshes are never frustum-culled, every
+  mesh casts shadows. The scene owns its document and releases its geometry, materials and textures. It is framed at
+  rest, the pose it opens in (`restBounds`, which also sizes the ground), and lit on the box sampled over every clip at
+  load (`bounds`), so a playing clip never re-frames or re-lights.
+- **Look**: an STL and a 3MF author no finish, so Solid wears the viewer's surface and Render the studio's, over the
+  same colours (`setSurfaceLook` never keeps an "authored" finish). Original keeps each object's source colour; an
+  object without one takes the viewer's surface colour, and once one object of a 3MF is coloured the rest keep the
+  colour their material carried. A GLB's Inspect wears the viewer's surface (a physical stand-in with the viewer's
+  roughness, metalness, clear coat and trace emissive) and keeps what identifies a part: its colour, maps and opacity;
+  Photographic Render restores the authored materials exactly. A GLB material without a source colour
+  (`userData.cadSourceColor === false`: no materials in the file, a writer's flag, or the grey a STEP export stamps on
+  uncoloured parts) takes the viewer's surface colour in Inspect. For all three, Flat is unlit, Single colour and Color
+  by part override source colours (and a GLB's maps; the palette is dealt in the order it always was, `paletteIndex`, a
+  GLB's per mesh), opacity applies to every object.
+- **Display**: `viewFeaturesForKind(kind, { parts, explodeParts })`: Solid and Clip, Parts for a file of several
+  objects, bodies or meshes, and Explode for a GLB of two or more rigid nodes that draw (`explodeParts`); Preview draws
+  Render.
+- **Tools** (`mesh/tools.js`): **Select** (in hand as the file opens), **Draw**, **Measure** where the file has a unit
+  (a GLB in glTF's metres, a 3MF in the unit it declares, approximately: see [Measure on a mesh](#measure-on-a-mesh);
+  an STL is in no unit, and has none), **Explode** (a GLB of several rigid nodes) and **Clip**. Select picks a GLB's
+  NODE (the glTF node a mesh belongs to, marked on load, `userData.gltfNode`, `glbMeshData.js`, named `n<index>` after
+  the file's `nodes[index]`; its card says `nodes[i]`, its triangles and, for a GLB the engine exported, the STEP
+  occurrence it came from), a 3MF's object by its place in the build (`model.3mf#o2.1`; an unnamed one is "Object
+  o2.1"), an STL's body by its number (`model.stl#b2`); a selection is any number of them, each a chip in Quick Edit,
+  lit with a STEP part's highlight ink (`sceneHighlight.js`). Explode moves a GLB's rigid nodes that draw along the
+  file's tree (`sceneExplode.js`); Clip cuts every surface and caps the cut. There is no filter menu and no
+  copy-references key; the viewport menu (`kit/tools/select/sceneMenu.js`) is a part's reference, Select and the
+  framing, and a double-click on empty space fits.
+- **One motion at a time** (`kit/tools/model-effects/motionExclusion.js`): Explode set, a GLB's routine playing (or
+  owning the pose) and Clip set each put the other two back, decided by value. A routine lets go of Explode before it
+  plays, so it starts from where the nodes were authored; a routine let go puts them back under Explode's
+  (`syncExplode`).
+- **Animation** (`mesh/useGlbAnimation.js`): a GLB's clips play from the shell's Animation tab (the panel's last) in the
+  tools view (`AnimationSection.jsx`: the Clip dropdown row, always, one clip too, the transport, Speed and Loop, Reset
+  at its bottom right; its scrubber's start the rest pose) and from Preview's playbar in Preview
+  (`PreviewPlaybar.jsx`). The file OPENS AT REST -- one `AnimationMixer` on the native scene, built by the first play,
+  scrub or clip choice. Preview plays a routine of its own, a second `useGlbAnimation` on its own scene's document: at
+  rest each time it opens, played only by the person, gone as it closes; the tools view's clip is never touched.
+- **Panels**: the view's panel from the first frame, its Model tab the file's nodes, objects or bodies
+  (`kit/inspector/SceneTreeSection.jsx`, a row each, the panel's placeholder rows while the file loads; one row for a
+  file of one; a GLB with no node, one row named for the file, which picks nothing), then, for a GLB with clips, the
+  shell's Animation tab. Preview is the shell's, as for every 3D file; it draws the scene's sibling (`createSibling()`:
+  an STL's or a 3MF's own meshes, materials and look over the editor's geometry; a GLB's a SkeletonUtils clone wearing
+  copies of the file's authored materials, kept before any look, over the editor's geometry and textures, with a
+  sibling `document` for its routine; `kit/shell/usePreviewScene.js`).
+- **Alerts** (`documentAlert`): a file that fails to read raises the load alert ("Couldn’t load the model", with the
+  reader's error in Details; a Git LFS pointer is said as one); one that holds no triangles raises "No geometry to
+  display", unless it is a 3MF that carries G-code: a slicer's print file (a `.gcode.3mf`), which says so and that it
+  opens in the slicer, a warning with no Retry or Report Issue (`sliced`).
+- **Export**: the document's own exports (`load.document.exports`: an engine's, the other mesh kinds, made by its export
+  jobs at the version on screen); a document with none (a share's, a file in hand) offers none. A binary
   STL that holds fewer whole triangles than its header counts (cut short, or a count written wrong) draws those it
   holds, and a warning over them says how many of how many: "Part of this model may be missing", which the person
   puts away to work on, again with no Retry or Report Issue.
-- **Quick Edit**: as a STEP's — the picked objects or bodies as references, the annotation and the
-  views (Clip in their `display`).
-- **Host commands**: the base live commands, and `clearSelection`; `select` is declined with
-  a sentence, a `selectReference` host request is consumed and acknowledged without changing
-  the view, and live state reports `selectedObjects`.
-- **State**: the shell record under `[path, "mesh"]`. Records written under
-  `[path, "cad"]` are not migrated.
+- **Quick Edit**: as a STEP's -- the picked parts as references (`model.glb#n12`, `model.3mf#o2.1`, `model.stl#b2`), the
+  annotation and the views (Clip and Explode in their `display`), Copy, Queue and Send; no measurement, as no
+  renderer's Quick Edit carries one. A prompt's ink is in the scene's coordinates: an STL's bare numbers, a 3MF's
+  declared unit, a GLB's millimetres.
+- **Host commands**: the base live commands, and `clearSelection`; `select` is declined with a sentence (a part is
+  picked by a person), a `selectReference` host request is consumed and acknowledged without changing the view, and
+  live state reports `selectedNodes` (a GLB) or `selectedObjects` (an STL, a 3MF).
+- **State**: the shell record under `[path, "mesh"]`. Records written under `[path, "glb"]` or `[path, "cad"]` are not
+  migrated.
 
 ## Robot renderer
 
 `createRobotRenderer` (`@cad/ui/renderers/robot`, id `robot`) shows a
-`.urdf` or `.srdf` as its kinematic tree. One renderer, one payload: the engine
-resolves the description (its document's `structure`, `cad_server.robot_payload`) into the
-articulation the page plays, played by core's `common/articulation.js`, the visuals it
+`.urdf` or `.srdf` as its kinematic tree. One renderer, one payload: the page
+resolves the description from its document's files (`robot/robotReader.js`, through
+[the document hook](#a-document-on-screen-the-document-hook), over core's `lib/urdf/loadRobot.js` and
+`lib/urdf/robotDescription.js`, on every host: an engine's, a share's or files in hand, by the names its document
+lists, with its `facts`) into the articulation it plays, played by core's `common/articulation.js`, the visuals it
 draws (each mesh at its rest placement: a link's mesh file, or a box, cylinder or sphere
-the engine meshed, held by its digest) and the facts a person reads back. An SRDF is its paired URDF with the SRDF's
-semantics on it (group states as named poses, end effectors, planning groups). The page parses nothing: a
-description the engine refuses (its validators' findings, a mesh the page cannot draw, a `package://` or remote mesh, an SRDF
-with no single URDF beside it) is refused at the door, in the engine's words. Nothing below
-the loader asks which format it was.
+the page meshed, held by its digest) and the facts a person reads back. An SRDF is its paired URDF with the SRDF's
+semantics on it (group states as named poses, end effectors, planning groups). A
+description the resolver refuses (its validators' findings, a mesh the page cannot draw or a share left out, a
+remote mesh, an SRDF with no single URDF beside it) is refused before anything is drawn, in the engine's words.
+Nothing below the loader asks which format it was.
 
 - **Scene** (core's `lib/urdf/robotScene.js`, no React, no DOM): a scene GRAPH
   played from the payload. One node per joint of the articulation, nested under its
@@ -641,21 +674,25 @@ the loader asks which format it was.
   mesh's link; a named object of a link's mesh is itself.
 - **Parts** (core's `lib/urdf/robotParts.js`): built once per load. One part per visual of
   the payload, or per NAMED object of a visual's mesh (`head:v1/object/0`), with its link,
-  rest placement, source mesh and palette place. A primitive the engine meshed carries no name
+  rest placement, source mesh and palette place. A primitive the page meshed carries no name
   and is never an object. Geometries wrap the loader's arrays and are shared by visuals
   that name one mesh.
-- **Loading** (`robot/useRobotDocument.js`, over core's `lib/urdf/loadRobot.js`):
-  `loadRenderRobot` (the payload, cached by the description's
-  revision), then every distinct mesh URL it names (`loadRenderMeshByUrl`, at most six
-  at a time; a primitive is served by the engine by its digest, its document's `parts/<hash>`).
-  Progress reads "Loading URDF", "Loading meshes 3/13",
-  "Building robot". The robot is published once, whole. A mesh that cannot be fetched
-  fails the load. A warm file is on screen on the first render; a new revision loads
-  behind the robot on screen and keeps the pose it was left in while its controls and
-  named poses are unchanged (`poseLogic`), and opens at its opening pose when they
-  changed. An SRDF the engine could not pair (the ONE `.urdf` in the same folder whose
-  `<robot name>` matches) raises an alert that says what was looked for, around the engine's
-  sentence; any other refusal is the load alert, with the engine's sentence as its reason.
+- **Loading** (`robot/robotReader.js`, over core's `loadRobotDocument`): the robot
+  resolved from its descriptions (read as the resolver asks for them; the names they hold resolved with the document's
+  `facts`: an SRDF's `urdf`, `packages`, `references`, `unsent`, a share's `leftOut`), then every distinct mesh it
+  names, each by its name among the document's files (at most eight at a time, by the device's cores) and decoded
+  (`lib/render/meshDocument.js`: kept by its document, its name and its version), a primitive from the GLB the page
+  made of it. A robot changes when any of its files does (its document's version covers them all: a mesh file, the URDF
+  an SRDF draws), and a new version reads only what moved: its descriptions again where one it read moved (or the files
+  listed changed), each mesh whose file (or a file beside a GLB) did; the rest is the robot on screen's. Progress reads
+  "Loading URDF", "Loading meshes 3/13", "Building robot". The robot is published once, whole. A mesh that cannot be
+  read fails the load, its error naming the link and the mesh as the description wrote it. A robot opened again is on
+  screen on its first render, as it was last drawn (the hook's `initial`: `heldRobot`, the last four robots of a
+  backend), and read only where its version has moved; a new version loads behind the robot on screen and keeps the pose it was
+  left in while its controls and named poses are unchanged (`poseLogic`), and opens at its opening pose when they
+  changed. An SRDF the resolver could not pair (the ONE `.urdf` in the same folder whose
+  `<robot name>` matches) raises an alert that says what was looked for, around the resolver's
+  sentence; any other refusal is the load alert, with that sentence as its reason.
 - **Look**: a robot authors no finish, so Solid wears the viewer's surface and
   Render the studio's. Colour, in order: the colour the description gives the
   visual; else the colours the mesh brought (per vertex, graded as a material
@@ -714,7 +751,7 @@ the loader asks which format it was.
   acknowledged without changing the view. Live state adds `selectedLinks` and `selectedPartIds`.
 - **State**: the file's view under `[path, "robot"]`; its slices are
   `pose` (the control values) and `visibility` (the hidden component ids), written against the
-  description's revision and restored only under it. The tracked named pose, the selection and the tree's disclosure
+  robot's version (its document's) and restored only under it. The tracked named pose, the selection and the tree's disclosure
   are not stored.
 - **Test seams** (read-only): `window.__cadJointHandles()` (knobs in CSS pixels,
   with values and drawn travel), `window.__robotLinks()` (every link group's frame)
@@ -722,25 +759,30 @@ the loader asks which format it was.
 
 ## Engine document renderer
 
-`createXbfRenderer` (`@cad/ui/renderers/xbf`, id `xbf`, `src/renderers/xbf`) shows a
-engine document: an `.xbf`, and a `.step` or `.stp`, which the engine reads and serves as
-one. The strip is Select with its menu's chevron, Draw, Measure with its own, Explode for two or more
+`createXbfRenderer` (`@cad/ui/renderers/xbf`, id `xbf`; `src/renderers/xbf`) shows a model's document, the engine's: one the engine holds by its
+id, a model's `.xbf` opened from disk, and a `.step` or `.stp`, which the engine reads and serves as one. The strip is Select with its menu's chevron, Draw, Measure with its own, Explode for two or more
 parts, and Clip; the panel its Model tab (a part file's one row, an assembly's tree), then Params where the
 document records any, then Joints where it carries a mechanism, each a tab; and selection, hover, the menus, isolation, Escape and Quick Edit's chips
 follow the rules of [Selection and inspection tools](#selection-and-inspection-tools).
 `XbfPanels.test.tsx` holds the panels to those controls.
 
-Underneath, the page reads the document from the engine (`useXbfScene.js`), and
+Underneath, the page reads the document's file itself (`xbfReader.js`, through
+[the document hook](#a-document-on-screen-the-document-hook)), and
 every face and edge is to hand from the start, so nothing waits on topology: under Faces and Edges
 every part is pickable at once, and with Parts and Faces or Edges ticked a part's faces and edges are once its row is open
 (its menu's Expand), the part (or the collapsed assembly holding it) elsewhere. The tree is the
 engine's (`xbfTree.js`): the document's wrapper is no row, and sibling parts of one prototype
 sharing a name's stem fold, as a STEP's repeated components do. The view's menu's Select tangent faces
-and Select tangent edges add the engine's groups of the part to the selection (`GET …/part/<key>/groups`), and a chip's card reads the
-engine's facts of the element, measured on the exact shape. The Joints tab's rows are the mechanism's
+and Select tangent edges add the kernel's groups of the part to the selection (the drawn document's `groups`, the
+view core's), and a chip's card reads the kernel's facts of the element, measured on the exact shape (its `facts`). The Joints tab's rows are the mechanism's
 pairs (core's `lib/xbf/xbfKinematics.js`), a geared pair written through its gear, and its knobs are Select's as
 a STEP's are (`xbfJointHandles.js`). A pair the engine could not keep a value for is said in the
 tab, under the rows.
+
+A document with no `watch` (a share's, [the host's side](viewer-host.md#a-shared-documents-host), or a
+file's in the page's hands) is read once and waits on no next version: there is no engine to build one. Everything else is the same: its
+structure, parts, look and mechanism are derived from its file by the view core, and a chip's facts and Select
+tangent faces' groups are asked of the core as on the engine's page.
 
 A document with motions plays them from the shell's routine transport, named by its runtime's
 `noun`, over `useXbfMotion.js`: the top of its Joints tab (`kit/tools/playbar/AnimationSection.jsx`'s
@@ -758,7 +800,7 @@ of the document's motions with Explode and the pose (below): taking it up puts b
 and Explode used puts it at rest, nothing set aside.
 
 What an engine document's selection copies -- an `.xbf`'s, a STEP's alike; a chip, Copy Reference,
-Copy Prompt -- is the engine's canonical ref of each thing, the file's path first, the ref `cad <type> inspect` answers and
+Copy Prompt -- is the engine's canonical ref of each thing, the file's path first, the ref `cad inspect` answers and
 `select` labels its shapes with (`cad.engine.refs`): a part or subassembly by its label where that
 names it alone in the document, else by its occurrence path, each segment its label numbered among the
 siblings sharing it (`/work/XBF/kit.xbf#kit/hand/finger.2`); an element by its name, else its kind and
@@ -817,7 +859,7 @@ a GLB Explode, its routine and Clip; a robot Position and Clip; an STL or a 3MF 
 ## Host integration
 
 ```tsx
-import { createCadClient } from '@cad/core/client';
+import { createCadClient, createEventStream } from '@cad/core/client';
 import { FileViewer } from '@cad/ui/file-viewer';
 import { createXbfRenderer } from '@cad/ui/renderers/xbf';
 import { createCadPreferences } from '@cad/ui/renderers/workspace';
@@ -825,7 +867,7 @@ import '@cad/ui/styles.css';
 
 const client = createCadClient({
   origin: backendOrigin,
-  shouldPoll: () => document.visibilityState !== 'hidden'
+  events: createEventStream({ origin: backendOrigin })
 });
 const preferences = createCadPreferences({
   initial: restoredPreferences,
@@ -844,10 +886,9 @@ const renderers = [createXbfRenderer({ client, preferences })];
 ```
 
 `source.id` names the file source a document's key is made of, independently of the
-backend's port. The client serves a
-file by its absolute path and catalogs only the files on screen; `client.folder(path)`
-and `client.search(path, query)` are the explorer's reads, and `isMissingFileError(error)`
-says the file asked for is not there. The host owns source access, file selection,
+backend's port. The client opens a document by its id or its file's absolute path (`client.documents.open(ref)`),
+and `isMissingFileError(error)` says the one asked for is not there; the projects and their folders are the engine's
+`Workspace`'s (`workspace.home('project/<id>/<path>', { q })`). The host owns source access, file selection,
 URL/history, title, navigation, browser storage and application color scheme. It calls
 `client.dispose()` when the connection is no longer owned.
 
@@ -901,7 +942,7 @@ as showing again a file the page left restores that file's:
 | `camera` | The renderer's own: a scene's pose, lens and projection (a perspective snapshot, scoped to the model on read), restored in place of the open-time fit — null, or not a camera, fits; a flat view's (a board's, a schematic's, a drawing's) plane transform with the pane it was framed in (`kit/viewport/flatView.js`), placed on the pane it opens in by what it shows, and exactly itself on a pane of that size. |
 | `display` | The Display settings, Clip and Explode included. |
 | `playback` | The playback settings, every one of them (`kit/tools/playbar/playbackPreferences.js`): `{ orbitSpeed, speed?, loop? }`, `DEFAULT_PLAYBACK` `{ orbitSpeed: 1 }` (an old record's `autoplay` is dropped), and `speed` and `loop` once chosen (the Animation or Joints tab's Speed and Loop rows, or Preview's playbar's Playback settings) — unset, the routine's authored values apply. Kept between leaving and re-entering Preview, and across a reload of the tab. Whether Preview orbits is not kept: it opens still. |
-| `renderer` | The renderer's slices, each `{ signature, value }`, restored only while the signature the renderer declares for the file on screen still matches. Robot: `pose` (joint values) and `visibility` (hidden component ids) against the description's revision. Engine document: `tree` (expanded rows, the person's alone: not a pick's reveal's nor an isolation's; hidden parts, isolated assemblies) against the document's tree, and `pose` (preset, given values, couplings) against its mechanism (`xbf/xbfViewSlices.js`). GLB, mesh: `visibility` (`{ hidden, isolated }`: hidden parts, isolated rows, by the ids a pick names) against the file's revision (`kit/tools/select/useSceneVisibility.js`). DXF: nothing beyond its camera. Board: `board` (its Display), `isolated`, and `board3d` (`{ mode: "2d" \| "3d", camera, projection, models }`: which is up, the 3D camera as a perspective snapshot, null for the opening view (`goHome`'s), its projection, and whether the parts' 3D models show; the record's `camera` stays the flat canvas's transform). |
+| `renderer` | The renderer's slices, each `{ signature, value }`, restored only while the signature the renderer declares for the file on screen still matches. Robot: `pose` (joint values) and `visibility` (hidden component ids) against the description's revision. Engine document: `tree` (expanded rows, the person's alone: not a pick's reveal's nor an isolation's; hidden parts, isolated assemblies) against the document's tree, and `pose` (preset, given values, couplings) against its mechanism (`xbf/xbfViewSlices.js`). GLB, mesh: `visibility` (`{ hidden, isolated }`: hidden parts, isolated rows, by the ids a pick names) against the file's revision (`kit/tools/select/useSceneVisibility.js`). DXF: nothing beyond its camera. Board: `board` (its Display) and `isolated`. |
 
 | Not kept | Every open starts it afresh |
 | --- | --- |
@@ -940,13 +981,14 @@ the shell what is selected as `references`, in the prompt grammar (an `.xbf`'s a
 `model.glb#n12`, the file's `nodes[12]`; a 3MF's objects, `model.3mf#o2.1`, its build's second
 item's first component; an STL's bodies, `model.stl#b2`; the file itself always
 goes), and the
-shell hands Quick Edit the file, its prompt (`quickEditPrompt`: the views it
+shell hands Quick Edit the file, its prompt (`quickEditPrompt.snapshot`: the views it
 carries — the view on screen, from `ShellViewport.promptCamera` and the renderer's
-`viewState`, its pose and hidden and isolated parts — and the files `host.promptFiles`
-makes of them, with the annotations as an annotation file) and the viewer's Escape. `quickEditPrompt.js` builds the context at
-the press, from what is live then (`createQuickEditContext`), and the text a copy writes
+`viewState`, its pose and hidden and isolated parts — and the annotation, read at the press)
+and the viewer's Escape. `quickEditPrompt.js` builds the context at
+the press, from what is live then (`createQuickEditContext`), its snapshot packet the page's
+(core's `snapshotPacket`), inline, where cad draws stills of the file's type (not a KiCad board's or schematic's), and the text a copy writes
 (`copiedQuickEdit`, over core's `formatPromptMessage`), its files named from the workspace
-(`host.promptFiles.folders()`), the inline packet's `input` too. The drawing tools hand it whether there is
+(`host.promptFiles.folders()`), the packet's `input` too. The drawing tools hand it whether there is
 ink, and the Annotation chip copies its `.annotation.json` file's path. Copying without
 Quick Edit is the copy shortcut — the selection's references, or, while Draw is up, the
 view with its annotations — which writes the clipboard directly. See
@@ -978,7 +1020,7 @@ The optional `live: LiveViewBinding` registration binds a mounted
 `LiveViewController` for app-owned view tools. It reports the actual resource
 revision, selection, camera, display and mode, supports explicit controls and
 captures a PNG without prompt delivery or clipboard effects. It never substitutes
-catalog or persisted state for a live viewport. On unmount it retains only a
+a stored or persisted state for a live viewport. On unmount it retains only a
 serializable inactive snapshot; controls require the tab to be shown. See the
 [viewer host contract](viewer-host.md#app-specific-interfaces) for lifecycle and
 stale-operation rules, and [`liveBinding.ts`](../src/renderers/kit/shell/liveBinding.ts)
@@ -987,34 +1029,21 @@ for the signatures every renderer shares; each renderer adds or declines its own
 
 ## Lifetimes
 
-The injected `CadWorkspaceService` owns its catalog — the files on screen, each read as
-it is asked for — and request controllers. The first
-subscriber starts the catalog and its two-second poll; further subscribers
-share them. The last unsubscribe stops polling. A host may gate the poll with
-`shouldPoll`; the web viewer's pauses while its page is hidden (the CAD app
-polls nothing: its views sync). `CadViewer` connects window focus and visible
-`visibilitychange` events to `refresh({ markRefreshing: false })`, so a tab in
-the background is current when it is shown, preserving browser refresh behavior
-without a DOM dependency in core. Catalog requests retain the ten-second
-timeout and the same error text.
+The injected `CadService` owns its documents' request controllers and asks nothing on a timer: a document on screen
+hears its versions on the host's events port (the web's stream, closed while its page is hidden and opened again, a
+resync, as it is shown; the CAD app's sync), so a tab in the background is current when it is shown without a DOM
+dependency in core. A document's reads are its load's (`useDocument`): the load ends them as the view closes or a newer version
+supersedes them, and disposing the client aborts its requests. A kernel document's meshes are the view core's, in the page, by the engine's rule and
+tessellation; the browser keeps them by geometry key (`@cad/core`'s `lib/xbf/xbfCache.js`) and never writes a file.
 
-Each prepared CAD document owns a render session, with its own abort signal and worker
-leases. The client owns the origin-bound resource provider. Disposing a session aborts its
-reads; disposing the client aborts its provider requests. There is no page-wide mutable
-cache provider. An engine document's meshes are the engine's own: the browser reads them
-and never writes one.
+A mesh file's decode, and a robot's link meshes', are kept in the page's one bounded memory of decodes by document,
+name and version (`@cad/core`'s `lib/render/meshDocument.js`), so reopening a file reads and decodes none of them again
+while file-owned controls restore their own camera and pose. An engine document's parts are held by the versions that
+hold them: a new version meshes only the parts it has not held, and reads from the browser's cache the ones it held
+before. Nothing is kept by an address: a version is a state, so nothing kept is stale. A native GLB scene and its
+animation mixer are never kept: they are mutable state with one owner, the mesh renderer's mounted scene.
 
-On mount, immutable mesh and complete robot state are read synchronously from
-the existing bounded decoded caches. Reopening a warm file can therefore show
-those assets on its first render while file-owned controls restore their own
-camera and pose. An engine document's parts are held by the versions that hold them: a new
-version fetches only the parts it has not held. A replacement service or changed backend
-identity starts a new resource generation, preventing URL cache reuse across changed
-credentials or origins. A native GLB scene and its animation mixer are never cached:
-they are mutable state with one owner, the GLB renderer's mounted scene.
-
-Worker infrastructure is reference-counted across live render sessions. The
-last session releases workers and pending work. Playback clocks are separate
+The STL worker is made on its first request and ends once idle; a request ended cancels its own work alone. Playback clocks are separate
 per mounted renderer. Asset loads and the routines' keyframe loads have
 their own abort signals; changing or closing a file cannot install a late
 result into the next file. A renderer release does not dispose a host's shared
@@ -1024,7 +1053,7 @@ client while another pane still needs it.
 
 CAD helper suites retain format, state, geometry, reference, selection,
 settings and loading behavior. Core tests cover independent client origins,
-cancelled and late responses, polling ownership, cache/worker lifetime, and
+cancelled and late responses, the event stream's ownership, cache/worker lifetime, and
 session cancellation and client-owned writes. The browser integration harness exercises actual WebGL
 rendering with two viewers, PNG captures, host title ownership
 and state round trips through unmount/remount.
@@ -1114,13 +1143,13 @@ a funnel). A press takes an entity whole, as a STEP's Measure did
 vertex, else the edge, else the face, of any part, open in the tree or not, kept to what is ticked (none ticked: the free point);
 Shift takes the point on the model as it is. What it is comes from the document
 (`@cad/core/lib/xbf/xbfMeasure.js`): a face's surface read off its mesh, an edge's
-polyline; an edge's length along a curve and a face's area, beside the pointer, are the engine's
-facts of it (`GET …/part/<key>/edge|face/<n>`), asked for when the pointer first rests on it.
+polyline; an edge's length along a curve and a face's area, beside the pointer, are the kernel's
+facts of it (the drawn document's `facts`, the view core's in the page), asked for when the pointer first rests on it.
 A pair reads what the two make (`@cad/core/lib/viewer/measureEntities.js`), drawn as
 every measurement is. Completed rulers are chips in its sub-toolbar while it is the tool
 (`kit/tools/measure/measurementChips.jsx`'s `MeasurementsBar`, Quick Edit's chips, their card
 `MeasurementCard.jsx`), and no row while there are none. They are the person's alone: nothing of
-them reaches Quick Edit or its snapshots (`cad <type> snapshot --measurements` draws the rulers it is
+them reaches Quick Edit or its snapshots (`cad snapshot --measurements` draws the rulers it is
 given). Leaving Measure cancels its draft but keeps completed rulers, drawn on the model, under
 every other tool.
 
@@ -1133,8 +1162,8 @@ or a box takes the face or edge it lands on, never more. Over a face, or while f
 the menu offers Select tangent faces; over an edge, or while edges are selected, Select tangent edges
 (`xbfMenus.js`'s `xbfTangentSources`, `kit/shell/viewMenu.js`'s `tangentGroup`). Running one adds to
 the selection the tangent chain of the face or edge pressed and of each one of its kind selected
-(`xbf/xbfSelectionFilter.js`'s `tangentChain`, `withTangentChains`): the engine's groups, read off the
-part's shape (`GET …/part/<key>/groups`, asked for once per part when an action first needs it: faces
+(`xbf/xbfSelectionFilter.js`'s `tangentChain`, `withTangentChains`): the kernel's groups, read off the
+part's shape (the drawn document's `groups`, the view core's, kept in the browser by geometry key; asked for once per part when an action first needs it: faces
 joined across tangent edges, edges that continue one another at a shared vertex), the members of the
 same group in the same instance. Selection never crosses instances. A plain click on a chain that is,
 exactly, what is selected lets it go, as a plain click on the one face or edge selected does
@@ -1152,15 +1181,17 @@ order, whatever the tool:
   mounted. A part file's tree is its one row, the row an assembly gives each part: its name, which selects
   it, and its eye; no Isolate, as a part has nothing to isolate it from.
 - **Params** (where the document records any: the structure's `parameters`, read by
-  `@cad/core/lib/xbf/xbfParameters.js`): the named numbers the model's script declares, drafts, their
-  preview and Save (`XbfParametersSection.jsx`'s `useXbfParameters`, held by the renderer for as long as
-  the file is on screen, so its drafts and what it saved outlive the tab's mount); see
-  [Parameters](viewer-ux.md#parameters). The one control of the viewer that changes a design. A
-  preview of the drafts (`client.previewModelParameters`, asked at the cadence the model's preview time
+  `@cad/core/lib/xbf/xbfParameters.js`): the named numbers the model's script declares, drafts and their
+  preview (`XbfParametersSection.jsx`'s `useXbfParameters`, held by the renderer for as long as
+  the file is on screen, so its drafts outlive the tab's mount); see
+  [Parameters](viewer-ux.md#parameters). It changes no design: the drafts go to the agent through Quick Edit
+  (the hook's `prompt`, the shell's `promptParameters`: the Params chip and its line of the prompt,
+  `parametersPrompt`), and the agent sets them in the code. A
+  preview of the drafts (its document's `parameters.preview`, asked at the cadence the model's preview time
   sets: [Parameters](viewer-ux.md#parameters)) is drawn in the document's place
-  (`useXbfScene`'s `preview`: read as a version is, only the parts it changed fetched, the camera where it
-  is) and is never the document: the renderer's `document` and `revision`, which Export, the view's slices
-  and the tab read, stay the document's; Measure follows what is drawn (`sceneRevision`).
+  (`useDocument`'s `preview`: the preview's own document, read as a version is, only the parts it changed fetched,
+  the camera where it is) and is never the document: the load's `document`, `value` and `version`, which Export, the
+  view's slices and the tab read, stay the document's; Measure follows what is drawn (`drawnVersion`).
 - **Joints** (where the document carries a mechanism): its motions first, where it has any, a hairline under
   them; then the `Pose` row and the joint values (`XbfPositionSection.jsx`); and ONE Reset for both, the tab's
   actions row at its bottom right. Reaching for one of
@@ -1310,7 +1341,7 @@ then the framing group; `xbfModelMenu`). A single-part document has no part menu
 the part opens this one too — so there it opens with the part menu's reference group for the
 whole part: Copy Reference. The tree starts directly below the model tree
 section's head, its filter (`TreeFilterInput`, `primitives/tree-filter`, shared with the
-explorer), with a conditional Show all after it; in the view's panel, the panel's search. While
+Links), with a conditional Show all after it; in the view's panel, the panel's search. While
 parts are hidden a status line heads the tree (`3 hidden` and **Show all**; what is isolated says
 so on its own row): a box on the panel's 8px lines, its glyph on the 16px one, its words where the rows' names start, its action's
 text ending on the right 16px line. Clicking empty tree space clears selection.
@@ -1482,7 +1513,7 @@ shell's `playClip`), then Play or Pause and the scrubber, with no time readout
 labelled rows, and Reset in the tab's actions row at its bottom right (no Reset in the transport). A mechanism with joints
 and motions has no Motion tab: the shell hands its motion to the renderer's Joints tab (`jointsHoldMotion`,
 `JointsMotionContext`), drawn first there, one Reset for both. Leaving the tab or shutting the panel leaves a routine playing. In Preview the routine plays from Preview's
-playbar (`PreviewPlaybar.jsx`): one transparent row on no surface, the routines' dropdown where there are
+playbar (`PreviewPlaybar.jsx`): one row on the strip's floating surface, the routines' dropdown where there are
 several, Play or Pause, the scrubber and **Playback settings** (`PlaybackMenu`, opening from its cog).
 There is no Restart; the scrubber's start is the restart. A routine opens at rest. In the tools view a
 paused routine's frame stays on the model, as a pose does. Each view's routine is its own, on
@@ -1505,7 +1536,7 @@ reloaded file starts at rest, with the Speed and Loop chosen, if any, as does a 
 left and shows again, and a file the page has not shown starts at the defaults.
 
 No component renders for a playing frame. While a routine plays, the animation clock calls
-the renderer's frame once per tick (`usePlaybackFrames`; the GLB renderer drives its mixer so),
+the renderer's frame once per tick (`usePlaybackFrames`; the mesh renderer drives a GLB's mixer so),
 and the scrubber is the clock's only React subscriber. A tick is one animation frame: the
 player advances the time by what the frame took (`advanceAnimationElapsed` in core's
 `common/animationClock.js`) and draws it; nothing paces the frames.
@@ -1613,20 +1644,20 @@ snapshot job, and a picture of each ([annotations](annotation.md#lifetime-and-ca
 
 ### File navbar
 
-The file navbar is [FileViewer's](file-viewer.md#the-navbar-and-the-explorer): the panel's toggle, where the
+The file navbar is [FileViewer's](file-viewer.md#the-navbar-and-the-project): the panel's toggle, where the
 file has a panel, then the logo,
-which opens the app menu (Back to home, the person's settings, feedback, the links, the
-version), Back and Forward where the host keeps the view's history, the file's name (which
-opens the explorer) and its ⋯ menu at the left (the web viewer's Export is a submenu of the
+which leads home where the host has a home (and opens the app menu where it has none: the person's settings,
+feedback, the links, the version), Back and Forward where the host keeps the view's history, the project's name where the file is in one
+(which goes to the home at it), the file's name and its ⋯ menu at the left (the web viewer's Export is a submenu of the
 ⋯); at the right only what a host or a file adds: the renderer's actions, then the view's own controls, Display
 and Preview, which the view portals into the navbar's view slot, then, outermost, the host's actions
-(the CAD app's Full size). Every host has the navbar; only Preview, which draws its own bar, and a compact view are
+(none now). Every host has the navbar; only Preview, which draws its own bar, and a compact view are
 without it. The CAD renderers publish one navbar action, for as long as an alert card's alert
 stands: the card's own icon, which puts a card the model survives away and brings it back (see
 [Inspect, Render and live revisions](#inspect-render-and-live-revisions)). What a person
 tells the agent is Quick Edit's. The renderer's update
 status is in the viewport, under the strip, never in the navbar. So a view drawn as a
-picture (`compact`, as the home draws its thumbnails) needs no navbar at all.
+small (`compact`, a small inline view) needs no navbar at all.
 
 The host's `captureRequest` command captures the view (with its annotations, when there
 are some): to a composer destination it goes through the prompt-context port
@@ -1670,7 +1701,7 @@ renderer gate reads the same state: picks, hover, highlights, Measure, Draw, joi
 handles and Select are off, and Explode and Clip suspended, without discarding their values.
 The navbar goes too, in every host: the shell says Preview is up (`view.onPreviewChange`) and
 FileViewer hides it until it closes. In its place `PreviewChrome` draws Preview's bar over the
-view's top edge, on no surface: the file's name at its left as words, and at its right Preview
+view's top edge, on the frosted surface in its backdrop's scheme, as the navbar's row: the file's name at its left as words, and at its right Preview
 settings, a toggle pressed while its card is open (the Settings card, Display's family, docked under the bar's
 right end and sliding in from the view's right edge as the peek does, `SettingsCard.jsx`'s `SettingsCardDock`:
 `kit/shell/PreviewSettings.jsx`, Orbit, off at every entry, and its speed, then Preview's own
@@ -1765,8 +1796,8 @@ Hidden component ids are the `visibility` slice of the file view, saved against 
 payload's revision beside the pose (`robot/useRobotVisibility.js`); a live reload
 retains only ids still present.
 
-The `tcad:four_bar` extension is a nonlinear mimic: the engine's URDF reader resolves it
-(`cad_server.robot_payload`) and core's articulation player follows it (`common/articulation.js`). Its dependent joint has no slider in the Joints tab and no joint handle.
+The `tcad:four_bar` extension is a nonlinear mimic: the page's resolver samples it
+(`lib/urdf/robotDescription.js`) and core's articulation player follows it (`common/articulation.js`). Its dependent joint has no slider in the Joints tab and no joint handle.
 The authoring contract specifies the namespace, geometry and range constraints.
 
 A link's chip card (`LinkDetails.jsx`), headed by the link's name, is the link in focus alone and a
@@ -1809,17 +1840,18 @@ with more blur and the same border; Preview's settings, read while they are up, 
 `ScrollArea` primitive. A submenu is portaled, never drawn inside its parent menu, which that
 surface makes a containing block.
 
-The shared dark UI and **the canvas** are neutral greys, no hue, as Figma's and VS Code's dark
-themes are: the tokens at chroma 0 on the shadcn lightness steps. The canvas is the content area
-behind every view, 2D and 3D, one colour from one token, `--canvas` (`oklch(0.235 0 0)` dark,
-`oklch(0.94 0 0)` light), a step under the navbar and the panel (`--sidebar`). A 3D view's tools
+The shared UI and **the canvas** are cool blue-greys: the chrome a pale cool grey in light and a dark blue-grey in dark
+([the palette](design-system.md#the-palette)). The canvas is the content area
+behind every view, 2D and 3D, one colour from one token, `--canvas` (`#2c323d` dark,
+`#dbe1e9` light), a step under the navbar and the panel (`--sidebar`). A 3D view's tools
 view draws its scene on it (`resolveViewSceneSettings`'s `canvas`), a
 board on it in its palette (`plot2d/theme.js`, drawn again in the browser when the theme switches),
 a schematic's sheet on it and a drawing on it; what cannot read a stylesheet takes core's
 `lib/appTheme.js` copy, which `src/styles/canvas.test.js` holds equal. **Which** canvas, and in which light or dark the
 whole picture is drawn, is set by the viewport's Background
 (`@cad/core/lib/viewportTheme.js`, `kit/look/useViewportTheme.js`, [the viewport's scheme](design-system.md#the-viewports-scheme)).
-A light 3D view uses a grey gradient (`resolveViewSceneSettings`'s `canvas` is a `[top, bottom]` pair).
+A 3D view uses a gradient in either scheme, a cool grey in light and a blue-grey in dark (`resolveViewSceneSettings`'s
+`canvas` is a `[top, bottom]` pair).
 Preview keeps its studio (`previewDefaults`: `#2c323d` dark, `#eef1f5` over a `#dde2e8` floor light, the model
 area's cool greys, in the viewport's light or dark), and the
 stills their own light backgrounds, whatever the setting.
@@ -1876,21 +1908,19 @@ other scene effects never redefine 100%. Perspective and orthographic derive
 their own baseline from that same box and the current viewport dimensions.
 Selection fit may move the camera but cannot make that new framing become 100%.
 `kit/camera/viewportCameraFit.js` owns the fit calculation; live posed bounds remain useful
-for clipping, lighting and picking. Every fit — Zoom to fit, Zoom to selection, the first frame,
-a board's 3D view — frames in the room under the view's tool strip and centres there, as a flat view's
-fit does: the strip's reach is the frame's `--cad-tools-bottom` (`runtimeCamera.js`'s
-`readStripClearance`, none in Preview's view), its share of the height `fitRoom`, and the camera's
-target stands above the box's centre by half of what the strip takes. The 100% ruler and a resize's
-rescale read the reach the last fit measured, so a sub-toolbar coming and going moves neither. The editor's view, covered by Preview, is resized with the page and never re-fitted at that size: it
-rescales, so leaving Preview gives back the fit it opened with. A 3D view shows no percentage but a
-board's, in its corner's zoom (`ZoomControl.jsx`'s `viewportZoom`); the viewport's `zoomPercent()`,
-`subscribeCamera()` and `zoomBy(factor)` serve that pill, the zoom keys and a phone's Zoom submenu,
-and the `window.__cadCamera()` test seam reads it (`zoomPercent`). The viewport's `goHome()` frames what
-is shown from the opening direction, or from the direction and up a view seen from another side hands it:
-a board's 3D view eases to it as it opens, from its bottom turned over the board, and the live `resetCamera` eases to
-it; there is no Home button on the picture and no camera reset in Display's card. The acts that frame the
-model are every view's context menu (Zoom to fit, Zoom to selection), a double-click on empty space, and the live
-`resetCamera`; the view cube (top-right, absent in Preview) turns
-the camera and keeps its zoom and pan, F frames the model, as the zoom's menu does, and opening a
+for clipping, lighting and picking. Every fit — Zoom to fit, Zoom to selection, the first frame, Home —
+frames on the whole view across, and between the tool strip and Quick Edit down, centred there, the panel open or
+not, as a flat view's fit does: what they cover is the frame's `--cad-tools-bottom` and `--cad-quick-edit-reserve`
+(`lib/fitClearance.js`'s `readFitClearance`, none in Preview's view), the share of the height left `fitRoom`, and the
+camera's target stays the box's centre while the picture is shifted into the room's middle by the cameras' view
+offset (`runtimeCamera.js`'s `setRuntimeViewShift`, `cadViewShiftY`), so the orbit's pivot is the model's centre. The
+100% ruler and a resize's rescale read the room the last fit measured, so a sub-toolbar coming and going moves neither. The editor's view, covered by Preview, is resized with the page and never re-fitted at that size: it
+rescales, so leaving Preview gives back the fit it opened with. A 3D view shows no percentage (`ZoomControl.jsx`'s
+`viewportZoom`); the viewport's `zoomPercent()`, `subscribeCamera()` and `zoomBy(factor)` serve the zoom keys and a
+phone's Zoom submenu, and the `window.__cadCamera()` test seam reads it (`zoomPercent`). There is no camera reset in
+Display's card. The acts that frame the model are every view's context menu (Zoom to fit, Zoom to selection), a
+double-click on empty space, the live `resetCamera`, and the axis balls' Home (their yellow centre ball: the viewport's
+`goHome`, the opening view framed whole); the axis balls or the view cube (top-right, the person's Navigation; absent
+in Preview and on a phone) turn the camera and keep its zoom and pan, F frames the model, as the zoom's menu does, and opening a
 file the page has not shown fits the model afresh (a
 reload of the page restores the camera the file on screen was left at, and a file the page left is shown again at the one it was left at).

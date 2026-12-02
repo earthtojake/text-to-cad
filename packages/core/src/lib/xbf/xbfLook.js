@@ -1,7 +1,9 @@
 import { SURFACE_BRDFS } from "../viewer/surfaceBrdf.js";
+import { ENGINE_LOOK } from "./look.generated.js";
 
-// The engine's look of the regular display modes (`GET /api/v1/look` and its environment image,
-// `GET /api/v1/look/environment`: `cad/engine/render/look.py`), and what an engine document's scene
+// The engine's look of the regular display modes (`cad/engine/render/look.py`, whose environment image the engine
+// serves at `GET /api/look/environment`), as the page's build holds it (`look.generated.js`, pinned to
+// the engine's, and the environment image its host provides: `xbfPageLook`), and what an engine document's scene
 // draws by it in those modes: the rig a stage lights it with in place of the theme's
 // (`../viewer/sceneContract.js`'s `rig`, put up by `../viewer/sceneRig.js`) and what its surfaces
 // wear (`xbfLookSurface`). Preview's photographic look is not this: there the scene is drawn as
@@ -169,17 +171,44 @@ export function parseXbfLook(json) {
 }
 
 /**
- * The look of the engine read under `base` (its origin, or the page's:
- * `xbfDocument.js`'s `xbfDocumentSource`): `GET <base>/api/v1/look`, parsed, and its environment image
- * read and decoded (`environment.image`).
+ * The look of `json` (a record of the engine's: this build's, `look.generated.js`) with its environment image's bytes
+ * (`image`, an ArrayBuffer of a Radiance image) decoded (`environment.image`).
  */
-export async function fetchXbfLook(base, { fetch: fetchImpl = globalThis.fetch, signal } = {}) {
-  const response = await fetchImpl(`${base}/api/v1/look`, { signal, cache: "no-store" });
-  if (!response.ok) throw new Error(`the engine's look: the engine answered ${response.status}`);
-  const look = parseXbfLook(await response.json());
-  const image = await fetchImpl(`${base}${look.environment.url}`, { signal });
-  if (!image.ok) throw new Error(`the engine's look's environment: the engine answered ${image.status}`);
-  return Object.freeze({ ...look, environment: Object.freeze({ ...look.environment, image: decodeRadiance(await image.arrayBuffer()) }) });
+export function xbfLookOf(json, image) {
+  const look = parseXbfLook(json);
+  return Object.freeze({ ...look, environment: Object.freeze({ ...look.environment, image: decodeRadiance(image) }) });
+}
+
+// The page's own look: this build's record of the engine's and the environment image's bytes as the page's host reads
+// them (`provideXbfLookEnvironment`), once for the page.
+let readEnvironment = null;
+let pageLook = null;
+
+/**
+ * Say how this page reads its own copy of the look's environment image (the engine's `studio.hdr`, the same in every
+ * release's look, which the page's build holds): `read({ signal })` answers its bytes. A host says it once, before a
+ * kernel document is read; the page reads it once, when the first one is.
+ * @param {((options?: { signal?: AbortSignal }) => Promise<ArrayBuffer>) | null} read
+ */
+export function provideXbfLookEnvironment(read) {
+  readEnvironment = typeof read === "function" ? read : null;
+  pageLook = null;
+}
+
+/**
+ * The look a kernel document's regular modes are drawn in, the same for every host: `ENGINE_LOOK` with the
+ * environment image the host provides (`provideXbfLookEnvironment`), read and decoded once for the page. A read that
+ * fails is not kept: the next document's reads it again.
+ */
+export function xbfPageLook() {
+  if (!readEnvironment) return Promise.reject(new Error("This page holds no copy of the look's environment image."));
+  if (!pageLook) {
+    const read = readEnvironment;
+    const made = Promise.resolve().then(() => read()).then(image => xbfLookOf(ENGINE_LOOK, image));
+    pageLook = made;
+    made.catch(() => { if (pageLook === made) pageLook = null; });
+  }
+  return pageLook;
 }
 
 /**

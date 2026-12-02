@@ -535,7 +535,7 @@ class MaterialsTest(unittest.TestCase):
         original = path.read_bytes()
         for read in (document.Loaded, reader.read_xbf):
             with self.subTest(read=read.__name__), self.assertRaisesRegex(
-                    ValueError, f"unsupported document format xbf/99.*expected {previous.FORMAT}"):
+                    ValueError, f"written in xbf/99 by cadgen 9.9.9, and this cad reads {previous.FORMAT} alone"):
                 read(path)
         self.assertEqual(path.read_bytes(), original)
 

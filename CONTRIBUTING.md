@@ -192,11 +192,9 @@ The correction ships in the next release of cad and reaches a computer when its 
 
 In Codex, the one app given the CAD server, the server's output is in Codex's log database,
 `~/.codex/logs_2.sqlite`, in lines starting `MCP server stderr`. What the CAD app is and how each
-host presents it is [apps/mcp/README.md](apps/mcp/README.md). Its inline cards, which no app is
-offered, are reached with the development switch `CAD_MCP_PRESENTATION=inline` in the environment of
-`cad mcp` (`tabs` and `text` force the others): in a server added to Cursor by hand, or in the MCP
-Apps reference host (`basic-host`, from `modelcontextprotocol/ext-apps`), which speaks Streamable
-HTTP and so needs a local bridge to the stdio server.
+host presents it is [apps/mcp/README.md](apps/mcp/README.md). Its tabs, which only the Codex app is
+offered, are reached in another host with the development switch `CAD_MCP_PRESENTATION=tabs` in the
+environment of `cad mcp` (`text` offers no tools).
 
 ## Source Boundaries
 
@@ -221,7 +219,7 @@ policy tests under `tests/python/global/`:
 | A `.gitattributes` rule that changes a file on its way to a user: `filter` (so no Git LFS), `ident`, `working-tree-encoding`, `export-ignore`, `export-subst` | Installers clone without git-lfs and would get pointer files, and claude.ai's plugin directory validates files as stored and refuses a plugin whose installs could differ | `check-builds.sh` |
 | A file of 5 MiB or more | Every clone carries it, and claude.ai's directory stops validating at 5 MiB | `check-builds.sh` |
 | A CAD or mesh file (a STEP, STL, GLB, 3MF, DXF, XBF, `.blend` and the like) | It costs every clone and drifts from the code that makes it. A test makes what it needs in a temporary folder, and a sample exports on request into its project's gitignored `STEP/`, `STL/`, `GLB/`, `3MF/`, `DXF/` or `XBF/` | `test_no_cad_assets_tracked.py`, which lists the few tiny fixtures kept, each with the reason no test can make it |
-| A KiCad file a sample's scripts write | It is build output, made again by the sample's `cad run build.py`; a board no script makes is source | `test_generated_kicad_files_untracked.py`, which lists both |
+| A KiCad file a script writes | It is build output, made again by the sample's `cad run build.py`, or by the A/B bench's seeds when its runs are laid out under `tmp/`; a board no script makes is source | `test_generated_kicad_files_untracked.py`, which lists both; `.gitignore` for the bench's |
 | The built runtime, `packages/cad/src/cad_server/_runtime/` | `scripts/bundle/bundle.sh` builds it and only the wheel ships it ([Build artifacts live in the wheel, never in git](docs/contributing/releases.md#build-artifacts-live-in-the-wheel-never-in-git)) | `.gitignore`; the `packaging` job builds it from clean |
 | An environment file, a key or a certificate; a local environment, cache or `tmp/` | Secrets and local state are no one else's | `.gitignore`, `test_secret_files_ignored.py` |
 

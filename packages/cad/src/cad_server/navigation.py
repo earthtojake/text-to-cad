@@ -1,5 +1,5 @@
 """How a person turns the camera in the CAD views: Display's Navigation row, in both CAD apps (the viewer's
-``/api/v1/settings``, which ``cad-mcp``'s views reach through its tunnel). The axis balls (``"axes"``, the
+``/api/settings``, which ``cad-mcp``'s views reach through its tunnel). The axis balls (``"axes"``, the
 default) or the view cube (``"cube"``) stand in every 3D view's corner. The choice is the ``navigation``
 section of the person's settings (``cad_server/settings.py``: ``settings.json`` in the state folder), so it
 is one choice for every CAD view -- every tab, every file, both apps -- across reloads and restarts.

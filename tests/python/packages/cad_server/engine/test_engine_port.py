@@ -124,8 +124,8 @@ class EnginePortTest(unittest.TestCase):
             return places.address()
 
     def server(self, *args: str, **extra: str) -> subprocess.Popen:
-        """``cad server ARGS`` in the background -- the server run in this process, as ``cad server start
-        --foreground`` runs it --, once its door answers; ``extra``: its environment."""
+        """``cad server ARGS`` in the background -- the server run in this process (``start --foreground``, or
+        ``--rotate-token`` where none runs) --, once its door answers; ``extra``: its environment."""
         from cad.engine import client, places
 
         env = {**self.env, **extra}
@@ -174,22 +174,22 @@ class EnginePortTest(unittest.TestCase):
     def bound(self, default: int, **extra: str) -> tuple[Listener, dict]:
         """``daemon.bind`` in this process, nothing named, its default ``default``: its listener
         (closed at the end) and where its port came from. ``extra``: this process's environment."""
-        from cad_server.engine import daemon, registry
+        from cad_server.engine import daemon
 
         environment = {key: value for key, value in os.environ.items() if key != "CAD_ENGINE_PORT"}
         with mock.patch.dict(os.environ, {**environment, "CAD_ENGINE_DIR": self.env["CAD_ENGINE_DIR"],
+                                          "CAD_STATE_DIR": str(self.root / "state"),
                                           "CAD_ENGINE_DEFAULT_PORT": str(default), **extra},
-                             clear=True), \
-                mock.patch.object(registry, "FACTORY", lambda: registry.Registry(self.root / "state")):
+                             clear=True):
             server, where = daemon.bind("127.0.0.1", None, Listener)
         self.addCleanup(server.socket.close)
         return server, where
 
     def remembered(self) -> int | None:
         from cad.engine import places
-        from cad_server.engine import registry
+        from cad_server.engine import state
 
-        return registry.Registry(self.root / "state").engine(places.NAME).get("port")
+        return state.State(self.root / "state").engine(places.NAME).get("port")
 
     def test_the_default_port_is_3245_and_taken_when_free(self) -> None:
         from cad_server.engine import daemon
@@ -234,21 +234,25 @@ class EnginePortTest(unittest.TestCase):
 
     def test_a_server_in_the_foreground_on_a_held_port_fails_at_once_and_leaves_no_engine(self) -> None:
         port = held_port(self)
-        # No request is ever sent: it binds at its start. Bare ``cad server`` is that start's alias.
-        for words in (("server", "start", "--foreground", "--port", str(port)), ("server", "--port", str(port))):
-            done = self.cad(*words)
-            self.assertEqual(done.returncode, 1, done.stdout)
-            self.assertRegex(done.stderr.strip().splitlines()[-1],
-                             rf"^cad: port {port} is held by .+: stop it, or pass another --port$")
-            self.answering()
+        # No request is ever sent: it binds at its start.
+        done = self.cad("server", "start", "--foreground", "--port", str(port))
+        self.assertEqual(done.returncode, 1, done.stdout)
+        self.assertRegex(done.stderr.strip().splitlines()[-1],
+                         rf"^cad: port {port} is held by .+: stop it, or pass another --port$")
+        self.answering()
+        # Bare ``cad server``, which ran it here once, runs nothing: it names the start that does.
+        bare = self.cad("server", "--port", str(port))
+        self.assertEqual((bare.returncode, bare.stdout), (2, ""), bare.stderr)
+        self.assertEqual(bare.stderr, "cad server: 'cad server' alone is 'cad server start' now; 'cad server --help' "
+                                      "says its forms\n")
+        self.answering()
 
     def test_a_start_beside_a_running_server_of_its_release_does_nothing(self) -> None:
         from cad.engine.previous import version
 
         running = self.launch(CAD_ENGINE_PORT=str(free_port()))
         asked = free_port()
-        for words in (("server", "start", "--port", str(asked)), ("server", "start", "--foreground", "--port", str(asked)),
-                      ("server",)):
+        for words in (("server", "start", "--port", str(asked)), ("server", "start", "--foreground", "--port", str(asked))):
             done = self.cad(*words)
             self.assertEqual((done.returncode, done.stdout), (0, f"the cad server (cad {version()}) is already running\n"),
                              done.stderr)
@@ -280,11 +284,11 @@ class EnginePortTest(unittest.TestCase):
 
     def test_the_installation_port_returns_to_a_free_default_and_rolls_from_a_held_remembered_one(self) -> None:
         from cad.engine import places
-        from cad_server.engine import registry
+        from cad_server.engine import state
 
         default, remembered = held_port(self), free_port()
-        registry.Registry(self.root / "state").put_token("t" * 43)
-        registry.Registry(self.root / "state").put_engine(places.NAME, {"port": remembered})
+        state.State(self.root / "state").put_token("t" * 43)
+        state.State(self.root / "state").put_engine(places.NAME, {"port": remembered})
         server, where = self.bound(default)  # the default held, the remembered port free: used, nothing said
         self.assertEqual((server.port, where["source"], "notice" in where), (remembered, "rolled", False))
         self.assertEqual(server.token, "t" * 43)
@@ -308,9 +312,9 @@ class EnginePortTest(unittest.TestCase):
     @unittest.skipIf(os.name == "nt" or (hasattr(os, "geteuid") and os.geteuid() == 0),
                      "a file's mode is POSIX's, and refuses no one running as root")
     def test_a_page_token_that_cannot_be_read_serves_nothing_and_is_left_as_it_is(self) -> None:
-        from cad_server.engine import registry
+        from cad_server.engine import state
 
-        registry.Registry(self.root / "state").put_token("t" * 43)
+        state.State(self.root / "state").put_token("t" * 43)
         token = self.root / "state" / "engines" / "token"
         token.chmod(0)
         self.addCleanup(token.chmod, 0o600)
@@ -326,7 +330,7 @@ class EnginePortTest(unittest.TestCase):
         default = free_port()
         other = {"CAD_ENGINE_DIR": str(self.root / "other-engine"), "CAD_STATE_DIR": str(self.root / "other-state"),
                  "CAD_ENGINE_STANDBY": "0"}
-        theirs = self.server("--port", str(default), **other)
+        theirs = self.server("start", "--foreground", "--port", str(default), **other)
         self.addCleanup(lambda: self.cli("stop", **other))
         done = self.started(CAD_ENGINE_DEFAULT_PORT=str(default))
         self.assertEqual(done.returncode, 0, done.stderr)
@@ -351,12 +355,12 @@ class EnginePortTest(unittest.TestCase):
         self.assertEqual(self.cad("server", "start").returncode, 0)
         self.assertFalse(listening(self.default), "no pages before: none bound")
         first = self.launch()
-        before = json.loads(self.ask(first["port"], "/api/v1/server", Authorization=f"Bearer {first['token']}")[2])
+        before = json.loads(self.ask(first["port"], "/api/server", Authorization=f"Bearer {first['token']}")[2])
         self.stop()
         self.assertFalse(listening(first["port"]))
         begun = self.cad("server", "start")
         self.assertEqual(begun.returncode, 0, begun.stderr)
-        status, _, body = self.ask(first["port"], "/api/v1/server", Authorization=f"Bearer {first['token']}")
+        status, _, body = self.ask(first["port"], "/api/server", Authorization=f"Bearer {first['token']}")
         self.assertEqual(status, 200, body)
         self.assertNotEqual(json.loads(body)["instance"], before["instance"], "the next server's")
         self.assertIn(f"serving http://127.0.0.1:{first['port']} (the default port)", self.cli("status").stdout)
@@ -385,14 +389,14 @@ class EnginePortTest(unittest.TestCase):
         from cad_server.viewer.engine_app import TOKEN_NEEDED_PAGE
 
         link = parse_qs(urlsplit(first["url"]).query)["token"][0]
-        status, headers, _ = self.ask(named, f"/api/v1/server?token={link}")
+        status, headers, _ = self.ask(named, f"/api/server?token={link}")
         self.assertEqual(status, 200)
         cookie = headers["set-cookie"].split(";")[0]
         self.stop()
         moved = self.launch(CAD_ENGINE_PORT=str(free_port()))
         self.assertNotEqual((moved["pid"], moved["port"]), (first["pid"], named))
-        self.assertEqual(self.ask(moved["port"], "/api/v1/server", Cookie=cookie)[0], 200)
-        self.assertEqual(self.ask(moved["port"], f"/api/v1/server?token={link}")[0], 200)
+        self.assertEqual(self.ask(moved["port"], "/api/server", Cookie=cookie)[0], 200)
+        self.assertEqual(self.ask(moved["port"], f"/api/server?token={link}")[0], 200)
         self.stop()
         # --port on ``cad server`` outranks CAD_ENGINE_PORT; --rotate-token retires every link
         # and every session: each page then needs a new link. It destroys, so it asks first: where no one
@@ -413,14 +417,14 @@ class EnginePortTest(unittest.TestCase):
         self.assertEqual(self.token(), rotated["token"])
         # While an engine runs, it takes the new token at once: every link and session before ends now, not at its
         # next start, and the command says the engine runs on.
-        self.assertEqual(self.ask(other, f"/api/v1/server?token={rotated['token']}")[0], 200)
+        self.assertEqual(self.ask(other, f"/api/server?token={rotated['token']}")[0], 200)
         again = self.cad("server", "--rotate-token", "--yes")
         self.assertEqual(again.returncode, 0, again.stderr)
         self.assertIn("a new page token", again.stderr)
         self.assertIn("already running", again.stdout)
         self.assertNotEqual(self.token(), rotated["token"])
-        self.assertEqual(self.ask(other, f"/api/v1/server?token={rotated['token']}")[0], 403, "the token before: ended")
-        self.assertEqual(self.ask(other, f"/api/v1/server?token={self.token()}")[0], 200, "the new one, at once")
+        self.assertEqual(self.ask(other, f"/api/server?token={rotated['token']}")[0], 403, "the token before: ended")
+        self.assertEqual(self.ask(other, f"/api/server?token={self.token()}")[0], 200, "the new one, at once")
         # With --port too, a server already running: the token is replaced, which is what was asked -- exit 0.
         ported = self.cad("server", "--rotate-token", "--port", str(free_port()), "--yes")
         self.assertEqual(ported.returncode, 0, ported.stderr)

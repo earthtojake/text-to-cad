@@ -11,8 +11,8 @@ import { createToolModes } from "../kit/tools/toolModes.js";
 // drag, or a drag with Ctrl, Cmd or Shift, or a trackpad's two-finger scroll, pans, a mouse's wheel or a pinch zooms, a double-click fits;
 // Draw, the strip's one drawing tool (its `pencil` and `shapes` modes), draws on the board; Measure takes
 // distances between points snapped to its pad, via and hole centres, its track ends and its
-// outline's corners, in millimetres (a drag pans under it). Its view settings are its Display card's (Side, Mode, in 3D
-// Projection, Style and Background) and, for its layers, its panel's Layers tab's (their eyes, and Layer display).
+// outline's corners, in millimetres (a drag pans under it). Its view settings are its Display card's (Side, Style and
+// Background) and, for its layers, its panel's Layers tab's (their eyes, and Layer display).
 export const BOARD_TOOL = FLAT_TOOL;
 
 export const BOARD_TOOL_MODES = createToolModes({
@@ -25,8 +25,8 @@ export {
 } from "./boardPick.js";
 
 /** What a host command a board cannot carry out is told. */
-export const BOARD_NO_CAMERA = "This board is drawn flat and head on (2D): it has no camera to pose. "
-  + "Zoom and pan it in the view, call resetCamera to fit the whole board again, or switch the view to 3D, whose camera setCamera poses.";
-export const BOARD_NO_DISPLAY = "A board's Display (the side it is seen from, its mode, 2D or 3D, its projection in 3D, its style "
+export const BOARD_NO_CAMERA = "A board is drawn flat and head on: it has no camera to pose. "
+  + "Zoom and pan it in the view, or call resetCamera to fit the whole board again.";
+export const BOARD_NO_DISPLAY = "A board's Display (the side it is seen from, its style "
   + "and its background) is the person's, set in the view's Display card; so are its copper pours and the layers drawn, "
   + "in the Layers tab of the view's panel. It has no surfaces, lighting or render mode.";

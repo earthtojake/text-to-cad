@@ -1,8 +1,8 @@
 import type { ViewerAlert } from "../file-viewer/types.js";
 
-// The project's notices (`GET /api/v1/server`'s `cadNotices`: `cad_server/notices.py`): words for every cad older than
-// a release, each shown as the viewer's alert card until the person dismisses it, which the host keeps
-// (`NoticeDismissals`: the viewer's, in this browser).
+// The project's notices (the engine's facts' `notices`: `cad_server/notices.py`): words for every cad older than
+// a release, each shown as the viewer's alert card until the person dismisses it, which the person's settings keep
+// (`NoticeDismissals`: the person's settings', so one dismissal holds in every view of both apps).
 
 /** One notice, as the server says it: its id, its words (English, plain text) and its link, where it has one. */
 export interface Notice {
@@ -25,31 +25,14 @@ export function noticesOf(given: unknown): Notice[] {
 }
 
 /**
- * Where the host keeps the notices the person dismissed (the viewer's: this browser's local storage): their ids read,
- * and one more kept. A store that throws is one that keeps nothing: the notice is shown again on the next page.
+ * The notices the person dismissed, as the host holds them (the person's settings, `Workspace.settings`), and how one
+ * is added: kept for every view of both apps.
  */
 export interface NoticeDismissals {
-  dismissed(): readonly string[];
+  /** The ids the person dismissed: null until the host has read them (no notice is said before). */
+  dismissed: readonly string[] | null;
+  /** The person dismissed one. */
   dismiss(id: string): void;
-}
-
-/** The ids the host keeps as dismissed; none where it cannot say. */
-export function dismissedOf(store: NoticeDismissals): Set<string> {
-  try {
-    const kept: unknown = store.dismissed();
-    return new Set(Array.isArray(kept) ? kept.filter((id): id is string => typeof id === "string") : []);
-  } catch {
-    return new Set();
-  }
-}
-
-/** A notice dismissed, kept by the host where it can; never failing. */
-export function keepDismissed(store: NoticeDismissals, id: string): void {
-  try {
-    store.dismiss(id);
-  } catch {
-    // Shown again next time.
-  }
 }
 
 /**

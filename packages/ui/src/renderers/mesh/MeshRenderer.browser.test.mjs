@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { createServer } from 'node:http';
 import { harnessBundle } from '../harness/bundle.mjs';
+import { documentRoutes } from '../harness/documents.mjs';
 import { pressInPreview } from '../harness/preview.mjs';
 import { chromium } from 'playwright';
 import { PNG } from 'pngjs';
@@ -82,26 +83,21 @@ const HARNESS_SIZE = '<style>#root > div { width: 800px !important; height: 500p
 // (A browser's first WebGL page pays for compiling the viewer's shaders; later pages reuse them.)
 let server, browser;
 const requests = [];
+// Each file a document of its own, as the engine reads one: its read (`/api/documents`), its bytes by its name
+// (`.../file?name=`), held back where a test holds them.
+const routes = documentRoutes(Object.keys(FILES).map(file => ({ path: `/models/${file}`, id: file, version: () => 'v1',
+  size: () => FILES[file].length, bytes: () => Promise.resolve(holds.get(file)).then(() => FILES[file]) })));
 before(async () => {
   const { bundle } = await harnessBundle();
   const css = await readFile(new URL('../../../dist/styles.css', import.meta.url));
   server = createServer((request, response) => {
     const url = new URL(request.url, 'http://test');
-    requests.push(url.pathname);
+    requests.push(`${url.pathname}${url.search}`);
     const root = url.pathname.split('/')[1];
-    const name = url.pathname.split('/').pop();
+    if (routes.answer(request, response, url)) return;
     if (url.pathname === '/harness.js') { response.setHeader('Content-Type', 'text/javascript'); response.end(bundle); }
     else if (url.pathname === '/styles.css') { response.setHeader('Content-Type', 'text/css'); response.end(css); }
-    else if (url.pathname.endsWith('/api/v1/documents') && request.method === 'GET') {
-      response.setHeader('Content-Type', 'application/json');
-      response.end(JSON.stringify({ documents: (Object.entries(FILES).map(([file, data]) => (
-        { kind: file.split('.').pop(), file: `/models/${file}`, url: `/${file}`, hash: `${root}-${file}`, bytes: data.length }))).map(entry => ({ entry, revision: entry.hash })) }));
-    } else if (url.pathname.endsWith('/api/v1/server')) {
-      response.setHeader('Content-Type', 'application/json'); response.end(JSON.stringify({ backend: 'cadgen' }));
-    } else if (FILES[name]) {
-      response.setHeader('Content-Type', 'application/octet-stream');
-      Promise.resolve(holds.get(name)).then(() => response.end(FILES[name]));
-    } else {
+    else {
       const width = Number(url.searchParams.get('width')) || 800;
       response.setHeader('Content-Type', 'text/html');
       response.end(`<!doctype html><html><head><title>Host title</title><link rel="stylesheet" href="/styles.css">${HARNESS_SIZE.replace('800px', `${width}px`)}</head><body><div id="root"></div><script type="module" src="/harness.js"></script></body></html>`);
@@ -117,7 +113,7 @@ after(async () => {
 });
 
 // `width`: the view's. `clock`: the page's timers Playwright's, to run forward (`page.clock`).
-async function open(t, file, { width = 800, clock = false } = {}) {
+async function open(t, file, { width = 800, clock = false, query = '' } = {}) {
   const page = await browser.newPage({ viewport: { width, height: 500 }, deviceScaleFactor: 1 });
   if (clock) await page.clock.install();
   t.after(() => page.close());
@@ -130,19 +126,19 @@ async function open(t, file, { width = 800, clock = false } = {}) {
       Object.defineProperty(window, name, { get() { throw new Error(`Renderer accessed ${name}`); } });
     }
   });
-  await page.goto(`http://127.0.0.1:${server.address().port}/?file=${file}&width=${width}`);
+  await page.goto(`http://127.0.0.1:${server.address().port}/?file=${file}&width=${width}${query}`);
   return { page, errors, pane: page.getByTestId('one') };
 }
 
 const ready = pane => pane.locator('[aria-busy="false"] > div > canvas').first().waitFor();
-// What the view handed Export (the harness's ExportContext records it): the file it shows, named by
-// its path, at the bytes on screen (their catalog hash), which Export converts to the other mesh kinds.
+// What the view handed Export (the harness's ExportContext records it): the document it shows, by its id, at the
+// version on screen, with the document's own exports, which convert it to the other mesh kinds.
 async function exported(page, file) {
   await page.waitForFunction(() => window.cadHarness.exportViews.at(-1));
   const shown = await page.evaluate(() => window.cadHarness.exportViews.at(-1));
-  assert.deepEqual(Object.keys(shown).sort(), ['doc', 'file', 'name', 'revision']);
-  assert.deepEqual([shown.doc, shown.file, shown.name], [`/models/${file}`, `/models/${file}`, file]);
-  assert.ok(shown.revision.endsWith(`-${file}`), `the catalog hash of the bytes shown: ${shown.revision}`);
+  assert.deepEqual(Object.keys(shown).sort(), ['doc', 'exports', 'file', 'name', 'revision']);
+  assert.deepEqual([shown.doc, shown.file, shown.name, shown.revision], [file, `/models/${file}`, file, 'v1']);
+  assert.deepEqual(shown.exports.formats, file.endsWith('.stl') ? ['threemf', 'glb'] : file.endsWith('.3mf') ? ['stl', 'glb'] : ['stl', 'threemf']);
 }
 // A mesh file's strip: an STL's Select (in hand, picking its bodies), Draw and Clip; a 3MF's Select (in hand),
 // Draw, Measure and Clip. Clip is a tool as Draw is, pressed while in hand. View and Preview are the navbar's; the
@@ -343,7 +339,7 @@ test('an STL opens in Select, its one body the file: display settings, orbit, ho
   });
   assert.deepEqual(camera.position.map(Math.round), [90, -70, 60]);
   const state = await page.evaluate(() => window.cadHarness.a.controller.readState());
-  assert.deepEqual([state.resource.path, state.revision, state.loading, state.selection], ['/models/part.stl', 'one-part.stl', false, []]);
+  assert.deepEqual([state.resource.path, state.revision, state.loading, state.selection], ['/models/part.stl', 'v1', false, []]);
   const declined = await page.evaluate(() => window.cadHarness.a.controller.select({ selectors: ['f:part.make_box1.1'] }).then(() => '', error => error.message));
   assert.match(declined, /A mesh file's objects and bodies are picked by a person in the viewport under Select/);
   assert.equal(await page.evaluate(() => window.cadHarness.a.controller.clearSelection().then(() => '', error => error.message)), '', 'a selection clears, an empty one too');
@@ -376,7 +372,8 @@ test('an STL opens in Select, its one body the file: display settings, orbit, ho
     "reopening restores the camera the file was left at");
   assert.ok(Math.abs(reopened.camera.zoom - left.camera.zoom) < 1e-6);
   assert.deepEqual([reopened.display.mode, reopened.display.grid], ['solid', true]);
-  assert.equal(requests.slice(requested).filter(path => path === '/one/part.stl').length, 1, 'reopening a file reuses its decoded mesh without another asset request');
+  assert.equal(requests.slice(requested).filter(path => path === '/one/api/documents/part.stl/file?name=part.stl').length, 1,
+    'reopening a file reuses its decoded mesh: its bytes are not read again');
 
   assert.deepEqual(errors, []);
 });
@@ -541,14 +538,15 @@ test('a 3MF\'s rows hide and isolate its objects: out of the picture and the pic
   await page.mouse.click(...at(rider));
   await settle(page);
   assert.notEqual(await picked(), 'o2', 'only the isolated object is in reach');
-  // Escape lets go of what is picked first (the press may have reached the base), then of the isolation.
+  // Escape lets go of what is picked first (the press may have reached the base, its pick perhaps still on its way
+  // under load), then of the isolation: pressed, a step each, until the isolation is left.
   await page.mouse.move(...at([-30, -30, 0]));
-  if (await picked()) {
+  await page.locator('[data-slot="tooltip-content"]').waitFor({ state: 'detached' });
+  const isolated = pane.getByRole('button', { name: 'Exit isolate base', exact: true });
+  for (let press = 0; press < 3 && await isolated.count(); press += 1) {
     await page.keyboard.press('Escape');
-    await page.waitForFunction(() => !window.cadHarness.a.controller.readState().selectedObjects?.length);
+    await settle(page);
   }
-  await pane.getByRole('button', { name: 'Exit isolate base', exact: true }).waitFor();
-  await page.keyboard.press('Escape');
   await pane.getByRole('button', { name: 'Isolate base', exact: true }).waitFor({ state: 'attached' });
   await page.mouse.click(...at(rider));
   await page.waitForFunction(() => window.cadHarness.a.controller.readState().selectedObjects?.join() === 'o2');
@@ -608,5 +606,33 @@ test('an STL cut short draws the triangles it holds, and a warning says how many
   await card.waitFor({ state: 'detached' });
   await pane.locator('[data-viewer-navbar]').getByRole('button', { name: 'Part of this model may be missing' }).click();
   await card.waitFor();
+  assert.deepEqual(errors, []);
+});
+
+test('a model\'s picture for the library is taken at 3:2, the model filling it, and is small', async (t) => {
+  const { page, pane, errors } = await open(t, 'part.stl', { query: '&pictures=1' });
+  await ready(pane);
+  await page.waitForFunction(() => window.cadHarness.pictures.length > 0);
+  const encoded = await page.evaluate(async () => {
+    const blob = window.cadHarness.pictures[0];
+    const data = new Uint8Array(await blob.arrayBuffer());
+    let binary = ''; for (const byte of data) binary += String.fromCharCode(byte);
+    return { type: blob.type, size: blob.size, base64: btoa(binary) };
+  });
+  assert.equal(encoded.type, 'image/png');
+  const picture = PNG.sync.read(Buffer.from(encoded.base64, 'base64'));
+  // Measured from the image: 3:2, two cards' worth of pixels, never 4:3 (480 × 360).
+  assert.deepEqual([picture.width, picture.height], [480, 320]);
+  assert.ok(encoded.size < 100 * 1024, `a picture stays small: ${encoded.size} bytes`);
+  // The model, drawn on transparency, fills the picture: its pixels reach most of the width or of the height, and sit in the middle.
+  let [left, top, right, bottom] = [picture.width, picture.height, -1, -1];
+  for (let y = 0; y < picture.height; y += 1) for (let x = 0; x < picture.width; x += 1) {
+    if (picture.data[(y * picture.width + x) * 4 + 3] > 0) { left = Math.min(left, x); right = Math.max(right, x); top = Math.min(top, y); bottom = Math.max(bottom, y); }
+  }
+  assert.ok(right >= left, 'the model is drawn');
+  const [spanX, spanY] = [(right - left + 1) / picture.width, (bottom - top + 1) / picture.height];
+  assert.ok(Math.max(spanX, spanY) > 0.85, `the model fills the picture: ${spanX.toFixed(2)} of its width, ${spanY.toFixed(2)} of its height`);
+  assert.ok(Math.abs((left + right) / 2 / picture.width - 0.5) < 0.05 && Math.abs((top + bottom) / 2 / picture.height - 0.5) < 0.05, 'centred');
+  assert.equal(picture.data[3], 0, 'nothing behind the model: the corner is clear');
   assert.deepEqual(errors, []);
 });

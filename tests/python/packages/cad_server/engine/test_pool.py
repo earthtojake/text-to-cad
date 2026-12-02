@@ -354,9 +354,10 @@ class StandbyTest(unittest.TestCase):
 
 
 class ConnectedPoolTest(unittest.TestCase):
-    """The real version-wait lifecycle holds the builder, not unrelated workers."""
+    """A document watched -- a page's stream open on it, an app's view that synced within LIVE -- holds its builder,
+    not unrelated workers."""
 
-    def test_version_wait_and_recent_sync_keep_the_builder_warm(self) -> None:
+    def test_an_open_stream_and_a_recent_sync_keep_the_builder_warm(self) -> None:
         from cad.engine.serve import LIVE, Server
 
         daemon = Daemon(cap=2)
@@ -368,34 +369,25 @@ class ConnectedPoolTest(unittest.TestCase):
         builder, other = daemon.supervisor.lease("worker", "a.py", {}), daemon.supervisor.lease("worker", "b.py", {})
         daemon.builders[ident] = builder
         daemon.supervisor.release(builder)  # the least recently used, and under the cap alone
-        waiting = threading.Event()
-        original = server.changed.wait_for
-
-        def wait_for(*args, **kwargs):
-            waiting.set()
-            return original(*args, **kwargs)
-
-        with mock.patch.object(server.changed, "wait_for", side_effect=wait_for):
-            thread = threading.Thread(target=server.wait, args=(ident, "one", 60), daemon=True)
-            thread.start()
-            try:
-                self.assertTrue(waiting.wait(5), "the page is waiting on the version")
-                # Past LIVE and a day on: an outstanding wait still marks it watched.
-                daemon.supervisor.memory = lambda: 150.0  # two workers of 100 MB: one is over
-                with mock.patch("time.monotonic", return_value=builder.used + 24 * 3600):
-                    daemon.supervisor.release(other)
-                    self.assertTrue(other.stopped, "over the cap, the unwatched worker goes")
-                    self.assertFalse(builder.stopped, "the watched one, least recently used, stays")
-            finally:
-                server.put(path, {"version": "two", "prototypes": []}, {})
-                thread.join(5)
-            self.assertFalse(thread.is_alive())
-        self.assertFalse(server.watchers, "the completed wait releases its watcher")
+        server.watch(ident, page=True)  # a page's event stream names the document
+        try:
+            # Past LIVE and a day on: a stream still open still marks it watched.
+            daemon.supervisor.memory = lambda: 150.0  # two workers of 100 MB: one is over
+            with mock.patch("time.monotonic", return_value=builder.used + 24 * 3600):
+                daemon.supervisor.release(other)
+                self.assertTrue(other.stopped, "over the cap, the unwatched worker goes")
+                self.assertFalse(builder.stopped, "the watched one, least recently used, stays")
+        finally:
+            server.unwatch(ident, page=True)
+        # The stream closed (a page reloading, its connection dropped): the builder stays connected LIVE seconds more,
+        # then is as any other worker. (That a stream's close ends its watch is ``test_event_stream``'s.)
         synced = server.synced[ident]
         with mock.patch("time.monotonic", return_value=synced + LIVE - 1):
-            self.assertTrue(daemon.connected(builder), "a recent sync keeps it watched")
+            self.assertTrue(daemon.connected(builder), "a stream closed LIVE seconds ago keeps it watched")
         with mock.patch("time.monotonic", return_value=synced + LIVE + 1):
             self.assertFalse(daemon.connected(builder))
+        server.sync(ident)  # an app's view, syncing on it
+        self.assertTrue(daemon.connected(builder), "a view's recent sync keeps it watched")
         builder.rss = 200.0
         self.assertEqual(daemon.supervisor.shed(), [builder], "alone over the cap, a watched one goes too")
 
@@ -456,36 +448,15 @@ class ConnectedPoolTest(unittest.TestCase):
         self.assertFalse(any(worker.stopped for worker in watched))
         self.assertEqual([row["reason"] for row in daemon.supervisor.retired], ["LRU"])
 
-    def test_failed_wait_releases_watcher_and_memory_cap_still_retires(self) -> None:
-        from cad.engine.serve import Server
-
-        daemon = Daemon(cap=1)
-        daemon.supervisor.launch = Fake
-        server = daemon.server = Server(mesh_mode="inline")
-        self.addCleanup(daemon.shutdown)
-        ident = server.put(_address("a"), {"version": "one", "prototypes": []}, {})
-        worker = daemon.supervisor.lease("worker", "a.py", {})
-        daemon.builders[ident] = worker
-        with mock.patch.object(server, "document", side_effect=ValueError("unreadable")):
-            with self.assertRaisesRegex(ValueError, "unreadable"):
-                server.wait(ident, "one", 60)
-        self.assertFalse(server.watchers)
-        self.assertTrue(daemon.connected(worker))
-        worker.retired = True
-        daemon.supervisor.release(worker)
-        self.assertTrue(worker.stopped)
-        self.assertEqual(daemon.supervisor.retired[0]["reason"], "RSS")
-
-
 GATED = """
 import pathlib, time
 import build123d as bd
-from cad.engine import xbf
+from cad.engine import model
 
 GATE = pathlib.Path(__file__).with_suffix(".go")
 
 
-@xbf("XBF/{name}.xbf")
+@model("XBF/{name}.xbf")
 def {name}():
     while {gated} and not GATE.exists():
         time.sleep(0.01)
@@ -564,12 +535,12 @@ class DaemonPoolTest(unittest.TestCase):
         # A retired script's next build is a fresh worker's: a restart, which takes its xbf whole.
         self.assertTrue(self.build("a").startswith("took a.py::a cold"))
 
-    def test_a_page_watching_a_model_s_declared_xbf_keeps_no_worker_of_the_model(self) -> None:
-        """A declared xbf opened as a file is a file: a page watching it keeps no model's worker
-        warm, so at the count cap (one, here) the next script's build retires the worker that wrote
-        it, exactly as with no page open."""
+    def test_a_page_watching_a_model_s_xbf_keeps_the_model_s_worker_warm(self) -> None:
+        """A model's .xbf opened by its path is the model: a page watching it keeps the model's worker warm, so at the
+        count cap (one, here) the next script's build starts past the cap rather than retire it (law 18)."""
         from urllib.parse import parse_qs, urlsplit
-        import urllib.request
+
+        from tests.python.support.event_stream import Events
 
         self.script("a")
         self.script("b")
@@ -577,15 +548,16 @@ class DaemonPoolTest(unittest.TestCase):
         served = self.cli("serve", "XBF/a.xbf")
         self.assertEqual(served.returncode, 0, served.stderr)
         url = urlsplit(served.stdout.strip())
-        version = f"{url.scheme}://{url.netloc}/api/v1/documents/{url.path.strip('/')}/version?wait=0"
         token = parse_qs(url.query)["token"][0]
-        with urllib.request.urlopen(urllib.request.Request(version, headers={"Authorization": "Bearer " + token}),
-                                    timeout=60) as response:  # a page's sync: the file is watched now
-            self.assertIn("version", json.loads(response.read()))
+        # A page's event stream naming the document: the file is watched while it is open.
+        stream = Events(url.port, f"/api/events?doc={url.path.strip('/')}", headers={"Authorization": f"Bearer {token}"})
+        self.addCleanup(stream.close)
+        stream.until(lambda name, data: name == "document")
         self.build("b")
         status = self.status()
-        self.assertEqual([Path(w["script"]).name for w in status["workers"]], ["b.py"], "the cap holds")
-        self.assertEqual([(Path(row["script"]).name, row["reason"]) for row in status["retired"]], [("a.py", "LRU")])
+        self.assertEqual(sorted(Path(w["script"]).name for w in status["workers"]), ["a.py", "b.py"],
+                         "the watched model's worker stays: the cap is exceeded rather than retire it")
+        self.assertEqual(status["retired"], [])
 
     def test_a_new_script_s_first_build_takes_the_standby_and_another_stands_by(self) -> None:
         # The runners' standby is off; and the host's memory pressure, which keeps a standby from

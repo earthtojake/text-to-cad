@@ -1,0 +1,4 @@
+<robot name="g"><link name="a"/><link name="b"/><link name="c"/>
+          <joint name="lead" type="revolute"><parent link="a"/><child link="b"/><axis xyz="0 0 1"/><limit lower="-1" upper="1" effort="1" velocity="1"/></joint>
+          <joint name="follow" type="revolute"><parent link="a"/><child link="c"/><axis xyz="0 0 1"/><limit lower="0" upper="0.5" effort="1" velocity="1"/><mimic joint="lead"/></joint>
+        </robot>

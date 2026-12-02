@@ -1,0 +1,3 @@
+<?xml version="1.0"?>
+<!-- A leading U+FEFF: Python's float() refuses it, where JavaScript's trim() took it for white space. -->
+<robot name="refuse_feff_lead"><link name="a"><visual><geometry><sphere radius="&#xfeff;1"/></geometry></visual></link></robot>

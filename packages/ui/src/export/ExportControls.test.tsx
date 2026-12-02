@@ -51,7 +51,7 @@ function server() {
     status: vi.fn((id: string, _sequence: number, signal: AbortSignal) => new Promise((resolve, reject) => {
       waiting.set(id, { resolve, reject }); signal.addEventListener('abort', () => reject(signal.reason), { once: true });
     })),
-    fileUrl: vi.fn((id: string) => `/s/session/api/v1/exports/${id}/file`),
+    fileUrl: vi.fn((id: string) => `/s/session/api/exports/${id}/file`),
   };
   const answer = async (id: string, change: object) => act(async () => waiting.get(id)!.resolve({ ...jobs.get(id), sequence: 1, ...change }));
   const finish = (id: string) => answer(id, { state: 'ready', stage: 'Ready to save', bytes: 5, finishedAt: Date.now() / 1000, expiresAt: Date.now() / 1000 + 3600 });
@@ -186,7 +186,7 @@ it('a ready file is handed to the browser once, and its toast goes that moment: 
   await finish(id);
   await waitFor(() => expect(toasts()).toEqual([]));
   expect(downloads.save).toHaveBeenCalledTimes(1);
-  expect(downloads.save).toHaveBeenCalledWith(`/s/session/api/v1/exports/${id}/file`, 'part.step');
+  expect(downloads.save).toHaveBeenCalledWith(`/s/session/api/exports/${id}/file`, 'part.step');
   expect(seen).toEqual(['loading']);
   // Handed over, it is no longer kept, and its job is not asked about again.
   expect(downloads.remember).toHaveBeenLastCalledWith([]);
@@ -248,7 +248,7 @@ it('an export under way when the page reloaded picks up again by its request; on
   await waitFor(() => expect(toasts().map(item => [item.dataset.type, item.querySelector('[data-title]')?.textContent])).toEqual([
     ['error', 'The export session restarted. Open Export again.']]));
   expect(downloads.save).toHaveBeenCalledTimes(1);
-  expect(downloads.save).toHaveBeenCalledWith('/s/session/api/v1/exports/kept/file', 'kept.step');
+  expect(downloads.save).toHaveBeenCalledWith('/s/session/api/exports/kept/file', 'kept.step');
   // Each names the session it was made in: a server restarted since refuses it, never runs it again.
   expect(service.epoch).not.toHaveBeenCalled();
   expect(downloads.remember).toHaveBeenLastCalledWith([]);
@@ -303,4 +303,45 @@ it('the toasts stand at the top right under the viewer\'s navbar, by its 16px gu
     toast.dismiss();
     unmount();
   }
+});
+
+it("a document's own exports make its export, and its job's progress is heard as its events say it, never asked of the status route", async () => {
+  const { service: host, jobs } = server();
+  const followers = new Map<string, (job: any) => void>();
+  const stopped: string[] = [];
+  const own = { ...server().service, formats: ['step', 'stl'], create: vi.fn(host.create), status: vi.fn(),
+    follow: vi.fn((id: string, onJob: (job: any) => void) => { followers.set(id, onJob); return () => { stopped.push(id); }; }) };
+  // One watch for the job's whole run, however many states it goes through.
+  const downloads = { save: vi.fn(), remember: vi.fn() };
+  mount(undefined, downloads, { view: { ...part, exports: own } as never });
+  const user = userEvent.setup({ skipHover: true });
+  await openExport(user);
+  // The document's formats alone: no 3MF, GLB or XBF though its kind writes them.
+  expect(within(menu()!).getAllByRole('menuitem').map(item => item.textContent)).toEqual(['STEP', 'STL']);
+  await user.click(within(menu()!).getByRole('menuitem', { name: 'STEP' }));
+  await shown('loading', 'Preparing part.step…');
+  const [id] = [...jobs.keys()];
+  await waitFor(() => expect(followers.has(id)).toBe(true));
+  // Its state now, as the first event says it, is no news; a change is.
+  await act(async () => followers.get(id)!({ ...jobs.get(id), sequence: 0 }));
+  await act(async () => followers.get(id)!({ ...jobs.get(id), sequence: 1, state: 'running', stage: 'Writing' }));
+  await act(async () => followers.get(id)!({ ...jobs.get(id), sequence: 2, state: 'ready', stage: 'Ready to save' }));
+  await waitFor(() => expect(downloads.save).toHaveBeenCalledWith(`/s/session/api/exports/${id}/file`, 'part.step'));
+  expect([own.status.mock.calls.length, host.status.mock.calls.length, stopped, own.follow.mock.calls.length]).toEqual([0, 0, [id], 1]);
+});
+
+it("an export whose job the engine would not watch asks its status route instead", async () => {
+  const { service: host, jobs, waiting, finish } = server();
+  let refuse = () => {};
+  const own = { ...host, formats: ['step'], follow: vi.fn((_id: string, _onJob: unknown, onRefused: () => void) => { refuse = onRefused; return () => {}; }) };
+  const downloads = { save: vi.fn(), remember: vi.fn() };
+  mount(undefined, downloads, { view: { ...part, exports: own } as never });
+  const user = userEvent.setup({ skipHover: true });
+  await exportOnce(user);
+  await waitFor(() => expect(own.follow).toHaveBeenCalledTimes(1));
+  await act(async () => refuse());
+  const [id] = [...jobs.keys()];
+  await waitFor(() => expect(waiting.has(id)).toBe(true));
+  await finish(id);
+  await waitFor(() => expect(downloads.save).toHaveBeenCalledTimes(1));
 });

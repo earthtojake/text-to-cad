@@ -18,22 +18,22 @@ export interface XbfRendererOptions {
 export interface PreparedXbfDocument extends PreparedWorkspaceEntry {
   services: Omit<XbfRendererOptions, 'client'> & { preferences: CadPreferenceSource };
 }
-/** What the engine reads and serves as a document: its own, and a STEP. */
+/** What the engine reads and serves as a document: an `.xbf` (a model's), and a STEP. */
 export const ENGINE_DOCUMENT_FILE = /\.(?:xbf|step|stp)$/i;
 
 /**
- * An `.xbf` or a STEP is drawn from what the engine serves of it (its structure and one
- * buffer per part), read by the page through the viewer (`client.engineDocument`). Registers
- * without loading three.js, a viewport or a backend connection.
+ * The xbf renderer: a kernel document -- a model's `.xbf`, and a STEP -- read
+ * from its file in the page by the view core (`xbfReader.js`), through the host's documents (`client.documents`,
+ * `useDocument`): an engine's, a share's, files in hand. Registers without loading three.js, a viewport or a
+ * backend connection.
  */
 export function createXbfRenderer({ client, ...options }: XbfRendererOptions) {
   const services = { ...options, preferences: options.preferences || createCadPreferences() };
   return defineFileRenderer<PreparedXbfDocument>({
     id: 'xbf',
-    // An .xbf and a STEP are this one's, above any renderer that takes whatever the viewer calls CAD,
-    // and so is a document the engine holds by its id alone (a model's: `cad-document`).
+    // An .xbf and a STEP are this one's, above any renderer that takes whatever the viewer calls CAD.
     priority: 110,
-    matches: (file) => ENGINE_DOCUMENT_FILE.test(file.path) || file.mediaType === 'cad-document',
+    matches: (file) => ENGINE_DOCUMENT_FILE.test(file.path),
     async prepare(context) {
       const prepared = await prepareWorkspaceEntry(client, context);
       return { ...prepared, data: { ...prepared.data, services } };

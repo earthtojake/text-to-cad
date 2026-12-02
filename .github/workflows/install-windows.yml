@@ -49,7 +49,7 @@ jobs:
     name: wheel
     if: ${{ !inputs.published }}
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 130
     steps:
       - name: Check out repository
         uses: actions/checkout@v7
@@ -63,7 +63,24 @@ jobs:
           npm: packages/core packages/ui apps/web apps/mcp
           playwright: "false"
 
+      # cad requires cad-occt, whose wheel is built beside cad's (check-wheel-contents.sh): its native library first,
+      # the calling run's (test.yml's cad-occt-build), else linked here (a dispatch of this workflow alone; a cold OCCT
+      # cache costs its build).
+      - name: Take cad-occt's library
+        timeout-minutes: 60
+        uses: ./.github/actions/cad-occt-library
+
+      # The view core's module: the calling run's (test.yml's cad-occt-build), else built here (a dispatch of this
+      # workflow alone; a cold OCCT cache costs its build).
+      - name: Take the view core's module
+        timeout-minutes: 70
+        uses: ./.github/actions/cad-occt-modules
+
+      # A page without the view core opens no model: the page's build fails without its module, which cad-occt's
+      # wheel, built beside cad's below, carries to the install (cad's carries none).
       - name: Bundle production outputs from clean
+        env:
+          CAD_VIEWCORE: required
         run: scripts/bundle/bundle.sh --clean
 
       - name: Build and check the wheels
@@ -77,7 +94,9 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: install-windows-wheels
-          path: ${{ runner.temp }}/wheels/*.whl
+          path: |
+            ${{ runner.temp }}/wheels/*.whl
+            ${{ runner.temp }}/wheels/cad-occt/*.whl
           if-no-files-found: error
           retention-days: 1
 
@@ -86,7 +105,7 @@ jobs:
     needs: wheel
     if: ${{ !cancelled() && needs.wheel.result != 'failure' }}
     runs-on: windows-latest
-    timeout-minutes: 50
+    timeout-minutes: 110
     env:
       UV_NO_MODIFY_PATH: "1"
       CAD_PUBLISHED: ${{ inputs.published }}
@@ -104,6 +123,29 @@ jobs:
         with:
           name: install-windows-wheels
           path: ${{ runner.temp }}\wheel
+
+      # cad requires cad-occt, whose wheel is this system's: its native library, the calling run's for this system
+      # (test.yml's cad-occt-build), else linked here (a dispatch alone; a cold OCCT cache costs its build), beside the
+      # run's module, in the wheels' cad-occt folder.
+      - name: Take cad-occt's library
+        timeout-minutes: 60
+        uses: ./.github/actions/cad-occt-library
+
+      - name: Take the view core's module
+        timeout-minutes: 10
+        uses: ./.github/actions/cad-occt-modules
+
+      - name: cad-occt's wheel for this system
+        timeout-minutes: 10
+        shell: bash
+        env:
+          WHEELS: ${{ runner.temp }}\wheel
+        run: |
+          # uv for wheel.sh alone, in a folder of its own on this step's PATH: install.ps1 still meets an image without it.
+          python -m pip install --quiet --disable-pip-version-check --target "$RUNNER_TEMP/wheel-uv" uv
+          export PATH="$RUNNER_TEMP/wheel-uv/bin:$PATH"
+          rm -rf "$WHEELS/cad-occt"
+          PYTHON=python packages/cad-occt/scripts/wheel.sh "$WHEELS/cad-occt"
 
       # This tree's wheels as a release newer than PyPI's newest, offered to uv; this tree's install.py.
       # Published: the site's installer, and PyPI's newest release, which is what it installs.
@@ -228,10 +270,10 @@ jobs:
           . "$env:RUNNER_TEMP\e2e.ps1"
           $dir = Join-Path $env:RUNNER_TEMP 'models\box'
           Save "$dir\box.py" @'
-          from cad import model
+          from cad import xbf
 
 
-          @model
+          @xbf
           def box():
               import build123d as bd
 
@@ -294,10 +336,10 @@ jobs:
           $dir = Join-Path $env:RUNNER_TEMP 'models\with'
           Save "$dir\strip.py" @'
           import own_extra
-          from cad import model
+          from cad import xbf
 
 
-          @model
+          @xbf
           def strip():
               import build123d as bd
 
@@ -329,10 +371,10 @@ jobs:
           $dir = Join-Path $env:RUNNER_TEMP 'models\ranged'
           Save "$dir\strip.py" @'
           import own_extra
-          from cad import model
+          from cad import xbf
 
 
-          @model
+          @xbf
           def ranged():
               import build123d as bd
 
@@ -368,10 +410,10 @@ jobs:
           $header = "# /// script`n# dependencies = [`"own-extra @ $env:OWN_WHEEL_URL`"]`n# ///`n"
           Save "$dir\headed.py" ($header + @'
           import own_extra
-          from cad import model
+          from cad import xbf
 
 
-          @model
+          @xbf
           def headed():
               import build123d as bd
 
@@ -386,7 +428,7 @@ jobs:
           Need $r 'cad run headed.py' @('(?m)^(built|took) \S+', 'bounds 33\D+20\D+5 mm')
 
       # 4. Option B: the user's own venv holds the library and their package; running its Python on
-      # a model builds through the device's installed server, and `cad status` names that Python.
+      # a model builds through the device's installed server, and `cad server status` names that Python.
       - name: A venv of the user's own (uv, Python 3.14), a model run by its Python (5.1)
         shell: powershell
         timeout-minutes: 20
@@ -402,10 +444,10 @@ jobs:
           $dir = Join-Path $env:RUNNER_TEMP 'models\venv'
           Save "$dir\model.py" @'
           import own_extra
-          from cad import model
+          from cad import xbf
 
 
-          @model
+          @xbf
           def viaenv():
               import build123d as bd
 
@@ -418,10 +460,10 @@ jobs:
           Set-Location $dir
           $r = Invoke-Native $py model.py
           Need $r 'the venv Python on model.py' @('(?m)^built \S+', 'bounds 33\D+20\D+4 mm')
-          $status = Invoke-Cad status
-          if ($status.Code) { Fail "cad status exited $($status.Code)" }
+          $status = Invoke-Cad server status
+          if ($status.Code) { Fail "cad server status exited $($status.Code)" }
           if ($status.Text.IndexOf($py, [StringComparison]::OrdinalIgnoreCase) -lt 0) {
-            Fail "cad status does not name the venv's Python, $py"
+            Fail "cad server status does not name the venv's Python, $py"
           }
 
       # 5. The page link of a build (step 1's) opens with its token and is refused without it.
@@ -463,10 +505,10 @@ jobs:
           Need $r 'cad server start, accented state folder' @("cad $([regex]::Escape($env:CAD_RELEASE))")
           $dir = Join-Path $env:RUNNER_TEMP 'models\accented'
           Save "$dir\box.py" @'
-          from cad import model
+          from cad import xbf
 
 
-          @model
+          @xbf
           def box():
               import build123d as bd
 

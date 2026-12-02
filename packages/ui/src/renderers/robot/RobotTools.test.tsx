@@ -8,35 +8,26 @@ import { FileViewer } from '../../../dist/file-viewer/index.js';
 import { createRobotRenderer } from '../../../dist/renderers/robot/index.js';
 // Loaded with the file, not inside the first test: the registration imports it lazily.
 import '../../../dist/renderers/robot/RobotRenderer.js';
-import { fixtureGlb, fixturePayload } from './__tests__/robotFixtures.js';
 
 
 // The robot renderer's tools and tool stack, mounted the way a host mounts it: the FileViewer over the
-// real robot registration, a real CAD client whose backend is a fetch answering what the server answers
-// (the resolved robot payload and the stored meshes it names), the
-// real robot loader and the real robot scene graph (three.js objects need no WebGL). What is stood in
+// real robot registration, a real CAD client whose backend is a fetch answering what the engine answers
+// (the catalog, the robot's document and its file), the real robot reader and the real robot scene graph
+// (three.js objects need no WebGL). What is stood in
 // for is the WebGL viewport alone — `ShellViewport` is a box that hands the renderer's overlay its
 // viewport — and the two overlays that only draw into it: the Position knobs (present or not is the
 // contract here, their drawing is the browser suite's) and the pointer pick, whose tap is a real ray
 // through the real scene.
 
 const FILE = '/models/arm.urdf';
-// The checked-in native payload, narrowed to the two links and one control this tool flow uses.
-// Its primitive GLBs are the exact objects the server wrote for the fixture description.
-const robotPayload = () => {
-  const robot = fixturePayload('arm.urdf');
-  robot.root = 'base';
-  robot.links = robot.links.filter((link: any) => ['base', 'upper_arm'].includes(link.name));
-  robot.joints = robot.joints.filter((joint: any) => joint.name === 'shoulder');
-  robot.visuals = robot.visuals.filter((visual: any) => ['base', 'upper_arm'].includes(visual.link));
-  robot.articulation.controls = robot.articulation.controls.filter((control: any) => control.id === 'shoulder');
-  robot.articulation.joints = robot.articulation.joints.filter((joint: any) => joint.id === 'shoulder')
-    .map((joint: any) => ({ ...joint, parent: null }));
-  robot.articulation.carries = { shoulder: ['upper_arm'] };
-  robot.articulation.handles = robot.articulation.handles.filter((handle: any) => handle.id === 'shoulder');
-  robot.articulation.opening = { shoulder: 0 };
-  return robot;
-};
+// The fixture's arm, narrowed to the two links and one control this tool flow uses, its links primitives the page
+// meshes: `shift` moves the upper arm's visual, `limit` the shoulder's range (radians either way).
+const armUrdf = ({ shift = 0, limit = 1.5708 } = {}) => `<?xml version="1.0"?>
+<robot name="arm">
+  <link name="base"><visual><origin xyz="0 0 0.05"/><geometry><box size="0.4 0.4 0.1"/></geometry><material name="m0"><color rgba="0.3 0.3 0.35 1"/></material></visual></link>
+  <link name="upper_arm"><visual name="upper_arm_shell"><origin xyz="${0.25 + shift} 0 0"/><geometry><box size="0.5 0.08 0.08"/></geometry><material name="m1"><color rgba="0.9 0.5 0.1 1"/></material></visual></link>
+  <joint name="shoulder" type="revolute"><parent link="base"/><child link="upper_arm"/><origin xyz="0 0 0.2"/><axis xyz="0 1 0"/><limit lower="${-limit}" upper="${limit}" effort="1" velocity="1"/></joint>
+</robot>`;
 let nextRobot = 0;
 
 // ---- the WebGL stand-ins ------------------------------------------------------------------------
@@ -84,32 +75,28 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 
 async function openRobot({ phone = false } = {}) {
-  // The file as the catalog lists it now: a save is a new revision, under a new version of its URL,
-  // and the loader reads the server's resolved payload for that revision.
-  const id = ++nextRobot;
-  const served = { revision: 1, robot: robotPayload() };
-  const fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+  // The file as the engine has it now: a save is a new version of its document, said on the events port, and the
+  // robot on screen reads it.
+  const id = `arm-${++nextRobot}`;
+  const served = { version: 1, text: armUrdf() };
+  const fetch = vi.fn(async (input: RequestInfo | URL) => {
     const url = new URL(String(input), 'http://viewer.test');
-    if (url.pathname.endsWith('/api/v1/documents') && init?.method === 'POST') {
-      // The description opened by its path: where its document's reads are.
-      expect(JSON.parse(String(init.body))).toEqual({ path: FILE });
-      return new Response(JSON.stringify({ id: `arm-${id}`, kind: 'urdf', api: `/api/v1/documents/urdf/arm-${id}` }), { status: 201 });
+    const bytes = new TextEncoder().encode(served.text);
+    if (url.pathname.endsWith('/api/documents')) {
+      expect(url.searchParams.get('path')).toBe(FILE);
+      return json({ id, kind: 'urdf', name: 'arm.urdf', version: `v${served.version}`, files: [{ name: 'arm.urdf', size: bytes.byteLength, version: `v${served.version}` }] });
     }
-    if (url.pathname.endsWith('/api/v1/documents')) {
-      const entry = { kind: 'urdf', file: FILE, url: `/arm.urdf?v=${served.revision}`, hash: `tools-arm-${id}-${served.revision}`, bytes: 1 };
-      return json({ documents: [{ entry, revision: entry.hash }] });
-    }
-    if (url.pathname.endsWith('/api/v1/server')) return json({ backend: 'cadgen' });
-    if (url.pathname.endsWith(`/api/v1/documents/urdf/arm-${id}/structure`)) {
-      return json(served.robot);
-    }
-    if (/\/primitives\/[^/]+\.glb$/.test(url.pathname)) {
-      return new Response(fixtureGlb(url.pathname), { headers: { 'content-type': 'model/gltf-binary' } });
-    }
+    if (url.pathname.endsWith(`/api/documents/${id}/file`)) return new Response(bytes, { headers: { 'x-cad-version': `v${served.version}` } });
     return new Response('', { status: 404 });
   });
-  const client = createCadClient({ origin: 'http://viewer.test/one', pollIntervalMs: 0, fetch: fetch as typeof globalThis.fetch });
-  await client.refresh();
+  // The engine's events, as a host's port says them: each document's version now, then each save's.
+  const watchers = new Set<(event: { event: string; data: unknown }) => void>();
+  const events = { subscribe: (_watched: unknown, onEvent: (event: { event: string; data: unknown }) => void) => {
+    watchers.add(onEvent);
+    onEvent({ event: 'document', data: { id, version: `v${served.version}` } });
+    return () => { watchers.delete(onEvent); };
+  } };
+  const client = createCadClient({ origin: 'http://viewer.test/one', fetch: fetch as typeof globalThis.fetch, events });
   const renderers = [createRobotRenderer({ client })];
   const destination = { kind: 'composer', available: true };
   const host = {
@@ -131,15 +118,17 @@ async function openRobot({ phone = false } = {}) {
   const pane = screen.getByTestId('one');
   // Its Links are in the view's panel once the robot has loaded (on a phone the panel is a sheet, shut until its
   // toggle opens it, so the strip, which comes with the robot, is what is waited for).
-  await waitFor(() => expect(phone ? within(pane).queryByRole('group', { name: 'Interaction tools' }) : pane.querySelector('[aria-label="Robot links"] li')).not.toBeNull());
+  // The first robot of the file waits on the loaders' modules too, and on its primitives meshed in the page.
+  await waitFor(() => expect(phone ? within(pane).queryByRole('group', { name: 'Interaction tools' }) : pane.querySelector('[aria-label="Robot links"] li')).not.toBeNull(),
+    { timeout: 4000 });
   const tools = () => within(pane).getByRole('group', { name: 'Interaction tools' });
   const robot = {
     pane, client,
-    /** Save the file again, as the server now resolves it, and let the catalog say so: the robot on screen loads the new revision. */
-    async publish(next: ReturnType<typeof robotPayload>) {
-      served.revision += 1;
-      served.robot = next;
-      await act(async () => { await client.refresh(); });
+    /** Save the file again (its description's text), and let the engine say so: the robot on screen reads the new version. */
+    async publish(next: string) {
+      served.version += 1;
+      served.text = next;
+      await act(async () => { for (const watcher of [...watchers]) watcher({ event: 'document', data: { id, version: `v${served.version}` } }); });
     },
     tool: (name: string) => within(tools()).getByRole('button', { name }),
     // The strip's tools (its buttons pressed or not, before the view's controls), and what Select's chevron says it picks.
@@ -339,23 +328,14 @@ it('a new revision of the robot keeps its pose while its controls and named pose
 
   // Saved again with the same articulation (the upper arm's visual moved): the pose stays,
   // and Select's filter with it. The primitive's stored mesh is unchanged.
-  const shifted = robotPayload();
-  shifted.links.find((link: any) => link.name === 'upper_arm').visuals[0].origin.xyz[0] += 0.2;
-  shifted.visuals.find((visual: any) => visual.link === 'upper_arm').placement[3] += 0.2;
-  await robot.publish(shifted);
+  await robot.publish(armUrdf({ shift: 0.2 }));
   await waitFor(() => expect(scene()).not.toBe(before));
   expect(robot.jointField('shoulder').value).toBe('25');
   expect([robot.toolNames(), robot.filter(), robot.knobs()]).toEqual([SELECT_IN_HAND, 'Filter: Position', 1]);
 
   // The shoulder's range changed: the robot opens at its opening pose, though 25° would still fit.
   const kept = scene();
-  const narrower = robotPayload();
-  narrower.joints[0].limit = { ...narrower.joints[0].limit, lower: -1, upper: 1 };
-  for (const control of [...narrower.articulation.controls, ...narrower.articulation.handles]) {
-    control.min = -180 / Math.PI;
-    control.max = 180 / Math.PI;
-  }
-  await robot.publish(narrower);
+  await robot.publish(armUrdf({ shift: 0.2, limit: 1 }));
   await waitFor(() => expect(scene()).not.toBe(kept));
   expect(robot.jointField('shoulder').value).toBe('0');
   robot.client.dispose();

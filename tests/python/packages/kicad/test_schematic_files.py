@@ -1,10 +1,10 @@
-"""Real KiCad on the test schematics: ERC, the exports, and the nets the reader resolves held to KiCad's own;
+"""Real KiCad on the test schematics: ERC, the exports, and the nets the page's KiCad reader resolves held to KiCad's own;
 and the libraries a project names by KiCad's own variables, read by ERC and its board's DRC.
 
 The schematics are the test projects (``tests/python/support/kicad_schematic.py``), written fresh in a
 temporary folder; ``cad.kicad_sch.erc`` and ``export`` run where the ``cad`` command runs them, in the
 environment of ``cad[kicad]`` (``tests/python/support/kicode.py``): kicode's kicad-cli, headless, in private
-homes.
+homes. The page's reader runs in Node (``tests/python/support/kicad_reader.py``).
 """
 
 from __future__ import annotations
@@ -17,18 +17,13 @@ from unittest import mock
 
 from tests.python.support import kicode
 from tests.python.support.engine_daemon import isolate
+from tests.python.support.kicad_reader import netlist_nets as kicad_nets, plot
 from tests.python.support.kicad_schematic import at, write_bus_schematic, write_schematic, write_symbol_libraries
 
 
-def kicad_nets(netlist: Path) -> dict[str, set[str]]:
-    """The nets of a KiCad netlist, by their shown names: the pins on each."""
-    from cad.engine.formats.kicad import sexpr
-    from cad.engine.formats.kicad.naming import unescape_net_name
-
-    tree = sexpr.parse(netlist.read_text(encoding="utf-8"))
-    return {unescape_net_name(str(sexpr.value(net, "name"))): {f"{sexpr.value(node, 'ref')}.{sexpr.value(node, 'pin')}"
-                                                                for node in sexpr.find_all(net, "node")}
-            for net in sexpr.find_all(sexpr.find(tree, "nets"), "net")}
+def reader_nets(case: unittest.TestCase, root: Path) -> dict[str, set[str]]:
+    """The nets of the schematic at ``root`` as the page's KiCad reader resolves them: the pins on each."""
+    return {net["name"]: set(net["pins"]) for net in plot(case, root)["schematic"]["nets"]}
 
 
 def export(case: unittest.TestCase, schematic: Path, to: str, out: Path) -> list[Path]:
@@ -47,19 +42,15 @@ class SchematicFiles(unittest.TestCase):
         cls.busses = write_bus_schematic(Path(cls.folder.name) / "busses")
 
     def test_the_reader_resolves_the_nets_kicad_does(self) -> None:
-        from cad.kicad_sch import read as read_schematic
-
+        # The reader the page plots a schematic with (``@cad/core``'s ``lib/kicad``), held to KiCad's netlist.
         for root in (self.divider, self.busses):
             with self.subTest(schematic=root.name):
                 [netlist] = export(self, root, "netlist", root.parent / "out")
-                ours = {net.name: {f"{pin.ref}.{pin.number}" for pin in net.pins} for net in read_schematic(root).nets}
-                self.assertEqual(ours, kicad_nets(netlist))
+                self.assertEqual(reader_nets(self, root), kicad_nets(netlist))
 
     def test_kicad_joins_a_pin_and_a_wires_end_on_a_wires_span_as_the_reader_does(self) -> None:
-        """What ``pin_on_wire_span`` and ``wire_end_on_wire_span`` warn of: a wire across R1's pin 1, and a wire
-        from the middle of the MID wire with no junction, each carrying a global label, which names the net KiCad
-        joins them into."""
-        from cad.kicad_sch import read as read_schematic
+        """A wire across R1's pin 1, and a wire from the middle of the MID wire with no junction, each carrying a
+        global label, which names the net KiCad joins them into: the reader joins them alike."""
 
         def wire(start, end, label, angle):
             (x0, y0), (x1, y1) = at(*start), at(*end)
@@ -77,8 +68,7 @@ class SchematicFiles(unittest.TestCase):
                 [netlist] = export(self, root, "netlist", Path(folder) / "out")
                 theirs = kicad_nets(netlist)
                 self.assertEqual(pins, theirs[net], "KiCad joins it")
-                self.assertEqual({net.name: {f"{pin.ref}.{pin.number}" for pin in net.pins}
-                                  for net in read_schematic(root).nets}, theirs)
+                self.assertEqual(reader_nets(self, root), theirs)
 
     def test_erc_finds_what_kicad_finds_where_it_is(self) -> None:
         before = sorted(path.name for path in self.divider.parent.iterdir())

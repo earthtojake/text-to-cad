@@ -6,30 +6,23 @@ is refused by its writer.
 """
 from __future__ import annotations
 
-import hashlib
-import json
 import shutil
 from pathlib import Path
 
 
-def fingerprint(structure: dict) -> str:
-    """Content identity of a live document, independent of its served address/version."""
-    fields = ("name", "units", "prototypes", "instances", "tree", "kinematics")
-    return hashlib.sha256(json.dumps({k: structure.get(k) for k in fields},
-                                    sort_keys=True, separators=(",", ":")).encode()).hexdigest()
-
-
 def check(source, expected: dict) -> None:
+    """Refused unless ``source``'s file is still at the version a page showed (``expected["version"]``, its state:
+    ``ids.stamp``). Checked after the file is read, against the state its export was asked at: a file written in
+    between has another state (its change time moved), so the bytes read are the ones shown."""
     from cad.engine.export import ExportRefused
+    from cad.engine.ids import stamp
 
-    if "digest" in expected:
-        matches = fingerprint(source.structure) == expected["digest"]
-    else:
-        path = source.path
-        stat = path.stat() if path else None
-        matches = (stat is not None and f"{stat.st_mtime_ns}-{stat.st_size}" == expected.get("version")
-                   and source.structure.get("version") == expected.get("version"))
-    if not matches:
+    path = source.path
+    try:
+        found = stamp(path.stat()) if path else None
+    except OSError:
+        found = None
+    if found is None or found != expected.get("version"):
         raise ExportRefused("The source changed. Open Export again to use the displayed revision.")
 
 

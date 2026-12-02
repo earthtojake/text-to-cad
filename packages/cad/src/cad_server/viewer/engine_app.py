@@ -2,9 +2,9 @@
 
 One engine serves one page, at its origin. Every document is addressed by path, ``/<id>``
 (``cad.engine.ids``): a model's id, or a file's once a launcher or the page registers it. The
-home is ``/``: Recents; the explorer opens where it was last, else the person's home folder. A
-launch's folder (``launch``'s ``start``) resolves only the relative files it names. There are no
-page sessions and no per-launch folders.
+home is ``/``: the projects a person opened (``projects.py``) and the standalone documents. A
+launch's folder (``launch``'s ``start``) resolves only the relative files and folders it names. There
+are no page sessions and no per-launch folders.
 """
 from __future__ import annotations
 
@@ -12,18 +12,15 @@ import base64
 import hashlib
 import hmac
 import html
-import io
 import os
 import secrets
 import threading
 import time
 from urllib.parse import urlencode
 
-from cad.engine.ids import is_id
-
-from .documents import EngineDocuments
 from .scanner import to_posix_path
-from .http_app import CadApp, RAW_FILE_HEADERS, host_is_allowed
+from .http_app import CadApp, host_is_allowed
+from .projects import Projects, locate
 
 
 # The page's credentials all come from the user's one token (``engines/token``, read at the start:
@@ -34,7 +31,7 @@ from .http_app import CadApp, RAW_FILE_HEADERS, host_is_allowed
 # text every time it is printed, on any port, after any restart (``link``), and a browser that opens one is given
 # the session cookie, ``<expires>.<mac>`` too, good for 30 days from its last use, which renews it
 # (``SESSION_SECONDS``, ``EngineApp._admitted``). The link stays in the page's address, which the page
-# gives one where it has none (``GET /api/v1/local/link``), so the address copied into another browser on this machine
+# gives one where it has none (``GET /api/local/link``), so the address copied into another browser on this machine
 # opens the same page; it never leaves in a Referer (every page is sent ``Referrer-Policy:
 # no-referrer``). A mac is the token's HMAC of the credential's kind and expiry, so each is checked by
 # recomputing it: no engine keeps a session, every engine of this user -- on any port, of any
@@ -96,27 +93,6 @@ LINK_EXPIRED_PAGE = (_PAGE_HEAD + '<h1>This CAD link has expired.</h1>' + _ASK_A
 TOKEN_NEEDED_PAGE = (_PAGE_HEAD + "<h1>This browser can't open CAD yet.</h1>" + _ASK_AGAIN).encode('utf-8')
 
 
-# A CAD card whose host carries none of its calls back (``apps/mcp``'s direct transport) reads the
-# engine from its own sandbox's origin, with the link its launch carries as a Bearer credential.
-# That one case is answered with the card's origin's CORS allowance (``EngineApp._card``): a link in
-# the Authorization header -- which a browser never attaches by itself, so only a page already holding
-# the link can send it -- and nothing that rides by itself or in a URL: not the cookie (no
-# Access-Control-Allow-Credentials is ever sent, so a cross-origin read never carries it), not a link
-# in the query, not the user's token (a native client's, which needs no CORS), and never ``/mcp``.
-# The bind stays loopback, and the Host and token gates run first.
-CARD_METHODS = ('GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE')
-CARD_HEADERS = ('authorization', 'content-type', 'range', 'if-range', 'x-cad-viewer')
-_CARD_EXPOSED = 'content-length, content-range, etag'
-_PREFLIGHT_SECONDS = 600
-
-
-def _card_origin(request):
-    """The origin a cross-origin card's request names, or None: a request with no ``Origin`` is not a
-    page's from another origin, and ``/mcp`` is a client's alone (``cad_server.mcp.http`` refuses it)."""
-    origin = request.header('origin')
-    return origin if origin and request.path != '/mcp' else None
-
-
 def _navigation(request):
     """A browser's page load (a document, or HTML asked for) of a page, never a route of the engine."""
     return (request.header('sec-fetch-dest') == 'document' or 'text/html' in request.header('accept')) \
@@ -131,104 +107,6 @@ def bounce_page(location):
             f'<body><a href="{target}">Open CAD</a></body></html>\n').encode('utf-8')
 
 
-class DocumentResponse:
-    """Adapt the engine's socket-shaped writer to the application's response, in process: one of the
-    engine's own document reads (``route``: ``/api/doc/<id>...``, ``/api/v1/look...``, which
-    ``cad/engine/serve.py`` answers), asked for an ``/api/v1`` route. ``page``: the request is the
-    browser page's (the engine's own app), not an MCP view's tunnel; ``prefetch``: a structure read
-    starts meshing the parts a page asks for next."""
-    def __init__(self, request, route, query=(), page=False, prefetch=True):
-        self.page = page
-        self.prefetch = prefetch
-        self.command = request.method
-        self.path = route
-        query = list(query)
-        if query:
-            self.path += '?' + urlencode(query)
-        self.headers = request.headers
-        self.rfile = io.BytesIO(request.body() if request.method == 'POST' else b'')
-        self.wfile = io.BytesIO()
-        self.status = 200
-        self.response_headers = {}
-
-    def send_response(self, status):
-        self.status = status
-
-    def send_header(self, name, value):
-        self.response_headers[name.lower()] = str(value)
-
-    def end_headers(self):
-        pass
-
-
-def document_read(server, request, route, query=(), page=False, prefetch=True):
-    """The engine's answer to its read ``route``: ``(status, content type, headers, body)``. Its own
-    headers go with it but for CORS: application reads are same-origin, authenticated MCP, or a
-    card's link-bearing read, which the engine's gate alone allows (``EngineApp._card``)."""
-    handler = DocumentResponse(request, route, query, page, prefetch)
-    server.route(handler, request.method)
-    headers = {**dict(RAW_FILE_HEADERS), **{key: value for key, value in handler.response_headers.items()
-               if key not in ('content-type', 'content-length', 'connection', 'cache-control')
-               and not key.startswith('access-control-')}}
-    return (handler.status, handler.response_headers.get('content-type', 'application/octet-stream'), headers,
-            handler.wfile.getvalue())
-
-
-class ViewerApp(CadApp):
-    """The viewer's routes over the engine's documents: the page's, and each MCP session's tunnel's.
-    Files are known by id through the engine's server (``Server.remember``)."""
-
-    # The browser page's app (``EngineApp.default_app``), whose version reads say a page shows a
-    # document (``Server.in_page``); an MCP session's tunnel's is not.
-    page = False
-
-    def __init__(self, server, **kwargs):
-        super().__init__(documents=EngineDocuments(server=server), **kwargs)
-        self.server = server
-
-    def remember(self, path):
-        return self.server.remember(path)
-
-    def file_of(self, ident):
-        return self.server.file_of(ident)
-
-    def delete_document(self, ident):
-        # The engine's own deletion (``Server.delete``, the daemon's ``Models.delete``): what it holds
-        # of the document, then its record and its cached document.
-        if self.server.delete is None:
-            return super().delete_document(ident)
-        return self.server.delete(ident)
-
-    def set_parameters(self, ident, values):
-        # The engine's own ``set`` (``Server.set_parameters``, the daemon's ``parameters.Setting``): the one path
-        # that writes a model's parameters into its script.
-        if self.server.set_parameters is None:
-            return super().set_parameters(ident, values)
-        return self.server.set_parameters(ident, values)
-
-    def preview_parameters(self, ident, values, page):
-        # The engine's own preview (``Server.preview_parameters``, the daemon's ``parameters.Previewing``).
-        if self.server.preview_parameters is None:
-            return super().preview_parameters(ident, values, page)
-        return self.server.preview_parameters(ident, values, page)
-
-    def _holds_model(self, ident):
-        # Held by this engine's server, and no file: a model's (or a shape's). Else the engine's
-        # records, which know a model it holds on disk only.
-        if self.server.holds(ident) and not self.server.file_of(ident):
-            return True
-        return super()._holds_model(ident)
-
-    def _read(self, request, route, query=(), prefetch=True):
-        return document_read(self.server, request, route, query, self.page, prefetch)
-
-    def handle(self, request, response):
-        self.server.touch()
-        if not host_is_allowed(request.header('host'), self.host):
-            return response.send_json(403, {'error': 'Host is not a local name', 'hint': 'open this page at 127.0.0.1 or localhost'})
-        return super().handle(request, response)
-
-
 class EngineApp:
     def __init__(self, server, host, *, session_factory=None):
         self.server, self.host = server, host
@@ -237,8 +115,10 @@ class EngineApp:
         self.cookie = 'cad-' + _mac(self.token, 'cookie')[:12]
         self.lock = threading.RLock()
         self.active_requests = 0
-        self._warming = False  # a page's warm of the engine's kernel processes under way (``_warm``)
         self._default = None
+        # Whether the browser page reached the one router (a page's request, a launch): the MCP sessions' requests
+        # are served by it too (``mcp/http.py``), and are no page.
+        self._paged = False
         self._mcp = None
         self.session_factory = session_factory
         # Told as an agent's tool call ends (``mcp.http.Sessions``): the engine's daemon stamps the end of a command
@@ -255,6 +135,15 @@ class EngineApp:
         self.viewer_analytics.started(client={"name": "cad-viewer", "version": __version__}, presentation="browser")
         self.analytics.start()
         self.viewer_analytics.start()
+        from cad_server.engine.library import Library
+
+        # The project folders an id is looked for in (``locate``).
+        self.projects = Projects(Library())
+
+    def locate(self, ident):
+        """The path of the file of id ``ident`` (``projects.locate``), which the engine's server knows from
+        then on; None for an id that names nothing. The server's ``locate``."""
+        return locate(ident, self.server, self.projects.library, self.projects)
 
     def active(self):
         with self.lock:
@@ -262,9 +151,9 @@ class EngineApp:
             return self.active_requests > 0 or any(app._exports and app._exports.keeps_alive() for app in apps)
 
     def working(self):
-        """What an update's drain waits for here (``serve.Server.clients_working``): an export the page
-        asked for, and an agent's MCP call (``Sessions.working``). A page's own requests
-        are not: a page reconnects to the engine that follows."""
+        """What an update's drain waits for here (``serve.Server.clients_working``): an export job of the one
+        router's, whoever asked for it (the page, or a CAD app view through its tunnel), and an agent's MCP call
+        (``Sessions.working``). A page's or a view's own requests are not: each reconnects to the engine that follows."""
         with self.lock:
             apps = [self._default] if self._default else []
             exporting = any(app._exports and app._exports.keeps_alive() for app in apps)
@@ -276,7 +165,6 @@ class EngineApp:
         for app in apps:
             if app._exports is not None:
                 app._exports.close()
-            app.drawings.close()
         if self._mcp is not None:
             self._mcp.close()
         self.analytics.close()
@@ -306,38 +194,77 @@ class EngineApp:
         return link_of(self.token)
 
     def fresh_link(self):
-        """``GET /api/v1/local/link``: a link for the page's own address (``link``), and when it expires."""
+        """``GET /api/local/link``: a link for the page's own address (``link``), and when it expires."""
         link = self.link()
         return {'link': link, 'expires': int(link.partition('.')[0])}
 
     def launch(self, options):
         """A launch of the one page (``cad viewer``, a text-only host's link, the dev client's
         ``--api-only``): each file it names (``files``: on-disk CAD files, a relative one read from its
-        folder, ``start``, or ids the engine holds) is registered and given its page, ``/<id>``. ``url`` is the first file's page, else the home's, each with the link
-        (``link``), which ``token`` is too -- the user's token itself only for the dev client's ``--api-only``,
-        whose proxy outlives a link."""
+        folder, ``start``, or ids the engine holds) is registered and given its page, ``/<id>``, and each
+        folder it names is opened as a project (``projects``: ``{id, name, root, made, url}``, ``projects.py``), its ``url`` the
+        home at that project. The launch's ``url`` is the first file's page, else the first project's, else the home's
+        (``home``), each with the link (``link``), which ``token`` is too -- the user's token itself only for the dev
+        client's ``--api-only``, whose proxy outlives a link."""
         from .main import Unopened, resolve_dist_dir
         start = os.path.abspath(options.get('start') or os.path.expanduser('~'))
         dist = '' if options.get('api_only') else resolve_dist_dir(options.get('dist') or '')
         if not options.get('api_only') and not dist:
             return {'failed': 'The viewer client is not built; build apps/web or install the cad wheel'}
+        from .projects import Refused, project_root
+        names = options.get('files') or []
+        folders = [name for name in names if self.folder(name, start)]
         try:
-            documents = [self.document(name, start) for name in options.get('files') or []]
+            # A folder that is no project fails the launch before anything of it is registered or opened.
+            roots = [project_root(self.named(name, start)) for name in folders]
+        except Refused as refusal:
+            return {'failed': f'{refusal}: {refusal.hint}', 'reason': 'invalid_argument'}
+        try:
+            documents = [self.document(name, start) for name in names if name not in folders]
         except ValueError as error:
             # With the ``cad`` command's reason for a FILE it does not open (``main.Unopened``), which the
             # launcher exits by.
             return {'failed': str(error), **({'reason': error.reason} if isinstance(error, Unopened) else {})}
         with self.lock:
-            reused = self._default is not None
+            reused = self._paged
+            self._paged = True
             app = self.default_app(dist or None)
             app.start = to_posix_path(start)
+        projects = [self.project(app, root) for root in roots]
         link = self.link()
         for document in documents:
             document['url'] = f'{self.server.url}/{document["id"]}?token={link}'
-        return {'ok': True, 'url': documents[0]['url'] if documents else f'{self.server.url}/?token={link}',
+        for project in projects:
+            # The page's own address for a project (``apps/web``'s ``fileParam.js``): the home at the project.
+            project['url'] = f'{self.server.url}/?' + urlencode([('project', project['id']), ('token', link)])
+        home = f'{self.server.url}/?token={link}'
+        pages = [*documents, *projects]
+        return {'ok': True, 'url': pages[0]['url'] if pages else home, 'home': home,
                 'apiUrl': self.server.url, 'token': self.token if options.get('api_only') else link,
                 'port': self.server.port, 'pid': os.getpid(),
-                'start': app.start, 'documents': documents, 'action': 'reused' if reused else 'started'}
+                'start': app.start, 'documents': documents, 'projects': projects, 'action': 'reused' if reused else 'started'}
+
+    @staticmethod
+    def named(name, start):
+        """The absolute path a launch's ``name`` names: read from ``start`` where it is relative, ``~`` the home folder."""
+        return os.path.abspath(os.path.join(start, os.path.expanduser(name)))
+
+    @classmethod
+    def folder(cls, name, start):
+        """Whether a launch's ``name`` is a folder (not an id)."""
+        from cad.engine.ids import is_id
+
+        return not is_id(name) and os.path.isdir(cls.named(name, start))
+
+    @staticmethod
+    def project(app, root):
+        """The folder ``root`` (``projects.project_root``'s), opened as a project (``projects.Projects.add``):
+        ``{id, name, root, made}``."""
+        from .projects import public
+
+        record, made = app.projects.add(root)
+        found = public(record)
+        return {'id': found['id'], 'name': found['name'], 'root': found['root'], 'made': made}
 
     def document(self, name, start):
         """A file or an id a launch names, as ``{id, file}``: a file registered by its canonical path
@@ -349,9 +276,7 @@ class EngineApp:
         from .main import Unopened, unopened
 
         if is_id(name):
-            if not self.server.holds(name):
-                self.server.revive(name)  # a document the engine's cache holds, after a restart
-            if not (self.server.holds(name) or self.server.file_of(name)):
+            if not self.server.holds(name) and self.server.locate(name) is None:
                 raise Unopened(f'no document {name} is held', 'not_found')
             return {'id': name, 'file': self.server.file_of(name)}
         refused = unopened(name, start)
@@ -362,17 +287,17 @@ class EngineApp:
         return {'id': ident, 'file': to_posix_path(self.server.file_of(ident))}
 
     def sessions(self):
-        page = [] if self._default is None else [{'kind': 'viewer', 'start': self._default.start}]
+        page = [{'kind': 'viewer', 'start': self._default.start}] if self._paged and self._default is not None else []
         return page + ([] if self._mcp is None else self._mcp.listing())
 
     def default_app(self, dist=None):
-        """The one page's app, made on its first request or launch; a launch's client build replaces
-        the one it serves."""
+        """The one router: the page's, made on its first request or launch, and every MCP session's, which each
+        serves as its own caller (``http_app.Caller``); a launch's client build replaces the one it serves."""
         with self.lock:
             if self._default is None:
                 from .main import resolve_dist_dir
-                self._default = ViewerApp(self.server, host=self.host, port=self.server.port,
-                                          dist_dir=dist or resolve_dist_dir(''))
+                self._default = CadApp(self.server, host=self.host, port=self.server.port,
+                                       dist_dir=dist or resolve_dist_dir(''))
                 self._default.analytics = self.viewer_analytics  # the browser viewer's page
                 self._default.page = True
                 self._default.issue_link = self.fresh_link
@@ -420,9 +345,6 @@ class EngineApp:
             if 'expired' in offered:
                 return self._refused(request, response, True)
             return response.send_json(403, {'error': 'cross-origin request refused'})
-        origin = _card_origin(request)
-        if origin and bearer and standing(self.token, 'link', bearer) == 'ok':
-            response.also = (*response.also, *self._card(origin))
         with self.lock:
             self.active_requests += 1
         self.server.touch()
@@ -432,34 +354,6 @@ class EngineApp:
             with self.lock:
                 self.active_requests -= 1
             self.server.touch()
-
-    @staticmethod
-    def _card(origin):
-        """The CORS allowance of a card's link-bearing request from ``origin``: that origin, echoed
-        (an opaque sandbox's is ``null``), the headers its reader needs, and no credentials."""
-        return (('access-control-allow-origin', origin), ('vary', 'Origin'),
-                ('access-control-expose-headers', _CARD_EXPOSED))
-
-    def preflight(self, request, response):
-        """An ``OPTIONS`` request (``handler``): the preflight of a card's link-bearing request, which
-        carries no credential itself (the browser sends none with it), answered for exactly that
-        request -- one of ``CARD_METHODS``, asking for headers among ``CARD_HEADERS`` and for
-        ``authorization`` among them -- from a local Host. It grants nothing: the request it clears is
-        still refused without a good link. Anything else is the 405 every other method gets."""
-        origin = _card_origin(request)
-        asked = {name.strip().lower() for name in request.header('access-control-request-headers').split(',') if name.strip()}
-        if not (host_is_allowed(request.header('host'), self.host) and origin
-                and request.header('access-control-request-method').upper() in CARD_METHODS
-                and 'authorization' in asked and asked <= set(CARD_HEADERS)):
-            return response.send_empty(405, [('allow', ', '.join(CARD_METHODS))])  # every method served
-        headers = [('access-control-allow-origin', origin), ('vary', 'Origin'),
-                   ('access-control-allow-methods', ', '.join(CARD_METHODS)),
-                   ('access-control-allow-headers', ', '.join(CARD_HEADERS)),
-                   ('access-control-max-age', _PREFLIGHT_SECONDS)]
-        if request.header('access-control-request-private-network').lower() == 'true':
-            # A page of a public origin reaching loopback (Private Network Access): this one may.
-            headers.append(('access-control-allow-private-network', 'true'))
-        return response.send_empty(204, headers)
 
     def _session_cookie(self):
         return ('set-cookie', f'{self.cookie}={sign(self.token, "session", SESSION_SECONDS)}; Path=/; '
@@ -483,32 +377,8 @@ class EngineApp:
             response.also = (*response.also, self._session_cookie())
         if request.path == '/mcp' and self.session_factory is not None:
             return self.mcp().handle(request, response)
-        if request.method == 'GET' and is_id(request.path[1:]) and self.server.holds(request.path[1:]):
-            self._warm()  # a build's view link opened: its meshing pool starts as the page loads
+        self._paged = True
         return self.default_app().handle(request, response)
-
-    def _warm(self):
-        """The processes a page's document waits on started (``server.warm``) on a thread of their own, never in
-        the request that loads the page: their start waits for the CAD kernel's environment where it is not made
-        yet (a model built in an environment of its own: another integration, a script's own requirements, a uv
-        project or setting), and the server makes it then -- seconds from uv's cache, minutes where it downloads --
-        while the page needs none of it. One at a time: a page loaded again meanwhile starts no second one, which
-        would only wait on the same making. What the start could not do, the document's own requests say."""
-        with self.lock:
-            if self._warming:
-                return
-            self._warming = True
-
-        def run():
-            try:
-                self.server.warm()
-            except Exception:  # noqa: BLE001 - said by the document requests that need the processes
-                pass
-            finally:
-                with self.lock:
-                    self._warming = False
-
-        threading.Thread(target=run, name='cad-warm', daemon=True).start()
 
     def _refused(self, request, response, expired=False):
         """A request without a credential this engine admits: refused, 403, whatever it asks for -- a

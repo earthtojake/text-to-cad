@@ -3,14 +3,15 @@ export interface ThumbnailSize { width: number; height: number }
 
 /** What a mounted renderer's live controller answers, whichever family it is. */
 export interface LiveView {
-  readState(): { loading?: boolean; active?: boolean; resource?: { kind: string; path?: string } };
+  /** What it shows: its file (`resource`) and the version of its document drawn (`revision`). */
+  readState(): { loading?: boolean; active?: boolean; resource?: { kind: string; path?: string }; revision?: string };
   /** What the view shows right now, as it shows it. */
   capture(): Promise<Blob>;
   /**
    * The model on its own, for a library card: once the view has settled — the whole file loaded
    * and drawn — framed whole from the default direction at `size`, whatever the person's camera,
    * panels or window. Nothing on screen changes. The picture is the light viewport's, which the
-   * library keeps (`CadClient.keepThumbnail`) and the home shows in both themes.
+   * home keeps (`Workspace.keepPicture`) and shows in both themes.
    */
   thumbnail(size: ThumbnailSize): Promise<Blob>;
 }

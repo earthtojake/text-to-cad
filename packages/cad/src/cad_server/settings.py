@@ -9,13 +9,16 @@ The file is one JSON object with a section per feature, each owned by the module
 ``cad_server/background.py``; ``navigation``: the control a 3D view's corner turns the camera with,
 ``{"gizmo": "axes"|"cube"}``, ``cad_server/navigation.py``; ``grid``: whether its 3D views show the floor grid,
 ``{"show": true|false}``, ``cad_server/grid.py``; ``whats_new``: the releases whose What's new dialog the person has seen,
-``{"seen": ["0.11"]}``, ``cad_server/whats_new.py``; ``auto_update``: whether cad updates itself,
+``{"seen": ["0.11"]}``, ``cad_server/whats_new.py``; ``notices``: the project's notices the person dismissed in a
+CAD view, ``{"dismissed": ["<id>", ...]}``, ``cad_server/notices.py``; ``auto_update``: whether cad updates itself,
 ``{"on": true|false}``, on where it is absent unless the ``updates`` section 0.10.0 to 0.11.11 kept holds
 ``{"automatic": false}``, which is read and never written, ``cad_server/_internal/auto_update.py``; ``plugin``:
 whether the
 server runs the install command once where cad is newer than the release it is up to date for,
 ``{"auto_update": true|false}``, off where it is absent, the same module and ``plugin_catch_up.py``, which keeps that
-release in a record of its own). A change reads,
+release in a record of its own; ``share``: the person's agreement to sharing and whether it is off,
+``{"agreed": "<ISO time>", "on": false}``, on where ``on`` is absent, ``cad_server/sharing.py``, which keeps each share's
+record in a file of its own). A change reads,
 changes and writes its own section under the state folder's one lock (``update_section``,
 ``file_lock.state``), so two apps changing settings at once never undo each other, whichever
 sections they touch.

@@ -9,7 +9,7 @@ import { cloneJointValueMap, findBestMatchingJointValueState, JOINT_VALUE_EPSILO
 // Reset alike. Listeners hear about a write synchronously: the scene poses itself on it,
 // and only what draws control VALUES (the Position section) subscribes a component.
 //
-// Everything here is read off the articulation cadgen resolved (`cad_server.robot_payload`):
+// Everything here is read off the articulation the page resolved (`@cad/core`'s `lib/urdf/robotDescription.js`):
 // the controls and their limits, the opening pose (every control at rest, then an SRDF's
 // `home` state) and the named poses (an SRDF's group states). Nothing is decided here.
 
@@ -44,7 +44,7 @@ export function poseLogic(robot) {
 }
 
 /**
- * @param {object} robot  The payload cadgen resolved.
+ * @param {object} robot  The payload the page resolved.
  * @param {Record<string, number> | null} [initial]  Values to open at (a restored record, or the pose a
  *   previous revision with the same pose logic was left in): known controls are kept, clamped to THIS
  *   articulation's limits.
@@ -55,7 +55,7 @@ export function createPoseStore(robot, initial = null, trackedId = "") {
   const articulation = robot?.articulation || null;
   const controls = articulationControls(articulation);
   const controlById = new Map(controls.map(control => [control.id, control]));
-  // The opening pose (cadgen's, so a snapshot renders the robot where this opens it).
+  // The opening pose (the description's, so a snapshot renders the robot where this opens it).
   const defaults = Object.freeze(openingControlValues(articulation));
   const groupStates = robotGroupStates(robot);
   const listeners = new Set();

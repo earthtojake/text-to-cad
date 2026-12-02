@@ -422,12 +422,11 @@ class ServerCrashTest(_Recording):
     """The CAD app: a request that fails for no reason its client gave is a crash; a tool's own failure is not."""
 
     def serve(self):
-        from cad_server.mcp.server import Server
         from cad_server.mcp.ui import AppPage
-        from cad_server.viewer.recents import RecentStore
+        from tests.python.support.mcp_session import session
 
         (self.tmp / "app").mkdir(exist_ok=True)
-        server = Server(page=AppPage(self.tmp / "app"), recents=RecentStore(self.tmp / "state"), analytics=self.recorder)
+        server = session(self.tmp / "state", page=AppPage(self.tmp / "app"), analytics=self.recorder)
         server.handle("initialize", {"protocolVersion": "2025-06-18", "capabilities": {},
                                      "clientInfo": {"name": "codex-mcp-client", "version": "0.159.0"}}, None)
         return server
@@ -452,10 +451,11 @@ class ServerCrashTest(_Recording):
         self.assertEqual((crash["where"], crash["tool"], crash["type"], crash["count"]), ("tool", "cad_show", "KeyError", 1))
         self.assertNotIn("secret", json.dumps(self.sent))
 
-    def test_a_kernel_environment_that_cannot_be_made_is_one_crash_with_its_cause_however_many_calls_it_fails(self) -> None:
-        # 0.11.9: 93 crashes from 12 installs, each call making the base again and failing, and nothing said why.
-        # Now the failure is remembered, every call is counted as failed for it, and its crash is sent once per
-        # making that failed, with a word for which failure it was.
+    def test_a_kernel_environment_that_cannot_be_made_fails_no_view_of_a_step(self) -> None:
+        # 0.11.9: 93 crashes from 12 installs, each view of a STEP making the base again and failing. A view reads its
+        # document's bytes itself now, a STEP's too: opening one makes nothing and fails nothing, wherever the kernel
+        # environment cannot be made. What reads it with the kernel (an inspection, a snapshot, an export) meets that
+        # failure, counted and reported once per making (``test_engine_telemetry``).
         import contextlib
         import io
         import subprocess
@@ -467,7 +467,6 @@ class ServerCrashTest(_Recording):
         installation = base.Installation(release="9.9.9", python="3.14.2",
                                          executable=str(base.interpreter(core)), prefix=str(core),
                                          root=str(core / "site-packages"), source=None, arch="arm64", kernel=False)
-        making = base.Making(clock=lambda: 0.0)
         asked: list[str] = []
 
         def uv(step, folder, settings=None):
@@ -475,29 +474,17 @@ class ServerCrashTest(_Recording):
             return subprocess.CompletedProcess(step, 2, "", "error: Failed to inspect Python interpreter at secret_path")
 
         server = self.serve()
-        server.warm = places.kernel  # as the engine's pool asks it
         step = self.tmp / "arm.step"
         step.write_bytes(b"\0")
         with mock.patch.dict(os.environ, {"CAD_CACHE_DIR": str(self.tmp / "cache")}), \
-                mock.patch.object(places, "KERNEL", base.kernel), mock.patch.object(base, "MAKING", making), \
+                mock.patch.object(places, "KERNEL", base.kernel), mock.patch.object(base, "MAKING", base.Making()), \
                 mock.patch.object(base, "_uv", uv), mock.patch.object(base, "find_uv", return_value="uv"), \
                 mock.patch.object(base.Installation, "here", return_value=installation), \
                 contextlib.redirect_stderr(io.StringIO()):
-            answers = [self.call(server, "cad_open", {"source": str(step)}) for _ in range(3)]
-            self.assertEqual(asked, ["venv"], "made once: the later calls are told the failure")
-            [crash] = self.crashes()
-            failed = [event for event in self.sent[-1]["events"] if event["name"] == "tool_failure"]
-            making.follow(lambda _line: None)  # `cad run` makes it again, and it fails again: one crash more
-            self.call(server, "cad_open", {"source": str(step)})
-            [again] = self.crashes()
-        self.assertTrue(all(answer["isError"] for answer in answers))
-        self.assertIn('`cad run -c "import build123d"` tries again', answers[0]["content"][0]["text"])
-        self.assertIn("nothing made since", answers[2]["content"][0]["text"])
-        self.assertEqual((crash["type"], crash["cause"], crash["count"]),
-                         ("cad.engine.serve.KernelProcessesUnavailable", "python", 1))
-        self.assertEqual(failed, [{"name": "tool_failure", "tool": "cad_open", "reason": "no_kernel", "count": 3}])
-        self.assertEqual((again["cause"], again["count"]), ("python", 1))
-        self.assertNotIn("secret", json.dumps(self.sent))
+            answers = [self.call(server, "cad_open", {"source": str(step)}) for _ in range(2)]
+        self.assertEqual(asked, [], "no kernel environment is made for a view")
+        self.assertFalse(any(answer.get("isError") for answer in answers), answers)
+        self.assertEqual(self.crashes(), [])
 
 
 class CommandCrashTest(unittest.TestCase):
@@ -604,14 +591,13 @@ class CommandCrashTest(unittest.TestCase):
         from cad_server.cli.document_types import _verdict
 
         closed = 128 + signal.SIGPIPE if hasattr(signal, "SIGPIPE") else 1
-        # A check's answer (`cad step dfm --json`: `_verdict`) and a study's (`cad step solve`: `emit`) on a stdout
+        # A check's answer (`cad dfm --json`: `_verdict`) and a study's (`cad fea`: `emit`) on a stdout
         # whose reader left, as Windows says it (EINVAL or EPIPE), where there is no `poll` to ask: written unbuffered
         # (`-u`, PYTHONUNBUFFERED), or in one write larger than the stream's buffer, it leaves nothing in the buffer
         # for a flush to fail on. No traceback, nothing reported, and the status of a reader gone.
         answer = CheckResult(ok=True, path=Path("part.step"), summary="x" * 300_000)
-        renderers = {"_verdict": lambda: _verdict(lambda: answer, prog="cad step dfm", as_json=True,
-                                                  source="part.step"),
-                     "emit": lambda: emit(lambda: answer, prog="cad step solve", as_json=False)}
+        renderers = {"_verdict": lambda: _verdict(lambda: answer, prog="cad dfm", as_json=True, source="part.step"),
+                     "emit": lambda: emit(lambda: answer, prog="cad fea", as_json=False)}
         for renderer, run in renderers.items():
             for gone in (_einval, lambda: BrokenPipeError(errno.EPIPE, "Broken pipe")):
                 for buffered in (False, True):
@@ -621,7 +607,7 @@ class CommandCrashTest(unittest.TestCase):
                         with mock.patch.object(sys, "stdout", _output(self, gone, buffered=buffered)), \
                                 mock.patch.object(sys, "stderr", stderr), mock.patch.object(cli, "_tell"), \
                                 mock.patch.object(cli, "_run", lambda *_: run()):
-                            self.assertEqual(cli.main(["step", "dfm", "--json"]), closed)
+                            self.assertEqual(cli.main(["dfm", "--json"]), closed)
                         self.assertEqual((stderr.getvalue(), self.crashes()), ("", []))
 
     def test_a_commands_reported_failure_is_a_crash_only_when_it_is_a_mistake_in_cadgens_code(self) -> None:
@@ -633,7 +619,7 @@ class CommandCrashTest(unittest.TestCase):
             raise ValueError("no such file: /home/someone/secret.step")
 
         for invoke in (told, _cadgen_bug):
-            emit(invoke, prog="cad urdf validate", as_json=True, stdout=io.StringIO())
+            emit(invoke, prog="cad inspect", as_json=True, stdout=io.StringIO())
         [crash] = self.crashes()
         self.assertEqual((crash["where"], crash["type"], crash["frames"][-1]["file"]), ("command", "KeyError", "cad_server/analytics.py"))
 

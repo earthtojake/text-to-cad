@@ -6,6 +6,7 @@ A session's removal releases only its state, never the installation's engine.
 from __future__ import annotations
 
 import json
+import os
 import secrets
 import threading
 import time
@@ -13,17 +14,17 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from cad_server.viewer.engine_app import ViewerApp
+from cad_server.viewer.http_app import Caller
+from cad_server.viewer.scanner import to_posix_path
 from .protocol import INVALID_REQUEST, INVALID_PARAMS, PARSE_ERROR, INTERNAL_ERROR, RequestContext, RpcError
 from .server import Server, _PROTOCOL_VERSIONS
 from .sidebar import SidebarViews
-from .tunnel import ViewerTunnel
 from .ui import AppPage
 from .views import ViewRegistry
 
 IDLE = 3600.0
 # The tools a CAD page calls of its own, never an agent: an update's drain does not wait for them.
-PAGE_TOOLS = frozenset({"cad_http", "cad_sync", "cad_capture_reply"})
+PAGE_TOOLS = frozenset({"cad_http", "cad_sync"})
 
 
 @dataclass
@@ -91,21 +92,19 @@ class Sessions:
         options = options if isinstance(options, dict) else {}
         directory = options.get('appDir')
         page = AppPage(Path(directory)) if isinstance(directory, str) and directory else AppPage()
-        app = ViewerApp(self.engine.server, host=self.engine.host, port=self.engine.server.port,
-                         start=options.get('cwd') if isinstance(options.get('cwd'), str) else None)
         # The session's client: every use it counts is counted under the app it names (``Recorder.of``), a batch
         # of its own.
         client = params.get('clientInfo')
         client = client if isinstance(client, dict) else {}
         analytics = self.engine.analytics.of(client.get('name'))
-        app.analytics = analytics
-        app.consent_by = "app"
-        # The link to the engine's own page (``GET /api/v1/local/link``), for a card's Copy link:
-        # the card's capability already reaches everything a link does.
-        app.issue_link = self.engine.fresh_link
+        # The engine's one router serves the session's views as its own caller (``http_app.Caller``): its
+        # recorder, and the folder its agent works in, which a Quick Edit names files from.
+        cwd = options.get('cwd')
+        start = to_posix_path(os.path.abspath(cwd if isinstance(cwd, str) and cwd else os.path.expanduser('~')))
+
         def viewer_url(model=None):
             from .browser import ViewerUnavailable
-            answer = self.engine.launch({'start': app.start, 'files': [model] if model else []})
+            answer = self.engine.launch({'start': start, 'files': [model] if model else []})
             if 'failed' in answer:
                 raise ViewerUnavailable(answer['failed'])
             return answer['url']
@@ -113,11 +112,9 @@ class Sessions:
         # under the same host gives the views it already shows the one they carry.
         token = options.get('app')
         token = token if isinstance(token, str) and 32 <= len(token) <= 256 else None
-        server = Server(page=page, tunnel=ViewerTunnel(app=app), analytics=analytics, app_token=token,
-                        sidebar_views=SidebarViews(self.sidebar), viewer_url=viewer_url,
-                        sync_document=self.engine.server.sync, warm=self.engine.server.warm,
-                        in_browser=self.engine.server.in_page, browser_opened=self.engine.server.page_opening,
-                        engine_origin=self.engine.server.url)
+        server = Server(router=self.engine.default_app, caller=Caller(analytics=analytics, start=start), page=page,
+                        app_token=token, sidebar_views=SidebarViews(self.sidebar), viewer_url=viewer_url,
+                        in_browser=self.engine.server.in_page, browser_opened=self.engine.server.page_opening)
         result = server.handle('initialize', params, RequestContext(None, {}))
         holder = options.get('holder')
         holder = holder if isinstance(holder, str) and 0 < len(holder) <= 64 else None

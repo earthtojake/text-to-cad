@@ -30,9 +30,7 @@ export default {
   "board.text.unconnected_pins": "未連接接腳",
   "board.text.names": "名稱",
   "board.text.board_area": "板區域",
-  "board.text.couldn_t_open_the_board": "無法開啟電路板",
   "board.text.message_the_existing_board_remains_visible": "{message} 仍顯示現有電路板。",
-  "board.text.this_app_and_the_server_disagree_about_boards": "此應用程式與伺服器的電路板格式版本不一致",
   "board.text.ics": "積體電路",
   "board.text.transistors": "電晶體",
   "board.text.diodes": "二極體",
@@ -57,13 +55,9 @@ export default {
   "board.text.value": "值",
   "board.text.footprint": "封裝",
   "board.text.side": "面",
-  "board.text.mode": "模式",
   "board.text.top": "頂面",
   "board.text.bottom": "底面",
   "board.text.view_from_bottom": "從底面檢視",
-  "board.text.view_2d": "2D",
-  "board.text.view_3d": "3D",
-  "board.text.view_in_3d": "3D 檢視",
   "board.text.number": "編號",
   "board.text.pin": "接腳",
   "board.text.class": "類別",
@@ -73,20 +67,7 @@ export default {
   "board.text.net": "網路",
   "board.text.not_assembled": "不組裝",
   "board.text.model_3d": "3D 模型",
-  "board.text.models_3d": "3D 模型",
-  "board.text.no_3d_model": "無 3D 模型",
   "board.text.no_model_named": "未指定",
-  "board.text.model_missing": "{reason} · {file}",
-  "board.text.model_reason_not_found": "找不到",
-  "board.text.model_reason_vrml_only": "僅有 VRML",
-  "board.text.model_reason_outside": "不在允許的資料夾內",
-  "board.text.model_reason_too_large": "過大",
-  "board.text.model_reason_not_step": "不是 STEP 檔案",
-  "board.text.model_reason_embedded": "嵌入在電路板中",
-  "board.text.model_reason_too_many": "模型過多",
-  "board.text.model_reason_unreadable": "無法讀取",
-  "board.text.show_models": "顯示 3D 模型",
-  "board.text.hide_models": "隱藏 3D 模型",
   "board.text.count_pad": "{count} 個焊墊",
   "board.text.count_pads": "{count} 個焊墊",
   "board.text.net_name": "網路 {name}",
@@ -147,9 +128,9 @@ export default {
   "schematic.text.reading_schematic": "正在讀取電路圖",
   "schematic.text.updating_schematic": "正在更新電路圖…",
   "schematic.text.schematic_file": "電路圖：{file}，圖頁 {sheet}",
-  "schematic.text.couldn_t_open_the_schematic": "無法開啟電路圖",
-  "schematic.text.this_app_and_the_server_disagree_about_schematics": "此應用程式與伺服器對電路圖的格式不一致",
   "schematic.text.message_the_existing_schematic_remains_visible": "{message} 顯示的仍是之前的電路圖。",
+  "schematic.text.couldn_t_read_the_sheet": "無法讀取圖頁",
+  "schematic.text.sheet_could_not_be_read": "無法讀取圖頁「{sheet}」（{reason}）。",
   "schematic.text.schematic_parts": "電路圖元件",
   "schematic.text.schematic_nets": "電路圖網路",
   "schematic.text.schematic_search_results": "電路圖搜尋結果",
@@ -193,12 +174,32 @@ export default {
   "app.engine.linkReplaced": "此連結已失效。",
   "app.engine.openNewLink": "請讓你的代理程式再次開啟該模型，然後使用新連結。",
   "app.engine.reload": "重新載入",
+  "share.gone.title": "這個共享模型已過期或已被刪除。",
+  "share.gone.detail": "共享模型會在最後一次共享後保留 7 天。共享者可以再次共享。",
+  "share.damaged.title": "這個共享模型已損毀。",
+  "share.damaged.detail": "請讓共享者重新共享。",
+  "share.unsupported.title": "無法在這裡開啟這個共享模型。",
+  "share.failed.title": "無法開啟這個共享模型。",
+  "share.retry": "重試",
+  "share.delete.title": "要刪除這個共享模型嗎？",
+  "share.delete.detail": "連結將對所有人失效。",
+  "share.delete.action": "刪除",
+  "share.delete.deleting": "正在刪除…",
+  "share.deleted.title": "這個共享模型已刪除。",
+  "share.deleted.detail": "任何人都無法再透過連結開啟它。",
+  "share.delete.gone.title": "這個共享模型已不存在。",
+  "share.delete.gone.detail": "它已過期或已被刪除。",
+  "share.delete.refused.title": "這個刪除連結與這個共享模型不符。",
+  "share.delete.refused.detail": "請使用共享時收到的刪除連結。",
+  "share.delete.damaged.title": "這個刪除連結不完整或已損毀。",
+  "share.delete.damaged.detail": "請開啟收到的完整刪除連結，包括 # 之後的所有內容。",
+  "share.delete.failed.title": "無法刪除這個共享模型。",
+  "share.delete.pageTitle": "刪除共享模型",
 
   "file.opening": "正在開啟…",
   "file.missing": "檔案不存在",
-  "file.notHeld": "此模型已不再保留",
-  "file.notSaved": "此模型未儲存",
-  "file.detached": "此模型的指令碼已不存在",
+  "file.notKnown": "未知的文件",
+  "file.notKnownDetail": "這台電腦上沒有此 ID 的文件：連結可能來自另一台電腦。",
   "file.openFailed": "無法開啟這個檔案",
   "file.displayFailed": "無法顯示這個檔案",
   "file.goHome": "回到首頁",
@@ -208,10 +209,10 @@ export default {
   "navbar.back": "上一頁",
   "navbar.forward": "下一頁",
   "navbar.fileActions": "檔案動作",
-  "navbar.fullSize": "全尺寸",
 
   "file.copyPath": "複製路徑",
   "file.copyLink": "複製連結",
+  "file.downloadFiles": "下載檔案",
   "file.revealFinder": "在 Finder 中顯示",
   "file.revealExplorer": "在檔案總管中顯示",
   "file.revealFileManager": "在檔案管理員中顯示",
@@ -219,17 +220,16 @@ export default {
   "file.browser": "瀏覽器",
   "file.fileExplorer": "檔案總管",
   "file.fileManager": "檔案管理員",
-  "file.sourceMissing": "來源檔案已被移動或刪除。",
+  "file.sourceMissing": "來源檔案已被移動或已不存在。",
   "file.kicadBoardTooNew": "{app} 無法開啟此電路板：它由較新版本的 KiCad 儲存。",
   "file.kicadSchematicTooNew": "{app} 無法開啟此電路圖：它由較新版本的 KiCad 儲存。",
   "file.defaultApp": "預設應用程式",
 
-  "menu.backToHome": "回到首頁",
   "menu.theme": "主題",
   "menu.language": "語言",
   "menu.languageAutomatic": "自動（{language}）",
   "menu.feedback": "提供意見回饋",
-  "menu.madeBy": "由 @{handle} 製作",
+  "menu.settings": "設定",
 
   "consent.shareUsage": "遙測",
   "consent.shareUsageEnvironment": "遙測（由你的環境設定）",
@@ -246,64 +246,191 @@ export default {
   "language.ko": "한국어",
   "language.tr": "Türkçe",
 
-  "explorer.folders": "資料夾",
-  "explorer.foldersAbove": "上層資料夾",
-  "explorer.filterLabel": "篩選檔案",
-  "explorer.filterPlaceholder": "篩選檔案…",
-  "explorer.loading": "載入中…",
-  "explorer.searching": "搜尋中…",
-  "explorer.readFailed": "無法讀取這個資料夾",
-  "explorer.searchFailed": "無法搜尋這個資料夾",
-  "explorer.noCadFiles": "沒有 CAD 檔案",
-  "explorer.noCadFilesHere": "這裡沒有 CAD 檔案",
-  "explorer.noMatches": "沒有符合的檔案",
-  "explorer.noMatchesYet": "目前沒有符合的檔案。繼續輸入以縮小搜尋範圍。",
-  "explorer.stoppedEarly": "搜尋已提前停止。繼續輸入以縮小範圍。",
-  "explorer.models": "模型",
-  "explorer.files": "檔案",
-  "explorer.noModels": "還沒有模型",
-  "explorer.modelsFailed": "無法讀取模型",
-  "explorer.filterModelsLabel": "篩選模型",
-  "explorer.filterModelsPlaceholder": "篩選模型…",
-  "explorer.noModelsMatch": "沒有符合的模型",
 
-  "home.recentFiles": "最近",
+  "project.importFolder": "將其資料夾匯入為專案…",
+  "project.openNewTab": "在新分頁中開啟",
+  "project.openBrowser": "在瀏覽器中開啟",
+  "project.previous": "專案中的上一個",
+  "project.next": "專案中的下一個",
+  "search.menu": "搜尋文件",
+  "search.title": "搜尋文件",
+  "search.label": "搜尋文件",
+  "search.placeholder": "搜尋所有文件…",
+  "search.results": "文件",
+  "search.inProject": "在 {name} 中",
+  "search.otherProjects": "其他專案",
+  "search.recent": "最近",
+  "search.kindPart": "零件",
+  "search.kindAssembly": "組合件",
+  "search.current": "正在檢視",
+  "search.reading": "正在讀取文件…",
+  "search.failed": "無法讀取文件。",
+  "search.nothingFound": "沒有符合「{query}」的項目",
+  "search.empty": "還沒有文件。",
+  "search.more": "顯示 {total} 個中的 {shown} 個：輸入以縮小範圍",
+  "search.openNewTab": "在新分頁中開啟",
+  "search.openBrowser": "在瀏覽器中開啟",
+  "search.keyMove": "移動",
+  "search.keyOpen": "開啟",
+  "search.keyClose": "關閉",
+
+
+  "home.title": "首頁",
+
+
+  "home.import": "匯入",
+
+
+  "home.importFile": "檔案…",
+
+
+  "home.importFolder": "資料夾…",
+
+
+  "home.importFileButton": "匯入檔案",
+
+
+  "home.importFolderButton": "匯入資料夾",
+
+
+
+
+  "home.projectActionsAria": "專案 {name} 的操作",
+
+
+  "home.projectRemove": "從 CAD 移除",
+
+
+  "home.projectRemoved": "已移除 {name}。磁碟上的內容沒有變更。",
+
+
+  "home.projectMade": "{name} 現在是一個專案。沒有寫入任何內容到該資料夾。",
+
+
+  "home.projectAgain": "{name} 已經是一個專案。",
+
+
+  "home.projectInside": "{name} 位於已經是專案的 {project} 中。",
+
+
+  "home.projectEmpty": "此資料夾是空的。",
+  "home.folderFailed": "無法讀取此資料夾。它可能已被移動或重新命名。",
+
+
+  "home.projectMissing": "此專案的資料夾已不存在。請移除它，或將資料夾放回原處。",
+
+
+  "home.projectTruncated": "未列出全部檔案：此資料夾中的檔案超出一次可列出的數量。",
+
+
+  "home.listTruncated": "未列出全部檔案：僅顯示最近的檔案。",
+
+
+  "home.place.recents": "最近",
+
+
+  "home.place.starred": "已加星號",
+
+
+  "home.project": "專案",
+
+
+  "home.projects": "專案",
+
+
+  "home.placesAria": "位置",
+  "home.sidebar": "側邊欄",
+
+
+  "home.addProject": "將資料夾開啟為專案",
+
+
+  "home.loadingProjects": "正在載入專案",
+
+
+  "home.projectsEmpty": "還沒有專案。",
+
+
+  "home.projectsFailed": "無法讀取專案。",
+
+
+  "home.projectGone": "此專案已不在 CAD 中。重新開啟它的資料夾即可恢復。",
+
+
+  "home.recentsEmpty": "最近沒有開啟過任何內容。",
+
+
+  "home.starredEmpty": "還沒有加星號的內容。替一個檔案加星號，它就會留在這裡。",
+
+
+
+
+
+
+  "home.sortAria": "排序",
+
+
+  "home.sortByAria": "排序：{sort}",
+
+
+  "home.sort.activity": "最近活動",
+
+
+  "home.sort.name": "名稱",
+  "home.sort.viewed": "上次檢視",
+  "home.sort.edited": "上次編輯",
+
+
+
+
+  "home.openNewTab": "在新分頁中開啟",
+
+
+  "home.openBrowser": "在瀏覽器中開啟",
+
+
+  "home.backTo": "返回 {name}",
+  "home.parentFoldersAria": "上層資料夾",
+
+
+
+
+
+
+  "home.emptyTitle": "這裡還沒有內容",
+
+
+  "home.emptyBody": "匯入一個檔案或資料夾，或請你的代理程式製作一個模型。",
+
+
   "home.searchAria": "搜尋模型",
   "home.searchPlaceholder": "搜尋",
   "home.layout": "版面配置",
-  "home.open": "開啟",
   "home.grid": "格狀",
   "home.list": "清單",
   "home.openAria": "開啟 {name}",
-  "home.emptyTitle": "尚未開啟任何檔案",
-  "home.emptyBody": "開啟一個 CAD 檔案，或請你的代理程式製作一個模型。",
-  "home.openFile": "開啟檔案",
-  "home.formatModel": "模型",
-  "home.noMatchingModels": "沒有符合的模型。",
+  "home.noAppOpens": "這台電腦上沒有可開啟 {name} 的應用程式。",
+  "format.xbf": "XBF",
+  "home.formatPart": "零件",
+  "home.formatAssembly": "組合件",
+  "home.noMatchingModels": "沒有符合的項目。",
   "home.filesAria": "檔案",
+  "home.foldersAria": "資料夾",
+  "home.otherFilesAria": "其他檔案",
+  "home.recent": "最近",
+  "home.allFiles": "所有檔案",
   "home.loadingFiles": "正在載入檔案",
   "home.modelsAria": "CAD 模型",
   "home.fileUnavailable": "無法使用檔案",
   "home.actionsAria": "{name} 的動作",
   "home.menuOpen": "開啟",
-  "home.pin": "釘選",
-  "home.unpin": "取消釘選",
-  "home.delete": "刪除",
-  "home.deleteModelTitle": "刪除 {name}?",
-  "home.deleteModelBody": "刪除引擎的記錄及其儲存的建置。指令碼和任何匯出的檔案仍保留在磁碟上。執行指令碼即可重新建置。",
-  "home.deleteFileTitle": "從檢視器中刪除 {name}?",
-  "home.deleteFileBody": "刪除引擎對此檔案的記錄。檔案本身仍保留在磁碟上。",
-  "home.cancel": "取消",
-  "home.kindsAria": "顯示",
-  "home.kind.all": "全部",
-  "home.kind.models": "模型",
-  "home.kind.files": "檔案",
-  "home.kindAria": "顯示：{kind}",
+  "home.star": "加星號",
+  "home.unstar": "取消星號",
   "home.columnName": "名稱",
-  "home.columnKind": "類型",
-  "home.columnSize": "大小",
-  "home.columnUpdated": "更新",
-  "home.columnCreated": "建立",
+  "home.columnType": "類型",
+  "home.columnViewed": "上次檢視",
+  "home.columnEdited": "上次編輯",
+  "home.folderType": "資料夾",
   "home.openingAria": "正在開啟 {name}",
   "home.ageNow": "剛剛",
   "home.ageEdited": "{age}編輯",
@@ -635,6 +762,7 @@ export default {
   "quickEdit.promptCopied": "已複製提示詞",
   "quickEdit.notSent": "提示詞未能傳送。",
   "quickEdit.annotation": "標註",
+  "quickEdit.parameters": "參數",
   "chip.remove": "移除{name}",
   "chip.copyReference": "複製參照 {name}",
   "chip.more": "另有 {count} 個",
@@ -674,6 +802,7 @@ export default {
   "part.part": "零件",
   "part.size": "尺寸",
   "part.type": "類型",
+  "part.measuring": "測量中",
   "part.sizeHint": "XYZ 包圍盒尺寸",
   "part.volume": "體積",
   "part.volumeHint": "近似網格體積",
@@ -704,27 +833,19 @@ export default {
   "position.noJoints": "沒有可移動的關節。",
   "parameters.title": "參數",
   "parameters.controls": "參數控制項",
-  "parameters.save": "儲存",
-  "parameters.saving": "正在儲存…",
   "parameters.reset": "重設",
-  "parameters.saved": "已儲存",
-  "parameters.error.failed": "未能儲存。",
-  "parameters.error.no_worker": "請重新執行腳本後再編輯。",
   "parameters.error.unknown_parameter": "有參數已不存在。請重新執行腳本。",
   "parameters.error.not_writable": "有值無法在這裡變更。",
   "parameters.error.not_a_number": "有值不是有效數字。",
   "parameters.error.out_of_range": "有值超出範圍。",
   "parameters.error.script_changed": "腳本已變更。請重新執行。",
-  "parameters.error.busy": "正在建置。請稍後再試。",
   "parameters.error.build_failed": "這些值無法建置。",
-  "parameters.error.preview_build_failed": "這些值無法建置。",
   "parameters.error.preview_failed": "無法顯示這些值。",
-  "parameters.reason.file": "請在腳本中編輯。",
   "parameters.reason.no_worker": "請重新執行腳本後再編輯。",
   "parameters.reason.shared": "在另一個檔案中設定。",
   "parameters.reason.sharedIn": "在 {source} 中設定。",
   "parameters.reason.expression": "由程式碼計算得出。",
-  "parameters.reason.unavailable": "此檢視無法儲存。",
+  "parameters.reason.unavailable": "此檢視無法預覽。",
   "parameters.reason.unknown": "無法在這裡變更。",
   "colorPicker.saturationBrightnessValue": "飽和度 {saturation}%，亮度 {brightness}%",
   "spinner.loading": "載入中",
@@ -752,6 +873,49 @@ export default {
   "alert.request.status": "為「{file}」{operation}時，伺服器傳回了 HTTP {status}。",
   "alert.request.unexpected": "為「{file}」{operation}時，伺服器傳回了非預期的回應。",
   "alert.request.recovery": "重新載入以重試。如果問題持續，請在檢視器的終端機輸出中查找「詳細資料」中顯示的請求。",
+  "alert.frameBlocked.title": "此處無法執行 3D 核心",
+  "alert.frameBlocked.message": "此應用程式的框架不允許檢視器的 3D 核心 (WebAssembly) 執行，因此無法在此繪製該模型；在瀏覽器中可照常開啟。",
+  "alert.frameBlocked.drawingTitle": "此處無法執行 CAD 讀取器",
+  "alert.frameBlocked.drawingMessage": "此應用程式的框架不允許檢視器的 CAD 讀取器 (WebAssembly) 執行，因此無法在此繪製該圖面；在瀏覽器中可照常開啟。",
+  "alert.viewCore.summary": "瀏覽器無法讀取模型",
+  "alert.viewCore.title": "此瀏覽器無法顯示該模型",
+  "alert.viewCore.message": "「{file}」在頁面中讀取，需要 Worker 中的 WebAssembly。",
+  "alert.viewCore.recovery": "請在 Chrome 或 Edge 95、Firefox 114、Safari 15.2 或更新版本中開啟，並確保沒有阻擋頁面指令碼。",
+  "alert.viewCore.drawingSummary": "瀏覽器無法讀取圖面",
+  "alert.viewCore.drawingTitle": "此瀏覽器無法顯示該圖面",
+  "alert.tooLarge.summary": "模型對此裝置過大",
+  "alert.tooLarge.title": "對此裝置而言模型過大",
+  "alert.tooLarge.message": "「{file}」所需記憶體超過此裝置允許頁面讀取器使用的記憶體。",
+  "alert.tooLarge.recovery": "請關閉其他分頁後重試，或在記憶體更多的電腦上開啟。",
+  "alert.tooLarge.drawingSummary": "圖面對此裝置過大",
+  "alert.tooLarge.drawingTitle": "對此裝置而言圖面過大",
+  "loading.stop": "停止",
+  "loading.nearMemory": "接近此裝置的記憶體上限：讀取器會邊騰出空間邊讀取，可能需要幾分鐘。",
+  "alert.cancelled.summary": "已停止讀取",
+  "alert.cancelled.title": "你已停止讀取模型",
+  "alert.cancelled.message": "未讀取「{file}」：你已停止。",
+  "alert.cancelled.recovery": "重試以再次讀取。",
+  "alert.cancelled.drawingTitle": "你已停止讀取圖面",
+  "alert.coreFailed.summary": "模型讀取失敗",
+  "alert.coreFailed.title": "目前無法測量此模型",
+  "alert.coreFailed.message": "此頁面對「{file}」的讀取失敗，因此選取時不會顯示測量值。畫面上的模型保持不變。",
+  "alert.coreUnreadable.summary": "無法讀取模型",
+  "alert.coreUnreadable.title": "無法讀取此模型",
+  "alert.coreUnreadable.message": "檢視器的 3D 核心在讀取「{file}」時失敗，因此未顯示。其他已開啟的模型不受影響。",
+  "alert.coreUnreadable.recovery": "請重新儲存檔案後重新載入。如果仍然失敗，檔案可能已損壞，請附上顯示的詳細資訊回報問題。",
+  "alert.coreUnreadable.drawingSummary": "無法讀取圖面",
+  "alert.coreUnreadable.drawingTitle": "無法讀取此圖面",
+  "alert.coreUnreadable.drawingMessage": "檢視器的 CAD 讀取器在讀取「{file}」時失敗，因此未顯示。其他已開啟的檔案不受影響。",
+  "alert.coreStopped.summary": "讀取已停止",
+  "alert.coreStopped.title": "模型讀取已停止",
+  "alert.coreStopped.message": "檢視器的 3D 核心在讀取「{file}」時停止：耗時過長或其工作執行緒已結束。其他已開啟的模型不受影響。",
+  "alert.coreStopped.recovery": "請重新載入以再次讀取。如果再次停止，請關閉其他分頁或在更快的電腦上開啟。",
+  "alert.plotStopped.summary": "讀取已停止",
+  "alert.plotStopped.title": "KiCad 檔案讀取已停止",
+  "alert.plotStopped.message": "檢視器在 {seconds} 秒後停止讀取「{file}」：其檔案對此裝置可能過大，或其寫法使讀取永遠無法結束。",
+  "alert.plotStopped.recovery": "請重新載入以再次讀取，或在更快的電腦上開啟。如果再次停止，請檢查其專案的網路類別樣式。",
+  "alert.coreStopped.drawingTitle": "圖面讀取已停止",
+  "alert.coreStopped.drawingMessage": "檢視器的 CAD 讀取器在讀取「{file}」時停止：耗時過長或其工作執行緒已結束。其他已開啟的檔案不受影響。",
   "alert.unreadable.summary": "檔案無法讀取",
   "alert.unreadable.title": "無法讀取模型",
   "alert.unreadable.message": "無法讀取「{file}」。",
@@ -768,6 +932,10 @@ export default {
   "alert.update.summary": "更新失敗",
   "alert.update.title": "無法更新模型",
   "alert.update.message": "模型的最新建置失敗。你看到的仍是上一個版本。",
+  "alert.unreadVersion.summary": "未能讀取更新",
+  "alert.unreadVersion.title": "無法讀取最新版本",
+  "alert.unreadVersion.message": "無法在此頁面中讀取「{file}」的最新版本。你仍在檢視上一個版本；讀取到更新的版本後檢視會自動更新。",
+  "alert.unreadVersion.recovery": "請重新儲存檔案。如果仍無法讀取，請附上顯示的詳細資訊回報問題。",
   "alert.build.summary": "建置失敗",
   "alert.build.title": "無法建置模型",
   "alert.build.message": "無法建置「{file}」。",
@@ -787,15 +955,9 @@ export default {
   "alert.readShort.recovery": "如果模型被截斷，請重新儲存、匯出或下載該檔案。如果模型看起來完整，表示匯出軟體寫錯了三角形數量，顯示的就是完整模型。",
   "alert.openModelFailed": "無法開啟模型",
   "alert.openDrawingFailed": "無法開啟圖面",
-  "alert.catalogFailed": "檢視器無法取得此檔案的資訊。",
-  "alert.catalogRecovery": "請重試。如果問題持續，請確認檢視器正在執行。",
   "alert.modelStillShown": "{message} 現有模型仍然可見。",
   "alert.drawingStillShown": "{message} 現有圖面仍然可見。",
   "alert.captureDrawingFailed": "無法擷取圖面",
-  "alert.schema.summary": "版本不符",
-  "alert.schema.title": "此應用程式與伺服器的圖面格式不一致",
-  "alert.schema.message": "檢視器收到的圖面資料為 schemaVersion {received}，但此版本的應用程式讀取的是版本 {version}。",
-  "alert.schema.recovery": "請重新載入此頁面，或重新啟動顯示此頁面的應用程式。",
   "alert.srdf.summary": "找不到 URDF",
   "alert.srdf.title": "此 SRDF 旁沒有 URDF",
   "alert.srdf.message": "SRDF 描述的是機器人的規劃方式，而不是它的外觀，因此檢視器會繪製它所屬的 URDF。檢視器在「{folder}」中尋找恰好一個具有相同 <robot name> 的 .urdf 檔案，但沒有找到，或找到不只一個。{detail}",
@@ -931,9 +1093,7 @@ export default {
   "cad.unreachable.staleViewer": "此檢視是在 CAD 重新啟動之前開啟的，因此無法連線。請讓你的 AI 代理重新開啟 CAD，或在瀏覽器中開啟 CAD。",
   "cad.openInViewer": "在瀏覽器中開啟",
   "cad.lost.tabs": "CAD 外掛程式在此對話串中停止回應。請結束並重新開啟{host}以重新啟動它。",
-  "cad.lost.inline": "CAD 外掛程式已停止回應。請結束並重新開啟{host}以重新啟動它，然後請你的 AI 代理再次顯示該模型。",
   "cad.lost.thisApp": "此應用程式",
-  "cad.superseded": "下方有較新的檢視",
   "cad.stopped.title": "CAD 已停止",
   "cad.stopped.message": "此檢視發生問題。請關閉分頁，然後重新開啟 CAD。",
   "cad.updated.title": "CAD 已更新",
@@ -973,8 +1133,6 @@ export default {
   "update.cause.pinned": "cad 被固定在目前的版本，因此不會自行更新：請在終端機中執行 `{command}` 以不固定版本的方式安裝。",
   "update.cause.unknown": "uv 因 cad 無法辨識的原因失敗：請在終端機中執行 `cad update` 以查看原因。",
   "update.cause.other": "更新未能安裝：請在終端機中更新以查看原因。",
-  "cad.nothingToShow": "CAD 沒有收到任何要顯示的內容。請關閉此分頁並重新開啟 CAD。",
-  "cad.couldNotOpen": "CAD 無法開啟。",
   "cad.couldNotOpenTitle": "CAD 無法開啟",
   "cad.outsideAgent": "此頁面在 AI 代理應用程式中執行。請安裝 CAD 外掛程式以使用它。",
   "cad.prompt.noContext": "此聊天不接受附加內容。",

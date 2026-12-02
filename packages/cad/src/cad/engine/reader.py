@@ -51,6 +51,8 @@ import threading
 from contextlib import contextmanager
 from typing import Any, Iterator
 
+from cad.engine.said import plain
+
 __all__ = ["MESH_SUFFIXES", "Mesh", "Reader", "assemble", "describe", "main", "read_mesh", "read_step", "read_xbf",
            "refuse_written", "session", "written_by_build"]
 
@@ -66,18 +68,19 @@ def _rgba(quantity: Any) -> list[float]:
     return [rgb.Red(), rgb.Green(), rgb.Blue(), quantity.Alpha()]
 
 
-def describe(doc: Any, step: bool) -> tuple[dict[str, Any], list[Any], list[Any]]:
+def describe(doc: Any, step: bool, name: str = "") -> tuple[dict[str, Any], list[Any], list[Any]]:
     """An XCAF document as data (see the module), the shapes its parts are, and the locations
     its components are placed at. ``step``: a STEP's names decoded as the file means them,
     and a part's colour, where its label has none, its shape's or its largest coloured
     face's (as build123d's importer takes it), a face coloured by the solid or shell holding
     it; an xbf's names as the engine wrote them, its colours its labels', its painted faces
-    and face materials carried."""
+    and face materials carried; ``name``, its file's, for an xbf of another format, which is refused
+    (``document.check_format``)."""
     import unicodedata
 
     from cad.engine.document import check_format
 
-    check_format(doc)
+    check_format(doc, name)
 
     from OCP.Bnd import Bnd_Box
     from OCP.BRepBndLib import BRepBndLib
@@ -364,7 +367,7 @@ def _parse(path: str) -> tuple[dict[str, Any], bytes]:
     reader.SetMatMode(True)
     Interface_Static.SetIVal_s("read.stepcaf.subshapes.name", 1)  # the names the file gives elements
     if reader.ReadFile(os.fspath(path)) != IFSelect_RetDone:
-        raise ValueError(f"cannot read the STEP file {path}")
+        raise ValueError(f"cannot read the STEP file {plain(path)}")
     from cad.engine.document import correct_step_densities, forget_step_attributes, refuse_external_files
 
     refuse_external_files(reader, path)
@@ -415,17 +418,17 @@ class Reader:
             if not line:
                 self.process = None
                 code = process.wait()
-                raise ValueError(f"the STEP reader exited ({code}) reading {path}")
+                raise ValueError(f"the STEP reader exited ({code}) reading {plain(path)}")
             answer = json.loads(line)
             if "error" in answer:
-                raise ValueError(answer["error"])
+                raise ValueError(plain(answer["error"]))
             size = int(answer["bytes"])
             chunks, left = [], size
             while left:
                 chunk = process.stdout.read(left)
                 if not chunk:
                     self.process = None
-                    raise ValueError(f"the STEP reader exited inside its answer for {path}")
+                    raise ValueError(f"the STEP reader exited inside its answer for {plain(path)}")
                 chunks.append(chunk)
                 left -= len(chunk)
             self.reads += 1
@@ -509,6 +512,20 @@ def written_by_build(path: Any) -> str | None:
     return None
 
 
+# The reader of each kind of file a model reads, as a refusal names the one to use instead.
+_READERS = {".xbf": "a model saved as a file with xbf.read", ".step": "a STEP with step.read",
+            ".stp": "a STEP with step.read", ".stl": "an STL with stl.read"}
+
+
+def refuse_other_file(path: Any, verb: str, *suffixes: str) -> None:
+    """Refuse a read of a file whose suffix is none of ``suffixes``, by name, with the reader that takes it."""
+    name = os.path.basename(os.fspath(path))
+    suffix = os.path.splitext(name)[1].lower()
+    if suffix not in suffixes:
+        raise ValueError(f"{verb} reads {' or '.join(f'an {item}' for item in suffixes)}, not {plain(name)}"
+                         + (f": read {_READERS[suffix]}" if suffix in _READERS else ""))
+
+
 def refuse_written(path: Any, verb: str) -> None:
     """Refuse a read, by a model of the build running on this thread, of a file the build writes
     (``written_by_build``): see the module."""
@@ -545,13 +562,12 @@ def read_xbf(path: Any) -> Any:
     from cad.engine.document import _read
 
     path = Path(os.fspath(path))
-    if path.suffix.lower() != ".xbf":
-        raise ValueError(f"xbf.read reads an .xbf, not {path.name}: read a STEP with step.read")
+    refuse_other_file(path, "xbf.read", ".xbf")
     refuse_written(path, "xbf.read")
     if not path.is_file():
         raise FileNotFoundError(f"no document {path}")
     doc = _read(path)
-    header, shapes, locations = describe(doc, step=False)
+    header, shapes, locations = describe(doc, step=False, name=path.name)
     return assemble(header, shapes, locations)
 
 
@@ -639,17 +655,13 @@ _READ_MESH: Any = None
 def read_mesh(path: Any) -> Mesh:
     """A mesh file (``MESH_SUFFIXES``: an ``.stl``) as data, never a shape (``Mesh``: its
     vertices, triangles and name, and ``bounding_box()``): what a model sizes or places B-rep
-    by. In a build the read is the model's own, keyed by the file's bytes as ``read_step``'s is
+    by. In a build the read is the model's own, keyed by the file's bytes as ``step.read``'s is
     (one of the closure's ``inputs``): a later build's read of the same bytes is this object, and
     a changed file runs the body that reads it. A file a model of the build writes is refused."""
     global _READ_MESH
     from pathlib import Path
 
-    suffix = Path(os.fspath(path)).suffix.lower()
-    if suffix not in MESH_SUFFIXES:
-        other = {".step": "a STEP with step.read", ".stp": "a STEP with step.read", ".xbf": "an xbf with xbf.read"}
-        raise ValueError(f"stl.read reads an .stl, not {Path(os.fspath(path)).name}"
-                         + (f": read {other[suffix]}" if suffix in other else ""))
+    refuse_other_file(path, "stl.read", *MESH_SUFFIXES)
     refuse_written(path, "stl.read")  # before the memo, as read_step's
     if _READ_MESH is None:
         from cad.engine.kernel.memo import wrap_function

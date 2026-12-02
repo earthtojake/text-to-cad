@@ -46,7 +46,7 @@ geometry (tom-sized: seconds against most of a minute) and keeps the engine's na
 Convert a vendor STEP once, keep the xbf beside it, and read the xbf:
 
 ```
-cad step export vendor.step vendor.xbf
+cad export vendor.step vendor.xbf
 ```
 
 The conversion is the author's: the engine writes no derived file beside an input of its own.
@@ -66,6 +66,6 @@ document's own retrieval driver.
 **A STEP is the file it is.** A STEP can name other files as its parts (an external document
 reference, `DOCUMENT_FILE`), which the XCAF reader's transfer would open -- beside it, above it or
 anywhere by an absolute path -- and add to the document as the STEP's own. Every STEP read
-(`step.read`'s reader process, and the read behind the viewer, an export and a snapshot) checks
-the parsed file before it transfers it and refuses one that names another file
-(`document.refuse_external_files`).
+(`step.read`'s reader process, an export's and a snapshot's, `document.refuse_external_files`; and the server's,
+cad-occt's in its reader process, **The pools**) checks the parsed file before it transfers it and refuses one that
+names another file.

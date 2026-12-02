@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Exercise the shipped launch command, its authenticated page at /<id> and the bundled STEP renderer.
+# Exercise the shipped launch command, its authenticated page at /<id> and the bundled view core reading a STEP.
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -65,7 +65,7 @@ if ! pick_interpreter; then
 fi
 export VIEWER_RUNTIME_DIR="$RUNTIME"
 "$PYTHON" - <<'PYTHON'
-import json, os, subprocess, sys, tempfile
+import json, os, re, subprocess, sys, tempfile
 from pathlib import Path
 from urllib.parse import urlsplit
 from urllib.request import Request, urlopen
@@ -91,8 +91,11 @@ with tempfile.TemporaryDirectory(prefix="cv-") as temporary:
         first = launch()
         again = launch()
         assert first["pid"] == again["pid"] and first["port"] == again["port"]
-        with urlopen(Request(first["apiUrl"]+"/api/v1/server", headers={"Authorization": "Bearer "+first["token"]})) as response:
-            assert json.load(response)["pid"] == first["pid"]
+        with urlopen(Request(first["apiUrl"]+"/api/server", headers={"Authorization": "Bearer "+first["token"]})) as response:
+            served = json.load(response)
+        # The engine that answers at the launch's address, with its token, is the one the launch asked: it says the
+        # folder that launch set as its start, which no other engine was told.
+        assert served["instance"] and served["start"] == first["start"], (served, first)
         # The STEP the page imports: one cylinder, written by build123d's own STEP export, so that no
         # CAD file is committed.
         import build123d as bd
@@ -111,7 +114,13 @@ with tempfile.TemporaryDirectory(prefix="cv-") as temporary:
                 page = browser.new_page(viewport={"width": 1000, "height": 720})
                 errors = []
                 page.on("pageerror", lambda error: errors.append(str(error)))
-                with page.expect_response(lambda response: "/api/v1/documents/step/" in response.url and "/parts/" in response.url and response.ok, timeout=120000):
+                # The page reads the STEP itself: the engine serves the file's bytes (the document's file route), and
+                # the bundled view core, the module the build carries, reads and draws them.
+                source = f"/api/documents/{opened['documents'][0]['id']}/file"
+                with page.expect_response(lambda response: urlsplit(response.url).path == source and response.ok, timeout=120000), \
+                        page.expect_response(lambda response: re.fullmatch(r"/cad-occt/cad-occt\.[0-9a-f]{16}\.wasm",
+                                                                           urlsplit(response.url).path) and response.ok,
+                                             timeout=120000):
                     page.goto(opened["url"])
                 page.locator(".cad-loading-overlay").wait_for(state="hidden", timeout=120000)
                 assert page.locator("canvas").first.is_visible()

@@ -1,9 +1,11 @@
 """The regular display modes' look: one frozen record that both renderers draw by.
 
 ``occt.py`` draws it on OCCT's PBR raster (``finish.py``; X-ray on its Phong program), the engine
-serves it as JSON (``GET /api/v1/look``, its environment at ``GET /api/v1/look/environment``:
-``serve.py``), and the viewer draws an engine document's regular modes by it through three's
-physical materials (core's ``lib/xbf/xbfLook.js``). Preview's photographic look is not here.
+serves its environment image at ``GET /api/look/environment`` (``cad_server.viewer``), and the viewer draws an engine document's regular modes by it through three's
+physical materials (core's ``lib/xbf/xbfLook.js``). It is a constant of the release, the same for every
+document, so a page with no engine carries its own copy (``as_js``: the bundled ``@cad/core``'s
+``lib/xbf/look.generated.js``, and its build's own ``studio.hdr``), and no share holds it. Preview's
+photographic look is not here.
 
 **The light.** One key, a directional light at ``intensity`` (radiance: a white surface facing it
 reflects ``intensity / pi``), and one environment, ``studio.hdr`` beside this module, lighting
@@ -80,6 +82,7 @@ framings from the origin.
 
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -175,7 +178,7 @@ class Look:
 
     @property
     def environment_path(self) -> Path:
-        """The environment's image, which ``GET /api/v1/look/environment`` serves."""
+        """The environment's image, which ``GET /api/look/environment`` serves."""
         return Path(__file__).resolve().parent / self.environment.file
 
     def edge(self, line: str) -> str:
@@ -185,13 +188,13 @@ class Look:
         return next(mode for mode in self.modes if mode.name == name)
 
     def json(self) -> dict[str, Any]:
-        """The record as ``GET /api/v1/look`` serves it (camelCase, as the structure is); the
-        environment's image is ``GET /api/v1/look/environment``."""
+        """The record as a page holds it (camelCase, as the structure is: ``as_js``); the environment's image is
+        ``GET /api/look/environment``."""
         return {
             "version": self.version, "backdrop": self.backdrop,
             "lights": [{"name": light.name, "direction": list(light.direction), "intensity": light.intensity}
                        for light in self.lights],
-            "environment": {"url": "/api/v1/look/environment", "intensity": self.environment.intensity},
+            "environment": {"url": "/api/look/environment", "intensity": self.environment.intensity},
             "colourPower": self.colour_power,
             "plain": {"metallic": self.plain.metallic, "roughness": self.plain.roughness, "ior": self.plain.ior},
             "brdf": self.brdf, "tone": self.tone, "exposure": self.exposure, "fill": self.fill,
@@ -230,3 +233,15 @@ LOOK = Look(
 )
 
 DRAWING = Drawing(paper="#ffffff", ink="#171717", line_width=1.0, margin=16.0)
+
+_JS_HEAD = ("// GENERATED from the engine's look of the regular display modes (cad.engine.render.look): do not edit.\n"
+            "// scripts/generated/regenerate.py makes it again; tests/python/packages/cad/engine/test_look.py fails\n"
+            "// when this file and the look differ.\n")
+
+
+def as_js() -> str:
+    """The look (``Look.json``) as the ES module ``@cad/core``'s
+    ``lib/xbf/look.generated.js`` is: the copy a page with no engine (a share's) draws an engine document's
+    regular modes by."""
+    body = json.dumps(LOOK.json(), indent=2, ensure_ascii=False)
+    return f"{_JS_HEAD}export const ENGINE_LOOK = Object.freeze({body});\n"

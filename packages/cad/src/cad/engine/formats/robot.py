@@ -5,7 +5,7 @@ hold it: every link visual's mesh a part, placed where its link stands at the po
 group states over it by ``cad.engine.urdf_source``, into
 the one articulation (``cad.engine.robot_model``: every link's frame at rest in the robot's space, in
 metres -- the description as written, every joint at zero -- its visuals, its joints with their mimics
-and four-bars, its named poses), which the viewer's payload (``cad_server.robot_payload``) takes its own view of. This is the
+and four-bars, its named poses), which the viewer's payload took its own view of (made in the viewer's page now, ``@cad/core``'s port of it). This is the
 stills' view: numpy frames, each visual's shape as the stills draw it (``_drawn``), its colour, the
 joints the stills pose (fixed, revolute, continuous, prismatic), an SRDF's group states the poses and its
 ``home`` the opening. Where the stills have always read a detail differently from the payload, the stills'
@@ -47,6 +47,7 @@ from cad.engine import mesh_uri, urdf_source
 from cad.engine.formats import Foreign, FormatError, Part, Placed, assemble, files_of
 from cad.engine.mesh_uri import package_root
 from cad.engine.robot_model import Dialect, SourceError
+from cad.engine.said import plain, quoted
 
 __all__ = ["Robot", "RobotError", "package_file", "package_root", "read_robot", "robot_file"]
 
@@ -151,7 +152,7 @@ class Robot:
                 found = [key for key in self.poses if key.split("/", 1)[-1] == asked]
                 if len(found) != 1:
                     states = ", ".join(sorted(self.poses)) or "none"
-                    raise ValueError(f"{self.name} has {'no group state' if not found else 'several group states'} "
+                    raise ValueError(f"{plain(self.name)} has {'no group state' if not found else 'several group states'} "
                                      f"{asked!r}{'' if not found else ' (' + ', '.join(found) + ')'}; its group states: {states}")
                 named = found[0]
             asked = self.poses[named]
@@ -162,17 +163,17 @@ class Robot:
         for name, value in asked.items():
             joint = by_name.get(name)
             if joint is None:
-                raise ValueError(f"{self.name} has no joint {name!r}; its joints: {', '.join(sorted(controls)) or 'none'}")
+                raise ValueError(f"{plain(self.name)} has no joint {quoted(name)}; its joints: {plain(', '.join(sorted(controls)) or 'none')}")
             if name not in controls:
                 why = (f"follows {joint.mimic[0]!r}" if joint.mimic else f"follows its driver {joint.four_bar['driver']!r}"
                        if joint.four_bar else "is fixed")
-                raise ValueError(f"joint {name!r} {why}: pose {', '.join(sorted(controls)) or 'nothing'}")
+                raise ValueError(f"joint {quoted(name)} {why}: pose {plain(', '.join(sorted(controls)) or 'nothing')}")
             if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
-                raise ValueError(f"joint {name!r} takes a number ({'degrees' if joint.type in ANGULAR else 'metres'}), not {value!r}")
+                raise ValueError(f"joint {quoted(name)} takes a number ({'degrees' if joint.type in ANGULAR else 'metres'}), not {value!r}")
             if joint.type != "continuous" and joint.lower is not None and joint.upper is not None:
                 low, high = joint.lower * self.unit(joint), joint.upper * self.unit(joint)
                 if not low - LIMIT_TOLERANCE <= value <= high + LIMIT_TOLERANCE:
-                    raise ValueError(f"joint {name!r} at {value:g} is past its limits {low:g} to {high:g} "
+                    raise ValueError(f"joint {quoted(name)} at {value:g} is past its limits {low:g} to {high:g} "
                                      f"{'degrees' if joint.type in ANGULAR else 'metres'}")
             values[name] = float(value)
         return values, named
@@ -186,7 +187,7 @@ class Robot:
             if joint.name in found:
                 return found[joint.name]
             if joint.name in trail:
-                raise RobotError(f"{self.name}: joint {joint.name!r} follows itself")
+                raise RobotError(f"{plain(self.name)}: joint {quoted(joint.name)} follows itself")
             if joint.mimic is not None:
                 leader = by_name[joint.mimic[0]]
                 result = joint.mimic[1] * value(leader, (*trail, joint.name)) + joint.mimic[2]
@@ -247,7 +248,7 @@ def _four_bar_candidates(four_bar: dict[str, Any], driver: float) -> tuple[float
     crank, coupler = four_bar["input_length"], four_bar["coupler_length"]
     if distance <= _INTERSECTION_TOLERANCE or not abs(crank - coupler) - _INTERSECTION_TOLERANCE <= distance \
             <= crank + coupler + _INTERSECTION_TOLERANCE:
-        raise ValueError(f"the four-bar linkage of {four_bar.get('joint', 'a joint')!r} cannot close at driver angle "
+        raise ValueError(f"the four-bar linkage of {quoted(four_bar.get('joint', 'a joint'))} cannot close at driver angle "
                          f"{math.degrees(driver):g} degrees")
     along = (crank * crank - coupler * coupler + distance * distance) / (2 * distance)
     height = math.sqrt(max(0.0, crank * crank - along * along))
@@ -290,14 +291,14 @@ def package_file(reference: str, base: Path, where: str) -> Path:
     try:
         return mesh_uri.package_file(reference, base, where)
     except mesh_uri.PackageError as error:
-        raise RobotError(str(error)) from None
+        raise RobotError(plain(error)) from None
 
 
 def _read(reader: Any, path: Path, **options: Any) -> Any:
     try:
         return reader(path, _STILLS, **options)
     except SourceError as error:
-        raise RobotError(str(error)) from None
+        raise RobotError(plain(error)) from None
 
 
 def _drawn(visual: Any, base: Path, where: str) -> tuple:
@@ -308,17 +309,17 @@ def _drawn(visual: Any, base: Path, where: str) -> tuple:
     if shape[0] == "file":
         reference, found = visual.reference, shape[1]
         if not reference:
-            raise RobotError(f"{where} is a <mesh> with no filename")
+            raise RobotError(f"{plain(where)} is a <mesh> with no filename")
         if mesh_uri.scheme(reference) == "package":
             found = package_file(reference, base, where)
         elif found is None:
-            raise RobotError(f"{where} names {reference!r}, which is not a local file: copy it beside the description "
+            raise RobotError(f"{plain(where)} names {quoted(reference)}, which is not a local file: copy it beside the description "
                              "and name it by a relative path")
         if found.suffix.lower() not in DRAWABLE:
-            raise RobotError(f"{where} names {found.name}: the stills draw STL, 3MF and GLB link meshes, not "
+            raise RobotError(f"{plain(where)} names {plain(found.name)}: the stills draw STL, 3MF and GLB link meshes, not "
                              f"{found.suffix or 'this'} files")
         if not found.is_file():
-            raise RobotError(f"{where} names {reference!r}, and no file is at {found}")
+            raise RobotError(f"{plain(where)} names {quoted(reference)}, and no file is at {plain(found)}")
         return ("file", found, tuple(float(value) for value in shape[2]))
     dimensions = shape[1] if len(shape) > 1 else {}
     if shape[0] == "box":
@@ -327,7 +328,7 @@ def _drawn(visual: Any, base: Path, where: str) -> tuple:
         return ("cylinder", (float(dimensions.get("radius", 0.0)), float(dimensions.get("length", 0.0))))
     if shape[0] == "sphere":
         return ("sphere", (float(dimensions.get("radius", 0.0)),))
-    raise RobotError(f"{where} uses geometry the stills cannot draw; give it a mesh, box, cylinder or sphere")
+    raise RobotError(f"{plain(where)} uses geometry the stills cannot draw; give it a mesh, box, cylinder or sphere")
 
 
 def _robot(kind: str, path: Path, articulation: Any) -> Robot:
@@ -387,7 +388,7 @@ def _followers(robot: Robot, name: str) -> None:
     for joint in robot.joints:
         leader = joint.mimic[0] if joint.mimic else joint.four_bar["driver"] if joint.four_bar else None
         if leader is not None and (leader not in by_name or by_name[leader].type not in MOVING):
-            raise RobotError(f"{name} joint {joint.name!r} follows {leader!r}, which is no moving joint of the robot")
+            raise RobotError(f"{plain(name)} joint {quoted(joint.name)} follows {quoted(leader)}, which is no moving joint of the robot")
 
 
 def read_robot(path: Path) -> Robot:
@@ -410,7 +411,7 @@ def _primitive(kind: str, dimensions: tuple, where: str) -> Any:
 
     size = [1000.0 * float(value) for value in dimensions]
     if any(value <= 0 for value in size):
-        raise RobotError(f"{where} is a {kind} with a dimension that is not positive")
+        raise RobotError(f"{plain(where)} is a {kind} with a dimension that is not positive")
     if kind == "box":
         shape = BRepPrimAPI_MakeBox(gp_Pnt(*(-value / 2 for value in size)), *size).Shape()
     elif kind == "sphere":
@@ -433,7 +434,7 @@ def _mesh_parts(mesh: tuple, colour: str, where: str) -> list[tuple[Part, np.nda
     source, scale = mesh[1], np.asarray(mesh[2], float)
     uniform = float(np.cbrt(abs(np.prod(scale)))) or 1.0
     if not np.allclose(scale, uniform):
-        raise RobotError(f"{where} scales its mesh unevenly ({' '.join(f'{value:g}' for value in scale)}); "
+        raise RobotError(f"{plain(where)} scales its mesh unevenly ({' '.join(f'{value:g}' for value in scale)}); "
                          "the stills scale a link mesh alike along every axis")
     suffix = source.suffix.lower()
     if suffix == ".stl":
@@ -448,7 +449,7 @@ def _mesh_parts(mesh: tuple, colour: str, where: str) -> list[tuple[Part, np.nda
         try:
             model = read_3mf(source)
         except ThreeMfError as error:
-            raise RobotError(str(error)) from None
+            raise RobotError(plain(error)) from None
         made: dict[int, Part] = {}
         found = []
         for part_index, matrix, _at in model.placed:
@@ -497,7 +498,7 @@ def robot_file(path: Path) -> Foreign:
     made: dict[tuple, list[tuple[int, np.ndarray]]] = {}
     visuals: list[tuple[str, np.ndarray, str, str]] = []  # link, placement in the link's frame (mm), path, colour
     rows: list[tuple[int, int]] = []  # each instance: its part, its visual
-    # Each instance's visual as the viewer names it (``robot_payload``: ``link:v1``), and its place
+    # Each instance's visual as the viewer names it (``link:v1``), and its place
     # among the visual's objects when it draws several (the viewer's ``link:v1/object/0``): what a
     # view of the robot says it hid (``selection.hide``), which the stills leave out alike.
     named: list[tuple[str, int | None]] = []
@@ -519,7 +520,7 @@ def robot_file(path: Path) -> Foreign:
                 rows.append((part, len(visuals) - 1))
                 named.append((f"{link}:v{index}", at if len(made[key]) > 1 else None))
     if not rows:
-        raise RobotError(f"{path.name}: no link of {robot.name} has a visual to draw")
+        raise RobotError(f"{plain(path.name)}: no link of {plain(robot.name)} has a visual to draw")
 
     def instances(values: dict[str, float]) -> list[Placed]:
         frames = robot.placements(values)

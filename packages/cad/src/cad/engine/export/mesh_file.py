@@ -24,6 +24,7 @@ from typing import Any
 import numpy as np
 
 from cad.engine.export.mesh import DEFAULT_COLOR
+from cad.engine.ids import stamp
 from cad.engine.mesh_format import Mesh
 
 __all__ = ["read"]
@@ -158,7 +159,7 @@ def read(path: Any) -> Any:
     prototypes = [_prototype(index, *part) for index, part in enumerate(parts)]
     instances = [{"prototype": part, "path": where, "matrix": _column_major(matrix), "color": None}
                  for part, matrix, where in placed]
-    structure = {"name": path.stem, "path": str(path), "version": f"{stat.st_mtime_ns}-{stat.st_size}", "units": "mm",
+    structure = {"name": path.stem, "path": str(path), "version": stamp(stat), "units": "mm",
                  "kind": kind, "prototypes": prototypes, "instances": instances, "tree": tree}
     meshes = {prototype["key"]: part[1] for prototype, part in zip(prototypes, parts)}
     return Source(structure, {}, live=False, path=path, meshes=meshes, mesh=kind)

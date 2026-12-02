@@ -1,13 +1,13 @@
 # Board and schematic views
 
 Read this for what the person can see and pick on a board's or a schematic's page, when
-a part's 3D model is missing, or when a snapshot needs a particular layer, side or window.
+a part's 3D model is missing, or to plot a board's layer, side or window yourself.
 
 ## Contents
 
 - [The board view](#the-board-view)
 - [3D and part models](#3d-and-part-models)
-- [Board snapshots](#board-snapshots)
+- [Board plots](#board-plots)
 - [The schematic view](#the-schematic-view)
 - [What the views approximate](#what-the-views-approximate)
 
@@ -19,20 +19,20 @@ graphic, as KiCad's Selection Filter allows (locked items only when the person a
 everything a box touches. A box that takes nothing names an area on the active layer
 (`#F.Cu@x10y5..x20y15`). The person can also pick a schematic block the footprints record (by kind
 on a board that records none), which picks every part in it, or a whole net. What the person picks
-arrives as a reference ([checks](checks.md#references) says what each names and how to resolve it).
+arrives as a reference ([checks](checks.md#references) says what each names and how to find it).
 
 The person chooses how the board is drawn: which layers show and which is active (drawn on top), the
 other layers shown, dimmed or hidden as in KiCad's high-contrast modes (the outline, drills and vias
 through an active copper layer stay at full strength), the copper pours, the zones' and tracks'
 opacity, the parts' 3D models, the side seen, 2D or 3D, and the display mode. That is the display,
-so a Quick Edit's packet draws the same. The board follows the app's theme: KiCad's
+which a Quick Edit does not carry. The board follows the app's theme: KiCad's
 colours on the dark canvas, the same colours darkened to read on the light one.
 
 ## 3D and part models
 
 In 3D the board is a slab whose two faces are drawn as the 2D view draws them, each part standing
 on its 3D model. A pick there takes what the 2D view would take at that point of the face, or the
-part whose body is in front of it.
+part whose body is in front of it. A shared board's page has no 3D: it draws the board in 2D alone.
 
 A part's model is the STEP its footprint names, looked for only in these folders, in this order:
 
@@ -49,32 +49,35 @@ ones a project's library tables resolve to; otherwise the newest installed KiCad
 
 A part without a model stands as a block, and the viewer tells the person why:
 VRML only, not found, outside the folders above, too large, not a STEP, embedded in the board, or
-too many models. `cad kicad_pcb inspect board.kicad_pcb --json` reports each model the same way
-(`models`), and a STEP or GLB export (`cad kicad_pcb export --to step|glb`, `kicad_pcb.export`) holds
-exactly the models found. `cad run kicad-cli` reads KiCad's library as KiCad does, where a `.wrl`
+too many models. A STEP or GLB export (`cad export board.kicad_pcb board.step`, or `board.glb`) holds
+exactly the models found, and its warning names the parts without one (a model file not found, or only in
+VRML). `cad run kicad-cli` reads KiCad's library as KiCad does, where a `.wrl`
 name needs its `.wrl` file (KiCad 10's library ships STEP alone), so prefer the typed export.
 
-## Board snapshots
+## Board plots
 
-`cad kicad_pcb snapshot` draws a still, always on the light canvas whatever the viewer's theme.
-Display modes are `board`, `copper`, `assembly` and `placement`, or JSON for the layers, the side and
-the active layer:
+`cad run kicad-cli pcb export png` ([SKILL.md](../SKILL.md#look-at-it) has the blank drawing sheet and the
+front) plots one PNG for each layer `-l` names, `<board>-<layer>.png` after KiCad's layer names (`F.SilkS`
+writes `board-F_Silkscreen.png`), each holding the `--cl` layers too, on a transparent page the size of the
+board's own. `--scale 0` fits the board to the page; at the default scale 1 the page's corner is the
+board's (0, 0), and a board at negative coordinates falls off it. The parts, and the back as seen from
+below:
 
 ```bash
-cad kicad_pcb snapshot board.kicad_pcb tmp/copper.png --display copper
-cad kicad_pcb snapshot board.kicad_pcb tmp/bottom.png --display '{"mode":"copper","side":"bottom","poured":false}'
-cad kicad_pcb snapshot board.kicad_pcb tmp/front.png --display '{"layers":["F.Cu","Edge.Cuts"]}'
-cad kicad_pcb snapshot board.kicad_pcb tmp/inner.png --display '{"active":"In1.Cu","others":"dimmed","zones":0.3}'
-cad kicad_pcb snapshot board.kicad_pcb tmp/front-only.png --display '{"active":"F.Cu","others":"hidden"}'
-cad kicad_pcb snapshot board.kicad_pcb tmp/u1.png --window 108,42,132,66 --width 1600
+cad run kicad-cli pcb export png -l F.Fab --cl Edge.Cuts,F.CrtYd,F.SilkS --sp --spn --scale 0 --drawing-sheet tmp/blank.kicad_wks -o tmp/parts/ board.kicad_pcb
+cad run kicad-cli pcb export png -l B.Cu --cl Edge.Cuts,B.SilkS --mirror --scale 0 --drawing-sheet tmp/blank.kicad_wks -o tmp/back/ board.kicad_pcb
 ```
 
-`--window X0,Y0,X1,Y1` draws only that box of the board, filling the picture: two opposite corners in
-KiCad's millimetres (y down, the box `board.area(x0, y0, x1, y1)` names), as close as a fan-out or a
-finding needs (`--window=-10,5,20,30` when the first is negative). With `--width` alone the height
-follows the box's shape. It goes with any display and takes no `--camera`. `--job` draws a packet
-Quick Edit saved. Bottom views mirror the board and its annotations. A 2D snapshot has the board's
-plan camera, layer visibility and saved ink; it has no lit 3D preview, pose or transparency.
+The parts' plot draws fabrication drawings, courtyards and silkscreen, each pad sketched with its number
+(`B.Fab`, `B.CrtYd`, `B.SilkS` with `--mirror` for the back's). A plot draws pours as saved
+(`--check-zones` refills them in memory first), and no net names, ratsnest, DRC markers or highlight: DRC
+and KiPy ([checks](checks.md#read-it)) say those. A `--mirror`ed plot bends the outline's arcs the wrong
+way: judge the outline on the front. There is no window: a closer look is the same plot at a higher
+`--dpi` (600 is readable at a fine-pitch part).
+
+`cad run kicad-cli pcb render --side top -o tmp/top.png board.kicad_pcb` draws the board lit, in 3D
+(`--side bottom`, `--rotate`, `--zoom`), each part on its 3D model; a part whose model KiCad does not find
+is left out, unannounced (a STEP export names them: [parts](parts.md#3d-models)).
 
 ## The schematic view
 
@@ -87,21 +90,16 @@ part or a whole net from any sheet; a part on another sheet shows that sheet.
 Each pick arrives as a schematic reference (`#R1`, `#R1.2`, `#net:/MID`, `#sheet:/Power/`,
 `#wire:<uuid>`; [schematic](schematic.md#references) says what each names). Each sheet is on KiCad's
 default drawing sheet, as its schematic editor shows it, the title block filled from that sheet's own
-(a project's own `.kicad_wks` is not drawn). ERC findings are not drawn: run `cad kicad_sch erc`. The
+(a project's own `.kicad_wks` is not drawn). ERC findings are not drawn: run `cad kicad erc`. The
 person can export KiCad's PDF, SVGs, netlist and BOM from the viewer.
 
-A still is always on KiCad's light paper. A Quick Edit packet carries the sheet the view showed, on
-the whole drawing sheet (`border`); `"title": false` leaves the title block out:
-
-```bash
-cad kicad_sch snapshot board.kicad_sch tmp/power.png --display '{"sheet":"/Power/","border":true}'
-cad kicad_sch snapshot board.kicad_sch tmp/power-plain.png --sheet /Power/ --display '{"title":false}'
-```
+A Quick Edit names what was picked, not the sheet shown: to see it, plot the page of the sheet its
+references are on ([schematic](schematic.md#look-at-it)).
 
 ## What the views approximate
 
-The viewer and snapshots draw the board as KiCad's PCB editor shows it: front copper active, pours at
-60%, pad numbers and net names on pads, vias and tracks, dimensions, no drawing sheet. Mask and paste
+The viewer draws the board as KiCad's PCB editor shows it: front copper active, pours at
+60% and filled as the file saved them (refill in an edit to change that), pad numbers and net names on pads, vias and tracks, dimensions, no drawing sheet. Mask and paste
 openings are approximate, lettering is stroke lettering, and KiCad's text markup (`~{RESET}`,
 `IO_{3}`, `x^{2}`) is drawn as KiCad draws it; text boxes, tables and embedded images are not drawn.
 KiCad's DRC and manufacturing exports stay authoritative for fabrication, and an enclosure is
