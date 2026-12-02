@@ -59,6 +59,22 @@ ids, families not measured, faces and parts; a check that raised records its err
 process: parts, median, p95 and max seconds, what raised or could not measure, and the most frequent
 failing rules. Its table and file order are the pure helpers the global suite tests.
 
+## A still in software, the whole command
+
+```sh
+.venv/bin/python scripts/bench/stills_bench.py path/to/model.xbf path/to/model.step --runs 5
+```
+
+`stills_bench.py` times `cad snapshot MODEL OUT --json`, the whole command, a fresh process each run, on each model
+given (an `.xbf`, a STEP, any file cad draws), at the default size: by turns as a file the cache has read
+(`unchanged`) and as one it has not (`changed`: the cache's documents emptied first, which is what a file whose bytes
+changed costs), `--runs` times each after one run that reads the file's bytes into the system's cache. It prints the
+machine's load before and after, then per model and case the runs, the wall time's median and least, and the median of
+each stage the picture's report times and of the command's start before the picture is begun (`startMs`, the wall
+time less the report's `totalMs`); then each target (`TARGETS`: at most 0.55 s for any file unchanged, 1.2 s for
+an `.xbf` changed) met or not. Its cache, state and engine folders, its pictures and `rows.jsonl` are under `--out`
+(else `tmp/bench/stills-<time>`). Its table and verdicts are the pure helpers the global suite tests.
+
 ## The skills, A/B
 
 `skill_ab.py` lays out an A/B test of the skills: the same tasks done once with the skills of a Git
