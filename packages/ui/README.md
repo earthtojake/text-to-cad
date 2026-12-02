@@ -71,7 +71,7 @@ clipped. Native HTML `title` attributes are not used for interface tooltips.
 The token uses rems so a host's UI scaling still works without changing the
 normal 16px root or shrinking layout spacing.
 
-The model area takes the person's Background (Light by default, or Dark), never the app's theme: the
+The model area takes the person's Background: the
 scene, its overlays and a 2D view's paper are drawn in the viewport's theme (`@cad/core/lib/viewportTheme.js`, the
 scene's colours written once), the chrome in the app's ([the palette](docs/design-system.md#the-palette),
 [the viewport's scheme](docs/design-system.md#the-viewports-scheme)).

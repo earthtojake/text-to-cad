@@ -240,7 +240,7 @@ export default function ViewFrame({ rootRef = null, surface = null, className = 
   // filter that rode on that mount and animation, the frost there on one open and gone on the next.
   const sheetShown = has && mobile && sheetOpen && !previewing;
   const sheetFrost = has && mobile && viewerElement?.current ? createPortal(<div aria-hidden="true" data-panel-sheet-frost=""
-    data-open={sheetShown ? "" : undefined} className="pointer-events-none fixed bottom-0 left-0 z-50 w-[85%] max-w-[20rem]"
+    data-viewport-scheme={scheme ?? undefined} data-open={sheetShown ? "" : undefined} className="pointer-events-none fixed bottom-0 left-0 z-50 w-[85%] max-w-[20rem]"
     style={{ top: sheetPlace.style?.top ?? 0 }} />, viewerElement.current) : null;
   // Leaving a phone's width (or Preview) puts its sheet away.
   useLayoutEffect(() => { if (!mobile || previewing) setSheetOpen(false); }, [mobile, previewing]);

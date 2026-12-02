@@ -252,6 +252,19 @@ export interface CadRenderSession {
   signal: AbortSignal;
   dispose(): void;
 }
+export type ViewportBackground = 'light' | 'dark' | 'system';
+export type NavigationGizmo = 'axes' | 'cube';
+/**
+ * One of the person's settings kept for every CAD view and shown live (`personSetting.js`): Display's Background,
+ * Navigation and Show grid. Read as its first listener subscribes and as the person comes back to the page; `update` shows a choice
+ * at once and keeps it.
+ */
+export interface PersonSetting<Value extends string | boolean> {
+  getSnapshot(): Value;
+  subscribe(listener: () => void): () => void;
+  update(value: Value): void;
+}
+
 /** Domain service consumed by renderers; HTTP metadata stays on its adapter. */
 export interface CadWorkspaceService {
   exports?: ExportService;
@@ -288,16 +301,18 @@ export interface CadWorkspaceService {
   openIn(id: string, target: string, app: string): Promise<void>;
   /** Whether the person's usage stats are sent; with `share`, their answer (the app menu's toggle). */
   consent(share?: boolean): Promise<CadConsent>;
+  /** The model area's Background, the person's for every CAD view: Light (the default), Dark or System. */
+  background: PersonSetting<ViewportBackground>;
   /** The language the person chose for every CAD view, or null (Automatic); with `locale`, their choice (null clears it). */
   language(locale?: string | null): Promise<{ locale: string | null }>;
   /**
    * The control every 3D view's corner turns the camera with, the person's for every CAD view: the axis balls
-   * (`axes`, the default) or the view cube (`cube`); with `gizmo`, their choice. Optional: a client without it
-   * leaves the viewer on the axis balls, with no Display row to change them.
+   * (`axes`, the default) or the view cube (`cube`). Optional: a client without it leaves the viewer on the axis
+   * balls, with no Display row to change them.
    */
-  navigation?(gizmo?: 'axes' | 'cube'): Promise<{ gizmo: 'axes' | 'cube' }>;
-  /** Whether the person's 3D views show the floor grid, for every CAD view (off by default); with `show`, their choice. Optional, as `navigation`. */
-  grid?(show?: boolean): Promise<{ show: boolean }>;
+  navigation?: PersonSetting<NavigationGizmo>;
+  /** Whether the person's 3D views show the floor grid, for every CAD view (off by default): a live store. Optional, as `navigation`. */
+  grid?: PersonSetting<boolean>;
   /** What's new: the releases whose notes the person has seen and the one the engine runs (null from a server before it); with `seen`, releases to add to them. */
   whatsNew(seen?: readonly string[]): Promise<CadWhatsNew | null>;
   /** A fresh link (`<expires>.<mac>`) for the page's own address, and when it expires (Unix seconds). */

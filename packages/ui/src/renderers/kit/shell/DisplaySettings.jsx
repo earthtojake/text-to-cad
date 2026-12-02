@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from "react";
-import { Moon, Sun } from "lucide-react";
+import { Monitor, Moon, Sun } from "lucide-react";
 import { ToolbarButton } from "@cad/ui/primitives/toolbar-button";
 import { useI18n, english } from "@cad/ui/i18n";
 import { VIEWPORT_BACKGROUNDS } from "@cad/core/lib/viewportTheme.js";
@@ -25,8 +25,8 @@ import { NAVBAR_VIEW_BUTTON_CLASS } from "./NavbarViewControls.jsx";
  * (`usage/controls.js`) is the group's `onChange`'s.
  */
 
-// The Background's icons, the app menu's Theme's own: the sun and the moon.
-const BACKGROUND_ICONS = Object.freeze({ light: Sun, dark: Moon });
+// The Background's icons, the app menu's Theme's own: the screen, the sun and the moon.
+const BACKGROUND_ICONS = Object.freeze({ system: Monitor, light: Sun, dark: Moon });
 // Which section each group stands in: the file's own (kept with its view, in this tab), then the person's, the same in
 // every file and every CAD view (kept in their settings): the Background, the Navigation and Show grid, in that order.
 const PERSON_GROUPS = Object.freeze(["background", "navigation", "grid"]);
@@ -70,12 +70,11 @@ export function gridGroup(grid, t = english, reset = undefined) {
     onChange: value => grid.onChange(value === true) };
 }
 
-/** The viewport's Background, the person's, the same in every file: Light or Dark (`@cad/core/lib/viewportTheme.js`). */
 export function backgroundGroup(background, t = english, used = null) {
   if (!background) return null;
   return { id: "background", label: t("display.background"), value: background.value, data: "data-display-background",
-    options: VIEWPORT_BACKGROUNDS.map(value => ({ value, label: t(`display.background.${value}`), Icon: BACKGROUND_ICONS[value] })),
-    onChange: value => { if (value === background.value) return; used?.(`viewport_background_${value}`); background.onChange(value); } };
+    options: VIEWPORT_BACKGROUNDS.map(value => ({ value, label: value === "system" ? t("appearance.system") : t(`display.background.${value}`), Icon: BACKGROUND_ICONS[value] })),
+    onChange: value => { if (value === background.value) return; used?.(value === "system" ? "viewport_background_theme" : `viewport_background_${value}`); background.onChange(value); } };
 }
 
 /**

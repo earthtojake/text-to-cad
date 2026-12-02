@@ -165,9 +165,9 @@ The tokens are shadcn's neutral set (`styles/tokens.css`), greys with no hue, as
 
 ### The viewport's scheme
 
-- **Background is the person's, the same in every file of the tab**: Light (the default) or Dark. Light is a grey
+- **Background is shared by the browser viewer and CAD tabs**. Light is the default. System follows each viewer’s theme. Light is a grey
   gradient down a 3D view (#f4f5f6 to #dfe2e5) and the light canvas under a flat view; Dark is the dark canvas, flat.
-  There is no "follow the app" choice; any other stored value reads as Light. Why: the model area is its own surface,
+  The model area is its own surface,
   as in a CAD program, and never white, so a white part still reads.
 - **What belongs to the picture takes its scheme**, drawn inside a `.light` or `.dark` token scope (`ViewFrame.jsx`):
   the scene, grid and axes, the axis balls and the cube, labels and the hover tip, the corner's zoom and its halo, the loading covers
@@ -263,7 +263,7 @@ The view's layers, bottom to top (`kit/shell/ViewFrame.jsx`). New chrome joins o
   document is lucide's Box (a model) or File, 16px.
 - **No icon for decoration.** An icon says what the words do not: a tool, a kind, a tone (the alert card's red or
   amber). There is none beside a card's title and none on a status screen.
-- **An option's icon shows only where it adds information**: Projection, Style, Side and Background keep theirs; the
+- **An option's icon shows only where it adds information**: Projection, Style, Side, Background and Navigation keep theirs; the
   board's Mode (2D, 3D) has none. Why: an icon of the same words says them twice.
 - **Display and Preview are a pair**: Display is the plain orthographic cube on every file, Preview a play triangle
   (`PreviewIcon.jsx`, lucide's path at 15/16). Both have a 1.45 stroke on the 24-unit grid, so each shows 12.5px of

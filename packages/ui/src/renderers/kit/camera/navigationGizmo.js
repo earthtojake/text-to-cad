@@ -2,17 +2,9 @@ import { VIEW_CUBE_CORNERS, VIEW_CUBE_EDGES, VIEW_PLANE_ACTIVE_DOT_THRESHOLD, VI
 
 // The axis balls (`AxisGizmo.jsx`): the geometry and the choices, apart from React, so each is tested on its own.
 
-/**
- * The two controls a 3D view's corner can turn the camera with, the person's choice for every CAD view (Display's
- * Navigation, kept in their settings: `cad_server/navigation.py`): the axis balls, the default, then the view cube.
- */
-export const NAVIGATION_GIZMOS = Object.freeze(["axes", "cube"]);
-export const DEFAULT_NAVIGATION_GIZMO = NAVIGATION_GIZMOS[0];
-
-/** A stored or handed gizmo: one of `NAVIGATION_GIZMOS`, anything else the default. */
-export function normalizeNavigationGizmo(value) {
-  return NAVIGATION_GIZMOS.includes(value) ? value : DEFAULT_NAVIGATION_GIZMO;
-}
+// The two controls a 3D view's corner can turn the camera with, and the default: the client keeps the person's choice,
+// so they are core's (`@cad/core/lib/navigationGizmo.js`).
+export { DEFAULT_NAVIGATION_GIZMO, NAVIGATION_GIZMOS, normalizeNavigationGizmo } from "@cad/core/lib/navigationGizmo.js";
 
 // The balls, by the view each turns to (`VIEW_PLANE_FACES`' ids): a positive axis's ball looks down at the model from
 // that axis (X: the right view), its ring from the other side. Tab order: X, Y, Z, then -X, -Y, -Z.
