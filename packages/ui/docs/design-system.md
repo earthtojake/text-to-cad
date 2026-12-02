@@ -175,12 +175,12 @@ blue-grey in dark, over a canvas a step deeper in each.
 - **What belongs to the picture takes its scheme**, drawn inside a `.light` or `.dark` token scope (`ViewFrame.jsx`):
   the scene, grid and axes, the axis balls and the cube, labels and the hover tip, the corner's zoom and its halo, the loading covers
   (the page's own too), the update status, the alert card, and a 2D view's paper.
-- **The axis balls** (`AxisGizmo.jsx`) are drawn in the viewport's scheme: the shell a faint pane (black at 16% on a
-  dark viewport, white at 45% on a light one) with a hairline rim and two faint orbit ellipses; stems and balls in
-  `axisColors(scheme)`, a negative end's ring the colour 72% into the disc's tone, each taken up to 28% toward it as it
-  turns away; a positive ball's letter white at 800, 1.2 of its radius (15px on a desktop, 17px on a phone); the centre
-  ball yellow (#fcd74a). Home and Flip are 28px circles (36px on a phone) on the rim, a translucent dark (light) fill with
-  a hairline ring, their glyphs (a filled house, a U-turn) 16px on lucide's grid.
+- **The axis balls** (`AxisGizmo.jsx`) are drawn in the viewport's scheme, with nothing behind them (no disc, no rim):
+  in a 100px box whose opening-view balls stand 12px off the view's top and right edges; solid stems and balls in
+  `axisColors(scheme)`, a positive end a large ball (21px facing the eye) with its letter white at 800, 1.15 of its
+  radius, a negative end a smaller ring (14.4px) the colour 72% into the viewport's tone on a thinner stem, each taken
+  up to 28% toward that tone as it turns away; the centre ball yellow (#fcd74a) is Home, drawn at its depth. No other
+  buttons stand on the balls.
 - **Preview's chrome takes its backdrop's scheme**: its bar, playbar and cover follow Preview's Background where that
   is at least 50% opaque, else the viewport's canvas (`backdropScheme`).
 - **What the person works with keeps the app's theme**: the navbar, the strip and sub-toolbars, the panel and the
@@ -529,8 +529,8 @@ with one).
   does: [Selection and gestures](viewer-ux.md#selection-and-gestures).
 - **A finger reaches further on the picture**: an edge within 20px (within 16px it wins over the face under it), ink,
   a measurement or the eraser within 16px (`TOUCH_HIT_PX`), a joint's knob within 22px, an axis ball within 22px of its
-  centre (the nearest wins: a 44px circle round each where they stand apart). Each ball, Home and Flip are buttons of the
-  scale (28px; 36px on a phone), Home and Flip taking a 44px press on a phone; the view cube is a desktop's alone.
+  centre (the nearest wins: a 44px circle round each where they stand apart). A phone has no corner control: the axis
+  balls and the view cube are a desktop's alone.
 - **The pointer's kind never sets the layout**; only the viewer's width does. It may change how input is read (reach,
   slop, zoom speed, when a menu opens) and what waits for a hover (row actions, a peek, key hints). A canvas shows no
   iOS callout and selects no text.

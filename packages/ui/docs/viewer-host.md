@@ -659,8 +659,8 @@ moving as it opens or shuts (collapsed on its own where under 640px of the view 
 opens or closes it on that file; a mouse resting on its toggle peeks
 it over the model as a floating card, and only the toggle pins it), Quick Edit's bar always at the bottom, one row (its attachments a row above it while something is picked), centred on the window as the strip is
 (the panel never moves either; where they meet it they stand over it), the bottom row Quick Edit's alone, and at the
-top-right the camera's own control alone: the axis balls with their Home and Flip on the rim (an 8rem box,
-2px from the right edge and 8px off the top) or the view cube (a 6rem box, 2px from the right edge and 8px off the top), as `navigationGizmo` says, or a flat view's
+top-right the camera's own control alone: the axis balls, their yellow centre ball Home (a 100px box,
+its opening-view balls 12px off the top and right edges) or the view cube (a 6rem box, 2px from the right edge and 8px off the top), as `navigationGizmo` says, or a flat view's
 "100%" zoom dropdown. Under a file's navbar the view's settings are its right end for every kind of file — **Display**,
 a toggle whose card docks under the navbar at the view's right edge, over the corner (a 3D view's Projection, Style | Background, Navigation, Show grid; a board's Side, Mode, in 3D Projection, Style | Background; a drawing's Background,
 `DisplaySettings.jsx`), then a 3D view's or a board's Preview: the
