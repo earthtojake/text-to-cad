@@ -224,8 +224,6 @@ def picture(canvas: Any, paint: Callable[[np.ndarray], None] | None, still: Any,
     text, Measure, the grid) is drawn as heavy against the picture at any scale; OCCT's GL lines
     (edges, a drawing's hairlines) stay one pixel of the larger frame, so they come out finer: a
     core-profile context draws no line wider than a pixel."""
-    from PIL import Image
-
     from cad.engine.render.context import encode
 
     if still.transparent:
@@ -236,6 +234,8 @@ def picture(canvas: Any, paint: Callable[[np.ndarray], None] | None, still: Any,
             paint(frame)
     width, height = still.size
     if frame.shape[1] != width or frame.shape[0] != height:
+        from PIL import Image
+
         if frame.shape[2] == 4:  # averaged premultiplied, so no colour of nothing bleeds into an edge
             image = Image.fromarray(frame, "RGBA").convert("RGBa").resize((width, height), Image.Resampling.BOX)
             frame = np.asarray(image.convert("RGBA"))

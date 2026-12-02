@@ -1469,6 +1469,8 @@ def _warn(unmeshed: dict[str, list[int]]) -> dict[str, list[int]]:
 
 def _warn_untextured(untextured: dict[str, dict[str, list[str]]]) -> None:
     """A warning for each part whose material's texture maps the picture leaves out (``untextured``)."""
+    if not untextured:
+        return
     from cad.engine.document import untextured_said
 
     for name, materials in untextured.items():

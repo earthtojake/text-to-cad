@@ -419,6 +419,8 @@ def linked(text: str | None, *, ref: bool = False) -> str | None:
     server, the ``view:`` of a run, its document's id (``_own_page``). Any other text, and None, as it is."""
     if text is None:
         return None
+    if "://" not in str(text):  # no link of either kind: a name, as it is, with nothing of the sharing read
+        return str(text)
     from cad_server import sharing
     from cad_server._internal.cli_errors import Failure
 

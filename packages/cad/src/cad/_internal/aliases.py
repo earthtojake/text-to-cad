@@ -29,7 +29,6 @@ from __future__ import annotations
 
 import functools
 import importlib
-import importlib.abc
 import importlib.util
 import os
 import sys
@@ -259,9 +258,11 @@ def lookup(owner: str, name: str) -> Any:
     raise AttributeError(f"module {owner!r} has no attribute {name!r}")
 
 
-class _ModuleAliases(importlib.abc.MetaPathFinder, importlib.abc.Loader):
+class _ModuleAliases:
     """``import cad.ap242`` found as the module ``cad.build123d``: imported under its old name, handed
-    out as is, after the warning. Run as a program (``python -m cad.check_fonts``), it runs the new one."""
+    out as is, after the warning. Run as a program (``python -m cad.check_fonts``), it runs the new one. A finder and
+    its loader by what they answer, with no base of ``importlib.abc``: importing it reads ``importlib.resources``, which
+    every process would pay for at its start."""
 
     def find_spec(self, fullname: str, path: Any = None, target: Any = None) -> Any:
         if fullname not in MODULE_ALIASES:
