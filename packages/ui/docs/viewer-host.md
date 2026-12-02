@@ -23,7 +23,9 @@ The host contains `files`, optional native `fileActions`, `clipboard`,
 `home()`), the optional `links` (the app menu's), the optional `navigationGizmo` (the person's navigation: [below](#host-chrome-slots)), the optional `usage`
 (`used(feature)`: what the person used, for the host's telemetry to count, never what
 they made; absent, nothing is counted; and `controls(counts)`: which of the view's controls a
-person used, counted once by the shared UI for every host — see below) and `environment`. `environment` carries the resolved `colorScheme`,
+person used, counted once by the shared UI for every host — see below), the optional `background` (Display's
+Background, the person's for every view: the client's live `background`, `getSnapshot()`, `subscribe(listener)` and
+`update(mode)`; absent, a view keeps it in its own preferences) and `environment`. `environment` carries the resolved `colorScheme`,
 the resolved `locale` (the language the view reads in: the person's choice, else what the
 context infers, as `@cad/ui/i18n`'s `useLanguage` resolves it; none, or one the viewer
 does not speak, reads English),
@@ -606,8 +608,9 @@ means; both apps keep the choice in the person's settings (`/api/v1/settings`' `
 `language` section of `settings.json`), so it holds for every CAD view. `navigationGizmo` (`{ value, onChange }`, a
 `ViewerHost` field: `"axes"`, the axis balls, the default, or `"cube"`) is the person's navigation, the control every 3D
 view's corner turns the camera with, and Display's Navigation row that changes it; `CadViewer` reads and keeps it
-through its client's `navigation` (`useNavigationGizmo`: `/api/v1/settings`' `navigation`, the `navigation` section of
-`settings.json`, read as the view starts and when the person comes back to the page), so both apps share one choice;
+through its client's `navigation` (`useNavigationGizmo` over the client's live store, `@cad/core/client/personSetting.js`:
+`/api/v1/settings`' `navigation`, the `navigation` section of `settings.json`, read as the view starts and when the
+person comes back to the page, in the one read that brings the Background too), so both apps share one choice;
 a host that keeps it itself hands its own, and one with neither gets the axis balls and no row. `appSettings` (`{ id, label, checked, info?, disabled?, onCheckedChange }[]`, `info` the
 hint of an info icon beside the name; a `CadViewer` prop) are the host's own on/off settings: checkbox items of the app menu, in the
 order they come (Telemetry, in both apps), the same in the
