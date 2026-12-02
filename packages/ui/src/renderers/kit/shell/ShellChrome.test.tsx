@@ -507,7 +507,7 @@ it("a 3D view's Display is the navbar's toggle, left of Preview: its card Projec
   expect([right(), displayButton().querySelector('.lucide-chevron-down'), pressed(), displayCard()]).toEqual([['Display', 'Preview'], null, ['false', 'false'], null]);
   let card = await openDisplay(user);
   expect([pressed(), card.getAttribute('aria-label'), within(card).getByRole('heading', { level: 3 }).textContent]).toEqual([['true', 'true'], 'Display', 'Display']);
-  expect(cardSections(card)).toEqual([[['projection', 'Orthographic'], ['display', 'Solid']], [['background', 'Light'], ['grid', 'false']]]);
+  expect(cardSections(card)).toEqual([[['projection', 'Orthographic'], ['display', 'Solid']], [['background', 'System'], ['grid', 'false']]]);
   expect(within(card).getAllByRole('button').filter(node => node.hasAttribute('data-value-dropdown')).map(box => box.getAttribute('aria-label'))).toEqual(['Projection', 'Style', 'Background']);
   // It slides in from the view's right edge, as the sidebar's peek does from the left: the peek's own motion.
   expect(card.closest('[data-settings-card-slide]')!.className).toContain(PANEL_PEEK_IN_RIGHT_CLASS);
@@ -533,13 +533,13 @@ it("a 3D view's Display is the navbar's toggle, left of Preview: its card Projec
   expect(displayCard()).toBeNull();
   view.unmount();
   cleanup();
-  // A phone: Display and Preview in the navbar, the axis balls alone in the corner (a finger reaches them); the same card.
+  // A phone: Display and Preview in the navbar, no corner control at all (the axis balls are hidden on a phone); the same card.
   render(viewer('mobile'));
   await screen.findByRole('button', { name: 'Preview' });
   expect([right(), viewportProps.current.viewCube, viewportProps.current.navigationGizmo, document.querySelector('[data-zoom-pill]'),
-    document.querySelector('[data-view-corner]')]).toEqual([['Display', 'Preview'], true, 'axes', null, null]);
+    document.querySelector('[data-view-corner]')]).toEqual([['Display', 'Preview'], false, 'axes', null, null]);
   card = await openDisplay(user);
-  expect(cardSections(card)).toEqual([[['projection', 'Orthographic'], ['display', 'Solid']], [['background', 'Light'], ['grid', 'false']]]);
+  expect(cardSections(card)).toEqual([[['projection', 'Orthographic'], ['display', 'Solid']], [['background', 'System'], ['grid', 'false']]]);
   cleanup();
   // The person's Navigation, the host's: its row after Projection, which Reset leaves; the view cube it chose is a
   // desktop's alone, so a phone's corner then has nothing.
@@ -552,7 +552,7 @@ it("a 3D view's Display is the navbar's toggle, left of Preview: its card Projec
   expect([viewportProps.current.viewCube, viewportProps.current.navigationGizmo]).toEqual([false, 'cube']);
   card = await openDisplay(user);
   // The person's rows below the hairline: Background, Navigation, then the grid, the person's here too.
-  expect(cardSections(card)).toEqual([[['projection', 'Orthographic'], ['display', 'Solid']], [['background', 'Light'], ['navigation', 'View cube'], ['grid', 'true']]]);
+  expect(cardSections(card)).toEqual([[['projection', 'Orthographic'], ['display', 'Solid']], [['background', 'System'], ['navigation', 'View cube'], ['grid', 'true']]]);
   await choose(user, card, 'Navigation', 'Axis balls');
   expect(onChange.mock.calls).toEqual([['axes']]);
   await user.click(gridSwitch());
@@ -982,27 +982,29 @@ it("what a person uses is counted for the host by name: a tool taken up and how 
   vi.restoreAllMocks();
 });
 
-it("the model area follows the viewport's Background, not the app's theme: Light in a dark app draws the scene, the cube and what stands on the picture light, the chrome dark; Dark from Display's Background, and Light again", async () => {
+it("the model area follows the viewport's Background, the app's theme by default (System): in a dark app it is dark; Dark from Display's Background, and Light, which draws the scene, the cube and what stands on the picture light, the chrome dark", async () => {
   const user = userEvent.setup({ skipHover: true });
   const { preferences } = frame({ appearance: { colorScheme: 'dark' } });
   const box = () => document.querySelector<HTMLElement>('[data-cad-canvas-box]')!;
   const corner = () => document.querySelector<HTMLElement>('[data-view-corner]')!;
-  // Light, the default: the scene's look, the cube's axes and the canvas box's tokens light; the strip (chrome) not scoped.
-  // Unset in the tab's settings (a host that hands over less): Light.
+  // System, the default: the model area follows the app's theme, here dark: the scene's look, the cube's axes and the canvas box's tokens dark.
+  // Unset in the tab's settings (a host that hands over less): System.
   expect(preferences.getSnapshot().viewportBackground).toBeUndefined();
-  expect([viewportProps.current.appearance, box().classList.contains('light'), corner().classList.contains('light'),
-    document.querySelector('[data-viewport-scheme]')!.getAttribute('data-viewport-scheme')]).toEqual(['light', true, true, 'light']);
+  expect([viewportProps.current.appearance, box().classList.contains('dark'), corner().classList.contains('dark'),
+    document.querySelector('[data-viewport-scheme]')!.getAttribute('data-viewport-scheme')]).toEqual(['dark', true, true, 'dark']);
   expect(screen.getByRole('group', { name: 'Interaction tools' }).closest('.light')).toBeNull();
-  // The light viewport's scene stands on its gradient, top to bottom, whatever the app's theme.
-  expect([viewportProps.current.themeSettings.background.type, viewportProps.current.themeSettings.background.solidColor]).toEqual(['linear', '#dfe2e5']);
   const card = await openDisplay(user);
   await user.click(within(card).getByRole('button', { name: 'Background' }));
   expect(screen.getAllByRole('menuitemradio').map(option => option.textContent)).toEqual(['System', 'Light', 'Dark']);
   await user.click(screen.getByRole('menuitemradio', { name: 'Dark' }));
   await waitFor(() => expect(viewportProps.current.appearance).toBe('dark'));
   expect([preferences.getSnapshot().viewportBackground, box().classList.contains('dark'), viewportProps.current.themeSettings.background]).toEqual(['dark', true,
-    expect.objectContaining({ type: 'solid', solidColor: '#1e1e1e' })]);
+    expect.objectContaining({ type: 'linear', solidColor: '#282e39' })]);
   await choose(user, card, 'Background', 'Light');
   await waitFor(() => expect(preferences.getSnapshot().viewportBackground).toBe('light'));
   await waitFor(() => expect(viewportProps.current.appearance).toBe('light'));
+  // Light forces the light model area in the dark app: its scene, cube and canvas box light, on its gradient, the strip (chrome) not scoped.
+  expect([box().classList.contains('light'), corner().classList.contains('light'), document.querySelector('[data-viewport-scheme]')!.getAttribute('data-viewport-scheme')]).toEqual([true, true, 'light']);
+  expect(screen.getByRole('group', { name: 'Interaction tools' }).closest('.light')).toBeNull();
+  expect([viewportProps.current.themeSettings.background.type, viewportProps.current.themeSettings.background.solidColor]).toEqual(['linear', '#cdd4df']);
 });
