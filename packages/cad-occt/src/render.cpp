@@ -162,6 +162,35 @@ inline void normalize(float d[3]) {
   d[0] *= m, d[1] *= m, d[2] *= m;
 }
 
+// `work(row)` for each of `count` rows, natively on up to `threads` threads (each row its own work, so the same
+// whichever thread runs it); a row's failure is the first one's, after every thread has stopped.
+template <typename Work>
+void each_row(int count, int threads, Work&& work) {
+#if defined(VC_RENDER_THREADS)
+  if (threads > 1 && count > 1) {
+    std::atomic<int> next{0};
+    std::mutex failing;
+    std::exception_ptr failed;
+    auto run = [&]() {
+      try {
+        for (int row; (row = next.fetch_add(1)) < count;) work(row);
+      } catch (...) {
+        std::lock_guard<std::mutex> hold(failing);
+        if (!failed) failed = std::current_exception();
+        next.store(count);
+      }
+    };
+    std::vector<std::thread> helpers;
+    for (int k = 1; k < std::min(threads, count); ++k) helpers.emplace_back(run);
+    run();
+    for (std::thread& thread : helpers) thread.join();
+    if (failed) std::rethrow_exception(failed);
+    return;
+  }
+#endif
+  for (int row = 0; row < count; ++row) work(row);
+}
+
 // One level of a cube map: six faces n a side. cad hands OCCT the environment as a cube map with the filter a
 // texture has unless it asks for another: the nearest texel, of the nearest level.
 struct Level {
@@ -228,18 +257,20 @@ struct Environment {
   int samples = SPECULAR_SAMPLES; // and the samples a texel of it is baked from
   std::mutex making;              // a level's tables, made when first read
 
-  Environment(const uint8_t* image, int width, int height, int pow2_, int samples_) : pow2(pow2_), samples(samples_) {
+  Environment(const uint8_t* image, int width, int height, int pow2_, int samples_, int threads)
+      : pow2(pow2_), samples(samples_) {
     Level base;
     base.n = ENVIRONMENT_SIDE;
     base.t.assign((size_t)6 * base.n * base.n * 3, 0.0f);
-    for (int face = 0; face < 6; ++face)
-      for (int j = 0; j < base.n; ++j)
-        for (int i = 0; i < base.n; ++i) {
-          float c[3];
-          dir_of(face, (i + 0.5f) / base.n * 2 - 1, (j + 0.5f) / base.n * 2 - 1, c);
-          double m = std::sqrt((double)c[0] * c[0] + (double)c[1] * c[1] + (double)c[2] * c[2]);
-          equirectangular(image, width, height, c[2] / m, c[0] / m, c[1] / m, base.at(face, i, j));
-        }
+    each_row(6 * base.n, threads, [&](int row) {  // a row of a face each
+      const int face = row / base.n, j = row % base.n;
+      for (int i = 0; i < base.n; ++i) {
+        float c[3];
+        dir_of(face, (i + 0.5f) / base.n * 2 - 1, (j + 0.5f) / base.n * 2 - 1, c);
+        double m = std::sqrt((double)c[0] * c[0] + (double)c[1] * c[1] + (double)c[2] * c[2]);
+        equirectangular(image, width, height, c[2] / m, c[0] / m, c[1] / m, base.at(face, i, j));
+      }
+    });
     for (int face = 0; face < 6; ++face)
       for (int j = 0; j < base.n; ++j)
         for (int i = 0; i < base.n; ++i)
@@ -527,7 +558,7 @@ struct Environment {
 // The environments of the last stills, kept for the next (Preview's frames share one); a still holds its own while it
 // draws, so another call's clearing the cache leaves it whole.
 std::shared_ptr<Environment> environment(const uint8_t* image, size_t size, int width, int height, int pow2,
-                                         int samples) {
+                                         int samples, int threads) {
   static std::mutex guard;
   static std::map<uint64_t, std::shared_ptr<Environment>> kept;
   uint64_t hash = 1469598103934665603ull ^ ((uint64_t)width << 32 | (uint32_t)height);
@@ -539,7 +570,7 @@ std::shared_ptr<Environment> environment(const uint8_t* image, size_t size, int 
   auto found = kept.find(hash);
   if (found != kept.end()) return found->second;
   if (kept.size() >= 2) kept.clear();
-  return kept[hash] = std::make_shared<Environment>(image, width, height, pow2, samples);
+  return kept[hash] = std::make_shared<Environment>(image, width, height, pow2, samples, threads);
 }
 
 // OCCT's split-sum table (Graphic3d_PBRMaterial::GenerateEnvLUT): the scale and the bias of F0 in the environment's
@@ -955,7 +986,7 @@ struct Renderer {
                                        SPECULAR_POW2);
         const int baked = (int)whole_or(image->get("specularSamples"), "environment's specularSamples", 1,
                                         SPECULAR_SAMPLES_MOST, SPECULAR_SAMPLES);
-        if (!shadow_pass) env_held = environment(span.data, span.size, w, h, pow2, baked), env = env_held.get();
+        if (!shadow_pass) env_held = environment(span.data, span.size, w, h, pow2, baked, threads), env = env_held.get();
         ambient = (float)number(image->get("intensity"), 1);
       }
     } else {
