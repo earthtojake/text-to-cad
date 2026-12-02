@@ -79,10 +79,13 @@ activity, the later of a row's `opened` and `updated` (the file's time on disk),
 same one `stat`; a model's script is never read for it. Starred is the pinned entries. An entry whose file is gone is
 listed `gone`, with no version, size or time, and as it is once it is back (**The home**).
 
-The file is written whole (`state.Folder.write`: beside its target, then replaced), and a change is a read and a
-write under one lock of the engine's process, which is its one writer; two processes writing in the same instant
-can lose one of the two changes (an open's time, a pin), and nothing is corrupted. A file that does not read is
-set aside as `library.json.unreadable`, said once on stderr, and started again.
+The file is written whole (`state.Folder.write`: beside its target, then replaced), and a change (`Library.update`) is
+a read and a write under the state folder's one lock (`file_lock.state`) with the file read again under it, so the
+processes that write it -- the server, each CAD app's server, a command that shares or imports a file -- never undo one
+another's change, whichever release they are. What a release does not know is kept as it was read: a field of the top
+level, a field of an entry or of a share, and a row that names no path or is keyed by no id. Adding a field is free;
+renaming, removing or retyping one is not (`test_state_formats.py` holds the file as it is). A file that does not read
+is set aside as `library.json.unreadable`, said once on stderr, and started again.
 
 **A file's note.** What was last seen of a file is the cache's, `documents/<id>/note.json` with `picture.png`
 beside it in the cache folder (`library.Notes`): `{schema, path, version, parts?, pictured?}`. `path` is the file's

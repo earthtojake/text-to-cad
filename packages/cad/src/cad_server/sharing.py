@@ -2355,7 +2355,7 @@ def change(request: dict[str, Any]) -> dict[str, Any]:
     elif "imported" in request:
         if not _imported(request["imported"]):
             return {"failed": "not an import's record"}
-        _library().change(_import(request["imported"]))
+        _library().update(_import(request["imported"]))
     else:
         record, forget, kept = request.get("record"), request.get("forget"), request.get("stored")
         if "record" in request and not _record(record):
@@ -2369,7 +2369,7 @@ def change(request: dict[str, Any]) -> dict[str, Any]:
         # The folders, under the library's lock: a share another command keeps meanwhile is one this reads.
         with library._lock():
             gone = [row["document"]["id"] for row in records() if row["id"] == forget]
-            data = library.change(_keep_record(record) if record is not None else _forget(forget))
+            data = library.update(_keep_record(record) if record is not None else _forget(forget))
             live = {ident for ident, entry in data["files"].items()
                     if any(alive(share) for share in (entry.get("shares") or {}).values())}
             for ident in gone:

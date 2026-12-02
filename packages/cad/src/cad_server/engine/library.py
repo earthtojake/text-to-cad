@@ -35,12 +35,15 @@ is the file's version now: a file that changed has no count and no picture until
 opens it, a run builds it), which replaces the note whole. Nothing is read to fill one. The cache folder
 deleted loses nothing that is not made again.
 
-One process writes both, the engine's: a command that shares or imports a file asks it to (``{"op": "share"}``), and
-writes the library itself only where no engine answers. A change is a read and a write under one lock of this
-process (``state.lock``), landed whole (``state.Folder.write``), so no reader meets half a file; two processes
-writing at once (a CAD app's server with no engine under it) can lose one of the two changes (an open's time, a
-pin) and corrupt nothing. A library file that does not read is set aside as ``library.json.unreadable`` and
-started again.
+Several processes write the library (the viewer, each CAD app's server, a command that shares or imports a
+file, a worker), of this release and of others: a change (``Library.update``) is a read and a write under the state
+folder's one lock (``file_lock.state``, which a thread of this process holds once however many changes nest), the
+file read again under it, so no process's change undoes another's, and landed whole (``state.Folder.write``), so
+no reader meets half a file. What this release does not know is kept as it was read: a field of the file's top
+level, a field of an entry (a share's too), and an entry that names no path or whose key is no id, which this
+release lists no more than before but writes back. Adding a field is a change a release makes freely; renaming,
+removing or retyping one is not (``test_state_formats.py`` holds today's). A library file that does not read is
+set aside as ``library.json.unreadable`` and started again.
 
 What an earlier release kept, a record per document (``<state>/documents/<id>/document.json``) and per project
 (``<state>/projects/<id>.json``), is carried into the library the first time it is read with them there, and
@@ -48,6 +51,7 @@ removed (``Library.migrate``).
 """
 from __future__ import annotations
 
+import contextlib
 import copy
 import json
 import os
@@ -58,6 +62,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 from cad.engine.ids import canonical, derived_id, file_id, is_id
+from cad_server._internal import file_lock
 from cad_server.engine.state import Folder, file_version, lock
 
 __all__ = ["LIBRARY", "Library", "Notes", "live", "notes_written", "reaching"]
@@ -74,8 +79,9 @@ PICTURE = "picture.png"
 # What an earlier release kept in the state folder (``Library.migrate``).
 _EARLIER = ("documents", "projects", "recents")
 
-# Per state folder: the library as last read, by its file's stamp; and whether its earlier records were looked for.
-_READ: dict[str, tuple[Any, dict[str, Any]]] = {}
+# Per state folder: the library as last read, by its file's stamp, with the rows it holds that this release does not
+# list (``_parsed``); and whether its earlier records were looked for.
+_READ: dict[str, tuple[Any, dict[str, Any], dict[str, dict[str, Any]]]] = {}
 _LOOKED: set[str] = set()
 # Per cache folder and id: the note as last read or written.
 _NOTES: dict[tuple[str, str], dict[str, Any]] = {}
@@ -128,23 +134,30 @@ def _empty() -> dict[str, Any]:
     return {"schema": SCHEMA, "projects": {}, "files": {}}
 
 
-def _parsed(raw: bytes) -> dict[str, Any] | None:
-    """The library ``raw`` holds, its entries that name no absolute path left out; None for bytes that are
-    no library of this schema."""
+_SECTIONS = (("projects", "root"), ("files", "path"))
+
+
+def _parsed(raw: bytes) -> tuple[dict[str, Any], dict[str, dict[str, Any]]] | None:
+    """The library ``raw`` holds, and the rows it holds that name no absolute path or are keyed by no id, which the
+    library lists no more but keeps (``Library.update`` writes them back), by section. The top level's fields this
+    release does not know stay in the library. None for bytes that are no library of this schema."""
     try:
         data = json.loads(raw)
     except ValueError:
         return None
     if not isinstance(data, dict) or data.get("schema") != SCHEMA:
         return None
-    found = _empty()
-    for section, key in (("projects", "root"), ("files", "path")):
+    found = {**data, **_empty()}
+    unlisted: dict[str, dict[str, Any]] = {}
+    for section, key in _SECTIONS:
         rows = data.get(section)
         for ident, entry in (rows.items() if isinstance(rows, dict) else ()):
             if is_id(ident) and isinstance(entry, dict) and isinstance(entry.get(key), str) \
                     and os.path.isabs(entry[key]):
                 found[section][ident] = entry
-    return found
+            else:
+                unlisted.setdefault(section, {})[ident] = entry
+    return found, unlisted
 
 
 class Library:
@@ -161,18 +174,30 @@ class Library:
         # What ``migrate`` did when this object's read ran it: ``{"files", "projects", "skipped"}``; None: nothing.
         self.carried: dict[str, Any] | None = None
 
-    def _lock(self):
+    def _local(self):
+        """What threads of this process take turns by."""
         return lock(f"{self.state.root}|library")
+
+    @contextlib.contextmanager
+    def _lock(self):
+        """A change's hold: this process's turn, then the state folder's one lock, which every process of every
+        release that writes the folder's small files takes (``file_lock.state``). Held once by a thread however
+        many changes nest in it."""
+        with self._local():
+            self.state.root.mkdir(parents=True, exist_ok=True)
+            with file_lock.state(self.state.root):
+                yield
 
     # --- read and change ---------------------------------------------------------------------
 
     def read(self) -> dict[str, Any]:
         """The library as its file holds it now, parsed once per state of the file. Not to be changed in place:
-        ``change`` changes it."""
-        with self._lock():
-            return self._read()
+        ``update`` changes it. A read takes no lock of the file's: it lands whole."""
+        with self._local():
+            return self._snapshot()[0]
 
-    def _read(self) -> dict[str, Any]:
+    def _snapshot(self) -> tuple[dict[str, Any], dict[str, dict[str, Any]]]:
+        """The library as its file is now, and the rows kept unlisted (``_parsed``)."""
         key = str(self.state.root)
         if key not in _LOOKED:
             _LOOKED.add(key)
@@ -186,42 +211,46 @@ class Library:
             stamp = None
         kept = _READ.get(key)
         if kept is not None and kept[0] == stamp:
-            return kept[1]
-        data = self._load() if stamp is not None else _empty()
-        _READ[key] = (stamp, data)
-        return data
+            return kept[1], kept[2]
+        data, unlisted = self._load() if stamp is not None else (_empty(), {})
+        _READ[key] = (stamp, data, unlisted)
+        return data, unlisted
 
-    def _load(self) -> dict[str, Any]:
+    def _load(self) -> tuple[dict[str, Any], dict[str, dict[str, Any]]]:
         """The file, parsed; one that does not read set aside (the module) and read as empty."""
         raw = self.state.read(LIBRARY)
         if raw is None:
-            return _empty()
-        data = _parsed(raw)
-        if data is None:
-            data = _empty()
+            return _empty(), {}
+        found = _parsed(raw)
+        if found is None:
+            found = _empty(), {}
             try:
                 self.state.write(f"{LIBRARY}.unreadable", raw, MODE)
             except OSError:
                 pass
             print(f"cad: {self.state.path(LIBRARY)} does not read: set aside as {LIBRARY}.unreadable, and started "
                   "again", file=sys.stderr, flush=True)
-        return data
+        return found
 
-    def change(self, fn: Callable[[dict[str, Any]], Any]) -> dict[str, Any]:
-        """``fn(the library)`` changes it in place; written when it differs, without the entries that are not
-        pinned, whose file is gone and of which no share is live (``_kept``), and readable by this user alone
-        (``MODE``). The read and the write are under one lock. The library as it is then."""
+    def update(self, fn: Callable[[dict[str, Any]], Any]) -> dict[str, Any]:
+        """``fn(the library)`` changes it in place, under the state folder's one lock with the file read again
+        under it; written when it differs, without the entries that are not pinned, whose file is gone and of which
+        no share is live (``_kept``), and readable by this user alone (``MODE``). Every field the library holds that
+        ``fn`` does not change stays as it is, those of a release that knows more included (the module). ``fn`` may
+        run another change of the library: it joins this one. The library as it is then; ``OSError`` where the
+        state folder cannot be written."""
         with self._lock():
-            before = self._read()
+            before, unlisted = self._snapshot()
             data = copy.deepcopy(before)
             fn(data)
             if data == before:
                 return before
             data["files"] = {ident: entry for ident, entry in data["files"].items() if _kept(entry)}
-            text = json.dumps(data, indent=1, sort_keys=True, ensure_ascii=False) + "\n"
+            held = {section: {**unlisted.get(section, {}), **data[section]} for section, _ in _SECTIONS}
+            text = json.dumps({**data, **held}, indent=1, sort_keys=True, ensure_ascii=False) + "\n"
             path = self.state.write(LIBRARY, text.encode("utf-8"), MODE)
             found = os.stat(path)
-            _READ[str(self.state.root)] = ((found.st_ino, found.st_mtime_ns, found.st_size), data)
+            _READ[str(self.state.root)] = ((found.st_ino, found.st_mtime_ns, found.st_size), data, unlisted)
             return data
 
     # --- files -------------------------------------------------------------------------------
@@ -237,7 +266,7 @@ class Library:
         ident = file_id(found)
         if ident in self.read()["files"]:
             return False
-        self.change(lambda data: data["files"].setdefault(ident, {"path": found, "created": self.clock()}))
+        self.update(lambda data: data["files"].setdefault(ident, {"path": found, "created": self.clock()}))
         return True
 
     def opened(self, path: str | os.PathLike, reached: str | None = None) -> dict[str, Any]:
@@ -256,7 +285,7 @@ class Library:
             else:
                 entry.pop("reached", None)
 
-        return self.change(change)["files"][ident]
+        return self.update(change)["files"][ident]
 
     def pin(self, path: str | os.PathLike, on: bool) -> None:
         """The file at ``path`` pinned (its entry made where it had none) or not."""
@@ -269,7 +298,7 @@ class Library:
             elif ident in data["files"]:
                 data["files"][ident].pop("pinned", None)
 
-        self.change(change)
+        self.update(change)
 
     # --- an earlier release's records ----------------------------------------------------------
 
@@ -311,7 +340,7 @@ class Library:
                         data[section].setdefault(ident, entry)
 
             _LOOKED.add(str(self.state.root))
-            self.change(merge)
+            self.update(merge)
             for name in _EARLIER:
                 self.state.remove(name)
             from cad.engine.places import cache_dir

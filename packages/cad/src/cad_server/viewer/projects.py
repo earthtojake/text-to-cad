@@ -135,14 +135,14 @@ class Projects:
             entry["opened"] = now
             found[:] = [{"id": ident, **entry}, around is None]
 
-        self.library.change(change)
+        self.library.update(change)
         return found[0], found[1]
 
     def remove(self, ident: str) -> bool:
         """Forget project ``ident``: its entry alone. Nothing in its folder changes."""
         if self.get(ident) is None:
             return False
-        self.library.change(lambda data: data["projects"].pop(ident, None))
+        self.library.update(lambda data: data["projects"].pop(ident, None))
         return True
 
     # -- membership --------------------------------------------------------------

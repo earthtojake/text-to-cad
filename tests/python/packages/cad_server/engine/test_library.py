@@ -96,7 +96,7 @@ class LibraryTest(unittest.TestCase):
                                               "shares": {"https://cad.fun": live, "http://127.0.0.1:1": spent}}
             data["files"][file_id(forked)] = {"path": str(forked), "created": 1.0, "imported": live["link"]}
 
-        self.library.change(keep)
+        self.library.update(keep)
         # The share past its expiry goes as the library is written; the live one, and the link a fork came from, stay.
         self.assertEqual(self.on_disk()["files"][file_id(shared)]["shares"], {"https://cad.fun": live})
         self.assertEqual(self.on_disk()["files"][file_id(forked)]["imported"], live["link"])
@@ -108,7 +108,7 @@ class LibraryTest(unittest.TestCase):
         forked.unlink()
         self.library.opened(self.file("other.stl"))
         self.assertEqual(sorted(self.on_disk()["files"]), sorted([file_id(shared), file_id(self.work / "other.stl")]))
-        self.library.change(lambda data: data["files"][file_id(shared)]["shares"]["https://cad.fun"].update(
+        self.library.update(lambda data: data["files"][file_id(shared)]["shares"]["https://cad.fun"].update(
             expires="2020-01-02T00:00:00Z"))
         self.assertEqual(list(self.on_disk()["files"]), [file_id(self.work / "other.stl")])
 
@@ -208,7 +208,7 @@ class LibraryTest(unittest.TestCase):
                          "a file that is gone, and a model, whose record names no file, are not carried")
         self.assertIn("library: carried 1 files and 0 projects from the records of an earlier release; 3 not carried",
                       said.getvalue())
-        self.assertEqual(sorted(os.listdir(self.state)), ["library.json"], "the records and the pictures are removed")
+        self.assertEqual(sorted(os.listdir(self.state)), ["library.json", "settings.lock"], "the records and the pictures are removed")
         self.assertEqual(sorted(os.listdir(kept)), ["checks"], "the cache's copy is removed, its kept checks stay")
         # A second read, as another process's first, finds the library and writes nothing.
         written = (self.state / "library.json").stat().st_mtime_ns

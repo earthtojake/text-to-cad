@@ -6,11 +6,12 @@ from __future__ import annotations
 import contextlib
 import errno
 import sys
+import threading
 from collections.abc import Callable, Iterator
 from pathlib import Path
 
 # The state folder's one lock: every read-change-write of a small file there -- the settings, the
-# install channels, the telemetry spool and the batches kept, the start of a telemetry sender --
+# library of the files a person keeps, the install channels, the telemetry spool and the batches kept, the start of a telemetry sender --
 # holds it (``state``), so none needs a lock file of its own. Named as cadgen 0.7 names the
 # settings' lock, so a 0.7 still installed and this cadgen changing the settings exclude each other.
 # Its time is when the last telemetry sender was started (``telemetry_send``): a command starts none
@@ -99,6 +100,28 @@ def attempt(lock_path: Path) -> Iterator[bool]:
                 fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
 
 
+# The state folders' locks this thread holds now (``state``): a change that runs another under the same lock -- the
+# library's read-change-write called from inside another -- joins the one it holds, as a second hold of the file
+# from this process would wait for itself for good.
+_HELD = threading.local()
+
+
+@contextlib.contextmanager
+def _joined(lock_path: Path, waiting: Callable[[], None] | None) -> Iterator[None]:
+    held = _HELD.__dict__.setdefault("paths", set())
+    key = str(lock_path)
+    if key in held:
+        yield
+        return
+    with exclusive(lock_path, waiting=waiting):
+        held.add(key)
+        try:
+            yield
+        finally:
+            held.discard(key)
+
+
 def state(folder: Path, *, waiting: Callable[[], None] | None = None) -> contextlib.AbstractContextManager[None]:
-    """Hold the state folder's one lock (``STATE_LOCK`` in ``folder``), waiting for any other holder."""
-    return exclusive(folder / STATE_LOCK, waiting=waiting)
+    """Hold the state folder's one lock (``STATE_LOCK`` in ``folder``), waiting for any other holder. Held by this
+    thread already, it is joined, not waited for."""
+    return _joined(folder / STATE_LOCK, waiting)
