@@ -544,7 +544,7 @@ async function pickedOutline(scope, what) {
 /** A drag across the whole drawing under Select: its box takes every entity it touches. */
 async function boxAll(page, canvas) {
   const box = await canvas.boundingBox();
-  // From the left of the room a fit frames the drawing in: right of an open panel, which stands over the picture.
+  // From right of an open panel, which stands over the picture's left edge: a press on it would be the panel's.
   const docked = page.locator('aside[data-panel-overlay="docked"][data-open]:not([hidden])').first();
   const panel = (await docked.count()) ? await docked.boundingBox() : null;
   const left = panel ? Math.max(box.x, panel.x + panel.width) : box.x;
@@ -1596,19 +1596,20 @@ async function untickParts(page) {
 }
 
 async function pressForFace(page, points) {
-  const canvas = await page.locator("canvas").first().boundingBox();
-  // The points are across the room a fit frames the model in: right of an open panel, which stands over the picture's
-  // left edge (`lib/panelClearance.js`).
+  const box = await page.locator("canvas").first().boundingBox();
+  // The points are across the whole view, where a fit frames the model whether the panel is open or not
+  // (`lib/fitClearance.js`); one that lands under an open panel, which stands over the picture's left edge, is the
+  // panel's, and is not pressed.
   const docked = page.locator('aside[data-panel-overlay="docked"][data-open]:not([hidden])').first();
   const panel = (await docked.count()) ? await docked.boundingBox() : null;
-  const left = panel ? Math.max(canvas.x, Math.min(panel.x + panel.width, canvas.x + canvas.width / 2)) : canvas.x;
-  const box = { x: left, y: canvas.y, width: canvas.x + canvas.width - left, height: canvas.height };
   // The pick's chip in the prompt: a named part's face is its part's name and the face's ordinal; a lone part's, the face.
   const chip = page.locator("button", { has: page.locator("[data-chip-name]") }).or(page.locator("button", { hasText: /face \d+/ })).first();
   const card = page.getByText(/[\d,.]+ mm²/).first();
   // A press that lands on an edge takes the edge (its card a length): the next point is pressed, which replaces it.
   for (const [across, down] of points) {
-    await page.mouse.click(box.x + box.width * across, box.y + box.height * down);
+    const [x, y] = [box.x + box.width * across, box.y + box.height * down];
+    if (panel && x <= panel.x + panel.width && y >= panel.y && y <= panel.y + panel.height) continue;
+    await page.mouse.click(x, y);
     if (!(await chip.waitFor({ timeout: 3000 }).then(() => true, () => false))) continue;
     const named = chip.locator("[data-chip-name]");
     const part = (await named.count()) ? (await named.innerText()).trim() : null;
