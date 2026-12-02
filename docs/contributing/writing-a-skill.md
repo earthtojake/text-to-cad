@@ -102,8 +102,12 @@ skills/<name>/
   SKILL.md            the entry point
   references/*.md     one level deep, each linked from SKILL.md
   agents/openai.yaml  the Codex listing
-  LICENSE
+  LICENSE             only where the skill carries someone else's notice (pcb's)
 ```
+
+The repository's `LICENSE` covers every skill, and each `SKILL.md` names it (`license: MIT`). A skill
+keeps a `LICENSE` of its own only to carry a notice the root file does not, as `skills/pcb/` does for
+the code it adapted.
 
 - **The description** (front matter) decides whether the skill loads at all. Third person, the words
   a person would use for the outcome, what it covers, and what it is not where a neighbouring skill
