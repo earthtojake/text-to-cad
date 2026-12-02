@@ -59,13 +59,13 @@ class ViewerNavigationTest(unittest.TestCase):
         self.assertEqual(self.request("GET"), (200, {"gizmo": "cube"}))
 
 
-    def test_no_grid_until_shown_and_kept_for_every_view(self) -> None:
-        self.assertEqual(self.request("GET", section="grid"), (200, {"show": False}))
-        self.assertEqual(self.request("PUT", {"show": "yes"}, section="grid")[0], 400)
-        self.assertEqual(self.request("PUT", {"show": True}, section="grid"), (200, {"show": True}))
-        self.assertEqual(json.loads(self.state.read_text(encoding="utf-8"))["grid"], {"show": True})
-        self.assertEqual(self.request("PUT", {"show": False}, guard=False, section="grid")[0], 403)
+    def test_grid_until_hidden_and_kept_for_every_view(self) -> None:
         self.assertEqual(self.request("GET", section="grid"), (200, {"show": True}))
+        self.assertEqual(self.request("PUT", {"show": "yes"}, section="grid")[0], 400)
+        self.assertEqual(self.request("PUT", {"show": False}, section="grid"), (200, {"show": False}))
+        self.assertEqual(json.loads(self.state.read_text(encoding="utf-8"))["grid"], {"show": False})
+        self.assertEqual(self.request("PUT", {"show": True}, guard=False, section="grid")[0], 403)
+        self.assertEqual(self.request("GET", section="grid"), (200, {"show": False}))
 
 if __name__ == "__main__":
     unittest.main()
