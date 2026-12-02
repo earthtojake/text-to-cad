@@ -20,7 +20,6 @@ import { sidebarLayout, toggleSidebar } from "./sidebars.js";
 import { PanelPeekContext, usePanelPeek } from "./usePanelPeek.js";
 import { useTouchGestures } from "../viewport/touchGestures.js";
 import { hasOpenPopup } from "../../../lib/popups.js";
-import { ViewCornerSideProvider, viewCornerSide } from "./ViewCorner.jsx";
 import ViewportContextMenu from "./ViewportContextMenu.jsx";
 import { ViewportTopRight } from "./ViewportTopRight.jsx";
 import { SETTINGS_CARD_GAP_PX, SETTINGS_CARD_LAYER_CLASS, SettingsCardDock } from "../view-settings/SettingsCard.jsx";
@@ -71,9 +70,7 @@ import { VIEWPORT_INSET_PX, VIEWPORT_STACK_BOTTOM, VIEWPORT_TOP_BAR_PX } from ".
  *   drawn while the chrome is, on a desktop and a phone alike (the corner is a desktop's alone), and **Display's
  *   card** (`card`: `{ open, content }`, `DisplaySettings.jsx`'s), docked under the navbar at the view's right edge,
  *   over the corner and the strip's layer (`docs/design-system.md`, "Layering").
- * - **The corner** (`corner`, the view's top-right — the cube, or a flat view's zoom — or its
- *   top-left where the host anchors the cube there: the side read off the root with the measure, `viewCornerSide`, and said to everything in
- *   the corner, `ViewCornerSideProvider`), **the bottom centre** (`bottomCentre`, a
+ * - **The corner** (`corner`, the view's top-right: the cube, or a flat view's zoom), **the bottom centre** (`bottomCentre`, a
  *   playbar), the renderer's `underlay` (between the canvas and the chrome: Preview's view) and its
  *   `overlays` (over everything but the cards: Preview's cover).
  * - **Loading** (`loading`, `ViewerLoadingOverlay`'s) over the stage, and **the alert card** (`alert`,
@@ -141,7 +138,6 @@ export default function ViewFrame({ rootRef = null, surface = null, className = 
   const stageRef = useRef(null);
   const topControls = useRef(null);
   const quickEditRow = useRef(null);
-  const [cornerSide, setCornerSide] = useState("right");
 
   // ---- the panel (`sidebars.js`): the file's structure and its own settings, as tabs; a phone's a sheet ----------------
   const sided = Boolean(panel && (panel.sections || panel.tabs?.length));
@@ -256,9 +252,6 @@ export default function ViewFrame({ rootRef = null, surface = null, className = 
     const controls = topControls.current, stage = stageRef.current, frame = root.current;
     if (!controls || !stage || !frame) return undefined;
     const measure = () => {
-      // Where the host anchors the corner (its variables are its own, on an ancestor), read as the
-      // rest is: whenever the view's box or what stands in it changes.
-      setCornerSide(viewCornerSide(frame));
       const stageBox = stage.getBoundingClientRect();
       // What the bar takes of the view's bottom (its height, its 16px off the bottom, and 8px): the tool stack's column
       // stops above it, as it always stands now.
@@ -271,9 +264,8 @@ export default function ViewFrame({ rootRef = null, surface = null, className = 
       const top = controls.getBoundingClientRect().top;
       frame.style.setProperty("--cad-tools-bottom", `${Math.round(VIEWPORT_INSET_PX * 2 + Math.max(top, ...rows.map(box => box.bottom)) - top)}px`);
       // The corner at the top-right (the cube or the zoom): the host's notice stands under it,
-      // an inset away. A corner the host anchors at the left leaves the top-right to the notice.
-      const corner = () => [...stage.querySelectorAll(CORNER_CONTROLS)].map(element => element.getBoundingClientRect()).filter(box => box.height > 0);
-      const cornerBoxes = viewCornerSide(frame) === "right" ? corner() : [];
+      // an inset away.
+      const cornerBoxes = [...stage.querySelectorAll(CORNER_CONTROLS)].map(element => element.getBoundingClientRect()).filter(box => box.height > 0);
       if (cornerBoxes.length) frame.style.setProperty("--cad-corner-below", `${Math.round(Math.max(...cornerBoxes.map(box => box.bottom)) - stageBox.top + VIEWPORT_INSET_PX)}px`);
       else frame.style.removeProperty("--cad-corner-below");
       if (mobile || !rows.length) {
@@ -312,7 +304,7 @@ export default function ViewFrame({ rootRef = null, surface = null, className = 
   return (
     <InspectContext.Provider value={inspect}>
     <div ref={root} className={cn("relative flex h-full min-h-0 flex-row overflow-hidden bg-canvas text-foreground", className)}
-      style={{ ...(viewport?.canvas ? { "--canvas": viewport.canvas } : {}), "--cad-host-corner-right": "var(--cad-viewport-corner-right, 2px)", "--cad-host-corner-left": "var(--cad-viewport-corner-left, 0px)" }}
+      style={viewport?.canvas ? { "--canvas": viewport.canvas } : undefined}
       data-viewport-scheme={scheme ?? undefined} data-sidebar={mode} data-sidebar-peek={peek.peeking ? "" : undefined}
       data-slot="cad-file-view" data-cad-surface="" data-cad-selecting={selecting ? "" : undefined} {...surface} tabIndex={-1} {...rootHandlers}
       onPointerDownCapture={event => {
@@ -338,10 +330,8 @@ export default function ViewFrame({ rootRef = null, surface = null, className = 
         </div>
         {underlay}
         <PreviewChrome active={false} {...preview}>
-          {toolsHidden || previewing || mobile ? null : <ViewCornerSideProvider value={cornerSide}>
-            {/* The corner's buttons stand bare on the picture: in the viewport's theme, so they and their halo read on it. */}
-            <div className={cn("contents", scheme)} data-view-corner="">{corner}</div>
-          </ViewCornerSideProvider>}
+          {/* The corner's buttons stand bare on the picture: in the viewport's theme, so they and their halo read on it. */}
+          {toolsHidden || previewing || mobile ? null : <div className={cn("contents", scheme)} data-view-corner="">{corner}</div>}
           {/* What the view portals into the file's navbar (its view settings), on a desktop and a phone alike. */}
           {toolsHidden || previewing ? null : navbar}
           {/* The host's notice once the view is up. */}
