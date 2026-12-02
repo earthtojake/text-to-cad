@@ -347,7 +347,7 @@ export interface LibraryListing { project: string; path: string; documents: read
  *
  * At its left, a sidebar of places (`LibrarySidebar.jsx`), which is the viewer's panel over this page: pinned it pushes
  * the place, collapsed it leaves nothing but a peek from its toggle, a phone's is a sheet, its width the person's by its
- * grip (232px at first), and what the person chose of it is kept (`panel`, `onPanelChange`). It ends in the panel's
+ * grip (216px at first), and what the person chose of it is kept (`panel`, `onPanelChange`). It ends in the panel's
  * foot (the host's links and Settings), as a document's panel does. Its places: Recents (`place`'s
  * default: every document opened lately, across projects, as `library.list()` gives them; a document in no project is
  * found there and by the search), Starred, then "Projects" with a "+" (Import's Folder, where the host has a chooser)

@@ -1,6 +1,3 @@
-import { createPersonSetting } from './personSetting.js';
-import { DEFAULT_VIEWPORT_BACKGROUND, normalizeViewportBackground } from '../lib/viewportTheme.js';
-import { DEFAULT_NAVIGATION_GIZMO, normalizeNavigationGizmo } from '../lib/navigationGizmo.js';
 import { createExportService } from './exports.js';
 import { normalizeViewerOrigin } from '../lib/origin.js';
 import { createViewCoreAt } from '../lib/xbf/viewCore.js';

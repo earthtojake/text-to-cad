@@ -13,6 +13,8 @@ import { encodeBase64 } from './base64.js';
 import { READ_TIMEOUT_MS } from './engineDocuments.js';
 import { requestViewerJson } from './request.js';
 import { normalizeViewerOrigin, viewerOriginUrl } from '../lib/origin.js';
+import { normalizeViewportBackground } from '../lib/viewportTheme.js';
+import { normalizeNavigationGizmo } from '../lib/navigationGizmo.js';
 
 /** The engine's route of the home. */
 const HOME = '/api/home';
@@ -73,11 +75,18 @@ function homeReadOf(value) {
     revision: textOrNull(said.revision) });
 }
 
-/** The person's settings, as `GET /api/settings` and the `settings` event say them. */
+/**
+ * The person's settings, as `GET /api/settings` and the `settings` event say them. Display's three (Background, Navigation,
+ * Show grid) an engine that keeps none of them (an earlier release's) answers as their defaults: System, the axis balls,
+ * the grid shown.
+ */
 function settingsOf(value) {
   const said = record(value) || {};
   const whatsNew = record(said.whats_new);
   return Object.freeze({
+    background: { mode: normalizeViewportBackground(record(said.background)?.mode) },
+    navigation: { gizmo: normalizeNavigationGizmo(record(said.navigation)?.gizmo) },
+    grid: { show: record(said.grid)?.show !== false },
     language: { locale: textOrNull(record(said.language)?.locale) },
     telemetry: record(said.telemetry),
     whats_new: whatsNew ? { seen: Array.isArray(whatsNew.seen) ? whatsNew.seen.filter(seen => typeof seen === 'string') : [],

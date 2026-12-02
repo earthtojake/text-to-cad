@@ -139,7 +139,7 @@ test("a menu stands 6px from its trigger, padded 6px, from the primitives alone"
 // The logo stands on the page's gutter (`docs/viewer-ux.md`, "The navbar"): the row's first control on every page, the navbar's 8px,
 // the logo centred in its 28px tile (6px) and the 2px its artwork sits in put its drawn mark 16px in, over the home and a page,
 // with a panel's toggle after it or none. The Home itself is full width:
-// its sidebar the viewer's panel (its surface, its 232px default width) with its content on the panel's 16px inset and
+// its sidebar the viewer's panel (its surface, its 216px default width) with its content on the panel's 16px inset and
 // Settings pinned at its foot, and the place on screen padded by that same inset on every side, at every width (no
 // narrow home's gutters), its cards' columns 200px at least (the panel's narrowest).
 test("the navbar's logo's drawn mark stands 16px in, and the Home is the panel's sidebar beside the place on its own gutters", () => {
@@ -149,7 +149,7 @@ test("the navbar's logo's drawn mark stands 16px in, and the Home is the panel's
   const sidebar = readFileSync(join(root, "library/LibrarySidebar.jsx"), "utf8");
   assert.match(sidebar, /<PanelSurface mode="push"/);
   assert.match(sidebar, /width: clampPanelWidth\(record\.width\)/);
-  assert.equal(DEFAULT_PANEL_WIDTH, 232);
+  assert.equal(DEFAULT_PANEL_WIDTH, 216);
   // It ends in the panel's foot, the one a document's panel ends in: its rule the panel's full width, its tiles on the inset.
   assert.match(sidebar, /const foot = <PanelFoot \/>;/);
   assert.match(readFileSync(join(root, "file-viewer/PanelFoot.jsx"), "utf8"), /border-t border-border" style=\{FOOT_STYLE\} data-app-foot=""/);

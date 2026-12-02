@@ -76,12 +76,19 @@ function startEngine(element: HTMLElement) {
   const opening = history.current().document;
   if (opening) void client.documents.open(opening, { keep: true }).catch(() => {});
   // The person's settings come with the engine's description, so the page's first paint is in their language: read
-  // once, here, and handed on (the app reads them again only when the engine says they changed).
-  void Promise.all([workspace.engine.read({ signal: controller.signal }),
-    workspace.settings.read().catch(() => null)]).then(([, settings]) => {
+  // once, here, and handed on (the app reads them again only when the engine says they changed). The opening frame
+  // takes their Background as soon as they are read.
+  const settingsRead = workspace.settings.read().catch(() => null);
+  let started = false;
+  void settingsRead.then(settings => {
+    if (settings && !started && !controller.signal.aborted) root.render(<StartingView tabStore={tabStore} background={settings.background.mode} />);
+  });
+  void Promise.all([workspace.engine.read({ signal: controller.signal }), settingsRead]).then(([, settings]) => {
+    started = true;
     if (controller.signal.aborted) return;
     root.render(<StrictMode><App client={client} workspace={workspace} history={history} tabStore={tabStore} settings={settings} /></StrictMode>);
   }).catch(error => {
+    started = true;
     if (!controller.signal.aborted) root.render(<StartingView error={error} tabStore={tabStore} />);
   });
 }

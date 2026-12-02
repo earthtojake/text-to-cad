@@ -44,7 +44,7 @@ import {
 } from "@cad/core/lib/perspective.js";
 import { requestSceneFrame } from "../viewport/sceneFrames.js";
 import { levelCamera } from "./turntable.js";
-import { readPanelClearance } from "../../../lib/panelClearance.js";
+import { readFitClearance } from "../../../lib/fitClearance.js";
 
 export const DEFAULT_DAMPING_FACTOR = 0.14;
 
@@ -115,7 +115,7 @@ export function resetRuntimeZoomBaseline(runtime) {
   if (!runtime?.camera || !runtime?.THREE || !bounds) return null;
   const metrics = getViewportMetrics(runtime);
   const frame = originalModelCameraFrame(runtime.THREE, {
-    camera: runtime.camera, bounds, frameAspect: framingMetrics(runtime, metrics).aspect,
+    camera: runtime.camera, bounds, frameAspect: metrics.aspect,
     minRadius: getSceneScaleSettings(runtime.sceneScaleMode).minModelRadius, room: runtimeFitRoom(runtime, metrics),
   });
   if (!frame) return null;
@@ -219,23 +219,19 @@ function runtimeFitRoom(runtime, metrics) {
   return fitRoom(top + bottom, metrics.height);
 }
 
-// The picture fills the view, an open panel over its left edge: a fit frames in what the panel leaves
-// (`lib/panelClearance.js`, read as the fit runs and kept on the runtime as `fitClearance`), and the picture is shifted
-// into that room by the cameras' view offset (`cadViewShiftX`, half of it, applied by the runtime's
-// `syncCameraViewport` at every size), so the orbit's pivot stays the model's centre, drawn in the middle of the room.
-// Nothing but a fit changes either: opening or closing the panel later moves nothing, and the next fit frames in what
-// is there then.
-/** The viewport a fit frames in: the canvas less what the panel covered at the last fit. */
-export function framingMetrics(runtime, metrics) {
-  const width = Math.max(1, metrics.width - Math.min(Number(runtime?.fitClearance) || 0, metrics.width / 2));
-  return { width, height: metrics.height, aspect: width / metrics.height };
-}
+// The picture fills the view, the chrome over it: a fit frames on the whole view across, and between the strip and
+// Quick Edit down (`lib/fitClearance.js`, read as the fit runs and kept on the runtime as `fitClearance`), whether or
+// not the panel is open. The picture is shifted into the middle of that room by the cameras' view offset
+// (`cadViewShiftY`, applied by the runtime's `syncCameraViewport` at every size), so the orbit's pivot stays the
+// model's centre. Nothing but a fit changes it: what comes and goes over the picture later moves nothing.
+/** How far down of the canvas's middle a fit's room has its middle, in CSS pixels. */
+const fitShift = ({ top = 0, bottom = 0 } = {}) => (top - bottom) / 2;
 
-/** Shift the picture `x` CSS pixels right on both cameras, at the canvas's present size. */
-export function setRuntimeViewShift(runtime, x) {
+/** Shift the picture `y` CSS pixels down on both cameras, at the canvas's present size. */
+export function setRuntimeViewShift(runtime, y) {
   const metrics = getViewportMetrics(runtime);
   for (const camera of [runtime?.perspectiveCamera, runtime?.orthographicCamera].filter(Boolean)) {
-    camera.userData.cadViewShiftX = Number(x) || 0;
+    camera.userData.cadViewShiftY = Number(y) || 0;
     runtime.syncCameraViewport?.(camera, metrics.width, metrics.height);
   }
 }
@@ -281,14 +277,14 @@ export function runtimeViewportFitScale(runtime, frameMetrics) {
   const camera = runtime?.camera;
   const fitCamera = camera?.isPerspectiveCamera ? camera : runtime?.perspectiveCamera || camera;
   const projected = interactiveViewportFitScale(runtime.THREE, {
-    camera, framing: runtime.interactiveFraming, aspect: frameMetrics ? framingMetrics(runtime, frameMetrics).aspect : undefined,
+    camera, framing: runtime.interactiveFraming, aspect: frameMetrics ? frameMetrics.aspect : undefined,
     room: frameMetrics ? runtimeFitRoom(runtime, frameMetrics) : 1,
   });
   if (Number.isFinite(projected) && projected > 0) return projected;
   return viewportFitScale({
     orthographic: camera?.isOrthographicCamera === true,
     fov: Number(fitCamera?.fov) || 48,
-    aspect: frameMetrics ? framingMetrics(runtime, frameMetrics).aspect : undefined
+    aspect: frameMetrics ? frameMetrics.aspect : undefined
   });
 }
 
@@ -723,13 +719,11 @@ export function zoomRuntimeToBounds(runtime, bounds, sceneScaleMode, {
     return false;
   }
   const frameMetrics = getViewportMetrics(runtime);
-  // Every fit frames the model in what an open panel leaves of the picture (`framingMetrics`), in the room under the
-  // view's tool strip there, centred in it.
-  runtime.fitClearance = readPanelClearance(runtime.renderer?.domElement);
-  runtime.stripClearance = readStripClearance(runtime);
+  // Every fit frames the model on the whole view across and between the strip and Quick Edit down, centred there
+  // (`lib/fitClearance.js`), the panel open or not.
+  runtime.fitClearance = readFitClearance(runtime.renderer?.domElement);
   const room = runtimeFitRoom(runtime, frameMetrics);
-  const fitMetrics = framingMetrics(runtime, frameMetrics);
-  const viewShift = runtime.fitClearance / 2;
+  const viewShift = fitShift(runtime.fitClearance);
   // Render adjusts its clipping range to the current pose every frame. A fit
   // must use the model's base range, or resetting after zooming out would fit
   // behind the old distant near plane instead of returning to the default view.
@@ -742,7 +736,7 @@ export function zoomRuntimeToBounds(runtime, bounds, sceneScaleMode, {
     controls: runtime.controls,
     bounds: normalizedBounds,
     modelOffset,
-    frameAspect: fitMetrics.aspect,
+    frameAspect: frameMetrics.aspect,
     minRadius: getSceneScaleSettings(sceneScaleMode).minModelRadius,
     nearClip: fitNearClip,
     viewDirection,
@@ -756,7 +750,7 @@ export function zoomRuntimeToBounds(runtime, bounds, sceneScaleMode, {
   // Refitting each face would silently redefine that scale for a tall or flat part.
   if (originalModelScale) {
     const original = originalModelCameraFrame(runtime.THREE, {
-      camera: runtime.camera, bounds: normalizedBounds, frameAspect: fitMetrics.aspect,
+      camera: runtime.camera, bounds: normalizedBounds, frameAspect: frameMetrics.aspect,
       minRadius: getSceneScaleSettings(sceneScaleMode).minModelRadius, modelOffset, room
     });
     if (original) {
@@ -789,7 +783,7 @@ export function zoomRuntimeToBounds(runtime, bounds, sceneScaleMode, {
     });
     // The picture slides into its room with the camera, from where the last fit left it.
     if (started && runtime.cameraTransition) {
-      runtime.cameraTransition.viewShift = { from: Number(runtime.camera.userData?.cadViewShiftX) || 0, to: viewShift };
+      runtime.cameraTransition.viewShift = { from: Number(runtime.camera.userData?.cadViewShiftY) || 0, to: viewShift };
     } else {
       setRuntimeViewShift(runtime, viewShift);
     }

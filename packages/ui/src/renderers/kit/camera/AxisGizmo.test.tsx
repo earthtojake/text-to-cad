@@ -1,8 +1,7 @@
 import React from 'react';
-import { act, cleanup, fireEvent, render, renderHook, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import AxisGizmo from '../../../../dist/renderers/kit/camera/AxisGizmo.js';
-import { useNavigationGizmo, useShowGrid } from '../../../../dist/renderers/kit/camera/useNavigationGizmo.js';
 import { displaySections, navigationGroup, viewGroups3d } from '../../../../dist/renderers/kit/shell/DisplaySettings.js';
 import { ViewerMobileContext } from '../../../../dist/file-viewer/responsive.js';
 import { createViewPlaneOrientationStore } from './viewportCameraKit.js';
@@ -100,29 +99,6 @@ it('a finger\'s tap on the shell near a ball picks it; far from every ball, noth
   expect(activate).toHaveBeenCalledTimes(1);
 });
 
-it('the setting: the axis balls until the person\'s settings say otherwise, a change shown at once and kept', async () => {
-  // The client's live store (`@cad/core/client/personSetting.js`), as `CadViewer` hands it.
-  let value = 'axes';
-  const listeners = new Set<() => void>();
-  const publish = (next: string) => { value = next; for (const listener of listeners) listener(); };
-  const navigation = {
-    getSnapshot: () => value,
-    subscribe: (listener: () => void) => { listeners.add(listener); return () => { listeners.delete(listener); }; },
-    update: vi.fn((next: string) => publish(next)),
-  };
-  const { result } = renderHook(() => useNavigationGizmo(navigation));
-  expect(result.current?.value).toBe('axes');
-  // The settings answer (or another view changed it, read as the person comes back): the store says so.
-  act(() => publish('cube'));
-  expect(result.current?.value).toBe('cube');
-  act(() => result.current!.onChange('axes'));
-  expect([result.current?.value, navigation.update.mock.calls.at(-1)]).toEqual(['axes', ['axes']]);
-  // Anything else is the axis balls, and with no store there is no setting to change.
-  act(() => publish('sphere'));
-  expect(result.current?.value).toBe('axes');
-  expect(renderHook(() => useNavigationGizmo(null)).result.current).toBeNull();
-});
-
 it('Display\'s Navigation: the camera\'s row after Projection, Axis balls then View cube, the person\'s and so never Reset\'s', () => {
   const onChange = vi.fn();
   const group = navigationGroup({ value: 'cube', onChange });
@@ -144,20 +120,3 @@ it('Display\'s two sections: the file\'s own (Projection, Style) over the person
   expect(navigationGroup({ value: 'axes', onChange() {} }).options.every((option: { Icon?: unknown }) => typeof option.Icon === 'function')).toBe(true);
 });
 
-it('the grid: off until the person\'s settings say otherwise, a change shown at once and kept', () => {
-  let value = false;
-  const listeners = new Set<() => void>();
-  const publish = (next: boolean) => { value = next; for (const listener of listeners) listener(); };
-  const grid = {
-    getSnapshot: () => value,
-    subscribe: (listener: () => void) => { listeners.add(listener); return () => { listeners.delete(listener); }; },
-    update: vi.fn((next: boolean) => publish(next)),
-  };
-  const { result } = renderHook(() => useShowGrid(grid));
-  expect(result.current?.value).toBe(false);
-  act(() => publish(true));
-  expect(result.current?.value).toBe(true);
-  act(() => result.current!.onChange(false));
-  expect([result.current?.value, grid.update.mock.calls.at(-1)]).toEqual([false, [false]]);
-  expect(renderHook(() => useShowGrid(undefined)).result.current).toBeNull();
-});

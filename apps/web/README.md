@@ -390,10 +390,11 @@ project has the project's name before its own in the navbar, which goes to the p
 home; `[` and `]` step to its previous and next document, and ⌘K searches every project's.
 Every file's tools are on a strip at the top centre (each format's are
 [the viewer's tools](../../packages/ui/docs/viewer-ux.md#tools)).
-How the file is looked at is the navbar's **Display** (the plain cube, a card: a 3D view's Projection, then Style,
-Background and Show grid; a board's Side, Mode, in 3D Projection, then Style and Background; each with Reset at its
-bottom right; a drawing's or a schematic's the Background alone), then a 3D file's or a board's Preview; the top-right corner
-holds the camera's own control alone, the view cube or a flat view's "100%" zoom; the one panel, at the
+How the file is looked at is the navbar's **Display** (the plain cube, a card: a 3D view's Projection and Style over
+the person's Background, Navigation and Show grid; a board's Side and Style over the Background; each with Reset at its
+bottom right for the file's own; a drawing's or a schematic's the Background alone), then a 3D file's or a board's
+Preview; the top-right corner holds the camera's own control alone, the axis balls or the view cube (the person's
+Navigation) or a flat view's "100%" zoom; the one panel, at the
 left, is the file's structure and, as tabs after it, its Params, Joints and Animation; what is selected is read
 in Quick Edit's chip list; and Quick Edit is a bar at the
 bottom, centred on the window as the strip is, the bottom row its alone. DXF is a
@@ -482,7 +483,7 @@ a folder opened as a project, as File… and Folder… do.
 
 The home's sidebar is the viewer's panel over the home ([the panel](../../packages/ui/docs/viewer-ux.md#the-panel)):
 the navbar's toggle, after the logo, shows and hides it (⌘\ or Ctrl+\ too), pinned it pushes the place and collapsed it leaves nothing,
-a mouse resting on the toggle peeks it, its grip sets its width (232px at first, 200 to 480), and on a phone it is a
+a mouse resting on the toggle peeks it, its grip sets its width (216px at first, 200 to 480), and on a phone it is a
 sheet. Until the person opens or closes it, the home's width decides. Their choice and their width are kept with this
 tab's settings (`settings.library.panel` in the tab's record, in sessionStorage), so a reload brings them back and a
 new tab starts without them. It ends in the panel's foot, the row a document's panel ends in too: under a rule,

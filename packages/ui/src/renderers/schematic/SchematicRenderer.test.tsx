@@ -69,7 +69,7 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
 // What the pane copied: a Quick Edit's prompt among it.
 let copied: string[] = [];
-async function open({ colorScheme = 'light', background = 'light', exports = null as ((shown: unknown) => void) | null } = {}) {
+async function open({ colorScheme = 'light', background = 'system', exports = null as ((shown: unknown) => void) | null } = {}) {
   copied = [];
   const file = '/models/divider.kicad_sch';
   // The version the project's files are together (here its second sheet's own too), as the engine's read says it; a
@@ -102,7 +102,7 @@ async function open({ colorScheme = 'light', background = 'light', exports = nul
   const client = createCadClient({ origin: 'http://viewer.test/one', fetch: fetch as typeof globalThis.fetch, events });
   let controller: any = null;
   const live = { bind(next: unknown) { controller = next; return () => { controller = null; }; } };
-  // The tab's settings: the viewport's Background (Light, the default, unless a test picks).
+  // The renderer's preferences: the viewport's Background (System, the default, unless a test picks).
   const renderers = [createSchematicRenderer({ client, live, kicadPlotter, preferences: createCadPreferences({ initial: { viewportBackground: background as any } }) })];
   const host = {
     files: { id: 'one', stat: async (path: string) => ({ path, name: path.split('/').pop(), kind: 'file', size: 400, extension: 'kicad_sch' }) },

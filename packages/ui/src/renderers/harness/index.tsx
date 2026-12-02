@@ -1,5 +1,5 @@
 import { createRoot } from 'react-dom/client';
-import { useState } from 'react';
+import { useMemo, useState, useSyncExternalStore } from 'react';
 import { FileViewer } from '@cad/ui/file-viewer';
 import type { FileSource } from '@cad/ui/file-viewer';
 import { createCadClient, createEventStream, openLocalDocument } from '@cad/core/client';
@@ -90,15 +90,16 @@ const sessionRecord = (): TabRecordStorage => ({
 const tabStore = createTabStore(new URLSearchParams(location.search).get('store') === 'session'
   ? sessionRecord() : memoryTabRecord((window as unknown as { __cadTabRecord?: unknown }).__cadTabRecord));
 const preferences = tabStore.settings;
+// The viewport's Background: the scenarios were written for a picture in the host's theme, so the harness starts it
+// as the host's colour scheme (`colorScheme`: Dark on a dark host) unless `?background=light|dark` asks for one.
 const askedBackground = new URLSearchParams(location.search).get('background');
 const initialBackground = askedBackground === 'light' || askedBackground === 'dark' ? askedBackground : colorScheme;
+// The person's Background, as a host keeps it for every view (`ViewerHost.background`): both panes', changed from either
+// pane's Display or by a spec (`window.__cadViewportBackground`).
 const colors = createCadPreferences({ initial: { viewportBackground: initialBackground } });
-const background: NonNullable<ViewerHost['background']> = {
-  getSnapshot: () => colors.getSnapshot().viewportBackground!,
-  subscribe: colors.subscribe,
-  update: next => colors.update({ viewportBackground: next }),
-};
-Object.assign(window, { __cadViewportBackground: background.update });
+const readBackground = () => colors.getSnapshot().viewportBackground!;
+const changeBackground = (next: NonNullable<ViewerHost['background']>['value']) => colors.update({ viewportBackground: next });
+Object.assign(window, { __cadViewportBackground: changeBackground });
 // The second pane is another viewer, and so another tab: a tab keeps the view of the one file it
 // shows (`TAB_FILE_LIMIT`), so two viewers sharing one record would drop each other's.
 const otherTabStore = createTabStore(memoryTabRecord());
@@ -179,14 +180,17 @@ function App() {
   const { state: otherState, onStateChange: onOtherStateChange } = useTabViewerState(otherTabStore);
   const [second, setSecond] = useState(false);
   const [mounted, setMounted] = useState(true);
+  const background = useSyncExternalStore(colors.subscribe, readBackground, readBackground);
+  const hostA = useMemo(() => ({ ...a.host, background: { value: background, onChange: changeBackground } }), [background]);
+  const hostB = useMemo(() => ({ ...b.host, background: { value: background, onChange: changeBackground } }), [background]);
   Object.assign(window, { cadHarness: { a, b, state, otherState, preferences, tabStore, record: tabStore.getSnapshot(), captures, pictures, promptMessages, opened, exportViews, capture: a.capture, selectReference: a.selectReference, second: setSecond, mounted: setMounted } });
   return <div className="dark" style={{ display: 'flex', width: '1200px', height: '720px' }}>
     <Pictures />
     <section data-testid="one" style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column' }}>
-      {mounted && <ExportContext.Provider value={publishExportView}><FileViewer file={showHome ? null : file} host={a.host} renderers={a.renderers} state={state} onStateChange={onStateChange} presentation={homePresentation} project={project} /></ExportContext.Provider>}
+      {mounted && <ExportContext.Provider value={publishExportView}><FileViewer file={showHome ? null : file} host={hostA} renderers={a.renderers} state={state} onStateChange={onStateChange} presentation={homePresentation} project={project} /></ExportContext.Provider>}
     </section>
     {second && <section data-testid="two" style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column' }}>
-      <FileViewer file={file} host={b.host} renderers={b.renderers} state={otherState} onStateChange={onOtherStateChange} />
+      <FileViewer file={file} host={hostB} renderers={b.renderers} state={otherState} onStateChange={onOtherStateChange} />
     </section>}
   </div>;
 }

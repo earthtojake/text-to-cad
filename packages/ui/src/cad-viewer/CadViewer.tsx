@@ -88,7 +88,8 @@ export interface CadViewerProps {
    * no home); the update button, the navbar's last control; a failed update or a notice in the viewer's alert card,
    * the one every error is said in (over every file, after the file's own card, which wins, and over the home); and
    * What's new, once something is on screen -- the home, or a file's view, never its loading page. A host leaves out
-   * What's new where a dialog has no room, or while a notice of its own covers the view.
+   * What's new where a dialog has no room, or while a notice of its own covers the view. And Display's person-wide rows
+   * (`display`: the Background, the corner's Navigation, Show grid), the same in every file.
    */
   shell?: ViewerShell;
   /** The host's notice: a file's viewport, top-right, once the file is on screen; never the home. */
@@ -114,7 +115,7 @@ const isPlace = (value: unknown): value is HomeLocation => {
  */
 export function CadViewer({ client, workspace = null, home: homeAllowed = true, history: historyPort, host, tabStore, live, onShown,
   shell = {}, notice, onError = reportError }: CadViewerProps) {
-  const { colorScheme, language, appSettings, update, alert = null, whatsNew } = shell;
+  const { colorScheme, language, appSettings, update, alert = null, whatsNew, display } = shell;
   // The language the host names: the pages drawn here (the home, a file that will not open) read in it.
   const locale = host.environment.locale;
   const t = translator(locale);
@@ -202,8 +203,13 @@ export function CadViewer({ client, workspace = null, home: homeAllowed = true, 
     ? { document: target.document, place: RECENTS_PLACE } : { document: '', place: target.home }) : null), [stepHref]);
   const openBeside = host.navigation?.openBeside;
   const links = useMemo(() => ({ ...(hrefOf ? { hrefOf } : {}), ...(openBeside ? { openBeside } : {}) }), [hrefOf, openBeside]);
-  const viewerHost = useMemo<ViewerHost>(() => ({ ...host, files: source, navigation: homed ? { openFile, home, ...links } : {} }),
-    [host, source, openFile, home, homed, links]);
+  // Display's person-wide rows (the Background, the corner's Navigation, Show grid): the shell's, kept by the engine for
+  // every file and every CAD view, unless the host hands its own.
+  const background = host.background !== undefined ? host.background : display?.background ?? null;
+  const navigationGizmo = host.navigationGizmo !== undefined ? host.navigationGizmo : display?.navigation ?? null;
+  const showGrid = host.showGrid !== undefined ? host.showGrid : display?.grid ?? null;
+  const viewerHost = useMemo<ViewerHost>(() => ({ ...host, background, navigationGizmo, showGrid, files: source,
+    navigation: homed ? { openFile, home, ...links } : {} }), [host, background, navigationGizmo, showGrid, source, openFile, home, homed, links]);
 
   // The project the document on screen is in (its read's, the nearest project above its file), and the folder of it the
   // file is in: the project's name before the document's, which shows that folder on the home with the document just
@@ -285,8 +291,8 @@ export function CadViewer({ client, workspace = null, home: homeAllowed = true, 
     home: homed && workspace ? <ModelLibrary workspace={workspace} onOpen={open} layout={layout} onLayoutChange={changeLayout} sort={sort} onSortChange={changeSort}
       fileActions={host.fileActions} place={place} onPlaceChange={home} onPlaceShown={placeShown} onListed={onListed} from={origin} onBack={back} navigation={links}
       panel={libraryPanel ?? null} onPanelChange={changeLibraryPanel} /> : undefined,
-    // On the viewport's Background as the tab has it, as the view's own cover and its picture are: no flash between them.
-    loading: <div className="relative h-full"><ViewerLoadingOverlay viewerLoading background={settings.viewportBackground} /></div>,
+    // On the person's Background, as the view's own cover and its picture are: no flash between them.
+    loading: <div className="relative h-full"><ViewerLoadingOverlay viewerLoading /></div>,
     // A file that is not there says so by its path, as the page names files: the one the engine says the document was,
     // else the one the page last showed; a document that names nothing here says it is not known. Either opens by
     // itself once its file is there again (a file put back, a model's script run again).
@@ -298,7 +304,7 @@ export function CadViewer({ client, workspace = null, home: homeAllowed = true, 
         title={where ? t("file.missing") : t("file.notKnown")} description={where || t("file.notKnownDetail")} />;
     },
   }), [homed, workspace, open, layout, changeLayout, sort, changeSort, file, host.fileActions, place, home, placeShown, onListed, origin, back, links,
-    libraryPanel, changeLibraryPanel, lastPath, client, goHome, t, settings.viewportBackground]);
+    libraryPanel, changeLibraryPanel, lastPath, client, goHome, t]);
   // The search of every document (⌘K, and Search documents in a document's ⋯), over a document and the home alike,
   // where the view has the home (`search/`).
   const search = useDocumentSearch();

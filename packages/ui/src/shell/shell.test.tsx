@@ -19,7 +19,9 @@ function engine() {
   const asked: [string, string, unknown][] = [];
   const state = {
     kept: { language: { locale: null as string | null }, telemetry: { share: false, reason: 'choice', policy: 'p' }, whats_new: { seen: [] as string[], release: '0.12' },
-      notices: { dismissed: [] as string[] } },
+      notices: { dismissed: [] as string[] } } as { language: { locale: string | null }; telemetry: { share: boolean; reason: string; policy: string };
+      whats_new: { seen: string[]; release: string }; notices: { dismissed: string[] }; background?: { mode: string }; navigation?: { gizmo: string };
+      grid?: { show: boolean } },
     hold: null as Promise<void> | null,
   };
   const fetch = async (url: RequestInfo | URL, init: RequestInit = {}) => {
@@ -32,6 +34,7 @@ function engine() {
     if (body?.language) state.kept = { ...state.kept, language: body.language };
     if (body?.whats_new) state.kept = { ...state.kept, whats_new: { ...state.kept.whats_new, seen: [...new Set([...state.kept.whats_new.seen, ...body.whats_new.seen])] } };
     if (body?.notices) state.kept = { ...state.kept, notices: { dismissed: [...new Set([...state.kept.notices.dismissed, ...body.notices.dismissed])] } };
+    for (const section of ['background', 'navigation', 'grid'] as const) if (body?.[section]) state.kept = { ...state.kept, [section]: body[section] };
     return Response.json(state.kept);
   };
   return { asked, state, fetch: fetch as typeof globalThis.fetch, settings: () => asked.filter(([, path]) => path === '/api/settings') };
@@ -113,6 +116,40 @@ it('an older value never replaces a newer one: a settings event replayed from be
   await act(settle);
   shown.push(result.current.viewer.appSettings![0].checked, late.result.current.viewer.appSettings![0].checked);
   expect(shown).toEqual([true, true, true, true, true]);
+});
+
+it("Display's Background, Navigation and Show grid are the person's: their defaults until the engine keeps one, a choice shown at once and kept, rapid choices sent in the order made", async () => {
+  const engineReads = engine();
+  const workspace = createWorkspace({ origin: 'http://one.test', fetch: engineReads.fetch, events: port(), server: SERVER });
+  const { result } = shellOver(workspace);
+  const display = () => { const { background, navigation, grid } = result.current.viewer.display!; return [background.value, navigation.value, grid.value]; };
+  // Before the settings are read, and from an engine that keeps none of the three: System, the axis balls, the grid shown.
+  expect(display()).toEqual(['system', 'axes', true]);
+  await act(settle);
+  expect(display()).toEqual(['system', 'axes', true]);
+  // A choice is shown at once, and kept by the engine.
+  await act(async () => { result.current.viewer.display!.navigation.onChange('cube'); });
+  expect(display()).toEqual(['system', 'cube', true]);
+  await act(async () => { result.current.viewer.display!.grid.onChange(false); await settle(); });
+  expect([display(), engineReads.state.kept]).toEqual([['system', 'cube', false], expect.objectContaining({ navigation: { gizmo: 'cube' }, grid: { show: false } })]);
+  // Two choices in a row, the first held by the engine: the second is sent once the first is answered, so the engine
+  // keeps the last, and the view shows it throughout.
+  let release!: () => void;
+  engineReads.state.hold = new Promise(resolve => { release = resolve; });
+  await act(async () => { result.current.viewer.display!.background.onChange('dark'); });
+  await act(async () => { result.current.viewer.display!.background.onChange('light'); await settle(); });
+  const puts = () => engineReads.settings().filter(([method, , body]) => method === 'PUT' && (body as { background?: unknown }).background);
+  expect([display()[0], puts().map(([, , body]) => body)]).toEqual(['light', [{ background: { mode: 'dark' } }]]);
+  engineReads.state.hold = null;
+  await act(async () => { release(); await settle(); await settle(); });
+  expect([display()[0], puts().map(([, , body]) => body), engineReads.state.kept.background])
+    .toEqual(['light', [{ background: { mode: 'dark' } }, { background: { mode: 'light' } }], { mode: 'light' }]);
+  // A view opened after reads what the person chose, and a value the engine keeps that is none of the choices reads as the default.
+  engineReads.state.kept = { ...engineReads.state.kept, navigation: { gizmo: 'sphere' } };
+  const next = shellOver(createWorkspace({ origin: 'http://one.test', fetch: engineReads.fetch, events: port(), server: SERVER }));
+  await act(settle);
+  const { background, navigation, grid } = next.result.current.viewer.display!;
+  expect([background.value, navigation.value, grid.value]).toEqual(['light', 'axes', false]);
 });
 
 it('a host with no description of the engine has it read once, and its file menu made by it', async () => {

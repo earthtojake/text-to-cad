@@ -75,16 +75,16 @@ test('a board opens fitted on its own background, its track in KiCad’s red, an
   const pane = page.getByTestId('one');
   const fitted = await frame(pane);
   const canvas = await canvasOf(pane).boundingBox();
-  // The board's fit: its margin, in what an open panel (over its left edge) leaves of the canvas, clear of the tool
-  // strip the frame measures over its top (`lib/panelClearance.js`).
-  const { strip, left } = await pane.evaluate(element => {
+  // The board's fit: its margin, on the whole canvas across, the panel open or not, and down between the tool strip and
+  // Quick Edit the frame measures over its top and bottom (`lib/fitClearance.js`).
+  const { top, bottom } = await pane.evaluate(element => {
     const frame = element.querySelector('[data-slot=cad-file-view]'), box = element.querySelector('[data-board-surface] canvas').getBoundingClientRect();
-    const panel = frame.querySelector(':scope > aside[data-panel-overlay="docked"][data-open]:not([hidden])');
-    return { strip: Number.parseFloat(getComputedStyle(frame).getPropertyValue('--cad-tools-bottom')) || 0,
-      left: panel ? panel.getBoundingClientRect().right - box.left : 0 };
+    const outer = frame.getBoundingClientRect(), style = getComputedStyle(frame);
+    const strip = Number.parseFloat(style.getPropertyValue('--cad-tools-bottom')) || 0, quick = Number.parseFloat(style.getPropertyValue('--cad-quick-edit-reserve')) || 0;
+    return { top: strip ? Math.max(0, outer.top + strip - box.top) : 0, bottom: quick ? Math.max(0, box.bottom - (outer.bottom - quick)) : 0 };
   });
-  const room = fitPlotTransform(layoutPlot(BOARD), Math.round(canvas.width) - left, Math.round(canvas.height), { top: strip });
-  const transform = { ...room, offsetX: room.offsetX + left };
+  const room = fitPlotTransform(layoutPlot(BOARD), Math.round(canvas.width), Math.round(canvas.height) - top - bottom);
+  const transform = { ...room, offsetY: room.offsetY + top };
   const at = ([x, y]) => pageToScreen(transform, x, y);
   // The board on the app's canvas: the theme's background off the page as on it, the board's area shadowed
   // over it (its 35% grey); the VBUS track (y = 15) red.

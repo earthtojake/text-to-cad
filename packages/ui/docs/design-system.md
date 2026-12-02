@@ -169,9 +169,9 @@ blue-grey in dark, over a canvas a step deeper in each.
 | `--warning`, `--destructive` | amber, red | amber, red | a warning's icon, edge and tint (its words `--warning-foreground`); an error |
 
 - **The brand marks focus and state, never an action**: focus rings and a focused field's edge, a text selection, a
-  selected row, the tool in hand's glyph, a search's match, the changed dot, the Home's focused card and the ring round
-  the document just left, and the logo. It is never a button's fill or a link in the chrome, and the panel toggle stays neutral. Why:
-  blue says "on" only while nothing else is blue. The one brand fill is the update button's (`@cad/ui/update`: `--brand`, the logo's blue, not Tailwind's `blue-500`; its
+ selected row, the tool in hand's glyph, a search's match, the changed dot, the Home's focused card and the ring round
+  the document just left. The logo keeps its own blue (#249ddd). It is never a button's fill or a link in the chrome, and the panel toggle stays neutral. Why:
+  blue says "on" only while nothing else is blue. The one brand fill is the update button's (`@cad/ui/update`: `--brand`, the selection's blue, not Tailwind's `blue-500`; its
   hover `--brand-icon` in light and the brand at 75% in dark; its ring and spinner `--brand-icon`): a newer release is the one
   thing the chrome asks a person to act on, so it is the one thing that stands out ([viewer layout](viewer-ux.md#the-navbar)).
   Its glyph is white in light (3.4:1 on `--brand`, 4.1:1 on hover) and `--primary-foreground` in dark (5:1 on
@@ -237,8 +237,8 @@ layout, never a surface. Why: chrome reads as chrome over any canvas, light or d
 | Surface | How | Look | Used by |
 | --- | --- | --- | --- |
 | Docked chrome | `bg-sidebar` | opaque, a 1px rule on its inner edge | the navbar, a tab's actions row, the Home's sidebar |
-| Frosted chrome | `globals.css`, "The frosted surface" | `--frost-tint` at `--frost-panel`, a 3px blur, a 1px rule on its inner edge | the docked panel, a phone's sheet (its frost layer) |
-| Floating chrome | `FLOATING_CHROME_SURFACE_CLASS` | the popover colour at 90%, a border, `shadow-md`, `backdrop-blur-sm` | the strip, sub-toolbars, the tool stack, Quick Edit's bar, the bar over picked ink |
+| Frosted chrome | `globals.css`, "The frosted surface" | `--frost-tint` at `--frost-panel`, a 3px blur, a 1px rule on its inner edge | the docked panel, a phone's sheet (its frost layer), Preview's bar |
+| Floating chrome | `FLOATING_CHROME_SURFACE_CLASS` | the popover colour at 90%, a border, `shadow-md`, `backdrop-blur-sm` | the strip, sub-toolbars, the tool stack, Quick Edit's bar, the bar over picked ink, Preview's playbar |
 | Popups | `FLOATING_SURFACE_CLASS` | the popover colour at 95%, a border, `shadow-sm`, `backdrop-blur-md` | dropdown lists, tool menus, the app menu, the view's menu, chip lists, the search card (a card's 10px corners) |
 | Cards | `PANEL_PEEK_CARD_CLASS`, `SettingsCard` | opaque `bg-sidebar`, a border, `shadow-md`, 10px corners | the panel's peek, the Display card, Preview's Settings |
 | On the picture | the picture's scheme | the zoom: the foreground at 6% (10% under the pointer, 14% open), haloed; the update status: the background at 95% | the corner's zoom, the update status |
@@ -250,16 +250,20 @@ which is a card on the page (`bg-card`, a border, no shadow). Rows, pills, field
 
 ### The frosted surface
 
-The panel floats over the picture's left edge (`viewer-ux.md`, "Nothing moves under the pointer"), and a phone's sheet
-over the model. They are one surface, its values tokens (`tokens.css`), never literals in a component; nothing else
-is frosted (the navbar, the strip and Quick Edit keep their surfaces, above):
+The panel floats over the picture's left edge (`viewer-ux.md`, "Nothing moves under the pointer"), a phone's sheet
+over the model, and Preview's bar over its top edge in the navbar's place. They are one surface, its values tokens
+(`tokens.css`), never literals in a component; nothing else is frosted (the navbar, the strip and Quick Edit keep
+their surfaces, above):
 
 - **Colour**: `--frost-tint` at `--frost-panel`: the app's `--sidebar` at 50% in the light theme; in the dark theme the
   sidebar's colour taken near black (`--sidebar` 10% into black) at 82%, so over a light model the panel still reads as the
   dark navbar beside it, not a grey box, while the model shows through.
 - **Blur**: `--frost-blur`, 3px, no saturation: the model behind stays recognisable and lends it no tint. Every
   `backdrop-filter` has its `-webkit-` twin (Safari).
-- **Edge**: the panel's rule on its right, `--border`, as before.
+- **Edge**: the panel's rule on its right, `--border`, as before; Preview's bar the navbar's rule under it.
+- **Preview's bar** is drawn in its backdrop's scheme (its `.light` or `.dark` scope), not the app's: a dark bar is
+  always over a dark backdrop, so it takes the frost the panel takes over a dark model area (`--frost-*-over-dark`)
+  and measures as the dark navbar; a light one the light frost, as the light navbar.
 - **Inside**: the sidebar's text and rows; accent fills (hover, the open tab) are washes of the text's colour, which
   read on any frost. Rows scrolling under the panel's head fade over 8px instead of being cut off.
 - **A phone's sheet**: transparent over a frost layer of its own, always mounted, that only moves with it, so WebKit
@@ -307,8 +311,8 @@ The view's layers, bottom to top (`kit/shell/ViewFrame.jsx`). New chrome joins o
   document is lucide's Box (a model) or File, 16px.
 - **No icon for decoration.** An icon says what the words do not: a tool, a kind, a tone (the alert card's red or
   amber). There is none beside a card's title and none on a status screen.
-- **An option's icon shows only where it adds information**: Projection, Style, Side and Background keep theirs; an
-  option whose icon would be its own words has none. Why: an icon of the same words says them twice.
+- **An option's icon shows only where it adds information**: Projection, Style, Side, Background and Navigation keep
+  theirs; an option whose icon would be its own words has none. Why: an icon of the same words says them twice.
 - **Display and Preview are a pair**: Display is the plain orthographic cube on every file, Preview a play triangle
   (`PreviewIcon.jsx`, lucide's path at 15/16). Both have a 1.45 stroke on the 24-unit grid, so each shows 12.5px of
   ink, and Preview's settings button wears the cube. Why: lucide's own Play stood taller and heavier than the cube.
@@ -682,8 +686,8 @@ transitions and drawn sizes, not class names, and a test of a layout that is gon
 | … "every popup trigger opens on one tap and shuts on a second tap on it" | the touch rule in the navbar, the strip, the Display card, the sheet and Preview's Settings |
 | … "the type scale and the strip's proportions, as drawn" | the 40px strip of 28px tiles, the 32px head with its rule under the strip, panel and menu text 12/16, the navbar 13/20, a tooltip 11/16 |
 | … "a toolbar button under the pointer is seen…", "Preview's bar takes the backdrop's ink…" | hover fills and ink read on their surface |
-| … "three tabs and the search fit the 232px panel…", "Display's card is the peek card's mirror…" | the tab budget; the card's top, gaps and 12px inset, its 288px width, its dropdowns one width, nothing cut |
-| `library/ModelLibrary.browser.test.mjs` | the Home's sidebar as the panel: 232px on the panel's surface and inset, its 28px rows and the marked place, pushing while pinned and gone collapsed, its peek card 4px in, its grip's bounds, a phone's sheet; the panel's foot under its full-width rule, its tiles on the inset, fitting at 200px, the cog's menu over it; the logo as a link home and no "Home" in the navbar; the place's title (its h1) in one row the control tall with Sort and the layout centred on it at its right, the content 16px under it, on the 16px inset on every side, the row staying one row on a narrow page and a phone (the title cut first, then Sort its glyph alone); the layout's segmented control (its track and faces); Sort as one ghost control, its glyph and chevron 8px from its edges, its chevron muted at full strength, its hover and open fill; a menu 6px off its trigger and 6px in; a card and a place as real links; the ring round the document just left, in view; as drawn, on a desktop and a phone: the three sizes (title 15/20 and 17/22 medium, body 13/20 and 15/20, the chip's step) and nothing else; a project's top page's Recent, one row of the cards' grid (five at 1440px) in the listing's columns, its labels 8px over what they label, a resize changing how many stand across and a search replacing it; a card's corners, inset, 3:2 picture and chip, 16px between cards, a folder as a tile of the cards' family, the list's header (Name, Type, Last viewed, Last edited) and its control + 16 rows, a place's one muted line; a file that is no document as a 46px tile of that family in a grid of its own 16px under the cards (its ⋯ at its right end, there under the pointer and in focus, always on a phone), a row after the documents' in the list, a press on either opening it in an app; Import as one button where the system's chooser takes either, else a menu of two; a phone's 36px controls, chips and options |
+| … "three tabs and the search fit the 216px panel…", "Display's card is the peek card's mirror…" | the tab budget; the card's top, gaps and 12px inset, its 288px width, its dropdowns one width, nothing cut |
+| `library/ModelLibrary.browser.test.mjs` | the Home's sidebar as the panel: 216px on the panel's surface and inset, its 28px rows and the marked place, pushing while pinned and gone collapsed, its peek card 4px in, its grip's bounds, a phone's sheet; the panel's foot under its full-width rule, its tiles on the inset, fitting at 200px, the cog's menu over it; the logo as a link home and no "Home" in the navbar; the place's title (its h1) in one row the control tall with Sort and the layout centred on it at its right, the content 16px under it, on the 16px inset on every side, the row staying one row on a narrow page and a phone (the title cut first, then Sort its glyph alone); the layout's segmented control (its track and faces); Sort as one ghost control, its glyph and chevron 8px from its edges, its chevron muted at full strength, its hover and open fill; a menu 6px off its trigger and 6px in; a card and a place as real links; the ring round the document just left, in view; as drawn, on a desktop and a phone: the three sizes (title 15/20 and 17/22 medium, body 13/20 and 15/20, the chip's step) and nothing else; a project's top page's Recent, one row of the cards' grid (five at 1440px) in the listing's columns, its labels 8px over what they label, a resize changing how many stand across and a search replacing it; a card's corners, inset, 3:2 picture and chip, 16px between cards, a folder as a tile of the cards' family, the list's header (Name, Type, Last viewed, Last edited) and its control + 16 rows, a place's one muted line; a file that is no document as a 46px tile of that family in a grid of its own 16px under the cards (its ⋯ at its right end, there under the pointer and in focus, always on a phone), a row after the documents' in the list, a press on either opening it in an app; Import as one button where the system's chooser takes either, else a menu of two; a phone's 36px controls, chips and options |
 | `primitives/segmented-control.test.tsx` | the segmented control's pressed state, its one Tab stop and its keys, and its measures from the scale's tokens |
 | `scripts/test/check-ui-strings.mjs`, `i18n/i18n.test.mjs` | no English literal in the chrome; the locales mirror `en.js` |
 | `tests/python/global/test_document_links.py` | every relative link and `#anchor` in these docs lands on a heading |

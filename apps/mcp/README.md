@@ -58,7 +58,7 @@ so its capability would have to ride elsewhere.
   Reveal goes (the source's, each export's as "App (file name)", then Default app) — no Export, as this host has no
   downloads; then, at the right, a put-away alert's icon, the view's Display and Preview and, outermost, the update
   button while cad is behind; Back and Forward are dropped on a phone-width view. Then the tool strip, the view's
-  panel, the view cube, and Quick Edit. In Preview its own bar (the file's name, its settings, its exit) takes the
+  panel, the axis balls or the view cube (the person's Navigation), and Quick Edit. In Preview its own bar (the file's name, its settings, its exit) takes the
   navbar's place. *Open with CAD* shows its file alone, under the same navbar. A tab's name and icon in Codex's tab strip are the page's own `<title>` and icon
   (`shell.html`: **CAD**, and the blue mark as a 32px PNG data URL), which the Codex app (26.1111.21308,
   read from its bundle 2026-11-15) prefers to the tool's title and icon; it takes an icon only as a PNG, JPEG, WebP or GIF
@@ -547,10 +547,8 @@ view open the launch's page through `ui/open-link` where the host offers it, els
 link. A view whose launches carried no page (the engine gave none) has no Browser item; the home,
 which has no file, has no file menu. In a tab, Codex's composer floats over the page, and the
 home's list scrolls clear of it (`--cad-host-bottom-inset`). The view's corner (the cube, or a
-flat view's zoom) stands at the top in every host,
-the bottom row Quick Edit's; here, across sidebar, thread and file views, it
-sits at the top-left, mirrored, clear of the sidebar chat button's side: `App.tsx` supplies
-`--cad-viewport-corner-left: 2px` and `--cad-viewport-corner-right: auto`.
+flat view's zoom) stands at the top-right in every host and presentation, the bottom row
+Quick Edit's: the composer and the sidebar's chat button float at the bottom, clear of it.
 
 ## Engine transport
 

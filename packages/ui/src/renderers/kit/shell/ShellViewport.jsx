@@ -344,16 +344,15 @@ const ShellViewport = forwardRef(function ShellViewport({
     runWithoutPerspectiveEvents, runtimeRef, sceneScaleModeRef, setActiveViewPlaneFace,
     setViewPlaneOrientation, suppressPerspectiveEventsRef
   });
-  // Home: the view it opened with — from the opening direction, what is shown framed whole. A board's 3D view
-  // eases to it as it opens (`Board3dView.jsx`), and the axis balls' Home button asks for it. A view seen from another
-  // side hands its own direction (`direction`, from the target to the eye, and its `up`), what is shown framed whole from there.
-  const goHome = useCallback(({ direction = DEFAULT_VIEW_DIRECTION, up = WORLD_UP } = {}) => {
+  // Home: the view it opened with — from the opening direction, what is shown framed whole. The axis balls' Home (their
+  // yellow centre ball) asks for it.
+  const goHome = useCallback(() => {
     const runtime = runtimeRef.current;
     if (!runtime) return false;
     const live = fitSceneRef.current;
     const bounds = live?.shownBounds?.() || live?.bounds || runtime.zeroPoseBounds;
     const moved = zoomRuntimeToBounds(runtime, bounds, sceneScaleModeRef.current, { animate: true, modelOffset: modelTransformRef.current.offset,
-      resetZoomBaseline: true, viewDirection: direction, viewUp: up });
+      resetZoomBaseline: true, viewDirection: DEFAULT_VIEW_DIRECTION, viewUp: WORLD_UP });
     if (moved) {
       activeViewPlaneFaceRef.current = "";
       setActiveViewPlaneFace("");
@@ -361,7 +360,6 @@ const ShellViewport = forwardRef(function ShellViewport({
     }
     return moved;
   }, []);
-  const goHomeFromGizmo = useCallback(() => goHome(), [goHome]);
   // The open-time fit is taken under the lens the viewport opens with, and the file's own
   // projection arrives a moment later. CONVERTING that fit to the other projection is not the
   // same as fitting under it: a wide, flat model came up at ~89% of its own ruler. So while
@@ -659,7 +657,7 @@ const ShellViewport = forwardRef(function ShellViewport({
       if (zoomed) touchCamera(runtime, CAMERA_TOUCH.ZOOM_TO);
       return zoomed;
     }
-  }), [activateViewPlaneFace, goHome, modelKey, normalizedSceneScaleMode, resetZoomAndPan, scene]);
+  }), [activateViewPlaneFace, modelKey, normalizedSceneScaleMode, resetZoomAndPan, scene]);
 
   // Read-only debug/test seam: the LIVE camera of the view on screen, so a browser test can
   // assert that moving a model leaves the framing exactly where it was.
@@ -679,9 +677,9 @@ const ShellViewport = forwardRef(function ShellViewport({
         // scene that grew in place has a new one, and only a commit re-reads it.
         near: Number(camera.near), far: Number(camera.far),
         originalBounds: active.zeroPoseBounds,
-        // How far right the last fit shifted the picture into what an open panel leaves of it, in CSS pixels
-        // (`runtimeCamera.js`'s `setRuntimeViewShift`): a point's pixel is its projection moved by it.
-        viewShift: Number(camera.userData?.cadViewShiftX) || 0,
+        // How far down the last fit shifted the picture into the room between the strip and Quick Edit, in CSS pixels
+        // (`runtimeCamera.js`'s `setRuntimeViewShift`): a point's pixel is its projection moved down by it.
+        viewShift: Number(camera.userData?.cadViewShiftY) || 0,
         // The camera is still the fit, nobody's yet: a rebuild whose box changed fits it again
         // (`camera/cameraTouch.js`).
         untouched: cameraUntouched(active),
@@ -1326,7 +1324,7 @@ const ShellViewport = forwardRef(function ShellViewport({
         activateViewPlaneFace={activateViewPlaneFace}
         turnViewTo={turnViewTo}
         orbitViewCube={orbitFromViewCube}
-        goHome={goHomeFromGizmo}
+        goHome={goHome}
       /> : <ViewPlaneControl
         showViewPlane
         isLoading={isLoading}

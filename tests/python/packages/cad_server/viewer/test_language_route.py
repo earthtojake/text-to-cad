@@ -39,7 +39,7 @@ class ViewerLanguageTest(unittest.TestCase):
             headers = {"content-type": "application/json"} if body is not None else {}
             if body is not None and guard:
                 headers["x-cad-viewer"] = "1"
-            payload = None if body is None else {"language": body}
+            payload = None if body is None else {section: body}
             connection.request(method, "/api/settings", body=json.dumps(payload) if payload is not None else None, headers=headers)
             response = connection.getresponse()
             data = response.read()

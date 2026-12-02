@@ -27,8 +27,11 @@ after(() => rm(temporary, { recursive: true, force: true }));
 
 const ID = '6f1c2a4e-1b2c-5d3e-8f4a-000000000001';
 
-/** The starting view at `url`, before the server has answered; what it asked the network, kept in `fetched`. `kept`: the tab's record, where it has one. */
-async function starting(url, kept = null) {
+/**
+ * The starting view at `url`, before the server has answered; what it asked the network, kept in `fetched`. `kept`: the
+ * tab's record, where it has one; `background`: the person's Background, once their settings are read.
+ */
+async function starting(url, kept = null, background = undefined) {
   const { window } = new JSDOM('<div id="root"></div>', { url, pretendToBeVisual: true });
   const matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} });
   window.matchMedia = matchMedia;
@@ -43,7 +46,7 @@ async function starting(url, kept = null) {
   const root = createRoot(window.document.getElementById('root'));
   const storage = sessionTabRecord(window.sessionStorage);
   if (kept) storage.write(kept);
-  await act(() => root.render(createElement(StartingView, { tabStore: createTabStore(storage) })));
+  await act(() => root.render(createElement(StartingView, { tabStore: createTabStore(storage), background })));
   return { document: window.document, fetched, unmount: () => act(() => root.unmount()) };
 }
 
@@ -72,11 +75,23 @@ test('the starting view is the app\'s frame before the server answers', async ()
     assert.deepEqual([lead[0].tagName, lead[0].getAttribute('href'), lead[0].classList.contains('cad-navbar-logo')], ['A', '/', true]);
     const sidebar = home.document.querySelector('[data-starting-home] aside[data-library-sidebar]');
     assert.deepEqual([sidebar.hidden, sidebar.style.width, Boolean(sidebar.querySelector('[data-tree-rows-loading]')), sidebar.querySelectorAll('[data-place]').length,
-      Boolean(sidebar.querySelector('[data-app-foot] [data-app-settings]'))], [false, '232px', true, 0, true]);
+      Boolean(sidebar.querySelector('[data-app-foot] [data-app-settings]'))], [false, '216px', true, 0, true]);
     assert.ok(home.document.querySelector('[data-starting-home] [data-loading-step]'));
     assert.equal(home.document.querySelector('aside[data-panel-loading]'), null);
     assert.deepEqual(home.fetched, []);
   } finally { await home.unmount(); }
+});
+
+// A document's cover is on the person's Background: System, the app's theme (light here), until their settings are
+// read, then theirs.
+test('the starting view draws a document\'s cover on the person\'s Background, System until it is read', async () => {
+  for (const [background, scheme] of [[undefined, 'light'], ['dark', 'dark'], ['system', 'light']]) {
+    const page = await starting(`http://cad.local/${ID}`, null, background);
+    try {
+      assert.equal(page.document.querySelector('[data-starting-view] [data-loading-step]').closest('[data-viewport-scheme]')?.getAttribute('data-viewport-scheme'),
+        scheme, String(background));
+    } finally { await page.unmount(); }
+  }
 });
 
 // The home's sidebar stands as the tab kept it: shut where the person shut it, at the width they dragged it to.

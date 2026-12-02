@@ -1,3 +1,4 @@
+import type { ViewportBackground } from '@cad/core/client';
 import type { PromptContextPort, ResourceRef } from '@cad/core/prompt';
 import type { FileActions, FileSource } from '../file-viewer/types.js';
 import type { ControlCount } from '../usage/controls.js';
@@ -79,7 +80,13 @@ export type HomeLocation = { view: 'recents' | 'pinned' } | { view: 'project'; p
 /** What a link or Open in new tab names: a document, by its id (one whose row carries none: its path), or a place on the home. */
 export type NavigationTarget = { document: string } | { home: HomeLocation };
 export interface ViewerHost {
-  background?: CadWorkspaceService['background'];
+  /**
+   * The person's Background, the model area's, the same in every file and every CAD view: System (the default: the
+   * app's theme, `environment.colorScheme`), Light or Dark, and Display's Background row that changes it. Kept by the
+   * host (`CadViewer`: the shell's settings, `ViewerShell.display`). Absent: System, as the renderers' own preferences
+   * say otherwise only in a host of tests.
+   */
+  background?: { value: ViewportBackground; onChange(value: ViewportBackground): void } | null;
   downloads?: DownloadPort;
   files: FileSource;
   fileActions?: FileActions;
@@ -123,6 +130,17 @@ export interface ViewerHost {
      */
     openBeside?: { kind: 'tab' | 'browser'; places?: boolean; open(target: NavigationTarget): void | Promise<void> };
   };
+  /**
+   * The person's navigation: the control every 3D view's corner turns the camera with, the axis balls (`axes`, the
+   * default) or the view cube (`cube`), and Display's Navigation row that changes it. Kept for every CAD view by the host
+   * (`CadViewer`: the shell's settings, `ViewerShell.display`). Absent: the axis balls, and no row.
+   */
+  navigationGizmo?: { value: 'axes' | 'cube'; onChange(value: 'axes' | 'cube'): void } | null;
+  /**
+   * Whether the person's 3D views show the floor grid (on by default), and Display's Show grid that changes it: kept for
+   * every CAD view by the host as `navigationGizmo` is. Absent: each file keeps its own.
+   */
+  showGrid?: { value: boolean; onChange(value: boolean): void } | null;
   /** The navbar's links: the version, Discord, GitHub and new issues. A host with none gets none. */
   links?: ViewerLinks;
   /**

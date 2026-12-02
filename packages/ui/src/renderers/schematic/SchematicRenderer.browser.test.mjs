@@ -79,17 +79,17 @@ for (const [scheme, paper, surround, lit] of [
     const pane = page.getByTestId('one');
     const fitted = await frame(pane);
     const canvas = await canvasOf(pane).boundingBox();
-    // The fit: in what an open panel (over the canvas's left edge) leaves of it, clear of the tool strip the frame
-    // measures over its top (`lib/panelClearance.js`).
-    const { strip, left } = await pane.evaluate(element => {
+    // The fit: on the whole canvas across, the panel open or not, and down between the tool strip and Quick Edit the frame
+    // measures over its top and bottom (`lib/fitClearance.js`).
+    const { top, bottom } = await pane.evaluate(element => {
       const frame = element.querySelector('[data-slot=cad-file-view]'), box = element.querySelector('[data-schematic-surface] canvas').getBoundingClientRect();
-      const panel = frame.querySelector(':scope > aside[data-panel-overlay="docked"][data-open]:not([hidden])');
-      return { strip: Number.parseFloat(getComputedStyle(frame).getPropertyValue('--cad-tools-bottom')) || 0,
-        left: panel ? panel.getBoundingClientRect().right - box.left : 0 };
+      const outer = frame.getBoundingClientRect(), style = getComputedStyle(frame);
+      const strip = Number.parseFloat(style.getPropertyValue('--cad-tools-bottom')) || 0, quick = Number.parseFloat(style.getPropertyValue('--cad-quick-edit-reserve')) || 0;
+      return { top: strip ? Math.max(0, outer.top + strip - box.top) : 0, bottom: quick ? Math.max(0, box.bottom - (outer.bottom - quick)) : 0 };
     });
     const layout = layoutPlot({ ...SCHEMATIC, sheets: [SCHEMATIC.sheets[0]] });
-    const room = fitPlotTransform(layout, Math.round(canvas.width) - left, Math.round(canvas.height), { top: strip });
-    const transform = { ...room, offsetX: room.offsetX + left };
+    const room = fitPlotTransform(layout, Math.round(canvas.width), Math.round(canvas.height) - top - bottom);
+    const transform = { ...room, offsetY: room.offsetY + top };
     const at = ([x, y]) => pageToScreen(transform, x, y);
     assert.ok(near(pixel(fitted, 2, canvas.height - 2), hex(surround), 12), `the canvas round the sheet: ${pixel(fitted, 2, canvas.height - 2)}`);
     const [inX, inY] = at([20, 20]);

@@ -8,9 +8,9 @@ const mode = (frameWidth, extra) => sidebarLayout(state(frameWidth, extra)).mode
 
 test("with no choice on the file, the panel follows the view: open where the model keeps 640px beside it, collapsed below", () => {
   assert.equal(MIN_MODEL_WIDTH, 640);
-  // The 232px panel: 872px of view and more opens it, again as the window crosses the line either way.
-  assert.equal(DEFAULT_PANEL_WIDTH, 232);
-  assert.deepEqual([1440, 872, 871, 700, 872].map(width => mode(width)), ["open", "open", "closed", "closed", "open"]);
+  // The 216px panel: 856px of view and more opens it, again as the window crosses the line either way.
+  assert.equal(DEFAULT_PANEL_WIDTH, 216);
+  assert.deepEqual([1440, 856, 855, 700, 856].map(width => mode(width)), ["open", "open", "closed", "closed", "open"]);
   assert.deepEqual(sidebarLayout(state(700)), { mode: "closed", auto: true });
   // Against the default width, whatever the grip set: a panel dragged to 480px in a 900px view stays open.
   assert.equal(mode(900, { panelWidth: 480 }), "open");

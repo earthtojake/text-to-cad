@@ -6,9 +6,10 @@ import { normalizeToolStack } from '../renderers/kit/tools/toolStackLayout.js';
  *
  *   { version, settings, files }
  *
- * `settings` is tab-wide — the tool stack's layout, the appearance, the viewport's background and how
- * the home lays out and sorts its library, with the home's sidebar as the person left it — and replaces every global preference. (The folder the name menu's Files was last
- * in, `explorer`, an earlier release's, is read as nothing: projects replaced the explorer.)
+ * `settings` is tab-wide — the tool stack's layout, the appearance and how the home lays out and sorts its library,
+ * with the home's sidebar as the person left it. (The viewport's Background, kept here by an earlier release, is read
+ * as nothing: it is the person's, kept for every view by the engine. The folder the name menu's Files was last in,
+ * `explorer`, an earlier release's too, is read as nothing: projects replaced the explorer.)
  * `files` is the view of the file on screen (`kit/shell/fileView.js`: its camera, its Display
  * settings, its playback, its renderer's own slices) under `[absolute file path, renderer id]`,
  * and nothing else: a write puts a file last and drops any other (`TAB_FILE_LIMIT`), and a host
@@ -44,8 +45,6 @@ export interface TabSettings {
   toolStack: ToolStackLayout;
   /** System, Light or Dark; a new tab follows the OS until the person picks. */
   appearance: Appearance;
-  /** The viewport's background in every file and view (`@cad/core/lib/viewportTheme.js`): Light unless the person picks. */
-  viewportBackground: ViewportBackground;
   /** The home's library: its models as a grid of cards (the default) or a list, how they are ordered, and its sidebar where the person set it. */
   library: { layout: LibraryLayout; sort: LibrarySort; panel?: LibraryPanelRecord };
 }

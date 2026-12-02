@@ -11,7 +11,7 @@ import { searchShortcut, useSearchKey } from "../search/searchKey.js";
 import { useFileDocument } from "./hooks/useFileDocument.js";
 import type { FileNavigationAction, FileViewerProps, JsonValue, FileViewerState } from "./types.js";
 import { ViewerMobileContext, useViewerMobileMeasure } from "./responsive.js";
-import { ViewerElementContext, ViewerHostContext, useBackgroundChoice } from '../host/context.js';
+import { ViewerElementContext, ViewerHostContext, backgroundChoice } from '../host/context.js';
 import { resolveViewportTheme } from "@cad/core/lib/viewportTheme.js";
 import { I18nProvider, translator } from "../i18n/index.js";
 import { mayTakeKeyboard } from "./takeKeyboard.js";
@@ -186,8 +186,8 @@ export function FileViewer({ file, name, filePath = null, host, renderers, state
   // The model area's scheme the view will have (the person's Background, System the app's theme), from the first frame:
   // the stand-in's frost takes the pair of app theme and model area it stands over, as the view's panel does
   // (`globals.css`, "The frosted surface"). Only a host with a cover of its own (a CAD host's) has a model area.
-  const backgroundChoice = useBackgroundChoice(host.background);
-  const pendingScheme = presentation?.loading ? resolveViewportTheme(backgroundChoice, host.environment?.colorScheme).scheme : undefined;
+  const chosenBackground = backgroundChoice(host.background);
+  const pendingScheme = presentation?.loading ? resolveViewportTheme(chosenBackground, host.environment?.colorScheme).scheme : undefined;
   // The person's choice on the stand-in toggle, for this file, until the view takes it (`opened`, above).
   const [pageOpen, setPageOpen] = useState<{ key: unknown; open: boolean } | null>(null);
   const choice = pageOpen?.key === key ? pageOpen.open : keptPanel.open;
@@ -244,11 +244,11 @@ export function FileViewer({ file, name, filePath = null, host, renderers, state
       <PanelFoot />
     </>;
     // Over the loading view where the panel will stand, as the panel stands over the picture (`PanelSurface.jsx`).
-    body = pendingOpen ? <div className="relative h-full min-h-0">
+    body = pendingOpen ? <div className="relative h-full min-h-0" data-viewport-scheme={pendingScheme}>
       <div className="h-full">{loading}</div>
       <aside aria-busy="true" className="absolute inset-y-0 left-0 z-20 flex flex-col text-ui" style={{ ...PANEL_ROW_VARIABLES, width: pendingWidth }}
         data-panel-loading="" data-panel-overlay="docked">{standIn}</aside>
-    </div> : peek.shown ? <div className="relative h-full min-h-0">
+    </div> : peek.shown ? <div className="relative h-full min-h-0" data-viewport-scheme={pendingScheme}>
       {loading}
       {/* Collapsed, a rest on the stand-in toggle peeks the stand-in, as the view's panel peeks (`PanelSurface.jsx`): the
           same card, place, width and slide, which the view takes over where it stands. */}

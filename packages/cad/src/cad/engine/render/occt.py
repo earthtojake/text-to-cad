@@ -79,7 +79,7 @@ SEE_THROUGH_OFFSET = (0.0, -4.0)
 FOCAL_LENGTH = 50.0  # the view's default camera.focalLength (viewSettings.js), on three's 35 mm film gauge
 # Preview's studio is the viewer's, light (viewSettings.js previewDefaults, photographicStudioRig.js),
 # drawn only in a still asked for Preview (``snapshot(preview=True)``, ``cad snapshot --preview``):
-# the backdrop white, lifted toward white behind the middle of the frame and shaded
+# the backdrop its pale blue-grey, lifted toward white behind the middle of the frame and shaded
 # toward its corners (a dark and a light colour's share) and above the horizon (studioBackdrop.js);
 BACKDROP = "#eef1f5"
 BACKDROP_LIFT, BACKDROP_SHADE, BACKDROP_WALL = 0.07, (0.38, 0.1), 0.6

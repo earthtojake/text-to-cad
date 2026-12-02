@@ -32,10 +32,10 @@ const isPanelKey = event => (event.code === "Backslash" || event.key === "\\") &
  * - Pinned, it pushes the page; collapsed, it leaves nothing. Its toggle is the navbar's, after the logo, said from the
  *   home's first paint; ⌘\ (Ctrl+\) does what the toggle does, outside a text field.
  * - Until the person opens or closes it, the home's width decides (open where the page keeps 640px beside the
- *   default 232px), again at every resize; after, their choice holds at any width.
+ *   default 216px), again at every resize; after, their choice holds at any width.
  * - Collapsed, a mouse resting on the toggle peeks it as a card over the page, never kept: Escape, a press on the page
  *   or the pointer leaving put it away, and only the toggle or its key pins it.
- * - Its width is the person's by the grip on its right edge: 232px at first, 200 to 480.
+ * - Its width is the person's by the grip on its right edge: 216px at first, 200 to 480.
  * - On a phone it is a sheet from the left under the navbar; a place chosen in it closes it.
  *
  * What is kept is the person's choice and their width (`SidebarRecord`): the home starts from what the host kept

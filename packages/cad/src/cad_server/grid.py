@@ -1,5 +1,5 @@
 """Whether a 3D view shows its floor grid: Display's Show grid, in both CAD apps (the viewer's
-``/api/v1/settings``, which ``cad-mcp``'s views reach through its tunnel). On by default. The choice is the
+``/api/settings``, which ``cad-mcp``'s views reach through its tunnel). On by default. The choice is the
 ``grid`` section of the person's settings (``cad_server/settings.py``: ``settings.json`` in the state folder),
 so it is one choice for every CAD view -- every tab, every file, both apps -- across reloads and restarts.
 """

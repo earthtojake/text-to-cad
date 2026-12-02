@@ -130,6 +130,13 @@ test('the settings are read and written as asked, the notices dismissed among th
   workspace.watch({}, change => changes.push(change));
   events.say('settings', { language: { locale: 'it' }, telemetry: null, whats_new: null, notices: { dismissed: [] } });
   assert.deepEqual(changes.map(change => [change.type, change.settings.language.locale]), [['settings', 'it']]);
+  // Display's Background, Navigation and Show grid: an engine that keeps none of them (an earlier release's) says their
+  // defaults, System, the axis balls and the grid shown, as does one that keeps what is none of the choices; the rest as said.
+  const display = ({ background, navigation, grid }) => [background.mode, navigation.gizmo, grid.show];
+  assert.deepEqual(display(changes[0].settings), ['system', 'axes', true]);
+  events.say('settings', { background: { mode: 'dark' }, navigation: { gizmo: 'cube' }, grid: { show: false } });
+  events.say('settings', { background: { mode: 'theme' }, navigation: { gizmo: 'sphere' }, grid: { show: 'no' } });
+  assert.deepEqual(changes.slice(1).map(change => display(change.settings)), [['dark', 'cube', false], ['system', 'axes', true]]);
   assert.deepEqual(asked.map(([method, path, body, guard]) => [method, path, body, guard]), [['GET', '/api/settings', null, null],
     ['PUT', '/api/settings', { language: { locale: 'fr' } }, '1'], ['PUT', '/api/settings', { notices: { dismissed: ['b'] } }, '1'],
     ['GET', '/api/settings', null, null]], 'each read asked is asked: nothing is kept here to answer from');

@@ -22,19 +22,19 @@ documents: no view opens one, and no project lists one.
 The host contains `files`, optional native `fileActions`, `clipboard`,
 `promptContext`, the optional `promptFiles` (the folders a message names this computer's files from), the optional
 `promptSubject` (what a prompt names the document on screen by: [Prompt handoff](#prompt-handoff)), `navigation` (the optional `openFile(path)` and
-`home()`), the optional `links` (the app menu's), the optional `usage`
+`home()`), the optional `links` (the app menu's), the optional `navigationGizmo` and `showGrid` (the person's navigation and grid: [below](#host-chrome-slots)), the optional `usage`
 (`used(feature)`: what the person used, for the host's telemetry to count, never what
 they made; absent, nothing is counted; and `controls(counts)`: which of the view's controls a
 person used, counted once by the shared UI for every host — see below), the optional `background` (Display's
-Background, the person's for every view: the client's live `background`, `getSnapshot()`, `subscribe(listener)` and
-`update(mode)`; absent, a view keeps it in its own preferences) and `environment`. `environment` carries the resolved `colorScheme`,
+Background, the person's for every view, `{ value, onChange }`: [below](#host-chrome-slots); absent, System) and
+`environment`. `environment` carries the resolved `colorScheme`,
 the resolved `locale` (the language the view reads in: the person's choice, else what the
 context infers, as `@cad/ui/i18n`'s `useLanguage` resolves it; none, or one the viewer
 does not speak, reads English),
 the keyboard `platform` (`darwin` shows ⌘, anything else Ctrl), the app's own
 `reducedMotion`, honoured beside the system's `prefers-reduced-motion`, and
 `compact`: a view drawn small with no chrome (a small inline view), where a CAD renderer draws the model alone — no tools, view actions,
-view cube or Quick Edit — and FileViewer draws no navbar.
+axis balls, view cube or Quick Edit — and FileViewer draws no navbar.
 
 `fileActions` is what the host can do with the document on screen, each a capability the file
 menu (the navbar's ⋯) offers only where it is given: `copy-path` and `reveal` act on its file on
@@ -153,8 +153,8 @@ beside the appearance and the home's layout; the panel — open or collapsed by 
 that file at any window width; what the view's width does is not kept, nor a peek), its width (200 to 480px) and its
 tab — is the file's, kept in its view as its camera is (`file-viewer/filePanel.js`, merged
 into the renderer's record by `FileViewer`).
-The model area is drawn in **the viewport's theme**. The server keeps Display's Background alongside Language.
-System follows the viewer's `environment.colorScheme`. The choice is resolved by
+The model area is drawn in **the viewport's theme**: the person's Background (`background`, kept by the engine
+beside their Language), System by default, which follows the viewer's `environment.colorScheme`. The choice is resolved by
 `kit/look/useViewportTheme.js` over `@cad/core/lib/viewportTheme.js`; a renderer draws its scene and its picture in
 its `scheme` and hands it to its frame, which scopes the canvas box and the corner to it
 ([the viewport's scheme](design-system.md#the-viewports-scheme)). A host's appearance still themes the chrome.
@@ -572,9 +572,9 @@ the defaults), thrown out with the tab and kept across a reload. The host suppli
 lives through one adapter, `TabRecordStorage` — a synchronous read and write of the
 whole record: the web over `sessionStorage`, the CAD app over memory
 (`memoryTabRecord`) — and the package owns the record's shape, version and normalization. `settings` is
-`{ toolStack, appearance, viewportBackground, library }`: tab-wide (the tool stack's layout, the
-appearance, the viewport's background, the home's layout and its Sort: `library: { layout, sort }`), and what every
-renderer reads as its preferences;
+`{ toolStack, appearance, library }`: tab-wide (the tool stack's layout, the appearance, the home's layout, its Sort
+and its sidebar: `library: { layout, sort, panel? }`), and what every renderer reads as its preferences (the Background
+is the person's, the host's `background`, not the tab's);
 `files` holds the view of the file on screen, under `[absolute path, renderer id]`, and no
 other: a write keeps the newest alone (`TAB_FILE_LIMIT`), and `CadViewer` sets the view
 of a file it leaves — for another file or for the home — aside for the page once the
@@ -722,7 +722,17 @@ menu follows. The colour scheme is the menu's Theme row (`colorScheme`, of `CadV
 Display holds no appearance control. `language` (`{ locale, inferred, choice, onChoiceChange }`, of `CadViewer`'s `shell`) is the person's
 language for the app menu's Language row: `choice` null is Automatic, `inferred` what Automatic
 means; both apps keep the choice in the person's settings (`/api/settings`' `language`, the
-`language` section of `settings.json`), so it holds for every CAD view. `appSettings` (`{ id, label, checked, info?, disabled?, onCheckedChange }[]`, `info` the
+`language` section of `settings.json`), so it holds for every CAD view. `navigationGizmo` (`{ value, onChange }`, a
+`ViewerHost` field: `"axes"`, the axis balls, the default, or `"cube"`) is the person's navigation, the control every 3D
+view's corner turns the camera with, and Display's Navigation row that changes it; `CadViewer` takes it from its
+`shell`'s `display` (`@cad/ui/shell`'s `useViewerShell`: `/api/settings`' `navigation`, the `navigation` section of
+`settings.json`, read with the rest of the settings and again when the engine says they changed), so both apps share
+one choice; a host that keeps it itself hands its own, and one with neither gets the axis balls and no row. `showGrid`
+(`{ value, onChange }`) is the person's Show grid the same way (`/api/settings`' `grid`, the `grid` section of
+`settings.json`, on by default): every 3D view's grid follows it and Display's Reset leaves it; a host with neither
+keeps the grid per file. The Background is the same (`background`, `{ value, onChange }`: `/api/settings`'
+`background`, System by default). Display's card puts these three in its lower section, the person's, under the
+file's own. A share's page, with no engine to keep them, holds them for the page alone. `appSettings` (`{ id, label, checked, info?, disabled?, onCheckedChange }[]`, `info` the
 hint of an info icon beside the name; of `CadViewer`'s `shell`) are the host's own on/off settings: checkbox items of the app menu, in the
 order they come (Telemetry, in both apps), the same wherever the menu
 opens from; nothing of them reaches a renderer, and Display holds none. The
@@ -776,15 +786,15 @@ moving as it opens or shuts (collapsed on its own where under 640px of the view 
 opens or closes it on that file; a mouse resting on its toggle peeks
 it over the model as a floating card, and only the toggle pins it), Quick Edit's bar always at the bottom, one row (its attachments a row above it while something is picked), centred on the window as the strip is
 (the panel never moves either; where they meet it they stand over it), the bottom row Quick Edit's alone, and at the
-top-right the camera's own control alone: the view cube (a 6rem box, 2px from the right edge and 8px off the top), or a flat view's
+top-right the camera's own control alone: the axis balls, their yellow centre ball Home (a 100px box,
+its opening-view balls 12px off the top and right edges) or the view cube (a 6rem box, 2px from the right edge and 8px off the top), as `navigationGizmo` says, or a flat view's
 "100%" zoom dropdown. Under a file's navbar the view's settings are its right end for every kind of file — **Display**,
-a toggle whose card docks under the navbar at the view's right edge, over the cube (a 3D view's Projection | Style,
-Background, Show grid; a board's Side | Style, Background; a drawing's Background,
+a toggle whose card docks under the navbar at the view's right edge, over the corner (a 3D view's Projection, Style |
+Background, Navigation, Show grid; a board's Side, Style | Background; a drawing's Background,
 `DisplaySettings.jsx`), then a 3D view's or a board's Preview: the
 file viewer draws a view slot there (`file-viewer/navbarSlots.js`'s `NavbarViewSlotContext`) and the view portals them
-in (`NavbarViewControls.jsx`). On a phone the slot holds the same Display and Preview, the picture has no cube or zoom (a 3D view's corner is the
-axis balls alone, under the strip, where they are chosen),
-and the panel is a sheet from the left (shadcn's Sheet, portalled into the viewer's element:
+in (`NavbarViewControls.jsx`). On a phone the slot holds the same Display and Preview, the picture has no corner
+control (no axis balls, cube or zoom), and the panel is a sheet from the left (shadcn's Sheet, portalled into the viewer's element:
 `ViewerElementContext`), so a host keeps the viewer's element round its view. A host's one notice goes through the shell
 too: `notice` is drawn at the top-right, under the corner (an inset under its lowest control), once the
 file is on screen, never while it loads or after it failed to, with Quick Edit stacked under
