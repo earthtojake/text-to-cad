@@ -194,7 +194,10 @@ blue-grey in dark, over a canvas a step deeper in each.
   up to 28% toward that tone as it turns away; the centre ball yellow (#fcd74a) is Home, drawn at its depth. No other
   buttons stand on the balls.
 - **Preview's chrome takes its backdrop's scheme**: its bar, playbar and cover follow Preview's Background where that
-  is at least 50% opaque, else the viewport's canvas (`backdropScheme`).
+  is at least 50% opaque, else the viewport's canvas (`backdropScheme`). Its surfaces are the tools view's: the bar the
+  navbar's row on the frosted surface, the playbar the strip's. Its Background and Floor default to the model area's
+  cool greys ([render-mode.md](render-mode.md#rendering-costs-and-camera-behavior)). Why: Preview is the same app
+  presenting the model, not a second scheme.
 - **What the person works with keeps the app's theme**: the navbar, the strip and sub-toolbars, the panel and the
   phone's sheet, Quick Edit, the Display card and Preview's Settings card, menus, tooltips and dialogs. The frosted
   surface ([below](#the-frosted-surface)) is the app's theme too, whatever the viewport's: a dark app over a light
@@ -211,27 +214,31 @@ layout, never a surface. Why: chrome reads as chrome over any canvas, light or d
 | Surface | How | Look | Used by |
 | --- | --- | --- | --- |
 | Docked chrome | `bg-sidebar` | opaque, a 1px rule on its inner edge | the navbar, a tab's actions row |
-| Frosted chrome | `globals.css`, "The frosted surface" | `--frost-tint` at `--frost-panel`, a 3px blur, a 1px rule on its inner edge | the docked panel, a phone's sheet (its frost layer) |
-| Floating chrome | `FLOATING_CHROME_SURFACE_CLASS` | the popover colour at 90%, a border, `shadow-md`, `backdrop-blur-sm` | the strip, sub-toolbars, the tool stack, Quick Edit's bar, the bar over picked ink |
+| Frosted chrome | `globals.css`, "The frosted surface" | `--frost-tint` at `--frost-panel`, a 3px blur, a 1px rule on its inner edge | the docked panel, a phone's sheet (its frost layer), Preview's bar |
+| Floating chrome | `FLOATING_CHROME_SURFACE_CLASS` | the popover colour at 90%, a border, `shadow-md`, `backdrop-blur-sm` | the strip, sub-toolbars, the tool stack, Quick Edit's bar, the bar over picked ink, Preview's playbar |
 | Popups | `FLOATING_SURFACE_CLASS` | the popover colour at 95%, a border, `shadow-sm`, `backdrop-blur-md` | dropdown lists, tool menus, the app menu, the view's menu, the name menu, chip lists |
 | Cards | `PANEL_PEEK_CARD_CLASS`, `SettingsCard` | opaque `bg-sidebar`, a border, `shadow-md`, 10px corners | the panel's peek, the Display card, Preview's Settings |
-| On the picture | the picture's scheme | the zoom: the foreground at 6% (10% under the pointer, 14% open), haloed; the update status: the background at 95% | the corner's zoom, the update status; Preview's bar has no surface |
+| On the picture | the picture's scheme | the zoom: the foreground at 6% (10% under the pointer, 14% open), haloed; the update status: the background at 95% | the corner's zoom, the update status |
 
 Corners: a tile is `rounded-control` (4px; 6 on a phone), and a bar round tiles takes the tile's radius + 6 (10px; 12),
 so the curves run parallel. A card is 10px. Rows, pills, fields, menus, chips and tooltips are `rounded-md` (8px).
 
 ### The frosted surface
 
-The panel floats over the picture's left edge (`viewer-ux.md`, "Nothing moves under the pointer"), and a phone's sheet
-over the model. They are one surface, its values tokens (`tokens.css`), never literals in a component; nothing else
-is frosted (the navbar, the strip and Quick Edit keep their surfaces, above):
+The panel floats over the picture's left edge (`viewer-ux.md`, "Nothing moves under the pointer"), a phone's sheet
+over the model, and Preview's bar over its top edge in the navbar's place. They are one surface, its values tokens
+(`tokens.css`), never literals in a component; nothing else is frosted (the navbar, the strip and Quick Edit keep
+their surfaces, above):
 
 - **Colour**: `--frost-tint` at `--frost-panel`: the app's `--sidebar` at 50% in the light theme; in the dark theme the
   sidebar's colour taken near black (`--sidebar` 10% into black) at 82%, so over a light model the panel still reads as the
   dark navbar beside it, not a grey box, while the model shows through.
 - **Blur**: `--frost-blur`, 3px, no saturation: the model behind stays recognisable and lends it no tint. Every
   `backdrop-filter` has its `-webkit-` twin (Safari).
-- **Edge**: the panel's rule on its right, `--border`, as before.
+- **Edge**: the panel's rule on its right, `--border`, as before; Preview's bar the navbar's rule under it.
+- **Preview's bar** is drawn in its backdrop's scheme (its `.light` or `.dark` scope), not the app's: a dark bar is
+  always over a dark backdrop, so it takes the frost the panel takes over a dark model area (`--frost-*-over-dark`)
+  and measures as the dark navbar; a light one the light frost, as the light navbar.
 - **Inside**: the sidebar's text and rows; accent fills (hover, the open tab) are washes of the text's colour, which
   read on any frost. Rows scrolling under the panel's head fade over 8px instead of being cut off.
 - **A phone's sheet**: transparent over a frost layer of its own, always mounted, that only moves with it, so WebKit

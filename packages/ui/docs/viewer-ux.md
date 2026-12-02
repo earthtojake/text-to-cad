@@ -681,13 +681,16 @@ Draw is the one drawing tool: ink on the model, for a note to the agent ([its me
   which lifts once the picture has settled: after at least 700ms, and by 6s at the latest.
 - **It hides** the navbar, the strip and its row, the corner, Quick Edit, the update line, the Display card and the
   panel (kept as it was, out of sight). Leaving brings them back as they were. **Its bar** stands in the navbar's place
-  at its height, on no surface: the file's name at the left; Display (Display's cube and name, where the navbar's Display stood: the same settings for the Preview environment)
+  at its height and with its rule, on the frosted surface the panel is (the model shows through it): the file's name
+  at the left, as the navbar's; Display (Display's cube and name, where the navbar's Display stood: the same settings for the Preview environment)
   and Exit preview (X) at the right; tooltips below.
 - **The bar comes and goes** with the playbar: up on entry, hidden after 2s without pointer movement over the view
   (`PREVIEW_IDLE_MS`) or at once when the pointer leaves, back on a move, a tap or keyboard focus. It stays while
   hovered or focused, or while one of its menus or the Settings card is open. On a phone a tap shows it for 2s.
 - **Its colours** are the backdrop's: the bar, the playbar and the cover take the light or dark of Preview's backdrop,
-  never the app's theme. The Settings card keeps the app's theme, as the Display card does.
+  never the app's theme. The Settings card keeps the app's theme, as the Display card does. The backdrop's defaults
+  are the model area's cool greys ([Display modes](render-mode.md#rendering-costs-and-camera-behavior)), so Preview
+  reads as the same app, only presented.
 - **Its own view**: the model as authored (the opening pose; nothing hidden, isolated, picked, measured, exploded or
   clipped), fitted at the default angle and still, through its own perspective camera. Leaving (Exit preview, Escape,
   or another file) discards it, and the working view is as it was. The tools' and the board's keys do nothing in it.
@@ -696,7 +699,8 @@ Draw is the one drawing tool: ink on the model, for a note to the agent ([its me
   with Speed while on); Part colours (Source, then a colour or the palette; none on a board); Lighting (Quality,
   Exposure, Rotation, Softbox, Fill); Background (Colour, Opacity); Floor (a switch on its heading, on by default at
   the model's lowest point, with Colour, Opacity, Placement, Finish). Its Reset takes back only Preview's own changes.
-- **The playbar**, for a file with routines, is one row under the model: the routines (where there are two or more),
+- **The playbar**, for a file with routines, is one row under the model on the strip's surface, as Quick Edit's bar
+  is in the tools view: the routines (where there are two or more),
   Play/Pause, the scrubber and a Playback settings menu (Speed, Loop). It plays Preview's own routine; in the tools
   view a routine plays only from its tab ([Animation](#animation)), one motion at a time ([Tools](#tools)).
 - **A board's Preview** draws the whole board in 3D with the default Display, whatever the Layers tab shows: its parts

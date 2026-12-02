@@ -1820,7 +1820,8 @@ a schematic's sheet on it and a drawing on it; what cannot read a stylesheet tak
 whole picture is drawn, is set by the viewport's Background
 (`@cad/core/lib/viewportTheme.js`, `kit/look/useViewportTheme.js`, [the viewport's scheme](design-system.md#the-viewports-scheme)).
 A light 3D view uses a grey gradient (`resolveViewSceneSettings`'s `canvas` is a `[top, bottom]` pair).
-Preview keeps its studio (`previewDefaults`: `#222222` dark, white light, in the viewport's light or dark), and the
+Preview keeps its studio (`previewDefaults`: `#2c323d` dark, `#eef1f5` over a `#dde2e8` floor light, the model
+area's cool greys, in the viewport's light or dark), and the
 stills their own light backgrounds, whatever the setting.
 The marks use blue branding.
 

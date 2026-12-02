@@ -210,23 +210,23 @@ test("a view is resolved from the lists it opts into, one feature at a time", ()
   assert.deepEqual(EDGELESS_VIEW_FEATURES.modes, ["solid"]);
 });
 
-test("light Preview separates a white background from the gray floor", () => {
+test("light Preview is the viewer's cool greys: a pale blue-grey background over a floor a step deeper", () => {
   const view = resolveViewSettings({ appearance: "light" }, PREVIEW);
-  assert.equal(view.background.color, "#ffffff");
-  assert.equal(view.floor.color, "#e7e7e5");
+  assert.equal(view.background.color, "#eef1f5");
+  assert.equal(view.floor.color, "#dde2e8");
   const scene = resolveViewSceneSettings({ display: { appearance: "light" }, ...PREVIEW });
-  assert.equal(scene.render.configuration.backdrop.color, "#ffffff");
-  assert.equal(scene.render.configuration.backdrop.groundColor, "#e7e7e5");
+  assert.equal(scene.render.configuration.backdrop.color, "#eef1f5");
+  assert.equal(scene.render.configuration.backdrop.groundColor, "#dde2e8");
   assert.equal(resolveViewSettings({}, { ...PREVIEW, previewSettings: { background: { color: "#abc123" } } }).background.color, "#abc123");
 });
 
-test("dark Preview is a charcoal studio, not a black void: background and floor share one charcoal", () => {
+test("dark Preview is the dark canvas's blue-grey, not a black void: background and floor share one colour", () => {
   const view = resolveViewSettings({ appearance: "dark" }, PREVIEW);
-  assert.equal(view.background.color, "#222222");
-  assert.equal(view.floor.color, "#222222");
+  assert.equal(view.background.color, "#2c323d");
+  assert.equal(view.floor.color, "#2c323d");
   const scene = resolveViewSceneSettings({ display: { appearance: "dark" }, ...PREVIEW });
-  assert.equal(scene.render.configuration.backdrop.color, "#222222");
-  assert.equal(scene.render.configuration.backdrop.groundColor, "#222222");
+  assert.equal(scene.render.configuration.backdrop.color, "#2c323d");
+  assert.equal(scene.render.configuration.backdrop.groundColor, "#2c323d");
 });
 
 test("the floor is matte until Glossy is chosen, and a snapshot's Preview is the viewer's at its defaults", () => {

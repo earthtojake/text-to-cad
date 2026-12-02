@@ -181,9 +181,12 @@ reflection with it, so a low camera or a wide view shows no horizon line or corn
 Behind it, Background is a studio backdrop rather than a flat fill: its color lifted
 toward white behind the middle of the frame, shaded toward the corners (more for a dark
 color) and above the horizon. Its opacity carries the gradient; at zero it draws nothing.
-Light Render defaults to a pure white background and retains the slightly gray
-floor (`#e7e7e5`); dark Render's background and floor are one neutral charcoal (`#222222`), never
-black. Explicit background colors still override the mode default.
+Render's defaults are the model area's cool greys (`viewSettings.js`'s `PREVIEW_STUDIO_COLORS`), so Preview
+reads as the same app as the view it replaces, not a second scheme: light, a pale blue-grey background (`#eef1f5`,
+a step over the light gradient's top) over a floor a step deeper (`#dde2e8`); dark, background and floor one dark
+blue-grey, the dark canvas (`#2c323d`), never black. The studio's lift and shading make it a backdrop rather than
+the model area's gradient. A snapshot's Preview draws the light studio's (`engine/render/occt.py`). Explicit
+background colors still override the mode default.
 Pose and animation passes publish current placed bounds before
 drawing, and so does the exploded view wherever it comes to rest (a slider move,
 the end of its ease) and at most every 100 ms while it eases in or out. Depth and

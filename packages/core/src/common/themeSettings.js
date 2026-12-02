@@ -909,10 +909,9 @@ const WORKBENCH_BASE_THEME_SETTINGS = Object.freeze({
   }
 });
 
-// Workbench dark mode treatment: Preview's neutral grey (chroma 0, as the app's
-// dark surfaces are), at its mid-tone (#272727; Preview's stage runs #2e2e2e at
-// its centre to #222222 at its edges), so the tools view and Preview read as one
-// look; the floor's grid and axes mix toward neutral white over it. Mode
+// Workbench dark mode treatment: a neutral grey (chroma 0), at its mid-tone
+// (#272727, running #2e2e2e at its centre to #222222 at its edges); the floor's
+// grid and axes mix toward neutral white over it. Mode
 // overrides can only swap colors, not light intensities, so dark-part
 // visibility is tuned entirely through these colors: lifted ambient and
 // hemisphere-ground fill so shaded faces of dark parts keep their form and

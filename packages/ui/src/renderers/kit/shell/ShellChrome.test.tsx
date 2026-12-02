@@ -801,6 +801,8 @@ it("Preview's bar is its name and its two controls alone; it and the playbar go 
     expect([previewBar()!.querySelector('[data-preview-name]')!.textContent, cornerButtons(), previewBar()!.querySelectorAll('a, input, [role=menu]').length])
       .toEqual(['panel.harness', ['Display', 'Exit preview'], 0]);
     expect(screen.getByText('Host notice').closest('[data-preview-chrome]')!.hasAttribute('hidden')).toBe(true);
+    // The playbar is on the strip's surface, as the tools view's floating bars are.
+    expect(FLOATING_CHROME_SURFACE_CLASS.split(' ').every(name => playbar().classList.contains(name))).toBe(true);
     expect(hidden()).toBe(false);
     // Two seconds counted from the frame that shows it (16 ms frames here), so a long frame is never idle time.
     await wait(1900);

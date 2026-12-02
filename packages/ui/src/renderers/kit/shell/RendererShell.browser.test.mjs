@@ -198,7 +198,10 @@ for (const phone of [true, false]) {
     await press(pane.locator('[data-view-preview]'));
     await pane.locator('[data-preview-bar]').waitFor();
     // Preview's cover holds over its bar until its first frame is drawn (slow on a software GPU): a press waits for it.
-    await pane.locator('[data-preview-cover]').waitFor({ state: 'detached' });
+    // The cover lifted and faded out (it fades over the bar as it goes).
+  await pane.locator('[data-preview-cover]').waitFor({ state: 'detached' });
+  await page.waitForFunction(() => [...document.querySelectorAll('[data-testid="one"] [data-scheme][aria-hidden="true"].z-40')]
+    .every(cover => getComputedStyle(cover).opacity === '0'));
     const view = await pane.locator('[data-cad-canvas] canvas').first().boundingBox();
     if (phone) await page.touchscreen.tap(view.x + view.width / 2, view.y + view.height / 2); else await page.mouse.move(view.x + view.width / 2, view.y + view.height / 2);
     await pane.locator('[data-preview-bar][data-state="visible"]').waitFor();
@@ -269,7 +272,10 @@ test('a phone: every popup trigger opens on one tap and shuts on a second tap on
   await page.locator('[data-panel-sheet]').waitFor({ state: 'detached' });
   await pane.locator('[data-view-preview]').tap();
   // Preview's cover holds over its bar until its first frame is drawn (slow on a software GPU): a tap waits for it.
+  // The cover lifted and faded out (it fades over the bar as it goes).
   await pane.locator('[data-preview-cover]').waitFor({ state: 'detached' });
+  await page.waitForFunction(() => [...document.querySelectorAll('[data-testid="one"] [data-scheme][aria-hidden="true"].z-40')]
+    .every(cover => getComputedStyle(cover).opacity === '0'));
   // Its bar, brought up by a tap on the picture if it has gone, then its Settings.
   const view = await pane.locator('[data-cad-canvas] canvas').first().boundingBox();
   await page.touchscreen.tap(view.x + view.width / 2, view.y + view.height / 2);
@@ -621,7 +627,8 @@ test('a toolbar button under the pointer is seen on its surface in the dark, ove
 });
 
 // Preview's chrome over the model is drawn in the backdrop's ink, not the app's: in the dark app over a light backdrop
-// (the viewport's Background light, so Preview's own backdrop white), its name and its buttons read dark on it.
+// (the viewport's Background light, so Preview's own backdrop its light blue-grey), its bar is the light frost, and its
+// name and its buttons read dark on it, as the navbar's do on the navbar.
 test('Preview\'s bar takes the backdrop\'s ink: dark text on a light backdrop in the dark app, at 4.5:1 or more', async (t) => {
   const origin = await serve(t);
   const { page, errors } = await newPage(t);
@@ -632,17 +639,31 @@ test('Preview\'s bar takes the backdrop\'s ink: dark text on a light backdrop in
   await pane.getByRole('button', { name: 'Preview', exact: true }).click();
   const bar = pane.locator('[data-preview-bar]');
   await bar.waitFor();
-  const read = await bar.evaluate(element => {
+  // The cover lifted and faded out (it fades over the bar as it goes).
+  await pane.locator('[data-preview-cover]').waitFor({ state: 'detached' });
+  await page.waitForFunction(() => [...document.querySelectorAll('[data-testid="one"] [data-scheme][aria-hidden="true"].z-40')]
+    .every(cover => getComputedStyle(cover).opacity === '0'));
+  // The bar up (the pointer over the view) and faded in.
+  const box = await bar.boundingBox();
+  await page.mouse.move(box.x + box.width / 2, box.y + 120);
+  await page.waitForFunction(() => getComputedStyle(document.querySelector('[data-testid="one"] [data-preview-bar]')).opacity === '1');
+  // The ground the bar's ink stands on, as drawn: its frost over the backdrop, read between its name and its controls.
+  const shot = PNG.sync.read(await page.screenshot({ clip: { x: box.x + box.width / 2 - 8, y: box.y + box.height / 2 - 4, width: 16, height: 8 } }));
+  const ground = [0, 1, 2].map(channel => {
+    let sum = 0;
+    for (let at = channel; at < shot.data.length; at += 4) sum += shot.data[at];
+    return sum / (shot.data.length / 4);
+  });
+  const read = await bar.evaluate((element, ground) => {
     const rgb = value => value.match(/[\d.]+/g).slice(0, 3).map(Number);
     const lum = ([r, g, b]) => [r, g, b].map(v => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; })
       .reduce((sum, v, at) => sum + v * [0.2126, 0.7152, 0.0722][at], 0);
     const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
-    const backdrop = [255, 255, 255];
     const name = element.querySelector('[data-preview-name]'), button = element.querySelector('[data-preview-controls] button');
-    return { scheme: element.getAttribute('data-scheme'), name: ratio(rgb(getComputedStyle(name).color), backdrop), button: ratio(rgb(getComputedStyle(button).color), backdrop) };
-  });
+    return { scheme: element.getAttribute('data-scheme'), ground, name: ratio(rgb(getComputedStyle(name).color), ground), button: ratio(rgb(getComputedStyle(button).color), ground) };
+  }, ground);
   assert.equal(read.scheme, 'light');
-  assert.ok(read.name >= 4.5 && read.button >= 4.5, `the bar reads on the backdrop: ${JSON.stringify(read)}`);
+  assert.ok(read.name >= 4.5 && read.button >= 4.5, `the bar reads on its frost: ${JSON.stringify(read)}`);
   assert.deepEqual(errors, []);
 });
 
