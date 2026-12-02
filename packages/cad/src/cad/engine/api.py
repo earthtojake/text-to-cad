@@ -766,7 +766,15 @@ def _exported(order: dict[str, Any], spec: dict[str, Any], shown: Callable[[str]
     (``_by_occt``), the same bytes as the kernel writes; every other export by the kernel's writers -- in this process
     where it holds the kernel (or needs none: a mesh file's), else in a process of the kernel's environment
     (``_by_kernel``: for the ``cad`` command, the installation's base). ``daemon=False`` says the same: the work is
-    this process's either way. Its progress frames go to ``progress`` where one is given (``progress.py``)."""
+    this process's either way. Its progress frames go to ``progress`` where one is given (``progress.py``). A still
+    (``snapshot``: an order with ``draw``) is drawn where ``snapshot`` sends it, untouched here."""
+    if daemon and order.get("draw") is not None:
+        done = _ask(order, lambda message: shown(message["log"]), progress)["done"]
+        _heard("reports", done.get("reports"))
+        failed = [report for report in done.get("reports") or [] if not report.get("ok")]
+        if failed:
+            raise EngineError(failed[0].get("error") or f"the build of {failed[0].get('model')} failed")
+        return done
     if "id" in spec:
         path = _file_of(spec["id"], held)
         if path is None:
