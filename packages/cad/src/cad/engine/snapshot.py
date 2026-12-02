@@ -1009,7 +1009,7 @@ def _in_software(document: Path, stills: list[Still], source: Any) -> list[tuple
     """The stills of a file drawn in this process by the software renderer (``render/stills.py``): each one's PNG
     bytes and report; None for what it does not draw yet, which OpenGL draws as before: a build's document held in
     memory (``source``), one named by its id, and ``render.core.NOT_YET``'s."""
-    # WP5b removes this: the stills the software renderer does not draw yet, sent on to OpenGL's route.
+    # The one place a still leaves the software renderer: what it does not draw yet goes on to the OpenGL route.
     if source is not None or by_id(document):
         return None
     from cad.engine.render.core import NotDrawnYet
