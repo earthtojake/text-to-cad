@@ -722,6 +722,12 @@ def _exported(order: dict[str, Any], spec: dict[str, Any], shown: Callable[[str]
     if done is None:
         done = _here_or_kernel(order, shown, progress)
     _heard("reports", done.get("reports"))
+    if WROTE is not None:
+        for row in done.get("files") or []:
+            try:
+                WROTE(row)
+            except Exception:  # noqa: BLE001 - what a listener makes of a file never fails the export
+                pass
     failed = [report for report in done.get("reports") or [] if not report.get("ok")]
     if failed:
         raise EngineError(failed[0].get("error") or f"the build of {failed[0].get('model')} failed")
@@ -739,6 +745,9 @@ LIVE: Callable[[str], dict[str, Any] | None] | None = None
 #: command's (``cad_server.engine.cli``: the installation's base, made on first need, saying so). None, or a
 #: process that holds the kernel: this interpreter.
 KERNEL: Callable[[], str] | None = None
+#: Told each file an export wrote (its row: ``path``, ``kind``, ``bytes``, an xbf's ``parts``), where something in
+#: this process keeps what it knows of files: the ``cad`` command's (the library's note of an xbf's part count).
+WROTE: Callable[[dict[str, Any]], None] | None = None
 
 
 def _live(ident: str) -> dict[str, Any] | None:

@@ -584,7 +584,8 @@ def found_here() -> None:
     """What the library's verbs (``cad.engine.api``) ask of this command, set as it starts: where a document id's
     file is (``api.LOCATE``: the library's files, every one a page opened or a build wrote) and the Python of the
     kernel's environment for a process whose own holds none (``api.KERNEL``: the installation's base, made here on
-    first need, each line of its making said on stderr)."""
+    first need, each line of its making said on stderr); and the part count of an xbf an export wrote
+    (``api.WROTE``)."""
     from cad.engine import api
 
     def located(ident: str) -> str | None:
@@ -597,7 +598,15 @@ def found_here() -> None:
 
         return str(base.ensure(told=lambda line: print(line, file=sys.stderr, flush=True)).python)
 
-    api.LOCATE, api.KERNEL = located, kernel
+    def wrote(row: dict[str, Any]) -> None:
+        # An .xbf written is counted in the cache's note of it (``library.Notes.count``), as the engine counted the
+        # ones it wrote: its row says Part or Assembly without the file ever being read.
+        if row.get("kind") == "xbf" and type(row.get("parts")) is int and isinstance(row.get("path"), str):
+            from cad_server.engine.library import Notes
+
+            Notes().count(row["path"], row["parts"])
+
+    api.LOCATE, api.KERNEL, api.WROTE = located, kernel, wrote
 
 
 def told_state(source: Any, doing: str) -> None:
