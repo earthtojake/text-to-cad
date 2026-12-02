@@ -46,7 +46,7 @@ import { VIEWPORT_INSET_PX, VIEWPORT_STACK_BOTTOM, VIEWPORT_TOP_BAR_PX } from ".
  *   docked panel mounted, out of sight, so a tree keeps its state.
  * - **One area**, the whole view: the stage (and the picture in it), the strip's layer and the alert card's all fill
  *   it, so everything centred over the picture is centred on the same box whatever the panel does; only a fit knows
- *   where the panel stands (`lib/panelClearance.js`).
+ *   where the panel stands (`lib/fitClearance.js`).
  * - **The strip's column** at the top centre of the WHOLE view, always: no panel moves it, and where it meets one it
  *   stands over it (a layer of its own over the panels, `data-view-top-layer`); on a phone, the same. In it the strip (`tools`),
  *   the tool in hand's row (`toolRow`), the view catching up (`status`), and the tool stack
@@ -61,7 +61,7 @@ import { VIEWPORT_INSET_PX, VIEWPORT_STACK_BOTTOM, VIEWPORT_TOP_BAR_PX } from ".
  *   strip), again whenever the column, the stage or what stands in the top-right corner changes.
  * - **The top-right**: the corner (below), and under it (`ViewportTopRight`, `--cad-corner-below`, measured) the host's
  *   notice once the view is up.
- * - **Quick Edit's bar** (`quickEdit`), in the same layer, at the bottom, centred on the whole view: 400px at
+ * - **Quick Edit's bar** (`quickEdit`), in the same layer, at the bottom, centred on the whole view: 560px at
  *   most, narrower only with the view (16px in from each side); a phone's the view's full
  *   width less its 8px inset a side, never capped, above its safe area (`quickEditRowStyle`). The measure writes how
  *   far its top stands off the view's bottom (`--cad-quick-edit-reserve`), which the tool stack's column stops clear
@@ -317,8 +317,8 @@ export default function ViewFrame({ rootRef = null, surface = null, className = 
       {panelNode}
       {sheetFrost}
       {sheetNode}
-      {/* The stage: the whole view, whatever the panel does, the picture filling it; a fit frames in what an open panel
-          leaves of it. A layer of its own (`isolate`), under the panel: what stands on the picture (the loading cover,
+      {/* The stage: the whole view, whatever the panel does, the picture filling it; a fit frames on it, open panel or
+          not. A layer of its own (`isolate`), under the panel: what stands on the picture (the loading cover,
           the corner, Preview's chrome) never covers the panel, whatever its own z (`docs/design-system.md`, "Layering"). */}
       <div ref={stageRef} className="@container/cad-viewport pointer-events-none relative isolate min-h-0 min-w-0 flex-1"
         data-cad-canvas={stageColor ?? ""} style={stageVariables}>
@@ -391,9 +391,9 @@ const TOOLBAR_POSITION = Object.freeze({ top: INSET, left: INSET, right: INSET, 
 const CORNER_CONTROLS = "[data-view-cube], [data-zoom-pill]";
 const CORNER_BOXES = `[data-viewport-top-right] [data-viewport-notice], ${CORNER_CONTROLS}`;
 const MEASURED = ["--cad-tools-bottom", "--cad-top-right-left", "--cad-corner-below", "--cad-quick-edit-reserve"];
-// Quick Edit's bar: 400px at most, centred on the whole view, narrower only with the view, 16px in from each side; a
+// Quick Edit's bar: 560px at most, centred on the whole view, narrower only with the view, 16px in from each side; a
 // phone's the view's width less its 8px inset a side, uncapped, above the safe area. Placed by CSS alone: nothing moves it.
-const QUICK_EDIT_MAX_PX = 400;
+const QUICK_EDIT_MAX_PX = 560;
 const QUICK_EDIT_MARGIN_PX = 16;
 const quickEditRowStyle = mobile => (mobile
   ? { left: INSET, right: INSET, bottom: `calc(${INSET} + env(safe-area-inset-bottom, 0px))` }

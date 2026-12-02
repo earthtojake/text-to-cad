@@ -300,7 +300,7 @@ by tab (one tab is a plain title, in the tabs' own block, so the head never chan
 12px text size and 28px rows, a row's one glyph on the 16px line and its name 32px in. What is picked is read in Quick
 Edit's chip list (each reference its kind and key facts: `kit/inspector/inspect.js`'s descriptions); the hover tip over
 the canvas is the frame's (`kit/shell/ViewFrame.jsx`). Open, the panel stands over the picture's left edge and nothing
-moves for it, a fit framing the model in what it leaves (`lib/panelClearance.js`); collapsed, a mouse
+moves for it, a fit framing the model on the whole view as if it were shut; collapsed, a mouse
 resting on its toggle peeks it over the model, a floating card 4px in from the edges, its content where the docked
 panel's is, kept nowhere and pinned only by the toggle (`kit/shell/usePanelPeek.js`); until the
 person opens or closes it on a file, it follows the view, collapsed where under 640px of the view would stay clear, never

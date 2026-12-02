@@ -16,7 +16,7 @@ around it are few, and each stands in the same place for every file.
 | Region | Holds | Never holds | Why |
 |---|---|---|---|
 | **Navbar**, floating over the picture's top | Left: the panel toggle, the logo's app menu, Back and Forward (the CAD app), the file's name and its ⋯. Right: a put-away alert, Display, Preview, the host's actions, the update button | Tools, a switch for one file type, the camera | One bar, the same over every file and the home, so each control is where the person last found it |
-| **Panel**, over the picture's left edge | The file's structure (Model, Links, Parts, Nets, Layers), then what the file declares (Params, Joints, Animation), and one search over its trees | Tools, how the picture is drawn, what is selected | It is where the file is read and where its own settings are set. One panel keeps structure and settings together; it floats, so opening it moves nothing, and a fit frames the model beside it |
+| **Panel**, over the picture's left edge | The file's structure (Model, Links, Parts, Nets, Layers), then what the file declares (Params, Joints, Animation), and one search over its trees | Tools, how the picture is drawn, what is selected | It is where the file is read and where its own settings are set. One panel keeps structure and settings together; it floats, so opening it moves nothing, and a fit frames the model as if it were shut |
 | **Tool strip**, top centre of the view | The file's own tools, and under it the row of the tool in hand | View controls (Display, Preview, projection, zoom), a tool the file cannot use | Tools are used most, so they stay in reach, in the same place and order in every file |
 | **The corner**, top right of the view | Camera navigation only: a 3D view's axis balls (with their Home and Flip) or view cube, the person's choice; one "100%" zoom menu on a flat view | Display settings, tools, +/− buttons | The corner is where the picture is looked at from. A setting or a tool there would mix moving the camera with changing the picture |
 | **Display card**, under the navbar at the right | How the picture is drawn: Projection, Style, Background, Show grid, and a board's Side and Mode | A camera reset, anything changed often | One place for every file type, so a person always finds it. It is changed now and then, so it waits behind a button |
@@ -41,9 +41,8 @@ These reasons decide the cases the table does not:
 - **Nothing moves under the pointer.** No panel pushes anything, the model included: the picture fills the view under
   the navbar and the panel floats over its left edge, as Fusion's Browser does. Everything drawn over the view (the
   strip and the tool row, Quick Edit, the alert card, the loading step, the update line, the selection bars, a
-  drawing's empty line, Preview's chrome) is centred on the whole view, the panel open or shut. Only a fit knows where
-  the panel stands: it frames the model in the room there is (right of an open panel), opening or closing the panel
-  moves nothing, and the next fit frames in the room there is then ([The panel](#the-panel)). What is drawn on the model (labels, measurements, ink) and
+  drawing's empty line, Preview's chrome) is centred on the whole view, the panel open or shut, and so is a fit: the
+  panel never moves the model, open, shut or toggled ([The panel](#the-panel)). What is drawn on the model (labels, measurements, ink) and
   the corner stay with it. Search replaces the panel's head row. A card opens over the view and never pushes it.
 - **What belongs to the picture takes the picture's colours.** Whatever is drawn over a 2D or 3D view (the loading
   cover, the update line, the corner, Preview's bar and cover) follows the view's Background or Preview's backdrop,
@@ -134,12 +133,12 @@ phone's sheet, are the frosted surface ([The frosted surface](design-system.md#t
   right: it reads as the navbar beside it, with a soft hint of the model through it (`FlatPanel.jsx`,
   `PanelSurface.jsx`, `sidebars.js`). It takes every press over it.
 - **Open, it overlays; nothing moves.** The picture keeps the whole view, and showing or hiding the panel moves
-  neither the model nor anything over it. Zoom to fit is always based on the room there is: a fit (the first framing,
-  F, Zoom to fit, Zoom to selection, a cube face) frames the model right of an open panel, by the cameras' view offset
-  in 3D, so the orbit still turns about the model's centre, and by a flat view's own fit on a board, schematic or
-  drawing (`lib/panelClearance.js`). Toggling the panel changes the room but moves nothing; the next fit frames the
-  model in the room there is then. Why: as in Fusion, a glance at the tree should not move the model, and a panel that
-  pushed moved it on every toggle.
+  neither the model nor anything over it. A fit (the first framing, 100%, F, Zoom to fit, Zoom to selection, Home)
+  frames the model the same whether the panel is open or not: centred on the whole view across, and down in the room
+  between the tool strip (with its row) and Quick Edit, an equal margin above and below (`lib/fitClearance.js`; the
+  cameras' view offset in 3D, so the orbit still turns about the model's centre, and a flat view's own fit on a board,
+  schematic or drawing). Why: one rule, never pushed by the sidebar; as in Fusion, a glance at the tree should not move
+  the model, and a panel that pushed moved it on every toggle.
 - **Collapsed, it leaves nothing** over the model: no rail, no hot edge. A pick never opens it.
 - **The peek.** A mouse or pen resting 250ms on the toggle (`PANEL_PEEK_DELAY_MS`) shows the collapsed panel as a card
   over the view, 4px in from the window's left, the navbar and the view's bottom, its contents where a pinned panel's
@@ -272,7 +271,7 @@ The bar where a person writes a note to their agent about what is on screen (`Qu
 - **One row at rest**: the note ("Describe a change…") with its buttons at the right of its last line. A row of
   attachments appears above it only while something is attached; the bar grows upward, its bottom and note in place.
   One solid surface, the strip's, at rest and in use: no dimmed rest state.
-- **Placement**: 16px off the bottom, centred on the whole view, at most 400px wide (else the view less 16px a side),
+- **Placement**: 16px off the bottom, centred on the whole view, at most 560px wide (else the view less 16px a side),
   placed by CSS alone: no panel moves it, and where they meet it stands over the panel. On a phone it spans the view
   less 8px a side, above the safe area. The bottom of the view is Quick Edit's alone.
 - **The note** grows upward as it is written (never on focus) to four lines, then scrolls, its scrollbar at the bar's
@@ -797,7 +796,9 @@ A file shown in a page of its own takes the keyboard where nothing else has it, 
 - **Autoplay for routines.** Settings last a session, so a switch to play on open saved nothing.
 - **A scrim behind the phone's panel sheet.** The view stays readable beside the sheet, and a tap on it closes it.
 - **A panel that pushes the model.** Every toggle moved the model, and every overlay needed its own sum to stay on the
-  view's centre. The panel floats, as Fusion's Browser does, and only a fit accounts for it.
+  view's centre. The panel floats, as Fusion's Browser does.
+- **A fit framed right of an open panel.** The same model framed differently with the panel open or shut, and a fit
+  pushed by the sidebar. A fit is centred on the whole view, the panel open or not.
 - **A panel with no surface, its rows drawn on the picture.** Tried, with a halo round the text: it read as outlined
   text over geometry. The frosted surface reads in both themes over any model.
 - **A frosted navbar, strip and Quick Edit, the model running under the navbar.** Tried: thin glass over a busy model
