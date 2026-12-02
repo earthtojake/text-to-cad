@@ -1,6 +1,6 @@
 import { useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { toast } from 'sonner';
-import { ExportRequestError, exportPause, type CadDocumentExports, type ExportJob, type ExportRequest, type ExportService } from '@cad/core/client';
+import { ExportRequestError, exportPause, isEngineUnreachable, type CadDocumentExports, type ExportJob, type ExportRequest, type ExportService } from '@cad/core/client';
 import type { DownloadPort, ExportRecord } from '../host/types.js';
 import { ViewerElementContext } from '../host/context.js';
 import { DropdownMenuItem, DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger } from '../primitives/dropdown-menu.jsx';
@@ -13,7 +13,7 @@ import { useControlUsage } from '../usage/controls.js';
 
 type Translate = ReturnType<typeof useI18n>['t'];
 const message = (error: unknown) => error instanceof Error ? error.message : String(error);
-// A refusal (4xx) is the export's answer; a dropped connection or a 5xx is asked again.
+// A refusal (4xx) is the export's answer; a dropped connection or a 5xx is asked again, once the job has begun.
 const retryable = (error: unknown) => !(error instanceof ExportRequestError) || error.status >= 500;
 const running = (job: ExportJob) => job.state === 'queued' || job.state === 'running' || job.state === 'cancelling';
 
@@ -53,7 +53,8 @@ function jobFeed(service: ExportService & Partial<Pick<CadDocumentExports, 'foll
 /**
  * One export, as a browser download is: its toast says it is being prepared ("Preparing
  * bracket.step…", spinning) while the job is queued or running, and also while the connection is
- * down and asked again; once the file is ready it is handed to the browser (whose own downloads
+ * down and asked again (an export the backend never answered at all is no job: its toast says at once that it needs
+ * the backend); once the file is ready it is handed to the browser (whose own downloads
  * decide where it goes, and say so) and the toast goes that moment, with no success toast of its
  * own; or the toast is the engine's one-line reason, kept until dismissed. A request made from the menu learns
  * its session's epoch first and is kept with it (`onRequest`), so a reload reconnects to its job
@@ -96,6 +97,9 @@ async function runExport({ record, service, downloads, t, signal, onRequest }: {
     } catch (failure) {
       if (signal.aborted) return;
       if (!retryable(failure)) { fail(message(failure)); return; }
+      // An export asked of a backend that does not answer never began: said at once, in the toast's one line, and not
+      // asked again. One under way when it went is waited for (it may be running still), as below.
+      if (!job && isEngineUnreachable(failure)) { fail(t()('live.needed')); return; }
       // The toast keeps spinning: the job may still be running, and the poll resumes on its own.
       await exportPause(Math.min(1000 * 2 ** failures++, 10000), signal);
     }

@@ -1,5 +1,5 @@
 import { useMemo, useSyncExternalStore } from 'react';
-import { isEngineGone, isEngineRefused, type ViewportBackground } from '@cad/core/client';
+import { isEngineRefused, type ViewportBackground } from '@cad/core/client';
 import { FileViewer } from '@cad/ui/file-viewer';
 import { LoadingStep, ViewerLoadingOverlay } from '@cad/ui/file-viewer/presentation';
 import { LibraryFrame } from '@cad/ui/library';
@@ -9,7 +9,7 @@ import type { TabStore } from '@cad/ui/tab-store';
 import { useAppearance } from '@cad/ui/shell';
 import { pageAddress, readDocumentId } from './client/workbench/fileParam.js';
 import { useSystemScheme } from './App';
-import { EngineStopped } from './EngineStopped';
+import { LinkReplaced } from './LinkReplaced';
 import { useViewerLinks } from './host/viewerLinks.js';
 
 // While the page asks the server what it is (`main.tsx`), its own files are not known: a source whose every question
@@ -23,7 +23,8 @@ const hrefOf = (target: { home?: { view: string } }) => ('home' in target && tar
 const FILE_ACTIONS = { perform: { 'copy-link': NOTHING } };
 
 /**
- * What the page shows while it asks the server what it is, and if the server does not answer. Asking, it is the app's
+ * What the page shows while it asks the server what it is, and if the server does not answer (one that answers and
+ * refuses the page's token: its link was replaced, `LinkReplaced`). Asking, it is the app's
  * own frame as the app's first frame draws it — the real file viewer (`FileViewer`), in its opening phase: the navbar
  * at its height with its border, the logo first (the link home it will be), the panel's toggle where it will be, the name's
  * place empty and the ⋯ beside it; for a document's page the panel's stand-in, open where the file's kept choice and the page's
@@ -57,8 +58,8 @@ export function StartingView({ error, tabStore, background = null }: { error?: E
         <div className="flex min-w-0 flex-1 items-center justify-center px-4"><LoadingStep label={translateIn(locale, 'loading.preparingView')} /></div>
       </LibraryFrame></div>,
   }), [record.settings.library.panel, locale]);
-  if (error) return <I18nProvider locale={locale}><div className="fixed inset-0 overflow-hidden bg-background">{isEngineGone(error)
-    ? <EngineStopped locale={locale} refused={isEngineRefused(error)} />
+  if (error) return <I18nProvider locale={locale}><div className="fixed inset-0 overflow-hidden bg-background">{isEngineRefused(error)
+    ? <LinkReplaced locale={locale} />
     : <EmptyState title={translateIn(locale, 'app.start.notAnswering')} description={error.message} />}</div></I18nProvider>;
   return <div className="fixed inset-0 flex flex-col overflow-hidden" inert data-starting-view="">
     <div className="isolate min-h-0 flex-1">

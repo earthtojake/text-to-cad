@@ -14,6 +14,7 @@ import { TooltipHint } from "../primitives/tooltip.jsx";
 import { TREE_GLYPH_STROKE } from "../primitives/tree-row.jsx";
 import { documentKind } from "@cad/core/lib/fileFormats.js";
 import type { HomeProject, HomeRow, Workspace } from "@cad/core/client";
+import { isEngineUnreachable } from "@cad/core/client";
 import { importer, isDocument, placeOf, usePlace, type ImportedProject } from "./home.js";
 import { useI18n } from "../i18n/index.js";
 import type { LibraryLayout, LibrarySort } from "../tab-store/tabRecord.js";
@@ -480,7 +481,8 @@ export function ModelLibrary({ workspace, onOpen, layout = "grid", onLayoutChang
     }
     return image;
   }, [workspace]);
-  const fail = (failure: unknown) => setError(message(failure));
+  // A backend that did not answer is said in the place's line as plainly as anything is: the action needs it.
+  const fail = (failure: unknown) => setError(isEngineUnreachable(failure) ? t("live.needed") : message(failure));
   // The document being opened: the host may take a moment, and a second press must not open twice.
   const [opening, setOpening] = useState<string | null>(null);
   const open = (item: HomeRow) => {
@@ -1016,7 +1018,7 @@ export function ModelLibrary({ workspace, onOpen, layout = "grid", onLayoutChang
     : place.view === "project" && !shownProject ? line("gone", projectsFailed ? t("home.projectsFailed") : t("home.projectGone"))
       : shownProject?.missing ? line("missing", t("home.projectMissing"))
         : reading ? <Placeholders layout={layout} />
-          : place.view === "project" && unread ? line("failed", t("home.folderFailed"))
+          : place.view === "project" && unread ? line("failed", shown.unreachable ? t("live.needed") : t("home.folderFailed"))
             : empty && place.view === "recents" ? welcome
               : !inPlace.length && !folders.length ? line("empty", searching ? t("home.noMatchingModels") : nothing)
                 : !matching.length && !folders.length ? line("unmatched", t("home.noMatchingModels"), true)
@@ -1064,7 +1066,7 @@ export function ModelLibrary({ workspace, onOpen, layout = "grid", onLayoutChang
           {backControl}
           {lists ? <div className={cn("flex flex-none items-center gap-2", !backControl && "ml-auto")} data-library-toolbar="">{sortMenu}{layoutSwitch}</div> : null}
         </div>
-        {error || (unread && place.view !== "project") ? <p className="m-0 text-destructive" role="alert" data-library-error="">{error || shown.error}</p> : null}
+        {error || (unread && place.view !== "project") ? <p className="m-0 text-destructive" role="alert" data-library-error="">{error || (shown.unreachable ? t("live.needed") : shown.error)}</p> : null}
         {note && note.at === here ? <p className="m-0 text-foreground" role="status" data-library-note="">{note.text}</p> : null}
         {body}
       </main>

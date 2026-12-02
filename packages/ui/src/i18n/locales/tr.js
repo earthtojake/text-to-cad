@@ -169,11 +169,11 @@ export default {
 
   // The page before the viewer answers (`apps/web`'s starting view).
   "app.start.notAnswering": "CAD yanıt vermiyor",
-  "app.engine.notRunning": "CAD çalışmıyor.",
-  "app.engine.startIt": "Ajanınız CAD'i bir sonraki kullanışında ya da siz CAD uygulamasını açtığınızda yeniden başlar; bu sayfa kendiliğinden yeniden bağlanır.",
   "app.engine.linkReplaced": "Bu bağlantı artık çalışmıyor.",
   "app.engine.openNewLink": "Ajanınızdan modeli yeniden açmasını isteyin ve yeni bağlantıyı kullanın.",
-  "app.engine.reload": "Yeniden yükle",
+  "live.not": "Canlı değil",
+  "live.notHint": "CAD geri gelene kadar dosyalardaki değişiklikler burada görünmez; bu sayfa kendiliğinden yeniden bağlanır.",
+  "live.needed": "Bunun için CAD gerekiyor, ancak bu sayfa şu anda CAD'e ulaşamıyor.",
   "share.gone.title": "Bu paylaşılan modelin süresi dolmuş ya da model silinmiş.",
   "share.gone.detail": "Paylaşılan bir model, son paylaşıldığı andan sonra 7 gün kalır. Paylaşan kişi onu yeniden paylaşabilir.",
   "share.damaged.title": "Bu paylaşılan model hasarlı.",

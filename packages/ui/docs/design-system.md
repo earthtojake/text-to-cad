@@ -348,6 +348,8 @@ One component for each job. A renderer brings its tools, rows, tabs and state, b
 | A control's label; a scroll region | `FieldLabel`; `ScrollArea` | `primitives/field-label.jsx`, `primitives/scroll-area.jsx` |
 | Loading | `LoadingStep`, over `Progress` | `loading/LoadingStep.jsx` |
 | A status screen | `EmptyState` with a `StatusAction` | `file-viewer/navigation/EmptyState.jsx` |
+| The page no longer hearing its backend, in the navbar | `NotLiveMark` | `file-viewer/navigation/NotLiveMark.jsx` |
+| An action the backend did not answer, said beside its control | `UnreachableLine`, said by `sayUnreachable(error)` | `file-viewer/unreachable.jsx` |
 | A dialog, a sheet | `Dialog` or `AlertDialog`; `Sheet` | `primitives/dialog.jsx`, `primitives/sheet.jsx` |
 | Finding and opening any document | `DocumentSearch` | `search/DocumentSearch.tsx` |
 

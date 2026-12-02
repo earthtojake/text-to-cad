@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { isEngineGone, isEngineRefused, requestViewerJson } from "./request.js";
+import { fetchViewer, isEngineRefused, isEngineUnreachable, requestViewerJson } from "./request.js";
 
 const url = "/api/artifact?file=part.step";
 
@@ -109,15 +109,17 @@ test("a bounded GET is bounded by the server's silence: a long answer that keeps
   });
 });
 
-test("an engine gone is nothing answering, or an engine that does not know this page's token", async () => {
+test("a backend unreachable is nothing answering; one that refuses this page's token is told apart", async () => {
   const failed = (reply) => requestViewerJson(url, {}, "catalog", { fetch: reply }).catch((error) => error);
-  assert.equal(isEngineGone(await failed(async () => { throw new TypeError("Failed to fetch"); })), true);
-  const refused = async () => new Response(JSON.stringify({ error: "engine token required" }), { status: 403 });
-  assert.equal(isEngineGone(await failed(refused)), true);
-  // The second is told apart: an engine runs, and refuses the page's token.
-  assert.equal(isEngineRefused(await failed(refused)), true);
-  assert.equal(isEngineRefused(await failed(async () => { throw new TypeError("Failed to fetch"); })), false);
-  const other = async () => new Response(JSON.stringify({ error: "Host is not a local name" }), { status: 403 });
-  assert.equal(isEngineGone(await failed(other)), false);
-  assert.equal(isEngineGone(new Error("Failed to fetch")), false);
+  const nothing = await failed(async () => { throw new TypeError("Failed to fetch"); });
+  const refused = await failed(async () => new Response(JSON.stringify({ error: "engine token required" }), { status: 403 }));
+  assert.deepEqual([isEngineUnreachable(nothing), isEngineRefused(nothing)], [true, false]);
+  // An answer, even a refusal of the page's token, is no backend away: the link is what no longer works.
+  assert.deepEqual([isEngineUnreachable(refused), isEngineRefused(refused)], [false, true]);
+  const other = await failed(async () => new Response(JSON.stringify({ error: "Host is not a local name" }), { status: 403 }));
+  assert.deepEqual([isEngineUnreachable(other), isEngineRefused(other)], [false, false]);
+  assert.equal(isEngineUnreachable(new Error("Failed to fetch")), false);
+  // A request sent as it is (`fetchViewer`: a computer action's POST) fails the same way where nothing answers.
+  const sent = await fetchViewer(async () => { throw new TypeError("Failed to fetch"); }, url, { method: "POST" }, "reveal").catch((error) => error);
+  assert.deepEqual([isEngineUnreachable(sent), sent.failure.operation, sent.failure.method], [true, "reveal", "POST"]);
 });

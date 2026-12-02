@@ -3,7 +3,7 @@ import { cleanup, render, screen, waitFor, within, act } from '@testing-library/
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { toast } from 'sonner';
-import { ExportRequestError, exportPause } from '@cad/core/client';
+import { ExportRequestError, ViewerRequestError, exportPause } from '@cad/core/client';
 import { ExportControls } from '../../dist/export/ExportControls.js';
 import { useExportView } from '../../dist/export/context.js';
 import { I18nProvider } from '../../dist/i18n/index.js';
@@ -233,6 +233,18 @@ it('a dropped connection keeps the toast spinning until the poll resumes, then t
   await finish(id);
   await waitFor(() => expect(toasts()).toEqual([]));
   expect(downloads.save).toHaveBeenCalledTimes(1);
+});
+
+it('an export asked of a backend that does not answer says at once that it needs CAD, and is not asked again', async () => {
+  const { service } = server();
+  service.create.mockRejectedValueOnce(new ViewerRequestError({ operation: 'export', url: '/api/documents/doc/exports', method: 'POST', kind: 'network', detail: 'Failed to fetch' }));
+  const downloads = { save: vi.fn() };
+  const paused = vi.mocked(exportPause).mock.calls.length;
+  mount(service, downloads);
+  const user = userEvent.setup({ skipHover: true });
+  await exportOnce(user);
+  expect((await shown('error', 'This needs CAD, which this page can’t reach right now.')).buttons).toEqual(['Dismiss export status']);
+  expect([service.create.mock.calls.length, vi.mocked(exportPause).mock.calls.length - paused, service.status.mock.calls.length]).toEqual([1, 0, 0]);
 });
 
 it('an export under way when the page reloaded picks up again by its request; one whose engine has gone since is its error', async () => {

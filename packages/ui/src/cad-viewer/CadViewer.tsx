@@ -25,6 +25,8 @@ import { ControlUsageProvider } from '../usage/controls.js';
 import { WhatsNewDialog } from '../whats-new/WhatsNewDialog.js';
 import { DocumentSearch, useDocumentSearch } from '../search/DocumentSearch.js';
 import { hostAlertSlot } from './hostAlert.js';
+import { sayUnreachable, UnreachableLine } from '../file-viewer/unreachable.jsx';
+import { NotLiveMark } from '../file-viewer/navigation/NotLiveMark.jsx';
 
 /** One folder of a project, as one word. */
 const folderKey = (project: string, path: string) => JSON.stringify([project, path]);
@@ -94,6 +96,15 @@ export interface CadViewerProps {
   shell?: ViewerShell;
   /** The host's notice: a file's viewport, top-right, once the file is on screen; never the home. */
   notice?: ReactNode;
+  /**
+   * Whether the page hears its backend (default true). False: the navbar's "Not live" mark, over a file and over the
+   * home, while everything on screen stays as it is and keeps working; the host says true again once it hears it.
+   */
+  connected?: boolean;
+  /**
+   * A failure nothing on screen says. One where the backend did not answer an action a person asked for is said
+   * beside the control they used (`UnreachableLine`), and not handed on.
+   */
   onError?(error: Error): void;
 }
 
@@ -114,7 +125,9 @@ const isPlace = (value: unknown): value is HomeLocation => {
  * each document it shows for the home, and says it was opened. It goes where the host's history says, and moves it.
  */
 export function CadViewer({ client, workspace = null, home: homeAllowed = true, history: historyPort, host, tabStore, live, onShown,
-  shell = {}, notice, onError = reportError }: CadViewerProps) {
+  shell = {}, notice, connected = true, onError: reported = reportError }: CadViewerProps) {
+  // An action the backend did not answer is said beside its control; any other failure is the host's.
+  const onError = useCallback((error: Error) => { if (!sayUnreachable(error)) reported(error); }, [reported]);
   const { colorScheme, language, appSettings, update, alert = null, whatsNew, display } = shell;
   // The language the host names: the pages drawn here (the home, a file that will not open) read in it.
   const locale = host.environment.locale;
@@ -321,9 +334,11 @@ export function CadViewer({ client, workspace = null, home: homeAllowed = true, 
       fileMenuItems={menu || host.sharedFiles ? <>{menu}{host.sharedFiles ? <SharedFilesItem url={host.sharedFiles.url} /> : null}</> : null}
       overlay={<>{overlay}{homed && workspace ? <DocumentSearch search={search} workspace={workspace} onOpen={open} navigation={viewerHost.navigation} current={searchCurrent} onError={onError} /> : null}</>}
       onSearch={homed ? search.show : null} file={file || null} name={name} filePath={shownPath} host={viewerHost} renderers={renderers} state={state} onStateChange={onStateChange}
-      colorScheme={colorScheme} language={language} appSettings={appSettings} history={homed ? history : undefined} project={project} onImportFolder={onImportFolder} notice={notice} onError={onError} presentation={presentation} />}</ExportControls>
+      colorScheme={colorScheme} language={language} appSettings={appSettings} history={homed ? history : undefined} project={project} onImportFolder={onImportFolder} notice={notice} onError={onError} presentation={presentation}
+      navbarActions={connected ? null : <NotLiveMark />} />}</ExportControls>
     </ControlUsageProvider>
     {whatsNew && onScreen ? <WhatsNewDialog entry={whatsNew.entry} onDismiss={whatsNew.onDismiss} /> : null}
+    <UnreachableLine />
     </WorkspaceContext.Provider>
   </I18nProvider>;
 }

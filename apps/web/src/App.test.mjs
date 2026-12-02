@@ -12,7 +12,7 @@ const require = createRequire(import.meta.url);
 const temporary = await mkdtemp(join(tmpdir(), 'text-to-cad-web-app-'));
 const output = join(temporary, 'app.mjs');
 await build({
-  stdin: { contents: `export {default as App} from './App.tsx'; export {default as BundleApp} from './BundleApp.tsx'; export {sharePromptSubject} from './host/share.js'; export {EngineStopped} from './EngineStopped.tsx'; export {createAddressHistory} from './host/history.ts'; export {createCadClient, createWorkspace} from '@cad/core/client'; export {act,createElement} from 'react'; export {createRoot} from 'react-dom/client'; export {snapshot} from '@cad/ui/cad-viewer'; export {createTabStore} from '@cad/ui/tab-store'; export {sessionTabRecord, TAB_RECORD_KEY} from './persistence/tabRecord.ts';`, resolveDir: fileURLToPath(new URL('.', import.meta.url)) },
+  stdin: { contents: `export {default as App} from './App.tsx'; export {default as BundleApp} from './BundleApp.tsx'; export {sharePromptSubject} from './host/share.js'; export {LinkReplaced} from './LinkReplaced.tsx'; export {createAddressHistory} from './host/history.ts'; export {createCadClient, createWorkspace} from '@cad/core/client'; export {act,createElement} from 'react'; export {createRoot} from 'react-dom/client'; export {snapshot} from '@cad/ui/cad-viewer'; export {createTabStore} from '@cad/ui/tab-store'; export {sessionTabRecord, TAB_RECORD_KEY} from './persistence/tabRecord.ts';`, resolveDir: fileURLToPath(new URL('.', import.meta.url)) },
   bundle: true, platform: 'node', format: 'esm', jsx: 'automatic', outfile: output, loader: { '.css': 'empty', '.svg': 'dataurl' },
   banner: { js: `import {createRequire} from 'node:module'; const require=createRequire(import.meta.url);` },
   plugins: [{ name: 'host-boundaries', setup(plugin) {
@@ -30,7 +30,7 @@ await build({
     });
   } }],
 });
-const { App, BundleApp, sharePromptSubject, EngineStopped, createAddressHistory, createCadClient, createWorkspace, act, createElement, createRoot, snapshot,
+const { App, BundleApp, sharePromptSubject, LinkReplaced, createAddressHistory, createCadClient, createWorkspace, act, createElement, createRoot, snapshot,
   createTabStore, sessionTabRecord, TAB_RECORD_KEY } = await import(pathToFileURL(output).href);
 after(() => rm(temporary, { recursive: true, force: true }));
 
@@ -217,7 +217,7 @@ test('Open in new tab opens the target\'s own address, carrying the page\'s link
   }
 });
 
-test('a page whose engine is gone says so in its language, over the page, until the engine answers', async () => {
+test('a page whose engine is gone keeps its view and is not live until the stream is back; a refused link is said over it, in its language', async () => {
   const { dom, window } = pageAt(`http://cad.local/${ONE}`);
   const { fetch, calls } = engineFetch(url => (url === '/api/settings' ? { language: { locale: 'ja' }, telemetry: { share: false, reason: 'untold', policy: 'p' } } : undefined));
   const events = eventsPort();
@@ -229,12 +229,23 @@ test('a page whose engine is gone says so in its language, over the page, until 
     const settings = await workspace.settings.read();
     await act(() => root.render(createElement(App, { client, workspace, history: createAddressHistory(window),
       tabStore: createTabStore(sessionTabRecord(window.sessionStorage)), settings })));
-    assert.equal(alert() === null, true, 'nothing is said while the engine answers');
+    assert.deepEqual([alert(), snapshot().connected], [null, true], 'live, and nothing said, while the engine answers');
     assert.equal(calls.filter(([url]) => url === '/api/settings').length, 1, 'the settings handed on are not read again');
-    // The tab's stream lost its engine.
+    // The tab's stream lost its engine: nothing over the page, which stays in reach; the viewer is told it is not live.
+    const viewer = snapshot();
     await act(() => events.say('connection', { connected: false }));
-    assert.match(alert()?.textContent ?? '', /CAD が動いていません。/);
-    assert.match(alert()?.textContent ?? '', /次にエージェントが CAD を使うか、CAD アプリを開くと再び起動します。/);
+    assert.deepEqual([alert(), window.document.querySelector('[inert]'), snapshot().connected], [null, null, false]);
+    assert.deepEqual([snapshot().client, snapshot().workspace], [viewer.client, viewer.workspace], 'the same view, as it was');
+    assert.equal(snapshot().shell, viewer.shell, 'nothing of the shell is taken away');
+    await act(() => events.say('connection', { connected: true }));
+    assert.equal(snapshot().connected, true, 'live again with the stream back');
+    // An engine that answers and refuses the page's token: the page's link was replaced (`cad server --rotate-token`),
+    // said over the page, in the person's language, never in the engine's words.
+    await act(() => events.say('connection', { connected: false }));
+    await act(() => events.say('connection', { connected: false, refused: true }));
+    assert.match(alert()?.textContent ?? '', /このリンクは使えなくなりました。/);
+    assert.match(alert()?.textContent ?? '', /エージェントにもう一度モデルを開いてもらい、新しいリンクを使ってください。/);
+    assert.doesNotMatch(alert()?.textContent ?? '', /engine token required/);
     // The one notice: the page under it, a view's own card among it, is out of reach and unheard.
     assert.equal(window.document.querySelectorAll('[role="alert"]').length, 1);
     const under = alert()?.nextElementSibling;
@@ -242,14 +253,9 @@ test('a page whose engine is gone says so in its language, over the page, until 
     // Out of sight too: a stacking context of its own under the notice, so no layer of the view is drawn over it.
     assert.equal(under?.classList.contains('isolate'), true);
     assert.equal(snapshot() !== undefined, true, 'the page stays under it');
-    // An engine that answers and refuses the page's token: the page's link was replaced (`cad server --rotate-token`).
-    await act(() => events.say('connection', { connected: false, refused: true }));
-    assert.match(alert()?.textContent ?? '', /このリンクは使えなくなりました。/);
-    assert.match(alert()?.textContent ?? '', /エージェントにもう一度モデルを開いてもらい、新しいリンクを使ってください。/);
-    assert.doesNotMatch(alert()?.textContent ?? '', /engine token required|CAD が動いていません/);
+    // The new link opened beside it leaves the tab its cookie: the stream is back, and so is the page.
     await act(() => events.say('connection', { connected: true }));
-    assert.equal(alert() === null, true, 'gone with the stream back');
-    assert.equal(window.document.querySelector('[inert]'), null, 'the page in reach again');
+    assert.deepEqual([alert(), window.document.querySelector('[inert]'), snapshot().connected], [null, null, true]);
   } finally {
     await act(() => root.unmount());
     client.dispose();
@@ -329,20 +335,17 @@ test('a failed update is the viewer\'s alert, from the engine\'s facts, and is p
   }
 });
 
-test('the notice says the page reconnects, and how to start the engine', async () => {
+test('the notice of a replaced link names the new link, and offers nothing to press', async () => {
   const dom = new JSDOM('<div id="root"></div>');
   for (const [key, value] of Object.entries({ window: dom.window, document: dom.window.document, IS_REACT_ACT_ENVIRONMENT: true })) Object.defineProperty(globalThis, key, { configurable: true, writable: true, value });
   const root = createRoot(dom.window.document.getElementById('root'));
   try {
-    await act(() => root.render(createElement(EngineStopped, { locale: 'en' })));
-    assert.equal(dom.window.document.querySelector('[role="alert"]')?.textContent,
-      'CAD is not running.It starts again when your agent next uses CAD or you open the CAD app; this page reconnects on its own.Reload');
-    // The one quiet status screen: words and a small quiet button (the control's height), no icon.
-    const screen = dom.window.document.querySelector('[data-status-screen]');
-    assert.deepEqual([screen?.querySelector('svg'), screen?.querySelector('button')?.classList.contains('h-control')], [null, true]);
-    await act(() => root.render(createElement(EngineStopped, { locale: 'en', refused: true })));
+    await act(() => root.render(createElement(LinkReplaced, { locale: 'en' })));
     assert.equal(dom.window.document.querySelector('[role="alert"]')?.textContent,
       "This link no longer works.Ask your agent to open the model again and use the new link.");
+    // The one quiet status screen: words alone, no icon and no button.
+    const screen = dom.window.document.querySelector('[data-status-screen]');
+    assert.deepEqual([screen?.querySelector('svg'), screen?.querySelector('button')], [null, null]);
   } finally {
     await act(() => root.unmount());
     dom.window.close();

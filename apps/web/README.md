@@ -159,11 +159,13 @@ A refused page load is answered 403 with a static page of a few lines, no script
 link past its expiry (one an earlier release printed, good for a day) says it has expired, any other (no link, a session 30 days unused, or a link or
 cookie from before `cad server --rotate-token`) that this browser can't open CAD yet, and both
 say to ask your agent to open the model again and use the new link. A
-loaded page whose engine stops under it says the engine is not running, in the person's
-language, over the page until a read answers again. One whose engine runs and refuses its token
-(after `cad server --rotate-token`) says instead that its link was replaced, and to run `cad
-viewer` and open the link it prints; it keeps asking, never reloads for the refusal, and heals
-once that link, opened beside it, has left the new cookie.
+loaded page whose engine stops under it keeps what it shows: the file on screen stays, and everything the page does
+itself (orbit, picks, measuring, sections, Display) keeps working; the navbar says "Not live" until the stream is
+back, and only what needs the engine (another document opened, Reveal or Open in, Copy link, an export, a setting
+kept) says so, in one line beside the control used, when it is tried. One whose engine runs and refuses its token
+(after `cad server --rotate-token`) says over the page, in the person's language, that its link no longer works, and
+to ask the agent to open the model again and use the new link; it keeps asking, never reloads for the refusal, and
+heals once that link, opened beside it, has left the new cookie.
 
 A page closing never stops the engine, and no timer does: it runs until `cad server stop`, or
 until cad's own update restarts it on a newer release: at a person's ask (the update button, `cad update`), or as
@@ -437,12 +439,14 @@ new issue titled "Issue: ", labelled `bug`, filled in from the card. A failed up
 model survives can be dismissed, leaving the previous version to inspect.
 
 The page hears its engine on its one event stream and asks it nothing on a timer (`host/useEngine.ts`): the stream
-lost says the engine is gone, over the page; an engine that answers and refuses the page's token (one whose link was
-replaced) says the link no longer works; the stream back with another start of the same engine (`instance`) reloads
-the page into the same address once nothing on it is unsaved. Under Vite it reloads when the served client changes
-(`identityToken`). A page the engine serves never reloads into another identity on its port: every engine has a new
-token, so a later engine refuses the page, and another identity answering there is a process the page cannot
-authenticate. That page says its engine is gone, for good. Python code does not trigger a server
+lost leaves the page as it is, marked not live in the navbar (`CadViewer`'s `connected`); the stream back says
+everything the page watches again, so it catches up on what changed meanwhile (a document's new version is read, a
+place on the home read again), and the mark goes. An engine that answers and refuses the page's token (one whose link
+was replaced) says the link no longer works, over the page (`LinkReplaced.tsx`); the stream back with another start
+of the same engine (`instance`) reloads the page into the same address once nothing on it is unsaved. Under Vite it
+reloads when the served client changes (`identityToken`). A page the engine serves never reloads into another
+identity on its port: every engine has a new token, so a later engine refuses the page, and another identity
+answering there is a process the page cannot authenticate. That page says its link no longer works, for good. Python code does not trigger a server
 restart: the engine owns other pages and sessions. Vite handles client HMR and consumes compiled workspace
 exports; React is deduplicated with the shared packages.
 
@@ -585,7 +589,7 @@ cache.
 Once a release whose notes say what it brought is installed, the page shows them once, over the
 home or a file's view once it is up (`@cad/ui/whats-new`): read through the workspace (`/api/settings`' `whats_new`,
 the shared shell's) and kept seen in the person's settings for every CAD view. A new
-person is shown nothing new, and nothing shows while the engine is gone.
+person is shown nothing new, and nothing shows over the notice of a link that no longer works.
 
 ### Usage stats (telemetry)
 

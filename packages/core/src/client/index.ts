@@ -8,7 +8,7 @@ export { encodeBase64 } from "./base64.js";
 export { crashOf, createCrashReporter, listenForCrashes, scriptFileOf } from "./crash.js";
 export * from "../lib/origin.js";
 export type * from "./types.js";
-export { requestViewerJson, ViewerRequestError, serverErrorMessage, isEngineGone, isEngineRefused } from "./request.js";
+export { requestViewerJson, ViewerRequestError, serverErrorMessage, isEngineUnreachable, isEngineRefused, fetchViewer } from "./request.js";
 
 export { openFilesDocument, openLocalDocument, LOCAL_DOCUMENT_KINDS } from './localFiles.js';
 export { provideXbfLookEnvironment } from '../lib/xbf/xbfLook.js';

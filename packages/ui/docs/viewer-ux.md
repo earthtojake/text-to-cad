@@ -15,7 +15,7 @@ around it are few, and each stands in the same place for every file.
 
 | Region | Holds | Never holds | Why |
 |---|---|---|---|
-| **Navbar**, floating over the picture's top | Left: the logo (the way home), the panel toggle, Back and Forward (the CAD app), the project's name, the file's name and its ⋯. Right: a put-away alert, Display, Preview, the host's actions, the update button | Tools, a switch for one file type, the camera, a list of documents, the person's settings | One bar, the same over every file and the home, so each control is where the person last found it |
+| **Navbar**, floating over the picture's top | Left: the logo (the way home), the panel toggle, Back and Forward (the CAD app), the project's name, the file's name and its ⋯. Right: a put-away alert, Display, Preview, the host's actions (the "Not live" mark), the update button | Tools, a switch for one file type, the camera, a list of documents, the person's settings | One bar, the same over every file and the home, so each control is where the person last found it |
 | **Panel**, over the picture's left edge | Over a file: its structure (Model, Links, Parts, Nets, Layers), then what the file declares (Params, Joints, Animation), and one search over its trees. Over the home: its places. At its foot on both: the app's links (GitHub, Discord, X, Send feedback) and Settings | Tools, how the picture is drawn, what is selected; over a file, other documents | It is where the page on screen is read: a file's structure and its own settings, the home's places. One panel on both pages: over a file it floats, so opening it moves nothing, and a fit frames the model as if it were shut; on the home it leaves the rest of the view to the place. The app's own links and settings have one place, its foot, the same on the home and over a document |
 | **Tool strip**, top centre of the view | The file's own tools, and under it the row of the tool in hand | View controls (Display, Preview, projection, zoom), a tool the file cannot use | Tools are used most, so they stay in reach, in the same place and order in every file |
 | **The corner**, top right of the view | Camera navigation only: a 3D view's axis balls (their yellow centre ball Home) or view cube, the person's choice; one "100%" zoom menu on a flat view | Display settings, tools, +/− buttons | The corner is where the picture is looked at from. A setting or a tool there would mix moving the camera with changing the picture |
@@ -108,9 +108,16 @@ frosted surface ([The frosted surface](design-system.md#the-frosted-surface)).
   keep their room at every width from 320px. Why: the name is in the page's title too, and a control that cannot be
   pressed is lost.
 - **Right**, from the inside out: a put-away alert's icon (red for an error, amber for a warning; a file's first,
-  then a failed update's), Display, Preview, the host's actions (none now), then, outermost, the update
-  button. Over the home: a failed update's put-away icon, then the update button, after the home's own controls (the
+  then a failed update's), Display, Preview, the host's actions (the "Not live" mark, below), then, outermost, the
+  update button. Over the home: a failed update's put-away icon, then the update button, after the home's own controls (the
   search and Import), so the update button is always the navbar's top-right corner.
+- **"Not live"** (`NotLiveMark.jsx`): while the page does not hear its backend (the web page's stream lost), the
+  words "Not live" in the row's muted text, among the host's actions, over a file and over the home; no icon, no
+  colour, nothing to press, and a hint that says changes to files show again once CAD is back. It goes by itself when
+  the stream is back, and the page catches up on what changed meanwhile. Everything on screen stays and keeps working.
+  Why: the page reads and draws files itself, so a backend gone takes nothing off screen; the navbar is the one bar
+  over every page, so the mark is where a person finds it again, and never over the model. An update's restart is the
+  update button's to say: no mark meanwhile.
 - **The update button** (`@cad/ui/update`), over every file and over the home, always the navbar's rightmost control:
   a 24px brand-blue icon and nothing else, in one look, automatic updates on or off; none where cad cannot
   update itself, and none on a shared file's page (cad.fun), which no cad serves. While a global install of cad is
@@ -848,7 +855,8 @@ it away as the X does. A card the model does not survive stays: its icon only sa
   away, and not over a file that would not open, whose page says why.
 
 **Status screens** (`EmptyState.jsx`) cover every state with nothing to show: a file that is not there, one that will
-not open, CAD not running, a replaced link, a server that does not answer.
+not open, a replaced link, a server that does not answer as the page starts. A backend that goes while a page is up
+is none of them: the page keeps what it shows, marked "Not live" ([The navbar](#the-navbar)).
 
 - One quiet column, 22rem wide, centred and left-aligned: the title, the explanation 4px under it in muted text, then
   one small outline button 12px under that (`StatusAction`). No icon, no tinted tile, no colour for the tone, in the
@@ -861,8 +869,9 @@ not open, CAD not running, a replaced link, a server that does not answer.
   path, the project's name still before the file's (the way back to its folder), and no Report Issue: nothing of
   cad's failed. Put back at that path (a model's script run again), it opens again by itself. Why: a document is its
   file, so its page says what became of the file, in the one place it says so for a file that will not open, and not
-  as a fault of the view's. "CAD is not running" covers the whole page, and the page
-  under it is inert, so no tools or panel show.
+  as a fault of the view's. A replaced link ("This link no longer works", an engine that answers and refuses the
+  page's token) covers the whole page, and the page under it is inert, so no tools or panel show: nothing on it can
+  reach the backend, and the new link is the way back.
 
 ## Selection and gestures
 
@@ -1101,7 +1110,7 @@ A file shown in a page of its own takes the keyboard where nothing else has it, 
 
 - Every hint is the one `TooltipHint` ([Tooltips](design-system.md#tooltips)); below is which controls have one.
 - **Which side**: above the strip's tools and Quick Edit's buttons; below Draw's row, the effects' Resets, the zoom,
-  the navbar's Display and Preview, the logo ("Home") and Preview's bar; to the right of the panel toggle; above the
+  the navbar's Display and Preview, the "Not live" mark, the logo ("Home") and Preview's bar; to the right of the panel toggle; above the
   icons of the panel's foot.
 - **No hint** where the control says what it is: the logo where it opens the app menu, Back, Forward, the project's name, the name, the ⋯, the X
   on a chip or a card, Play/Pause, the scrubber, the Playback menu, Clip's axis, Colour, Clear, and buttons with words.
@@ -1111,6 +1120,11 @@ A file shown in a page of its own takes the keyboard where nothing else has it, 
   after a 450ms rest, a small tip near where the pointer stopped gives the thing's name and a short kind. It goes on
   leaving, on a press or when Select is put down, and takes no pointer. The panel never shows a pick's details.
 - **Feedback is quiet.** Copy and the other clipboard actions work silently, their button showing a tick for a moment.
+- **What needs the backend, while it does not answer**, says so where it was tried, in one line: "This needs CAD,
+  which this page can't reach right now." (`file-viewer/unreachable.jsx`). Beside the control used (the ⋯ after its
+  menu closes, a Display or app-menu row), on a hint's surface under it, until the next press or key, or six seconds;
+  a second replaces the first. The home says it in its place's line, Export in its toast. Nothing is tried again, and
+  nothing that works without the backend says anything.
 - **One toast**: Export. "Preparing part.step…" with a spinner while it runs, at the top right under the navbar, gone
   when the browser's download starts; or the error and its one-line reason, kept until dismissed.
 - **What's new** is the one dialog the viewer opens by itself: once after a release with notes, never on a first run,
@@ -1145,6 +1159,9 @@ A file shown in a page of its own takes the keyboard where nothing else has it, 
 - **Document tabs in the page.** The browser already has tabs: every document and project offers a new one instead.
 - **A loading animation.** The animated 3D mark looked dated, cost time, and said nothing the step line does not.
 - **Icons on status screens.** The words carry the state; an icon on an empty page is noise.
+- **"CAD is not running" over the page.** The owner: the message "is definitely not necessary anymore". The page reads
+  and draws its files itself, so a cover over a backend gone hid a model that was still there and still worked; the
+  page keeps it, the navbar says it is not live, and an action that needs the backend says so when it is tried.
 - **A dimmed Quick Edit at rest.** A bar that fades at rest reads as off.
 - **Autoplay for routines.** Settings last a session, so a switch to play on open saved nothing.
 - **A scrim behind the phone's panel sheet.** The view stays readable beside the sheet, and a tap on it closes it.

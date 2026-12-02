@@ -673,7 +673,8 @@ can do none (no right-click on the name). `CadViewer` finds the project from the
 (`local.project`, with the `folder` the document is in) and reads that folder as the home reads a place
 (`usePlace`), again only when the engine says it changed: its files, in the home's Sort, are what `[` and `]` step through. Right, only what a host or a file adds: the renderer's navigation
 actions first, then the view's own Display and Preview, which the view portals into the navbar's view slot (below),
-then the host's actions (`navbarActions`, which no host fills now), outermost.
+then the host's actions (`navbarActions`: `CadViewer` puts the "Not live" mark there while its host says it does not
+hear its backend, `connected={false}`), outermost.
 
 The app menu is FileViewer's, built from the host's `links` and
 `environment.platform` and the person's `FileViewerProps.appSettings` (which `CadViewer`
@@ -751,7 +752,7 @@ home or a file's view once its renderer is up, never over a loading page; every 
 it seen for every view, and a write that fails still closes it. A new person is shown nothing new: the
 server decides, once, whether a device was updated (`cad_server/whats_new.py`). A host leaves
 `whatsNew` out where a dialog has no room (the CAD app's cards) or while its own notice covers the
-view (the engine gone).
+view (a link that no longer works).
 The shell handles placement and hides the toolbar in
 Preview; the host owns callbacks and preferences. None of these imply platform
 detection or move application-specific release/network behavior into shared UI.
@@ -771,6 +772,14 @@ over a document and over the home, where the view has a home: it reads the home'
 as it opens, a picture through `workspace.picture(row)` for the rows on screen, and opens a row as the home's cards do
 (`onOpen`), so the navbar keeps the row's name until the document is read. The document on screen and its project
 are `CadViewer`'s own, from the document's read.
+
+A backend that does not answer takes nothing off screen. The host says so (`CadViewer`'s `connected`: false while
+its events are lost), and the navbar shows "Not live" until it says true again; the view, its tools and its settings
+stay. A failure of something a person asked for where nothing answered (`isEngineUnreachable` from `@cad/core/client`:
+a request's `failure.kind` is `network`, as `requestViewerJson` and `fetchViewer` say it) is said in one line beside
+the control used (`file-viewer/unreachable.jsx`: `CadViewer`'s `onError` and the shell's settings writes say it there,
+and hand on any other failure); the home says it in its place's line and Export in its toast. A backend that answers
+and refuses the page (`isEngineRefused`) is the host's own notice.
 
 A file that will not open leaves the navbar (where the host draws one) over a page of the host's
 (`presentation.error`). `CadViewer`'s says "File does not exist" and the file's path

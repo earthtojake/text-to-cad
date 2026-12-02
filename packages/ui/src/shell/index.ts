@@ -1,6 +1,7 @@
 import { createElement, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import type { CadSettings, CadSettingsChange, NavigationGizmo, ViewportBackground, Workspace } from '@cad/core/client';
 import { createCadFileActions } from '../cad-viewer/catalog.js';
+import { sayUnreachable } from '../file-viewer/unreachable.jsx';
 import { useAnalyticsConsent, type AnalyticsConsent } from '../consent/useAnalyticsConsent.js';
 import type { AppSetting, ColorSchemeSetting, HostAlert } from '../file-viewer/types.js';
 import type { ClipboardPort, PromptFiles, ViewerHost } from '../host/types.js';
@@ -126,7 +127,10 @@ function useEngineSettings(workspace: Workspace, initial: CadSettings | null): S
     if (held.current) show(changed(held.current, change));
     const sent = writes.current.then(() => workspace.settings.write(change));
     writes.current = sent.catch(() => {});
-    void sent.then(next => { if (mine === turn.current) show(next); }, () => { stale.current = true; })
+    // A backend that did not answer kept nothing: the change stays on this page, as it is shown, and the line beside
+    // the control the person used says it needs the backend (`sayUnreachable`); the backend's own settings come back
+    // with it. Any other failure is read again.
+    void sent.then(next => { if (mine === turn.current) show(next); }, error => { if (!sayUnreachable(error)) stale.current = true; })
       .finally(() => { writing.current -= 1; if (!writing.current && stale.current) read(); });
   }, [workspace, show, read]);
   return useMemo(() => ({ settings, unread, write }), [settings, unread, write]);

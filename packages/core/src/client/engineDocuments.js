@@ -8,7 +8,7 @@
 // events port (`CadEventsPort`: the web's stream, the CAD app's sync): `watch` hears its versions, its build and the
 // engine going away and coming back. Nothing here parses an address: every one is made here, from an id or a path.
 
-import { isEngineGone, requestViewerJson, serverErrorMessage, ViewerRequestError } from './request.js';
+import { requestViewerJson, serverErrorMessage, ViewerRequestError } from './request.js';
 import { normalizeViewerOrigin, viewerOriginUrl } from '../lib/origin.js';
 import { isDocumentId } from '../lib/cadRefs.js';
 import { createExportService } from './exports.js';
@@ -253,7 +253,7 @@ export function createEngineDocuments({ origin = '', fetch: fetchImpl = globalTh
       } catch (error) {
         const failure = error?.failure;
         // Not there: the engine's words, and the file it was where it knows it.
-        if (failure?.status === 404 && !isEngineGone(error)) {
+        if (failure?.status === 404) {
           throw missingDocument(failure.detail, text(failure.payload?.path) || (isDocumentId(asked) ? '' : asked), error);
         }
         throw error;

@@ -11,7 +11,7 @@
 
 import { encodeBase64 } from './base64.js';
 import { READ_TIMEOUT_MS } from './engineDocuments.js';
-import { requestViewerJson } from './request.js';
+import { fetchViewer, requestViewerJson } from './request.js';
 import { normalizeViewerOrigin, viewerOriginUrl } from '../lib/origin.js';
 import { normalizeViewportBackground } from '../lib/viewportTheme.js';
 import { normalizeNavigationGizmo } from '../lib/navigationGizmo.js';
@@ -159,7 +159,7 @@ export function createWorkspace({ origin = '', fetch: fetchImpl = globalThis.fet
         .then(answer => (!answer?.path ? null : what === 'any' ? { path: answer.path, folder: answer.folder === true } : answer.path));
     },
     async reveal(path) {
-      const response = await fetchImpl(at('/api/local/reveal'), { method: 'POST', headers: JSON_POST, body: JSON.stringify({ path }) });
+      const response = await fetchViewer(fetchImpl, at('/api/local/reveal'), { method: 'POST', headers: JSON_POST, body: JSON.stringify({ path }) }, 'reveal');
       if (!response.ok) {
         const said = await response.json().catch(() => null);
         throw new Error(said?.error || 'Could not reveal this file in the file manager.');
@@ -168,7 +168,7 @@ export function createWorkspace({ origin = '', fetch: fetchImpl = globalThis.fet
     openIn: Object.freeze({
       apps: (id, { signal } = {}) => json(`/api/local/open-in?${new URLSearchParams({ id })}`, { signal, operation: 'open-in' }),
       async open(id, target, app) {
-        const response = await fetchImpl(at('/api/local/open'), { method: 'POST', headers: JSON_POST, body: JSON.stringify({ id, target, app }) });
+        const response = await fetchViewer(fetchImpl, at('/api/local/open'), { method: 'POST', headers: JSON_POST, body: JSON.stringify({ id, target, app }) }, 'open-in');
         if (response.ok) return;
         // The engine's refusal, and what it says to do about it (`hint`): its sentences rarely end in a stop, so one
         // that does not is parted from its hint by a semicolon.

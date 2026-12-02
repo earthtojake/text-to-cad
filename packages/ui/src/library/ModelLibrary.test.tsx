@@ -14,6 +14,7 @@ import { testHost } from '../../dist/host/testing/host.js';
 import { ViewerMobileContext } from '../../dist/file-viewer/responsive.js';
 import { below, filterModels, formatLabel, sortDocuments } from '../../dist/library/ModelLibrary.js';
 import type { HomeProject, HomeRead, HomeRow } from '@cad/core/client';
+import { ViewerRequestError } from '@cad/core/client';
 import { fakeWorkspace, homeRead, homeRow, type FakeWorkspace } from '../../dist/host/testing/workspace.js';
 import type { LibraryNavigation } from './ModelLibrary.js';
 
@@ -458,6 +459,15 @@ it('shows why an open failed where the library shows it', async () => {
   const open = await screen.findByRole('button', { name: 'Open a.step' });
   await act(async () => { fireEvent.click(open); });
   expect((await screen.findByRole('alert')).textContent).toBe('That model is gone.');
+});
+
+it('says plainly, where an open fails because nothing answers, that it needs CAD', async () => {
+  const away = new ViewerRequestError({ operation: 'documents', url: '/api/documents', method: 'GET', kind: 'network', detail: 'Failed to fetch' });
+  const failing = library([model('a.step')], { open: async () => { throw away; } });
+  render(<ModelLibrary library={failing} />);
+  const open = await screen.findByRole('button', { name: 'Open a.step' });
+  await act(async () => { fireEvent.click(open); });
+  expect((await screen.findByRole('alert')).textContent).toBe('This needs CAD, which this page can’t reach right now.');
 });
 
 

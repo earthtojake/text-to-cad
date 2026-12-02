@@ -1,4 +1,5 @@
 import { viewerOriginUrl } from '../lib/origin.js';
+import { fetchViewer } from './request.js';
 
 export class ExportRequestError extends Error {
   /** @param {string} message @param {number} status */
@@ -23,9 +24,10 @@ export function exportPause(ms, signal) {
 export function createExportService({ origin = '', fetch: fetchImpl = globalThis.fetch } = {}) {
   const url = (path) => viewerOriginUrl(origin, '/api/exports' + path);
   async function response(target, body, signal) {
-    const answer = await fetchImpl(target, { signal, cache: 'no-store', ...(body === undefined ? {} : {
+    // Nothing answering is said as the page's other requests say it (`isEngineUnreachable`).
+    const answer = await fetchViewer(fetchImpl, target, { signal, cache: 'no-store', ...(body === undefined ? {} : {
       method: 'POST', headers: { 'content-type': 'application/json', 'x-cad-viewer': '1' }, body: JSON.stringify(body),
-    }) });
+    }) }, 'export');
     if (!answer.ok) {
       let message = `Export request failed (${answer.status}).`;
       try { message = (await answer.json()).error || message; } catch { /* retain status */ }

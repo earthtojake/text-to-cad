@@ -172,11 +172,12 @@ export default {
 
   // The page before the viewer answers (`apps/web`'s starting view).
   "app.start.notAnswering": "CAD is not answering",
-  "app.engine.notRunning": "CAD is not running.",
-  "app.engine.startIt": "It starts again when your agent next uses CAD or you open the CAD app; this page reconnects on its own.",
   "app.engine.linkReplaced": "This link no longer works.",
   "app.engine.openNewLink": "Ask your agent to open the model again and use the new link.",
-  "app.engine.reload": "Reload",
+  // The page that no longer hears its backend: its mark in the navbar, and the line beside an action that needs it.
+  "live.not": "Not live",
+  "live.notHint": "Changes to files don’t show here until CAD is back. This page reconnects on its own.",
+  "live.needed": "This needs CAD, which this page can’t reach right now.",
   "share.gone.title": "This shared model has expired or was deleted.",
   "share.gone.detail": "A shared model lasts 7 days after it was last shared. The person who shared it can share it again.",
   "share.damaged.title": "This shared model is damaged.",

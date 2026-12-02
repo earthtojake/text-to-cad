@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { HomePlace, HomeProject, HomeRead, HomeRow, Workspace } from "@cad/core/client";
+import { isEngineUnreachable } from "@cad/core/client";
 import type { HomeLocation } from "../host/types.js";
 
 /**
@@ -22,7 +23,8 @@ export function placeOf(location: HomeLocation): HomePlace {
 export const isDocument = (row: Pick<HomeRow, "folder" | "kind">) => !row.folder && row.kind !== null;
 
 /** A place's read on screen: the read (null before the first), whether the last one failed, and the words it was asked with. */
-export interface PlaceRead { place: HomePlace | null; words: string; read: HomeRead | null; failed: boolean; error: string }
+/** A place as read: `unreachable` where its last read failed with no backend answering (`isEngineUnreachable`). */
+export interface PlaceRead { place: HomePlace | null; words: string; read: HomeRead | null; failed: boolean; error: string; unreachable?: boolean }
 
 /**
  * One place of the home on screen (`place`; null for none), read through the workspace as it is shown, and again only
@@ -69,7 +71,7 @@ export function usePlace(workspace: Workspace | null | undefined, place: HomePla
         reading = false;
         failed = true;
         setState(previous => ({ place, words: asked, read: previous.place === place && previous.words === asked ? previous.read : null, failed: true,
-          error: failure instanceof Error ? failure.message : String(failure) }));
+          error: failure instanceof Error ? failure.message : String(failure), unreachable: isEngineUnreachable(failure) }));
         if (heard !== undefined) { known = heard; ask(); }
       });
     };

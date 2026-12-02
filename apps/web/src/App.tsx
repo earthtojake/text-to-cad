@@ -13,7 +13,7 @@ import { browserClipboard, browserClipboardSupportsImages } from './host/clipboa
 import { createWebPromptContext } from './host/promptContext';
 import { useViewerLinks } from './host/viewerLinks.js';
 import { useEngine } from './host/useEngine';
-import { EngineStopped } from './EngineStopped';
+import { LinkReplaced } from './LinkReplaced';
 import { readDefaultFileParam } from './client/workbench/fileParam.js';
 
 /** The keyboard the page is typed on — ⌘ on Apple devices, Ctrl elsewhere: the host's one platform answer. */
@@ -40,7 +40,7 @@ export function useSystemScheme(): 'light' | 'dark' {
  * heard on the tab's one event stream. The browser's own history is the way back (`history`: the page's address), and
  * every document and place has an address of its own, for a link and for Open in new tab. What both apps do alike is
  * the shared shell's (`@cad/ui/shell`); the page's own is its address, its downloads, its clipboard and its engine's
- * comings and goings.
+ * comings and goings: gone, the page keeps everything it shows, marked not live until the engine is back.
  */
 export default function App({ client, workspace, history, tabStore, settings = null }: {
   client: CadClient; workspace: Workspace; history: HistoryPort; tabStore: TabStore; settings?: CadSettings | null }) {
@@ -59,7 +59,7 @@ export default function App({ client, workspace, history, tabStore, settings = n
     settings, clipboard: browserClipboard, origin: () => window.location.origin,
     update: { followed: FOLLOWED, onRestarted: () => { noteFollowedUpdate(startedOn); reload(); } } });
   const { locale, updater } = shell;
-  // The engine under the page, as its stream says it: gone (and refused), back, restarted, replaced by another process.
+  // The engine under the page, as its stream says it: gone, refused, back, restarted, replaced by another process.
   const engine = useEngine(workspace, { follow: Boolean(import.meta.env?.DEV), reload });
   const downloads = useMemo(() => createBrowserDownloads(), []);
   // What the clipboard port says to the person, in the view's language as it is when it speaks.
@@ -106,19 +106,20 @@ export default function App({ client, workspace, history, tabStore, settings = n
     ...shell.host, downloads, clipboard: browserClipboard, promptContext, links, navigation,
     environment: { colorScheme: shell.scheme, locale, platform: keyboardPlatform() },
   }), [shell.host, downloads, promptContext, links, navigation, shell.scheme, locale]);
-  // The engine gone under the page: said over it, which stays as it was for the engine's return. An update's restart
-  // is the button's to say: the engine going for it is no notice of its own.
+  // The engine gone under the page: the page keeps all it shows and does by itself, and the navbar says it is not live
+  // until the stream is back (an update's restart is the button's to say). An engine that answers and is not the
+  // page's (its token refused, another process) is said over the page, which stays as it was under it.
   const updating = updater.phase.phase !== 'idle';
-  const engineGone = (engine.gone && !updating) || engine.foreign;
-  // What's new is not said over the engine's notice.
-  const viewerShell = useMemo(() => (engineGone ? { ...shell.viewer, whatsNew: undefined } : shell.viewer), [engineGone, shell.viewer]);
-  return <div className="fixed inset-0 flex flex-col overflow-hidden">{engineGone ? <EngineStopped locale={locale} refused={engine.refused} /> : null}
-    {/* The engine gone, its notice is the page's one: what is under it (a view's own "can't reach"
-        card among it) is out of reach and unheard until it is back, and out of sight: the page is a stacking
-        context of its own (`isolate`), so no layer of a view's (its tool strip and Quick Edit's bar stand at
-        `z-50`, over the view's panels) paints over the notice. The view stays mounted under it, as it was. */}
-    <div className="isolate min-h-0 flex-1" inert={engineGone || undefined} aria-hidden={engineGone || undefined}>
-    <CadViewer client={client} workspace={workspace} history={history} host={host} tabStore={tabStore} live={live} onShown={setShown}
+  const replaced = (engine.refused && !updating) || engine.foreign;
+  const connected = !engine.gone || updating;
+  // What's new is not said over the notice.
+  const viewerShell = useMemo(() => (replaced ? { ...shell.viewer, whatsNew: undefined } : shell.viewer), [replaced, shell.viewer]);
+  return <div className="fixed inset-0 flex flex-col overflow-hidden">{replaced ? <LinkReplaced locale={locale} /> : null}
+    {/* The notice is the page's one: what is under it is out of reach and unheard until it is gone, and out of sight:
+        the page is a stacking context of its own (`isolate`), so no layer of a view's (its tool strip and Quick Edit's
+        bar stand at `z-50`, over the view's panels) paints over the notice. The view stays mounted under it, as it was. */}
+    <div className="isolate min-h-0 flex-1" inert={replaced || undefined} aria-hidden={replaced || undefined}>
+    <CadViewer client={client} workspace={workspace} history={history} host={host} tabStore={tabStore} live={live} connected={connected} onShown={setShown}
       shell={viewerShell} />
   </div></div>;
 }
