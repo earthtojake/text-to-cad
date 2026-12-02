@@ -94,8 +94,9 @@ def platform_of(system: str, machine: str) -> str:
 @dataclass(frozen=True)
 class Operation:
     """One operation a type implements: what it does, the integration it needs (None: our own code alone), and
-    whether the engine runs it (``engine``: ``cad.engine.api``'s, in the daemon, whose base holds that
-    integration), so a program that calls it needs none of its own; else it runs in the calling process."""
+    whether a program that calls it needs none of its own (``engine``: ``cad.engine.api``'s verbs, which read the
+    file with cad-occt and run what needs the kernel in a process of the kernel's environment); else it runs in
+    the calling process, with that integration."""
 
     name: str
     summary: str
@@ -308,8 +309,8 @@ _DFM_CUT = Operation("dfm", "check it as a sheet's cut file (--process sheet): c
                                 "twice, features against the kerf and the thickness, the sheet's size", "build123d",
                        "manufacturing")
 
-# The interference check a B-rep type shares (``cad._internal.interference``): the engine measures, in a
-# checks process, every pair of parts whose boxes meet, on their own solids.
+# The interference check a B-rep type shares (``cad._internal.interference``): measured from the file in a process
+# of the kernel's environment, every pair of parts whose boxes meet, on their own solids.
 _INTERFERENCE = Operation("interference", "which parts share volume, as built and at each pose asked (--pose: a "
                                           "mechanism state, a configuration sequence at a time, or joint values; "
                                           "--sweep: a joint or a coupling a step at a time): a "

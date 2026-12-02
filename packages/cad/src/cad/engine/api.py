@@ -6,12 +6,13 @@
     snapshot(source=None, *, job, the same flags) -> list[Drawn]
     serve(source, port=0) -> Served
     inspect(source, ref=None) -> Facts (the build closure without a ref)
-    check(source, check) -> dict (a manufacturing check, measured in the engine's checks processes)
+    check(source, check) -> dict (a manufacturing check, measured by its caller from the file)
     params(source, **values) -> dict (a model's parameters written into its script, the model built again)
     status() / stop()
 
-Every one goes through the daemon (``client``), so the warm worker of the script or of the
-document does the work and keeps what it made in memory for the next call. No verb builds
+A build goes through the daemon (``client``), so the warm worker of the script does the work and keeps what it
+made in memory for the next call; ``export``, ``inspect`` and ``check`` read the document's file in the calling
+process (cad-occt), and run what needs the kernel in a process of the kernel's environment. No verb builds
 source text: a script's models build when called by the script (``python model.py``), each call
 returning the document's handle (``Document``), or from Python by ``Model.build()`` (``build_script``,
 the debug seam), a ``Report``. ``hand_over`` makes a document of a shape a program holds
@@ -660,12 +661,12 @@ def export(source: Any, *destinations: Any, tolerance: float | None = None, angl
     document's robot description as MuJoCo reads one, its meshes in an ``assets`` folder beside it,
     ``export/mjcf.py``; ``.urdf``: the same description as ROS reads one, its meshes in a ``meshes``
     folder beside it, ``export/urdf.py``): the document of an
-    ``.xbf``, of a ``.step`` read into one, of a handle (``Document``) or a document id (the one the
-    engine holds, never built), or of a ``Model`` (called first, as this program's own call of it builds it); or a mesh file (``.glb``,
+    ``.xbf``, of a ``.step`` read into one, of a handle (``Document``) or a document id (its file, read as it
+    is and never built), or of a ``Model`` (called first, as this program's own call of it builds it); or a mesh file (``.glb``,
     ``.stl``, ``.3mf``) to the other two mesh kinds, each file holding what its format carries,
     with no CAD kernel loaded (a mesh has no B-rep: no xbf, STEP, DXF, MJCF or URDF is made from one). Several
     destinations read the document once. The file holds what the code built: no option selects a part or a state
-    (``README``, the law of options). ``daemon=False`` does it in this process, cold. A GLB
+    (``README``, the law of options). It is done by this process, which reads the file (``_exported``). A GLB
     carries every configuration sequence the document defines, as a clip. A GLB, an STL and a 3MF are
     meshed at the engine's one tolerance, the viewer's (a quarter per cent of each part and 28.5
     degrees), unless ``tolerance`` gives an absolute ceiling in millimetres (at least
@@ -736,18 +737,7 @@ def _exporting(source: Any, destinations: tuple, log: Callable[[str], None] | No
              **({"tolerance": tolerance} if tolerance is not None else {}),
              **({"angle": angle} if angle is not None else {}),
              **({"zero": zero} if zero is not None else {})}
-    done = _exported(order, spec, shown, daemon, progress)
-    unmet = [option for option, asked in (("tolerance", tolerance), ("angle", angle))
-             if asked is not None and any(row.get(option) != asked for row in done["files"])]
-    if unmet:
-        # A server of a release before the option writes the files at its own, and says none.
-        raise Outdated(f"the CAD server running meshed {', '.join(Path(p).name for p in destinations)} at its "
-                          f"own {' and '.join(unmet)}: it is older than this library. Update cad "
-                          "and export again")
-    if zero is not None and any(row.get("zero") != zero for row in done["files"]):
-        # A server of a release before the zero describes the robot as built, and says no zero.
-        raise Outdated(f"the CAD server running wrote {', '.join(Path(p).name for p in destinations)} as built, "
-                          "not at the zero state: it is older than this library. Update cad and export again")
+    done = _exported(order, spec, shown, daemon, progress, held=source if isinstance(source, Document) else None)
     return [Written(Path(row["path"]), row["kind"], row["bytes"], row["seconds"], row.get("written", True),
                     row.get("robot")) for row in done["files"]]
 
@@ -769,28 +759,31 @@ def _called(source: Any, daemon: bool) -> Any:
 
 
 def _exported(order: dict[str, Any], spec: dict[str, Any], shown: Callable[[str], None], daemon: bool,
-              progress: Callable[[dict], None] | None = None) -> dict:
-    """An ``export`` request answered by the worker that holds the document (``worker._export``), or
-    in this process (``daemon=False``); its progress frames to ``progress`` where one is given
-    (``progress.py``: the worker's over its pipe, this process's as its own job)."""
-    if daemon:
-        done = _ask(order, lambda message: shown(message["log"]), progress)["done"]
-    else:
-        from cad.engine import progress as progressing
-        from cad.engine.build import BuildError
-        from cad.engine.export import ExportIncomplete
-        from cad.engine.worker import _export, job_progress
+              progress: Callable[[dict], None] | None = None, *, held: Any = None) -> dict:
+    """An ``export`` request (``worker._export``'s) answered by this process, reading the file: a document named by
+    its handle or its id is its file (``_file_of``), read as it is and never built. A STEP, an STL, a 3MF or a GLB of
+    an ``.xbf`` or a STEP at the default mesh, and nothing drawn, is written by cad-occt in this process
+    (``_by_occt``), the same bytes as the kernel writes; every other export by the kernel's writers -- in this process
+    where it holds the kernel (or needs none: a mesh file's), else in a process of the kernel's environment
+    (``_by_kernel``: for the ``cad`` command, the installation's base). ``daemon=False`` says the same: the work is
+    this process's either way. Its progress frames go to ``progress`` where one is given (``progress.py``)."""
+    if "id" in spec:
+        path = _file_of(spec["id"], held)
+        if path is None:
+            # A handle whose document is no file (a shape a program holds, a function with file decorators alone):
+            # its document as this process holds it, translated here.
+            return _export_held(order, held, shown, progress)
+        spec = {"path": str(path)}
+        order = {**order, "source": spec}
+        for destination in order["destinations"]:  # every one, before anything is written
+            from cad.engine.export import ExportRefused, refused
 
-        said = job_progress(progress or (lambda _frame: None), order)
-        try:
-            with progressing.building(said):
-                done = _export(order, shown)
-        except BuildError as error:
-            raise EngineError(str(error)) from None
-        except ExportIncomplete as error:  # some files written: a failure, as the worker answers it
-            failed = EngineError(str(error))
-            failed.raised = error.failed_type()["type"]
-            raise failed from error
+            why = refused(spec["path"], destination)
+            if why:
+                raise ExportRefused(why)
+    done = _by_occt(order, shown, progress) if "path" in spec else None
+    if done is None:
+        done = _here_or_kernel(order, shown, progress)
     _heard("reports", done.get("reports"))
     failed = [report for report in done.get("reports") or [] if not report.get("ok")]
     if failed:
@@ -798,118 +791,354 @@ def _exported(order: dict[str, Any], spec: dict[str, Any], shown: Callable[[str]
     return done
 
 
+#: Where the file of a document id is, in a process that knows more than the id itself: the ``cad`` command's
+#: (``cad_server.engine.cli``: the library's files and its projects' folders), set as it starts; None elsewhere,
+#: where a handle names its file itself (``_file_of``).
+LOCATE: Callable[[str], str | None] | None = None
+#: What a live worker holds of the model a document id names (``{"state", "builtAt", "source", "files", ...}``),
+#: where something in this process can tell; None: nothing tells, and every document is its file.
+LIVE: Callable[[str], dict[str, Any] | None] | None = None
+#: The Python of an environment that holds the CAD kernel, for a process whose own holds none: the ``cad``
+#: command's (``cad_server.engine.cli``: the installation's base, made on first need, saying so). None, or a
+#: process that holds the kernel: this interpreter.
+KERNEL: Callable[[], str] | None = None
+
+
+def _live(ident: str) -> dict[str, Any] | None:
+    """What a live worker holds of model document ``ident`` (``LIVE``), or None."""
+    if LIVE is None:
+        return None
+    try:
+        found = LIVE(ident)
+    except Exception:  # noqa: BLE001 - what a worker says never fails a verb
+        return None
+    return found if isinstance(found, dict) else None
+
+
+def _file_of(ident: str, held: Any = None) -> Path | None:
+    """The file of document ``ident``: the ``.xbf`` a handle's model writes (``held``), else where this process
+    finds the id (``LOCATE``) -- None for a handle whose document is no file; ``serve.NotHeld`` for an id that
+    names no file that is there (``no document <id> is held``)."""
+    from cad.engine.serve import NotHeld
+
+    if isinstance(held, Document):
+        named = (held.report.get("source") or {}).get("xbf") or held.report.get("path")
+        if isinstance(named, str) and os.path.isfile(named):
+            return Path(named)
+        if held._shape is not _UNSET:
+            return None
+    found = LOCATE(ident) if LOCATE is not None else None
+    if found and os.path.isfile(found):
+        return Path(found)
+    if isinstance(held, Document) and held._shape is not _UNSET:
+        return None
+    raise NotHeld(f"no document {ident} is held")
+
+
+def _carries_kernel() -> bool:
+    """Whether this process's environment holds the CAD kernel (found, none loaded)."""
+    import importlib.util
+
+    try:
+        return importlib.util.find_spec("OCP") is not None and importlib.util.find_spec("build123d") is not None
+    except (ImportError, ValueError):
+        return False
+
+
+def kernel_python() -> str:
+    """The Python that runs kernel work for this process: its own where it holds the kernel, else ``KERNEL``'s."""
+    if KERNEL is None or _carries_kernel():
+        return sys.executable
+    return KERNEL()
+
+
+def _by_occt(order: dict[str, Any], shown: Callable[[str], None],
+             progress: Callable[[dict], None] | None) -> dict | None:
+    """An export of a file cad-occt writes as the kernel's writers do (``cad_occt.Document.export``): an ``.xbf``'s or
+    a STEP's, to STEP, STL, 3MF or GLB, at the default mesh, nothing drawn; read once, each destination landed whole
+    and only where its bytes differ (``atomic_replace.put``). What each file's writer says of it -- the faces of a part
+    meshed without triangles, the parts whose texture maps a look leaves out -- is said as the kernel's export says it
+    (``export.Prepared.land``). None for any other export, or where cad-occt does not read here: the kernel's."""
+    from cad.engine.export import LOOKS, SOURCES, kind_of
+
+    path = Path(order["source"]["path"])
+    destinations = [Path(destination) for destination in order["destinations"]]
+    if (path.suffix.lower() not in SOURCES or not destinations or any(key in order for key in (
+            "tolerance", "angle", "zero", "draw", "draw_still", "expected", "original", "check"))
+            or any(kind_of(target) not in _OCCT for target in destinations)):
+        return None
+    try:
+        import cad_occt
+    except ImportError:
+        return None
+    if cad_occt.unavailable() is not None:
+        return None
+    from cad.engine import progress as progressing
+    from cad.engine.atomic_replace import put
+    from cad.engine.export import ExportIncomplete
+    from cad.engine.progress import say
+    from cad.engine.serve import _unread
+    from cad.engine.worker import job_progress
+
+    said = job_progress(progress or (lambda _frame: None), order)
+    files: list[dict[str, Any]] = []
+    with progressing.building(said):
+        clock = time.perf_counter()
+        say("read", detail=path.name)
+        data = path.read_bytes()
+        try:
+            document = cad_occt.open(data, format="step" if path.suffix.lower() != ".xbf" else "xbf", stem=path.stem)
+        except cad_occt.Refused as error:
+            raise _unread(path, error) from None
+        with document:
+            structure = json.loads(document.structure())
+            read = time.perf_counter() - clock
+            for index, target in enumerate(destinations):
+                clock = time.perf_counter()
+                say("write", detail=target.name, count=[index, len(destinations)])
+                kind = kind_of(target)
+                try:
+                    data = document.export(_OCCT[kind])
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    written, size = put(target, lambda temporary, data=data: temporary.write_bytes(data))
+                except Exception as error:
+                    if not index:
+                        raise
+                    raise ExportIncomplete([row.name for row in destinations[:index]], target.name,
+                                           [row.name for row in destinations[index + 1:]], error) from error
+                if kind != "step":
+                    _told_meshed(document, structure, target, kind in LOOKS, shown)
+                files.append({"path": str(target), "kind": kind, "bytes": size,
+                              "seconds": round((read if not index else 0.0) + time.perf_counter() - clock, 4),
+                              "written": written})
+    return {"reports": [], "files": files, "drawn": None}
+
+
+# What cad-occt writes, by the export's kind: its own name for each.
+_OCCT = {"step": "step", "stl": "stl", "threemf": "3mf", "glb": "glb"}
+
+
+def _told_meshed(document: Any, structure: dict[str, Any], target: Path, looks: bool,
+                 told: Callable[[str], None]) -> None:
+    """What the kernel's export says of a meshed file (``export.Prepared.land``): each part's faces left without
+    triangles, and, of a file of looks, each part whose texture maps are left out."""
+    from cad.engine.export import within
+
+    for prototype in structure.get("prototypes") or []:
+        faces = len(json.loads(document.unmeshed(prototype["index"])) or {})
+        if faces:
+            told(f"{target.name}: {faces} face{'s' if faces != 1 else ''} of {prototype.get('name')} left without "
+                 f"triangles meshing to within {within(None, None)}")
+    if looks:
+        from cad.engine.document import untextured_said
+
+        for prototype in structure.get("prototypes") or []:
+            if prototype.get("untextured"):
+                told(f"{target.name}: " + untextured_said(prototype.get("name") or prototype["key"],
+                                                          prototype["untextured"], "written"))
+
+
+def _here_or_kernel(order: dict[str, Any], shown: Callable[[str], None],
+                    progress: Callable[[dict], None] | None) -> dict:
+    """An export by the kernel's writers (``worker._export``): in this process where it holds the kernel, or the
+    export needs none (a mesh file's, a model this program builds), else in a process of the kernel's environment
+    (``_by_kernel``)."""
+    from cad.engine.export import MESHES
+
+    source = order["source"]
+    needs = "path" in source and Path(source["path"]).suffix.lower() not in MESHES
+    if needs and not _carries_kernel() and KERNEL is not None:
+        return _by_kernel(order, shown, progress)
+    return _export_here(order, shown, progress)
+
+
+def _export_here(order: dict[str, Any], shown: Callable[[str], None],
+                 progress: Callable[[dict], None] | None) -> dict:
+    """``worker._export`` in this process, its frames to ``progress``; its failures as a verb raises them."""
+    from cad.engine import progress as progressing
+    from cad.engine.build import BuildError
+    from cad.engine.export import ExportIncomplete
+    from cad.engine.worker import _export, job_progress
+
+    said = job_progress(progress or (lambda _frame: None), order)
+    try:
+        with progressing.building(said):
+            return _export(order, shown)
+    except BuildError as error:
+        raise EngineError(str(error)) from None
+    except ExportIncomplete as error:  # some files written: a failure, as it was always said
+        failed = EngineError(str(error))
+        failed.raised = error.failed_type()["type"]
+        raise failed from error
+
+
+def _export_held(order: dict[str, Any], held: Any, shown: Callable[[str], None],
+                 progress: Callable[[dict], None] | None) -> dict:
+    """An export of a handle whose document is no file: the document this process holds of it (its ``shape``, the
+    kernel's), written by the kernel's writers here."""
+    from cad.engine import build as engine_build
+
+    data = _handed_bytes(held.shape, held.name, None)
+    return _export_source(order, engine_build.held_source(data, held.name), shown, progress)
+
+
+def _export_source(order: dict[str, Any], source: Any, shown: Callable[[str], None],
+                   progress: Callable[[dict], None] | None) -> dict:
+    """``source`` (an ``export.Source``) written to the order's destinations, as ``worker._export`` writes a file's."""
+    from cad.engine import export
+    from cad.engine import progress as progressing
+    from cad.engine.progress import say
+    from cad.engine.worker import job_progress
+
+    tolerance, angle, zero = order.get("tolerance"), order.get("angle"), order.get("zero")
+    destinations = [Path(destination) for destination in order["destinations"]]
+    files = []
+    with progressing.building(job_progress(progress or (lambda _frame: None), order)):
+        prepared = [export.prepare(source, None, target, tolerance, angle, zero) for target in destinations]
+        for index, (target, ready) in enumerate(zip(destinations, prepared)):
+            clock = time.perf_counter()
+            say("write", detail=target.name, count=[index, len(destinations)])
+            before = target.stat().st_mtime_ns if target.exists() else None
+            robot: list[dict[str, Any]] = []
+            size = ready.land(shown, robot.append)
+            files.append({"path": str(target), "kind": export.kind_of(target), "bytes": size,
+                          "seconds": round(time.perf_counter() - clock, 4),
+                          "written": before is None or target.stat().st_mtime_ns != before,
+                          **({"tolerance": tolerance} if tolerance is not None else {}),
+                          **({"angle": angle} if angle is not None else {}),
+                          **({"zero": zero} if zero is not None else {}),
+                          **({"robot": robot[0]} if robot else {})})
+    return {"reports": [], "files": files, "drawn": None}
+
+
+def _by_kernel(order: dict[str, Any], shown: Callable[[str], None],
+               progress: Callable[[dict], None] | None) -> dict:
+    """``worker._export`` in a process of the kernel's environment (``KERNEL``), one job: the library's runner
+    (``cad._internal.operation``), handed the order on its standard input, telling its log lines and progress frames
+    as they come and answering what it wrote; its failure raised here as it is raised in that process (``_failed``:
+    a refusal as its type). A file that crashes the kernel ends that process, never this one."""
+    import subprocess
+
+    from cad.engine.places import windowless
+
+    python = KERNEL() if KERNEL is not None else sys.executable
+    try:
+        process = subprocess.Popen([python, "-P", "-m", "cad._internal.operation"], stdin=subprocess.PIPE,
+                                   stdout=subprocess.PIPE, stderr=None, text=True, encoding="utf-8",
+                                   errors="replace", **windowless())
+    except OSError as error:
+        raise EngineError(f"cannot run {python}: {error.strerror or error}") from None
+    assert process.stdin is not None and process.stdout is not None
+    process.stdin.write(json.dumps({"job": "export", "order": order}))
+    process.stdin.close()
+    answer: dict[str, Any] | None = None
+    for line in process.stdout:
+        try:
+            said = json.loads(line)
+        except ValueError:
+            continue
+        if not isinstance(said, dict):
+            continue
+        if "log" in said:
+            shown(str(said["log"]))
+        elif "frame" in said:
+            if progress is not None:
+                try:
+                    progress(said["frame"])
+                except Exception:  # noqa: BLE001 - saying where it is never fails the export
+                    pass
+        else:
+            answer = said
+    process.wait()
+    if answer is None:
+        raise EngineError(f"the export's kernel process exited ({process.returncode}) before it answered")
+    if "failed" in answer:
+        raise _failed(answer)
+    return answer["done"]
+
+
+# What a check that did not complete raised while a check was measured by another process than its caller's: kept
+# by name for code that catches them (law 14's tier 2). A check is its caller's to measure now (``check``), and
+# raises none of them.
+
+
 class Unreached(ConnectionError):
-    """No engine could be reached or started for a check (``check``): its words, the client's
-    (``client.connect``: none registered, a sandbox that cannot start one, the system's refusal)."""
+    """No process to measure a check could be reached: never raised by this release (``check``)."""
 
     reason = "unreachable"
 
 
 class Unanswered(EngineError):
-    """An engine that measured no check answered one: a server of a release before checks in memory, or one
-    whose library is another release, or other code or libraries, than this (``checks_runner.Runner``), so it
-    measured nothing: its answer carried no ``checked``."""
+    """The process asked measured no check: never raised by this release (``check``)."""
 
     reason = "unanswered"
     refusal = False
 
 
 class Stopped(EngineError):
-    """The engine stopped while it measured a check (``check``): an update moving the device to another
-    release, or ``cad server stop``. Nothing is measured here instead: the check is the engine's to run again."""
+    """The process measuring a check stopped before it answered: never raised by this release (``check``)."""
 
     reason = "stopped"
     refusal = False
 
 
-STOPPED = ("the CAD server stopped while it measured the manufacturing check (an update or `cad server stop` stops it): "
-           "run the check again")
-#: Where a check was measured, as its answer says it (``check``'s ``measured_in``): in the engine, or -- what a
-#: caller that measures it itself after ``Unreached`` or ``Unanswered`` says of its own result -- in the caller.
+STOPPED = "the process measuring the manufacturing check stopped before it answered: run the check again"
+#: Where a check was measured, as its answer says it (``check``'s ``measured_in``): by its caller, as every check
+#: is now; ``IN_ENGINE`` is what an earlier release's answer said of one measured elsewhere.
 IN_ENGINE, IN_CALLER = "engine", "caller"
 
 
 def check(source: Any, check: dict[str, Any]) -> dict[str, Any]:
-    """A manufacturing check of a document, measured in the engine's checks processes (``worker._check``): a
-    STEP's or an xbf's path, read once while its bytes stay as they were, or a document the engine holds (its
-    handle or id), from the bytes it holds of it -- never in a model's worker, so nothing of that model waits
-    for its check. ``check`` is ``{"type", "process", "resolved", "candidates", "given"}``, its options resolved
-    by the caller (``manufacturing.options``). The same check of an unchanged document is answered from the
-    results the engine keeps (``reused``: true), measuring nothing, and one asked while the same one runs waits
-    for it, which is said on stderr; a check runs to its end even if its caller goes, so asking again finds its
-    result. The answer says the release whose library measured it (``release``) and where
-    (``measured_in``: ``IN_ENGINE``).
+    """A manufacturing check or an interference check of a document, measured for this caller (``checks``): a
+    STEP's or an xbf's file -- a model's handle or document id is its ``.xbf`` (``_file_of``), never built -- read and
+    measured in a process this one starts and holds to a check's limits (``manufacturing._watched``: the kernel's
+    Python, this one's where it holds the kernel, else ``KERNEL``'s). ``check`` is ``{"type", "process",
+    "resolved", "candidates", "given"}``, its options resolved by the caller (``manufacturing.options``). The same
+    check of the same bytes is answered from the result kept on disk (``checks.Disk``: ``reused``: true), measuring
+    nothing, whichever process measured it. The answer says the release whose library measured it (``release``)
+    and where (``measured_in``: ``IN_CALLER``).
 
-    Plain data, which ``manufacturing.measure`` finishes: ``{"measured": {"process", "resolved",
-    "report"}}``, ``{"unmeasured": {"code", "message"}}`` or ``{"refused": words}``. A refusal is raised as its
-    type (``serve.NotHeld`` for an id the engine does not hold). A check that did not complete is never a
-    result: it raises, with one word for why (``reason``) --
-
-    - ``Unreached`` (``unreachable``): no engine can be reached or started;
-    - ``Unanswered`` (``unanswered``): the engine measured nothing -- of a release before checks in memory, or of
-      another release, code or libraries than this library's, which it says before anything is measured;
-    - ``Stopped`` (``stopped``): the engine stopped before it answered (an update, ``cad server stop``);
-    - an ``EngineError`` whose ``reason`` is ``cancelled`` (every caller of it had gone and its process was given
-      to another check), ``over_time`` or ``over_memory`` (past a check's limits, ``CAD_ENGINE_CHECK_SECONDS``
-      and ``CAD_ENGINE_CHECK_RSS_MB``), ``process_lost`` (its checks process exited under it), ``no_kernel``
-      (none could be started), ``superseded`` (its document was built again, or its file rewritten, under each
-      try of it: a check whose model is built again is stopped and asked again of the model as it is now, which
-      one line on stderr says) or ``error`` (the measuring itself failed).
-
-    After ``Unreached`` (of a file) or ``Unanswered`` a caller with the kernel may measure the document
-    itself (in a process it holds to the same limits, ``manufacturing._watched``), and says ``IN_CALLER`` in
-    its result: one line on stderr says, there, why the engine measures
-    nothing and that such a check is kept by no one, so it is measured again each time it is asked."""
-    from cad.engine import client
-    from cad.engine.contract import measuring, release
+    Plain data, which ``manufacturing.finish`` finishes: ``{"measured": {"process", "resolved", "report"}}``,
+    ``{"unmeasured": {"code", "message"}}`` or ``{"refused": words}`` -- the measuring process's limits, a process
+    lost and a measuring that failed answered as ``unmeasured`` by their reason (``over_time``, ``over_memory``,
+    ``process_lost``, ``error``). A refusal is raised as its type (``serve.NotHeld`` for an id that names no file).
+    A file rewritten under each read of it raises an ``EngineError`` whose ``reason`` is ``superseded``."""
+    from cad._internal.manufacturing import _watched
+    from cad.engine import checks
+    from cad.engine.contract import measures_for, measuring, release
     from cad.engine.export import MESHES, ExportRefused
+    from cad.engine.ids import file_id
 
     source = _called(source, True)
     spec = _source(source)
     if "path" in spec and Path(spec["path"]).suffix.lower() in MESHES:
         raise ExportRefused(f"{Path(spec['path']).name} is a mesh: its check is measured from its triangles")
-    cwd = str(source.cwd) if isinstance(source, Document) else os.getcwd()
-    mine = measuring()
-    try:
-        connection = client.connect()
-    except ConnectionError as error:
-        if "path" in spec:  # a file is its caller's to measure; a document the engine holds is no one else's
-            _outside(mine, f"no CAD server could be reached ({error})")
-        raise Unreached(str(error)) from None
-    # Its release and what measures here (``contract.measuring``): no process unlike it measures it.
-    order = {"op": "export", "source": spec, "destinations": [], "cwd": cwd, "caller": release(),
-             "measures": mine, "check": {**check, "token": os.urandom(8).hex()}}
-
-    def relay(message: dict[str, Any]) -> None:
-        if message.get("stream") == "waiting":  # what it waits for: the same check running, or a busy process
-            try:
-                print(message["log"], file=sys.stderr, flush=True)
-            except OSError:
-                pass  # a standard error closed (its reader gone): the check is waited for all the same
-
-    try:
-        done = _ask(order, relay, connection=connection)["done"]
-    except ConnectionError:  # the engine's connection closed, or was reset, before the answer: the engine stopped
-        raise Stopped(STOPPED) from None
-    checked = done.get("checked") if isinstance(done, dict) else None
-    if not isinstance(checked, dict):
-        # Another release's server, or one of other code or libraries, answers with no check, having measured nothing.
-        _outside(mine, "the CAD server running is of another release, code or libraries than this library")
-        raise Unanswered("the CAD server running measured no check: it is of another release than this library")
-    return {**checked, "measured_in": IN_ENGINE, **({"reused": True} if done.get("reused") else {})}
-
-
-def _outside(measures: dict[str, Any], why: str) -> None:
-    """One line on stderr from a process that can measure a check itself (one with the kernel:
-    ``contract.measuring`` names its libraries), as the engine measures nothing for it: why, and what a check
-    measured outside the engine costs."""
-    if not measures.get("libraries"):
-        return  # a command with no kernel measures nothing itself: the process it hands the check to says it
-    try:
-        print(f"cad: {why}, so nothing keeps this manufacturing check: measured by this caller, it is measured "
-              "again each time it is asked", file=sys.stderr, flush=True)
-    except OSError:
-        pass
+    path = Path(spec["path"]) if "path" in spec else _file_of(spec["id"], source)
+    if path is None:
+        raise ExportRefused(f"{source.name} has no file to check: save it as an .xbf (cad.save(shape, "
+                            f"'{source.name}.xbf')) and check that")
+    mine, ours = measuring(), release()
+    asked = checks.key(check, ours, mine.get("code"))
+    ident = file_id(path)
+    for _try in range(3):
+        version = checks.digest(path)
+        if version is None:
+            return {"unmeasured": {"code": "document_unreadable", "message": f"failed to read {path.name}"},
+                    "release": ours, "measured_in": IN_CALLER}
+        kept = checks.disk().get(ident, version, asked)
+        if kept is not None and measures_for(mine, kept[1]):
+            return {**kept[0], "release": ours, "measured_in": IN_CALLER, "reused": True}
+        found = _watched({"path": str(path), "check": check}, python=kernel_python())
+        if found.get("changed"):
+            continue  # rewritten while it was read: read again, as the file is now
+        by = found.pop("by", None)
+        measured = found.pop("digest", None)
+        if checks.clean(found) and measured == version:
+            checks.disk().keep(ident, version, asked, found, by)
+        return {**found, "release": ours, "measured_in": IN_CALLER}
+    superseded = EngineError(f"{path.name} was rewritten under each read of it: check it again once it is written")
+    superseded.reason = "superseded"
+    raise superseded
 
 
 def snapshot(source: Any = None, out: Any = None, *, job: Any = None, folder: Any = None, display: Any = None,
@@ -1106,12 +1335,12 @@ def inspect(source: Any, ref: str | None = None, *, query: str | None = None, pr
     outputs. ``query="build"`` returns file metadata/closure or live build metadata;
     ``query="geometry"`` requires a ref, and ``query="closure"`` accepts none.
     ``query="summary"`` (``cad inspect DOC`` with no ref) is ``{"summary", "closure"}``:
-    what the document holds at a glance (``_summary``), and its closure, as the engine holds it; of
+    what the document holds at a glance (``_summary``), and its closure, read from its file in this process; of
     a GLB, ``{"mesh"}``: its nodes, meshes and animations, from its JSON alone (``_mesh``).
     ``query="structure"`` is the summary without bounds, volume or mass and requests no measurements.
     No form meshes anything. A part's volume and box are cached by geometry key and measured in
     batches. The summary's measurement goes, frame by frame, to ``progress`` (``progress.py``:
-    ``inspect-measure``, ``measure``, counted as the engine tells each part's facts in), as ``export``
+    ``inspect-measure``, ``measure``, counted as each part's facts are measured), as ``export``
     takes it -- by default a bar on stderr when it is a terminal and nowhere when it is not,
     ``False`` nowhere, a callable each frame."""
     from cad.engine import progress as progressing
@@ -1134,7 +1363,8 @@ def _inspected(source: Any, ref: str | None, query: str | None, progress: Callab
 
     from cad.engine.addresses import key, parts, split
 
-    if isinstance(source, Document):
+    handle = source if isinstance(source, Document) else None
+    if handle is not None:
         source = source.id  # the handle a model call returns, as every verb takes it: its document, by its id
     named = parts(source)[0]
     source, embedded_ref = split(source)
@@ -1152,10 +1382,11 @@ def _inspected(source: Any, ref: str | None, query: str | None, progress: Callab
     path = _document(source, "inspect", named)
     if query == "build":
         if not isinstance(path, Path):
-            found = _ask({"op": "document", "id": path})["document"]  # a model's: its live record
-            if "path" not in found:
-                return {"file": None, "live": _ask({"op": "model_info", "id": path})["model"]}
-            path = Path(found["path"])
+            live = _live(path)  # a model's: its live record, where something here tells it
+            found = _file_of(path, handle) if live is None else _file_or_none(path, handle)
+            if found is None:
+                return {"file": None, "live": live}
+            path = found
         from cad.engine import previous
 
         stat = path.stat()
@@ -1174,23 +1405,21 @@ def _inspected(source: Any, ref: str | None, query: str | None, progress: Callab
         return json.loads(found)
     if ref is not None:
         refs.parse(ref)  # refuse invalid refs before serving
-    ident = _ask({"op": "serve", "path": str(path)})["doc"]
+    reader = _reader()
+    ident = reader.add(path if isinstance(path, Path) else _held_file(path, handle))
     version = None
 
     def get(route: str, counted: Callable[[int, int, str], None] | None = None) -> Any:
-        # Read through the engine's door, never its loopback port: a sandboxed shell has the one.
-        # ``counted``: a read of the parts' facts hears each part's as the engine has it (``Server.measure``).
-        heard = None if counted is None else (lambda said: counted(said["done"], said["total"], said["key"]))
-        read = _ask({"op": "read", "route": f"/api/doc/{ident}{route}", "fresh": True,
-                     **({"version": version} if version is not None else {}), **({"progress": True} if heard else {})},
-                    on_progress=heard)
-        if 200 <= read["status"] < 300:
-            return json.loads(read["body"])
+        # Read in this process, from the file: cad-occt measures each part (``Server.read``, as a page's read is
+        # answered). ``counted``: a read of the parts' facts hears each part's as it is measured (``Server.measure``).
+        status, body = reader.read(f"/api/doc/{ident}{route}", counted, fresh=True, version=version)
+        if 200 <= status < 300:
+            return json.loads(body)
         try:
-            said = json.loads(read["body"]).get("error")
+            said = json.loads(body).get("error")
         except ValueError:
             said = None
-        raise refs.RefError(said or f"HTTP {read['status']}")
+        raise refs.RefError(said or f"HTTP {status}")
 
     structure = get("")
     if Path(str(structure.get("path", ""))).suffix.lower() in (".step", ".stp"):
@@ -1231,6 +1460,49 @@ def _inspected(source: Any, ref: str | None, query: str | None, progress: Callab
                       "key": prototype["key"], "kind": hit.kind, "ordinal": hit.ordinal, "name": hit.name,
                       **refs.placed_facts(facts, matrix)})
     return found[0] if len(found) == 1 else found
+
+
+def _file_or_none(ident: str, held: Any = None) -> Path | None:
+    """The file of document ``ident`` (``_file_of``), or None where it names none."""
+    from cad.engine.serve import NotHeld
+
+    try:
+        return _file_of(ident, held)
+    except NotHeld:
+        return None
+
+
+def _held_file(ident: str, held: Any = None) -> Path:
+    """The file of document ``ident`` an inspection reads (``_file_of``); a handle whose document is no file (a shape
+    this program holds) is refused as an id that names none (``serve.NotHeld``)."""
+    from cad.engine.serve import NotHeld
+
+    found = _file_of(ident, held)
+    if found is None:
+        raise NotHeld(f"no document {ident} is held as a file: save it as an .xbf and inspect that")
+    return found
+
+
+_READER: list[Any] = []
+
+
+def _reader() -> Any:
+    """This process's reader of documents (``serve.Server``, no port, no page): an ``.xbf`` read by cad-occt here
+    (``serve._read_document``), a STEP in a reader process as every STEP is (``Server._read_step``), each part's facts
+    measured here by cad-occt; kept for the process, so a second read of an unchanged file reads nothing again."""
+    if _READER:
+        return _READER[0]
+    from cad.engine import serve
+
+    class Reader(serve.Server):
+        def _read(self, ident: str, path: Path) -> Any:
+            if path.suffix.lower() in serve.FOREIGN:
+                return self._read_step(ident, path)
+            structure, version, shapes, names = serve._read_document(str(path))
+            return serve.Served(ident, path, serve._closed(structure, path), version, shapes, names, claimed=True)
+
+    _READER.append(Reader(cache=serve.MeshCache()))
+    return _READER[0]
 
 
 def _mesh(path: Path, named: str, query: str) -> Facts:
@@ -1342,11 +1614,8 @@ def _summary(structure: dict[str, Any], path: Path | str, get: Callable[..., Any
 
     model = None
     if not isinstance(path, Path) or path.suffix.lower() == ".xbf":
-        # A model by its id, or by its .xbf, which is the model while a live worker holds it.
-        from cad.engine.client import request
-
-        answer = request({"op": "model_info", "id": str(ident)}, start=False) or {}
-        model = answer.get("model")
+        # A model by its id, or by its .xbf, which is the model while a live worker holds it (``LIVE``).
+        model = _live(str(ident))
     if model is not None:
         state = {"state": model.get("state"), "builtAt": model.get("builtAt"),
                  "script": (model.get("source") or {}).get("script")}

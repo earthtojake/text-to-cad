@@ -1,15 +1,14 @@
 """``cad inspect DOC`` without a ref: what the document holds, on one screen, before its build
 closure -- its state, parts, bounds, volume, materials, joints, states, sequences and declared
-files -- read from the document the engine holds, and nothing built; ``--json`` the same as data;
-``--query structure`` the same lists with nothing measured. Measuring is lazy: a build no inspection
-has measured reads and measures nothing; the first summary measures, and each later build of the
-inspected document has the part it changed measured once its worker settles, before anyone asks."""
+files -- read from the file by the command itself, and nothing built; ``--json`` the same as data;
+``--query structure`` the same lists with nothing measured."""
 
 from __future__ import annotations
 
 import json
 import os
 import shutil
+import subprocess
 import sys
 import tempfile
 import textwrap
@@ -17,7 +16,6 @@ import time
 import unittest
 from pathlib import Path
 
-from tests.python.support import engine_daemon
 from tests.python.support.paths import add_sources
 
 SRC = add_sources()  # the three packages' sources, as PYTHONPATH names them
@@ -53,76 +51,57 @@ if __name__ == "__main__":
 
 
 class SummaryTest(unittest.TestCase):
-    """Through a real daemon, in an engine, a state and a cache folder of the test's own."""
+    """The command and the library read the file, in a state and a cache folder of the test's own: no server."""
 
     def setUp(self) -> None:
         self.folder = Path(os.path.realpath(tempfile.mkdtemp(prefix="engine-inspect-")))
         self.addCleanup(shutil.rmtree, self.folder, True)
-        engine = Path(tempfile.mkdtemp(prefix="eng-", dir="/tmp" if os.name != "nt" else None)).resolve()
-        self.addCleanup(shutil.rmtree, engine, True)
-        self.env = engine_daemon.watched({**os.environ, "PYTHONPATH": str(SRC), "CAD_ENGINE_DIR": str(engine),
-                                          "CAD_STATE_DIR": str(self.folder / "state"),
-                                          "CAD_CACHE_DIR": str(self.folder / "cache"),
-                                          "CAD_ENGINE_MESH": "inline"}, self.addCleanup)
-        self.addCleanup(self.run_, "-m", "cad_server.engine", "stop")
+        self.env = {**os.environ, "PYTHONPATH": str(SRC), "CAD_STATE_DIR": str(self.folder / "state"),
+                    "CAD_CACHE_DIR": str(self.folder / "cache"), "CAD_ENGINE_MESH": "inline"}
 
     def run_(self, *args: str):
-        return engine_daemon.run([sys.executable, *args], cwd=self.folder, env=self.env)
-
-    def served(self) -> tuple[int, int]:
-        """The bytes of the parts' facts the engine holds, and how many documents its server has
-        loaded (``status --json``)."""
-        status = self.run_("-m", "cad_server.engine", "status", "--json")
-        self.assertEqual(status.returncode, 0, status.stderr)
-        serving = json.loads(status.stdout)["serving"]
-        return serving["memory"]["facts"], sum(row["state"] == "held" for row in serving["documents"])
-
-    def facts(self) -> int:
-        """The bytes of the parts' facts the engine holds (``status --json``)."""
-        return self.served()[0]
+        return subprocess.run([sys.executable, *args], cwd=self.folder, env=self.env, capture_output=True, text=True,
+                              timeout=600)
 
     def test_a_hinge_with_one_joint_and_one_sequence_is_summarised_before_its_closure(self) -> None:
+        from cad.engine import build as engine_build
+
         (self.folder / "hinge.py").write_text(textwrap.dedent(HINGE), encoding="utf-8")
-        built = self.run_("hinge.py")
-        self.assertEqual(built.returncode, 0, built.stderr)
-        ident = next(line.split()[1] for line in built.stdout.splitlines() if line.strip().startswith("id:"))
+        [report] = engine_build.build(self.folder / "hinge.py", ["hinge"], cwd=self.folder)
+        self.assertTrue(report["ok"], report)
+        xbf = self.folder / "hinge.xbf"
         (self.folder / "hinge.ran").unlink()
 
-        # No inspection has measured it: its build loaded no document and measured nothing (the engine
-        # decides so before the build answers).
-        self.assertEqual(self.served(), (0, 0))
-
         # The structure: the summary's lists, nothing measured for them.
-        listed = self.run_("-m", "cad_server.engine", "inspect", ident, "--query", "structure")
+        listed = self.run_("-m", "cad_server.engine", "inspect", str(xbf), "--query", "structure")
         self.assertEqual(listed.returncode, 0, listed.stderr)
         lines = listed.stdout.splitlines()
         self.assertEqual(lines[2:7], ["parts       2 in hinge", "materials", "  Alu_G6061_T6: hinge/base",
                                       "  no material: hinge/arm", "joints"])
         self.assertIn("closure", lines)
-        data = self.run_("-m", "cad_server.engine", "inspect", ident, "--query", "structure", "--json")
+        data = self.run_("-m", "cad_server.engine", "inspect", str(xbf), "--query", "structure", "--json")
         self.assertEqual(data.returncode, 0, data.stderr)
         structure = json.loads(data.stdout)["summary"]
         self.assertFalse({"bounds", "volume", "mass"} & set(structure), structure)
         self.assertEqual(structure["materials"], [{"name": "Alu_G6061_T6", "density": 2700.0, "parts": ["hinge/base"]}])
         self.assertEqual(structure["states"], [{"name": "open", "values": {"elbow": 90.0}}])
-        self.assertEqual(self.facts(), 0, "a structure measures nothing")
         # A script asks the same of the handle its model call returns, as every verb takes one: each
         # material's density and parts, no solid transferred to it.
         (self.folder / "ask.py").write_text(
-            "import json\nfrom cad import xbf\nfrom hinge import hinge\n"
+            "import json\nfrom cad import xbf\nfrom cad.engine import api\nfrom hinge import hinge\n"
             "print(json.dumps(xbf.inspect(hinge(), query='structure')['summary']['materials']))\n", encoding="utf-8")
         asked = self.run_("ask.py")
         self.assertEqual(asked.returncode, 0, asked.stderr)
         self.assertEqual(json.loads(asked.stdout.splitlines()[-1]), structure["materials"])
         (self.folder / "hinge.ran").unlink(missing_ok=True)
-        self.assertEqual(self.facts(), 0)
 
-        shown = self.run_("-m", "cad_server.engine", "inspect", ident)
+        shown = self.run_("-m", "cad_server.engine", "inspect", str(xbf))
         self.assertEqual(shown.returncode, 0, shown.stderr)
         lines = shown.stdout.splitlines()
+        ident = lines[0].split()[-1]
         self.assertEqual(lines[0], f"hinge  {ident}")
-        self.assertTrue(lines[1].startswith("state       live, "), lines[1])
-        self.assertEqual(lines[2:20], [
+        self.assertEqual(lines[1], f"state       file {xbf}")
+        self.assertEqual(lines[2:19], [
             "parts       2 in hinge",
             "bounds      210 x 60 x 30 mm, from (-50, -30, 0)",
             "volume      144,000 mm^3",
@@ -138,13 +117,13 @@ class SummaryTest(unittest.TestCase):
             "  cycle  2.5 s",
             "animations  none",
             "parameters  none",
-            "declared files",
-            f"  {self.folder / 'hinge.xbf'}",
+            "declared files none",
             "closure",
         ])
-        self.assertEqual(json.loads("\n".join(lines[20:]))["source"]["function"], "hinge")
+        closure, _end = json.JSONDecoder().raw_decode("\n".join(lines[19:]))  # a file's rebuild line after it
+        self.assertEqual(closure["source"]["function"], "hinge")
 
-        data = self.run_("-m", "cad_server.engine", "inspect", ident, "--json")
+        data = self.run_("-m", "cad_server.engine", "inspect", str(xbf), "--json")
         self.assertEqual(data.returncode, 0, data.stderr)
         found = json.loads(data.stdout)
         summary = found["summary"]
@@ -155,28 +134,22 @@ class SummaryTest(unittest.TestCase):
                          ([{"name": "open", "values": {"elbow": 90.0}}], [{"name": "cycle", "duration": 2.5}]))
         self.assertEqual((summary["parts"], summary["volume"], summary["mass"]),
                          ({"occurrences": 2, "distinct": 2, "root": "hinge"}, 144000.0, 0.324))
-        # How far the measurement is, as the engine tells it through its door: counted to every part.
+        # How far the measurement is, counted to every part as each is measured.
         probe = ("import json, sys\nfrom cad.engine import api\nframes = []\n"
                  "api.inspect(sys.argv[1], query='summary', progress=frames.append)\nprint(json.dumps(frames))\n")
-        measuring = self.run_("-c", probe, ident)
+        measuring = self.run_("-c", probe, str(xbf))
         self.assertEqual(measuring.returncode, 0, measuring.stderr)
         frames = [frame for frame in json.loads(measuring.stdout) if frame["kind"] == "inspect-measure"]
         self.assertEqual([(frame["done"], frame["total"]) for frame in (frames[0], frames[-1])], [(0, 2), (2, 2)])
         self.assertIn(frames[-1]["detail"], ("base", "arm"))
         self.assertFalse((self.folder / "hinge.ran").exists(), "nothing ran the script")
 
-        # Inspected now, the hinge's next build has the part it changed measured once its worker
-        # settles, before anyone asks: the longer arm's facts are in before the next inspection.
-        measured = self.facts()
-        self.assertGreater(measured, 0)
+        # The file rewritten by the next build is read again: the longer arm.
         (self.folder / "hinge.py").write_text(textwrap.dedent(HINGE).replace("bd.Box(120, 20, 10", "bd.Box(130, 20, 10"),
                                               encoding="utf-8")
-        built = self.run_("hinge.py")
-        self.assertEqual(built.returncode, 0, built.stderr)
-        deadline = time.monotonic() + 120
-        while self.facts() <= measured:
-            self.assertLess(time.monotonic(), deadline, "the build's parts were measured with nobody asking")
-        again = json.loads(self.run_("-m", "cad_server.engine", "inspect", ident, "--json").stdout)["summary"]
+        [report] = engine_build.build(self.folder / "hinge.py", ["hinge"], cwd=self.folder)
+        self.assertTrue(report["ok"], report)
+        again = json.loads(self.run_("-m", "cad_server.engine", "inspect", str(xbf), "--json").stdout)["summary"]
         self.assertEqual(again["volume"], 146000.0, "the longer arm")
 
 

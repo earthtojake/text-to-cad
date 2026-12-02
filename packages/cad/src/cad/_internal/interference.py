@@ -1,13 +1,14 @@
 """The interference check a B-rep type shares (``cad.xbf.interference``, of a model held or saved,
 ``cad.step.interference``): which parts of a document share volume.
 
-The engine measures it, in one of its checks processes (``cad.engine.api.check``, by
+The caller measures it from the file, in a process of the kernel's environment it holds to a check's limits
+(``cad.engine.api.check``, by
 ``cad.build123d._interference``, whose docstring is the mechanism): every pair of parts whose boxes meet, as
 built and at each pose asked -- ruled out where the two parts' meshes show air between them, else measured
 exactly on the parts' own solids, and each answer kept by the two geometries, so the next check measures only
 what changed. This module is the caller's side, the
 standard library alone, so a command with no kernel asks it too: ``options`` makes what was asked plain data
-and refuses what is no option before anything is read, ``finish`` makes the engine's report the check's
+and refuses what is no option before anything is read, ``finish`` makes the measured report the check's
 result (``cad.results.CheckResult``), and ``interference_for`` is each type's function.
 
 The result is ``ok`` (no two parts share volume but the fits named on purpose, and every pair whose boxes met
@@ -83,8 +84,8 @@ def _swept(sweep: Any, step: Any) -> tuple[dict[str, Any] | None, list[dict[str,
 
 def options(*, poses: Any = (), sweep: Any = None, step: Any = None, fits: Any = (),
             min_volume: Any = None) -> dict[str, Any]:
-    """What an interference check was asked, as the plain data the engine measures by and keeps its
-    result under; anything that is no option is refused by name (an ``ArgumentRefused``, a ``ValueError``).
+    """What an interference check was asked, as the plain data it is measured by and its result kept
+    under; anything that is no option is refused by name (an ``ArgumentRefused``, a ``ValueError``).
 
     ``poses``: the poses to check at beside as built, each as every command takes a pose: a mechanism
     state's name, a configuration sequence at a time of it (``walk@0.6``), or ``{joint or coupling:
@@ -154,7 +155,7 @@ def _label(source: Any) -> Path:
 
 
 def finish(label: Path, checked: dict[str, Any], resolved: dict[str, Any]) -> Any:
-    """The engine's answer to an interference check (``api.check``) as its result (the module's
+    """The measured answer to an interference check (``api.check``) as its result (the module's
     docstring). An option the document does not answer is raised as the command line's to fix
     (``ArgumentRefused``); a document that does not read, or holds no B-rep, is ``not_checked`` by its
     reason, as a manufacturing check answers one (``manufacturing.not_checked``)."""
@@ -170,7 +171,7 @@ def finish(label: Path, checked: dict[str, Any], resolved: dict[str, Any]) -> An
     report = dict(checked["measured"]["report"])
     name = report.get("name") or label.name
     findings: list[Any] = []
-    # A sweep's poses are the last the check was given, each named in the report's ``poses`` as the engine named it:
+    # A sweep's poses are the last the check was given, each named in the report's ``poses`` as its measuring named it:
     # each row says the runs of them it holds over (``swept``), and its finding says them so.
     sweep = resolved.get("sweep")
     swept_names: list[str] = []
@@ -251,12 +252,12 @@ def interference_for(document_type: str) -> Any:
     interference.__module__ = f"cad.{document_type}"
     interference.__doc__ = f"""cad.{document_type}.interference: which parts of the document share volume.
 
-Every pair of parts whose boxes meet is answered, as built and at each pose asked, in one of the engine's
-checks processes: a pair whose meshes show air between the two parts shares nothing, and every other is measured
-exactly by the kernel on the parts' own solids. Each answer is kept in the engine's cache by the two parts'
+Every pair of parts whose boxes meet is answered, as built and at each pose asked, from the file, in a process of
+the kernel's environment: a pair whose meshes show air between the two parts shares nothing, and every other is measured
+exactly by the kernel on the parts' own solids. Each answer is kept in cad's cache by the two parts'
 geometries and how one stands to the other, so a document edited is measured again only where a part that changed
 is one of the two, and a check stopped by its time goes on from what it had measured. Nothing is built or
-written, and the same check of an unchanged document is answered at once from the result the engine keeps: one
+written, and the same check of an unchanged document is answered at once from the result kept for its bytes: one
 that answered every pair.
 
 ``poses``: the poses to check at beside as built, each a pose as every command takes one: a mechanism state's
