@@ -200,23 +200,24 @@ phone's sheet, are the frosted surface ([The frosted surface](design-system.md#t
 
 - A 3D view: the person's navigation, Display's Navigation, one choice for every file and every CAD view (kept in their
   settings beside the language: [viewer-host.md](viewer-host.md#host-chrome-slots)). A new person gets the axis balls.
-  - **The axis balls** (`AxisGizmo.jsx`, the default): the viewer's first orientation sphere (until 2026-09-22), drawn
-    as it was, in a 6.71875rem box where the cube's stands. A shell in the sidebar's surface with two faint orbit
-    ellipses; a ball for each of the six axis ends on a stem from the centre, its colour mixed from the axis's back
-    shade to its own (`axisColors`, the grid's) as it turns toward the eye, larger and its stem bolder nearer, drawn
-    back to front; every ball says its axis (a positive end its letter, a negative end "−X", smaller), black or white as
-    reads on it. The yellow centre ball is **Home**: it eases back to the opening view, framed whole. **Flip**, a U-turn
-    on the shell's rim at its upper right, turns the view to the opposite side of the model at the same distance. A
-    click on a ball looks down its axis at the model (X: the right view), eased as a cube's face is; on the axis
-    already looked down, from the other side. A drag anywhere on the shell orbits, as the cube's does. Under the pointer
-    a ball grows 10% in a faint ring; the view on screen's ball is ringed.
+  - **The axis balls** (`AxisGizmo.jsx`, the default), in an 8rem box where the cube's stands. In the viewer's first
+    orientation sphere's shell (a faint disc with a hairline rim and two orbit ellipses), a stem from the centre to each
+    of the six axis ends, solid in the axis's colour (`axisColors`, the grid's). A positive end is a large ball (0.44 of
+    the shell's radius across) of the colour with its letter in bold white; a negative end a smaller ring (0.27) of the
+    colour dimmed on a thinner stem, which fills and says "−X" under the pointer. They turn with the camera, drawn back to
+    front, those turned away a little dimmer and smaller. The yellow centre ball, over the stems, is **Home**, as is the
+    house on the rim at the upper left: both ease back to the opening view, framed whole. **Flip**, a U-turn on the rim
+    at the upper right, turns the view to the opposite side of the model at the same distance. A click on a ball looks
+    down its axis at the model (X: the right view), eased as a cube's face is; on the axis already looked down, from the
+    other side. A drag anywhere on the shell orbits, as the cube's does. Under the pointer a ball grows a little in a
+    soft ring of its colour; the view on screen's ball is ringed.
   - **The view cube** (`ViewPlaneControl.js`), in a 6rem box 2px from the right edge, its top level with the strip's. A
     click on a face, edge or corner turns the view there; a drag across it orbits.
 - A flat view (a drawing, a schematic, a board in 2D or 3D): one zoom control, "100%" and a small chevron, 28px tall,
   centred on the strip's middle line, 12px in. Its menu: Zoom in, Zoom out, Zoom to 100%, then Zoom to fit and Zoom to
   selection (off with nothing picked), each with its key. On a board in 3D it zooms the 3D camera.
 - Nothing else, ever: no +/−, no Display, no tool. Nothing at all in Preview, while the file loads or after it failed,
-  or in a compact view. On a phone a 3D view's corner is the axis balls alone, a 128px box under the strip (the cube's
+  or in a compact view. On a phone a 3D view's corner is the axis balls alone, a 144px box under the strip (the cube's
   faces and corners are too small for a finger, so a phone shows none where the cube is chosen); a flat view's has no
   zoom (a pinch zooms; a long press opens the view's menu, with its framing).
 - A host whose own control floats over that corner may lower it, or move it in from the right edge: the axis balls,
@@ -256,7 +257,7 @@ phone's sheet, are the frosted surface ([The frosted surface](design-system.md#t
   Orthographic, Solid; a board: Top, 2D, Board, Orthographic). It never touches the person's rows, the same in every
   file and every viewer. It is off while nothing differs.
 - **No camera reset row.** The camera comes back by Zoom to fit (F, a double-click on empty space, the view's menu,
-  the zoom menu) and by the axis balls' Home (the centre ball) or the cube. Why: a second reset beside Reset would read as the same thing.
+  the zoom menu) and by the axis balls' Home (the house on the rim, or the yellow centre ball) or the cube's home corner. Why: a second reset beside Reset would read as the same thing.
 - **Behaviour.** A change applies at once (a costly one is prepared behind the frame on screen, `viewUpdatePlan.js`).
   The card stays open while the person works. Its button, its X, Escape (focus back to the button), another file and
   Preview close it; on a phone, so does a press outside the card and its button. It is never kept open across a reload.
@@ -314,8 +315,7 @@ The bar where a person writes a note to their agent about what is on screen (`Qu
 - **The corner is the axis balls alone**, on a 3D view, under the strip (none where the cube is chosen, and no zoom on
   a flat view). A pinch zooms, and a long press opens the view's menu, with Zoom to fit and Zoom to selection. A ball
   is about 22px across, so a tap within 22px of a ball's centre picks the nearest ball (a 44px circle round each where
-  they stand apart); every ball, Home and Flip are 36px buttons (Flip's circle drawn 26px), and Flip takes a 44px
-  press.
+  they stand apart); every ball, Home and Flip are 36px buttons, and Home and Flip take a 44px press.
 - **The Display card** is at least 320px wide (less on a narrower screen), and a tap outside closes it.
 - **Quick Edit** spans the view less 8px a side, above the safe area, and never takes the keyboard by itself.
 - **Menus** open and close at a finger's tap; a submenu opens in place ([Menus](design-system.md#menus)). No hint opens.
@@ -664,6 +664,8 @@ Draw is the one drawing tool: ink on the model, for a note to the agent ([its me
 - A drag orbits as a turntable that goes over the top: sideways about the world's vertical, up and down about the
   view's level right, never rolled. The arrow keys and a drag across the axis balls or the cube orbit the same way. A
   click on a ball, on Flip or on the cube turns the view and keeps its target and distance, landing upright.
+- **The opening view** is the standard CAD isometric, from the front, right and top (along (1, −1, 1): azimuth 45°,
+  elevation 35.26°): the first framing, Home, the yellow centre ball and the view cube's home corner are all it.
 - **Zoom to fit** (F, ⇧1, a double-click on empty space under Select, every view's menu, the zoom menu) frames what is
   shown now (exploded or posed as it stands, hidden parts left out) at the current angle, in the room under the strip.
   **Zoom to selection** (⇧2) frames what is picked, and is off with nothing picked.
@@ -739,7 +741,7 @@ A file shown in a page of its own takes the keyboard where nothing else has it, 
 - **⌘C** (Ctrl+C) copies the view with its ink as a picture under Draw, else the selection's references; never while
   text is selected or a field has the focus. **⌘Z, ⇧⌘Z** (Ctrl+Z, Ctrl+Y) undo and redo ink and measurements.
   **Delete** or Backspace deletes picked ink and measurements.
-- **The axis balls** are buttons in the Tab order Home (the centre ball), Flip, X, Y, Z, −X, −Y, −Z, each named by the view it turns to
+- **The axis balls** are buttons in the Tab order Home, Flip, X, Y, Z, −X, −Y, −Z, each named by the view it turns to
   ("Jump to right view"); Enter or Space presses one, and the focused ball is lit as under the pointer.
 - **A board**, while it has the keyboard: ⌘H (Ctrl+H) cycles Others, 3 switches 2D and 3D, ⇧F flips the board.
 - **Escape** undoes the innermost thing first: an open menu or dropdown, the Display card, the explorer, the panel's
@@ -783,8 +785,8 @@ A file shown in a page of its own takes the keyboard where nothing else has it, 
   Display's, and the navbar is the same for every file.
 - **Tools other than zoom in the "100%" menu.** A zoom menu that does other things is a surprise.
 - **+/− buttons in the corner.** The zoom menu and its keys already do their work.
-- **A Home button of the corner's own.** Zoom to fit already frames the model; Home is the axis balls' centre ball, as
-  the first sphere had it, and the cube has none.
+- **A Home button of the corner's own.** Zoom to fit already frames the model; Home is the axis balls' own (the house on
+  their rim and the yellow centre ball), and the cube's is its home corner.
 - **The cube on a phone.** Its faces, edges and corners are a few pixels each under a finger; the axis balls' six
   targets and two buttons are not.
 - **A camera "Reset view" row in the Display card.** It reads as the card's Reset; F, a double-click and the menus fit.

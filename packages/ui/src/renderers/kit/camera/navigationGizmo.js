@@ -17,15 +17,19 @@ export const GIZMO_BALLS = Object.freeze([
   { id: "zNeg", axis: "z", positive: false }
 ].map(ball => Object.freeze({ ...ball, direction: VIEW_PLANE_FACES.find(face => face.id === ball.id).direction })));
 
-// The drawing, in the gizmo's 0-100 view box, as the viewer's first orientation sphere drew it: the shell; a ball's
-// centre 28 units out from the shell's; a ball 4.95 units turned away to 6 facing the eye (`GIZMO_BALL_GROWTH`).
+// The drawing, in the gizmo's 0-100 view box (one unit a CSS pixel in its 100px box), in the proportions of a CAD
+// axis gizmo measured at the pixel: a ball's centre 30 out from the centre; a positive end's ball 21 across
+// (`GIZMO_BALL_RADIUS`), a negative end's ring 14 (`GIZMO_RING_RADIUS`), each a touch smaller turned away
+// (`GIZMO_DEPTH_SHRINK`); the centre's yellow ball, the opening view's (Home). `GIZMO_EXTENT`: how far the outermost ball
+// reaches from the centre; `GIZMO_DISC_RADIUS`: the circle a drag orbits in.
 export const GIZMO_CENTER = 50;
-export const GIZMO_DISC_RADIUS = 44;
-export const GIZMO_AXIS_LENGTH = 28;
-export const GIZMO_BALL_RADIUS = 4.95;
-export const GIZMO_BALL_GROWTH = 1.05;
-// The centre ball, the default view's (Home).
-export const GIZMO_HOME_RADIUS = 7.3;
+export const GIZMO_AXIS_LENGTH = 30;
+export const GIZMO_BALL_RADIUS = 10.5;
+export const GIZMO_RING_RADIUS = 7.2;
+export const GIZMO_DEPTH_SHRINK = 0.12;
+export const GIZMO_HOME_RADIUS = 5;
+export const GIZMO_EXTENT = GIZMO_AXIS_LENGTH + GIZMO_BALL_RADIUS;
+export const GIZMO_DISC_RADIUS = GIZMO_EXTENT + 4;
 
 const ORIENTATION_FALLBACK = Object.freeze({ x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] });
 
@@ -62,7 +66,7 @@ export function gizmoBalls(orientation) {
     const [vx, vy, vz] = toView(turned, ball.direction);
     const depth = (vz + 1) / 2;
     return { ...ball, x: GIZMO_CENTER + vx * GIZMO_AXIS_LENGTH, y: GIZMO_CENTER - vy * GIZMO_AXIS_LENGTH, z: vz, depth,
-      r: GIZMO_BALL_RADIUS + GIZMO_BALL_GROWTH * depth };
+      r: (ball.positive ? GIZMO_BALL_RADIUS : GIZMO_RING_RADIUS) * (1 - GIZMO_DEPTH_SHRINK * (1 - depth)) };
   }).sort((a, b) => a.z - b.z || a.id.localeCompare(b.id));
 }
 

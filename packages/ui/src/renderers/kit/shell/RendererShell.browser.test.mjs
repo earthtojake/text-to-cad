@@ -488,11 +488,11 @@ for (const [what, file, route, groups] of [['a 3D view', 'panel.harness', undefi
     const phone = await measure();
     assert.ok(Math.abs(phone.strip - phone.view) <= 1, `on a phone the strip is at the view's centre: ${phone.strip} of ${phone.view}`);
     assert.equal(await pane.locator('[data-flat-panel], [data-zoom-pill], [data-view-cube]').count(), 0, 'a phone has no docked panel, pill or cube');
-    // A 3D view's corner is the axis balls, 128px, under the strip that spans the view's top.
+    // A 3D view's corner is the axis balls, 144px, under the strip that spans the view's top.
     if (groups.includes('projection')) {
       const balls = await pane.locator('[data-nav-gizmo="axes"] [role="group"]').boundingBox();
       const stripBox = await strip.boundingBox();
-      assert.ok(balls && Math.round(balls.width) === 128 && balls.y >= stripBox.y + stripBox.height, `the axis balls under a phone's strip: ${JSON.stringify({ balls, stripBox })}`);
+      assert.ok(balls && Math.round(balls.width) === 144 && balls.y >= stripBox.y + stripBox.height, `the axis balls under a phone's strip: ${JSON.stringify({ balls, stripBox })}`);
     }
     // Its panel is a sheet from the left under the navbar, over the model with no scrim and no slide, opened by the
     // navbar's toggle; a tap outside shuts it, at once, and focus goes back to the toggle.
@@ -1184,8 +1184,8 @@ test('a renderer says more about its load than a download: finding the file, edi
   assert.equal(await overlay.count(), 0, 'a plain load covers nothing');
   assert.equal(await card.count(), 0, 'and raises nothing');
 
-  // THE AXIS BALLS ARE THE TOP-RIGHT CORNER'S (the default; the view cube is the other choice): the first orientation
-  // sphere's 6.71875rem box (square: one uniform scale; the shell, its balls and Flip on its rim) where the cube's stood,
+  // THE AXIS BALLS ARE THE TOP-RIGHT CORNER'S (the default; the view cube is the other choice): their 8rem box
+  // (square: one uniform scale; the shell, its balls, and Home and Flip on its rim) where the cube's stood,
   // 8px off the top and 2px from the right, and the bottom
   // row is Quick Edit's alone: the tool stack stops clear of it. They stand alone in their corner; View and Preview are
   // the navbar's, at its right end, View left of Preview; the strip is the tools alone, no rule. The bottom middle is the
@@ -1194,7 +1194,7 @@ test('a renderer says more about its load than a download: finding the file, edi
   const cubeBox = await pane.getByRole('group', { name: 'Axis balls', exact: true }).boundingBox();
   const stackBox = await pane.locator('[data-cad-tool-groups]').boundingBox();
   const offTop = cubeBox.y - frameBox.y;
-  assert.deepEqual([cubeBox.width, cubeBox.height], [107.5, 107.5], 'the axis balls\' box, 6.71875rem square');
+  assert.deepEqual([cubeBox.width, cubeBox.height], [128, 128], 'the axis balls\' box, 8rem square');
   assert.ok(Math.abs(offTop - 8) < 0.5, `the axis balls sit 8px off the top: ${offTop}px`);
   const offRight = frameBox.x + frameBox.width - cubeBox.x - cubeBox.width;
   assert.ok(Math.abs(offRight - 2) < 0.5, `the axis balls stand 2px from the right edge: ${offRight}px`);
@@ -1782,7 +1782,7 @@ test('Display\'s card is the peek card\'s mirror at the view\'s right edge, over
   assert.ok(at.widths.length === 3 && at.widths.every(width => Math.abs(width - at.widths[0]) < 0.5) && at.widths[0] >= (at.card[2] - 24) / 2 - 0.5,
     `the dropdowns one width, half the content at least: ${at.widths}`);
   assert.deepEqual(at.cut, [], 'no label or value cut short');
-  assert.equal(at.cube, 107.5, 'the axis balls\' 6.71875rem box');
+  assert.equal(at.cube, 128, 'the axis balls\' 8rem box');
   assert.ok(at.drawn.every(room => room >= 0), `all the axis balls draw inside the card's box: ${JSON.stringify(at)}`);
   assert.equal(at.overCube, true, `the card over all the axis balls draw, their centre and four corners: ${JSON.stringify(at)}`);
   assert.deepEqual(errors, []);

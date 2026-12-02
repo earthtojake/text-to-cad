@@ -74,8 +74,6 @@ holds.
   bold; a search's match is `--brand-text` at medium weight. Numbers that change or line up are tabular.
 - **The picture's own text** keeps its own sizes, never under 10px: the cube's letters and face names 10px, a
   measurement's label and the snap chip 10px semibold, a drawn text mark 16, 20 or 28px. Why: it is the picture's.
-  The one exception is the axis balls' letters, the first orientation sphere's own: 9.7px (a negative end's "−X" 7px)
-  on a desktop, 11.5px (8.3px) on a phone, as it drew them in balls about 11px across.
 - **Greyscale antialiasing** covers the page while a viewer is on it. Why: subpixel antialiasing draws light text on
   dark a weight heavier. A phone's fields stay at 15px; the page's `maximum-scale=1`, not a 16px font, stops a phone
   zooming into one.
@@ -175,12 +173,12 @@ blue-grey in dark, over a canvas a step deeper in each.
 - **What belongs to the picture takes its scheme**, drawn inside a `.light` or `.dark` token scope (`ViewFrame.jsx`):
   the scene, grid and axes, the axis balls and the cube, labels and the hover tip, the corner's zoom and its halo, the loading covers
   (the page's own too), the update status, the alert card, and a 2D view's paper.
-- **The axis balls** (`AxisGizmo.jsx`) are the first orientation sphere's look, in the viewport's scheme: the shell
-  `--sidebar` with a `--sidebar-border` edge and two orbit ellipses of the foreground at 12%; each ball's colour mixed
-  from its back shade (`axisColors(scheme)` 55% into #0a101c) to the colour itself by depth, its edge from #0a101c, its
-  stem the ball's colour at 32–80%, 1.6–2.4 units wide; its label black or white by its luminance, regular weight; the
-  centre ball yellow (#fcd74a). Flip is a 19px circle (26px on a phone) of the shell's surface and edge in the scale's
-  24px (36px) button, its U-turn glyph 12px (16px) on lucide's grid and stroke.
+- **The axis balls** (`AxisGizmo.jsx`) are drawn in the viewport's scheme: the shell a faint pane (black at 16% on a
+  dark viewport, white at 45% on a light one) with a hairline rim and two faint orbit ellipses; stems and balls in
+  `axisColors(scheme)`, a negative end's ring the colour 72% into the disc's tone, each taken up to 28% toward it as it
+  turns away; a positive ball's letter white at 800, 1.2 of its radius (15px on a desktop, 17px on a phone); the centre
+  ball yellow (#fcd74a). Home and Flip are 28px circles (36px on a phone) on the rim, a translucent dark (light) fill with
+  a hairline ring, their glyphs (a filled house, a U-turn) 16px on lucide's grid.
 - **Preview's chrome takes its backdrop's scheme**: its bar, playbar and cover follow Preview's Background where that
   is at least 50% opaque, else the viewport's canvas (`backdropScheme`).
 - **What the person works with keeps the app's theme**: the navbar, the strip and sub-toolbars, the panel and the
@@ -251,7 +249,7 @@ The view's layers, bottom to top (`kit/shell/ViewFrame.jsx`). New chrome joins o
   fade over 300ms.
 - **The camera's turns** to a view (a cube face, an axis ball, Flip) swing at one even pace, eased: 280ms for a quarter
   turn (`VIEW_PLANE_TRANSITION_MS`), 200ms plus 160ms a half turn (`viewTurnDurationMs`); Home and a fit ease over
-  280ms. An axis ball under the pointer grows 10% over 150ms in a faint ring of the foreground at 72%.
+  280ms. An axis ball under the pointer grows 8% over 100ms in a soft ring of its colour.
 - **Less motion** (the system's setting): cards and sheets come and go without sliding, fades are cut, placeholder
   rows hold still, a turn to a view is made at once, the axis balls' growth is cut (they light at once), and an indeterminate bar
   stands across its track at 45%, as it does for the host's `reducedMotion`.
@@ -529,8 +527,8 @@ with one).
   does: [Selection and gestures](viewer-ux.md#selection-and-gestures).
 - **A finger reaches further on the picture**: an edge within 20px (within 16px it wins over the face under it), ink,
   a measurement or the eraser within 16px (`TOUCH_HIT_PX`), a joint's knob within 22px, an axis ball within 22px of its
-  centre (the nearest wins: a 44px circle round each where they stand apart). Each ball, Home (the centre ball) and Flip
-  are buttons of the scale (24px; 36px on a phone), Flip taking a 44px press on a phone; the view cube is a desktop's alone.
+  centre (the nearest wins: a 44px circle round each where they stand apart). Each ball, Home and Flip are buttons of the
+  scale (28px; 36px on a phone), Home and Flip taking a 44px press on a phone; the view cube is a desktop's alone.
 - **The pointer's kind never sets the layout**; only the viewer's width does. It may change how input is read (reach,
   slop, zoom speed, when a menu opens) and what waits for a hover (row actions, a peek, key hints). A canvas shows no
   iOS callout and selects no text.

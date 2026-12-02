@@ -593,7 +593,6 @@ export default {
   "viewCube.edgeView": "Jump to {a} {b} edge view",
   "viewCube.cornerView": "Jump to {a} {b} {c} isometric view",
   "viewCube.home": "Home view",
-  "viewCube.flip": "Flip to the other side",
 
   // Quick Edit, its chips and cards, and Measure's readings.
   "quickEdit.title": "Quick Edit",

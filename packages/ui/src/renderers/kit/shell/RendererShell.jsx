@@ -437,9 +437,8 @@ export default function RendererShell({ shell, tools, toolPanels = null, subTool
             // Under Preview the editor draws nothing; it draws what it owes as Preview goes.
             suspended={previewing}
             isLoading={viewerLoading}
-            // The corner's control: none in a compact view or after a failure; on a phone only the axis balls, whose
-            // presses a finger reaches (the cube's faces and corners are too small for one).
-            viewCube={!compact && !failed && (!mobile || gizmo === "axes")}
+            // The corner's control, the axis balls or the cube: none in a compact view, after a failure or on a phone.
+            viewCube={!compact && !failed && !mobile}
             navigationGizmo={gizmo}
             viewUpdate={frame.viewUpdate}
             loadingPresentation={frame.loading}
