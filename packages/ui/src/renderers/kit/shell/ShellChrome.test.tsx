@@ -991,10 +991,9 @@ it("the model area follows the viewport's Background, not the app's theme: Light
   expect(screen.getByRole('group', { name: 'Interaction tools' }).closest('.light')).toBeNull();
   // The light viewport's scene stands on its gradient, top to bottom, whatever the app's theme.
   expect([viewportProps.current.themeSettings.background.type, viewportProps.current.themeSettings.background.solidColor]).toEqual(['linear', '#dfe2e5']);
-  // Display's Background: Dark, then Light again, each the person's, kept in the tab's settings; Light and Dark alone.
   const card = await openDisplay(user);
   await user.click(within(card).getByRole('button', { name: 'Background' }));
-  expect(screen.getAllByRole('menuitemradio').map(option => option.textContent)).toEqual(['Light', 'Dark']);
+  expect(screen.getAllByRole('menuitemradio').map(option => option.textContent)).toEqual(['System', 'Light', 'Dark']);
   await user.click(screen.getByRole('menuitemradio', { name: 'Dark' }));
   await waitFor(() => expect(viewportProps.current.appearance).toBe('dark'));
   expect([preferences.getSnapshot().viewportBackground, box().classList.contains('dark'), viewportProps.current.themeSettings.background]).toEqual(['dark', true,

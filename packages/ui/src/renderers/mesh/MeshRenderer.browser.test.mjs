@@ -276,7 +276,7 @@ test('an STL opens in Select, its one body the file: display settings, orbit, ho
 
   // One mesh: Solid alone (Shaded would be Solid again, and Parts has one part to colour), then the Grid switch and
   // the Background, in every view, and no settings a mode would bring.
-  assert.deepEqual(await displayMenu(pane), { modes: ['solid'], grid: true, backgrounds: ['light', 'dark'] });
+  assert.deepEqual(await displayMenu(pane), { modes: ['solid'], grid: true, backgrounds: ['system', 'light', 'dark'] });
   assert.equal(await pane.locator('[data-cad-tool-stack] [data-tool-panel]').count(), 0, 'nothing joins the tool stack');
   await page.waitForFunction(() => document.querySelector('[data-testid="one"] [aria-busy] > div > canvas').width >= 790);
   await settle(page);

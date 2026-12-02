@@ -11,6 +11,68 @@ function missing(error, state) {
 }
 function deferred() { let resolve; const promise = new Promise((r) => { resolve = r; }); return { promise, resolve }; }
 
+test('Background saves rapid choices in order and a fresh viewer reads the last choice', async (t) => {
+  const firstWrite = deferred();
+  const saved = deferred();
+  const writes = [];
+  let mode = 'light';
+  const fetch = async (_url, options) => {
+    if (options.method === 'PUT') {
+      const next = JSON.parse(options.body).background.mode;
+      writes.push(next);
+      if (next === 'dark') await firstWrite.promise;
+      mode = next;
+      if (next === 'system') saved.resolve();
+    }
+    return json({ background: { mode } });
+  };
+  const open = () => {
+    const client = createCadClient({ fetch });
+    t.after(() => client.dispose());
+    return client.background;
+  };
+  const tab = open();
+  assert.equal(tab.getSnapshot(), 'light');
+  tab.update('dark');
+  tab.update('system');
+  assert.equal(tab.getSnapshot(), 'system');
+  firstWrite.resolve();
+  await saved.promise;
+  assert.deepEqual(writes, ['dark', 'system']);
+  const reopened = open();
+  const loaded = deferred();
+  const stop = reopened.subscribe(() => loaded.resolve(reopened.getSnapshot()));
+  t.after(stop);
+  assert.equal(await loaded.promise, 'system');
+});
+
+test('Background and Navigation are read together: one request as a page opens, one more as the person comes back to it', async (t) => {
+  const calls = [];
+  let kept = { background: { mode: 'dark' }, navigation: { gizmo: 'cube' } };
+  const focus = new EventTarget();
+  const page = globalThis.window;
+  globalThis.window = focus;
+  t.after(() => { globalThis.window = page; });
+  const client = createCadClient({ fetch: async (_url, options = {}) => {
+    calls.push(options.method || 'GET');
+    return json(kept);
+  } });
+  t.after(() => client.dispose());
+  const seen = (setting, want) => new Promise((resolve) => {
+    if (setting.getSnapshot() === want) return resolve();
+    const stop = setting.subscribe(() => { if (setting.getSnapshot() === want) { stop(); resolve(); } });
+  });
+  t.after(client.background.subscribe(() => {}));
+  t.after(client.navigation.subscribe(() => {}));
+  await Promise.all([seen(client.background, 'dark'), seen(client.navigation, 'cube')]);
+  assert.deepEqual(calls, ['GET'], 'one read for both');
+  // Another view changed both; this page hears of it when the person comes back to it, in one read again.
+  kept = { background: { mode: 'system' }, navigation: { gizmo: 'axes' } };
+  focus.dispatchEvent(new Event('focus'));
+  await Promise.all([seen(client.background, 'system'), seen(client.navigation, 'axes')]);
+  assert.deepEqual(calls, ['GET', 'GET']);
+});
+
 test('construction is inert; subscribers share one catalog request and explicit disposal aborts it', async () => {
   const response = deferred();
   const calls = [];
@@ -467,8 +529,12 @@ test('the library, Open, Reveal and the person\'s settings are guarded requests 
   assert.deepEqual(await client.language(), { locale: null }, 'the settings\' language');
   await client.language('zh-CN');
   await client.language(null);
-  assert.deepEqual(await client.navigation(), { gizmo: 'axes' }, 'a server that keeps no navigation: the axis balls');
-  await client.navigation('cube');
+  t.after(client.navigation.subscribe(() => {}));
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(client.navigation.getSnapshot(), 'axes', 'a server that keeps no navigation: the axis balls');
+  client.navigation.update('cube');
+  assert.equal(client.navigation.getSnapshot(), 'cube', 'a choice shows at once');
+  await new Promise((resolve) => setImmediate(resolve));
   assert.deepEqual(await client.link(), { link: '1700000000.mac', expires: 1700000000 }, 'a fresh link for the address');
   client.reportActivity({ touched: true });
   await new Promise((resolve) => setImmediate(resolve));

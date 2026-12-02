@@ -1,3 +1,6 @@
+import { createPersonSetting } from './personSetting.js';
+import { DEFAULT_VIEWPORT_BACKGROUND, normalizeViewportBackground } from '../lib/viewportTheme.js';
+import { DEFAULT_NAVIGATION_GIZMO, normalizeNavigationGizmo } from '../lib/navigationGizmo.js';
 import { createExportService } from './exports.js';
 import { encodeBase64 } from './base64.js';
 import { isEngineGone, isEngineRefused, requestViewerJson, ViewerRequestError } from "./request.js";
@@ -131,7 +134,18 @@ export function createCadClient({ origin = '', fetch: fetchImpl = globalThis.fet
   let settingsRead = null;
   const forgetSettings = () => { settingsRead = null; };
   const page = typeof window !== 'undefined' ? window : null;
-  page?.addEventListener?.('focus', forgetSettings);
+  // Display's Background and Navigation, the person's for every CAD view: one live store each, read through the one
+  // read above, on open and again as the person comes back to the page (`personSetting.js`).
+  const background = createPersonSetting(readSettings, mode => changeSettings({ background: { mode } }, 'background'),
+    settings => normalizeViewportBackground(settings.background?.mode), DEFAULT_VIEWPORT_BACKGROUND);
+  const navigation = createPersonSetting(readSettings, gizmo => changeSettings({ navigation: { gizmo } }, 'navigation'),
+    settings => normalizeNavigationGizmo(settings.navigation?.gizmo), DEFAULT_NAVIGATION_GIZMO);
+  function onSettingsFocus() {
+    forgetSettings();
+    background.refresh();
+    navigation.refresh();
+  }
+  page?.addEventListener?.('focus', onSettingsFocus);
 
   function readSettings() {
     if (settingsRead) return settingsRead;
@@ -410,16 +424,15 @@ export function createCadClient({ origin = '', fetch: fetchImpl = globalThis.fet
       return (share === undefined ? readSettings() : changeSettings({ telemetry: { share } }, 'consent'))
         .then((settings) => settings.telemetry);
     },
+    // The model area's Background, Light (the default), Dark or System: a live store (`personSetting.js`).
+    background,
     language(locale) {
       return (locale === undefined ? readSettings() : changeSettings({ language: { locale } }, 'language'))
         .then((settings) => settings.language);
     },
     // How the person turns the camera: the control a 3D view's corner draws, the axis balls ("axes") or the
-    // view cube ("cube"); with `gizmo`, their choice. A server before it answers none: the axis balls.
-    navigation(gizmo) {
-      return (gizmo === undefined ? readSettings() : changeSettings({ navigation: { gizmo } }, 'navigation'))
-        .then((settings) => settings.navigation ?? { gizmo: 'axes' });
-    },
+    // view cube ("cube"), a live store as the Background is. A server before it answers none: the axis balls.
+    navigation,
     // What's new: the releases whose notes the person has seen and the one the engine runs; with
     // `seen`, the releases to add (the server adds, never takes away). A server before it answers none.
     whatsNew(seen) {
@@ -595,7 +608,7 @@ export function createCadClient({ origin = '', fetch: fetchImpl = globalThis.fet
       stopPolling();
       for (const request of requests) request.abort();
       requests.clear();
-      page?.removeEventListener?.('focus', forgetSettings);
+      page?.removeEventListener?.('focus', onSettingsFocus);
       for (const session of [...sessions]) session.dispose();
       pendingRefreshes.clear();
       listeners.clear();

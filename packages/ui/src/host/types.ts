@@ -1,3 +1,4 @@
+import type { CadWorkspaceService } from '@cad/core/client';
 import type { PromptContextPort } from '@cad/core/prompt';
 import type { FileActions, FileSource } from '../file-viewer/types.js';
 import type { ControlCount } from '../usage/controls.js';
@@ -72,6 +73,7 @@ export interface DownloadPort {
   remember?(value: ExportRecord[]): void;
 }
 export interface ViewerHost {
+  background?: CadWorkspaceService['background'];
   downloads?: DownloadPort;
   files: FileSource;
   fileActions?: FileActions;
