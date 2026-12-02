@@ -2200,6 +2200,71 @@ async function framePolicyGate() {
   }
 }
 
+// The engine stopped under an open page: the model stays drawn and turns under the pointer, the navbar says "Not live",
+// an action that needs the engine (the file menu's Copy link) says so in one line beside the menu's button, and with
+// the engine started again the page is live by itself, the model drawn, no mark. Last of the gates the engine serves:
+// it leaves the engine running, as it found it.
+async function liveGate() {
+  const { context, page, errors } = await newPage();
+  const cad = (...command) => execFileSync(args.python, ["-m", ...command], { cwd: root, encoding: "utf8", timeout: 120_000, stdio: "pipe" });
+  let stopped = false;
+  try {
+    await page.addInitScript(CLIPBOARD_SCRIPT);
+    const canvas = await openFile(page, "smoke.stl");
+    const drawn = coverage(PNG.sync.read(await canvas.screenshot()));
+    if (await page.locator("[data-not-live]").count()) failures.push("live: a page whose engine answers is marked not live");
+    const heard = errors.length;
+    cad("cad_server.engine", "stop");
+    stopped = true;
+    await page.locator("[data-not-live]").waitFor({ timeout: 30_000 });
+    // Nothing over the page: the model is on screen, as drawn, and turns.
+    if (await page.locator('[role="alert"]').count()) failures.push(`live: something was said over the page: ${await page.locator('[role="alert"]').first().innerText()}`);
+    const still = coverage(PNG.sync.read(await canvas.screenshot()));
+    if (still < Math.max(0.01, drawn * 0.5)) failures.push(`live: the model left the screen with the engine (${still.toFixed(4)} of ${drawn.toFixed(4)})`);
+    // A drag turns it, as ever: the camera's own account, once it has come to rest.
+    const before = await cameraState(page);
+    const box = await canvas.boundingBox();
+    await page.mouse.move(box.x + box.width * 0.4, box.y + box.height * 0.5);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width * 0.4 + 180, box.y + box.height * 0.5 + 70, { steps: 12 });
+    await page.mouse.up();
+    await page.waitForFunction(() => window.__cadCamera?.()?.settling === false, null, { timeout: 30_000 });
+    await cameraMoved(page, before, "live: orbit with the engine stopped");
+    const mark = page.locator("[data-not-live]");
+    const markBox = await mark.boundingBox();
+    const navbarBox = await page.locator("[data-viewer-navbar]").boundingBox();
+    if (!markBox || !navbarBox || markBox.y < navbarBox.y || markBox.y + markBox.height > navbarBox.y + navbarBox.height) failures.push("live: the mark is not in the navbar");
+    if ((await mark.innerText()).trim() !== "Not live") failures.push(`live: the mark says ${JSON.stringify(await mark.innerText())}`);
+    // An action that needs the engine says so beside its control, once, and the page asks nothing again for it.
+    await page.getByTestId("file-actions").click();
+    await page.getByRole("menuitem", { name: "Copy link", exact: true }).click();
+    const line = page.locator("[data-unreachable-line]");
+    await line.waitFor({ timeout: 30_000 });
+    if ((await line.innerText()).trim() !== "This needs CAD, which this page can’t reach right now.") failures.push(`live: the action's line says ${JSON.stringify(await line.innerText())}`);
+    const lineBox = await line.boundingBox();
+    const menuBox = await page.getByTestId("file-actions").boundingBox();
+    if (!lineBox || !menuBox || lineBox.y < menuBox.y + menuBox.height || lineBox.y > menuBox.y + menuBox.height + 24) failures.push("live: the line does not stand under the control used");
+    if (await line.count() !== 1) failures.push("live: more than one line");
+    // The engine's absence is the browser's to log (a refused connection), never the page's error.
+    const own = errors.splice(heard).filter(error => !/ERR_CONNECTION_REFUSED|Failed to load resource|net::ERR_/.test(error));
+    errors.push(...own);
+    // On the port the page was served from, as an engine started again takes the port it had.
+    cad("cad_server.cli", "server", "start", "--port", new URL(args.url).port);
+    stopped = false;
+    // Back: another start of the engine, so the page reloads into the same document once it is clean, live.
+    await page.waitForFunction(() => !document.querySelector("[data-not-live]") && document.querySelector('[data-slot="cad-file-view"] [aria-busy="false"]')
+      && Boolean(window.__cadModelBounds?.()), null, { timeout: 120_000 });
+    await painted(page);
+    const back = coverage(PNG.sync.read(await page.locator("canvas").first().screenshot()));
+    if (back < 0.01) failures.push(`live: nothing drawn once the engine was back (${back.toFixed(4)})`);
+    if (errors.length) failures.push(`live: ${errors.slice(0, 3).join("; ")}`);
+    console.log("  live: smoke.stl kept and turned with the engine stopped, marked not live, Copy link said it needs CAD, live again once it started");
+  } finally {
+    if (stopped) cad("cad_server.cli", "server", "start", "--port", new URL(args.url).port);
+    await context.close();
+  }
+}
+
 const gates = [
   ["format", formatGate, "url"],
   ["frame", framePolicyGate, "url"],
@@ -2216,6 +2281,7 @@ const gates = [
   ["dxf-share", dxfShareGate, "shareDxf"],
   ["robot-reach", robotReachGate, ["url", "dir"]],
   ["local", localDxfGate, ["url", "dir"]],
+  ["live", liveGate, ["url", "dir", "python"]],
 ];
 
 if (args.only && !gates.some(([name]) => name === args.only)) fail(`unknown --only gate: ${args.only} (${gates.map(([name]) => name).join(", ")})`);
