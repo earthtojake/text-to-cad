@@ -1097,10 +1097,11 @@ STOPPED = "the process measuring the manufacturing check stopped before it answe
 IN_ENGINE, IN_CALLER = "engine", "caller"
 
 
-def check(source: Any, check: dict[str, Any]) -> dict[str, Any]:
+def check(source: Any, check: dict[str, Any], measured: Callable[..., dict[str, Any]] | None = None) -> dict[str, Any]:
     """A manufacturing check or an interference check of a document, measured for this caller (``checks``): a
     STEP's or an xbf's file -- a model's handle or document id is its ``.xbf`` (``_file_of``), never built -- read and
-    measured in a process this one starts and holds to a check's limits (``manufacturing._watched``: the kernel's
+    measured in a process this one starts and holds to a check's limits (``measured``: the library's
+    ``manufacturing._watched``, which its callers hand it; the kernel's
     Python, this one's where it holds the kernel, else ``KERNEL``'s). ``check`` is ``{"type", "process",
     "resolved", "candidates", "given"}``, its options resolved by the caller (``manufacturing.options``). The same
     check of the same bytes is answered from the result kept on disk (``checks.Disk``: ``reused``: true), measuring
@@ -1112,7 +1113,6 @@ def check(source: Any, check: dict[str, Any]) -> dict[str, Any]:
     lost and a measuring that failed answered as ``unmeasured`` by their reason (``over_time``, ``over_memory``,
     ``process_lost``, ``error``). A refusal is raised as its type (``serve.NotHeld`` for an id that names no file).
     A file rewritten under each read of it raises an ``EngineError`` whose ``reason`` is ``superseded``."""
-    from cad._internal.manufacturing import _watched
     from cad.engine import checks
     from cad.engine.contract import measures_for, measuring, release
     from cad.engine.export import MESHES, ExportRefused
@@ -1137,7 +1137,9 @@ def check(source: Any, check: dict[str, Any]) -> dict[str, Any]:
         kept = checks.disk().get(ident, version, asked)
         if kept is not None and measures_for(mine, kept[1]):
             return {**kept[0], "release": ours, "measured_in": IN_CALLER, "reused": True}
-        found = _watched({"path": str(path), "check": check}, python=kernel_python())
+        if measured is None:
+            raise EngineError("a check is measured by the process its caller hands it (manufacturing._watched)")
+        found = measured({"path": str(path), "check": check}, python=kernel_python())
         if found.get("changed"):
             continue  # rewritten while it was read: read again, as the file is now
         by = found.pop("by", None)
