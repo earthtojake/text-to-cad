@@ -225,7 +225,7 @@ has Preview too, outside the shell, and every view has Display's card:
 | `mesh` | STL, 3MF | Yes |
 | `robot` | URDF, SRDF | Yes |
 | `dxf` | DXF | Display, its card the Background alone; no Preview: a 2D drawing, on a surface of its own, without the shell |
-| `board` | KiCad board | Preview, outside the shell (`kit/shell/useFlatPreview.jsx`: the board in 3D as it is made, lit, with Render's settings less Part colours); Display, the same card with the board's rows (`BoardDisplay.jsx`: Side, Mode, in 3D Projection, then Style, its layer presets, and the Background), drawn flat or in 3D in the viewport's Background; its layers, Others, Pours and the zones' and tracks' opacities are its Layers tab's |
+| `board` | KiCad board | Preview, outside the shell (`kit/shell/useFlatPreview.jsx`: the board in 3D as it is made, lit, with Render's settings less Part colours); Display, the same card with the board's rows (`BoardDisplay.jsx`: Side, then Style, its layer presets, and the Background), drawn flat in the viewport's Background; its layers, Others, Pours and the zones' and tracks' opacities are its Layers tab's |
 
 A view without Preview has no Preview control, not a disabled one, and a
 request for Preview leaves its normal view as it is.

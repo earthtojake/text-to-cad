@@ -580,10 +580,9 @@ rule below holds on both pages, but where the home's is said apart; "the view" i
   where the file can draw it. A STEP assembly has all six, a STEP part all but Parts, and a file without CAD edges
   (STL, 3MF, GLB, robot) Solid, plus Parts where it has several. Render is Preview's, never a Style.
 - A board's Style: Board, Copper, Assembly, Placement (KiCad's presets), and a disabled "Custom" while the Layers tab's
-  eyes have left the preset; choosing a preset goes back to it. Mode is the words "2D" and "3D" alone, with no icon
-  ([Icons](design-system.md#icons)). Background offers System (the default), Light and Dark.
+  eyes have left the preset; choosing a preset goes back to it. Background offers System (the default), Light and Dark.
 - **Reset**, at the bottom right, puts the file's settings back to what a file opened for the first time gets (3D:
-  Orthographic, Solid; a board: Top, 2D, Board, Orthographic). It never touches the person's rows, the same in every
+  Orthographic, Solid; a board: Top, Board). It never touches the person's rows, the same in every
   file and every viewer. It is off while nothing differs.
 - **No camera reset row.** The camera comes back by Zoom to fit (F, a double-click on empty space, the view's menu,
   the zoom menu) and by the axis balls' Home (the yellow centre ball) or the cube's home corner. Why: a second reset beside Reset would read as the same thing.
@@ -800,7 +799,7 @@ A GLB with animations, or an engine document's motions without joints (the tab i
   eye. A press makes a layer active: a 6px dot after its name, the layer drawn on top.
 - **Layer display**, under one hairline and its heading: Others (Shown, Dimmed or Hidden; ⌘H cycles it), Pours (a
   switch, only while copper is drawn), and the Zones (60%) and Tracks (100%) opacities. Why: they are changed now and
-  then, so they are the panel's, as in KiCad's Appearance panel; how the board is drawn as a whole (Side, Mode,
+  then, so they are the panel's, as in KiCad's Appearance panel; how the board is drawn as a whole (Side,
   Style) is Display's.
 
 **A drawing's Layers** (`dxf/LayersSection.jsx`) are in the drawing's order, each row with its pen colour, name, entity

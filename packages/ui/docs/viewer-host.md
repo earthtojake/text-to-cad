@@ -572,9 +572,9 @@ the defaults), thrown out with the tab and kept across a reload. The host suppli
 lives through one adapter, `TabRecordStorage` — a synchronous read and write of the
 whole record: the web over `sessionStorage`, the CAD app over memory
 (`memoryTabRecord`) — and the package owns the record's shape, version and normalization. `settings` is
-`{ toolStack, appearance, viewportBackground, library }`: tab-wide (the tool stack's layout, the
-appearance, the viewport's background, the home's layout and its Sort: `library: { layout, sort }`), and what every
-renderer reads as its preferences;
+`{ toolStack, appearance, library }`: tab-wide (the tool stack's layout, the appearance, the home's layout, its Sort
+and its sidebar: `library: { layout, sort, panel? }`), and what every renderer reads as its preferences (the Background
+is the person's, the host's `background`, not the tab's);
 `files` holds the view of the file on screen, under `[absolute path, renderer id]`, and no
 other: a write keeps the newest alone (`TAB_FILE_LIMIT`), and `CadViewer` sets the view
 of a file it leaves — for another file or for the home — aside for the page once the
