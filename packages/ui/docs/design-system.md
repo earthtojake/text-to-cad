@@ -188,7 +188,7 @@ layout, never a surface. Why: chrome reads as chrome over any canvas, light or d
 | Surface | How | Look | Used by |
 | --- | --- | --- | --- |
 | Docked chrome | `bg-sidebar` | opaque, a 1px rule on its inner edge | the navbar, a tab's actions row |
-| Frosted chrome | `globals.css`, "The frosted surface" | the sidebar's colour at `--frost-panel`, an 18px blur, a 1px rule on its inner edge | the docked panel, a phone's sheet (its frost layer) |
+| Frosted chrome | `globals.css`, "The frosted surface" | `--frost-tint` at `--frost-panel`, a 3px blur, a 1px rule on its inner edge | the docked panel, a phone's sheet (its frost layer) |
 | Floating chrome | `FLOATING_CHROME_SURFACE_CLASS` | the popover colour at 90%, a border, `shadow-md`, `backdrop-blur-sm` | the strip, sub-toolbars, the tool stack, Quick Edit's bar, the bar over picked ink |
 | Popups | `FLOATING_SURFACE_CLASS` | the popover colour at 95%, a border, `shadow-sm`, `backdrop-blur-md` | dropdown lists, tool menus, the app menu, the view's menu, the name menu, chip lists |
 | Cards | `PANEL_PEEK_CARD_CLASS`, `SettingsCard` | opaque `bg-sidebar`, a border, `shadow-md`, 10px corners | the panel's peek, the Display card, Preview's Settings |
@@ -203,10 +203,10 @@ The panel floats over the picture's left edge (`viewer-ux.md`, "Nothing moves un
 over the model. They are one surface, its values tokens (`tokens.css`), never literals in a component; nothing else
 is frosted (the navbar, the strip and Quick Edit keep their surfaces, above):
 
-- **Colour**: the app's `--sidebar` at `--frost-panel` (88% light, 96% dark), so the panel reads as the opaque navbar
-  beside it, with only a soft hint of the model through it. A dark frost over a light model takes more of its own
-  colour to read as the dark navbar, not a grey box.
-- **Blur**: `--frost-blur`, 18px, no saturation: the model behind is a soft shape and lends it no tint. Every
+- **Colour**: `--frost-tint` at `--frost-panel`: the app's `--sidebar` at 50% in the light theme; in the dark theme the
+  sidebar's colour taken near black (`--sidebar` 10% into black) at 82%, so over a light model the panel still reads as the
+  dark navbar beside it, not a grey box, while the model shows through.
+- **Blur**: `--frost-blur`, 3px, no saturation: the model behind stays recognisable and lends it no tint. Every
   `backdrop-filter` has its `-webkit-` twin (Safari).
 - **Edge**: the panel's rule on its right, `--border`, as before.
 - **Inside**: the sidebar's text and rows; accent fills (hover, the open tab) are washes of the text's colour, which

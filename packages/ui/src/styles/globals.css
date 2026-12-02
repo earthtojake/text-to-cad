@@ -137,7 +137,7 @@
  * over it. Nothing moves for it: what is centred over the picture is centred on the whole view, and only a fit frames in
  * what it leaves (`lib/panelClearance.js`). */
 :is([data-panel-overlay="docked"], [data-panel-sheet-frost]) {
-  background: color-mix(in oklab, var(--sidebar) var(--frost-panel), transparent);
+  background: color-mix(in oklab, var(--frost-tint) var(--frost-panel), transparent);
   -webkit-backdrop-filter: blur(var(--frost-blur));
   backdrop-filter: blur(var(--frost-blur));
 }
