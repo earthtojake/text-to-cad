@@ -379,7 +379,7 @@ test('a finger on a phone: the navbar\'s menus stay open, a held press opens the
   assert.deepEqual(errors, []);
 });
 
-test('a phone\'s tools centre on the viewport as space runs out; its Display and Preview are the navbar\'s', async (t) => {
+test('a phone\'s tools centre on the viewport as space runs out; its Display and Preview are the navbar\'s and it draws no axis balls', async (t) => {
   const origin = await serve(t);
   const { page, errors } = await newPage(t);
   await page.goto(`${origin}/?file=panel.harness`);
@@ -401,11 +401,11 @@ test('a phone\'s tools centre on the viewport as space runs out; its Display and
     }, width);
   }
   // At 599 every tool fits, and the navbar's right end is Display and Preview alone: no More, no cube, no zoom; the
-  // corner is the axis balls', which a finger reaches.
+  // corner is empty: the axis balls are not drawn on a phone.
   assert.equal(await pane.getByRole('button', { name: 'More tools', exact: true }).count(), 0);
   assert.deepEqual(await pane.locator('[data-navbar-view] [data-navbar-view-controls] > *').evaluateAll(nodes => nodes.map(node => node.getAttribute('aria-label'))), ['Display', 'Preview']);
   assert.deepEqual([await pane.locator('[data-view-cube]').count(), await pane.locator('[data-zoom-pill]').count(),
-    await pane.locator('[data-nav-gizmo="axes"]').count()], [0, 0, 1]);
+    await pane.locator('[data-nav-gizmo="axes"]').count()], [0, 0, 0]);
   assert.deepEqual(errors, []);
 });
 
@@ -489,11 +489,9 @@ for (const [what, file, route, groups] of [['a 3D view', 'panel.harness', undefi
     const phone = await measure();
     assert.ok(Math.abs(phone.strip - phone.view) <= 1, `on a phone the strip is at the view's centre: ${phone.strip} of ${phone.view}`);
     assert.equal(await pane.locator('[data-flat-panel], [data-zoom-pill], [data-view-cube]').count(), 0, 'a phone has no docked panel, pill or cube');
-    // A 3D view's corner is the axis balls, 144px, under the strip that spans the view's top.
+    // A phone's 3D view has no axis balls: the picture is turned by a finger, and Fit and the navbar are the rest.
     if (groups.includes('projection')) {
-      const balls = await pane.locator('[data-nav-gizmo="axes"] [role="group"]').boundingBox();
-      const stripBox = await strip.boundingBox();
-      assert.ok(balls && Math.round(balls.width) === 144 && balls.y >= stripBox.y + stripBox.height, `the axis balls under a phone's strip: ${JSON.stringify({ balls, stripBox })}`);
+      assert.equal(await pane.locator('[data-nav-gizmo]').count(), 0, 'a phone draws no axis balls');
     }
     // Its panel is a sheet from the left under the navbar, over the model with no scrim and no slide, opened by the
     // navbar's toggle; a tap outside shuts it, at once, and focus goes back to the toggle.
@@ -1533,7 +1531,6 @@ test('the panel stands over the picture, and starts collapsed where under 640px 
   await waitMode('open');
   assert.equal(await drawnWidth(), 480, 'reopened at the width it was dragged to');
   await pane.getByRole('separator', { name: 'Resize panel' }).press('Home');
-  await grip.press('ArrowRight');
   await grip.press('ArrowRight');
   await page.waitForFunction(() => Math.round(document.querySelector('[data-testid="one"] aside[data-flat-panel]').getBoundingClientRect().width) === 216);
   await pane.locator('[data-navbar-panel="left"]').click();

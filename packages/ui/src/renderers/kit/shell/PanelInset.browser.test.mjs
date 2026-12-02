@@ -222,7 +222,10 @@ function offInset({ clientWidth, items }) {
     // A line of one text ending on the right inset is right-aligned (Parameters' status over Reset and Save).
     const first = line.reduce((a, b) => (b.left < a.left ? b : a));
     const level = INSET + LEVEL * first.depth, aligned = line.length === 1 && first.kind === 'text' && near(first.right, right);
-    if (first.left < clientWidth / 2 && !aligned && !near(first.left, level) && !near(first.left, level + NAME)) off.push(['a line not starting on the inset', first]);
+    // A word a button holds that starts within 8px of the middle (Parameters' Reset, in the 216px panel) is an action of the row's
+    // right-hand group, not where a line starts: its box is held to the insets above.
+    const action = first.held && first.kind === 'text' && first.left > clientWidth / 2 - 8;
+    if (first.left < clientWidth / 2 && !aligned && !action && !near(first.left, level) && !near(first.left, level + NAME)) off.push(['a line not starting on the inset', first]);
   }
   return off;
 }
@@ -309,7 +312,7 @@ for (const file of Object.keys(FILES)) {
       await page.waitForFunction(() => document.querySelector('[data-testid="one"] aside[data-panel-peek]').getAnimations().every(animation => animation.playState === 'finished'));
       await settle(page);
       const peeked = await page.evaluate(measurePanel);
-      assert.deepEqual([peeked.clientWidth, offInset(peeked)], [231, []], 'the peeked panel on the inset');
+      assert.deepEqual([peeked.clientWidth, offInset(peeked)], [215, []], 'the peeked panel on the inset: its 216px default less the 1px border');
       assert.ok((await gaps()).every(gap => gap >= 2), `peeked, a card clear of the frame's edges: ${await gaps()}`);
       // The same tab's content, where the pinned panel drew it.
       const at = ({ items }) => items.filter(item => item.where === 'body' || item.path === 'tab').map(item => [item.text, item.kind, Math.round(item.left * 2) / 2, item.line]);
