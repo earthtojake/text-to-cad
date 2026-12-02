@@ -133,6 +133,9 @@ SIZE_PROFILES = {
 }
 DEFAULT_SIZE = SIZE_PROFILES["diagnostic"]
 MAX_SIDE = 8192
+# The most pixels a still is drawn at, its supersampling (a job's ``renderScale``) counted: what the renderer draws
+# at one sample a pixel (``render.core.MOST_SAMPLES``), 8192 x 8192.
+MOST_DRAWN = 2**26
 # ``--job``: a Quick Edit packet (the JSON its message carries), a job, or a list of jobs; each job a view, its
 # outputs the pictures it writes, its output settings how they are framed and finished.
 PACKET_KEYS = frozenset({"input", "jobs", "annotation", "measurements", "hidden", "isolated"})
@@ -764,6 +767,13 @@ class Still:
         return (max(1, round(self.size[0] * self.scale)), max(1, round(self.size[1] * self.scale)))
 
 
+def too_large(size: tuple[int, int], scale: float) -> str:
+    """The one line a still drawn past ``MOST_DRAWN`` pixels is refused in, naming the largest."""
+    drawn = Still(size=size, scale=scale).drawn
+    return (f"a still is drawn at most {MOST_DRAWN} pixels (8192x8192); {size[0]}x{size[1]} at renderScale {scale:g} "
+            f"is drawn at {drawn[0]}x{drawn[1]}: lower renderScale or the size")
+
+
 def refusals(still: Still, structure: dict[str, Any], name: str) -> None:
     """What the document's view does not offer, refused by name before anything renders: Parts and
     Explode colour or move placed parts apart, and a document of one has nothing to part."""
@@ -1382,6 +1392,9 @@ def job_pictures(job: Any, source: Any = None, *, folder: Any = None, display: A
             if max(size) * scale > 2 * MAX_SIDE:
                 raise SnapshotRefused(f"{at_output} is {size[0]}x{size[1]}, which renderScale {scale:g} draws past "
                                       f"{2 * MAX_SIDE} pixels a side")
+            drawn = Still(size=size, scale=scale).drawn
+            if drawn[0] * drawn[1] > MOST_DRAWN:
+                raise SnapshotRefused(too_large(size, scale), part="size")
             framed, exact = (_view_camera(camera_flag, "--camera", projection, tight) if camera is not None
                              else _view_camera(output.get("camera", view.get("camera")), f"{at_output}.camera",
                                                projection, tight))

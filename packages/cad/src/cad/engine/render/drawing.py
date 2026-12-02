@@ -317,6 +317,7 @@ class Held:
 
     def draw(self, still: Any) -> tuple[bytes, dict[str, Any]]:
         """``still`` (a ``snapshot.Still``) drawn: the PNG's bytes and what was drawn."""
+        from cad.engine.render.core import samples_for
         from cad.engine.render.look import DRAWING
         from cad.engine.render.overlay import REFERENCE_HEIGHT, paint_measurements
         from cad.engine.render.service import finished, picture
@@ -327,6 +328,7 @@ class Held:
         started = time.perf_counter()
         timings: dict[str, int] = {}
         width, height = still.drawn  # supersampled (a job's renderScale), brought down after (``picture``)
+        samples_for(width, height)  # refused past what the renderer draws at one sample a pixel
         ink = DRAWING.ink
         bounds = self.drawing.bounds or (0.0, 0.0, 1.0, 1.0)
         span_x, span_y = abs(bounds[2] - bounds[0]), abs(bounds[3] - bounds[1])

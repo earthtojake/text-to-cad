@@ -177,9 +177,16 @@ class SoftwareStillTest(unittest.TestCase):
             draw_each(drawing, [Still({}, size=SIZE)])
         with self.assertRaisesRegex(SnapshotRefused, "^Preview is not drawn from under its floor: .*regular view"):
             draw_each(self.document, [Still({}, preview=True, camera="bottom", size=SIZE)])
-        with self.assertRaises(NotDrawnYet) as said:
+        with self.assertRaisesRegex(SnapshotRefused, r"^a still is drawn at most 67108864 pixels \(8192x8192\); "
+                                                     r"16384x16384 at renderScale 1 is drawn at 16384x16384: lower"):
             draw_each(self.document, [Still({"mode": "solid"}, size=(16384, 16384))])
-        self.assertEqual(said.exception.reason, "size")
+        from cad.engine.snapshot import job_pictures
+
+        job = {"input": str(self.document), "output": {"renderScale": 1.5},
+               "outputs": [{"path": str(self.folder / "large.png"), "width": 8000, "height": 6000}]}
+        with self.assertRaisesRegex(SnapshotRefused, r"^a still is drawn at most 67108864 pixels \(8192x8192\); "
+                                                     r"8000x6000 at renderScale 1\.5 is drawn at 12000x9000: lower"):
+            job_pictures(job)
         unread = self.folder / "broken.xbf"
         unread.write_bytes(b"not a document")
         with self.assertRaises(NotDrawnYet) as said:

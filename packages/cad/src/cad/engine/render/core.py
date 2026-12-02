@@ -49,7 +49,6 @@ INK_OFFSET = (1.0, 1.0)
 NOT_YET = {
     "textures": "a part's textures are drawn by OpenGL",
     "path-trace": "the path tracer is OpenGL's",
-    "size": "a still past {most} samples in all is drawn by OpenGL",
     "drawing": "a DXF's still is drawn by OpenGL",
     "unread": "a file cad-occt does not read here is read, and said, by the route that draws by OpenGL",
     "kernel": "this file's reader needs the kernel, which this process does not import",
@@ -74,11 +73,14 @@ class NotDrawnYet(Exception):
 
 def samples_for(width: int, height: int) -> int:
     """The samples a pixel a still of ``width`` x ``height`` is drawn with: ``SAMPLES``, or the most of 4, 2 and 1 the
-    renderer's cap (``MOST_SAMPLES``) allows; ``NotDrawnYet`` where it allows none."""
+    renderer's cap (``MOST_SAMPLES``) allows; refused in one line where it allows none (``snapshot.too_large``: a job
+    checks its pictures so before anything is drawn)."""
     for samples in (SAMPLES, 4, 2, 1):
         if width * height * samples <= MOST_SAMPLES and max(width, height) <= MOST_SIDE:
             return samples
-    raise NotDrawnYet("size", most=MOST_SAMPLES)
+    from cad.engine.snapshot import SnapshotRefused, too_large
+
+    raise SnapshotRefused(too_large((width, height), 1.0), part="size")
 
 
 # --- a part, as the renderer draws it ------------------------------------------------------------------------
