@@ -310,5 +310,110 @@ class DoorTest(unittest.TestCase):
                          sorted([f"{young}.down", f"{young}.up", f"{held}.down", f"{held}.up", "notes.txt"]))
 
 
+class EntryDoor:
+    """An entry's door (``door.open_at``, ``door.dial_at``): the one pair a worker is answered
+    and dialled by, whatever the system. Run once per transport: the FIFOs (POSIX) and the loopback port with its
+    token (Windows', which runs on every system)."""
+
+    loopback = False
+
+    def setUp(self) -> None:
+        from cad.engine import door
+
+        self.folder = Path(tempfile.mkdtemp(prefix="entry-"))
+        self.addCleanup(shutil.rmtree, self.folder, True)
+        patched = mock.patch.object(door, "LOOPBACK", self.loopback)
+        patched.start()
+        self.addCleanup(patched.stop)
+
+    def echo(self, reader, writer) -> None:
+        """Each frame answered by a log frame and the frame back, its bytes included."""
+        from cad.engine import frames
+
+        while (got := frames.read(reader)) is not None:
+            message, payload = got
+            frames.write(writer, {"log": "seen"})
+            frames.write(writer, {"done": message}, payload)
+
+    def opened(self, release: str | None = "0.12.0"):
+        from cad.engine import door
+
+        opening = door.open_at(self.folder, self.echo, release=release)
+        self.addCleanup(opening.close)
+        return opening
+
+    def test_frames_cross_a_connection_and_the_greeting_names_the_release(self) -> None:
+        from cad.engine import door, frames
+
+        opening = self.opened()
+        self.assertEqual(opening.path, self.folder / ("port" if self.loopback else "door"))
+        with door.dial_at(self.folder) as connection:
+            self.assertEqual((connection.protocol, connection.release), (1, "0.12.0"))
+            frames.write(connection.writer, {"op": "state"}, b"\x00bytes\n")
+            self.assertEqual(frames.read(connection.reader), ({"log": "seen"}, b""))
+            self.assertEqual(frames.read(connection.reader), ({"done": {"op": "state", "bytes": 7}, "bytes": 7},
+                                                              b"\x00bytes\n"))
+
+    def test_connections_at_once_are_each_served(self) -> None:
+        from cad.engine import door, frames
+
+        self.opened()
+        connections = [door.dial_at(self.folder) for _ in range(3)]
+        for each in connections:
+            self.addCleanup(each.close)
+        for number, each in enumerate(connections):
+            frames.write(each.writer, {"n": number})
+        for number, each in enumerate(connections):
+            frames.read(each.reader)
+            self.assertEqual(frames.read(each.reader)[0], {"done": {"n": number}})
+
+    def test_a_folder_with_no_door_or_one_closed_answers_nothing_at_once(self) -> None:
+        from cad.engine import door
+
+        self.assertIsNone(door.dial_at(self.folder, timeout=1))
+        opening = self.opened()
+        opening.close()
+        self.assertFalse(opening.path.exists(), "its file goes with it")
+        self.assertIsNone(door.dial_at(self.folder, timeout=1))
+
+
+@unittest.skipIf(os.name == "nt", "FIFOs are POSIX's: Windows' entries take the loopback port")
+class EntryDoorFifoTest(EntryDoor, unittest.TestCase):
+    loopback = False
+
+
+class EntryDoorLoopbackTest(EntryDoor, unittest.TestCase):
+    loopback = True
+
+    def test_a_connection_without_the_port_file_s_token_is_closed_before_it_is_served(self) -> None:
+        import socket
+
+        from cad.engine import door
+
+        served: list[bytes] = []
+        opening = door.open_at(self.folder, lambda reader, _writer: served.append(reader.read()), release="0.12.0")
+        self.addCleanup(opening.close)
+        port, token = (self.folder / "port").read_text(encoding="utf-8").split()
+        self.assertEqual(len(token), 32)
+        other = token[:-1] + ("1" if token[-1] == "0" else "0")
+        for line in (door.hello(other), b'{"op": "state"}\n', token.encode() + b"\n"):
+            with socket.create_connection(("127.0.0.1", int(port)), timeout=10) as raw:
+                raw.sendall(line)
+                try:
+                    said = raw.recv(64)
+                except ConnectionResetError:  # closed with nothing more to say: Windows may reset it
+                    said = b""
+                self.assertEqual(said, b"", line)
+        self.assertEqual(served, [])
+
+    def test_a_bind_the_system_refuses_is_raised_so_the_caller_does_the_work_itself(self) -> None:
+        from cad.engine import door
+
+        with mock.patch.object(door.socket.socket, "bind", side_effect=PermissionError(1, "Operation not permitted")):
+            with self.assertRaises(PermissionError):
+                door.open_at(self.folder, self.echo)
+        self.assertEqual(list(self.folder.iterdir()), [], "no port file names a port nobody listens on")
+
+
 if __name__ == "__main__":
     unittest.main()

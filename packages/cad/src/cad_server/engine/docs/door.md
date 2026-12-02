@@ -70,6 +70,35 @@ engine; its connections' pipes are in the `clients/` folder beside them. The 0.1
   carries the HTTP token to that owner (`{"op": "http"}`), and the HTTP side's token, cookie and
   app-capability rules are as they were.
 
+**An entry's door.** A worker is reached the same way, through its folder in the record (`cad.engine.record`,
+in the same folder): `workers/<key>/` (`places.workers_dir`). One pair does it on every system: `door.open_at(folder,
+serve, release=...)` answers there, each connection in a thread of its own, and `door.dial_at(folder)` reaches it,
+or says None at once where nothing answers. On POSIX it is the FIFO door above, `door` in the folder with its
+connections' pairs in `clients/`. On Windows it is a loopback port and a token of the entry's own, written as
+`<port> <token>` into its `port` file once it listens (`door.Loopback`), the hello carrying the token as above
+and refused before anything else is read without it, and the file removed as the door closes. A bind the system
+refuses is raised to the caller, which does the work in its own process instead; a sandbox that refuses the
+port refuses no FIFO, so on POSIX the door works there.
+
+- **The record.** Beside the doors are the files that say which workers live (`record`): an
+  entry's `lock`, held for its process's whole life, is its liveness, never a signal; its `record.json`, written
+  once, says what it is, and its `state.json` what it does now, each written whole (a temporary file synced and
+  renamed over it) and read without a lock, a missing or broken one being unknown. A folder made for a worker
+  about to start counts as starting for 30 seconds (`record.STARTING_SECONDS`) until its process takes the lock
+  (`record.claim`); one whose lock is free after that is a dead process's, which `record.sweep` removes, keeping
+  what it printed (`stderr.log`) as `<key>.crash.log` for a day. A process that ends cleanly removes its own
+  (`Held.let_go`). Admissions, sweeps, claims and let-gos each hold `registry.lock` for that moment alone.
+- **Who goes.** At the cap on workers (`CAD_ENGINE_WORKERS`, else the cores), an admission (`record.admit`)
+  marks the least recently used idle worker nobody watches to retire (its `retiring` file), and with none it
+  exceeds the cap rather than retire a watched or busy one. A holder watches an entry by a lease,
+  `watch/<holder>.lease`, whose time is its last renewal: one younger than 90 seconds watches
+  (`record.Lease`). Over the memory cap, each idle worker ranks the same files the same way (`record.shed_order`):
+  the workers nobody watches, then the watched, least recently used first, never a busy
+  one and never the last worker, and the shortest run of that order that brings the total under the cap
+  retires.
+- **An id's path.** `ids.jsonl` in the same folder lists each id with its file's path, a JSON line each,
+  appended under `ids.lock` (`record.ids_append`); the last line for an id says its path (`record.ids_lookup`).
+
 **Starting the engine.** Outside a sandbox a client starts the daemon as before and waits for its
 door. Inside one, a daemon could make its door but never bind its HTTP port, and every build
 serves its document: so it starts none. A start that the system refuses a loopback port (`client._sandboxed`: one

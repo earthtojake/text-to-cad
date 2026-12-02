@@ -29,6 +29,12 @@ Windows has no FIFOs: a client connects to the daemon's loopback port (its port 
 token) and sends the same hello there, the port file's token where a pair's id goes, and the daemon
 greets it on the same connection.
 
+A worker is reached the same way, through the folder of its entry in the record
+(``cad.engine.record``): ``open_at`` answers there and ``dial_at`` reaches it, the one pair every caller
+uses whatever the system. On POSIX the entry's ``door`` FIFO and its ``clients/`` pairs; on Windows
+(``LOOPBACK``) a loopback port and a token of the entry's own, in its ``port`` file, the hello carrying the
+token as above. Where the system refuses the bind, ``open_at`` raises it, and its caller runs the work itself.
+
 The door protocol (``DOOR_PROTOCOL``) is how the hello and greeting can change without a cutover,
 since a client and an engine of different releases meet on every device that has kept an app's copy
 of an older plugin, or gone back a release. Within one number, only additions: to the hello, to the
@@ -44,18 +50,23 @@ their clients skip it.
 
 from __future__ import annotations
 
+import hmac
 import os
 import re
 import secrets
 import selectors
+import socket
 import stat
 import threading
 import time
 from pathlib import Path
 from typing import Any, BinaryIO, Callable
 
-__all__ = ["CLIENTS", "DOOR_PROTOCOL", "Connection", "Door", "answer", "answering", "dial", "greeted", "greeting",
-           "hello", "hello_id", "hello_protocol", "released", "sweep"]
+from cad.engine.atomic_replace import RETRY_DELAYS_SECONDS, replace_atomic
+
+__all__ = ["CLIENTS", "DOOR_PROTOCOL", "LOOPBACK", "Connection", "Door", "Loopback", "answer", "answering", "dial",
+           "dial_at", "dial_port", "greeted", "greeting", "hello", "hello_id", "hello_protocol", "open_at", "port_text",
+           "released", "sweep"]
 
 CLIENTS = "clients"
 # The door protocol this side speaks: the hello's and the greeting's number (the module's docstring).
@@ -69,6 +80,17 @@ STALE_SECONDS = 120.0
 GREETING_SECONDS = 15.0
 # A release as a greeting names it: a version's characters, never a space.
 RELEASE = re.compile(rb"[0-9][0-9A-Za-z.+_-]{0,63}")
+
+# Whether an entry's door is a loopback port and a token (``Loopback``) rather than FIFOs: Windows', which has none.
+LOOPBACK = os.name == "nt"
+# An entry's door and its port file, in its folder (``open_at``).
+DOOR = "door"
+PORT = "port"
+# How long a connection to a loopback port has to show its token: anyone on the computer can connect there, so
+# nothing more is read, or waited for, until it has.
+AUTH_SECONDS = 10.0
+# How long a dial waits for a loopback port to take its connection.
+CONNECT_SECONDS = 5.0
 
 _NOFOLLOW = getattr(os, "O_NOFOLLOW", 0)
 _CLOEXEC = getattr(os, "O_CLOEXEC", 0)
@@ -449,3 +471,142 @@ class Door:
                 os.close(fd)
             except OSError:
                 pass
+
+
+def port_text(path: Path) -> str:
+    """A port file's text. Windows refuses a reader (EACCES) while the file is renamed into place or removed --
+    its process starting, or stopping -- so that refusal waits out the ladder the writer's rename does
+    (``atomic_replace``) before it is said to be the system's."""
+    for delay in RETRY_DELAYS_SECONDS:
+        try:
+            return path.read_text(encoding="utf-8")
+        except PermissionError:
+            time.sleep(delay)
+    return path.read_text(encoding="utf-8")
+
+
+def dial_port(path: Path, timeout: float = GREETING_SECONDS) -> Connection | None:
+    """A connection to the process whose port file is ``path`` (``<port> <token>``): the hello on its loopback
+    port with the token where a pair's id goes, and its greeting on the same connection. None when nothing
+    answers there or it greets in a protocol this side does not speak; ``OSError`` or ``ValueError`` when the
+    port file cannot be read (``PermissionError`` among them)."""
+    port, token = port_text(path).split()
+    connection = socket.create_connection(("127.0.0.1", int(port)), timeout=CONNECT_SECONDS)
+    stream = connection.makefile("rwb")
+    try:
+        connection.settimeout(timeout)
+        stream.write(hello(token))
+        stream.flush()
+        line = stream.readline(HELLO_LIMIT)
+        connection.settimeout(None)
+    except OSError:
+        line = b""
+    spoken = greeted(line)
+    if spoken is None or spoken > DOOR_PROTOCOL:
+        stream.close()
+        connection.close()
+        return None
+    return Connection(stream, stream, stream, connection, protocol=spoken, release=released(line), token=token)
+
+
+class Loopback:
+    """An entry's door on Windows: a loopback port bound in ``folder``'s name, written with a token of its own
+    into its ``port`` file (``path``) once it listens, and each connection that says the door's hello with that
+    token greeted and served by ``serve(reader, writer)`` in a thread of its own; one that says no such hello is
+    closed before anything else is read. ``OSError`` when the system refuses the bind. ``close`` takes it away."""
+
+    def __init__(self, folder: Path, serve: Callable[[BinaryIO, BinaryIO], None], release: str | None = None) -> None:
+        self.path = folder / PORT
+        self.serve = serve
+        self.release = release
+        self.token = secrets.token_hex(ID_CHARACTERS // 2)
+        self.closed = threading.Event()
+        self.listener = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        try:
+            self.listener.bind(("127.0.0.1", 0))
+            self.listener.listen()
+            self.text = f"{self.listener.getsockname()[1]} {self.token}\n"
+            staged = folder / f".{PORT}.{secrets.token_hex(4)}.tmp"
+            staged.write_text(self.text, encoding="utf-8")
+            replace_atomic(staged, self.path)
+        except BaseException:
+            self.listener.close()
+            raise
+        self.thread = threading.Thread(target=self._accept, name="cad-door", daemon=True)
+        self.thread.start()
+
+    def _accept(self) -> None:
+        while not self.closed.is_set():
+            try:
+                connection, _address = self.listener.accept()
+            except OSError:
+                return  # closed
+            threading.Thread(target=self._answer, args=(connection,), daemon=True).start()
+
+    def _answer(self, connection: socket.socket) -> None:
+        reader, writer = connection.makefile("rb"), connection.makefile("wb")
+        try:
+            try:
+                connection.settimeout(AUTH_SECONDS)
+                line = reader.readline(HELLO_LIMIT)
+                said = line.removesuffix(b"\n") if line.endswith(b"\n") else b""
+                found = _hello(said)
+                if found is None or not hmac.compare_digest(found[0].encode("ascii"), self.token.encode("ascii")):
+                    return
+                writer.write(greeting(min(found[1], DOOR_PROTOCOL), self.release))
+                writer.flush()
+                connection.settimeout(None)
+            except OSError:
+                return
+            self.serve(reader, writer)
+        finally:
+            for each in (reader, writer, connection):
+                try:
+                    each.close()
+                except OSError:
+                    pass
+
+    def close(self) -> None:
+        """The port let go and its file removed while it is still this door's: no connection is taken after."""
+        if self.closed.is_set():
+            return
+        self.closed.set()
+        try:
+            if self.path.read_text(encoding="utf-8") == self.text:
+                self.path.unlink()
+        except OSError:
+            pass
+        try:
+            self.listener.shutdown(socket.SHUT_RDWR)  # wakes the accept on Linux; Windows' close does
+        except OSError:
+            pass
+        self.listener.close()
+        self.thread.join(5)
+
+
+def open_at(folder: Path, serve: Callable[[BinaryIO, BinaryIO], None], *,
+            release: str | None = None) -> Door | Loopback:
+    """An entry's door, opened in its ``folder`` (the record's, ``cad.engine.record``): each connection greeted
+    with ``release`` and served by ``serve(reader, writer)`` in a thread of its own. On POSIX the FIFO ``door``
+    and its ``clients/`` pairs (``Door``, ``answer``); on Windows a loopback port and its ``port`` file
+    (``Loopback``). Its ``path`` is the file a client finds it by; ``close`` takes it away. ``OSError`` when it
+    cannot be made: a bind refused among them, where the caller does the work itself."""
+    if LOOPBACK:
+        return Loopback(folder, serve, release)
+    clients = folder / CLIENTS
+    return Door(folder / DOOR, lambda ident, protocol: answer(clients, ident, serve, protocol, release))
+
+
+def dial_at(folder: Path, timeout: float = GREETING_SECONDS) -> Connection | None:
+    """A connection to the entry whose folder is ``folder`` (``open_at``'s), or None when nothing answers there
+    or it greets in a protocol this side does not speak. ``PermissionError`` when this process may not make its
+    pair there (a sandbox that forbids writing the folder; POSIX's alone)."""
+    if LOOPBACK:
+        try:
+            return dial_port(folder / PORT, timeout)
+        except (OSError, ValueError):
+            return None  # no port file, one going (Windows refuses its reader then), or nothing listening
+    door = folder / DOOR
+    if not door.exists():
+        return None
+    return dial(door, timeout)

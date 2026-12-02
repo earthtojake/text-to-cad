@@ -439,14 +439,14 @@ class WindowsTokenFirstTest(unittest.TestCase):
         # client polling for it then is not refused by the system, and one refused throughout is.
         from unittest import mock
 
-        from cad.engine import client, places
+        from cad.engine import client, door, places
 
         port_file = Path(tempfile.mkdtemp(prefix="eng-port-")) / "x.port"
         self.addCleanup(shutil.rmtree, port_file.parent, True)
         refused = PermissionError(13, "Permission denied")
         with mock.patch.object(client.time, "sleep"), \
                 mock.patch.object(Path, "read_text", side_effect=[refused, refused, "1234 ab\n"]):
-            self.assertEqual(client._port_text(port_file), "1234 ab\n")
+            self.assertEqual(door.port_text(port_file), "1234 ab\n")
         with mock.patch.object(client.time, "sleep"), mock.patch.object(Path, "read_text", side_effect=refused), \
                 mock.patch.object(places, "WINDOWS", True), self.assertRaisesRegex(ConnectionError, "denies"):
             client._connect(port_file)

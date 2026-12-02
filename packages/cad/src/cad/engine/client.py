@@ -20,9 +20,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 from cad.engine import places
-from cad.engine.atomic_replace import RETRY_DELAYS_SECONDS
-from cad.engine.door import DOOR_PROTOCOL, GREETING_SECONDS, HELLO_LIMIT, Connection, answering, dial, greeted, hello, \
-    released
+from cad.engine.door import Connection, answering, dial, dial_port
 from cad.engine.previous import version
 from cad.engine.said import COMMAND, SERVER
 
@@ -128,25 +126,8 @@ def _connect(address: Path | None = None, *, stopping: bool = False) -> Connecti
     until the last handle on it closes, however long that takes, so its port file refused then is
     going with it."""
     try:
-        if places.WINDOWS:
-            port, token = _port_text(address or places.port_path()).split()
-            connection = socket.create_connection(("127.0.0.1", int(port)), timeout=5)
-            stream = connection.makefile("rwb")
-            try:  # the door's hello and greeting on the port: the token where a pair's id goes
-                connection.settimeout(GREETING_SECONDS)
-                stream.write(hello(token))
-                stream.flush()
-                line = stream.readline(HELLO_LIMIT)
-                connection.settimeout(None)
-            except OSError:
-                line = b""
-            spoken = greeted(line)
-            if spoken is None or spoken > DOOR_PROTOCOL:
-                stream.close()
-                connection.close()
-                return None
-            return Connection(stream, stream, stream, connection, protocol=spoken, release=released(line),
-                              token=token)
+        if places.WINDOWS:  # the door's hello and greeting on the port: the token where a pair's id goes
+            return dial_port(address or places.port_path())
         door = address or places.door_path()
         if places.folder_refusal(door.parent) is not None or not door.exists():
             return None
@@ -157,19 +138,6 @@ def _connect(address: Path | None = None, *, stopping: bool = False) -> Connecti
         raise _denied(f"opening a pipe in the engine's folder {places.engine_dir()}: {error.strerror or error}") from None
     except (OSError, ValueError):
         return None
-
-
-def _port_text(path: Path) -> str:
-    """A Windows engine's port file. Windows refuses a reader (EACCES) while the file is renamed
-    into place or removed -- an engine starting, which ``start`` polls, or stopping -- so that
-    refusal waits out the ladder the writer's rename does (``atomic_replace``) before it is said to be
-    the system's."""
-    for delay in RETRY_DELAYS_SECONDS:
-        try:
-            return path.read_text(encoding="utf-8")
-        except PermissionError:
-            time.sleep(delay)
-    return path.read_text(encoding="utf-8")
 
 
 def _answering(address: Path, *, stopping: bool = False) -> bool:
