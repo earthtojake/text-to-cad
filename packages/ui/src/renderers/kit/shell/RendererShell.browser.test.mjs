@@ -1398,6 +1398,33 @@ test('an alert the model survives, the loading step, the strip and Quick Edit ar
   const [panel, loading] = [await tree.boundingBox(), await step.boundingBox()];
   assert.ok(panel && panel.width > 0, `the panel is docked open while the file loads: ${JSON.stringify(panel)}`);
   assert.ok(Math.abs(loading.x + loading.width / 2 - centre) <= 1, `the loading step on the whole view's centre: ${JSON.stringify({ loading, view, panel })}`);
+  // Opening, the cover over the picture stands under the open panel, on every frame through to the model: the panel is
+  // drawn where it stands, never hidden by the cover (the cover made hit-testable, so the point says what is on top).
+  await pane.locator('[data-harness-stage="idle"]').click();
+  await settle(page);
+  await page.addStyleTag({ content: '.cad-loading-overlay { pointer-events: auto !important; }' });
+  const point = { x: panel.x + panel.width / 2, y: panel.y + panel.height * 0.75 };
+  await page.evaluate(point => {
+    const frames = window.__panelFrames = [];
+    const sample = () => {
+      if (!window.__panelFrames) return;
+      const covered = Boolean(document.querySelector('.cad-loading-overlay'));
+      frames.push({ covered, panel: Boolean(document.elementFromPoint(point.x, point.y)?.closest('aside[data-flat-panel]')) });
+      requestAnimationFrame(sample);
+    };
+    requestAnimationFrame(sample);
+  }, point);
+  // Pressed by event: the cover, hit-testable now, would take a pointer's press.
+  await pane.locator('[data-harness-stage="opening"]').dispatchEvent('click');
+  await pane.locator('.cad-loading-overlay').waitFor();
+  await settle(page);
+  await pane.locator('[data-harness-stage="idle"]').dispatchEvent('click');
+  await pane.locator('.cad-loading-overlay').waitFor({ state: 'detached' });
+  await settle(page);
+  const frames = await page.evaluate(() => { const frames = window.__panelFrames; window.__panelFrames = null; return frames; });
+  assert.ok(frames.some(frame => frame.covered), 'the cover was up on some frames');
+  const hidden = frames.filter(frame => !frame.panel);
+  assert.equal(hidden.length, 0, `the panel drawn on every frame (${hidden.length} of ${frames.length} not, the cover up on ${frames.filter(frame => frame.covered).length})`);
   assert.deepEqual(errors, []);
 });
 

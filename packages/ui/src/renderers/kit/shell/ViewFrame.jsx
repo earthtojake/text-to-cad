@@ -326,8 +326,9 @@ export default function ViewFrame({ rootRef = null, surface = null, className = 
       {sheetFrost}
       {sheetNode}
       {/* The stage: the whole view, whatever the panel does, the picture filling it; a fit frames in what an open panel
-          leaves of it. */}
-      <div ref={stageRef} className="@container/cad-viewport pointer-events-none relative min-h-0 min-w-0 flex-1"
+          leaves of it. A layer of its own (`isolate`), under the panel: what stands on the picture (the loading cover,
+          the corner, Preview's chrome) never covers the panel, whatever its own z (`docs/design-system.md`, "Layering"). */}
+      <div ref={stageRef} className="@container/cad-viewport pointer-events-none relative isolate min-h-0 min-w-0 flex-1"
         data-cad-canvas={stageColor ?? ""} style={stageVariables}>
         <div ref={canvasBoxRef} className={cn("pointer-events-auto absolute inset-0", scheme)}
           style={viewport?.canvas ? { "--canvas": viewport.canvas } : undefined} aria-busy={busy === undefined ? undefined : busy ? "true" : "false"}
