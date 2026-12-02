@@ -182,7 +182,7 @@ performs DRC, ERC and the exports, each fetching kicode on its first need.
 **The software stills.** A file's still -- an `.xbf`, a STEP, a mesh file or a robot -- is drawn in the command's
 own process, with no other process, no OpenGL and no display (`render/stills.py`, `render/core.py`). An `.xbf` or a
 STEP is read by cad-occt there and its parts meshed at once on threads (each part's mesh the same bytes alone or
-not); what the read made -- the structure as the server serves it, each part's mesh, the faces left without
+not); what the read made -- the structure as a page reads it, each part's mesh, the faces left without
 triangles -- is kept in the cache folder's folder for the file (`documents/<id>/stills/`, one file a version named by
 the digest of the file's bytes and of the reader: cad-occt's version, sources and library, the tessellation), written
 whole beside its place and moved over it, so two commands at once each keep a whole one; a file's folder keeps the

@@ -10,7 +10,7 @@ then) and an install with no cad-occt or no kernel where one is needed. The call
 Preview of a part's textures, and Preview seen from under its floor, are refused in one line
 (``core.PREVIEW_REFUSED``).
 
-**The cache** (``read_document``): what a document's read made -- its structure as the server serves it, each part's
+**The cache** (``read_document``): what a document's read made -- its structure as a page reads it, each part's
 mesh and the faces its mesher left without triangles -- kept on disk under the cache folder's folder for the file
 (``places.cache_dir() / "documents" / <its id> / "stills"``), one file a version, named by the digest of the file's
 bytes and of the reader that read them (cad-occt's version, sources and library, the tessellation, ``FORMAT``). A
@@ -157,7 +157,7 @@ def _used(kept: Path) -> None:
 
 
 def read_document(path: Path) -> tuple[dict[str, Any], dict[str, bytes], dict[str, Any]]:
-    """The document at ``path`` (an ``.xbf`` or a STEP) as a still draws it: its structure as the server serves it
+    """The document at ``path`` (an ``.xbf`` or a STEP) as a still draws it: its structure as a page reads it
     (each part with the faces its mesher left without triangles), each part's mesh by its key, and how it was come by
     (``timings``: ``hashMs``, then ``cache`` "kept" or ``readMs`` and ``meshMs`` and "made"). Read back from the cache
     where the file's bytes were read before, else read and meshed by cad-occt here and kept."""
@@ -190,7 +190,7 @@ def read_document(path: Path) -> tuple[dict[str, Any], dict[str, bytes], dict[st
 def _read(where: Path, data: bytes, digest: str, version: str, state: tuple[str, int],
           timings: dict[str, Any]) -> tuple[dict[str, Any], dict[str, bytes]]:
     """``data``, the file at ``where``, read by cad-occt and each part meshed, on threads: the structure as the
-    server serves it and each part's mesh by key. A file cad-occt refuses is not drawn here (``NotDrawnYet``), so the
+    page reads it and each part's mesh by key. A file cad-occt refuses is not drawn here (``NotDrawnYet``), so the
     route that reads it says why in its words."""
     import cad_occt
 
