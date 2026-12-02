@@ -196,7 +196,7 @@ phone's sheet, are the frosted surface ([The frosted surface](design-system.md#t
 - The update line stands centred under them ([Loading and status screens](#loading-and-status-screens)). A renderer's
   own panels may hang in a column below (`ToolStack.jsx`, stopping above Quick Edit); no file type uses it today.
 
-**The corner** (`ViewCorner.jsx`, `viewportLayout.js`) holds only the camera's own navigation:
+**The corner** (`viewportLayout.js`) holds only the camera's own navigation:
 
 - A 3D view: the person's navigation, Display's Navigation, one choice for every file and every CAD view (kept in their
   settings beside the language: [viewer-host.md](viewer-host.md#host-chrome-slots)). A new person gets the axis balls.

@@ -207,7 +207,7 @@ it("a DXF's strip is Select (in hand), Draw and Measure, its zoom the corner's p
   const strip = inPane.getByRole('group', { name: 'Interaction tools' });
   expect(within(strip).getAllByRole('button').map(button => button.getAttribute('aria-label'))).toEqual(['Select', 'Draw', 'Measure']);
   expect(within(strip).getByRole('button', { name: 'Select' }).getAttribute('aria-pressed')).toBe('true');
-  // Tools alone, no rule: the drawing's zoom is the corner's pill (`ViewCorner.jsx`).
+  // Tools alone, no rule: the drawing's zoom is the corner's pill (`ZoomControl.jsx`).
   expect(strip.querySelector('[data-strip-rule]')).toBeNull();
   expect(pane.querySelector('[data-zoom-pill] [data-zoom-control]')!.textContent).toBe('100%');
   for (const name of ['Orbit', 'Joints', 'Animation', 'Preview', 'Display settings', 'Projection', 'Explode', 'Clip']) {

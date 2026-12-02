@@ -8,9 +8,9 @@ export const VIEWPORT_INSET_PX = CHROME_INSET_PX;
 // (`STRIP_BAR_PX`, below; `FloatingToolBar.js`).
 export const VIEWPORT_TOP_BAR_PX = 48;
 // The cube, in the TOP-right corner, so the bottom row is Quick Edit's alone. A host whose own control floats over that
-// corner lowers it clear by setting `--cad-viewport-corner-top`, the room that control takes from the top edge. Hosts can
-// also choose the left corner with `--cad-viewport-corner-left` and `--cad-viewport-corner-right` (ViewPlaneControl),
-// and a flat view's zoom follows it (`viewCornerLayout`); the default is the right.
+// corner lowers it clear by setting `--cad-viewport-corner-top`, the room that control takes from the top edge, and may
+// move it in from the right edge with `--cad-viewport-corner-right` (ViewPlaneControl); a flat view's zoom follows
+// (`viewCornerLayout`).
 // The cube's box is 6rem, the whole drawing (`ViewPlaneControl.js`'s 0–100 view box: the cube, its axes outside it and
 // their letters, which never leave the box): it hugs the right edge (the host's corner variable, 2px unset), its top on
 // the strip's, 8px down. The cube itself stands well inside its box: at rest its right edge is 22px from the view's and
@@ -37,19 +37,16 @@ const ZOOM_TOP_PX = CHROME_INSET_PX + (STRIP_BAR_PX - ZOOM_CONTROL_PX) / 2;
 const TOP = "var(--cad-viewport-corner-top, 0px)";
 
 /**
- * Where the corner's control stands (`ViewCorner.jsx`), at the view's top-right: a 3D view's is the cube alone (its box
+ * Where the corner's control stands, at the view's top-right (the bottom row is Quick Edit's), the camera's own control
+ * alone: a 3D view's is the cube (its box
  * placed by the viewport, `VIEWPORT_CUBE_TOP`); a flat view's zoom (`pill`) has its outer edge the corner's inset (12px)
  * from the right edge, measured from the host's corner variable (`--cad-viewport-corner-right`, its 2px unset), and its
- * middle on the tool strip's; or, where the host anchors the corner at the left
- * (`--cad-viewport-corner-left`, `ViewPlaneControl`), mirrored there; lowered by `--cad-viewport-corner-top` either way.
- * `side`: "right" or "left" (`viewCornerSide`).
+ * middle on the tool strip's; lowered by `--cad-viewport-corner-top`.
  * @returns {{ pill: object }}
  */
-export function viewCornerLayout(side = "right") {
-  const edge = side === "left" ? "var(--cad-viewport-corner-left, 0px)" : `var(--cad-viewport-corner-right, ${VIEWPORT_CORNER_INSET_PX}px)`;
-  const at = offset => (side === "left" ? { left: `calc(${edge} + ${offset})`, right: "auto" } : { right: `calc(${edge} + ${offset})` });
+export function viewCornerLayout() {
   return {
     // A flat view's zoom, its corner's one control.
-    pill: { ...at(`${PILL_FROM_CORNER_PX}px`), top: `calc(${ZOOM_TOP_PX}px + ${TOP})` }
+    pill: { right: `calc(var(--cad-viewport-corner-right, ${VIEWPORT_CORNER_INSET_PX}px) + ${PILL_FROM_CORNER_PX}px)`, top: `calc(${ZOOM_TOP_PX}px + ${TOP})` }
   };
 }

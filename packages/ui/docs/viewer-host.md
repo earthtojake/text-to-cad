@@ -663,9 +663,8 @@ file viewer draws a view slot there (`file-viewer/navbarSlots.js`'s `NavbarViewS
 in (`NavbarViewControls.jsx`). On a phone the slot holds the same Display and Preview, the picture has no cube or zoom (a 3D view's corner is the
 axis balls alone, under the strip, where they are chosen),
 and the panel is a sheet from the left (shadcn's Sheet, portalled into the viewer's element:
-`ViewerElementContext`), so a host keeps the viewer's element round its view. A host that anchors the corner at the left (`--cad-viewport-corner-left`) moves the cube
-or the zoom with it, mirrored at the top-left. A host's one notice goes through the shell too: `notice` is drawn at the top-right,
-under the corner (an inset under its lowest control; at the top itself where the corner is at the left), once the
+`ViewerElementContext`), so a host keeps the viewer's element round its view. A host's one notice goes through the shell
+too: `notice` is drawn at the top-right, under the corner (an inset under its lowest control), once the
 file is on screen, never while it loads or after it failed to, with Quick Edit stacked under
 it while it stands; the home never shows it. The CAD app's file handler hands its corner (Full
 size) as its notice; the web viewer has none.
@@ -700,13 +699,9 @@ there in Preview alone, for a file with routines. A host whose own control float
 that edge (a chat's composer) sets `--cad-host-bottom-inset` on an ancestor to the height it
 covers: the model library scrolls its last rows clear of it. A host whose own control
 floats over the view's top-right corner sets `--cad-viewport-corner-top` to the room
-it takes from the top edge, and the view's whole corner sits that much lower. To choose the
-opposite corner instead, set `--cad-viewport-corner-left: 2px` and
-`--cad-viewport-corner-right: auto`; their defaults are `auto` and the cube's right inset (2px). All of
-the corner follows, mirrored at the top-left: the cube, or a flat view's zoom (placed from the same variable, the
-corner's inset from the edge), its menu opening away from the corner
-(`viewportLayout.js`'s `viewCornerLayout`).
-Codex's tab presentation uses the left corner across sidebar, thread and file views (clear of its chat button).
+it takes from the top edge, and the view's whole corner sits that much lower; `--cad-viewport-corner-right` (the cube's
+right inset, 2px, unset) moves it in from the right edge. The cube and a flat view's zoom both follow (the zoom placed
+from the same variable, the corner's inset from the edge: `viewportLayout.js`'s `viewCornerLayout`).
 The shared viewer consumes these layout values without identifying the host.
 
 The update status is the view's own: every renderer's frame (`ViewFrame.jsx`) shows it centred under
