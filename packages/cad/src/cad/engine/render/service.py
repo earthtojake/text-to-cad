@@ -528,17 +528,33 @@ def draw_here_each(document: Path, stills: list[Any], *, source: Any = None) -> 
     finally:
         server.stop()
     stand_in = source is not None and getattr(source, "path", None) is None  # a build's document, no file of it
-    held = Held(document, name=structure.get("name") if stand_in else None)
-    try:
-        timings = {"serveMs": round((served - started) * 1000), "meshMs": round((time.perf_counter() - served) * 1000)}
-        held.hold(structure, buffers)
-        drawn = _drawn(held, stills)
-    finally:
-        held.close()
+    name = structure.get("name") if stand_in else None
+    timings = {"serveMs": round((served - started) * 1000), "meshMs": round((time.perf_counter() - served) * 1000)}
+    drawn = _held_in_software(document, structure, buffers, stills, name) if source is not None else None
+    if drawn is None:
+        held = Held(document, name=name)
+        try:
+            held.hold(structure, buffers)
+            drawn = _drawn(held, stills)
+        finally:
+            held.close()
     for _data, report in drawn:
         report["timings"] = {**timings, **report["timings"]}
         report["mesh"] = {key: meshed.get(key) for key in ("parts", "meshed", "seconds", "triangles", "mode")}
     return drawn
+
+
+def _held_in_software(document: Path, structure: dict[str, Any], buffers: dict[str, bytes], stills: list[Any],
+                      name: str | None) -> list[tuple[bytes, dict[str, Any]]] | None:
+    """A build's document, meshed here, drawn by the software renderer as a file's still is (``stills.draw_held``);
+    None for what it does not draw yet, which OpenGL draws as before."""
+    from cad.engine.render.core import NotDrawnYet
+    from cad.engine.render.stills import draw_held
+
+    try:
+        return draw_held(document, structure, buffers, stills, name)
+    except NotDrawnYet:
+        return None
 
 
 # --- the render process ------------------------------------------------------------------------------

@@ -68,9 +68,10 @@ reflections read lighter on a polished metal. The first Preview of a document ba
 
 `cad snapshot` draws a document as the viewer does, in the look the viewer resolves for the same display settings:
 a file's still in the command's own process, read and meshed by cad-occt (or read back from the cache) and drawn by
-cad-occt's software renderer (**The software stills**, below); what that does not draw yet, and a model's or a
-build's document, as before -- the engine serves and meshes it (the daemon's meshes, or with `daemon=False` a server
-of this process), and OCCT draws it from those meshes (**The OCCT stills**). Every snapshot is
+cad-occt's software renderer (**The software stills**, below); a build's document held in this process's memory is
+meshed by a server of this process and drawn by the same renderer; what that does not draw yet, and a document named
+by its id, as before -- the engine serves and meshes it (the daemon's meshes, or with `daemon=False` a server of this
+process), and OCCT draws it from those meshes (**The OCCT stills**). Every snapshot is
 light -- a 3D document on the look's flat backdrop (`#f0f4f9`; the shaded studio sweep is Preview's,
 drawn only when asked for), a drawing's white paper --
 whatever theme the viewer is in or the view it replays was seen in: a snapshot is a tool for an agent,
@@ -198,7 +199,8 @@ whole the same way when a still baked a texel it lacked, so a command after the 
 the PNG is deflated in pieces on threads, the same bytes on any number (`context.encode`). It matches the OCCT
 stills' goldens to the same bound (`test_render_software.py`). What it does not draw yet (`core.NOT_YET`) is drawn by
 OpenGL as before, said nowhere: a DXF, a part's textures (a textured GLB) in a regular view, a picture past 2^26
-samples, a file cad-occt does not read here, and a model's or a build's document. What Preview does not draw -- a
+samples, a file cad-occt does not read here, and a document named by its id (the engine holds it, and only the
+engine knows its file). What Preview does not draw -- a
 part's textures, the model seen from under the floor -- is refused in one line naming the regular views
 (`core.PREVIEW_REFUSED`).
 

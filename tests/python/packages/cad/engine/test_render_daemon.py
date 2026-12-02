@@ -98,14 +98,14 @@ class DaemonRenderTest(unittest.TestCase):
         self.assertEqual(edited["timings"]["cache"], "made")
         self.assertEqual(self.status()["renders"], [], "the daemon drew none of them")
         self.assertNotEqual((self.folder / "edited.png").read_bytes(), (self.folder / "first.png").read_bytes())
-        # A model, by its id, is drawn from the document its worker holds, in that worker.
+        # A model, by its id, is drawn from the document its worker holds, in that worker, in software.
         from tests.python.support.ids import model_id
 
         done = self.cli("snapshot", model_id(self.folder / "pair.py", "pair", xbf="XBF/pair.xbf"), "model.png", "--width", "200", "--height",
                         "150", "--json")
         self.assertEqual(done.returncode, 0, done.stderr)
         model = json.loads(done.stdout.strip().splitlines()[-1])
-        self.assertEqual((model["renderer"], "process" in model), ("occt", False))
+        self.assertEqual((model["renderer"], "process" in model), ("software", False))
         self.assertLessEqual(mismatch(drawn((self.folder / "model.png").read_bytes(), (200, 150)),
                                       drawn((self.folder / "edited.png").read_bytes(), (200, 150))), 0.015,
                              "the model as its file is drawn")
@@ -161,8 +161,8 @@ class EngineDisplayTest(unittest.TestCase):
             done = self.run_in(env, "-m", "cad_server.engine", "snapshot", source, f"{name}.png", "--width", "200",
                                "--height", "150", "--json")
             self.assertEqual(done.returncode, 0, done.stderr)
-            self.assertEqual(json.loads(done.stdout.strip().splitlines()[-1])["renderer"],
-                             "occt" if name == "model" else "software", name)
+            # The model drawn in its worker and the file in the command, each in software alike.
+            self.assertEqual(json.loads(done.stdout.strip().splitlines()[-1])["renderer"], "software", name)
             found[name] = drawn((self.folder / f"{name}.png").read_bytes(), (200, 150))
         return found
 

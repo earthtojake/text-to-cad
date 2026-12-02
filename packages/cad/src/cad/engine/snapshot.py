@@ -1007,8 +1007,9 @@ def _occt(document: Path, out: Path, still: Still, daemon: bool, source: Any, st
 
 def _in_software(document: Path, stills: list[Still], source: Any) -> list[tuple[bytes, dict[str, Any]]] | None:
     """The stills of a file drawn in this process by the software renderer (``render/stills.py``): each one's PNG
-    bytes and report; None for what it does not draw yet, which OpenGL draws as before: a build's document held in
-    memory (``source``), one named by its id, and ``render.core.NOT_YET``'s."""
+    bytes and report; None for what it does not draw yet, which OpenGL draws as before: one named by its id, and
+    ``render.core.NOT_YET``'s. A build's document held in memory (``source``) is meshed here first, and drawn in
+    software then (``service.draw_here_each``)."""
     # The one place a still leaves the software renderer: what it does not draw yet goes on to the OpenGL route.
     if source is not None or by_id(document):
         return None

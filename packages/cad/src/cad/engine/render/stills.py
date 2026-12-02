@@ -25,6 +25,7 @@ for 30 days (``cad_server.cli.cache``).
 from __future__ import annotations
 
 import concurrent.futures
+import contextlib
 import hashlib
 import json
 import os
@@ -32,7 +33,7 @@ import struct
 import threading
 import time
 from pathlib import Path
-from typing import Any
+from typing import Any, Iterator
 
 __all__ = ["FORMAT", "KEEP", "draw_each", "read_document"]
 
@@ -269,21 +270,54 @@ def draw_each(document: Path, stills: list[Any]) -> list[tuple[bytes, dict[str, 
     and what was drawn, as the stills' renderer reports it (``service.Held.draw``), with how the file was come by
     (``timings``). ``core.NotDrawnYet`` for what is drawn by OpenGL instead, before any still is answered; what Preview
     does not draw refused (``snapshot.SnapshotRefused``)."""
-    from cad.engine.render.core import PREVIEW_REFUSED, NotDrawnYet
-
     suffix = document.suffix.lower()
     if suffix == DRAWING:
         raise _not_yet("drawing")
+    _readable()
+    if suffix in KERNEL and not _kernel():
+        raise _not_yet("kernel")
+    with _refusing(stills):
+        return _drawn_here(document, stills, suffix)
+
+
+def draw_held(document: Path, structure: dict[str, Any], buffers: dict[str, bytes], stills: list[Any],
+              name: str | None = None) -> list[tuple[bytes, dict[str, Any]]]:
+    """``draw_each`` of a document already read and meshed (a build's, held in this process's memory): its structure
+    as a page reads it and each part's mesh by key, drawn here in software; ``name`` what refusals call it (its file's
+    name by default). ``core.NotDrawnYet`` and Preview's refusals as ``draw_each``'s."""
+    from cad.engine.render.service import Held, _drawn
+
+    _readable()
+    with _refusing(stills):
+        warming = threading.Thread(target=_warm, args=(bool(stills and stills[0].preview),), daemon=True)
+        warming.start()
+        held = Held(document, name=name, software=True)
+        try:
+            held.hold(structure, buffers)
+            drawn = _drawn(held, stills)
+        finally:
+            held.close()
+    _keep_light()
+    return drawn
+
+
+def _readable() -> None:
+    """``core.NotDrawnYet`` where cad-occt cannot be loaded here."""
     try:
         import cad_occt
     except ImportError:
         raise _not_yet("unread") from None
     if cad_occt.unavailable() is not None:
         raise _not_yet("unread")
-    if suffix in KERNEL and not _kernel():
-        raise _not_yet("kernel")
+
+
+@contextlib.contextmanager
+def _refusing(stills: list[Any]) -> Iterator[None]:
+    """What Preview does not draw refused in one line (``core.PREVIEW_REFUSED``), not drawn by OpenGL instead."""
+    from cad.engine.render.core import PREVIEW_REFUSED, NotDrawnYet
+
     try:
-        return _drawn_here(document, stills, suffix)
+        yield
     except NotDrawnYet as said:
         if said.reason == "textures" and any(still.preview for still in stills):
             from cad.engine.snapshot import SnapshotRefused
