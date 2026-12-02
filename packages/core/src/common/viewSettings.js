@@ -204,17 +204,26 @@ export function viewGridDefaults(appearance = "light") {
   return { ...GRID_COLORS[appearance === "dark" ? "dark" : "light"], density: 1 };
 }
 
+// Preview's studio in the viewer's cool greys, so Preview reads as the same app as the model area it replaces
+// (`lib/viewportTheme.js`'s gradients, `styles/tokens.css`): light, a pale blue-grey backdrop over a floor a step
+// deeper; dark, the dark canvas's blue-grey for both, never black. The studio lifts the backdrop toward white
+// behind the model and shades it toward the corners, so it is still a backdrop and not the model area's gradient.
+const PREVIEW_STUDIO_COLORS = Object.freeze({
+  light: Object.freeze({ background: "#eef1f5", floor: "#dde2e8" }),
+  dark: Object.freeze({ background: "#2c323d", floor: "#2c323d" })
+});
+
 /**
  * Every Preview setting at its defaults, in `appearance`.
  * @param {ViewDefaults} options
  */
 export function previewDefaults({ appearance = "light", lightingQuality = "final" } = {}) {
-  const dark = appearance === "dark";
+  const studio = PREVIEW_STUDIO_COLORS[appearance === "dark" ? "dark" : "light"];
   return {
     parts: { colorMode: "original", color: DEFAULT_PART_COLOR_SETTINGS.color, colors: [...DEFAULT_PART_COLOR_SETTINGS.colors] },
     lighting: { quality: choice(lightingQuality, VIEW_LIGHTING_QUALITY_VALUES, "lightingQuality"), exposure: 0, rotation: 0, size: 1, fill: 0.25 },
-    background: { color: dark ? "#222222" : "#ffffff", opacity: 1 },
-    floor: { enabled: true, placement: RENDER_FLOOR_PLACEMENT, color: dark ? "#222222" : "#e7e7e5", opacity: 0.6, finish: "matte" }
+    background: { color: studio.background, opacity: 1 },
+    floor: { enabled: true, placement: RENDER_FLOOR_PLACEMENT, color: studio.floor, opacity: 0.6, finish: "matte" }
   };
 }
 

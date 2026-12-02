@@ -124,7 +124,7 @@ async function sharedBoard(name: string) {
  * hold, read through its client, in place of the engine's; `report`: what a host that counts the controls is told;
  * `exports`: what a host's Export hears the view publish.
  */
-async function open(name = 'blinky.kicad_pcb', { strict = false, locale = "en", state = { renderers: {} } as any, shared = false,
+async function open(name = 'blinky.kicad_pcb', { strict = false, systemBackground = false, locale = "en", state = { renderers: {} } as any, shared = false,
   report = null as ((counts: { control: string; count: number }[]) => void) | null, exports = null as ((shown: unknown) => void) | null } = {}) {
   const file = shared ? `/${name}` : `/models/${name}`;
   // The board's file's version, and the version its project's files are together (here its .kicad_pro's own too), as
@@ -162,9 +162,7 @@ async function open(name = 'blinky.kicad_pcb', { strict = false, locale = "en", 
     viewCore: fakeCore({ partOf: () => null }), events });
   let controller: any = null;
   const live = { bind(next: unknown) { controller = next; return () => { controller = null; }; } };
-  // The tab's settings: the viewport's Background among them (Light unless a test picks).
-  const preferences = createCadPreferences();
-  const renderers = [createBoardRenderer({ client, live, preferences, kicadPlotter })];
+// its card Side, Style (its presets) | Background, and Reset.
   const host = {
     files: { id: 'one', stat: async (path: string) => ({ path, name: path.split('/').pop(), kind: 'file', size: 400, extension: 'kicad_pcb' }) },
     navigation: { openFile: noop },
@@ -313,7 +311,7 @@ const tap = (pane: HTMLElement, at: [number, number], init: Record<string, unkno
   fireEvent.pointerUp(canvas, event);
 };
 
-it("a board's strip is a drawing's — Select (in hand), Draw, Measure; its view settings (Side | Style, Background) the navbar's Display card; its panel is docked, open, the Parts, the Nets, then the Layers", async () => {
+  expect(cardSections(pane)).toEqual([[['side', 'Top'], ['display', 'Board']], [['background', 'System']]]);
   const { pane, dispose } = await open();
   await opened(pane);
   const tools = strip(pane);
@@ -321,7 +319,7 @@ it("a board's strip is a drawing's — Select (in hand), Draw, Measure; its view
   expect(within(tools).getByRole('button', { name: 'Select' }).getAttribute('aria-pressed')).toBe('true');
   expect(within(tools).getByRole('button', { name: 'Filter: everything' })).toBeTruthy();
   // Its view settings are the navbar's, at its right end — Display, the plain cube, no chevron, a toggle whose card is
-  // Side | Style and Background, with Reset — the navbar's 28px button; the corner holds the zoom alone, and
+  // Side and Style | Background, with Reset — the navbar's 28px button; the corner holds the zoom alone, and
   // the strip has no rule.
   expect([viewButtons(pane), displayButton(pane).querySelector('.lucide-chevron-down')]).toEqual([['Display', 'Preview'], null]);
   expect([viewValue(pane, 'side'), viewValue(pane, 'display')]).toEqual(['top', 'board']);
@@ -329,11 +327,11 @@ it("a board's strip is a drawing's — Select (in hand), Draw, Measure; its view
   expect([cornerStack(pane)!.closest('[data-viewer-navbar]') !== null, pane.querySelector('[data-view-corner-stack]')]).toEqual([true, null]);
   // Each dropdown shows its choice with its icon; its options each theirs, the one on screen chosen. There is no
   // Projection; Reset is off while the board is as it opened for the first time.
-  expect(cardSections(pane)).toEqual([[['side', 'Top']], [['display', 'Board'], ['background', 'Light']]]);
+    .toEqual([[['side', 'display'], ['background']], null]);
   expect(within(displayCard()!).getByRole('button', { name: 'Reset' }).hasAttribute('disabled')).toBe(true);
   expect(viewRows(pane, 'data-board-side-option')).toEqual([['Top', 'true', true], ['Bottom', 'false', true]]);
   expect(await presets(pane)).toEqual([['Board', 'true', true], ['Copper', 'false', true], ['Assembly', 'false', true], ['Placement', 'false', true]]);
-  expect(await displayChoices(userEvent.setup({ skipHover: true, pointerEventsCheck: 0 }), pane)).toEqual([['Light', 'true', true], ['Dark', 'false', true]]);
+  expect(await displayChoices(userEvent.setup({ skipHover: true, pointerEventsCheck: 0 }), pane)).toEqual([['System', 'true', true], ['Light', 'false', true], ['Dark', 'false', true]]);
   expect(tools.querySelector('[data-strip-rule]')).toBeNull();
   // The zoom: one control, "100%" and its chevron, not the strip's chrome; no − or +.
   const surface = FLOATING_CHROME_SURFACE_CLASS.split(' ');
@@ -963,7 +961,7 @@ it("a layer's eye hides it: the Display contract's layers, which reads as Custom
   dispose();
 });
 
-it("the board is drawn in the viewport's theme, Light by default whatever the app's: Dark draws it again in the dark canvas and palette, from the payload it holds", async () => {
+it("the board is drawn in the viewport's theme, following the app's by default (System): Light and Dark force one way whatever the app's, and Dark draws it again in the dark canvas and palette, from the payload it holds", async () => {
   let reads = 0;
   readPlot = () => { reads += 1; return json(BOARD); };
   const view = await open();
@@ -978,10 +976,17 @@ it("the board is drawn in the viewport's theme, Light by default whatever the ap
   expect(canvases.at(-1)).toBe(APP_THEME_COLORS.light.canvas);
   expect(swatch('F.SilkS')).toBe('rgb(156, 150, 77)');
   themes.length = 0;
-  // The app dark, the viewport's Background Light (the default): the board stays as it is drawn, light.
+  // The app dark, the viewport's Background System (the default): the board follows the app, drawn dark.
   await view.scheme('dark');
+  await waitFor(() => expect(pane.querySelector('[data-viewport-scheme]')!.getAttribute('data-viewport-scheme')).toBe('dark'));
+  await waitFor(() => expect(canvases.at(-1)).toBe(APP_THEME_COLORS.dark.canvas));
+  expect([themes.includes('dark'), swatch('F.SilkS')]).toEqual([true, 'rgb(242, 237, 161)']);
+  // Light chosen in the dark app: the board stays as it is drawn in the light app, light.
+  themes.length = 0;
+  await view.background('light');
   await waitFor(() => expect(pane.querySelector('[data-viewport-scheme]')!.getAttribute('data-viewport-scheme')).toBe('light'));
-  expect([themes.includes('dark'), canvases.at(-1), swatch('F.SilkS')]).toEqual([false, APP_THEME_COLORS.light.canvas, 'rgb(156, 150, 77)']);
+  await waitFor(() => expect(canvases.at(-1)).toBe(APP_THEME_COLORS.light.canvas));
+  expect([themes.includes('dark'), swatch('F.SilkS')]).toEqual([false, 'rgb(156, 150, 77)']);
   await view.scheme('light');
   // Dark, in the light app: drawn again here, KiCad's own colours on the neutral dark canvas, nothing asked of the server.
   await view.background('dark');
@@ -991,6 +996,28 @@ it("the board is drawn in the viewport's theme, Light by default whatever the ap
   expect(reads).toBe(plots);
   expect(pane.querySelector('[data-cad-canvas-box]')!.classList.contains('dark')).toBe(true);
   dispose();
+});
+
+it('System redraws an open board on host theme changes until a fixed background is chosen', async () => {
+  const user = userEvent.setup({ skipHover: true });
+  const view = await open('blinky.kicad_pcb', { systemBackground: true });
+  await opened(view.pane);
+  const background = () => within(openCard(view.pane)).getByRole('button', { name: 'Background' });
+  expect(displayButton(view.pane).getAttribute('data-view-background')).toBe('system');
+  await view.scheme('dark');
+  await waitFor(() => expect(canvases.at(-1)).toBe(APP_THEME_COLORS.dark.canvas));
+  await user.click(background());
+  expect(screen.getAllByRole('menuitemradio').map(row => row.textContent)).toEqual(['System', 'Light', 'Dark']);
+  await user.click(screen.getByRole('menuitemradio', { name: 'Light' }));
+  await waitFor(() => expect(canvases.at(-1)).toBe(APP_THEME_COLORS.light.canvas));
+  await view.scheme('light');
+  await view.scheme('dark');
+  expect(displayButton(view.pane).getAttribute('data-view-background')).toBe('light');
+  expect(canvases.at(-1)).toBe(APP_THEME_COLORS.light.canvas);
+  await user.click(background());
+  await user.click(screen.getByRole('menuitemradio', { name: 'System' }));
+  await waitFor(() => expect(canvases.at(-1)).toBe(APP_THEME_COLORS.dark.canvas));
+  view.dispose();
 });
 
 it("a board's card picture is drawn once, in the light theme, on nothing but the board", async () => {
@@ -1019,8 +1046,7 @@ it('a preset chooses the layers; the side (Flip) and the pours are kept through 
   // A switch is not a layer set: the preset is still the one on screen, the corner's Display ticks it.
   expect(await presetChoice(user, pane)).toBe('Board');
   expect((await presets(pane)).map(([name]) => name)).toEqual(['Board', 'Copper', 'Assembly', 'Placement']);
-  // Then the viewport's Background, the person's, every view's: Light and Dark.
-  expect((await displayChoices(user, pane)).map(([name]) => name)).toEqual(['Light', 'Dark']);
+  expect((await displayChoices(user, pane)).map(([name]) => name)).toEqual(['System', 'Light', 'Dark']);
   await pickPreset(user, pane, 'Copper');
   await waitFor(() => expect(view.state.renderers?.[KEY]?.renderer?.board?.value).toEqual({ mode: 'copper', side: 'bottom', poured: false, layers: null, active: null, others: 'shown', zones: 0.6, tracks: 1 }));
   expect(drawn.at(-1)).toMatchObject({ side: 'bottom', layers: ['area', 'B.Cu', 'Edge.Cuts', 'F.Cu', 'drills', 'vias', 'ratsnest', 'names'] });
@@ -1167,7 +1193,7 @@ it("at 900px the panel stands open over the board's left edge, and below 700px i
   narrow.dispose();
   cleanup();
   // A phone: no docked panel and no pill; the navbar's toggle opens the panel as a sheet from the left, and Display opens
-  // its card, the desktop's — Side, Mode | Style, Background — a phone having no corner; no bottom sheet. Bottom, chosen
+  // its card, the desktop's — Side, Style | Background — a phone having no corner; no bottom sheet. Bottom, chosen
   // in Side's dropdown, turns the board over, the card staying open.
   sized(400);
   const phone = await open();
@@ -1299,7 +1325,7 @@ it("a board a share's view bundle holds is drawn as any board, from its files al
   const { pane } = shared;
   await opened(pane);
   expect(viewButtons(pane)).toEqual(['Display', 'Preview']);
-  expect(cardSections(pane)).toEqual([[['side', 'Top']], [['display', 'Board'], ['background', 'Light']]]);
+  expect(cardSections(pane)).toEqual([[['side', 'Top'], ['display', 'Board']], [['background', 'System']]]);
   shared.dispose();
 });
 

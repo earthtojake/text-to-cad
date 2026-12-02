@@ -430,6 +430,8 @@ export default {
   "animation.clip": "Animation",
   "animation.sequence": "Sequence",
   "animation.reset": "Reset",
+  "display.navigation": "Navigation",
+  "display.navigation.axes": "Axis balls",
   "display.background": "Background",
   "display.background.light": "Light",
   "display.background.dark": "Dark",
@@ -630,6 +632,7 @@ export default {
   "viewCube.side.left": "left",
   "viewCube.edgeView": "Jump to {a} {b} edge view",
   "viewCube.cornerView": "Jump to {a} {b} {c} isometric view",
+  "viewCube.home": "Home view",
 
   // Quick Edit, its chips and cards, and Measure's readings.
   "quickEdit.title": "Quick Edit",

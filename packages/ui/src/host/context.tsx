@@ -7,6 +7,10 @@ export const ViewerElementContext = createContext<RefObject<HTMLDivElement | nul
 export const ViewerHostContext = createContext<ViewerHost | null>(null);
 /** The page's engine workspace (`@cad/core/client`'s `Workspace`), where it has one (`CadViewer` provides it): none on a share's page. */
 export const WorkspaceContext = createContext<Workspace | null>(null);
+/** The person's Background as the host keeps it (`ViewerHost.background`), else `fallback` (System, where that is none). */
+export function backgroundChoice(source?: ViewerHost['background'], fallback?: string) {
+  return source ? source.value : fallback;
+}
 export function useViewerHost(): ViewerHost {
   const host = useContext(ViewerHostContext);
   if (!host) throw new Error('FileViewer requires an explicit ViewerHost. Supply file, clipboard and prompt services from the app.');

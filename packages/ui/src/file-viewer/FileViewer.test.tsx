@@ -75,7 +75,7 @@ it('has the panel\'s toggle from a document page\'s first frame, in the state it
   render(<FileViewer file={ID} name="" host={slow as any} renderers={[framed]} state={{ renderers: { [JSON.stringify([ID, 'framed'])]: { panel: { open: false } } } }} onStateChange={() => {}} />);
   expect(look()).toEqual(['false', null, false, '']);
   cleanup();
-  // The view's own rule (`sidebars.js`): with no choice, an 800px view (under 640px + the default 232px) has it
+  // The view's own rule (`sidebars.js`): with no choice, an 800px view (under 640px + the default 216px) has it
   // collapsed; the person's choice, open, holds there all the same, its frame at the width the view will draw (a
   // stored 660px within the grip's 480px bound).
   const rect = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({ width: 800, height: 700, top: 0, left: 0, right: 800, bottom: 700, x: 0, y: 0, toJSON() {} } as DOMRect);

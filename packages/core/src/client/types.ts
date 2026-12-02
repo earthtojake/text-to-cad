@@ -399,8 +399,18 @@ export interface HomeRead {
   truncated: boolean;
   revision: string | null;
 }
+/** Display's Background, the model area's: System (the default: the app's theme), Light or Dark. */
+export type ViewportBackground = 'light' | 'dark' | 'system';
+/** Display's Navigation, the control every 3D view's corner turns the camera with: the axis balls (the default) or the view cube. */
+export type NavigationGizmo = 'axes' | 'cube';
 /** The person's settings (`GET /api/settings`), one for every view of both apps. */
 export interface CadSettings {
+  /** Display's Background, System where the engine keeps none (an earlier engine's). */
+  background: { mode: ViewportBackground };
+  /** Display's Navigation, the axis balls where the engine keeps none. */
+  navigation: { gizmo: NavigationGizmo };
+  /** Display's Show grid, every 3D view's floor grid: shown where the engine keeps none. */
+  grid: { show: boolean };
   language: { locale: string | null };
   /** Null where the engine keeps no usage stats. */
   telemetry: CadConsent | null;
@@ -409,6 +419,9 @@ export interface CadSettings {
 }
 /** A change of the settings (`PUT /api/settings`): what it names; `seen` and `dismissed` are added to, never taken from. */
 export interface CadSettingsChange {
+  background?: { mode: ViewportBackground };
+  navigation?: { gizmo: NavigationGizmo };
+  grid?: { show: boolean };
   language?: { locale: string | null };
   telemetry?: { share: boolean };
   whats_new?: { seen: readonly string[] };

@@ -172,7 +172,7 @@ function projector(camera, box) {
   return point => {
     const offset = sub(point, camera.target);
     const shift = camera.viewShift ?? 0;
-    return [box.x + shift + (dot(offset, right) / halfWidth * 0.5 + 0.5) * box.width, box.y + (0.5 - dot(offset, up) / camera.halfHeight * 0.5) * box.height];
+    return [box.x + (dot(offset, right) / halfWidth * 0.5 + 0.5) * box.width, box.y + shift + (0.5 - dot(offset, up) / camera.halfHeight * 0.5) * box.height];
   };
 }
 // Display: the navbar's (`kit/shell/DisplaySettings.jsx`), its card's Style the modes a file offers (an option each),
@@ -272,7 +272,7 @@ test('an STL opens in Select, its one body the file: display settings, orbit, ho
 
   // One mesh: Solid alone (Shaded would be Solid again, and Parts has one part to colour), then the Grid switch and
   // the Background, in every view, and no settings a mode would bring.
-  assert.deepEqual(await displayMenu(pane), { modes: ['solid'], grid: true, backgrounds: ['light', 'dark'] });
+  assert.deepEqual(await displayMenu(pane), { modes: ['solid'], grid: true, backgrounds: ['system', 'light', 'dark'] });
   assert.equal(await pane.locator('[data-cad-tool-stack] [data-tool-panel]').count(), 0, 'nothing joins the tool stack');
   await page.waitForFunction(() => document.querySelector('[data-testid="one"] [aria-busy] > div > canvas').width >= 790);
   await settle(page);

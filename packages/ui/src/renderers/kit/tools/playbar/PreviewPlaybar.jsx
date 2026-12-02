@@ -6,7 +6,7 @@ import { Button } from "@cad/ui/primitives/button";
 import { ToolbarButton, TOOLBAR_ICON_BUTTON_CLASS } from "@cad/ui/primitives/toolbar-button";
 import { TooltipHint } from "@cad/ui/primitives/tooltip";
 import { cn } from "@cad/ui/utils";
-import { FLOATING_SURFACE_CLASS } from "../../../../lib/floatingSurface.js";
+import { FLOATING_CHROME_SURFACE_CLASS, FLOATING_SURFACE_CLASS } from "../../../../lib/floatingSurface.js";
 import { PREVIEW_FADE_CLASS, usePreviewShown } from "../PreviewChrome.jsx";
 import PlaybackMenu from "../PlaybackMenu.jsx";
 import { AnimationTimeControl, animationControlsHaveContent, formatSeconds, playbarWords } from "./AnimationTimeControl.js";
@@ -41,8 +41,9 @@ function RoutineMenu({ runtime, disabled }) {
 }
 
 /**
- * Preview's playbar, for a file with routines: one transparent row under the model, centred, as it
- * was before Preview had a sidebar — the Routines list at its left end where there are several,
+ * Preview's playbar, for a file with routines: one row under the model, centred, on the strip's surface and at its
+ * proportions (`FLOATING_CHROME_SURFACE_CLASS`, a row the control and 12px tall, its corners the control's and 6), as
+ * Quick Edit's bar stands in the tools view — the Routines list at its left end where there are several,
  * Play or Pause, the scrubber, and the Playback settings (Speed, Loop) at its right end,
  * their menus opening up. Its buttons sit 4px apart, the scrubber as far from the button either
  * side of it. It plays Preview's own routine (`runtime`), never the tools view's. It comes and goes
@@ -63,7 +64,7 @@ export default function PreviewPlaybar({ runtime, disabled = false, idle = null,
   const words = playbarWords(runtime, t);
   return <div role="toolbar" aria-label={words.playback} data-preview-playbar="" data-playbar="preview"
     data-state={shown ? "visible" : "hidden"} data-scheme={scheme ?? undefined} {...idle?.hold("playbar")}
-    className={cn(scheme, "text-foreground absolute bottom-4 left-1/2 z-30 flex w-96 max-w-[calc(100%-24px)] -translate-x-1/2 items-center gap-1 px-2 py-1", PREVIEW_FADE_CLASS,
+    className={cn(scheme, FLOATING_CHROME_SURFACE_CLASS, "absolute bottom-4 left-1/2 z-30 flex h-[calc(var(--cad-control)+12px)] w-96 max-w-[calc(100%-24px)] -translate-x-1/2 items-center gap-1 rounded-[calc(var(--cad-radius-control)+6px)] px-2", PREVIEW_FADE_CLASS,
       shown ? "pointer-events-auto opacity-100" : "pointer-events-none opacity-0")}>
     <RoutineMenu runtime={runtime} disabled={disabled} />
     <ToolbarButton tooltip={false} disabled={disabled} label={playing ? words.pause : words.play} onClick={() => runtime.onPlayToggle?.()}>

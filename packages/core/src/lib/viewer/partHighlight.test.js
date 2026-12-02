@@ -2,9 +2,9 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import * as THREE from "three";
 
-import { createPartOcclusionGhostMaterial, PART_SELECTED_HIGHLIGHT_BLEND, PART_HOVER_COLOR, PART_HOVER_HIGHLIGHT_BLEND, PART_SELECTED_FILL_WITHOUT_OUTLINE, partHighlightSurfaceColor } from "./partHighlight.js";
+import { createPartOcclusionGhostMaterial, PART_SELECTED_HIGHLIGHT_BLEND, PART_HOVER_HIGHLIGHT_BLEND, partHighlightSurfaceColor } from "./partHighlight.js";
+import { SELECTION_COLORS } from "../viewportTheme.js";
 import { createSceneHighlight } from "./sceneHighlight.js";
-import { resolveCadEdgeSettings } from "../../common/cadInk.js";
 
 test("a selection's ghost is an even blend, drawn once per pixel, not a dither", () => {
   const ghost = createPartOcclusionGhostMaterial(THREE);
@@ -24,8 +24,8 @@ test("selection is lit stronger than hover, including behind other parts, and cl
   const mesh = new THREE.Mesh(new THREE.BoxGeometry(), material);
   const record = { mesh };
   const ink = createSceneHighlight(THREE, { apply() {} }, { outlined: true });
-  const selected = new THREE.Color(resolveCadEdgeSettings().highlightColor);
-  const hovered = new THREE.Color(PART_HOVER_COLOR);
+  const selected = new THREE.Color(SELECTION_COLORS.light.fill);
+  const hovered = new THREE.Color(SELECTION_COLORS.light.hover);
   ink.apply(null, { hovered: [record] });
   assert.ok(material.color.equals(partHighlightSurfaceColor(THREE, base, hovered, PART_HOVER_HIGHLIGHT_BLEND)));
   assert.equal(record.ghostRecord, undefined);
@@ -76,7 +76,19 @@ test("a view with no outline pulls a selection toward the deeper blue; hover is 
     ink.dispose(); material.dispose(); mesh.geometry.dispose();
     return color;
   };
-  assert.ok(lit(false, "selected").equals(partHighlightSurfaceColor(THREE, base, new THREE.Color(PART_SELECTED_FILL_WITHOUT_OUTLINE), PART_SELECTED_HIGHLIGHT_BLEND)));
-  assert.ok(lit(true, "selected").equals(partHighlightSurfaceColor(THREE, base, new THREE.Color(resolveCadEdgeSettings().highlightColor), PART_SELECTED_HIGHLIGHT_BLEND)));
+  assert.ok(lit(false, "selected").equals(partHighlightSurfaceColor(THREE, base, new THREE.Color(SELECTION_COLORS.light.meshFill), PART_SELECTED_HIGHLIGHT_BLEND)));
+  assert.ok(lit(true, "selected").equals(partHighlightSurfaceColor(THREE, base, new THREE.Color(SELECTION_COLORS.light.fill), PART_SELECTED_HIGHLIGHT_BLEND)));
   assert.ok(lit(false, "hovered").equals(lit(true, "hovered")));
+});
+
+test("a selection and a hover take the brand of the look's viewport scheme", () => {
+  const base = new THREE.Color("#88cadd");
+  for (const scheme of ["light", "dark"]) {
+    const material = new THREE.MeshStandardMaterial({ color: base });
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(), material);
+    const ink = createSceneHighlight(THREE, { apply() {} }, { outlined: true });
+    ink.apply({ scheme }, { selected: [{ mesh }] });
+    assert.ok(material.color.equals(partHighlightSurfaceColor(THREE, base, new THREE.Color(SELECTION_COLORS[scheme].fill), PART_SELECTED_HIGHLIGHT_BLEND)));
+    ink.dispose(); material.dispose(); mesh.geometry.dispose();
+  }
 });

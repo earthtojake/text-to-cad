@@ -407,7 +407,7 @@ FileViewer width (a phone) the chrome is touch-sized (the phone's scale) and the
 Preview is the navbar's button right of Display: it takes the whole page,
 hiding the navbar, the tool strip and Quick Edit, opens still (Orbit, in its settings, is
 off at every entry), draws the model in Render — the one place it is drawn — and draws its
-own bar in the navbar's place, over the view's top edge on no surface: the file's name at
+own bar in the navbar's place, over the view's top edge on the frosted surface: the file's name at
 its left, Preview settings (Orbit, then Render's settings, a panel sliding in from the right
 edge) and Exit preview at its right, fading with the playbar while the pointer rests. Routines play
 from the panel's Animation tab in the tools view (a mechanism's motion from the top of its Joints tab; no

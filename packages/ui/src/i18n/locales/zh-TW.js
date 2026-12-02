@@ -501,6 +501,8 @@ export default {
   "animation.clip": "動畫",
   "animation.sequence": "序列",
   "animation.reset": "重設",
+  "display.navigation": "導覽",
+  "display.navigation.axes": "座標軸球",
   "display.background": "背景",
   "display.background.light": "淺色",
   "display.background.dark": "深色",
@@ -695,6 +697,7 @@ export default {
   "viewCube.side.left": "左",
   "viewCube.edgeView": "跳至{a}{b}邊視圖",
   "viewCube.cornerView": "跳至{a}{b}{c}等角視圖",
+  "viewCube.home": "主視圖",
 
   "quickEdit.title": "快速編輯",
   "quickEdit.ref": "{count} 個參照",

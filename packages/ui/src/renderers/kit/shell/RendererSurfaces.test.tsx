@@ -279,7 +279,7 @@ it("under Box select a drag from empty space takes the ink the box touches, with
     const { style } = document.querySelector<HTMLElement>('[data-box-select]')!;
     return `${style.borderStyle} ${style.borderColor}`;
   };
-  expect([look(350), look(250), look(320)]).toEqual(Array(3).fill('solid rgb(41, 121, 255)'));
+  expect([look(350), look(250), look(320)]).toEqual(Array(3).fill('solid rgb(59, 140, 240)'));
   fireEvent.keyDown(window, { key: 'Escape' });
   expect(document.querySelector('[data-box-select]')).toBeNull();
   // A plain box over no ink lets go of the ink, as it replaces the rest of the selection.

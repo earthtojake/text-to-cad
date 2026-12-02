@@ -1,5 +1,5 @@
 import { createElement, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
-import type { CadSettings, CadSettingsChange, Workspace } from '@cad/core/client';
+import type { CadSettings, CadSettingsChange, NavigationGizmo, ViewportBackground, Workspace } from '@cad/core/client';
 import { createCadFileActions } from '../cad-viewer/catalog.js';
 import { useAnalyticsConsent, type AnalyticsConsent } from '../consent/useAnalyticsConsent.js';
 import type { AppSetting, ColorSchemeSetting, HostAlert } from '../file-viewer/types.js';
@@ -14,8 +14,8 @@ import { useWhatsNew } from '../whats-new/useWhatsNew.js';
  * `@cad/ui/shell`: what every page with an engine behind it does the same way, whichever app it is -- ONE
  * implementation over its engine's `Workspace`, each app keeping only what is its own (the web's address, downloads
  * and clipboard; the CAD app's launch, sync and the agent's link). The person's settings (their language, their usage
- * stats answer, What's new, the notices they dismissed), read once and again as they change (the engine's `settings`
- * events), never on a page's focus; cad's update (`useUpdate` over the engine's facts, heard as they change); the
+ * stats answer, What's new, the notices they dismissed, and Display's Background, Navigation and Show grid, the same in
+ * every view), read once and again as they change (the engine's `settings` events), never on a page's focus; cad's update (`useUpdate` over the engine's facts, heard as they change); the
  * appearance (the tab's choice over the system's colour scheme, on the document); and the host's ports a view's
  * engine answers (its file actions, the usage it counts, how a Quick Edit names this computer's files).
  */
@@ -77,6 +77,9 @@ interface ShellSettings {
 // A change shown before the engine answers it: its values in place, what is added to (`seen`, `dismissed`) added to.
 function changed(settings: CadSettings, change: CadSettingsChange): CadSettings {
   return {
+    background: change.background ? { mode: change.background.mode } : settings.background,
+    navigation: change.navigation ? { gizmo: change.navigation.gizmo } : settings.navigation,
+    grid: change.grid ? { show: change.grid.show } : settings.grid,
     language: change.language ? { locale: change.language.locale } : settings.language,
     telemetry: change.telemetry && settings.telemetry ? { ...settings.telemetry, share: change.telemetry.share } : settings.telemetry,
     whats_new: change.whats_new && settings.whats_new
@@ -91,7 +94,8 @@ function changed(settings: CadSettings, change: CadSettingsChange): CadSettings 
  * newer one: what is shown is replaced only by the answer of the request started last (a read or a write; an earlier
  * one's answer is let go), a `settings` event is never taken as a value (a replay of the stream's last event to a new
  * watch may be older than a write answered since), only as a reason to read, and that read waits for a write under way
- * to be answered, so it is started after the write is kept. A write that fails is read back.
+ * to be answered, so it is started after the write is kept. Writes are sent one after another, in the order they were
+ * made, so the engine keeps the last of rapid choices. A write that fails is read back.
  */
 function useEngineSettings(workspace: Workspace, initial: CadSettings | null): ShellSettings {
   const [settings, setSettings] = useState<CadSettings | null>(initial);
@@ -102,6 +106,7 @@ function useEngineSettings(workspace: Workspace, initial: CadSettings | null): S
   const turn = useRef(0);
   const writing = useRef(0);
   const stale = useRef(false);
+  const writes = useRef<Promise<unknown>>(Promise.resolve());
   const show = useCallback((next: CadSettings) => { held.current = next; setSettings(next); }, []);
   const read = useCallback(() => {
     if (writing.current) { stale.current = true; return; }
@@ -119,13 +124,28 @@ function useEngineSettings(workspace: Workspace, initial: CadSettings | null): S
     const mine = ++turn.current;
     writing.current += 1;
     if (held.current) show(changed(held.current, change));
-    void workspace.settings.write(change).then(next => { if (mine === turn.current) show(next); }, () => { stale.current = true; })
+    const sent = writes.current.then(() => workspace.settings.write(change));
+    writes.current = sent.catch(() => {});
+    void sent.then(next => { if (mine === turn.current) show(next); }, () => { stale.current = true; })
       .finally(() => { writing.current -= 1; if (!writing.current && stale.current) read(); });
   }, [workspace, show, read]);
   return useMemo(() => ({ settings, unread, write }), [settings, unread, write]);
 }
 
 const EMPTY: readonly string[] = Object.freeze([]);
+
+/** One of the person's Display settings as the viewer takes it: the value, and its change. */
+export interface DisplaySetting<Value> { value: Value; onChange(value: Value): void }
+/**
+ * Display's person-wide rows, below its line: the model area's Background, the corner's Navigation and Show grid. Each
+ * is the person's for every file and every CAD view of both apps, kept by the engine (`/api/settings`), at its default
+ * until the settings are read: System, the axis balls, the grid shown.
+ */
+export interface ViewerDisplay {
+  background: DisplaySetting<ViewportBackground>;
+  navigation: DisplaySetting<NavigationGizmo>;
+  grid: DisplaySetting<boolean>;
+}
 
 /** What the viewer shows of the shell (`CadViewerProps.shell`): the app menu's settings and the update's button and card. */
 export interface ViewerShell {
@@ -141,6 +161,8 @@ export interface ViewerShell {
   alert?: HostAlert | null;
   /** What's new, where the view has the page to say it over. */
   whatsNew?: { entry: string | null; onDismiss(): void };
+  /** Display's person-wide rows (Background, Navigation, Show grid). Absent: System, the axis balls and each file's own grid, with no row for the last two. */
+  display?: ViewerDisplay;
 }
 
 export function useViewerShell({ workspace, tabStore, system, preferred, settings: handed = null, clipboard, origin = null, update: updates }: {
@@ -170,6 +192,15 @@ export function useViewerShell({ workspace, tabStore, system, preferred, setting
   // The notices dismissed: none where the settings cannot be read (a notice is said rather than lost).
   const dismissed = settings ? settings.notices.dismissed : unread ? EMPTY : null;
   const notices = useMemo(() => ({ dismissed, dismiss: (id: string) => write({ notices: { dismissed: [id] } }) }), [dismissed, write]);
+  // Display's person-wide rows: their defaults until the settings are read, a change shown at once and kept.
+  const backgroundMode = settings?.background.mode ?? 'system';
+  const gizmo = settings?.navigation.gizmo ?? 'axes';
+  const showGrid = settings?.grid.show ?? true;
+  const display = useMemo<ViewerDisplay>(() => ({
+    background: { value: backgroundMode, onChange: mode => write({ background: { mode } }) },
+    navigation: { value: gizmo, onChange: next => write({ navigation: { gizmo: next } }) },
+    grid: { value: showGrid, onChange: show => write({ grid: { show } }) },
+  }), [backgroundMode, gizmo, showGrid, write]);
 
   // cad's own update: the engine's facts the host started with (none: it is read once, here), then as the engine says
   // them (`engine` events); the host's note of an update followed through a restart is taken as the page starts.
@@ -198,8 +229,8 @@ export function useViewerShell({ workspace, tabStore, system, preferred, setting
   const updating = updater.phase.phase !== 'idle';
   const button = useMemo(() => (updater.shown ? createElement(UpdateButton, { state: updater.state, phase: updater.phase, onUpdate: updater.update }) : null),
     [updater.shown, updater.state, updater.phase, updater.update]);
-  const viewer = useMemo<ViewerShell>(() => ({ appSettings, colorScheme, language, update: button, alert: updater.alert,
+  const viewer = useMemo<ViewerShell>(() => ({ appSettings, colorScheme, language, update: button, alert: updater.alert, display,
     ...(updating ? {} : { whatsNew: { entry: whatsNew.entry, onDismiss: whatsNew.dismiss } }) }),
-  [appSettings, colorScheme, language, button, updater.alert, updating, whatsNew.entry, whatsNew.dismiss]);
+  [appSettings, colorScheme, language, button, updater.alert, display, updating, whatsNew.entry, whatsNew.dismiss]);
   return { settings, write, locale, updater, scheme, host, viewer };
 }

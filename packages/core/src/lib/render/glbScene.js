@@ -96,9 +96,11 @@ export function createGlbScene(THREE, document, { sibling = false } = {}) {
   });
   const look = createSurfaceLook(THREE, document.scene);
   const ink = createSceneHighlight(THREE, look);
-  // One box for framing, lighting and the floor: a routine poses the model inside
-  // the box sampled over every clip at load, so playing one never re-frames it.
-  const bounds = document.animatedBounds || document.restBounds || boundsOf(THREE, root);
+  // Framed (and its ground sized and Explode's bloom centred) at rest, the pose it opens in;
+  // lit and floored on the box sampled over every clip at load, which a routine poses the
+  // model inside, so playing one never re-lights it.
+  const restBounds = document.restBounds || boundsOf(THREE, root);
+  const bounds = document.animatedBounds || restBounds;
 
   // ---- its nodes: what Select picks, Quick Edit names and Explode moves ------------------
   // A node here is one that draws: the node a mesh belongs to. Its meshes are its own, not those of
@@ -192,7 +194,7 @@ export function createGlbScene(THREE, document, { sibling = false } = {}) {
   const explode = sibling ? null : createSceneExplode(THREE, root, [...nodes.values()]
     .filter(node => node.meshes.some(mesh => !deformed(mesh)) && node.object.userData.gltfNodePath)
     .sort((left, right) => left.object.userData.gltfNodePath.localeCompare(right.object.userData.gltfNodePath, "en", { numeric: true }))
-    .map(node => ({ object: node.object, path: `o${node.object.userData.gltfNodePath}`, meshes: node.meshes })), bounds);
+    .map(node => ({ object: node.object, path: `o${node.object.userData.gltfNodePath}`, meshes: node.meshes })), restBounds);
   let explodedBounds = null;
   let explodeAmount = 0;
   let disposed = false;
@@ -202,7 +204,7 @@ export function createGlbScene(THREE, document, { sibling = false } = {}) {
     keepsAuthoredFinish: [...authored.values()].some(list => list.some(material => material?.userData?.cadAuthoredFinish === true)),
     object3D: root,
     get bounds() { return explodedBounds || bounds; },
-    restBounds: bounds,
+    restBounds,
     // glTF is metres; the scene draws them as millimetres.
     units: GLB_SCENE_UNITS,
     /** How many parts Explode moves apart: none for a GLB of one part (or of one skinned body). */

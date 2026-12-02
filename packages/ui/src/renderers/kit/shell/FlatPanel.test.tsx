@@ -48,7 +48,7 @@ it('draws its tabs as pills, the open one filled, foreground and medium, the oth
   expect([...line.children].map(child => child.getAttribute('data-flat-panel-tab-row') !== null ? 'tabs' : child.getAttribute('aria-label'))).toEqual(['tabs', 'Search the board']);
   expect([document.querySelector('[data-flat-panel-more]'), box(), document.querySelector('[data-flat-panel-body] [data-flat-panel-search]')]).toEqual([null, null, null]);
   expect(screen.getByRole('tablist').classList.contains('flex-1')).toBe(true);
-  expect(document.querySelector('aside[data-flat-panel]')!.getAttribute('style')).toMatch(/width: 232px/);
+  expect(document.querySelector('aside[data-flat-panel]')!.getAttribute('style')).toMatch(/width: 216px/);
 });
 
 // One tab is a plain title in the tab's place: no pill, no fill, on the tabs' 32px row with 8px over it, and no rule and

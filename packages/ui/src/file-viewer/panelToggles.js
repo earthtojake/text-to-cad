@@ -70,9 +70,9 @@ export const MIN_MODEL_WIDTH = 640;
  * view's or the tabs', budgeted for three tabs: the least width on the 8px grid where every three tabs a file can have
  * (a model's Model and two of Params, Joints and Motion; a board's Parts, Nets and Layers; a schematic's Parts, Nets and
  * Hierarchy) stand in English beside the search's icon with no ⋯ (the widest, Model, Params and Motion, needs 213px with
- * the pills' 6px padding, so 19px to spare, kept for longer translations). A fourth tab is ⋯'s.
+ * the pills' 6px padding, so 3px to spare). A fourth tab is ⋯'s.
  */
-export const DEFAULT_PANEL_WIDTH = 232;
+export const DEFAULT_PANEL_WIDTH = 216;
 /** The narrowest the grip takes the panel (`FlatPanel.jsx`'s `FLAT_PANEL_MIN_WIDTH`). */
 export const MIN_PANEL_WIDTH = 200;
 /** The widest the grip takes the panel, at any window width: on the 8px grid, about twice the default. */

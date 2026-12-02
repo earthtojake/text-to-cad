@@ -500,6 +500,8 @@ export default {
   "animation.clip": "アニメーション",
   "animation.sequence": "シーケンス",
   "animation.reset": "リセット",
+  "display.navigation": "ナビゲーション",
+  "display.navigation.axes": "軸ボール",
   "display.background": "背景",
   "display.background.light": "ライト",
   "display.background.dark": "ダーク",
@@ -694,6 +696,7 @@ export default {
   "viewCube.side.left": "左",
   "viewCube.edgeView": "{a}{b}のエッジビューに移動",
   "viewCube.cornerView": "{a}{b}{c}の等角ビューに移動",
+  "viewCube.home": "ホームビュー",
 
   "quickEdit.title": "クイック編集",
   "quickEdit.ref": "参照 {count} 件",

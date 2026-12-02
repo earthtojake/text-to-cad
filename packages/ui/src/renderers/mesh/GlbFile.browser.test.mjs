@@ -142,7 +142,7 @@ function projector(camera, box) {
   return point => {
     const offset = sub(point, camera.target);
     const shift = camera.viewShift ?? 0;
-    return [box.x + shift + (dot(offset, right) / halfWidth * 0.5 + 0.5) * box.width, box.y + (0.5 - dot(offset, up) / camera.halfHeight * 0.5) * box.height];
+    return [box.x + (dot(offset, right) / halfWidth * 0.5 + 0.5) * box.width, box.y + shift + (0.5 - dot(offset, up) / camera.halfHeight * 0.5) * box.height];
   };
 }
 // The tools view's routines, for a file with routines (an animated GLB): the panel's Animation tab, no playbar under the
@@ -289,7 +289,7 @@ test('a static GLB opens on its native scene in Select: its tools, its display m
   assert.equal(await pane.locator('[data-cad-tool-stack] [data-tool-panel]').count(), 0, 'nothing in the tool stack');
   // Display: its modes (a GLB has no edges to draw: no mode made of them; its two parts, Parts to colour), then Grid and
   // the Background, every 3D view's, and no settings a mode would bring.
-  assert.deepEqual(await displayMenu(pane), { modes: ['solid', 'parts'], grid: true, backgrounds: ['light', 'dark'] });
+  assert.deepEqual(await displayMenu(pane), { modes: ['solid', 'parts'], grid: true, backgrounds: ['system', 'light', 'dark'] });
   // The panel put away leaves the scene the whole width; let that frame land before comparing pictures.
   await page.waitForFunction(() => document.querySelector('[data-testid="one"] [aria-busy] > div > canvas').width >= 790);
   await settle(page);

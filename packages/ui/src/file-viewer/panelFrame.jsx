@@ -103,16 +103,18 @@ export function usePanelFrame({ has, mobile, hidden = false, frameWidth, choice,
  * with no scrim, 85% of the width and at most 20rem, sliding in and out as the peek does (100ms in, 80ms out:
  * `PANEL_SHEET_LEFT_CLASS`), on the frosted surface. A tap outside it, a swipe back to the left or Escape put it away;
  * the focus goes back to the navbar's toggle (`usePhoneSheetPlace.js`). `children`: the panel's surface, as a page
- * (`PanelSurface`'s "page").
- * @param {{ sheet: ReturnType<typeof usePanelFrame>["sheet"], label: string, children: import("react").ReactNode }} props
+ * (`PanelSurface`'s "page"). `scheme`: the model area's under it, where there is one (a view's), which the frost takes
+ * with the app's theme, as the view's panel does (`globals.css`, "The frosted surface").
+ * @param {{ sheet: ReturnType<typeof usePanelFrame>["sheet"], label: string, scheme?: "light" | "dark" | null, children: import("react").ReactNode }} props
  */
-export function PanelSheet({ sheet, label, children }) {
+export function PanelSheet({ sheet, label, scheme = null, children }) {
   const viewerElement = useContext(ViewerElementContext);
   // The frost behind the sheet: one element always mounted in the viewer, never unmounted or faded, only moved, sliding
   // in and out with the sheet by a transform transition on the sheet's own durations and curves (`globals.css`). The
   // sheet (Radix's, mounted while open, its slide a keyframe animation) is transparent over it: WebKit could drop a
   // backdrop filter that rode on that mount and animation, the frost there on one open and gone on the next.
-  const frost = viewerElement?.current ? createPortal(<div aria-hidden="true" data-panel-sheet-frost="" data-open={sheet.open ? "" : undefined}
+  const frost = viewerElement?.current ? createPortal(<div aria-hidden="true" data-panel-sheet-frost=""
+    data-viewport-scheme={scheme ?? undefined} data-open={sheet.open ? "" : undefined}
     className="pointer-events-none fixed bottom-0 left-0 z-50 w-[85%] max-w-[20rem]" style={{ top: sheet.place.style?.top ?? 0 }} />,
   viewerElement.current) : null;
   return <>{frost}<Sheet open={sheet.open} onOpenChange={sheet.onOpenChange}>

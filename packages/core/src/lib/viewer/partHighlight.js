@@ -14,10 +14,8 @@ const PART_OCCLUSION_GHOST_OPACITY = 0.15;
 // emissive stay at the full highlight color so the cue never depends on the
 // part's own hue.
 export const PART_SELECTED_HIGHLIGHT_BLEND = 0.65;
-// What a selection pulls toward where the view draws no outline round it (a mesh file's: it has no lines).
-export const PART_SELECTED_FILL_WITHOUT_OUTLINE = SCENE_COLORS.selectedMesh;
-// Hover is the hover blue, lighter than a selection's pull toward it.
-export const PART_HOVER_COLOR = SCENE_COLORS.hover;
+// What a selection and a hover pull toward: the brand's tints of the viewport's scheme
+// (`viewportTheme.js`'s `SELECTION_COLORS`: `fill`, `meshFill` where the view draws no outline, `hover`).
 export const PART_HOVER_HIGHLIGHT_BLEND = 0.35;
 
 // Hover is a transient "this is what you would pick" affordance; selection is

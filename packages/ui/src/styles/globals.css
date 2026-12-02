@@ -133,12 +133,20 @@
    (`usePhoneSheetPlace.js`). */
 :root:has([data-panel-sheet]) [data-viewer-navbar] { pointer-events: auto; }
 /* The frosted surface (the tokens: `tokens.css`'s `--frost-*`). The picture fills the view and the panel floats over its
- * left edge (`PanelSurface.jsx`), as Fusion's Browser does, and so does a phone's sheet (its frost a layer of its own,
- * below). It is the app's sidebar colour, mostly opaque, over a blur of the model, in the app's theme (never the
- * viewport's): it reads as the opaque navbar beside it, with a soft hint of the model through it. It takes every press
- * over it. Nothing moves for it: what is centred over the picture is centred on the whole view, and only a fit frames in
- * what it leaves (`lib/panelClearance.js`). */
-:is([data-panel-overlay="docked"], [data-panel-sheet-frost]) {
+ * left edge (`PanelSurface.jsx`), and so does a phone's sheet (its frost a layer of its own, below). It is the app's
+ * sidebar colour, mostly opaque, over a blur of the model, in the app's theme (never the viewport's): it reads as the
+ * opaque navbar beside it, with a soft hint of the model through it. It takes every press over it. Nothing moves for it,
+ * a fit neither: what is centred over the picture, and a fit, are centred on the whole view (`lib/fitClearance.js`). */
+/* The frost is tuned to the model area behind it as well as to the app's theme: over a dark model area
+ * (`data-viewport-scheme`, the viewport's Background) it takes the "over dark" tint and strength, so the panel reads as
+ * the navbar beside it in all four pairs of app and model-area themes. */
+/* Preview's bar (`PreviewChrome.jsx`) is the same frost in its backdrop's scheme (its `.light` or `.dark` scope), so a dark
+ * bar is always over a dark backdrop and takes the "over dark" frost. */
+[data-viewport-scheme="dark"] [data-panel-overlay="docked"], [data-panel-sheet-frost][data-viewport-scheme="dark"], [data-preview-bar].dark {
+  --frost-tint: var(--frost-tint-over-dark);
+  --frost-panel: var(--frost-panel-over-dark);
+}
+:is([data-panel-overlay="docked"], [data-panel-sheet-frost], [data-preview-bar]) {
   background: color-mix(in oklab, var(--frost-tint) var(--frost-panel), transparent);
   -webkit-backdrop-filter: blur(var(--frost-blur));
   backdrop-filter: blur(var(--frost-blur));

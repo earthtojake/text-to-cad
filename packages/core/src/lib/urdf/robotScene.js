@@ -2,9 +2,10 @@ import { shareGeometry, releaseGeometry } from "../render/sharedGeometry.js";
 import { ROBOT_SCENE_UNITS } from "../viewer/sceneUnits.js";
 import { jointMotionMatrix, jointValues, normalizeControlValues } from "../../common/articulation.js";
 import {
-  PART_HOVER_COLOR, PART_HOVER_EMISSIVE_INTENSITY, PART_HOVER_HIGHLIGHT_BLEND, PART_SELECTED_EMISSIVE_INTENSITY,
-  PART_SELECTED_FILL_WITHOUT_OUTLINE, PART_SELECTED_HIGHLIGHT_BLEND, partHighlightPaint, syncPartOcclusionGhost
+  PART_HOVER_EMISSIVE_INTENSITY, PART_HOVER_HIGHLIGHT_BLEND, PART_SELECTED_EMISSIVE_INTENSITY,
+  PART_SELECTED_HIGHLIGHT_BLEND, partHighlightPaint, syncPartOcclusionGhost
 } from "../viewer/partHighlight.js";
+import { selectionColorsFor } from "../viewportTheme.js";
 import { scheduleRuntimeRaycastBvh } from "../viewer/raycastBvh.js";
 import { createSurfaceLook } from "../viewer/surfaceLook.js";
 import { shapeSourceColor } from "../viewer/surfaceMaterials.js";
@@ -248,9 +249,10 @@ export function createRobotScene(THREE, { robot, parts }, { shareFrom = null } =
   let highlight = { hoveredLink: "", hoveredComponent: "", selectedLinks: [], selectedComponents: [] };
   const highlighted = new Set();
   // The viewer's highlight ink: a selection wears the colour a selected STEP part does.
-  const hoverColor = new THREE.Color(PART_HOVER_COLOR);
-  // A robot's meshes have no lines, so no outline: a selection pulls toward the deeper blue.
-  const selectedColor = new THREE.Color(PART_SELECTED_FILL_WITHOUT_OUTLINE);
+  // In the brand of the look's viewport scheme; a robot's meshes have no lines, so no outline:
+  // a selection pulls toward the deeper tint.
+  const hoverColor = new THREE.Color(selectionColorsFor("light").hover);
+  const selectedColor = new THREE.Color(selectionColorsFor("light").meshFill);
 
   // Vertex colours take the same grading a material colour takes, so a link coloured
   // per vertex and one coloured by its description read as one robot.
@@ -294,6 +296,8 @@ export function createRobotScene(THREE, { robot, parts }, { shareFrom = null } =
     }
     highlighted.clear();
     look.apply(lastLook);
+    hoverColor.set(selectionColorsFor(lastLook?.scheme).hover);
+    selectedColor.set(selectionColorsFor(lastLook?.scheme).meshFill);
     const selected = recordsFor(highlight.selectedLinks, highlight.selectedComponents);
     // Selection outranks hover: hovering what is already picked must not weaken it.
     for (const record of recordsFor(highlight.hoveredLink, highlight.hoveredComponent ? [highlight.hoveredComponent] : [])) {

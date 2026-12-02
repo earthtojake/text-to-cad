@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from 'three';
 
-import { cancelCameraTransition, stepCameraTransition, transitionCameraToPerspectiveSnapshot } from './runtimeCamera.js';
+import { cancelCameraTransition, stepCameraTransition, transitionCameraToPerspectiveSnapshot, viewTurnDurationMs } from './runtimeCamera.js';
 import { viewPlaneCameraBasis, WORLD_UP } from './viewportCameraKit.js';
 
 /**
@@ -89,7 +89,7 @@ test('near the pole, and from any side of it, the turn is the same: no frame jum
 test("a camera that comes up from under the model to Home's tilt from below stays under it all the way", () => {
   // Head on from below (looking up), easing to Home turned over.
   const runtime = runtimeAt([0, 0, -1], 150, [0, 1, 0]);
-  const home = new THREE.Vector3(2.1, -1.65, 1.08).normalize();
+  const home = new THREE.Vector3(1, -1, 1).normalize();
   const below = [home.x, -home.y, -home.z];
   const frames = framesOf(runtime, { position: below.map((value, axis) => TARGET[axis] + value * 150), target: [...TARGET], up: [...WORLD_UP] });
   assertTurns(frames, 'from below');
@@ -109,4 +109,15 @@ test('a turn cut short leaves the camera where it is, level, as the orbit keeps 
   assert.ok(runtime.camera.position.equals(eye), 'where it is');
   assert.ok(Math.abs(axis(1, 0, 0).z) < 1e-9, 'level');
   assert.ok(axis(0, 1, 0).z < 0, 'upside down, as it was nearest: not snapped to the world\'s up');
+});
+
+test('a turn to a view preset takes 280ms for a quarter turn, more for a half turn, less for a small one, and none with less motion', () => {
+  const quaternion = angle => ({ x: 0, y: 0, z: Math.sin(angle / 2), w: Math.cos(angle / 2),
+    dot(other) { return this.x * other.x + this.y * other.y + this.z * other.z + this.w * other.w; } });
+  const turn = angle => ({ from: quaternion(0), to: quaternion(angle) });
+  assert.equal(viewTurnDurationMs(turn(Math.PI / 2), false), 280);
+  assert.equal(viewTurnDurationMs(turn(Math.PI), false), 360);
+  assert.equal(viewTurnDurationMs(turn(Math.PI / 8), false), 220);
+  assert.equal(viewTurnDurationMs(null, false), 280);
+  assert.equal(viewTurnDurationMs(turn(Math.PI), true), 1);
 });

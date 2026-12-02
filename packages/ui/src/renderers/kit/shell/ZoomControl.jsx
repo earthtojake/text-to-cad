@@ -10,7 +10,6 @@ import { FLOATING_SURFACE_CLASS } from "../../../lib/floatingSurface.js";
 import { ViewerHostContext } from "../../../host/context.js";
 import { prefersCoarsePointer } from "../viewport/dom.js";
 import { ZOOM_FACTOR, zoomShortcuts } from "../tools/toolShortcuts.js";
-import { useViewCornerSide } from "./ViewCorner.jsx";
 import { viewCornerLayout } from "./viewportLayout.js";
 
 export { ZOOM_FACTOR };
@@ -25,7 +24,7 @@ const ZOOM_BUTTON_CLASS = cn("h-control w-auto gap-0.5 rounded-md bg-foreground/
   "[text-shadow:0_0_1px_var(--background),0_0_2px_var(--background)] [&>svg]:size-3!");
 
 /**
- * A flat view's zoom, the one thing in the view's corner (`ViewCorner.jsx`), as Figma keeps its: the zoom as a
+ * A flat view's zoom, the one thing in the view's top-right corner (`viewportLayout.js`), as Figma keeps its: the zoom as a
  * percentage with a small chevron, no − or + of its own, pressed opening the zoom's menu — Zoom in, Zoom out, Zoom to
  * 100%, then Zoom to fit and Zoom to selection (off with nothing picked), each with its key (`zoomShortcuts`; the view's
  * keys, `pressZoomKey`; no key hints on a touch screen). The wheel, a pinch, a double-click and the keys zoom as before.
@@ -36,8 +35,8 @@ const ZOOM_BUTTON_CLASS = cn("h-control w-auto gap-0.5 rounded-md bg-foreground/
  * moves. The number is the view's, read through `zoom.read()` and redrawn at most once a frame as the view
  * tells it moved (`zoom.subscribe(listener)`, which hands back its unsubscribe); nothing else re-renders.
  *
- * It stands in the corner wherever the host anchors it, its outer edge the corner's inset (12px) in and its middle on the tool
- * strip's (`viewCornerLayout`'s `pill`), unless `style` places it.
+ * It stands in the corner, its outer edge the corner's inset (12px) in and its middle on the tool strip's
+ * (`viewCornerLayout`'s `pill`), unless `style` places it.
  *
  * @param {{ zoom: ViewZoom, style?: object }} props
  * @typedef {{ read(): number, subscribe(listener: () => void): () => void, zoomBy(factor: number): void, fit(): void,
@@ -47,8 +46,7 @@ export default function ZoomPill({ zoom, style = null }) {
   const { t } = useI18n();
   const percent = useZoomPercent(zoom);
   const shown = `${Math.round(percent).toLocaleString()}%`;
-  const side = useViewCornerSide();
-  return <div className={PILL_CLASS} style={style ?? viewCornerLayout(side).pill} data-zoom-pill="">
+  return <div className={PILL_CLASS} style={style ?? viewCornerLayout().pill} data-zoom-pill="">
     <DropdownMenu modal={false}>
       <DropdownMenuTrigger asChild>
         <ToolbarButton label={t("zoom.current", { percent: shown })} tooltip={t("zoom.label")} tooltipSide="bottom" className={ZOOM_BUTTON_CLASS} data-zoom-control="">
@@ -56,7 +54,7 @@ export default function ZoomPill({ zoom, style = null }) {
           <ChevronDown className="opacity-60" aria-hidden="true" />
         </ToolbarButton>
       </DropdownMenuTrigger>
-      <DropdownMenuContent side="bottom" align={side === "left" ? "start" : "end"} sideOffset={6} collisionPadding={8} aria-label={t("zoom.label")}
+      <DropdownMenuContent side="bottom" align="end" sideOffset={6} collisionPadding={8} aria-label={t("zoom.label")}
         className={cn(FLOATING_SURFACE_CLASS, "w-48 data-[state=closed]:animate-none!")}>
         <ZoomMenuItems zoom={zoom} />
       </DropdownMenuContent>

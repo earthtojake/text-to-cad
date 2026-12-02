@@ -208,7 +208,10 @@ function offInset({ clientWidth, items }) {
     // A line of one text ending on the right inset is right-aligned (Parameters' status over Reset).
     const first = line.reduce((a, b) => (b.left < a.left ? b : a));
     const level = INSET + LEVEL * first.depth, aligned = line.length === 1 && first.kind === 'text' && near(first.right, right);
-    if (first.left < clientWidth / 2 && !aligned && !near(first.left, level) && !near(first.left, level + NAME)) off.push(['a line not starting on the inset', first]);
+    // A word a button holds that starts within 8px of the middle (Parameters' Reset, in the 216px panel) is an action of the row's
+    // right-hand group, not where a line starts: its box is held to the insets above.
+    const action = first.held && first.kind === 'text' && first.left > clientWidth / 2 - 8;
+    if (first.left < clientWidth / 2 && !aligned && !action && !near(first.left, level) && !near(first.left, level + NAME)) off.push(['a line not starting on the inset', first]);
   }
   return off;
 }
@@ -241,7 +244,7 @@ for (const file of Object.keys(FILES)) {
     const { page, pane, errors } = await open(t, file);
     for (const { tab, clientWidth, items } of await report(page, pane, file)) {
       assert.ok(items.length > 0, `${file}, ${tab}: something measured`);
-      assert.equal(clientWidth, 231, `${file}, ${tab}: the 232px panel, inside its 1px rule`);
+      assert.equal(clientWidth, 215, `${file}, ${tab}: the 216px panel, inside its 1px rule`);
       assert.deepEqual(offInset({ clientWidth, items }), [], `${file}, ${tab}: every piece on the inset`);
     }
     // Opening the search (its icon, or /) and closing it move nothing under the head: the body's top, the open tab's
@@ -289,7 +292,7 @@ for (const file of Object.keys(FILES)) {
       await page.waitForFunction(() => document.querySelector('[data-testid="one"] aside[data-panel-peek]').getAnimations().every(animation => animation.playState === 'finished'));
       await settle(page);
       const peeked = await page.evaluate(measurePanel);
-      assert.deepEqual([peeked.clientWidth, offInset(peeked)], [231, []], 'the peeked panel on the inset');
+      assert.deepEqual([peeked.clientWidth, offInset(peeked)], [215, []], 'the peeked panel on the inset: its 216px default less the 1px border');
       assert.ok((await gaps()).every(gap => gap >= 2), `peeked, a card clear of the frame's edges: ${await gaps()}`);
       // The same tab's content, where the pinned panel drew it.
       const at = ({ items }) => items.filter(item => item.where === 'body' || item.path === 'tab').map(item => [item.text, item.kind, Math.round(item.left * 2) / 2, item.line]);
@@ -358,21 +361,21 @@ test('a loading tab\'s placeholder rows stand on the inset, where the page\'s ow
   assert.deepEqual(errors, []);
 });
 
-// The peek from the page's first frame: collapsed (an 860px window: under 640px + the 232px panel), a mouse resting on
+// The peek from the page's first frame: collapsed (an 840px window: under 640px + the 216px panel), a mouse resting on
 // the navbar's toggle while the page itself is still looking the file up peeks the stand-in, the view's peek's card;
 // when the view arrives with the card up, the view's panel takes the card over where it stands: never gone, no slide.
 test('the collapsed panel peeks from the page\'s first frame, and the view takes the card over where it stands', async t => {
   let release;
   held = new Promise(resolve => { release = resolve; });
   t.after(() => { release(); held = null; });
-  const page = await browser.newPage({ viewport: { width: 860, height: 700 }, deviceScaleFactor: 1 });
+  const page = await browser.newPage({ viewport: { width: 840, height: 700 }, deviceScaleFactor: 1 });
   t.after(() => page.close().catch(() => {}));
   page.setDefaultTimeout(20000);
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
   await page.addInitScript(() => { window.Worker = undefined; window.__cadHoldStat = new Promise(resolve => { window.__cadReleaseStat = resolve; }); });
   await page.goto(`http://127.0.0.1:${server.address().port}/?file=layered.dxf`);
-  await page.addStyleTag({ content: '#root > div { width: 860px !important; height: 700px !important; }' });
+  await page.addStyleTag({ content: '#root > div { width: 840px !important; height: 700px !important; }' });
   const pane = page.getByTestId('one');
   const toggle = pane.locator('[data-navbar-panel="left"]');
   await toggle.waitFor();

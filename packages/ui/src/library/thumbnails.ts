@@ -13,7 +13,7 @@ export const THUMBNAIL_SIZE = Object.freeze({ width: 480, height: 320 });
  * (`light`: what stands on it, a format's badge or a card's pin, is light too); the kind's glyph, muted, where there is
  * no picture. A row's is the control + 4 tall, with a tile's corners and a hairline edge.
  */
-export const PICTURE_CLASS = "light relative grid shrink-0 place-items-center overflow-hidden bg-[linear-gradient(to_bottom,#f4f5f6,#dfe2e5)] aspect-[3/2] text-muted-foreground";
+export const PICTURE_CLASS = "light relative grid shrink-0 place-items-center overflow-hidden bg-[linear-gradient(to_bottom,#e9edf3,#cdd4df)] aspect-[3/2] text-muted-foreground";
 export const ROW_PICTURE_CLASS = `${PICTURE_CLASS} h-[calc(var(--cad-control)+4px)] rounded-control ring-1 ring-inset ring-border`;
 
 /**

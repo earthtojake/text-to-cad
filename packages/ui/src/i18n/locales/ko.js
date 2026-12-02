@@ -500,6 +500,8 @@ export default {
   "animation.clip": "애니메이션",
   "animation.sequence": "시퀀스",
   "animation.reset": "재설정",
+  "display.navigation": "탐색",
+  "display.navigation.axes": "축 공",
   "display.background": "배경",
   "display.background.light": "라이트",
   "display.background.dark": "다크",
@@ -694,6 +696,7 @@ export default {
   "viewCube.side.left": "왼쪽",
   "viewCube.edgeView": "{a} {b} 모서리 뷰로 이동",
   "viewCube.cornerView": "{a} {b} {c} 등각 뷰로 이동",
+  "viewCube.home": "홈 뷰",
 
   "quickEdit.title": "빠른 편집",
   "quickEdit.ref": "참조 {count}개",

@@ -149,52 +149,78 @@ Background) colours the picture and what belongs to it.
 
 ### The palette
 
-The tokens are shadcn's neutral set (`styles/tokens.css`), greys with no hue, as Figma's and VS Code's themes are.
+The tokens are shadcn's set (`styles/tokens.css`) on cool blue-greys: the chrome a pale cool grey in light and a dark
+blue-grey in dark, over a canvas a step deeper in each.
 
 | Token | Light | Dark | Used for |
 | --- | --- | --- | --- |
-| `--canvas` | oklch .94 (#ebebeb) | #1e1e1e | the area behind every view, darker than the chrome in both themes |
-| `--background` | #ffffff | #2c2c2c | the page, the Home, dialogs |
-| `--sidebar` | oklch .985 | #2c2c2c | the navbar, the panel, the cards |
-| `--popover`, `--card` | #ffffff | oklch .31 | floating chrome, menus, tooltips |
-| `--secondary`, `--muted` | oklch .97 | oklch .34 | secondary buttons, chips, quiet fills |
-| `--accent`, `--sidebar-accent` | oklch .92 | #444444 | a hover (at 50%), the open tab, an open trigger, a pressed tile |
-| `--border`, `--input` | oklch .922 | white at 12% (15%) | rules, borders, field edges |
-| `--foreground`, `--muted-foreground` | oklch .145, .556 | oklch .985, .75 | text and values; labels, details, glyphs |
+| `--canvas` | #dbe1e9 | #2c323d | the area behind every view, a step under the chrome in both themes |
+| `--background` | #ffffff | #282b33 | the page, the Home, dialogs |
+| `--sidebar` | #f5f7f9 | #282b33 | the navbar, the panel, the cards |
+| `--popover`, `--card` | #ffffff | #2e323b | floating chrome, menus, tooltips |
+| `--secondary`, `--muted` | #eef1f5 | #343843 | secondary buttons, chips, quiet fills |
+| `--accent`, `--sidebar-accent` | #e4e8ee | #3b404c | a hover (at 50%), the open tab, an open trigger, a pressed tile |
+| `--border`, `--input` | #dde2e8 | white at 10% (15%) | rules, borders, field edges |
+| `--foreground`, `--muted-foreground` | oklch .145, #6b7482 | oklch .985, #aeb5c1 | text and values; labels, details, glyphs |
 | `--primary` | oklch .205 | oklch .922 | the one filled button, a switch that is on |
-| `--brand`, `--ring` | #249ddd | #62b7ec | focus rings; a text selection (`--selection`, the brand at 30%) |
-| `--brand-text`, `--brand-icon` | #2c7197, #1683c7 | #62b7ec | a search's match; the tool in hand's glyph, the changed dot |
-| `--brand-subtle` | the brand 12% into the background | 22% | a selected row |
+| `--brand`, `--ring` | #3b8cf0 | #3b8cf0 | focus rings; a text selection (`--selection`, the brand at 30%); a picked part's outline in the model |
+| `--brand-text`, `--brand-icon` | #2a6fd0, #2f7de0 | #6aaeff | a search's match; the tool in hand's glyph, the changed dot |
+| `--brand-subtle` | the brand 18% into the background | 22% | a selected row |
 | `--warning`, `--destructive` | amber, red | amber, red | a warning's icon, edge and tint (its words `--warning-foreground`); an error |
 
 - **The brand marks focus and state, never an action**: focus rings and a focused field's edge, a text selection, a
-  selected row, the tool in hand's glyph, a search's match, the changed dot, the Home's focused card and the ring round
-  the document just left, and the logo. It is never a button's fill or a link in the chrome, and the panel toggle stays neutral. Why:
-  blue says "on" only while nothing else is blue. The one brand fill is the update button's (`@cad/ui/update`: `--brand`, the logo's blue, not Tailwind's `blue-500`; its
+ selected row, the tool in hand's glyph, a search's match, the changed dot, the Home's focused card and the ring round
+  the document just left. The logo keeps its own blue (#249ddd). It is never a button's fill or a link in the chrome, and the panel toggle stays neutral. Why:
+  blue says "on" only while nothing else is blue. The one brand fill is the update button's (`@cad/ui/update`: `--brand`, the selection's blue, not Tailwind's `blue-500`; its
   hover `--brand-icon` in light and the brand at 75% in dark; its ring and spinner `--brand-icon`): a newer release is the one
   thing the chrome asks a person to act on, so it is the one thing that stands out ([viewer layout](viewer-ux.md#the-navbar)).
-  Its glyph is white in light (3.0:1 on `--brand`, 4.1:1 on hover) and `--primary-foreground` in dark, as white on #62b7ec is
-  only 2.2:1 (the dark glyph is 8:1); its glyph is a download arrow, or a restart arrow where a release is installed and
+  Its glyph is white in light (3.4:1 on `--brand`, 4.1:1 on hover) and `--primary-foreground` in dark (5:1 on
+  `--brand`); its glyph is a download arrow, or a restart arrow where a release is installed and
   only the restart is left, never words. `--brand-icon` is at least 3:1 on the pressed fill and on white;
   `--brand-text` is darker, for text, as that blue reads dark and odd on a glyph.
 - **A link in the chrome** (the app menu's version) is muted `text-tiny` that turns the foreground and
   underlined under the pointer or keyboard focus. A slider's colours are its own `--slider-*` tokens.
-- **The scene's colours are core's** (`@cad/core/lib/viewportTheme.js`): selection #2979ff (more saturated than the
-  brand on purpose: it is read against a model), its fill #4f9dff, hover #8dc5ff, a selected edge and a selected part's outline #3b8cf0, a selected mesh (no outline) #6aaeff, the box
-  select #2979ff over a 12% fill, the grid's and axes' colours per scheme. `@cad/core/lib/appTheme.js` writes
-  `--canvas`, `--background` and `--foreground` out again for what cannot read a stylesheet; change both together.
+- **One blue, in three strengths, for the chrome and the model alike.** What is focused, picked or in hand is blue,
+  and every blue that says so is one of these; nothing else is blue but the logo and what a file draws in its own
+  colours (a board's layers, a render look's lights and palettes, the X/Y/Z axes, the measurements' series).
+
+  | Blue | Where (token or `@cad/core/lib/viewportTheme.js`'s `SELECTION_COLORS`) | Used for |
+  | --- | --- | --- |
+  | #3b8cf0 | `--brand`, `--ring`; `outline` | a line or edge that marks: the focus ring, a picked part's, face's and edge's outline, a picked measurement or mark, the box select's frame (its fill this at 12%), the update button's fill |
+  | #8dc5ff | `fill`, `hover` | what a picked part is pulled toward under its outline, and what the pointer is over (pulled toward more weakly); a 2D selection on a dark sheet (`ink`) |
+  | #6aaeff | `meshFill`; `--brand-text`, `--brand-icon` in dark | a pick with no outline round it (a mesh file's part, a reference), a shade deeper as it has no line; brand text and glyphs on the dark theme |
+  | #2a6fd0, #2f7de0 | `--brand-text`, `--brand-icon` in light; `ink` | the same blue where it is text (4.5:1) or a glyph (3:1) on light chrome; a 2D selection's ink on light paper (a board's, a schematic's) |
+
+  Tints of these are `color-mix` of the token, never a new hex: `--brand-subtle` (a selected row), `--selection` (a
+  text selection). The chrome's blue is the selection's, not the other way round: a selection in the lighter logo
+  blue read as washed out on a model. The logo keeps its own #249ddd and is the only place it appears. A new blue
+  constant anywhere else is a bug (`renderers/kit/look/sceneColors.test.js` fails on the known ones);
+  `@cad/core/lib/appTheme.js` writes `--canvas`, `--background`, `--foreground`, `--brand` and `--brand-text` out
+  again for what cannot read a stylesheet; change both together (`styles/canvas.test.js` fails when they drift). The
+  grid's colour is per scheme (`GRID_COLORS`).
 
 ### The viewport's scheme
 
-- **Background is the person's, the same in every file of the tab**: Light (the default) or Dark. Light is a grey
-  gradient down a 3D view (#f4f5f6 to #dfe2e5) and the light canvas under a flat view; Dark is the dark canvas, flat.
-  There is no "follow the app" choice; any other stored value reads as Light. Why: the model area is its own surface,
+- **Background is shared by the browser viewer and CAD tabs**. System is the default: the model area follows each
+  viewer’s theme, and Light or Dark keeps it one way whatever the theme. Light is a cool-grey gradient down a 3D view
+  (#e9edf3 to #cdd4df) and the light canvas under a flat view; Dark a dark blue-grey gradient (#2f3541 to #282e39) and
+  the dark canvas.
+  The model area is its own surface,
   as in a CAD program, and never white, so a white part still reads.
 - **What belongs to the picture takes its scheme**, drawn inside a `.light` or `.dark` token scope (`ViewFrame.jsx`):
-  the scene, grid and axes, the cube, labels and the hover tip, the corner's zoom and its halo, the loading covers
+  the scene, grid and axes, the axis balls and the cube, labels and the hover tip, the corner's zoom and its halo, the loading covers
   (the page's own too), the update status, the alert card, and a 2D view's paper.
+- **The axis balls** (`AxisGizmo.jsx`) are drawn in the viewport's scheme, with nothing behind them (no disc, no rim):
+  in a 100px box whose opening-view balls stand 12px off the view's top and right edges; solid stems and balls in
+  `axisColors(scheme)`, a positive end a large ball (21px facing the eye) with its letter white at 800, 1.15 of its
+  radius, a negative end a smaller ring (14.4px) the colour 72% into the viewport's tone on a thinner stem, each taken
+  up to 28% toward that tone as it turns away; the centre ball yellow (#fcd74a) is Home, drawn at its depth. No other
+  buttons stand on the balls.
 - **Preview's chrome takes its backdrop's scheme**: its bar, playbar and cover follow Preview's Background where that
-  is at least 50% opaque, else the viewport's canvas (`backdropScheme`).
+  is at least 50% opaque, else the viewport's canvas (`backdropScheme`). Its surfaces are the tools view's: the bar the
+  navbar's row on the frosted surface, the playbar the strip's. Its Background and Floor default to the model area's
+  cool greys ([render-mode.md](render-mode.md#rendering-costs-and-camera-behavior)). Why: Preview is the same app
+  presenting the model, not a second scheme.
 - **What the person works with keeps the app's theme**: the navbar, the strip and sub-toolbars, the panel and the
   phone's sheet, Quick Edit, the Display card and Preview's Settings card, menus, tooltips and dialogs. The frosted
   surface ([below](#the-frosted-surface)) is the app's theme too, whatever the viewport's: a dark app over a light
@@ -211,11 +237,11 @@ layout, never a surface. Why: chrome reads as chrome over any canvas, light or d
 | Surface | How | Look | Used by |
 | --- | --- | --- | --- |
 | Docked chrome | `bg-sidebar` | opaque, a 1px rule on its inner edge | the navbar, a tab's actions row, the Home's sidebar |
-| Frosted chrome | `globals.css`, "The frosted surface" | `--frost-tint` at `--frost-panel`, a 3px blur, a 1px rule on its inner edge | the docked panel, a phone's sheet (its frost layer) |
-| Floating chrome | `FLOATING_CHROME_SURFACE_CLASS` | the popover colour at 90%, a border, `shadow-md`, `backdrop-blur-sm` | the strip, sub-toolbars, the tool stack, Quick Edit's bar, the bar over picked ink |
+| Frosted chrome | `globals.css`, "The frosted surface" | `--frost-tint` at `--frost-panel`, a 3px blur, a 1px rule on its inner edge | the docked panel, a phone's sheet (its frost layer), Preview's bar |
+| Floating chrome | `FLOATING_CHROME_SURFACE_CLASS` | the popover colour at 90%, a border, `shadow-md`, `backdrop-blur-sm` | the strip, sub-toolbars, the tool stack, Quick Edit's bar, the bar over picked ink, Preview's playbar |
 | Popups | `FLOATING_SURFACE_CLASS` | the popover colour at 95%, a border, `shadow-sm`, `backdrop-blur-md` | dropdown lists, tool menus, the app menu, the view's menu, chip lists, the search card (a card's 10px corners) |
 | Cards | `PANEL_PEEK_CARD_CLASS`, `SettingsCard` | opaque `bg-sidebar`, a border, `shadow-md`, 10px corners | the panel's peek, the Display card, Preview's Settings |
-| On the picture | the picture's scheme | the zoom: the foreground at 6% (10% under the pointer, 14% open), haloed; the update status: the background at 95% | the corner's zoom, the update status; Preview's bar has no surface |
+| On the picture | the picture's scheme | the zoom: the foreground at 6% (10% under the pointer, 14% open), haloed; the update status: the background at 95% | the corner's zoom, the update status |
 
 Corners: a tile is `rounded-control` (4px; 6 on a phone), and a bar round tiles takes the tile's radius + 6 (10px; 12),
 so the curves run parallel. A card is 10px (`rounded-lg`): the cards over the view, and a document's card on the Home,
@@ -224,16 +250,20 @@ which is a card on the page (`bg-card`, a border, no shadow). Rows, pills, field
 
 ### The frosted surface
 
-The panel floats over the picture's left edge (`viewer-ux.md`, "Nothing moves under the pointer"), and a phone's sheet
-over the model. They are one surface, its values tokens (`tokens.css`), never literals in a component; nothing else
-is frosted (the navbar, the strip and Quick Edit keep their surfaces, above):
+The panel floats over the picture's left edge (`viewer-ux.md`, "Nothing moves under the pointer"), a phone's sheet
+over the model, and Preview's bar over its top edge in the navbar's place. They are one surface, its values tokens
+(`tokens.css`), never literals in a component; nothing else is frosted (the navbar, the strip and Quick Edit keep
+their surfaces, above):
 
 - **Colour**: `--frost-tint` at `--frost-panel`: the app's `--sidebar` at 50% in the light theme; in the dark theme the
   sidebar's colour taken near black (`--sidebar` 10% into black) at 82%, so over a light model the panel still reads as the
   dark navbar beside it, not a grey box, while the model shows through.
 - **Blur**: `--frost-blur`, 3px, no saturation: the model behind stays recognisable and lends it no tint. Every
   `backdrop-filter` has its `-webkit-` twin (Safari).
-- **Edge**: the panel's rule on its right, `--border`, as before.
+- **Edge**: the panel's rule on its right, `--border`, as before; Preview's bar the navbar's rule under it.
+- **Preview's bar** is drawn in its backdrop's scheme (its `.light` or `.dark` scope), not the app's: a dark bar is
+  always over a dark backdrop, so it takes the frost the panel takes over a dark model area (`--frost-*-over-dark`)
+  and measures as the dark navbar; a light one the light frost, as the light navbar.
 - **Inside**: the sidebar's text and rows; accent fills (hover, the open tab) are washes of the text's colour, which
   read on any frost. Rows scrolling under the panel's head fade over 8px instead of being cut off.
 - **A phone's sheet**: transparent over a frost layer of its own, always mounted, that only moves with it, so WebKit
@@ -264,8 +294,12 @@ The view's layers, bottom to top (`kit/shell/ViewFrame.jsx`). New chrome joins o
 - **Progress may move; decoration may not.** An indeterminate bar slides (1.15s a pass), the update status's spinner
   turns and placeholder rows pulse gently. A loading screen has no animated mark or model. Preview's cover and bar
   fade over 300ms.
+- **The camera's turns** to a view (a cube face, an axis ball, Flip) swing at one even pace, eased: 280ms for a quarter
+  turn (`VIEW_PLANE_TRANSITION_MS`), 200ms plus 160ms a half turn (`viewTurnDurationMs`); Home and a fit ease over
+  280ms. An axis ball under the pointer grows 8% over 100ms in a soft ring of its colour.
 - **Less motion** (the system's setting): cards and sheets come and go without sliding, fades are cut, placeholder
-  rows hold still, and an indeterminate bar stands across its track at 45%, as it does for the host's `reducedMotion`.
+  rows hold still, a turn to a view is made at once, the axis balls' growth is cut (they light at once), and an indeterminate bar
+  stands across its track at 45%, as it does for the host's `reducedMotion`.
 
 ## Icons
 
@@ -277,8 +311,8 @@ The view's layers, bottom to top (`kit/shell/ViewFrame.jsx`). New chrome joins o
   document is lucide's Box (a model) or File, 16px.
 - **No icon for decoration.** An icon says what the words do not: a tool, a kind, a tone (the alert card's red or
   amber). There is none beside a card's title and none on a status screen.
-- **An option's icon shows only where it adds information**: Projection, Style, Side and Background keep theirs; an
-  option whose icon would be its own words has none. Why: an icon of the same words says them twice.
+- **An option's icon shows only where it adds information**: Projection, Style, Side, Background and Navigation keep
+  theirs; an option whose icon would be its own words has none. Why: an icon of the same words says them twice.
 - **Display and Preview are a pair**: Display is the plain orthographic cube on every file, Preview a play triangle
   (`PreviewIcon.jsx`, lucide's path at 15/16). Both have a 1.45 stroke on the 24-unit grid, so each shows 12.5px of
   ink, and Preview's settings button wears the cube. Why: lucide's own Play stood taller and heavier than the cube.
@@ -509,7 +543,9 @@ so the two look and move alike.
   body scrolls in a `ScrollArea` between the head and Reset. Its rows are a grid, the label column taking the rest and
   the control column at least half; controls are 24px (36 on a phone), 8px apart.
 - **Sections** are parted by one hairline, never a line between rows. A section heading is the foreground at medium
-  weight; the Display card has none. Under a heading a label is short ("Opacity"), its accessible name whole.
+  weight; the Display card has none. Under a heading a label is short ("Opacity"), its accessible name whole. The
+  Display card's two sections are always the file's own settings over the person's (kept in `settings.json`, the same
+  in every file and view: Background, Navigation, Show grid), so where a choice is kept is where it stands.
 - **Reset** is a ghost button at the bottom right, the control tall, its text ending on the inset, off while nothing
   differs. What it puts back: [The Display card](viewer-ux.md#the-display-card),
   [Camera, animation and Preview](viewer-ux.md#camera-animation-and-preview).
@@ -606,7 +642,9 @@ with one).
   flat view's canvas (`kit/viewport/useFlatCanvasView.js`) alike, each asking its view's `takesAway`. What each gesture
   does: [Selection and gestures](viewer-ux.md#selection-and-gestures).
 - **A finger reaches further on the picture**: an edge within 20px (within 16px it wins over the face under it), ink,
-  a measurement or the eraser within 16px (`TOUCH_HIT_PX`), a joint's knob within 22px.
+  a measurement or the eraser within 16px (`TOUCH_HIT_PX`), a joint's knob within 22px, an axis ball within 22px of its
+  centre (the nearest wins: a 44px circle round each where they stand apart). A phone has no corner control: the axis
+  balls and the view cube are a desktop's alone.
 - **The pointer's kind never sets the layout**; only the viewer's width does. It may change how input is read (reach,
   slop, zoom speed, when a menu opens) and what waits for a hover (row actions, a peek, key hints). A canvas shows no
   iOS callout and selects no text.

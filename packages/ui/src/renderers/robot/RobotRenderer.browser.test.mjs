@@ -184,7 +184,7 @@ async function open(t, file, { panel = true } = {}) {
     waitPressed: count => page.waitForFunction(wanted => document.querySelectorAll('[data-testid="one"] [aria-label="Robot tree area"] button[aria-pressed="true"]').length === wanted, count),
     // The view's controls: the navbar's (Display, Preview).
     viewControls: () => pane.locator('[data-navbar-view-controls] button').evaluateAll(buttons => buttons.map(button => button.getAttribute('aria-label').split(':')[0])),
-    // Display: the navbar's, its card (Projection | Style, Background, Show grid) docked at the view's right edge.
+    // Display: the navbar's, its card (Projection, Style | Background, Show grid) docked at the view's right edge.
     async openDisplay() {
       await pane.locator('[data-navbar-view-controls] [data-display-settings]').click();
       await robot.displayPanel().waitFor();

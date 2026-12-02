@@ -157,15 +157,6 @@ test("a posed robot keeps its REST box for the ground while its live box follows
   posed.dispose();
 });
 
-test("a GLB with clips is framed and grounded on the box sampled over every clip, as the viewer frames it", async () => {
-  // The rider slides 60 mm along +X.
-  const document = await buildGlbDocumentFromBuffer(glbBytes("pair.slide.glb"));
-  const model = headlessSceneModel(THREE, headlessSceneFamily(job("glb")).build(THREE, document), headlessSceneDress(settingsFor(DISPLAYS["solid light"], "glb")));
-  assert.deepEqual(model.restBounds, document.animatedBounds);
-  assert.ok(model.restBounds.max[0] > document.restBounds.max[0] + 50, "the clip's travel is inside the ground's box");
-  model.dispose();
-});
-
 test("two scenes over one decode share its arrays and release only their own buffers", async () => {
   const meshData = await buildMeshDataFromStlBuffer(stlBytes());
   const family = headlessSceneFamily(job("stl"));

@@ -79,14 +79,14 @@ SEE_THROUGH_OFFSET = (0.0, -4.0)
 FOCAL_LENGTH = 50.0  # the view's default camera.focalLength (viewSettings.js), on three's 35 mm film gauge
 # Preview's studio is the viewer's, light (viewSettings.js previewDefaults, photographicStudioRig.js),
 # drawn only in a still asked for Preview (``snapshot(preview=True)``, ``cad snapshot --preview``):
-# the backdrop white, lifted toward white behind the middle of the frame and shaded
+# the backdrop its pale blue-grey, lifted toward white behind the middle of the frame and shaded
 # toward its corners (a dark and a light colour's share) and above the horizon (studioBackdrop.js);
-BACKDROP = "#ffffff"
+BACKDROP = "#eef1f5"
 BACKDROP_LIFT, BACKDROP_SHADE, BACKDROP_WALL = 0.07, (0.38, 0.1), 0.6
-# the floor at the model's lowest point, #e7e7e5 at 60%, full to 1.6 of the model's reach and gone at 6.
-# OCCT draws it unlit in the colour the viewer's Preview draws it (its #e7e7e5 lit by the studio and
-# tone-mapped), read off the viewer's own Preview pictures;
-FLOOR_COLOUR = "#ececea"
+# the floor at the model's lowest point, #dde2e8 at 60%, full to 1.6 of the model's reach and gone at 6.
+# OCCT draws it unlit in the colour the viewer's Preview draws it (its #dde2e8 lit by the studio and
+# tone-mapped, a step lighter), read off the viewer's own Preview pictures;
+FLOOR_COLOUR = "#e2e7ed"
 FLOOR_OPACITY = 0.6
 FLOOR_FADE = (1.6, 6.0)
 # the floor's shadow (studioContactShadow.js): its square reaching 0.85 of the model's height past its
@@ -952,7 +952,7 @@ class Scene:
                 "range": max(above, half_span * 0.5) * CONTACT_HEIGHT, "top": float(high[2])}
 
     def _studio_floor(self, place: dict[str, Any]) -> None:
-        """The viewer's floor: #e7e7e5 at 60%, as its Preview draws it (``FLOOR_COLOUR``), unlit,
+        """The viewer's floor: #dde2e8 at 60%, as its Preview draws it (``FLOOR_COLOUR``), unlit,
         full out to ``FLOOR_FADE[0]`` of the model's reach and fading (squared, a long tail) to
         nothing at ``FLOOR_FADE[1]`` of it, so it has no edge from any camera: a disc of rings, the
         fade in its vertices' alpha."""

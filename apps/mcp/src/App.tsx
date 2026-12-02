@@ -51,14 +51,12 @@ export function lostNotice(say: (key: string, params?: Record<string, unknown>) 
 
 /**
  * The page's full height, the host's composer floating over its bottom: the room it covers, which
- * lists scroll clear of, and the cube kept on the opposite side (its top-left) so a tab's composer or
- * sidebar chat button never covers it. Room for the rest of what the host draws over the page (its
- * `safeAreaInsets`).
+ * lists scroll clear of. It floats at the bottom, so the corner control keeps the top-right, as every
+ * view's does. Room for the rest of what the host draws over the page (its `safeAreaInsets`).
  */
 function Frame({ context, overlay = null, children }: { context: HostContext; overlay?: ReactNode; children: ReactNode }) {
   const insets = context.safeAreaInsets || {};
-  const floating = { '--cad-host-bottom-inset': `${insets.bottom || 0}px`,
-    '--cad-viewport-corner-left': '2px', '--cad-viewport-corner-right': 'auto' } as CSSProperties;
+  const floating = { '--cad-host-bottom-inset': `${insets.bottom || 0}px` } as CSSProperties;
   return <div className="flex h-svh flex-col overflow-hidden" style={{ paddingTop: insets.top || 0, paddingRight: insets.right || 0, paddingBottom: 0, paddingLeft: insets.left || 0, ...floating }}>
     <div className="relative min-h-0 flex-1">{children}{overlay}</div>
   </div>;
