@@ -4,7 +4,7 @@ import { ViewerHostContext } from "../../../host/context.js";
 import { useI18n } from "../../../i18n/react.js";
 import { useControlUsage } from "../../../usage/controls.js";
 import {
-  GIZMO_BALLS, GIZMO_CENTER, GIZMO_DISC_RADIUS, GIZMO_HOME_RADIUS, ballAt, ballTarget, gizmoBalls
+  GIZMO_BALLS, GIZMO_CENTER, GIZMO_DISC_RADIUS, GIZMO_EXTENT, GIZMO_HOME_RADIUS, ballAt, ballTarget, gizmoBalls
 } from "./navigationGizmo.js";
 
 /**
@@ -24,11 +24,13 @@ import {
 
 // The views each ball turns to, in the view's language (`viewCube.view.*`).
 const BALL_SIDES = Object.freeze({ x: "right", xNeg: "left", y: "back", yNeg: "front", z: "top", zNeg: "bottom" });
-// The box the axis balls are drawn in (the 0–100 view box), about the first orientation sphere's: a positive ball
-// facing the eye then 19px across (`GIZMO_BALL_RADIUS`), its letter 13px bold.
-const SIZE_PX = 104;
+// The box the axis balls are drawn in (the 0–100 view box): 100px, a unit a pixel. The balls reach up to 40.5px from its
+// centre (about 62px across the opening view); a positive ball facing the eye is 21px across, its letter 12px bold.
+const SIZE_PX = 100;
 // A positive ball's letter against its radius: it grows and shrinks with the ball.
-const LETTER_SCALE = 1.36;
+const LETTER_SCALE = 1.15;
+/** The room between the box's edge and the outermost ball: the box stands that much past where the balls should. */
+export const AXIS_GIZMO_MARGIN_PX = (GIZMO_CENTER - GIZMO_EXTENT) * SIZE_PX / 100;
 // How far from a ball's centre a press still picks it: a finger's 22px (a 44px circle), a pointer's few.
 const TOUCH_REACH_PX = 22;
 const POINTER_REACH_PX = 3;
@@ -162,7 +164,7 @@ function AxisGizmo({
     if (length <= ball.r + GIZMO_HOME_RADIUS) return null;
     const start = GIZMO_HOME_RADIUS / length, end = (length - ball.r) / length;
     return <line key={`${ball.id}-stem`} x1={GIZMO_CENTER + dx * start} y1={GIZMO_CENTER + dy * start} x2={GIZMO_CENTER + dx * end} y2={GIZMO_CENTER + dy * end}
-      stroke={colourOf(ball, false)} strokeWidth={ball.positive ? 3.4 : 2.6} strokeLinecap="butt" pointerEvents="none" data-gizmo-stem={ball.id} />;
+      stroke={colourOf(ball, false)} strokeWidth={ball.positive ? 4.2 : 3.2} strokeLinecap="butt" pointerEvents="none" data-gizmo-stem={ball.id} />;
   };
   const drawBall = ball => {
     const hovered = hoveredId === ball.id, active = activeViewPlaneFace === ball.id;
@@ -180,8 +182,8 @@ function AxisGizmo({
             ? <circle cx={ball.x} cy={ball.y} r={ball.r} fill={colour} />
             // A ring's hole is a tint of its own colour: faint across the view, so it reads as part of the ring over any
             // picture, and denser as it turns to face the eye, so the centre and the stems behind it do not show through.
-            : <circle cx={ball.x} cy={ball.y} r={ball.r - 1.1} fill={colour} fillOpacity={0.28 + 0.62 * Math.min(1, Math.max(0, ball.depth * 2 - 1))}
-              stroke={colour} strokeWidth="2.2" />}
+            : <circle cx={ball.x} cy={ball.y} r={ball.r - 1.2} fill={colour} fillOpacity={0.28 + 0.62 * Math.min(1, Math.max(0, ball.depth * 2 - 1))}
+              stroke={colour} strokeWidth="2.4" />}
           {ball.positive ? <text x={ball.x} y={ball.y} dy="0.05em" textAnchor="middle" dominantBaseline="central" fontWeight={800}
             fontSize={ball.r * LETTER_SCALE}
             fill={hovered ? "#ffffff" : `color-mix(in oklch, #ffffff ${Math.round(100 - (1 - ball.depth) * 18)}%, ${ink.backdrop})`} aria-hidden="true">

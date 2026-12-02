@@ -16,24 +16,19 @@ export const VIEWPORT_TOP_BAR_PX = 48;
 // the strip's, 8px down. The cube itself stands well inside its box: at rest its right edge is 22px from the view's and
 // the Z letter's top 16px down, a little inside a flat view's zoom (`CORNER_INSET_PX`, 12px, from the right; 14px down).
 export const VIEWPORT_CUBE_SIZE = "6rem";
-// The axis balls' box (`AxisGizmo.jsx`: 8rem, 9rem on a phone; its shell 0.94 of it, Home and Flip on its rim inside
-// the box) stands where the cube's does, 2px from the right edge and its top level with the strip's: the shell about 6px
-// in from the right and 12px down.
-export const AXIS_GIZMO_INSET_PX = 0;
 export const VIEWPORT_CORNER_INSET_PX = 2;
 export const VIEWPORT_CUBE_TOP_PX = CHROME_INSET_PX;
 export const VIEWPORT_CUBE_TOP = `calc(${VIEWPORT_CUBE_TOP_PX}px + var(--cad-viewport-corner-top, 0px))`;
-export const AXIS_GIZMO_TOP = VIEWPORT_CUBE_TOP;
 // Where the tool stack under the strip stops: 84px off the bottom, clear of Quick Edit's bar there.
 export const VIEWPORT_STACK_BOTTOM = "84px";
 // A flat view's zoom stands with its outer edge the corner's inset (`CORNER_INSET_PX`) in from the edge, measured as the
 // cube's box is, from the host's corner variable, so a host that moves the corner moves the zoom with it.
-const PILL_FROM_CORNER_PX = CORNER_INSET_PX - VIEWPORT_CORNER_INSET_PX;
+export const PILL_FROM_CORNER_PX = CORNER_INSET_PX - VIEWPORT_CORNER_INSET_PX;
 // The tool strip's bar (`FloatingToolBar.js`: 28px tiles, 5px in, its 1px border), 8px from the view's top; the zoom,
 // 28px tall (`ZoomControl.jsx`), stands on the strip's middle line.
 export const STRIP_BAR_PX = 40;
 export const ZOOM_CONTROL_PX = 28;
-const ZOOM_TOP_PX = CHROME_INSET_PX + (STRIP_BAR_PX - ZOOM_CONTROL_PX) / 2;
+export const ZOOM_TOP_PX = CHROME_INSET_PX + (STRIP_BAR_PX - ZOOM_CONTROL_PX) / 2;
 const TOP = "var(--cad-viewport-corner-top, 0px)";
 
 /**

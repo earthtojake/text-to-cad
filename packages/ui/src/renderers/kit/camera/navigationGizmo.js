@@ -17,17 +17,19 @@ export const GIZMO_BALLS = Object.freeze([
   { id: "zNeg", axis: "z", positive: false }
 ].map(ball => Object.freeze({ ...ball, direction: VIEW_PLANE_FACES.find(face => face.id === ball.id).direction })));
 
-// The drawing, in the gizmo's 0-100 view box, in the proportions of a CAD axis gizmo measured at the pixel, against the
-// shell's radius R: a ball's centre 0.55 R out; a positive end's ball 0.39 R across (`GIZMO_BALL_RADIUS`), a negative
-// end's ring 0.27 R (`GIZMO_RING_RADIUS`), each a touch smaller turned away (`GIZMO_DEPTH_SHRINK`); the centre's yellow
-// ball, the opening view's (Home), under half a positive ball.
+// The drawing, in the gizmo's 0-100 view box (one unit a CSS pixel in its 100px box), in the proportions of a CAD
+// axis gizmo measured at the pixel: a ball's centre 30 out from the centre; a positive end's ball 21 across
+// (`GIZMO_BALL_RADIUS`), a negative end's ring 14 (`GIZMO_RING_RADIUS`), each a touch smaller turned away
+// (`GIZMO_DEPTH_SHRINK`); the centre's yellow ball, the opening view's (Home). `GIZMO_EXTENT`: how far the outermost ball
+// reaches from the centre; `GIZMO_DISC_RADIUS`: the circle a drag orbits in.
 export const GIZMO_CENTER = 50;
-export const GIZMO_DISC_RADIUS = 47;
-export const GIZMO_AXIS_LENGTH = 26;
-export const GIZMO_BALL_RADIUS = 9.2;
-export const GIZMO_RING_RADIUS = 6.4;
-export const GIZMO_DEPTH_SHRINK = 0.1;
-export const GIZMO_HOME_RADIUS = 4.6;
+export const GIZMO_AXIS_LENGTH = 30;
+export const GIZMO_BALL_RADIUS = 10.5;
+export const GIZMO_RING_RADIUS = 7.2;
+export const GIZMO_DEPTH_SHRINK = 0.12;
+export const GIZMO_HOME_RADIUS = 5;
+export const GIZMO_EXTENT = GIZMO_AXIS_LENGTH + GIZMO_BALL_RADIUS;
+export const GIZMO_DISC_RADIUS = GIZMO_EXTENT + 4;
 
 const ORIENTATION_FALLBACK = Object.freeze({ x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] });
 
