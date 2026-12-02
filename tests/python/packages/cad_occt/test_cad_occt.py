@@ -344,6 +344,116 @@ class CadOcct(unittest.TestCase):
                 thread.join()
         self.assertEqual(results, [alone] * 4)
 
+    def still(self, **changes):
+        """A scene of the fixture's first part that reaches every step of a still: PBR under an environment with a
+        shadow, the part cut by a plane and capped, its edges, see-through triangles over it, a line over everything."""
+        with self.open() as doc:
+            mesh = doc.mesh(0)
+        nodes, = struct.unpack_from("<I", mesh, 8)
+        first, = struct.unpack_from("<I", mesh, 32)
+        points = [struct.unpack_from("<3f", mesh, first + 12 * i) for i in range(nodes)]
+        low = [min(p[k] for p in points) for k in range(3)]
+        high = [max(p[k] for p in points) for k in range(3)]
+        centre = [(a + b) / 2 for a, b in zip(low, high)]
+        reach = max(b - a for a, b in zip(low, high))
+        sky = b"".join(struct.pack("<3f", 0.2 + 0.1 * (x % 4), 0.3 + 0.05 * y, 0.5) for y in range(8) for x in range(16))
+        quad = [(low[0], low[1], centre[2]), (high[0], low[1], centre[2]), (high[0], high[1], centre[2]),
+                (low[0], high[1], centre[2])]
+        positions = b"".join(struct.pack("<3f", *p) for p in quad)
+        indices = struct.pack("<6I", 0, 1, 2, 0, 2, 3)
+        stroke = struct.pack("<6f", *low, *high)
+        payloads = [mesh, sky, positions, indices, stroke, struct.pack("<I", 2)]
+        scene = {
+            "width": 97, "height": 61, "samples": 4, "format": "rgba", "background": [0.9, 0.9, 0.92],
+            "payloads": [len(p) for p in payloads], "meshes": [0],
+            "light": {"lights": [{"direction": [-0.4, -0.3, -1], "intensity": 2.5, "shadow": {"resolution": 256}}],
+                      "environment": {"payload": 1, "width": 16, "height": 8, "specularSize": 4,
+                                      "specularSamples": 16}},
+            "clip": [0, 1, 0, -centre[1]],
+            "camera": {"projection": "perspective", "eye": [centre[0] + 2 * reach, centre[1] - 2.5 * reach,
+                                                            centre[2] + 1.5 * reach],
+                       "target": centre, "up": [0, 0, 1], "fov": 35},
+            "draw": [{"faces": 0, "color": [0.6, 0.5, 0.3], "metallic": 0.4, "roughness": 0.35, "offset": [1, 1]},
+                     {"cap": 0, "color": [0.8, 0.2, 0.2]},
+                     {"edges": 0, "color": [0.05, 0.05, 0.05], "width": 1.5},
+                     {"triangles": {"positions": 2, "indices": 3}, "color": [0.2, 0.4, 0.9, 0.4], "layer": "top"},
+                     {"lines": {"positions": 4, "counts": 5}, "color": [0, 0, 0], "width": 2, "layer": "topmost",
+                      "clip": False}],
+        }
+        scene.update(changes)
+        return json.dumps(scene), b"".join(payloads)
+
+    def test_a_still_is_drawn_in_the_format_asked(self):
+        scene, payloads = self.still()
+        rgba = cad_occt.render(scene, payloads)
+        self.assertEqual(len(rgba), 97 * 61 * 4)
+        self.assertEqual(set(rgba[3::4]), {255}, "a still is opaque")
+        self.assertGreater(len(set(zip(rgba[0::4], rgba[1::4], rgba[2::4]))), 50, "the part is drawn, shaded")
+        png = cad_occt.render(self.still(format="png")[0], payloads)
+        self.assertEqual(png[:8], b"\x89PNG\r\n\x1a\n")
+        self.assertEqual(struct.unpack(">II", png[16:24]), (97, 61))
+        depth = struct.unpack(f"<{97 * 61}f", cad_occt.render(self.still(format="depth")[0], payloads))
+        self.assertTrue(all(0 <= d <= 1 for d in depth))
+        self.assertIn(1.0, depth, "where nothing is drawn")
+        self.assertLess(min(depth), 1.0, "where the part is")
+
+    def test_a_still_is_the_same_bytes_at_any_number_of_threads(self):
+        _scene, payloads = self.still()
+        alone = cad_occt.render(self.still(threads=1)[0], payloads)
+        for threads in (2, 3, 4, 0):
+            with self.subTest(threads=threads):
+                self.assertEqual(cad_occt.render(self.still(threads=threads)[0], payloads), alone)
+        # ... and so again at the default eight samples, Phong-lit and orthographic, behind a backdrop
+        phong = {"light": None, "phong": {"ambient": 0.3, "specular": 0.2, "shininess": 0.5,
+                                          "lights": [{"direction": [-0.4, -0.3, -1]}]}}
+        scene = json.loads(self.still(**phong)[0])
+        del scene["light"], scene["samples"]
+        scene["camera"] = {**scene["camera"], "projection": "orthographic", "height": 1.0}
+        scene["camera"].pop("fov")
+        scene["draw"][0] = {"faces": 0, "color": [0.6, 0.5, 0.3], "shading": "phong"}
+        scene["payloads"].append(3 * 4 * 2)
+        scene["backdrop"] = {"payload": len(scene["payloads"]) - 1, "width": 4, "height": 2}
+        backdrop = bytes(range(24))
+        drawn = {threads: cad_occt.render(json.dumps({**scene, "threads": threads}), payloads + backdrop)
+                 for threads in (1, 4)}
+        self.assertEqual(drawn[4], drawn[1])
+
+    def test_stills_drawn_at_once_from_threads_are_each_ones_alone(self):
+        scene, payloads = self.still(threads=2)
+        alone = cad_occt.render(scene, payloads)
+        got, failed = [], []
+
+        def run():
+            try:
+                got.append(cad_occt.render(scene, payloads))
+            except Exception as error:  # noqa: BLE001 - reported below
+                failed.append(repr(error))
+
+        threads = [threading.Thread(target=run) for _ in range(4)]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join()
+        self.assertEqual(failed, [])
+        self.assertEqual(got, [alone] * 4)
+
+    def test_a_scene_out_of_range_is_refused_by_what_it_asks(self):
+        scene, payloads = self.still()
+        asked = json.loads(scene)
+        for change, words in (({"width": None}, "width"), ({"samples": 3}, "samples"),
+                              ({"width": 20000}, "width"), ({"format": "tiff"}, "picture as tiff"),
+                              ({"threads": -1}, "threads"), ({"meshes": [9]}, "payload"),
+                              ({"draw": [{"faces": 3, "color": [1, 1, 1]}]}, "mesh it has not"),
+                              ({"camera": None}, "camera")):
+            with self.subTest(change=change), self.assertRaisesRegex(cad_occt.Refused, words):
+                cad_occt.render(json.dumps({key: value for key, value in {**asked, **change}.items()
+                                            if value is not None}), payloads)
+        with self.assertRaisesRegex(cad_occt.Refused, "longer than what came with it"):
+            cad_occt.render(scene, payloads[:-1])
+        with self.assertRaises(cad_occt.Refused):
+            cad_occt.render("{not json", b"")
+        self.assertEqual(len(cad_occt.render(scene, payloads)), 97 * 61 * 4, "and the library draws on")
+
 
 # --- DXF texts, written here ------------------------------------------------------------------------------------------
 

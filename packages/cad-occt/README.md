@@ -43,7 +43,9 @@ meshing a part by cad's rule into the XBM2 buffer, one element's facts and a par
 part's whole table, a part's measures, and the whole document exported as `cad export` writes it: STEP (OCCT's STEP
 writer, then cad's settling of its bytes), STL, 3MF and GLB (`src/exports.cpp`, `src/step.cpp`, `src/glb.cpp`); and
 reading a DXF into the drawing a 2D view draws (`src/dxf_*.cpp`, below), which cad's stills of a DXF and the viewer's
-DXF pane draw by.
+DXF pane draw by; and drawing a still in software (`vc_render`, `src/render.cpp`): what cad's OpenGL renderer draws
+from the same scene (meshes, edges, a clip plane and its cap, lines, see-through triangles, PBR under an environment
+with a shadow map, or Phong), with no window system and no GPU, which `cad snapshot` draws its stills by.
 
 An `.xbf` is read in the one format cad writes, `xbf/9` (cad's `previous.FORMAT`; `FORMAT` in `src/document.cpp`,
 which moves with it in the same change). A document cad wrote in another, an earlier one or a later one, is refused as
@@ -56,8 +58,9 @@ text of the file it names (`src/text.hpp`).
 
 What the browser must compute, and what cad's server reads of a kernel file, belongs here. In cad's Python, as now:
 building and rebuilding models (build123d), writing the `.xbf`, the server and its caches, sharing, the command line,
-every check, every integration (KiCad, MuJoCo, FEA, DFM), the exports `cad export` writes, and the stills; a model's
-worker and a render process read and mesh with the kernel they hold.
+every check, every integration (KiCad, MuJoCo, FEA, DFM), the exports `cad export` writes, and a still's scene (what
+it draws, from where, in what light: `vc_render` draws it); a model's worker and a render process read and mesh with
+the kernel they hold.
 
 The rules are cad's: `packages/cad/src/cad/engine/mesh.py`, `mesh_format.py`, `document.py`, `mechanism.py` (read and
 block), `kernel/bounds.py`, `step_style.py`, `export/tree.py` and the writers in `export/` are the reference; of what
@@ -67,7 +70,7 @@ own test of its reads holds the server's answers through `cad_occt` to them byte
 (`tests/python/packages/cad/engine/test_reads.py`). `include/viewcore.h` is the ABI (version 4, the module's and the
 native library's alike): a host refuses a module of another (`hosts/web/viewcore.js`), and the package a library of
 another (`python/cad_occt`), or one that lacks a function the header declares. A function added keeps the number
-(`vc_open_shape`, `vc_unmeshed`, `vc_open_dxf` and `vc_drawing` were); a change to what one takes or answers bumps it. Every build exports every
+(`vc_open_shape`, `vc_unmeshed`, `vc_open_dxf`, `vc_drawing` and `vc_render` were); a change to what one takes or answers bumps it. Every build exports every
 function the header declares.
 
 ## A STEP
@@ -362,12 +365,12 @@ checks. Against the exnref encoding the legacy one is 6 % smaller (12.0 MB again
 `scripts/occt-native.sh` builds OCCT natively with the module's configuration (`scripts/occt-config.sh`: the same
 toolkits, OCCT's checks on, no signal conversion), as static libraries of position-independent code with every symbol
 hidden, floating-point contraction off and no window system (no X11, OpenGL, GLES or Direct3D). `scripts/library.sh`
-links the core's sources into one shared library that exports the ABI's 25 functions alone
+links the core's sources into one shared library that exports the ABI's 26 functions alone
 (`VC_API`, and each platform's linker list): OCCT, the C++ runtime (linked statically) and everything else are local
 to it, so it lives in a process that loads another OCCT, as cad's engine does. On Linux it needs only the C library,
 its maths library and zlib (with zlib compiled in, as every published wheel's is, not zlib: "The wheels"). Measured
 on Linux x86-64 (GCC 13): OCCT's native build takes about 20 minutes on four cores, the library's link under a
-minute; the library is 29.9 MB stripped, and `nm -D` lists the 25 `vc_*`
+minute; the library is 29.9 MB stripped, and `nm -D` lists the 26 `vc_*`
 functions and no other.
 
 The ABI's lengths are 32 bits, so an input past 4 GiB is refused before it is given (`cad_occt.open`, the page's
@@ -381,6 +384,13 @@ it, so a close a finalizer runs between a refusal and its read, or a call that s
 different documents run at once and calls on one take turns; a read and a STEP written also take one lock for the
 process, since OCCT's translator parameters (`Interface_Static`), its STEP controller and a failed read's kept
 objects are the process's. Only the module's memory budget is process-wide, and a module has no threads.
+
+A still (`vc_render`) opens no document and takes no lock: stills are drawn at once from any threads. Natively it
+draws with threads of its own besides (the scene's `threads`, one a processor by default), each drawing whole bands of
+rows from the top: every step of a still is a pixel's own, each band draws its rows' pixels as one thread would, and
+what the bands share (the environment's baked light, the shadow map) is made once and the same whoever makes it, so a
+still is the same bytes at any number of threads (`test_a_still_is_the_same_bytes_at_any_number_of_threads`). The
+module draws with one.
 
 What a module traps on ("Damaged files": OCCT following a reference the damage left null) ends the process natively,
 as the same OCCT ends cad's engine on such files (measured on the solid fixture's `.xbf`, one byte flipped at 40 places:
@@ -398,6 +408,7 @@ doc = cad_occt.open(data, format="xbf" | "step", stem="")      # raises cad_occt
 part = cad_occt.open_shape(doc.shape_bytes(i))   # one part's shape bytes by themselves: part 0, no structure, no export
 doc.structure(); doc.shape_bytes(i); doc.mesh(i); doc.unmeshed(i); doc.fact(i, "face" | "edge" | "vertex", ordinal)
 doc.groups(i); doc.elements(i); doc.measure(i); doc.export("step" | "stl" | "3mf" | "glb"); doc.close()   # or with
+cad_occt.render(scene, payloads)   # a still: the scene's JSON and its payloads end to end (include/viewcore.h, vc_render)
 ```
 
 `scripts/wheel.sh OUT` builds the platform's wheel from `dist/` (the library, the module with a manifest naming

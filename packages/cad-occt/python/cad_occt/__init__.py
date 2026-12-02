@@ -13,6 +13,7 @@ JSON, its mesh an XBM2 buffer, its exports the files themselves; nothing here pa
         facts = part.measure(0)
     with cad_occt.open(data, format="dxf") as drawing:
         payload = drawing.drawing()           # the drawing flattened, JSON (include/viewcore.h, vc_drawing)
+    png = cad_occt.render(scene, payloads)    # a still drawn in software (include/viewcore.h, vc_render)
 
 A call the core refuses raises ``Refused`` with the core's one line. Calls on different documents may run at once,
 from any threads (ctypes lets go of the GIL); calls on one document run one after another.
@@ -27,7 +28,7 @@ from importlib import metadata
 from pathlib import Path
 
 __all__ = ["ABI", "OCCT_VERSION", "Document", "Refused", "Unavailable", "library", "modules", "open", "open_shape",
-           "unavailable"]
+           "render", "unavailable"]
 
 __version__ = metadata.version("cad-occt")
 # The package's version is OCCT's release, then this package's build on it.
@@ -131,7 +132,7 @@ def _core() -> ctypes.CDLL:
     if speaks != ABI:
         _failed = _stale(found, f"speaks ABI {speaks}, and this package speaks ABI {ABI}")
         raise Unavailable(_failed)
-    lacking = [name for name in ("vc_open_shape", "vc_open_dxf", *_ANSWERS) if not hasattr(lib, name)]
+    lacking = [name for name in ("vc_open_shape", "vc_open_dxf", *_ANSWERS, "vc_render") if not hasattr(lib, name)]
     if lacking:
         _failed = _stale(found, f"lacks {', '.join(lacking)}, which ABI {ABI} declares")
         raise Unavailable(_failed)
@@ -153,6 +154,8 @@ def _core() -> ctypes.CDLL:
     lib.vc_fact.argtypes = [ctypes.c_int32, ctypes.c_int32, ctypes.c_int32, ctypes.c_int32, u32p]
     for name in (*_EXPORTS.values(), "vc_drawing"):
         getattr(lib, name).argtypes = [ctypes.c_int32, u32p]
+    lib.vc_render.argtypes = [ctypes.c_char_p, ctypes.c_uint32, ctypes.c_char_p, ctypes.c_uint32, u32p]
+    lib.vc_render.restype = ctypes.c_void_p
     _loaded = lib
     return lib
 
@@ -201,6 +204,26 @@ def open_shape(data: bytes) -> Document:
     if not handle:
         raise _refused(lib.vc_last_error(), "vc_open_shape")
     return Document(lib, handle)
+
+
+def render(scene: bytes | str, payloads: bytes = b"") -> bytes:
+    """A still drawn in software: ``scene`` the JSON include/viewcore.h's vc_render says, ``payloads`` the bytes its
+    "payloads" lengths cut, end to end. The picture's bytes as the scene's "format" asks (RGBA, a PNG or the depth),
+    the same however many threads draw it; a scene the core refuses raises ``Refused`` with its line. Stills may be
+    drawn at once from any threads."""
+    text = scene.encode("utf-8") if isinstance(scene, str) else bytes(scene)
+    payloads = bytes(payloads)
+    if len(text) >= 2**32 or len(payloads) >= 2**32:
+        raise Refused("the scene or its payloads are more bytes than the core can be given")
+    lib = _core()
+    size = ctypes.c_uint32()
+    at = lib.vc_render(text, len(text), payloads, len(payloads), ctypes.byref(size))
+    if not at:
+        raise _refused(lib.vc_last_error(), "vc_render")
+    try:
+        return ctypes.string_at(at, size.value)
+    finally:
+        lib.vc_free(at)
 
 
 class Document:

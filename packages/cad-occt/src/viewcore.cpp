@@ -25,6 +25,7 @@
 #include "dxf.hpp"
 #include "exports.hpp"
 #include "profile.hpp"
+#include "render.hpp"
 #include "text.hpp"
 
 namespace {
@@ -303,6 +304,15 @@ uint8_t* vc_drawing(int32_t doc, uint32_t* out_len) {
     if (!open->drawing)
       throw std::invalid_argument("the handle is of a document, not a drawing: vc_drawing answers a DXF's (vc_open_dxf)");
     return result(*open->drawing, out_len);
+  });
+}
+
+// A still asks no document: its scene and payloads are the caller's, read while it draws.
+uint8_t* vc_render(const char* scene, uint32_t scene_len, const uint8_t* blob, uint32_t blob_len, uint32_t* out_len) {
+  return guarded<uint8_t*>(nullptr, [&] {
+    if (!scene) throw std::invalid_argument("no scene");
+    if (!blob && blob_len) throw std::invalid_argument("no payloads");
+    return result(vc::render(std::string(scene, scene_len), blob, blob_len), out_len);
   });
 }
 

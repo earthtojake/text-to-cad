@@ -190,6 +190,57 @@ VC_API uint8_t *vc_glb(int32_t doc, uint32_t *out_len);
  * metrics the core's; a later field is added, never changed. */
 VC_API uint8_t *vc_drawing(int32_t doc, uint32_t *out_len);
 
+/* STILLS. A picture drawn in software (src/render.cpp): what cad's OpenGL renderer draws from the same inputs, opening
+ * no document and meshing nothing. `scene` is JSON (UTF-8, `scene_len` bytes, not NUL-terminated); `blob` is its
+ * payloads end to end, `blob_len` bytes, which the scene's "payloads" cuts by their lengths and names by their place
+ * (0-based). The scene, each member optional unless said:
+ *
+ *   "width", "height"   the picture in pixels, 1 to 16384 each (required)
+ *   "samples"           1, 2, 4 or 8 a pixel (8), OpenGL's standard positions; width x height x samples at most 2^26
+ *   "format"            "rgba" (width x height x 4 bytes, sRGB, opaque, the top row first), "png" (a PNG of the same
+ *                       RGB, deflated at level 6) or "depth" (a float32 a pixel, 0 at the near plane to 1 at the far
+ *                       and where nothing is drawn) ("rgba")
+ *   "threads"           how many threads draw it natively, 0 for one a processor (0); WebAssembly draws with one. The
+ *                       bytes are the same at any number
+ *   "background"        [r, g, b] linear, 0..1, behind everything ([1, 1, 1])
+ *   "backdrop"          {"payload", "width", "height"}: RGB bytes, sRGB, stretched over the frame behind everything
+ *   "payloads"          [length...] of the blob's parts, in order
+ *   "meshes"            [payload...]: a part's XBM2 buffer each (vc_mesh's; cad's mesh_format.py)
+ *   "matrices"          payload: 16 float64 a matrix, column-major, which an item's "matrix" may name by its place
+ *   "clip"              [a, b, c, d]: the plane a x + b y + c z + d, what lies where it is negative not drawn
+ *   "camera"            {"projection": "orthographic" | "perspective", "eye", "target", "up" (each [x, y, z]),
+ *                       "height" (orthographic: the frame's height in model units) | "fov" (perspective: the vertical
+ *                       field in degrees, over 0 and under 180), "near", "far" (the planes along the view; fitted to
+ *                       what is drawn where not given)} (required)
+ *   "light"             {"lights": [{"direction" [x, y, z] the light travels, "intensity" (1), "shadow":
+ *                       {"resolution" (16 to 4096; 4096), "bias" (0.002)}: the first light with one casts it}...],
+ *                       "environment": {"payload": float32 RGB a pixel, an equirectangular image, "width", "height",
+ *                       "intensity" (1), "specularSize" (a power of two, 1 to 9; 9), "specularSamples" (1 to 4096;
+ *                       256)}}: OCCT's PBR lighting
+ *     or "phong"        {"ambient", "specular", "shininess" (0..1 of 128), "lights": as "light"'s}: OCCT's Phong
+ *   "draw"              [item...], drawn in order: the opaque of the model's layer first, then each layer's
+ *                       see-through items over them, blended in this order
+ *
+ * An item is one of these, each with "matrix" (16 numbers column-major, or a place in "matrices"; the identity) and
+ * "layer" ("default", "top" (over the model, its own depth) or "topmost" (over both, the depth cleared); "default"):
+ *   {"faces": mesh, "ranges": [[first index, index count]...] (all), "shading": "pbr" | "phong" | "unlit" ("pbr";
+ *    "pbr" asks for "light", "phong" for "phong"), "color": [r, g, b] linear, "alpha" (1: under 1, blended),
+ *    "metallic" (0), "roughness" (0.5), "ior" (1.5), "emission" [r, g, b], "offset": [factor, units] (glPolygonOffset's),
+ *    "texture": {"payload": RGBA bytes, sRGB, "width", "height"} with "texels": payload of 2 float32 a node (repeated)}
+ *   {"edges": mesh, "classes": [edge class...] (all), "color", "width" (pixels, over 0 and at most 64; 1)}
+ *   {"lines": {"positions": payload of float32 [x, y, z], "counts": payload of uint32 points a polyline}, "color",
+ *    "width", "clip" (false: not cut by the plane; true)}
+ *   {"cap": mesh, "color"}: where the clip plane cuts the part, the plane drawn flat in this colour
+ *   {"triangles": {"positions", "indices": payload of uint32 triples, "texels"?: payload, "colors"?: payload of RGBA
+ *    bytes a point}, "color": [r, g, b, a] linear ([1, 1, 1, 1]), "texture"? (clamped), "blend" (false; true where
+ *    alpha is under 1 or colours are given), "offset", "clip" (true), "infinite" (false: fitted to as its centre alone)}
+ *    unlit
+ *
+ * The same scene gives the same bytes wherever it is drawn and however many threads draw it. A scene that asks for
+ * what is out of range, or names a payload it has not, is refused by what it asks (vc_last_error). */
+VC_API uint8_t *vc_render(const char *scene, uint32_t scene_len, const uint8_t *blob, uint32_t blob_len,
+                          uint32_t *out_len);
+
 #ifdef __cplusplus
 }
 #endif
