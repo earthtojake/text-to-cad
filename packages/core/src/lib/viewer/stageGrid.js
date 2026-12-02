@@ -36,8 +36,10 @@ export const GRID_FOG_START_FRAMINGS = 0.6;
 export const GRID_FOG_END_FRAMINGS = 3;
 // The paper's ink: one colour for every line (`lib/viewportTheme.js`, the scene's colours written once).
 export const GRID_LINE_DEFAULTS = GRID_COLORS;
-// Every line's width in drawing-buffer pixels: a hairline, the same for both families.
-const LINE_WIDTH = 1.5;
+// Every line is a hairline one device pixel wide, whatever the zoom, the same for both families: in drawing-buffer
+// pixels, the buffer's pixel ratio over the screen's (a view drawn at 1.5 on a 2x screen draws it 0.75 wide, so it
+// is one screen pixel once scaled up), never under LINE_MIN_WIDTH. A snapshot, with no screen, draws it 1 wide.
+const LINE_MIN_WIDTH = 0.75;
 // The pixel size of a cell below which its family starts to fade (it is gone at 2.5x less).
 const MINOR_CROWD = 3.5;
 const MAJOR_CROWD = 3.5;
@@ -132,6 +134,7 @@ const GRID_FRAGMENT_SHADER = /* glsl */ `
 #include <logdepthbuf_pars_fragment>
 uniform vec3 color;
 uniform float opacity;
+uniform float lineWidth;
 uniform float minorStep;
 uniform float majorStep;
 uniform float fadeStart;
@@ -155,8 +158,8 @@ float gridLines(vec2 coord, float width, float crowd) {
 void main() {
   #include <logdepthbuf_fragment>
   vec2 plane = vWorld.xy;
-  float minor = gridLines(plane / minorStep, ${LINE_WIDTH.toFixed(2)}, ${MINOR_CROWD.toFixed(2)});
-  float major = gridLines(plane / majorStep, ${LINE_WIDTH.toFixed(2)}, ${MAJOR_CROWD.toFixed(2)});
+  float minor = gridLines(plane / minorStep, lineWidth, ${MINOR_CROWD.toFixed(2)});
+  float major = gridLines(plane / majorStep, lineWidth, ${MAJOR_CROWD.toFixed(2)});
   // Every line alike: the coarser family only holds the paper where the fine one has crowded out.
   float alpha = max(minor, major) * opacity;
 
@@ -194,6 +197,7 @@ export function createGridMesh(THREE, config) {
     uniforms: {
       color: { value: new THREE.Color() },
       opacity: { value: 1 },
+      lineWidth: { value: 1 },
       minorStep: { value: 1 },
       majorStep: { value: 10 },
       fadeStart: { value: 0 },
@@ -213,6 +217,12 @@ export function createGridMesh(THREE, config) {
     toneMapped: false
   });
   const mesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), material);
+  // One device pixel at the pixel ratio this frame is drawn at (the view lowers it while the camera moves).
+  mesh.onBeforeRender = renderer => {
+    const bufferRatio = Number(renderer?.getPixelRatio?.()) || 1;
+    const screenRatio = Number(globalThis.devicePixelRatio) || bufferRatio;
+    material.uniforms.lineWidth.value = Math.min(1, Math.max(LINE_MIN_WIDTH, bufferRatio / screenRatio));
+  };
   mesh.name = "cad-grid";
   mesh.userData.cadGrid = true;
   // Scene furniture: never what a pick lands on.

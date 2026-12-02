@@ -73,7 +73,7 @@ export const SCENE_COLORS = Object.freeze({
  */
 export const GRID_COLORS = Object.freeze({
   light: Object.freeze({ color: "#c3c9d2", opacity: 0.75 }),
-  dark: Object.freeze({ color: "#8792a5", opacity: 0.18 })
+  dark: Object.freeze({ color: "#8792a5", opacity: 0.12 })
 });
 
 /**

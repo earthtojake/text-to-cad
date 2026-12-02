@@ -90,7 +90,7 @@ test("viewer preview and snapshot final are environment defaults, not changes", 
 test("the grid is a switch every mode draws, off by default, the same measuring grid wherever it is on, and never in Preview", () => {
   for (const appearance of ["light", "dark"]) {
     const dark = appearance === "dark";
-    const grid = { color: dark ? "#8792a5" : "#c3c9d2", opacity: dark ? 0.18 : 0.75, density: 1 };
+    const grid = { color: dark ? "#8792a5" : "#c3c9d2", opacity: dark ? 0.12 : 0.75, density: 1 };
     assert.deepEqual(viewGridDefaults(appearance), grid);
     for (const mode of VIEW_MODE_VALUES) {
       assert.deepEqual(resolveViewSettings({ mode }, { appearance }).grid, { enabled: false, ...grid }, `${mode} (${appearance})`);

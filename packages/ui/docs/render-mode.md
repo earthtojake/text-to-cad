@@ -127,11 +127,11 @@ a near plane at the eye. The grid's bounds also fit the far plane;
 it is independent of the studio floor used by Render. The grid
 (`lib/viewer/stageGrid.js`, one shader quad the viewer and the snapshot both draw) is a ground
 plane of fine, even lines under the model: on z=0, or at the model's lowest point where it
-reaches below, so it never crosses the part. One hairline (1.5 drawing-buffer pixels) at a
+reaches below, so it never crosses the part. One hairline (one device pixel wide at any zoom and pixel ratio) at a
 round step (1, 2 or 5 x 10^n), about fourteen across the default framing at density 1, every
 line alike and no axis lines through the origin, in one quiet blue-grey (`GRID_LINE_DEFAULTS`:
 `#c3c9d2` at 0.75 on the light gradient, so it is plainest at the top and fainter where the
-gradient darkens; `#8792a5` at 0.18 on the dark one), anti-aliased in the fragment shader. A
+gradient darkens; `#8792a5` at 0.12 on the dark one), anti-aliased in the fragment shader. A
 coarser family every 5 or 10 cells, drawn the same, holds the sheet where the fine lines crowd:
 each family fades only once its cells crowd under about 3.5 pixels, so there is no moire zoomed
 out or at a grazing angle. The sheet is at full strength to 1 framing from the origin and gone

@@ -79,9 +79,9 @@ test("fine even lines in a quiet blue-grey the viewer and the snapshot share, ev
     assert.deepEqual([snapshot.color, snapshot.opacity], [color, opacity], `the snapshot's ${appearance} grid`);
   }
   const { fragmentShader } = createGridMesh(THREE, { ...buildGridConfig(12, VIEWER_SCENE_SCALE.CAD), ...style }).material;
-  const [, minorWidth] = fragmentShader.match(/gridLines\(plane \/ minorStep, ([\d.]+)/);
-  const [, majorWidth] = fragmentShader.match(/gridLines\(plane \/ majorStep, ([\d.]+)/);
-  assert.equal(Number(majorWidth), Number(minorWidth), "the coarser family is drawn as the fine one is");
+  // One hairline width for both families, in screen pixels (the shader's derivatives), never world units.
+  assert.match(fragmentShader, /gridLines\(plane \/ minorStep, lineWidth,/);
+  assert.match(fragmentShader, /gridLines\(plane \/ majorStep, lineWidth,/);
 });
 
 test("the grid is one shader quad on the XY plane, drawn behind what is on its plane and never picked", () => {
