@@ -646,7 +646,7 @@ grip's bounds, `clampPanelWidth`; `data-panel-loading`), drawn as the view's pan
 one block (a bar where a lone title's name will stand) over its rule, then the placeholder rows, busy, on the same lines
 (`panelToggles.js`'s metrics), so nothing moves as the view mounts; a view with no frame (none says so as it renders,
 `PanelFrameContext`) has none, and a file that will not open has neither. The view's own toggle comes with the pointer handlers the frame hands with it (`hover`): a mouse resting on it peeks the collapsed panel over
-the model as a floating card, pushing nothing, until the pointer leaves both (only the toggle's click, or ⌘\, pins it);
+the model as a floating card until the pointer leaves both (only the toggle's click, or ⌘\, pins it);
 otherwise a collapsed panel leaves nothing over the model.
 In Preview, in
 every host, the navbar steps aside for Preview's own bar. Over the home the navbar has the logo (which goes to
@@ -771,11 +771,11 @@ not open that file" and the reason otherwise, each with a Go home button where t
 The viewport's edges and corners are the shell's, never the host's: the tool strip at the
 top centre of the window (no view controls on it under a navbar, which holds Display and Preview: below), the tool
 in hand's sub-toolbar under it, the one panel
-(the file's structure, then its Params, Joints and Animation, as tabs) docked at the left, pinned open always pushing
-the model aside (collapsed on its own where it would leave the model under 640px, until the person opens or closes it
-on that file; a mouse resting on its toggle peeks
-it over the model as a floating card, pushing nothing, and only the toggle pins it), Quick Edit's bar always at the bottom, one row (its attachments a row above it while something is picked), centred on the window as the strip is
-(the panel never moves the strip; where they meet it the strip sits above it, and the bar centres on the model's area beside a pinned panel), the bottom row Quick Edit's alone, and at the
+(the file's structure, then its Params, Joints and Animation, as tabs) docked over the picture's left edge, nothing
+moving as it opens or shuts (collapsed on its own where under 640px of the view would stay clear, until the person
+opens or closes it on that file; a mouse resting on its toggle peeks
+it over the model as a floating card, and only the toggle pins it), Quick Edit's bar always at the bottom, one row (its attachments a row above it while something is picked), centred on the window as the strip is
+(the panel never moves either; where they meet it they stand over it), the bottom row Quick Edit's alone, and at the
 top-right the camera's own control alone: the view cube (a 6rem box, 2px from the right edge and 8px off the top), or a flat view's
 "100%" zoom dropdown. Under a file's navbar the view's settings are its right end for every kind of file — **Display**,
 a toggle whose card docks under the navbar at the view's right edge, over the cube (a 3D view's Projection | Style,

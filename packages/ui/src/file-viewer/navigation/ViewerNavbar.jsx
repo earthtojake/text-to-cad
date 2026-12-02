@@ -289,7 +289,7 @@ export function SidebarIcon(props) {
 
 /**
  * The panel's toggle, right after the logo: the strip's 28px tile, the same neutral button whether its panel is
- * open or shut (no pressed fill: the panel beside the model says which), its state said to assistive technology
+ * open or shut (no pressed fill: the panel over the model says which), its state said to assistive technology
  * (`aria-expanded`, the panel pinned open or not; a peek is not said), its tooltip its name ("Hide panel", "Show panel")
  * and its key, at its right, on the navbar's row, so it never stands over the panel peeking under it. A mouse resting
  * on it peeks the collapsed panel (`toggle.hover`, the frame's `usePanelPeek.js`); once the peek is up its tooltip goes,

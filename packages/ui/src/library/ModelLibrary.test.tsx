@@ -1407,7 +1407,7 @@ it("its sidebar is the viewer's panel: pinned it pushes the place, its toggle in
     expect(where(home)).toEqual(['pinned', 'true', 'Hide panel']);
     const side = home.sidebar()!;
     expect([side.parentElement === home.frame(), side.nextElementSibling === screen.getByRole('main'), side.style.width, side.className.split(' ').includes('shrink-0'),
-      side.className.split(' ').includes('absolute'), home.frame().getAttribute('data-sidebar')]).toEqual([true, true, '232px', true, false, 'push']);
+      side.className.split(' ').includes('absolute'), home.frame().getAttribute('data-sidebar')]).toEqual([true, true, '232px', true, false, 'open']);
     // The same toggle as over a document: in the row after the logo, the sidebar's glyph, its key in its hint.
     const row = [...document.querySelectorAll('[data-viewer-navbar] nav > *')].map(node => node.querySelector('[data-navbar-panel]') ? 'toggle' : node.getAttribute('data-navbar-logo') ? 'logo' : '?');
     expect(row).toEqual(['logo', 'toggle']);

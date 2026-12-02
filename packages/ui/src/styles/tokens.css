@@ -86,6 +86,11 @@
   /* shadcn/ui v4, light, its chrome a cool grey: the sidebar and navbar #f5f7f9, borders and fills a step of the same
    * blue-grey, over a cool-grey canvas. `.light` too: a light viewport in a dark app (`kit/shell/ViewFrame.jsx`) scopes it. */
   --radius: 0.625rem;
+  /* The frosted surface the view's panel is (`globals.css`, "The frosted surface"): the sidebar's colour this opaque over
+   * a blur of the model under it, so it reads as the opaque navbar beside it with only a soft hint of the model. */
+  --frost-tint: var(--sidebar);
+  --frost-panel: 50%;
+  --frost-blur: 3px;
   --background: oklch(1 0 0);
   --foreground: oklch(0.145 0 0);
   --card: oklch(1 0 0);
@@ -153,6 +158,10 @@
 .dark {
   /* Neutral grey surfaces (chroma 0, no hue), as Figma's and VS Code's dark themes are (a #1E1E1E canvas),
    * on the shadcn token steps; the lightness of each step is unchanged, so contrast is too. */
+  /* A dark frost lets a sixth of the model through, so its own colour is the sidebar's taken near black: over
+   * a light model it measures as the dark navbar beside it. */
+  --frost-tint: color-mix(in oklab, var(--sidebar) 10%, black);
+  --frost-panel: 82%;
   --background: #2c2c2c;
   --foreground: oklch(0.985 0 0);
   --card: #2e323b;

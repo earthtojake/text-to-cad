@@ -1174,18 +1174,17 @@ it("the panel collapses whole, leaving nothing over the board, its toggle the na
   dispose();
 });
 
-it("at 900px the panel pushes the board aside, and below 700px it starts collapsed, its navbar toggle opening it beside the board; a phone has no panel", async () => {
+it("at 900px the panel stands open over the board's left edge, and below 700px it starts collapsed, its navbar toggle opening it; a phone has no docked panel", async () => {
   const sized = (width: number) => vi.mocked(HTMLElement.prototype.getBoundingClientRect).mockReturnValue(
     { x: 0, y: 0, left: 0, top: 0, right: width, bottom: 700, width, height: 700, toJSON: noop } as DOMRect);
   sized(900);
   const view = await open();
   await opened(view.pane);
-  // At 900px the panel pushes; there is one, at the left.
+  // At 900px the panel is open; there is one, at the left.
   expect([panel(view.pane).getAttribute('data-flat-panel'), panel(view.pane).hidden, view.pane.querySelectorAll('aside').length]).toEqual(['docked', false, 1]);
   view.dispose();
   cleanup();
-  // Below 700px it starts collapsed (`sidebars.js`), unwritten; its navbar toggle opens it, pushing too: no panel ever
-  // overlays the board.
+  // Below 700px it starts collapsed (`sidebars.js`), unwritten; its navbar toggle opens it, over the board, with no scrim.
   sized(650);
   const narrow = await open();
   await opened(narrow.pane);
@@ -1216,24 +1215,28 @@ it("at 900px the panel pushes the board aside, and below 700px it starts collaps
   phone.dispose();
 });
 
-it("a panel docking beside a board is a resize of its pane: a board still at its fit refits to the room left, one the person has moved keeps its zoom and the point at its centre", async () => {
-  // The pane's observers, run by hand: the pane's box is what the test says it is.
+it("a resized pane (the window) is a resize of the picture: a board still at its fit refits to it, one the person has moved keeps its zoom and the point at its centre", async () => {
+  // The pane's observers, run by hand: the pane's box is what the test says it is. The panel stands over the picture
+  // and takes nothing from it (an open one at the left edge, said as no width here, which a fit would keep clear of).
   const observers: Array<() => void> = [];
   vi.stubGlobal('ResizeObserver', class { constructor(callback: () => void) { observers.push(callback); } observe() {} unobserve() {} disconnect() {} });
-  const box = (left: number, width: number) => vi.mocked(HTMLElement.prototype.getBoundingClientRect).mockReturnValue(
-    { x: left, y: 0, left, top: 0, right: left + width, bottom: 700, width, height: 700, toJSON: noop } as DOMRect);
+  const box = (left: number, width: number) => vi.mocked(HTMLElement.prototype.getBoundingClientRect).mockImplementation(function (this: HTMLElement) {
+    const own = this.matches('aside') ? { left, width: 0 } : { left, width };
+    return { x: own.left, y: 0, left: own.left, top: 0, right: own.left + own.width, bottom: 700, width: own.width, height: 700, toJSON: noop } as DOMRect;
+  });
+  box(0, 1200);
   const { pane, dispose } = await open();
   await opened(pane);
   const resize = async (left: number, width: number) => { box(left, width); await act(async () => { for (const run of observers) run(); }); };
-  // Still the fit: a panel 200px wide docks, and the board refits to the 400px left beside it.
+  // Still the fit: the pane narrows to 400px, and the board refits to it.
   const fitted = { ...frames.at(-1)! };
   await resize(200, 400);
   await waitFor(() => expect(frames.at(-1)!.scale).toBeLessThan(fitted.scale));
   const narrow = { ...frames.at(-1)! };
   await resize(0, 1200);
   await waitFor(() => expect(frames.at(-1)!.scale).toBe(fitted.scale));
-  // Moved (a middle-button pan): the panel docks, and the board keeps its zoom against the fit, and
-  // what was at the pane's centre is at the centre of the room left; nothing is left under the panel.
+  // Moved (a middle-button pan): the pane narrows, and the board keeps its zoom against the fit, and what was at the
+  // pane's centre is at the centre of the pane it has now.
   const canvas = pane.querySelector<HTMLCanvasElement>('[data-board-surface] canvas')!;
   const at = ([x, y]: [number, number]) => { const [clientX, clientY] = pageToScreen(frames.at(-1)!, x, y); return { clientX, clientY }; };
   const middle = { pointerId: 2, pointerType: 'mouse', button: 1 };

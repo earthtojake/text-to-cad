@@ -75,7 +75,7 @@ const loadingRows = scope => scope.locator('aside[data-flat-panel] [role="tabpan
 // rows once it is in — an assembly's, a part file's one — and the panel open then as it is once the file is in.
 test('an engine document (a STEP\'s renderer) has its Model tab from the first frame, open as it stays once the file is in: an assembly\'s rows, a part\'s one', async (t) => {
   const harness = await serveXbfHarness(t);
-  // Wide enough that the panel starts open beside the model (it keeps 640px).
+  // Wide enough that the panel starts open (640px of the view stay clear beside it).
   for (const [part, rows] of [[false, ['plate', 'peg (2)']], [true, ['plate']]]) {
     const { page, pane, errors, release } = await harness.open({ part, hold: true, width: 1000 });
     const panel = pane.locator('aside[data-flat-panel]');

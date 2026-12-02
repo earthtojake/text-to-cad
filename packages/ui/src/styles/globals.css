@@ -132,6 +132,41 @@
    its toggle shuts the sheet, and a press on Display, Preview or the name closes it and does what it does
    (`usePhoneSheetPlace.js`). */
 :root:has([data-panel-sheet]) [data-viewer-navbar] { pointer-events: auto; }
+/* The frosted surface (the tokens: `tokens.css`'s `--frost-*`). The picture fills the view and the panel floats over its
+ * left edge (`PanelSurface.jsx`), as Fusion's Browser does, and so does a phone's sheet (its frost a layer of its own,
+ * below). It is the app's sidebar colour, mostly opaque, over a blur of the model, in the app's theme (never the
+ * viewport's): it reads as the opaque navbar beside it, with a soft hint of the model through it. It takes every press
+ * over it. Nothing moves for it: what is centred over the picture is centred on the whole view, and only a fit frames in
+ * what it leaves (`lib/panelClearance.js`). */
+:is([data-panel-overlay="docked"], [data-panel-sheet-frost]) {
+  background: color-mix(in oklab, var(--frost-tint) var(--frost-panel), transparent);
+  -webkit-backdrop-filter: blur(var(--frost-blur));
+  backdrop-filter: blur(var(--frost-blur));
+}
+[data-panel-overlay="docked"] { border-right: 1px solid var(--border); }
+/* The accent fills inside the panel (a tab's and a row's hover and cursor, the open tab) are washes of the text's own
+ * colour over the frost: the opaque accent a step off the sidebar's colour could all but vanish into a frost lifted by
+ * a light model under it. */
+:is([data-panel-overlay="docked"], [data-panel-overlay="page"]) { --accent: color-mix(in oklab, var(--foreground) 10%, transparent); }
+/* Rows scrolling up under the panel's head fade over the body's top 8px (its padding over the first row, so a tree at
+ * its top is untouched) instead of being cut off against it. The head is not in the scroller: no row is drawn behind
+ * it, so there is no second layer of frost. A tab's sticky foot (its Reset) has no colour of its own over the rows
+ * passing under it, only their blur. */
+:is([data-panel-overlay="docked"], [data-panel-overlay="page"]) [data-panel-scroller] {
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 8px);
+  mask-image: linear-gradient(to bottom, transparent 0, #000 8px);
+}
+:is([data-panel-overlay="docked"], [data-panel-overlay="page"]) [data-panel-foot] {
+  background: transparent; -webkit-backdrop-filter: blur(var(--frost-blur)); backdrop-filter: blur(var(--frost-blur));
+}
+/* A phone's sheet and its page are transparent over the sheet's frost (`data-panel-sheet-frost`, `ViewFrame.jsx`): one
+ * element always mounted that only moves, its slide the sheet's to the frame (`panelPeek.js`'s `PANEL_SHEET_LEFT_CLASS`:
+ * 100ms in on Tailwind's ease-out, 80ms out on its ease-in). A frost carried by the sheet itself rode on its mount and
+ * its keyframe slide, and WebKit drew it on one open and not the next. */
+[data-panel-sheet], [data-panel-overlay="page"] { background: transparent !important; box-shadow: none; }
+[data-panel-sheet-frost] { transform: translateX(-100%); transition: transform 80ms var(--ease-in, cubic-bezier(0.4, 0, 1, 1)); }
+[data-panel-sheet-frost][data-open] { transform: none; transition: transform 100ms var(--ease-out, cubic-bezier(0, 0, 0.2, 1)); }
+@media (prefers-reduced-motion: reduce) { [data-panel-sheet-frost] { transition: none !important; } }
 /* A finger held on a view's picture is a long press (its menu, `touchGestures.js`): no iOS callout, no text selected. */
 [data-slot="cad-file-view"] canvas { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
 /* The view's panel on a phone (its page in the sidebar sheet, `FlatPanel.jsx`) is the desktop's panel, the same
