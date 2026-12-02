@@ -17,14 +17,14 @@ cad adds two things:
   that names ``cad[...]``. A bare COMMAND an integration declares (``kicad-cli``: the registry's
   ``commands``) adds that integration, as ``--with cad[<integration>]`` would. A header or project that
   pins cad to another release is refused in one line; an unpinned ``cad`` is given the device's.
-- **The environment.** The device's engine makes it, outside any sandbox, over its door, its lines said as
-  they come, offline first from uv's cache (``cad_server._internal.extras``, the base for
-  ``cad[build123d]`` alone: ``base``); this command, which may run in an agent's sandbox, then runs the
+- **The environment.** This command makes it where it is not made, its lines said as they come, offline
+  first from uv's cache (``cad_server._internal.extras``, the base for ``cad[build123d]`` alone: ``base``);
+  where a sandbox refuses this process the write, the running server makes it (``_ensured``). It then runs the
   program with that environment's Python, in the caller's folder and environment, with the program's own
   folder last on its module search path, not first (the library's ``cad._internal.program``): a project's
-  ``cad.py`` never stands in for the library. A program whose environment is not the base names its Python
-  in its orders, and the engine builds its models in a warm worker of that Python (the own-Python worker
-  path, under the worker contract). A COMMAND is the environment's own, never one on PATH; one an
+  ``cad.py`` never stands in for the library. A script's worker (``cad.engine.workers``) is started by that
+  Python as the program starts, never waited for, so its first model call finds the kernel loading or loaded.
+  A COMMAND is the environment's own, never one on PATH; one an
   integration declares runs through the library's module for it (``cad.kicad._command``), in that
   environment's Python, headless in private homes, its arguments, stdio and exit code the tool's.
 
@@ -49,6 +49,7 @@ import re
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Any, Callable
 
 PROG = "cad run"
 # The library's runner of a program: ``python ARGS``, the program's folder last on its module search path.
@@ -522,7 +523,7 @@ def main(argv: list[str] | None = None) -> int:
         prepared = prepare(plan, installation.release, PYTHON)
         spec = prepared.spec
         assert isinstance(spec, extras.Spec)
-        env = extras.ensure(installation, spec, told=said, engine=True)
+        env = _ensured(installation, spec, said)
         # Its Python's version as the environment's marker says it (this process's own, where its own environment
         # is the base), checked against the script's ``requires-python`` and the line an integration is built for.
         version = str(extras.marker(env).get("python_version") or platform.python_version())
@@ -542,8 +543,29 @@ def main(argv: list[str] | None = None) -> int:
     if command is None:
         said(f"{plan.target} is no command of its environment: run a script, -m MODULE or -c CODE")
         return 2
+    if plan.kind == "script":
+        # The script's worker started by the environment's Python while the program starts, never waited for: its
+        # first model call finds it loading the kernel, or loaded (``cad.engine.workers.prestart``).
+        from cad.engine import workers
+
+        workers.prestart(plan.target, env.python, dict(os.environ))
     sys.stdout.flush()
     return _start(command)
+
+
+def _ensured(installation: Any, spec: Any, said: Callable[[str], None]) -> Any:
+    """The environment of ``spec``, made by this process where it is not made (``extras.ensure``). Where this
+    process may not write it (a sandbox's refusal), the running server makes it, as it did for every run."""
+    import errno
+
+    from cad_server._internal import extras
+
+    try:
+        return extras.ensure(installation, spec, told=said)
+    except OSError as error:
+        if not isinstance(error, PermissionError) and error.errno != errno.EROFS:
+            raise
+        return extras.ensure(installation, spec, told=said, engine=True)
 
 
 def _start(command: list[str]) -> int:
