@@ -312,16 +312,18 @@ export function addFloor(scene, bounds, themeSettings, sceneScale, settingsBySca
   // are independent scene references and always stay at the world origin.
   const followModel = floorEnabled && floor.followModel !== false;
   const minZ = followModel ? Math.min(0, boundsMinZ) : 0;
+  // The grid lies under the model, as the viewer's does: on z=0, or at the model's lowest point below it.
+  const gridZ = Math.min(0, boundsMinZ);
   let gridBounds = null;
   if (gridEnabled) {
     // The viewer's grid, for the same settings (`updateGridHelper`): the same object, step and fade.
     const gridConfig = { ...buildGridConfig(radius, sceneScale, { grid: gridSettings }), ...gridSettings };
     gridBounds = {
-      min: [-gridConfig.size / 2, -gridConfig.size / 2, 0],
-      max: [gridConfig.size / 2, gridConfig.size / 2, 0]
+      min: [-gridConfig.size / 2, -gridConfig.size / 2, gridZ],
+      max: [gridConfig.size / 2, gridConfig.size / 2, gridZ]
     };
     const grid = createGridMesh(THREE, gridConfig);
-    grid.position.set(0, 0, 0);
+    grid.position.set(0, 0, gridZ);
     scene.add(grid);
   }
   if (axisEnabled) {

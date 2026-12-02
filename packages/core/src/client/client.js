@@ -141,7 +141,7 @@ export function createCadClient({ origin = '', fetch: fetchImpl = globalThis.fet
   const navigation = createPersonSetting(readSettings, gizmo => changeSettings({ navigation: { gizmo } }, 'navigation'),
     settings => normalizeNavigationGizmo(settings.navigation?.gizmo), DEFAULT_NAVIGATION_GIZMO);
   const grid = createPersonSetting(readSettings, show => changeSettings({ grid: { show } }, 'grid'),
-    settings => settings.grid?.show === true, false);
+    settings => settings.grid?.show !== false, true);
   function onSettingsFocus() {
     forgetSettings();
     background.refresh();
@@ -437,7 +437,7 @@ export function createCadClient({ origin = '', fetch: fetchImpl = globalThis.fet
     // view cube ("cube"), a live store as the Background is. A server before it answers none: the axis balls.
     navigation,
     // Whether the person's 3D views show the floor grid (Display's Show grid), a live store as the Navigation is. A server
-    // before it answers none: no grid.
+    // before it answers none: the grid shown.
     grid,
     // What's new: the releases whose notes the person has seen and the one the engine runs; with
     // `seen`, the releases to add (the server adds, never takes away). A server before it answers none.

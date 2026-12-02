@@ -128,18 +128,19 @@ Background) colours the picture and what belongs to it.
 
 ### The palette
 
-The tokens are shadcn's neutral set (`styles/tokens.css`), greys with no hue, as Figma's and VS Code's themes are.
+The tokens are shadcn's set (`styles/tokens.css`) on cool blue-greys: the chrome a pale cool grey in light and a dark
+blue-grey in dark, over a canvas a step deeper in each.
 
 | Token | Light | Dark | Used for |
 | --- | --- | --- | --- |
-| `--canvas` | oklch .94 (#ebebeb) | #1e1e1e | the area behind every view, darker than the chrome in both themes |
-| `--background` | #ffffff | #2c2c2c | the page, the Home, dialogs |
-| `--sidebar` | oklch .985 | #2c2c2c | the navbar, the panel, the cards |
-| `--popover`, `--card` | #ffffff | oklch .31 | floating chrome, menus, tooltips |
-| `--secondary`, `--muted` | oklch .97 | oklch .34 | secondary buttons, chips, quiet fills |
-| `--accent`, `--sidebar-accent` | oklch .92 | #444444 | a hover (at 50%), the open tab, an open trigger, a pressed tile |
-| `--border`, `--input` | oklch .922 | white at 12% (15%) | rules, borders, field edges |
-| `--foreground`, `--muted-foreground` | oklch .145, .556 | oklch .985, .75 | text and values; labels, details, glyphs |
+| `--canvas` | #dbe1e9 | #2c323d | the area behind every view, a step under the chrome in both themes |
+| `--background` | #ffffff | #282b33 | the page, the Home, dialogs |
+| `--sidebar` | #f5f7f9 | #282b33 | the navbar, the panel, the cards |
+| `--popover`, `--card` | #ffffff | #2e323b | floating chrome, menus, tooltips |
+| `--secondary`, `--muted` | #eef1f5 | #343843 | secondary buttons, chips, quiet fills |
+| `--accent`, `--sidebar-accent` | #e4e8ee | #3b404c | a hover (at 50%), the open tab, an open trigger, a pressed tile |
+| `--border`, `--input` | #dde2e8 | white at 10% (15%) | rules, borders, field edges |
+| `--foreground`, `--muted-foreground` | oklch .145, #6b7482 | oklch .985, #aeb5c1 | text and values; labels, details, glyphs |
 | `--primary` | oklch .205 | oklch .922 | the one filled button, a switch that is on |
 | `--brand`, `--ring` | #249ddd | #62b7ec | focus rings; a text selection (`--selection`, the brand at 30%) |
 | `--brand-text`, `--brand-icon` | #2c7197, #1683c7 | #62b7ec | a search's match; the tool in hand's glyph, the changed dot |
@@ -160,13 +161,15 @@ The tokens are shadcn's neutral set (`styles/tokens.css`), greys with no hue, as
   underlined under the pointer or keyboard focus. A slider's colours are its own `--slider-*` tokens.
 - **The scene's colours are core's** (`@cad/core/lib/viewportTheme.js`): selection #2979ff (more saturated than the
   brand on purpose: it is read against a model), its fill #4f9dff, hover #8dc5ff, a selected edge and a selected part's outline #3b8cf0, a selected mesh (no outline) #6aaeff, the box
-  select #2979ff over a 12% fill, the grid's and axes' colours per scheme. `@cad/core/lib/appTheme.js` writes
+  select #2979ff over a 12% fill, the grid's colour per scheme. `@cad/core/lib/appTheme.js` writes
   `--canvas`, `--background` and `--foreground` out again for what cannot read a stylesheet; change both together.
 
 ### The viewport's scheme
 
-- **Background is shared by the browser viewer and CAD tabs**. Light is the default. System follows each viewer’s theme. Light is a grey
-  gradient down a 3D view (#f4f5f6 to #dfe2e5) and the light canvas under a flat view; Dark is the dark canvas, flat.
+- **Background is shared by the browser viewer and CAD tabs**. System is the default: the model area follows each
+  viewer’s theme, and Light or Dark keeps it one way whatever the theme. Light is a cool-grey gradient down a 3D view
+  (#e9edf3 to #cdd4df) and the light canvas under a flat view; Dark a dark blue-grey gradient (#2f3541 to #282e39) and
+  the dark canvas.
   The model area is its own surface,
   as in a CAD program, and never white, so a white part still reads.
 - **What belongs to the picture takes its scheme**, drawn inside a `.light` or `.dark` token scope (`ViewFrame.jsx`):

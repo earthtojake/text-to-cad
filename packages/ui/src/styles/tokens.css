@@ -83,17 +83,19 @@
 }
 
 :root, .light {
-  /* shadcn/ui v4 — neutral, light. `.light` too: a light viewport in a dark app (`kit/shell/ViewFrame.jsx`) scopes it. */
+  /* shadcn/ui v4, light, its chrome a cool grey: the sidebar and navbar #f5f7f9, borders and fills a step of the same
+   * blue-grey, over a cool-grey canvas. `.light` too: a light viewport in a dark app (`kit/shell/ViewFrame.jsx`) scopes it. */
   --radius: 0.625rem;
-  /* The frosted surface the view's panel is (`globals.css`, "The frosted surface"): the sidebar's colour this opaque over
-   * a blur of the model under it, so it reads as the opaque navbar beside it with only a soft hint of the model. */
-  --frost-tint: var(--sidebar);
-  --frost-panel: 50%;
+  /* The frosted surface the view's panel is (`globals.css`, "The frosted surface"): white this opaque over a blur of the
+   * model area under it, so over the light gradient it measures as the opaque navbar beside it (#f5f7f9) with only a
+   * soft hint of the model. */
+  --frost-tint: white;
+  --frost-panel: 73%;
   --frost-blur: 3px;
   /* Over a dark model area (the Background Dark, or System in a dark app) a light panel takes almost all its own
-   * colour, or the dark picture through it greys it: white at 94% measures as the navbar beside it. */
+   * colour, or the dark picture through it greys it: white at 96% measures as the navbar beside it. */
   --frost-tint-over-dark: white;
-  --frost-panel-over-dark: 94%;
+  --frost-panel-over-dark: 96%;
   --background: oklch(1 0 0);
   --foreground: oklch(0.145 0 0);
   --card: oklch(1 0 0);
@@ -102,28 +104,28 @@
   --popover-foreground: oklch(0.145 0 0);
   --primary: oklch(0.205 0 0);
   --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.97 0 0);
+  --secondary: #eef1f5;
   --secondary-foreground: oklch(0.205 0 0);
-  --muted: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.556 0 0);
-  --accent: oklch(0.92 0 0);
+  --muted: #eef1f5;
+  --muted-foreground: #6b7482;
+  --accent: #e4e8ee;
   --accent-foreground: oklch(0.205 0 0);
   --destructive: oklch(0.577 0.245 27.325);
   --destructive-foreground: oklch(0.985 0 0);
-  --border: oklch(0.922 0 0);
-  --input: oklch(0.922 0 0);
+  --border: #dde2e8;
+  --input: #dde2e8;
   --ring: var(--brand);
   /* The canvas: the content area behind every view, 2D and 3D, a step under the chrome (--sidebar)
    * so the panel and the navbar stand off it. Core's `lib/appTheme.js` writes it out for what
    * cannot read a stylesheet; `src/styles/canvas.test.js` holds the two equal. */
-  --canvas: oklch(0.94 0 0);
-  --sidebar: oklch(0.985 0 0);
+  --canvas: #dbe1e9;
+  --sidebar: #f5f7f9;
   --sidebar-foreground: oklch(0.145 0 0);
   --sidebar-primary: var(--primary);
   --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.92 0 0);
+  --sidebar-accent: #e4e8ee;
   --sidebar-accent-foreground: oklch(0.205 0 0);
-  --sidebar-border: oklch(0.922 0 0);
+  --sidebar-border: #dde2e8;
   --sidebar-ring: var(--brand);
 
   /* Beyond shadcn's set: the brand (`--brand`, the logo's blue; `--brand-text`, the brand where it is
@@ -158,42 +160,42 @@
 }
 
 .dark {
-  /* Neutral grey surfaces (chroma 0, no hue), as Figma's and VS Code's dark themes are (a #1E1E1E canvas),
-   * on the shadcn token steps; the lightness of each step is unchanged, so contrast is too. */
-  /* A dark frost lets a sixth of the model through, so its own colour is the sidebar's taken near black: over
+  /* Cool blue-grey surfaces: the sidebar, navbar and background #282b33, a card or popover a step up, borders a
+   * wash of white, over a dark blue-grey canvas. */
+  /* A dark frost lets a sixth of the model through, so its own colour is near black with the sidebar's blue: over
    * a light model it measures as the dark navbar beside it. */
-  --frost-tint: color-mix(in oklab, var(--sidebar) 10%, black);
+  --frost-tint: #01030b;
   --frost-panel: 82%;
-  /* Over a dark model area a dark panel needs no darkening: the sidebar's own colour at 80% measures as the navbar. */
-  --frost-tint-over-dark: var(--sidebar);
+  /* Over a dark model area, a touch under the sidebar's colour at 80% measures as the navbar. */
+  --frost-tint-over-dark: #27292f;
   --frost-panel-over-dark: 80%;
-  --background: #2c2c2c;
+  --background: #282b33;
   --foreground: oklch(0.985 0 0);
-  --card: oklch(0.31 0 0);
+  --card: #2e323b;
   --card-foreground: oklch(0.985 0 0);
-  --popover: oklch(0.31 0 0);
+  --popover: #2e323b;
   --popover-foreground: oklch(0.985 0 0);
   --primary: oklch(0.922 0 0);
   --primary-foreground: oklch(0.205 0 0);
-  --secondary: oklch(0.34 0 0);
+  --secondary: #343843;
   --secondary-foreground: oklch(0.985 0 0);
-  --muted: oklch(0.34 0 0);
-  --muted-foreground: oklch(0.75 0 0);
-  --accent: #444444;
+  --muted: #343843;
+  --muted-foreground: #aeb5c1;
+  --accent: #3b404c;
   --accent-foreground: oklch(0.985 0 0);
   --destructive: oklch(0.704 0.191 22.216);
   --destructive-foreground: oklch(0.985 0 0);
-  --border: rgba(255, 255, 255, 0.12);
+  --border: rgba(255, 255, 255, 0.1);
   --input: oklch(1 0 0 / 15%);
   --ring: var(--brand);
-  --canvas: oklch(0.235 0 0);
-  --sidebar: #2c2c2c;
+  --canvas: #2c323d;
+  --sidebar: #282b33;
   --sidebar-foreground: oklch(0.985 0 0);
   --sidebar-primary: var(--primary);
   --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: #444444;
+  --sidebar-accent: #3b404c;
   --sidebar-accent-foreground: oklch(0.985 0 0);
-  --sidebar-border: rgba(255, 255, 255, 0.12);
+  --sidebar-border: rgba(255, 255, 255, 0.1);
   --sidebar-ring: var(--brand);
 
   --brand: #62b7ec;

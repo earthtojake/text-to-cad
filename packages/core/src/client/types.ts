@@ -311,7 +311,7 @@ export interface CadWorkspaceService {
    * balls, with no Display row to change them.
    */
   navigation?: PersonSetting<NavigationGizmo>;
-  /** Whether the person's 3D views show the floor grid, for every CAD view (off by default): a live store. Optional, as `navigation`. */
+  /** Whether the person's 3D views show the floor grid, for every CAD view (on by default): a live store. Optional, as `navigation`. */
   grid?: PersonSetting<boolean>;
   /** What's new: the releases whose notes the person has seen and the one the engine runs (null from a server before it); with `seen`, releases to add to them. */
   whatsNew(seen?: readonly string[]): Promise<CadWhatsNew | null>;

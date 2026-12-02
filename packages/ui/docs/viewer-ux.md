@@ -244,14 +244,14 @@ phone's sheet, are the frosted surface ([The frosted surface](design-system.md#t
 
 - Projection, the row changed most, leads a 3D file's card: Orthographic first (the default), then Perspective.
 - A 3D file's Navigation: Axis balls (the default), then View cube, each with its glyph: the control in its corner. Show
-  grid is the person's too, off by default. Where the host keeps neither, the row is not there, or (the grid) is the
+  grid is the person's too, on by default. Where the host keeps neither, the row is not there, or (the grid) is the
   file's own.
 - A 3D file's Style: Solid (the default: shaded, with CAD edges), Shaded, Parts, X-ray, Hidden line, Wireframe, each
   where the file can draw it. A STEP assembly has all six, a STEP part all but Parts, and a file without CAD edges
   (STL, 3MF, GLB, robot) Solid, plus Parts where it has several. Render is Preview's, never a Style.
 - A board's Style: Board, Copper, Assembly, Placement (KiCad's presets), and a disabled "Custom" while the Layers tab's
   eyes have left the preset; choosing a preset goes back to it. Mode is the words "2D" and "3D" alone, with no icon
-  ([Icons](design-system.md#icons)). Show grid is off by default; Background offers Light, Dark and System.
+  ([Icons](design-system.md#icons)). Background offers System (the default), Light and Dark.
 - **Reset**, at the bottom right, puts the file's settings back to what a file opened for the first time gets (3D:
   Orthographic, Solid; a board: Top, 2D, Board, Orthographic). It never touches the person's rows, the same in every
   file and every viewer. It is off while nothing differs.

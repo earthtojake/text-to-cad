@@ -22,7 +22,7 @@ test('Background saves rapid choices in order and a fresh viewer reads the last 
       writes.push(next);
       if (next === 'dark') await firstWrite.promise;
       mode = next;
-      if (next === 'system') saved.resolve();
+      if (next === 'light') saved.resolve();
     }
     return json({ background: { mode } });
   };
@@ -32,18 +32,18 @@ test('Background saves rapid choices in order and a fresh viewer reads the last 
     return client.background;
   };
   const tab = open();
-  assert.equal(tab.getSnapshot(), 'light');
+  assert.equal(tab.getSnapshot(), 'system', 'System, the default, until the server answers');
   tab.update('dark');
-  tab.update('system');
-  assert.equal(tab.getSnapshot(), 'system');
+  tab.update('light');
+  assert.equal(tab.getSnapshot(), 'light');
   firstWrite.resolve();
   await saved.promise;
-  assert.deepEqual(writes, ['dark', 'system']);
+  assert.deepEqual(writes, ['dark', 'light']);
   const reopened = open();
   const loaded = deferred();
   const stop = reopened.subscribe(() => loaded.resolve(reopened.getSnapshot()));
   t.after(stop);
-  assert.equal(await loaded.promise, 'system');
+  assert.equal(await loaded.promise, 'light');
 });
 
 test('Background and Navigation are read together: one request as a page opens, one more as the person comes back to it', async (t) => {
@@ -537,9 +537,9 @@ test('the library, Open, Reveal and the person\'s settings are guarded requests 
   await new Promise((resolve) => setImmediate(resolve));
   t.after(client.grid.subscribe(() => {}));
   await new Promise((resolve) => setImmediate(resolve));
-  assert.equal(client.grid.getSnapshot(), false, 'a server that keeps no grid: none');
-  client.grid.update(true);
-  assert.equal(client.grid.getSnapshot(), true, 'a choice shows at once');
+  assert.equal(client.grid.getSnapshot(), true, 'a server that keeps no grid: the grid shown');
+  client.grid.update(false);
+  assert.equal(client.grid.getSnapshot(), false, 'a choice shows at once');
   await new Promise((resolve) => setImmediate(resolve));
   assert.deepEqual(await client.link(), { link: '1700000000.mac', expires: 1700000000 }, 'a fresh link for the address');
   client.reportActivity({ touched: true });
@@ -557,7 +557,7 @@ test('the library, Open, Reveal and the person\'s settings are guarded requests 
     ['/api/v1/settings', 'GET', null, null],
     ['/api/v1/settings', 'PUT', '1', { language: { locale: 'zh-CN' } }], ['/api/v1/settings', 'PUT', '1', { language: { locale: null } }],
     ['/api/v1/settings', 'GET', null, null], ['/api/v1/settings', 'PUT', '1', { navigation: { gizmo: 'cube' } }],
-    ['/api/v1/settings', 'GET', null, null], ['/api/v1/settings', 'PUT', '1', { grid: { show: true } }],
+    ['/api/v1/settings', 'GET', null, null], ['/api/v1/settings', 'PUT', '1', { grid: { show: false } }],
     ['/api/v1/local/link', 'GET', null, null],
     ['/api/v1/local/activity', 'POST', '1', { touched: true }],
   ]);

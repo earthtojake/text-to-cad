@@ -17,21 +17,22 @@ import { APP_THEME_COLORS } from "./appTheme.js";
 
 /** The person's choices, in Display menu order. */
 export const VIEWPORT_BACKGROUNDS = Object.freeze(["system", "light", "dark"]);
-export const DEFAULT_VIEWPORT_BACKGROUND = "light";
+export const DEFAULT_VIEWPORT_BACKGROUND = "system";
 
 /**
- * The two looks a viewport is drawn in. Light: a soft grey gradient, never white, so a white part
- * reads against it, top to bottom; `canvas` the flat colour a 2D view draws on and the box behind a
- * scene takes, the light canvas (between the gradient's ends). Dark: the dark canvas, flat.
+ * The two looks a viewport is drawn in, each a gradient top to bottom. Light: a soft cool grey, never
+ * white, so a white part reads against it, darkening toward the bottom. Dark: a dark blue-grey, a
+ * shade darker at the bottom. `canvas` the flat colour a 2D view draws on and the box behind a scene
+ * takes: the app's canvas of that scheme, between the gradient's ends.
  */
 export const VIEWPORT_LOOKS = Object.freeze({
-  light: Object.freeze({ scheme: "light", canvas: APP_THEME_COLORS.light.canvas, gradient: Object.freeze(["#f4f5f6", "#dfe2e5"]) }),
-  dark: Object.freeze({ scheme: "dark", canvas: APP_THEME_COLORS.dark.canvas, gradient: null })
+  light: Object.freeze({ scheme: "light", canvas: APP_THEME_COLORS.light.canvas, gradient: Object.freeze(["#e9edf3", "#cdd4df"]) }),
+  dark: Object.freeze({ scheme: "dark", canvas: APP_THEME_COLORS.dark.canvas, gradient: Object.freeze(["#2f3541", "#282e39"]) })
 });
 
 /**
- * A stored value as one of the choices: anything else is the default, Light. That includes a value of
- * the choice there no longer is, "theme" (the app's own canvas, once Follow theme), read as Light.
+ * A stored value as one of the choices: anything else is the default, System (the app's own theme).
+ * That includes a value of the choice there no longer is, "theme" (once Follow theme), read as System.
  */
 export function normalizeViewportBackground(value) {
   return VIEWPORT_BACKGROUNDS.includes(value) ? value : DEFAULT_VIEWPORT_BACKGROUND;
@@ -45,7 +46,7 @@ export function normalizeViewportBackground(value) {
  */
 export function resolveViewportTheme(background, systemColorScheme) {
   const choice = normalizeViewportBackground(background);
-  const scheme = choice === "system" ? systemColorScheme ?? DEFAULT_VIEWPORT_BACKGROUND : choice;
+  const scheme = choice === "system" ? (systemColorScheme === "dark" ? "dark" : "light") : choice;
   return { background: choice, ...VIEWPORT_LOOKS[scheme] };
 }
 
@@ -66,14 +67,17 @@ export const SCENE_COLORS = Object.freeze({
   box: Object.freeze({ border: "#2979ff", fill: "rgba(41, 121, 255, 0.12)" })
 });
 
-/** The floor grid's line, per viewport scheme. */
+/**
+ * The floor grid's line, per viewport scheme: fine, even hairlines a little darker than the light
+ * ground (and fainter where its gradient darkens toward the bottom), a little lighter than the dark one.
+ */
 export const GRID_COLORS = Object.freeze({
-  light: Object.freeze({ color: "#4ea8cc", opacity: 0.45 }),
-  dark: Object.freeze({ color: "#5d9ac0", opacity: 0.35 })
+  light: Object.freeze({ color: "#c3c9d2", opacity: 0.75 }),
+  dark: Object.freeze({ color: "#8792a5", opacity: 0.18 })
 });
 
 /**
- * The one XYZ palette: the grid's axes, the Axes setting's line and the view cube's, a shade deeper
+ * The one XYZ palette: the Axes setting's line and the view cube's, a shade deeper
  * on a light viewport to hold their contrast.
  */
 export const AXIS_COLORS = Object.freeze({

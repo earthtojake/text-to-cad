@@ -24,7 +24,8 @@ display). Native snapshots remain technical images rendered by OCCT.
 
 A file without CAD edges (STL, 3MF, GLB, a robot) offers Solid, drawn without edges, and
 Parts where it has several parts, objects or links; Shaded would be Solid again there. The
-grid is off by default and the same measuring grid in every mode. Appearance, camera, Clip
+grid is the same measuring grid in every mode, off in a file's own settings and on where the
+host keeps the person's Show grid (on by default). Appearance, camera, Clip
 and Explode are shared. Camera defaults to orthographic with a 50mm lens; Render resolves to
 perspective without overwriting that shared camera choice.
 
@@ -124,16 +125,19 @@ and floor/grid planes on every frame; a perspective near plane stays at or beyon
 1/256 of the orbit pivot's depth, so a closeup never trades depth resolution for
 a near plane at the eye. The grid's bounds also fit the far plane;
 it is independent of the studio floor used by Render. The grid
-(`lib/viewer/stageGrid.js`, one shader quad the viewer and the snapshot both draw) is graph
-paper on the floor, after Tinkercad's workplane: thin minor lines at a round step (1, 2 or
-5 x 10^n) near twenty across the default framing at density 1, a heavier major line every 5 or
-10 of them, in one cool cyan-blue ink (`GRID_LINE_DEFAULTS`: `#4ea8cc` at 0.45 on a light
-backdrop, `#5d9ac0` at 0.35 on a dark one; minors are the same ink at 0.6 of its strength), with
-a red X and a green Y axis through the origin, anti-aliased in the fragment shader. Each family
-of lines fades only once its cells crowd under about 3.5 pixels, so there is no moire zoomed
-out or at a grazing angle; the sheet is at full strength to 1.5 framings from the origin, past
-the default view's corners, and dissolves gently by 6, and fades a little as the plane turns
-edge-on, so it reaches the edges of the view yet has no edge of its own. Display has no separate Axes setting. The grid, the stage and the Render studio's floor are
+(`lib/viewer/stageGrid.js`, one shader quad the viewer and the snapshot both draw) is a ground
+plane of fine, even lines under the model: on z=0, or at the model's lowest point where it
+reaches below, so it never crosses the part. One hairline (1.5 drawing-buffer pixels) at a
+round step (1, 2 or 5 x 10^n), about fourteen across the default framing at density 1, every
+line alike and no axis lines through the origin, in one quiet blue-grey (`GRID_LINE_DEFAULTS`:
+`#c3c9d2` at 0.75 on the light gradient, so it is plainest at the top and fainter where the
+gradient darkens; `#8792a5` at 0.18 on the dark one), anti-aliased in the fragment shader. A
+coarser family every 5 or 10 cells, drawn the same, holds the sheet where the fine lines crowd:
+each family fades only once its cells crowd under about 3.5 pixels, so there is no moire zoomed
+out or at a grazing angle. The sheet is at full strength to 1 framing from the origin and gone
+by 4; along the view, past 0.6 framings beyond its centre, it hazes out by 3, so it dissolves
+toward the horizon; and it fades as the plane turns edge-on. It reaches the edges of the view
+yet has no edge of its own. Display has no separate Axes setting. The grid, the stage and the Render studio's floor are
 SIZED from the model's rest placement for every renderer: a pose, a
 playing routine, or a pose set in Preview never rescales or
 slides the ground; its height, the lighting and the shadow reach follow the model. Enabling photographic effects updates that live scene;

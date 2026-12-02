@@ -1,5 +1,5 @@
 """Whether a 3D view shows its floor grid: Display's Show grid, in both CAD apps (the viewer's
-``/api/v1/settings``, which ``cad-mcp``'s views reach through its tunnel). Off by default. The choice is the
+``/api/v1/settings``, which ``cad-mcp``'s views reach through its tunnel). On by default. The choice is the
 ``grid`` section of the person's settings (``cad_server/settings.py``: ``settings.json`` in the state folder),
 so it is one choice for every CAD view -- every tab, every file, both apps -- across reloads and restarts.
 """
@@ -19,13 +19,13 @@ SECTION = "grid"  # this module's part of the settings file
 
 def read(*, path: Path | None = None) -> dict[str, bool]:
     """The person's grid (``{"show": true}``). A settings file that cannot be read now, or anything but a
-    boolean kept, reads as the default: no grid."""
+    boolean kept, reads as the default: the grid shown."""
     try:
         kept = read_section(SECTION, path=path)
     except OSError:
         LOG.debug("could not read the grid in %s", path, exc_info=True)
         kept = {}
-    return {"show": kept.get("show") is True}
+    return {"show": kept.get("show") is not False}
 
 
 def change(choice: Any, *, path: Path | None = None) -> dict[str, bool]:

@@ -490,13 +490,9 @@ test("inspection grid uses explicit appearance and shared Viewer spacing", () =>
   assert.equal(light.material.uniforms.color.value.getHexString(), "123456");
   assert.equal(light.material.transparent, true);
   assert.equal(light.material.depthWrite, false);
-  // Red X and green Y, a shade apart per appearance.
-  const dark = grid("dark");
-  for (const name of ["xAxisColor", "yAxisColor"]) {
-    assert.notEqual(light.material.uniforms[name].value.getHexString(), dark.material.uniforms[name].value.getHexString());
-  }
-  const { r, g } = light.material.uniforms.xAxisColor.value;
-  assert.ok(r > g, "the X axis is red");
+  // Every line alike: no axis lines through the origin.
+  assert.equal(light.material.uniforms.xAxisColor, undefined);
+  assert.equal(light.material.uniforms.yAxisColor, undefined);
 });
 
 test("a posed model's ground is sized from its REST placement, while the floor still drops under it", () => {

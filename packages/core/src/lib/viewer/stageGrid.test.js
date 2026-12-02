@@ -12,6 +12,8 @@ import {
   createGridMesh,
   GRID_FADE_END_FRAMINGS,
   GRID_FADE_START_FRAMINGS,
+  GRID_FOG_END_FRAMINGS,
+  GRID_FOG_START_FRAMINGS,
   GRID_LINE_DEFAULTS,
   GRID_TARGET_VISIBLE_CELLS,
   niceGridStep,
@@ -22,7 +24,7 @@ function createRuntime() {
   return { THREE, scene: new THREE.Scene() };
 }
 
-const style = { color: "#123456", xAxisColor: "#ff0000", yAxisColor: "#00ff00", opacity: 0.5 };
+const style = { color: "#123456", opacity: 0.5 };
 const hex = color => `#${color.getHexString()}`;
 
 test("grid steps are round: 1, 2 or 5 x 10^n, a major every 10 minors (5 after a 2)", () => {
@@ -37,7 +39,7 @@ test("grid steps are round: 1, 2 or 5 x 10^n, a major every 10 minors (5 after a
   }
 });
 
-test("about twenty minor cells cross the default framing, at any scale; density scales the count", () => {
+test("about fourteen cells cross the default framing, at any scale; density scales the count", () => {
   for (const [radius, scale] of [[12, VIEWER_SCENE_SCALE.CAD], [480, VIEWER_SCENE_SCALE.CAD], [0.12, VIEWER_SCENE_SCALE.URDF]]) {
     const framing = radius * 2 * DEFAULT_AUTO_ZOOM_PADDING;
     const cells = framing / buildGridConfig(radius, scale).cellSize;
@@ -60,13 +62,17 @@ test("the grid fills the default view and only dissolves far out; its square hol
   assert.equal(config.fadeStart, framing * GRID_FADE_START_FRAMINGS);
   assert.equal(config.fadeEnd, framing * GRID_FADE_END_FRAMINGS);
   assert.equal(config.size, config.fadeEnd * 2);
+  // The haze toward the horizon: past the default view's far side along the view, gone a few framings on.
+  assert.ok(GRID_FOG_START_FRAMINGS >= 0.5 && GRID_FOG_END_FRAMINGS > GRID_FOG_START_FRAMINGS * 3);
+  assert.equal(config.fogStart, framing * GRID_FOG_START_FRAMINGS);
+  assert.equal(config.fogEnd, framing * GRID_FOG_END_FRAMINGS);
 });
 
-test("graph paper: a cool blue ink the viewer and the snapshot share, majors heavier than minors", () => {
+test("fine even lines in a quiet blue-grey the viewer and the snapshot share, every line alike", () => {
   for (const appearance of ["light", "dark"]) {
     const { color, opacity } = GRID_LINE_DEFAULTS[appearance];
     const { r, g, b } = new THREE.Color(color);
-    assert.ok(b > r && g > r, `${appearance} ${color} is a cyan-blue, not a grey`);
+    assert.ok(b > r && g > r, `${appearance} ${color} is a cool blue-grey, not a neutral grey`);
     const viewer = viewGridDefaults(appearance);
     assert.deepEqual([viewer.color, viewer.opacity], [color, opacity], `the viewer's ${appearance} grid`);
     const snapshot = resolveCadGridSettings({ enabled: true }, { colorMode: appearance });
@@ -75,7 +81,7 @@ test("graph paper: a cool blue ink the viewer and the snapshot share, majors hea
   const { fragmentShader } = createGridMesh(THREE, { ...buildGridConfig(12, VIEWER_SCENE_SCALE.CAD), ...style }).material;
   const [, minorWidth] = fragmentShader.match(/gridLines\(plane \/ minorStep, ([\d.]+)/);
   const [, majorWidth] = fragmentShader.match(/gridLines\(plane \/ majorStep, ([\d.]+)/);
-  assert.ok(Number(majorWidth) > Number(minorWidth));
+  assert.equal(Number(majorWidth), Number(minorWidth), "the coarser family is drawn as the fine one is");
 });
 
 test("the grid is one shader quad on the XY plane, drawn behind what is on its plane and never picked", () => {
@@ -90,13 +96,15 @@ test("the grid is one shader quad on the XY plane, drawn behind what is on its p
   assert.equal(material.polygonOffset, true);
   assert.ok(material.polygonOffsetFactor > 0);
   assert.equal(hex(material.uniforms.color.value), "#123456");
-  assert.equal(hex(material.uniforms.xAxisColor.value), "#ff0000");
-  assert.equal(hex(material.uniforms.yAxisColor.value), "#00ff00");
+  // No red X or green Y through the origin: every line is the grid's one colour.
+  assert.equal(material.uniforms.xAxisColor, undefined);
+  assert.equal(material.uniforms.yAxisColor, undefined);
   assert.equal(material.uniforms.minorStep.value, config.cellSize);
   assert.equal(material.uniforms.majorStep.value, config.cellSize * config.majorEvery);
   // Anti-aliased with derivatives, faded by distance and by a grazing view.
   assert.match(material.fragmentShader, /fwidth/);
   assert.match(material.fragmentShader, /smoothstep\(fadeStart, fadeEnd/);
+  assert.match(material.fragmentShader, /smoothstep\(fogStart, fogEnd, vDepth\)/);
   const hits = [];
   grid.raycast(new THREE.Raycaster(), hits);
   assert.deepEqual(hits, []);

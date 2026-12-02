@@ -9,8 +9,8 @@
  * palette, never from a token. All of them need the same colours as the app.
  *
  * So they live here, ONCE, as the numbers `packages/ui/src/styles/tokens.css` declares:
- * `--background` `oklch(1 0 0)` / `#2c2c2c`, `--foreground` `oklch(0.145 0 0)` /
- * `oklch(0.985 0 0)`, and `--canvas` `oklch(0.94 0 0)` / `oklch(0.235 0 0)`, light / dark.
+ * `--background` `oklch(1 0 0)` / `#282b33`, `--foreground` `oklch(0.145 0 0)` /
+ * `oklch(0.985 0 0)`, and `--canvas` `#dbe1e9` / `#2c323d`, light / dark.
  * `canvas` is the content area behind every view, 2D and 3D: the board's canvas, the
  * schematic's surround, a drawing's and a 3D view's. Change a token and change these
  * together; `packages/ui/src/styles/canvas.test.js` reads the stylesheet and fails when any of
@@ -23,8 +23,8 @@
 
 /** `{ background, foreground, canvas }` as `#rrggbb`, per colour scheme. */
 export const APP_THEME_COLORS = Object.freeze({
-  light: Object.freeze({ background: "#ffffff", foreground: "#0a0a0a", canvas: "#ebebeb" }),
-  dark: Object.freeze({ background: "#2c2c2c", foreground: "#fafafa", canvas: "#1e1e1e" })
+  light: Object.freeze({ background: "#ffffff", foreground: "#0a0a0a", canvas: "#dbe1e9" }),
+  dark: Object.freeze({ background: "#282b33", foreground: "#fafafa", canvas: "#2c323d" })
 });
 
 /**

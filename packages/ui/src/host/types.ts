@@ -100,7 +100,7 @@ export interface ViewerHost {
    */
   navigationGizmo?: { value: 'axes' | 'cube'; onChange(value: 'axes' | 'cube'): void } | null;
   /**
-   * Whether the person's 3D views show the floor grid (off by default), and Display's Show grid that changes it: kept for
+   * Whether the person's 3D views show the floor grid (on by default), and Display's Show grid that changes it: kept for
    * every CAD view by the host as `navigationGizmo` is (`CadViewer`: its client's `grid`, `useShowGrid`). Absent: each
    * file keeps its own, as before.
    */

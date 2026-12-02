@@ -15,7 +15,7 @@ def read() -> dict[str, str]:
     except OSError:
         logging.getLogger(__name__).debug("could not read the viewport background", exc_info=True)
         mode = None
-    return {"mode": mode if mode in MODES else "light"}
+    return {"mode": mode if mode in MODES else "system"}
 
 
 def change(choice: object) -> None:

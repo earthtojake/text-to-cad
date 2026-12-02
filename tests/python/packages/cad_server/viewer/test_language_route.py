@@ -48,8 +48,8 @@ class ViewerLanguageTest(unittest.TestCase):
         finally:
             connection.close()
 
-    def test_background_is_light_until_chosen_and_persists_beside_language(self) -> None:
-        self.assertEqual(self.request("GET", section="background"), (200, {"mode": "light"}))
+    def test_background_is_system_until_chosen_and_persists_beside_language(self) -> None:
+        self.assertEqual(self.request("GET", section="background"), (200, {"mode": "system"}))
         self.request("PUT", {"locale": "ja"})
         for mode in ("dark", "system", "light"):
             self.assertEqual(self.request("PUT", {"mode": mode}, section="background"), (200, {"mode": mode}))

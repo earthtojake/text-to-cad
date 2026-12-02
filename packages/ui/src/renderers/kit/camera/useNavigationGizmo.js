@@ -36,7 +36,7 @@ export function useNavigationGizmo(navigation) {
 }
 
 /**
- * Whether the person's 3D views show the floor grid (off by default): Display's Show grid.
+ * Whether the person's 3D views show the floor grid (on by default): Display's Show grid.
  * @param {{ getSnapshot(): boolean, subscribe(listener: () => void): () => void, update(value: boolean): void } | null | undefined} grid
  * @returns {{ value: boolean, onChange: (value: boolean) => void } | null}  null with no store.
  */

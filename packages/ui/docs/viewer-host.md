@@ -612,7 +612,7 @@ through its client's `navigation` (`useNavigationGizmo` over the client's live s
 `/api/v1/settings`' `navigation`, the `navigation` section of `settings.json`, read as the view starts and when the
 person comes back to the page, in the one read that brings the Background too), so both apps share one choice;
 a host that keeps it itself hands its own, and one with neither gets the axis balls and no row. `showGrid` (`{ value, onChange }`) is the person's Show
-grid the same way (the client's `grid` store: `/api/v1/settings`' `grid`, the `grid` section of `settings.json`, off by
+grid the same way (the client's `grid` store: `/api/v1/settings`' `grid`, the `grid` section of `settings.json`, on by
 default): every 3D view's grid follows it and Display's Reset leaves it; a host with neither keeps the grid per file, as
 before. Display's card puts these, with the Background, in its lower section, the person's, under the file's own. `appSettings` (`{ id, label, checked, info?, disabled?, onCheckedChange }[]`, `info` the
 hint of an info icon beside the name; a `CadViewer` prop) are the host's own on/off settings: checkbox items of the app menu, in the
