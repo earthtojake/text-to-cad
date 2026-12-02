@@ -1475,6 +1475,8 @@ def _inspected(source: Any, ref: str | None, query: str | None, progress: Callab
             facts = get(f"/part/{prototype['key']}/{hit.kind}/{hit.ordinal}")
         except refs.RefError as error:  # an ordinal past the part's elements
             raise refs.RefError(str(error).replace("the part", hit.path or os.path.basename(str(path)), 1)) from None
+        if not isinstance(path, Path):
+            facts.setdefault("made_by", None)  # a model's: what made it is a live worker's to say, none here
         found.append({"ref": hit.ref, "path": hit.path, "part": prototype["name"],
                       "key": prototype["key"], "kind": hit.kind, "ordinal": hit.ordinal, "name": hit.name,
                       **refs.placed_facts(facts, matrix)})
