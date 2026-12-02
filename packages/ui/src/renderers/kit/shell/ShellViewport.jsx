@@ -19,8 +19,6 @@ import { buildRuntimeInitializationAlert } from "@cad/core/lib/viewer/webglSuppo
 import { THEME_FLOOR_MODES } from "@cad/core/lib/themeSettings.js";
 import ViewPlaneControl from "../camera/ViewPlaneControl.js";
 import AxisGizmo from "../camera/AxisGizmo.jsx";
-import { usePhoneCorner } from "./usePhoneCorner.js";
-import { useViewerMobile } from "../../../file-viewer/responsive.js";
 import { DEFAULT_NAVIGATION_GIZMO, normalizeNavigationGizmo } from "../camera/navigationGizmo.js";
 import { CAD_DEFAULT_VERTICAL_FOV_DEGREES, explicitViewerFocalLength, perspectiveDistanceScale } from "../camera/cameraLens.js";
 import { PREVIEW_AUTO_ROTATE_SPEED } from "../camera/orbitControls.js";
@@ -169,9 +167,6 @@ const ShellViewport = forwardRef(function ShellViewport({
   const tRef = useRef(t);
   tRef.current = t;
   const interactionHostRef = useRef(null);
-  // On a phone the corner's control stands under the strip and its row, and only where it fits above Quick Edit.
-  const mobile = useViewerMobile();
-  const corner = usePhoneCorner(interactionHostRef, mobile && viewCube && !isLoading, normalizeNavigationGizmo(navigationGizmo));
   const mountRef = useRef(null);
   const runtimeRef = useRef(null);
   const perspectiveChangeRef = useRef(onPerspectiveChange);
@@ -1320,15 +1315,13 @@ const ShellViewport = forwardRef(function ShellViewport({
       {overlay}
       {/* The corner's control is the tools view's: preview has none to draw or keep in step with the orbit,
           a model still loading has none to orient, and a compact view (`viewCube`) has no room. */}
-      {viewCube && !isLoading && (!mobile || corner.shown) && <div className="pointer-events-none absolute inset-0">
+      {viewCube && !isLoading && <div className="pointer-events-none absolute inset-0">
       {normalizeNavigationGizmo(navigationGizmo) === "axes" ? <AxisGizmo
         orientation={viewPlaneOrientation}
         // Close into the top-right corner (the bottom row is Quick Edit's), where the cube stands.
         offsetRight={VIEWPORT_CORNER_INSET_PX}
         inset={AXIS_GIZMO_INSET_PX}
         offsetTop={AXIS_GIZMO_TOP}
-        phoneOffsetTop={corner.top}
-        phoneSize={corner.size}
         scheme={appearance}
         activeViewPlaneFace={activeViewPlaneFace}
         activateViewPlaneFace={activateViewPlaneFace}
@@ -1342,8 +1335,8 @@ const ShellViewport = forwardRef(function ShellViewport({
         // Close into the top-right corner (the bottom row is Quick Edit's), clear of the canvas's left edge: the cube's
         // box is larger than the cube, whose labels overhang it.
         viewPlaneOffsetRight={VIEWPORT_CORNER_INSET_PX}
-        viewPlaneOffsetTop={mobile ? corner.top : VIEWPORT_CUBE_TOP}
-        viewPlaneSize={mobile ? corner.size : VIEWPORT_CUBE_SIZE}
+        viewPlaneOffsetTop={VIEWPORT_CUBE_TOP}
+        viewPlaneSize={VIEWPORT_CUBE_SIZE}
         compact={false}
         activeViewPlaneFace={activeViewPlaneFace}
         viewPlaneFaces={VIEW_PLANE_FACES}

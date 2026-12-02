@@ -1,6 +1,5 @@
 import { memo, useContext, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { axisColors } from "@cad/core/lib/viewportTheme.js";
-import { useViewerMobile } from "../../../file-viewer/responsive.js";
 import { ViewerHostContext } from "../../../host/context.js";
 import { useI18n } from "../../../i18n/react.js";
 import { useControlUsage } from "../../../usage/controls.js";
@@ -10,25 +9,25 @@ import {
 
 /**
  * The axis balls: the default way a 3D view's corner turns the camera (the other is the view cube,
- * `ViewPlaneControl.js`; the person picks one in Display, `NAVIGATION_GIZMOS`). In the viewer's first orientation
- * sphere's shell (a faint disc with a hairline rim and two orbit ellipses), a stem from the centre to each of the six
+ * `ViewPlaneControl.js`; the person picks one in Display, `NAVIGATION_GIZMOS`). With nothing behind them, a stem from the centre to each of the six
  * axis ends, solid in the axis's colour: a positive end's a large ball of the colour with its letter, bold, in white; a
- * negative end's a smaller ring of the colour dimmed, on a thinner stem, that fills and says "−X" under the pointer.
+ * negative end's a smaller ring of the colour dimmed, on a thinner stem, that fills under the pointer.
  * They turn with the camera, drawn back to front, those turned away dimmer and a touch smaller. The first sphere's yellow
  * centre ball is Home, drawn over everything, so it can always be pressed.
  *
  * A click on a ball looks down its axis at the model, as a cube's face does; on the axis already looked down, from the
- * other side. A drag anywhere on the shell orbits, as a drag across the cube does. Every ball is a button with its
- * view's name (`viewCube.view.*`), in the Tab order Home, X, Y, Z, -X, -Y, -Z. On a touch screen the shell is larger,
- * every button 36px, and a tap within 22px of a ball's centre picks the nearest ball.
+ * other side. A drag anywhere within its circle orbits, as a drag across the cube does. Every ball is a button with its
+ * view's name (`viewCube.view.*`), in the Tab order Home, X, Y, Z, -X, -Y, -Z. A finger's tap within 22px of a ball's
+ * centre picks the nearest ball. A phone has no corner control.
  */
 
 // The views each ball turns to, in the view's language (`viewCube.view.*`).
 const BALL_SIDES = Object.freeze({ x: "right", xNeg: "left", y: "back", yNeg: "front", z: "top", zNeg: "bottom" });
-// The box the shell is drawn in (the 0–100 view box): 8rem on a desktop, a positive ball then 27px across, its letter
-// 16px bold; 120px on a phone, less where the room is less (`usePhoneCorner`, down to 88px).
-const DESKTOP_SIZE_PX = 128;
-const PHONE_SIZE_PX = 120;
+// The box the axis balls are drawn in (the 0–100 view box), a little under the view cube's: a positive ball then 16px
+// across (`GIZMO_BALL_RADIUS`), its letter 11px bold.
+const SIZE_PX = 88;
+// A positive ball's letter, in view-box units: 11px in the 88px box.
+const LETTER_UNITS = 12.5;
 // How far from a ball's centre a press still picks it: a finger's 22px (a 44px circle), a pointer's few.
 const TOUCH_REACH_PX = 22;
 const POINTER_REACH_PX = 3;
@@ -38,11 +37,10 @@ const DRAG_SLOP_TOUCH_PX = 6;
 // The first sphere's yellow centre ball.
 const HOME_FILL = "#fcd74a";
 const HOME_RIM = "#b8901a";
-// The gizmo's own ink per viewport scheme: the disc and its rim (a faint pane over the picture), its orbits, and what a
-// ball turned away fades toward.
+// What a ball turned away fades toward, per viewport scheme: the viewport's own tone.
 const GIZMO_INK = Object.freeze({
-  dark: Object.freeze({ disc: "rgba(0, 0, 0, 0.16)", rim: "rgba(255, 255, 255, 0.13)", orbit: "rgba(255, 255, 255, 0.07)", backdrop: "#24272d" }),
-  light: Object.freeze({ disc: "rgba(255, 255, 255, 0.45)", rim: "rgba(0, 0, 0, 0.11)", orbit: "rgba(0, 0, 0, 0.06)", backdrop: "#e7e9ec" })
+  dark: Object.freeze({ backdrop: "#24272d" }),
+  light: Object.freeze({ backdrop: "#e7e9ec" })
 });
 
 const percent = value => `${value}%`;
@@ -54,10 +52,6 @@ function AxisGizmo({
   offsetRight,
   inset = 0,
   offsetTop,
-  // On a phone, under the strip that spans the view's top.
-  phoneOffsetTop = offsetTop,
-  // On a phone, the box's size where the room under the strip is less than its own (`usePhoneCorner`).
-  phoneSize = PHONE_SIZE_PX,
   scheme = "light",
   // The view preset on screen (`useViewportCamera`'s), ringed as the first sphere ringed it.
   activeViewPlaneFace = "",
@@ -68,11 +62,11 @@ function AxisGizmo({
   const orientation = useSyncExternalStore(orientationStore.subscribe, orientationStore.getSnapshot, orientationStore.getSnapshot);
   const usage = useControlUsage();
   const { t } = useI18n();
-  const mobile = useViewerMobile();
   // Less motion, the host's (`environment.reducedMotion`) beside the system's (`motion-reduce:`): a ball lights at once.
   const still = useContext(ViewerHostContext)?.environment?.reducedMotion === true;
   const eased = classes => (still ? "" : classes);
   const [hoveredId, setHoveredId] = useState("");
+  const [pressedId, setPressedId] = useState("");
   const [dragging, setDragging] = useState(false);
   const draggedRef = useRef(false);
   const pointerTypeRef = useRef("mouse");
@@ -82,7 +76,7 @@ function AxisGizmo({
 
   const colors = axisColors(scheme);
   const balls = gizmoBalls(orientation);
-  const size = mobile ? phoneSize : DESKTOP_SIZE_PX;
+  const size = SIZE_PX;
   const unitsPerPx = 100 / size;
 
   const turnTo = id => {
@@ -142,13 +136,15 @@ function AxisGizmo({
   };
   const hoverProps = id => ({
     onPointerEnter: event => { if (event.pointerType === "mouse" && !dragCleanupRef.current) setHoveredId(id); },
-    onPointerLeave: () => setHoveredId(current => (current === id ? "" : current)),
+    onPointerLeave: () => { setHoveredId(current => (current === id ? "" : current)); setPressedId(current => (current === id ? "" : current)); },
+    onPointerDown: () => setPressedId(id),
+    onPointerUp: () => setPressedId(""),
     onFocus: event => { if (event.currentTarget.matches(":focus-visible")) setHoveredId(id); },
     onBlur: () => setHoveredId(current => (current === id ? "" : current))
   });
   const order = Object.fromEntries(balls.map((ball, index) => [ball.id, index]));
   const ink = GIZMO_INK[scheme === "dark" ? "dark" : "light"];
-  const buttonPx = mobile ? 36 : 28;
+  const buttonPx = 24;
   // A button of the scale's size, centred on (`x`, `y`) in the view box.
   const centred = (x, y, zIndex) => ({ left: percent(x), top: percent(y), width: buttonPx, height: buttonPx, zIndex, transform: "translate(-50%, -50%)" });
   const ballButtonClass = "pointer-events-auto absolute cursor-pointer rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
@@ -158,16 +154,20 @@ function AxisGizmo({
     const base = ball.positive ? colors[ball.axis] : `color-mix(in oklch, ${colors[ball.axis]} 72%, ${ink.backdrop})`;
     return hovered ? colors[ball.axis] : `color-mix(in oklch, ${base} ${Math.round(100 - (1 - ball.depth) * 28)}%, ${ink.backdrop})`;
   };
-  const back = balls.filter(ball => ball.z < 0), front = balls.filter(ball => ball.z >= 0);
-  const drawStem = ball => (
-    <line key={`${ball.id}-stem`} x1={GIZMO_CENTER} y1={GIZMO_CENTER} x2={ball.x} y2={ball.y} stroke={colourOf(ball, false)}
-      strokeWidth={ball.positive ? 3.4 : 2.6} strokeLinecap="round" pointerEvents="none" data-gizmo-stem={ball.id} />
-  );
+  // A stem runs from the centre to its ball's edge, never into it: nothing is drawn inside a ring. None where the ball
+  // stands over the centre (its axis looked straight down).
+  const drawStem = ball => {
+    const dx = ball.x - GIZMO_CENTER, dy = ball.y - GIZMO_CENTER, length = Math.hypot(dx, dy);
+    if (length <= ball.r) return null;
+    const end = (length - ball.r) / length;
+    return <line key={`${ball.id}-stem`} x1={GIZMO_CENTER} y1={GIZMO_CENTER} x2={GIZMO_CENTER + dx * end} y2={GIZMO_CENTER + dy * end}
+      stroke={colourOf(ball, false)} strokeWidth={ball.positive ? 3.4 : 2.6} strokeLinecap="butt" pointerEvents="none" data-gizmo-stem={ball.id} />;
+  };
   const drawBall = ball => {
     const hovered = hoveredId === ball.id, active = activeViewPlaneFace === ball.id;
-    const colour = colourOf(ball, hovered);
+    const colour = pressedId === ball.id ? `color-mix(in oklch, ${colors[ball.axis]} 80%, black)` : colourOf(ball, hovered);
     const letter = ball.axis.toUpperCase();
-    // Under the pointer a ball grows a little in a soft ring of its colour; a ring fills and says its end.
+    // Under the pointer a ball grows a little in a soft ring of its colour, and a ring fills; pressed, it darkens.
     const filled = ball.positive || hovered;
     return (
       <g key={ball.id} data-gizmo-ball={ball.id} data-depth={ball.depth.toFixed(3)} pointerEvents="none">
@@ -177,11 +177,13 @@ function AxisGizmo({
           style={{ transform: hovered ? "scale(1.08)" : "scale(1)", transformBox: "fill-box", transformOrigin: "center" }}>
           {filled
             ? <circle cx={ball.x} cy={ball.y} r={ball.r} fill={colour} />
-            : <circle cx={ball.x} cy={ball.y} r={ball.r - 1.1} fill={ink.backdrop} fillOpacity="0.55" stroke={colour} strokeWidth="2.2" />}
-          {filled ? <text x={ball.x} y={ball.y} dy="0.05em" textAnchor="middle" dominantBaseline="central" fontWeight={ball.positive ? 800 : 700}
-            fontSize={ball.positive ? ball.r * 1.2 : ball.r * 1.05} letterSpacing={ball.positive ? 0 : -0.3}
+            // A ring's hole is a faint tint of its own colour: it reads as part of the ring over any picture, and what is
+            // behind it shows only dimly.
+            : <circle cx={ball.x} cy={ball.y} r={ball.r - 1.1} fill={colour} fillOpacity="0.28" stroke={colour} strokeWidth="2.2" />}
+          {ball.positive ? <text x={ball.x} y={ball.y} dy="0.05em" textAnchor="middle" dominantBaseline="central" fontWeight={800}
+            fontSize={LETTER_UNITS}
             fill={hovered ? "#ffffff" : `color-mix(in oklch, #ffffff ${Math.round(100 - (1 - ball.depth) * 18)}%, ${ink.backdrop})`} aria-hidden="true">
-            {ball.positive ? letter : `\u2212${letter}`}
+            {letter}
           </text> : null}
         </g>
       </g>
@@ -190,7 +192,7 @@ function AxisGizmo({
   const homeHovered = hoveredId === "home";
   return (
     <div className="pointer-events-none absolute z-30" data-nav-gizmo="axes"
-      style={{ right: `calc(var(--cad-viewport-corner-right, ${offsetRight}px) + ${inset}px)`, top: mobile ? phoneOffsetTop : offsetTop }}>
+      style={{ right: `calc(var(--cad-viewport-corner-right, ${offsetRight}px) + ${inset}px)`, top: offsetTop }}>
       <div ref={rootRef} role="group" aria-label={t("display.navigation.axes")}
         className={`pointer-events-none relative touch-none select-none ${scheme === "dark" ? "text-white" : "text-black"}`} style={{ width: size, height: size }}
         onPointerDown={event => { event.stopPropagation(); startDrag(event); }}
@@ -198,22 +200,18 @@ function AxisGizmo({
         onDoubleClick={event => event.stopPropagation()}
         onContextMenu={event => event.stopPropagation()}>
         <svg className="absolute inset-0 h-full w-full overflow-visible" viewBox="0 0 100 100" aria-hidden="true">
-          {/* The shell: a faint pane with a hairline rim, and the first sphere's two orbits. */}
-          <circle cx={GIZMO_CENTER} cy={GIZMO_CENTER} r={GIZMO_DISC_RADIUS} fill={ink.disc} stroke={ink.rim} strokeWidth="0.8" data-gizmo-disc="" />
-          <ellipse cx={GIZMO_CENTER} cy={GIZMO_CENTER} rx="32" ry="12.6" fill="none" stroke={ink.orbit} strokeWidth="0.8" />
-          <ellipse cx={GIZMO_CENTER} cy={GIZMO_CENTER} rx="15" ry="32" fill="none" stroke={ink.orbit} strokeWidth="0.8" />
-          {/* Back to front: the stems and balls behind the centre, then those in front of it, and over everything the
-              yellow centre ball, Home, which a ball looked straight down at never hides. */}
-          {back.map(drawStem)}
-          {back.map(drawBall)}
-          {front.map(drawStem)}
-          {front.map(drawBall)}
+          {/* Strictly back to front, each stem then its ball, so a ball occludes every stem and ball behind it; over
+              everything the yellow centre ball, Home, which a ball looked straight down at never hides. */}
+          {balls.map(ball => [drawStem(ball), drawBall(ball)])}
+          {/* Home, over everything (its hover ring over the stems too), lit as a ball is: a soft ring of its yellow and a
+              little growth under the pointer or the keyboard's focus, darker pressed. */}
           <g pointerEvents="none" data-gizmo-centre="">
-            <circle cx={GIZMO_CENTER} cy={GIZMO_CENTER} r={GIZMO_HOME_RADIUS + 2.4} fill={HOME_FILL} fillOpacity="0.22" opacity={homeHovered ? 1 : 0}
-              className={eased("transition-opacity duration-150 motion-reduce:transition-none")} />
-            <circle cx={GIZMO_CENTER} cy={GIZMO_CENTER} r={GIZMO_HOME_RADIUS} fill={HOME_FILL} stroke={HOME_RIM} strokeOpacity="0.55" strokeWidth="0.9"
-              className={eased("transition-transform duration-150 ease-out motion-reduce:transition-none")}
-              style={{ transform: homeHovered ? "scale(1.12)" : "scale(1)", transformBox: "fill-box", transformOrigin: "center" }} />
+            {homeHovered ? <circle cx={GIZMO_CENTER} cy={GIZMO_CENTER} r={GIZMO_HOME_RADIUS * 1.08 + 2.6} fill="none" stroke={HOME_RIM}
+              strokeOpacity="0.45" strokeWidth="2.4" data-gizmo-hover="" /> : null}
+            <circle cx={GIZMO_CENTER} cy={GIZMO_CENTER} r={GIZMO_HOME_RADIUS} fill={pressedId === "home" ? `color-mix(in oklch, ${HOME_FILL} 80%, black)` : HOME_FILL}
+              stroke={HOME_RIM} strokeOpacity="0.55" strokeWidth="0.9"
+              className={eased("transition-transform duration-100 ease-out motion-reduce:transition-none")}
+              style={{ transform: homeHovered ? "scale(1.08)" : "scale(1)", transformBox: "fill-box", transformOrigin: "center" }} />
           </g>
         </svg>
         {/* The shell takes the drags and the presses between the balls; nothing outside it does. */}
@@ -223,7 +221,7 @@ function AxisGizmo({
         {/* Home, the yellow ball: first in the Tab order (the scale's button, for the keyboard), and for the pointer its
             own drawn size, over every ball as its drawing is, so a ball behind it keeps the rest of its face. */}
         <button type="button" aria-label={t("viewCube.home")} data-gizmo-home="" className={ballButtonClass + " pointer-events-none!"}
-          style={{ ...centred(GIZMO_CENTER, GIZMO_CENTER, 20), width: mobile ? 36 : 24, height: mobile ? 36 : 24 }}
+          style={{ ...centred(GIZMO_CENTER, GIZMO_CENTER, 20), width: 24, height: 24 }}
           onClick={event => { event.stopPropagation(); if (clicked(event)) home(); }}
           onFocus={event => { if (event.currentTarget.matches(":focus-visible")) setHoveredId("home"); }}
           onBlur={() => setHoveredId(current => (current === "home" ? "" : current))} />

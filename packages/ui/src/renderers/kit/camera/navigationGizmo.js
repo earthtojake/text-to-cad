@@ -18,13 +18,13 @@ export const GIZMO_BALLS = Object.freeze([
 ].map(ball => Object.freeze({ ...ball, direction: VIEW_PLANE_FACES.find(face => face.id === ball.id).direction })));
 
 // The drawing, in the gizmo's 0-100 view box, in the proportions of a CAD axis gizmo measured at the pixel, against the
-// shell's radius R: a ball's centre 0.55 R out; a positive end's ball 0.44 R across (`GIZMO_BALL_RADIUS`), a negative
+// shell's radius R: a ball's centre 0.55 R out; a positive end's ball 0.39 R across (`GIZMO_BALL_RADIUS`), a negative
 // end's ring 0.27 R (`GIZMO_RING_RADIUS`), each a touch smaller turned away (`GIZMO_DEPTH_SHRINK`); the centre's yellow
 // ball, the opening view's (Home), under half a positive ball.
 export const GIZMO_CENTER = 50;
 export const GIZMO_DISC_RADIUS = 47;
 export const GIZMO_AXIS_LENGTH = 26;
-export const GIZMO_BALL_RADIUS = 10.4;
+export const GIZMO_BALL_RADIUS = 9.2;
 export const GIZMO_RING_RADIUS = 6.4;
 export const GIZMO_DEPTH_SHRINK = 0.1;
 export const GIZMO_HOME_RADIUS = 4.6;
