@@ -685,16 +685,16 @@ class _Child:
     One check at a time each; an idle one is taken again (``take``), a busy one never, and one stopped at a limit,
     lost or answering nothing is ended (``end``) and the next check starts another. It reads each check on its
     standard input, a line, and says it answered on its standard output, a line; it ends with its caller (the pipe
-    closing)."""
+    closing). Idle ones are kept by their Python and the program they run (``_CHILD``)."""
 
-    _IDLE: dict[str, list["_Child"]] = {}
+    _IDLE: dict[tuple[str, str], list["_Child"]] = {}
     _LOCK = None
 
     def __init__(self, process: Any) -> None:
         import queue
         import threading
 
-        self.process, self.python = process, ""
+        self.process, self.kept = process, ("", "")
         self.said: "queue.Queue[bool]" = queue.Queue()
 
         def heard() -> None:
@@ -714,7 +714,7 @@ class _Child:
         if cls._LOCK is None:
             cls._LOCK = threading.Lock()
         with cls._LOCK:
-            idle = cls._IDLE.setdefault(python, [])
+            idle = cls._IDLE.setdefault((python, _CHILD), [])
             while idle:
                 found = idle.pop()
                 if found.process.poll() is None:
@@ -722,7 +722,7 @@ class _Child:
         process = subprocess.Popen([python, "-P", "-c", _CHILD], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                    env=env, **windowless())
         child = cls(process)
-        child.python = python
+        child.kept = (python, _CHILD)
         return child
 
     def ask(self, request: dict[str, Any], written: Path) -> None:
@@ -740,7 +740,7 @@ class _Child:
 
     def give_back(self) -> None:
         with type(self)._LOCK:
-            type(self)._IDLE.setdefault(self.python, []).append(self)
+            type(self)._IDLE.setdefault(self.kept, []).append(self)
 
     def end(self) -> None:
         if self.process.poll() is None:
@@ -769,26 +769,39 @@ def _child() -> None:
     on its standard output that says so; warm, its kernel loaded, for the next. Its standard output is otherwise its
     standard error's (the kernel's and a library's prints never reach its caller's answer). The pipe comes on its
     standard input and is taken aside before anything reads it (``places.standard_input_aside``: on Windows a thread
-    reading standard input would hold the integration's first import of a DLL), read between checks alone: at its
-    end of file the caller is gone, and so is this process."""
+    reading standard input would hold the integration's first import of a DLL), read by a thread of its own: at its
+    end of file the caller is gone, and so is this process at once, a check it was measuring left unanswered (1)."""
+    import queue
+    import threading
+
     from cad.engine.places import standard_input_aside
 
     told = os.dup(1)  # where this process says it answered: its standard output, before that is its standard error's
     os.dup2(2, 1)
     caller = standard_input_aside()
-    pending = b""
-    while True:
-        while b"\n" not in pending:
+    lines: "queue.Queue[bytes]" = queue.Queue()
+    busy = threading.Event()
+
+    def heard() -> None:
+        pending = b""
+        while True:
             try:
-                read = os.read(caller, 65536)
+                read = os.read(caller, 65536)  # a descriptor: no lock of a file object's is held as this process ends
             except OSError:
                 read = b""
             if not read:
-                os._exit(0)  # the caller is gone
+                os._exit(1 if busy.is_set() else 0)  # the caller is gone
             pending += read
-        line, _, pending = pending.partition(b"\n")
-        asked = json.loads(line)
+            while b"\n" in pending:
+                line, _, pending = pending.partition(b"\n")
+                busy.set()  # a check asked is one being measured, from the moment it is read
+                lines.put(line)
+
+    threading.Thread(target=heard, name="cad-check-caller", daemon=True).start()
+    while True:
+        asked = json.loads(lines.get())
         Path(asked["answer"]).write_text(_measured_line(asked["request"]), encoding="utf-8")
+        busy.clear()
         os.write(told, b"\n")
 
 

@@ -1509,9 +1509,11 @@ class StatesTest(unittest.TestCase):
             forever = manufacturing._CHILD.replace(
                 "_child()", "import cad.trimesh._check as c, time; c.measure = lambda *a: time.sleep(3600); _child()")
             request = {"type": "stl", "source": path, "process": "printing", "resolved": resolved, "candidates": False}
-            orphan = subprocess.Popen([sys.executable, "-c", forever, json.dumps(request), str(answer)],
-                                      stdin=subprocess.PIPE, env={**os.environ, "PYTHONPATH": os.pathsep.join(sys.path)})
+            orphan = subprocess.Popen([sys.executable, "-c", forever], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                      env={**os.environ, "PYTHONPATH": os.pathsep.join(sys.path)})
             self.addCleanup(orphan.kill)
+            self.addCleanup(orphan.stdout.close)
+            orphan.stdin.write((json.dumps({"request": request, "answer": str(answer)}) + "\n").encode())
             orphan.stdin.close()
             self.assertEqual((orphan.wait(120), answer.exists()), (1, False))
 
