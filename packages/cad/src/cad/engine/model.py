@@ -32,8 +32,8 @@ its body gave it no label. A model is a pure function of its source, so a second
 build hands back a new placement of the same result -- new objects sharing the first call's
 geometry -- rather than running the body again: a child used four times is one prototype placed
 four times. A child writes the files it declares, as a target does: once a build, from its own
-document (``BuildContext.children``, ``build``). Called outside a build, a model asks its warm
-worker to build it.
+document (``BuildContext.children``, ``build``). Called outside a build, a model asks its script's worker
+to build it (``cad.engine.workers``), else builds in its caller's own process, which says why once.
 
 ``xbf(shape, name=...)`` hands a shape over: no function, no body to run again (``api.hand_over``); it writes
 its ``.xbf`` at the path given second (``xbf(shape, "crate.xbf", name=...)``), else ``<name>.xbf``, a relative path
@@ -241,16 +241,14 @@ class Model:
         try:
             built = self.build(log=log if program else None)
         except (ConnectionError, api.EngineError) as error:
-            # The engine not reached, or refusing the call before any build (``api._ask``): one line,
-            # said only if nothing catches it (``_told``).
+            # The worker gone under the build, or refusing the call before any build (``api._in_worker``): one
+            # line, said only if nothing catches it (``_told``).
             _told(error, f"cad: {error}")
             raise
         finally:
             _CONTEXT.program = previous
         if program:
             reported(built.models, built.wall, built.fresh, False)
-        # Once a run, after its report: the server is another release than this library, under one contract.
-        api.say_notice()
         if not built.ok:
             error = api.EngineError(next(row.get("error", "model failed") for row in built.models if not row.get("ok")))
             if program:
@@ -288,10 +286,10 @@ class Model:
         return [Target(output.kind, self._path(output.kind, output.out), output.tolerance, output.angle)
                 for output in self.files()]
 
-    # --- the verbs, through the daemon (``cad.engine.api``) -----------------------------
+    # --- the verbs (``cad.engine.api``) ---------------------------------------------------
 
     def build(self, *, verify: bool = False, profile: bool = False, log: Callable[[str], None] | None = None, daemon: bool = True) -> Any:
-        """Build this model, through the daemon (``daemon=False``: in this process): it and every
+        """Build this model in its script's worker (``daemon=False``: in this process): it and every
         child model it calls write what their decorators declare, when the script explicitly calls it (``api.build_script``); a ``Report``. ``verify`` runs every body
         the memo would replay and compares its result with the logged one. ``profile`` measures
         the actual build call without forcing cache misses (engine README, Profiling)."""

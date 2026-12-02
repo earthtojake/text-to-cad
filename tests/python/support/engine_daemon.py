@@ -32,6 +32,10 @@ import time
 from pathlib import Path
 from typing import Any, Callable, Sequence
 
+# seam S1: a suite of the server's builds a run's models through it, as before a script had a worker of its own
+# (``api.SEAM_S1``), so its pages and verbs see what the run built; the children it runs inherit it.
+os.environ["CAD_SEAM_S1"] = "1"
+
 SITE = Path(__file__).resolve().parent / "engine_journal"
 JOURNAL = "CAD_TEST_JOURNAL"
 HELD_SECONDS = 10.0

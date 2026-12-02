@@ -306,11 +306,16 @@ def start_engine(top: str, env: dict[str, str]) -> str | None:
 
 
 def stop_engine(top: str, engine_dir: str) -> None:
-    """Stop the engine daemon a file left running in its own engine directory, if it left one."""
+    """Stop the engine daemon a file left running in its own engine directory, if it left one, and retire every
+    script's worker its builds left there (``workers.retire_all``)."""
     try:
         names = os.listdir(engine_dir)
     except FileNotFoundError:
         return
+    if os.path.isdir(os.path.join(engine_dir, "workers")):
+        env = {**os.environ, "CAD_ENGINE_DIR": engine_dir, "PYTHONPATH": _source_path(top)}
+        subprocess.run([sys.executable, "-P", "-c", "from cad.engine import workers; workers.retire_all()"],
+                       env=env, capture_output=True, text=True, timeout=ENGINE_STOP_SECONDS)
     if not any(name.endswith((".door", ".port")) for name in names):
         return
     env = {**os.environ, "CAD_ENGINE_DIR": engine_dir, "PYTHONPATH": _source_path(top)}
@@ -590,6 +595,7 @@ def run_files(files: list[str], top: str, jobs: int, verbose: bool, print_weight
 
     from tests.python.support.engine_daemon import register
 
+    os.environ.pop("CAD_SEAM_S1", None)  # seam S1: the server's suites' own, set as each imports its support
     stop = threading.Event()
     beating = threading.Thread(target=_heartbeat, args=(running, lock, stop, top), name="heartbeat", daemon=True)
     beating.start()

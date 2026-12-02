@@ -305,11 +305,25 @@ class MemoTest(MemoCase):
         def probe():
             return None
 
-        # Through the daemon, the request carries it to the worker's build.
+        # Through the script's worker, the request carries it to the worker's build.
         asked = []
         answer = {"done": [{"ok": True, "model": "probe"}], "worker": {}}
-        with mock.patch.object(api, "_ask", side_effect=lambda message, *_relays: asked.append(message) or answer), \
-                contextlib.redirect_stdout(io.StringIO()):
+
+        class Worker:
+            key = "0" * 16
+
+            def request(self, message, *_relays):
+                asked.append(message)
+                return answer, b""
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *_exc):
+                pass
+
+        with mock.patch("cad.engine.workers.reach", lambda *_args, **_kwargs: Worker()), \
+                mock.patch.dict(os.environ, {"CAD_SEAM_S1": "0"}), contextlib.redirect_stdout(io.StringIO()):
             probe.build(verify=True)
             probe.build()
             probe.build(verify=True)
