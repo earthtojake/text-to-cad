@@ -36,6 +36,18 @@ const CLIP_OFF = Object.freeze({ clip: { enabled: false, axis: "x", invert: fals
 const suffixKind = path => String(path || "").split(/[?#]/)[0].split(".").pop().toLowerCase();
 
 /**
+ * An STL that holds fewer whole triangles than its header counts (`meshReader.js`'s `readShort`: `held` of `stated`):
+ * those it holds are drawn, and the card says part of the model may be missing. A warning the person can put away and
+ * work on under; nothing to retry or report, since reading the same bytes again reads the same triangles.
+ */
+function readShortAlert(fileRef, { held, stated }, t, locale) {
+  const number = value => new Intl.NumberFormat(locale).format(value);
+  return { severity: "warning", blocking: false, reportable: false, summary: t("alert.readShort.summary"),
+    title: t("alert.readShort.title"), message: t("alert.readShort.message", { file: fileRef, held: number(held), stated: number(stated) }),
+    recovery: t("alert.readShort.recovery") };
+}
+
+/**
  * An STL's bodies (`stlBodies.js`, split in the STL worker), once its first scene -- one body, the whole file -- is on
  * screen: a scene of a body a part in its place where there are several, owned here, else null.
  */
@@ -63,7 +75,7 @@ function useStlBodies(value, name) {
  * clips and rigid nodes, a 3MF's or an STL's objects), never a second file.
  */
 function MeshSurface({ view, data }) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const host = useViewerHost();
   const workspace = useViewServices({ view, data });
   const { client } = workspace;
@@ -81,7 +93,9 @@ function MeshSurface({ view, data }) {
   // An STL draws its bodies once they are split; anything else its value's scene.
   const bodies = useStlBodies(value, view.file.name);
   const scene = bodies || value?.scene || null;
-  const loadAlert = useMemo(() => documentAlert(loaded, { name: workspace.modelKey, t, empty: Boolean(value?.empty), sliced: Boolean(value?.sliced) }), [loaded, value, workspace.modelKey, t]);
+  // An STL cut short draws the triangles it holds, under a warning that counts them (`readShort`), when nothing else is said.
+  const loadAlert = useMemo(() => documentAlert(loaded, { name: workspace.modelKey, t, empty: Boolean(value?.empty), sliced: Boolean(value?.sliced) })
+    || (value?.readShort ? readShortAlert(workspace.modelKey, value.readShort, t, locale) : null), [loaded, value, workspace.modelKey, t, locale]);
   // A GLB and a 3MF have a unit; an STL has bodies (`stlBodies.js`) and no unit, so nothing to measure in.
   const measurable = kind !== "stl";
   const toolModes = measurable ? MEASURED_TOOL_MODES : STL_TOOL_MODES;
