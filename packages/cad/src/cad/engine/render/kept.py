@@ -299,8 +299,10 @@ class Kept:
 
     def fact(self, key: str, kind: str, ordinal: int, version: str | None = None) -> dict[str, Any]:
         """What cad-occt measures of one face, edge or vertex of part ``key`` now (``serve._topology_fact``), with
-        ``meshed`` None (an inspection meshes nothing) and, of an ``.xbf``, ``made_by`` None (no worker is asked
-        here). A part the file does not hold, or an ordinal past its elements, is a ``KeyError`` saying so."""
+        ``meshed`` None (an inspection meshes nothing) and, of an ``.xbf``, ``made_by``: what made the element, as the
+        record its build wrote in the file says it of the element's name (``provenance.made_by``), else None. A part
+        the file does not hold, or an ordinal past its elements, is a ``KeyError`` saying so."""
+        from cad.engine import provenance
         from cad.engine.serve import _topology_fact
 
         self.inspected(version)
@@ -310,7 +312,13 @@ class Kept:
         if kind == "face":
             found["meshed"] = None
         if self.path.suffix.lower() == ".xbf":
-            found["made_by"] = None
+            structure = self.read_structure or {}
+            prototype = next((p for p in structure.get("prototypes") or [] if p["key"] == key), {})
+            name = (prototype.get(f"{kind}Names") or {}).get(str(ordinal))
+            try:
+                found["made_by"] = provenance.made_by(self.path, key, name, structure.get("closure"))
+            except Exception:  # noqa: BLE001 - what made it never fails the facts
+                found["made_by"] = None
         return found
 
     def draw(self, stills: list[Any], *, release: bool = False) -> list[tuple[bytes, dict[str, Any]]]:
