@@ -1934,10 +1934,18 @@ async function failuresGate() {
   const drawn = page => page.waitForFunction(() => { const b = window.__cadModelBounds?.(); return Array.isArray(b?.min) && b.min.some((v, i) => b.max[i] - v > 0); }, null, { timeout: 120_000 });
   const idOf = async (page, file) => (await (await page.request.get(`${base}/api/documents?path=${encodeURIComponent(path.join(root, file))}`,
     { headers: { Connection: "close" } })).json()).id;
+  // Every case here needs the page's reader at work, so its viewer's store holds nothing and keeps nothing: a document
+  // whose every piece is kept is shown with no reader at all (`diskReadGate`).
+  const unkept = page => page.route(/\/api\/derived(?:\?|$)/, (route) => {
+    const request = route.request();
+    if (request.method() !== "POST") return route.fulfill({ status: 200, contentType: "application/json", body: '{"kept":false}' });
+    return route.fulfill({ status: 200, contentType: "application/octet-stream", body: Buffer.alloc(4 * request.postDataJSON().ids.length, 0xff) });
+  });
+  const readerPage = async () => { const opened = await newPage(); await unkept(opened.page); return opened; };
 
   // Too large for this device.
   {
-    const { context, page } = await newPage();
+    const { context, page } = await readerPage();
     try {
       // A budget under the least the read takes (16 MB and 4.5 times the STEP's size, the module's own measure): the
       // page refuses it before it is read. (A small file's read takes barely more than its least need, so the module's
@@ -1962,7 +1970,7 @@ async function failuresGate() {
 
   // A long read: Stop, then Retry.
   {
-    const { context, page } = await newPage();
+    const { context, page } = await readerPage();
     try {
       let hold = true;
       await page.route(/\/assets\/worker-[^/]*\.js$/, async (route) => {
@@ -1995,7 +2003,7 @@ async function failuresGate() {
   // A read close to this device's memory (the budget, through the hook, just over what the file's least need is
   // twice): the module works slowly there rather than refusing, so the line says why it is slow, beside Stop.
   {
-    const { context, page } = await newPage();
+    const { context, page } = await readerPage();
     try {
       const size = fs.statSync(path.join(root, "smoke.xbf")).size;
       // Over the least its read takes (16 MB and 4 times an .xbf's size: never refused before it is read), under twice it.
@@ -2016,7 +2024,7 @@ async function failuresGate() {
 
   // A trap on a pick, then Retry.
   {
-    const { context, page } = await newPage();
+    const { context, page } = await readerPage();
     try {
       await openFile(page, "smoke.xbf");
       for (const worker of page.workers().filter(each => /\/assets\/worker-/.test(each.url()))) {
@@ -2079,6 +2087,7 @@ async function failuresGate() {
     const context = await full.newContext({ viewport, deviceScaleFactor: 1,
       extraHTTPHeaders: process.env.VIEWER_TEST_TOKEN ? { Authorization: `Bearer ${process.env.VIEWER_TEST_TOKEN}` } : {} });
     const page = await context.newPage();
+    await unkept(page);
     page.setDefaultTimeout(60_000);
     page.on("crash", () => failures.push("failures: the page crashed reading a damaged file"));
     await page.addInitScript(MODEL_BOUNDS_SCRIPT);
@@ -2117,7 +2126,7 @@ async function failuresGate() {
 
   // A later version whose bytes do not arrive, then Retry.
   {
-    const { context, page } = await newPage();
+    const { context, page } = await readerPage();
     try {
       await openFile(page, ".fail/late.xbf");
       const first = await page.evaluate(() => window.__cadXbfLoad.version);
