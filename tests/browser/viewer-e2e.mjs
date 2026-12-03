@@ -409,6 +409,8 @@ async function formatGate() {
       if (fixture.parts) {
         for (const item of presentTree) if (!menu.includes(item)) failures.push(`${fixture.format}: parts menu missing ${item}`);
       }
+      // A mesh file's Export: the other two mesh kinds, each converted from it in the page by the view core.
+      if (fixture.format === "stl") await meshExportGate(page, fixture);
       if (fixture.format === "urdf") robotReadGate(robotReads, routes);
       else if (!fixture.kernel && !fixture.drawn) {
         // A mesh file is its document's read and its file, nothing of its kind's routes and no file by an address.
@@ -424,6 +426,33 @@ async function formatGate() {
     } finally {
       await context.close();
     }
+  }
+}
+
+/**
+ * A mesh file's Export offers the other two mesh kinds and nothing else, each file converted from the mesh in the page by
+ * the view core (vc_convert_mesh) and checked by its bytes: a 3MF's package, a GLB's container.
+ */
+async function meshExportGate(page, fixture) {
+  const check = {
+    threemf: bytes => bytes.toString("latin1", 0, 2) === "PK" && bytes.includes(Buffer.from("3D/3dmodel.model")),
+    glb: bytes => bytes.toString("latin1", 0, 4) === "glTF" && bytes.length === bytes.readUInt32LE(8),
+  };
+  for (const format of Object.keys(check)) {
+    await page.getByTestId("file-actions").click();
+    await page.locator("[data-export-menu]").click();
+    await page.locator(`[data-export-format="${format}"]`).waitFor({ timeout: 30_000 });
+    if (format === "threemf") {
+      const offered = await page.locator("[data-export-format]").evaluateAll(found => found.map(item => item.getAttribute("data-export-format")));
+      if (JSON.stringify(offered) !== JSON.stringify(["threemf", "glb"])) failures.push(`${fixture.format}: Export offers ${JSON.stringify(offered)}`);
+    }
+    const [download] = await Promise.all([page.waitForEvent("download", { timeout: 120_000 }), page.locator(`[data-export-format="${format}"]`).click()]);
+    const bytes = fs.readFileSync(await download.path());
+    const suffix = format === "threemf" ? ".3mf" : ".glb";
+    if (!download.suggestedFilename().endsWith(suffix) || !check[format](bytes)) {
+      failures.push(`${fixture.format}: the ${format} export (${JSON.stringify(download.suggestedFilename())}, ${bytes.length} bytes) is not one`);
+    }
+    await page.locator('[role="menu"]').first().waitFor({ state: "detached", timeout: 30_000 }).catch(() => page.keyboard.press("Escape"));
   }
 }
 
@@ -2049,8 +2078,8 @@ function glbNames(bytes) {
 }
 
 // A STEP shared (`cad share`), opened with no engine from the share service under its content security policy: its own
-// bytes read by the view core in the page, a face picked, each of its four exports made in the page and
-// checked by its bytes (a STEP, a binary STL, a 3MF's package, a GLB named as `cad export`'s is), Download files; and
+// bytes read by the view core in the page, a face picked, each of its exports made in the page and checked by its
+// bytes (a STEP, a binary STL, a 3MF's package, a GLB named as `cad export`'s is, a STEP's .xbf), Download files; and
 // the page reads the document once, its view and its exports alike.
 async function stepShareGate() {
   for (const file of args.shareStep.split(",").filter(Boolean)) await kernelShare(file);
@@ -2100,6 +2129,8 @@ async function kernelShare(file) {
       stl: bytes => bytes.length >= 134 && bytes.length === 84 + 50 * bytes.readUInt32LE(80),
       threemf: bytes => bytes.toString("latin1", 0, 2) === "PK" && bytes.includes(Buffer.from("3D/3dmodel.model")),
       glb: bytes => JSON.stringify(glbNames(bytes)) === JSON.stringify(engine.glb),
+      // A STEP's .xbf, written in the page by the view core (vc_xbf): a BinXCAF document's file.
+      ...(step ? { xbf: bytes => bytes.toString("latin1", 0, 7) === "BINFILE" } : {}),
     };
     for (const format of Object.keys(check)) {
       await page.getByTestId("file-actions").click();
@@ -2107,7 +2138,7 @@ async function kernelShare(file) {
       await page.locator(`[data-export-format="${format}"]`).waitFor({ timeout: 30_000 });
       if (format === "step") {
         const offered = await page.locator("[data-export-format]").evaluateAll(found => found.map(item => item.getAttribute("data-export-format")));
-        const formats = step ? ["step", "stl", "threemf", "glb"] : ["step", "stl", "threemf", "glb", "original"];
+        const formats = step ? ["step", "stl", "threemf", "glb", "xbf"] : ["step", "stl", "threemf", "glb", "original"];
         if (JSON.stringify(offered) !== JSON.stringify(formats)) failures.push(`step-share: ${shared.document.name}: Export offers ${JSON.stringify(offered)}`);
       }
       const [download] = await Promise.all([page.waitForEvent("download", { timeout: 120_000 }), page.locator(`[data-export-format="${format}"]`).click()]);
@@ -2157,7 +2188,7 @@ async function kernelShare(file) {
     const violations = await page.evaluate(() => window.__cspViolations || []);
     if (violations.length) failures.push(`step-share: ${shared.document.name}: the page broke its policy: ${JSON.stringify(violations.slice(0, 3))}`);
     if (errors.length) failures.push(`step-share: ${shared.document.name}: ${errors.slice(0, 3).join("; ")}`);
-    console.log(`  step-share: ${shared.document.name} drawn, picked, exported (step, stl, threemf, glb), opened ${opened}x`);
+    console.log(`  step-share: ${shared.document.name} drawn, picked, exported (${Object.keys(check).join(", ")}), opened ${opened}x`);
   } finally {
     await context.close();
   }
