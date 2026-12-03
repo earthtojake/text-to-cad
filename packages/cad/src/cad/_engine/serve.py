@@ -524,7 +524,7 @@ def no_native_reader(*, load: bool = False) -> str | None:
         import cad._libcad
     except ImportError as error:
         return f"no native reader of kernel files in this install (libcad does not import: {plain(error)})"
-    reason = cad._libcad.unavailable() or (_loads(Path(cad._libcad.__file__).parent.parent) if load else None)
+    reason = cad._libcad.unavailable() or (_loads(Path(cad._libcad.__file__).parents[2]) if load else None)
     if reason is None:
         return None
     return (f"no native reader of kernel files in this install ({reason}): the server refuses every read of an .xbf "
