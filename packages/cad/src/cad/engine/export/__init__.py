@@ -3,8 +3,9 @@
 ``translate(document, kind, path)`` writes one
 file of ``kind`` (``KINDS``: ``xbf``, ``step``, ``glb``, ``stl``, ``threemf``, ``dxf``, ``mjcf``, ``urdf``) from a
 document: a ``Source`` -- the document a build made, held in the worker's memory
-(``Source.built``), or one read from an ``.xbf`` or a ``.step`` (``Source.read``), or a mesh
-file's triangles (``.glb``, ``.stl``, ``.3mf``: ``export/mesh_file.py``). A
+(``Source.built``), or one read from an ``.xbf`` or a ``.step`` (``Source.read``); or a mesh
+file (``.glb``, ``.stl``, ``.3mf``), which cad-occt's core writes as another with no kernel
+(``cad_occt.convert``: ``prepare``). A
 derived file a decorator declares and a file ``cad export`` asks for are the same
 call, so the same document writes the same bytes.
 
@@ -342,14 +343,19 @@ class Source:
     @classmethod
     def read(cls, path: Any) -> "Source":
         """A document read from its file (``document.load``: held while the file stays as it
-        was): an ``.xbf``, or a ``.step``/``.stp`` read into a document first; or a mesh file's
-        triangles (``mesh_file.read``: no kernel)."""
+        was): an ``.xbf``, or a ``.step``/``.stp`` read into a document first; or a mesh file,
+        named and not read (``mesh``: its kind), which ``prepare`` hands to cad-occt's core whole."""
         path = Path(path)
         suffix = path.suffix.lower()
         if suffix in MESHES:
-            from cad.engine.export.mesh_file import read
+            if not path.is_file():
+                raise ExportRefused(f"no mesh {path}")
+            from cad.engine.ids import stamp
 
-            return read(path)
+            kind = {".glb": "glb", ".stl": "stl", ".3mf": "threemf"}[suffix]
+            structure = {"name": path.stem, "path": str(path), "version": stamp(path.stat()), "units": "mm",
+                         "kind": kind, "prototypes": [], "instances": [], "tree": {"name": path.stem, "children": []}}
+            return cls(structure, {}, live=False, path=path, mesh=kind)
         if suffix not in SOURCES:
             raise ExportRefused(f"{path.name} is no document: an export reads an .xbf, a .step or a mesh "
                                 f"({', '.join(MESHES)})")
@@ -655,7 +661,7 @@ class Prepared:
 
     path: Path
     kind: str
-    view: View
+    view: View | None  # None for a mesh file's, which the core converted (``drawn`` writes its bytes)
     tolerance: float | None
     angle: float | None
     drawn: Callable[[Path], None] | None
@@ -685,7 +691,7 @@ class Prepared:
                 import warnings
 
                 warnings.warn(f"{path.name}: {text}", ExportWarning, stacklevel=3)
-        if told is not None:
+        if told is not None and view is not None:
             for name, faces in (view.unmeshed or {}).items():
                 told(f"{path.name}: {faces} face{'s' if faces != 1 else ''} of {name} left without triangles "
                      f"meshing to within {within(self.tolerance, self.angle)}")
@@ -727,6 +733,8 @@ def prepare(document: Any, kind: str | None, path: Any, tolerance: float | None 
     if (tolerance is not None or angle is not None) and source.mesh:
         raise ExportRefused(f"{source.name} is a mesh: its triangles are the file's, and no tolerance or angle "
                             "meshes it again")
+    if source.mesh and source.meshes is None and source.path is not None:
+        return Prepared(path, kind, None, None, None, _converted(source.path, kind), [], [])
     view = source.view()
     view.tolerance, view.angle = tolerance, angle
     view.zero = zero
@@ -735,6 +743,25 @@ def prepare(document: Any, kind: str | None, path: Any, tolerance: float | None 
     with _hearing(heard, summaries):
         drawn = KINDS[kind].rendered(view)
     return Prepared(path, kind, view, tolerance, angle, drawn, heard, summaries)
+
+
+def _converted(source: Path, kind: str) -> Callable[[Path], None]:
+    """A mesh file written as ``kind`` by cad-occt's core (``cad_occt.convert``: its parts, names, placements, units,
+    colours and display materials, no kernel), its bytes made now, so a file the core refuses is refused before any
+    file of the export is written; what writes them at a path."""
+    import cad_occt
+
+    try:
+        data = source.read_bytes()
+    except OSError as error:
+        raise ExportRefused(f"{source.name} does not read: {error.strerror or error}") from None
+    to = {"threemf": "3mf"}.get(kind, kind)
+    try:
+        made = cad_occt.convert(data, {".3mf": "3mf"}.get(source.suffix.lower(), source.suffix.lower()[1:]), to,
+                                name=source.name)
+    except cad_occt.Refused as error:  # the file's own refusal, or an install with no native core to convert with
+        raise ExportRefused(str(error)) from None
+    return lambda target: Path(target).write_bytes(made)
 
 
 def translate(document: Any, kind: str | None, path: Any, tolerance: float | None = None,

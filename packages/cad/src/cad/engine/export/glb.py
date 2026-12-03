@@ -21,8 +21,7 @@ the smallest extent of its box; its attenuation the material's transmission colo
 is a matte one of its colour. A
 placement whose own colour is not its part's is drawn by a second mesh of the same
 accessors in that colour. The nodes are in the document's millimetres, Z up; the
-root node shows them in glTF's frame, Y up and metres. A mesh of a
-format that carries no normals (an STL's, a 3MF's) is given the viewer's (``mesh.shaded``). An
+root node shows them in glTF's frame, Y up and metres. An
 export's own tolerance and angle are said in ``asset.extras.cad`` (``meshedWithin`` in millimetres,
 ``angle`` in degrees), each only where the export gave it.
 
@@ -56,7 +55,7 @@ from typing import Any
 import numpy as np
 
 from cad.engine.arithmetic import inverse, matmul, norm
-from cad.engine.export.mesh import groups, meshes, placed_points, shaded
+from cad.engine.export.mesh import groups, meshes, placed_points
 from cad.engine.export.motion import Target, quaternion
 
 __all__ = ["rendered", "write"]
@@ -79,7 +78,7 @@ def write(view: Any, path: Path) -> None:
 def rendered(view: Any) -> Any:
     """The view's GLB made, nothing written (``Kind.render``: a motion that does not settle is refused
     here, before any file of the export is written): what writes it at a path."""
-    held = {index: shaded(mesh) for index, mesh in meshes(view).items()}
+    held = meshes(view)
     blob = bytearray()
     views: list[dict] = []
     accessors: list[dict] = []

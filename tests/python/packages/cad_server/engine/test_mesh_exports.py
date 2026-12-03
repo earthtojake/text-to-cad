@@ -1,4 +1,4 @@
-"""Mesh to mesh: a GLB, an STL or a 3MF exported to either of the other two (``export/mesh_file.py``).
+"""Mesh to mesh: a GLB, an STL or a 3MF exported to either of the other two (cad-occt's ``convert``).
 
 Each fixture is a few triangles written here by hand: a 10 mm cube as a binary STL, a 3MF of two
 named, coloured objects (one placed twice), a GLB of two named meshes in two materials. Each pair
@@ -27,6 +27,9 @@ from cad.engine.export import ExportRefused, Source, translate
 from tests.python.support.paths import add_sources
 
 SRC = add_sources()  # the three packages' sources, as PYTHONPATH names them
+REPO = Path(__file__).resolve().parents[5]
+sys.path.insert(0, str(REPO / "packages" / "cad-occt" / "bench"))
+import meshes as reference  # noqa: E402 - a mesh file read as a document, to see what a conversion wrote
 
 CORNERS = np.array([[0, 0, 0], [10, 0, 0], [10, 10, 0], [0, 10, 0], [0, 0, 10], [10, 0, 10], [10, 10, 10], [0, 10, 10]],
                    float)
@@ -101,7 +104,7 @@ def glb(path: Path) -> Path:
 def placed(path: Path) -> list[tuple[str, np.ndarray, np.ndarray, tuple | None]]:
     """Each placement of a mesh file as it reads back: its part's name, its box (millimetres) and
     its part's colour (or the first painted face's)."""
-    source = Source.read(path)
+    source = reference.read(path)
     view = source.view()
     held = export.mesh.meshes(view)
     found = []
@@ -182,7 +185,7 @@ class EveryPairConverts(MeshExportTestCase):
 
     def test_a_glb_is_read_y_up_metres_as_z_up_millimetres(self) -> None:
         translate(glb(self.folder / "parts.glb"), None, self.folder / "parts.stl")
-        corners = Source.read(self.folder / "parts.stl")
+        corners = reference.read(self.folder / "parts.stl")
         points = next(iter(corners.meshes.values())).positions
         # The cube where it is in CAD (0..10 on every axis), the tile 20 mm along Y, flat on Z = 0.
         np.testing.assert_allclose(points.min(axis=0), [0, 0, 0], atol=1e-5)
@@ -271,8 +274,6 @@ class WhatIsRefused(MeshExportTestCase):
     def test_an_accessor_reads_only_the_bytes_its_buffer_view_holds(self) -> None:
         # A POSITION accessor whose bufferView stride or count would reach past the file's own
         # buffer is refused, rather than reading whatever bytes follow it in memory.
-        from cad.engine.formats import gltf as gltf_reader
-
         def one_triangle(stride: int | None, count: int) -> Path:
             positions = np.array([[0, 0, 0], [1, 0, 0], [0, 1, 0]], "<f4")
             blob = positions.tobytes()
@@ -292,12 +293,13 @@ class WhatIsRefused(MeshExportTestCase):
                              + struct.pack("<II", len(blob), 0x004E4942) + blob)
             return path
 
-        # A matching stride reads the three real vertices.
-        self.assertEqual(len(gltf_reader.read_gltf(one_triangle(12, 3)).parts[0].points), 3)
+        # A matching stride reads the three real vertices: one triangle.
+        translate(one_triangle(12, 3), None, self.folder / "poke.stl")
+        self.assertEqual(struct.unpack_from("<I", (self.folder / "poke.stl").read_bytes(), 80)[0], 1)
         # A stride wider than the element, or a count past the buffer, is refused by name.
         for stride, count in ((4096, 3), (16, 3), (12, 64)):
-            with self.assertRaisesRegex(gltf_reader.GltfError, "does not hold"):
-                gltf_reader.read_gltf(one_triangle(stride, count))
+            with self.assertRaisesRegex(ExportRefused, "does not hold"):
+                translate(one_triangle(stride, count), None, self.folder / "poke.stl")
 
     def test_a_compressed_glb_is_refused_by_name(self) -> None:
         path = self.folder / "squeezed.glb"

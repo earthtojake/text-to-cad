@@ -73,11 +73,12 @@ changed or new one fails in one line naming the folder and its mode.
   of the kernel's environment (`api._by_kernel`, `cad._internal.operation`'s `export` job: for the
   `cad` command, the installation's base).
 - **A mesh file is a source of the other mesh kinds**: `cad export part.stl part.3mf`, any
-  pair of GLB, STL and 3MF either way. It is read as a document of its own kind
-  (`export/mesh_file.py`): triangles, with the parts, names, colours and placements its format
-  carries, each part's mesh the file's own (never meshed again, never cached); the GLB, STL and
-  3MF writers write it as any document. It runs in the calling process and loads no CAD kernel: its readers
-  are numpy and the standard library (a GLB through `formats/gltf.py`, not OCCT's reader). A mesh
+  pair of GLB, STL and 3MF either way. cad-occt's core converts it whole (`cad_occt.convert`, from
+  `export.prepare`): it reads the file as a document of its own kind -- triangles, with the parts,
+  names, colours and placements its format carries, each part's mesh the file's own (never meshed
+  again, never cached) -- and writes it with the same STL, 3MF and GLB writers a document's
+  exports are written by, the bytes cad's Python wrote. It runs in the calling process and loads no
+  CAD kernel, and a file the core refuses is refused before any file is written. A mesh
   has no B-rep, so no xbf, STEP or DXF is made from one (`part.stl is a mesh: it has no B-rep, and
   no STEP export is made from one`), and a mesh file is not written from one of its own kind.
   What the destination cannot hold is left out, as a CAD program's Save As does, and nothing

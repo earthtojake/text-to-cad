@@ -17,16 +17,19 @@ writers write it as they write any document."""
 
 from __future__ import annotations
 
-from cad.engine.document import material_color, material_from_json
-
 import hashlib
+import math
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
 import numpy as np
 
-from cad.engine.arithmetic import norm
+from cad.engine.arithmetic import matmul, norm
+from cad.engine.document import material_color, material_from_json
 from cad.engine.export.mesh import DEFAULT_COLOR
+from cad.engine.formats.gltf import (_COMPRESSED, _Z_UP, GltfError, _accessor, _buffers, _chunks, _local, _triangles,
+                                     material_of)
 from cad.engine.ids import stamp
 from cad.engine.mesh_format import Mesh
 
@@ -109,9 +112,155 @@ def _look_color(value: dict | None) -> tuple:
                 values.get("opacity") if values.get("opacity") is not None else 1.0)
 
 
-def _glb(path: Path) -> tuple[list[tuple], list[tuple], dict[str, Any]]:
-    from cad.engine.formats.gltf import read_gltf
+# --- a GLB's parts and placements (what cad's formats/gltf.py read_gltf read) --------------------------------------
 
+# glTF's metres as millimetres: the viewer's ``GLB_CAD_UNIT_SCALE``.
+_MILLIMETRES = np.diag([1000.0, 1000.0, 1000.0, 1.0])
+
+
+@dataclass
+class GltfPart:
+    """A glTF mesh: its name, its points (millimetres, once read), triangles (M, 3), normals (or
+    None), each triangle's face (its primitive, from 1) and each face's material (None: none)."""
+
+    name: str
+    points: np.ndarray
+    triangles: np.ndarray
+    normals: np.ndarray | None
+    faces: np.ndarray
+    materials: list[dict[str, Any] | None] = field(default_factory=list)
+
+
+@dataclass
+class Read:
+    """A GLB: its parts, and each placement of one -- (part, 4x4 in millimetres acting on columns,
+    the node's name)."""
+
+    parts: list[GltfPart]
+    placed: list[tuple[int, np.ndarray, str]]
+
+
+
+def _determinant(matrix: np.ndarray) -> float:
+    """The determinant of a 4x4's upper 3x3, by cofactors along its first row: a plain product and sum, the same on
+    every computer (``arithmetic``), where LAPACK's is its CPU's."""
+    (a, b, c), (d, e, f), (g, h, i) = (row[:3] for row in np.asarray(matrix, float)[:3].tolist())
+    return a * (e * i - f * h) - b * (d * i - f * g) + c * (d * h - e * g)
+
+
+
+def read_gltf(path: Path) -> Read:
+    """The GLB at ``path`` (see the module docstring)."""
+    path = Path(path)
+    gltf, binary = _chunks(path)
+    compressed = [name for name in gltf.get("extensionsUsed") or [] if name in _COMPRESSED]
+    if compressed:
+        raise GltfError(f"{path.name} is compressed ({', '.join(compressed)}): its numbers are not read")
+    try:
+        return _read(path, gltf, _buffers(path, gltf, binary))
+    except GltfError:
+        raise
+    except (KeyError, IndexError, TypeError, ValueError) as error:
+        raise GltfError(f"{path.name}: its glTF does not read ({type(error).__name__}: {error})") from None
+
+
+def _read(path: Path, gltf: dict[str, Any], buffers: list[bytes]) -> Read:
+    nodes = gltf.get("nodes") or []
+    meshes = gltf.get("meshes") or []
+    materials = [material_of(entry or {}) for entry in gltf.get("materials") or []]
+    z_up = any(str(((node or {}).get("extras") or {}).get("cadUpAxis") or "").lower() == "z" for node in nodes)
+    frame = _MILLIMETRES if z_up else matmul(_Z_UP, _MILLIMETRES)
+    scenes = gltf.get("scenes") or []
+    if scenes:
+        roots = list((scenes[int(gltf.get("scene", 0))] or {}).get("nodes") or [])
+    else:
+        children = {child for node in nodes for child in (node or {}).get("children") or []}
+        roots = [index for index in range(len(nodes)) if index not in children]
+    part_of: dict[int, int] = {}  # mesh index -> part
+    parts: list[GltfPart] = []
+    placed: list[tuple[int, np.ndarray, str]] = []
+
+    def part(index: int) -> int:
+        if index in part_of:
+            return part_of[index]
+        mesh = meshes[index] or {}
+        points, normals, triangles, faces, looks = [], [], [], [], []
+        shared: dict[tuple, tuple[int, int]] = {}  # (POSITION, NORMAL) accessors -> (first vertex, count)
+        base = 0
+        for primitive in mesh.get("primitives") or []:
+            mode = int(primitive.get("mode", 4))
+            attributes = primitive.get("attributes") or {}
+            if mode not in (4, 5, 6) or "POSITION" not in attributes:
+                continue
+            key = (attributes["POSITION"], attributes.get("NORMAL"))
+            if key not in shared:
+                found = _accessor(gltf, buffers, attributes["POSITION"])
+                shared[key] = (base, len(found))
+                points.append(found)
+                normals.append(None if key[1] is None else _accessor(gltf, buffers, key[1]))
+                base += len(found)
+            first, count = shared[key]
+            corners = _accessor(gltf, buffers, primitive["indices"]).reshape(-1) if "indices" in primitive \
+                else np.arange(count, dtype=np.int64)
+            rows = _triangles(mode, corners)
+            if len(rows) and (rows.min() < 0 or rows.max() >= count):
+                raise GltfError(f"{path.name}: mesh {index} has a triangle naming a vertex it lacks")
+            looks.append(materials[primitive["material"]] if "material" in primitive else None)
+            triangles.append(rows + first)
+            faces.append(np.full(len(rows), len(looks), np.int64))
+        parts.append(GltfPart(str(mesh.get("name") or "") or f"mesh{index + 1}",
+                          np.concatenate(points) if points else np.zeros((0, 3)),
+                          np.concatenate(triangles) if triangles else np.zeros((0, 3), np.int64),
+                          np.concatenate(normals) if normals and all(item is not None for item in normals) else None,
+                          np.concatenate(faces) if faces else np.zeros(0, np.int64), looks))
+        part_of[index] = len(parts) - 1
+        return part_of[index]
+
+    # A node listed by several parents (or one parent several times) is placed once for each, so
+    # a small file can name an exponential tree: bounded as a document's assembly is.
+    from cad.engine.document import MAX_ASSEMBLY_DEPTH, MAX_OCCURRENCES
+
+    visited = 0
+
+    def visit(index: int, parent: np.ndarray, trail: tuple[int, ...]) -> None:
+        nonlocal visited
+        if index in trail:
+            raise GltfError(f"{path.name}: node {index} holds itself")
+        if len(trail) >= MAX_ASSEMBLY_DEPTH:
+            raise GltfError(f"{path.name}: its node tree is deeper than {MAX_ASSEMBLY_DEPTH} levels")
+        visited += 1
+        if visited > MAX_OCCURRENCES:
+            raise GltfError(f"{path.name}: its node tree names more than {MAX_OCCURRENCES} occurrences")
+        node = nodes[index] or {}
+        world = matmul(parent, _local(node))
+        if "mesh" in node:
+            mesh = int(node["mesh"])
+            name = str(node.get("name") or "") or str((meshes[mesh] or {}).get("name") or "") or f"node{index}"
+            placed.append((part(mesh), world, name))
+        for child in node.get("children") or []:
+            visit(int(child), world, (*trail, index))
+
+    for root in roots:
+        visit(int(root), frame, ())
+    # Each part's scale, when every placement of it shares one: moved into its points.
+    scales: dict[int, float] = {}
+    for index, matrix, _name in placed:
+        scale = float(np.cbrt(abs(_determinant(matrix)))) or 1.0
+        held = scales.get(index, scale)
+        scales[index] = scale if math.isclose(held, scale, rel_tol=1e-9) else math.nan
+    rigid = []
+    for index, matrix, name in placed:
+        matrix = matrix.copy()
+        if not math.isnan(scales[index]):
+            matrix[:3, :3] /= scales[index]
+        rigid.append((index, matrix, name))
+    for index, scale in scales.items():
+        if not math.isnan(scale):
+            parts[index].points = parts[index].points * scale
+    return Read(parts, rigid)
+
+
+def _glb(path: Path) -> tuple[list[tuple], list[tuple], dict[str, Any]]:
     read = read_gltf(path)
     parts = []
     for part in read.parts:
@@ -144,7 +293,6 @@ def read(path: Any) -> Any:
     module docstring). A file that does not read as its suffix says, or holds no triangle, is
     refused by name (``ExportRefused``)."""
     from cad.engine.export import ExportRefused, Source
-    from cad.engine.formats.gltf import GltfError
     from cad.engine.formats.stl import StlError
     from cad.engine.formats.threemf import ThreeMfError
 
@@ -168,6 +316,24 @@ def read(path: Any) -> Any:
     return Source(structure, {}, live=False, path=path, meshes=meshes, mesh=kind)
 
 
+def shaded(mesh: Any) -> Any:
+    """A mesh with normals to draw by: its own, or -- a mesh from a format that carries none (an
+    STL's, a 3MF's) -- the viewer's for such a mesh (``formats.buffer``: creased at 30 degrees up
+    to 10,000 triangles, flat above), its corners drawn apart, three to a triangle. A face keeps
+    its range of triangles."""
+    if mesh.normals is not None:
+        return mesh
+    from cad.engine.formats.buffer import CREASED_MAX, _unit_normals, creased_normals
+    from cad.engine.mesh_format import Mesh
+
+    corners = np.asarray(mesh.positions, np.float64)[np.asarray(mesh.indices, np.int64)].reshape(-1, 3, 3)
+    normals = creased_normals(corners) if len(corners) <= CREASED_MAX else np.repeat(_unit_normals(corners), 3, axis=0)
+    lost = ~(norm(normals) > 1e-12)  # a triangle of no area points nowhere: up, say
+    normals[lost] = (0.0, 0.0, 1.0)
+    return Mesh(corners.reshape(-1, 3).astype(np.float32), normals.astype(np.float32),
+                np.arange(len(corners) * 3, dtype=np.uint32), mesh.faces, mesh.edges, mesh.edge_points, mesh.vertices)
+
+
 def convert(source: Any, destination: Any) -> int:
     """The mesh file at ``source`` written as ``destination``'s kind (its suffix), as ``cad export`` wrote it; the
     file's size. Refused (``ExportRefused``) as that export refused it."""
@@ -176,7 +342,10 @@ def convert(source: Any, destination: Any) -> int:
     why = refused(source, destination)
     if why:
         raise ExportRefused(why)
-    return translate(read(source), None, destination)
+    document = read(source)
+    if Path(destination).suffix.lower() == ".glb":  # a GLB draws by normals: the viewer's where the file has none
+        document.meshes = {key: shaded(mesh) for key, mesh in document.meshes.items()}
+    return translate(document, None, destination)
 
 
 if __name__ == "__main__":

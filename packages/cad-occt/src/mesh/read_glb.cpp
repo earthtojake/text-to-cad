@@ -1,4 +1,4 @@
-// mesh/read_glb.cpp: a GLB (formats/gltf.py, and export/mesh_file.py's looks): its scene's mesh nodes, each mesh's
+// mesh/read_glb.cpp: a GLB (bench/meshes.py's read_gltf and its looks): its scene's mesh nodes, each mesh's
 // triangles and the materials its primitives wear, in the viewer's frame.
 //
 // - Frame: a node's placement is the product of the nodes' down the scene, glTF's Y-up metres turned Z up and times
@@ -525,7 +525,7 @@ File read_glb(const uint8_t* data, size_t size, const std::string& given_name) {
     if (!std::isnan(scale))
       for (double& x : meshes_read[index].points) x = x * scale;
   }
-  // The parts and their looks (export/mesh_file._glb).
+  // The parts and their looks (bench/meshes._glb).
   for (Mesh& mesh : meshes_read) {
     Part part;
     part.name = mesh.name;

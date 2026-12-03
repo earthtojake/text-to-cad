@@ -24,8 +24,7 @@ and a still reads them through it (``render/occt.py`` ``camera_in_millimetres``,
 | ``.glb`` | ``glb.py`` (numpy, Pillow) | its node tree, meshes, materials and textures |
 | ``.urdf``, ``.srdf`` | ``robot.py`` (XML) | the link meshes placed by forward kinematics |
 
-No reader imports the kernel. A conversion reads a mesh file with these readers' numpy halves
-(``export/mesh_file.py``): a GLB through ``gltf.py``.
+No reader imports the kernel. ``gltf.py`` reads a GLB with numpy alone, as a robot's link mesh is read.
 
 Nothing is written, nothing is cached on disk: a reader's answer lives in the process that drew
 it (``Foreign.files`` says what it read, and when each file was as read)."""

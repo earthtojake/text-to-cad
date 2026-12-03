@@ -1,5 +1,6 @@
 // mesh/file.hpp: a mesh file (an STL, a 3MF, a GLB) read as a document of its own kind, and written as another of
-// the three -- what cad's export/mesh_file.py read and its writers wrote, with no kernel and nothing of OCCT.
+// the three -- what cad's Python read and its writers wrote (bench/meshes.py, the reference), with no kernel and
+// nothing of OCCT.
 //
 // The document is a structure's: each part (a prototype) its triangles, with the names, colours, materials and
 // placements its format carries, every number in millimetres. An STL is one part, its corners welded where they are
@@ -46,7 +47,7 @@ File read_3mf(const uint8_t* data, size_t size, const std::string& name);
 File read_glb(const uint8_t* data, size_t size, const std::string& name);
 
 // The file `data` (`from`: "stl", "3mf" or "glb") written as `to` (another of the three), as `cad export` writes it:
-// export/stl.py's, export/threemf.py's or export/glb.py's bytes for the document export/mesh_file.py read. A file
+// export/stl.py's, export/threemf.py's or export/glb.py's bytes for the document bench/meshes.py reads. A file
 // written as its own kind, one that does not read, or one that holds no triangle is refused (Refused).
 std::string convert(const uint8_t* data, size_t size, const std::string& from, const std::string& to,
                     const std::string& name);

@@ -1,77 +1,38 @@
-"""A GLB read with numpy alone, no kernel: its scene's mesh nodes, each mesh's triangles and the
-materials its primitives wear, in the viewer's frame. What a conversion reads a GLB as
-(``export/mesh_source.py``); the stills read one through OCCT (``glb.py``).
+"""A GLB's parts read with numpy alone, no kernel: its chunks and buffers, its accessors -- read as the spec has
+them, any component type, normalized, strided, sparse -- a node's own transform, a primitive's triangles (``TRIANGLES``,
+strips and fans unrolled), and a material as the structure's (``material_of``): its base colour (linear; its alpha a
+``BLEND`` material's, else opaque, a transmissive one's preview: ``preview_alpha``), metallic, roughness, emission and
+name, and the engine's KHR extensions (``look_extensions``). The stills' GLB reader (``glb.py``) is made of them, and a
+GLB's frame is the viewer's: glTF's Y-up turned Z up (``_Z_UP``).
 
-- **Frame**: as the viewer places a GLB (``glbMeshData.js``): a node's placement is the product of
-  the nodes' down the scene, its numbers glTF's Y-up metres turned Z up and times 1000, so
-  millimetres; a file whose nodes declare ``extras.cadUpAxis: "z"`` is read Z up. The uniform
-  scale every placement of a mesh shares is moved into its points, so its placements are rigid
-  and its points millimetres.
-- **Meshes**: a mesh's triangle primitives (``TRIANGLES``, strips and fans unrolled; points and
-  lines are no surface, and are left out), their positions, normals where every primitive has
-  them, and indices; primitives on the same attributes share their vertices. A primitive is a
-  face of its mesh (from 1, in the file's order).
-- **Materials**: a primitive's material is the structure's: its base colour (linear; its alpha a
-  ``BLEND`` material's, else opaque, a transmissive one's preview: ``preview_alpha``), metallic,
-  roughness, emission and name, and the engine's KHR extensions (``look_extensions``). Textures are
-  not read.
-
-Accessors are read as the spec has them -- any component type, normalized, strided, sparse.
-Compressed geometry (``KHR_draco_mesh_compression``, ``EXT_meshopt_compression``) and buffers
-outside the file are refused by name: their numbers are not in what is read."""
+Compressed geometry (``KHR_draco_mesh_compression``, ``EXT_meshopt_compression``) and buffers outside the file are
+refused by name: their numbers are not in what is read. A mesh file converted to another is cad-occt's core's to read
+(``cad_occt.convert``)."""
 
 from __future__ import annotations
 
 import base64
 import json
-import math
 import struct
-from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
 import numpy as np
 
-from cad.engine.arithmetic import matmul
-
 # The container's constants as the engine's GLB writer declares them.
 from cad.engine.export.glb import BIN_CHUNK, JSON_CHUNK, MAGIC
 
-__all__ = ["GltfError", "Part", "Read", "drawn_alpha", "look_extensions", "material_of", "preview_alpha", "read_gltf"]
+__all__ = ["GltfError", "drawn_alpha", "look_extensions", "material_of", "preview_alpha"]
 
 _COMPONENTS = {5120: np.int8, 5121: np.uint8, 5122: np.int16, 5123: np.uint16, 5125: np.uint32, 5126: np.float32}
 _WIDTHS = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4, "MAT2": 4, "MAT3": 9, "MAT4": 16}
 _COMPRESSED = ("KHR_draco_mesh_compression", "EXT_meshopt_compression")
 # glTF's Y up as the CAD's Z up, (x, y, z) -> (x, -z, y): the viewer's ``cadVectorFromGlbVector``.
 _Z_UP = np.array([[1.0, 0, 0, 0], [0, 0, -1.0, 0], [0, 1.0, 0, 0], [0, 0, 0, 1.0]])
-# glTF's metres as millimetres: the viewer's ``GLB_CAD_UNIT_SCALE``.
-_MILLIMETRES = np.diag([1000.0, 1000.0, 1000.0, 1.0])
 
 
 class GltfError(ValueError):
     """A file that does not read as a GLB, said by name."""
-
-
-@dataclass
-class Part:
-    """A glTF mesh: its name, its points (millimetres, once read), triangles (M, 3), normals (or
-    None), each triangle's face (its primitive, from 1) and each face's material (None: none)."""
-
-    name: str
-    points: np.ndarray
-    triangles: np.ndarray
-    normals: np.ndarray | None
-    faces: np.ndarray
-    materials: list[dict[str, Any] | None] = field(default_factory=list)
-
-
-@dataclass
-class Read:
-    """A GLB: its parts, and each placement of one -- (part, 4x4 in millimetres acting on columns,
-    the node's name)."""
-
-    parts: list[Part]
-    placed: list[tuple[int, np.ndarray, str]]
 
 
 def _chunks(path: Path) -> tuple[dict[str, Any], bytes]:
@@ -179,13 +140,6 @@ def _local(node: dict[str, Any]) -> np.ndarray:
     return matrix
 
 
-def _determinant(matrix: np.ndarray) -> float:
-    """The determinant of a 4x4's upper 3x3, by cofactors along its first row: a plain product and sum, the same on
-    every computer (``arithmetic``), where LAPACK's is its CPU's."""
-    (a, b, c), (d, e, f), (g, h, i) = (row[:3] for row in np.asarray(matrix, float)[:3].tolist())
-    return a * (e * i - f * h) - b * (d * i - f * g) + c * (d * h - e * g)
-
-
 def _triangles(mode: int, corners: np.ndarray) -> np.ndarray:
     """A primitive's indices as triangles: a list (4), a strip (5) or a fan (6)."""
     if mode == 4:
@@ -291,114 +245,3 @@ def material_of(entry: dict[str, Any]) -> dict[str, Any]:
                         "values": values, "textures": {}}}
     return material_json(FinishedMaterial(RangeMaterial(name=name, density=None),
         pbr=PbrProperties.from_dict({"id": name, "name": name, "source": "glTF", "values": found})))
-
-
-def read_gltf(path: Path) -> Read:
-    """The GLB at ``path`` (see the module docstring)."""
-    path = Path(path)
-    gltf, binary = _chunks(path)
-    compressed = [name for name in gltf.get("extensionsUsed") or [] if name in _COMPRESSED]
-    if compressed:
-        raise GltfError(f"{path.name} is compressed ({', '.join(compressed)}): its numbers are not read")
-    try:
-        return _read(path, gltf, _buffers(path, gltf, binary))
-    except GltfError:
-        raise
-    except (KeyError, IndexError, TypeError, ValueError) as error:
-        raise GltfError(f"{path.name}: its glTF does not read ({type(error).__name__}: {error})") from None
-
-
-def _read(path: Path, gltf: dict[str, Any], buffers: list[bytes]) -> Read:
-    nodes = gltf.get("nodes") or []
-    meshes = gltf.get("meshes") or []
-    materials = [material_of(entry or {}) for entry in gltf.get("materials") or []]
-    z_up = any(str(((node or {}).get("extras") or {}).get("cadUpAxis") or "").lower() == "z" for node in nodes)
-    frame = _MILLIMETRES if z_up else matmul(_Z_UP, _MILLIMETRES)
-    scenes = gltf.get("scenes") or []
-    if scenes:
-        roots = list((scenes[int(gltf.get("scene", 0))] or {}).get("nodes") or [])
-    else:
-        children = {child for node in nodes for child in (node or {}).get("children") or []}
-        roots = [index for index in range(len(nodes)) if index not in children]
-    part_of: dict[int, int] = {}  # mesh index -> part
-    parts: list[Part] = []
-    placed: list[tuple[int, np.ndarray, str]] = []
-
-    def part(index: int) -> int:
-        if index in part_of:
-            return part_of[index]
-        mesh = meshes[index] or {}
-        points, normals, triangles, faces, looks = [], [], [], [], []
-        shared: dict[tuple, tuple[int, int]] = {}  # (POSITION, NORMAL) accessors -> (first vertex, count)
-        base = 0
-        for primitive in mesh.get("primitives") or []:
-            mode = int(primitive.get("mode", 4))
-            attributes = primitive.get("attributes") or {}
-            if mode not in (4, 5, 6) or "POSITION" not in attributes:
-                continue
-            key = (attributes["POSITION"], attributes.get("NORMAL"))
-            if key not in shared:
-                found = _accessor(gltf, buffers, attributes["POSITION"])
-                shared[key] = (base, len(found))
-                points.append(found)
-                normals.append(None if key[1] is None else _accessor(gltf, buffers, key[1]))
-                base += len(found)
-            first, count = shared[key]
-            corners = _accessor(gltf, buffers, primitive["indices"]).reshape(-1) if "indices" in primitive \
-                else np.arange(count, dtype=np.int64)
-            rows = _triangles(mode, corners)
-            if len(rows) and (rows.min() < 0 or rows.max() >= count):
-                raise GltfError(f"{path.name}: mesh {index} has a triangle naming a vertex it lacks")
-            looks.append(materials[primitive["material"]] if "material" in primitive else None)
-            triangles.append(rows + first)
-            faces.append(np.full(len(rows), len(looks), np.int64))
-        parts.append(Part(str(mesh.get("name") or "") or f"mesh{index + 1}",
-                          np.concatenate(points) if points else np.zeros((0, 3)),
-                          np.concatenate(triangles) if triangles else np.zeros((0, 3), np.int64),
-                          np.concatenate(normals) if normals and all(item is not None for item in normals) else None,
-                          np.concatenate(faces) if faces else np.zeros(0, np.int64), looks))
-        part_of[index] = len(parts) - 1
-        return part_of[index]
-
-    # A node listed by several parents (or one parent several times) is placed once for each, so
-    # a small file can name an exponential tree: bounded as a document's assembly is.
-    from cad.engine.document import MAX_ASSEMBLY_DEPTH, MAX_OCCURRENCES
-
-    visited = 0
-
-    def visit(index: int, parent: np.ndarray, trail: tuple[int, ...]) -> None:
-        nonlocal visited
-        if index in trail:
-            raise GltfError(f"{path.name}: node {index} holds itself")
-        if len(trail) >= MAX_ASSEMBLY_DEPTH:
-            raise GltfError(f"{path.name}: its node tree is deeper than {MAX_ASSEMBLY_DEPTH} levels")
-        visited += 1
-        if visited > MAX_OCCURRENCES:
-            raise GltfError(f"{path.name}: its node tree names more than {MAX_OCCURRENCES} occurrences")
-        node = nodes[index] or {}
-        world = matmul(parent, _local(node))
-        if "mesh" in node:
-            mesh = int(node["mesh"])
-            name = str(node.get("name") or "") or str((meshes[mesh] or {}).get("name") or "") or f"node{index}"
-            placed.append((part(mesh), world, name))
-        for child in node.get("children") or []:
-            visit(int(child), world, (*trail, index))
-
-    for root in roots:
-        visit(int(root), frame, ())
-    # Each part's scale, when every placement of it shares one: moved into its points.
-    scales: dict[int, float] = {}
-    for index, matrix, _name in placed:
-        scale = float(np.cbrt(abs(_determinant(matrix)))) or 1.0
-        held = scales.get(index, scale)
-        scales[index] = scale if math.isclose(held, scale, rel_tol=1e-9) else math.nan
-    rigid = []
-    for index, matrix, name in placed:
-        matrix = matrix.copy()
-        if not math.isnan(scales[index]):
-            matrix[:3, :3] /= scales[index]
-        rigid.append((index, matrix, name))
-    for index, scale in scales.items():
-        if not math.isnan(scale):
-            parts[index].points = parts[index].points * scale
-    return Read(parts, rigid)

@@ -1,6 +1,6 @@
 // mesh/file.cpp: what the three readers share (a material from glTF's, the file's stem, numbers as Python reads
-// them), and a mesh file written as another: its parts as the writers' arrays (export/mesh_file.mesh_of), given the
-// viewer's normals where its format carries none and the file is a GLB (export/mesh.shaded), placed in its tree's
+// them), and a mesh file written as another: its parts as the writers' arrays (bench/meshes.mesh_of), given the
+// viewer's normals where its format carries none and the file is a GLB (bench/meshes.shaded), placed in its tree's
 // order (export.View.of) and written by the mesh writers.
 #include <algorithm>
 #include <cmath>
@@ -188,7 +188,7 @@ Rgba material_color(const Value& material) {
 
 namespace {
 
-// A part's arrays as the writers read them (export/mesh_file.mesh_of): positions in float32, its triangles ordered
+// A part's arrays as the writers read them (bench/meshes.mesh_of): positions in float32, its triangles ordered
 // by face (a stable sort), each face a range of them; normals made unit (a normal of no length (0, 0, 1)).
 struct Arrays {
   std::vector<float> positions, normals;
@@ -260,7 +260,7 @@ Vec unit_normal(const Vec& a, const Vec& b, const Vec& c) {
 constexpr size_t CREASED_MAX = 10000;          // buffer.CREASED_MAX: triangles, above which normals are flat
 constexpr uint64_t CREASE_PAIRS_MAX = 4000000;  // buffer.CREASE_PAIRS_MAX: corner pairs a crease compares
 
-// export/mesh.shaded for a mesh that brings no normals: the viewer's (formats/buffer.creased_normals at 30 degrees up
+// bench/meshes.shaded for a mesh that brings no normals: the viewer's (formats/buffer.creased_normals at 30 degrees up
 // to CREASED_MAX triangles, flat above), its corners drawn apart, three to a triangle; a face keeps its range.
 void shade(Arrays& a) {
   const size_t count = a.indices.size() / 3;
