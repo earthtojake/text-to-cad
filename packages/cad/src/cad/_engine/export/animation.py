@@ -36,7 +36,7 @@ from typing import Any
 import numpy as np
 
 from cad._engine.arithmetic import dot, inverse, matmul, norm
-from cad._engine.export.motion import CHECKS, Target, chosen, hermite, quaternion
+from cad._engine.export.motion import CHECKS, Target, chosen, hermite, quaternion, quaternions
 
 __all__ = ["Baked", "Channel", "bake"]
 
@@ -66,20 +66,23 @@ class Baked:
     deviation: tuple[float, float] = (0.0, 0.0)  # mm, radians: the worst at the checks
 
 
-def _turn(axis: np.ndarray, radians: float, pivot: np.ndarray) -> np.ndarray:
-    """The rigid turn by ``radians`` about the line through ``pivot`` along unit ``axis``."""
+def _turn(axis: np.ndarray, radians: list[float], pivot: np.ndarray) -> np.ndarray:
+    """The rigid turns by each of ``radians`` about the line through ``pivot`` along unit ``axis``
+    (n x 4 x 4)."""
     x, y, z = axis
-    c, s, k = math.cos(radians), math.sin(radians), 1.0 - math.cos(radians)
-    rotation = np.array([[c + x * x * k, x * y * k - z * s, x * z * k + y * s],
-                         [y * x * k + z * s, c + y * y * k, y * z * k - x * s],
-                         [z * x * k - y * s, z * y * k + x * s, c + z * z * k]])
+    c, s = np.array([math.cos(value) for value in radians]), np.array([math.sin(value) for value in radians])
+    k = 1.0 - c
+    rotation = np.stack([np.stack([c + x * x * k, x * y * k - z * s, x * z * k + y * s], axis=-1),
+                         np.stack([y * x * k + z * s, c + y * y * k, y * z * k - x * s], axis=-1),
+                         np.stack([z * x * k - y * s, z * y * k + x * s, c + z * z * k], axis=-1)], axis=-2)
     return _about(rotation, pivot)
 
 
 def _about(rotation: np.ndarray, pivot: np.ndarray) -> np.ndarray:
-    matrix = np.eye(4)
-    matrix[:3, :3] = rotation
-    matrix[:3, 3] = pivot - dot(rotation, pivot)
+    """A rotation (or a stack of them) about ``pivot``, as 4 x 4s."""
+    matrix = np.broadcast_to(np.eye(4), rotation.shape[:-2] + (4, 4)).copy()
+    matrix[..., :3, :3] = rotation
+    matrix[..., :3, 3] = pivot - dot(rotation, pivot)
     return matrix
 
 
@@ -152,19 +155,21 @@ class _Group:
         self.scales: list[_Keyed] = []
         self.centre = np.zeros(3)
 
-    def matrix(self, t: float) -> np.ndarray:
-        found = np.eye(4)
+    def matrices(self, times: list[float]) -> np.ndarray:
+        """Its place at each of ``times`` (n x 4 x 4), each product over the stack at once."""
+        found = np.repeat(np.eye(4)[None], len(times), axis=0)
         for curve, axis, pivot in self.rotations:
-            value = curve.at(t)
-            if value is None:
+            rows = [row for row, t in enumerate(times) if t >= curve.start]
+            if not rows:
                 continue
-            turn = _turn(axis, math.radians(float(value[0])), pivot) if axis is not None else \
-                _about(_rotation(value), pivot)
-            found = matmul(turn, found)
+            values = [curve.at(times[row]) for row in rows]
+            turns = _turn(axis, [math.radians(float(value[0])) for value in values], pivot) if axis is not None \
+                else _about(np.stack([_rotation(value) for value in values]), pivot)
+            found[rows] = matmul(turns, found[rows])
         for curve in self.translations:
-            value = curve.at(t)
-            if value is not None:
-                found[:3, 3] += value
+            rows = [row for row, t in enumerate(times) if t >= curve.start]
+            if rows:
+                found[rows, :3, 3] += np.stack([curve.at(times[row]) for row in rows])
         return found
 
     def factor(self, t: float) -> float:
@@ -359,7 +364,6 @@ class _Animation:
                     item.scales.append(_Keyed(keys, track.interpolation))
         # Outermost first: the largest reference, then the first named.
         ordered = sorted(groups.values(), key=lambda item: (-item.size, item.first))
-        self.held_at: dict[float, dict[int, np.ndarray]] = {}
         self.of: dict[int, list[_Group]] = {}
         for item in ordered:
             for index in members[item.leaves]:
@@ -425,26 +429,29 @@ class _Animation:
                     add(path, track.interpolation, [when for when, _values in track.keys])
         return found
 
-    def matrix(self, key: int, t: float) -> np.ndarray:
-        held = self.held_at.setdefault(t, {})
+    def matrices(self, key: int, times: list[float]) -> np.ndarray:
+        """The node's place at each of ``times``, one stack (n x 4 x 4): each product taken over the
+        whole stack at once, the same arithmetic per sample as one at a time."""
         found, of, link = self.targets[key]
+        found = np.repeat(found[None], len(times), axis=0)
         if link is not None:
-            found = matmul(self.pose.deltas(t)[link], found)
+            found = matmul(np.stack([self.pose.deltas(t)[link] for t in times]), found)
         for item in reversed(of):
-            moved = held.get(id(item))
-            if moved is None:
-                moved = held[id(item)] = item.matrix(t)
-            found = matmul(moved, found)
+            found = matmul(item.matrices(times), found)
         return found
 
-    def value(self, key: int, path: str, t: float) -> np.ndarray:
+    def values(self, key: int, path: str, times: list[float]) -> np.ndarray:
+        """The node's ``path`` at each of ``times``, a row each."""
         if path == "scale":
-            factor = 1.0
-            for item in self.targets[key][1]:
-                factor *= item.factor(t)
-            return np.full(3, factor)
-        matrix = self.matrix(key, t)
-        return matrix[:3, 3].copy() if path == "translation" else quaternion(matrix)
+            found = []
+            for t in times:
+                factor = 1.0
+                for item in self.targets[key][1]:
+                    factor *= item.factor(t)
+                found.append(np.full(3, factor))
+            return np.array(found)
+        matrices = self.matrices(key, times)
+        return matrices[:, :3, 3].copy() if path == "translation" else quaternions(matrices)
 
 
 def _distance(path: str, got: np.ndarray, truth: np.ndarray) -> float:
@@ -463,12 +470,11 @@ def _channel(motion: _Animation, index: int, path: str, kinds: set[str], breaks:
 
     duration = motion.duration
     ease = {"STEP": "step", "LINEAR": "linear"}.get(next(iter(kinds)), "cubic") if len(kinds) == 1 else "cubic"
-    at = lambda t: motion.value(index, path, t)  # noqa: E731
+    at = lambda times: motion.values(index, path, times)  # noqa: E731
     limit = tolerance[path]
     if ease == "step":
         times = sorted({0.0, duration} | breaks)
-        rows = [at(t) for t in times]
-        return Channel(index, path, "STEP", np.array(times), _signed(path, np.array(rows))), 0.0
+        return Channel(index, path, "STEP", np.array(times), _signed(path, at(times))), 0.0
     times = sorted({0.0, duration} | {t for t in breaks if 0.0 <= t <= duration})
     if ease == "cubic":
         times = sorted(set(times) | {(a + b) / 2 for a, b in zip(times, times[1:])})
@@ -478,13 +484,13 @@ def _channel(motion: _Animation, index: int, path: str, kinds: set[str], breaks:
     def key(t: float) -> np.ndarray:
         found = keys.get(t)
         if found is None:
-            value = at(t)
+            value = at([t])[0]
             if ease == "linear":
                 found = keys[t] = value
                 return found
 
             def near(u: float) -> np.ndarray:
-                other = at(u)
+                other = at([u])[0]
                 return -other if path == "rotation" and float(dot(other, value)) < 0 else other
 
             before = (3 * value - 4 * near(t - h) + near(t - 2 * h)) / (2 * h) if t - 2 * h >= 0 else None
@@ -494,7 +500,9 @@ def _channel(motion: _Animation, index: int, path: str, kinds: set[str], breaks:
             found = keys[t] = np.stack([before, value, after])
         return found
 
-    def deviation(a: float, b: float) -> float:
+    def deviation(a: float, b: float, truths: np.ndarray) -> float:
+        """The most the curve between the keys at ``a`` and ``b`` strays from ``truths``, the
+        animation at its ``CHECKS``."""
         first, second = key(a), key(b)
         worst = 0.0
         if path == "rotation":
@@ -505,21 +513,23 @@ def _channel(motion: _Animation, index: int, path: str, kinds: set[str], breaks:
             # stops being one rotation (the old clip baker's bound).
             if 2 * math.acos(min(1.0, along)) > math.radians(MOST_TURN_DEGREES):
                 return math.inf
-        for s in CHECKS:
-            t = a + (b - a) * s
+        for s, truth in zip(CHECKS, truths):
             if ease == "cubic":
                 got = hermite(first, second, b - a, s)
             elif path == "rotation":
                 got = _slerp(first, second, s)
             else:
                 got = first + s * (second - first)
-            worst = max(worst, _distance(path, got, at(t)))
+            worst = max(worst, _distance(path, got, truth))
         return worst
 
     while True:
+        # The animation at every span's checks, one stack a pass.
+        spans = list(zip(times, times[1:]))
+        truths = at([a + (b - a) * s for a, b in spans for s in CHECKS]) if spans else None
         split, worst = [], 0.0
-        for a, b in zip(times, times[1:]):
-            found = deviation(a, b)
+        for at_, (a, b) in enumerate(spans):
+            found = deviation(a, b, truths[at_ * len(CHECKS):(at_ + 1) * len(CHECKS)])
             worst = max(worst, found)
             if found > limit:
                 split.append((a + b) / 2)

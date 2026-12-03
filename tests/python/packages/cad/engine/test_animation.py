@@ -458,8 +458,8 @@ class RefinementLoopTest(unittest.TestCase):
 
         class StubMotion:
             duration = 1.0
-            def value(self, index, path, t):  # a step jump across the edge, larger than any tolerance
-                return np.array([0.0, 0.0, 0.0]) if t <= edge else np.array([30.0, 0.0, 0.0])
+            def values(self, index, path, times):  # a step jump across the edge, larger than any tolerance
+                return np.array([[0.0, 0.0, 0.0] if t <= edge else [30.0, 0.0, 0.0] for t in times])
 
         start = time.monotonic()
         with self.assertRaises(ExportRefused) as refused:
