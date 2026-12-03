@@ -12,7 +12,7 @@ import { basename } from "node:path";
 
 import { ABI, Core } from "../hosts/web/libcad.js";
 
-const DECLARED = [...new Set(readFileSync(new URL("../include/libcad.h", import.meta.url), "utf8").match(/\bvc_[a-z0-9_]*(?=\()/g))];
+const DECLARED = [...new Set(readFileSync(new URL("../include/libcad.h", import.meta.url), "utf8").match(/\bcad_[a-z0-9_]*(?=\()/g))];
 const files = process.argv.slice(2);
 if (files.length !== 1) {
   console.error("usage: node tools/modules.mjs libcad.wasm");
