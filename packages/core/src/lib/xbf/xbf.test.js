@@ -8,6 +8,7 @@ import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
+import { queryObjects } from "node:v8";
 import * as THREE from "three";
 
 import { headlessSceneDress } from "../../common/headlessScene.js";
@@ -123,6 +124,22 @@ test("a new version meshes the parts it changed and keeps the rest, buffers and 
   scene2.dispose();
   v2.release();
   assert.equal(disposed, 1, "the last holder releases it");
+});
+
+test("a document read keeps nothing only its read needed, and one let go holds neither its bytes nor its parts", async () => {
+  // What a read reports to: a document that kept its callback would keep whatever that reaches (a page's version
+  // before, its scene), however many versions on. Counted after a full collection (`queryObjects`), not waited on.
+  class Listener { report() {} }
+  const reporting = listener => progress => listener.report(progress);
+  const first = engine();
+  const v1 = await read(first, { cache: null, onProgress: reporting(new Listener()) });
+  const v2 = await read(engine(), { cache: null, previous: v1, onProgress: reporting(new Listener()) });
+  assert.equal(queryObjects(Listener), 0, "neither version keeps the callback its read reported to");
+  assert.ok(v1.bytes.byteLength > 0);
+  v1.release();
+  assert.deepEqual([v1.bytes, v1.parts.size, first.core.held], [null, 0, 0], "let go: no bytes, no parts, no core document");
+  assert.equal(v2.parts.size, 2, "the version after keeps the parts it shares");
+  v2.release();
 });
 
 test("a part is kept and cached by the tessellation it was meshed at: one of another is meshed again", async () => {
