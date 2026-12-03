@@ -270,7 +270,7 @@ ids): they change with the build, so the service computes them from the `index.h
 - Export never opens a dialog of its own: a written file is a browser download.
   Automation tests inject the download port and use isolated documents and servers.
 
-## Export and job status
+## Export
 
 **Export** is the last item of the file menu (the ⋯ beside the file's name, after Copy path, Copy
 link — this page's origin, the document's id and the link from `GET /api/local/link`, on every
@@ -551,8 +551,7 @@ that is not there shows "File does not exist".
 A document is shown by its id: a file opened by its path (a developer's default file) is read once by it
 (`GET /api/documents?path=<abs>`), whose read carries the document's `id`, and the address moves to `/<id>` in its
 place. Rows join by that id, so a symlinked or case-variant spelling of one file is one row. A model, whose file is
-its `.xbf`: its ⋯ menu acts on the document and on the script that builds it ([Export and job
-status](#export-and-job-status)), and it is in the project its `.xbf` is in. A document's read says its project
+its `.xbf`: its ⋯ menu acts on the document and on the script that builds it ([Export](#export)), and it is in the project its `.xbf` is in. A document's read says its project
 (`local.project`: the nearest project above its file as reached, a linked folder's inside a project's too, a model's
 its `.xbf`, with the `folder` it is in below the project's root); `[` and `]` step through that folder's files.
 
@@ -676,7 +675,7 @@ composer has no camera action: its note to the agent is Quick Edit.
 A model's page is `/<id>`, its document's id -- its `.xbf`'s -- which `cad run SCRIPT.py` prints (`id:`), and the
 page opening that `.xbf` by its path opens. The page reads the document by id (`GET /api/documents/<id>`); it
 never builds or imports a script, and no project lists one. Its ⋯ menu has the document's actions and its script's
-([Export and job status](#export-and-job-status)), and it is in the project its `.xbf` is in, if any, whose page
+([Export](#export)), and it is in the project its `.xbf` is in, if any, whose page
 lists it, once, with the folder's files. It is in the
 library by its `.xbf`, and its picture is taken by
 its id as a file's is: on screen once it settles, once per build. Once its worker retires or

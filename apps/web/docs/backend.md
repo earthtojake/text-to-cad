@@ -205,7 +205,7 @@ DNS-rebinding defense. The trust model is documented in
 
 The service serves local bytes and JSON; its host-native actions are the ones above (reveal,
 clipboard, pick). It writes no export: the page writes each itself from the document's file
-([the app README](../README.md#export-and-job-status)), and `cad export` writes the rest.
+([the app README](../README.md#export)), and `cad export` writes the rest.
 
 Backend tests live in `tests/python/packages/cad_server/viewer` and are run by
 `scripts/test/test-python.sh`. The web app's `npm run test` covers its JavaScript
