@@ -1,7 +1,7 @@
 """Open the viewer's page: the home, or each file named. It starts the viewer where none runs (one that cannot start
 is said in one line).
 
-The page is the engine's one page. Each FILE (an on-disk CAD file, a relative one read from this folder, or a
+The page is the viewer's one page. Each FILE (an on-disk CAD file, a relative one read from this folder, or a
 share's link, this computer's copy of it) is registered and printed as its page, ``/<id>``. A folder is opened as a
 project, shown a folder at a time on the home, whose page is printed. Nothing is written to the folder."""
 # A FILE that is not there, or that the viewer does not open -- a model's script among them -- is the
@@ -100,12 +100,12 @@ def build_parser(prog=DEFAULT_PROG):
     parser.add_argument('files', nargs='*', metavar='FILE',
                         help='a CAD file to open: its page is /<id>; '
                              'a folder opens as a project, on the home')
-    parser.add_argument('--host', default=None, help='Pin the engine bind address; default loopback.')
-    parser.add_argument('--port', type=int, default=None, help='Pin this installation’s engine HTTP port.')
+    parser.add_argument('--host', default=None, help='Pin the viewer\'s bind address; default loopback.')
+    parser.add_argument('--port', type=int, default=None, help='Pin this installation’s viewer HTTP port.')
     parser.add_argument('--json', action='store_true', help='Print launch information without opening a browser.')
     parser.add_argument('--no-open', action='store_true', help='Print the URL without opening a browser.')
     parser.add_argument('--dist', default='', help='Built viewer client directory.')
-    parser.add_argument('--api-only', action='store_true', help='Announce the engine for a Vite frontend, without its client build.')
+    parser.add_argument('--api-only', action='store_true', help='Announce the viewer for a Vite frontend, without its client build.')
     return parser
 
 

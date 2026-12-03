@@ -36,7 +36,7 @@ def build_parser(prog: str = DEFAULT_PROG) -> argparse.ArgumentParser:
     _port(parser)  # ``cad server --rotate-token --port N``'s (see the module)
     parser.add_argument("--rotate-token", action="store_true",
                         help="replace the page token: every link and browser session made before stops working, in "
-                             "the server running too; asked first")
+                             "the viewer running too; asked first")
     add_yes(parser, "with --rotate-token, replace the token")
     commands = parser.add_subparsers(dest="command", metavar="{" + ",".join(COMMANDS) + "}")
     start = commands.add_parser("start", help="start the viewer where it is not running",

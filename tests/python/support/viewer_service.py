@@ -329,7 +329,7 @@ def await_exit(pid: int | None, within: float = 30.0) -> bool:
 
 def survivors(env: dict[str, str], within: float = 60.0) -> list[tuple[str, int]]:
     """Every process the journal of ``env`` names -- the viewer, the workers, readers and
-    checks processes, the commands -- awaited gone for up to ``within`` s once the engine was asked
+    the processes checks measure in, the commands -- awaited gone for up to ``within`` s once the engine was asked
     to stop; those still alive then are killed, so a failing test leaves none behind. The ones it
     found alive, as ``(role, pid)``: a test asserts there are none."""
     import signal
