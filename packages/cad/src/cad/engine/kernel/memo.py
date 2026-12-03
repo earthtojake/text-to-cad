@@ -4789,11 +4789,44 @@ def _forget_states(made: _Made) -> None:
     """Drop the states kept of a root's sub-shapes, and that they name it (``_SUBS``):
     the memo no longer holds it. A sub-shape another entry's result shares is read
     again when next captured, and names a root again when a result holding it
-    registers -- that entry misses next, its input gone, and registers its own."""
-    for tshape in _mapped(made.handle())[1]:
+    registers -- that entry misses next, its input gone, and registers its own.
+
+    A compound is walked as ``_map_subs`` walked it: a part another root the memo still
+    holds keeps its states and its sub-shapes' names, which are that root's to forget, so
+    forgetting a container of parts costs its direct children, not the parts' sub-shapes."""
+    def forget(tshape: Any) -> None:
         _STATE.pop(tshape, None)
         if _SUBS.get(tshape) is made:
             del _SUBS[tshape]
+
+    handle = made.handle()
+    if int(handle.ShapeType()) != _COMPOUND:
+        for tshape in _mapped(handle)[1]:
+            forget(tshape)
+        return
+    from OCP.TopoDS import TopoDS_Iterator
+
+    forget(handle.TShape())
+    pending = [handle]
+    entered: set = set()
+    while pending:
+        iterator = TopoDS_Iterator(pending.pop())
+        while iterator.More():
+            child = iterator.Value()
+            iterator.Next()
+            tshape = child.TShape()
+            held = _REGISTRY.get(tshape)
+            if held is not None and not held.tainted and held.persistent() and held.root() is not made \
+                    and _SUBS.get(tshape) is not made:
+                continue
+            if int(child.ShapeType()) == _COMPOUND:
+                if tshape not in entered:
+                    entered.add(tshape)
+                    forget(tshape)
+                    pending.append(child)
+                continue
+            for sub in _mapped(child)[1]:
+                forget(sub)
 
 
 def _representations(tshape: Any, kind: int) -> Any:
