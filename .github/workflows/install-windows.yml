@@ -492,7 +492,7 @@ jobs:
           Write-Host "with the token: 200; without it: 403"
 
       # 6. A state folder named with accents and a non-Latin script, as %LOCALAPPDATA% is under a user folder such
-      # as C:\Users\José: the server keeps its data (the page token) there, and a model builds through it. The
+      # as C:\Users\José: the viewer keeps its record there (the releases it started as), and a model builds. The
       # folder's name stays out of the scripts' text: Windows PowerShell 5.1 reads a script without a byte-order
       # mark as ANSI.
       - name: cad server start and cad run, with an accented, non-Latin state folder (5.1)
@@ -524,8 +524,8 @@ jobs:
           Set-Location $dir
           $r = Invoke-Cad run box.py
           Need $r 'cad run box.py, accented state folder' @('(?m)^(built|took) \S+', 'bounds 40\D+20\D+6 mm')
-          if (-not (Test-Path -LiteralPath (Join-Path $env:CAD_STATE_DIR 'engines\token'))) {
-            Fail "the server kept nothing in the accented state folder"
+          if (-not (Test-Path -LiteralPath (Join-Path $env:CAD_STATE_DIR 'started.json'))) {
+            Fail "the viewer kept nothing in the accented state folder"
           }
           $r = Invoke-Cad server stop
           if ($r.Code) { Fail "cad server stop exited $($r.Code)" }
