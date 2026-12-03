@@ -461,9 +461,9 @@ FAILED_TYPES = {"cad._engine.serve.KernelProcessesUnavailable": "no_kernel",
 # Why the engine could start no kernel process (``KernelProcessesUnavailable``'s ``cause``, schema 10's, on its
 # ``exception``), a word chosen where the failure was classified, never read from its message: the process pool's
 # own modules did not import -- on Windows, most often the loader refusing ``_multiprocessing.pyd`` -- (``import``),
-# Python refused the pool otherwise (``pool``, both ``cad._engine.serve._process_pool``), the pool's processes died
-# as it started them, in a new pool too (``broken``, ``cad._engine.serve.Mesher.processes``), or the kernel
-# environment could not be made
+# Python refused the pool otherwise (``pool``), the pool's processes died as it started them, in a new pool too
+# (``broken``) -- these three were the engine's own process pools', which it starts no more, and stay words of the
+# schema --, or the kernel environment could not be made
 # (``cad_server._internal.base``): uv could not reach the network (``network``), the system denied a file -- a
 # sandbox's (``denied``) --, uv was killed (``killed``), uv could not make the environment on the installation's
 # Python (``python``), could not resolve the release or its requirements (``resolve``) or install them (``install``),

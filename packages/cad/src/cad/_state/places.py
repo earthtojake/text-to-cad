@@ -1030,7 +1030,7 @@ def bytecode_tag() -> str:
     return hashlib.sha256(material.encode()).hexdigest()[:12]
 
 
-# The environment the engine's meshing and reading pools run in, as the viewer and the CAD app have it made
+# The environment the engine's kernel processes run in, as the viewer and the CAD app have it made
 # (``cad_server._internal.base.kernel``: the installation's base): ``KERNEL(make)`` answers
 # ``{"python", "prefix", "path", "own"}``, or None when it is not made and ``make`` is false, and raises,
 # saying why, when it cannot be made. None (no ``cad`` program in this process: a model's own process, a

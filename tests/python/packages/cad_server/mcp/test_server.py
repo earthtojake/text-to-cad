@@ -704,11 +704,13 @@ class TabServerTest(_Session):
         # A view reads its document's bytes itself, a STEP's as a model's or a mesh's: its launch starts nothing in the
         # engine, so it neither waits for the kernel environment to be made nor fails where the machine cannot start
         # a kernel process. What reads a STEP with the kernel (an inspection, a snapshot, an export) starts its own.
-        from cad._engine import serve
+        from cad._state import places
+        from cad._engine import readers
 
         step = self.workspace / "parts" / "arm.step"
         step.write_bytes(b"\0")
-        with mock.patch.object(serve, "_process_pool", side_effect=AssertionError("a view started a kernel process")):
+        with mock.patch.object(places, "kernel", side_effect=AssertionError("a view waited on the kernel environment")), \
+                mock.patch.object(readers, "reach", side_effect=AssertionError("a view started a document's reader")):
             self.launch("cad_open", {"source": str(step)})
             self.launch("cad_open", {"source": self.bracket})
 
@@ -721,17 +723,15 @@ class TabServerTest(_Session):
         refused = "DLL load failed while importing _multiprocessing: An Application Control policy has blocked this file."
         built = []
 
-        def pool(*_args, **_kwargs):
+        def show(*_args, **_kwargs):  # a tool that starts kernel processes, refused afresh each call as the loader refuses
             built.append(True)
-            raise ImportError(refused, name="_multiprocessing")
-
-        def show(*_args, **_kwargs):  # a tool that starts kernel processes: a pool built afresh each call
-            serve._process_pool(1)
+            error = ImportError(refused, name="_multiprocessing")
+            raise serve.KernelProcessesUnavailable(
+                f"The CAD engine could not start its kernel processes ({type(error).__name__}: {error})", "import") from error
 
         step = self.workspace / "parts" / "arm.step"
         step.write_bytes(b"\0")
-        with mock.patch.object(serve.concurrent.futures, "ProcessPoolExecutor", pool), \
-                mock.patch.object(type(self.server), "_tool_cad_show", show), \
+        with mock.patch.object(type(self.server), "_tool_cad_show", show), \
                 mock.patch.object(self.server.analytics, "crashed") as crashed, \
                 mock.patch.object(self.server.analytics, "called") as called, \
                 mock.patch.object(kernel_load_hint, "sys", mock.Mock(platform="win32")):
