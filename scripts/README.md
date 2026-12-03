@@ -105,7 +105,7 @@ where those files ship, so these scripts are what produces them.
   Python). Its Python is the development environment made on that line (`uv sync --python 3.11`, then
   `uv run scripts/test/test-floor.sh`), or a `PYTHON_BIN` of that line; another is refused in one line. A call that Python's standard library lacks parses there
   and fails only when it runs, so only running the suites holds the floor. Called by `test.yml`'s
-  `packages (Python 3.11 floor)` job, under Xvfb, on a full run: before a release ships, and nightly.
+  `packages (Python 3.11 floor)` job, on a full run: before a release ships, and nightly.
 - `test-libcad.sh MODULE.wasm NATIVE.so [WHEEL]` — libcad held to this checkout's engine on fixtures
   it builds: its module, the core on the engine's kernel and, given cad's wheel with the core in it, the wheel
   installed fresh, the core's unit tests (`tests/python/packages/libcad/`) and the library it carries (`packages/libcad/README.md` says how each is built).

@@ -185,7 +185,7 @@ In the table, the packages are `packages/cad`, `packages/aliases` and `scripts/b
 | Tier | Job | Runs on a change to | What it runs |
 | --- | --- | --- | --- |
 | static | `static` | anything | The version check (on a pull request, [what merging it releases](releases.md#shipping-a-release)), the tracked tree's rules, the light contracts (every policy test not in the selector's `HEAVY_POLICY`, and the `render` and `sendcutsend` skill suites), the API's tests and the share service's |
-| unit | `packages (Linux I/2)` | the packages; a file under their suites | The library's, the server's (the engine's and the viewer backend's included) and the transport's suites under Xvfb, or the files of them the change selected |
+| unit | `packages (Linux I/2)` | the packages; a file under their suites | The library's, the server's (the engine's and the viewer backend's included) and the transport's suites (no display: the stills are drawn in software), or the files of them the change selected |
 | unit | `skills` | the packages; `skills/fea`; a heavy policy test or skill suite | The policy tests and skill suites that load the CAD kernel or the built runtime |
 | unit | `js-core` | `packages/core`, which starts a full run; `apps/docs` (the dependency check walks it); the board's and the schematic's renderer fixtures and their writer | `@cad/core`'s units, the KiCad reader's goldens current (`scripts/generated/kicad-goldens.mjs --check`), the dependency and kit-boundary checks |
 | unit | `js-ui (units)`, `js-ui (browser)` | the UI | The checks, the type check, the Node tests and Vitest; the browser specs, one at a time because each renders WebGL in software |

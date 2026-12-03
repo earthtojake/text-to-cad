@@ -232,8 +232,8 @@ jobs:
         with:
           playwright: "false"
           npm: packages/core
-          # The kernel's OpenGL library and the stills' font (the stills need no display).
-          apt: xvfb libgl1-mesa-dri fonts-dejavu-core
+          # The kernel's OpenGL library and the stills' font (the stills are drawn in software: no display).
+          apt: libgl1-mesa-dri fonts-dejavu-core
 
       # cad's engine reads every .xbf and STEP through libcad's native library: this run's, for this system.
       - name: Take libcad's library
@@ -254,8 +254,7 @@ jobs:
         run: |
           # TESTS is a space-separated list of repo paths: split on purpose.
           # shellcheck disable=SC2086
-          xvfb-run -a -s "-screen 0 1920x1080x24 +extension GLX" \
-            scripts/test/test-python.sh --select packages $TESTS
+          scripts/test/test-python.sh --select packages $TESTS
 
       - name: Run the packages' suites
         env:
@@ -263,8 +262,7 @@ jobs:
           CAD_TEST_SHARD: ${{ matrix.shard }}
         run: |
           # shellcheck disable=SC2086
-          xvfb-run -a -s "-screen 0 1920x1080x24 +extension GLX" \
-            scripts/test/test-python.sh --select packages --print-weights $TESTS
+          scripts/test/test-python.sh --select packages --print-weights $TESTS
 
   # Why Windows runs at all: four of five user-reported bugs in one stretch were Windows-only
   # (#260, #266, #267, #269) and every one passed CI -- the coverage existed, the runner did
@@ -374,7 +372,8 @@ jobs:
           python-version: "3.11"
           playwright: "false"
           npm: none
-          apt: xvfb libgl1-mesa-dri fonts-dejavu-core
+          # The kernel's OpenGL library and the stills' font (the stills are drawn in software: no display).
+          apt: libgl1-mesa-dri fonts-dejavu-core
 
       # cad's engine reads every .xbf and STEP through libcad's native library: this run's, for this system.
       - name: Take libcad's library
@@ -387,7 +386,7 @@ jobs:
         env:
           PYTHON_BIN: python
           CAD_TEST_SHARD: ${{ matrix.shard }}
-        run: xvfb-run -a -s "-screen 0 1920x1080x24 +extension GLX" scripts/test/test-floor.sh
+        run: scripts/test/test-floor.sh
 
   # The installer rehearsals: install.sh and install.ps1 on a fresh machine, the way a person
   # runs them, against the wheel this tree builds (install-linux.yml, install-windows.yml).
