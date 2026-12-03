@@ -21,7 +21,7 @@ function engine() {
     kept: { language: { locale: null as string | null }, telemetry: { share: false, reason: 'choice', policy: 'p' }, whats_new: { seen: [] as string[], release: '0.12' },
       notices: { dismissed: [] as string[] } } as { language: { locale: string | null }; telemetry: { share: boolean; reason: string; policy: string };
       whats_new: { seen: string[]; release: string }; notices: { dismissed: string[] }; background?: { mode: string }; navigation?: { gizmo: string };
-      grid?: { show: boolean } },
+      grid?: { show: boolean }; theme?: { mode: string | null }; share?: { on: boolean }; auto_update?: { on: boolean } | null },
     hold: null as Promise<void> | null,
   };
   const fetch = async (url: RequestInfo | URL, init: RequestInit = {}) => {
@@ -34,7 +34,7 @@ function engine() {
     if (body?.language) state.kept = { ...state.kept, language: body.language };
     if (body?.whats_new) state.kept = { ...state.kept, whats_new: { ...state.kept.whats_new, seen: [...new Set([...state.kept.whats_new.seen, ...body.whats_new.seen])] } };
     if (body?.notices) state.kept = { ...state.kept, notices: { dismissed: [...new Set([...state.kept.notices.dismissed, ...body.notices.dismissed])] } };
-    for (const section of ['background', 'navigation', 'grid'] as const) if (body?.[section]) state.kept = { ...state.kept, [section]: body[section] };
+    for (const section of ['background', 'navigation', 'grid', 'theme', 'share', 'auto_update'] as const) if (body?.[section]) state.kept = { ...state.kept, [section]: body[section] };
     return Response.json(state.kept);
   };
   return { asked, state, fetch: fetch as typeof globalThis.fetch, settings: () => asked.filter(([, path]) => path === '/api/settings') };
@@ -174,4 +174,78 @@ it("the appearance is the tab's choice over the system's, on the document, kept 
   rerender({ system: 'light' });
   rerender({ system: 'dark' });
   expect(result.current.scheme).toBe('light');
+});
+
+it("the theme is the person's where the engine keeps it: the tab's copy stands until it is read, then follows it; a choice is kept by the engine", async () => {
+  const engineReads = engine();
+  engineReads.state.kept = { ...engineReads.state.kept, theme: { mode: 'dark' } };
+  const tabStore = createTabStore(memoryTabRecord());
+  tabStore.settings.update({ appearance: 'light' });
+  const workspace = createWorkspace({ origin: 'http://one.test', fetch: engineReads.fetch, events: port(), server: SERVER });
+  const { result } = renderHook(() => useViewerShell({ workspace,
+    tabStore, system: 'light', preferred: ['en'], clipboard: { writeText: async () => {} }, update: { onRestarted() {} } }));
+  // Until read: the tab's copy, which the page's first paint drew.
+  expect([result.current.viewer.colorScheme!.preference, result.current.scheme]).toEqual(['light', 'light']);
+  await act(settle);
+  // Read: the person's, on the document, and the tab's copy follows it; nothing is written.
+  expect([result.current.viewer.colorScheme!.preference, document.documentElement.classList.contains('dark'), tabStore.settings.getSnapshot().appearance,
+    engineReads.settings().filter(([method]) => method === 'PUT')]).toEqual(['dark', true, 'dark', []]);
+  await act(async () => { result.current.viewer.colorScheme!.onPreferenceChange('system'); await settle(); });
+  expect([result.current.viewer.colorScheme!.preference, engineReads.state.kept.theme, tabStore.settings.getSnapshot().appearance, result.current.scheme])
+    .toEqual(['system', { mode: 'system' }, 'system', 'light']);
+});
+
+it("a tab's theme an earlier release kept is carried over once where the person has none; System, a choice kept, or an engine that keeps no theme carries nothing", async () => {
+  const open = (appearance: 'system' | 'light' | 'dark', kept: { mode: string | null } | undefined) => {
+    const engineReads = engine();
+    if (kept) engineReads.state.kept = { ...engineReads.state.kept, theme: kept };
+    const tabStore = createTabStore(memoryTabRecord());
+    tabStore.settings.update({ appearance });
+    const workspace = createWorkspace({ origin: 'http://one.test', fetch: engineReads.fetch, events: port(), server: SERVER });
+    const view = renderHook(() => useViewerShell({ workspace,
+      tabStore, system: 'light', preferred: ['en'], clipboard: { writeText: async () => {} }, update: { onRestarted() {} } }));
+    return { ...view, engineReads, themes: () => engineReads.settings().filter(([method, , body]) => method === 'PUT' && (body as { theme?: unknown }).theme).map(([, , body]) => body) };
+  };
+  // None chosen, the tab's Dark: carried over, once, and shown throughout.
+  const carried = open('dark', { mode: null });
+  await act(settle);
+  await act(settle);
+  expect([carried.themes(), carried.engineReads.state.kept.theme, carried.result.current.viewer.colorScheme!.preference]).toEqual([[{ theme: { mode: 'dark' } }], { mode: 'dark' }, 'dark']);
+  cleanup();
+  // System in the tab: nothing to carry.
+  const plain = open('system', { mode: null });
+  await act(settle);
+  expect([plain.themes(), plain.result.current.viewer.colorScheme!.preference]).toEqual([[], 'system']);
+  cleanup();
+  // The person chose already: theirs wins, the tab's is not sent.
+  const chosen = open('dark', { mode: 'light' });
+  await act(settle);
+  expect([chosen.themes(), chosen.result.current.viewer.colorScheme!.preference]).toEqual([[], 'light']);
+  cleanup();
+  // An engine that keeps no theme (an earlier release's): the tab's stands, and nothing is sent it does not know.
+  const earlier = open('dark', undefined);
+  await act(settle);
+  act(() => { earlier.result.current.viewer.colorScheme!.onPreferenceChange('light'); });
+  await act(settle);
+  expect([earlier.themes(), earlier.result.current.viewer.colorScheme!.preference]).toEqual([[], 'light']);
+});
+
+it("Settings' Privacy and Updates rows: Share by link and Automatic updates where the engine answers them, each kept by it", async () => {
+  const engineReads = engine();
+  engineReads.state.kept = { ...engineReads.state.kept, share: { on: true }, auto_update: { on: true } };
+  const { result } = shellOver(createWorkspace({ origin: 'http://one.test', fetch: engineReads.fetch, events: port(), server: SERVER }));
+  await act(settle);
+  const rows = () => result.current.viewer.appSettings!.map(row => [row.id, row.section ?? 'privacy', row.checked]);
+  expect(rows()).toEqual([['analytics', 'privacy', false], ['sharing', 'privacy', true], ['autoUpdate', 'updates', true]]);
+  await act(async () => { result.current.viewer.appSettings!.find(row => row.id === 'sharing')!.onCheckedChange(false); await settle(); });
+  await act(async () => { result.current.viewer.appSettings!.find(row => row.id === 'autoUpdate')!.onCheckedChange(false); await settle(); });
+  expect([rows(), engineReads.state.kept.share, engineReads.state.kept.auto_update]).toEqual([
+    [['analytics', 'privacy', false], ['sharing', 'privacy', false], ['autoUpdate', 'updates', false]], { on: false }, { on: false }]);
+  cleanup();
+  // An engine with no update of its own (a development checkout, the CAD app) answers none: no row.
+  const bare = engine();
+  bare.state.kept = { ...bare.state.kept, auto_update: null };
+  const other = shellOver(createWorkspace({ origin: 'http://one.test', fetch: bare.fetch, events: port(), server: SERVER }));
+  await act(settle);
+  expect(other.result.current.viewer.appSettings!.map(row => row.id)).toEqual(['analytics']);
 });

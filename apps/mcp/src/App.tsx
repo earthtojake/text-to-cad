@@ -131,8 +131,8 @@ export default function App({ bridge, server, launch: initial }: { bridge: Bridg
   const live = useMemo(createLiveRegistry, []);
   const tabStore = useMemo(() => createTabStore(memoryTabRecord()), []);
   const context = useHostContext(bridge);
-  // The person's theme, from the app menu: System follows the host's; Light or Dark is theirs, over
-  // it, for as long as this view is open (its tab store is the view's own).
+  // The person's theme, Settings': System follows the host's; Light or Dark is theirs, over it, kept
+  // in their settings through the engine (`useViewerShell`), the same in every view of both apps.
   const chat = useMemo(() => chatReach(bridge.hostCapabilities), [bridge]);
   const [showing, setShowing] = useState<Showing>({ launch: initial, sequence: 0 });
   // The server stopped answering (its process has gone), or answers refusing this view (what it said):

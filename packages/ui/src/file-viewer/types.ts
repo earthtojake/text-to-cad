@@ -169,8 +169,10 @@ export interface AppSetting {
   id: string;
   label: string;
   checked: boolean;
-  /** What the setting means, in a hint beside its name (an info icon). */
+  /** What the setting means: the muted sentence under its name in Settings. */
   info?: string;
+  /** The Settings section it stands in: Privacy (the default) or Updates. */
+  section?: "privacy" | "updates";
   /** Shown, not changeable: something outside the app decided it (the label says what). */
   disabled?: boolean;
   onCheckedChange: (checked: boolean) => void;
@@ -277,13 +279,13 @@ export interface FileViewerProps {
   renderers: readonly RendererRegistration[];
   state: FileViewerState;
   onStateChange: (next: FileViewerState) => void;
-  /** The person's colour scheme, its row in the app menu (Settings' cog, in the sidebar's foot; the navbar's logo's where the host has no home). */
+  /** The person's colour scheme, Appearance's Theme in Settings (Settings' cog, in the sidebar's foot; the navbar's logo where the host has no home). */
   colorScheme?: ColorSchemeSetting;
-  /** The person's language, its row in the app menu (Automatic, or one they chose). */
+  /** The person's language, Settings' Language (Automatic, or one they chose). */
   language?: LanguageSetting;
   /**
-   * The person's on/off settings, in the app menu: the menu Settings' cog opens in the sidebar's foot (`PanelFoot.jsx`,
-   * where the host's links, `host.links`, are icons), or, where the host has no home, the navbar's logo's.
+   * The person's on/off settings, rows of Settings, which the cog in the sidebar's foot opens (`PanelFoot.jsx`, where
+   * the host's links, `host.links`, are icons), or, where the host has no home, the navbar's logo.
    */
   appSettings?: readonly AppSetting[];
   /** The view's own history, where the host keeps one: Back and Forward after the navbar's logo, over a file and on the home. */
