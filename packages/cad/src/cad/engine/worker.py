@@ -835,8 +835,7 @@ IDLE_SECONDS = 20 * 60.0
 IDLE_VARIABLE = "CAD_WORKER_IDLE_SECONDS"
 # How often an idle worker looks at its memory, the others' and its idleness.
 TEND_SECONDS = 2.0
-# How often a build's progress is written to its state at most, and how often its memory is read.
-STATE_SECONDS = 0.1
+# How often a build's memory is read.
 CEILING_SECONDS = 1.0
 # What its ``stderr.log`` holds at most before it is rotated, once (``stderr.log.1``).
 LOG_BYTES = 1 << 20
@@ -976,19 +975,15 @@ class Serving:
         self.state: dict[str, Any] = {"state": "starting", "lastUsed": time.time(), "rssMb": None,
                                       "kernelLoaded": False, "progress": None, "outcome": None, "builds": 0,
                                       "queued": 0, "documents": {}, "parameters": {}, "overMemory": False}
-        self.written = 0.0
 
     # --- its state ------------------------------------------------------------------------------------------
 
-    def set(self, force: bool = True, **fields: Any) -> None:
-        """Fields of ``state.json`` changed and the file written (by this process alone); a progress frame at
-        most every ``STATE_SECONDS`` unless ``force``."""
+    def set(self, **fields: Any) -> None:
+        """Fields of ``state.json`` changed and the file written (by this process alone), each time: a build's
+        progress frames come ``progress.INTERVAL`` apart at most, and the last one, which a stalled build shows
+        until it moves, is never skipped."""
         with self.lock:
             self.state.update(fields)
-            now = time.monotonic()
-            if not force and now - self.written < STATE_SECONDS:
-                return
-            self.written = now
             try:
                 self.held.write("state.json", self.state)
             except OSError:
@@ -1223,7 +1218,7 @@ class Serving:
 
             def progressed(frame: dict[str, Any]) -> None:
                 send({"progress": frame})
-                self.set(force=False, progress=frame)
+                self.set(progress=frame)
 
             said = Progress(progressed, script=script, cwd=cwd)
             with building(said):
