@@ -703,35 +703,73 @@ class CadApp:
 
     def settings(self, share=None) -> dict:
         """``GET /api/settings``: the person's settings every CAD view reads -- the language they
-        chose (``cad_server/language.py``), the model area's Background (``background``,
+        chose (``cad_server/language.py``), the views' theme (``theme``, ``cad_server/theme.py``: null where none is
+        chosen), the model area's Background (``background``,
         ``cad_server/background.py``), the control a 3D view's corner turns the camera with
         (``navigation``, ``cad_server/navigation.py``), whether its 3D views show the grid (``grid``,
         ``cad_server/grid.py``), whether usage stats are shared (``telemetry``: null
-        where this server keeps none), the releases whose What's new they have seen, with the one
+        where this server keeps none), whether cad updates itself (``auto_update``: ``{"on"}``, null where it cannot
+        -- no global install, the check turned off for this process -- and always for the CAD app, whose release
+        follows the agent app's plugin), whether sharing is on (``share``: ``{"on"}``, ``cad_server/sharing.py``), the
+        releases whose What's new they have seen, with the one
         this installation runs (``whats_new``, ``cad_server/whats_new.py``), and the project's notices they
         dismissed (``notices``, ``cad_server/notices.py``)."""
-        from cad_server import background, grid, language, navigation, notices, whats_new
+        from cad_server import background, grid, language, navigation, notices, sharing, theme, whats_new
 
         return {"background": background.read(), "grid": grid.read(), "language": language.read(), "navigation": navigation.read(),
-                "telemetry": self._consent(share) if self.analytics is not None else None, "whats_new": whats_new.read(),
+                "theme": theme.read(), "telemetry": self._consent(share) if self.analytics is not None else None,
+                "auto_update": self._auto_update(), "share": {"on": sharing.settings()["on"]}, "whats_new": whats_new.read(),
                 "notices": notices.dismissed()}
+
+    def _auto_update(self) -> dict | None:
+        """Whether cad updates itself (``auto_update.switches``' ``on``), where the caller can see it do so: a page of
+        this engine, its cad a global install with the check on (``auto_update.button``'s own rule); else None."""
+        if not self.updates or _CALLER.get() is not None:
+            return None
+        from cad_server import updates
+        from cad_server._internal import auto_update
+
+        if not updates.checking() or auto_update.global_install() is None:
+            return None
+        return {"on": auto_update.switches()["on"]}
 
     def _change_settings(self, request) -> dict:
         """``PUT /api/settings`` with part of the settings -- ``{"background": {"mode"}}``, ``{"grid": {"show"}}``,
-        ``{"language": {"locale"}}``, ``{"navigation": {"gizmo"}}``, ``{"telemetry": {"share"}}``, ``{"whats_new": {"seen"}}``,
+        ``{"language": {"locale"}}``, ``{"navigation": {"gizmo"}}``, ``{"theme": {"mode"}}``, ``{"telemetry": {"share"}}``,
+        ``{"auto_update": {"on"}}``, ``{"share": {"on"}}``, ``{"whats_new": {"seen"}}``,
         ``{"notices": {"dismissed"}}`` or several -- answered with the settings as they now are. It takes what ``GET``
         answers: the telemetry's read-only ``reason``, ``policy`` and ``saved`` and What's new's ``release`` ride along
-        and are ignored, a null telemetry (a server that keeps none) changes nothing, and What's new's ``seen`` and the
+        and are ignored, a null telemetry (a server that keeps none), theme (none chosen) or ``auto_update`` (a cad that
+        does not update itself) changes nothing, and What's new's ``seen`` and the
         notices' ``dismissed`` are added to what is kept, never taken from it, so a page that puts back what it read, one
         value changed, changes that value."""
-        from cad_server import background, grid, language, navigation, notices, whats_new
+        from cad_server import background, grid, language, navigation, notices, sharing, theme, whats_new
 
         self._limit(request, 4096)
         payload = json.loads(request.body() or b"{}")
-        if type(payload) is not dict or not set(payload) <= {"background", "grid", "language", "navigation", "telemetry", "whats_new", "notices"}:
+        if type(payload) is not dict or not set(payload) <= {"background", "grid", "language", "navigation", "theme", "telemetry",
+                                                             "auto_update", "share", "whats_new", "notices"}:
             raise ValueError("a settings change is {\"background\"?: {\"mode\"}, \"grid\"?: {\"show\"}, \"language\"?: {\"locale\"}, "
-                             "\"navigation\"?: {\"gizmo\"}, \"telemetry\"?: {\"share\"}, \"whats_new\"?: {\"seen\"}, "
+                             "\"navigation\"?: {\"gizmo\"}, \"theme\"?: {\"mode\"}, \"telemetry\"?: {\"share\"}, "
+                             "\"auto_update\"?: {\"on\"}, \"share\"?: {\"on\"}, \"whats_new\"?: {\"seen\"}, "
                              "\"notices\"?: {\"dismissed\"}}")
+        switches = {}
+        for name in ("auto_update", "share"):
+            if payload.get(name) is not None:
+                value = payload[name]
+                if type(value) is not dict or set(value) != {"on"} or not isinstance(value["on"], bool):
+                    raise ValueError(f"a{'n' if name == 'auto_update' else ''} {name} change is {{\"on\": true or false}}")
+                switches[name] = value["on"]
+        if "auto_update" in switches and self._auto_update() is None:
+            raise ApiError(409, "this cad does not update itself", "it is updated the way it was installed")
+        if payload.get("theme") is not None:
+            theme.change(payload["theme"])
+        if "auto_update" in switches:
+            from cad_server._internal import auto_update
+
+            auto_update.change(switches["auto_update"])
+        if "share" in switches:
+            sharing.change({"set": "on" if switches["share"] else "off"})
         if "background" in payload:
             background.change(payload["background"])
         if "language" in payload:

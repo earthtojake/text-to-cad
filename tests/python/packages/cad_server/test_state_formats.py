@@ -20,7 +20,7 @@ from tests.python.support.paths import add_sources
 add_sources()
 
 from cad.engine.ids import derived_id, file_id  # noqa: E402
-from cad_server import analytics, background, grid, language, navigation, notices, sharing, whats_new  # noqa: E402
+from cad_server import analytics, background, grid, language, navigation, notices, sharing, theme, whats_new  # noqa: E402
 from cad_server._internal import auto_update  # noqa: E402
 from cad_server.engine import library as library_module  # noqa: E402
 from cad_server.engine.library import Library  # noqa: E402
@@ -155,6 +155,7 @@ class SettingsFormatTest(_Folders):
         background.change({"mode": "dark"})
         navigation.change({"gizmo": "cube"})
         grid.change({"show": False})
+        theme.change({"mode": "dark"})
         whats_new.change({"seen": ["0.11"]}, release="0.11")
         notices.dismiss({"dismissed": ["abc-1"]})
         auto_update.change(False)
@@ -175,6 +176,7 @@ class SettingsFormatTest(_Folders):
         self.assertEqual(background.read(), {"mode": "dark"})
         self.assertEqual(navigation.read(), {"gizmo": "cube"})
         self.assertEqual(grid.read(), {"show": False})
+        self.assertEqual(theme.read(), {"mode": "dark"})
         self.assertEqual(whats_new.read(release="0.12")["seen"], ["0.11"])
         self.assertEqual(notices.dismissed(), {"dismissed": ["abc-1"]})
         self.assertEqual(auto_update.switches()["on"], False)
