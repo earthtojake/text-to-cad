@@ -1304,14 +1304,11 @@ async function shareGate() {
     const area = await card.innerText();
     if (!/\d/.test(area)) failures.push(`share: a face's area reads ${JSON.stringify(area)}`);
     await view.keyboard.press("Escape");
-    // Parameters are shown and read only: the page has no engine to preview them, and its controls and foot say so.
-    await view.locator("[data-flat-panel]").getByRole("tab", { name: "Params", exact: true }).click();
-    const width = view.locator("[data-parameter=\"width\"]");
-    await width.waitFor();
-    const widthReason = await width.getAttribute("data-parameter-reason");
-    if (widthReason !== "unavailable") failures.push(`share: the width parameter's reason is ${JSON.stringify(widthReason)}, not that this view can't preview`);
-    const footReason = await view.locator("[data-parameters-status]").getAttribute("data-parameters-status-reason");
-    if (footReason !== "unavailable") failures.push(`share: the Params foot says ${JSON.stringify(footReason)}, not that this view can't preview`);
+    // A share's page has no worker to build the model again, so it offers no Params tab and no parameter rows.
+    const panel = view.locator("[data-flat-panel]");
+    await panel.waitFor();
+    if (await panel.getByRole("tab", { name: "Params", exact: true }).count()) failures.push("share: the page offers a Params tab with no worker to build");
+    if (await view.locator("[data-parameter]").count()) failures.push("share: the page shows parameter rows with no worker to build");
     await close(view, "view");
 
     // An address that names no share opens nothing: the service holds none, and the page says so.
