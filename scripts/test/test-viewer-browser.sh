@@ -63,6 +63,9 @@ export CAD_STATE_DIR="$project/state"
 # test's own daemon, one part meshed at a time, stopped on the way out.
 export CAD_ENGINE_DIR="$project/engine" CAD_ENGINE_MESH=inline CAD_CACHE_DIR="$project/no-0.7-store"
 export CAD_VIEWER_DIST="$RUNTIME"
+# The fixtures' workers keep the product's own idle time, not common.sh's two minutes: the parameters gate previews
+# the bar built here several gates later, which only the worker that built it can do.
+unset CAD_WORKER_IDLE_SECONDS
 share_pidfile="$project/share.pid"
 cleanup() {
   "$PYTHON" -m cad_server.engine stop >/dev/null 2>&1 || true
