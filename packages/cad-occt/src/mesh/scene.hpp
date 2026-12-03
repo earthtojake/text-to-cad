@@ -123,5 +123,8 @@ std::vector<std::pair<Look, std::vector<uint32_t>>> look_groups(const MeshArrays
 std::string stl_file(const Scene& scene);
 std::string threemf_file(const Scene& scene);
 std::string glb_file(const Scene& scene);
+// Named texts in a zip, as the 3MF writer packs its parts (mesh/writers.cpp's zipped): each deflated by the core's
+// zlib, so the same texts make the same bytes on every machine.
+std::string zip_file(const std::vector<std::pair<std::string, std::string>>& entries);
 
 }  // namespace vc

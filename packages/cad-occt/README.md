@@ -73,7 +73,7 @@ own test of its reads holds the server's answers through `cad_occt` to them byte
 (`bench/meshes.py`), which `tests/python/packages/cad/engine/test_mesh_conversion.py` holds `cad_occt.convert` to. `include/viewcore.h` is the ABI (version 4, the module's and the
 native library's alike): a host refuses a module of another (`hosts/web/viewcore.js`), and the package a library of
 another (`python/cad_occt`), or one that lacks a function the header declares. A function added keeps the number
-(`vc_open_shape`, `vc_unmeshed`, `vc_open_dxf`, `vc_drawing`, `vc_render`, `vc_convert_mesh` and `vc_xbf` were); a change to what one takes or answers bumps it. Every build exports every
+(`vc_open_shape`, `vc_unmeshed`, `vc_open_dxf`, `vc_drawing`, `vc_render`, `vc_convert_mesh`, `vc_xbf` and `vc_zip` were); a change to what one takes or answers bumps it. Every build exports every
 function the header declares.
 
 ## A mesh file
@@ -400,12 +400,12 @@ checks. Against the exnref encoding the legacy one is 6 % smaller (12.0 MB again
 `scripts/occt-native.sh` builds OCCT natively with the module's configuration (`scripts/occt-config.sh`: the same
 toolkits, OCCT's checks on, no signal conversion), as static libraries of position-independent code with every symbol
 hidden, floating-point contraction off and no window system (no X11, OpenGL, GLES or Direct3D). `scripts/library.sh`
-links the core's sources into one shared library that exports the ABI's 28 functions alone
+links the core's sources into one shared library that exports the ABI's 29 functions alone
 (`VC_API`, and each platform's linker list): OCCT, the C++ runtime (linked statically) and everything else are local
 to it, so it lives in a process that loads another OCCT, as cad's engine does. On Linux it needs only the C library,
 its maths library and zlib (with zlib compiled in, as every published wheel's is, not zlib: "The wheels"). Measured
 on Linux x86-64 (GCC 13): OCCT's native build takes about 20 minutes on four cores, the library's link under a
-minute; the library is 29.9 MB stripped, and `nm -D` lists the 28 `vc_*`
+minute; the library is 29.9 MB stripped, and `nm -D` lists the 29 `vc_*`
 functions and no other.
 
 The ABI's lengths are 32 bits, so an input past 4 GiB is refused before it is given (`cad_occt.open`, the page's

@@ -265,6 +265,8 @@ std::string zipped(const std::vector<std::pair<std::string, std::string>>& entri
 
 }  // namespace
 
+std::string zip_file(const std::vector<std::pair<std::string, std::string>>& entries) { return zipped(entries); }
+
 std::string threemf_file(const Scene& scene) {
   const Assembly& doc = scene.assembly;
   const char* CORE = "http://schemas.microsoft.com/3dmanufacturing/core/2015/02";

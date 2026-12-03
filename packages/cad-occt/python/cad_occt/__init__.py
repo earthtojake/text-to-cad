@@ -15,6 +15,7 @@ JSON, its mesh an XBM2 buffer, its exports the files themselves; nothing here pa
         payload = drawing.drawing()           # the drawing flattened, JSON (include/viewcore.h, vc_drawing)
     png = cad_occt.render(scene, payloads)    # a still drawn in software (include/viewcore.h, vc_render)
     glb = cad_occt.convert(data, "stl", "glb", name="part.stl")  # a mesh file as another (vc_convert_mesh)
+    packed = cad_occt.zip([("3D/3dmodel.model", text)])  # texts zipped as the core's 3MF is (vc_zip)
 
 A call the core refuses raises ``Refused`` with the core's one line. Calls on different documents may run at once,
 from any threads (ctypes lets go of the GIL); calls on one document run one after another.
@@ -29,7 +30,7 @@ from importlib import metadata
 from pathlib import Path
 
 __all__ = ["ABI", "OCCT_VERSION", "Document", "MESHES", "Refused", "Unavailable", "convert", "library", "modules", "open",
-           "open_shape", "render", "unavailable"]
+           "open_shape", "render", "unavailable", "zip"]
 
 __version__ = metadata.version("cad-occt")
 # The package's version is OCCT's release, then this package's build on it.
@@ -136,7 +137,7 @@ def _core() -> ctypes.CDLL:
         _failed = _stale(found, f"speaks ABI {speaks}, and this package speaks ABI {ABI}")
         raise Unavailable(_failed)
     lacking = [name for name in ("vc_open_shape", "vc_open_dxf", *_ANSWERS, "vc_render",
-                                    "vc_convert_mesh", "vc_xbf") if not hasattr(lib, name)]
+                                    "vc_convert_mesh", "vc_xbf", "vc_zip") if not hasattr(lib, name)]
     if lacking:
         _failed = _stale(found, f"lacks {', '.join(lacking)}, which ABI {ABI} declares")
         raise Unavailable(_failed)
@@ -165,6 +166,8 @@ def _core() -> ctypes.CDLL:
     lib.vc_convert_mesh.restype = ctypes.c_void_p
     lib.vc_xbf.argtypes = [ctypes.c_int32, ctypes.c_char_p, ctypes.c_uint32, u32p]
     lib.vc_xbf.restype = ctypes.c_void_p
+    lib.vc_zip.argtypes = [ctypes.c_char_p, ctypes.c_uint32, u32p]
+    lib.vc_zip.restype = ctypes.c_void_p
     _loaded = lib
     return lib
 
@@ -252,6 +255,28 @@ def convert(data: bytes, source: str, to: str, name: str = "mesh") -> bytes:
     at = lib.vc_convert_mesh(data, len(data), source.encode(), to.encode(), said, len(said), ctypes.byref(size))
     if not at:
         raise _refused(lib.vc_last_error(), "vc_convert_mesh")
+    try:
+        return ctypes.string_at(at, size.value)
+    finally:
+        lib.vc_free(at)
+
+
+def zip(entries: list[tuple[str, bytes | str]]) -> bytes:  # noqa: A001 - the package's verb
+    """``entries``, each a name and its text (str as UTF-8), packed in a zip by the core as its 3MF is (include/viewcore.h,
+    vc_zip): each deflated by the core's own zlib, so the same texts make the same bytes on every machine."""
+    framed = bytearray()
+    for name, text in entries:
+        for piece in (name.encode("utf-8"), text.encode("utf-8") if isinstance(text, str) else bytes(text)):
+            if len(piece) >= 2**32:
+                raise Refused(f"a zip entry of {len(piece)} bytes is more than the core can be given")
+            framed += len(piece).to_bytes(4, "little") + piece
+    if len(framed) >= 2**32:
+        raise Refused(f"the zip's entries are {len(framed)} bytes, more than the core can be given")
+    lib = _core()
+    size = ctypes.c_uint32()
+    at = lib.vc_zip(bytes(framed), len(framed), ctypes.byref(size))
+    if not at:
+        raise _refused(lib.vc_last_error(), "vc_zip")
     try:
         return ctypes.string_at(at, size.value)
     finally:

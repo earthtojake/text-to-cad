@@ -16,15 +16,13 @@ the model's ``Description`` metadata, one of the names the core specification de
 from __future__ import annotations
 
 import json
-
-import zipfile
 from pathlib import Path
 from typing import Any
 from xml.sax.saxutils import escape, quoteattr
 
 import numpy as np
 
-from cad.engine.export import ZIP_DATE, within
+from cad.engine.export import within
 from cad.engine.export.mesh import groups, meshes
 from cad.engine.formats.gltf import drawn_alpha
 
@@ -149,9 +147,9 @@ def write(view: Any, path: Path) -> None:
                      '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
                      '<Relationship Target="/3D/3dmodel.model" Id="rel0" '
                      'Type="http://schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel"/></Relationships>')
-    with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as archive:
-        for name, text in (("[Content_Types].xml", content_types), ("_rels/.rels", relationships),
-                           ("3D/3dmodel.model", model)):
-            entry = zipfile.ZipInfo(name, ZIP_DATE)
-            entry.compress_type = zipfile.ZIP_DEFLATED
-            archive.writestr(entry, text)
+    # Zipped by cad-occt's core, as its own 3MF is (``cad_occt.zip``): deflated by the core's zlib, so a 3MF is the same
+    # bytes on every machine, whatever zlib this Python carries.
+    import cad_occt
+
+    Path(path).write_bytes(cad_occt.zip([("[Content_Types].xml", content_types), ("_rels/.rels", relationships),
+                                         ("3D/3dmodel.model", model)]))

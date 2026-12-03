@@ -165,6 +165,13 @@ VC_API uint8_t *vc_xbf(int32_t doc, const char *release, uint32_t release_len, u
 VC_API uint8_t *vc_convert_mesh(const uint8_t *data, uint32_t size, const char *from, const char *to,
                                 const char *name, uint32_t name_len, uint32_t *out_len);
 
+/* Named texts packed in a zip as the core's 3MF is (each deflated by the core's zlib at its default level, dated
+ * 1980-01-01, as Python's zipfile.writestr lays one out): what cad's 3MF writer (export/threemf.py) writes its parts
+ * with, so its bytes are the core's on every machine, whatever zlib the host's Python carries. `entries` is each entry
+ * end to end: its name's length (u32, little-endian), its name (UTF-8), its text's length, its text. A name that is
+ * empty, an entry cut short, or no entry at all is refused. */
+VC_API uint8_t *vc_zip(const uint8_t *entries, uint32_t size, uint32_t *out_len);
+
 /* DRAWING. A DXF's modelspace flattened for a 2D view, JSON (schema 4): what the viewer's DXF pane and cad's stills
  * draw, the same on every machine. A handle of any other document refuses it.
  *
