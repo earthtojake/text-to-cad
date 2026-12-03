@@ -517,27 +517,36 @@ finally:
                 self.assertEqual(self.request(target)[0], 404)
 
     def test_the_cad_apps_tunnel_carries_an_engine_document(self) -> None:
-        from cad_mcp.protocol import RequestContext
-        from cad_mcp.shim import Proxy
-        proxy = Proxy()
-        context = RequestContext(1, {})
+        # ``cad mcp``'s own router and protocol core, as an app's session reaches them.
+        from cad_mcp.serve import App, initialize_params
+        from cad_server.mcp.core import Core
+
+        app = App()
+        self.addCleanup(app.close)
+        core = Core(app.opened)
+        self.addCleanup(core.close)
+        ids = iter(range(1, 1 << 20))
+
+        def answer(method: str, params: dict) -> dict:
+            (answer,) = core.handle({"jsonrpc": "2.0", "id": next(ids), "method": method, "params": params})
+            self.assertNotIn("error", answer)
+            return answer["result"]
+
         # Tabs, through the development switch, whatever the client.
         with mock.patch.dict(os.environ, {'CAD_MCP_PRESENTATION': 'tabs'}):
-            proxy.handle('initialize', {'protocolVersion': '2025-11-25',
-                         'capabilities': {'extensions': {'io.modelcontextprotocol/ui':
-                             {'mimeTypes': ['text/html;profile=mcp-app']}}}}, context)
-        self.addCleanup(proxy.close)
+            answer('initialize', initialize_params({'protocolVersion': '2025-11-25', 'capabilities': {'extensions': {
+                'io.modelcontextprotocol/ui': {'mimeTypes': ['text/html;profile=mcp-app']}}}}))
         copy = self.base / "tunnelled.step"
         shutil.copyfile(self.step, copy)
 
-        token = proxy.handle('tools/call', {'name': 'cad_open', 'arguments': {'source': str(copy)}}, context)['_meta']['dev.texttocad/httpToken']
+        token = answer('tools/call', {'name': 'cad_open', 'arguments': {'source': str(copy)}})['_meta']['dev.texttocad/httpToken']
 
         def ask(url: str, payload: dict | None = None, headers: dict | None = None):
             method = 'GET' if payload is None else 'POST'
             body = '' if payload is None else base64.b64encode(json.dumps(payload).encode()).decode()
-            reply = proxy.handle('tools/call', {'name': 'cad_http', 'arguments':
+            reply = answer('tools/call', {'name': 'cad_http', 'arguments':
                          {'method': method, 'url': f'http://cad.invalid{url}', 'body': body,
-                          'headers': {'x-cad-app': token, 'x-cad-viewer': '1', **(headers or {})}}}, context)['structuredContent']
+                          'headers': {'x-cad-app': token, 'x-cad-viewer': '1', **(headers or {})}}})['structuredContent']
             body = base64.b64decode(reply.get("body") or "")
             return reply["status"], reply["headers"], gzip.decompress(body) if reply.get("encoding") == "gzip" else body
 

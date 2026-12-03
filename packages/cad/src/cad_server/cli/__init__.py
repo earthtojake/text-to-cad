@@ -62,10 +62,10 @@ _COMMANDS: dict[str, tuple[str, str]] = {
     # What runs (the viewer and each script's worker), and stopping it.
     "status": ("cad_server.cli.status", "what runs: the viewer, and each script's worker"),
     "stop": ("cad_server.cli.stop", "stop every script's worker and the viewer"),
-    # Kept for earlier plugins and updaters: `cad server start` starts the viewer; the CAD app an agent app's plugin
-    # starts, then MCP on stdio.
+    # Kept for earlier plugins and updaters: `cad server start` starts the viewer; then the CAD app an agent app's
+    # plugin starts, which this process serves over MCP on stdio.
     "server": ("cad_server.cli.server", "kept for earlier releases: `cad server start` starts the viewer"),
-    "mcp": ("cad_mcp.shim", "serve the CAD app to the agent app that starts it, over MCP on stdin and stdout"),
+    "mcp": ("cad_mcp.serve", "serve the CAD app to the agent app that starts it, over MCP on stdin and stdout"),
     # Generic / services
     "run": ("cad_server.cli.run", "run a script (or -m, -c) as uv run does, cad pinned at this device's release "
                                   "with the integrations its imports use"),
@@ -463,8 +463,8 @@ def _report(error: Exception) -> None:
 
 
 # Commands that reach a server of any release (``cad.engine.client.RELEASE``): the server's own -- which start this
-# release's in place of another's, stop whichever runs, and say which runs --, `mcp`, which decides it itself
-# (``cad_mcp.shim.start_server``), those that only ask whether one runs, and which (`doctor`, `cache`), and
+# release's in place of another's, stop whichever runs, and say which runs --, `mcp`, which serves the CAD app at its own
+# release and starts a viewer of whatever release (``cad_mcp.serve.viewer_command``), those that only ask whether one runs, and which (`doctor`, `cache`), and
 # `update auto` and `plugin`, whose switches are the person's, kept for every release, which any server that knows how
 # keeps, and `update`, which any server that knows how carries out (one that does not is said), and whose next server
 # is another.

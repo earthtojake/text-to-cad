@@ -1,11 +1,12 @@
 """JSON-RPC 2.0 over newline-delimited stdio: the transport an MCP host speaks (its error codes and
-``RpcError`` the server's own, ``cad_server.mcp.protocol``).
+``RpcError`` the server's own, ``cad_server.mcp.protocol``). What answers each message is the protocol core
+(``cad_server.mcp.core.Core.handle``: a message in, the messages that answer it out); this module only frames them.
 
 One reader thread parses messages. Requests the host sends run on daemon threads, a
 bounded number at once, so the process ends with its host even mid-call, and a slow request (a model's bytes, a picture) never blocks the others;
 one the system gives no thread is answered with an error, and the reader goes on; ``initialize`` and ``ping``
-run on the reader so a handshake is never queued behind work. Every outgoing
-message is one line written under one lock. This side only answers: it sends no
+run on the reader so a handshake is never queued behind work, and so do notifications, in arrival order. Every
+outgoing message is one line written under one lock. This side only answers: it sends no
 requests of its own, so a response that arrives is ignored; the one message it
 sends unasked is a notification (``notify``).
 
@@ -33,8 +34,8 @@ __all__ = ["Connection", "RequestContext", "RpcError", "claim_stdin", "claim_std
 # Methods answered on the reader thread, in arrival order.
 _INLINE_METHODS = frozenset({"initialize", "ping"})
 
-
-Handler = Callable[[str, dict[str, Any], RequestContext], Any]
+# What answers one message: the messages it sends back (``cad_server.mcp.core.Core.handle``).
+Handler = Callable[[dict[str, Any]], list[dict[str, Any]]]
 
 
 def claim_stdout() -> BinaryIO:
@@ -61,7 +62,8 @@ def claim_stdin() -> BinaryIO:
 
 
 class Connection:
-    """One peer: reads frames from ``reader``, writes frames to ``writer``."""
+    """One peer: reads frames from ``reader``, hands each message to ``handler`` and writes what it answers to
+    ``writer``."""
 
     def __init__(
         self,
@@ -70,12 +72,10 @@ class Connection:
         handler: Handler,
         *,
         workers: int = 16,
-        notification=None,
     ) -> None:
         self._reader = reader
         self._writer = writer
         self._handler = handler
-        self._notify = notification
         self._write_lock = threading.Lock()
         self._cancelled: set[Any] = set()
         # Each request runs on a daemon thread of its own, at most ``workers`` at once: a call still in
@@ -110,62 +110,49 @@ class Connection:
         method = message.get("method")
         if method is None:
             return  # a response: this side sends no requests
-        params = message.get("params") or {}
-        if not isinstance(params, dict):
-            params = {}
         if "id" not in message:
-            self._notification(method, params)
-            return
-        request_id = message["id"]
-        if method in _INLINE_METHODS:
-            self._run(request_id, method, params)
+            # The one notification read here: a request the host gave up on gets no response.
+            params = message.get("params")
+            if method == "notifications/cancelled" and isinstance(params, dict):
+                self._cancelled.add(params.get("requestId"))
+            self._run(message)
+        elif method in _INLINE_METHODS:
+            self._run(message)
         else:
-            self._submit(request_id, method, params)
+            self._submit(message)
 
-    def _submit(self, request_id: Any, method: str, params: dict[str, Any]) -> None:
+    def _submit(self, message: dict[str, Any]) -> None:
         try:
-            threading.Thread(target=self._work, args=(request_id, method, params), name="cad-mcp", daemon=True).start()
+            threading.Thread(target=self._work, args=(message,), name="cad-mcp", daemon=True).start()
         except RuntimeError as error:
             # The system gives this process no thread now ("can't start new thread": its memory, or the memory or
             # thread count it is allowed, spent). That request is answered so, and the next is served as ever:
             # the reader never dies of it.
-            LOG.error("request %s not started: %s", method, error)
-            self._send({"jsonrpc": "2.0", "id": request_id,
+            LOG.error("request %s not started: %s", message.get("method"), error)
+            self._send({"jsonrpc": "2.0", "id": message.get("id"),
                         "error": {"code": INTERNAL_ERROR, "message": f"{type(error).__name__}: {error}"}})
 
-    def _work(self, *job: Any) -> None:
+    def _work(self, message: dict[str, Any]) -> None:
         with self._slots:
             if not self._closed:  # one still waiting when the host went is never started
-                self._run(*job)
+                self._run(message)
 
-    def _notification(self, method: str, params: dict[str, Any]) -> None:
-        # The one notification read: a request the host gave up on gets no response.
-        if method == "notifications/cancelled":
-            self._cancelled.add(params.get("requestId"))
-        if self._notify is not None:
-            try:
-                self._notify(method, params)
-            except Exception:
-                LOG.exception("notification %s failed", method)
-
-
-    def _run(self, request_id: Any, method: str, params: dict[str, Any]) -> None:
-        meta = params.get("_meta") if isinstance(params.get("_meta"), dict) else {}
-        context = RequestContext(request_id, meta)
+    def _run(self, message: dict[str, Any]) -> None:
+        request = "id" in message
         try:
-            result = self._handler(method, params, context)
-        except RpcError as error:
-            response = {"jsonrpc": "2.0", "id": request_id, "error": error.payload()}
+            answers = self._handler(message)
         except Exception as error:  # every request gets an answer
-            LOG.exception("request %s failed", method)
-            response = {"jsonrpc": "2.0", "id": request_id, "error": {"code": INTERNAL_ERROR, "message": f"{type(error).__name__}: {error}"}}
-        else:
-            response = {"jsonrpc": "2.0", "id": request_id, "result": result if result is not None else {}}
+            LOG.exception("message %s failed", message.get("method"))
+            answers = [{"jsonrpc": "2.0", "id": message.get("id"),
+                        "error": {"code": INTERNAL_ERROR, "message": f"{type(error).__name__}: {error}"}}] if request else []
+        if not request:
+            return
         # A cancelled request gets no response (MCP cancellation); forget it either way.
-        cancelled = request_id in self._cancelled
-        self._cancelled.discard(request_id)
+        cancelled = message["id"] in self._cancelled
+        self._cancelled.discard(message["id"])
         if not cancelled:
-            self._send(response)
+            for answer in answers:
+                self._send(answer)
 
     def notify(self, method: str, params: dict[str, Any] | None = None) -> None:
         """A notification sent to the peer, unasked (an MCP ``notifications/...``)."""

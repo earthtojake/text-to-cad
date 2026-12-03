@@ -18,7 +18,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from cad_mcp.shim import initialize_params
+from cad_mcp.serve import initialize_params
 from cad_server.mcp.protocol import RequestContext
 from cad_server.mcp.server import Server
 from cad_server.mcp.ui import AppPage

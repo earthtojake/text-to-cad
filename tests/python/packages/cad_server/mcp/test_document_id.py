@@ -13,7 +13,7 @@ from unittest import mock
 
 from cad.engine import record
 from cad.engine.ids import file_id
-from cad_mcp.shim import initialize_params
+from cad_mcp.serve import initialize_params
 from cad_server.mcp.protocol import RequestContext
 from cad_server.mcp.ui import AppPage
 from tests.python.support import viewer_service

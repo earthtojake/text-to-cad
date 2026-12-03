@@ -1,23 +1,26 @@
-"""Real stdio and HTTP peers share an engine, with isolated MCP view state."""
+"""The viewer's ``/mcp`` route, kept for earlier releases' stdio relays: each request as one of them sends it (``relay``:
+the endpoint and the page token its door names at that very request, the session's id and protocol version, the
+transport's facts in its initialize, the name of its hold and the capability its views carry), answered by the protocol
+core ``cad mcp`` answers stdio with. Sessions share the viewer and its router, never a conversation's views."""
 from __future__ import annotations
 
 import base64
-import contextlib
+import http.client
 import json
 import os
-import subprocess
+import secrets
 import sys
 import tempfile
 import time
 import unittest
 from pathlib import Path
 from unittest.mock import patch
+from urllib.parse import urlsplit
 
+from cad.engine import client
 from cad.engine.client import request
+from cad_mcp.serve import initialize_params
 from cad_server.mcp.browser import OPENED
-from cad_mcp.protocol import RpcError
-from cad_server.mcp.protocol import RequestContext
-from cad_mcp.shim import Proxy, call
 from tests.python.support import viewer_service
 # A release's process: a checkout is a development build, never told of a release and sending nothing by default,
 # unless it is told the version it runs as (``cad_server/_internal/editable.py``).
@@ -90,67 +93,16 @@ class HttpSessionsTest(unittest.TestCase):
         script.chmod(0o755)
         return str(script)
 
-    def proxy(self, init=INIT, **kwargs):
-        proxy = Proxy(**kwargs)
-        self.addCleanup(proxy.close)
-        self.call(proxy, 'initialize', init)
-        return proxy
+    def relay(self, init=INIT, **told):
+        """A session an earlier release's relay opened: its host's initialize sent with what the relay said of itself
+        (``told``: ``holder``, ``app``)."""
+        relay = Relay(**told)
+        self.addCleanup(relay.close)
+        relay.initialize(init)
+        return relay
 
     def recorded(self):
         return [json.loads(line) for line in self.opened.read_text(encoding='utf-8').splitlines()] if self.opened.exists() else []
-
-    @contextlib.contextmanager
-    def peer_environment(self, **more):
-        """The environment of a stdio peer made in this process: a display, where one is asked for, no
-        remote shell, and ``more`` (its BROWSER); its ``webbrowser`` reads them afresh."""
-        import webbrowser
-
-        with patch.dict(os.environ, {'DISPLAY': ':0', **more}), patch.object(webbrowser, '_tryorder', None), \
-                patch.object(webbrowser, '_browsers', {}):
-            for name in ('SSH_CONNECTION', 'SSH_TTY'):
-                os.environ.pop(name, None)
-            yield
-
-    @unittest.skipIf(os.name == 'nt', 'a BROWSER command here is a script run by its #! line')
-    def test_a_headless_turns_cad_show_opens_the_browser_from_the_stdio_peer_never_the_engine(self):
-        # The engine runs in the environment of whatever started it -- here a BROWSER that records --
-        # and the stdio peer in its host's: only the peer's BROWSER is given the page.
-        engine = request({'op': 'status'})['pid']  # running, started with the engine's environment
-        before = len(self.recorded())
-        with self.peer_environment(BROWSER=self.browser('shim', 0)):
-            proxy = self.proxy()
-            model = str(self.model.resolve())
-            shown = self.tool(proxy, 'cad_show', {'source': model}, HEADLESS)
-            self.assertNotIn('_meta', shown)
-            text = shown['content'][0]['text']
-            self.assertRegex(text, r'^part\.stl opened in your browser at http://127\.0\.0\.1:\d+/[0-9a-f-]{36}\?token=')
-            # Opened once: the peer told the engine it opened the page, and a second show opens nothing.
-            again = self.tool(proxy, 'cad_show', {'source': model}, HEADLESS)['content'][0]['text']
-            self.assertTrue(again.startswith('part.stl is already open in your browser at '), again)
-        opened = self.recorded()[before:]
-        self.assertEqual([(row['who'], row['pid']) for row in opened], [('shim', os.getpid())])
-        self.assertNotEqual(opened[0]['pid'], engine)
-        link = text.split(' at ', 1)[1].split('.\n', 1)[0]
-        self.assertIn(f'url={link}'.replace('&', '&amp;'), opened[0]['page'])
-
-    @unittest.skipIf(os.name == 'nt', 'a BROWSER command here is a script run by its #! line')
-    def test_a_page_the_stdio_peer_could_not_open_is_opened_again_by_the_next_show(self):
-        # The peer's BROWSER exits non-zero: the answer says no browser opened, the engine counts no
-        # page as open, and the next show asks the peer again. The peer's opener is that BROWSER
-        # command alone: ``webbrowser.open`` would go on to the platform's own browser after it
-        # (macOS's osascript), which no test may reach.
-        import webbrowser
-
-        model = self.root / 'failing.stl'
-        model.write_bytes(b'solid part\nendsolid part\n')
-        before = len(self.recorded())
-        with self.peer_environment():
-            proxy = self.proxy(opener=webbrowser.GenericBrowser(self.browser('failing', 1)).open)
-            for attempt in (1, 2):
-                text = self.tool(proxy, 'cad_show', {'source': str(model.resolve())}, HEADLESS)['content'][0]['text']
-                self.assertTrue(text.startswith('No browser can be opened from here (no browser could be started here'), (attempt, text))
-                self.assertIn("; failing.stl's page is http://127.0.0.1:", text)
-        self.assertEqual([row['who'] for row in self.recorded()[before:]], ['failing', 'failing'])
 
     def test_a_client_with_no_stdio_peer_is_given_the_url_and_nothing_opens(self):
         headers = {'Content-Type': 'application/json', 'Accept': 'application/json, text/event-stream'}
@@ -173,70 +125,67 @@ class HttpSessionsTest(unittest.TestCase):
         self.assertRegex(shown['content'][0]['text'], r'^unopened\.stl\'s page is http://127\.0\.0\.1:\d+/\S+; nothing was '
                                                       r'opened, as this client opens no browser\.\n')
         self.assertEqual(self.recorded()[before:], [])
-        # Its word that the page opened is no open the engine asked a peer for: nothing counts the page
-        # as open, so a stdio peer's show of the model opens it.
+        # A relay's word that a page opened is a notification, answered with nothing.
         link = shown['content'][0]['text'].split(' is ', 1)[1].split('; ', 1)[0]
         status, _, _ = call('POST', '/mcp', json.dumps({'jsonrpc': '2.0', 'method': OPENED, 'params': {
             'url': link, 'opened': True}}).encode('utf-8'), {**headers, **session})
         self.assertEqual(status, 202)
-        opened = []
-        with self.peer_environment():
-            proxy = self.proxy(opener=lambda target: opened.append(target) or True)
-            text = self.tool(proxy, 'cad_show', {'source': str(model.resolve())}, HEADLESS)['content'][0]['text']
-        self.assertTrue(text.startswith('unopened.stl opened in your browser at '), text)
-        self.assertEqual((len(opened), self.recorded()[before:]), (1, []))
-
-    @staticmethod
-    def call(proxy, method, params=None):
-        return proxy.handle(method, params or {}, RequestContext(1, {}))
-
-    def tool(self, proxy, name, arguments=None, meta=None):
-        return self.call(proxy, 'tools/call', {'name': name, 'arguments': arguments or {}, **({'_meta': meta} if meta else {})})
 
     def test_an_app_that_declares_no_views_completes_its_connection_with_no_tools(self):
-        proxy = self.proxy(TEXT)
-        self.assertEqual(self.call(proxy, 'tools/list'), {'tools': []})
-        self.assertEqual(self.call(proxy, 'ping'), {})
-        with self.assertRaises(RpcError):
-            self.tool(proxy, 'cad_show', {'source': str(self.model.resolve())})
+        relay = self.relay(TEXT)
+        self.assertEqual(relay.result('tools/list'), {'tools': []})
+        self.assertEqual(relay.result('ping'), {})
+        self.assertEqual(relay.send('tools/call', {'name': 'cad_show', 'arguments': {'source': str(self.model)}})['error']['code'],
+                         -32602)
 
     def test_two_sessions_share_engine_and_router_but_not_conversation_views(self):
-        first, second = self.proxy(), self.proxy()
+        first, second = self.relay(), self.relay()
         self.assertNotEqual(first.session, second.session)
         # Over the real transport, a request without the page's capability is refused, never routed.
-        refused = self.tool(first, 'cad_http', {'method': 'GET', 'url': '/api/settings'})
+        refused = first.tool('cad_http', {'method': 'GET', 'url': '/api/settings'})
         self.assertTrue(refused['isError'])
         self.assertEqual(refused['structuredContent'], {'refused': 'capability'})  # why alone, nothing routed
         info = request({'op': 'status'})
         sessions = {item['id'] for item in info['sessions'] if item['kind'] == 'mcp'}
         self.assertTrue({first.session, second.session} <= sessions)
-        token = self.tool(first, 'cad_tab')['_meta']['dev.texttocad/httpToken']
-        self.tool(first, 'cad_sync', {'view': 'one', 'surface': 'agent', 'model': str(self.model),
-                  'state': {'selection': ['part#f1']}, 'focused': True, 'app': token})
-        self.assertEqual(self.tool(first, 'cad_view')['structuredContent']['views'][0]['selection'], ['part#f1'])
-        self.assertEqual(self.tool(second, 'cad_view')['structuredContent']['views'], [])
+        token = first.tool('cad_tab')['_meta']['dev.texttocad/httpToken']
+        first.tool('cad_sync', {'view': 'one', 'surface': 'agent', 'model': str(self.model),
+                                'state': {'selection': ['part#f1']}, 'focused': True, 'app': token})
+        self.assertEqual(first.tool('cad_view')['structuredContent']['views'][0]['selection'], ['part#f1'])
+        self.assertEqual(second.tool('cad_view')['structuredContent']['views'], [])
         # Each host connection has its own capability: another's view reaches nothing here.
-        self.assertNotEqual(self.tool(second, 'cad_tab')['_meta']['dev.texttocad/httpToken'], token)
-        self.assertTrue(self.tool(second, 'cad_sync', {'view': 'one', 'surface': 'agent', 'app': token})['isError'])
-        reply = self.tool(first, 'cad_http', {'method': 'GET', 'url': '/api/server', 'headers': {'x-cad-app': token}})['structuredContent']
+        self.assertNotEqual(second.tool('cad_tab')['_meta']['dev.texttocad/httpToken'], token)
+        self.assertTrue(second.tool('cad_sync', {'view': 'one', 'surface': 'agent', 'app': token})['isError'])
+        reply = first.tool('cad_http', {'method': 'GET', 'url': '/api/server', 'headers': {'x-cad-app': token}})['structuredContent']
         self.assertEqual(reply['status'], 200)
         engine = json.loads(base64.b64decode(reply['body']))
         # And the hand-over an earlier release's card reads across an update, through the same tunnel: the same engine.
-        reply = self.tool(first, 'cad_http', {'method': 'GET', 'url': '/api/v1/server', 'headers': {'x-cad-app': token}})['structuredContent']
+        reply = first.tool('cad_http', {'method': 'GET', 'url': '/api/v1/server', 'headers': {'x-cad-app': token}})['structuredContent']
         self.assertEqual((reply['status'], json.loads(base64.b64decode(reply['body']))),
                          (200, {key: engine[key] for key in ('release', 'instance', 'identityToken')}))
         first.close()
-        self.assertEqual(self.call(second, 'ping'), {})
+        self.assertEqual(second.result('ping'), {})
         self.assertEqual(request({'op': 'status'})['pid'], info['pid'])
-        self.assertFalse((self.root / 'state' / 'sidebar-views').exists())
+
+    def test_a_relays_capability_is_the_one_its_views_carry_in_every_session_it_opens(self):
+        # A relay opens a session again under the same capability where the viewer ended the one before (a restart,
+        # its idle hour): the views its host still shows sync on through it.
+        app = secrets.token_urlsafe(32)
+        first = self.relay(app=app)
+        token = first.tool('cad_tab')['_meta']['dev.texttocad/httpToken']
+        self.assertEqual(token, app)
+        self.assertEqual(call('DELETE', '/mcp', headers={'Mcp-Session-Id': first.session})[0], 200)
+        second = self.relay(app=app)
+        synced = second.tool('cad_sync', {'view': 'kept', 'surface': 'agent', 'model': str(self.model), 'app': app})
+        self.assertFalse(synced.get('isError'), synced)
 
     def test_a_cards_fresh_link_comes_through_its_tunnel_and_opens_the_engines_page(self):
         # A card's Copy link: the engine's own fresh link, asked through the card's tunnel.
         from urllib.request import urlopen
 
-        proxy = self.proxy()
-        token = self.tool(proxy, 'cad_tab')['_meta']['dev.texttocad/httpToken']
-        reply = self.tool(proxy, 'cad_http', {'method': 'GET', 'url': '/api/local/link', 'headers': {'x-cad-app': token}})['structuredContent']
+        relay = self.relay()
+        token = relay.tool('cad_tab')['_meta']['dev.texttocad/httpToken']
+        reply = relay.tool('cad_http', {'method': 'GET', 'url': '/api/local/link', 'headers': {'x-cad-app': token}})['structuredContent']
         self.assertEqual(reply['status'], 200)
         fresh = json.loads(base64.b64decode(reply['body']))
         self.assertEqual((set(fresh), int(fresh['link'].split('.')[0])), ({'link', 'expires'}, fresh['expires']))
@@ -254,128 +203,81 @@ class HttpSessionsTest(unittest.TestCase):
         self.assertEqual(post({'jsonrpc': '2.0', 'id': 1, 'method': 'initialize', 'params': INIT}, Origin='https://evil.example')[0], 403)
         self.assertEqual(post([])[0], 400)
         self.assertEqual(post({}, Accept='application/json')[0], 406)
-        proxy = self.proxy()
-        headers = {'Mcp-Session-Id': proxy.session}
+        relay = self.relay()
+        headers = {'Mcp-Session-Id': relay.session}
         self.assertEqual(post({'jsonrpc': '2.0', 'method': 'notifications/initialized'}, **headers)[0], 202)
         self.assertEqual(post({'jsonrpc': '2.0', 'id': 2, 'method': 'ping'}, **headers, **{'MCP-Protocol-Version': 'bogus'})[0], 400)
-        with self.assertRaises(RpcError) as failure:
-            self.call(proxy, 'does/not/exist')
-        self.assertEqual(failure.exception.code, -32601)
+        self.assertEqual(relay.send('does/not/exist')['error']['code'], -32601)
         self.assertEqual(call('DELETE', '/mcp', headers=headers)[0], 200)
         self.assertEqual(post({'jsonrpc': '2.0', 'id': 2, 'method': 'ping'}, **headers)[0], 404)
 
-    def test_shim_opens_a_new_session_when_the_engine_session_ends(self):
-        # A host initializes once: an expired session or a restarted engine must not leave the
-        # server answering every later call with an error until the host reconnects it.
-        # Nor may it leave the views the host still shows refused as from before a restart (#729): each new
-        # session takes the capability their launch gave them, and they sync on through it.
-        proxy = self.proxy()
-        proxy.notify('notifications/initialized', {})
-        first = proxy.session
-        token = self.tool(proxy, 'cad_tab')['_meta']['dev.texttocad/httpToken']
-
-        def view_syncs():
-            synced = self.tool(proxy, 'cad_sync', {'view': 'kept', 'surface': 'agent', 'model': str(self.model), 'app': token})
-            self.assertFalse(synced.get('isError'), synced)
-            self.assertEqual([view['view'] for view in self.tool(proxy, 'cad_view')['structuredContent']['views']], ['kept'])
-
-        view_syncs()
-        self.assertEqual(call('DELETE', '/mcp', headers={'Mcp-Session-Id': first})[0], 200)
-        views = self.tool(proxy, 'cad_view')
-        self.assertEqual(views['structuredContent'], {'views': []})
-        second = proxy.session
-        self.assertNotEqual(second, first)
-        view_syncs()
-        # `cad server stop`: the transport starts no server, and says so in cad's one line, until one is started.
-        from cad.engine.api import stop
-        from cad.engine.client import NOT_RUNNING, start
-        pid = request({'op': 'status'})['pid']
-        self.assertTrue(stop())
-        self.assertEqual(self.call(proxy, 'ping'), {})
-        self.assertEqual(self.tool(proxy, 'cad_view'), {'content': [{'type': 'text', 'text': NOT_RUNNING}], 'isError': True})
-        self.assertIsNone(request({'op': 'pid'}, start=False), 'no server was started')
-        start()  # `cad server start`
-        self.assertIn('cad_open', [tool['name'] for tool in self.call(proxy, 'tools/list')['tools']])
-        self.assertNotEqual(proxy.session, second)
-        self.assertNotEqual(request({'op': 'status'})['pid'], pid)
-        view_syncs()
-        self.assertEqual(self.tool(proxy, 'cad_tab')['_meta']['dev.texttocad/httpToken'], token)
-
-    def test_stdio_shim_serves_resource_and_exits_without_stopping_engine(self):
-        process = subprocess.Popen([sys.executable, '-m', 'cad_mcp'],
-                    env={**self.env, 'CAD_MCP_APP_DIR': str(self.page)},
-                    stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
-        def close():
-            if process.poll() is None:
-                process.terminate()
-            process.communicate(timeout=20)
-        self.addCleanup(close)
-        def rpc(ident, method, params):
-            process.stdin.write(json.dumps({'jsonrpc': '2.0', 'id': ident, 'method': method, 'params': params})+'\n')
-            process.stdin.flush()
-            result = json.loads(process.stdout.readline())
-            self.assertEqual(result['id'], ident)
-            self.assertNotIn('error', result)
-            return result['result']
-        self.assertEqual(rpc(1, 'initialize', INIT)['protocolVersion'], '2025-11-25')
-        # The server holds the engine while its host runs.
-        self.await_holders(1)
-        resources = rpc(2, 'resources/list', {})['resources']
-        document = rpc(3, 'resources/read', {'uri': resources[0]['uri']})['contents'][0]['text']
-        self.assertIn('<title>test app</title>', document)
-        tools = rpc(4, 'tools/list', {})['tools']
-        self.assertIn('cad_open', [tool['name'] for tool in tools])
-        process.stdin.close()
-        process.stdin = None
-        self.assertEqual(process.wait(timeout=20), 0)
-        self.assertTrue(request({'op': 'status'})['ok'])
-        self.await_holders(0)  # let go with the host; the engine runs on
-
-    def test_a_shim_ended_by_a_signal_or_killed_leaves_no_session_behind(self):
-        # A host (codex exec) may end its MCP server with SIGTERM, or kill it outright, rather than
-        # close its input: the shim ends its session on SIGTERM itself, and the engine ends the
-        # session of a shim whose hold is gone, which a killed one cannot say.
-        import signal
-
+    def test_a_relays_sessions_end_with_its_hold(self):
+        # A relay killed outright says nothing: its sessions end with the hold it took under the name it gave them.
         def mcp():
             return [row for row in request({'op': 'status'})['sessions'] if row.get('kind') == 'mcp']
 
-        # Windows has no SIGTERM a process can catch: its ending is TerminateProcess, as a kill is.
-        endings = ((signal.SIGTERM, 128 + signal.SIGTERM), (signal.SIGKILL, -signal.SIGKILL)) if os.name != 'nt' \
-            else ((signal.SIGTERM, 1),)
-        for ending, code in endings:
-            before = len(mcp())
-            process = subprocess.Popen([sys.executable, '-m', 'cad_mcp'], env=self.env, stdin=subprocess.PIPE,
-                                       stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
-            self.addCleanup(lambda process=process: process.poll() is None and process.kill())
-            process.stdin.write(json.dumps({'jsonrpc': '2.0', 'id': 1, 'method': 'initialize', 'params': INIT}) + '\n')
-            process.stdin.flush()
-            self.assertNotIn('error', json.loads(process.stdout.readline()))
-            self.assertEqual(len(mcp()), before + 1)
-            self.await_holders(1)  # its hold taken: the name its session ends with
-            process.send_signal(ending)
-            self.assertEqual(process.wait(timeout=20), code, f'{ending.name}: the shim left as it should')
-            process.stdin.close()
-            process.stdout.close()
-            deadline = time.monotonic() + 30
-            while len(mcp()) != before:
-                self.assertLess(time.monotonic(), deadline, f'{ending.name}: the session ended')
-                time.sleep(0.05)
-            self.await_holders(0)
-
-    def await_holders(self, count):
-        deadline = time.monotonic() + 60
-        while request({'op': 'status'})['holders'] != count:
-            self.assertLess(time.monotonic(), deadline, f'the engine came to {count} holders')
+        before = len(mcp())
+        holder = secrets.token_urlsafe(18)
+        hold = client.hold(holder=holder)
+        self.relay(holder=holder)
+        self.assertEqual(len(mcp()), before + 1)
+        hold.close()
+        deadline = time.monotonic() + 30
+        while len(mcp()) != before:
+            self.assertLess(time.monotonic(), deadline, 'the session ended with the hold')
             time.sleep(0.05)
 
-    def test_shim_imports_no_tool_server_or_viewer_application(self):
-        code = ("import sys; from cad_mcp.shim import Proxy; "
-                "assert not {name for name in sys.modules if name.partition('.')[0] in ('cadgen', 'OCP', 'build123d') "
-                "or name.startswith(('cad_server.mcp.server', 'cad_server.viewer', 'cad_server.engine'))}, "
-                "sorted(sys.modules)")
-        done = subprocess.run([sys.executable, '-c', code], capture_output=True, text=True, timeout=20)
-        self.assertEqual(done.returncode, 0, done.stderr)
+
+def call(method, path, body=b'', headers=None):
+    """One HTTP request as an earlier release's relay sent it: to the endpoint the door names at this very request,
+    carrying the page token it names (``Authorization``)."""
+    endpoint = request({'op': 'http'}, timeout=20)
+    parsed = urlsplit(endpoint['url'])
+    connection = http.client.HTTPConnection(parsed.hostname, parsed.port, timeout=60)
+    try:
+        connection.request(method, path, body=body, headers={**(headers or {}), 'Authorization': 'Bearer ' + endpoint['token']})
+        response = connection.getresponse()
+        return response.status, dict(response.getheaders()), response.read()
+    finally:
+        connection.close()
+
+
+class Relay:
+    """One host connection of an earlier release's relay: its session's requests, as that relay posted them."""
+
+    def __init__(self, **told):
+        self.told, self.session, self.protocol, self.ids = told, None, None, iter(range(1, 1 << 20))
+
+    def post(self, message):
+        headers = {'Content-Type': 'application/json', 'Accept': 'application/json, text/event-stream'}
+        if self.session is not None:
+            headers['Mcp-Session-Id'], headers['MCP-Protocol-Version'] = self.session, self.protocol
+        return call('POST', '/mcp', json.dumps(message).encode('utf-8'), headers)
+
+    def initialize(self, params):
+        status, replied, body = self.post({'jsonrpc': '2.0', 'id': next(self.ids), 'method': 'initialize',
+                                           'params': initialize_params(params, None, **self.told)})
+        assert status == 200, body
+        self.session = {name.lower(): value for name, value in replied.items()}['mcp-session-id']
+        self.protocol = json.loads(body)['result']['protocolVersion']
+
+    def send(self, method, params=None):
+        status, _, body = self.post({'jsonrpc': '2.0', 'id': next(self.ids), 'method': method, 'params': params or {}})
+        assert status == 200, body
+        return json.loads(body)
+
+    def result(self, method, params=None):
+        answer = self.send(method, params)
+        assert 'error' not in answer, answer
+        return answer['result']
+
+    def tool(self, name, arguments=None):
+        return self.result('tools/call', {'name': name, 'arguments': arguments or {}})
+
+    def close(self):
+        if self.session is not None:
+            call('DELETE', '/mcp', headers={'Mcp-Session-Id': self.session})
+            self.session = None
 
 
 if __name__ == '__main__':

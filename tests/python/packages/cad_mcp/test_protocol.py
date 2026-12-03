@@ -1,4 +1,5 @@
-"""The stdio JSON-RPC transport: framing, concurrency, cancellation."""
+"""The stdio JSON-RPC transport: framing, concurrency, cancellation. What answers a message is a handler of the
+message (the protocol core's ``handle``); here, one of the test's own."""
 
 from __future__ import annotations
 
@@ -11,7 +12,24 @@ import time
 import unittest
 from unittest import mock
 
-from cad_mcp.protocol import Connection, RpcError
+from cad_mcp.protocol import Connection, RequestContext, RpcError
+
+
+def answering(handler):
+    """A message handler as the protocol core is one, over ``handler(method, params, context)``: its result or its
+    ``RpcError`` the request's answer, any other exception raised."""
+
+    def handle(message: dict) -> list[dict]:
+        if "id" not in message:
+            return []
+        params = message.get("params") or {}
+        try:
+            result = handler(message["method"], params, RequestContext(message["id"], params.get("_meta") or {}))
+        except RpcError as error:
+            return [{"jsonrpc": "2.0", "id": message["id"], "error": error.payload()}]
+        return [{"jsonrpc": "2.0", "id": message["id"], "result": result}]
+
+    return handle
 
 
 class _Pipe:
@@ -67,7 +85,7 @@ class ConnectionTest(unittest.TestCase):
                 raise ValueError("kaboom")
             raise RpcError(-32601, f"no {method}")
 
-        self.connection = Connection(self.pipe, self.sink, handler)
+        self.connection = Connection(self.pipe, self.sink, answering(handler))
         self.thread = threading.Thread(target=self.connection.serve, daemon=True)
         self.thread.start()
 
@@ -75,6 +93,14 @@ class ConnectionTest(unittest.TestCase):
         self.release.set()
         self.pipe.close()
         self.thread.join(5)
+
+    def test_a_notification_is_handed_on_and_answered_with_nothing(self) -> None:
+        seen = []
+        connection = Connection(iter([b'{"jsonrpc":"2.0","method":"notifications/initialized"}\n']), self.sink,
+                                lambda message: seen.append(message) or [{"jsonrpc": "2.0", "id": 0, "result": {}}])
+        connection.serve()
+        self.assertEqual(seen, [{"jsonrpc": "2.0", "method": "notifications/initialized"}])
+        self.assertTrue(self.sink.frames.empty())
 
     def test_a_slow_request_does_not_block_a_fast_one(self) -> None:
         self.pipe.send({"jsonrpc": "2.0", "id": 1, "method": "slow"})
@@ -87,8 +113,9 @@ class ConnectionTest(unittest.TestCase):
     def test_errors_keep_their_code_and_unexpected_ones_are_internal(self) -> None:
         self.pipe.send({"jsonrpc": "2.0", "id": 1, "method": "bad"})
         self.assertEqual(self.sink.next()["error"], {"code": -32602, "message": "bad params", "data": {"field": "x"}})
-        self.pipe.send({"jsonrpc": "2.0", "id": 2, "method": "boom"})
-        error = self.sink.next()["error"]
+        with self.assertLogs("cad_mcp", "ERROR"):
+            self.pipe.send({"jsonrpc": "2.0", "id": 2, "method": "boom"})
+            error = self.sink.next()["error"]
         self.assertEqual(error["code"], -32603)
         self.assertIn("kaboom", error["message"])
 
@@ -143,7 +170,7 @@ class EndTest(unittest.TestCase):
         script = (
             "import sys, threading\n"
             "from cad_mcp.protocol import Connection\n"
-            "def handler(method, params, context):\n"
+            "def handler(message):\n"
             "    sys.stderr.buffer.write(b'entered\\n'); sys.stderr.flush()\n"
             "    threading.Event().wait()\n"
             "Connection(sys.stdin.buffer, sys.stdout.buffer, handler).serve()\n"

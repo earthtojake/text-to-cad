@@ -1,7 +1,7 @@
 """``cad mcp`` run from uv's cache (an app's server line, ``uvx ... cad@<release> mcp``) on a computer with no global
-cad installs cad once with uv, then uses the installed cad's server; with a global cad, or run from anywhere else, it
-installs nothing. Where the install fails, no server is started from the cache and every request is answered with one
-line. Nothing is installed for real: uv's answers and the install are stand-ins, but for ``uv cache dir``, asked of the
+cad installs cad once with uv, then starts the installed cad's viewer by its own command; with a global cad, or run from
+anywhere else, it installs nothing. Where the install fails, the viewer is started by this process's Python, and why
+goes to the log. Nothing is installed for real: uv's answers and the install are stand-ins, but for ``uv cache dir``, asked of the
 real uv in a cache folder of the test's own."""
 
 from __future__ import annotations
@@ -11,32 +11,19 @@ import shutil
 import subprocess
 import sys
 import tempfile
-import threading
 import time
-import types
 import unittest
 from pathlib import Path
 from unittest import mock
 
-from cad.engine import client
-from cad_mcp import shim
-from cad_mcp.protocol import RequestContext, RpcError
-from cad_server._internal import launch, tool_install
+from cad_mcp import serve
+from cad_server._internal import auto_update, launch, tool_install
 
 TOOL = Path("/tools/cad")
 
 
 class Started(unittest.TestCase):
-    """Which way ``start_server`` goes, every outside step a stand-in."""
-
-    def setUp(self) -> None:
-        self.not_running = client.NOT_RUNNING
-        for name, value in (("AT_LEAST", None), ("RELEASE", None), ("NOT_RUNNING", client.NOT_RUNNING)):
-            patch = mock.patch.object(client, name, value)
-            patch.start()
-            self.addCleanup(patch.stop)
-        self.start = self.patch(client, "start", return_value="started this release's server")
-        self.installed = self.patch(shim, "installed", return_value="the installed cad's server")
+    """Which viewer ``cad mcp`` starts as it begins (``serve.viewer_command``), every outside step a stand-in."""
 
     def patch(self, target, name, **kwargs):
         patch = mock.patch.object(target, name, **kwargs)
@@ -44,62 +31,56 @@ class Started(unittest.TestCase):
         self.addCleanup(patch.stop)
         return found
 
-    def test_from_uv_s_cache_with_no_global_cad_it_installs_once_and_uses_the_installed_cad_s_server(self) -> None:
-        found = self.patch(shim, "installed_tool", side_effect=[None, TOOL])
-        self.patch(shim, "from_uv_cache", return_value=True)
+    def test_from_uv_s_cache_with_no_global_cad_it_installs_once_and_starts_the_installed_cad_s_viewer(self) -> None:
+        found = self.patch(serve, "installed_tool", side_effect=[None, TOOL])
+        self.patch(serve, "from_uv_cache", return_value=True)
         install = self.patch(tool_install, "install", return_value=["Installed 1 executable: cad"])
         with self.assertLogs("cad_mcp", "INFO") as logged:
-            self.assertEqual(shim.start_server(), "the installed cad's server")
-        install.assert_called_once_with(timeout=shim.INSTALL_SECONDS)
+            command, _environment = serve.viewer_command()
+        install.assert_called_once_with(timeout=serve.INSTALL_SECONDS)
         self.assertEqual(found.call_count, 2, "asked again once installed")
-        self.installed.assert_called_once_with(TOOL)
-        self.start.assert_not_called()
+        self.assertEqual(command, [str(auto_update.tool_command(TOOL)), "server", "start"])
         self.assertIn("INFO:cad_mcp:uv: Installed 1 executable: cad", logged.output)
 
-    def test_with_a_global_cad_nothing_is_installed(self) -> None:
-        self.patch(shim, "installed_tool", return_value=TOOL)
-        asked = self.patch(shim, "from_uv_cache", side_effect=AssertionError("not asked"))
+    def test_with_a_global_cad_nothing_is_installed_and_its_own_command_starts_its_viewer(self) -> None:
+        self.patch(serve, "installed_tool", return_value=TOOL)
+        asked = self.patch(serve, "from_uv_cache", side_effect=AssertionError("not asked"))
         self.patch(tool_install, "install", side_effect=AssertionError("nothing is installed"))
-        self.assertEqual(shim.start_server(), "the installed cad's server")
+        with mock.patch.dict(os.environ, {"VIRTUAL_ENV": "/elsewhere"}):
+            command, environment = serve.viewer_command()
         asked.assert_not_called()
-        self.installed.assert_called_once_with(TOOL)
+        self.assertEqual(command, [str(auto_update.tool_command(TOOL)), "server", "start"])
+        self.assertFalse(set(environment) & set(auto_update._UNSET), "nothing of this environment is pointed at")
 
-    def test_from_anywhere_but_uv_s_cache_nothing_is_installed_and_this_release_s_server_is_started(self) -> None:
-        self.patch(shim, "installed_tool", return_value=None)
-        self.patch(shim, "from_uv_cache", return_value=False)
+    def test_from_anywhere_but_uv_s_cache_nothing_is_installed_and_this_python_starts_the_viewer(self) -> None:
+        self.patch(serve, "installed_tool", return_value=None)
+        self.patch(serve, "from_uv_cache", return_value=False)
         self.patch(tool_install, "install", side_effect=AssertionError("nothing is installed"))
-        self.assertEqual(shim.start_server(), "started this release's server")
-        self.start.assert_called_once_with()
-        self.installed.assert_not_called()
+        command, _environment = serve.viewer_command()
+        self.assertEqual(command, [sys.executable, "-P", "-c", serve._VIEWER])
 
-    def test_an_install_that_fails_starts_no_server_and_every_request_gets_one_line(self) -> None:
+    def test_an_install_that_fails_starts_the_viewer_by_this_python_and_says_why_in_the_log(self) -> None:
         for failed in (tool_install.Failed("error: Executable already exists: cad (use `--force` to overwrite)"),
                        None):  # uv said it installed, yet no cad is found
             with self.subTest(failed=failed):
-                client.NOT_RUNNING = self.not_running
-                self.patch(shim, "installed_tool", return_value=None)
-                self.patch(shim, "from_uv_cache", return_value=True)
+                self.patch(serve, "installed_tool", return_value=None)
+                self.patch(serve, "from_uv_cache", return_value=True)
                 self.patch(tool_install, "install", **({"side_effect": failed} if failed else {"return_value": []}))
-                with self.assertLogs("cad_mcp", "INFO") as logged, self.assertRaises(client.NotRunning) as said:
-                    shim.start_server()
-                self.assertEqual(str(said.exception), shim.NOT_INSTALLED)
-                self.start.assert_not_called()
-                self.installed.assert_not_called()
+                with self.assertLogs("cad_mcp", "INFO") as logged:
+                    command, _environment = serve.viewer_command()
+                self.assertEqual(command[0], sys.executable)
                 if failed:
                     self.assertIn(f"INFO:cad_mcp:could not install cad with uv: {failed}", logged.output)
-                # Every request that then finds no server is answered with the line, as one is with NotRunning's.
-                holder = types.SimpleNamespace(started=threading.Event(), ident="held", want=lambda: None)
-                holder.started.set()
-                proxy = shim.Proxy(holder=holder)
-                with mock.patch.object(client, "_connect", return_value=None):
-                    self.assertEqual(proxy.handle("tools/call", {"name": "cad_show"}, RequestContext(1, {})),
-                                     {"content": [{"type": "text", "text": shim.NOT_INSTALLED}], "isError": True})
-                    with self.assertRaises(RpcError) as refused:
-                        proxy.handle("resources/read", {"uri": "ui://cad/app"}, RequestContext(2, {}))
-                self.assertEqual(refused.exception.message, shim.NOT_INSTALLED)
 
-    def test_the_line_is_plain(self) -> None:
-        self.assertEqual(shim.NOT_INSTALLED, "cad is not installed: run `uv tool install cad`")
+    def test_a_viewer_that_cannot_start_is_silent_and_one_running_is_not_started_again(self) -> None:
+        self.patch(serve, "door_open", return_value=True)
+        started = self.patch(serve.subprocess, "Popen", side_effect=AssertionError("none is started"))
+        serve.start_viewer()
+        started.assert_not_called()
+        self.patch(serve, "door_open", return_value=False)
+        self.patch(serve, "viewer_command", return_value=(["/no/such/program"], {}))
+        started.side_effect = OSError("no such program")
+        serve.start_viewer()  # nothing raised, nothing said
 
 
 class Install(unittest.TestCase):

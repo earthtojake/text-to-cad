@@ -3,17 +3,17 @@
 - **The library** (``cad``, imported as ``cad``, and ``cadgen``, its earlier name): what a model imports and
   what runs in a worker -- the model API, the kernel-side engine, the document model and the protocol
   a client speaks. It runs in the CAD kernel environment, where the server is not installed, so it
-  imports no module of the server's or the shim's, not even lazily: every import a library module
+  imports no module of the server's or the CAD app's process's, not even lazily: every import a library module
   makes, at its top or in a function, is of the library.
 - **The server** (``cad_server``): what runs in the daemon or a command -- the
   daemon, the registry, the HTTP API, the viewer's and the CAD app's servers, every verb, the
   environment makers, telemetry. It runs in the core, where the CAD kernel is not installed, so
   importing every module of it loads no kernel module, not even bound lazily (the build123d extra lives in
   the base: ``cad_server._internal.base``). Of the library it imports the modules that need no kernel.
-- **The shim** (``cad_mcp``): the stdio transport an agent app starts (``cad mcp``): the standard library, the
-  library's engine client (``cad.engine``), the server's MCP protocol (``cad_server.mcp``) and what cad's own update
-  knows of the uv tool ``cad`` (``cad_server._internal.auto_update``: where it is installed, whose server the shim
-  starts), loading no kernel.
+- **The CAD app's process** (``cad_mcp``): what an agent app starts (``cad mcp``), which serves the app itself over
+  stdio: the standard library, the library's modules that need no kernel and the server's (its MCP core, its router,
+  and what cad's own update knows of the uv tool ``cad``: where it is installed, whose viewer it starts), loading no
+  kernel.
 
 Inside the library, each integration's package (``cad/<integration>/``, ``cad.registry.INTEGRATIONS``)
 imports only its own extra's dependencies, and each document type's (``cad/<type>/``) no third-party
@@ -37,7 +37,7 @@ add_sources()
 
 # The source tree and the top-level packages it holds.
 TREES = {LIBRARY / "src": ("cad", "cadgen", "cad_server", "cad_mcp")}
-SERVER_PACKAGE, SHIM_PACKAGE = "cad_server", "cad_mcp"
+SERVER_PACKAGE, APP_PACKAGE = "cad_server", "cad_mcp"
 # The build123d extra's distributions, as their modules are named, and what build123d brings.
 KERNEL = ("OCP", "build123d", "bd_materials", "threejs_materials", "matplotlib", "shapely", "lib3mf", "scipy",
           "sklearn", "IPython")
@@ -100,27 +100,27 @@ class SidesTest(unittest.TestCase):
                                if path.is_dir() and not path.name.endswith(".egg-info") and path.name != "__pycache__")
                 self.assertEqual(found, sorted(tops))
 
-    def test_the_library_imports_no_module_of_the_server_or_the_shim(self) -> None:
+    def test_the_library_imports_no_module_of_the_server_or_the_cad_app_s_process(self) -> None:
         offenders = []
         for top in ("cad", "cadgen"):
             for name, path in modules(top).items():
                 for line, imported in imports(name, path):
-                    if of(SERVER_PACKAGE, imported) or of(SHIM_PACKAGE, imported):
+                    if of(SERVER_PACKAGE, imported) or of(APP_PACKAGE, imported):
                         offenders.append(f"{name}:{line} -> {imported}")
         self.assertEqual(offenders, [])
 
     def test_nothing_of_ours_imports_the_deprecated_alias(self) -> None:
-        offenders = [f"{name}:{line} -> {imported}" for top in ("cad", SERVER_PACKAGE, SHIM_PACKAGE)
+        offenders = [f"{name}:{line} -> {imported}" for top in ("cad", SERVER_PACKAGE, APP_PACKAGE)
                      for name, path in modules(top).items() for line, imported in imports(name, path)
                      if of("cadgen", imported)]
         self.assertEqual(offenders, [], "it warns where it is imported: only a person's program may")
 
-    def test_a_models_process_loads_no_module_of_the_server_or_the_shim(self) -> None:
+    def test_a_models_process_loads_no_module_of_the_server_or_the_cad_app_s_process(self) -> None:
         code = ("import importlib, json, sys\n"
                 f"for name in {MODEL_ENTRY_POINTS!r}:\n"
                 "    importlib.import_module(name)\n"
                 f"print(json.dumps(sorted(name for name in sys.modules if name.partition('.')[0] in "
-                f"{(SERVER_PACKAGE, SHIM_PACKAGE)!r})))\n")
+                f"{(SERVER_PACKAGE, APP_PACKAGE)!r})))\n")
         self.assertEqual(loaded(code), [])
 
     def test_the_server_imports_no_kernel_module(self) -> None:
@@ -132,20 +132,19 @@ class SidesTest(unittest.TestCase):
                 f"print(json.dumps(sorted(name for name in sys.modules if name.partition('.')[0] in {KERNEL!r})))\n")
         self.assertEqual(loaded(code), [])
 
-    def test_the_shim_imports_the_engine_client_and_the_mcp_protocol_and_no_kernel(self) -> None:
-        allowed = ("cad.engine", "cad_server.mcp", "cad_server._internal.auto_update",
-                   "cad_server._internal.tool_install")
+    def test_the_cad_app_s_process_imports_the_library_and_the_server_and_no_kernel(self) -> None:
+        allowed = ("cad", SERVER_PACKAGE)
         offenders = []
-        for name, path in modules(SHIM_PACKAGE).items():
+        for name, path in modules(APP_PACKAGE).items():
             for line, imported in imports(name, path):
                 root = imported.partition(".")[0]
-                if root not in (SHIM_PACKAGE, "__future__") and root not in sys.stdlib_module_names \
+                if root not in (APP_PACKAGE, "__future__") and root not in sys.stdlib_module_names \
                         and not any(of(package, imported) for package in allowed):
                     offenders.append(f"{name}:{line} -> {imported}")
         self.assertEqual(offenders, [])
-        shim = sorted(name for name in modules(SHIM_PACKAGE) if not name.endswith("__main__"))
+        app = sorted(name for name in modules(APP_PACKAGE) if not name.endswith("__main__"))
         code = ("import importlib, json, sys\n"
-                f"for name in {shim!r}:\n"
+                f"for name in {app!r}:\n"
                 "    importlib.import_module(name)\n"
                 f"print(json.dumps(sorted(name for name in sys.modules if name.partition('.')[0] in {KERNEL!r})))\n")
         self.assertEqual(loaded(code), [])

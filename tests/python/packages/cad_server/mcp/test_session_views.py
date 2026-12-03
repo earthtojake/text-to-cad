@@ -11,7 +11,7 @@ import time
 import unittest
 from pathlib import Path
 
-from cad_mcp.shim import initialize_params
+from cad_mcp.serve import initialize_params
 
 CODEX = {"protocolVersion": "2025-11-25", "capabilities": {}, "clientInfo": {"name": "codex-mcp-client", "version": "0.169.0"}}
 CODEX_APP = {"host": "codex app-server", "renders": True}

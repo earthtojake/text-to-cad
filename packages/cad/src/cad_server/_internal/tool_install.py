@@ -1,7 +1,7 @@
 """cad installed globally, as the uv tool ``cad``, by a cad that runs from uv's cache: ``cad mcp`` started by an app's
-server line (``uvx ... cad@<release> mcp``) on a computer with no global cad (``cad_mcp.shim.start_server``). uvx only
-runs a release from uv's cache: it installs no ``cad`` command for the agent's shell, and a server started from there
-never updates itself. So that cad installs the global one, and its server is the one that runs.
+server line (``uvx ... cad@<release> mcp``) on a computer with no global cad (``cad_mcp.serve.viewer_command``). uvx only
+runs a release from uv's cache: it installs no ``cad`` command for the agent's shell, and a viewer started from there
+never updates itself. So that cad installs the global one, and its viewer is the one that runs.
 
 **From uv's cache** (``from_uv_cache``): this process's environment (``sys.prefix``) lies in the folder uv names as its
 cache, ``uv cache dir``, asked both with ``--no-config`` (as a server line runs uvx) and without it (as a person may): a

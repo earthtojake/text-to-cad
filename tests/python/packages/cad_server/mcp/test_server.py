@@ -23,7 +23,7 @@ from cad_server._internal.picker import FilePicker
 from cad_server.viewer import reveal
 from cad_mcp.browser import deliver
 from cad_server.mcp.browser import OPEN, OPENED
-from cad_mcp.shim import initialize_params
+from cad_mcp.serve import initialize_params
 from cad_server.mcp.protocol import RequestContext, RpcError
 from cad_server.mcp.server import _AGENT_TOOLS, NO_TOOLS_INSTRUCTIONS, UNPROVEN, Server, local_path, no_drive
 from cad_server.mcp.tunnel import MAX_REPLY_BYTES

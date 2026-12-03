@@ -26,7 +26,7 @@ from cad_server import analytics
 from cad_server._internal import file_lock
 from cad_server.analytics import (KEPT, NOTICE_ENV, PRIVACY_URL, Recorder, _post, choose, died, forget_pending, notice_text, notify, spool, status)
 from cad_server.cli import telemetry as telemetry_cli
-from cad_mcp.shim import initialize_params
+from cad_mcp.serve import initialize_params
 from cad_server.mcp.protocol import RequestContext, RpcError
 from cad_server.mcp.server import Server
 from cad_server.mcp.ui import AppPage

@@ -345,9 +345,9 @@ CAD_STATE_DIR="$WORK/bridge-state" CAD_ENGINE_DIR="$BRIDGE_ENGINE" "$BRIDGE/bin/
 [ "$answered" -eq 1 ] || { cat "$WORK/bridge-daemon.log" >&2; fail "python -P -m cad_server._internal.engine_daemon never answered"; }
 echo "   bin/cad, cad_server._internal.proxy and cad_server._internal.engine_daemon of cad $STAMP"
 
-# The CAD app as an agent host starts it: the cad-mcp alias's command starts the server as `cad server start` does,
-# then serves MCP on stdio. The host: the command, a folder, and the release whose server must serve the model.
-step "Serve the CAD app over MCP through the shim, as an agent host starts it"
+# The CAD app as an agent host starts it: the cad-mcp alias's command serves it over MCP on stdio itself, and starts
+# the viewer as it begins. The host: the command, a folder, and the release that must serve the model.
+step "Serve the CAD app over MCP, as an agent host starts it"
 cat >"$WORK/host.py" <<'PY'
 import json, os, subprocess, sys, threading
 
@@ -402,13 +402,13 @@ watchdog.cancel()
 print(f"   {len(tools)} tools; the app is {len(page) // 1024} KiB at {uri}")
 PY
 "$VENV/bin/python" "$WORK/host.py" "$VENV/bin/$SHIM_COMMAND" "$WORK" "$RELEASE" || exit 1
-# With a uv tool cad installed, this shim, which is not it, serves from the tool's server: the tool's release. Its
-# server stopped at once, in folders of its own.
+# With a uv tool cad installed, this command, which is not it, still serves the CAD app at its own release: the
+# viewer it starts is the tool's, stopped at once, in folders of its own.
 (
   export UV_TOOL_DIR="$TOOL_DIR" UV_TOOL_BIN_DIR="$WORK/tool-bin" CAD_STATE_DIR="$WORK/tool-state" \
     CAD_ENGINE_DIR="$WORK/tool-engine"
   status=0
-  "$VENV/bin/python" "$WORK/host.py" "$VENV/bin/$SHIM_COMMAND" "$WORK" "$STAMP" || status=$?
+  "$VENV/bin/python" "$WORK/host.py" "$VENV/bin/$SHIM_COMMAND" "$WORK" "$RELEASE" || status=$?
   "$WORK/tool-bin/cad" server stop >/dev/null 2>&1 || true
   exit "$status"
 ) || exit 1

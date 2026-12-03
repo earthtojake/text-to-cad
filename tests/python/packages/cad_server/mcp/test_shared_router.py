@@ -17,7 +17,7 @@ from pathlib import Path
 from unittest import mock
 from urllib.parse import quote
 
-from cad_mcp.shim import initialize_params
+from cad_mcp.serve import initialize_params
 
 CODEX_APP = {"host": "codex app-server", "renders": True}
 ROUNDS = 12
