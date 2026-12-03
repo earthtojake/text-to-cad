@@ -561,8 +561,7 @@ class Reads(unittest.TestCase):
     def test_a_step_reads_as_the_engine_read_it(self) -> None:
         for path in self.steps:
             with self.subTest(path.name):
-                counts = self.folder / f"{path.stem}.counts.json"
-                read = serve._read_foreign(str(path), serve._digest(path), str(counts))
+                read = serve._read_foreign(str(path), serve._digest(path))
                 want = reference.foreign(path, serve._digest(path))
                 self.assertEqual(records(read["structure"]), records(want["structure"]))
                 self.assertEqual(list(read["shapes"]), list(want["shapes"]))
@@ -571,8 +570,6 @@ class Reads(unittest.TestCase):
                 self.assertEqual(sorted(read), ["process", "seconds", "shapes", "structure"])
                 self.assertIsInstance(read["seconds"], float)
                 self.assertIsInstance(read["process"], int)
-                parts = len(read["structure"]["prototypes"])
-                self.assertEqual(serve._import_counts(str(counts)), {"done": parts, "total": parts})
 
     def test_a_file_changed_while_it_was_read_is_refused(self) -> None:
         path = self.steps[0]

@@ -83,7 +83,6 @@ import json
 import os
 import re
 import sys
-import tempfile
 import threading
 import time
 import weakref
@@ -92,7 +91,6 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable
 
-from cad._engine.atomic_replace import replace_atomic
 from cad._engine.said import plain
 
 __all__ = ["MeshCache", "NotHeld", "Pressure", "Served", "Server", "memory_budget"]
@@ -606,8 +604,6 @@ def _helper_ready() -> None:
     import cad._libcad  # noqa: F401
 
 
-
-
 # Kernel jobs return only serializable values. Daemon request threads never own kernel objects. The parts a pool
 # process holds open in libcad, by what it opened (a digest of the shape bytes it was given, never the key it was
 # asked by: where a file's key claims fail, ``document._checked_keys`` gives several geometries one derived key), the
@@ -789,74 +785,24 @@ def _held(key: str) -> str:
 # --- a STEP's reader process ----------------------------------------------------------------
 
 
-# How often a reader says how many parts it has collected, and how often the server looks.
-IMPORT_PROGRESS_INTERVAL = 0.2
-IMPORT_POLL_SECONDS = 0.25
-
-
-class _ImportProgress:
-    """A reader process's word on its read: ``{"done", "total"}`` written whole (by rename) to
-    ``path`` as the parts are collected, at most every ``IMPORT_PROGRESS_INTERVAL`` seconds and
-    always the first and the last; nothing without a path. The server reads it while it waits
-    (``Server._await_import``)."""
-
-    def __init__(self, path: str | None) -> None:
-        self.path = path
-        self.last = 0.0
-
-    def say(self, done: int, total: int, *, final: bool = False) -> None:
-        if not self.path:
-            return
-        now = time.monotonic()
-        if done and not final and now - self.last < IMPORT_PROGRESS_INTERVAL:
-            return
-        self.last = now
-        temporary = f"{self.path}.tmp"
-        try:
-            with open(temporary, "w", encoding="utf-8") as handle:
-                json.dump({"done": done, "total": total}, handle)
-            replace_atomic(temporary, self.path)
-        except OSError:
-            pass  # a count the reader could not say is said by the next
-
-
-def _import_counts(path: str | None) -> dict[str, int] | None:
-    """The counts a reader last said (``_ImportProgress``), or None: not yet, or not whole."""
-    if not path:
-        return None
-    try:
-        with open(path, encoding="utf-8") as handle:
-            said = json.load(handle)
-    except (OSError, ValueError):
-        return None
-    if not isinstance(said, dict) or not all(isinstance(said.get(key), int) for key in ("done", "total")):
-        return None
-    return {"done": said["done"], "total": said["total"]}
-
-
-def _read_foreign(path: str, digest: str, progress: str | None = None) -> dict[str, Any]:
+def _read_foreign(path: str, digest: str) -> dict[str, Any]:
     """A STEP read into a document by libcad in a reader process (the module docstring): its structure
     (``_as_loaded``), named by the file's stem where its file names it by none (several free shapes), each part's
     shape bytes by a key made from the file's bytes and the part's label (``step-<digest>-<entry>``: libcad keys
     each part so from the bytes it read, which must be the bytes ``digest`` was made of), the seconds the read took
-    and the process that made it. A reader process's job. ``progress``: where it says how many parts it has
-    collected (``_ImportProgress``)."""
+    and the process that made it. A reader process's job."""
     import cad._libcad
 
     started = time.perf_counter()
     where = Path(path).resolve()
     stat = where.stat()
     data = where.read_bytes()
-    report = _ImportProgress(progress)
     shapes: dict[str, bytes] = {}
     try:
         with cad._libcad.open(data, format="step", stem=where.stem) as doc:
             found = json.loads(doc.structure())
-            prototypes = found["prototypes"]
-            report.say(0, len(prototypes))
-            for index, prototype in enumerate(prototypes, 1):
+            for prototype in found["prototypes"]:
                 shapes[prototype["key"]] = doc.shape_bytes(prototype["index"])
-                report.say(index, len(prototypes), final=index == len(prototypes))
     except cad._libcad.Refused as error:
         raise _unread(where, error) from None
     if any(not key.startswith(f"step-{digest[:20]}-") for key in shapes):
@@ -888,11 +834,6 @@ def _read_drawing(path: str) -> tuple[bytes, dict[str, tuple[int, int]]]:
 
         raise FormatError(f"cannot read {plain(where.name)}: {plain(str(error))}") from None
     return payload, {str(where): (stat.st_mtime_ns, stat.st_size)}
-
-
-def _megabytes(size: int) -> str:
-    """A file's size as a person reads it: "48.2 MB", "325 KB"."""
-    return f"{size / 1e6:.1f} MB" if size >= 1e6 else f"{max(1, round(size / 1e3))} KB"
 
 
 def _digest(path: Path) -> str:
@@ -1340,7 +1281,7 @@ class Server:
 
     def _read_step(self, ident: str, path: Path) -> Served:
         """A STEP served: its read (``_foreign``), named and versioned as this file."""
-        read, stat = self._foreign(path, ident)
+        read, stat = self._foreign(path)
         structure = {**read["structure"], "path": str(path), "version": stat[0],
                      "read": {"seconds": read["seconds"], "process": read["process"]}}
         return Served(ident, path, structure, stat, dict(read["shapes"]),
@@ -1423,10 +1364,9 @@ class Server:
         if helpers is not None:
             helpers.shutdown(wait=False, cancel_futures=True)
 
-    def _foreign(self, path: Path, ident: str | None = None) -> tuple[dict[str, Any], tuple]:
+    def _foreign(self, path: Path) -> tuple[dict[str, Any], tuple]:
         """The read of the STEP at ``path`` and the file state it is of: held by the file's
-        bytes, else read by a reader process -- once, however many ask for it meanwhile. With
-        ``ident``, the document the read is for hears the import's stages (``importing``)."""
+        bytes, else read by a reader process -- once, however many ask for it meanwhile."""
         stat = _stat(path)
         if stat is None:
             raise FileNotFoundError(f"no document {path}")
@@ -1442,18 +1382,11 @@ class Server:
                 reading = self.foreign_reads[digest] = concurrent.futures.Future()
         if not owner:
             return reading.result(), stat
-        started = time.monotonic()
-        last: dict[str, Any] | None = None
-        counts = os.path.join(tempfile.gettempdir(), f"cadgen-import-{digest[:16]}-{os.getpid()}.json") if ident else None
-        if ident is not None:
-            last = self._import_frame(path, started, "read", f"{path.name} ({_megabytes(stat[1])})")
-            self.importing(ident, last)
         try:
             lane = self._reading(stat[1])
             try:
                 pool = self._readers() if lane == "reader" else self._helpers()
-                future = pool.submit(_read_foreign, str(path), digest, counts)
-                read, last = self._await_import(future, ident, path, started, counts, last)
+                read = pool.submit(_read_foreign, str(path), digest).result()
             except concurrent.futures.BrokenExecutor:  # the reader died mid-read
                 with self.foreign_lock:
                     setattr(self, lane, None)  # the next read starts one afresh
@@ -1464,15 +1397,7 @@ class Server:
             with self.foreign_lock:
                 self.foreign_reads.pop(digest, None)
             reading.set_exception(error)
-            if ident is not None:
-                self.importing(ident, None, failed={"model": path.name, "error": str(error), "progress": last})
             raise
-        finally:
-            for name in (counts, f"{counts}.tmp") if counts else ():
-                try:
-                    os.remove(name)
-                except OSError:
-                    pass
         with self.foreign_lock:
             self.foreign_reads.pop(digest, None)
             if _stat(path) == stat:  # held only when the bytes read are the bytes digested
@@ -1480,48 +1405,8 @@ class Server:
                 while len(self.foreign) > FOREIGN_HELD:
                     self.foreign.popitem(last=False)
         reading.set_result(read)
-        if ident is not None:
-            self.importing(ident, None)
         return read, stat
 
-    def _await_import(self, future: "concurrent.futures.Future[dict[str, Any]]", ident: str | None, path: Path,
-                      started: float, counts: str | None, last: dict[str, Any] | None) -> tuple[dict[str, Any], dict[str, Any] | None]:
-        """The reader's result, and the last frame said meanwhile: every ``IMPORT_POLL_SECONDS``
-        the counts the reader wrote (``_import_counts``) become a frame, ``collecting parts``,
-        ``done`` of ``total``, when they moved."""
-        said: dict[str, int] | None = None
-        while True:
-            try:
-                return future.result(timeout=IMPORT_POLL_SECONDS), last
-            except concurrent.futures.TimeoutError:
-                if ident is None:
-                    continue
-                now = _import_counts(counts)
-                if now is not None and now != said:
-                    said = now
-                    last = self._import_frame(path, started, "collect", "", said["done"], said["total"])
-                    self.importing(ident, last)
-
-    @staticmethod
-    def _import_frame(path: Path, started: float, stage: str, detail: str = "", done: int = 0,
-                      total: int | None = None) -> dict[str, Any]:
-        """A frame of a STEP's import: the progress event (``progress.py``) of kind ``import``, its
-        ``job`` the file's name, its ``stage`` ``read`` (the file and its size the detail) or
-        ``collect`` (counted where the parts are), its time since the import began."""
-        from cad._engine.progress import event
-
-        return event("import", stage, job=path.name, detail=detail, done=done, total=total,
-                     elapsed_ms=int((time.monotonic() - started) * 1000))
-
-    def importing(self, ident: str, frame: dict[str, Any] | None, failed: dict[str, Any] | None = None) -> None:
-        """A STEP's import, as the document's page hears it on the build's channel (``build_of``):
-        its last frame (a progress event of kind ``import``, ``_import_frame``) while it runs, None
-        once the document is in, or ``failed`` (``{"model", "error", "progress"}``) when the reader
-        could not read it. Its pages are woken."""
-        with self.load_lock:
-            state = self.builds.setdefault(ident, {"building": None, "failed": None, "progress": 0})
-            state.update(building=frame, failed=failed, progress=state["progress"] + 1)
-        self._changed()
 
     def document(self, ident: str, *, fresh: bool = False) -> Served:
         """The document as the server holds it, read from its file again only when some
@@ -1661,6 +1546,15 @@ class Server:
         with self.load_lock:
             return dict(self.builds.get(ident) or {"building": None, "failed": None, "progress": 0})
 
+    def importing(self, ident: str, frame: dict[str, Any] | None, failed: dict[str, Any] | None = None) -> None:
+        """What the document's page hears on the build's channel (``build_of``): a frame (a progress event,
+        ``progress.py``) while a build or an import of it runs, None once it is done, or ``failed``
+        (``{"model", "error", "progress"}``). Its pages are woken."""
+        with self.load_lock:
+            state = self.builds.setdefault(ident, {"building": None, "failed": None, "progress": 0})
+            state.update(building=frame, failed=failed, progress=state["progress"] + 1)
+        self._changed()
+
     def watch(self, ident: str, page: bool = False) -> None:
         """Document ``ident`` watched (law 18: its worker kept), until ``unwatch``: by a browser page (``page``),
         which shows it there (``in_page``), or by an app's view."""
@@ -1728,5 +1622,4 @@ class Server:
         with self.watch_lock:
             self.synced = {ident: at for ident, at in self.synced.items() if now - at < LIVE}
             return set(self.watchers) | self.synced.keys()
-
 
