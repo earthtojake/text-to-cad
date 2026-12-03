@@ -27,6 +27,8 @@
 #include <TopoDS_Edge.hxx>
 #include <TopoDS_Face.hxx>
 #include <TopoDS_Shape.hxx>
+#include <TopLoc_Location.hxx>
+#include <gp_Trsf.hxx>
 #include <TDF_Label.hxx>
 #include <TCollection_ExtendedString.hxx>
 #include <Standard_Transient.hxx>
@@ -115,8 +117,14 @@ std::string mesh_bytes(const std::string& data, std::set<int>* unmeshed = nullpt
 // document's (abi.cpp), so calls on two documents holding one take turns on it.
 struct Geometry {
   std::mutex lock;
-  TopoDS_Shape shape;  // at the identity
-  std::string bytes;   // shape_bytes(shape), made once (the key is its digest)
+  // Which rule keys it (README.md, "Two rules for a part's key"). Read once: the bytes are shape_bytes(shape), of
+  // the shape read once from what its maker wrote. Canonical: the bytes are the canonical form (base/canonical.hpp)
+  // of the shape bytes of the shape as read, and what is made of the part is made of the shape read from them.
+  bool canonical = false;
+  // At the identity. Under the canonical rule the shape read from the bytes, but for a part of a document read from
+  // a file, which holds its file's shape until the document is settled (settle, below).
+  TopoDS_Shape shape;
+  std::string bytes;   // the part's shape bytes by its rule, made once (the key is their digest)
   std::string key;     // blake2b-128 of the bytes, whatever key a document's file claims for its part
   std::unique_ptr<Topology> topology;  // made on the first pick (or whole-part answer)
   // Its XBM2 buffer, once an export or cad_mesh made it (part_mesh), held by whoever reads it while it is let go
@@ -151,6 +159,7 @@ struct Part : Looks {
   std::string key;  // the geometry's, or the one checked_keys settles for what the file claims
   std::map<int, std::string> face_names, edge_names, vertex_names;
   std::shared_ptr<Geometry> geometry;
+  TDF_Label label;  // the label of the document read that holds its shape
 };
 
 // The document's name, tree, placements, mechanism, animations record and each occurrence's local placement
@@ -164,6 +173,11 @@ struct Document : Assembly {
   Value parameters;                                         // parameters.recorded: a list
   std::optional<Value> closure;                             // the build closure the file holds, if any
   bool foreign = false;  // read from a STEP (step_read.cpp), not from an .xbf cad wrote
+  // Its parts are keyed by the canonical rule, and its placements are canonical ones (canonical_placement). `settled`
+  // once the XCAF document holds what the structure says: each part's shape the one read from its canonical bytes
+  // and each placement the canonical one. A document opened from parts is made so; one read from a file is settled
+  // at the first call that writes from the XCAF document (settle), since every other answer is made of the bytes.
+  bool canonical = false, settled = false;
 };
 
 // `stem` names the document where its file does not (Python's path.stem): an unnamed root, several roots.
@@ -180,16 +194,19 @@ std::unique_ptr<Document> open_shape(const uint8_t* data, size_t size);
 // The geometries the library was given (cad_part_give) and keeps for the documents cad_open_parts opens, by geometry
 // key, across documents and for the process: a part given stays until cad_parts_keep lets it go, and one a document
 // still holds then lives on, with its mesh, while that document does, the one a later give of it finds again.
-// A part's shape as its maker wrote it and nothing has read, read once here: its geometry key. One already held stays.
-std::string give_part(const uint8_t* data, size_t size);
+// The parts of each rule are kept apart: one key can name a part under both, whose shapes are not the same reads.
+// Read once: a part's shape as its maker wrote it and nothing has read, read once here: its geometry key. Canonical:
+// any shape bytes of the part, whatever has read them and however often: the key of their canonical form, and the
+// part kept is the one read from that form. One already held stays.
+std::string give_part(const uint8_t* data, size_t size, bool canonical);
 // Keys end to end, 32 hexadecimal characters each: the list of them; text that is none is refused.
 std::vector<std::string> keys_of(const char* text, size_t size);
-// Which of `keys` name no part given and kept, in the order given.
-std::vector<std::string> parts_lacking(const std::vector<std::string>& keys);
-// Lets go of every given part `keys` does not name: how many.
-size_t keep_parts(const std::vector<std::string>& keys);
-// The part given under `key`, or none.
-std::shared_ptr<Geometry> given_part(const std::string& key);
+// Which of `keys` name no part given and kept under the rule, in the order given.
+std::vector<std::string> parts_lacking(const std::vector<std::string>& keys, bool canonical);
+// Lets go of every part given under the rule that `keys` does not name: how many.
+size_t keep_parts(const std::vector<std::string>& keys, bool canonical);
+// The part given under `key` and the rule, or none.
+std::shared_ptr<Geometry> given_part(const std::string& key, bool canonical);
 // What the given parts hold that can be made again (a mesh buffer, a topology, the shape made again), let go where
 // no call is in one: how many.
 size_t let_go_given();
@@ -219,10 +236,36 @@ std::vector<occ::handle<Standard_Transient>>& failed_reads();
 struct Reading {
   bool step = false;
   std::string keyed;
+  // An .xbf whose writer record says its keys follow the canonical rule (canonical_writer): each part is keyed by
+  // the canonical form of its shape bytes, which are its bytes, and each placement read is made the canonical one.
+  bool canonical = false;
   // A document made of parts given by key (description.cpp): the geometry kept for the shape each part's label
   // holds, which the part takes as it is in place of one made of the label's shape.
   std::map<const TopoDS_TShape*, std::shared_ptr<Geometry>> pooled;
 };
+// Whether a writer record ("cadgen.engine xbf/<format> (cadgen <release>)", document.WRITER's grammar) says its
+// document's keys follow the canonical rule: the format is CANONICAL_FORMAT. Every other record, and none, says the
+// rule cad's documents have had: read once.
+constexpr int CANONICAL_FORMAT = 10;
+bool canonical_writer(const std::string& record);
+// The placement a document of the canonical rule holds for one a reader made of twelve numbers: its numbers as the
+// kernel writes a location's datum, made canonical (base/canonical.hpp), and made a placement again as a reader
+// makes one. The same for a datum of a file and one of a description, so both place a part by the same bits.
+gp_Trsf canonical_placement(const gp_Trsf& read);
+// A location made again of the canonical placements of its datums, composed as a reader composes them (the next ones
+// times the first to its power); each datum made once, so locations that share one still do.
+class CanonicalPlacements {
+ public:
+  TopLoc_Location of(const TopLoc_Location& read);
+
+ private:
+  std::map<const Standard_Transient*, TopLoc_Location> datums_;
+  std::vector<occ::handle<Standard_Transient>> held_;  // the datums the map names, kept alive
+};
+// A document of the canonical rule that was read from a file, settled: each part's label holds the shape read from
+// the part's canonical bytes (its named elements' labels the same elements of it), each component its canonical
+// placement, each assembly the compound of its components made again. Nothing where it is settled already.
+void settle(Document& doc);
 // document.Loaded over an XCAF document already read: its parts, instances, tree and records.
 std::unique_ptr<Document> read_document(const occ::handle<TDocStd_Document>& xdoc, const std::string& stem,
                                         const Reading& reading);

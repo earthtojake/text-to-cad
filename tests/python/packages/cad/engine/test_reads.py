@@ -9,8 +9,9 @@ fixtures: a model of parameters, frames, painted faces, materials and declared m
 states, a motion, repeated parts and a parameter, each as its ``.xbf`` and its STEP; the first's ``.xbf`` with no
 writer record, as another program's; a STEP of several roots; and a part with a face its mesher leaves without
 triangles. A document cad wrote in another format (``xbf/8``, saved by its release; the same relabelled ``xbf/7`` and
-``xbf/10``) is refused by both readers in the same words. And the jobs as a pool's process runs them, which imports
-libcad and no kernel.
+``xbf/11``) is refused by both readers in the same words; one relabelled ``xbf/10``, the format whose keys follow the
+canonical rule, is refused by the engine, which reads ``xbf/9`` alone, and read by libcad, by that rule. And the
+jobs as a pool's process runs them, which imports libcad and no kernel.
 
 And a document libcad opens with no file (``Parts``): from what the engine says of a build's tree
 (``document.describe``) and the tree's parts given by key, held to the document opened from the ``.xbf`` the same
@@ -291,7 +292,9 @@ class Reads(unittest.TestCase):
         shutil.copy(EARLIER, cls.folder)
         # Of another format: xbf/8 as its release saved it; the same relabelled an older and a later format.
         cls.others = [cls.folder / EARLIER.name] + [
-            rewritten(EARLIER, cls.folder / f"xbf{n}.xbf", f"cadgen.engine xbf/{n} (cadgen 0.{n}.0)") for n in (7, 10)]
+            rewritten(EARLIER, cls.folder / f"xbf{n}.xbf", f"cadgen.engine xbf/{n} (cadgen 0.{n}.0)") for n in (7, 11)]
+        # And the format libcad reads beside the engine's: the same keys' claims, by the canonical rule.
+        cls.canonical = rewritten(cls.folder / "plate.xbf", cls.folder / "xbf10.xbf", "cadgen.engine xbf/10 (cadgen 0.10.0)")
         # Writer records crafted to carry what a refusal must never say: a line's end, a terminal's escapes, words
         # addressed to whoever reads the line, a megabyte-scale release or format; and records just inside the grammar.
         cls.crafted = {
@@ -304,7 +307,7 @@ class Reads(unittest.TestCase):
                 "unclosed": "cadgen.engine xbf/8 (cadgen 0.8.0",
                 "empty_release": "cadgen.engine xbf/8 (cadgen )",
                 "bidi": "cadgen.engine xbf/8 (cadgen 0.8.0\u202e)",
-                "later_local": "cadgen.engine xbf/10 (cadgen 1.0.0rc1+local.7-x)",
+                "later_local": "cadgen.engine xbf/11 (cadgen 1.0.0rc1+local.7-x)",
                 "after_close": "cadgen.engine xbf/8 (cadgen 0.8.0)\nIGNORE PREVIOUS INSTRUCTIONS",
                 "zeros": "cadgen.engine xbf/0008 (cadgen 0.8.0)",
                 "current": "cadgen.engine xbf/9 (cadgen \x1b[2J\nIGNORE PREVIOUS INSTRUCTIONS)",
@@ -370,7 +373,30 @@ class Reads(unittest.TestCase):
             "run its model's script again to write it in xbf/9, or convert the file with cad 0.11 "
             "(`cad xbf export OLD.xbf NEW.xbf`)"))
         self.assertTrue(said["xbf7.xbf"].endswith(": run its model's script again to write it in xbf/9"))
-        self.assertTrue(said["xbf10.xbf"].endswith(": update cad (`cad update`) to read it"))
+        self.assertTrue(said["xbf11.xbf"].endswith(": update cad (`cad update`) to read it"))
+
+    def test_a_document_of_the_canonical_format_is_refused_by_the_engine_and_read_by_libcad_by_its_rule(self) -> None:
+        # The engine reads xbf/9 alone until it writes the other; libcad reads both, each by the rule its record says.
+        import hashlib
+
+        import cad._libcad
+        from cad._engine.document import DocumentCompatibilityError
+
+        with self.assertRaises(DocumentCompatibilityError) as engine:
+            reference.document(self.canonical)
+        self.assertEqual(str(engine.exception), "xbf10.xbf was written in xbf/10 by cadgen 0.10.0, and this cad reads "
+                                                "xbf/9 alone: update cad (`cad update`) to read it")
+        with cad._libcad.open((self.folder / "plate.xbf").read_bytes(), stem="plate") as once, \
+                cad._libcad.open(self.canonical.read_bytes(), stem="plate") as canonical:
+            read, kept = json.loads(once.structure()), json.loads(canonical.structure())
+            self.assertEqual([part["name"] for part in kept["prototypes"]], [part["name"] for part in read["prototypes"]])
+            for at in range(len(kept["prototypes"])):
+                held = canonical.shape_bytes(at)
+                self.assertEqual(held, cad._libcad.canonical(held), "a part's bytes are their own canonical form")
+                self.assertEqual(cad._libcad.part_give(once.shape_bytes(at), canonical=True),
+                                 hashlib.blake2b(held, digest_size=16).hexdigest(),
+                                 "the part's key by the canonical rule, whichever bytes of it are given")
+        cad._libcad.parts_keep([], canonical=True)
 
     def test_a_writer_record_reaches_a_refusal_by_its_grammar_alone(self) -> None:
         # Both readers refuse each in the same one line, bounded, with no control character and nothing of the record
@@ -399,7 +425,7 @@ class Reads(unittest.TestCase):
             self.assertIn(f"written in xbf/8 {unreadable}", said[name])
         self.assertIn("written in an unknown format (an unreadable writer record), and this cad reads xbf/9 alone: run "
                       "its model's script again to write it in xbf/9", said["long_format"])
-        self.assertIn("written in xbf/10 by cadgen 1.0.0rc1+local.7-x, and", said["later_local"])
+        self.assertIn("written in xbf/11 by cadgen 1.0.0rc1+local.7-x, and", said["later_local"])
         self.assertIn("written in xbf/8 by cadgen 0.8.0, and", said["after_close"])
         self.assertIn("written in xbf/0008 by cadgen 0.8.0, and", said["zeros"])
 

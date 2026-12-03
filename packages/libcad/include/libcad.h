@@ -72,7 +72,9 @@ CAD_API uint8_t *cad_memory(uint32_t *out_len);
 
 /* Read an .xbf (BinXCAF) from memory: a handle > 0, or 0. `stem` (UTF-8, `stem_len` bytes; NULL or empty for
  * "document") is what document.Loaded names the document by where its file does not: the file's stem, for an
- * unnamed root or a file of several roots. */
+ * unnamed root or a file of several roots. Its parts' keys follow the rule its writer record says (README.md, "Two
+ * rules for a part's key"): "cadgen.engine xbf/10 ..." the canonical rule, every other record and none the rule
+ * every document cad writes follows. A document cad wrote in any other format is refused. */
 CAD_API int32_t cad_open_xbf(const uint8_t *data, uint32_t size, const char *stem, uint32_t stem_len);
 /* Read a STEP (AP203/AP214/AP242, its file's bytes) as cad's engine reads the file: a handle > 0, or 0.
  * Its structure, parts (keyed step-<the file's digest>-<the part's label entry>),
@@ -110,13 +112,26 @@ CAD_API char *cad_parts_lacking(const char *keys, uint32_t keys_len, uint32_t *o
  * many it let go of. A part an open document holds lives on, with its mesh, until that document is closed, and given
  * again before then is that one. 0 too, with cad_last_error(), for text that is no keys: nothing is let go. */
 CAD_API uint32_t cad_parts_keep(const char *keys, uint32_t keys_len);
+/* The same three for parts keyed by the canonical rule (README.md, "Two rules for a part's key"), which the library
+ * keeps apart from the ones above: a part's key is the blake2b-128 of the canonical form (cad_canonical) of the bytes
+ * its shape is written in as read, whatever read it before and however often, and everything answered of the part is
+ * made of the shape read from those canonical bytes, so it is a function of the key alone.
+ * cad_part_give_canonical takes any shape bytes of the part (BinTools format 4: its maker's, a document's
+ * cad_shape_bytes, bytes a kernel read and wrote any number of times) and answers that key; the part kept is the
+ * shape read from the canonical form, which cad_shape_bytes answers of it. A document's writer record says which
+ * rule its keys follow: "cadgen.engine xbf/10 ..." this one, every other record and none the one above. */
+CAD_API char *cad_part_give_canonical(const uint8_t *data, uint32_t size, uint32_t *out_len);
+CAD_API char *cad_parts_lacking_canonical(const char *keys, uint32_t keys_len, uint32_t *out_len);
+CAD_API uint32_t cad_parts_keep_canonical(const char *keys, uint32_t keys_len);
 /* Open a document from a description and the parts given: a handle > 0, or 0. `description` (UTF-8 JSON,
  * `description_len` bytes; README.md, "A document from parts") is what cad's engine says of a build's tree
  * (document.describe): its prototypes in order, each part named by its geometry key, its name, colours, materials,
  * element names and declarations, each assembly its components and their placements, and the records the document
  * holds. The document answers every call as the one opened from the .xbf the engine saves of the same tree answers
  * it, byte for byte, with no file made; like that one, it is not written as an .xbf (cad_xbf refuses it). Its parts
- * are the ones given: a part two documents name is one, meshed once. 0 with cad_last_error() for a description that
+ * are the ones given under the rule its writer record says ("writer": the canonical rule's for "cadgen.engine
+ * xbf/10 ...", whose placements are made canonical too; the others for any other): a part two documents name is one,
+ * meshed once. 0 with cad_last_error() for a description that
  * does not read, and for one naming a part not given (the keys said: cad_parts_lacking lists them, cad_part_give
  * hands each over). */
 CAD_API int32_t cad_open_parts(const char *description, uint32_t description_len);

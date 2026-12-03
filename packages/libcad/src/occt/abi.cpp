@@ -300,28 +300,40 @@ uint8_t* cad_canonical(const uint8_t* data, uint32_t size, uint32_t* out_len) {
   });
 }
 
-char* cad_part_give(const uint8_t* data, uint32_t size, uint32_t* out_len) {
+namespace {
+char* part_given(const uint8_t* data, uint32_t size, bool canonical, uint32_t* out_len) {
   return guarded<char*>(nullptr, [&] {
     if (!data || !size) throw std::invalid_argument("no data");
     // A part given is read as cad_open_shape reads one: the same bound on one allocation, and a read by its budget.
     cad::AllocationLimit bound(std::max<size_t>(size_t(256) << 20, size_t(std::min<uint64_t>(uint64_t(size) * 64, uint64_t(1) << 30))));
     cad::allow_read(read_budget(size, XBF_TIMES));
-    return reinterpret_cast<char*>(result(cad::give_part(data, size), out_len));
+    return reinterpret_cast<char*>(result(cad::give_part(data, size, canonical), out_len));
   });
 }
 
-char* cad_parts_lacking(const char* keys, uint32_t keys_len, uint32_t* out_len) {
+char* parts_lacked(const char* keys, uint32_t keys_len, bool canonical, uint32_t* out_len) {
   return guarded<char*>(nullptr, [&] {
     std::string out = "[";
-    for (const std::string& key : cad::parts_lacking(cad::keys_of(keys, keys_len)))
+    for (const std::string& key : cad::parts_lacking(cad::keys_of(keys, keys_len), canonical))
       out += (out.size() > 1 ? ",\"" : "\"") + key + "\"";
     return reinterpret_cast<char*>(result(out + "]", out_len));
   });
 }
 
-uint32_t cad_parts_keep(const char* keys, uint32_t keys_len) {
-  return guarded<uint32_t>(0, [&] { return cad::size32(cad::keep_parts(cad::keys_of(keys, keys_len)), "the parts"); });
+uint32_t parts_kept(const char* keys, uint32_t keys_len, bool canonical) {
+  return guarded<uint32_t>(0, [&] {
+    return cad::size32(cad::keep_parts(cad::keys_of(keys, keys_len), canonical), "the parts");
+  });
 }
+}  // namespace
+
+char* cad_part_give(const uint8_t* data, uint32_t size, uint32_t* out_len) { return part_given(data, size, false, out_len); }
+char* cad_parts_lacking(const char* keys, uint32_t keys_len, uint32_t* out_len) { return parts_lacked(keys, keys_len, false, out_len); }
+uint32_t cad_parts_keep(const char* keys, uint32_t keys_len) { return parts_kept(keys, keys_len, false); }
+
+char* cad_part_give_canonical(const uint8_t* data, uint32_t size, uint32_t* out_len) { return part_given(data, size, true, out_len); }
+char* cad_parts_lacking_canonical(const char* keys, uint32_t keys_len, uint32_t* out_len) { return parts_lacked(keys, keys_len, true, out_len); }
+uint32_t cad_parts_keep_canonical(const char* keys, uint32_t keys_len) { return parts_kept(keys, keys_len, true); }
 
 int32_t cad_open_parts(const char* description, uint32_t description_len) {
   return guarded<int32_t>(0, [&] {
@@ -535,6 +547,8 @@ uint8_t* cad_step(int32_t doc, uint32_t* out_len) {
   return guarded<uint8_t*>(nullptr, [&] {
     Held held(doc);
     std::lock_guard<std::mutex> writing(exchange);
+    // A document of the canonical rule read from a file is written from its parts' canonical shapes (core.hpp).
+    cad::settle(whole(*held));
     return result(cad::step_bytes(whole(*held)), out_len);
   });
 }

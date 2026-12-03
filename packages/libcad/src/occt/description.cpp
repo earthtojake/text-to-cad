@@ -33,6 +33,7 @@
 #include <XCAFDoc_ShapeTool.hxx>
 #include <gp_Trsf.hxx>
 
+#include "../base/canonical.hpp"
 #include "convert.hpp"
 #include "core.hpp"
 
@@ -160,7 +161,9 @@ TopoDS_Shape shape_of(const std::shared_ptr<Geometry>& geometry, size_t nth, Fre
     if (nth <= geometry->again.size()) return geometry->again[nth - 1];
   }
   TopoDS_Shape made = Again().of(geometry->shape);
-  if (shape_bytes(made) != geometry->bytes)
+  std::string written = shape_bytes(made);
+  if (geometry->canonical) make_canonical(written);
+  if (written != geometry->bytes)
     throw std::runtime_error("a part's shape made again for a second part of its geometry is not written as the first is");
   fresh.emplace_back(geometry, made);
   return made;
@@ -191,6 +194,9 @@ std::unique_ptr<Document> open_parts(const char* description, size_t size) {
 
   Conversion conversion;
   conversion.writer = held(said, "writer", Value::STRING, "writer record").text;
+  // The rule its parts' keys follow is the one its writer record says, as a file's is: the document saved of it
+  // carries that record and claims those keys.
+  const bool canonical = canonical_writer(conversion.writer);
   conversion.closure = text_of(said, "closure");
   conversion.animations = text_of(said, "animations");
   conversion.parameters = text_of(said, "parameters");
@@ -223,7 +229,8 @@ std::unique_ptr<Document> open_parts(const char* description, size_t size) {
     }
     gp_Trsf trsf;
     trsf.SetValues(v[0], v[1], v[2], v[3], v[4], v[5], v[6], v[7], v[8], v[9], v[10], v[11]);
-    datums.push_back(TopLoc_Location(trsf));
+    // The canonical rule: the canonical placement of what a reader makes of the numbers, as a file's datum becomes.
+    datums.push_back(TopLoc_Location(canonical ? canonical_placement(trsf) : trsf));
   }
 
   Reading reading;
@@ -263,7 +270,7 @@ std::unique_ptr<Document> open_parts(const char* description, size_t size) {
       }
       prototype.edge_names = names_of(entry.get("edges"));
       prototype.vertex_names = names_of(entry.get("vertices"));
-      std::shared_ptr<Geometry> geometry = given_part(key->text);
+      std::shared_ptr<Geometry> geometry = given_part(key->text, canonical);
       if (!geometry) {
         if (lacked.insert(key->text).second) lacking.push_back(key->text);
       } else if (lacking.empty()) {
@@ -338,6 +345,8 @@ std::unique_ptr<Document> open_parts(const char* description, size_t size) {
   }
   const std::optional<std::string> stem = text_of(said, "stem");
   std::unique_ptr<Document> doc = read_document(xdoc, stem ? *stem : std::string(), reading);
+  // Made of the parts' canonical shapes and of canonical placements: settled as it is.
+  doc->canonical = doc->settled = canonical;
   keep(fresh);
   return doc;
 }

@@ -42,6 +42,7 @@
 #include <TDocStd_Document.hxx>
 #include <TopAbs_ShapeEnum.hxx>
 #include <TopExp.hxx>
+#include <TopLoc_Datum3D.hxx>
 #include <TopLoc_Location.hxx>
 #include <TopoDS_TShape.hxx>
 #include <XCAFDoc_ColorTool.hxx>
@@ -50,9 +51,12 @@
 #include <XCAFDoc_VisMaterial.hxx>
 #include <XCAFDoc_VisMaterialTool.hxx>
 #include <Graphic3d_MaterialAspect.hxx>
+#include <gp_Mat.hxx>
 #include <gp_Trsf.hxx>
+#include <gp_XYZ.hxx>
 
 #include "../base/blake2b.hpp"
+#include "../base/canonical.hpp"
 #include "core.hpp"
 #include "../base/json.hpp"
 
@@ -177,7 +181,8 @@ const char* DECLARATIONS_GUID = "8d3b6f2a-4c71-4e9b-a5d8-1f0c7e2b9a64";
 const char* PARAMETERS_GUID = "5b0e7c93-2f4d-4a68-9d31-c6a8e04f7b25";
 // document.WRITER_GUID: what wrote a document, on its main label ("cadgen.engine xbf/9 (cadgen 0.12.0)").
 const char* WRITER_GUID = "c49e4620-5730-422f-808f-c1e84d7bd163";
-// previous.FORMAT: the one format of cad's documents read. It moves with the engine's, in the same change.
+// previous.FORMAT: the format of cad's documents the engine writes and reads. It moves with the engine's, in the same
+// change. A document of CANONICAL_FORMAT (core.hpp) is read too: the same document, its keys by the canonical rule.
 const int FORMAT = 9;
 // document.DECLARED: what a part declares beside its frames, in the structure's order.
 const char* DECLARED[] = {"body", "drives", "mass", "pointMasses", "free", "link"};
@@ -331,16 +336,29 @@ std::optional<std::string> label_text(const TDF_Label& label, const char* guid) 
 // grammar alone, "cadgen.engine xbf/<format> (cadgen <release>)": a format of at most FORMAT_DIGITS digits and a
 // release of at most RELEASE_CHARS of [0-9A-Za-z.+-]; what else the record holds is never said, since a file's text in
 // a refusal could end its line or carry anything (an unreadable format or release is said to be one).
-void refuse_other_format(const TDF_Label& main) {
-  std::optional<std::string> writer = label_text(main, WRITER_GUID);
+// A document of CANONICAL_FORMAT is read, by the canonical rule (canonical_writer); the words of a refusal stay the
+// engine's, which reads FORMAT alone.
+// The record's format, its digits as written; none where the record is not of the grammar (another program's).
+std::optional<std::string> written_format(const std::string& writer, size_t* after = nullptr) {
   static const std::string head = "cadgen.engine xbf/", by = " (cadgen ";
-  constexpr size_t FORMAT_DIGITS = 6, RELEASE_CHARS = 64;
-  if (!writer || writer->rfind(head, 0) != 0) return;
+  if (writer.rfind(head, 0) != 0) return std::nullopt;
   auto digit = [](char c) { return c >= '0' && c <= '9'; };
   size_t end = head.size();
-  while (end < writer->size() && digit((*writer)[end])) ++end;
-  if (end == head.size() || writer->compare(end, by.size(), by) != 0) return;
-  const std::string digits = writer->substr(head.size(), end - head.size());
+  while (end < writer.size() && digit(writer[end])) ++end;
+  if (end == head.size() || writer.compare(end, by.size(), by) != 0) return std::nullopt;
+  if (after) *after = end + by.size();
+  return writer.substr(head.size(), end - head.size());
+}
+
+void refuse_other_format(const TDF_Label& main) {
+  std::optional<std::string> writer = label_text(main, WRITER_GUID);
+  constexpr size_t FORMAT_DIGITS = 6, RELEASE_CHARS = 64;
+  if (!writer) return;
+  size_t from = 0;
+  const std::optional<std::string> found = written_format(*writer, &from);
+  if (!found) return;
+  const std::string& digits = *found;
+  auto digit = [](char c) { return c >= '0' && c <= '9'; };
   const std::string current = "xbf/" + std::to_string(FORMAT);
   const std::string ours = std::to_string(FORMAT);
   const std::string tail = ", and this cad reads " + current + " alone: ";
@@ -349,14 +367,13 @@ void refuse_other_format(const TDF_Label& main) {
     throw std::runtime_error("cannot read the xbf: it was written in an unknown format (an unreadable writer record)" +
                              tail + again);
   const std::string version = "xbf/" + digits;
-  if (version == current) return;
+  if (version == current || digits == std::to_string(CANONICAL_FORMAT)) return;
   // Later or earlier by number, whatever its digits (int(), as the engine compares them).
   std::string number = digits.substr(std::min(digits.find_first_not_of('0'), digits.size()));
   const bool later = number.size() != ours.size() ? number.size() > ours.size() : number > ours;
   auto release_char = [&](char c) {
     return digit(c) || (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || c == '.' || c == '+' || c == '-';
   };
-  const size_t from = end + by.size();
   size_t to = from;
   while (to < writer->size() && to - from <= RELEASE_CHARS && release_char((*writer)[to])) ++to;
   const bool readable = to > from && to - from <= RELEASE_CHARS && to < writer->size() && (*writer)[to] == ')';
@@ -599,9 +616,10 @@ void read_declarations(Part& part, const std::optional<std::string>& text) {
 
 // document._prototype.
 std::unique_ptr<Part> make_part(int index, const TDF_Label& label, const TopoDS_Shape& shape, bool step,
-                                const std::shared_ptr<Geometry>& pooled) {
+                                const std::shared_ptr<Geometry>& pooled, bool canonical) {
   auto part = std::make_unique<Part>();
   part->index = index;
+  part->label = label;
   if (pooled) {
     // A part given by key (Reading::pooled): its geometry is the one kept, its bytes and key made when it was given.
     part->geometry = pooled;
@@ -614,6 +632,12 @@ std::unique_ptr<Part> make_part(int index, const TDF_Label& label, const TopoDS_
     // serves as such, so the file is refused.
     if (step) refuse_insane(geometry.shape);
     geometry.bytes = shape_bytes(geometry.shape);
+    // The canonical rule: the part's bytes are the canonical form of the bytes its shape is written in as read,
+    // whatever read it before and however often; what is answered of the part is made of them.
+    if (canonical) {
+      make_canonical(geometry.bytes);
+      geometry.canonical = true;
+    }
     geometry.key = blake2b_hex(geometry.bytes.data(), geometry.bytes.size());
   }
   part->key = part->geometry->key;
@@ -702,6 +726,10 @@ class Walker {
   std::map<int, std::string> label_entries;  // each part's label entry, for that
   // The geometries of parts given by key (Reading::pooled), by the shape each label holds; none for a file's.
   const std::map<const TopoDS_TShape*, std::shared_ptr<Geometry>>* pooled = nullptr;
+  // A file of the canonical rule (Reading::canonical): each placement read is made the canonical one.
+  bool canonical = false;
+  CanonicalPlacements placements;
+  TopLoc_Location read(const TopLoc_Location& location) { return canonical ? placements.of(location) : location; }
 
   // A STEP's keys: by the part's geometry key, `keyed` and the entry of the last part of that geometry
   // (a dict by geometry key), so parts of one geometry share one key, as they share their answers.
@@ -751,7 +779,8 @@ class Walker {
         const TDF_Label& component = components.Value(at);
         TDF_Label referred;
         XCAFDoc_ShapeTool::GetReferredShape(component, referred);
-        TopLoc_Location placed = location.Multiplied(XCAFDoc_ShapeTool::GetLocation(component));
+        const TopLoc_Location own = read(XCAFDoc_ShapeTool::GetLocation(component));
+        TopLoc_Location placed = location.Multiplied(own);
         std::string child_name = named(component);
         if (child_name.empty()) child_name = named(referred);
         if (child_name.empty()) child_name = name + "." + std::to_string(at);
@@ -761,7 +790,7 @@ class Walker {
         child_path.push_back(child_name);
         Occurrence child = occurrence;
         child.push_back(at - 1);
-        locals[child] = XCAFDoc_ShapeTool::GetLocation(component);
+        locals[child] = own;
         std::vector<std::string> child_entries = entries;
         child_entries.push_back(entry_of(component));
         list.items.push_back(visit(referred, placed, child_path, child_color, child_name, child, child_entries, inner));
@@ -780,14 +809,15 @@ class Walker {
         auto given = pooled->find(shape.TShape().get());
         if (given != pooled->end()) kept = given->second;
       }
-      doc.parts.push_back(make_part(index, label, shape, step, kept));
+      doc.parts.push_back(make_part(index, label, shape, step, kept, canonical));
       if (!keyed.empty()) label_entries[index] = entry;
       if (auto claim = label_text(label, KEY_GUID)) claims[index] = *claim;
     } else {
       index = found->second;
     }
-    TopLoc_Location placed = location.Multiplied(shape.Location());
-    if (auto own = locals.find(occurrence); own != locals.end()) own->second = own->second.Multiplied(shape.Location());
+    const TopLoc_Location within = read(shape.Location());
+    TopLoc_Location placed = location.Multiplied(within);
+    if (auto own = locals.find(occurrence); own != locals.end()) own->second = own->second.Multiplied(within);
     Instance instance;
     instance.prototype = index;
     for (size_t i = 0; i < path.size(); ++i) instance.path += (i ? "/" : "") + path[i];
@@ -844,6 +874,45 @@ occ::handle<TDocStd_Application> application() {
 }  // namespace
 
 occ::handle<TDocStd_Application> xbf_application() { return application(); }
+
+bool canonical_writer(const std::string& record) {
+  const std::optional<std::string> format = written_format(record);
+  return format && *format == std::to_string(CANONICAL_FORMAT);
+}
+
+gp_Trsf canonical_placement(const gp_Trsf& read) {
+  // The twelve numbers the kernel writes of a datum (BinTools_LocationSet): each row of its 3x3, then of its move.
+  const gp_Mat turned = read.VectorialPart();
+  const gp_XYZ& moved = read.TranslationPart();
+  double v[12];
+  for (int row = 0; row < 3; ++row) {
+    for (int column = 0; column < 3; ++column) v[row * 4 + column] = turned(row + 1, column + 1);
+    v[row * 4 + 3] = moved.Coord(row + 1);
+  }
+  canonical_placement(v);
+  gp_Trsf made;
+  made.SetValues(v[0], v[1], v[2], v[3], v[4], v[5], v[6], v[7], v[8], v[9], v[10], v[11]);
+  return made;
+}
+
+TopLoc_Location CanonicalPlacements::of(const TopLoc_Location& read) {
+  if (read.IsIdentity()) return read;
+  std::vector<std::pair<const TopLoc_Location*, int>> chain;  // each datum made canonical, and its power
+  for (TopLoc_Location rest = read; !rest.IsIdentity();) {
+    const occ::handle<TopLoc_Datum3D> datum = rest.FirstDatum();
+    auto found = datums_.find(datum.get());
+    if (found == datums_.end()) {
+      held_.push_back(datum);
+      found = datums_.emplace(datum.get(), TopLoc_Location(canonical_placement(datum->Trsf()))).first;
+    }
+    chain.emplace_back(&found->second, rest.FirstPower());
+    const TopLoc_Location next = rest.NextLocation();  // held before `rest` lets its first go
+    rest = next;
+  }
+  TopLoc_Location made;
+  for (size_t at = chain.size(); at-- > 0;) made = made * chain[at].first->Powered(chain[at].second);
+  return made;
+}
 
 // OCCT's messages to a console no one reads: each a line the host would print (a STEP's reader its load errors; the
 // binary reader, through the application's messenger, the attribute it has no driver for, XCAFDoc_MaterialTool, at
@@ -989,7 +1058,9 @@ std::unique_ptr<Document> open_xbf(const uint8_t* data, size_t size, const std::
     kept.pop_back();
   }
   refuse_other_format(xdoc->Main());
-  return read_document(xdoc, given_stem, Reading());
+  Reading reading;
+  if (auto writer = label_text(xdoc->Main(), WRITER_GUID)) reading.canonical = canonical_writer(*writer);
+  return read_document(xdoc, given_stem, reading);
 }
 
 std::unique_ptr<Document> read_document(const occ::handle<TDocStd_Document>& xdoc, const std::string& given_stem,
@@ -1001,6 +1072,7 @@ std::unique_ptr<Document> read_document(const occ::handle<TDocStd_Document>& xdo
   walker.step = reading.step;
   if (!reading.keyed.empty()) walker.keyed = reading.keyed;
   if (!reading.pooled.empty()) walker.pooled = &reading.pooled;
+  walker.canonical = doc->canonical = reading.canonical;
   occ::handle<XCAFDoc_ShapeTool> shapes = XCAFDoc_DocumentTool::ShapeTool(xdoc->Main());
   NCollection_Sequence<TDF_Label> free;
   shapes->GetFreeShapes(free);

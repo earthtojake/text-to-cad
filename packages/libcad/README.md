@@ -51,7 +51,8 @@ plane and its cap, lines, see-through triangles, PBR under an environment with a
 window system and no GPU, which `cad snapshot` draws every still by.
 
 An `.xbf` is read in the one format cad writes, `xbf/9` (cad's `previous.FORMAT`; `FORMAT` in `src/occt/document.cpp`,
-which moves with it in the same change). A document cad wrote in another, an earlier one or a later one, is refused as
+which moves with it in the same change), and in `xbf/10`, the same document with its parts' keys by the canonical
+rule ("Two rules for a part's key", below), which the engine does not read or write yet. A document cad wrote in another, an earlier one or a later one, is refused as
 the engine refuses it, in the same words (`refuse_other_format`; `cad._libcad.Refused`, which the server answers as the
 engine's `DocumentCompatibilityError`): the format found, the release that wrote it, the format read, and what to do.
 Both read the writer record by its grammar alone (a format of at most six digits, a release of at most 64 of
@@ -74,7 +75,7 @@ own test of its reads holds the server's answers through `cad._libcad` to them b
 (`bench/meshes.py`), which `tests/python/packages/cad/engine/test_mesh_conversion.py` holds `cad._libcad.convert` to. `include/libcad.h` is the ABI (version 4, the module's and the
 native library's alike): a host refuses a module of another (`hosts/web/libcad.js`), and the package a library of
 another (`cad/_libcad`), or one that lacks a function the header declares. A function added keeps the number
-(`cad_open_shape`, `cad_unmeshed`, `cad_open_dxf`, `cad_drawing`, `cad_render`, `cad_convert_mesh`, `cad_xbf`, `cad_zip`, `cad_give_mesh`, `cad_part_give`, `cad_parts_lacking`, `cad_parts_keep`, `cad_open_parts` and `cad_canonical` were); a change to what one takes or answers bumps it. Every build exports every
+(`cad_open_shape`, `cad_unmeshed`, `cad_open_dxf`, `cad_drawing`, `cad_render`, `cad_convert_mesh`, `cad_xbf`, `cad_zip`, `cad_give_mesh`, `cad_part_give`, `cad_parts_lacking`, `cad_parts_keep`, `cad_open_parts`, `cad_canonical`, `cad_part_give_canonical`, `cad_parts_lacking_canonical` and `cad_parts_keep_canonical` were); a change to what one takes or answers bumps it. Every build exports every
 function the header declares.
 
 ## A document from parts
@@ -88,6 +89,9 @@ saves of the same build answers it, byte for byte: its structure, each part's sh
 groups, table and measures, and its STEP, STL, 3MF and GLB. Like that one, it is not written as an `.xbf`.
 
 A version is opened in this order:
+
+The parts are given by the rule the description's writer record says ("Two rules for a part's key"); the steps are
+the same under both, by each rule's three calls.
 
 1. `cad_parts_lacking(keys)`: which of the keys the description names the library does not hold.
 2. `cad_part_give(bytes)` for each: the part's shape at the identity as its maker wrote it (BinTools format 4, no
@@ -206,6 +210,66 @@ cut at every place, counts no table holds, a million curves one within the other
 native library answers each byte for byte (`tests/python/packages/libcad/test_libcad.py`, `Canonical`, on every
 platform's wheel), and so does the module (`tools/canonical.mjs`, in `scripts/test/test-libcad.sh`). The form is the
 core's alone: no other code computes it, and a change to it is a change to these vectors.
+
+## Two rules for a part's key
+
+A part's geometry key is the blake2b-128 of its shape bytes, and everything kept of a part is kept by it: its mesh,
+its facts, a cache's rows. Which bytes those are is a rule, and the library holds two, side by side. A document
+follows the one its writer record says, the record every `.xbf` cad writes holds on its main label and a description
+names as `"writer"` (`canonical_writer`, `src/occt/document.cpp`):
+
+| The record | The rule | A part's bytes, which its key is the digest of |
+|---|---|---|
+| `cadgen.engine xbf/9 (cadgen ...)`, another program's, or none | read once | the bytes its shape is written in after exactly one read of what its maker wrote |
+| `cadgen.engine xbf/10 (cadgen ...)` | canonical | the canonical form ("The canonical form") of the bytes its shape is written in as read, whatever read it before and however often |
+
+**Read once** is the rule every document cad writes follows, and every answer of such a document is what it was: the
+same bytes, the same keys, by the same code path (a part costs one comparison more). Its keys hold only while every
+holder of a part read the maker's bytes exactly once: a second read moves the key of a part that holds a rotation, so
+a file read and saved again by the kernel claims keys its parts no longer make.
+
+**Canonical** holds whatever read the bytes. Three things make it so:
+
+- A part's key is the digest of the canonical form, which no read moves: the form snaps each number a read makes
+  again to a grid, and what a read moves it by is about a ten-thousandth of a grid step.
+- Everything answered of the part is made of the shape read from those canonical bytes: its shape bytes
+  (`cad_shape_bytes` answers the canonical bytes themselves), mesh, facts, groups, table, measures and what every
+  export writes of it. It is a function of the key alone, whichever bytes the part arrived in. A placement is
+  treated the same: each datum a file or a description gives is made a placement as a reader makes one, then made
+  the canonical placement of that (`canonical_placement`), so a document's matrices are the same bits from a file,
+  from the file the kernel read and saved again, and from a description.
+- A document saved holds those shapes and placements, so its file's numbers sit at the grid's points and a read of
+  it finds every claimed key again. Keying alone is not enough: a number a maker wrote may lie within a read's
+  reach of the edge between two grid steps, and then two reads of the maker's bytes could fall to either side.
+  Bytes the library never kept carry that chance, about one in ten thousand for each such number; the part the
+  library keeps, and every file saved of it, does not.
+
+What each call does under the canonical rule:
+
+- `cad_part_give_canonical(bytes)` takes any shape bytes of the part: its maker's, a document's `cad_shape_bytes`,
+  bytes a kernel read and wrote any number of times. It reads them, writes the shape, takes the canonical form and
+  answers its digest; the part kept is the shape read from the form (a second read, spared where the bytes given
+  are the form already, and where the part is already kept). `cad_parts_lacking_canonical` and
+  `cad_parts_keep_canonical` ask for and let go of that rule's parts, which are kept apart from the other's: a
+  part with one key under both rules is two parts, since the shapes kept are not the same reads.
+- `cad_open_parts(description)` opens a description whose `"writer"` is an `xbf/10` record from that rule's parts,
+  its datums made canonical; any other record is the other rule's, as before.
+- `cad_open_xbf` of an `xbf/10` file keys each part by the canonical form of the bytes its shape is written in as
+  read (the canonical bytes are the part's), makes each placement canonical, and checks the keys the file claims
+  as it checks any (`checked_keys`). Nothing is read twice at the open: a mesh, a fact and a measure are made of the
+  part's bytes at the call that asks, as under the other rule. The STEP alone is written from the kernel's document,
+  so the first `cad_step` of a document read from a file settles it (`settle`, `src/occt/settle.cpp`): each part's
+  label is given the shape read from the part's canonical bytes, each component its canonical placement, each
+  assembly its compound made again. A document opened from parts is made that way and settles nothing.
+
+The engine writes and reads `xbf/9` alone: no process of cad writes an `xbf/10` or asks for a canonical key yet.
+Until it does, `cad._libcad.open` reads an `xbf/10` the engine's own reader refuses as a later format, in the words
+it refuses any (`refuse_other_format` keeps them: "this cad reads xbf/9 alone").
+
+Held by `tests/python/packages/libcad/test_libcad.py`: a part's canonical key holds across ten more reads by the
+kernel that move its bytes, and from nothing kept; the rules' parts are kept apart; a datum and the same datum a last
+bit off place a part by the same bits; a file in `xbf/10` that the kernel's own reader read and saved (twice) opens to
+the keys it claims and answers the same bytes each time, its STEP among them.
 
 ## A mesh file
 
@@ -531,12 +595,12 @@ checks. Against the exnref encoding the legacy one is 6 % smaller (12.0 MB again
 `scripts/occt-native.sh` builds OCCT natively with the module's configuration (`scripts/occt-config.sh`: the same
 toolkits, OCCT's checks on, no signal conversion), as static libraries of position-independent code with every symbol
 hidden, floating-point contraction off and no window system (no X11, OpenGL, GLES or Direct3D). `scripts/library.sh`
-links the core's sources into one shared library that exports the ABI's 35 functions alone
+links the core's sources into one shared library that exports the ABI's 38 functions alone
 (`CAD_API`, and each platform's linker list): OCCT, the C++ runtime (linked statically) and everything else are local
 to it, so it lives in a process that loads another OCCT, as cad's engine does. On Linux it needs only the C library,
 its maths library and zlib (with zlib compiled in, as every published wheel's is, not zlib: "The wheels"). Measured
 on Linux x86-64 (GCC 13): OCCT's native build takes about 20 minutes on four cores, the library's link under a
-minute; the library is 29.9 MB stripped, and `nm -D` lists the 35 `cad_*`
+minute; the library is 29.9 MB stripped, and `nm -D` lists the 38 `cad_*`
 functions and no other.
 
 The ABI's lengths are 32 bits, so an input past 4 GiB is refused before it is given (`cad._libcad.open`, the page's
@@ -589,6 +653,9 @@ cad._libcad.render(scene, payloads)   # a still: the scene's JSON and its payloa
 key = cad._libcad.part_give(written)  # a part's shape as its maker wrote it, kept by the library: its geometry key
 cad._libcad.parts_lacking(keys)       # which of these keys name no part kept, in the order given
 cad._libcad.parts_keep(keys)          # every other part kept is let go: how many (one an open document holds lives with it)
+key = cad._libcad.part_give(any, canonical=True)   # by the canonical rule: any shape bytes of the part, its canonical key;
+cad._libcad.parts_lacking(keys, canonical=True)    # that rule's parts are kept apart, and asked for and let go
+cad._libcad.parts_keep(keys, canonical=True)       # by their own lists ("Two rules for a part's key")
 doc = cad._libcad.open_parts(description)   # a document of what document.describe says of a tree and the parts given
 cad._libcad.canonical(written)        # the canonical form of a part's shape bytes ("The canonical form")
 ```

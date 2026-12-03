@@ -124,7 +124,8 @@ def _core() -> ctypes.CDLL:
         raise Unavailable(_failed)
     lacking = [name for name in ("cad_open_shape", "cad_open_dxf", *_ANSWERS, "cad_render", "cad_convert_mesh",
                                  "cad_xbf", "cad_zip", "cad_give_mesh", "cad_occt_version", "cad_part_give",
-                                 "cad_parts_lacking", "cad_parts_keep", "cad_open_parts", "cad_canonical")
+                                 "cad_parts_lacking", "cad_parts_keep", "cad_open_parts", "cad_canonical",
+                                 "cad_part_give_canonical", "cad_parts_lacking_canonical", "cad_parts_keep_canonical")
                if not hasattr(lib, name)]
     if _TREE is not None and lacking:
         _failed = _stale(found, f"lacks {', '.join(lacking)}, which ABI {ABI} declares")
@@ -162,12 +163,12 @@ def _core() -> ctypes.CDLL:
     lib.cad_zip.restype = ctypes.c_void_p
     lib.cad_canonical.argtypes = [ctypes.c_char_p, ctypes.c_uint32, u32p]
     lib.cad_canonical.restype = ctypes.c_void_p
-    lib.cad_part_give.argtypes = [ctypes.c_char_p, ctypes.c_uint32, u32p]
-    lib.cad_part_give.restype = ctypes.c_void_p
-    lib.cad_parts_lacking.argtypes = [ctypes.c_char_p, ctypes.c_uint32, u32p]
-    lib.cad_parts_lacking.restype = ctypes.c_void_p
-    lib.cad_parts_keep.argtypes = [ctypes.c_char_p, ctypes.c_uint32]
-    lib.cad_parts_keep.restype = ctypes.c_uint32
+    for name in ("cad_part_give", "cad_part_give_canonical", "cad_parts_lacking", "cad_parts_lacking_canonical"):
+        getattr(lib, name).argtypes = [ctypes.c_char_p, ctypes.c_uint32, u32p]
+        getattr(lib, name).restype = ctypes.c_void_p
+    for name in ("cad_parts_keep", "cad_parts_keep_canonical"):
+        getattr(lib, name).argtypes = [ctypes.c_char_p, ctypes.c_uint32]
+        getattr(lib, name).restype = ctypes.c_uint32
     lib.cad_open_parts.argtypes = [ctypes.c_char_p, ctypes.c_uint32]
     lib.cad_open_parts.restype = ctypes.c_int32
     _loaded = lib
@@ -255,17 +256,21 @@ def canonical(data: bytes) -> bytes:
         lib.cad_free(at)
 
 
-def part_give(data: bytes) -> str:
+def part_give(data: bytes, canonical: bool = False) -> str:
     """One part given to the library, which keeps it for the process (include/libcad.h, cad_part_give): ``data`` its
     shape at the identity as its maker wrote it and nothing has read. Its geometry key, the blake2b-128 of the shape
     bytes a document holding the part answers of it. A part already kept stays the one kept, with its mesh. Bytes that
-    are no shape raise ``Refused``."""
+    are no shape raise ``Refused``.
+
+    With ``canonical``, the part is keyed by the canonical rule and kept among that rule's parts
+    (cad_part_give_canonical): ``data`` any shape bytes of it, whatever read them and however often, and the key the
+    digest of their canonical form, which the library alone computes."""
     data = bytes(data)
     if len(data) >= 2**32:
         raise Refused(f"the part is {len(data)} bytes, more than the core can be given")
     lib = _core()
     size = ctypes.c_uint32()
-    at = lib.cad_part_give(data, len(data), ctypes.byref(size))
+    at = (lib.cad_part_give_canonical if canonical else lib.cad_part_give)(data, len(data), ctypes.byref(size))
     if not at:
         raise _refused(lib.cad_last_error(), "cad_part_give")
     try:
@@ -274,13 +279,14 @@ def part_give(data: bytes) -> str:
         lib.cad_free(at)
 
 
-def parts_lacking(keys) -> list[str]:
+def parts_lacking(keys, canonical: bool = False) -> list[str]:
     """Which of ``keys`` (geometry keys) name a part the library does not keep, in the order given
-    (cad_parts_lacking): the ones to give before a document naming them opens."""
+    (cad_parts_lacking): the ones to give before a document naming them opens. With ``canonical``, among the parts of
+    the canonical rule."""
     joined = _keys(keys)
     lib = _core()
     size = ctypes.c_uint32()
-    at = lib.cad_parts_lacking(joined, len(joined), ctypes.byref(size))
+    at = (lib.cad_parts_lacking_canonical if canonical else lib.cad_parts_lacking)(joined, len(joined), ctypes.byref(size))
     if not at:
         raise _refused(lib.cad_last_error(), "cad_parts_lacking")
     try:
@@ -289,11 +295,13 @@ def parts_lacking(keys) -> list[str]:
         lib.cad_free(at)
 
 
-def parts_keep(keys) -> int:
+def parts_keep(keys, canonical: bool = False) -> int:
     """Lets go of every part given that ``keys`` does not name (cad_parts_keep): how many. A part an open document
-    holds lives on, with its mesh, until that document is closed."""
+    holds lives on, with its mesh, until that document is closed. With ``canonical``, of the parts of the canonical
+    rule, which are kept apart: each rule's parts are let go by its own list."""
     joined = _keys(keys)  # checked here: the core's 0 is then a count, never its refusal of what is no keys
-    return _core().cad_parts_keep(joined, len(joined))
+    lib = _core()
+    return (lib.cad_parts_keep_canonical if canonical else lib.cad_parts_keep)(joined, len(joined))
 
 
 def open_parts(description: bytes | str | dict) -> Document:

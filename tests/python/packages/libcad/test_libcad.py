@@ -96,6 +96,28 @@ def foreign_step(path: Path, roots: int) -> None:
         raise AssertionError(f"could not write {path}")
 
 
+def resaved(data: bytes, writer: str | None = None, keys: dict | None = None) -> bytes:
+    """An .xbf's document read by the kernel's own reader and saved again by it, as the engine reads and saves one;
+    with ``writer`` its writer record, and with ``keys`` each part's claimed key the one ``keys`` gives for it."""
+    from OCP.Standard import Standard_GUID
+    from OCP.TCollection import TCollection_AsciiString
+    from OCP.TDataStd import TDataStd_AsciiString
+    from OCP.TDF import TDF_ChildIterator
+
+    from cad._engine import document
+
+    doc = document.read_bytes(data)
+    if writer is not None:
+        TDataStd_AsciiString.Set_s(doc.Main(), Standard_GUID(document.WRITER_GUID), TCollection_AsciiString(writer))
+    labels = TDF_ChildIterator(doc.Main(), True)
+    while keys and labels.More():
+        claim = document._label_text(labels.Value(), document.KEY_GUID)
+        if claim in keys:
+            TDataStd_AsciiString.Set_s(labels.Value(), Standard_GUID(document.KEY_GUID), TCollection_AsciiString(keys[claim]))
+        labels.Next()
+    return document.to_bytes(doc)
+
+
 class CadOcct(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -507,6 +529,139 @@ class CadOcct(unittest.TestCase):
                 self.assertEqual(len(json.loads(twice.structure())["prototypes"]), 2)
             meshing.join()
         self.assertTrue(still, "the open returned before the mesh it would have waited for")
+
+    def reread(self, shape: bytes, times: int) -> list[bytes]:
+        """``shape`` after each of ``times`` more reads by the kernel: given as a part read once, and written again
+        as its document answers it."""
+        self.addCleanup(cad._libcad.parts_keep, [])
+        found = []
+        for _ in range(times):
+            with cad._libcad.open_parts(self.described([cad._libcad.part_give(shape)])) as doc:
+                shape = doc.shape_bytes(0)
+            found.append(shape)
+        return found
+
+    def canonical_description(self, keys, datums=(), chains=None):
+        return {**self.described(keys, datums, chains), "writer": "cadgen.engine xbf/10 (cadgen 0.0.0)"}
+
+    def test_a_part_s_canonical_key_holds_whatever_read_its_bytes_and_however_often(self):
+        self.addCleanup(cad._libcad.parts_keep, [], canonical=True)
+        cad._libcad.parts_keep([], canonical=True)
+        moved = 0
+        for shape in self.shapes() + self.shapes("solid") + self.turned():
+            with self.subTest(shape=hashlib.blake2b(shape, digest_size=4).hexdigest()):
+                key = cad._libcad.part_give(shape, canonical=True)
+                self.assertRegex(key, "^[0-9a-f]{32}$")
+                with cad._libcad.open_parts(self.canonical_description([key])) as doc:
+                    held = doc.shape_bytes(0)
+                    self.assertEqual(json.loads(doc.structure())["prototypes"][0]["key"], key)
+                # The part's bytes: the canonical form of themselves, which the key is the digest of.
+                self.assertEqual(hashlib.blake2b(held, digest_size=16).hexdigest(), key)
+                self.assertEqual(cad._libcad.canonical(held), held)
+                # Read ten times more by the kernel, each read moving its last bits: the same part.
+                reads = self.reread(shape, 10)
+                moved += len({shape, *reads}) > 1
+                for read in (held, *reads):
+                    self.assertEqual(cad._libcad.part_give(read, canonical=True), key)
+                # And from nothing kept: the key is the bytes', not what the library held.
+                self.assertEqual(cad._libcad.parts_keep([], canonical=True), 1)
+                self.assertEqual(cad._libcad.part_give(reads[-1], canonical=True), key)
+                cad._libcad.parts_keep([], canonical=True)
+        self.assertGreater(moved, 0, "a read moves the bytes of a part that is turned: what the rule is for")
+
+    def turned(self) -> list[bytes]:
+        """Parts the kernel wrote with turned solids and placements in them (the canonical form's vectors hold
+        three): bytes a read makes again, last bits apart."""
+        said = json.loads((Path(__file__).parent / "fixtures" / "canonical.json").read_text(encoding="utf-8"))
+        found = [bytes.fromhex(vector["bytes"]) for vector in said["vectors"]
+                 if vector["name"].startswith("a part the kernel wrote")]
+        self.assertEqual(len(found), 3)
+        return found
+
+    def test_the_parts_of_each_rule_are_kept_apart(self):
+        self.addCleanup(cad._libcad.parts_keep, [])
+        self.addCleanup(cad._libcad.parts_keep, [], canonical=True)
+        cad._libcad.parts_keep([])
+        cad._libcad.parts_keep([], canonical=True)
+        shapes = self.shapes()
+        once = [cad._libcad.part_give(shape) for shape in shapes]
+        self.assertEqual(cad._libcad.parts_lacking(once, canonical=True), once, "given under one rule, not the other")
+        canonical = [cad._libcad.part_give(shape, canonical=True) for shape in shapes]
+        self.assertEqual(cad._libcad.parts_lacking(canonical, canonical=True), [])
+        # A description's parts are those of the rule its writer record says.
+        with self.assertRaisesRegex(cad._libcad.Refused, "^the description names 1 part not given: "):
+            cad._libcad.open_parts(self.canonical_description(["0123456789abcdef" * 2]))
+        for keys, described in ((once, self.described), (canonical, self.canonical_description)):
+            with cad._libcad.open_parts(described(keys)) as doc:
+                self.assertEqual([part["key"] for part in json.loads(doc.structure())["prototypes"]], keys)
+        # Each rule's parts are let go by its own list.
+        self.assertEqual(cad._libcad.parts_keep([], canonical=True), len(set(canonical)))
+        self.assertEqual(cad._libcad.parts_lacking(once), [])
+        self.assertEqual(cad._libcad.parts_keep([]), len(set(once)))
+        lib, size = cad._libcad._core(), ctypes.c_uint32()
+        self.assertIsNone(lib.cad_parts_lacking_canonical(b"0123", 4, ctypes.byref(size)))
+        self.assertEqual(lib.cad_last_error(), b"the keys are not 32 hexadecimal characters each, end to end")
+        for data in (b"", b"no shape at all", self.files["solid", "xbf"]):
+            with self.subTest(data=data[:16]), self.assertRaises(cad._libcad.Refused) as refused:
+                cad._libcad.part_give(data, canonical=True)
+            self.assertNotIn("\n", str(refused.exception))
+
+    def test_a_canonical_document_places_by_the_canonical_placement_of_each_datum(self):
+        self.addCleanup(cad._libcad.parts_keep, [])
+        self.addCleanup(cad._libcad.parts_keep, [], canonical=True)
+        shape = self.shapes()[0]
+        once, canonical = cad._libcad.part_give(shape), cad._libcad.part_give(shape, canonical=True)
+        # A rotation a reader makes again, and the same a last bit off in each number: two files' reads of one datum.
+        c, s = math.cos(0.7), math.sin(0.7)
+        datum = (c, -s, 0.0, 1.5, s, c, 0.0, -2.0, 0.0, 0.0, 1.0, 0.25)
+        off = tuple(math.nextafter(v, 2.0) if abs(v) not in (0.0, 1.0) and at % 4 != 3 else v for at, v in enumerate(datum))
+        self.assertNotEqual(datum, off)
+
+        def placed(described, key, numbers):
+            with cad._libcad.open_parts(described([key], [numbers], [[[0, 1]]])) as doc:
+                return json.loads(doc.structure())["instances"][0]["matrix"]
+
+        self.assertNotEqual(placed(self.described, once, datum), placed(self.described, once, off))
+        matrix = placed(self.canonical_description, canonical, datum)
+        self.assertEqual(matrix, placed(self.canonical_description, canonical, off))
+        self.assertEqual(matrix[12:15], [1.5, -2.0, 0.25], "a placement's move stays as it is")
+        for got, want in zip(matrix[:11], (c, s, 0.0, 0.0, -s, c, 0.0, 0.0, 0.0, 0.0, 1.0)):
+            self.assertAlmostEqual(got, want, delta=1e-11)
+        # A frame of 0 and 1 and -1 is its own canonical placement.
+        quarter = (0.0, -1.0, 0.0, 3.0, 1.0, 0.0, 0.0, 4.0, 0.0, 0.0, 1.0, 5.0)
+        self.assertEqual(placed(self.canonical_description, canonical, quarter), placed(self.described, once, quarter))
+
+    def test_a_file_of_the_canonical_format_reads_by_the_canonical_rule(self):
+        self.needs_cad()
+        self.addCleanup(cad._libcad.parts_keep, [], canonical=True)
+        for model in MODELS:
+            with self.subTest(model=model):
+                data = self.files[model, "xbf"]
+                with self.open(model) as doc:
+                    read = json.loads(doc.structure())
+                    keys = {part["key"]: cad._libcad.part_give(doc.shape_bytes(at), canonical=True)
+                            for at, part in enumerate(read["prototypes"])}
+                # The same document as the kernel saves it, claiming each part's canonical key in the canonical format.
+                canonical = resaved(data, "cadgen.engine xbf/10 (cadgen 0.0.0)", keys)
+                with cad._libcad.open(canonical, stem=model) as doc:
+                    structure = json.loads(doc.structure())
+                    self.assertEqual([part["key"] for part in structure["prototypes"]],
+                                     [keys[part["key"]] for part in read["prototypes"]], "every claimed key is the part's")
+                    for at, part in enumerate(structure["prototypes"]):
+                        held = doc.shape_bytes(at)
+                        self.assertEqual(hashlib.blake2b(held, digest_size=16).hexdigest(), part["key"])
+                        with cad._libcad.open_shape(held) as alone:
+                            self.assertEqual(alone.mesh(0), doc.mesh(at))
+                            self.assertEqual(alone.measure(0), doc.measure(at))
+                    everything = answers(doc)
+                # Saved once more by the kernel, which read it: the same document, to the last byte of every answer,
+                # its STEP among them, where the file's own rule would move the keys of its turned parts.
+                with cad._libcad.open(resaved(canonical), stem=model) as doc:
+                    self.assertEqual(answers(doc), everything)
+                # The claims of the other rule in this format are no part's key: each is refused its claim.
+                with cad._libcad.open(resaved(data, "cadgen.engine xbf/10 (cadgen 0.0.0)"), stem=model) as doc:
+                    refused = [part["key"] for part in json.loads(doc.structure())["prototypes"]]
+                    self.assertFalse(set(refused) & (set(keys) | set(keys.values())))
 
     def test_a_stem_is_given_and_a_named_root_keeps_its_name(self):
         for format in ("xbf", "step"):

@@ -91,7 +91,9 @@ names the file, the format found and the release that wrote it, the format read,
 run the model's script again, which writes it in the current format (an `xbf/8` is also converted without its
 script by release 0.11, the last that read it: `cad xbf export OLD.xbf NEW.xbf`); for a later one, update cad
 (`cad update`). Nothing is converted in memory, and the file is never touched. A document another program wrote (no
-writer record) is read as it is.
+writer record) is read as it is. One format is read by libcad and not by the kernel: `xbf/10`, the same document with
+its parts' keys by the canonical rule (**Mesh**), which the engine does not write yet and its kernel reader refuses as a
+later format.
 
 Saved-document access is separate from build reuse. Explicit source execution compares the
 current format, material libraries and other build inputs with the original build key and
