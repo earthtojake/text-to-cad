@@ -16,6 +16,7 @@ import { shareFilesUrl, sharePromptSubject, shareService } from './host/share.js
 import { StartingView } from './StartingView';
 import { sessionTabRecord } from './persistence/tabRecord';
 import faviconUrl from './client/assets/favicon.png';
+import viewerPackage from '../package.json';
 import './client/styles/globals.css';
 
 // The tab's one store, over this tab's sessionStorage: everything the viewer keeps lives in it,
@@ -46,7 +47,7 @@ else startEngine(element);
 function startEngine(element: HTMLElement) {
   // The tab's one stream of the engine's events, the page's documents and its workspace (`host/cadClient.js`): nothing
   // is asked on a timer, and a hidden tab holds no connection.
-  const engine = createWebEngine();
+  const engine = createWebEngine({ release: viewerPackage.version });
   const { client, workspace } = engine;
   // The page's history is its address (`host/history.ts`).
   const history = createAddressHistory();
@@ -121,7 +122,7 @@ function startShare(element: HTMLElement, address: NonNullable<ReturnType<typeof
     const open = async () => {
       page(<div aria-hidden="true" data-boot-navbar="" />);
       try {
-        client = await openShare(id, shareService(id), { signal: controller.signal });
+        client = await openShare(id, shareService(id), { signal: controller.signal, release: viewerPackage.version });
       } catch (error) {
         if (!controller.signal.aborted) page(<ShareFailed error={error} locale={locale} onRetry={() => void open()} />);
         return;

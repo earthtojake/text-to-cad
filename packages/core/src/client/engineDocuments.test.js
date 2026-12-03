@@ -232,7 +232,7 @@ test("a mesh file the core refuses to convert is the export's answer, in the cor
   assert.deepEqual([refused.name, refused.status, refused.message], ['ExportRequestError', 422, 'empty.stl holds no triangles']);
 });
 
-test("a STEP's XBF is written by the core from its file, an .xbf's is its file as it is", async () => {
+test("a STEP's XBF is written by the core from its file, naming the page's release as its writer; an .xbf's is its file as it is", async () => {
   const { fetch } = engine((address) => {
     if (address.pathname.endsWith('/file')) {
       return new Response(new Uint8Array([4, 5]), { headers: { 'x-cad-version': address.search.includes('step') ? 's-1' : 'f-1' } });
@@ -247,11 +247,16 @@ test("a STEP's XBF is written by the core from its file, an .xbf's is its file a
     written.push([options.format, options.stem]);
     return { async exportBytes(format, release) { written.push(['export', format, release]); return Uint8Array.of(9, 9, 9); }, release() {} };
   } });
-  const documents = createEngineDocuments({ origin: 'http://one.test', fetch, viewCore });
+  const documents = createEngineDocuments({ origin: 'http://one.test', fetch, viewCore, release: '0.11.22' });
   const step = await documents.open('step');
   assert.deepEqual([...step.exports.formats], ['step', 'stl', 'threemf', 'glb', 'xbf']);
   const job = await step.exports.create({ requestId: 'r', source: { doc: 'step', revision: 's-1' }, format: 'xbf' });
   assert.deepEqual([job.filename, job.bytes], ['export.xbf', 3]);
+  assert.deepEqual(written, [['step', 'Bracket'], ['export', 'xbf', '0.11.22']]);
+  // A release the writer record cannot hold is none: the core names its writer `0+unknown`, the export still made.
+  written.length = 0;
+  const loose = await createEngineDocuments({ origin: 'http://one.test', fetch, viewCore, release: '0.11 beta' }).open('step');
+  await loose.exports.create({ requestId: 'r3', source: { doc: 'step', revision: 's-1' }, format: 'xbf' });
   assert.deepEqual(written, [['step', 'Bracket'], ['export', 'xbf', '']]);
   written.length = 0;
   const own = await documents.open(ID);

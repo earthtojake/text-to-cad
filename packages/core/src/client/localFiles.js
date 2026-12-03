@@ -116,11 +116,12 @@ async function glbFiles(from, bytes, take) {
  *   list?: () => Iterable<string>, kind?: string, id?: string, versions?: Map<string, { bytes: number, sha256: string }> | null,
  *   packages?: Record<string, string> | null, urdf?: string, references?: Record<string, string> | null,
  *   leftOut?: { name: string, reason: string, said?: string }[] | null, dispose?: () => void, signal?: AbortSignal, DOMParser?: any,
- *   viewCore?: (() => object) | null }} options
+ *   viewCore?: (() => object) | null, release?: string }} options
+ *   `release`: the cad release the page was built from, which a STEP's `.xbf` names as its writer.
  * @returns {Promise<import('./types.js').CadFilesDocument>}
  */
 export async function openFilesDocument({ path, files, read, list, kind, id, versions = null, packages = null, urdf, references = null,
-  leftOut = null, dispose, signal, DOMParser, viewCore = null } = {}) {
+  leftOut = null, dispose, signal, DOMParser, viewCore = null, release = '' } = {}) {
   const documentPath = normalizePath(String(path || '').replace(/\\/g, '/'));
   const name = posixName(documentPath);
   if (!name) throw new TypeError('A document is opened by its path among the files.');
@@ -214,7 +215,7 @@ export async function openFilesDocument({ path, files, read, list, kind, id, ver
   // A mesh file's, the other two mesh kinds, converted from it, read under its whole name (what the core's refusal says).
   const exports = EXPORTED.includes(found) || MESH_KINDS.includes(found) ? createViewCoreExports({ viewCore: coreOf,
     read: ({ signal: asked } = {}) => readFile(documentPath, { signal: asked }).then(bytes => ({ bytes })),
-    stem: MESH_KINDS.includes(found) ? name : xbfStem(name), format: found }) : null;
+    stem: MESH_KINDS.includes(found) ? name : xbfStem(name), format: found, release }) : null;
   return {
     id: id || `${version.slice(0, 8)}-${version.slice(8, 12)}-${version.slice(12, 16)}-${version.slice(16, 20)}-${version.slice(20, 32)}`,
     kind: found, name, file: documentPath, version, files: listed,

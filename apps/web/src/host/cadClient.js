@@ -20,10 +20,11 @@ export function pageVisibility(page) {
  * opened for what the tab shows and watches, closed while the page is hidden and opened again, a resync, the moment it
  * is shown, which says when the engine goes and comes back; the page's documents (`createCadClient`) and its workspace
  * (`createWorkspace`: the home, the settings, the engine), each heard on that stream. Nothing is asked on a timer.
+ * `release`: the release the page was built from, which an `.xbf` it writes of a STEP names as its writer.
  */
-export function createWebEngine({ document: page = globalThis.document, EventSource = globalThis.EventSource, fetch = globalThis.fetch } = {}) {
+export function createWebEngine({ document: page = globalThis.document, EventSource = globalThis.EventSource, fetch = globalThis.fetch, release = "" } = {}) {
   const events = typeof EventSource === "function" ? createEventStream({ origin: "", EventSource, fetch, visibility: pageVisibility(page) }) : null;
-  const client = createCadClient({ origin: "", fetch, events });
+  const client = createCadClient({ origin: "", fetch, events, release });
   const workspace = createWorkspace({ origin: "", fetch, events });
   return {
     client,

@@ -156,5 +156,15 @@ test('a STEP in hand opens from a Blob or a read of its bytes, its kind its suff
     assert.deepEqual([...document.exports.formats], ['step', 'stl', 'threemf', 'glb', 'xbf']);
     client.dispose();
   }
+  // Its XBF names the release the page was built from as its writer.
+  const asked = [];
+  const core = { async open(_bytes, { format, stem }) {
+    asked.push([format, stem]);
+    return { async exportBytes(...args) { asked.push(args); return Uint8Array.of(1); }, release() {} };
+  }, dispose() {} };
+  const client = await openLocalDocument({ path: 'Bracket.STP', files: { 'Bracket.STP': bytes }, viewCore: () => core, release: '0.11.22' });
+  const job = await client.document.exports.create({ requestId: 'r', source: { doc: client.document.id, revision: client.document.version }, format: 'xbf' });
+  assert.deepEqual([job.filename, asked], ['export.xbf', [['step', 'Bracket'], ['xbf', '0.11.22']]]);
+  client.dispose();
   await assert.rejects(openLocalDocument({ path: 'notes.txt', files: { 'notes.txt': encode('x') } }), /no document this page opens by itself/);
 });

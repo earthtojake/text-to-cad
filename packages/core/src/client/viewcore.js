@@ -17,6 +17,9 @@ const SUFFIX = Object.freeze({ step: '.step', stl: '.stl', threemf: '.3mf', glb:
 const TYPE = Object.freeze({ step: 'model/step', stl: 'model/stl', threemf: 'model/3mf', glb: 'model/gltf-binary',
   xbf: 'application/octet-stream', original: 'application/octet-stream' });
 
+// A release as an `.xbf`'s writer record holds it.
+const RELEASE = /^[0-9A-Za-z.+-]{1,64}$/;
+
 /** The formats a document of `kind` is written as in the page, by the viewer's names. */
 export function pageExportFormats(kind) {
   if (kind === 'xbf') return Object.freeze([...VIEW_CORE_EXPORTS, 'xbf', 'original']);
@@ -38,6 +41,8 @@ export function pageExportFormats(kind) {
  * @returns {import('./types.js').ExportService & { formats: readonly string[], dispose(): void }}
  */
 export function createViewCoreExports({ viewCore, read, stem = '', format: kind = 'xbf', release = '' }) {
+  // A release the core takes (the grammar its writer record holds), else none: the core names it `0+unknown`.
+  const writer = RELEASE.test(release) ? release : '';
   const files = new Map();
   let next = 1;
   // The document's own file: an `.xbf`'s (`xbf`, `original`), or a STEP's, which is its STEP export too.
@@ -55,7 +60,7 @@ export function createViewCoreExports({ viewCore, read, stem = '', format: kind 
         const core = viewCore();
         try {
           const opened = await core.open(bytes, { digest: await xbfDigest(bytes), stem, format: kind });
-          try { made = await opened.exportBytes(format, format === 'xbf' ? release : undefined); } finally { opened.release(); }
+          try { made = await opened.exportBytes(format, format === 'xbf' ? writer : undefined); } finally { opened.release(); }
         } catch (error) {
           // The reader's refusal (past this device's budget, a document it cannot read, a mesh file the core refuses
           // to convert) is the export's answer, said once and not asked again; anything else (an abort) is as it was.

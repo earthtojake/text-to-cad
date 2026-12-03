@@ -17,13 +17,13 @@ export function isMissingFileError(error) {
  * @returns {import("./types.js").CadClient}
  */
 export function createCadClient({ origin = '', fetch: fetchImpl = globalThis.fetch, viewCore = null, keepViewCore = false, events = null,
-  store = null, given = null } = {}) {
+  store = null, given = null, release = '' } = {}) {
   origin = normalizeViewerOrigin(origin);
   let disposed = false;
   // The view core every kernel document of this client is read by (made on its first document), its module beside the page.
   let core = viewCore;
   const coreOf = () => core || (core = createViewCoreAt({ origin, fetch: fetchImpl, keep: keepViewCore }));
-  const documents = createEngineDocuments({ origin, fetch: fetchImpl, events, store, given, viewCore: coreOf });
+  const documents = createEngineDocuments({ origin, fetch: fetchImpl, events, store, given, viewCore: coreOf, release });
   return {
     origin,
     documents,

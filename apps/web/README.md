@@ -283,7 +283,8 @@ source's, each export's as "App (file name)", then Default app; a choice is `POS
 alert's icon, when there is one, then the view's Display and, for a 3D view or a board, Preview. For a model it captures the displayed revision and writes the document as its code built it: every
 part, as authored. The menu chooses a format alone; a posed or partial file is a function
 in the model's code. A STEP, XBF or held model offers STEP, STL, 3MF, GLB and XBF (an XBF's
-XBF is its own bytes; a STEP's is written as `cad export FILE.step OUT.xbf` writes it); on a GLB, STL or 3MF page Export converts the file shown to the other two mesh kinds and
+XBF is its own bytes; a STEP's is written as `cad export FILE.step OUT.xbf` writes it, naming the release the page was
+built from as its writer); on a GLB, STL or 3MF page Export converts the file shown to the other two mesh kinds and
 nothing else. A board, a schematic, a drawing or a robot has no Export in the menu (`cad export` writes theirs): the
 menu holds the file's other actions alone. Source and outputs stay separate.
 

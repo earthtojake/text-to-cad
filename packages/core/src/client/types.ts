@@ -309,6 +309,8 @@ export interface CadClientOptions {
   viewCore?: import('../lib/xbf/viewCore.js').ViewCore | null;
   /** Keep the view core's module in the browser's store: a client whose fetch the browser's HTTP cache does not see. */
   keepViewCore?: boolean;
+  /** The cad release the page was built from, which an `.xbf` it writes of a STEP names as its writer ("" for none). */
+  release?: string;
   origin?: string;
   fetch?: typeof globalThis.fetch;
 }

@@ -73,7 +73,7 @@ function buildOf(value) {
  * @returns {import('./types.js').CadDocuments & { cache: ReturnType<typeof createFileCache> }}
  */
 export function createEngineDocuments({ origin = '', fetch: fetchImpl = globalThis.fetch, events = null, store = null, given = null,
-  cache = createFileCache({ store }), viewCore = null } = {}) {
+  cache = createFileCache({ store }), viewCore = null, release = '' } = {}) {
   origin = normalizeViewerOrigin(origin);
   const at = path => viewerOriginUrl(origin, path);
   const page = pageToken();
@@ -224,7 +224,7 @@ export function createEngineDocuments({ origin = '', fetch: fetchImpl = globalTh
   function pageExports(kind, name, file, readFile) {
     if (kind === 'xbf' || kind === 'step') {
       if (!viewCore) return null;
-      return createViewCoreExports({ viewCore, stem: xbfStem(name), format: kind,
+      return createViewCoreExports({ viewCore, stem: xbfStem(name), format: kind, release,
         read: ({ signal } = {}) => readFile(file, { signal }).then(bytes => ({ bytes })) });
     }
     return meshConversion(kind, name, file, readFile, viewCore);
