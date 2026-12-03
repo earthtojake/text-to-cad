@@ -509,7 +509,12 @@ def _library(state: Path, rows: list[dict[str, Any]]) -> None:
         entry.setdefault("shares", {})[row["service"]] = {
             "link": row["view"], "write": row["write"], "delete": row["delete"], "expires": row["expires"]}
     state.mkdir(parents=True, exist_ok=True)
-    (state / "library.json").write_text(json.dumps({"schema": 1, "projects": {}, "files": files}), encoding="utf-8")
+    # Landed whole, a new file in its place, as cad writes it (``state.Folder.write``): a reader that kept the library
+    # by its file's stamp then reads it again, where a rewrite in place within the clock's tick (on Windows some
+    # 16 ms) and of the same size would keep the stamp.
+    landing = state / "library.json.landing"
+    landing.write_text(json.dumps({"schema": 1, "projects": {}, "files": files}), encoding="utf-8")
+    os.replace(landing, state / "library.json")
 
 
 def _write(folder: Path, files: dict[str, str | bytes]) -> Path:
