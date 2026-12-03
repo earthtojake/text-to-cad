@@ -67,7 +67,7 @@ round after round makes the small edit (`--edit OLD NEW`, then back), builds aga
 model's `.xbf` (`snapshot`, `inspect`, `inspect-ref`, `export` to a GLB; `--verb` names some), each a fresh `cad` process: its first run
 after the rebuild (`first`), then `--repeats` more (`repeat`). It prints the machine's load before and after and per
 verb and case the median and least wall time, and writes `rows.jsonl`; its cache, state and engine folders are its
-own, and it stops every worker and reader it started. `--src DIR` puts `DIR/packages/cad/src` first on `PYTHONPATH`,
+own, and it stops every worker and reader it started. `--src DIR` puts `DIR/packages/cad/src` first on `PYTHONPATH` for the read verbs (the builds stay this tree's),
 so an export of an earlier commit is timed by the same loop beside this one.
 
 ## The skills, A/B

@@ -11,8 +11,8 @@ run after the rebuild (``first``), then ``--repeats`` more (``repeat``). It prin
 after, then per verb the median and least wall time of each case, and writes ``rows.jsonl``; the cache, the state and
 the engine's folders are the run's own, and every worker and reader it started is stopped at the end.
 
-``--src DIR`` runs the commands with ``DIR/packages/cad/src`` first on ``PYTHONPATH``: another tree's cad (an export of
-an earlier commit) timed by the same loop, beside this one's. Manual, never in CI (``scripts/bench/README.md``); only
+``--src DIR`` runs the read verbs with ``DIR/packages/cad/src`` first on ``PYTHONPATH``: another tree's cad (an export
+of an earlier commit) timed by the same loop, beside this one's; the builds stay this tree's. Manual, never in CI (``scripts/bench/README.md``); only
 ``table`` is a pure helper.
 """
 
@@ -96,6 +96,7 @@ def main(argv: list[str] | None = None) -> int:
     engine = Path(tempfile.mkdtemp(prefix="lb-", dir="/tmp" if os.name != "nt" else None))
     env = {**os.environ, "CAD_CACHE_DIR": str(out / "cache"), "CAD_STATE_DIR": str(out / "state"),
            "CAD_ENGINE_DIR": str(engine), "CAD_UPDATE_CHECK": "0"}
+    building = dict(env)  # the builds are this tree's: what is timed is the reads
     if args.src is not None:
         env["PYTHONPATH"] = os.pathsep.join([str((args.src / "packages" / "cad" / "src").resolve()),
                                              *filter(None, [env.get("PYTHONPATH")])])
@@ -104,7 +105,7 @@ def main(argv: list[str] | None = None) -> int:
     print(_load(), flush=True)
 
     def build(label: str) -> None:
-        wall, done = _timed([args.cad, "run", str(script)], env, model)
+        wall, done = _timed([args.cad, "run", str(script)], building, model)
         if done.returncode != 0 or not xbf.is_file():
             raise SystemExit(f"the build failed ({label}):\n{done.stdout}\n{done.stderr}")
         rows.append({"verb": "build", "case": label, "wall": wall})
@@ -140,6 +141,7 @@ def main(argv: list[str] | None = None) -> int:
                                                                      else ""), flush=True)
     finally:
         subprocess.run([args.cad, "stop"], env=env, capture_output=True)
+        subprocess.run([args.cad, "stop"], env=building, capture_output=True)
         shutil.rmtree(engine, ignore_errors=True)
         with (out / "rows.jsonl").open("w", encoding="utf-8") as written:
             for row in rows:
