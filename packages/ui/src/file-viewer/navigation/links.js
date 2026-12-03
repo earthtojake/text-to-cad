@@ -1,5 +1,5 @@
 /**
- * What the app menu links to, in every app: the running version (its release notes), the
+ * What Settings and the panel's foot link to, in every app: the running version (its release notes), the
  * source, the community and a new issue. `@cad/ui/links` — pure, with no imports, so a
  * host's own build configuration and its unit tests read the same defaults the navbar draws.
  *
@@ -91,7 +91,7 @@ function cut(text, length) {
 /**
  * The navbar's links for a host running `version`: the defaults, with whatever the host changes.
  * A custom build of it (`build`, the id its Vite config names: `@cad/ui/build-id`) runs
- * `0.7.15-dev.<build>`, which the app menu shows and a new issue names; its release notes are still
+ * `0.7.15-dev.<build>`, which Settings' About shows and a new issue names; its release notes are still
  * those of the release it was built on.
  *
  * @param {object} options

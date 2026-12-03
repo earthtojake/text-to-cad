@@ -89,10 +89,10 @@ bar in its place and gives it back as it closes. Over a file, left to right:
 - the text-to-cad "C" logo (the same 16px mark over the home). Where the host has a home (`navigation.home`) it is
   the way home (Recents), named Home with a hint saying so: a real link where the host gives the home an address
   (`navigation.hrefOf({ home: { view: "recents" } })`: a plain click goes home in this view, a modified or middle
-  click is the browser's), a button otherwise; it opens no menu. Where the host has no home it is named Menu and
-  opens the app menu (`navigation/AppMenu.jsx`): the person's settings (`appSettings`), Send feedback, GitHub,
-  Discord and, in gray, the version and who made it. FileViewer builds that menu from
-  `host.links`, `appSettings` and `environment.platform`; where the host has a home it hands it down instead
+  click is the browser's), a button otherwise; it opens no menu. Where the host has no home it is named Settings and
+  opens Settings (`navigation/SettingsDialog.jsx`): the person's settings, and in its About the version, Send
+  feedback, GitHub and Discord. FileViewer builds it from `host.links`, `appSettings`, `colorScheme`, `language`,
+  the host's `background`, `navigationGizmo` and `showGrid`, and `environment.platform`; where the host has a home it hands it down instead
   (`navbarSlots.js`'s `AppMenuContext`) to the panel's foot (`PanelFoot.jsx`), the row at the bottom of the sidebar on
   the home and over a document: the links as icons, and Settings, a cog whose menu holds the settings;
 - the panel's toggle, after the logo, where the page has a panel (`panelToggles.js`, said by the panel's frame,

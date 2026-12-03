@@ -345,7 +345,7 @@ test('a finger on a phone: the navbar\'s menus stay open, a held press opens the
   await page.addStyleTag({ content: '#root > div { width: 390px !important; height: 700px !important; }' });
   const pane = page.getByTestId('one');
   await pane.locator('[data-viewer-navbar] [data-testid="file-actions"]').waitFor();
-  // The ⋯ (the app's menu is the home's where the host has a home: `ModelLibrary.browser.test.mjs` taps it there).
+  // The ⋯ (Settings is the panel's foot's where the host has a home: `ModelLibrary.browser.test.mjs` taps it there).
   for (const [selector, name] of [['[data-testid="file-actions"]', '⋯']]) {
     const trigger = pane.locator(`[data-viewer-navbar] ${selector}`);
     await trigger.tap();

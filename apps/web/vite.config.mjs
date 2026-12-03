@@ -197,7 +197,7 @@ export default defineConfig(async ({ command }) => (refuseClientTokens(), {
   root: viewerAppRoot,
   base: "./",
   envPrefix: ENV_PREFIX,
-  // Which build this is, for the version the app menu shows (src/host/viewerLinks.js): none for
+  // Which build this is, for the version Settings' About shows (src/host/viewerLinks.js): none for
   // the release's own, this checkout's commit for any other (@cad/ui/build-id).
   define: { __CAD_BUILD__: JSON.stringify(buildId({ version: viewerVersion(), cwd: viewerAppRoot })) },
   plugins: [

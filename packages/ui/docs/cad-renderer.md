@@ -1281,7 +1281,7 @@ Explode and Clip follow Measure on the strip; Explode only with two or more part
 (hidden, never disabled, once the document is known; idle until it is). Each is a popover from
 its tile (`kit/tools/model-effects/ModelTools.jsx`'s `useModelTools`), not a tool in hand, with
 no enable checkbox: Explode's name, its slider, its amount and Reset explode; Clip's axis
-(`ClipAxisSelect`, "X ⌄", whose dropdown holds the axes as one row of buttons, as the app menu's Theme row
+(`ClipAxisSelect`, "X ⌄", whose dropdown holds the axes as one row of buttons, as a segmented control
 draws its own, then a rule, Part colours and Reverse), its slider, its amount and Reset clip
 (`ModelViewControls.js`). Opening one takes up no tool and leaves the selection as it is; an
 edit applies the effect and the slider at zero removes it; Reset puts the amount back at zero —
@@ -1646,8 +1646,8 @@ snapshot job, and a picture of each ([annotations](annotation.md#lifetime-and-ca
 
 The file navbar is [FileViewer's](file-viewer.md#the-navbar-and-the-project): the panel's toggle, where the
 file has a panel, then the logo,
-which leads home where the host has a home (and opens the app menu where it has none: the person's settings,
-feedback, the links, the version), Back and Forward where the host keeps the view's history, the project's name where the file is in one
+which leads home where the host has a home (and opens Settings where it has none: the person's settings,
+and in its About the version, feedback and the links), Back and Forward where the host keeps the view's history, the project's name where the file is in one
 (which goes to the home at it), the file's name and its ⋯ menu at the left (the web viewer's Export is a submenu of the
 ⋯); at the right only what a host or a file adds: the renderer's actions, then the view's own controls, Display
 and Preview, which the view portals into the navbar's view slot, then, outermost, the host's actions

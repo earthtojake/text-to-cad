@@ -22,10 +22,10 @@ documents: no view opens one, and no project lists one.
 The host contains `files`, optional native `fileActions`, `clipboard`,
 `promptContext`, the optional `promptFiles` (the folders a message names this computer's files from), the optional
 `promptSubject` (what a prompt names the document on screen by: [Prompt handoff](#prompt-handoff)), `navigation` (the optional `openFile(path)` and
-`home()`), the optional `links` (the app menu's), the optional `navigationGizmo` and `showGrid` (the person's navigation and grid: [below](#host-chrome-slots)), the optional `usage`
+`home()`), the optional `links` (Settings' and the panel's foot's), the optional `navigationGizmo` and `showGrid` (the person's navigation and grid: [below](#host-chrome-slots)), the optional `usage`
 (`used(feature)`: what the person used, for the host's telemetry to count, never what
 they made; absent, nothing is counted; and `controls(counts)`: which of the view's controls a
-person used, counted once by the shared UI for every host — see below), the optional `background` (Display's
+person used, counted once by the shared UI for every host — see below), the optional `background` (Settings'
 Background, the person's for every view, `{ value, onChange }`: [below](#host-chrome-slots); absent, System) and
 `environment`. `environment` carries the resolved `colorScheme`,
 the resolved `locale` (the language the view reads in: the person's choice, else what the
@@ -87,7 +87,7 @@ are for reading and maintaining the contracts.
 | `PromptContextPort` (`deliver`, `send`), bundles, references, delivery receipts, `formatPromptMessage` (the one message a Quick Edit is) and `snapshotPacket` (its snapshot packet, made in the page) | [Prompt types](../../core/src/prompt/types.ts) | `@cad/core/prompt` |
 | `CadService` (`createCadClient` (`{ origin, fetch, events, store, given }`): `documents`, where a renderer opens a document, `CadDocuments`, its `exports`, and `viewCore()`, the page's view core they are read by), `Workspace` (`createWorkspace` (`{ origin, fetch, server, events, inline, given }`): everything else the engine holds, over its `/api` routes -- its description and `capabilities`, the home's places, the projects, Import, Reveal, Open in, the page's link, the person's settings, cad's update), `openLocalDocument` (the documents over one document read from a set of files: [below](#a-host-with-no-engine)), `isMissingFileError` | [CAD service types](../../core/src/client/types.ts), [workspace services](../../core/docs/workspace-services.md) | `@cad/core/client` |
 | `CadDocuments`, `CadDocument` (one document, whatever holds it: its files, `read`, `watch`, its extras), `CadEventsPort` (how a host hears its engine's events), `CadFileStore` (a host's store of file bytes behind the page's memory of them), `createEventStream` (the web's port: one stream per tab) | [Documents](../../core/docs/documents.md) | `@cad/core/client` |
-| `useViewerShell`, `useAppearance`, `ShellHost`, `ViewerShell`, `FollowedUpdateNote` (what every page with an engine does alike, over its `Workspace`: the person's settings as ONE state (`settings`, and `write(change)`, shown at once and kept by the engine; replaced only by the answer of the request started last, a `settings` event a reason to read them again, never a value), the app menu's rows, What's new and the project's notices read from it; cad's update; the appearance; the host's ports the engine answers: `host.fileActions`, `host.usage`, `host.promptFiles`; and `viewer`, what `CadViewer`'s `shell` takes: `appSettings`, `colorScheme`, `language`, `update` (the button), `alert`, `whatsNew` (`{ entry, onDismiss }`, none while an update runs)) | [Shell](../src/shell/index.ts) | `@cad/ui/shell` |
+| `useViewerShell`, `useAppearance`, `ShellHost`, `ViewerShell`, `FollowedUpdateNote` (what every page with an engine does alike, over its `Workspace`: the person's settings as ONE state (`settings`, and `write(change)`, shown at once and kept by the engine; replaced only by the answer of the request started last, a `settings` event a reason to read them again, never a value), Settings' rows, What's new and the project's notices read from it; cad's update; the appearance; the host's ports the engine answers: `host.fileActions`, `host.usage`, `host.promptFiles`; and `viewer`, what `CadViewer`'s `shell` takes: `appSettings`, `colorScheme`, `language`, `update` (the button), `alert`, `whatsNew` (`{ entry, onDismiss }`, none while an update runs)) | [Shell](../src/shell/index.ts) | `@cad/ui/shell` |
 | `createXbfRenderer` and its `XbfRendererOptions` (a model, held or its `.xbf`, and a STEP), `LiveViewBinding`, `LiveViewController` | [Xbf registration](../src/renderers/xbf/index.ts) | `@cad/ui/renderers/xbf` |
 | `TabStore`, `TabRecordStorage`, `createTabStore`, `useTabViewerState` (the tab's one store: its settings, the view of the file on screen, and `FileViewer`'s state from both) | [Tab store](../src/tab-store/tabStore.ts), [the record](../src/tab-store/tabRecord.ts) | `@cad/ui/tab-store` |
 | `CadPreferenceSource`, `createCadPreferences` (the tab's settings as renderers read them) | [Viewer preferences](../src/renderers/workspace/preferences.ts) | `@cad/ui/renderers/workspace` |
@@ -226,7 +226,7 @@ it through: a step that is the one on screen is no step at all (`sameStep`). Wha
 (the CAD app's: every document the view showed and each place of the home the person went to, the agent's shows and
 the person's moves alike). `home` (default true) says whether the view has a home at all: a host whose own navigation
 shows one file (Codex's file handler) passes `false`, and its view shows that document and nothing else -- no home,
-its logo the app menu's button (below), no project, no Back or Forward, and no `openFile`, so a renderer's link to
+its logo the button that opens Settings (below), no project, no Back or Forward, and no `openFile`, so a renderer's link to
 another file (a robot's mesh) is plain text there.
 
 A document is opened by ONE read: the view's file source (`createCadFileSource`) opens it through the documents
@@ -647,10 +647,10 @@ the host hands a `history`, then the home's own controls —
 **Home** where a file shows its name, the search and
 Import at the right (`ModelLibrary` portals them into the navbar's slots, `file-viewer/navbarSlots.js`) — and the
 host's actions, outermost. The home's Sort and layout control stand at the right of its place's one heading row,
-and its links are the app menu's. Left: the text-to-cad
+and its links are the panel's foot's. Left: the text-to-cad
 logo (the "C" mark, 16px, over the home and over a document alike),
 the way home where the host has a home (a link where the home has an address, a button otherwise, its hint "Home")
-and the app menu's button where it has none (`AppMenu`, `file-viewer/navigation/AppMenu.jsx`), then the panel's
+and the button that opens Settings where it has none (`SettingsDialog`, `file-viewer/navigation/SettingsDialog.jsx`), then the panel's
 toggle where the page has a panel, then Back and Forward where the host hands a `history`, then, for a document in a project, the project's name and a slash (a
 press shows that project's page on the home, with the document just left remembered; a link where the host gives
 places an address: `FileProject.href`), then the open file's name, with no
@@ -668,30 +668,28 @@ actions first, then the view's own Display and Preview, which the view portals i
 then the host's actions (`navbarActions`: `CadViewer` puts the "Not live" mark there while its host says it does not
 hear its backend, `connected={false}`), outermost.
 
-The app menu is FileViewer's, built from the host's `links` and
-`environment.platform` and the person's `FileViewerProps.appSettings` (which `CadViewer`
-passes on). Where the host has a home (`navigation.home`) FileViewer hands it down (`navbarSlots.js`'s
-`AppMenuContext`) to **the panel's foot** (`file-viewer/PanelFoot.jsx`), one component at the bottom of the sidebar on
-the home (`library/LibrarySidebar.jsx`) and over a document (the view's panel, and FileViewer's stand-in for it while
-the file loads), in the pinned panel, the peek and a phone's sheet alike: under a full-width rule, the host's links as
-icon tiles at the left (GitHub and Discord, each where `links` gives it, then Send feedback) and at the right
-corner **Settings**, a cog whose menu, opening upward, is the app menu without those links. A document's navbar has
-none of it. Where the host has no home there is no foot, and the navbar's logo opens the menu, with every item, as
-it always did: nothing is offered twice. It is a dropdown on the floating surface.
-First the person's settings, a press keeping
-the menu open: **Language** (`language`, below), the host's on/off settings (`appSettings`,
-below) as checkbox items, checked at the right, and **Theme** (`colorScheme`, below); then (the logo's menu's
-items; the foot's icons),
-where the host has a tracker
-(`links.issues`), **Send feedback**, a link to a new issue titled "Feedback: "
-(`feedbackUrl`, `NavbarLinks.jsx`), for the person to finish, naming the version and
-`environment.platform` — it has no label: the project has none for feedback, and what is
-said may be a bug, a request or a question — then **GitHub** and **Discord**; and last, in
-gray, "v<version>", which links its release notes (`links.release`). The version is the release's own build's
-as it is (`v0.10.0`), and any other build's with its id (`v0.10.0-dev.b80844940`, the commit
-it was built from, `-dirty` with uncommitted changes): `viewerLinks({ version, build })`,
-where each app's Vite config names the build through `@cad/ui/build-id`, and a new
-issue names it the same way. The home has no links of its own: they are this menu's.
+Settings is FileViewer's (`file-viewer/navigation/SettingsDialog.jsx`, its rows as data in `settingsSections.js`),
+built from the host's `links` and `environment.platform`, the person's `FileViewerProps.appSettings`, `colorScheme` and
+`language` (which `CadViewer` passes on), and the host's `background`, `navigationGizmo` and `showGrid`. Where the host
+has a home (`navigation.home`) FileViewer hands it down (`navbarSlots.js`'s `AppMenuContext`) to **the panel's foot**
+(`file-viewer/PanelFoot.jsx`), one component at the bottom of the sidebar on the home (`library/LibrarySidebar.jsx`)
+and over a document (the view's panel, and FileViewer's stand-in for it while the file loads), in the pinned panel,
+the peek and a phone's sheet alike: under a full-width rule, the host's links as icon tiles at the left (GitHub and
+Discord, each where `links` gives it, then Send feedback) and at the right corner **Settings**, a cog that opens the
+dialog. A document's navbar has none of it. Where the host has no home there is no foot, and the navbar's logo opens
+Settings, whose About then holds the links too: nothing is offered twice.
+
+Settings is a large dialog of sections ([viewer-ux.md](viewer-ux.md#settings)): **Appearance** (Theme, `colorScheme`;
+then the Model view's Background, Navigation and Show grid, each where the host hands it), **Language** (`language`),
+**Privacy** and **Updates** (the host's switches, `appSettings`, each in its `section`), and **About**: the version,
+"v<version>" with a link to its release notes (`links.release`), and, where the logo opens it, **Send feedback**, a
+link to a new issue titled "Feedback: " (`feedbackUrl`, `NavbarLinks.jsx`, where the host has a tracker:
+`links.issues`), for the person to finish, naming the version and `environment.platform` — it has no label: the
+project has none for feedback, and what is said may be a bug, a request or a question — then **GitHub** and
+**Discord**. A change is made at once, the dialog kept open. The version is the release's own build's as it is
+(`v0.10.0`), and any other build's with its id (`v0.10.0-dev.b80844940`, the commit it was built from, `-dirty` with
+uncommitted changes): `viewerLinks({ version, build })`, where each app's Vite config names the build through
+`@cad/ui/build-id`, and a new issue names it the same way. The home has no links of its own.
 
 **The home's sidebar is the viewer's panel** (`viewer-ux.md`, "The panel"): the same toggle, pinned and collapsed
 states, peek, key, grip and phone's sheet, from the same modules. What the person chose of it (`{ open?, width? }`:
@@ -709,26 +707,29 @@ machine goes with it: the file's path is its name wherever the card writes it, a
 directory in anything else is `~/`. A label is a suggestion: GitHub applies a URL's labels only
 for someone with triage access to the repository and drops them for everyone else. A link opens
 the ordinary way unless the host supplies
-`links.open` (a page in a sandboxed frame hands it to its host), which every link of the
-menu follows. The colour scheme is the menu's Theme row (`colorScheme`, of `CadViewer`'s
-`shell`); no host has a light/dark button of its own, and
-Display holds no appearance control. `language` (`{ locale, inferred, choice, onChoiceChange }`, of `CadViewer`'s `shell`) is the person's
-language for the app menu's Language row: `choice` null is Automatic, `inferred` what Automatic
+`links.open` (a page in a sandboxed frame hands it to its host), which every link of
+Settings and the foot follows. The colour scheme is Settings' Theme row (`colorScheme`, of `CadViewer`'s
+`shell`: `@cad/ui/shell`'s `useAppearance`, the person's theme in `/api/settings`' `theme`, the `theme` section of
+`settings.json`, the tab's record keeping a copy for the first paint; a tab's choice an earlier release kept there is
+carried over once where the person has none, and an engine that keeps no theme leaves it the tab's); no host has a
+light/dark button of its own, and Display holds no appearance control. `language` (`{ locale, inferred, choice, onChoiceChange }`, of `CadViewer`'s `shell`) is the person's
+language for Settings' Language row: `choice` null is Automatic, `inferred` what Automatic
 means; both apps keep the choice in the person's settings (`/api/settings`' `language`, the
 `language` section of `settings.json`), so it holds for every CAD view. `navigationGizmo` (`{ value, onChange }`, a
 `ViewerHost` field: `"axes"`, the axis balls, the default, or `"cube"`) is the person's navigation, the control every 3D
-view's corner turns the camera with, and Display's Navigation row that changes it; `CadViewer` takes it from its
+view's corner turns the camera with, and Settings' Navigation row that changes it; `CadViewer` takes it from its
 `shell`'s `display` (`@cad/ui/shell`'s `useViewerShell`: `/api/settings`' `navigation`, the `navigation` section of
 `settings.json`, read with the rest of the settings and again when the engine says they changed), so both apps share
 one choice; a host that keeps it itself hands its own, and one with neither gets the axis balls and no row. `showGrid`
 (`{ value, onChange }`) is the person's Show grid the same way (`/api/settings`' `grid`, the `grid` section of
 `settings.json`, on by default): every 3D view's grid follows it and Display's Reset leaves it; a host with neither
-keeps the grid per file. The Background is the same (`background`, `{ value, onChange }`: `/api/settings`'
-`background`, System by default). Display's card puts these three in its lower section, the person's, under the
-file's own. A share's page, with no engine to keep them, holds them for the page alone. `appSettings` (`{ id, label, checked, info?, disabled?, onCheckedChange }[]`, `info` the
-hint of an info icon beside the name; of `CadViewer`'s `shell`) are the host's own on/off settings: checkbox items of the app menu, in the
-order they come (Telemetry, in both apps), the same wherever the menu
-opens from; nothing of them reaches a renderer, and Display holds none. The
+keeps the grid per file, a row of Display's. The Background is the same (`background`, `{ value, onChange }`: `/api/settings`'
+`background`, System by default). Settings' Appearance holds these three; Display's card holds the file's own alone. A
+share's page, with no engine to keep them, holds them for the page alone. `appSettings` (`{ id, label, checked, info?, section?, disabled?, onCheckedChange }[]`, `info` the
+row's muted sentence, `section` `"privacy"` (the default) or `"updates"`; of `CadViewer`'s `shell`) are the host's own
+on/off settings: Settings' switches, in the order they come (Telemetry, then Share by link where the engine says
+whether sharing is on, in Privacy; Automatic updates, in Updates, only where cad updates itself), the same wherever
+Settings opens from; nothing of them reaches a renderer, and Display holds none. The
 host owns what each one does and where it is kept.
 `@cad/ui/consent` is the usage stats toggle both apps share:
 `useAnalyticsConsent(consent, answer, locale)`, which turns the person's answer as the host holds it, and how it is changed, into its `appSettings` row

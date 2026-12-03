@@ -63,6 +63,7 @@ cad_server/
                          #   of it, and what is kept: the agreement, the setting, each share and import in its
                          #   file's entry of the library, and what a share keeps in its file's folder of the cache
   language.py            # the language the person chose for the CAD views
+  theme.py               # the CAD views' theme (Light, Dark or System) the person chose in Settings
   background.py          # the model area's Background (Light, Dark or System) the person chose for the CAD views
   navigation.py          # the control a 3D view's corner turns the camera with: the axis balls or the view cube
   grid.py                # whether the person's 3D views show the floor grid
@@ -417,7 +418,7 @@ with their size, and the person deletes them once no such release is left.
 
 `analytics.py` describes each batch by the release that counted it and `app`, the agent app that ran it,
 detected (the MCP handshake's client name, else the markers an app sets in its shell, else `unknown`). A
-no, wherever it is said (`cad telemetry off`, the app menu's switch), is kept in the settings and asks the
+no, wherever it is said (`cad telemetry off`, the viewer's Settings), is kept in the settings and asks the
 receiver to delete what was sent under the install id.
 
 **A run of `cad plugin install` is counted as it ends** (`cli/plugin.py`'s `_count`,

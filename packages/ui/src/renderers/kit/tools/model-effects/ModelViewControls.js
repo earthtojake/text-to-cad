@@ -41,7 +41,7 @@ export function clipSummary(viewSettings, bounds) {
 
 const AXIS_OPTIONS = Object.freeze(AXES.map(value => ({ value, label: value.toUpperCase() })));
 
-// An axis's button: the app menu's Theme buttons (24px square, its radius, the menu's type), the axis in
+// An axis's button: a square icon button (24px square, its radius, the menu's type), the axis in
 // hand in the accent a highlighted item wears, the others in the item's own colour.
 const AXIS_ITEM_CLASS = "grid size-icon-button cursor-default place-items-center rounded-sm text-xs leading-(--cad-leading-xs) text-foreground outline-none transition-colors focus:bg-accent focus:text-accent-foreground data-[state=checked]:bg-accent data-[state=checked]:text-accent-foreground";
 

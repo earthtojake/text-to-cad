@@ -252,7 +252,7 @@ list CAD twice in the Code tab.
   and no project (the host's own file tree is its navigation), no Back or Forward,
   and a renderer's link to another file (a robot's mesh) is plain text. It is drawn
   under the same 40px navbar as every other view, so the panel's toggle is there: first the
-  logo, which opens the app menu there, links and all (a view with no home has no foot in its panel), then the
+  logo, which opens Settings there, the links in its About (a view with no home has no foot in its panel), then the
   panel's toggle, the file's name and its ⋯ (no Open in › Browser; File
   info, the file's facts), then at the right the view's Display and Preview, then the update button.
   Preview's bar hides the
@@ -286,10 +286,10 @@ list CAD twice in the Code tab.
   blob URL that replaces it, and the chunk's debug
   id is the one its edited text and map decide (`@cad/core/chunk-ids`), never the
   id of the unedited chunk the viewer may ship. It is on by default once
-  a `cad` command has said so, once, and nothing asks. The app menu's **Telemetry**
+  a `cad` command has said so, once, and nothing asks. Settings' **Telemetry**
   switch (`appSettings`, through `/api/settings`' `telemetry`) changes the answer, one answer for
   this app and the browser viewer. No tool of the agent's reads or changes it:
-  the person answers in the menu or with `cad telemetry`. Opt-out deletes the
+  the person answers in Settings or with `cad telemetry`. Opt-out deletes the
   installation ID and requests deletion of data sent under it.
 - **One page, served as it is built.** Every host is served the file's bytes, and the page offers it
   `fullscreen` alone. `test_codex_contract` pins what Codex is served; supporting another host must not
@@ -516,7 +516,7 @@ the one the web Viewer shows) showing the launch's model, with this host's ports
 tunnel, the documents and the engine's workspace over it (`host/tunnel.ts`: `createTunnelClient`,
 `createTunnelWorkspace`, whose pictures are their bytes: a frame cannot load the tunnel's addresses), what every page
 with an engine does alike (the shared shell, `@cad/ui/shell`: the person's settings, cad's update, the file menu,
-usage, the folders a Quick Edit names this computer's files from), its chat, the app menu's links (its Send feedback
+usage, the folders a Quick Edit names this computer's files from), its chat, Settings' links (its Send feedback
 and an alert's Report Issue open a new issue), followed through `ui/open-link`, and its history, in memory
 (`createMemoryHistory`: every document and each place of the home the view went to, the agent's shows among them, a
 show of what is on screen adding none). A view keeps its tab record in memory (`App.tsx`): the model on screen keeps
@@ -567,7 +567,7 @@ scripts/install/dev_install.py codex          # run it in the Codex app
 ```
 
 `scripts/test/test-js.sh --select mcp` is what CI runs: the type check, the tests,
-then the build. A build names itself in the app menu (`vite.config.mjs`, through
+then the build. A build names itself in Settings' About (`vite.config.mjs`, through
 `@cad/ui/build-id`): the release's own build shows `v<VERSION>`, any other
 `v<VERSION>-dev.<commit>`, the commit of the checkout it was built from. `scripts/install/dev_install.py --help` lists every host it takes (CONTRIBUTING.md, "Test In Agent Apps"). A checkout's `cad mcp` serves `apps/mcp/dist` when it exists
 (`CAD_MCP_APP_DIR` overrides it); a wheel serves `cad_server/_runtime/mcp`,

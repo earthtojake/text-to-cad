@@ -171,7 +171,7 @@ scripts/install/dev_install.py --release       # back to the published release, 
   change to the viewer or the CAD app, bundle again. After a change to Python alone, run
   `cad server stop`: a running server keeps the code it started with and outlives the app, and the
   next `cad server start` runs the new code.
-- The app menu of every view names the build it shows: any build but a release's own reads
+- Settings' About in every view names the build it shows: any build but a release's own reads
   `v<VERSION>-dev.<commit>`, with `-dirty` when the checkout had uncommitted changes.
 - Keep one copy of the plugin per app: two show every skill twice. The scripts replace only our own
   copies, never a plugin store's (Codex's directory, claude.ai's): remove that one in the app before

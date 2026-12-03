@@ -244,7 +244,7 @@ it('marks a changed tab with a dot and ", changed", in the row and in â‹¯, and â
 });
 
 // The panel's foot (`file-viewer/PanelFoot.jsx`): the app's links and Settings, the one the home's sidebar ends in,
-// under the panel's one scroller in every form, where the file viewer hands the app's menu (a host with a home).
+// under the panel's one scroller in every form, where the file viewer hands Settings and the links (a host with a home).
 it("ends in the panel's foot where the host has a home, pinned, peeking or a phone's page: under its scroller and a full-width rule, a tab's sticky actions row in the scroller directly over it; none without", async () => {
   const menu = { links: viewerLinks({ version: '0.7.4' }), colorScheme: { preference: 'system', onPreferenceChange() {} }, platform: 'darwin' };
   const tabs = [{ id: 'parameters', label: 'Params', search: false, content: <><p>arm_length</p><PanelActions><button type="button">Reset</button></PanelActions></> },

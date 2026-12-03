@@ -270,7 +270,7 @@ export default {
   "consent.shareUsageEnvironment": "Telemetry (set by your environment)",
   "consent.telemetryInfo": "Anonymous usage data and crash reports that help improve text-to-cad. Your prompts, models and files are never sent.",
 
-  // The colour schemes (the app menu's Theme, the web home's appearance button).
+  // The colour schemes (Settings' Theme and Background).
   "appearance.system": "System",
   "appearance.light": "Light",
   "appearance.dark": "Dark",

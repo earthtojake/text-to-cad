@@ -49,7 +49,7 @@ async function launchedStep(launch: Launch, documents: CadDocuments): Promise<Vi
  *
  * Codex's file handler (`surface: file`, `alone`) shows its file alone, under the same navbar: the host's own file
  * tree is its navigation, so it has no home, no explorer and no Back or Forward, and no Open in › Browser; its navbar
- * holds the logo, which opens the app's menu there (a view with no home has no foot in its panel), the panel's toggle,
+ * holds the logo, which opens Settings there (a view with no home has no foot in its panel), the panel's toggle,
  * the file's name, its ⋯ and Full size where the host offers it.
  */
 export default function ModelView({ launch, sequence, alone = false, bridge, client, workspace, shellHost, shell, tabStore, live, links, colorScheme, locale,
@@ -63,7 +63,7 @@ export default function ModelView({ launch, sequence, alone = false, bridge, cli
   workspace: Workspace;
   /** The host's ports the engine answers (the shared shell's): file actions, usage, the Quick Edit folders. */
   shellHost: ShellHost;
-  /** What the shared shell shows in the viewer: the app menu's settings, the update's button and card, What's new. */
+  /** What the shared shell shows in the viewer: Settings' rows, the update's button and card, What's new. */
   shell: ViewerShell;
   colorScheme: 'light' | 'dark'; platform: string; reporter: ViewReporter;
   /** The language the view reads in. */

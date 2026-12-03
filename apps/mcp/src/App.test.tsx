@@ -180,7 +180,7 @@ it("what the view shows is the agent's to know, and the host's links and file ac
   expect(bridge.request).toHaveBeenCalledWith('ui/open-link', { url: 'https://github.com/earthtojake/text-to-cad' });
   // Feedback and Report Issue open a new issue on the project's tracker, the same way.
   expect(viewer.props!.host.links!.issues).toBe('https://github.com/earthtojake/text-to-cad/issues/new');
-  // The app menu names the build: a custom one's version is its release's and its id.
+  // Settings' About names the build: a custom one's version is its release's and its id.
   expect([viewer.props!.host.links!.version, viewer.props!.host.links!.release])
     .toEqual([`${version}-dev.b80844940`, `https://github.com/earthtojake/text-to-cad/releases/tag/v${version}`]);
   // The file menu, by what the engine does here: no page carried, so no link and no browser.
@@ -426,7 +426,7 @@ it('a Quick Edit that reached its destination, and the controls a person used, a
   expect(quiet.server.asked('/api/local/activity')).toEqual([]);
 });
 
-it('nothing asks about usage stats: the app menu shows the answer, and its toggle changes it', async () => {
+it('nothing asks about usage stats: Settings shows the answer, and its toggle changes it', async () => {
   const { bridge, server } = host({ displayMode: 'fullscreen' });
   const { queryByRole } = render(<App bridge={bridge as any} server={server as any} launch={home} />);
   await act(async () => {});
@@ -435,7 +435,7 @@ it('nothing asks about usage stats: the app menu shows the answer, and its toggl
   expect(viewer.props!.notice).toBeFalsy();
   // The settings read once, for the language, the consent and What's new together: no answer sent.
   expect(server.telemetry()).toEqual([null]);
-  // The app menu: Telemetry, the person's setting on the engine.
+  // Settings: Telemetry, the person's setting on the engine.
   expect(viewer.props!.shell!.appSettings).toEqual([expect.objectContaining({ id: 'analytics', checked: false })]);
   await act(async () => viewer.props!.shell!.appSettings![0].onCheckedChange(true));
   expect(server.telemetry().at(-1)).toEqual({ share: true });

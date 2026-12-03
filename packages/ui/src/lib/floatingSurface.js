@@ -11,7 +11,7 @@
  * medium shadow, so they stand off the canvas as one kind of thing. (A flat view's zoom in the corner is not: it
  * is on a faint surface of its own, `ZoomControl.jsx`.)
  * `FLOATING_SURFACE_CLASS`: the popovers and menus opened over the viewport (a mode menu, the
- * viewport's context menu, the app menu, the explorer, a settings card's dropdowns, a chip's card, Preview's
+ * viewport's context menu, the explorer, a settings card's dropdowns, a chip's card, Preview's
  * playbar's menus) — read while they are up: 95%, blurred.
  * `QUIET_CHROME_SURFACE_CLASS`: the chrome's surface stepped back — 70%, its border faint, no shadow — for
  * chrome up for as long as a file is open and seldom used, its controls always at full strength (never

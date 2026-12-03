@@ -29,7 +29,7 @@ const FOOT_STYLE = Object.freeze({ padding: "8px calc(var(--panel-inset) - (var(
  * The foot, for a panel's surface (`PanelSurface`'s `foot`): one row under a hairline rule that runs the panel's full
  * width, pinned under the panel's content while it scrolls. At its left, the host's links out, each an icon tile with
  * its name in a hint: GitHub and Discord (each only where the host gives that link), then Send feedback; a press
- * follows the link as the app menu's item does (`useOutwardLinks`: the host's `links.open` where it has one, Send
+ * follows the link the host's way (`useOutwardLinks`: the host's `links.open` where it has one, Send
  * feedback counted). At its right corner, the cog, which opens Settings, the person's settings in a dialog of their own
  * (`navigation/SettingsDialog.jsx`: Appearance, Language, Privacy, Updates, About), the focus back on the cog as it
  * closes. In a panel

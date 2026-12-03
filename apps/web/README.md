@@ -15,7 +15,7 @@ the shared CAD interface.
 
 **Owns:** URL selection (`/<id>`, and the home's places: `src/client/workbench/fileParam.js`), browser history, every
 target's address and Open in new tab (`src/host/newTab.js`), document title/appearance, browser
-persistence, the file menu's reveal route, and the app menu's links.
+persistence, the file menu's reveal route, and the links Settings and the panel's foot show.
 `src/App.tsx` composes an explicit `ViewerHost` and hands it to the shared
 `CadViewer` (`@cad/ui/cad-viewer`), which registers one renderer per file
 family and draws the navbar, the home and the search, over the page's engine: its documents (`createCadClient`) and its
@@ -39,7 +39,7 @@ src/
   SharePage.tsx         a share's pages that are no view: why it did not open, and its delete page
   main.tsx              host/client bootstrap and cleanup, and the choice between the engine's page and a share's (`/<share>`)
   StartingView.tsx      the page while it asks its server what it is: the app's own frame, inert
-  host/                 browser clipboard, prompt delivery, the app menu's links, reload under a new server
+  host/                 browser clipboard, prompt delivery, Settings' links, reload under a new server
   persistence/          the tab record in sessionStorage
   client/               appearance control and styling
   shared/               app build/runtime configuration helpers
@@ -324,7 +324,7 @@ no filesystem-writing or editing endpoint. The host boundary is
 [the shared host contract](../../packages/ui/docs/viewer-host.md); browser persistence is
 [docs/storage.md](docs/storage.md). CAD control guidance lives with the UI package.
 
-`vite.config.mjs` names the build, for the version the app menu shows (`__CAD_BUILD__`,
+`vite.config.mjs` names the build, for the version Settings' About shows (`__CAD_BUILD__`,
 from `@cad/ui/build-id`): none for the release's own build, whose
 environment names its version in `CAD_RELEASE` (the release workflow's bundle
 step), so it shows `v0.10.0`; for any other build, `vite dev` included, the commit of
@@ -476,8 +476,8 @@ a mouse resting on the toggle peeks it, its grip sets its width (216px at first,
 sheet. Until the person opens or closes it, the home's width decides. Their choice and their width are kept with this
 tab's settings (`settings.library.panel` in the tab's record, in sessionStorage), so a reload brings them back and a
 new tab starts without them. It ends in the panel's foot, the row a document's panel ends in too: under a rule,
-GitHub, Discord and Send feedback as icons, and at the right **Settings**, a cog whose menu holds Language,
-Telemetry, Theme and the version.
+GitHub, Discord and Send feedback as icons, and at the right **Settings**, a cog that opens the person's settings in
+a dialog (Appearance, Language, Privacy, Updates, About).
 
 A sidebar at the left lists the places, with no counts: Recents (every document opened lately, across projects; a
 document in no project is found there and by the search), Starred (`?view=pinned`: the starred rows, its own read), and
@@ -579,7 +579,7 @@ person is shown nothing new, and nothing shows over the notice of a link that no
 ### Usage stats (telemetry)
 
 The server's usage stats (`cad_server/analytics.py`) are on by default once a `cad` command has said
-so, once, in its output; nothing in the Viewer asks. **Telemetry** in the app menu turns
+so, once, in its output; nothing in the Viewer asks. **Telemetry** in Settings' Privacy turns
 them off or on, and the answer is kept in the user's state directory, so one answer counts for
 both apps. The page reads and answers it through the workspace (`/api/settings`' `telemetry`, the shared shell's),
 and reports a person touching the page (at most every 2 s) to `/api/local/activity`; a
@@ -621,9 +621,10 @@ The Viewer has the one navbar every app shares (see
 [the host contract](../../packages/ui/docs/viewer-host.md#host-chrome-slots)): at the
 left the logo (the C mark, on the home and over a file alike), which is the link home, then, for a document in a
 project, the project's name and a slash (to that project's page on the home), then the open file's name (no glyph),
-with its ⋯ (Export, over a file that writes formats; Search documents, ⌘K; Import its folder as a project, for a document in no project). The foot of the sidebar, on the home and over a file, holds GitHub, Discord and Send feedback (a new issue titled "Feedback: ") as icons, and Settings, a cog whose menu (the app menu) holds the
-person's settings (Language — Automatic or a named language —, Telemetry, Theme)
-and, in gray, the version (a link to its release notes), as in the CAD app.
+with its ⋯ (Export, over a file that writes formats; Search documents, ⌘K; Import its folder as a project, for a document in no project). The foot of the sidebar, on the home and over a file, holds GitHub, Discord and Send feedback (a new issue titled "Feedback: ") as icons, and Settings, a cog that opens the
+person's settings in a dialog of sections (Appearance: Theme, Background, Navigation, Show grid; Language — Automatic
+or a named language; Privacy: Telemetry, Share by link; Updates: Automatic updates, where cad updates itself; About:
+the version and its release notes), as in the CAD app.
 Its first control is the logo, the way home in one place on every page, then the panel's toggle, over a file and over the home; at its right end the view portals its own Display (the
 plain cube) and a 3D file's or a board's Preview;
 in Preview the navbar gives way to Preview's own bar. This host
@@ -655,8 +656,9 @@ engine's description (`main.tsx`), a read the view then opens the document by (`
 so its first frame has its name where the engine says it in time; the paint never waits for it, and until the read
 answers the name's place is empty and the title "text-to-cad". Moving between documents, the name is the home's
 row's until the document's read.
-Appearance (System, Light, Dark) is the app menu's Theme row, the tab's choice (`colorScheme`,
-over a file and on the home); the page has no light/dark button of its own. Loading states are the UI package's one
+Appearance (System, Light, Dark) is Settings' Theme row, the person's choice, kept in their settings through the
+engine (`colorScheme`, over a file and on the home; the tab's record keeps a copy for the first paint: see
+[docs/storage.md](docs/storage.md)); the page has no light/dark button of its own. Loading states are the UI package's one
 indicator, a step line over a thin bar, with no mark. The C and CAD marks are the UI package's; the favicons are this
 app's, exported alongside the docs brand assets. See
 [the brand recipe](../../scripts/brand/README.md).

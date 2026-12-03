@@ -14,7 +14,7 @@ export interface AnalyticsConsent {
 }
 
 /**
- * The app menu's Telemetry toggle, from the person's settings as the host holds them (`consent`: null before they are
+ * Settings' Telemetry switch, from the person's settings as the host holds them (`consent`: null before they are
  * read, or where the host keeps no usage stats), changed by a click through the host (`answer`), which shows the
  * answer at once. Nothing asks: text-to-cad's telemetry is on by default once a `cad` command has said so. A choice the
  * environment made shows as fixed. Its label is in `locale`, the language the host hands the view

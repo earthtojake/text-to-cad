@@ -96,7 +96,7 @@ export function LibraryFrame({ places, panel = null, onPanelChange = null, child
   const closeSheet = frame.sheet.close;
   const onVisit = places?.onVisit;
   const visit = useCallback(place => { closeSheet(); onVisit?.(place); }, [closeSheet, onVisit]);
-  // The panel's foot is there wherever the file viewer hands the app's menu (`PanelFoot`).
+  // The panel's foot is there wherever the file viewer hands Settings and the links (`PanelFoot`).
   const footed = Boolean(useAppMenu());
   const list = onPlace => (places ? <PlacesList {...places} onVisit={onPlace} footed={footed} />
     : <div className={placesClass(footed)} aria-busy="true" data-library-places=""><TreeRowsLoading label={t("home.loadingProjects")} /></div>);

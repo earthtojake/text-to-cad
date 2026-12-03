@@ -8,8 +8,8 @@ import { issueUrl } from "./links.js";
 /**
  * The host's links (`ViewerHost.links`, built by `viewerLinks` in `links.js`), as the viewer shows
  * them: Send feedback (`feedbackUrl`), GitHub and Discord (`useOutwardLinks`), which are icons in the panel's foot
- * (`../PanelFoot.jsx`: the bottom of the sidebar, on the home and over a document) and, in a host with no home, items
- * of the app menu the logo opens (`AppMenu.jsx`); and in the app menu's footer the version (its release notes). Every link opens the host's way: a page that can open one itself follows an ordinary link to a new tab; a page in a
+ * (`../PanelFoot.jsx`: the bottom of the sidebar, on the home and over a document) and, in a host with no home,
+ * About rows of Settings, which the logo opens (`SettingsDialog.jsx`); and in About the version (its release notes). Every link opens the host's way: a page that can open one itself follows an ordinary link to a new tab; a page in a
  * frame that cannot hands it to `links.open` (the host's own browser).
  */
 
@@ -41,8 +41,8 @@ export function feedbackUrl(links, platform) {
 
 /**
  * The host's links out, each as whatever draws it needs: its name, its address, its mark and what a press does (the
- * link followed the host's way, `useFollow`; Send feedback counted, `feedback`). One definition for the app menu's
- * items and the icons in the panel's foot, so both do the same thing. Each null where the host gives no
+ * link followed the host's way, `useFollow`; Send feedback counted, `feedback`). One definition for Settings'
+ * About rows and the icons in the panel's foot, so both do the same thing. Each null where the host gives no
  * such link.
  * @param {import("../../host/types.js").ViewerLinks | undefined} links
  * @param {string} [platform] The host's `environment.platform`, which Send feedback names.

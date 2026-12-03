@@ -167,7 +167,7 @@ test("a document on screen is pictured once it settles, at each version its view
   expect(workspace.changed.filter(([what]) => what === 'picture')).toEqual([['picture', A, 'file-v1'], ['picture', A, 'file-v2']]);
 });
 
-test("the person's settings and the host's links go to the file viewer for the app menu; the home has no links of its own", async () => {
+test("the person's settings and the host's links go to the file viewer for Settings; the home has no links of its own", async () => {
   const appSettings = [{ id: 'analytics', label: 'Share anonymous usage data', checked: false, onCheckedChange: () => {} }];
   render(<CadViewer client={cadClient() as never} workspace={fakeWorkspace()} history={createMemoryHistory({ document: '', place: RECENTS })}
     host={ports({ links: viewerLinks({ version: '0.7.4' }) })} tabStore={createTabStore(memoryTabRecord())} live={createLiveRegistry()} shell={{ appSettings }} />);

@@ -181,13 +181,13 @@ export interface ViewerDisplay {
   grid: DisplaySetting<boolean>;
 }
 
-/** What the viewer shows of the shell (`CadViewerProps.shell`): the app menu's settings and the update's button and card. */
+/** What the viewer shows of the shell (`CadViewerProps.shell`): Settings' rows and the update's button and card. */
 export interface ViewerShell {
-  /** The host's own on/off settings, in the app menu: Telemetry. */
+  /** The host's own on/off settings, Settings' switches: Telemetry, Share by link, Automatic updates. */
   appSettings?: readonly AppSetting[];
-  /** The person's Theme: the app menu's Theme rows. */
+  /** The person's Theme: Settings' Theme row. */
   colorScheme?: ColorSchemeSetting;
-  /** The person's language: the app menu's Language row. */
+  /** The person's language: Settings' Language row. */
   language?: LanguageSetting;
   /** The update button, outermost in the navbar. */
   update?: ReactNode;
@@ -214,7 +214,7 @@ export function useViewerShell({ workspace, tabStore, system, preferred, setting
   origin?: string | (() => string) | null;
   update: ShellUpdate;
 }) {
-  // The person's settings: one state, and the app menu's rows and What's new over it.
+  // The person's settings: one state, and Settings' rows and What's new over it.
   const { settings, unread, write } = useEngineSettings(workspace, handed);
   const choose = useCallback((locale: string | null) => write({ language: { locale } }), [write]);
   const { locale, language } = useLanguage(settings ? settings.language.locale : undefined, choose, { preferred });

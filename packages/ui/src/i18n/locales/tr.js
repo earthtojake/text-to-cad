@@ -225,7 +225,7 @@ export default {
   "file.kicadSchematicTooNew": "{app} bu şemayı açamıyor: şema daha yeni bir KiCad ile kaydedilmiş.",
   "file.defaultApp": "Varsayılan uygulama",
 
-  // The app's menu, from the navbar's logo.
+  // Settings, from the panel's cog or the navbar's logo.
   "menu.theme": "Tema",
   "menu.language": "Dil",
   "menu.languageAutomatic": "Otomatik ({language})",
@@ -264,7 +264,7 @@ export default {
   "consent.shareUsageEnvironment": "Telemetri (ortamınız tarafından ayarlanmış)",
   "consent.telemetryInfo": "text-to-cad'ın geliştirilmesine yardımcı olan anonim kullanım verileri ve çökme raporları. İstemleriniz, modelleriniz ve dosyalarınız hiçbir zaman gönderilmez.",
 
-  // The colour schemes (the app menu's Theme, the web home's appearance button).
+  // The colour schemes (Settings' Theme and Background).
   "appearance.system": "Sistem",
   "appearance.light": "Açık",
   "appearance.dark": "Koyu",
