@@ -1321,8 +1321,8 @@ def inspect(source: Any, ref: str | None = None, *, query: str | None = None, pr
     """What a ref names in a document (``refs``: ``hand/finger.2/face 7``, ``base/f:...``, a
     copied ``/abs/kit.xbf#...`` line) and what made it. An element answers what the kernel
     measures of it -- its points placed where its occurrence stands, in the document's frame --
-    with its canonical ``ref``, its occurrence's ``path`` and, of a model's document, ``made_by``
-    (a file names no model); a part or an assembly
+    with its canonical ``ref``, its occurrence's ``path`` and, of a model's document, ``made_by``, read from the
+    record its build wrote in the file (``provenance``); a part or an assembly
     its volume and its mass: each part's volume times its material's density, summed
     (``cli.weighed``), its world bounds and a part's placement (``_placed``). One answer per selector (a list for several). Without ``ref``, the build
     closure the xbf holds (``previous``): its engine, libraries, source, modules, inputs and
@@ -1461,7 +1461,7 @@ def _inspected(source: Any, ref: str | None, query: str | None, progress: Callab
         except refs.RefError as error:  # an ordinal past the part's elements
             raise refs.RefError(str(error).replace("the part", hit.path or os.path.basename(str(path)), 1)) from None
         if not isinstance(path, Path):
-            facts.setdefault("made_by", None)  # a model's: what made it is a live worker's to say, none here
+            facts.setdefault("made_by", None)  # a model's: what made it is its file's record to say (``provenance``)
         found.append({"ref": hit.ref, "path": hit.path, "part": prototype["name"],
                       "key": prototype["key"], "kind": hit.kind, "ordinal": hit.ordinal, "name": hit.name,
                       **refs.placed_facts(facts, matrix)})

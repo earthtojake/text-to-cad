@@ -48,8 +48,7 @@ it was given. The viewer keys everything by the id: its served documents, their 
 it (`/api/documents/<id>`: **Wire format**), and a model's preview at other values is `<id>~preview-<token>`. A
 worker lists by it, in its `state.json`, the model documents its runs built, which the viewer reads
 (`engine.live.LiveModels`); a build adds it with its `.xbf`'s path to the record's `ids.jsonl`, where a command
-finds its file with nothing running; a worker keys by it what its builds named
-(`build._BUILT`, which `made_by` answers from), and by `script::function` the documents it holds (`build._WRITTEN`),
+finds its file with nothing running; a worker keys by `script::function` the documents it holds (`build._WRITTEN`),
 a process's key, not a document's.
 The workers alone are keyed otherwise: by the canonical path of the script a worker runs, and the
 environment and cad release of the Python a build of it named where that is not the base's (**Running a

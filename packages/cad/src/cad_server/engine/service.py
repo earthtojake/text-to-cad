@@ -649,17 +649,12 @@ class Service:
                     pass
             self.touch()
 
-    def provenance(self, ident: str, key: str, kind: str, ordinal: int) -> dict[str, Any] | None:
-        """What made one element of a served document (by its id), asked of the live worker that built it (a
-        ``where`` question, ``build.made_by``): None for a document no live worker holds."""
-        return self.live.where(ident, key, kind, ordinal)
-
     def _made(self, port: int, token: str, host: str) -> Any:
         from cad.engine.serve import Server
 
         # The pages read their documents themselves: the server reads, meshes and holds none, so it is given no
         # mesh cache and no memory budget, and watches no memory pressure.
-        return Server(port=port, touch=self.touch, provenance=self.provenance, isolated=True, host=host,
+        return Server(port=port, touch=self.touch, isolated=True, host=host,
                       http_factory=HTTP_FACTORY, token=token)
 
     def serve(self, request: dict[str, Any]) -> Any:

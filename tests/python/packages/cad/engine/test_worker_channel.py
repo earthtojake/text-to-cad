@@ -1,6 +1,6 @@
 """A script's worker over its door (``cad.engine.worker --serve``, ``cad.engine.workers``), against a real worker
-process: a build and its relayed prints, one line of builds in the order asked, a preview and a ``where`` answered
-while a build runs, ``retire``, the exit of an idle worker nobody watches, the memory ceiling, a crash, the line a
+process: a build and its relayed prints, one line of builds in the order asked, a preview and a ``parameters``
+question answered while a build runs, ``retire``, the exit of an idle worker nobody watches, the memory ceiling, a crash, the line a
 build with no worker says, and a build of another environment refused. Every test's record is a folder of its own,
 and its teardown retires every worker there and fails on any left."""
 
@@ -180,7 +180,7 @@ class BuildTest(WorkerCase):
         answer, _ = worker.request({**self.order(worker, script), "key": "0" * 16})
         self.assertEqual(answer.get("code"), "other_env", answer)
 
-    def test_builds_run_one_at_a_time_in_the_order_asked_and_a_preview_or_where_is_answered_meanwhile(self) -> None:
+    def test_builds_run_one_at_a_time_in_the_order_asked_and_a_preview_or_a_question_is_answered_meanwhile(self) -> None:
         from cad.engine import record
 
         script = self.script("gated", GATED)
@@ -207,8 +207,8 @@ class BuildTest(WorkerCase):
         self.assertEqual(state["done"]["state"], "building")
         refused, _ = asker.request({"op": "preview", "document": "whatever", "values": {"w": 2}})
         self.assertEqual(refused.get("code"), "busy", refused)
-        where, _ = asker.request({"op": "where", "document": "whatever", "key": "k", "kind": "face", "ordinal": 0})
-        self.assertEqual(where, {"done": None})
+        asked, _ = asker.request({"op": "parameters", "document": "whatever"})
+        self.assertEqual(asked, {"done": None})
         self.assertEqual(finished, [])
         (script.parent / "gate").touch()
         one.join(60)

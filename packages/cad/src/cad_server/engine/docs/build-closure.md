@@ -125,5 +125,5 @@ is four doubles apart, and `motorbike` read and saved twice is 3,839 bytes apart
 once (no fixed point). A document holding a body's result read back would drift from the
 cold build's bytes, build after build. So what is written is always made from what this
 process's bodies made, and a document read is never written or patched: the first edit
-after a restart runs the model, and writes the cold build's bytes. A taken document has
-no worker that built it: `made_by` is null until a build of it runs.
+after a restart runs the model, and writes the cold build's bytes. A taken document answers
+`made_by` from the record its file holds, as the build that wrote it did.

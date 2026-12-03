@@ -47,7 +47,9 @@ fixture both suites assert.
 A ref resolves inside the engine, for `inspect` and the viewer, never in a model:
 `cad inspect DOC REF` (`cad.inspect(source, ref)`) answers what it names, placed where its
 occurrence stands -- an element's kind, ordinal, name and canonical ref, the kernel's facts of it,
-and, of a model's document, `made_by`, the feature and the function, file and line of the call that made it; a part's or
+and, of a model's document, `made_by`, the feature and the function, file and line of the call that made it, read
+from the record its build wrote in the `.xbf` (the same with a live worker or none; the
+line is where that call is in the source now, and `changed` says the source is not what was built); a part's or
 an assembly's volume and mass, and its world `bounds` (each part's measured box placed where it
 stands), with a part's `placement`: the origin and the x, y and z axes of its instance's matrix.
 Nothing is built or measured again for them. A model that changes what a person picked reads that answer and

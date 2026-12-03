@@ -17,7 +17,6 @@ def restart() -> None:
     memo.clear()
     build._WRITTEN.clear()
     build._PARTS.clear()
-    build._BUILT.clear()
 
 
 def build(script: Path | str, functions: list[str] | None = None, **options: Any) -> list[dict]:

@@ -96,7 +96,8 @@ class _Named:
     """What a build made of one part ``TShape``: its element names, its geometry key, the
     shape the document holds of it; the functions its names come from, each with its
     skeleton then (``sources.skeleton``); a number that changes whenever its names do;
-    and the provenance of each feature its names hold (``made_by``)."""
+    the provenance of each feature its names hold; and the record of them its document's
+    label holds, made once per folder the document is in (``provenance.record``)."""
 
     names: Any
     key: str
@@ -104,6 +105,7 @@ class _Named:
     refs: dict[tuple[str, str], str | None]
     token: int
     features: dict[str, dict[str, Any]]
+    recorded: tuple[str, str | None] | None = None
 
 
 # Per part TShape, what a build made of it (``_Named``), the most recently used last.
@@ -113,10 +115,6 @@ _TOKENS = __import__("itertools").count(1)
 # Per model: the document this process last wrote, kept to be patched by the next build,
 # and each declared file as it left it.
 _WRITTEN: dict[str, _Written] = {}
-# Per model this process last built (its id): per part key, what the build made of the part --
-# what ``made_by`` answers from. A file the build wrote is no key here: a file names no model. In
-# memory only: provenance is served while this process lives, never written.
-_BUILT: dict[str, dict[str, _Named]] = {}
 # Per model, the functions its last run in this process ran or replayed, apart from their
 # arguments: a model calling one a verification found impure is not taken from its file.
 _FAMILIES: dict[str, frozenset[str]] = {}
@@ -705,7 +703,7 @@ def preview(script: Path, name: str, values: dict[str, Any], *, cwd: Path | None
     ``values``), from bytes of the digest the last run recorded (``digest``: else ``script_changed``), and the
     one model is built in a run of the worker's memo (``memo.run``): every kernel call keyed by its inputs, so
     a value tried before, and every stage the values do not reach, is a hit. Nothing a build keeps is touched:
-    no file is written (no declared xbf, no export), no document is kept (``_WRITTEN``, ``_BUILT``), no load
+    no file is written (no declared xbf, no export), no document is kept (``_WRITTEN``), no load
     is kept for a run (``_LOAD`` is dropped, as any fresh load drops it), no closure is made and nothing is
     taken from an ``.xbf``; the report is the answer alone. Answered ``{"ok", "structure", "xbf", "timings",
     "memo"}`` with the previewed document as an ``.xbf``'s bytes after the line (``xbf``: their size), which its
@@ -751,7 +749,7 @@ def preview(script: Path, name: str, values: dict[str, Any], *, cwd: Path | None
             return {"ok": False, "model": f"{shown}::{model.name}", **_failed(error)}, b""
         body = time.perf_counter()
         report: dict[str, Any] = {"timings": {"load": round(loaded - started, 4), "body": round(body - loaded, 4)}}
-        tree, _tokens, _built = _tree(model, result, run, report, context, None, closure=False)
+        tree, _tokens = _tree(model, result, run, report, context, None, closure=False)
         structure = structure_of(tree, None)
         clock = time.perf_counter()
         made = document.to_bytes(document.to_xcaf(tree), [part.shape for part in tree.parts])
@@ -808,7 +806,7 @@ def _finish(model: Any, result: Any, run: Any, report: dict[str, Any], log: Call
     targets = [(target.kind, target.path) for target in plan]
     _plan_said(model, plan)
     xbf = next((path for kind, path in targets if kind == "xbf"), None)
-    tree, tokens, built = _tree(model, result, run, report, context, xbf)
+    tree, tokens = _tree(model, result, run, report, context, xbf)
     signature = (_signature(tree), tuple(tokens), tree.closure, tree.parameters)
     # What the tree holds at a glance, which the daemon says against the last build (``delta``).
     clock = time.perf_counter()
@@ -816,17 +814,17 @@ def _finish(model: Any, result: Any, run: Any, report: dict[str, Any], log: Call
 
     report["facts"] = facts(tree, f"{model.script}::{model.name}", signature)
     timings["facts"] = round(time.perf_counter() - clock, 4)
-    _BUILT[model.id] = built
     _write(model, plan, tree, signature, report, log)
     timings["total"] = round(sum(value for name, value in timings.items() if name != "total"), 4)
 
 
 def _tree(model: Any, result: Any, run: Any, report: dict[str, Any], context: Any, xbf: Any,
-          closure: bool = True) -> tuple[Any, list, dict[str, "_Named"]]:
+          closure: bool = True) -> tuple[Any, list]:
     """A model's result as the document's tree (``document.collect``): its joints harvested (kept beside the
     body's run), its closure (``closure``: a preview's tree has none) and the parameters its script declares
-    recorded, every part named and keyed (``_PARTS``), and parts of one geometry merged. The tree, each
-    part's naming token, and what the build made of each part by its key (``_BUILT``'s)."""
+    recorded, every part named and keyed (``_PARTS``) and given the record of what made its elements
+    (``provenance.record``: a preview's parts have none), and parts of one geometry merged. The tree and each
+    part's naming token."""
     from cad.engine import document
 
     timings = report["timings"]
@@ -888,7 +886,9 @@ def _tree(model: Any, result: Any, run: Any, report: dict[str, Any], context: An
     named = 0
     skeletons: dict[str, dict[str, str]] = {}
     tokens = []
-    built: dict[str, _Named] = {}
+    from cad.engine import provenance
+
+    folder = (Path(xbf).parent if xbf is not None else model.script.parent).resolve()
     for part in tree.parts:
         tshape = part.shape.TShape()
         cached = _PARTS.get(tshape)
@@ -908,16 +908,22 @@ def _tree(model: Any, result: Any, run: Any, report: dict[str, Any], context: An
                 names, features, refs = _names(run, part)
                 if names != cached.names:
                     cached.names, cached.token = names, next(_TOKENS)
-                cached.refs, cached.features = refs, features
+                cached.refs, cached.features, cached.recorded = refs, features, None
                 named += 1
         part.names, part.key, part.shape = cached.names, cached.key, cached.shape
+        if closure:
+            # What made its elements, beside their names: made again only for a part named again, or a
+            # document in another folder (its files are relative to the document's).
+            if cached.recorded is None or cached.recorded[0] != str(folder):
+                cached.recorded = (str(folder), provenance.record(
+                    cached.key, cached.features, (cached.names or {}).get("table") or {}, folder))
+            part.provenance = cached.recorded[1]
         tokens.append(cached.token)
-        built[cached.key] = cached
     document.merge(tree)
     timings["names"] = round(time.perf_counter() - clock, 4)
     report["parts"] = len(tree.parts)
     report["named"] = named
-    return tree, tokens, built
+    return tree, tokens
 
 
 def _write(model: Any, plan: list, tree: Any, signature: tuple, report: dict[str, Any],
@@ -1264,44 +1270,6 @@ def _names(run: Any, part: Any) -> tuple[Any, dict[str, dict[str, Any]], dict[tu
             "vertices": lineage.get("vertices") or [], "table": lineage.get("table") or {}}, provenance, refs
 
 
-_KINDS = {"face": "faces", "edge": "edges", "vertex": "vertices"}
-
-
-def made_by(document: str, key: str, kind: str, ordinal: int) -> dict[str, Any] | None:
-    """What made element ``ordinal`` (1-based) of kind ``kind`` (face, edge, vertex) of
-    part ``key`` of ``document`` (its model's id), as this process's last build of it named
-    it: the element's name, the feature that made it (its last step's), that feature's
-    operation and the function, file and line of its call, and, where the name folds
-    part of its derivation, the derivation spelled out. None for a document this process
-    did not build -- a file among them, which names no model -- or an element its build gave no
-    name."""
-    named = _BUILT.get(document, {}).get(key)
-    if named is None or not named.names:
-        return None
-    texts = named.names.get(_KINDS[kind]) or []
-    name = texts[ordinal - 1] if 0 < ordinal <= len(texts) else None
-    if name is None:
-        return None
-    feature = _last_feature(name)
-    found = named.features.get(feature) or {}
-    answer = {"name": name, "feature": feature, "operation": found.get("operation"),
-              "function": found.get("function"), "file": found.get("file"), "line": found.get("line")}
-    spelled = _spelled(name, named.names.get("table") or {})
-    if spelled != name:
-        answer["derivation"] = spelled
-    return answer
-
-
-def _spelled(text: str, table: dict[str, str]) -> str:
-    """A name with every folded atom it holds spelled out, from its part's table."""
-    from cad.engine.kernel.trace import folded_atoms
-
-    for atom in folded_atoms(text):
-        if atom in table:
-            text = text.replace(atom, _spelled(table[atom], table))
-    return text
-
-
 def _skeleton(ref: tuple[str, str], skeletons: dict[str, dict[str, str]]) -> str | None:
     """The skeleton (``sources.skeleton``) of function ``ref[1]`` of file ``ref[0]`` now,
     each file read once a build (``skeletons``); None for a file or function not there."""
@@ -1337,11 +1305,3 @@ def _stat(path: Path) -> tuple | None:
         return (stat.st_mtime_ns, stat.st_size, stat.st_dev, stat.st_ino, stat.st_ctime_ns, source)
     except OSError:
         return None
-
-
-def _last_feature(name: str) -> str:
-    from cad.engine.kernel.trace import _features
-
-    text = name.split(":", 1)[1] if ":" in name[:2] else name
-    found = _features(text)
-    return found[-1] if found else ""

@@ -50,8 +50,8 @@ is made of that one alone; a shape handed on under two labels -- placements of o
 shape, which share it, labelled apart -- pins neither (``_resolved``). A function or a
 label that is not an ASCII identifier is written as its ASCII form and a digest of it
 (``identifier``), so no two are written alike. Lines and files are not in a name: they are where the trace
-says a feature ran: the provenance the worker serves while it holds the run, never
-written.
+says a feature ran; a build writes, beside the names, each feature's operation, function and
+file (``provenance``), and never its line.
 
 **Lineage is the kernel's history, composed as FreeCAD 1.0 composes it**
 (``TopoShape::makeShapeWithElementMap``). The makers a feature runs report, of each
@@ -137,6 +137,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable
 
+# A name's pieces, read without the kernel: what a reader of a document's record spells a name with too.
+from cad.engine.provenance import features_of as _features, folded_atoms
 from OCP.BRepTools import BRepTools
 from OCP.TopAbs import TopAbs_EDGE, TopAbs_FACE, TopAbs_VERTEX
 from OCP.TopExp import TopExp, TopExp_Explorer
@@ -1973,19 +1975,6 @@ class _Renderer:
         return dict(sorted(closed.items()))
 
 
-def _features(text: str) -> list[str]:
-    """The features a derivation this module wrote names, in order, its last step's last:
-    its atoms' and its steps'."""
-    atom, *steps = text.split(";")
-    found = [atom.split("~", 1)[0] if "~" in atom else atom.rsplit(".", 1)[0]]
-    for step in steps:
-        head, *extras = step.split("+")
-        found.extend(extra[2:].split("~", 1)[0] if "~" in extra else extra[2:].rsplit(".", 1)[0] for extra in extras)
-        if ":" in head:
-            found.append(head.split(":", 1)[1])
-    return found
-
-
 def _read_structure(feature: Feature) -> _Structure:
     """A file read's naming: every element of what it made is its own, named within its
     own product -- the shape of a part of the file, however often the file places it --
@@ -2219,14 +2208,6 @@ def _library_roots() -> tuple[Path, ...]:
             except OSError:
                 pass
     return tuple(found)
-
-
-def folded_atoms(text: str) -> list[str]:
-    """The folded atoms of names one per line, or of a derivation: read off each '~',
-    which only a folded atom holds -- the feature before it, back to the ':' or the
-    start, and the twelve hex digits of the digest after it."""
-    pieces = text.split("~")
-    return [f"{piece.rsplit(':', 1)[-1]}~{after[:12]}" for piece, after in zip(pieces, pieces[1:])]
 
 
 def shape_entities(shape: Any) -> tuple:
