@@ -2548,6 +2548,31 @@ class ButtonTest(Case):
                              "the environment holds the release already: a click restarts the server on it")
         self.assertEqual(stale.call_args.args[0], "0.2.0")
 
+    def test_an_automatic_attempt_waiting_for_nothing_in_use_offers_the_button_and_a_click_joins_it(self) -> None:
+        """Begun by the hourly check, an attempt waits for no page in view and no command running, however long:
+        meanwhile the page offers the update as before (``idle``), and a click (a person's ask) joins the attempt,
+        marking it ``asked``, so its worker waits for no page; it says ``working`` then, and once it switches."""
+        now = time.time()
+        with self.feed("0.2.0", {"0": "0.2.0"}):
+            self.keep(outcome="underway", at=now - 10 * auto_update.HOUR, beat=now - 60, phase="waiting", asked=False)
+            self.assertEqual(auto_update.button(now=now), {"version": "0.1.0", "latest": "0.2.0", "state": "idle"},
+                             "waiting ten hours, its worker beating: no bound, nothing forced")
+            with mock.patch.object(auto_update.subprocess, "Popen", side_effect=AssertionError("none begun")):
+                state, joined = auto_update._claim(release="latest", wanted="0.2.0", version="0.1.0", automatic=False)
+            self.assertEqual((state, joined["asked"], auto_update.last()["asked"]), (auto_update.UNDERWAY, True, True))
+            self.assertEqual(auto_update.button(now=now)["state"], "working", "asked: it says so")
+            again, _found = auto_update._claim(release="latest", wanted="0.2.0", version="0.1.0", automatic=True)
+            self.assertEqual(again, auto_update.UNDERWAY, "the check finds it underway: none begun beside it")
+            self.keep(outcome="underway", at=now - 10 * auto_update.HOUR, beat=now - 60, phase="switching",
+                      switched=now - 60, asked=False)
+            self.assertEqual(auto_update.button(now=now)["state"], "working", "switching: bound from its switch")
+            self.keep(outcome="underway", at=now - 10 * auto_update.HOUR, beat=now - 60, phase="switching",
+                      switched=now - auto_update.LONGEST_SECONDS - 1)
+            self.assertEqual(auto_update.button(now=now)["cause"], "lost", "a switch past its bound")
+            self.keep(outcome="underway", at=now - 10 * auto_update.HOUR, beat=now - auto_update.LOST_SECONDS - 1,
+                      phase="waiting")
+            self.assertEqual(auto_update.button(now=now)["cause"], "lost", "its worker silent, waiting or not")
+
     def test_a_failure_put_away_stays_away_until_another_attempt(self) -> None:
         now = time.time() - 100
         with self.feed("0.2.0", {"0": "0.2.0"}):
