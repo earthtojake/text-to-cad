@@ -2294,12 +2294,26 @@ async function liveGate() {
     // The engine's absence is the browser's to log (a refused connection), never the page's error.
     const own = errors.splice(heard).filter(error => !/ERR_CONNECTION_REFUSED|Failed to load resource|net::ERR_/.test(error));
     errors.push(...own);
+    // The document the engine stopped under, marked: the page loaded again by the engine's new start has no mark.
+    const address = page.url();
+    await page.evaluate(() => { window.__cadBeforeRestart = true; });
     // On the port the page was served from, as an engine started again takes the port it had.
     cad("cad_server.cli", "server", "start", "--port", new URL(args.url).port);
     stopped = false;
-    // Back: another start of the engine, so the page reloads into the same document once it is clean, live.
-    await page.waitForFunction(() => !document.querySelector("[data-not-live]") && document.querySelector('[data-slot="cad-file-view"] [aria-busy="false"]')
-      && Boolean(window.__cadModelBounds?.()), null, { timeout: 120_000 });
+    // Back: another start of the engine, so the page reloads into the same document once it is clean, live
+    // (`apps/web/src/host/useEngine.ts`). The old document is live again a moment before the reload replaces it, so
+    // the wait is for the new document (no mark), across the navigation, never on the old one.
+    try {
+      await page.waitForFunction(() => !window.__cadBeforeRestart && !document.querySelector("[data-not-live]")
+        && document.querySelector('[data-slot="cad-file-view"] [aria-busy="false"]') && Boolean(window.__cadModelBounds?.()),
+      null, { timeout: 120_000 });
+    } catch (error) {
+      const seen = await page.evaluate(() => ({ reloaded: !window.__cadBeforeRestart, notLive: Boolean(document.querySelector("[data-not-live]")),
+        busy: document.querySelector('[data-slot="cad-file-view"] [aria-busy]')?.getAttribute("aria-busy") ?? null,
+        bounds: Boolean(window.__cadModelBounds?.()), address: location.href })).catch(failed => ({ evaluate: String(failed) }));
+      throw new Error(`the page was not back on a new document, live and drawn: ${JSON.stringify(seen)} (${error.message})`);
+    }
+    if (page.url() !== address) failures.push(`live: the page came back at ${page.url()}, not ${address}`);
     await painted(page);
     const back = coverage(PNG.sync.read(await page.locator("canvas").first().screenshot()));
     if (back < 0.01) failures.push(`live: nothing drawn once the engine was back (${back.toFixed(4)})`);
