@@ -64,7 +64,7 @@ const idOf = (path: string) => {
 };
 /** A file's document as the engine reads it (`GET /api/documents?path=`): its own file's version another than the document's. */
 const readOf = (path: string) => ({ id: idOf(path), kind: 'step', name: path.split('/').pop()!, version: 'd1',
-  files: [{ name: path.split('/').pop()!, size: 1, version: 'f1' }], exports: [], local: { path, producers: [], sourcePresent: false } });
+  files: [{ name: path.split('/').pop()!, size: 1, version: 'f1' }], exports: [], local: { path } });
 /** A launch of protocol 11, with `more`: the engine's facts in its UI-only metadata, and a document's read, as `readLaunch` puts them. */
 const launchOf = (more: Partial<Launch> & Pick<Launch, 'page' | 'model'>): Launch => ({ protocol: 11, server: facts(),
   ...(more.page === 'viewer' && more.model ? { document: readOf(more.model) as never } : {}), ...more });
@@ -210,7 +210,7 @@ it('every view has the home, but the host\'s file handler shows its file alone',
 it('a launched document is the view\'s first step by its id, opened with the read its launch carried', async () => {
   const { bridge, server } = host({ displayMode: 'fullscreen' });
   const read = { id: ID, kind: 'step', name: 'a.step', version: 'v1', files: [{ name: 'a.step', size: 1, version: 'v1' }], exports: [],
-    local: { path: '/work/a.step', producers: [], sourcePresent: false } };
+    local: { path: '/work/a.step' } };
   render(<App bridge={bridge as any} server={server as any} launch={launchOf({ page: 'viewer', model: '/work/a.step', document: read as any })} />);
   expect(step()).toEqual({ document: ID, place: { view: 'recents' } });
   const document = await viewer.props!.client.documents.open(ID);

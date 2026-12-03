@@ -659,7 +659,7 @@ it('has no file menu on a document with no file of its own, which its name names
   expect(within(await screen.findByRole('menu')).getAllByRole('menuitem').map(item => item.textContent)).not.toContain('Import its folder as a project…');
 });
 
-it('puts Open in › Browser and the host\'s own items (Export) in the file menu; a model\'s Copy path and file manager act on the file it names', async () => {
+it('puts Open in › Browser and the host\'s own items (Export) in the file menu; a model by its id has no file on disk to act on', async () => {
   // No hover: jsdom lays nothing out, so a pointer leaving a submenu's trigger for its items closes it.
   const user = userEvent.setup({ skipHover: true });
   const id = '6f1c2a4e-1b2c-5d3e-8f4a-0123456789ab';
@@ -669,26 +669,18 @@ it('puts Open in › Browser and the host\'s own items (Export) in the file menu
   const exportMenu = <DropdownMenuSub><DropdownMenuSubTrigger>Export</DropdownMenuSubTrigger><DropdownMenuSubContent aria-label="Export">
     <DropdownMenuItem data-export-format="step" onSelect={() => exported('step')}>STEP</DropdownMenuItem>
   </DropdownMenuSubContent></DropdownMenuSub>;
-  const modelHost = (script?: string, { actions = perform as Record<string, unknown> } = {}) => ({ ...host, fileActions: { platform: 'darwin', perform: actions }, files: { id: 'one',
-    stat: async (path: string) => ({ path, name: 'bracket', navigationPath: null, ...(script ? { sourceFile: script } : {}),
-      kind: 'file' as const, extension: 'xbf', size: 0 }) } });
+  const modelHost = () => ({ ...host, fileActions: { platform: 'darwin', perform }, files: { id: 'one',
+    stat: async (path: string) => ({ path, name: 'bracket', navigationPath: null, kind: 'file' as const, extension: 'xbf', size: 0 }) } });
   const top = () => screen.getAllByRole('menuitem').map(item => item.textContent);
   const openIn = () => within(screen.getByRole('menu', { name: 'Open in' })).getAllByRole('menuitem').map(item => item.textContent);
-  // A model whose script the engine names: the same menu a file has, on its script.
-  render(<FileViewer file={id} host={modelHost('/m/parts.py') as any} renderers={[renderer]} state={{}} onStateChange={() => {}} fileMenuItems={exportMenu} />);
+  // A model by its id: no file on disk, so no Copy path and no file manager; Open in › Browser and Export.
+  render(<FileViewer file={id} host={modelHost() as any} renderers={[renderer]} state={{}} onStateChange={() => {}} fileMenuItems={exportMenu} />);
   await screen.findByText('shown');
   await user.click(screen.getByRole('button', { name: 'File actions' }));
-  expect(top()).toEqual(['Copy path', 'Copy link', 'Open in', 'Export']);
-  await user.click(screen.getByRole('menuitem', { name: 'Copy path' }));
-  expect(perform['copy-path']).toHaveBeenCalledWith({ path: '/m/parts.py', kind: 'file', id });
-  await user.click(screen.getByRole('button', { name: 'File actions' }));
+  expect(top()).toEqual(['Copy link', 'Open in', 'Export']);
   await user.click(screen.getByRole('menuitem', { name: 'Open in' }));
-  expect(openIn()).toEqual(['Browser', 'Finder']);
-  await user.click(screen.getByRole('menuitem', { name: 'Finder' }));
-  expect(perform.reveal).toHaveBeenCalledWith({ path: '/m/parts.py', kind: 'file', id });
-  // Browser opens the document's own page, by its id, never the script's.
-  await user.click(screen.getByRole('button', { name: 'File actions' }));
-  await user.click(screen.getByRole('menuitem', { name: 'Open in' }));
+  expect(openIn()).toEqual(['Browser']);
+  // Browser opens the document's own page, by its id.
   await user.click(screen.getByRole('menuitem', { name: 'Browser' }));
   expect(perform.browser).toHaveBeenCalledWith({ path: id, kind: 'file', id });
   await user.click(screen.getByRole('button', { name: 'File actions' }));
@@ -699,14 +691,6 @@ it('puts Open in › Browser and the host\'s own items (Export) in the file menu
   await user.click(screen.getByRole('button', { name: 'File actions' }));
   await user.click(screen.getByRole('menuitem', { name: 'Open in' }));
   for (const menu of screen.getAllByRole('menu')) expect(menu.className.split(/\s+/).filter(name => /^w-/.test(name))).toEqual([]);
-  cleanup();
-  // A model whose script is not named: Open in › Browser and Export alone.
-  render(<FileViewer file={id} host={modelHost() as any} renderers={[renderer]} state={{}} onStateChange={() => {}} fileMenuItems={exportMenu} />);
-  await screen.findByText('shown');
-  await user.click(screen.getByRole('button', { name: 'File actions' }));
-  expect(top()).toEqual(['Copy link', 'Open in', 'Export']);
-  await user.click(screen.getByRole('menuitem', { name: 'Open in' }));
-  expect(openIn()).toEqual(['Browser']);
   cleanup();
   // A file on disk: Copy path, Open in (Browser, then Finder on a Mac), then Export.
   open({ host: { ...host, fileActions: { platform: 'darwin', perform } }, fileMenuItems: exportMenu } as any);
@@ -726,7 +710,6 @@ const OPEN_IN = { fileManager: 'finder', targets: [
 
 it('Open in adds the apps the host has for the document\'s file as the menu opens, then Default app, a separator between groups', async () => {
   const user = userEvent.setup({ skipHover: true });
-  const id = '6f1c2a4e-1b2c-5d3e-8f4a-0123456789ab';
   // The submenu as drawn: its rows' names, a separator as a rule.
   const drawn = () => [...screen.getByRole('menu', { name: 'Open in' }).querySelectorAll('[role="menuitem"], [role="separator"]')]
     .map(node => node.getAttribute('role') === 'separator' ? '—' : `${node.textContent}${node.getAttribute('aria-disabled') === 'true' ? ' (disabled)' : ''}`);
@@ -734,7 +717,8 @@ it('Open in adds the apps the host has for the document\'s file as the menu open
   const apps = vi.fn(() => new Promise(resolve => { answer = resolve; }));
   const openApp = vi.fn();
   const perform = { 'copy-path': vi.fn(), reveal: vi.fn() };
-  const view = (actions: object, file = id, stat: object = { navigationPath: null, sourceFile: '/m/bracket.py' }) => render(<FileViewer file={file} renderers={[renderer]} state={{}} onStateChange={() => {}}
+  const XBF = '/m/bracket.xbf';
+  const view = (actions: object, file = XBF, stat: object = {}) => render(<FileViewer file={file} renderers={[renderer]} state={{}} onStateChange={() => {}}
     host={{ ...host, fileActions: { platform: 'darwin', perform, apps, openApp, ...actions }, files: { id: 'one',
       stat: async (path: string) => ({ path, name: 'bracket', kind: 'file' as const, extension: 'xbf', size: 0, ...stat }) } } as any} />);
   const openMenu = async () => {
@@ -748,26 +732,26 @@ it('Open in adds the apps the host has for the document\'s file as the menu open
   await screen.findByText('shown');
   expect(apps).not.toHaveBeenCalled();
   await openMenu();
-  expect(apps).toHaveBeenCalledWith({ path: id, kind: 'file', id }, { signal: expect.any(AbortSignal) });
+  expect(apps).toHaveBeenCalledWith({ path: XBF, kind: 'file', id: XBF }, { signal: expect.any(AbortSignal) });
   expect(drawn()).toEqual(['Finder']);
   await act(async () => answer(OPEN_IN));
   expect(drawn()).toEqual(['Finder', '—', 'Visual Studio Code', 'Cursor', '—', 'Default app']);
   await user.click(screen.getByRole('menuitem', { name: 'Cursor' }));
-  expect(openApp).toHaveBeenLastCalledWith({ path: id, kind: 'file', id }, 'source', 'cursor');
+  expect(openApp).toHaveBeenLastCalledWith({ path: XBF, kind: 'file', id: XBF }, 'source', 'cursor');
   // Asked again at each opening: the answer may have changed.
   await openMenu();
   expect(apps).toHaveBeenCalledTimes(2);
   await act(async () => answer(OPEN_IN));
   await user.click(screen.getByRole('menuitem', { name: 'Visual Studio Code' }));
-  expect(openApp).toHaveBeenLastCalledWith({ path: id, kind: 'file', id }, 'source', 'vscode');
+  expect(openApp).toHaveBeenLastCalledWith({ path: XBF, kind: 'file', id: XBF }, 'source', 'vscode');
   await openMenu();
   await act(async () => answer(OPEN_IN));
   await user.click(screen.getByRole('menuitem', { name: 'Default app' }));
-  expect(openApp).toHaveBeenLastCalledWith({ path: id, kind: 'file', id }, 'source', 'default');
+  expect(openApp).toHaveBeenLastCalledWith({ path: XBF, kind: 'file', id: XBF }, 'source', 'default');
   cleanup();
 
   // The card's: Browser first.
-  view({ perform: { ...perform, browser: vi.fn() } }, id, { navigationPath: null, sourceFile: '/m/bracket.xbf' });
+  view({ perform: { ...perform, browser: vi.fn() } });
   await screen.findByText('shown');
   await openMenu();
   await act(async () => answer(OPEN_IN));

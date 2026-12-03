@@ -276,9 +276,8 @@ ids): they change with the build, so the service computes them from the `index.h
 link — this page's origin, the document's id and the link from `GET /api/local/link`, on every
 document — and Open in › Finder / File Explorer / File manager) of a STEP, XBF, held model (a model's document
 the engine holds), GLB, STL or 3MF page: a submenu of the formats that page's file writes, there at once, as nothing is
-inspected first. A held model's menu also has Copy path and Open in › Finder (File Explorer,
-File manager) on the script that builds it; where that script was moved or deleted, Open in is
-disabled, its hint "The source was moved or deleted." Open in also lists the apps the server finds
+inspected first. A held model's page, named by its id, has no file on disk of its own: its menu has
+no Copy path and no file manager. Open in also lists the apps the server finds
 on this computer for the document's files (`GET /api/local/open-in`, as the menu opens): the
 source's, each export's as "App (file name)", then Default app; a choice is `POST /api/local/open`. The navbar's right end holds no export control: a dismissed
 alert's icon, when there is one, then the view's Display and, for a 3D view or a board, Preview. For a model it captures the displayed revision and writes the document as its code built it: every

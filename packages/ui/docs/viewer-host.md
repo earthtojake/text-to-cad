@@ -9,11 +9,7 @@ shared. Missing optional methods mean an operation is unsupported.
 A view shows a file by its absolute path, or a document the engine holds by its id alone (a
 model's: a lower-case UUID, `cad._engine.ids`). A file's metadata may carry `navigationPath`,
 the on-disk file to act on; null says the document has no file of its own (a
-model's), and then `sourceFile`, where given, is the file it is built from (a model's script, its
-document's `local.producers`): its file menu's Copy path and file manager act on that; with neither,
-its file menu has only what needs no file (Browser, Export). `sourceMissing`
-says the source was moved or deleted (the document's `local.sourcePresent` false): the menu keeps Copy path
-and draws what opens the source disabled with its reason, never an error. A model's navbar and Preview's bar name it by its `name`, with no glyph.
+model's), and its file menu has only what needs no file (Browser, Export). A model's navbar and Preview's bar name it by its `name`, with no glyph.
 A document in a project (`FileViewerProps.project`: a folder a person opened as one, which a document is in by its
 file, a model by its `.xbf`) has the project's name before its own in the navbar, and `[` and `]` move through the
 files of the folder it is in; the search (⌘K) reaches the whole project on screen and every document of the library. Nothing browses the disk outside a project. Python scripts are never
@@ -38,7 +34,7 @@ axis balls, view cube or Quick Edit — and FileViewer draws no navbar.
 
 `fileActions` is what the host can do with the document on screen, each a capability the file
 menu (the navbar's ⋯) offers only where it is given: `copy-path` and `reveal` act on its file on
-disk (a model's: its script, `sourceFile`), and `browser` opens the document's page in the person's
+disk, and `browser` opens the document's page in the person's
 browser (its path or a model's id; the CAD app's, where a launch carried the web viewer's page).
 The ⋯ draws them as Copy path, Copy link and Open in › Browser and the file manager by its name; a home
 card's ⋯ offers Copy path, Copy link and Reveal (a model's card, Copy link alone). `copy-link` copies

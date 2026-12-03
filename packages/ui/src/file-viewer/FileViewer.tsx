@@ -293,17 +293,15 @@ export function FileViewer({ file, name, filePath = null, host, renderers, state
   projectKeys.current = neighbours;
   const arrivingName = arriving && path && arriving.path.replace(/\\/g, "/") === path ? arriving.name : undefined;
   // The on-disk file the view acts on, once its file is read: the file's own path, or none for a document with no file
-  // of its own, whose file menu acts on the file it is built from (`sourceFile`).
+  // of its own (a model's, by its id).
   const navigationPath = shown ? (shown.file.navigationPath === undefined ? shown.file.path : shown.file.navigationPath) : null;
   // The ⋯ menu: what the host can do with the document on screen -- Copy path and Reveal its file on
-  // disk (a model's: the script that builds it, where its metadata names one), its page in the
-  // browser whatever it is -- and the host's own items (`fileMenuItems`: the viewer's Export).
+  // disk, its page in the browser whatever it is -- and the host's own items (`fileMenuItems`: the viewer's Export).
   const perform = host.fileActions?.perform;
   // Open in's apps, where the host has them: asked by the document's own name as the menu opens.
   const appsOf = host.fileActions?.apps;
   const openApp = host.fileActions?.openApp;
-  const onDisk = navigationPath ?? shown?.file.sourceFile ?? null;
-  // A source moved or deleted keeps Copy path (where it was) and draws what opens it disabled.
+  const onDisk = navigationPath;
   const openBeside = host.navigation.openBeside;
   const fileMenu = useMemo(() => {
     const capabilities = new Set((Object.keys(perform ?? {}) as EntryAction[])

@@ -120,9 +120,8 @@ bar in its place and gives it back as it closes. Over a file, left to right:
   at the right, each off at its end (a project of more than one document), or for a document in no
   project, Import its folder as a project (`onImportFolder`, where the host can: its chooser,
   starting at the document's folder, so the person picks the level). Each only where the
-  host's `fileActions` can do it (Copy path and the file manager need a file on disk: a
-  model's act on its script, `sourceFile`, and it has neither where none is named; a source moved
-  or deleted, `sourceMissing`, draws what opens it disabled with its reason), and no ⋯
+  host's `fileActions` can do it (Copy path and the file manager need a file on disk, which a
+  model by its id has not), and no ⋯
   where there is nothing. The menu and its submenus are shadcn's own width.
 
 The logo, Back and Forward, the project's name and the ⋯ are one kind of control: transparent

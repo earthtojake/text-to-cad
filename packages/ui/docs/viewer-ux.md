@@ -161,7 +161,7 @@ frosted surface ([The frosted surface](design-system.md#the-frosted-surface)).
   library), then Previous in project and Next in project with `[` and `]` at the right (a folder of more than one
   document; each off at its end), or, for a document in no project, Import its folder as a project
   (the desktop's chooser opening at its folder, so the person picks the level). Each only where the host can do it. Apps
-  are looked up as the menu opens; where the source was moved or deleted, what would open it is disabled and says why.
+  are looked up as the menu opens.
 - **Moving between documents** is the navbar's and the keys', never a tab in the panel: the project's name goes to its
   page on the home, at the document's folder; `[` and `]` step through the documents of that folder, in the order its page
   lists them (passing a file no page opens), stopping at its ends; and the search (⌘K) reaches the whole project and every document the library knows

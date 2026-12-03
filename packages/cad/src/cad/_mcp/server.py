@@ -646,7 +646,7 @@ class Server:
     def _read(self, model: str) -> dict[str, Any] | None:
         """``model``'s document's read (what ``GET /api/documents/<id>`` answers), which a launch hands the page so
         its first request is for the document's bytes; None where it does not read (the view reads it itself, and
-        says why it cannot). It names a local path, a model's producers and parameters: the page's alone, never in
+        says why it cannot). It names a local path and a model's parameters: the page's alone, never in
         what an agent's tool answers the model (``_DOCUMENT_META``)."""
         from cad._engine.ids import is_id
 

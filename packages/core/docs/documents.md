@@ -25,7 +25,7 @@ interface CadDocument {
   readonly build?: CadDocumentBuild;           // { state: 'idle' | 'building' | 'failed', progress, failure }
   readonly parameters?: CadDocumentParameters; // { rows, preview(values, { signal }) }
   readonly exports?: CadDocumentExports;       // ExportService & { formats }
-  readonly local?: CadDocumentLocal;           // { path, project, producers, sourcePresent }
+  readonly local?: CadDocumentLocal;           // { path, project }
 }
 type CadDocumentChange =
   | { type: 'version'; version: string }       // its files moved: open it again

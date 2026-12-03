@@ -25,8 +25,7 @@ export interface DocumentRead {
   facts?: Record<string, unknown>;
   parameters?: Record<string, unknown>[];
   exports: string[];
-  local?: { path: string; project: { id: string; name: string; root: string; folder: string } | null;
-    producers: Record<string, unknown>[]; sourcePresent: boolean };
+  local?: { path: string; project: { id: string; name: string; root: string; folder: string } | null };
 }
 
 /** What an opening tool tells the page to show. The server decides all of it. */

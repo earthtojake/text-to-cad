@@ -126,7 +126,7 @@ describe("a document's files, kept in the frame by version", () => {
 
 describe("the document reads a view's launches carried", () => {
   const read = (id: string, path: string): DocumentRead => ({ id, kind: 'stl', name: path.split('/').pop()!, version: 'v',
-    files: [{ name: 'a.stl', size: 1, version: 'v' }], exports: [], local: { path, project: null, producers: [], sourcePresent: false } });
+    files: [{ name: 'a.stl', size: 1, version: 'v' }], exports: [], local: { path, project: null } });
   const launch = (model: string, document?: DocumentRead): Launch => ({ protocol: 10, page: 'viewer', model, ...(document ? { document } : {}) });
 
   it('is kept for the first open of its document, by its id or its path, then let go', () => {
