@@ -96,12 +96,14 @@ def lay_core(core: Path, library: Path, dist: Path = LIBCAD / "dist") -> None:
 def wheel_command(source: Path, out: Path, options: list[str] = ()) -> list[str]:
     """The command that builds SOURCE's wheel into OUT, with each of OPTIONS as a build backend setting: `python -m
     build` where this interpreter has it, else uv where it is on PATH, else pip, which every Python carries."""
-    settings = [f"--config-settings={option}" for option in options]
-    if importlib.util.find_spec("build") is not None:
-        return [sys.executable, "-m", "build", "--wheel", "--outdir", str(out), *settings, str(source)]
+    if importlib.util.find_spec("build") is not None:  # build and uv name it --config-setting, pip --config-settings
+        return [sys.executable, "-m", "build", "--wheel", "--outdir", str(out),
+                *(f"--config-setting={option}" for option in options), str(source)]
     if shutil.which("uv"):
-        return ["uv", "build", "--wheel", "--out-dir", str(out), *settings, str(source)]
-    return [sys.executable, "-m", "pip", "wheel", "--no-deps", "--wheel-dir", str(out), *settings, str(source)]
+        return ["uv", "build", "--wheel", "--out-dir", str(out), *(f"--config-setting={option}" for option in options),
+                str(source)]
+    return [sys.executable, "-m", "pip", "wheel", "--no-deps", "--wheel-dir", str(out),
+            *(f"--config-settings={option}" for option in options), str(source)]
 
 
 def build(out: Path, library: Path | None, platform: str | None, dist: Path = LIBCAD / "dist") -> Path:
