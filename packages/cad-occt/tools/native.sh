@@ -9,5 +9,7 @@ DEFINES=("${@:4}")
 HERE=$(cd "$(dirname "$0")/.." && pwd)
 LIBS=$(ls "$LIBDIR"/libTK*.so* | grep -E "/libTK(DESTEP|XSBase|BinXCAF|XCAF|Service|Bin|BinL|CAF|LCAF|CDF|Mesh|BO|ShHealing|TopAlgo|GeomAlgo|BRep|GeomBase|G3d|G2d|Math|ernel)[-.]")
 source "$HERE/scripts/flags.sh"
+# Every source but the WebAssembly build's own (src/wasi_only.cpp), as scripts/library.sh compiles them
+SOURCES=($(ls "$HERE"/src/*.cpp "$HERE"/src/mesh/*.cpp | grep -v '/wasi_only\.cpp$'))
 g++ "${CORE_FLAGS[@]}" -fPIC -shared -pthread -DOCC_CONVERT_SIGNALS -DNo_Exception -I"$INC" -Wno-deprecated-declarations \
-  ${DEFINES[@]+"${DEFINES[@]}"} "$HERE"/src/{allocation,document,exports,mechanism,mesh,render,step,step_read,topology,viewcore,profile,dxf_read,dxf_pens,dxf_geometry,dxf_hatch,dxf_blocks,dxf_text,dxf_payload}.cpp "$HERE"/src/mesh/*.cpp $LIBS -lz -Wl,-rpath,"$LIBDIR" -o "$OUT"
+  ${DEFINES[@]+"${DEFINES[@]}"} "${SOURCES[@]}" $LIBS -lz -Wl,-rpath,"$LIBDIR" -o "$OUT"
