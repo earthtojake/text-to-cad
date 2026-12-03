@@ -180,6 +180,18 @@ class DecoratorTest(unittest.TestCase):
 
 
 class BuildTest(EngineCase):
+    def test_a_document_is_held_while_its_file_and_the_digest_its_reader_gives_stay_as_they_were(self) -> None:
+        self.write()
+        self.build()
+        path = self.folder / "out/frame.xbf"
+        held = document.load(path, "one")
+        self.assertIs(document.load(path, "one"), held)
+        self.assertIs(document.load(path), held, "a reader with no digest takes the file's state for it")
+        # Other bytes at the file's size and time, which on Windows no stat shows: the digest says so.
+        again = document.load(path, "two")
+        self.assertIsNot(again, held)
+        self.assertIs(document.load(path, "two"), again)
+
     def test_the_document_holds_names_colours_instances_and_element_names(self) -> None:
         self.write()
         reports = self.build()

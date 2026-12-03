@@ -330,7 +330,8 @@ def disk() -> Disk:
 
 def measure(path: str, check: dict[str, Any]) -> dict[str, Any]:
     """``check`` of the STEP or the ``.xbf`` at ``path``, measured in this process, which holds the kernel: the file
-    read (``document.load``: the version this process holds where the file is as it was), then checked in memory by its family's integration (an interference check's,
+    read (``document.load``: the version this process holds where the file's bytes are the ones it read), then
+    checked in memory by its family's integration (an interference check's,
     ``registry.interference_check``; else a manufacturing one's, ``registry.manufacturing_check``). Plain data: the
     integration's answer (``{"measured"}``, ``{"unmeasured"}`` or ``{"refused"}``) with the digest of the bytes it
     measured (``digest``) and what measures here (``by``: ``contract.measuring``) -- or, where the bytes changed
@@ -342,7 +343,7 @@ def measure(path: str, check: dict[str, Any]) -> dict[str, Any]:
     where = Path(path)
     before = digest(where)
     try:
-        source = export.Source.from_loaded(document.load(where))
+        source = export.Source.from_loaded(document.load(where, before))
     except Exception as error:  # noqa: BLE001 - a document that does not read is the check's answer
         return {"unmeasured": {"code": "document_unreadable", "message": f"failed to read {where.name}: {error}"},
                 "digest": before, "by": measuring()}
