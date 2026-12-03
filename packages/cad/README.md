@@ -314,8 +314,9 @@ renumbers the list and every citation in the same change.
     worker**).
 19. **A worker per script, one viewer per computer; a tab selects a document at `/<id>`.** *Every
     document.* A script's library starts its worker or joins the one alive, and builds in its own process
-    where none can run (**A script's worker**). The viewer is started by `cad viewer` and `cad mcp`; a
-    newer release's start replaces an older viewer, forward only. Kernel work runs in a worker or in
+    where none can run (**A script's worker**). The viewer is started, detached and never waited for, by
+    `cad mcp`, `cad viewer`, `cad run` and the kept `cad server start`; a newer release's start replaces an
+    older viewer, forward only. Kernel work runs in a worker or in
     the command that asked, never in the viewer. An id is found from its path alone (the engine's
     **Architecture** and **Starting and updating**).
 20. **Operations on documents are the verbs the CLI exposes; process control is the CLI's alone.**

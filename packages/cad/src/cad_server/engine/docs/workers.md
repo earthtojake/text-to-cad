@@ -38,7 +38,8 @@ A retired worker's documents are their `.xbf` files from then on, and the script
 which takes each model's document whole from its `.xbf` where its key is unchanged (**Build closure**, **The
 store**).
 
-**The viewer** (`cad_server.engine.service`, started by `cad viewer` and `cad mcp`) is one process per
+**The viewer** (`cad_server.engine.service`, started by `cad mcp`, `cad viewer`, `cad run` and the kept
+`cad server start`) is one process per
 computer that serves the pages and the CAD app on port 3245 and loads no kernel. It knows the live models from the
 record alone (`cad_server.engine.live`): a document a live worker lists is that worker's, its page reads its `.xbf`
 as it reads any file, and a page that shows it holds a lease on the worker while it does. What a page asks of a

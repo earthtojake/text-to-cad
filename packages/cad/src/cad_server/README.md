@@ -113,7 +113,7 @@ cad_server/
   ([the transport's README](../cad_mcp/README.md)).
 - **`cad run`**: a program exactly as `uv run` runs it, with cad pinned at this release and the
   integrations its imports use (`_internal/extras.py`, `_internal/scan.py`), in an environment the engine
-  makes.
+  makes. It starts the viewer where none runs, detached: never waited for, and silent where it cannot start.
 - **`cad viewer [FILE|FOLDER ...]`** starts the viewer where none runs and opens its page: each file's, a folder as a
   project.
 - **`cad doctor`**: one read-only report: this cad's release, its Python, where it runs from (the environment,

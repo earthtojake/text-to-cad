@@ -183,8 +183,10 @@ and `x.py::fn` are refused as any other file that is no document is.
 
 Every build runs in its script's worker, or in its own process where none can run (**A script's worker**).
 `export`, `inspect`, `snapshot`, `dfm`, `fea` and `share` read the file in the command's own process (cad-occt),
-running what needs the kernel in a process of the installation's base, and need nothing running. `cad viewer` alone
-starts the viewer; `cad status` and `cad stop` never start one, nor does an MCP host closing its session.
+running what needs the kernel in a process of the installation's base, and need nothing running. `cad viewer`, `cad mcp`,
+`cad run` and the kept `cad server start` start the viewer where none runs, detached: `cad run` never waits on it and
+says nothing where it cannot start. `cad status` and `cad stop` never start one, nor does an MCP host closing its
+session.
 `daemon=False` on the Python functions (`Model.build`, `snapshot`) is a seam for tests
 and debugging only: it runs in this process, cold, in no worker.
 
