@@ -266,7 +266,7 @@ it("ends in the panel's foot where the host has a home, pinned, peeking or a pho
       cog: within(foot()!).getByRole('button', { name: 'Settings' }).getAttribute('aria-haspopup'),
     };
   };
-  const whole = { after: 'scroll-area', scrolled: false, ruled: true, padded: false, sticky: [true, true, true], links: ['GitHub', 'Discord', 'Send feedback'], cog: 'menu' };
+  const whole = { after: 'scroll-area', scrolled: false, ruled: true, padded: false, sticky: [true, true, true], links: ['GitHub', 'Discord', 'Send feedback'], cog: 'dialog' };
   expect(placed()).toEqual(whole);
   // Docked, it is the panel's last block before its grip; in a peek, inside the card's clipped content, with no grip.
   expect(foot()!.nextElementSibling?.hasAttribute('data-panel-grip')).toBe(true);
@@ -275,13 +275,14 @@ it("ends in the panel's foot where the host has a home, pinned, peeking or a pho
   // A phone's page: the same foot at the sheet's bottom.
   view.rerender(<AppMenuContext.Provider value={menu as any}>{panel({ mode: 'page' })}</AppMenuContext.Provider>);
   expect([placed(), document.querySelector('aside[data-flat-panel]')!.getAttribute('data-panel-surface')]).toEqual([whole, 'page']);
-  // Its cog opens what is left of the app's menu: the settings and the version, no links.
-  await act(async () => { fireEvent.pointerDown(within(foot()!).getByRole('button', { name: 'Settings' }), { button: 0, ctrlKey: false, pointerType: 'mouse' }); });
-  const settings = await screen.findByRole('menu', { name: 'Settings' });
-  expect([settings.querySelector('[data-menu-theme]') !== null, settings.querySelector('[data-link]:not([data-link="made-by"])'), settings.querySelector('[data-menu-footer]')?.textContent])
-    .toEqual([true, null, 'v0.7.4']);
+  // Its cog opens Settings: the person's settings and the version; the links are the foot's, not About's.
+  await act(async () => { fireEvent.click(within(foot()!).getByRole('button', { name: 'Settings' })); });
+  const settings = await screen.findByRole('dialog', { name: 'Settings' });
+  await act(async () => { fireEvent.click(within(settings).getByRole('tab', { name: 'About' })); });
+  expect([...settings.querySelectorAll('[data-setting]')].map(row => [row.getAttribute('data-setting'), row.firstElementChild!.lastElementChild!.textContent]))
+    .toEqual([['version', 'v0.7.4']]);
   cleanup();
-  // A host with no home hands no menu (its logo opens it), and a panel outside a file viewer has none: no foot.
+  // A host with no home hands no menu (its logo opens Settings), and a panel outside a file viewer has none: no foot.
   render(panel({}));
   expect([foot(), document.querySelector('[data-panel-foot]') !== null]).toEqual([null, true]);
 });

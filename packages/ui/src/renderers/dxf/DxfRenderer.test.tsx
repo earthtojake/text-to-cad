@@ -3,7 +3,6 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { createCadClient } from '@cad/core/client';
 import { fakeCore, fixtureDxf } from '@cad/core/lib/xbf/__fixtures__/served.js';
-import userEvent from '@testing-library/user-event';
 import { FileViewer } from '../../../dist/file-viewer/index.js';
 import { createDxfRenderer } from '../../../dist/renderers/dxf/index.js';
 // Loaded with the file, not inside the first test: the registration imports it lazily.
@@ -211,7 +210,7 @@ it("the host's notice shows at the top-right once the drawing is on screen", asy
   dispose();
 });
 
-it("a DXF's strip is Select (in hand), Draw and Measure, its zoom the corner's pill, no Preview; its Display card the Background alone, no rule and no Reset", async () => {
+it("a DXF's strip is Select (in hand), Draw and Measure, its zoom the corner's pill, no Preview and no Display (its Background is Settings')", async () => {
   const { pane, delivered, dispose } = await openDrawing();
   const inPane = within(pane);
   const strip = inPane.getByRole('group', { name: 'Interaction tools' });
@@ -223,18 +222,8 @@ it("a DXF's strip is Select (in hand), Draw and Measure, its zoom the corner's p
   for (const name of ['Orbit', 'Joints', 'Animation', 'Preview', 'Display settings', 'Projection', 'Explode', 'Clip']) {
     expect(inPane.queryByRole('button', { name }), name).toBeNull();
   }
-  // Its view settings, the navbar's Display: its card the viewport's Background alone, System (the app's theme); a choice is the person's.
-  expect([...pane.querySelectorAll('[data-navbar-view-controls] button')].map(button => button.getAttribute('aria-label'))).toEqual(['Display']);
-  const user = userEvent.setup({ skipHover: true, pointerEventsCheck: 0 });
-  await user.click(inPane.getByRole('button', { name: 'Display' }));
-  const card = document.querySelector<HTMLElement>('[data-display-settings-card]')!;
-  expect([[...card.querySelectorAll('[data-settings-row]')].map(row => [row.getAttribute('data-settings-row'), row.querySelector('[data-field-value]')!.textContent]),
-    card.querySelectorAll('[data-settings-rule]').length, within(card).queryByRole('button', { name: 'Reset' })]).toEqual([[['background', 'System']], 0, null]);
-  // Its dropdown opened as a tap opens it, Dark chosen.
-  fireEvent.pointerDown(within(card).getByRole('button', { name: 'Background' }), { button: 0, ctrlKey: false, pointerType: 'mouse' });
-  expect(screen.getAllByRole('menuitemradio').map(option => [option.textContent, option.getAttribute('data-state')])).toEqual([['System', 'checked'], ['Light', 'unchecked'], ['Dark', 'unchecked']]);
-  fireEvent.click(screen.getByRole('menuitemradio', { name: 'Dark' }));
-  await waitFor(() => expect(inPane.getByRole('button', { name: 'Display' }).getAttribute('data-view-background')).toBe('dark'));
+  // No Display: a drawing has no setting of its own; its Background is the person's, in Settings.
+  expect(pane.querySelector('[data-navbar-view-controls] button')).toBeNull();
   // A drawing always has its Layers (open, or its pill where the view starts it collapsed), one layer its one row.
   expect(pane.querySelector('[data-flat-panel], [data-flat-panel-pill]')).not.toBeNull();
   // Nothing is picked, drawn or measured yet: Quick Edit is its one row, with no attachments, and nothing went anywhere.

@@ -464,8 +464,9 @@ const layered = documentRoutes([{ path: '/models/layered.dxf', id: 'layered.dxf'
 const drawingRoute = (url, root, response, request) => {
   return layered.answer(request, response, url);
 };
-for (const [what, file, route, groups] of [['a 3D view', 'panel.harness', undefined, ['projection', 'display', 'background', 'grid']],
-  ['a flat view', 'layered.dxf', drawingRoute, ['background']]]) {
+// A flat view has no Display: its one view setting, the Background, is the person's, in Settings.
+for (const [what, file, route, groups] of [['a 3D view', 'panel.harness', undefined, ['projection', 'display', 'grid']],
+  ['a flat view', 'layered.dxf', drawingRoute, null]]) {
   test(`${what}: the strip stays at the view's centre as the panel opens and shuts, the picture keeps the whole view under the panel, and a phone's panel is a sheet, its Display the desktop's card`, async (t) => {
     const origin = await serve(t, route);
     const { page, errors } = await newPage(t);
@@ -562,24 +563,27 @@ for (const [what, file, route, groups] of [['a 3D view', 'panel.harness', undefi
     await sheet.waitFor();
     await pane.locator('[data-navbar-panel="left"]').click();
     await sheet.waitFor({ state: 'detached' });
-    // Display opens its card, the desktop's (no bottom sheet), its rows the file's. Pressed over the open sheet, it shuts
-    // the sheet and opens its card, the one press.
-    await pane.locator('[data-navbar-panel="left"]').click();
-    await sheet.waitFor();
-    await pane.locator('[data-display-settings]').click();
-    const card = page.locator('[data-display-settings-card]');
-    await card.waitFor();
-    await sheet.waitFor({ state: 'detached' });
-    assert.deepEqual(await card.locator('[data-settings-row]').evaluateAll(nodes => nodes.map(node => node.getAttribute('data-settings-row'))), groups);
-    assert.equal(await page.locator('[data-slot=drawer-content]').count(), 0, 'no bottom sheet');
-    await settle(page);
-    // On a phone the card is a popover: its X puts it away, and so does a tap on the view, as the sheet's does.
-    await card.getByRole('button', { name: 'Close display settings', exact: true }).click();
-    await card.waitFor({ state: 'detached' });
-    await pane.locator('[data-display-settings]').click();
-    await card.waitFor();
-    await page.mouse.click(200, 500);
-    await card.waitFor({ state: 'detached' });
+    if (!groups) assert.equal(await pane.locator('[data-display-settings]').count(), 0, 'no Display');
+    else {
+      // Display opens its card, the desktop's (no bottom sheet), its rows the file's. Pressed over the open sheet, it shuts
+      // the sheet and opens its card, the one press.
+      await pane.locator('[data-navbar-panel="left"]').click();
+      await sheet.waitFor();
+      await pane.locator('[data-display-settings]').click();
+      const card = page.locator('[data-display-settings-card]');
+      await card.waitFor();
+      await sheet.waitFor({ state: 'detached' });
+      assert.deepEqual(await card.locator('[data-settings-row]').evaluateAll(nodes => nodes.map(node => node.getAttribute('data-settings-row'))), groups);
+      assert.equal(await page.locator('[data-slot=drawer-content]').count(), 0, 'no bottom sheet');
+      await settle(page);
+      // On a phone the card is a popover: its X puts it away, and so does a tap on the view, as the sheet's does.
+      await card.getByRole('button', { name: 'Close display settings', exact: true }).click();
+      await card.waitFor({ state: 'detached' });
+      await pane.locator('[data-display-settings]').click();
+      await card.waitFor();
+      await page.mouse.click(200, 500);
+      await card.waitFor({ state: 'detached' });
+    }
     assert.deepEqual(errors, []);
   });
 }
@@ -791,7 +795,7 @@ test('a shell renderer restores isolated view state on a remount', async (t) => 
   await viewButton(first).click();
   await display.waitFor();
   assert.deepEqual(await display.locator('[data-settings-row]').evaluateAll(rows => rows.map(row => row.getAttribute('data-settings-row'))),
-    ['projection', 'display', 'background', 'grid'], 'the card\'s rows: Projection, Style, Background, Grid');
+    ['projection', 'display', 'grid'], 'the card\'s rows: Projection, Style, Grid');
   await display.locator('[data-settings-select="display"]').click();
   await page.getByRole('menu').locator('[data-display-mode-option]').first().waitFor();
   assert.deepEqual(await page.getByRole('menu').locator('[data-display-mode-option]').allInnerTexts(), ['Solid'], 'an STL of one mesh: Solid alone');

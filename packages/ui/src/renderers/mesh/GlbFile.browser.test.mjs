@@ -159,15 +159,15 @@ async function openAnimation(pane) {
 // Preview's playbar, under the model, for a file with routines (Preview has no panel).
 const playbar = pane => pane.getByRole('toolbar', { name: 'Animation playback', exact: true });
 // Display: the navbar's (`kit/shell/DisplaySettings.jsx`), its card's Style the modes a file offers (an option each),
-// then the Background and Show grid.
+// then Show grid (the Background is the person's, in Settings).
 const displayButton = pane => pane.locator('[data-navbar-view-controls] [data-display-settings]');
-// Display's card opened, its rows read (the modes by id; whether Grid is there; the Background's choices), and shut again.
+// Display's card opened, its rows read (the modes by id; whether Grid is there), and shut again.
 async function displayMenu(pane) {
   const page = pane.page();
   await displayButton(pane).click();
   const card = page.locator('[data-display-settings-card]');
   await card.waitFor();
-  // A choice is a dropdown of the card (Style, Background), its options in its list; Grid a switch of the card's.
+  // A choice is a dropdown of the card (Style), its options in its list; Grid a switch of the card's.
   const choices = async (id, attribute) => {
     await card.locator(`[data-settings-select="${id}"]`).click();
     const options = page.getByRole('menu').locator(`[${attribute}]`);
@@ -177,8 +177,7 @@ async function displayMenu(pane) {
     await page.getByRole('menu').waitFor({ state: 'detached' });
     return values;
   };
-  const rows = { modes: await choices('display', 'data-display-mode-option'), grid: await card.getByRole('switch', { name: 'Show grid', exact: true }).count() === 1,
-    backgrounds: await choices('background', 'data-display-background') };
+  const rows = { modes: await choices('display', 'data-display-mode-option'), grid: await card.getByRole('switch', { name: 'Show grid', exact: true }).count() === 1 };
   await card.getByRole('button', { name: 'Close display settings', exact: true }).click();
   await card.waitFor({ state: 'detached' });
   return rows;
@@ -287,9 +286,9 @@ test('a static GLB opens on its native scene in Select: its tools, its display m
 
   // A GLB has no stack panel of its own: its only settings are Display's, the corner's menu, never over the model.
   assert.equal(await pane.locator('[data-cad-tool-stack] [data-tool-panel]').count(), 0, 'nothing in the tool stack');
-  // Display: its modes (a GLB has no edges to draw: no mode made of them; its two parts, Parts to colour), then Grid and
-  // the Background, every 3D view's, and no settings a mode would bring.
-  assert.deepEqual(await displayMenu(pane), { modes: ['solid', 'parts'], grid: true, backgrounds: ['system', 'light', 'dark'] });
+  // Display: its modes (a GLB has no edges to draw: no mode made of them; its two parts, Parts to colour), then Grid, and
+  // no settings a mode would bring.
+  assert.deepEqual(await displayMenu(pane), { modes: ['solid', 'parts'], grid: true });
   // The panel put away leaves the scene the whole width; let that frame land before comparing pictures.
   await page.waitForFunction(() => document.querySelector('[data-testid="one"] [aria-busy] > div > canvas').width >= 790);
   await settle(page);

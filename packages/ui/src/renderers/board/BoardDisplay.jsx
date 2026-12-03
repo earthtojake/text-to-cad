@@ -6,7 +6,7 @@ import { TreeRowHeading } from "@cad/ui/primitives/tree-row";
 import { parseFileSheetNumberInput } from "../kit/inspector/FileSheet.js";
 import { SliderField } from "../kit/inspector/SliderField.jsx";
 import { CircuitBoard, Cpu, Route, SquareDashed } from "lucide-react";
-import { backgroundGroup, displayGroup } from "../kit/shell/DisplaySettings.jsx";
+import { displayGroup } from "../kit/shell/DisplaySettings.jsx";
 import { PanelSelectRow, PanelSwitchRow } from "../kit/inspector/panelRows.jsx";
 import { BoardBottomSideIcon, BoardTopSideIcon } from "./boardSideIcons.jsx";
 
@@ -105,13 +105,13 @@ export function BoardLayerDisplaySettings({ display, sheet, onChange }) {
 export const BOARD_FLIP_SHORTCUT = "⇧F";
 /**
  * The board's view settings as Display's card draws them (`kit/shell/DisplaySettings.jsx`), the camera's section
- * first: **Side** (Top, Bottom; ⇧F); then the picture's: **Style**, its presets (`boardPresetMode`), and the
- * **Background**. A side chosen is counted as the key counts it (`board_side`).
+ * first: **Side** (Top, Bottom; ⇧F); then the picture's: **Style**, its presets (`boardPresetMode`). The Background is
+ * the person's, Settings'. A side chosen is counted as the key counts it (`board_side`).
  * `defaults`: `{ side, style }`, what a board opened for the first time gets (Reset's).
  * @param {{ display: ReturnType<typeof readBoardDisplay>, sheet?: object | null, onChange(display: object): void,
- *   background?: object | null, defaults?: object | null, t?: Function, used?: ((control: string) => void) | null }} options
+ *   defaults?: object | null, t?: Function, used?: ((control: string) => void) | null }} options
  */
-export function boardViewGroups({ display, sheet = null, onChange, background = null, defaults = null, t = english, used = null }) {
+export function boardViewGroups({ display, sheet = null, onChange, defaults = null, t = english, used = null }) {
   const side = display.side === "bottom" ? "bottom" : "top";
   const sideGroup = { id: "side", label: t("board.text.side"), value: side, data: "data-board-side-option", reset: defaults?.side,
     options: [{ value: "top", label: t("board.text.top"), Icon: BoardTopSideIcon }, { value: "bottom", label: t("board.text.bottom"), Icon: BoardBottomSideIcon }],
@@ -120,5 +120,5 @@ export function boardViewGroups({ display, sheet = null, onChange, background = 
       used?.("board_side");
       onChange({ ...display, side: next });
     } };
-  return [sideGroup, displayGroup(boardPresetMode({ display, sheet, onChange, t }), t, defaults?.style), backgroundGroup(background, t, used)].filter(Boolean);
+  return [sideGroup, displayGroup(boardPresetMode({ display, sheet, onChange, t }), t, defaults?.style)].filter(Boolean);
 }

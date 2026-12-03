@@ -617,11 +617,10 @@ function BoardSurface({ view, data }) {
   const zoom = { ...boardView.zoom, zoomToSelection: () => frameSelectors(selectionRef.current.selected),
     selectionAvailable: selection.selected.length > 0 };
   handover.zoomKeys.current = zoom;
-  // The board's settings as Display's card draws them (`kit/shell/DisplaySettings.jsx`): Side, then Style and
-  // Background. Its Reset puts the side and the preset back to what a board opened for the first time gets
-  // (`BOARD_VIEW_DEFAULTS`), leaving its Background, the person's.
+  // The board's settings as Display's card draws them (`kit/shell/DisplaySettings.jsx`): Side, then Style. Its Reset
+  // puts them back to what a board opened for the first time gets (`BOARD_VIEW_DEFAULTS`); the Background is Settings'.
   const viewGroups = layered ? boardViewGroups({ t, used: controls.used, display, sheet, onChange: setDisplay,
-    background: { value: viewport.background, onChange: viewport.setBackground }, defaults: BOARD_VIEW_DEFAULTS }) : null;
+    defaults: BOARD_VIEW_DEFAULTS }) : null;
   const resetView = () => {
     setDisplay(current => ({ ...selectBoardMode(current, BOARD_VIEW_DEFAULTS.style), side: BOARD_VIEW_DEFAULTS.side }));
   };

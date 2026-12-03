@@ -2,7 +2,7 @@ import React from 'react';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import AxisGizmo from '../../../../dist/renderers/kit/camera/AxisGizmo.js';
-import { displaySections, navigationGroup, viewGroups3d } from '../../../../dist/renderers/kit/shell/DisplaySettings.js';
+import { displaySections, viewGroups3d } from '../../../../dist/renderers/kit/shell/DisplaySettings.js';
 import { ViewerMobileContext } from '../../../../dist/file-viewer/responsive.js';
 import { createViewPlaneOrientationStore } from './viewportCameraKit.js';
 
@@ -99,24 +99,10 @@ it('a finger\'s tap on the shell near a ball picks it; far from every ball, noth
   expect(activate).toHaveBeenCalledTimes(1);
 });
 
-it('Display\'s Navigation: the camera\'s row after Projection, Axis balls then View cube, the person\'s and so never Reset\'s', () => {
-  const onChange = vi.fn();
-  const group = navigationGroup({ value: 'cube', onChange });
-  expect([group.label, group.value, group.options.map((option: { label: string }) => option.label), group.reset]).toEqual(['Navigation', 'cube', ['Axis balls', 'View cube'], undefined]);
-  group.onChange('cube');
-  group.onChange('axes');
-  expect(onChange.mock.calls).toEqual([['axes']]);
-  expect(navigationGroup(null)).toBeNull();
-  const ids = viewGroups3d({ projection: { value: 'orthographic', onChange() {} }, navigation: { value: 'axes', onChange }, grid: { value: false, onChange() {} } })
-    .map((entry: { id: string }) => entry.id);
-  expect(ids).toEqual(['projection', 'navigation', 'grid']);
+it('Display holds the file\'s own alone, in one section: Projection, Style, and Show grid where the file keeps its grid; Navigation is Settings\'', () => {
+  const sections = (grid: object | null) => displaySections(viewGroups3d({ projection: { value: 'orthographic', onChange() {} },
+    mode: { value: 'solid', options: [{ value: 'solid' }], onChange() {} }, grid }))
+    .map((section: { id: string }[]) => section.map(row => row.id));
+  expect(sections({ value: true, onChange() {} })).toEqual([['projection', 'display', 'grid']]);
+  expect(sections(null)).toEqual([['projection', 'display']]);
 });
-
-it('Display\'s two sections: the file\'s own (Projection, Style) over the person\'s (Background, Navigation, Show grid)', () => {
-  const groups = viewGroups3d({ projection: { value: 'orthographic', onChange() {} }, mode: { value: 'solid', options: [{ value: 'solid' }], onChange() {} },
-    background: { value: 'light', onChange() {} }, navigation: { value: 'axes', onChange() {} }, grid: { value: true, onChange() {} } });
-  expect(displaySections(groups).map((section: { id: string }[]) => section.map(row => row.id))).toEqual([['projection', 'display'], ['background', 'navigation', 'grid']]);
-  // Navigation's choices carry their glyphs.
-  expect(navigationGroup({ value: 'axes', onChange() {} }).options.every((option: { Icon?: unknown }) => typeof option.Icon === 'function')).toBe(true);
-});
-
