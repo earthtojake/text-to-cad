@@ -1,0 +1,220 @@
+"""What a page derived, kept on disk through ``/api/derived`` (``cad._viewer.derived``), against a live server of this
+test's own: a piece put is read back by its name and kind in one answer with the ones not held; it is kept in the
+pages' own folder of the cache and never where the command line's reader keeps its meshes; a mesh that reader kept is
+read by the name a page gives it, at the reader's tessellation alone, and a page's put never replaces it; a page of
+another module, a kind that is none and a put a cross-site form could send are refused; and the store opens nothing:
+it is files under the cache folder.
+"""
+
+from __future__ import annotations
+
+import http.client
+import json
+import os
+import shutil
+import struct
+import tempfile
+import threading
+import unittest
+from pathlib import Path
+from unittest import mock
+from urllib.parse import quote
+
+from cad._engine.render.kept import page_reader
+from cad._viewer import derived
+from cad._viewer import handler as handler_module
+from tests.python.support.router import router
+
+MODULE = "ab" * 32
+OTHER = "cd" * 32
+
+
+def pieces(body: bytes, count: int) -> list:
+    """An answer's pieces, in order: each its bytes, None where none is held, ``derived.LATER`` where it says so."""
+    found, at = [], 0
+    for _ in range(count):
+        (length,) = struct.unpack_from("<I", body, at)
+        at += 4
+        if length == derived.NONE:
+            found.append(None)
+        elif length == derived.LATER:
+            found.append(derived.LATER)
+        else:
+            found.append(body[at:at + length])
+            at += length
+    assert at == len(body), (at, len(body))
+    return found
+
+
+class Served:
+    """A server of this test's own, serving pages of module ``MODULE`` from a build of its own, over its own cache."""
+
+    def __init__(self) -> None:
+        self.base = Path(os.path.realpath(tempfile.mkdtemp()))
+        self._saved = {name: os.environ.get(name) for name in ("CAD_ENGINE_DIR", "CAD_STATE_DIR", "CAD_CACHE_DIR")}
+        for name, folder in (("CAD_ENGINE_DIR", "engine"), ("CAD_STATE_DIR", "state"), ("CAD_CACHE_DIR", "cache")):
+            os.environ[name] = str(self.base / folder)
+        self.cache = self.base / "cache"
+        self.dist = self.base / "dist"
+        (self.dist / "libcad").mkdir(parents=True)
+        (self.dist / "index.html").write_text("<!doctype html>", encoding="utf-8")
+        self.serve(MODULE)
+        self.app = router(start=str(self.base), dist_dir=str(self.dist))
+        self.server = handler_module.serve(self.app, "127.0.0.1", 0)
+        self.port = self.server.server_address[1]
+        self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
+        self.thread.start()
+
+    def serve(self, module: str | None) -> None:
+        """The build's manifest names ``module`` (none: no manifest)."""
+        manifest = self.dist / "libcad" / "manifest.json"
+        if module is None:
+            manifest.unlink()
+        else:
+            manifest.write_text(json.dumps({"module": {"wasm": "libcad.wasm", "sha256": module, "bytes": 1}}), encoding="utf-8")
+
+    def close(self) -> None:
+        self.server.shutdown()
+        self.server.server_close()
+        self.thread.join(timeout=5)
+        for name, value in self._saved.items():
+            if value is None:
+                os.environ.pop(name, None)
+            else:
+                os.environ[name] = value
+        shutil.rmtree(self.base, ignore_errors=True)
+
+    def request(self, method: str, target: str, body: bytes | None = None, guard: bool = True):
+        connection = http.client.HTTPConnection("127.0.0.1", self.port, timeout=20)
+        try:
+            headers = {"Host": f"127.0.0.1:{self.port}", **({"x-cad-viewer": "1"} if guard else {})}
+            connection.request(method, target, body=body, headers=headers)
+            response = connection.getresponse()
+            return response.status, {key.lower(): value for key, value in response.getheaders()}, response.read()
+        finally:
+            connection.close()
+
+    def put(self, kind: str, ident: str, data: bytes, module: str = MODULE, guard: bool = True):
+        return self.request("PUT", f"/api/derived?producer={module}&kind={quote(kind)}&id={quote(ident, safe='')}", data, guard)
+
+    def read(self, kind, idents, module: str = MODULE):
+        return self.request("POST", "/api/derived", json.dumps({"producer": module, "kind": kind, "ids": idents}).encode())
+
+    def held(self, kind: str, idents: list[str]) -> list:
+        status, headers, body = self.read(kind, idents)
+        assert status == 200, (status, body[:300])
+        assert headers["content-type"] == "application/octet-stream", headers
+        return pieces(body, len(idents))
+
+    def files(self) -> dict[str, list[str]]:
+        """The cache's part files, by the reader's folder they are in."""
+        found: dict[str, list[str]] = {}
+        for path in sorted((self.cache / "parts").rglob("*.part")):
+            found.setdefault(path.relative_to(self.cache / "parts").parts[0], []).append(path.name)
+        return found
+
+
+class DerivedRouteTestCase(unittest.TestCase):
+    def setUp(self) -> None:
+        self.served = Served()
+        self.addCleanup(self.served.close)
+
+    def test_a_piece_put_is_read_back_by_its_name_and_kind_beside_the_ones_not_held(self) -> None:
+        mesh = bytes(range(256)) * 40
+        self.assertEqual(self.served.put("mesh", "k1@0.25-28.5", mesh)[2], b'{"kept":true}')
+        self.assertEqual(json.loads(self.served.put("structure", "xbf:arm:1-2-3", b'{"prototypes":[]}')[2]), {"kept": True})
+        self.assertEqual(self.served.put("fact", "k1/face/3", b'{"area":2}')[0], 200)
+        self.assertEqual(self.served.put("groups", "k1", b"{}")[0], 200)
+        # In the order asked, each its own bytes, and a name of another kind is none of this one's.
+        self.assertEqual(self.served.held("mesh", ["nope@0.25-28.5", "k1@0.25-28.5", "xbf:arm:1-2-3", "k1"]),
+                         [None, mesh, None, None])
+        self.assertEqual(self.served.held("structure", ["xbf:arm:1-2-3"]), [b'{"prototypes":[]}'])
+        self.assertEqual(self.served.held("fact", ["k1/face/3", "k1/face/4"]), [b'{"area":2}', None])
+        self.assertEqual(self.served.held("groups", ["k1"]), [b"{}"])
+        self.assertEqual(self.served.held("mesh", []), [])
+        # Put again, a piece is the bytes put last.
+        self.served.put("fact", "k1/face/3", b'{"area":3}')
+        self.assertEqual(self.served.held("fact", ["k1/face/3"]), [b'{"area":3}'])
+
+    def test_a_page_s_pieces_are_kept_in_its_own_reader_s_folder_which_no_command_reads(self) -> None:
+        from cad._engine.render.kept import Parts
+
+        self.served.put("mesh", "k1@0.25-28.5", b"page mesh")
+        self.served.put("structure", "xbf:arm:1-2-3", b"{}")
+        self.assertEqual(list(self.served.files()), [page_reader(MODULE)])
+        self.assertEqual(len(self.served.files()[page_reader(MODULE)]), 2)
+        # The command line's reader keeps its meshes in another folder, and finds none of the page's there.
+        reader = Parts()
+        self.assertNotEqual(reader.reader, page_reader(MODULE))
+        self.assertIsNone(reader.get("k1"))
+        self.assertIsNone(reader.get("mesh/k1@0.25-28.5"))
+        # Another module's pages keep theirs in another folder again.
+        self.assertNotEqual(page_reader(OTHER), page_reader(MODULE))
+
+    def test_a_mesh_the_command_line_kept_is_read_by_the_page_s_name_and_never_written_over(self) -> None:
+        from cad._engine.mesh_format import TESSELLATION
+        from cad._engine.render.kept import Parts
+
+        reader = Parts()
+        key = "0123456789abcdef0123456789abcdef"
+        self.assertTrue(reader.put(key, b"the reader's mesh", {"3": "unmeshed"}))
+        # A key a file's claims made of several geometries is kept by the key and its bytes' digest: no page's name.
+        self.assertTrue(reader.put(f"{key[::-1]}~{'9' * 32}", b"a claimed key's mesh", {}))
+        self.assertEqual(self.served.held("mesh", [f"{key}@{TESSELLATION}", f"{key}@0.5-20", f"{key[::-1]}@{TESSELLATION}", key]),
+                         [b"the reader's mesh", None, None, None])
+        # A page's own mesh of that part is kept in the page's folder: the reader's file is as it was, and is the one read.
+        before = reader.path(key).read_bytes()
+        self.served.put("mesh", f"{key}@{TESSELLATION}", b"the page's mesh")
+        self.assertEqual(reader.path(key).read_bytes(), before)
+        self.assertEqual(reader.get(key), (b"the reader's mesh", {"3": "unmeshed"}))
+        self.assertEqual(self.served.held("mesh", [f"{key}@{TESSELLATION}"]), [b"the reader's mesh"])
+        # With the reader's gone (pruned), the page's own is what is held.
+        reader.path(key).unlink()
+        self.assertEqual(self.served.held("mesh", [f"{key}@{TESSELLATION}"]), [b"the page's mesh"])
+
+    def test_a_file_not_whole_is_no_piece(self) -> None:
+        self.served.put("mesh", "k1@0.25-28.5", b"0123456789" * 50)
+        (name,) = self.served.files()[page_reader(MODULE)]
+        (path,) = (self.served.cache / "parts").rglob(name)
+        path.write_bytes(path.read_bytes()[:-7])
+        self.assertEqual(self.served.held("mesh", ["k1@0.25-28.5"]), [None])
+
+    def test_a_long_answer_leaves_the_pieces_after_for_the_next_read(self) -> None:
+        for at in range(4):
+            self.served.put("mesh", f"k{at}@t", bytes([at]) * 1000)
+        with mock.patch.object(derived, "ANSWER_BYTES", 1500):
+            found = self.served.held("mesh", [f"k{at}@t" for at in range(4)] + ["none@t"])
+        self.assertEqual(found, [bytes([0]) * 1000, bytes([1]) * 1000, derived.LATER, derived.LATER, derived.LATER])
+
+    def test_a_page_of_another_module_is_refused_and_reads_nothing_this_one_kept(self) -> None:
+        self.served.put("fact", "k1/face/3", b"{}")
+        status, _headers, body = self.served.read("fact", ["k1/face/3"], module=OTHER)
+        self.assertEqual(status, 409)
+        self.assertEqual(set(json.loads(body)), {"error", "hint"})
+        self.assertEqual(self.served.put("fact", "k1/face/3", b"[]", module=OTHER)[0], 409)
+        self.assertEqual(self.served.held("fact", ["k1/face/3"]), [b"{}"])
+        # A viewer that serves no module keeps none's pieces.
+        self.served.serve(None)
+        self.assertEqual(self.served.read("fact", ["k1/face/3"])[0], 409)
+        self.assertEqual(self.served.put("fact", "k1/face/3", b"[]")[0], 409)
+
+    def test_what_names_no_piece_is_refused(self) -> None:
+        for kind, ident in (("picture", "k1"), ("mesh", ""), ("mesh", "k" * (derived.ID_LENGTH + 1))):
+            with self.subTest(kind=kind, ident=ident[:8]):
+                self.assertEqual(self.served.put(kind, ident, b"x")[0], 400)
+        self.assertEqual(self.served.read("picture", ["k1"])[0], 400)
+        self.assertEqual(self.served.read("mesh", ["k"] * (derived.IDS + 1))[0], 400)
+        self.assertEqual(self.served.read("mesh", "k1")[0], 400)
+        self.assertEqual(self.served.request("POST", "/api/derived", b"[]")[0], 400)
+        self.assertEqual(self.served.files(), {})
+
+    def test_a_put_a_cross_site_form_could_send_and_one_over_its_kind_s_size_are_refused_unread(self) -> None:
+        self.assertEqual(self.served.put("fact", "k1/face/3", b"{}", guard=False)[0], 403)
+        self.assertEqual(self.served.request("POST", "/api/derived", b"{}", guard=False)[0], 403)
+        self.assertEqual(self.served.put("fact", "k1/face/3", b" " * (derived.KINDS["fact"] + 1))[0], 413)
+        self.assertEqual(self.served.files(), {})
+        self.assertEqual(self.served.request("GET", "/api/derived")[0], 405)
+
+
+if __name__ == "__main__":
+    unittest.main()

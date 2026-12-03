@@ -192,6 +192,35 @@ class KeptTest(unittest.TestCase):
         self.assertEqual(first_key, second_key, "the two files' key is one")
         self.assertNotEqual(first, second, "each file's mesh its own")
 
+    def test_a_page_s_name_for_a_mesh_finds_the_one_kept_by_its_own_geometry_and_never_a_claimed_key_s(self) -> None:
+        # What a page asks the viewer's store for (``cad._viewer.derived``): a part's mesh by its geometry key and the
+        # tessellation. A part keyed by its own geometry is kept by that key, so the page reads the very mesh this
+        # reader made; a key a file's claims made is kept by the key and its bytes' digest, which no page names, so a
+        # page is never handed another file's geometry under it.
+        from cad._engine.mesh_format import TESSELLATION
+        from cad._engine.render.kept import Kept, Parts
+        from cad._engine.serve import MeshCache
+        from cad._viewer import derived
+
+        store = derived.Store("ab" * 32, root=self.work / "parts")
+        self.put(0)
+        kept = self.kept()
+        kept.update()
+        self.assertEqual(len(kept.shapes), 2)
+        for key in kept.shapes:
+            self.assertEqual(kept.kept_by[key], key, "kept by its own geometry's key")
+            self.assertEqual(store.get("mesh", f"{key}@{TESSELLATION}"), kept.made[key][0])
+            self.assertIsNone(store.get("mesh", f"{key}@0.5-20"), "a mesh of another tessellation is not this one")
+        path = claimed(self.versions[0], self.work / "a.xbf", "0" * 32)
+        other = Kept(path, parts=Parts(self.work / "parts"), meshes=MeshCache())
+        other.update()
+        (key,) = set(other.shapes)
+        self.assertNotEqual(other.kept_by[key], key, "a claimed key is kept with its bytes' digest")
+        self.assertIsNotNone(Parts(self.work / "parts").get(other.kept_by[key]))
+        self.assertIsNone(store.get("mesh", f"{key}@{TESSELLATION}"))
+        self.assertIsNone(store.get("mesh", f"{other.kept_by[key]}@{TESSELLATION}"),
+                          "nor by the name it is kept by here: a page names a mesh by its structure's key alone")
+
     def test_a_file_libcad_refuses_leaves_what_is_held(self) -> None:
         from cad._engine.snapshot import SnapshotRefused
 

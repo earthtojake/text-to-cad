@@ -3,8 +3,8 @@
 The cache is what cad makes again when it needs it, in its cache folder (``places.cache_dir``: ``CAD_CACHE_DIR``,
 else ``~/.cache/cad``): the CAD kernel environment and the environments ``cad run`` makes (``base/``, one per release
 and set of integrations, ``cad._envs.base``), the engine's bytecode, hulls, MJCF assets, integrations'
-homes, kept interference measurements, the software stills' light and each part's mesh the stills read back by its
-geometry key (``OWN``: ``parts/``), and what the engine derived of each document (``documents/<id>/``: the file's note
+homes, kept interference measurements, the software stills' light, each part's mesh the stills read back by its
+geometry key and what a viewer's pages derived of the documents they read (``OWN``: ``parts/``), and what the engine derived of each document (``documents/<id>/``: the file's note
 and picture, a KiCad board's kept exports, kept checks, and where a shared file's share's files are).
 The library and the settings in the state folder stay, and anything else in the folder, which may be another
 program's.
@@ -17,8 +17,9 @@ program's.
   note an earlier build wrote) or that has none, once nothing in it has been written for ``UNUSED_DAYS``
   (``documents``); the parts' convex hulls, the least recently used first, past ``HULL_BYTES`` (``hulls``); the parts'
   meshes kept for the stills by another reader than this cad's (``parts/<reader>/``: another libcad, another
-  tessellation), the whole-file reads the stills of earlier releases kept (``documents/<id>/stills/``), and this
-  reader's parts, the least recently used first, past ``PARTS_BYTES`` (``parts``); and, where no update is underway (``_tidy``), on Windows each ``cad.exe`` cad's update moved aside in
+  tessellation) and what the pages of another viewer's module kept, the whole-file reads the stills of earlier
+  releases kept (``documents/<id>/stills/``), and this reader's parts and this viewer's pages' pieces together, the
+  least recently used first, past ``PARTS_BYTES`` (``parts``); and, where no update is underway (``_tidy``), on Windows each ``cad.exe`` cad's update moved aside in
   uv's bin folder and could not remove then, and cad's own entries in uv's cache (``uv cache clean cad``: each past
   release stays unpacked there; nothing of another package is touched).
 - ``clean``: all of the cache but the documents' folders (``OWN``), and what ``prune`` removes of it; refused while a
@@ -59,9 +60,10 @@ UNUSED_DAYS = 30
 #: Past it the hulls used longest ago (read or written: ``places.used``) go first, each made again by CoACD, in
 #: minutes, when it is next needed.
 HULL_BYTES = 2**30
-#: The most disk the parts' meshes the stills keep (``parts/``) may take: a gibibyte, the meshes of some tens of
-#: thousands of parts. Past it the parts used longest ago (read or written: ``places.used``) go first, each meshed
-#: again by libcad, in milliseconds, when a still next needs it.
+#: The most disk the parts' meshes the stills keep and what the viewer's pages keep of the documents they read
+#: (``parts/``) may take together: a gibibyte, the meshes of some tens of thousands of parts. Past it the ones used
+#: longest ago (read or written: ``places.used``) go first, each made again by libcad, in milliseconds, when a still
+#: or a page next needs it.
 PARTS_BYTES = 2**30
 # What cad keeps in its cache folder, each made again on demand (the module): ``documents/`` is its documents', and stays.
 OWN = ("base", "pycache", "hulls", "mjcf", "homes", "interference", "stills", "parts")
@@ -86,7 +88,7 @@ def build_parser(prog: str = DEFAULT_PROG):
                     "release folders of 0.11.11 and earlier; the cache's folder of a file that is gone, and of a file "
                     f"no note names once unused for {UNUSED_DAYS} days; past {size(HULL_BYTES)}, the parts' hulls "
                     "used longest ago: about what the CAD kernel takes, each made again when next needed; the parts' "
-                    f"meshes the stills keep of another reader, and past {size(PARTS_BYTES)} those used longest ago. Where no update is underway, also cad's own "
+                    f"meshes the stills and the viewer's pages keep of another reader, and past {size(PARTS_BYTES)} those used longest ago. Where no update is underway, also cad's own "
                     "releases in uv's cache (`uv cache clean cad`) and, on Windows, each cad.exe cad's update moved "
                     "aside. What is in use stays: an environment a process runs from.")
     prune.add_argument("--json", action="store_true",
@@ -235,23 +237,39 @@ def _reader() -> str | None:
         return None
 
 
+def _page_reader() -> str | None:
+    """The folder the pages this cad's viewer serves keep what they derived in (``kept.page_reader``: named by the
+    module its build carries, ``assets.page_module``), or None where it has no build of the page."""
+    try:
+        from cad._engine.render.kept import page_reader
+        from cad._viewer.assets import page_module
+
+        module = page_module()
+        return None if module is None else page_reader(module)
+    except Exception:  # noqa: BLE001 - no page here: its folder is another reader's
+        return None
+
+
 def parts() -> tuple[list[tuple[Path, str, str]], list[tuple[Path, int]]]:
-    """What ``prune`` removes of the parts' meshes the stills keep (``kept.Parts``): each folder of another reader than
-    this cad's and each whole-file read an earlier release kept for its stills (``documents/<id>/stills``), as entries
-    of kind ``parts``; and this reader's parts used longest ago (the later of a part's last read and last write:
-    ``places.used``) past ``PARTS_BYTES``, each with the disk it takes, the least recently used first."""
+    """What ``prune`` removes of the parts' meshes the stills keep (``kept.Parts``) and of what the viewer's pages keep
+    beside them (``cad._viewer.derived``): each folder of another reader than this cad's and its viewer's pages', and
+    each whole-file read an earlier release kept for its stills (``documents/<id>/stills``), as entries of kind
+    ``parts``; and of this reader's parts and those pages' pieces together the ones used longest ago (the later of a
+    last read and a last write: ``places.used``) past ``PARTS_BYTES``, each with the disk it takes, the least recently
+    used first."""
     from cad._state.library import DOCUMENTS
 
     going: list[tuple[Path, str, str]] = []
     own = _reader()
+    readers = [name for name in (own, _page_reader() if own is not None else None) if name is not None]
     if own is not None:
         going += [(found, "the parts' meshes another libcad read and meshed", "parts")
-                  for found in _folders(folder() / "parts") if found.name != own]
+                  for found in _folders(folder() / "parts") if found.name not in readers]
     going += [(kept / "stills", "the whole-file reads an earlier release kept for its stills", "parts")
               for kept in _folders(folder() / DOCUMENTS) if (kept / "stills").is_dir()]
     held: list[tuple[float, str, Path, int]] = []
-    if own is not None:
-        for parent, _folders_here, files in os.walk(folder() / "parts" / own):
+    for reader in readers:
+        for parent, _folders_here, files in os.walk(folder() / "parts" / reader):
             for name in files:
                 if name.endswith(".part"):
                     path = os.path.join(parent, name)
@@ -402,7 +420,7 @@ def _remove(going: list[tuple[Path, str, str]], kept: list[tuple[Path, str, str]
             removed["parts"] += [path for path, _taken in dropped]
             space["parts"] += disk
             say(f"removed {len(dropped)} part mesh{'' if len(dropped) == 1 else 'es'} ({size(disk)}): the parts' "
-                f"meshes the stills keep are held to {size(PARTS_BYTES)}, the least recently used going first")
+                f"meshes the stills and the viewer's pages keep are held to {size(PARTS_BYTES)}, the least recently used going first")
     for path, why, _kind in kept:
         say(f"kept {path}: {why}")
     aside, came = _tidy(say) if tidy else ([], None)

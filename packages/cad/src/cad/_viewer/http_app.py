@@ -236,8 +236,8 @@ def _working_folder() -> str:
 CHANGING_METHODS = frozenset({"POST", "PUT", "PATCH", "DELETE"})
 # What to do, said with an error of each status the routes' funnel answers.
 # The API's families, each answered by ``_api``; a 404 names them (``_ROUTES_HINT``).
-API_ROUTES = ("/api/documents", "/api/events", "/api/home", "/api/projects", "/api/server", "/api/settings",
-              "/api/local", "/api/look/environment")
+API_ROUTES = ("/api/documents", "/api/derived", "/api/events", "/api/home", "/api/projects", "/api/server",
+              "/api/settings", "/api/local", "/api/look/environment")
 _ROUTES_HINT = f"the engine's routes are {', '.join(API_ROUTES[:-1])} and {API_ROUTES[-1]}"
 _FUNNEL_HINTS = {400: "fix the request as the error says", 404: "check the path or id", 413: "send less",
                  500: "this is a bug in the CAD server: report it with the error"}
@@ -371,6 +371,8 @@ class CadApp:
         self._reached_by: dict[str, str] = {}
         # A file a project's folder lists that is no document, by its id: its path, for Open in alone (``open_in``).
         self._listed: dict[str, str] = {}
+        # The store of what pages derived (``derived.Store``), by the module that derived it: the one this serves.
+        self._derived_stores: dict[str, object] = {}
         # The page's recorder; an MCP session's requests are counted by its own (``Caller``).
         self.analytics = None
         self.consent_by = "viewer"
@@ -638,6 +640,9 @@ class CadApp:
         head, rest = parts[0], parts[1:]
         if head == "documents":
             return self._document_routes(request, response, rest)
+        if head == "derived" and not rest:
+            return self._methods(request, {"POST": lambda: self._derived_read(request, response),
+                                           "PUT": lambda: self._derived_keep(request, response)})
         if head == "events" and not rest:
             return self._methods(request, {"GET": lambda: self._events(request, response)})
         if head == "home" and not rest:
@@ -988,6 +993,51 @@ class CadApp:
                                 "memo": made.get("memo")}}
 
         self._parameter_answer(response, answer)
+
+    # --- what a page derived: /api/derived ------------------------------------------------
+
+    def _derived(self, producer, kind):
+        """The store of what the pages of module ``producer`` derived (``derived.Store``), for a piece of ``kind``.
+        A kind that is none is a 400; a producer that is not the module this viewer serves its pages -- a page an
+        earlier release left open -- is a 409: the store keeps one module's pieces, and answers them to no other."""
+        from . import derived
+        from .assets import page_module
+
+        if kind not in derived.KINDS:
+            raise ValueError(f"a piece is one of {', '.join(derived.KINDS)}: {kind!r} is none")
+        if not isinstance(producer, str) or producer != page_module(self.dist_dir):
+            raise ApiError(409, "this viewer keeps what the pages it serves derive, and this page is another release's",
+                           "reload the page")
+        store = self._derived_stores.get(producer)
+        if store is None:
+            store = self._derived_stores[producer] = derived.Store(producer)
+        return store
+
+    def _derived_read(self, request, response) -> None:
+        """``POST /api/derived`` with ``{"producer": <module's SHA-256>, "kind": <kind>, "ids": [name, ...]}``: each
+        piece of that kind the store holds by those names, in one answer (``derived.answer``: per name four bytes of
+        length, little-endian, then the bytes; ``derived.NONE`` for one not held, ``derived.LATER`` for one to ask for
+        again). The store is read and nothing else: no document is opened and no process asked (``derived``)."""
+        from . import derived
+
+        self._limit(request, 262144)
+        payload = json.loads(request.body() or b"{}")
+        if type(payload) is not dict or set(payload) != {"producer", "kind", "ids"} or type(payload["ids"]) is not list \
+                or len(payload["ids"]) > derived.IDS:
+            raise ValueError(f'a read of pieces is {{"producer", "kind", "ids": [name, ...]}}, of up to {derived.IDS} names')
+        store = self._derived(payload["producer"], payload["kind"])
+        response.send_bytes(200, derived.answer(store, payload["kind"], payload["ids"]), "application/octet-stream")
+
+    def _derived_keep(self, request, response) -> None:
+        """``PUT /api/derived?producer=<module's SHA-256>&kind=<kind>&id=<name>``, its body the piece: kept in the
+        pages' own folder of the cache (``derived.Store.put``), answered ``{"kept": true}``, or false where the cache
+        cannot be written. A body over the kind's size (``derived.KINDS``) is refused before it is read."""
+        from . import derived
+
+        kind = request.query.get("kind")
+        store = self._derived(request.query.get("producer"), kind)
+        self._limit(request, derived.KINDS[kind])
+        send_json(response, 200, {"kept": store.put(kind, request.query.get("id"), request.body())})
 
     # --- the event stream: /api/events ---------------------------------------------------
 

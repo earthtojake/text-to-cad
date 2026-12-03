@@ -121,6 +121,21 @@ def viewer_dist_dir() -> Path:
     return _RUNTIME / "viewer"
 
 
+def page_module(directory: Path | str | None = None) -> str | None:
+    """The SHA-256 of the module the viewer's pages read kernel documents with (``libcad/manifest.json``, which the
+    page's build wrote beside it in ``directory``, the viewer's built client by default), or None where the build
+    carries none."""
+    import json
+    import re
+
+    try:
+        manifest = Path(directory if directory is not None else viewer_dist_dir()) / "libcad" / "manifest.json"
+        found = json.loads(manifest.read_text(encoding="utf-8"))["module"]["sha256"]
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+    return found if isinstance(found, str) and re.fullmatch(r"[0-9a-f]{64}", found) else None
+
+
 def cad_app_dir() -> Path:
     """Where the CAD app's built page lives: ``CAD_MCP_APP_DIR``, a checkout's build, or the wheel's."""
     override = str(os.environ.get("CAD_MCP_APP_DIR") or "").strip()

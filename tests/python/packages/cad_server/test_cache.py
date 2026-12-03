@@ -243,6 +243,42 @@ class CacheTest(unittest.TestCase):
         self.assertFalse(old.exists())
         self.assertTrue(read.is_file() and new.is_file())
 
+    def test_prune_holds_the_reader_s_parts_and_the_pages_pieces_to_one_cap_and_removes_every_other_reader_s(self) -> None:
+        """The parts' meshes this cad's reader keeps and what its viewer's pages keep beside them (``kept.Parts``,
+        ``cad._viewer.derived``) are held to ``PARTS_BYTES`` together, the ones used longest ago going first whichever
+        folder they are in; a folder of any other reader, and of the pages of another module, goes whole."""
+        from cad._engine.render.kept import Parts, page_reader
+        from cad._viewer import derived
+
+        module = "ab" * 32
+        reader = Parts()
+        pages = derived.Store(module)
+        self.assertTrue(reader.put("old-mesh", b"m" * 20000, {}) and reader.put("new-mesh", b"m" * 20000, {}))
+        self.assertTrue(pages.put("mesh", "old@t", b"p" * 20000) and pages.put("structure", "new", b"p" * 20000))
+        old_mesh, new_mesh = reader.path("old-mesh"), reader.path("new-mesh")
+        old_piece, new_piece = pages.page.path("mesh/old@t"), pages.page.path("structure/new")
+        for path, days in ((old_mesh, 9), (old_piece, 8), (new_mesh, 2), (new_piece, 1)):
+            when = time.time() - days * 86400
+            os.utime(path, (when, when))
+        self.assertIsNotNone(pages.get("mesh", "old@t"))  # read since: used last of all
+        others = [self.cache / "parts" / "another-reader", self.cache / "parts" / page_reader("cd" * 32)]
+        for other in others:
+            (other / "ab").mkdir(parents=True)
+            (other / "ab" / "ab.part").write_bytes(b"m" * 4096)
+        disk = {path: cache._disk(os.lstat(path)) for path in (old_mesh, new_mesh, old_piece, new_piece)}
+        cap = disk[new_piece] + disk[old_piece]  # room for the two used last
+        with mock.patch.object(cache, "PARTS_BYTES", cap), \
+                mock.patch.object(cache, "_page_reader", return_value=page_reader(module)):
+            going, over = cache.parts()
+            code, out, err = _run("prune")
+        self.assertEqual(sorted(path for path, _what, _kind in going), sorted(others))
+        self.assertEqual([path for path, _disk in over], [old_mesh, new_mesh], "used longest ago first, of both folders")
+        self.assertEqual((code, err), (0, ""))
+        self.assertIn(f"removed 2 part meshes ({cache.size(disk[old_mesh] + disk[new_mesh])}): the parts' meshes the "
+                      f"stills and the viewer's pages keep are held to {cache.size(cap)}", out)
+        self.assertFalse(any(path.exists() for path in (old_mesh, new_mesh, *others)))
+        self.assertTrue(old_piece.is_file() and new_piece.is_file())
+
     def test_prune_json_answers_in_one_document_by_kind_what_it_removed_and_freed_and_what_it_kept(self) -> None:
         """``prune --json``: one document and nothing else -- by kind (``KINDS``) the paths removed and the disk that
         freed, the disk freed in all, what came of uv's cache, and each path kept, of which kind and why -- of the

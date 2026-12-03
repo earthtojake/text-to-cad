@@ -57,13 +57,17 @@ FACTS_HELD = 4096
 
 class Parts:
     """Each part's mesh kept on disk by its key (the module docstring), under ``root`` (the cache folder's
-    ``parts``), in the folder of this process's reader."""
+    ``parts``), in the folder of this process's reader; or of the reader ``reader`` names (``reader_folder``): a
+    page's (``cad._viewer.derived``), which keeps what it derived the same way, in a folder no command reads."""
 
-    def __init__(self, root: Path | None = None) -> None:
+    def __init__(self, root: Path | None = None, reader: str | None = None) -> None:
         from cad._state.places import cache_dir, spare_cache_dir
-        from cad._engine.render.stills import _reader
 
-        self.reader = hashlib.blake2b(_reader(), digest_size=10).hexdigest()
+        if reader is None:
+            from cad._engine.render.stills import _reader
+
+            reader = reader_folder(_reader())
+        self.reader = reader
         self.folder = (Path(root) if root is not None else cache_dir() / "parts") / self.reader
         # Where the cache folder refuses the write (a sandbox's), the spare one, laid out as it is.
         self.spare = spare_cache_dir() / "parts" / self.reader if root is None else None
@@ -130,6 +134,17 @@ class Parts:
                 continue
             return True
         return False
+
+
+def reader_folder(named: bytes) -> str:
+    """The folder a reader keeps its parts in (``parts/<reader>``), from what names it."""
+    return hashlib.blake2b(named, digest_size=10).hexdigest()
+
+
+def page_reader(module: str) -> str:
+    """The folder the viewer's pages keep what they derived in (``cad._viewer.derived``), under ``parts``: a reader's
+    of its own, named by the module those pages read with (``module``, its SHA-256), which no command reads."""
+    return reader_folder(json.dumps(["page", module]).encode("utf-8"))
 
 
 class Kept:
