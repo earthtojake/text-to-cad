@@ -14,6 +14,7 @@ JSON, its mesh an XBM2 buffer, its exports the files themselves; nothing here pa
     with cad_occt.open(data, format="dxf") as drawing:
         payload = drawing.drawing()           # the drawing flattened, JSON (include/viewcore.h, vc_drawing)
     png = cad_occt.render(scene, payloads)    # a still drawn in software (include/viewcore.h, vc_render)
+    glb = cad_occt.convert(data, "stl", "glb", name="part.stl")  # a mesh file as another (vc_convert_mesh)
 
 A call the core refuses raises ``Refused`` with the core's one line. Calls on different documents may run at once,
 from any threads (ctypes lets go of the GIL); calls on one document run one after another.
@@ -27,8 +28,8 @@ import weakref
 from importlib import metadata
 from pathlib import Path
 
-__all__ = ["ABI", "OCCT_VERSION", "Document", "Refused", "Unavailable", "library", "modules", "open", "open_shape",
-           "render", "unavailable"]
+__all__ = ["ABI", "OCCT_VERSION", "Document", "MESHES", "Refused", "Unavailable", "convert", "library", "modules", "open",
+           "open_shape", "render", "unavailable"]
 
 __version__ = metadata.version("cad-occt")
 # The package's version is OCCT's release, then this package's build on it.
@@ -40,6 +41,8 @@ _HERE = Path(__file__).resolve().parent
 _NAMES = {"linux": "libcad_occt.so", "darwin": "libcad_occt.dylib", "win32": "cad_occt.dll"}
 _KINDS = {"face": 0, "edge": 1, "vertex": 2}
 _EXPORTS = {"step": "vc_step", "stl": "vc_stl", "3mf": "vc_3mf", "glb": "vc_glb"}
+# The mesh files one is converted between (``convert``).
+MESHES = ("stl", "3mf", "glb")
 _PARTS = ("vc_shape_bytes", "vc_mesh", "vc_unmeshed", "vc_groups", "vc_elements", "vc_measure")
 _ANSWERS = ("vc_structure", *_PARTS, "vc_fact", *_EXPORTS.values(), "vc_drawing")
 # A checkout of the package (an editable install, ``uv sync``'s): the built files are where its scripts leave them.
@@ -132,7 +135,8 @@ def _core() -> ctypes.CDLL:
     if speaks != ABI:
         _failed = _stale(found, f"speaks ABI {speaks}, and this package speaks ABI {ABI}")
         raise Unavailable(_failed)
-    lacking = [name for name in ("vc_open_shape", "vc_open_dxf", *_ANSWERS, "vc_render") if not hasattr(lib, name)]
+    lacking = [name for name in ("vc_open_shape", "vc_open_dxf", *_ANSWERS, "vc_render",
+                                    "vc_convert_mesh") if not hasattr(lib, name)]
     if lacking:
         _failed = _stale(found, f"lacks {', '.join(lacking)}, which ABI {ABI} declares")
         raise Unavailable(_failed)
@@ -156,6 +160,9 @@ def _core() -> ctypes.CDLL:
         getattr(lib, name).argtypes = [ctypes.c_int32, u32p]
     lib.vc_render.argtypes = [ctypes.c_char_p, ctypes.c_uint32, ctypes.c_char_p, ctypes.c_uint32, u32p]
     lib.vc_render.restype = ctypes.c_void_p
+    lib.vc_convert_mesh.argtypes = [ctypes.c_char_p, ctypes.c_uint32, ctypes.c_char_p, ctypes.c_char_p, ctypes.c_char_p,
+                                    ctypes.c_uint32, u32p]
+    lib.vc_convert_mesh.restype = ctypes.c_void_p
     _loaded = lib
     return lib
 
@@ -220,6 +227,29 @@ def render(scene: bytes | str, payloads: bytes = b"") -> bytes:
     at = lib.vc_render(text, len(text), payloads, len(payloads), ctypes.byref(size))
     if not at:
         raise _refused(lib.vc_last_error(), "vc_render")
+    try:
+        return ctypes.string_at(at, size.value)
+    finally:
+        lib.vc_free(at)
+
+
+def convert(data: bytes, source: str, to: str, name: str = "mesh") -> bytes:
+    """A mesh file's bytes (``source``: "stl", "3mf" or "glb") as another of the three (``to``), the bytes ``cad
+    export`` writes of it, no document opened and no kernel used (include/viewcore.h, vc_convert_mesh). ``name`` is
+    the file's name: a refusal says it, and its stem names what is written. A file the core refuses (written as its
+    own kind, not read as ``source``, holding no triangle) raises ``Refused`` with its line."""
+    for kind in (source, to):
+        if kind not in MESHES:
+            raise ValueError(f"no mesh format {kind!r}: stl, 3mf or glb")
+    data = bytes(data)
+    if len(data) >= 2**32:
+        raise Refused(f"the mesh is {len(data)} bytes, more than the core can be given")
+    lib = _core()
+    said = name.encode("utf-8", "surrogateescape")
+    size = ctypes.c_uint32()
+    at = lib.vc_convert_mesh(data, len(data), source.encode(), to.encode(), said, len(said), ctypes.byref(size))
+    if not at:
+        raise _refused(lib.vc_last_error(), "vc_convert_mesh")
     try:
         return ctypes.string_at(at, size.value)
     finally:

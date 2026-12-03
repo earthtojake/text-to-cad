@@ -148,6 +148,15 @@ VC_API uint8_t *vc_3mf(int32_t doc, uint32_t *out_len);
  * configuration sequence and animation as a glTF animation. */
 VC_API uint8_t *vc_glb(int32_t doc, uint32_t *out_len);
 
+/* A mesh file written as another, no document opened and no kernel used: `data` (`from`: "stl", "3mf" or "glb") as
+ * `to` (another of the three), the bytes `cad export` writes of it -- its parts, names, placements, units (made
+ * millimetres), colours and display materials, as export/stl.py, export/threemf.py and export/glb.py write them.
+ * `name` is the file's name: a refusal says it, and its stem names the document. A GLB's textures and animations
+ * are not carried. A file written as its own kind, one that does not read as `from`, or one that holds no triangle
+ * is refused by name (vc_last_error). */
+VC_API uint8_t *vc_convert_mesh(const uint8_t *data, uint32_t size, const char *from, const char *to,
+                                const char *name, uint32_t name_len, uint32_t *out_len);
+
 /* DRAWING. A DXF's modelspace flattened for a 2D view, JSON (schema 4): what the viewer's DXF pane and cad's stills
  * draw, the same on every machine. A handle of any other document refuses it.
  *

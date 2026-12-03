@@ -24,6 +24,7 @@
 #include "core.hpp"
 #include "dxf.hpp"
 #include "exports.hpp"
+#include "mesh/file.hpp"
 #include "profile.hpp"
 #include "render.hpp"
 #include "text.hpp"
@@ -229,7 +230,7 @@ namespace {
 // size past the largest honest reads measured, about 1.8 and 2.2 times theirs (README.md, "Memory": the robot's .xbf
 // peaks at 13.2 times its size, its STEP at 7.4 times). The instance's budget is the smaller of this and the host's.
 constexpr uint64_t READ_FLOOR = uint64_t(256) << 20;
-constexpr uint64_t XBF_TIMES = 24, STEP_TIMES = 16, DXF_TIMES = 32;
+constexpr uint64_t XBF_TIMES = 24, STEP_TIMES = 16, DXF_TIMES = 32, MESH_TIMES = 64;
 size_t read_budget(uint32_t size, uint64_t times) {
   const uint64_t bytes = READ_FLOOR + uint64_t(size) * times;
   return size_t(std::min<uint64_t>(bytes, uint64_t(SIZE_MAX)));
@@ -443,6 +444,19 @@ uint8_t* vc_3mf(int32_t doc, uint32_t* out_len) {
 uint8_t* vc_glb(int32_t doc, uint32_t* out_len) {
   return guarded<uint8_t*>(nullptr, [&] { Held held(doc);
     return result(vc::glb_bytes(whole(*held)), out_len); });
+}
+
+uint8_t* vc_convert_mesh(const uint8_t* data, uint32_t size, const char* from, const char* to, const char* name,
+                         uint32_t name_len, uint32_t* out_len) {
+  return guarded<uint8_t*>(nullptr, [&] {
+    if ((!data && size) || !from || !to) throw std::invalid_argument("no data");
+    // A mesh file's read holds its numbers as doubles and its arrays as the writers read them: no one piece past 64
+    // times the file (256 MB at least), and live at most MESH_TIMES times it over the floor.
+    vc::AllocationLimit bound(std::max<size_t>(size_t(256) << 20, size_t(std::min<uint64_t>(uint64_t(size) * 64, uint64_t(1) << 30))));
+    vc::allow_read(read_budget(size, MESH_TIMES));
+    const std::string file = name && name_len ? std::string(name, name_len) : std::string("mesh");
+    return result(vc::mesh_file::convert(data, size, from, to, file), out_len);
+  });
 }
 
 }  // extern "C"
