@@ -1,14 +1,17 @@
-"""An exclusive lock between processes, held on a file of its own beside what it guards, and the
-state folder's one lock (``state``: ``places.state_dir``), which every change of a small file there holds."""
+"""The state folder's one lock (``state``: ``places.state_dir``), which every change of a small file there holds, held
+by the engine's lock between processes (``cad._engine.file_lock``: ``exclusive``, ``attempt``, which this module's
+callers take from here too)."""
 
 from __future__ import annotations
 
 import contextlib
-import errno
-import sys
 import threading
 from collections.abc import Callable, Iterator
 from pathlib import Path
+
+from cad._engine.file_lock import attempt, exclusive
+
+__all__ = ["STATE_LOCK", "attempt", "exclusive", "state"]
 
 # The state folder's one lock: every read-change-write of a small file there -- the settings, the
 # library of the files a person keeps, the install channels, the telemetry spool and the batches kept, the start of a telemetry sender --
@@ -18,87 +21,6 @@ from pathlib import Path
 # within a window of it, as in 0.11.11 and earlier, which share the state folder. An arrival's sender
 # starts at once whatever it says (a lock made a moment ago says nothing of a sender), then sets it.
 STATE_LOCK = "settings.lock"
-
-# What msvcrt.locking raises when LK_LOCK gives up: it tries ten times, a second apart.
-_WINDOWS_GAVE_UP = {getattr(errno, "EDEADLOCK", errno.EDEADLK), errno.EDEADLK, errno.EACCES}
-
-
-@contextlib.contextmanager
-def exclusive(lock_path: Path, *, waiting: Callable[[], None] | None = None) -> Iterator[None]:
-    """Hold ``lock_path`` exclusively, waiting for any other holder, however long it holds it.
-    ``waiting`` is called once, before that wait, when another process holds the lock. The file
-    stays: deleting it while another process waits on it would hand that process a lock nobody
-    else can see."""
-    with open(lock_path, "a+b") as handle:
-        if sys.platform == "win32":
-            import msvcrt
-
-            handle.seek(0)
-            try:
-                msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
-            except OSError:
-                if waiting is not None:
-                    waiting()
-                while True:
-                    try:
-                        msvcrt.locking(handle.fileno(), msvcrt.LK_LOCK, 1)
-                        break
-                    except OSError as error:
-                        # LK_LOCK gives up after ten seconds; flock below waits for good, so this does too.
-                        if error.errno not in _WINDOWS_GAVE_UP:
-                            raise
-            try:
-                yield
-            finally:
-                handle.seek(0)
-                msvcrt.locking(handle.fileno(), msvcrt.LK_UNLCK, 1)
-        else:
-            import fcntl
-
-            try:
-                fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
-            except BlockingIOError:
-                if waiting is not None:
-                    waiting()
-                fcntl.flock(handle.fileno(), fcntl.LOCK_EX)
-            try:
-                yield
-            finally:
-                fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
-
-
-@contextlib.contextmanager
-def attempt(lock_path: Path) -> Iterator[bool]:
-    """``lock_path`` held exclusively if no one else holds it now, never waited for: yields whether it is held
-    (``exclusive``'s lock, on the same file)."""
-    with open(lock_path, "a+b") as handle:
-        if sys.platform == "win32":
-            import msvcrt
-
-            handle.seek(0)
-            try:
-                msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
-            except OSError:
-                yield False
-                return
-            try:
-                yield True
-            finally:
-                handle.seek(0)
-                msvcrt.locking(handle.fileno(), msvcrt.LK_UNLCK, 1)
-        else:
-            import fcntl
-
-            try:
-                fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
-            except BlockingIOError:
-                yield False
-                return
-            try:
-                yield True
-            finally:
-                fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
-
 
 # The state folders' locks this thread holds now (``state``): a change that runs another under the same lock -- the
 # library's read-change-write called from inside another -- joins the one it holds, as a second hold of the file

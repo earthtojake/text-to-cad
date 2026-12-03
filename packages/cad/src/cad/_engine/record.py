@@ -40,7 +40,6 @@ The standard library alone: a model's worker reads it in the script's own enviro
 from __future__ import annotations
 
 import contextlib
-import errno
 import json
 import os
 import re
@@ -53,6 +52,7 @@ from typing import Any, Iterable, Iterator
 
 from cad._state import places
 from cad._engine.atomic_replace import RETRY_DELAYS_SECONDS, replace_atomic
+from cad._engine.file_lock import exclusive
 
 __all__ = ["LEASE_SECONDS", "READERS", "STARTING_SECONDS", "WORKERS", "Admit", "Entry", "Held", "Lease", "Seen",
            "admit", "alive", "claim", "entries", "entry", "ids_append", "ids_lookup", "ids_said", "read_json", "reader_cap", "shed_order", "survey",
@@ -78,8 +78,6 @@ STARTING_SECONDS = 30.0
 CRASH_LOG_SECONDS = 24 * 3600.0
 # What a worker's state says when it may be asked to go: neither starting, building, previewing nor retiring.
 IDLE = "idle"
-# What msvcrt.locking raises where LK_LOCK gives up.
-_GAVE_UP = {getattr(errno, "EDEADLOCK", errno.EDEADLK), errno.EDEADLK, errno.EACCES}
 # A key, or a release: a name of one folder, never a path.
 _NAME = re.compile(r"[0-9A-Za-z][0-9A-Za-z.+_-]{0,63}")
 
@@ -179,31 +177,8 @@ def _exclusive(path: Path) -> Iterator[None]:
     refusal = places.folder_refusal(folder)
     if refusal is not None:
         raise PermissionError(refusal)
-    with open(path, "a+b") as handle:
-        if places.WINDOWS:
-            import msvcrt
-
-            handle.seek(0)
-            while True:
-                try:
-                    msvcrt.locking(handle.fileno(), msvcrt.LK_LOCK, 1)
-                    break
-                except OSError as error:
-                    if error.errno not in _GAVE_UP:  # LK_LOCK gives up after ten tries a second apart: again
-                        raise
-            try:
-                yield
-            finally:
-                handle.seek(0)
-                msvcrt.locking(handle.fileno(), msvcrt.LK_UNLCK, 1)
-        else:
-            import fcntl
-
-            fcntl.flock(handle.fileno(), fcntl.LOCK_EX)
-            try:
-                yield
-            finally:
-                fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
+    with exclusive(path):
+        yield
 
 
 def _registry() -> contextlib.AbstractContextManager[None]:
