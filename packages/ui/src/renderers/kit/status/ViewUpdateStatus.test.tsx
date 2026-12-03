@@ -58,7 +58,7 @@ it('says the stage of the engine\'s progress event behind the view, for every ki
   const said: Record<string, string> = {};
   for (const [kind, stage, done, total, line] of [
     ['build', 'body', 2, null, 'Building geometry…'], ['build', 'write', 1, 2, 'Writing files 1/2…'],
-    ['import', 'collect', 120, 628, 'Collecting parts 120/628…'], ['export', 'read', 0, null, 'Reading the document…'],
+    ['import', 'read', 0, null, 'Importing model…'], ['export', 'read', 0, null, 'Reading the document…'],
     ['snapshot', 'draw', 0, null, 'Drawing the picture…'], ['inspect-measure', 'measure', 37, 256, 'Measuring parts 37/256…'],
   ] as const) {
     const { unmount } = render(<ViewUpdateStatus status={modelUpdateStatus(loadingProgress(event(kind, stage, done, total)))} />);
