@@ -4,7 +4,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from cad_server.settings import read_section, write_section
+from cad._state.settings import read_section, write_section
 
 
 class SettingsTest(unittest.TestCase):
@@ -33,8 +33,10 @@ class StateFolderTest(unittest.TestCase):
         import time
         from unittest import mock
 
-        from cad_server import analytics, language, updates
-        from cad_server._internal import telemetry_send
+        from cad._telemetry import recorder as analytics
+        from cad._state import language
+        from cad._update import newest as updates
+        from cad._telemetry import send as telemetry_send
 
         tmp = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, tmp, ignore_errors=True)

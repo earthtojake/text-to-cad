@@ -797,7 +797,7 @@ export function createViewCore({ load, workers: most = defaultViewCoreWorkers(),
  * Where the view core's module is, beside the page every server of the viewer serves (the engine's, the share
  * service's, and the CAD app's through its tunnel): a manifest naming the module's file and its SHA-256 (`module`),
  * and the module, which reads an `.xbf` or a STEP and writes a STEP, an STL, a 3MF and a GLB, and draws a DXF. The engine serves them
- * from the libcad package (`cad_server/viewer/libcad.py`); the share service from the viewer's build, which puts
+ * from the libcad package (`cad/_viewer/libcad.py`); the share service from the viewer's build, which puts
  * a copy there (`apps/web/scripts/libcadAssets.mjs`).
  */
 export const VIEW_CORE_PATH = "/libcad/";

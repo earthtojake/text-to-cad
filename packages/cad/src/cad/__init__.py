@@ -62,7 +62,7 @@ _install_font_guard()
 del _install_font_guard
 
 # The library installs nothing of the server's: what the engine's verbs did is told to the functions in
-# cad._engine.api.observers, which the server's commands fill (``cad_server._internal.engine_telemetry``),
+# cad._engine.api.observers, which the server's commands fill (``cad._telemetry.observers``),
 # and a process the server did not start -- a model's own, in the CAD kernel environment -- counts nothing.
 
 # The document types (``cad.registry``), each a subpackage that is a ``DocumentType``. ``cad.model``, the earlier

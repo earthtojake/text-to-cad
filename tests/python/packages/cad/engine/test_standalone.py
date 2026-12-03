@@ -2,7 +2,7 @@
 registry (``cad.registry``, with the producers it gathers: which producer makes a model's files of what
 its body returned) and the table of earlier spellings (``cad._compat.aliases``), and a build loads nothing of them beyond what importing the library itself loads. The engine's modules the server runs
 -- the daemon, the registry, the live models' book, the document cache and the verbs as commands --
-are the server's (``cad_server.engine``, ``test_core_imports``), which takes its application and
+are the server's (``cad._cli.engine_verbs``, ``test_core_imports``), which takes its application and
 telemetry from its own composition root."""
 
 from __future__ import annotations

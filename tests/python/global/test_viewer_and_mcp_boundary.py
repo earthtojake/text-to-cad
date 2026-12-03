@@ -1,9 +1,9 @@
 """The viewer's backend and the CAD app's server are leaves of the server.
 
-Outside `cad_server/viewer/`, `cad_server/mcp/` and the commands that start them (`cli/viewer.py`,
-`cli/mcp.py`, which the CLI registry names by string), no module of the server's
-imports either (the library imports nothing of the server's at all: test_core_imports)
--- except the injected `_internal/engine_host.py` composition root.
+Outside `cad/_viewer/`'s HTTP application, `cad_server/mcp/` and the commands that start them (`cad/_cli/viewer.py`, `cad/_cli/mcp.py`,
+which the CLI registry names by string), no module of the server's imports either (the library imports nothing of the
+server's at all: test_core_imports) -- except the injected `cad/_viewer/host.py` composition root, and the name earlier
+releases start the viewer service by (`cad_server/_internal/engine_daemon.py`, a forwarder to it).
 """
 from __future__ import annotations
 
@@ -12,21 +12,34 @@ import unittest
 
 from tests.python.support.paths import REPO_ROOT
 
-SERVER = REPO_ROOT / "packages/cad/src/cad_server"
-SHELLS = {"cli/viewer.py"}
+SRC = REPO_ROOT / "packages/cad/src"
+# The server's code: the command's, the viewer's and the CAD app's, and what they run on.
+SERVER = ("cad/_cli", "cad/_viewer", "cad/_plugin", "cad/_update", "cad/_telemetry", "cad/_share", "cad/_envs",
+          "cad/_state", "cad/_compat/bridge", "cad_server")
+SHELLS = {"cad/_cli/viewer.py"}
+# What starts the viewer service by the name earlier releases know: its forwarder.
+STARTS = {"cad_server/_internal/engine_daemon.py"}
 
 
 def inside(relative: str) -> bool:
-    return relative.startswith(("viewer/", "mcp/")) or relative in SHELLS
+    return relative.startswith(("cad/_viewer/", "cad_server/mcp/")) or relative in SHELLS
+
+
+# What the viewer's folder holds beside its HTTP application, which the commands and the server reach: the viewer
+# service's process and what it reads of live workers, the composition root, opening a file in another program,
+# where its built pages are, and what's new.
+BESIDE = {"service", "live", "host", "open_in", "open_in_blender", "picker", "assets", "whats_new"}
 
 
 def leaf(name: str) -> bool:
-    return name in ("cad_server.viewer", "cad_server.mcp") or name.startswith(("cad_server.viewer.", "cad_server.mcp."))
+    if name.startswith("cad._viewer."):
+        return name.split(".")[2] not in BESIDE
+    return name == "cad_server.mcp" or name.startswith("cad_server.mcp.")
 
 
 def references(path, relative: str) -> list[str]:
     """Every module the file imports, and every string naming a viewer or MCP module."""
-    package = ["cad_server", *relative.split("/")[:-1]]
+    package = relative.split("/")[:-1]
     found = []
     for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
         if isinstance(node, ast.Import):
@@ -43,9 +56,11 @@ def references(path, relative: str) -> list[str]:
 class ViewerAndMcpAreLeaves(unittest.TestCase):
     def test_nothing_outside_them_imports_them(self):
         offenders = []
-        for path in sorted(SERVER.rglob("*.py")):
-            relative = path.relative_to(SERVER).as_posix()
-            if inside(relative) or relative == "_internal/engine_host.py":
+        files = sorted(path for folder in SERVER for path in (SRC / folder).rglob("*.py"))
+        self.assertGreater(len(files), 100, "the server's code is where this looks")
+        for path in files:
+            relative = path.relative_to(SRC).as_posix()
+            if inside(relative) or relative in STARTS:
                 continue
             offenders += [f"{relative} -> {name}" for name in references(path, relative) if leaf(name)]
         self.assertEqual(offenders, [], "only the application composition root may import viewer/MCP leaves")

@@ -147,13 +147,13 @@ class WhereTest(unittest.TestCase):
 
     @classmethod
     def tearDownClass(cls) -> None:
-        subprocess.run([sys.executable, "-m", "cad_server.engine", "stop"], cwd=cls.folder, env=cls.env,
+        subprocess.run([sys.executable, "-m", "cad._cli.engine_verbs", "stop"], cwd=cls.folder, env=cls.env,
                        capture_output=True, timeout=120)
         shutil.rmtree(cls.folder, ignore_errors=True)
         shutil.rmtree(cls.state, ignore_errors=True)
 
     def where(self, ref: str) -> subprocess.CompletedProcess:
-        return viewer_service.run([sys.executable, "-m", "cad_server.cli", "inspect", "XBF/hand.xbf", ref], cwd=self.folder,
+        return viewer_service.run([sys.executable, "-m", "cad._cli", "inspect", "XBF/hand.xbf", ref], cwd=self.folder,
                                  env=self.env)
 
     def test_where_takes_an_occurrence_path(self) -> None:
@@ -184,7 +184,7 @@ class WhereTest(unittest.TestCase):
         # The engine measures; the command only parses and places: a ref costs it no kernel load.
         code = ("import runpy, sys\n"
                 "sys.argv = ['cadgen', 'inspect', 'XBF/hand.xbf', 'hand/finger.2/face 1']\n"
-                "try:\n    runpy.run_module('cad_server.cli', run_name='__main__')\n"
+                "try:\n    runpy.run_module('cad._cli', run_name='__main__')\n"
                 "except SystemExit as stop:\n    assert not stop.code, stop.code\n"
                 "print(sorted(name for name in sys.modules if name.startswith('OCP.') or name == 'cad._engine.kernel.trace'),"
                 " file=sys.stderr)\n")

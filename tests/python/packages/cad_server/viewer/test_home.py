@@ -1,5 +1,5 @@
 """The home's one read per place (``GET /api/home``), its one row, its changes (``POST /api/home``, the projects opened
-and forgotten) and each place's revision on the event stream (``cad_server.viewer.home``, ``watcher.py``), against a
+and forgotten) and each place's revision on the event stream (``cad._viewer.home``, ``watcher.py``), against a
 live engine's application of this test's own and real files in a folder of its own.
 
 Every place answers one shape, every list one row; a place's revision in its read is the one its ``home`` event
@@ -23,11 +23,11 @@ from unittest import mock
 from urllib.parse import quote
 
 from cad._engine.ids import file_id, stamp
-from cad_server.engine import library as library_module
-from cad_server.viewer import document_files
-from cad_server.viewer import home as home_module
-from cad_server.viewer import walker as walker_module
-from cad_server.viewer import watcher as watcher_module
+from cad._state import library as library_module
+from cad._viewer import document_files
+from cad._viewer import home as home_module
+from cad._viewer import walker as walker_module
+from cad._viewer import watcher as watcher_module
 from tests.python.support.event_stream import PATIENCE, EngineFixture
 
 PNG = base64.b64encode(b"\x89PNG\r\n\x1a\n" + bytes(32)).decode("ascii")

@@ -68,7 +68,7 @@ class VerbsTest(unittest.TestCase):
                                          "CAD_STATE_DIR": str(cls.folder / "state"),
                                          "CAD_CACHE_DIR": str(cls.folder / "cache")},
                                         cls.addClassCleanup)
-        cls.addClassCleanup(cls.run_, "-m", "cad_server.engine", "stop")
+        cls.addClassCleanup(cls.run_, "-m", "cad._cli.engine_verbs", "stop")
         script = cls.folder / "parts.py"
         script.write_text(textwrap.dedent(SCRIPT.format(fail=False)), encoding="utf-8")
         built = cls.run_("parts.py")
@@ -78,7 +78,7 @@ class VerbsTest(unittest.TestCase):
             from cad._engine.client import request
 
             cls.views = [request({"op": "serve", "path": cls.box})["url"]]
-        assert cls.run_("-m", "cad_server.engine", "inspect", cls.bad).returncode == 0
+        assert cls.run_("-m", "cad._cli.engine_verbs", "inspect", cls.bad).returncode == 0
         script.write_text(textwrap.dedent(SCRIPT.format(fail=True)), encoding="utf-8")
         cls.failed = cls.run_("parts.py")
         with script.open("a", encoding="utf-8") as handle:
@@ -90,7 +90,7 @@ class VerbsTest(unittest.TestCase):
         return viewer_service.run([sys.executable, *args], cwd=cls.folder, env=cls.env)
 
     def cli(self, *args: str):
-        return self.run_("-m", "cad_server.engine", *args)
+        return self.run_("-m", "cad._cli.engine_verbs", *args)
 
     def state_line(self, ident: str) -> str:
         """What ``cad inspect`` says the document is now, its times as ``N``."""
@@ -172,7 +172,7 @@ class VerbsTest(unittest.TestCase):
         token = link.partition("token=")[2]
 
         def command(verb: str, *args: str):
-            done = self.run_("-m", "cad_server.cli", verb, *args)
+            done = self.run_("-m", "cad._cli", verb, *args)
             self.assertNotIn(token, done.stdout + done.stderr, f"cad {verb} {args[:1]} says the token")
             return done
 
@@ -202,7 +202,7 @@ class VerbsTest(unittest.TestCase):
         self.assertEqual(self.cli("export", self.box, str(self.folder / "box.step")).returncode, 0)
         closure = self.cli("inspect", "box.step", "--query", "closure")
         self.assertEqual(closure.returncode, 1)
-        self.assertEqual(closure.stderr, "python -m cad_server.engine inspect: box.step holds no build closure: a STEP file "
+        self.assertEqual(closure.stderr, "python -m cad._cli.engine_verbs inspect: box.step holds no build closure: a STEP file "
                                          "carries none, only an .xbf does; inspect the model's .xbf for its closure, or "
                                          "name a ref in the file (cad inspect box.step REF)\n")
         summary = self.cli("inspect", "box.step")
@@ -228,7 +228,7 @@ class VerbsTest(unittest.TestCase):
         self.assertEqual(built.returncode, 0, built.stderr)
 
         def inspect(*options: str):
-            return self.run_("-c", "from cad_server.cli import main; raise SystemExit(main())",
+            return self.run_("-c", "from cad._cli import main; raise SystemExit(main())",
                              "inspect", str(xbf), *options)
 
         closure = inspect("--query", "closure", "--json")
@@ -276,7 +276,7 @@ class MeshTest(unittest.TestCase):
         env = {**os.environ, "PYTHONPATH": str(SRC)}
 
         def inspect(*args: str) -> subprocess.CompletedProcess:
-            return subprocess.run([sys.executable, "-m", "cad_server.engine", "inspect", *args], cwd=folder, env=env,
+            return subprocess.run([sys.executable, "-m", "cad._cli.engine_verbs", "inspect", *args], cwd=folder, env=env,
                                   capture_output=True, text=True, timeout=120)
 
         shown = inspect("rotor.glb")
@@ -285,7 +285,7 @@ class MeshTest(unittest.TestCase):
             "closure     none: a mesh carries none, only an .xbf does"]))
         refused = inspect("rotor.stl")
         self.assertEqual(refused.returncode, 2)
-        self.assertEqual(refused.stderr, "python -m cad_server.engine inspect: rotor.stl is a mesh: it has no B-rep for a "
+        self.assertEqual(refused.stderr, "python -m cad._cli.engine_verbs inspect: rotor.stl is a mesh: it has no B-rep for a "
                                          "ref to name and no build closure (only an .xbf carries one); inspect reads "
                                          "nothing more of it: `cad viewer rotor.stl` shows it, and the document it "
                                          "was exported from, inspected, tells the rest\n")

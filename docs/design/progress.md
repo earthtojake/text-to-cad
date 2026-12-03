@@ -99,7 +99,7 @@ snapshot's frames are the request's, never its document's build: no page is woke
 
 **The page's stream.** A page's event stream (`GET /api/events`, **Wire format**) says a document's files' changes
 as its `document` events, whoever wrote them. Its `build` events, `{"id", "state", "progress", "failure"}`, and the
-document's read's `build` say a model's build as the workers' record says it (`cad_server.engine.live.builds`), read
+document's read's `build` say a model's build as the workers' record says it (`cad._viewer.live.builds`), read
 at the watcher's every look: nothing is written for a page, and no build waits on one. A live worker whose state is
 `building` builds the documents its last frame's `outputs` name (an `.xbf`), and every document it lists while its
 frame names none (its script loading): `building`, `progress` that frame. Once it has answered, a document its run

@@ -1,4 +1,4 @@
-"""The engine counted (``cad_server/_internal/engine_telemetry.py``): the daemon counts each model build it
+"""The engine counted (``cad/_telemetry/observers.py``): the daemon counts each model build it
 answers -- kind ``model``, how it ended, a failure only where the system or the machine caused it, its workers'
 health, cad's own crashes -- for the person who asked it; the server's observer of ``cad._engine.api``, which its
 commands append, counts each export and snapshot, never a build. Each is kept in the spool, and a command or the
@@ -21,8 +21,8 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from cad_server import analytics
-from cad_server._internal import engine_telemetry, telemetry_send
+from cad._telemetry import recorder as analytics
+from cad._telemetry import observers as engine_telemetry, send as telemetry_send
 from tests.python.support import viewer_service
 from tests.python.support.paths import add_sources
 
@@ -90,7 +90,7 @@ class EngineTelemetryTest(unittest.TestCase):
                  "frames": [{"file": "<user>", "function": "<user>", "line": 0},
                             {"file": "cad/_engine/api.py", "function": "_heard", "line": line}]}
         self.assertEqual(engine_telemetry.counts(facts(ok=False, error=bug), "script")["crashes"], [crash])
-        # Raised here, it is the command's to report (``cad_server.cli``): only a script's process reports it itself.
+        # Raised here, it is the command's to report (``cad._cli``): only a script's process reports it itself.
         with mock.patch.object(engine_telemetry, "command", "xbf"):
             self.assertNotIn("crashes", engine_telemetry.counts(facts(ok=False, error={**bug, "here": True}), "command"))
         here = engine_telemetry.counts(facts(ok=False, error={**bug, "here": True}), "script")["crashes"]
@@ -370,7 +370,7 @@ class EngineTelemetryTest(unittest.TestCase):
         kept none; a ``cad`` command counts them as it starts, once, and its file is removed."""
         from cad._engine import api
         from cad._engine import facts as kept
-        from cad_server import cli
+        from cad import _cli as cli
 
         engine = self.tmp / "engine"
         engine.mkdir()
@@ -405,7 +405,7 @@ class EngineTelemetryTest(unittest.TestCase):
         with mock.patch.object(subprocess, "Popen") as popen, mock.patch.dict(os.environ, {"CAD_TELEMETRY": "1"}):
             self.spawn(self.settings)
         [call] = popen.call_args_list
-        self.assertEqual(call.args[0], [sys.executable, "-P", "-m", "cad_server._internal.telemetry_send"])
+        self.assertEqual(call.args[0], [sys.executable, "-P", "-m", "cad._telemetry.send"])
         detached = ({"creationflags": subprocess.CREATE_NO_WINDOW | subprocess.CREATE_NEW_PROCESS_GROUP}
                     if os.name == "nt" else {"start_new_session": True})
         self.assertEqual({key: call.kwargs[key] for key in (*detached, "stdin", "stdout", "stderr")},
@@ -413,7 +413,7 @@ class EngineTelemetryTest(unittest.TestCase):
         self.assertNotIn("CAD_TELEMETRY", call.kwargs["env"])
         # The program itself: it sends what waits, keeps what the receiver did not take, and exits.
         env = {**os.environ, "PYTHONPATH": str(SRC), "CAD_API_URL": "http://127.0.0.1:9"}  # nothing answers there
-        done = subprocess.run([sys.executable, "-P", "-m", "cad_server._internal.telemetry_send"], env=env,
+        done = subprocess.run([sys.executable, "-P", "-m", "cad._telemetry.send"], env=env,
                               capture_output=True, text=True, timeout=120)
         self.assertEqual((done.returncode, done.stdout, done.stderr), (0, "", ""))
         self.assertFalse(self.settings.with_name(analytics.SPOOL).exists())
@@ -447,7 +447,7 @@ class ThroughTheViewerTest(unittest.TestCase):
     def _stop(self) -> None:
         """The test's viewer and workers stopped, every process it started gone before its folder is removed; one
         left is killed and fails the test."""
-        stopped = self.run_in("-m", "cad_server.cli", "stop")
+        stopped = self.run_in("-m", "cad._cli", "stop")
         left = viewer_service.survivors(self.env)
         self.assertEqual(stopped.returncode, 0, stopped.stderr)
         self.assertEqual(left, [], "no engine process of this test's survives it")
@@ -496,7 +496,7 @@ class ThroughTheViewerTest(unittest.TestCase):
         self.assertEqual(script.returncode, 0, script.stderr)
         self.assertEqual(self.run_in("plate.py").returncode, 0)  # unchanged: its xbf taken whole
         # A command exports the xbf the script built: counted by the command, which reads the file itself (no worker).
-        command = self.run_in("-m", "cad_server.cli", "export", "XBF/plate.xbf", "plate.step")
+        command = self.run_in("-m", "cad._cli", "export", "XBF/plate.xbf", "plate.step")
         self.assertEqual(command.returncode, 0, command.stderr)
         self.assertEqual(self.run_in("raises.py").returncode, 1)  # the person's script: count alone
         # Its worker killed mid-build: it kept no facts, so the program that saw it die keeps them, and they are counted
@@ -521,10 +521,10 @@ class ThroughTheViewerTest(unittest.TestCase):
         # The engine stopped first: its CAD app's recorders are senders too, each sending what processes kept a moment
         # after it starts (``Recorder.send_kept``, ``analytics.KEPT_SECONDS``): it takes the kept file aside and puts
         # back what the receiver did not take, so a read of that file beside it may find none.
-        stopped = self.run_in("-m", "cad_server.cli", "stop")
+        stopped = self.run_in("-m", "cad._cli", "stop")
         self.assertEqual(stopped.returncode, 0, stopped.stderr)
         env = {**self.env, "CAD_API_URL": "http://127.0.0.1:9"}
-        sent = subprocess.run([sys.executable, "-P", "-m", "cad_server._internal.telemetry_send"], env=env,
+        sent = subprocess.run([sys.executable, "-P", "-m", "cad._telemetry.send"], env=env,
                               capture_output=True, text=True, timeout=120)
         self.assertEqual(sent.returncode, 0, sent.stderr)
         # Each window kept as its own batch, the viewer's sender among them: their events together.
@@ -566,10 +566,10 @@ class ThroughTheViewerTest(unittest.TestCase):
         pointer, handed = model_id(self.folder / "part.py", "part"), run.stdout.split("SHAPE ", 1)[1].split()[0]
         refused = model_id(self.folder / "part.py", "nowhere")
         for ident in (pointer, handed):
-            done = self.run_in("-m", "cad_server.cli", "export", ident, str(self.folder / f"{ident}.stl"))
+            done = self.run_in("-m", "cad._cli", "export", ident, str(self.folder / f"{ident}.stl"))
             self.assertEqual(done.returncode, 0, done.stderr)
-        self.assertNotEqual(self.run_in("-m", "cad_server.cli", "export", refused, str(self.folder / "x.stl")).returncode, 0)
-        done = self.run_in("-m", "cad_server.cli", "snapshot", pointer, str(self.folder / "part.png"))
+        self.assertNotEqual(self.run_in("-m", "cad._cli", "export", refused, str(self.folder / "x.stl")).returncode, 0)
+        done = self.run_in("-m", "cad._cli", "snapshot", pointer, str(self.folder / "part.png"))
         self.assertEqual(done.returncode, 0, done.stderr)
         spool = self.state / analytics.SPOOL
         spooled = spool.read_text(encoding="utf-8")
@@ -582,10 +582,10 @@ class ThroughTheViewerTest(unittest.TestCase):
         # What the sender sends: the spool taken into a batch, kept beside the settings when nothing answers. The
         # engine stopped first, as in the test above: a recorder of its takes the kept file aside while it sends
         # (``Recorder.send_kept``), so a read of that file beside a live engine may find none.
-        stopped = self.run_in("-m", "cad_server.cli", "stop")
+        stopped = self.run_in("-m", "cad._cli", "stop")
         self.assertEqual(stopped.returncode, 0, stopped.stderr)
         env = {**self.env, "CAD_API_URL": "http://127.0.0.1:9"}
-        sent = subprocess.run([sys.executable, "-P", "-m", "cad_server._internal.telemetry_send"], env=env,
+        sent = subprocess.run([sys.executable, "-P", "-m", "cad._telemetry.send"], env=env,
                               capture_output=True, text=True, timeout=120)
         self.assertEqual(sent.returncode, 0, sent.stderr)
         batch = (self.state / analytics.KEPT).read_text(encoding="utf-8")
@@ -596,9 +596,9 @@ class ThroughTheViewerTest(unittest.TestCase):
                 self.assertNotIn(secret, text, f"the {where} holds {secret}")
 
     def test_a_command_observes_the_engine_once_its_verbs_are_imported_and_never_sooner(self) -> None:
-        done = self.run_in("-c", "import sys, cad_server.cli; print(any(name.startswith('cad._engine') for name in sys.modules)); "
+        done = self.run_in("-c", "import sys, cad._cli; print(any(name.startswith('cad._engine') for name in sys.modules)); "
                                  "from cad._engine import api; print([o.__module__ for o in api.observers])")
-        self.assertEqual(done.stdout.split("\n")[:2], ["False", "['cad_server._internal.engine_telemetry']"], done.stderr)
+        self.assertEqual(done.stdout.split("\n")[:2], ["False", "['cad._telemetry.observers']"], done.stderr)
         model = self.run_in("-c", "import cad; from cad._engine import api; print(api.observers)")
         self.assertEqual(model.stdout.split("\n")[0], "[]", "a model's own process has no observer")
 

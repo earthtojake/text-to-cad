@@ -43,7 +43,7 @@ serves any file.
 Its name is its path's stem (`cad.save(shape, "crate.xbf")` is `crate`); its id is its `.xbf`'s. The handle's `.shape` is the shape passed. Called inside a model's body it is
 refused: a body returns its shape.
 
-**The library.** One file in the state folder, `library.json` ([library.py](../../packages/cad/src/cad_server/engine/library.py); the distribution
+**The library.** One file in the state folder, `library.json` ([library.py](../../packages/cad/src/cad/_state/library.py); the distribution
 names the folder, `places.state_dir`), holds what a person keeps in cad and nothing of a document's content:
 
 ```json
@@ -62,7 +62,7 @@ file is. Nothing else makes one: not an export, not a folder's listing, not a pi
 `reached` is kept only while a page named the file by another path that still reaches it (a file in a linked
 folder is in the project it was reached in). An entry goes once a write of the library finds its file gone, unless it is pinned or a share of it is live
 (`library._kept`): a pinned file comes back with its file (**Forgetting**).
-Recents is every entry (`GET /api/home?place=recents`, `cad_server.viewer.home`): pinned first, then by last
+Recents is every entry (`GET /api/home?place=recents`, `cad._viewer.home`): pinned first, then by last
 activity, the later of a row's `opened` and `updated` (the file's time on disk), with the file's size from the
 same one `stat`; a model's script is never read for it. Starred is the pinned entries. An entry whose file is gone is
 listed `gone`, with no version, size or time, and as it is once it is back (**The home**).

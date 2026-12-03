@@ -21,7 +21,7 @@ add_repo_path("packages/cad/src")
 
 import cad  # noqa: E402
 import cad._engine.api  # noqa: E402
-from cad_server.cli.document_types import build_parser as _build_parser  # noqa: E402
+from cad._cli.document_types import build_parser as _build_parser  # noqa: E402
 
 
 def build_parser():
@@ -90,7 +90,7 @@ class SnapshotTakesThePicture(unittest.TestCase):
                "annotation", "measurements")
 
     def test_snapshot_refuses_browser_options_before_opening_a_source(self) -> None:
-        from cad_server.engine.cli import parser_for
+        from cad._cli.engine_verbs import parser_for
         from cad._engine.snapshot import SnapshotRefused, job_pictures
 
         for option, value in (("animation", "swing"), ("fps", 30)):

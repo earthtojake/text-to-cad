@@ -1,4 +1,4 @@
-"""What a person's terminal gets on top of the plain lines of ``cad plugin install`` (``cad_server/plugin/terminal.py``:
+"""What a person's terminal gets on top of the plain lines of ``cad plugin install`` (``cad/_plugin/terminal.py``:
 ``Screen``, ``play_logo``, ``Live``), unit by unit, and the command run in a pseudo-terminal on a computer of its own
 (``tests/python/support/agent_apps.py``)."""
 
@@ -12,7 +12,7 @@ import time
 import unittest
 import unittest.mock
 
-from cad_server.plugin import computer, terminal
+from cad._plugin import computer, terminal
 from tests.python.support.agent_apps import PluginRuns
 from tests.python.support.paths import REPO_ROOT
 

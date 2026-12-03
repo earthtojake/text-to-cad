@@ -26,7 +26,7 @@ class DeadVersionsStayDeadTest(unittest.TestCase):
     def test_viewer_server_info_schema_version_is_gone(self) -> None:
         self.assertNotIn(
             "VIEWER_SERVER_INFO_SCHEMA_VERSION",
-            (ROOT / "packages/cad/src/cad_server/viewer/http_app.py").read_text(encoding="utf-8"),
+            (ROOT / "packages/cad/src/cad/_viewer/http_app.py").read_text(encoding="utf-8"),
         )
 
     def test_the_glb_container_is_declared_once(self) -> None:

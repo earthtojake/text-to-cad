@@ -65,7 +65,7 @@ class ProjectFolderLastTest(unittest.TestCase):
                                          "CAD_STATE_DIR": str(cls.folder / "state"),
                                          "CAD_CACHE_DIR": str(cls.folder / "cache")},
                                         cls.addClassCleanup)
-        cls.addClassCleanup(viewer_service.run, [sys.executable, "-m", "cad_server.engine", "stop"], env=cls.env)
+        cls.addClassCleanup(viewer_service.run, [sys.executable, "-m", "cad._cli.engine_verbs", "stop"], env=cls.env)
         cls.project = cls.folder / "project"
         cls.project.mkdir()
         (cls.project / "cad.py").write_text(SHADOW, encoding="utf-8")
@@ -75,7 +75,7 @@ class ProjectFolderLastTest(unittest.TestCase):
 
     @classmethod
     def run_(cls, *args: str):
-        return viewer_service.run([sys.executable, "-m", "cad_server.cli", "run", *args], cwd=cls.project, env=cls.env)
+        return viewer_service.run([sys.executable, "-m", "cad._cli", "run", *args], cwd=cls.project, env=cls.env)
 
     def test_a_model_beside_a_cad_py_builds_on_the_library_and_imports_its_own_modules(self) -> None:
         done = self.run_("model.py")
@@ -104,7 +104,7 @@ class ProjectFolderLastTest(unittest.TestCase):
                            ("old.py", ["old.py:2: CadDeprecationWarning: cad.read_step is deprecated; use cad.step.read"]),
                            ("earlier.py", ["earlier.py:2: CadDeprecationWarning: cadgen is deprecated; use cad"])):
             with self.subTest(script=name):
-                done = viewer_service.run([sys.executable, "-m", "cad_server.cli", "run", name], cwd=reads, env=self.env)
+                done = viewer_service.run([sys.executable, "-m", "cad._cli", "run", name], cwd=reads, env=self.env)
                 self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
                 self.assertIn("parts 1", done.stdout, done.stderr)
                 self.assertEqual([line for line in done.stderr.splitlines() if "CadDeprecationWarning" in line], said,
@@ -115,7 +115,7 @@ class ProjectFolderLastTest(unittest.TestCase):
         named.mkdir()
         (named / "cad.py").write_text(textwrap.dedent(MODEL.replace("import parts\n", "").replace("parts.SIZE", "2")),
                                       encoding="utf-8")
-        done = viewer_service.run([sys.executable, "-m", "cad_server.cli", "run", "cad.py"], cwd=named, env=self.env)
+        done = viewer_service.run([sys.executable, "-m", "cad._cli", "run", "cad.py"], cwd=named, env=self.env)
         self.assertNotEqual(done.returncode, 0)
         self.assertIn("under the library's own name 'cad'", done.stdout + done.stderr)
 
@@ -138,7 +138,7 @@ class RunIsHeadlessTest(unittest.TestCase):
                                           self.addCleanup, started=False)
 
     def cad(self, *args: str):
-        return viewer_service.run([sys.executable, "-m", "cad_server.cli", *args], cwd=self.folder, env=self.env,
+        return viewer_service.run([sys.executable, "-m", "cad._cli", *args], cwd=self.folder, env=self.env,
                                   timeout=120)
 
     def viewer(self) -> dict | None:

@@ -21,8 +21,8 @@ from tests.python.packages.fea.test_fea_assembly import _write_assembly
 from tests.python.support.paths import SOURCE_PATH
 
 from cad.results import FeaResult  # noqa: E402
-from cad_server._internal import integration_env  # noqa: E402
-from cad_server.cli import fea  # noqa: E402
+from cad._envs import integration_env  # noqa: E402
+from cad._cli import fea  # noqa: E402
 
 
 @contextlib.contextmanager

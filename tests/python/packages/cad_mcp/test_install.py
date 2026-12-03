@@ -17,7 +17,7 @@ from pathlib import Path
 from unittest import mock
 
 from cad_mcp import serve
-from cad_server._internal import auto_update, launch, tool_install
+from cad._update import auto as auto_update, launch, tool_install
 
 TOOL = Path("/tools/cad")
 

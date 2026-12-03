@@ -29,7 +29,7 @@ from pathlib import Path
 from unittest import mock
 from urllib.parse import quote
 
-from cad_server.viewer.response import file_etag
+from cad._viewer.response import file_etag
 from cad._engine.ids import file_id, stamp
 from tests.python.support import viewer_service
 from tests.python.support.paths import add_sources
@@ -136,7 +136,7 @@ class XbfRouteTest(unittest.TestCase):
 
     @classmethod
     def tearDownClass(cls) -> None:
-        subprocess.run([sys.executable, "-m", "cad_server.engine", "stop"], env={**os.environ, "PYTHONPATH": str(SRC)},
+        subprocess.run([sys.executable, "-m", "cad._cli.engine_verbs", "stop"], env={**os.environ, "PYTHONPATH": str(SRC)},
                        capture_output=True, timeout=120)
         deadline = time.monotonic() + 20
         while any(cls.state.glob("*.door")) and time.monotonic() < deadline:
@@ -153,7 +153,7 @@ class XbfRouteTest(unittest.TestCase):
         code = r"""
 import http.client, json, sys
 from urllib.parse import quote
-from cad_server._internal.engine_host import http_factory
+from cad._viewer.host import http_factory
 from cad._engine.serve import Server
 server = Server(http_factory=http_factory)
 server.start()
@@ -397,7 +397,7 @@ finally:
         trio = self.rows()["trio.xbf"]["id"]
         exported = self.base / "out" / "trio.xbf"
         exported.parent.mkdir()
-        done = viewer_service.run([sys.executable, "-m", "cad_server.cli", "export", trio, str(exported)],
+        done = viewer_service.run([sys.executable, "-m", "cad._cli", "export", trio, str(exported)],
                                  cwd=self.base, env=self.env)
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
         for folder, name, parts in ((self.base / "XBF", "pair.xbf", 2), (exported.parent, "trio.xbf", 3)):
@@ -464,7 +464,7 @@ finally:
         self.assertEqual(ident, file_id(hub), "a model's id is its .xbf's")
         # The person's exports of a model, an .xbf and a STEP, and a copy of a model's own .xbf.
         for target in (exported, folder / "hub.step"):
-            done = run("-m", "cad_server.cli", "export", ident, str(target))
+            done = run("-m", "cad._cli", "export", ident, str(target))
             self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
         shutil.copyfile(arm, folder / "arm-copy.xbf")
         project = self.project(folder)

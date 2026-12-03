@@ -35,7 +35,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 from cad._internal.atomic_replace import write_bytes_atomic
-from cad_server._internal.file_lock import exclusive
+from cad._state.file_lock import exclusive
 from .views import LIVE_SECONDS
 
 LOG = logging.getLogger(__name__)

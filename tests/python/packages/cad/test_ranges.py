@@ -635,7 +635,7 @@ class Ranges(unittest.TestCase):
         import io
         import json
 
-        from cad_server import cli
+        from cad import _cli as cli
 
         document = self.rig()
         called = cad.inspect(document, ranges=True, joint=("elbow",))

@@ -1,7 +1,7 @@
 """The controls a CAD view counts are one vocabulary in three languages.
 
 The page names what a person used (`@cad/ui`'s `usage/controls.js`), cadgen notes only names it
-knows (`cad_server/analytics.py`: `CONTROLS`), and the receiver refuses any other (`apps/api/src/events.mjs`:
+knows (`cad/_telemetry/recorder.py`: `CONTROLS`), and the receiver refuses any other (`apps/api/src/events.mjs`:
 `CONTROLS`). A name one of them lacks is a count lost without a word: the page's never noted, or a whole
 batch refused. The kinds a file is counted as are its document type's (the library's registry,
 `cad.registry`, kernel-free), as the schemas spell them, and the receiver keeps the kinds of the types since
@@ -18,7 +18,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
 PAGE = ROOT / "packages/ui/src/usage/controls.js"
-CADGEN = ROOT / "packages/cad/src/cad_server/analytics.py"
+CADGEN = ROOT / "packages/cad/src/cad/_telemetry/recorder.py"
 RECEIVER = ROOT / "apps/api/src/events.mjs"
 # The kinds of document types cad no longer has: released clients count them, so the receiver keeps reading them.
 RETIRED_KINDS = {"sdf"}
@@ -143,8 +143,8 @@ class TheUpdateWordsAreOneVocabulary(unittest.TestCase):
         import sys
 
         sys.path.insert(0, str(ROOT / "packages/cad/src"))
-        from cad_server import analytics
-        from cad_server._internal import auto_update_helper
+        from cad._telemetry import recorder as analytics
+        from cad._update import updater as auto_update_helper
 
         receiver = RECEIVER.read_text(encoding="utf-8")
         self.assertEqual(sorted(names(CADGEN, "UPDATE_OUTCOMES = frozenset({", "})")),

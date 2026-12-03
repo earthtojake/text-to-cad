@@ -318,11 +318,11 @@ EXEMPT = {
     # cad's update worker: its rename writes no file. It moves a running cad.exe aside, under a name of its own, before
     # uv runs, and puts it back where uv left none. A rename that fails is skipped on purpose: uv then meets the file,
     # and the worker's repair follows.
-    "packages/cad/src/cad_server/_internal/auto_update_helper.py",
+    "packages/cad/src/cad/_update/updater.py",
     # BRIDGE-ONLY: the global install moves the cad command of 0.10.0 to 0.11.11 aside before uv runs, and back where
     # uv failed. Its rename writes no file either. The helper's fallback would copy the command and leave it where it
     # was, so uv would refuse; a rename that fails is skipped, and uv then says why it refused.
-    "packages/cad/src/cad_server/_internal/tool_install.py",
+    "packages/cad/src/cad/_update/tool_install.py",
     # The layout of the page's modules: run by its file by libcad's wheel build too, it imports the standard library
     # alone. Its one rename puts a manifest it wrote beside it in a build's folder, which nothing else holds.
     "packages/cad/src/cad/_libcad/_modules.py",

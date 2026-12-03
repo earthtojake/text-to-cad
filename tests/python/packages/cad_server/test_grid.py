@@ -4,8 +4,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from cad_server import grid
-from cad_server.settings import write_section
+from cad._state import grid
+from cad._state.settings import write_section
 
 
 class GridTest(unittest.TestCase):

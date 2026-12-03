@@ -160,7 +160,7 @@ skills' `cad viewer` link, in the browser pane or the browser.
 
 | Host | CAD's server | Cards |
 | --- | --- | --- |
-| Claude Desktop (Chat and Code tabs) | none: nothing writes an entry in `claude_desktop_config.json`, and `cad plugin install` (`cad_server/plugin/apps.py`'s `claude_desktop`) takes out the `mcpServers.cad` releases 0.7.6 through 0.11.11 wrote there (the rest of the file kept, a copy of the file as it was beside it) | none |
+| Claude Desktop (Chat and Code tabs) | none: nothing writes an entry in `claude_desktop_config.json`, and `cad plugin install` (`cad/_plugin/apps.py`'s `claude_desktop`) takes out the `mcpServers.cad` releases 0.7.6 through 0.11.11 wrote there (the rest of the file kept, a copy of the file as it was beside it) | none |
 | Claude Code (its plugin, `claude mcp add`) | none: the plugin carries the skills alone (`cad plugin install` removes no `claude mcp add` server). claude.ai's directory's copy (`claude-plugin`) carries the skills alone too; its copies through 0.11.11 name one, which lists no tools when Claude Code starts it | none |
 | Claude Code in a terminal | none | it draws none |
 
@@ -185,7 +185,7 @@ A server a Claude host starts anyway is offered no tools, as every app's but Cod
 server again, once flag 1824765482 is on and its view is verified: `.claude-plugin/plugin.json` would name a
 server config of its own (claude.ai's directory's copy stays the skills alone: `scripts/release/plugin_branch.py`
 fails a server in it), and `host.presentation` would name its client. `cad plugin install` takes Claude Desktop's
-old `cad` entry out (`cad_server/plugin/apps.py`'s `claude_desktop`); a server there and in the plugin would
+old `cad` entry out (`cad/_plugin/apps.py`'s `claude_desktop`); a server there and in the plugin would
 list CAD twice in the Code tab.
 
 ## The rules
@@ -274,7 +274,7 @@ list CAD twice in the Code tab.
   counts its use -- tool calls (not the page's plumbing), view activity from each
   view's sync (`focused`), and the files views show (counted by format, once a day,
   as a view adds one to the library) --
-  and sends the counts at most every five minutes (`cad_server/analytics.py`): never a path,
+  and sends the counts at most every five minutes (`cad/_telemetry/recorder.py`): never a path,
   an argument or a file. A Quick Edit that went is counted through the host's `usage`, and
   crashes are reported too: a tool's call or a route that failed for no reason its caller
   gave, and the page's own (`main.tsx`, sent through the app's one workspace once it is up, `host/crashes.ts`; its frames named by the chunks the inline loader
@@ -570,7 +570,7 @@ scripts/install/dev_install.py codex          # run it in the Codex app
 then the build. A build names itself in Settings' About (`vite.config.mjs`, through
 `@cad/ui/build-id`): the release's own build shows `v<VERSION>`, any other
 `v<VERSION>-dev.<commit>`, the commit of the checkout it was built from. `scripts/install/dev_install.py --help` lists every host it takes (CONTRIBUTING.md, "Test In Agent Apps"). A checkout's `cad mcp` serves `apps/mcp/dist` when it exists
-(`CAD_MCP_APP_DIR` overrides it); a wheel serves `cad_server/_runtime/mcp`,
+(`CAD_MCP_APP_DIR` overrides it); a wheel serves `cad/_static/mcp`,
 built by `scripts/bundle/bundle.sh`.
 
 ## Live models

@@ -69,7 +69,7 @@ class OwnPythonTest(unittest.TestCase):
         self.assertTrue(client.request({"op": "pid"}).get("ok"))
 
     def workers(self) -> list[dict]:
-        from cad_server.engine.live import LiveModels
+        from cad._viewer.live import LiveModels
 
         return LiveModels().models()
 

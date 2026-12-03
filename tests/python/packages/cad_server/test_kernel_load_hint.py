@@ -19,9 +19,8 @@ from tests.python.support.paths import add_repo_path
 
 add_repo_path("packages/cad/src")
 
-from cad_server._internal.cli_errors import report_cli_error  # noqa: E402
-from cad_server._internal.kernel_load_hint import (SMART_APP_CONTROL_HINT, kernel_load_hint, native_load_hint,  # noqa: E402
-                                                      system_library_hint)
+from cad._cli.errors import report_cli_error  # noqa: E402
+from cad._envs.kernel_load_hint import SMART_APP_CONTROL_HINT, kernel_load_hint, native_load_hint, system_library_hint
 
 REFUSED = "DLL load failed while importing OCP: Access is denied."
 

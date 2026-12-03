@@ -21,7 +21,7 @@ class SessionHoldTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
         from cad._engine.serve import Server
-        from cad_server._internal.engine_host import http_factory
+        from cad._viewer.host import http_factory
 
         cls.tmp = Path(tempfile.mkdtemp())
         cls.addClassCleanup(shutil.rmtree, cls.tmp, ignore_errors=True)

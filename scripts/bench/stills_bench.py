@@ -79,7 +79,7 @@ def _load() -> str:
 
 def _run(model: Path, out: Path, env: dict[str, str]) -> dict[str, Any]:
     started = time.perf_counter()
-    done = subprocess.run([sys.executable, "-m", "cad_server.cli", "snapshot", str(model), str(out), "--json"],
+    done = subprocess.run([sys.executable, "-m", "cad._cli", "snapshot", str(model), str(out), "--json"],
                           capture_output=True, text=True, env=env, cwd=REPO)
     wall = time.perf_counter() - started
     if done.returncode:

@@ -101,7 +101,7 @@ class SnapshotTest(unittest.TestCase):
     def test_the_cli_prints_what_it_drew_and_its_timings(self) -> None:
         out = self.folder / "wire.png"
         env = {**os.environ, "PYTHONPATH": str(SRC)}
-        done = subprocess.run([sys.executable, "-m", "cad_server.engine", "snapshot", str(self.document), str(out),
+        done = subprocess.run([sys.executable, "-m", "cad._cli.engine_verbs", "snapshot", str(self.document), str(out),
                                "--display", "wireframe", "--grid", "--width", "200", "--height", "160",
                                "--json"], env=env, capture_output=True, text=True, timeout=300)
         self.assertEqual(done.returncode, 0, done.stderr)
@@ -150,7 +150,7 @@ class SnapshotTest(unittest.TestCase):
             self.assertEqual(out.read_bytes(), b"before", said)
         env = {**os.environ, "PYTHONPATH": str(SRC)}
         stale()
-        done = subprocess.run([sys.executable, "-m", "cad_server.engine", "snapshot", str(self.single), str(out),
+        done = subprocess.run([sys.executable, "-m", "cad._cli.engine_verbs", "snapshot", str(self.single), str(out),
                                "--display", '{"exploded": {"enabled": true}}'],
                               env=env, capture_output=True, text=True, timeout=120)
         self.assertEqual(done.returncode, 2)
@@ -338,7 +338,7 @@ class SnapshotTest(unittest.TestCase):
         import contextlib
         import io
 
-        from cad_server.engine import cli
+        from cad._cli import engine_verbs as cli
 
         def run(call) -> tuple[int, str, str]:
             out, err = io.StringIO(), io.StringIO()
@@ -449,7 +449,7 @@ class SnapshotTest(unittest.TestCase):
         import numpy as np
         from PIL import Image
 
-        from cad_server.engine import cli
+        from cad._cli import engine_verbs as cli
 
         folder = Path(tempfile.mkdtemp(prefix="engine-job-")).resolve()
         self.addCleanup(shutil.rmtree, folder, ignore_errors=True)
@@ -458,7 +458,7 @@ class SnapshotTest(unittest.TestCase):
         first = packet["jobs"][0]
         sent = {**packet, "jobs": [{**first, "outputs": [*first["outputs"], {"label": "view 1", "width": 120,
                                                                             "height": 90}]}, *packet["jobs"][1:]]}
-        done = subprocess.run([sys.executable, "-m", "cad_server.engine", "snapshot", "--job", "-", "--out",
+        done = subprocess.run([sys.executable, "-m", "cad._cli.engine_verbs", "snapshot", "--job", "-", "--out",
                                str(folder / "named")], input=json.dumps(sent),
                               env={**os.environ, "PYTHONPATH": str(SRC)},
                               capture_output=True, text=True, timeout=300)
@@ -517,7 +517,7 @@ class SnapshotTest(unittest.TestCase):
         self.assertLess(reach(folder / "opaque.png"), reach(folder / "tight.png") * 0.85)
 
     def test_a_job_is_checked_before_anything_renders(self) -> None:
-        from cad_server.engine import cli
+        from cad._cli import engine_verbs as cli
         from cad._engine.snapshot import job_pictures
 
         folder = Path(tempfile.mkdtemp(prefix="engine-job-refused-")).resolve()
@@ -615,9 +615,9 @@ class SnapshotTest(unittest.TestCase):
                 self.assertEqual((exited.exception.code, found["reason"]), (2, "invalid_argument"))
                 self.assertEqual(found["error"], f"{flag} got JSON with its double quotes taken out: Windows PowerShell "
                                                  "5.1 removes them from a program's arguments. Pipe the packet in instead: "
-                                                 "'<packet>' | python -m cad_server.engine snapshot"
+                                                 "'<packet>' | python -m cad._cli.engine_verbs snapshot"
                                                  f"{'' if flag == '--job' else ' SRC OUT.png'} {flag} -")
-        done = subprocess.run([sys.executable, "-m", "cad_server.cli", "snapshot", "--job", "{input:x}"],
+        done = subprocess.run([sys.executable, "-m", "cad._cli", "snapshot", "--job", "{input:x}"],
                               env={**os.environ, "PYTHONPATH": str(SRC)}, capture_output=True, text=True, timeout=120)
         self.assertEqual((done.returncode, done.stdout, len(done.stderr.splitlines())), (2, "", 1), done.stderr)
         self.assertIn("Pipe the packet in instead: '<packet>' | cad snapshot --job -", done.stderr)

@@ -6,7 +6,7 @@ import { updateAlert } from "./updateAlert.js";
 import { noticeAlert, noticesOf, type Notice, type NoticeDismissals } from "./notices.js";
 
 /**
- * What the update button shows, as the engine says it (its facts' `update`: `cad_server/_internal/auto_update.py`'s
+ * What the update button shows, as the engine says it (its facts' `update`: `cad/_update/auto.py`'s
  * `button`), or null where cad cannot update itself.
  */
 export interface UpdateState {

@@ -355,7 +355,7 @@ class ExportTest(unittest.TestCase):
         import contextlib
         import io
 
-        from cad_server.engine import cli
+        from cad._cli import engine_verbs as cli
 
         def run(*argv: str) -> tuple[int, str, str]:
             out, err = io.StringIO(), io.StringIO()
@@ -455,7 +455,7 @@ class RobotExportTest(unittest.TestCase):
         import contextlib
         import io
 
-        from cad_server.engine import cli
+        from cad._cli import engine_verbs as cli
 
         out, err = io.StringIO(), io.StringIO()
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):

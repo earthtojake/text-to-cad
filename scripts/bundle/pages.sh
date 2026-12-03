@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Build the server's non-Python runtime INTO ITS PACKAGE (packages/cad/src/cad_server/_runtime).
+# Build the server's non-Python runtime INTO ITS PACKAGE (packages/cad/src/cad/_static).
 #
 # The server ships two things it does not write in Python: the viewer's built client
 # (`cad viewer` serves it), with the view core beside its page (`libcad/` in the viewer's build:
@@ -15,14 +15,14 @@ set -euo pipefail
 # stamping derived version metadata); call this directly only when debugging one stage.
 #
 # Stages (default: both):
-#   --viewer    the viewer's client (vite)             -> _runtime/viewer
-#   --mcp       CAD app page (vite)                    -> _runtime/mcp
+#   --viewer    the viewer's client (vite)             -> _static/viewer
+#   --mcp       CAD app page (vite)                    -> _static/mcp
 #
-# NOTHING here is committed. The whole _runtime tree is gitignored and built on demand:
+# NOTHING here is committed. The whole _static tree is gitignored and built on demand:
 # the wheel is the only place these files ship, and a rebundle of a built page is
 # megabytes of churn per commit. So there is no committed copy to diff against,
 # and `--check` means "the runtime BUILDS and every required output is there" rather than
-# "the committed copy is fresh": it builds into _runtime like a normal run and then
+# "the committed copy is fresh": it builds into _static like a normal run and then
 # asserts the files each stage owes. scripts/release/check-wheel-contents.sh is the gate
 # that proves the wheel got them.
 #
@@ -31,7 +31,7 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 
-RUNTIME_DIR="$REPO_ROOT/packages/cad/src/cad_server/_runtime"
+RUNTIME_DIR="$REPO_ROOT/packages/cad/src/cad/_static"
 VIEWER_DIR="$RUNTIME_DIR/viewer"
 VIEWER_APP_DIR="$REPO_ROOT/apps/web"
 MCP_DIR="$RUNTIME_DIR/mcp"
@@ -57,16 +57,16 @@ usage() {
 Usage:
   scripts/bundle/pages.sh [--check] [--clean] [--print-outputs] [stages...]
 
-Builds the server's packaged runtime assets into packages/cad/src/cad_server/_runtime.
+Builds the server's packaged runtime assets into packages/cad/src/cad/_static.
 None of it is committed; the wheel is where it ships.
 
 Stages (default: both):
-  --viewer    the viewer's client (vite)              -> _runtime/viewer
-  --mcp       CAD app page (vite)                     -> _runtime/mcp
+  --viewer    the viewer's client (vite)              -> _static/viewer
+  --mcp       CAD app page (vite)                     -> _static/mcp
 
 Options:
   --check               Build, then assert every required output exists.
-  --clean               Remove the _runtime tree first, so the build starts from nothing.
+  --clean               Remove the _static tree first, so the build starts from nothing.
   --print-outputs       Print the generated output paths (repo-relative), then exit.
   -h, --help            Show this help.
 EOF
@@ -101,7 +101,7 @@ if [ "$CLEAN" -eq 1 ]; then
   rm -rf "$RUNTIME_DIR"
 fi
 
-# What _runtime holds is what this script builds and nothing else: an entry no stage owns (one a
+# What _static holds is what this script builds and nothing else: an entry no stage owns (one a
 # stage this script no longer has left behind) would otherwise ship in the next wheel, since
 # package-data takes the whole tree. It goes whatever stages this run builds.
 STAGE_DIRS=(viewer mcp)
@@ -115,7 +115,7 @@ prune_stale_runtime() {
     for stage in "${STAGE_DIRS[@]}"; do [ "$name" = "$stage" ] && known=1; done
     if [ "$known" -eq 0 ]; then
       rm -rf "$entry"
-      echo "Removed packages/cad/src/cad_server/_runtime/$name: no stage builds it."
+      echo "Removed packages/cad/src/cad/_static/$name: no stage builds it."
     fi
   done
 }
@@ -248,13 +248,13 @@ if [ "$MODE" = "check" ]; then
     local name gaps=0
     for name in "$@"; do
       if [ ! -f "$RUNTIME_DIR/$stage/$name" ]; then
-        echo "Missing runtime output: packages/cad/src/cad_server/_runtime/$stage/$name" >&2
+        echo "Missing runtime output: packages/cad/src/cad/_static/$stage/$name" >&2
         gaps=1
         missing=1
       fi
     done
     if [ "$gaps" -eq 0 ]; then
-      echo "packages/cad/src/cad_server/_runtime/$stage built ($# files)."
+      echo "packages/cad/src/cad/_static/$stage built ($# files)."
     fi
   }
   if [ "$STAGE_VIEWER" -eq 1 ]; then

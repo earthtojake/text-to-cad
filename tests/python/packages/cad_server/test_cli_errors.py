@@ -15,7 +15,7 @@ from tests.python.support.paths import add_repo_path
 
 add_repo_path("packages/cad/src")
 
-from cad_server._internal.cli_errors import report_cli_error  # noqa: E402
+from cad._cli.errors import report_cli_error  # noqa: E402
 
 
 def _raise_from_model(model: Path) -> BaseException:
@@ -78,7 +78,7 @@ class ReportCliErrorTest(unittest.TestCase):
     def test_a_failure_with_no_message_is_named_by_its_type_and_where_it_was_raised(self):
         """A bare ``assert`` in the kernel says nothing: the one-line text a ``--json``
         envelope carries names the type and the raiser instead of an empty string."""
-        from cad_server._internal.cli_errors import failure_text
+        from cad._cli.errors import failure_text
 
         self.model.write_text("def model():\n    assert False\n", encoding="utf-8")
         text = failure_text(_raise_from_model(self.model))
@@ -104,7 +104,7 @@ class VerboseHintFollowsTheParserTest(unittest.TestCase):
     def _run(self, func) -> str:
         import contextlib
 
-        from cad_server._internal.cli_from_function import run_cli
+        from cad._cli.from_function import run_cli
 
         stderr = io.StringIO()
         with contextlib.redirect_stderr(stderr):

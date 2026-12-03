@@ -13,7 +13,7 @@ from __future__ import annotations
 from typing import Any
 
 from cad._engine.serve import Server
-from cad_server.viewer.http_app import CadApp
+from cad._viewer.http_app import CadApp
 
 
 def router(*, server: Server | None = None, page: bool = False, **options: Any) -> CadApp:

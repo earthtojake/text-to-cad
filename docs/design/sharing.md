@@ -193,7 +193,7 @@ Left out, and said in the lines the share prints (`Of its source, left out, ...`
 - two files one where a system compares names without their case (`parts.py` and `Parts.py`, `①.py` and `1.py`:
   `collides`), both, by the key the import, the service and the page use too (`sharing.collision_key`: each segment's
   `name_key` in Unicode's lowercase mapping);
-- what the project's own rules skip (`cad_server.ignored`), read with no git, made to skip more than git where the
+- what the project's own rules skip (`cad._share.ignored`), read with no git, made to skip more than git where the
   two could differ, but for a system configuration it does not read (below):
   - in a checkout, what `git ls-files --cached --others --exclude-standard` lists: every `.gitignore` from the
     checkout's root down, `.git/info/exclude`, `$XDG_CONFIG_HOME/git/ignore` and every `core.excludesFile` that the
@@ -344,7 +344,7 @@ Nothing of it goes through the engine's knowledge of a model: the library's entr
 
 The settings' `share` section: `{"agreed": "<ISO time>"}`, and `"on": false` once turned off.
 
-The library (`library.json` in the state folder, `cad_server.engine.library`), which this user alone may read or write
+The library (`library.json` in the state folder, `cad._state.library`), which this user alone may read or write
 (0600 on POSIX), as it holds the shares' keys, and which the engine alone writes, as it writes every change of the
 library (a command asks it to, and writes it itself only where none answers). A shared file is in it, its entry found
 by the file's canonical path, and its entry's `shares` holds, by each share service's origin, its share there:

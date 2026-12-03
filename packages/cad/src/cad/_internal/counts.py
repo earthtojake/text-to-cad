@@ -1,8 +1,8 @@
 """What the library counts for telemetry, told to the server's telemetry where the server installed it.
 
 The library sends nothing and keeps nothing: a drawing made, and a mistake of cad's own code met making
-one, are handed to ``TELEMETRY`` -- the server's ``cad_server.analytics``, which its commands install here
-(``cad_server._internal.engine_telemetry.install``) -- and dropped where none is installed: a model's own
+one, are handed to ``TELEMETRY`` -- the server's ``cad._telemetry.recorder``, which its commands install here
+(``cad._telemetry.observers.install``) -- and dropped where none is installed: a model's own
 process, in the CAD kernel environment, has only the library. Neither ever fails, nor changes, what it
 counts.
 """
@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from typing import Any
 
-# The server's telemetry (``cad_server.analytics``: ``report`` and ``hand_over``), or None: nothing is counted.
+# The server's telemetry (``cad._telemetry.recorder``: ``report`` and ``hand_over``), or None: nothing is counted.
 TELEMETRY: Any = None
 
 

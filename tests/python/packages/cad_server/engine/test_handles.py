@@ -255,7 +255,7 @@ class HandleTest(unittest.TestCase):
 
     @classmethod
     def cli(cls, *args: str):
-        return viewer_service.run([sys.executable, "-m", "cad_server.engine", *args], cwd=cls.folder, env=cls.env)
+        return viewer_service.run([sys.executable, "-m", "cad._cli.engine_verbs", *args], cwd=cls.folder, env=cls.env)
 
     def restart(self) -> None:
         """The class's engine stopped, and started again (``cad server start``'s): its documents from its cache."""
@@ -352,9 +352,9 @@ class HandleTest(unittest.TestCase):
         # from the structure handed over (said with its id): the crate and its lid; the tag is one part.
         from types import SimpleNamespace
 
-        from cad_server.engine.library import Library, Notes
-        from cad_server.viewer.home import read
-        from cad_server.viewer.projects import Projects
+        from cad._state.library import Library, Notes
+        from cad._viewer.home import read
+        from cad._viewer.projects import Projects
 
         library = Library(self.state, self.cache)
         home = SimpleNamespace(library=library, notes=Notes(self.cache), projects=Projects(library))

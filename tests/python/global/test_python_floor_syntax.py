@@ -1,6 +1,6 @@
 """Every source of the three distributions parses on the OLDEST Python their wheels say they support.
 
-This shipped. ``cad_server/cli/store.py`` printed a clause with an f-string nesting
+This shipped. ``cad/_cli/store.py`` printed a clause with an f-string nesting
 the same quote character inside its replacement field -- syntax PEP 701 made
 legal in 3.12 and nothing earlier. CI runs 3.12, so every test passed; the
 wheel declares ``requires-python >= 3.11``, so ``pip install cadgen`` succeeded
@@ -225,7 +225,7 @@ class EveryPackageParsesOnItsDeclaredFloor(unittest.TestCase):
 
     def test_pep701_fstrings_are_caught(self) -> None:
         # Each is a SyntaxError on 3.11 that ast.parse(feature_version=(3, 11)) on 3.12+
-        # accepts. The first is the line that shipped in cad_server/cli/store.py.
+        # accepts. The first is the line that shipped in cad/_cli/store.py.
         if not hasattr(tokenize, "FSTRING_START"):
             self.skipTest("this interpreter (< 3.12) rejects the syntax in ast.parse already")
         for illegal in (

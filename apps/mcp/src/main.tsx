@@ -14,7 +14,7 @@ import type { CadShell } from './host/shell';
 import './styles.css';
 
 // The page's crashes -- an error nothing caught, or one a view's boundary caught -- told to the CAD
-// app's server for its telemetry (`cad_server/analytics.py`), each once a page and never its message, through the
+// app's server for its telemetry (`cad/_telemetry/recorder.py`), each once a page and never its message, through the
 // app's workspace once it is up (`host/crashes.ts`): until then they wait. A frame names its chunk, which the page's
 // loader made a blob URL of and kept which is which (vite.config.mjs).
 const chunkOf = (url: string) => (globalThis as { __cadChunks?: Record<string, string> }).__cadChunks?.[url] ?? '<?>';

@@ -64,7 +64,7 @@ ALLOWED_CADGEN = {
     # MuJoCo's compile (the mujoco integration's): imported in the function that compiles, never by a
     # read, and itself imports mujoco only inside that function.
     "cad.mujoco._compile",
-    "cad_server.cli",  # shared CLI plumbing, itself lazy
+    "cad._cli",  # shared CLI plumbing, itself lazy
     "cad.results",  # the typed line protocol: dataclasses and pathlib only
     "cad._engine.said",  # the words a run's lines are said in: json, os, re and sys only
     "cad.registry",  # the document types and integrations: stdlib only
@@ -96,13 +96,13 @@ ALLOWED_CADGEN = {
     "cad._engine",
     "cad._engine.api",
     "cad._engine.model",
-    "cad_server.engine.cli",
+    "cad._cli.engine_verbs",
     # The producers the registry gathers: matchers that read type names, stdlib only.
     "cad.build123d._producers",
     "cad.kicad._producers",
-    "cad_server.cli.document_types",  # every type's commands, from the registry
+    "cad._cli.document_types",  # every type's commands, from the registry
     "cad._internal.validation_door",  # findings -> ValidationResult, stdlib only
-    "cad_server._internal.cli_from_function",  # argparse over a signature, stdlib only
+    "cad._cli.from_function",  # argparse over a signature, stdlib only
     # A mesh reference's scheme and local file, read the same way by the engine's stills
     # (which may import nothing of the library outside the engine): stdlib only.
     "cad._engine.mesh_uri",

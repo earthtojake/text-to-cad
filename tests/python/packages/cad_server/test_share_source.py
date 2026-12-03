@@ -78,7 +78,7 @@ def _finishes(test: unittest.TestCase, call, seconds: float = 20.0) -> Any:
 
 class SourceTest(unittest.TestCase):
     def setUp(self) -> None:
-        from cad_server import ignored
+        from cad._share import ignored
 
         self.base = Path(os.path.realpath(tempfile.mkdtemp(prefix="share-source-")))
         self.addCleanup(shutil.rmtree, self.base, True)
@@ -120,7 +120,7 @@ class SourceTest(unittest.TestCase):
         return project
 
     def shared(self, xbf: Path) -> tuple[Any, Any]:
-        from cad_server import sharing
+        from cad._share import sharing
 
         files = sharing.file_sources(str(xbf), "xbf", home=str(self.home), projects=[])
         return sharing.source_files(files, home=str(self.home), projects=[])
@@ -172,7 +172,7 @@ class SourceTest(unittest.TestCase):
         self.assertIn("earlier release", source.withheld)
 
     def test_the_root_is_found_from_the_xbf_and_a_script_that_is_there_as_recorded(self) -> None:
-        from cad_server import sharing
+        from cad._share import sharing
 
         loose = _write(self.base / "mnt" / "usb" / "models", {"plate.py": "WIDTH = 4\n", "lib/sizes.py": "W = 1\n"})
         _write(self.base / "mnt" / "usb", {"private.txt": "mine"})
@@ -197,7 +197,7 @@ class SourceTest(unittest.TestCase):
         self.assertIn((str(self.home / "Documents" / "model.py"), "changed"), source.left_out)
 
     def test_a_project_at_a_mount_point_shares_and_a_bare_mount_point_does_not(self) -> None:
-        from cad_server import sharing
+        from cad._share import sharing
 
         workspace = _write(self.base / "workspace", {"plate.py": "WIDTH = 4\n", "b.kicad_pcb": "(kicad_pcb)\n",
                                                       "b.kicad_pro": "{}", "arm.urdf": '<robot name="arm"/>'})
@@ -347,7 +347,7 @@ class SourceTest(unittest.TestCase):
         self.assertIn(str(project / "lib" / ".gitignore"), source.withheld)
 
     def test_every_name_judged_as_one_table_says_the_service_and_the_page_judge_it(self) -> None:
-        from cad_server import sharing
+        from cad._share import sharing
         from tests.python.support.paths import repo_path
 
         table = json.loads(repo_path("apps/share/src/share-names.json").read_text(encoding="utf-8"))
@@ -363,7 +363,7 @@ class SourceTest(unittest.TestCase):
                 self.assertEqual(sharing.collision_key(first) == sharing.collision_key(second), collide)
 
     def test_compiled_code_an_agents_instructions_and_pythons_start_up_files_are_never_source(self) -> None:
-        from cad_server import sharing
+        from cad._share import sharing
 
         for name in ("__pycache__/plate.cpython-312.pyc", "lib/x.pyc", "x.pyo", "easy.pth", "sitecustomize.py",
                      "helper.cpython-313-x86_64-linux-gnu.so", "x.PYD", "y.dll", "z.dylib", "w.fwork",
@@ -378,8 +378,8 @@ class SourceTest(unittest.TestCase):
 
     def test_no_reader_of_a_record_opens_a_path_outside_its_folder_nor_waits_on_one_inside(self) -> None:
         from cad._engine import previous
-        from cad_server import sharing
-        from cad_server.engine import cli
+        from cad._share import sharing
+        from cad._cli import engine_verbs as cli
 
         folder = _write(self.base / "import" / "copy", {"model.py": "x = 1\n"})
         outside = self.base / "import" / "beside"

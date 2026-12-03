@@ -48,7 +48,7 @@ guide records what the types so far needed, and is no template for the next.
       `erc`) is its integration's operation instead (`cad kicad drc`). A new operation name is a change
       to the closed set; a new verb must be code-free, frequently needed and meaningful across types
       (law 26).
-- [ ] **Its command line.** Each operation's runner is made in `cad_server/cli/document_types.py`
+- [ ] **Its command line.** Each operation's runner is made in `cad/_cli/document_types.py`
       (`OPERATIONS`): a check's options are generated from its function's signature, and one that needs
       a parser of its own gets one there. Pin the verbs' commands of the type in
       `tests/python/packages/cad_server/test_cli_commands.py`.
@@ -154,7 +154,7 @@ runs KiCad's own command, `kicad-cli`. Where each item of the two checklists lan
    tested: only `kicad-cli` (`kicad-cli.exe`) is ever run, kicode's (or the one
    `CAD_KICAD_CLI` names) and never one on `PATH` or in KiCad's installation folders, no `DISPLAY` or
    `WAYLAND_DISPLAY` reaches it, and the server never starts KiCad by itself: Open in hands a
-   `.kicad_*` file to a person's own KiCad at their click (`cad_server/_internal/apps.py`). What is
+   `.kicad_*` file to a person's own KiCad at their click (`cad/_viewer/open_in.py`). What is
    made from an edited board is an explicit call after the block:
 
    ```python
@@ -167,7 +167,7 @@ runs KiCad's own command, `kicad-cli`. Where each item of the two checklists lan
    ```
 7. **The viewer**: the board renderer (`packages/ui/src/renderers/board/`), the plot payload the page's
    KiCad reader makes (`packages/core/src/lib/kicad/`) from the project's files the server lists in the document's
-   read and sends by name (`cad_server/viewer/kicad_project.py`, through `document_files.py`: `GET
+   read and sends by name (`cad/_viewer/kicad_project.py`, through `document_files.py`: `GET
    /api/documents/<id>` and its `file?name=`), and its icon.
 8. **Tests and CI**: board fixtures written by the tests, the commands' refusals, the reader's goldens
    (`scripts/generated/kicad-goldens.mjs`), the edit's lifecycle with the server

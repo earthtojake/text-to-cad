@@ -176,7 +176,7 @@ class KernelChildTest(unittest.TestCase):
 
         from cad._engine import readers
 
-        done = subprocess.run([sys.executable, "-m", "cad_server.cli", "inspect", str(self.document), "--ranges",
+        done = subprocess.run([sys.executable, "-m", "cad._cli", "inspect", str(self.document), "--ranges",
                                "--step", "-1"], env={**os.environ, "CAD_UPDATE_CHECK": "0"}, capture_output=True,
                               text=True, timeout=300)
         self.assertEqual(done.returncode, 2, done.stderr)

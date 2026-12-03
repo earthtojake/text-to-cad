@@ -23,7 +23,7 @@ class InternalLaunches(unittest.TestCase):
         launches, unflagged = 0, []
         for source in SOURCES:
             for path in sorted(source.rglob("*.py")):
-                if "_runtime" in path.parts:
+                if "_static" in path.parts:
                     continue
                 text = path.read_text(encoding="utf-8")
                 for match in LAUNCH.finditer(text):

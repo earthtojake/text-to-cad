@@ -14,8 +14,8 @@ import threading
 import unittest
 from pathlib import Path
 
-from cad_server.viewer.http_app import _CALLER, Caller
-from cad_server.viewer.threads import start_shared
+from cad._viewer.http_app import _CALLER, Caller
+from cad._viewer.threads import start_shared
 from tests.python.support.router import router
 
 SESSION = Caller(analytics=None, start="/session/folder")
@@ -55,7 +55,7 @@ class SharedThreadsTest(unittest.TestCase):
     def test_where_threads_inherit_their_starters_context_the_watcher_runs_as_no_caller(self) -> None:
         code = (
             "import threading, time\n"
-            "from cad_server.viewer.http_app import Caller\n"
+            "from cad._viewer.http_app import Caller\n"
             "from tests.python.support.router import router\n"
             "app = router(start=%r, page=True)\n"
             "seen, real = [], type(app).engine_facts\n"

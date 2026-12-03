@@ -1,10 +1,10 @@
 # Backend
 
-The browser host talks to `cad_server.viewer`, the HTTP application hosted by the engine in the
+The browser host talks to `cad._viewer`, the HTTP application hosted by the engine in the
 `cad-server` Python distribution. Its source lives in
-`packages/cad/src/cad_server/viewer/`; this app owns the React host and its build.
-The wheel includes that build at `cad_server/_runtime/viewer`, beside the CAD app's one-file
-page (`cad_server/_runtime/mcp`); the engine's snapshots are OCCT's and need no browser. Skills
+`packages/cad/src/cad/_viewer/`; this app owns the React host and its build.
+The wheel includes that build at `cad/_static/viewer`, beside the CAD app's one-file
+page (`cad/_static/mcp`); the engine's snapshots are OCCT's and need no browser. Skills
 invoke the installed distribution.
 
 The HTTP layer uses Python's standard library and the distribution's Python floor.
@@ -24,7 +24,7 @@ or the one `--port N` or `CAD_ENGINE_PORT` names. Run the installed CLI from any
 cad viewer --host 127.0.0.1 --json
 ```
 
-The equivalent Python entry point is `python -m cad_server.viewer`, using the
+The equivalent Python entry point is `python -m cad._viewer`, using the
 interpreter where the server is installed. The launcher serves the client bundled
 with the server. To use a checkout's client, build it from the repository root and
 select it explicitly:
@@ -72,7 +72,7 @@ while `--prefix` locates the app. The folder is `GET /api/server`'s `start`: a l
 are read from it, and it bounds nothing.
 
 Vite serves the client from source with HMR. It spawns
-`python -m cad_server.viewer --api-only --json` (a launch) and proxies the engine's API, `/api`, to that
+`python -m cad._viewer --api-only --json` (a launch) and proxies the engine's API, `/api`, to that
 authenticated engine. `VIEWER_PYTHON` selects its interpreter; the
 default is `python3`. `VIEWER_BACKEND_URL` attaches to a backend you started
 separately, with its token in `CAD_ENGINE_TOKEN` (outside `VIEWER_`, the prefix Vite
@@ -89,7 +89,7 @@ complete development and launcher contract.
 There is no served directory. The page addresses each document by its id (`/<id>`); every
 request's `?path=` — and every path in a request body — names a file by its absolute path (`/models/a.step`; on Windows `C:/models/a.step`
 or `C:\models\a.step`), anywhere on the machine; a relative one is a 400
-(`cad_server.viewer.backend`). Nothing is refused for where it is: no root, no
+(`cad._viewer.backend`). Nothing is refused for where it is: no root, no
 containment, and no rule about hidden folders on the way to a named file. A
 UNC path (`\\host\share\a.step`) is refused, because any web page can make the
 browser send a GET, and a GET must never send the machine to the network.
@@ -104,7 +104,7 @@ that is not a CAD file, is gone, or has a hidden name is a 404 in the engine's w
 id was where the engine knows it. A script is never a document. The reads, a document's files and its next versions on
 the event stream are the [wire format](../../../docs/design/wire-format.md)'s.
 
-The home is the engine's too (`cad_server.viewer.home`): ONE read of a place (`GET /api/home?place=`: `recents`,
+The home is the engine's too (`cad._viewer.home`): ONE read of a place (`GET /api/home?place=`: `recents`,
 `starred`, `projects`, `project/<id>[/<path>]`; with `&q=` a search), each row the engine's (`{id, kind, name, path,
 project, folder, gone, version, size, updated, opened, starred, picture, parts}`), with the projects, a project's
 leading files (`recent`), whether it was listed only in part (`truncated`) and the place's `revision`, which the event
@@ -115,7 +115,7 @@ A file's version is its state on disk (its time and size), and a document's file
 file again only at a version it does not hold. Reading a file to hash it never holds up its deletion: the engine opens
 models with delete sharing on Windows, and a model that vanishes mid-read is gone on the next read.
 
-Nothing browses the disk but a project's folder (`cad_server.viewer.projects`). A project is a folder a person
+Nothing browses the disk but a project's folder (`cad._viewer.projects`). A project is a folder a person
 opened as one -- `POST /api/projects` with `{"path"}` (Import's Folder on the home, a standalone document's Import
 its folder as a project), or `cad viewer <folder>` -- kept in the library in the state folder (its id derived from the
 folder's canonical path); nothing is written to the folder. A folder inside a project is that project (`made:
@@ -180,9 +180,9 @@ it does not take a 405 naming the ones it does (`Allow`), a body over its route'
 | `GET /api/home?place=&q=`, `POST /api/home` | The home's read of a place, and a change to what it shows (above). |
 | `POST /api/projects`, `DELETE /api/projects/<id>` | A folder opened as a project (`201 {project, made: true}`, or `200` with the project it already is or is inside; 400 for the home folder, one above it or a disk's root), a project forgotten (nothing in its folder; its documents are standalone again). |
 | `GET /api/server` | Who this engine is (`instance`, `identityToken`, `release`, `update`, `notices`, `platform`, `home`, `start`), what it does here for who asks, as data (`capabilities`: `pick`, `pickAny`, `reveal`, `link`, `activity`). What a document exports is its read's `exports`. |
-| `GET`/`PUT /api/settings` | The person's settings, one for every CAD view: `{background: {mode}, grid: {show}, language: {locale}, navigation: {gizmo}, telemetry: {share, reason, policy}, whats_new: {seen, release}, notices: {dismissed}}` (`cad_server/background.py`, the model area's Background, `system` by default (the app's theme), `light` or `dark`; `cad_server/navigation.py`, the axis balls `axes` by default or the view cube `cube` in every 3D view's corner; `cad_server/grid.py`, the floor grid, on by default). PUT takes part of it and answers the whole; it takes what GET answers, the read-only fields ignored. `telemetry` is null on an engine that keeps no usage stats. |
+| `GET`/`PUT /api/settings` | The person's settings, one for every CAD view: `{background: {mode}, grid: {show}, language: {locale}, navigation: {gizmo}, telemetry: {share, reason, policy}, whats_new: {seen, release}, notices: {dismissed}}` (`cad/_state/background.py`, the model area's Background, `system` by default (the app's theme), `light` or `dark`; `cad/_state/navigation.py`, the axis balls `axes` by default or the view cube `cube` in every 3D view's corner; `cad/_state/grid.py`, the floor grid, on by default). PUT takes part of it and answers the whole; it takes what GET answers, the read-only fields ignored. `telemetry` is null on an engine that keeps no usage stats. |
 | `POST /api/local/reveal` | `{path}`: show a file in the desktop's file manager; 404 for a file that is not there, 501 where the machine has no file manager to open (`capabilities.reveal`). |
-| `POST /api/local/pick` | Open the machine's own chooser (`cad_server._internal.picker`) and answer the file picked, `{path}` or `{cancelled: true}`; with `{folder: true, start?}`, a folder, the chooser opening in `start`; with `{any: true}`, either, where one chooser takes both (`capabilities.pickAny`), answered `{path, folder}`. |
+| `POST /api/local/pick` | Open the machine's own chooser (`cad._viewer.picker`) and answer the file picked, `{path}` or `{cancelled: true}`; with `{folder: true, start?}`, a folder, the chooser opening in `start`; with `{any: true}`, either, where one chooser takes both (`capabilities.pickAny`), answered `{path, folder}`. |
 | `GET /api/local/open-in?id=`, `POST /api/local/open` | The apps on this computer for a document's files, and one opened in an app or the OS's own handler. |
 | `POST /api/local/clipboard` | A PNG onto this machine's clipboard: the web page's picture copy, which asks the browser for no permission. |
 | `GET /api/local/link` | `{link, expires}`: the link (the same text every call until the token is rotated) the page writes into its own address (`token=`), so the address copied into another browser on this machine opens the same page (`src/host/addressLink.js`), and Copy link puts after a document's page. |
@@ -201,7 +201,7 @@ Every request that changes something (POST, PUT, PATCH, DELETE) must send `x-cad
 The custom header forces a browser preflight for cross-origin requests, which no route answers. When
 bound to loopback, Host validation also refuses non-local names as a
 DNS-rebinding defense. The trust model is documented in
-`cad_server.viewer.http_app`; keep these gates intact.
+`cad._viewer.http_app`; keep these gates intact.
 
 The service serves local bytes and JSON; its host-native actions are the ones above (reveal,
 clipboard, pick). It writes no export: the page writes each itself from the document's file
@@ -228,7 +228,7 @@ naming the routes a DXF has.
 
 A board or a schematic is plotted in the PAGE, from its project's files: no route plots one. The page reads its
 document as every file's (`GET /api/documents?path=`): its files are the board and the `.kicad_pro` beside it, or the
-schematic's sheet, its project file and every other sheet its hierarchy names (`cad_server.viewer.kicad_project`),
+schematic's sheet, its project file and every other sheet its hierarchy names (`cad._viewer.kicad_project`),
 each by its path from the document's folder; it reads each (`GET /api/documents/<id>/file?name=`, its version in
 `x-cad-version`), a file it read before at its version from the page's memory, and the page's KiCad reader plots them
 (`@cad/core`'s `lib/kicad/kicadDocument.js`; the payload is its `docs/plot-payload.md`). A save of any of them is the

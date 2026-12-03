@@ -21,9 +21,9 @@ from unittest import mock
 
 import trimesh
 
-from cad_server._internal import integration_env
-from cad_server.cli.document_types import pull_value
-from cad_server.cli.verbs import dispatch
+from cad._envs import integration_env
+from cad._cli.document_types import pull_value
+from cad._cli.verbs import dispatch
 from tests.python.support import viewer_service
 from tests.python.support.paths import add_sources
 
@@ -311,7 +311,7 @@ class ManufacturingCheckCommand(unittest.TestCase):
         from build123d import Box, export_step
 
         from cad._engine import api
-        from cad_server._internal import base
+        from cad._envs import base
 
         step = self.folder / "box.step"
         export_step(Box(20, 20, 15), str(step))
@@ -336,7 +336,7 @@ class ManufacturingCheckCommand(unittest.TestCase):
         self.assertEqual(same(there), same(here))
 
     def test_each_type_offers_its_processes_and_their_flags(self) -> None:
-        from cad_server.cli.document_types import build_parser
+        from cad._cli.document_types import build_parser
 
         def flags(document_type: str) -> dict:
             return {action.dest: action for action in build_parser(document_type, "dfm")._actions}  # noqa: SLF001
@@ -354,7 +354,7 @@ class ManufacturingCheckCommand(unittest.TestCase):
         """A STEP's check is build123d's, whose environment is the base the engine's kernel runs in: no second
         environment of the kernel is made for it; a mesh's is trimesh's own."""
         from cad.registry import DOCUMENT_TYPES
-        from cad_server._internal import base, extras
+        from cad._envs import base, extras
 
         self.assertEqual({kind: DOCUMENT_TYPES[kind].operation("dfm").integration for kind in ("step", "stl")},
                          {"step": "build123d", "stl": "trimesh"})

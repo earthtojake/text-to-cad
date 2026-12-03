@@ -19,8 +19,8 @@ add_sources()
 
 from cad.registry import DOCUMENT_TYPES  # noqa: E402
 
-import cad_server.cli as cli  # noqa: E402
-from cad_server.cli.verbs import VERBS  # noqa: E402
+import cad._cli as cli  # noqa: E402
+from cad._cli.verbs import VERBS  # noqa: E402
 
 #: The verbs each type takes, by the table's order: what ``cad --help`` says of it.
 TYPES = {
@@ -125,7 +125,7 @@ class TheCommandTable(unittest.TestCase):
         # `cad dfm --help` is every type's options in one: its source is every file the verb takes, not the first
         # type's alone (a model's .xbf), as its refusal of another file names them.
         from cad.registry import types_for
-        from cad_server.cli.verbs import build_parser
+        from cad._cli.verbs import build_parser
 
         for verb in VERBS:
             with self.subTest(verb=verb):
@@ -145,7 +145,7 @@ class TheCommandTable(unittest.TestCase):
         import re
 
         from cad.registry import MODES, operation_for
-        from cad_server.cli.document_types import build_parser as type_parser
+        from cad._cli.document_types import build_parser as type_parser
 
         for document_type, verbs in TYPES.items():
             for verb in verbs:
@@ -206,8 +206,8 @@ class TheCommandTable(unittest.TestCase):
     def test_a_file_whose_path_holds_a_hash_is_its_type_s(self) -> None:
         """A folder or a file named with a '#' (project#1) is the file whole, as ``cad._engine.addresses.parts``
         reads a ``FILE#REF``: every operation takes it, where each once refused it as no file of its type."""
-        from cad_server.cli.document_types import _refuse_other_type
-        from cad_server.cli.verbs import resolve
+        from cad._cli.document_types import _refuse_other_type
+        from cad._cli.verbs import resolve
 
         with tempfile.TemporaryDirectory() as folder:
             part = Path(folder) / "project#1" / "bracket#2.step"
@@ -236,8 +236,8 @@ class TheCommandTable(unittest.TestCase):
         code, out, err = _run(["viewer", "part.py"])
         self.assertEqual((code, out, err), (2, "", "cad viewer: part.py is a model's script, not a CAD file: `cad run "
                                                    "part.py` builds its models and prints each one's id, and `cad viewer FILE.xbf` opens one\n"))
-        from cad_server.cli.document_types import OPERATIONS, build_parser
-        from cad_server.cli.verbs import build_parser as verb_parser
+        from cad._cli.document_types import OPERATIONS, build_parser
+        from cad._cli.verbs import build_parser as verb_parser
 
         helps = [" ".join(text.split()) for text in  # each help as words: argparse wraps its lines
                  [verb_parser(verb).format_help() for verb in VERBS]
@@ -248,7 +248,7 @@ class TheCommandTable(unittest.TestCase):
 
     def test_a_model_s_id_is_its_xbf_s_and_a_file_is_its_type_s(self) -> None:
         """A model's document id is an xbf's source as its .xbf is; any other word is a file by its suffix."""
-        from cad_server.cli.verbs import resolve
+        from cad._cli.verbs import resolve
 
         ident = "0b4c5f1e-1a2b-4c3d-8e9f-0123456789ab"
         self.assertEqual(("xbf", "export", None), resolve("export", [ident, "arm.glb"]))
@@ -274,7 +274,7 @@ class TheCommandTable(unittest.TestCase):
         from unittest import mock
 
         with tempfile.TemporaryDirectory() as folder, \
-                mock.patch("cad_server.engine.cli.answered", side_effect=AssertionError("ran")):
+                mock.patch("cad._cli.engine_verbs.answered", side_effect=AssertionError("ran")):
             saved = Path(folder) / "arm.xbf"
             saved.write_bytes(b"")
             code, out, err = _run(["export", str(saved), "arm.glb", "arm.stl"])
@@ -328,7 +328,7 @@ class TheCommandTable(unittest.TestCase):
         """Every verb of an xbf takes the ``.xbf`` a model is saved as beside a document id: the file is told by its
         suffix, as the registry reads one, where the operation's parser reads its source, and its help says so. A file
         that is not there is refused before anything runs, as every type's is; a destination is no source."""
-        from cad_server.cli.document_types import _refuse_other_type, build_parser
+        from cad._cli.document_types import _refuse_other_type, build_parser
 
         ident = "0b4c5f1e-1a2b-4c3d-8e9f-0123456789ab"
         with tempfile.TemporaryDirectory() as folder:
@@ -353,7 +353,7 @@ class TheCommandTable(unittest.TestCase):
             asked.append((args.source, args.destinations, prog))  # type: ignore[attr-defined]
             return 0
 
-        with tempfile.TemporaryDirectory() as folder, mock.patch("cad_server.engine.cli.answered", answered):
+        with tempfile.TemporaryDirectory() as folder, mock.patch("cad._cli.engine_verbs.answered", answered):
             saved = str(Path(folder) / "arm.xbf")
             Path(saved).write_bytes(b"")
             self.assertEqual(_run(["export", ident, "share/arm.xbf"])[0], 0)
@@ -384,7 +384,7 @@ _MJCF = ('<mujoco model="arm"><worldbody><body name="a"><joint name="j" type="hi
 
 class MujocoCheck(unittest.TestCase):
     """``cad mujoco check``: an integration's operation on a file of its tool's own, which is no document type
-    (``cad_server.cli.integrations``). The generated mirror of ``cad.mujoco.check``, run here where this
+    (``cad._cli.integrations``). The generated mirror of ``cad.mujoco.check``, run here where this
     environment holds mujoco, else in the environment of ``cad[mujoco]``."""
 
     def setUp(self) -> None:
@@ -397,7 +397,7 @@ class MujocoCheck(unittest.TestCase):
         self.model.write_text(_MJCF, encoding="utf-8")
 
     def test_the_command_table_names_the_integration_apart_from_the_types(self) -> None:
-        self.assertEqual({"kicad": "cad_server.cli.kicad", "mujoco": "cad_server.cli.mujoco"},
+        self.assertEqual({"kicad": "cad._cli.kicad", "mujoco": "cad._cli.mujoco"},
                          cli.INTEGRATION_COMMANDS)
         self.assertFalse(set(cli.INTEGRATION_COMMANDS) & set(DOCUMENT_TYPES), "a name is a type's or an integration's")
         self.assertEqual(("mujoco check", ["arm.xml"]), cli.resolve(["mujoco", "check", "arm.xml"]))
@@ -425,7 +425,7 @@ class MujocoCheck(unittest.TestCase):
             self.assertEqual((code, err), (2, f"cad: unknown command {word!r}; 'cad --help' lists the commands\n"))
 
     def test_the_parser_is_the_generated_one(self) -> None:
-        from cad_server.cli.integrations import build_parser
+        from cad._cli.integrations import build_parser
 
         text = " ".join(build_parser("mujoco", "check").format_help().split())
         for option in ("--strict", "--verbose", "--json", "PATH"):
@@ -453,7 +453,7 @@ class MujocoCheck(unittest.TestCase):
     def test_without_mujoco_here_the_check_runs_in_its_environment(self) -> None:
         from unittest import mock
 
-        from cad_server._internal import integration_env
+        from cad._envs import integration_env
 
         calls: list[tuple] = []
 
@@ -515,7 +515,7 @@ class KicadChecks(unittest.TestCase):
                 self.assertIn("cad[kicad]", issue["message"])
 
     def test_the_parsers_are_the_generated_ones(self) -> None:
-        from cad_server.cli.integrations import build_parser
+        from cad._cli.integrations import build_parser
 
         for operation, file in (("drc", "BOARD"), ("erc", "SCHEMATIC")):
             text = " ".join(build_parser("kicad", operation).format_help().split())

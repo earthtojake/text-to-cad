@@ -33,7 +33,7 @@ class KicadChecksCommand(unittest.TestCase):
 
     def cad(self, *argv: str) -> subprocess.CompletedProcess:
         """``cad ARGV`` run by the kicad environment's Python, in the board's folder."""
-        return subprocess.run([kicode.python(self), "-m", "cad_server.cli", *argv], cwd=self.root,
+        return subprocess.run([kicode.python(self), "-m", "cad._cli", *argv], cwd=self.root,
                               env={**os.environ, "PYTHONUTF8": "1"}, capture_output=True, text=True,
                               encoding="utf-8", timeout=600, check=False)
 

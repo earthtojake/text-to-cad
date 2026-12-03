@@ -13,7 +13,7 @@ from pathlib import Path
 from unittest import mock
 
 from cad_mcp.serve import initialize_params
-from cad_server.analytics import Recorder
+from cad._telemetry.recorder import Recorder
 from cad_server.mcp.core import INTERNAL, Core, session
 from cad_server.mcp.sidebar import Views
 from tests.python.support.mcp_session import router

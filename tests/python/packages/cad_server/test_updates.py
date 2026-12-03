@@ -1,4 +1,4 @@
-"""Which release is newest (`cad_server/updates.py`): PyPI and the project's notices (`/v1/notices`), read at most once
+"""Which release is newest (`cad/_update/newest.py`): PyPI and the project's notices (`/v1/notices`), read at most once
 an hour by a server, in the background, for cad's own update, never the version feed's addresses (`/v1/releases`,
 `/v1/versions`, which earlier releases read); and PyPI, asked at once for `cad update`; never said to anyone. No test
 reaches the real PyPI or service: each answer is handed in, kept as just read, or a stand-in's on loopback."""
@@ -17,9 +17,9 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-import cad_server
-from cad_server import updates
-from cad_server.cli import main as cadgen_main
+import cad
+from cad._update import newest as updates
+from cad._cli import main as cadgen_main
 
 FEED = {"latest": "0.9.0"}
 
@@ -53,7 +53,7 @@ class UpdatesTest(unittest.TestCase):
         # A release's process (a checkout is a development build unless told the version it runs as).
         self.environment({"CAD_STATE_DIR": str(self.tmp), "CAD_INSTALLATION_VERSION": "0.8.1", "CI": "",
                           "CAD_UPDATE_CHECK": ""})
-        version = mock.patch.object(cad_server, "__version__", "0.8.1")
+        version = mock.patch.object(cad, "__version__", "0.8.1")
         version.start()
         self.addCleanup(version.stop)
 
@@ -76,7 +76,7 @@ class UpdatesTest(unittest.TestCase):
             ({"CAD_INSTALLATION_VERSION": "0.8.1-dev.20261113120000"}, False, False),
         ):
             with self.subTest(values=values, source_tree=source_tree), mock.patch.dict(os.environ, values), \
-                    mock.patch("cad_server._internal.editable._source_tree", return_value=source_tree):
+                    mock.patch("cad._update.editable._source_tree", return_value=source_tree):
                 self.assertEqual(updates.checking(), expected)
 
     def test_pypi_and_the_notices_are_read_at_most_once_an_hour_and_kept_when_unreachable(self) -> None:
@@ -220,7 +220,7 @@ class UpdatesTest(unittest.TestCase):
         self.assertEqual(json.loads((self.tmp / updates.FILE).read_text(encoding="utf-8"))["feed"], answer)
 
     def test_nothing_is_checked_when_turned_off_in_ci_or_for_a_development_build(self) -> None:
-        from cad_server._internal import update_check
+        from cad._update import check as update_check
 
         self.just_read(FEED)
         for values in ({"CAD_UPDATE_CHECK": "0"}, {"CI": "true"}, {"CAD_INSTALLATION_VERSION": "0.8.1-dev.1"}):

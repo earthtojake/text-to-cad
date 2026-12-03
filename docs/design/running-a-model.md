@@ -15,7 +15,7 @@ model itself: it makes environments with uv, and every process that loads the ke
 own release -- or the source tree, or the wheel, the installation was made from -- on the engine's own
 Python, made by uv at `base/<key>` in the cache folder (`base.folder`), its files hard links into uv's cache; uv is
 asked `--offline` first and goes to the network only for what its cache lacks, saying so first
-(`cad_server._internal.base`). One per installation, keyed by it (the version it runs as, its release
+(`cad._envs.base`). One per installation, keyed by it (the version it runs as, its release
 and source), the Python line it is made on and the architecture, so an update has a base of its
 own, and so has a cad on another Python line. Its marker, `cad-env.json`, written last, makes it complete, so a later use reads the marker and
 resolves nothing; a lock beside it makes one process make it while another waits. A cutoff of the person's
@@ -27,7 +27,7 @@ whose own environment carries the kernel (installed with the extra, `pip install
 'cad[build123d]==<release>'`) is its own base, and none is made. **Nothing is made ahead of need**:
 not at install time, not by `cad doctor`, not after an update, and not at the engine's start (below).
 
-**`cad run` is `uv run`, with cad pinned** (`cad_server.cli.run`). It takes `uv run`'s options and
+**`cad run` is `uv run`, with cad pinned** (`cad._cli.run`). It takes `uv run`'s options and
 behaves as it does: a script's PEP 723 header (a `# /// script` block's `dependencies` and
 `requires-python`), `--with REQ` (repeated, or a comma-separated list), `--with-editable`,
 `--with-requirements`, `-m MODULE`, `-c CODE`, `python ARGS` as `uv run python ARGS` takes it, a
@@ -49,7 +49,7 @@ verbosity) key nothing. What it adds is two things:
   build123d; an operation the calling process runs its integration, a mesh's `dfm` trimesh, a STEP's, an xbf's,
   a model's and a DXF's build123d; one the engine
   runs, an `export`, none; a type's edit its integration, `kicad_pcb.edit` kicad; a type alone, `from cad
-  import step`, none) (`cad_server._internal.scan`); with what a
+  import step`, none) (`cad._envs.scan`); with what a
   project's requirement of cad names, and a requirement that is an integration's own distribution
   (`--with build123d`); and for a bare command, the integration that declares it (`kicad-cli`: the
   kicad integration's, the registry's `commands`). `--with cad[...]` adds to either. None found: the

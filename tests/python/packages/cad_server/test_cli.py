@@ -13,7 +13,7 @@ import subprocess
 import sys
 import unittest
 
-from cad_server import cli
+from cad import _cli as cli
 
 HEAVY = ("OCP", "build123d", "ezdxf", "shapely")
 
@@ -31,13 +31,13 @@ class Registry(unittest.TestCase):
                 self.assertTrue(help_text.strip(), f"{name} needs help text")
 
     def test_the_viewer_verbs_are_registered_and_lazy(self):
-        # The viewer's backend is cad_server.viewer, reached through the front
+        # The viewer's backend is cad._viewer, reached through the front
         # door as a launcher for the shared engine. Registered by dotted module
         # name like everything else, so `cad --help` imports none of it.
         for name in ("viewer",):
             self.assertIn(name, cli._COMMANDS)
             module_name, _ = cli._COMMANDS[name]
-            self.assertTrue(module_name.startswith("cad_server.cli.viewer"), module_name)
+            self.assertTrue(module_name.startswith("cad._cli.viewer"), module_name)
 
     def test_the_verbs_on_a_file_are_registered_and_listed(self):
         for name in ("export", "inspect", "snapshot", "dfm", "fea"):
@@ -66,11 +66,11 @@ class Dispatch(unittest.TestCase):
                 self.assertIn("usage: cad", out)
 
     def test_version_flag_reports_the_distribution_version(self):
-        from cad_server import __version__
+        from cad import __version__
 
         from unittest import mock
 
-        from cad_server._internal import installations
+        from cad._compat.bridge import installations
 
         with mock.patch.dict("os.environ", {installations.NAME_ENV: ""}):
             code, out, _ = self._run(["--version"])
@@ -81,7 +81,7 @@ class Dispatch(unittest.TestCase):
         # Two installations are told apart: a dev install says its stamped name, as doctor's header does.
         from unittest import mock
 
-        from cad_server._internal import installations
+        from cad._compat.bridge import installations
 
         with mock.patch.dict("os.environ", {installations.NAME_ENV: "0.8.0-dev.20261025032350"}):
             code, out, _ = self._run(["--version"])
@@ -125,10 +125,10 @@ class Dispatch(unittest.TestCase):
                         "CAD_LAUNCHER_DIR": os.path.join(folder, "bin"),
                         # A release's run: a checkout not told the version it runs as is a development build,
                         # which tells no one.
-                        "CAD_INSTALLATION_VERSION": __import__("cad_server").__version__})
+                        "CAD_INSTALLATION_VERSION": __import__("cad").__version__})
 
             def run(*argv):
-                return subprocess.run([sys.executable, "-m", "cad_server.cli", *argv], cwd=folder, env=env,
+                return subprocess.run([sys.executable, "-m", "cad._cli", *argv], cwd=folder, env=env,
                                       capture_output=True, text=True, encoding="utf-8", timeout=120)
 
             def held(*argv):
@@ -149,7 +149,7 @@ class Dispatch(unittest.TestCase):
             self.assertTrue(os.path.isfile(os.path.join(state, "settings.json")))
 
     def test_status_names_the_viewer_s_installation_and_each_worker(self):
-        from cad_server.engine.cli import status_text
+        from cad._cli.engine_verbs import status_text
 
         text = status_text({"pid": 7, "up": 5, "installation": "0.8.0-dev.20261025032350"},
                            [{"script": "/w/tube.py", "pid": 8, "state": "idle", "rssMb": 512, "idle": 3, "watched": True}], 4)
@@ -239,7 +239,7 @@ class LazyImports(unittest.TestCase):
     def _heavy_after(self, argv):
         code = (
             "import sys;"
-            "from cad_server import cli;"
+            "from cad import _cli as cli;"
             f"cli.main({argv!r});"
             # A sentinel prefix, because the usage text itself lands on stdout too.
             f"print('HEAVY:' + ','.join(m for m in {HEAVY!r} if m in sys.modules))"

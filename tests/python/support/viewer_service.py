@@ -40,14 +40,14 @@ STACK_LINES = 30  # a thread's innermost frames: where it waits
 # The version a test's interpreter is registered as (``register``): a name no release takes, which
 # ``cad._state.places.registered`` passes over, so the engine and its workers go by the release
 # declared beside the code, as they would with no record; and What's new
-# (``cad_server.whats_new``) too, so a test's fresh device is a new person's, shown no notes.
+# (``cad._viewer.whats_new``) too, so a test's fresh device is a new person's, shown no notes.
 TEST_INSTALLATION = "0.0.0+test"
 
 
 def register(state: str | os.PathLike, python: str | None = None, prefix: str | None = None) -> bool:
     """The interpreter ``python`` (this one), of the environment ``prefix`` (this one's), registered as
     the current installation in the state folder ``state``, as a real installation registers itself
-    (``cad_server._internal.installations``): its record (``installations/<version>.json``: its Python,
+    (``cad._compat.bridge.installations``): its record (``installations/<version>.json``: its Python,
     its ``cad`` console script and its environment) and ``installations/current``, which a test's device
     reads as a person's would. An environment with no ``cad`` console script -- an
     interpreter that reads the packages from ``PYTHONPATH`` -- gets one beside the record, which runs the
@@ -68,8 +68,8 @@ def register(state: str | os.PathLike, python: str | None = None, prefix: str | 
     console = os.path.join(scripts, "cad.exe" if windows else "cad")
     if not os.path.isfile(console):
         stub = folder / (f"{TEST_INSTALLATION}-cad.cmd" if windows else f"{TEST_INSTALLATION}-cad")
-        stub.write_text(f'@"{python}" -m cad_server.cli %*\r\n' if windows else
-                        f'#!/bin/sh\nexec "{python}" -m cad_server.cli "$@"\n', encoding="utf-8")
+        stub.write_text(f'@"{python}" -m cad._cli %*\r\n' if windows else
+                        f'#!/bin/sh\nexec "{python}" -m cad._cli "$@"\n', encoding="utf-8")
         stub.chmod(0o755)
         console = str(stub)
     record = {"version": TEST_INSTALLATION, "python": python, "cad": os.path.abspath(console), "prefix": prefix,
@@ -261,7 +261,7 @@ def _say_stacks(env: dict[str, str]) -> None:
 def _text(data: bytes) -> str:
     """A command's output as its writer wrote it, with universal newlines: UTF-8, which the ``cad`` command and
     ``cad run``'s program write to a pipe on every system; else, for a plain Python program's (a model script run by
-    itself, ``python -m cad_server.engine``), the locale's encoding, as ``text=True`` reads it (cp1252 on the Windows
+    itself, ``python -m cad._cli.engine_verbs``), the locale's encoding, as ``text=True`` reads it (cp1252 on the Windows
     runner, where ``·`` is 0xB7, no UTF-8 on its own)."""
     try:
         text = data.decode("utf-8")

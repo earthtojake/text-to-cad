@@ -17,14 +17,14 @@ from unittest import mock
 from urllib.parse import quote
 
 from cad._engine.ids import derived_id, file_id
-from cad_server.engine.library import Library, Notes
-from cad_server._internal import apps
-from cad_server.viewer import handler as handler_module
-from cad_server.viewer import projects as projects_module
-from cad_server.viewer import walker as walker_module
-from cad_server.viewer.projects import Projects, Refused
+from cad._state.library import Library, Notes
+from cad._viewer import open_in as apps
+from cad._viewer import handler as handler_module
+from cad._viewer import projects as projects_module
+from cad._viewer import walker as walker_module
+from cad._viewer.projects import Projects, Refused
 from tests.python.support.router import router
-from cad_server.viewer.walker import scan, walk
+from cad._viewer.walker import scan, walk
 
 STL = b"solid t\nendsolid t\n"
 

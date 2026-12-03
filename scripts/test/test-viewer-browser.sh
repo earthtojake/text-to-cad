@@ -12,7 +12,7 @@ REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 source "$SCRIPT_DIR/common.sh"
 python_candidate="${VIEWER_PYTHON:-$PYTHON_BIN}"
 PYTHON="$(command -v "$python_candidate" 2>/dev/null || true)"
-RUNTIME="${VIEWER_RUNTIME_DIR:-$REPO_ROOT/packages/cad/src/cad_server/_runtime/viewer}"
+RUNTIME="${VIEWER_RUNTIME_DIR:-$REPO_ROOT/packages/cad/src/cad/_static/viewer}"
 HOST=127.0.0.1
 
 # The checkout's own packages (common.sh's PACKAGE_SOURCES), ahead of whatever is installed.
@@ -21,7 +21,7 @@ for source in "${PACKAGE_SOURCES[@]}"; do
 done
 export PYTHONPATH="$sources${PYTHONPATH:+:$PYTHONPATH}"
 
-if [ -z "$PYTHON" ] || ! "$PYTHON" -c 'import cad, cad_server' >/dev/null 2>&1; then
+if [ -z "$PYTHON" ] || ! "$PYTHON" -c 'import cad._viewer' >/dev/null 2>&1; then
   echo "FAIL: ${python_candidate:-python} cannot import the server; set VIEWER_PYTHON to the test interpreter" >&2
   exit 1
 fi
@@ -68,13 +68,13 @@ export CAD_VIEWER_DIST="$RUNTIME"
 unset CAD_WORKER_IDLE_SECONDS
 share_pidfile="$project/share.pid"
 cleanup() {
-  "$PYTHON" -m cad_server.engine stop >/dev/null 2>&1 || true
+  "$PYTHON" -m cad._cli.engine_verbs stop >/dev/null 2>&1 || true
   if [ -f "$share_pidfile" ]; then kill "$(cat "$share_pidfile")" 2>/dev/null || true; fi
   rm -rf "$project" "$log"
 }
 trap cleanup EXIT
 # No command starts it: this checkout's server is started here, as a person or an agent starts one.
-if ! (cd "$project" && "$PYTHON" -m cad_server.cli server start) >"$log" 2>&1; then
+if ! (cd "$project" && "$PYTHON" -m cad._cli server start) >"$log" 2>&1; then
   echo "FAIL: this checkout's server did not start" >&2
   sed 's/^/    /' "$log" >&2
   exit 1
@@ -97,7 +97,7 @@ if ! head -1 "$project/smoke.step" | grep -q 'ISO-10303-21'; then
 fi
 
 # The mesh fixture is an export of the STEP fixture, by the engine.
-if ! (cd "$project" && "$PYTHON" -m cad_server.engine export smoke.step smoke.stl) >"$log" 2>&1 \
+if ! (cd "$project" && "$PYTHON" -m cad._cli.engine_verbs export smoke.step smoke.stl) >"$log" 2>&1 \
    || [ ! -f "$project/smoke.stl" ]; then
   echo "FAIL: the mesh fixture did not export" >&2
   sed 's/^/    /' "$log" >&2
@@ -480,7 +480,7 @@ if [ -z "$only_gate" ] || [ "$only_gate" = share ] || [ "$only_gate" = step-shar
     sed 's/^/    /' "$project/share.log" >&2
     exit 1
   fi
-  if ! (cd "$project" && CAD_SHARE_URL="$share_origin" "$PYTHON" -m cad_server.cli share .share/plate.xbf --yes --json) \
+  if ! (cd "$project" && CAD_SHARE_URL="$share_origin" "$PYTHON" -m cad._cli share .share/plate.xbf --yes --json) \
        >"$project/share.json" 2>"$log"; then
     echo "FAIL: cad share did not share the fixture's model" >&2
     sed 's/^/    /' "$project/share.json" "$log" >&2
@@ -489,7 +489,7 @@ if [ -z "$only_gate" ] || [ "$only_gate" = share ] || [ "$only_gate" = step-shar
   # And again, unchanged and by its document's id, as an agent shares after each edit: the same file, the same
   # link, and nothing but the commit travels. The person's yes is this computer's now, so the command no longer
   # asks for it.
-  if ! (cd "$project" && CAD_SHARE_URL="$share_origin" "$PYTHON" -m cad_server.cli share "$plate_id" --json) \
+  if ! (cd "$project" && CAD_SHARE_URL="$share_origin" "$PYTHON" -m cad._cli share "$plate_id" --json) \
        >"$project/share-again.json" 2>"$log"; then
     echo "FAIL: cad share did not share the fixture's model again" >&2
     sed 's/^/    /' "$project/share-again.json" "$log" >&2
@@ -501,7 +501,7 @@ if [ -z "$only_gate" ] || [ "$only_gate" = share ] || [ "$only_gate" = step-shar
   # run. On this computer, which shared it, the same command downloads nothing and says where its file already is.
   view_link="$("$PYTHON" -c 'import json,sys; print(json.load(open(sys.argv[1]))["view"])' "$project/share.json")"
   if ! (cd "$project" && CAD_STATE_DIR="$project/elsewhere/state" CAD_CACHE_DIR="$project/elsewhere/cache" \
-          CAD_SHARE_URL="$share_origin" "$PYTHON" -m cad_server.cli import "$view_link" "$project/imported" --json) \
+          CAD_SHARE_URL="$share_origin" "$PYTHON" -m cad._cli import "$view_link" "$project/imported" --json) \
        >"$project/import.json" 2>"$log" || ! cmp -s "$project/.share/plate.xbf" "$project/imported/plate.xbf" \
      || ! cmp -s "$project/.share/plate.py" "$project/imported/plate.py" \
      || [ "$(ls -A "$project/imported" | tr '\n' ' ')" != "plate.py plate.xbf " ] \
@@ -510,7 +510,7 @@ if [ -z "$only_gate" ] || [ "$only_gate" = share ] || [ "$only_gate" = step-shar
     sed 's/^/    /' "$project/import.json" "$log" >&2
     exit 1
   fi
-  if ! (cd "$project" && CAD_SHARE_URL="$share_origin" "$PYTHON" -m cad_server.cli import "$view_link" --json) \
+  if ! (cd "$project" && CAD_SHARE_URL="$share_origin" "$PYTHON" -m cad._cli import "$view_link" --json) \
        >"$project/import-here.json" 2>"$log" \
      || ! "$PYTHON" -c 'import json,sys; sys.exit(json.load(open(sys.argv[1])).get("local") is not True)' "$project/import-here.json"; then
     echo "FAIL: cad import of this computer's own share did not say where its file is" >&2
@@ -519,7 +519,7 @@ if [ -z "$only_gate" ] || [ "$only_gate" = share ] || [ "$only_gate" = step-shar
   fi
   share_args=(--share "$project/share.json" --share-again "$project/share-again.json")
   for kicad in board:.kicad/blinky/blinky.kicad_pcb schematic:.kicad/divider/divider.kicad_sch; do
-    if ! (cd "$project" && CAD_SHARE_URL="$share_origin" "$PYTHON" -m cad_server.cli share "${kicad#*:}" --json) \
+    if ! (cd "$project" && CAD_SHARE_URL="$share_origin" "$PYTHON" -m cad._cli share "${kicad#*:}" --json) \
          >"$project/share-${kicad%%:*}.json" 2>"$log"; then
       echo "FAIL: cad share did not share the fixture's KiCad ${kicad%%:*}" >&2
       sed 's/^/    /' "$project/share-${kicad%%:*}.json" "$log" >&2
@@ -529,13 +529,13 @@ if [ -z "$only_gate" ] || [ "$only_gate" = share ] || [ "$only_gate" = step-shar
   share_args+=(--share-board "$project/share-board.json" --share-schematic "$project/share-schematic.json")
   # A STEP's share: its own file, read in the page by the view core, which writes its exports; the names gate's
   # two-root STEP, whose exports must name it as the engine's do.
-  if ! (cd "$project" && CAD_SHARE_URL="$share_origin" "$PYTHON" -m cad_server.cli share ".names/two roots.step" --json) \
+  if ! (cd "$project" && CAD_SHARE_URL="$share_origin" "$PYTHON" -m cad._cli share ".names/two roots.step" --json) \
        >"$project/share-step.json" 2>"$log"; then
     echo "FAIL: cad share did not share the names gate's STEP" >&2
     sed 's/^/    /' "$project/share-step.json" "$log" >&2
     exit 1
   fi
-  if ! (cd "$project" && CAD_SHARE_URL="$share_origin" "$PYTHON" -m cad_server.cli share ".names/gear v1.5.xbf" --json) \
+  if ! (cd "$project" && CAD_SHARE_URL="$share_origin" "$PYTHON" -m cad._cli share ".names/gear v1.5.xbf" --json) \
        >"$project/share-dotted.json" 2>"$log"; then
     echo "FAIL: cad share did not share the names gate's dotted model" >&2
     sed 's/^/    /' "$project/share-dotted.json" "$log" >&2
@@ -544,7 +544,7 @@ if [ -z "$only_gate" ] || [ "$only_gate" = share ] || [ "$only_gate" = step-shar
   share_args+=(--share-step "$project/share-step.json,$project/share-dotted.json" --names "$project/names.json")
   # A DXF's share: its own file, drawn in the page by the view core; its files a file document's, which `cad import`
   # downloads as their zip and writes, the file byte for byte.
-  if ! (cd "$project" && CAD_SHARE_URL="$share_origin" "$PYTHON" -m cad_server.cli share smoke.dxf --json) \
+  if ! (cd "$project" && CAD_SHARE_URL="$share_origin" "$PYTHON" -m cad._cli share smoke.dxf --json) \
        >"$project/share-dxf.json" 2>"$log"; then
     echo "FAIL: cad share did not share the drawing" >&2
     sed 's/^/    /' "$project/share-dxf.json" "$log" >&2
@@ -552,7 +552,7 @@ if [ -z "$only_gate" ] || [ "$only_gate" = share ] || [ "$only_gate" = step-shar
   fi
   dxf_link="$("$PYTHON" -c 'import json,sys; print(json.load(open(sys.argv[1]))["view"])' "$project/share-dxf.json")"
   if ! (cd "$project" && CAD_STATE_DIR="$project/elsewhere/state" CAD_CACHE_DIR="$project/elsewhere/cache" \
-          CAD_SHARE_URL="$share_origin" "$PYTHON" -m cad_server.cli import "$dxf_link" "$project/imported-dxf" --json) \
+          CAD_SHARE_URL="$share_origin" "$PYTHON" -m cad._cli import "$dxf_link" "$project/imported-dxf" --json) \
        >"$project/import-dxf.json" 2>"$log" || ! cmp -s "$project/smoke.dxf" "$project/imported-dxf/smoke.dxf"; then
     echo "FAIL: cad import did not write the shared drawing's file" >&2
     sed 's/^/    /' "$project/import-dxf.json" "$log" >&2
@@ -562,7 +562,7 @@ if [ -z "$only_gate" ] || [ "$only_gate" = share ] || [ "$only_gate" = step-shar
   share_args+=(--share-dxf "$project/share-dxf.json")
   # A robot's share: its files alone (its description and its link mesh), which the share's page resolves; `cad import`
   # writes them, each byte for byte.
-  if ! (cd "$project" && CAD_SHARE_URL="$share_origin" "$PYTHON" -m cad_server.cli share smoke.urdf --json) \
+  if ! (cd "$project" && CAD_SHARE_URL="$share_origin" "$PYTHON" -m cad._cli share smoke.urdf --json) \
        >"$project/share-robot.json" 2>"$log"; then
     echo "FAIL: cad share did not share the robot" >&2
     sed 's/^/    /' "$project/share-robot.json" "$log" >&2
@@ -570,7 +570,7 @@ if [ -z "$only_gate" ] || [ "$only_gate" = share ] || [ "$only_gate" = step-shar
   fi
   robot_link="$("$PYTHON" -c 'import json,sys; print(json.load(open(sys.argv[1]))["view"])' "$project/share-robot.json")"
   if ! (cd "$project" && CAD_STATE_DIR="$project/elsewhere/state" CAD_CACHE_DIR="$project/elsewhere/cache" \
-          CAD_SHARE_URL="$share_origin" "$PYTHON" -m cad_server.cli import "$robot_link" "$project/imported-robot" --json) \
+          CAD_SHARE_URL="$share_origin" "$PYTHON" -m cad._cli import "$robot_link" "$project/imported-robot" --json) \
        >"$project/import-robot.json" 2>"$log" || ! cmp -s "$project/smoke.urdf" "$project/imported-robot/smoke.urdf" \
        || ! cmp -s "$project/meshes/smoke_tool.stl" "$project/imported-robot/meshes/smoke_tool.stl"; then
     echo "FAIL: cad import did not write the shared robot's files" >&2
@@ -584,8 +584,8 @@ fi
 # What the engine names each of the names gate's STEPs: its root (`cad inspect`) and its GLB's scene, roots and their
 # children (`cad export`), which the page's tree and the share's exports must name alike.
 for named in "two roots.step" "gear v1.5.step" "gear v1.5.xbf"; do
-  if ! (cd "$project/.names" && "$PYTHON" -m cad_server.cli inspect "$named" --json >"$named.inspect.json" \
-          && "$PYTHON" -m cad_server.cli export "$named" "$named.engine.glb" --json >/dev/null) 2>"$log"; then
+  if ! (cd "$project/.names" && "$PYTHON" -m cad._cli inspect "$named" --json >"$named.inspect.json" \
+          && "$PYTHON" -m cad._cli export "$named" "$named.engine.glb" --json >/dev/null) 2>"$log"; then
     echo "FAIL: the engine did not inspect and export $named" >&2
     sed 's/^/    /' "$log" >&2
     exit 1
@@ -611,7 +611,7 @@ for stem in ("two roots.step", "gear v1.5.step", "gear v1.5.xbf"):
 print(json.dumps(found))
 NAMED
 
-(cd "$project" && "$PYTHON" -m cad_server.viewer --json) >"$log"
+(cd "$project" && "$PYTHON" -m cad._viewer --json) >"$log"
 url="$("$PYTHON" -c 'import json,sys; print(json.load(open(sys.argv[1]))["apiUrl"])' "$log")"
 export VIEWER_TEST_TOKEN="$("$PYTHON" -c 'import json,sys; print(json.load(open(sys.argv[1]))["token"])' "$log")"
 e2e_args=(--dir "$project" --url "$url" --plate "$plate_id" --prompt "$project/prompt-local.txt" --names "$project/names.json" --python "$PYTHON" --bar "$bar_id")
@@ -625,6 +625,6 @@ if [ "$only_gate" != share ] && [ "$only_gate" != step-share ] && [ "$only_gate"
 fi
 # The share gates run with no engine: the server is stopped first, and the page has only the share service.
 if [ -z "$only_gate" ] || [ "$only_gate" = share ] || [ "$only_gate" = step-share ] || [ "$only_gate" = dxf-share ]; then
-  "$PYTHON" -m cad_server.engine stop >/dev/null 2>&1 || true
+  "$PYTHON" -m cad._cli.engine_verbs stop >/dev/null 2>&1 || true
   node "$REPO_ROOT/tests/browser/viewer-e2e.mjs" "${shared_args[@]}"
 fi

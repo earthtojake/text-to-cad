@@ -14,9 +14,9 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-import cad_server
-from cad_server import updates
-from cad_server._internal import auto_update
+import cad
+from cad._update import newest as updates
+from cad._update import auto as auto_update
 from cad_server.mcp import server as mcp
 from cad_server.mcp.protocol import RequestContext
 from cad_server.mcp.ui import AppPage
@@ -40,7 +40,7 @@ class Case(unittest.TestCase):
         for patch in (mock.patch.dict(os.environ, {"CAD_STATE_DIR": str(self.state), "CAD_CACHE_DIR": str(self.tmp / "cache"),
                                                    "CAD_ENGINE_DIR": str(self.tmp / "engine"), "DO_NOT_TRACK": "1"}),
                       mock.patch.object(sys, "prefix", str(self.tool)),
-                      mock.patch.object(cad_server, "__version__", "0.1.0"),
+                      mock.patch.object(cad, "__version__", "0.1.0"),
                       mock.patch.object(auto_update, "find_uv", return_value="/bin/uv"),
                       mock.patch.object(updates, "checking", return_value=True),
                       mock.patch.object(updates, "feed", lambda fetch=False: self.known)):

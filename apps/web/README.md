@@ -1,7 +1,7 @@
 # Viewer
 
 A local-filesystem CAD review app. This directory is the React CLIENT; the
-backend is the installation's engine, hosting the `cad_server.viewer` HTTP app.
+backend is the installation's engine, hosting the `cad._viewer` HTTP app.
 The built client ships inside the same wheel. `cad viewer [FILE ...]` opens the
 engine's one page and exits; a FILE that is a folder is opened as a project, on the home. The page addresses every
 document by path, `/<uuid>`: a model's id, or a file's id once a launcher (or the page itself) registers it, derived
@@ -102,7 +102,7 @@ without changing that folder. It is only the folder a launch's relative files ar
 (`GET /api/server`'s `start`, the most recent launch's): the backend opens any file by its absolute path.
 
 Dev announces itself to the same engine with
-`python -m cad_server.viewer --api-only --json` (a launch, from its folder), then
+`python -m cad._viewer --api-only --json` (a launch, from its folder), then
 proxies the engine's API, `/api`, with the engine token. Vite owns the client and closing it leaves the engine
 running. `VIEWER_PYTHON` names the interpreter with the server installed (default `python3`).
 `VIEWER_BACKEND_URL` and `CAD_ENGINE_TOKEN` attach to an existing engine
@@ -464,7 +464,7 @@ and no image is rendered.
 The bare URL is the home: the projects and the library every CAD view shares (`@cad/ui/library`),
 and nothing else, one place at a time ([the home](../../packages/ui/docs/viewer-ux.md#the-home)). The navbar holds,
 at its right, the search and, where the server's computer has a chooser (`capabilities.pick` in its description), **Import**: File…, which opens
-the desktop's own chooser (`POST /api/local/pick`, `cad_server._internal.picker`) and shows the file picked, and
+the desktop's own chooser (`POST /api/local/pick`, `cad._viewer.picker`) and shows the file picked, and
 Folder…, which opens it for a folder and opens that folder as a project (`POST /api/projects`), whose page is
 shown with a line saying what came of it ("heart-tag is now a project. Nothing was written to the folder.", or that
 the folder is inside a project already, which is the one opened). Where one chooser takes either (`capabilities.pickAny`: a Mac's
@@ -536,7 +536,7 @@ this view, and ⌘ or Ctrl and a click, a middle click or the browser's link men
 tab, in every document's and project's ⋯, does the same from the menu (`navigation.openBeside`, `kind: "tab"`:
 `src/host/newTab.js`, a `window.open` with `noopener`, which takes the keyboard no further than the browser does).
 A new tab needs nothing in its address to be let in: the engine admits any request of this origin by the session
-cookie it gave the page (`SameSite=Strict`, `Path=/`, renewed on every page load: `cad_server.viewer.engine_app`),
+cookie it gave the page (`SameSite=Strict`, `Path=/`, renewed on every page load: `cad._viewer.app`),
 as it admits a download, and serves the page for any `/<id>`; where the address also carries the page's link, it
 opens in another browser too. A file of a project's folder that no page has opened yet has its address as the rest
 have: the server knows each file a folder's page lists by its id from then on, and finds one in a project's folder
@@ -578,7 +578,7 @@ person is shown nothing new, and nothing shows over the notice of a link that no
 
 ### Usage stats (telemetry)
 
-The server's usage stats (`cad_server/analytics.py`) are on by default once a `cad` command has said
+The server's usage stats (`cad/_telemetry/recorder.py`) are on by default once a `cad` command has said
 so, once, in its output; nothing in the Viewer asks. **Telemetry** in Settings' Privacy turns
 them off or on, and the answer is kept in the user's state directory, so one answer counts for
 both apps. The page reads and answers it through the workspace (`/api/settings`' `telemetry`, the shared shell's),
@@ -593,7 +593,7 @@ builds wrote (`@cad/core/source-maps`). The wheel
 leaves the maps out and a release uploads them to PostHog, and the page
 carries each chunk's id by file name (`__cadChunkIds`), and a frame names its chunk by it. The page
 also reports the view controls a person used and how long each tool was up (`controls`, names
-from `cad_server.analytics.CONTROLS`, since telemetry schema 7). The server holds all of it as counts in memory
+from `cad._telemetry.recorder.CONTROLS`, since telemetry schema 7). The server holds all of it as counts in memory
 -- a file once a day, by its format, never its name -- and sends them every five minutes.
 
 ### File storage and host actions
@@ -645,7 +645,7 @@ error is said in (`CadViewer`'s `alert`, `useUpdate`'s), over a file and on the 
 through a reload too): why and what to do, Try again, Details with `cad update` and the update's log, Report Issue
 where the cause is cad's own. Its X puts it away on the server (`POST /api/local/update {dismiss}`), so every page
 keeps it behind its icon in the navbar until another attempt begins. The project's notices for this cad
-(`notices`, `cad_server/notices.py`) are said in the same card, one at a time, after a failure on screen: the
+(`notices`, `cad/_update/notices.py`) are said in the same card, one at a time, after a failure on screen: the
 notice's words as text, Learn more to its link where it has one, and Dismiss, which the person's settings keep
 (`/api/settings`' `notices`), so a notice dismissed on one page is dismissed in every
 view of both apps.

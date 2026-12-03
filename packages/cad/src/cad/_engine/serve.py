@@ -1,13 +1,13 @@
 """Three things a process of cad's shares: the record of the documents the pages show, by id; what a process that
 reads a kernel file answers by; and the memory a process keeps and the system's pressure on it.
 
-**The record of the documents** (``Server``) is the viewer service's (``cad_server.engine.service``, which gives it
+**The record of the documents** (``Server``) is the viewer service's (``cad._viewer.service``, which gives it
 the one listener the pages read over) and the CAD app's (``cad_mcp.serve``, with no listener): each knows every file
 a page or a launcher opened by its id (``add``, ``remember``, ``file_of``: ``ids.file_id``, a model's its
 ``.xbf``'s), each preview a page asked for (``keep_preview``, ``preview_source``) and each document a page shows
 (``watch``, ``in_page``), and wakes the pages' streams when any of it moves (``changed``, ``generation``). It reads,
 meshes and holds no document: a page reads a document's bytes itself (an ``.xbf``'s or a STEP's file, a preview's
-``.xbf``: ``cad_server.viewer``'s document routes) and derives what it draws from them. The engine's own reads of a
+``.xbf``: ``cad._viewer``'s document routes) and derives what it draws from them. The engine's own reads of a
 document's file -- an inspection, a still, an export -- are its reader's (``cad._engine.readers``: one process per
 document file, which holds it in ``render.kept.Kept``); a file follows its disk there, read again whenever its bytes
 change.

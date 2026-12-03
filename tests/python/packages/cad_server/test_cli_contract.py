@@ -3,7 +3,7 @@
 A failure's class sets its exit status, the same with ``--json`` and without: 2 for the command line and
 its input, 1 for the work, 130 for an interrupt. Under ``--json`` every failure is ONE JSON document on
 stdout -- ``{"ok": false, "error", "reason"}`` -- and nothing else is written there, with no traceback; the
-skills read it. Every parser is the factory's (``cad_server._internal.cli_parser``): no abbreviation of an
+skills read it. Every parser is the factory's (``cad._cli.parser``): no abbreviation of an
 option is read, and a mistake gets at most one suggestion.
 """
 
@@ -25,9 +25,9 @@ from tests.python.support.paths import add_sources
 
 SRC = add_sources()
 
-from cad_server import cli  # noqa: E402
-from cad_server._internal.cli_errors import REASONS, Failure, classify, document  # noqa: E402
-from cad_server._internal.cli_parser import Parser, parser  # noqa: E402
+from cad import _cli as cli  # noqa: E402
+from cad._cli.errors import REASONS, Failure, classify, document  # noqa: E402
+from cad._cli.parser import Parser, parser  # noqa: E402
 
 PACKAGE = Path(cli.__file__).resolve().parents[1]
 
@@ -153,7 +153,7 @@ class TheParser(unittest.TestCase):
     def test_every_parser_of_the_command_is_the_factory_s(self) -> None:
         # No module of the server makes an argparse parser of its own: each is the factory's subclass.
         made = [path.relative_to(PACKAGE).as_posix() for path in sorted(PACKAGE.rglob("*.py"))
-                if "_runtime" not in path.relative_to(PACKAGE).parts  # the bundled plugin: skills, not the server
+                if "_static" not in path.relative_to(PACKAGE).parts  # the bundled plugin: skills, not the server
                 and re.search(r"\bArgumentParser\(", path.read_text(encoding="utf-8"))]
         self.assertEqual(made, [])
         for name, argv in (("server", None), ("export", ["a.xbf", "a.step"]), ("mujoco check", None),
@@ -167,10 +167,10 @@ class TheParser(unittest.TestCase):
 
 class Consent(unittest.TestCase):
     """A command that destroys asks a person at a terminal, and where no one can be asked does nothing without
-    --yes, naming the command with it (``cad_server._internal.consent``)."""
+    --yes, naming the command with it (``cad._cli.consent``)."""
 
     def test_a_yes_a_question_or_the_command_that_says_yes(self) -> None:
-        from cad_server._internal import consent
+        from cad._cli import consent
 
         self.assertEqual(consent.retry("cad server", ["a b", "--yes", "--json"]), "cad server 'a b' --json --yes")
         consent.confirm("replacing the page token", "Replace it?", yes=True, as_json=True, command="unused")
@@ -196,7 +196,7 @@ class Consent(unittest.TestCase):
                 self.assertEqual(err.getvalue(), "the plan\nReplace it? (y/N) ")
 
     def test_no_one_is_asked_under_json_or_in_ci(self) -> None:
-        from cad_server._internal import consent
+        from cad._cli import consent
 
         class Terminal(io.StringIO):
             def isatty(self) -> bool:
@@ -222,7 +222,7 @@ class TheDispatcher(unittest.TestCase):
 
     def test_a_failure_s_words_are_on_stderr_and_stdout_keeps_the_answers(self) -> None:
         # A choice that could not be kept is the work's failure (exit 1), said on stderr as every command's is.
-        from cad_server import analytics
+        from cad._telemetry import recorder as analytics
 
         with mock.patch.object(analytics, "choose", return_value={"saved": False}), mock.patch.object(cli, "_tell"):
             code, out, err = _cad(["telemetry", "on"])
@@ -276,7 +276,7 @@ class EndToEnd(unittest.TestCase):
                                  (["export", "--json"], "usage"), (["stats", "--json"], "usage"),
                                  (["xbf", "export", "a.xbf", "a.step", "--json"], "usage")):
                 with self.subTest(argv=argv):
-                    done = subprocess.run([sys.executable, "-m", "cad_server.cli", *argv], cwd=folder, env=env,
+                    done = subprocess.run([sys.executable, "-m", "cad._cli", *argv], cwd=folder, env=env,
                                           capture_output=True, text=True, encoding="utf-8", timeout=120)
                     self.assertEqual(done.returncode, 2, done.stderr)
                     lines = done.stdout.splitlines()

@@ -1,4 +1,4 @@
-"""The project's notices (`cad_server/notices.py`): words the project posts (`/v1/notices`) for every cad older than a
+"""The project's notices (`cad/_update/notices.py`): words the project posts (`/v1/notices`) for every cad older than a
 release, read beside PyPI, checked again here as the service checks them (`updates.parse_notices`), kept with what
 was last read, and said by a
 `cad` command after its own output at most once a day each, by `cad doctor` and by the viewer's server
@@ -18,9 +18,9 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-import cad_server
-from cad_server import notices, updates
-from cad_server._internal import auto_update
+import cad
+from cad._update import notices, newest as updates
+from cad._update import auto as auto_update
 
 NOTICE = {"id": "install-moved", "below": "0.2.0", "text": "cad now installs another way: run the install command again.",
           "url": "https://texttocad.dev/docs/install"}
@@ -47,7 +47,7 @@ class Case(unittest.TestCase):
         self.state.mkdir()
         for patch in (mock.patch.dict(os.environ, {"CAD_STATE_DIR": str(self.state), "CAD_CACHE_DIR": str(self.tmp / "cache"),
                                                    "CAD_ENGINE_DIR": str(self.tmp / "engine"), "DO_NOT_TRACK": "1"}),
-                      mock.patch.object(cad_server, "__version__", "0.1.0"),
+                      mock.patch.object(cad, "__version__", "0.1.0"),
                       mock.patch.object(updates, "checking", return_value=True),
                       # No command reads the feed; were one to, it would find no network.
                       mock.patch.object(updates, "_get", side_effect=AssertionError("no feed is read here"))):
@@ -172,11 +172,11 @@ class LinesTest(Case):
 
 class CommandTest(Case):
     def run_cad(self, *argv: str) -> tuple[int, str, str]:
-        from cad_server import cli
+        from cad import _cli as cli
 
         out, err = io.StringIO(), io.StringIO()
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err), \
-                mock.patch("cad_server.cli.doctor._probe_kernel", return_value=("ok", "/site/OCP.pyd")):
+                mock.patch("cad._cli.doctor._probe_kernel", return_value=("ok", "/site/OCP.pyd")):
             try:
                 code = cli.main(list(argv))
             except SystemExit as leaving:
@@ -192,7 +192,7 @@ class CommandTest(Case):
                 _code, out, err = self.run_cad(*argv)
                 self.assertNotIn(LINE, out + err)
         self.assertFalse((self.state / notices.FILE).exists(), "none of them noted it said")
-        with mock.patch("cad_server.cli._output_gone", return_value=True):
+        with mock.patch("cad._cli._output_gone", return_value=True):
             self.assertNotIn(LINE, self.run_cad("cache", "dir")[2], "its output's reader gone")
         # Whatever automatic updates are set to.
         auto_update.change(False)

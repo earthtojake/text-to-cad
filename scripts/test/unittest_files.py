@@ -158,8 +158,8 @@ def load_file(loader: unittest.TestLoader, path: str, top: str) -> unittest.Test
 
 
 # What a person's cad registers in its state folder: engines' records and the page token
-# (``cad_server.engine.state``) and installations' records (``cad_server._internal.installations``), a file
-# each, and the library's entries (``cad_server.engine.library``: a project's folder, a file opened, pinned or
+# (``cad._state.folder``) and installations' records (``cad._compat.bridge.installations``), a file
+# each, and the library's entries (``cad._state.library``: a project's folder, a file opened, pinned or
 # built), each one named ``<state>/library.json#<section>/<id>``. A name ending ``.tmp`` is a write in flight
 # (``state.Folder``).
 REGISTERED = ("engines", "installations")
@@ -410,12 +410,12 @@ def engine_answers(top: str, door: str) -> bool:
 
 # Where the developer keeps what their own cad registers, which no test may write (every file has
 # folders of its own): the state folder (``cad._state.places.state_dir``, every version's data within)
-# and the ``cad`` command (``cad_server._internal.installations.proxy_path``), as this run's
+# and the ``cad`` command (``cad._compat.bridge.installations.proxy_path``), as this run's
 # environment names them and as the platform does where nothing names them; and the name this run's engines give their records
 # there (``places.NAME``: one engine a device, so one record).
 _PERSON_PLACES = (
     "import json, os\n"
-    "from cad_server._internal.installations import proxy_path\n"
+    "from cad._compat.bridge.installations import proxy_path\n"
     "from cad._state import places as engine\n"
     "from cad._state.places import state_dir\n"
     "places = [(str(state_dir()), proxy_path())]\n"

@@ -24,12 +24,12 @@ from pathlib import Path
 from unittest import mock
 from urllib.parse import quote
 
-import cad_server
+import cad
 from cad._engine.ids import stamp
-from cad_server._internal.picker import FilePicker, PickerFailed
-from cad_server.viewer import handler as handler_module
-from cad_server.viewer import reveal
-from cad_server.viewer.http_app import host_is_allowed, hostname_only
+from cad._viewer.picker import FilePicker, PickerFailed
+from cad._viewer import handler as handler_module
+from cad._viewer import reveal
+from cad._viewer.http_app import host_is_allowed, hostname_only
 from tests.python.support.router import router
 
 
@@ -258,7 +258,7 @@ class ServerInfo(HttpLayerTestCase):
         # Whether it has a file manager Reveal can open: the page offers Reveal only where it does.
         self.assertEqual(capabilities["reveal"], reveal.available())
         # The release the engine runs: a page that reconnects to another reloads into it.
-        self.assertEqual(info["release"], cad_server.__version__)
+        self.assertEqual(info["release"], cad.__version__)
         self.assertEqual(list(info), ["instance", "identityToken", "release", "update", "notices", "platform", "home",
                                       "start", "capabilities"])
         self.assertEqual(list(capabilities), ["pick", "pickAny", "reveal", "link", "activity"])
@@ -323,7 +323,7 @@ class Pick(HttpLayerTestCase):
         self.assertEqual((status, answer["hint"]), (500, "open it with `cad viewer <folder>` instead"))
 
     def test_each_desktops_chooser_is_asked_for_a_folder_where_it_starts(self):
-        from cad_server._internal import picker
+        from cad._viewer import picker
 
         start = os.path.join(self.fixture.root, "it's ok; $(no)")
         found = {"zenity": "/usr/bin/zenity", "kdialog": None, "powershell.exe": "C:/ps.exe", "pwsh.exe": None}
@@ -362,7 +362,7 @@ class Pick(HttpLayerTestCase):
         os.makedirs(folder)
         part = os.path.join(self.fixture.root, "gear.step")
         Path(part).write_bytes(b"x")
-        with mock.patch("cad_server._internal.picker.takes_either", return_value=True):
+        with mock.patch("cad._viewer.picker.takes_either", return_value=True):
             self.assertEqual(self.pick({"any": True}, return_value=folder), (200, {"path": folder.replace(os.sep, "/"), "folder": True}))
             self.assertEqual(self.asked, mock.call(folder=False, start=None, either=True))
             self.assertEqual(self.pick({"any": True}, return_value=part), (200, {"path": part.replace(os.sep, "/"), "folder": False}))
@@ -383,13 +383,13 @@ class Pick(HttpLayerTestCase):
             self.assertEqual(self.asked, mock.call(folder=True, start=None, either=False))
         # Where the desktop's choosers take one or the other (Windows', Linux's), there is no chooser of either: said,
         # and none is opened.
-        with mock.patch("cad_server._internal.picker.takes_either", return_value=False):
+        with mock.patch("cad._viewer.picker.takes_either", return_value=False):
             status, answer = self.pick({"any": True}, return_value=part)
             self.assertEqual((status, answer["error"]), (400, "This computer's chooser takes a file or a folder, not either in one."))
             self.assertIsNone(self.asked)
 
     def test_only_a_macs_chooser_takes_either_and_the_others_refuse_to_be_asked(self):
-        from cad_server._internal import picker
+        from cad._viewer import picker
 
         found = {"zenity": "/usr/bin/zenity", "kdialog": None, "powershell.exe": "C:/ps.exe", "pwsh.exe": None}
         with mock.patch.object(picker.executables, "find", side_effect=found.get), \
@@ -416,8 +416,8 @@ class Pick(HttpLayerTestCase):
             release.wait(10)
             return subprocess.CompletedProcess(argv, 1, b"", b"")  # the person cancelled
 
-        with mock.patch("cad_server._internal.picker._command", return_value=(["chooser"], {}, False)), \
-                mock.patch("cad_server._internal.picker.subprocess.run", side_effect=run):
+        with mock.patch("cad._viewer.picker._command", return_value=(["chooser"], {}, False)), \
+                mock.patch("cad._viewer.picker.subprocess.run", side_effect=run):
             first = threading.Thread(target=lambda: answers.append(
                 self.fixture.request("POST", "/api/local/pick", headers={"x-cad-viewer": "1"})[0]))
             first.start()
@@ -464,7 +464,7 @@ class StaticDistAndSpa(HttpLayerTestCase):
         self.assertEqual(body, b"Not found")
 
     def test_fonts_and_their_notices_are_typed(self):
-        from cad_server.viewer.content_types import content_type_for_static_asset
+        from cad._viewer.content_types import content_type_for_static_asset
         self.assertEqual(content_type_for_static_asset("assets/fonts/a.woff2"), "font/woff2")
         self.assertEqual(content_type_for_static_asset("assets/fonts/a.ttf"), "font/ttf")
         self.assertEqual(content_type_for_static_asset("assets/licenses/NOTICE.txt"), "text/plain; charset=utf-8")
@@ -509,7 +509,7 @@ class StaticDistAndSpa(HttpLayerTestCase):
     def test_every_route_the_404_names_is_answered(self):
         # The hint and the routes stay one list: each it names is a route (PATCH, which no route takes, is a 405
         # naming its methods, never "no route"); /api/local by one of its routes.
-        from cad_server.viewer.http_app import API_ROUTES
+        from cad._viewer.http_app import API_ROUTES
 
         for route in API_ROUTES:
             probe = route + "/reveal" if route == "/api/local" else route
@@ -547,9 +547,9 @@ class NoDistConfigured(unittest.TestCase):
 
 class Streaming(unittest.TestCase):
     def test_atomic_replacement_before_open_uses_the_open_file_length(self):
-        from cad_server.viewer.response import Response
+        from cad._viewer.response import Response
         from cad_server.mcp.tunnel import ViewerTunnel
-        from cad_server.viewer.http_app import Caller
+        from cad._viewer.http_app import Caller
         import base64
 
         fixture = ServerFixture()
@@ -594,9 +594,9 @@ class Streaming(unittest.TestCase):
             fixture.close()
 
     def test_atomic_replacement_after_headers_keeps_the_open_inode_and_etag(self):
-        from cad_server.viewer.response import Response
+        from cad._viewer.response import Response
         from cad_server.mcp.tunnel import ViewerTunnel
-        from cad_server.viewer.http_app import Caller
+        from cad._viewer.http_app import Caller
         import base64
 
         fixture = ServerFixture()
@@ -801,7 +801,7 @@ class KeepAlive(HttpLayerTestCase):
 
 class RequestBodies(HttpLayerTestCase):
     def test_a_body_cap_precedes_the_body_read_and_closes_the_connection(self):
-        from cad_server.viewer.http_app import _LIBRARY_BODY_LIMIT
+        from cad._viewer.http_app import _LIBRARY_BODY_LIMIT
 
         for method, path, limit in (("PUT", "/api/settings", 4096),
                                     ("POST", "/api/home", _LIBRARY_BODY_LIMIT)):

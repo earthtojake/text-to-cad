@@ -28,7 +28,7 @@ tests, so those still run when a stamp is wrong.
 ## Build artifacts live in the wheel, never in git
 
 `main` is source. What the server serves that is not Python (the viewer client under
-`cad_server/_runtime/viewer`, the CAD app page under `_runtime/mcp`) is gitignored and built by
+`cad/_static/viewer`, the CAD app page under `_static/mcp`) is gitignored and built by
 `scripts/bundle/bundle.sh`: a committed bundle can drift from the source that claims to produce it.
 What a release builds, and where it goes:
 
@@ -88,7 +88,7 @@ compatibility each keeps. This table says which slot a change in each tier takes
 
 - **Tier 1, replaced, not kept.** A `cad` command or option the skills used is replaced, not kept: its
   old spelling runs nothing and answers in one line with the new one, from one table
-  (`cad_server/cli/__init__.py`'s `_hint`), and the change that replaces it says which releases' skills
+  (`cad/_cli/__init__.py`'s `_hint`), and the change that replaces it says which releases' skills
   used it. Nothing another program calls (an installer, an earlier release's updater, an agent app's
   launch) is removed before its replacement ships. A person's own script that runs `cad` commands may then
   need an edit: the migration guide says what changed.
@@ -144,13 +144,13 @@ major](#before-the-first-release-of-a-higher-major).
   as its last step) and cad is newer than the release the plugin is up to date for (the one a run of
   the global install keeps where every app it found went well), cad's server runs `cad plugin
   install` once, a minute or more after it starts, however cad got newer
-  (`cad_server/_internal/plugin_catch_up.py`). It is cad's own code, the table of apps of the release
+  (`cad/_update/plugin_catch_up.py`). It is cad's own code, the table of apps of the release
   installed, and downloads no script. That run has 15 minutes and a hard stop a minute past them; a
   failed run, or one where any app failed, is tried again an hour or more later, at most three times
   for one release. One run goes at a time (a lock in the state folder); cad's own update does not wait
   for it. `cad update` itself never runs it.
 - **A correction to an agent app's row needs a release.** The table of apps ships in cad
-  (`cad_server/plugin/apps.py`), so a fix reaches a computer when its cad updates, and a cad that
+  (`cad/_plugin/apps.py`), so a fix reaches a computer when its cad updates, and a cad that
   does not update keeps its table while `latest` moves on. 0.11.12 and 0.11.13 carry no table: their
   `cad plugin update` downloads the hosted install command, which runs the newest release's `cad
   plugin install` from uv's cache.
@@ -270,7 +270,7 @@ by the install script. Two things that look fixed are instances of the rule:
 - **The names `text-to-cad` (the plugin) and `earthtojake` (the catalog)** are words in our own
   manifests, not GitHub's: moving the repository changes neither. A new name is carried by `cad
   plugin install`, which removes the copies under the old one, as it does for the older names
-  (`cad_server/plugin/source.py`); a copy it never runs on stays under the old name.
+  (`cad/_plugin/source.py`); a copy it never runs on stays under the old name.
 - **Where cad keeps its data** (one folder per user). A later release may move it, carrying the old
   folder along.
 
@@ -283,7 +283,7 @@ As many past releases as reasonable can reach the latest one:
   the computer onto a global cad that updates itself: by the hosted install command, run once, where
   our install command set that computer up before (it installs cad as a uv tool and hands the apps
   to that cad's `cad plugin install`), and by installing cad with uv itself elsewhere, or where that
-  run installed no cad. This is the bridge (`cad_server/cli/setup.py`, kept apart to
+  run installed no cad. This is the bridge (`cad/_compat/bridge/setup.py`, kept apart to
   be deleted in one change once those releases are gone;
   [Decisions](decisions.md#the-bridge-for-0100-to-01111)). A known gap: its last step (`setup.once`,
   the install command run once) has no deadline, so a run that hangs lives on, and a later catch-up
@@ -292,7 +292,7 @@ As many past releases as reasonable can reach the latest one:
 - **Older releases** reach the latest when a person or an agent runs the install command. The script
   removes the `cad` command 0.10.0 to 0.11.11 wrote (`scripts/install/install.py`, `old_launcher`),
   and the cad it installs removes what each past layout left in the agent apps
-  (`cad_server/plugin/apps.py`: the `handler` of each row of `APPS` that has old copies, and
+  (`cad/_plugin/apps.py`: the `handler` of each row of `APPS` that has old copies, and
   `remove_loose_skills`).
 - **0.11.12 and 0.11.13** update themselves, and their plugin's catch-up downloads the hosted install
   command, which finds no `cad plugin install` in them and runs the newest release's from uv's cache.
@@ -452,7 +452,7 @@ On the merge commit, in this order (the workflow's comments say why each step is
    `libcad` from PyPI (`cad --help`, `cad viewer --help`, `cad-mcp --help`, `cad doctor`), then
    `scripts/test/test-installed.sh --wheels <the built folder> --libcad <PyPI's>` (which serves the page's module
    from them), then an `unzip -l` assertion that
-   the `cad` wheel about to ship holds `_runtime/viewer` and `_runtime/mcp`. The distributions are
+   the `cad` wheel about to ship holds `_static/viewer` and `_static/mcp`. The distributions are
    kept as the workflow artifact `dist-<version>`.
 
    Every step from here is irreversible and runs on `main` only.

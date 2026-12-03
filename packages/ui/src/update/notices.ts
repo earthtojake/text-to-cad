@@ -1,6 +1,6 @@
 import type { ViewerAlert } from "../file-viewer/types.js";
 
-// The project's notices (the engine's facts' `notices`: `cad_server/notices.py`): words for every cad older than
+// The project's notices (the engine's facts' `notices`: `cad/_update/notices.py`): words for every cad older than
 // a release, each shown as the viewer's alert card until the person dismisses it, which the person's settings keep
 // (`NoticeDismissals`: the person's settings', so one dismissal holds in every view of both apps).
 

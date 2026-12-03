@@ -25,7 +25,7 @@ a ceiling on one message: past it, the connection closes, and its shim connectio
 every view using it disconnect. So no reply carries more than ``MAX_REPLY_BYTES`` of body.
 The page asks for every GET as a byte range of at most that (``Range``), and a
 longer body answers with its first part, ``content-range`` and an ``etag``
-(``cad_server.viewer.response``): the page reads the rest a range at a time, from
+(``cad._viewer.response``): the page reads the rest a range at a time, from
 the same body. Any reply still longer is not sent: that request fails (502).
 
 A file is read a range at a time from the file itself (``Response.stream_file``), each part named by the file's
@@ -45,8 +45,8 @@ import base64
 import gzip
 from typing import Any
 
-from cad_server.viewer import url_norm
-from cad_server.viewer.response import Captured, Request, Response
+from cad._viewer import url_norm
+from cad._viewer.response import Captured, Request, Response
 
 MAX_REQUEST_BODY_BYTES = 256 * 1024 * 1024
 _ALLOWED_METHODS = frozenset({"GET", "HEAD", "POST", "PUT", "PATCH", "DELETE"})

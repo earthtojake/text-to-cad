@@ -28,7 +28,7 @@ from tests.python.support.paths import PROJECTS, add_sources, repo_path
 
 add_sources()
 
-from cad_server import cli  # noqa: E402
+from cad import _cli as cli  # noqa: E402
 
 SKILLS = Path(repo_path("skills"))
 

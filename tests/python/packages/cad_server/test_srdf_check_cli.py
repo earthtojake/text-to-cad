@@ -7,7 +7,7 @@ import tempfile
 import unittest
 
 
-from cad_server.cli import inspect_ as _command
+from cad._cli import inspect_ as _command
 
 
 class cli:  # noqa: N801 - ``cad inspect ROBOT.srdf``: a robot description's check

@@ -1,4 +1,4 @@
-"""The install command run by cad (``cad_server._internal.install_script``): BRIDGE-ONLY, in install mode once for a
+"""The install command run by cad (``cad._compat.bridge.install_script``): BRIDGE-ONLY, in install mode once for a
 computer a shipped updater brought (the bridge, ``test_setup``); the install command has no other mode, and cad's own
 update runs it by ``cad plugin update`` (``test_auto_update``).
 
@@ -20,10 +20,13 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-import cad_server
+import cad
 from cad._state import places
-from cad_server import analytics, updates
-from cad_server._internal import arrival, install_script, installations, plugin_catch_up, telemetry_send
+from cad._telemetry import recorder as analytics
+from cad._update import newest as updates
+from cad._compat.bridge import arrival, install_script, installations
+from cad._update import plugin_catch_up
+from cad._telemetry import send as telemetry_send
 from tests.python.packages.cad_server import test_arrival
 from tests.python.support.agent_apps import PluginRuns
 
@@ -361,7 +364,7 @@ class AnAppFailsForGood(PluginRuns):
         super().setUp()
         self.settings = self.state / "settings.json"
         for patch in (mock.patch.dict(os.environ, self.environ(), clear=True),
-                      mock.patch.object(cad_server, "__version__", Y),
+                      mock.patch.object(cad, "__version__", Y),
                       mock.patch.object(updates, "checking", return_value=True),
                       mock.patch.object(telemetry_send, "_spawn", lambda settings: None)):
             patch.start()
@@ -426,7 +429,7 @@ class AnAppFailsForGood(PluginRuns):
             self.assertFalse(plugin_catch_up.due(now=now + plugin_catch_up.RETRY_SECONDS - 1), "not within the hour")
             now += plugin_catch_up.RETRY_SECONDS
         self.assertFalse(plugin_catch_up.due(now=now + 365 * DAY), "three runs for the release, then nothing")
-        with mock.patch.object(cad_server, "__version__", "0.12.2"):
+        with mock.patch.object(cad, "__version__", "0.12.2"):
             self.assertTrue(plugin_catch_up.due(now=now), "until cad is newer")
         # The hand-over never runs again, whichever server asks.
         self.assertIsNone(install_script.Carrier(began=0.0).tend(Y, self.said.append, mono=10.0, wall=now + DAY))
@@ -446,7 +449,7 @@ class Defaults(unittest.TestCase):
             self.assertEqual((found["CAD_INSTALL_REPORT"], found["UV_NO_MODIFY_PATH"]), ("r.json", "1"))
             self.assertNotIn("PYTHONPATH", found)
             self.assertNotIn(install_script.UPDATE_ENV, found, "no mode: never inherited, never set")
-            # a `cad setup` the command reaches runs nothing (``cad_server.cli.setup``)
+            # a `cad setup` the command reaches runs nothing (``cad._compat.bridge.setup``)
             self.assertEqual(found[install_script.BY_CAD_ENV], "1")
             self.assertNotIn(install_script.REPORT_ENV, install_script.environment(report=None))
 

@@ -18,7 +18,7 @@ from tests.python.support.paths import add_sources
 
 add_sources()
 
-from cad_server import sharing  # noqa: E402
+from cad._share import sharing  # noqa: E402
 
 TABLE = '({head} (version 7)\n{rows})\n'
 ROW = '  (lib (name "{name}")(type "KiCad")(uri "{uri}")(options "")(descr ""))\n'

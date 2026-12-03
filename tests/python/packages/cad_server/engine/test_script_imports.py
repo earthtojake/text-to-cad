@@ -353,7 +353,7 @@ class PackageScriptRunTest(unittest.TestCase):
         self.addCleanup(self._stop)
 
     def _stop(self) -> None:
-        self.python("-m", "cad_server.engine", "stop")
+        self.python("-m", "cad._cli.engine_verbs", "stop")
         deadline = time.monotonic() + 20
         while any(self.state.glob("*.door")) and time.monotonic() < deadline:
             time.sleep(0.05)
@@ -375,7 +375,7 @@ class PackageScriptRunTest(unittest.TestCase):
         edited = self.run_script()
         self.assertIn("bodies 1 run", edited)
         self.assertIn("rebuilt: ../../common/dims.py: HEIGHT changed", edited)
-        workers = json.loads(self.python("-m", "cad_server.engine", "status", "--json").stdout)["workers"]
+        workers = json.loads(self.python("-m", "cad._cli.engine_verbs", "status", "--json").stdout)["workers"]
         self.assertEqual([(Path(worker["script"]).name, worker["builds"]) for worker in workers], [("model.py", 2)],
                          "one warm worker built both, not the script's own process")
 

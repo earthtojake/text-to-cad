@@ -263,7 +263,7 @@ class FirstNeedTest(_Folder):
                 self.assertIs(hulls.published(system, machine, glibc), wheel)
 
     def test_the_installation_s_maker_is_run_in_a_process_of_its_own_and_none_without_one(self) -> None:
-        """``_made`` runs ``cad_server._internal.integration_env`` as a module: its lines on stderr told as they come,
+        """``_made`` runs ``cad._envs.integration_env`` as a module: its lines on stderr told as they come,
         the Python on stdout the answer; a failure its last line; a library installed alone, no maker."""
         import subprocess
 
@@ -272,7 +272,7 @@ class FirstNeedTest(_Folder):
         def making(code: int, out: str, err: str) -> Any:
             class Made:
                 def __init__(self, args: list[str], **_given: Any) -> None:
-                    assert args[-3:] == ["-m", "cad_server._internal.integration_env", "coacd"], args
+                    assert args[-3:] == ["-m", "cad._envs.integration_env", "coacd"], args
                     self.stdout, self.stderr = io.StringIO(out), io.StringIO(err)
 
                 def wait(self) -> int:

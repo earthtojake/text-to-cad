@@ -1,7 +1,7 @@
 """What a page may read of a file it names by its absolute path, and the gates every route keeps.
 
 There is no served directory: a file is named by its absolute path, wherever it is
-(``cad_server.viewer.backend``), and read as a page reads one: the document's read (``GET /api/documents?path=``),
+(``cad._viewer.backend``), and read as a page reads one: the document's read (``GET /api/documents?path=``),
 then its own file's bytes by the name the read lists. What IS refused is a ref that is not an absolute path (400),
 anything that is no CAD file (400), and a CAD file that is not there (404). Every denial asserts BOTH the status and
 that the secret bytes are absent -- a denial for the wrong reason passes vacuously otherwise.
@@ -23,7 +23,7 @@ from pathlib import Path
 from urllib.parse import quote
 
 
-from cad_server.viewer import handler as handler_module
+from cad._viewer import handler as handler_module
 from cad._engine.ids import file_id
 from tests.python.support.router import router
 

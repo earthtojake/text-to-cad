@@ -1,4 +1,4 @@
-"""Open in's apps (``cad_server._internal.apps``): each platform's lookup, run against a temporary tree
+"""Open in's apps (``cad._viewer.open_in``): each platform's lookup, run against a temporary tree
 and a fake registry or PATH, the kinds each app takes, which KiCad reads which file, the cache that a
 request reads and never fills, and the opening's commands. Nothing here starts an app or asks the
 computer's own index."""
@@ -20,7 +20,7 @@ from datetime import date
 from pathlib import Path
 from unittest import mock
 
-from cad_server._internal import apps
+from cad._viewer import open_in as apps
 
 
 def bundle(path: Path, ident: str | None = None) -> str:

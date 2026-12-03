@@ -42,7 +42,7 @@ from tests.python.support.paths import REPO_ROOT, add_sources
 
 add_sources()
 
-from cad_server._internal import base, extras  # noqa: E402
+from cad._envs import base, extras  # noqa: E402
 
 # The making of the environment downloads about 430 MB on Linux the first time, inside the runner's 15-minute guard
 # of a file; a build, an export and the renders take seconds.
@@ -487,7 +487,7 @@ class LoadTest(unittest.TestCase):
 
     @classmethod
     def cad(cls, *args: str):
-        return viewer_service.run([sys.executable, "-m", "cad_server.cli", *args], env=cls.env, cwd=cls.project,
+        return viewer_service.run([sys.executable, "-m", "cad._cli", *args], env=cls.env, cwd=cls.project,
                                  timeout=TIMEOUT)
 
     @staticmethod

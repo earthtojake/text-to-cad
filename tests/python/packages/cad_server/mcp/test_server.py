@@ -19,20 +19,20 @@ from pathlib import Path
 from unittest import mock
 from urllib.parse import quote
 
-from cad_server._internal.picker import FilePicker
-from cad_server.viewer import reveal
+from cad._viewer.picker import FilePicker
+from cad._viewer import reveal
 from cad_mcp.browser import deliver
 from cad_server.mcp.browser import OPEN, OPENED
 from cad_mcp.serve import initialize_params
 from cad_server.mcp.protocol import RequestContext, RpcError
 from cad_server.mcp.server import _AGENT_TOOLS, NO_TOOLS_INSTRUCTIONS, UNPROVEN, Server, local_path, no_drive
 from cad_server.mcp.tunnel import MAX_REPLY_BYTES
-from cad_server.viewer.http_app import Caller
+from cad._viewer.http_app import Caller
 from cad_server.mcp.ui import AppPage
 from tests.python.support.mcp_session import session
 # A release's process: a checkout is a development build, never told of a release and sending nothing by default,
-# unless it is told the version it runs as (``cad_server/_internal/editable.py``).
-RELEASE = __import__("cad_server").__version__
+# unless it is told the version it runs as (``cad/_update/editable.py``).
+RELEASE = __import__("cad").__version__
 
 CODEX = {"name": "codex-mcp-client", "title": "Codex", "version": "0.159.0"}
 CLAUDE = {"name": "claude-ai", "version": "0.1.0"}
@@ -109,7 +109,7 @@ class _Session(unittest.TestCase):
         engine = self.tmp / "opener"
         engine.mkdir(mode=0o700)
         from cad_mcp import browser as transport
-        from cad_server.viewer import browser_open
+        from cad._viewer import browser_open
         for patched in (mock.patch.dict(os.environ, {"CAD_ENGINE_DIR": str(engine)}),
                         mock.patch.object(browser_open, "display_refusal", return_value=None),
                         mock.patch.object(transport, "display_refusal", return_value=None)):
@@ -306,13 +306,13 @@ class TabServerTest(_Session):
         server runs and no ``notice`` or ``update`` (what the pages of 0.10.0 to 0.11.11 read), whatever the feed as last
         read says, for every session alike (a launcher's ``pin`` is read for nothing); the update button's state
         (``/api/server``'s ``update``) is none where cad cannot update itself (a checkout, no global install)."""
-        import cad_server
-        from cad_server import updates
+        import cad
+        from cad._update import newest as updates
 
         with mock.patch.object(updates, "feed", return_value={"latest": "99.0.0"}), \
                 mock.patch.dict(os.environ, {"CAD_UPDATE_CHECK": ""}):
             read = self.http("GET", "/api/v1/server")[1]
-            self.assertEqual(read["release"], cad_server.__version__)
+            self.assertEqual(read["release"], cad.__version__)
             self.assertFalse({"notice", "update"} & set(read))
             self.assertIsNone(self.http("GET", "/api/server")[1]["update"])
             self.assertNotIn("notice", self.launch("cad_home"))
@@ -647,7 +647,7 @@ class TabServerTest(_Session):
     def test_the_page_reveals_a_file_by_its_absolute_path(self) -> None:
         target = Path(self.bracket).resolve()
         # The desktop's file manager is never opened by a test: the call it would make is recorded.
-        with mock.patch("cad_server.viewer.reveal.sys.platform", "darwin"), mock.patch("cad_server.viewer.reveal.subprocess.run") as run:
+        with mock.patch("cad._viewer.reveal.sys.platform", "darwin"), mock.patch("cad._viewer.reveal.subprocess.run") as run:
             self.assertEqual(self.http("POST", "/api/local/reveal", {"path": self.bracket})[0], 204)
             run.assert_called_once()
             self.assertEqual(run.call_args.args[0], ["/usr/bin/open", "-R", str(target)])
@@ -657,7 +657,7 @@ class TabServerTest(_Session):
 
     def test_the_tabs_open_in_browser_opens_the_page_from_this_process_through_a_redirect_file(self) -> None:
         from cad_server.mcp.browser import ViewerUnavailable
-        from cad_server.viewer import browser_open
+        from cad._viewer import browser_open
 
         engine = self.tmp / "engine"
         engine.mkdir(mode=0o700)
@@ -718,7 +718,7 @@ class TabServerTest(_Session):
         # Whatever tool meets a kernel environment that could not be made, it is the call's error, in the loader's
         # words where Windows refused a native module, and the making's failure is reported once, however many
         # calls are told it (``base.Making.claim``).
-        from cad_server._internal import base, kernel_load_hint
+        from cad._envs import base, kernel_load_hint
         from cad._engine import serve
 
         refused = "DLL load failed while importing _multiprocessing: An Application Control policy has blocked this file."
@@ -748,7 +748,7 @@ class TabServerTest(_Session):
         self.assertIn("3077", text)
         self.assertTrue(second["isError"])
         self.assertEqual(len(built), 2)
-        from cad_server import analytics
+        from cad._telemetry import recorder as analytics
 
         self.assertEqual(called.call_args_list, [mock.call("cad_show", False, "no_kernel")] * 2)
         self.assertEqual(crashed.call_count, 1)
@@ -758,7 +758,7 @@ class TabServerTest(_Session):
         self.assertNotIn("Application Control", json.dumps(sent))
 
     def test_a_step_and_an_engine_document_are_shown_and_the_agent_is_told_so(self) -> None:
-        # The page draws both from what the cad engine serves of them (``cad_server.viewer.xbf``).
+        # The page draws both from what the cad engine serves of them (``cad._viewer.xbf``).
         tools = {tool["name"]: tool for tool in self.server.handle("tools/list", {}, None)["tools"]}
         self.assertIn("(XBF, STEP, STL, GLB, 3MF, DXF, URDF, SRDF, KiCad PCB, KiCad schematic)", tools["cad_open"]["description"])
         self.assertIn("(XBF, STEP, STL, GLB, 3MF, DXF, URDF, SRDF, KiCad PCB, KiCad schematic)", self.initialized["instructions"])
@@ -911,7 +911,7 @@ class HeadlessCodexTest(_Session):
 
     def test_where_no_browser_opens_the_answer_is_the_url(self) -> None:
         from cad_mcp import browser as transport
-        from cad_server.viewer import browser_open
+        from cad._viewer import browser_open
 
         refusal = "there is no display to open a browser on"
         with mock.patch.object(browser_open, "display_refusal", return_value=refusal), \
@@ -926,7 +926,7 @@ class HeadlessCodexTest(_Session):
         # person's browser, or none. Its answer names the page; the peer opens it and strips the ask.
         import webbrowser
 
-        from cad_server.viewer import browser_open
+        from cad._viewer import browser_open
 
         def refuse(*_args, **_kwargs):
             raise AssertionError("the server opened a browser")
@@ -1026,7 +1026,7 @@ class HeadlessCodexTest(_Session):
 
     def test_a_peer_that_can_open_no_browser_is_asked_for_none(self) -> None:
         from cad_mcp import browser as transport
-        from cad_server.viewer import browser_open
+        from cad._viewer import browser_open
 
         refusal = "this is a remote session with no display to open a browser on"
         with mock.patch.object(browser_open, "display_refusal", return_value=refusal), \
@@ -1298,9 +1298,9 @@ class ImportBudgetTest(unittest.TestCase):
     def test_initialize_and_tools_list_wake_no_cad_kernel(self) -> None:
         code = (
             "import sys\n"
-            "from cad_server.analytics import Recorder\n"
+            "from cad._telemetry.recorder import Recorder\n"
             "from cad_server.mcp.server import Server\n"
-            "from cad_server.viewer.http_app import Caller\n"
+            "from cad._viewer.http_app import Caller\n"
             "server = Server(router=lambda: None, caller=Caller(analytics=Recorder(path=None, send=lambda _: True), start='/'))\n"
             "server.handle('initialize', {'protocolVersion': '2025-06-18'}, None)\n"
             "server.handle('tools/list', {}, None)\n"

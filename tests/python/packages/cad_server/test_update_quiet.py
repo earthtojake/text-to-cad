@@ -28,29 +28,29 @@ from tests.python.support.paths import SOURCE_PATH, add_sources
 
 SRC = add_sources()
 
-from cad_server import updates  # noqa: E402
-from cad_server._internal import auto_update, auto_update_helper as helper, in_use, update_check  # noqa: E402
+from cad._update import newest as updates  # noqa: E402
+from cad._update import auto as auto_update, updater as helper, in_use, check as update_check  # noqa: E402
 
 # How long any one awaited condition may take before the test fails.
 PATIENCE = 60.0
 
-# A command's hold, as ``cad_server.cli`` takes it: it says ``waiting`` where the switch holds the lock, then
+# A command's hold, as ``cad._cli`` takes it: it says ``waiting`` where the switch holds the lock, then
 # ``held`` (or ``none``), and lets go as it ends, at a line on its stdin.
 HOLDER = """import sys
-from cad_server._internal import in_use
+from cad._update import in_use
 held = in_use.hold(waiting=lambda: print("waiting", flush=True))
 print("held" if held else "none", flush=True)
 sys.stdin.readline()
 """
 
-# A real ``cad`` command line (``cad_server.cli.main``), its work stood in by one that says ``running`` and ends at a
+# A real ``cad`` command line (``cad._cli.main``), its work stood in by one that says ``running`` and ends at a
 # line on its stdin. It says ``start <pid>`` first, each time it starts: a command run again by ``exec`` says it twice,
 # with one pid; and ``waiting`` where its hold waits for the switch. ``sys.argv[1:]`` is the command line, read as
 # ``cad`` reads its own (``main()``).
 COMMAND = """import os, sys
 print("start", os.getpid(), flush=True)
-import cad_server.cli as cli
-from cad_server._internal import in_use
+import cad._cli as cli
+from cad._update import in_use
 
 hold = in_use.hold
 
@@ -202,7 +202,7 @@ class LockTest(unittest.TestCase):
         and ``cad setup --engine-update`` (``UNHELD``: the starts earlier releases' workers and bridges run) run at
         once."""
         with in_use.held_off():
-            done = subprocess.run([sys.executable, "-m", "cad_server.cli", "--version"], capture_output=True, text=True,
+            done = subprocess.run([sys.executable, "-m", "cad._cli", "--version"], capture_output=True, text=True,
                                   timeout=PATIENCE, env={**self.env, "PYTHONPATH": SOURCE_PATH})
             self.assertEqual((done.returncode, done.stderr), (0, ""))
             self.assertTrue(done.stdout.startswith("cad "), done.stdout)
@@ -305,7 +305,7 @@ class CheckTest(unittest.TestCase):
         self.checked(time.time() - updates.CHECK_SECONDS - 1)
         code = """import sys
 from unittest import mock
-from cad_server._internal import update_check
+from cad._update import check as update_check
 print("ready", flush=True)
 sys.stdin.readline()
 with mock.patch("cad._engine.client._sandboxed", return_value=False):
@@ -322,7 +322,7 @@ with mock.patch("cad._engine.client._sandboxed", return_value=False):
         self.assertEqual(said, ["none"] * 7 + ["started"])
 
     def test_every_cad_command_but_help_and_the_update_s_own_starts_it_and_never_waits_on_it(self) -> None:
-        from cad_server import cli
+        from cad import _cli as cli
 
         for argv, wanted in ((["status"], 1), (["status", "--help"], 0), (["update"], 0), (["mcp"], 0),
                              (["setup"], 0)):

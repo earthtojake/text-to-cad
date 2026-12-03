@@ -1,4 +1,4 @@
-"""Open in's Blender script (``cad_server/_internal/open_in_blender.py``) inside the real bpy.
+"""Open in's Blender script (``cad/_viewer/open_in_blender.py``) inside the real bpy.
 
 A person's Blender is started as ``blender --python <script> -- <file>`` (``apps.open_file``); here a driver beside a
 copy of the script sets ``sys.argv`` the way Blender leaves it and runs the script, under ``cad run``, which runs it in
@@ -28,7 +28,8 @@ from tests.python.support.paths import add_sources
 
 add_sources()
 
-from cad_server._internal import apps, base, extras  # noqa: E402
+from cad._viewer import open_in as apps
+from cad._envs import base, extras
 
 TIMEOUT = 840.0  # the making of bpy's environment, the first time, downloads about 430 MB on Linux
 
@@ -115,7 +116,7 @@ class OpenInBlenderTest(unittest.TestCase):
                      "cube": str(cls.project / "Cube.stl"), "odd": ODD, "3mf": str(cls.project / "part.3mf"),
                      "missing": str(cls.project / "gone.glb"), "broken": str(cls.project / "broken.glb")}
         (cls.project / "cases.json").write_text(json.dumps(list(cls.cases.values())), encoding="utf-8")
-        cls.run_ = viewer_service.run([sys.executable, "-m", "cad_server.cli", "run", "driver.py"], env=env,
+        cls.run_ = viewer_service.run([sys.executable, "-m", "cad._cli", "run", "driver.py"], env=env,
                                      cwd=cls.project, timeout=TIMEOUT)
         found = re.findall(r"^OPENED (.*)$", cls.run_.stdout, re.M)
         cls.said = json.loads(found[-1]) if cls.run_.returncode == 0 and found else None

@@ -14,7 +14,7 @@ Browser entry points never import Node-only code.
 
 **Consumers:** `@cad/ui`, the docs, web and CAD (`apps/mcp`) apps, and the parity
 bench's bundler.
-`@cad/core/client` communicates with `cad_server.viewer` over HTTP; this
+`@cad/core/client` communicates with `cad._viewer` over HTTP; this
 protocol relationship never imports Python or discovers an interpreter.
 
 ## The laws that live here

@@ -45,7 +45,7 @@ def _is_junction(path: Path) -> bool:
 
 def wheel(distribution: str, version: str, folder: Path, replace: dict[str, bytes] | None = None) -> Path:
     """This source tree's ``distribution`` as a wheel of release ``version``: its packages and package data
-    but the built runtime (``_runtime``: nothing here serves a page), what it carries at its root, its dependencies -- the library pinned at ``version``
+    but the built runtime (``_static``: nothing here serves a page), what it carries at its root, its dependencies -- the library pinned at ``version``
     -- and command as ``pyproject.toml`` declares them, and a ``build123d`` extra that names nothing. ``replace``: files
     of its packages, by their path in the wheel, given other bytes in the wheel alone (a variant of the release a
     rehearsal publishes: the source tree is never written)."""
@@ -58,7 +58,7 @@ def wheel(distribution: str, version: str, folder: Path, replace: dict[str, byte
         package = source / "src" / top
         for path in sorted(package.rglob("*")):
             parts = path.relative_to(package).parts
-            if (path.is_file() and parts[0] != "_runtime" and "__pycache__" not in parts and path.suffix != ".pyc"
+            if (path.is_file() and parts[0] != "_static" and "__pycache__" not in parts and path.suffix != ".pyc"
                     and not path.name.startswith(".")):
                 files["/".join((top, *parts))] = path.read_bytes()
     for name, data in (replace or {}).items():

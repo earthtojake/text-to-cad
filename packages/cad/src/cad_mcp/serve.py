@@ -5,7 +5,7 @@ Every message the app sends is answered here by the protocol core (``cad_server.
 viewer's ``/mcp`` route answers earlier releases' relays with, over a router of this process's own
 (``http_app.CadApp``, ``App``): the CAD app's page reads through it, by its card's call, the documents' bytes, the view
 core's files of the viewer's build beside the page and the library, and it reads the models live workers hold from
-the record they keep (``cad_server.engine.live``), with nothing else running. Two of these processes at once (an app
+the record they keep (``cad._viewer.live``), with nothing else running. Two of these processes at once (an app
 starts one per conversation) share what must be shared through files: the sidebar's views (``sidebar.json``), the
 record, the library.
 
@@ -83,14 +83,14 @@ _VIEWER = "import contextlib\nfrom cad._engine import client\nwith contextlib.su
 
 def installed_tool():
     """The installed uv tool ``cad``'s environment (``auto_update.installed_tool``), or None."""
-    from cad_server._internal.auto_update import installed_tool as found
+    from cad._update.auto import installed_tool as found
 
     return found()
 
 
 def from_uv_cache() -> bool:
     """Whether this process runs from uv's cache (a ``uvx`` run: ``tool_install.from_uv_cache``)."""
-    from cad_server._internal.tool_install import from_uv_cache as found
+    from cad._update.tool_install import from_uv_cache as found
 
     return found()
 
@@ -100,7 +100,7 @@ def install():
     global cad is there, so the agent's shell has the ``cad`` its skills run and the viewer is one that updates itself:
     the installed cad's environment, or None where it could not be (uv refused, a ``cad`` it did not install in the way,
     no network, past ``INSTALL_SECONDS``). What uv said goes to this process's log, the app's."""
-    import cad_server._internal.tool_install as tool_install
+    import cad._update.tool_install as tool_install
 
     LOG.info("no global cad is installed on this computer: installing it with uv")
     try:
@@ -122,7 +122,7 @@ def viewer_command() -> tuple[list[str], dict[str, str]]:
     where one is installed (installed first where none is and this process runs from uv's cache) and this process is
     not it, in an environment that points at nothing of this one, so the viewer is the installed cad's, which updates
     itself; else by this process's Python, as ``cad run`` starts it (``client.start``)."""
-    import cad_server._internal.auto_update as auto_update
+    import cad._update.auto as auto_update
 
     tool = installed_tool()
     if tool is None and from_uv_cache():
@@ -151,7 +151,7 @@ def start_viewer() -> None:
 def make_base() -> None:
     """The base made where it is not (``base.kernel``: the one making every process of this installation shares), so
     the first STEP a page reads does not wait for it. Where it cannot be made, its next need says why."""
-    from cad_server._internal import base
+    from cad._envs import base
 
     try:
         base.kernel(make=True)
@@ -224,13 +224,13 @@ class App:
     def __init__(self, starting: Starting | None = None) -> None:
         from cad._state import places
         from cad._engine.serve import Server
-        from cad_server._internal.engine_host import kernel
-        from cad_server.analytics import Recorder
-        from cad_server.engine.live import LiveModels, served
+        from cad._viewer.host import kernel
+        from cad._telemetry.recorder import Recorder
+        from cad._viewer.live import LiveModels, served
         from cad_server.mcp.sidebar import Views, location
-        from cad_server.viewer.http_app import CadApp
-        from cad_server.viewer.main import resolve_dist_dir
-        from cad_server.viewer.projects import locate
+        from cad._viewer.http_app import CadApp
+        from cad._viewer.main import resolve_dist_dir
+        from cad._viewer.projects import locate
 
         # The reads and meshing of a document run in the installation's base, as the viewer's do.
         places.KERNEL = kernel
@@ -289,8 +289,8 @@ class App:
     def link(self) -> dict[str, Any]:
         """``GET /api/local/link`` (a card's Copy link): the link of the user's page token, which the viewer that serves
         the page admits (``engine_app.link_of``); refused where no viewer runs."""
-        from cad_server.viewer.engine_app import link_of
-        from cad_server.viewer.http_app import ApiError
+        from cad._viewer.app import link_of
+        from cad._viewer.http_app import ApiError
         from cad._engine.client import START
 
         answer = self._viewer({"op": "http"})

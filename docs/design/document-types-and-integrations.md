@@ -66,12 +66,12 @@ declared, and nothing is written from the edited file but what explicit calls af
 (`cad.export(board, dst, as_=kind)`, `cad.kicad.drc`, `cad.kicad.erc`).
 
 **The commands.** The verbs (`cad export`, `cad inspect`, `cad snapshot`, `cad dfm`, `cad fea`:
-`cad_server.cli.verbs`) read a file's type from its suffix and hand its command line to what that type does for
-them (`cad.registry.operation_for`); `cad_server.cli.document_types` makes those runs from the registry:
+`cad._cli.verbs`) read a file's type from its suffix and hand its command line to what that type does for
+them (`cad.registry.operation_for`); `cad._cli.document_types` makes those runs from the registry:
 `OPERATIONS` maps `(type, operation)` to its run -- the engine's verbs (`engine/cli.py`'s parsers and
 runners) for `export`, `snapshot` and `inspect`, each with its source said as the type's and a mesh's export
 without `--tolerance` or `--angle`; the type's own function for `dfm`, `interference`, `solve`, `ranges` and
-`validate` (generated from the function's signature, `cad_server._internal.cli_from_function`, or an adapter's
+`validate` (generated from the function's signature, `cad._cli.from_function`, or an adapter's
 parser where a flag repeats). A parameter whose type is a `Literal` of strings is an enumeration, its values the flag's
 choices (`dfm`'s `process`, `rules`, `units` and `technology`), so a value outside them is the
 parser's usage error, naming the flag; a value the function itself refuses by name raises the library's
@@ -82,8 +82,8 @@ its own file is. A file whose type lacks the verb is refused in one line naming 
 and `build_parser_for` give a command line's parser. `xbf`'s runs take its file, the `.xbf` a model is saved as;
 `cad <type> <operation>`, `cad model ...` and the other spellings the command had run nothing and answer with the
 verb that does it now (**CLI**). An
-integration's operations on its tool's own files are made the same way, by `cad_server.cli.integrations`
-(`INTEGRATION_COMMANDS`, `cad_server.cli.<integration>`): each generated from its function's signature,
+integration's operations on its tool's own files are made the same way, by `cad._cli.integrations`
+(`INTEGRATION_COMMANDS`, `cad._cli.<integration>`): each generated from its function's signature,
 its file refused by name where it is a document type's (which names that type's own check), any other
 file's, or not there, and run in this process where it holds the integration, else in that integration's
 environment. A name is a type's, an integration's or a verb's, never two.
@@ -179,7 +179,7 @@ the type side judges the report against the process's rules (`cad._internal.dfm.
 practice, each rule cited, no shop's limits), and the result is
 a `CheckResult` whose `measurements` is the report with every rule's outcome (`measurements["rules"]`). A
 mesh's or a DXF's command runs it in its own process when its environment holds the type's integration
-(`cad_server._internal.integration_env.carries`: a checkout's, one installed with the extras); else in that
+(`cad._envs.integration_env.carries`: a checkout's, one installed with the extras); else in that
 integration's environment at the installation's release -- `cad[build123d]` is the base the kernel's
 processes already run in, `cad[trimesh]` one the first command that needs it makes once, as `cad run` makes a program's
 (`extras.ensure`) -- whose Python runs the library's runner of one operation (`cad._internal.operation`: the
@@ -267,7 +267,7 @@ kernel never loads it), keeping what it made. One decomposition is one mesh with
 mesh asset `<mesh>_hull<i>` (a file in the engine's cache) and a collision geom `<part>_hull<i>`. A decomposition
 the cache does not hold needs coacd: where the calling environment does not hold it (a script `cad run` runs, whose
 imports name `cad[mujoco]`, or a Python of its own), the installation's maker makes `cad[coacd]`'s environment on
-first need, in a process of its own (`python -m cad_server._internal.integration_env coacd`, `integration_env.made`)
+first need, in a process of its own (`python -m cad._envs.integration_env coacd`, `integration_env.made`)
 and the child runs there, so no script names it in its header. It is refused by name, naming the part and the
 extra, only where CoACD has no wheel, the library is installed without the `cad` command, or the making fails; a hit needs no coacd at all. `cad[coacd]` is one wheel, about
 3 MB, for macOS arm64, Linux x86-64 and aarch64 and Windows x86-64.

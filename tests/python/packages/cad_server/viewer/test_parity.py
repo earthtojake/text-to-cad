@@ -16,7 +16,7 @@ import json
 import unittest
 from pathlib import Path
 
-from cad_server.viewer import encoding, natural_sort, url_norm
+from cad._viewer import encoding, natural_sort, url_norm
 
 GOLDEN_PATH = Path(__file__).resolve().parent / "golden" / "golden.json"
 # encoding="utf-8" is load-bearing: a Windows runner's cp1252 default once

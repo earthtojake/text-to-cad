@@ -79,7 +79,7 @@ Read the one document for what you are changing, then the link it gives you. Not
 
 - No superficial wrappers (law 28): add a helper or a command only where something is missing without
   it. What a tool already does is used as the tool's own.
-- cad names agent apps, skills and the plugin in one place, `cad_server/plugin/`, reached only by
+- cad names agent apps, skills and the plugin in one place, `cad/_plugin/`, reached only by
   `cad plugin`; nothing else in cad names them or imports it, and cad carries no skill.
   `scripts/install/install.py` knows no app.
 - Markdown inside `packages/cad` refers to nothing outside that package (law 13).
@@ -99,7 +99,7 @@ Read the one document for what you are changing, then the link it gives you. Not
 
 **The tree**
 
-- Git holds source only: no CAD or mesh files, no built runtime (`_runtime/` is built by
+- Git holds source only: no CAD or mesh files, no built runtime (`_static/` is built by
   `scripts/bundle/bundle.sh`), no symlinks, no Git LFS, no file over 5 MiB
   ([why, and what holds each](CONTRIBUTING.md#git-hygiene)).
 - Installs work from `main`: every manifest and MCP config stays at the repository root, and nothing

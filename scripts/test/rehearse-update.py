@@ -593,7 +593,7 @@ class Box:
         status, answer = self.http("GET", "/api/v1/server")
         return answer if status == 200 and answer.get("release") == version else None
 
-    # The feed as last read, in the data folder: this build's (``cad_server.updates.FILE``) and 0.11.11's, each its own.
+    # The feed as last read, in the data folder: this build's (``cad._update.newest.FILE``) and 0.11.11's, each its own.
     FEED_FILES = ("releases.json", "versions.json")
 
     def an_hour_passes(self) -> None:
@@ -789,7 +789,7 @@ def launcher(path: Path) -> bool:
 
 # What the server's environment holds of the update's book, asked of the release that runs: why the last attempt did
 # not install what it was for (``auto_update.cause``: ``lost`` once its worker has been silent too long).
-CAUSE = "from cad_server._internal import auto_update as a\nprint(a.cause(a.last() or {}) or '')"
+CAUSE = "from cad._update import auto as a\nprint(a.cause(a.last() or {}) or '')"
 # How long an attempt's worker may be silent before the attempt is taken for lost (``auto_update.LOST_SECONDS``),
 # and a minute more: how far ``self-stopped-midway`` sets the last beat of a worker it stopped back.
 LOST_SECONDS = 21 * 60.0
@@ -970,14 +970,14 @@ def in_place(box: Box, before: Tool, release: str, *, server: bool = True, repai
 
 def viewer(box: Box, release: str) -> str:
     """The viewer served by the server of ``release``: ``GET /api/v1/server`` names ``release``; and where this run's
-    wheels carry the built viewer (cad's wheel of ``release`` holds ``cad_server/_runtime/viewer/index.html``), ``GET
+    wheels carry the built viewer (cad's wheel of ``release`` holds ``cad/_static/viewer/index.html``), ``GET
     /`` answers 200 with that page and its module script 200. The route's line."""
     box.until(lambda: box.serving(release), f"{release}'s server answering GET /api/v1/server with the page token",
               seconds=90)
     wheel = next(box.wheels.glob(f"cad-{release}-*.whl"), None)
     try:
         with zipfile.ZipFile(wheel) as archive:
-            page = archive.read("cad_server/_runtime/viewer/index.html").decode("utf-8")
+            page = archive.read("cad/_static/viewer/index.html").decode("utf-8")
     except (TypeError, OSError, KeyError, zipfile.BadZipFile):
         return (f"`GET /api/v1/server` answered by {release}; the page itself not asked: this run's wheels carry no "
                 "built viewer (built from the source: pass --wheels)")
@@ -1001,7 +1001,7 @@ def pages(box: Box, version: str) -> None:
 
 
 # What a typed ``cad update`` says where its update left no cad that runs and the worker installs cad again whole:
-# once, on stderr, as that begins (``cad_server.cli.update.AGAIN``), and then how it ended, as of any update; on
+# once, on stderr, as that begins (``cad._cli.update.AGAIN``), and then how it ended, as of any update; on
 # Windows, where the command's own process holds the environment the repair removes, it says so and leaves instead
 # (``REPAIRING``), exit 1.
 AGAIN = "cad: the update could not finish in place, so cad is being installed again"
@@ -1173,7 +1173,7 @@ def checked(box: Box) -> None:
     began = time.time()
     box.run([box.cad(), "status"])
     box.until(lambda: box.read("releases.json").get("checked", 0) > began - 1 and not any(
-        "cad_server._internal.update_check" in ((rc.windows_command_line(pid) or "") if WINDOWS else command)
+        "cad._update.check" in ((rc.windows_command_line(pid) or "") if WINDOWS else command)
         for pid, command in box.computer.processes()), "the hourly check read PyPI and ended")
 
 
@@ -1364,7 +1364,7 @@ class Shown:
 
 # A command running, as the lock every ``cad`` command holds while it runs sees it (``in_use.hold``), by the
 # environment's own Python: ``held`` once it holds it, and it lets go at a line on its stdin.
-HOLDS = "import sys\nfrom cad_server._internal import in_use\nheld = in_use.hold()\nprint('held' if held else 'none', " \
+HOLDS = "import sys\nfrom cad._update import in_use\nheld = in_use.hold()\nprint('held' if held else 'none', " \
         "flush=True)\nsys.stdin.readline()\n"
 
 
@@ -1441,10 +1441,10 @@ def self_waits(box: Box) -> None:
     pages(box, NEXT)
 
 
-# A script's build worker, as it holds cad: the release's own ``cad`` and ``cad_server`` and numpy's compiled modules
+# A script's build worker, as it holds cad: the release's own ``cad``, its command's, and numpy's compiled modules
 # loaded from an environment of its own, which uv linked from the same cache as uv's tool (on Windows and Linux by hard
 # links: one file under two names). ``loaded`` once they are, and it ends at a line on its stdin.
-LOADED = "import sys\nimport cad, cad_server, numpy\nprint('loaded', cad_server.__version__, flush=True)\n" \
+LOADED = "import sys\nimport cad, cad._cli, numpy\nprint('loaded', cad.__version__, flush=True)\n" \
          "sys.stdin.readline()\n"
 
 
@@ -1467,7 +1467,7 @@ def self_linked(box: Box) -> None:
         said = worker.stdout.readline().split()
         if said != ["loaded", NEW]:
             raise Failed(f"{box.label}: the build worker of {NEW} did not load cad: {said}\n{worker.stderr.read()}")
-        shared = sum(1 for path in (site_packages(before.env) / "cad_server").glob("*.py")
+        shared = sum(1 for path in (site_packages(before.env) / "cad").glob("*.py")
                      if path.stat().st_nlink > 1)
         box.out(NEXT)
         record, line = checks_update(box, before, NEW, NEXT, repaired=None)
@@ -1482,7 +1482,7 @@ def self_linked(box: Box) -> None:
         worker.wait(60)
     if worker.returncode != 0:
         raise Failed(f"{box.label}: the build worker ended {worker.returncode}: {worker.stderr.read()}")
-    say(f"        a build worker of {NEW} running from an environment linked from uv's cache ({shared} of cad_server's "
+    say(f"        a build worker of {NEW} running from an environment linked from uv's cache ({shared} of cad's "
         f"files linked more than once in the tool's): {line}; replacing them "
         + ("failed on them, and the worker repaired" if repaired else "did not fail on them")
         + f"; the build worker ran on, untouched, and ended 0 (tries {record['tries']})")
@@ -1888,7 +1888,7 @@ def self_forced(box: Box) -> None:
     receipt = before.env / "uv-receipt.toml"
     receipt.write_text(receipt.read_text(encoding="utf-8").replace("entrypoints = [", "entrypoints = 3\nold = [", 1),
                        encoding="utf-8")
-    (site_packages(before.env) / "cad_server" / "cli" / "__init__.py").unlink()
+    (site_packages(before.env) / "cad" / "_cli" / "__init__.py").unlink()
     if box.run([box.cad(), "--version"], check=False).returncode == 0:
         raise Failed(f"{box.label}: cad still starts")
     refused = box.run(["uv", "tool", "upgrade", f"cad=={NEW}"], check=False)
@@ -1999,7 +1999,7 @@ def install_repair(box: Box) -> None:
     before = Tool(box)
     box.run([box.cad(), "server", "stop"])
     packages = site_packages(before.env)
-    (packages / "cad_server" / "cli" / "__init__.py").unlink()  # `cad` no longer starts
+    (packages / "cad" / "_cli" / "__init__.py").unlink()  # `cad` no longer starts
     (packages / f"cad-{NEW}.dist-info" / "RECORD").unlink()
     if box.run([box.cad(), "--version"], check=False).returncode == 0:
         raise Failed(f"{box.label}: cad still starts")
@@ -2476,7 +2476,7 @@ def publish_all(source: Path | None, out: Path) -> None:
         shutil.copytree(source / "libcad", base / "libcad", dirs_exist_ok=True)  # the libcad wheel cad requires
     for version in (NEW, NEXT, AFTER, HIGH):
         rc.publish(base, version, out)
-    rc.publish(base, BROKEN, out, replace={"cad_server/engine/service.py": BROKEN_DAEMON})
+    rc.publish(base, BROKEN, out, replace={"cad/_viewer/service.py": BROKEN_DAEMON})
     rc.publish(base, NOSTART, out, replace={"cad_server/_internal/engine_daemon.py": BROKEN_DAEMON})
     rc.publish(base, UNBUILDABLE, out, requires=[MISSING])
 

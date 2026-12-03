@@ -18,7 +18,14 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
 
-from cad_server._internal.cli_from_function import (NotDerivable, cli_from_function, parse_docstring, parser_dests, result_payload, run_cli)
+from cad._cli.from_function import (
+    NotDerivable,
+    cli_from_function,
+    parse_docstring,
+    parser_dests,
+    result_payload,
+    run_cli,
+)
 
 
 @dataclass(frozen=True)
@@ -137,7 +144,7 @@ class Metavars(unittest.TestCase):
     def test_every_generated_door_has_distinct_metavars(self):
         import collections
 
-        from cad_server.cli import document_types
+        from cad._cli import document_types
 
         # The doors generated from a function's signature: a type's checks the verbs run (a URDF's is an adapter's).
         generated = [(document_type, operation) for document_type, operation in sorted(document_types.OPERATIONS)

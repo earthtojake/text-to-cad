@@ -8,9 +8,9 @@ REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 HOST="127.0.0.1"
 # VIEWER_RUNTIME_DIR points the smoke test at a client bundled somewhere else
 # (CAD_RUNTIME_CHECK_DIR-style scratch builds). CI uses the default.
-RUNTIME="${VIEWER_RUNTIME_DIR:-$REPO_ROOT/packages/cad/src/cad_server/_runtime/viewer}"
+RUNTIME="${VIEWER_RUNTIME_DIR:-$REPO_ROOT/packages/cad/src/cad/_static/viewer}"
 
-echo "==> viewer launch smoke test (\$PYTHON -m cad_server.viewer)"
+echo "==> viewer launch smoke test (\$PYTHON -m cad._viewer)"
 
 # The built client has to be IN the wheel's runtime: its absence is the exact regression
 # this guards, and it surfaces as a served page that is 404 rather than as a bad server.
@@ -40,7 +40,7 @@ pick_interpreter() {
     resolved="$(command -v "$candidate" 2>/dev/null || true)"
     [ -n "$resolved" ] && [ -x "$resolved" ] || continue
     [ -n "$FOUND_INTERPRETER" ] || FOUND_INTERPRETER="$resolved"
-    if "$resolved" -c 'import importlib.util, sys; sys.exit(0 if importlib.util.find_spec("cad_server") else 1)' \
+    if "$resolved" -c 'import importlib.util, sys; sys.exit(0 if importlib.util.find_spec("cad._viewer") else 1)' \
         >/dev/null 2>&1; then
       PYTHON="$resolved"
       return 0
@@ -51,13 +51,13 @@ pick_interpreter() {
 
 if ! pick_interpreter; then
   if [ -n "${VIEWER_PYTHON:-}" ]; then
-    echo "FAIL: VIEWER_PYTHON=$VIEWER_PYTHON cannot run, or cannot import the server (cad_server)." >&2
+    echo "FAIL: VIEWER_PYTHON=$VIEWER_PYTHON cannot run, or cannot import the viewer (cad._viewer)." >&2
   elif [ -z "$FOUND_INTERPRETER" ]; then
     echo "FAIL: no Python interpreter found (tried the repo venv, python3, and python)." >&2
-    echo "      Run uv sync, or set VIEWER_PYTHON to an interpreter that imports cad_server." >&2
+    echo "      Run uv sync, or set VIEWER_PYTHON to an interpreter that imports cad._viewer." >&2
     exit 1
   else
-    echo "FAIL: the server (cad_server) is not importable from $FOUND_INTERPRETER." >&2
+    echo "FAIL: the viewer (cad._viewer) is not importable from $FOUND_INTERPRETER." >&2
   fi
   echo "      This test imports a real STEP end to end, so the launching interpreter" >&2
   echo "      needs the packages: uv sync, or set VIEWER_PYTHON." >&2
@@ -78,14 +78,14 @@ with tempfile.TemporaryDirectory(prefix="cv-") as temporary:
            "CAD_CACHE_DIR": str(root / "no-0.7-store"), "CAD_ENGINE_PORT": "0",
            "CAD_ENGINE_STANDBY": "0"}
     def launch(*options):
-        result = subprocess.run([sys.executable, "-m", "cad_server.viewer", "--json", *options],
+        result = subprocess.run([sys.executable, "-m", "cad._viewer", "--json", *options],
                                 cwd=root, env=env, capture_output=True, text=True, timeout=120)
         assert result.returncode == 0, result.stderr or result.stdout
         return json.loads(result.stdout)
     try:
         # A launch starts no server: this checkout's is started first, as a person or an agent starts one
         # (`cad server start`), in this test's own folders, and stopped on the way out.
-        started = subprocess.run([sys.executable, "-m", "cad_server.cli", "server", "start"], cwd=root, env=env,
+        started = subprocess.run([sys.executable, "-m", "cad._cli", "server", "start"], cwd=root, env=env,
                                  capture_output=True, text=True, timeout=180)
         assert started.returncode == 0, started.stderr or started.stdout
         first = launch()
@@ -132,5 +132,5 @@ with tempfile.TemporaryDirectory(prefix="cv-") as temporary:
             finally:
                 browser.close()
     finally:
-        subprocess.run([sys.executable, "-m", "cad_server.engine", "stop"], env=env, capture_output=True, timeout=120)
+        subprocess.run([sys.executable, "-m", "cad._cli.engine_verbs", "stop"], env=env, capture_output=True, timeout=120)
 PYTHON

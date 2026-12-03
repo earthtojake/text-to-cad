@@ -1712,7 +1712,7 @@ async function referencesGate() {
       if (!target || refs.length !== 1) { failures.push(`refs: the ${what}'s copied prompt names ${JSON.stringify({ target, refs })}`); continue; }
       let answer;
       try {
-        answer = JSON.parse(execFileSync(args.python, ["-m", "cad_server.cli", "inspect", target, refs[0], "--json"], { cwd: root, encoding: "utf8", timeout: 120_000 }));
+        answer = JSON.parse(execFileSync(args.python, ["-m", "cad._cli", "inspect", target, refs[0], "--json"], { cwd: root, encoding: "utf8", timeout: 120_000 }));
       } catch (error) {
         failures.push(`refs: cad inspect did not resolve the ${what}'s reference ${JSON.stringify(refs[0])}: ${String(error.stdout || error.message).slice(0, 300)}`);
         continue;
@@ -2260,7 +2260,7 @@ async function liveGate() {
     const drawn = coverage(PNG.sync.read(await canvas.screenshot()));
     if (await page.locator("[data-not-live]").count()) failures.push("live: a page whose engine answers is marked not live");
     const heard = errors.length;
-    cad("cad_server.engine", "stop");
+    cad("cad._cli.engine_verbs", "stop");
     stopped = true;
     await page.locator("[data-not-live]").waitFor({ timeout: 30_000 });
     // Nothing over the page: the model is on screen, as drawn, and turns.
@@ -2298,7 +2298,7 @@ async function liveGate() {
     const address = page.url();
     await page.evaluate(() => { window.__cadBeforeRestart = true; });
     // On the port the page was served from, as an engine started again takes the port it had.
-    cad("cad_server.cli", "server", "start", "--port", new URL(args.url).port);
+    cad("cad._cli", "server", "start", "--port", new URL(args.url).port);
     stopped = false;
     // Back: another start of the engine, so the page reloads into the same document once it is clean, live
     // (`apps/web/src/host/useEngine.ts`). The old document is live again a moment before the reload replaces it, so
@@ -2320,7 +2320,7 @@ async function liveGate() {
     if (errors.length) failures.push(`live: ${errors.slice(0, 3).join("; ")}`);
     console.log("  live: smoke.stl kept and turned with the engine stopped, marked not live, Copy link said it needs CAD, live again once it started");
   } finally {
-    if (stopped) cad("cad_server.cli", "server", "start", "--port", new URL(args.url).port);
+    if (stopped) cad("cad._cli", "server", "start", "--port", new URL(args.url).port);
     await context.close();
   }
 }

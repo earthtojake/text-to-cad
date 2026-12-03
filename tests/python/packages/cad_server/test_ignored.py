@@ -1,4 +1,4 @@
-"""What a project's own conventions keep out of a share's source (``cad_server.ignored``), read with no git: held, in a
+"""What a project's own conventions keep out of a share's source (``cad._share.ignored``), read with no git: held, in a
 repository this test makes, to what ``git ls-files --cached --others --exclude-standard`` lists there -- nested
 ``.gitignore`` files and their negations, a folder skipped whole, ``info/exclude``, the person's global excludes file,
 a file the index holds though a rule skips it, untracked files a rule does not skip -- and, beside it, the
@@ -50,7 +50,7 @@ def _ran(command: list[str], folder: Path, env: dict[str, str]) -> str:
 
 class IgnoredTest(unittest.TestCase):
     def setUp(self) -> None:
-        from cad_server.ignored import _repository
+        from cad._share.ignored import _repository
 
         self.base = Path(os.path.realpath(tempfile.mkdtemp(prefix="ignored-")))
         self.addCleanup(shutil.rmtree, self.base, True)
@@ -78,7 +78,7 @@ class IgnoredTest(unittest.TestCase):
 
     @unittest.skipIf(shutil.which("git") is None, "git compares what it lists; the rules need none")
     def test_in_a_repository_what_git_ls_files_lists_and_no_file_it_does_not(self) -> None:
-        from cad_server.ignored import Rules
+        from cad._share.ignored import Rules
 
         folder = self.project("repo")
         _git(folder, "init", "-q")
@@ -104,7 +104,7 @@ class IgnoredTest(unittest.TestCase):
                          sorted(path[len("lib/"):] for path in expected if path.startswith("lib/")))
 
     def test_export_ignore_leaves_a_file_and_a_folder_out_as_an_archive_does(self) -> None:
-        from cad_server.ignored import Rules
+        from cad._share.ignored import Rules
 
         folder = self.project("archived")
         (folder / ".git").mkdir()
@@ -118,7 +118,7 @@ class IgnoredTest(unittest.TestCase):
             self.assertEqual(rules.skipped(folder / path), why, path)
 
     def test_outside_a_repository_its_gitignore_files_and_the_defaults(self) -> None:
-        from cad_server.ignored import Rules
+        from cad._share.ignored import Rules
 
         folder = self.project("loose")
         for path in (".venv/lib/x.py", "env2/pyvenv.cfg", "env2/lib/y.py", "__pycache__/a.pyc", ".env",
@@ -141,7 +141,7 @@ class IgnoredTest(unittest.TestCase):
                setup=None) -> tuple[list[str], list[str]]:
         """What git lists of ``files`` in a repository of ``rules`` (``git ls-files``, less what ``git check-attr``
         says is export-ignore) and what ``Rules`` takes of them, sorted."""
-        from cad_server.ignored import Rules
+        from cad._share.ignored import Rules
 
         folder = self.base / name
         folder.mkdir()
@@ -205,7 +205,7 @@ class IgnoredTest(unittest.TestCase):
 
     @unittest.skipIf(shutil.which("git") is None, "git is the oracle")
     def test_the_system_configuration_and_a_value_on_its_sections_line_are_read(self) -> None:
-        from cad_server.ignored import Rules
+        from cad._share.ignored import Rules
 
         system = self.base / "etc"
         system.mkdir()
@@ -228,7 +228,7 @@ class IgnoredTest(unittest.TestCase):
 
     @unittest.skipUnless(hasattr(os, "mkfifo"), "this platform makes no named pipe")
     def test_a_file_of_gits_that_is_no_regular_file_is_never_waited_on(self) -> None:
-        from cad_server.ignored import Rules, Unreadable
+        from cad._share.ignored import Rules, Unreadable
 
         folder = self.base / "piped"
         (folder / ".git").mkdir(parents=True)
@@ -248,7 +248,7 @@ class IgnoredTest(unittest.TestCase):
         self.assertIn("no regular file", str(found.get("error")))
 
     def test_outside_a_repository_the_defaults_skip_in_any_case(self) -> None:
-        from cad_server.ignored import Rules
+        from cad._share.ignored import Rules
 
         folder = self.base / "loose-case"
         for path in ("VENV/x.py", "Node_Modules/m.js", ".ENV", "__PYCACHE__/a.py", "m.py"):
@@ -261,7 +261,7 @@ class IgnoredTest(unittest.TestCase):
     def test_a_pattern_takes_no_time_whatever_its_stars(self) -> None:
         import time
 
-        from cad_server.ignored import Pattern
+        from cad._share.ignored import Pattern
 
         pattern = Pattern.parse("*a" * 40 + "b", "")
         started = time.perf_counter()
@@ -269,7 +269,7 @@ class IgnoredTest(unittest.TestCase):
         self.assertLess(time.perf_counter() - started, 1.0)
 
     def test_a_file_of_gits_that_cannot_be_read_decides_nothing(self) -> None:
-        from cad_server.ignored import Rules, Unreadable
+        from cad._share.ignored import Rules, Unreadable
 
         def repository(name: str) -> Path:
             folder = self.base / name

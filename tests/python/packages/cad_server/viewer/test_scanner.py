@@ -1,4 +1,4 @@
-"""What a file is to the viewer by its path alone (``cad_server.viewer.scanner``): a document a page reads
+"""What a file is to the viewer by its path alone (``cad._viewer.scanner``): a document a page reads
 (``is_document_file``), and a file a robot's page reads beside its description (``is_served_cad_asset``). A rule of
 the name, never of the folders on the way to it: a file is named by its absolute path, and a hidden folder on the way
 is no reason to refuse it."""
@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import unittest
 
-from cad_server.viewer.scanner import is_document_file, is_served_cad_asset
+from cad._viewer.scanner import is_document_file, is_served_cad_asset
 
 
 class DocumentFile(unittest.TestCase):

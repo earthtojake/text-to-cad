@@ -25,7 +25,7 @@ The decisions, by what they govern:
 `cad` command. The plugin is the skills, one manifest per agent app and the line that starts the
 server, on this repository's branches. The plugin knows cad: its skills run `cad` commands and say
 how to install cad. cad names agent apps, skills and the plugin in exactly one place, the package
-`cad_server/plugin/`: the table of apps, how the plugin is installed and updated in each, and which
+`cad/_plugin/`: the table of apps, how the plugin is installed and updated in each, and which
 older copies are ours to remove. Only the `cad plugin` command reaches it. cad carries no skill and
 depends on none: `cad plugin install` fetches the plugin from the `latest` branch.
 
@@ -51,7 +51,7 @@ names apps. Nothing else in cad names an app, a plugin or a skill, or imports th
 **Decision.** text-to-cad is the plugin's and the product's name. The command line, the server's
 messages and the library call the software `cad`. The web viewer and the CAD app may say
 text-to-cad in their titles: they are where the person meets both layers. So may the one package that
-installs the plugin (`cad_server/plugin/`): the plugin is named text-to-cad in every app.
+installs the plugin (`cad/_plugin/`): the plugin is named text-to-cad in every app.
 
 **Why.** A message from cad that names text-to-cad points a person who uses cad alone at a plugin
 they never installed, and ties cad's text to the plugin outside the one place the first decision gives
@@ -437,7 +437,7 @@ an older release installs it by hand, with automatic updates off
 one line with the new one. A library spelling keeps working, with a warning, for at least one minor
 release. Nothing another program calls (an installer, an earlier release's updater, an agent app's
 launch) is removed before its replacement ships. A breaking change comes with a migration guide. The
-old spellings the command answers are one table (`cad_server/cli/__init__.py`'s `_hint`), each with a
+old spellings the command answers are one table (`cad/_cli/__init__.py`'s `_hint`), each with a
 test; the change that replaces a command adds its row and says which releases' skills typed it.
 
 **Why.** cad moves to the newest release on every computer, while a store's copy of the
@@ -470,7 +470,7 @@ cad can count it sends one anonymous report of the stage that failed
 ([What it sends](../install.md#what-it-sends)); a run cad started says nothing of it, and sends one
 only where cad's settings show the person was told what cad sends. The docs site serves the script,
 so a production deploy of the site is refused until PyPI's newest cad has `cad plugin install`
-(`scripts/release/newest_cad.py`). cad's table of apps (`cad_server/plugin/apps.py`) is the only
+(`scripts/release/newest_cad.py`). cad's table of apps (`cad/_plugin/apps.py`) is the only
 list of apps and of past layouts in the repository.
 
 **Why.** What is left in the script is what cannot be in cad: there is no cad yet, or the one there
@@ -507,7 +507,7 @@ from a plugin store gets the new cad alone: running the install command there wo
 in apps the person never asked us into. There, and where the install command failed before it
 installed cad, the new cad installs itself with uv, and that cad updates itself from then on. Where
 the new cad arrived by the uv line on a computer the install command set up before, cad runs the
-install command once. The code that does this is kept apart and marked (`cad_server/cli/setup.py`),
+install command once. The code that does this is kept apart and marked (`cad/_compat/bridge/setup.py`),
 so that a later release deletes it in one change.
 
 The bridge's run of the install command is done once its report says cad is installed, whatever the
@@ -566,7 +566,7 @@ people and agents at them.
 fixed and a support load we cannot see.
 
 **What it costs.** cad carries the cleanup of every past layout in the agent apps
-(`cad_server/plugin/`), the install script that of the `cad` command 0.10.0 to 0.11.11 wrote, a few
+(`cad/_plugin/`), the install script that of the `cad` command 0.10.0 to 0.11.11 wrote, a few
 addresses can never change, and whatever else changes must bring the earlier releases along
 ([What must stay the same](releases.md#what-must-stay-the-same); the paths to check a change
 against are [No version left behind](releases.md#no-version-left-behind)).

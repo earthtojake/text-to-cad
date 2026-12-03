@@ -27,7 +27,7 @@ from tests.python.support.paths import add_repo_path
 add_repo_path("packages/cad/src")
 
 from cad._engine.previous import version  # noqa: E402
-from cad_server.cli import doctor  # noqa: E402
+from cad._cli import doctor  # noqa: E402
 
 
 def _run(argv: list[str]) -> tuple[int, str, str]:
@@ -81,7 +81,7 @@ class DoctorTests(unittest.TestCase):
                               r"  plugin   no record of the plugin being up to date on this computer\n$")
 
     def test_the_cache_line_says_what_cad_cache_prune_would_free(self) -> None:
-        from cad_server._internal import base
+        from cad._envs import base
 
         env = base.folder() / "theirs00"
         base.interpreter(env).parent.mkdir(parents=True)
@@ -94,8 +94,8 @@ class DoctorTests(unittest.TestCase):
                       "free 3.0 MB\n", out)
         self.assertEqual(self.tree(), before, "said, never removed")
         # And a file's folder whose file is gone, which its note names, and the hulls past their cap.
-        from cad_server.cli import cache
-        from cad_server.engine.library import Notes
+        from cad._cli import cache
+        from cad._state.library import Notes
 
         gone = self.root / "work" / "gone.stl"
         gone.parent.mkdir()
@@ -136,7 +136,7 @@ class DoctorTests(unittest.TestCase):
     def test_a_kernel_environment_not_made_is_reported_never_made_and_is_not_a_failure(self) -> None:
         # The release workflow installs the wheel --no-deps and runs doctor: no kernel environment there (no uv, no
         # network) is a correct install, and the first need makes it.
-        from cad_server._internal import base
+        from cad._envs import base
 
         made = base.Environment("/cache/base/k/bin/python", "/cache/base/k", False, ("/cache/base/k/site",))
         with mock.patch.object(base, "ensure", return_value=made) as asked:
@@ -155,7 +155,7 @@ class DoctorTests(unittest.TestCase):
         """A build's worker runs in the environment ``cad run`` made for its program where that is not the base (a
         setting of uv's from the caller, more than the kernel): doctor says that one's kernel, and the base not made,
         never "not made" alone after a build that worked."""
-        from cad_server._internal import base
+        from cad._envs import base
 
         here = base.Installation.here()
 
@@ -225,7 +225,7 @@ class WhereCadRunsFromTests(unittest.TestCase):
         info.mkdir(parents=True)
         for name in ("RECORD", "METADATA"):
             (info / name).write_text("", encoding="utf-8")
-        from cad_server._internal import auto_update
+        from cad._update import auto as auto_update
 
         for patcher in (mock.patch.dict("os.environ", {"CAD_STATE_DIR": str(self.root / "state"),
                                                        "CAD_CACHE_DIR": str(self.root / "cache"),
@@ -243,23 +243,23 @@ class WhereCadRunsFromTests(unittest.TestCase):
         return code, {check["name"]: check for check in json.loads(out)["checks"]}
 
     def test_the_install_line_says_the_environment_and_the_release_installed_there(self) -> None:
-        import cad_server
-        from cad_server._internal import auto_update
+        import cad
+        from cad._update import auto as auto_update
 
-        with mock.patch.object(cad_server, "__version__", "0.12.0"):
+        with mock.patch.object(cad, "__version__", "0.12.0"):
             code, found = self.checks()
         self.assertEqual((code, found["install"]), (0, {"name": "install", "status": "info",
                                                         "detail": f"{self.prefix} (cad 0.12.0, installed by uv)"}))
         self.assertNotIn("release", found, "no check of its own: what runs is what uv installed")
-        with mock.patch.object(cad_server, "__version__", "0.11.9"):
+        with mock.patch.object(cad, "__version__", "0.11.9"):
             install = self.checks()[1]["install"]
         self.assertEqual(install["more"], ["this cad is 0.11.9, started before cad 0.12.0 was installed: run it again "
                                            "for the release installed"])
         with mock.patch.object(auto_update, "global_install", return_value=None), \
-                mock.patch.object(cad_server, "__version__", "0.12.0"):
+                mock.patch.object(cad, "__version__", "0.12.0"):
             self.assertEqual(self.checks()[1]["install"]["detail"], f"{self.prefix} (cad 0.12.0)")
         with mock.patch.object(auto_update, "installed", return_value=None):
-            self.assertEqual(self.checks()[1]["install"]["detail"], str(Path(cad_server.__file__).resolve().parent),
+            self.assertEqual(self.checks()[1]["install"]["detail"], str(Path(cad.__file__).resolve().parent),
                              "a checkout: the folder it imports from")
 
 
@@ -297,7 +297,7 @@ class PrivateFolderTests(unittest.TestCase):
 
     def start(self) -> tuple[int, str, str]:
         from cad._engine import client
-        from cad_server.cli import server
+        from cad._cli import server
 
         out, err = io.StringIO(), io.StringIO()
         with mock.patch.object(client, "start", return_value="the cad server is running") as started, \

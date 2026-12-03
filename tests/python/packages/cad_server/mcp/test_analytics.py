@@ -21,11 +21,24 @@ from pathlib import Path
 from unittest import mock
 from urllib.parse import quote
 
-from cad_server import cli
-from cad_server import analytics
-from cad_server._internal import file_lock
-from cad_server.analytics import (KEPT, NOTICE_ENV, PRIVACY_URL, Recorder, _post, choose, died, forget_pending, notice_text, notify, spool, status)
-from cad_server.cli import telemetry as telemetry_cli
+from cad import _cli as cli
+from cad._telemetry import recorder as analytics
+from cad._state import file_lock
+from cad._telemetry.recorder import (
+    KEPT,
+    NOTICE_ENV,
+    PRIVACY_URL,
+    Recorder,
+    _post,
+    choose,
+    died,
+    forget_pending,
+    notice_text,
+    notify,
+    spool,
+    status,
+)
+from cad._cli import telemetry as telemetry_cli
 from cad_mcp.serve import initialize_params
 from cad_server.mcp.protocol import RequestContext, RpcError
 from cad_server.mcp.server import Server
@@ -33,9 +46,9 @@ from cad_server.mcp.ui import AppPage
 from tests.python.support.mcp_session import session
 
 # Where the notice is said, and the default holds: a release's process outside CI (a checkout is a development build
-# unless it is told the version it runs as, and then sends nothing by default: ``cad_server/_internal/editable.py``).
+# unless it is told the version it runs as, and then sends nothing by default: ``cad/_update/editable.py``).
 # Every test runs there unless it says otherwise.
-RELEASE = __import__("cad_server").__version__
+RELEASE = __import__("cad").__version__
 TOLD = {"CAD_INSTALLATION_VERSION": RELEASE, "CI": ""}
 # A development build's name, which makes a process one (``editable.development``).
 DEVELOPMENT = {"CAD_INSTALLATION_VERSION": f"{RELEASE}-dev.20261113120000"}
@@ -52,7 +65,7 @@ class _Tmp(unittest.TestCase):
         self.addCleanup(environment.stop)
         # No test reaches the real receiver: a deletion is heard at once unless a test says otherwise.
         self.deleted: list[str] = []
-        deletion = mock.patch("cad_server.analytics.request_deletion", side_effect=lambda id: self.deleted.append(id) or True)
+        deletion = mock.patch("cad._telemetry.recorder.request_deletion", side_effect=lambda id: self.deleted.append(id) or True)
         deletion.start()
         self.addCleanup(deletion.stop)
         # What a recorder does in the background (an opt-out's deletion) ends inside the test, under its mocks:
@@ -156,10 +169,10 @@ class ConsentTest(_Tmp):
         self.assertNotIn("forget", json.loads(self.path.read_text(encoding="utf-8"))["telemetry"])
         choose(True, by="cli", path=self.path)
         # A yes to less than is sent now counts as no answer; a no is never undone.
-        with mock.patch("cad_server.analytics.DISCLOSURE", 2):
+        with mock.patch("cad._telemetry.recorder.DISCLOSURE", 2):
             self.assertEqual(status(path=self.path)["reason"], "untold")
             choose(False, by="app", path=self.path, forget=lambda id: True)
-        with mock.patch("cad_server.analytics.DISCLOSURE", 3):
+        with mock.patch("cad._telemetry.recorder.DISCLOSURE", 3):
             self.assertEqual(status(path=self.path)["reason"], "choice")
         for name, value in (("DO_NOT_TRACK", "1"), ("CAD_TELEMETRY", "off")):
             with self.subTest(name=name), mock.patch.dict("os.environ", {name: value}):
@@ -174,9 +187,9 @@ class NoMeansNoTest(_Tmp):
         choose(False, by="app", path=self.path)  # the menu's toggle, `cad telemetry off`, or the agent
         no = {"sharing": False, "reason": "choice", "id": None}
         self.assertEqual(status(path=self.path), no)  # a restart: read from the state directory again
-        with mock.patch("cad_server.analytics.SCHEMA", 2):  # an update that changes what a batch looks like
+        with mock.patch("cad._telemetry.recorder.SCHEMA", 2):  # an update that changes what a batch looks like
             self.assertEqual(status(path=self.path), no)
-        with mock.patch("cad_server.analytics.DISCLOSURE", 99), mock.patch("cad_server.analytics.NOTICE", 99):  # one that sends more
+        with mock.patch("cad._telemetry.recorder.DISCLOSURE", 99), mock.patch("cad._telemetry.recorder.NOTICE", 99):  # one that sends more
             self.assertEqual(status(path=self.path), no)
             self.assertFalse(notify(io.StringIO(), path=self.path))  # nothing to tell someone who said no
 
@@ -215,7 +228,7 @@ class OneAnswerTest(_Tmp):
         self.assertNotEqual(self.section()["id"], owed)
         # Settings that are there but cannot be read now are neither asked about nor written over.
         before = self.path.read_bytes()
-        with mock.patch("cad_server.settings.Path.read_text", side_effect=PermissionError("held")):
+        with mock.patch("cad._state.settings.Path.read_text", side_effect=PermissionError("held")):
             self.assertEqual(status(path=self.path)["reason"], "unavailable")
             self.assertFalse(choose(False, by="app", path=self.path)["saved"])
         self.assertEqual(self.path.read_bytes(), before)
@@ -247,7 +260,7 @@ class OneAnswerTest(_Tmp):
     def test_use_noted_before_a_yes_in_the_other_app_is_never_sent(self) -> None:
         sent: list[dict] = []
         # One reading for every clock call: Windows' clock moves in 16 ms steps, so a quick yes shares the batch's time.
-        with mock.patch("cad_server.analytics.time.time", return_value=1_790_000_000.0):
+        with mock.patch("cad._telemetry.recorder.time.time", return_value=1_790_000_000.0):
             recorder = Recorder(path=self.path, send=lambda payload: sent.append(payload) or True)
             recorder.called("cad_show", True)  # before any answer
             choose(True, by="viewer", path=self.path)  # the other app's yes
@@ -358,7 +371,7 @@ class ServerCountsTest(_Tmp):
         choose(True, by="cli", path=self.path)
         sent: list[dict] = []
         recorder = Recorder(process="viewer", path=self.path, send=lambda payload: sent.append(payload) or True)
-        from cad_server.analytics import CONTROLS
+        from cad._telemetry.recorder import CONTROLS
         for control in sorted(CONTROLS):
             recorder.controlled(control, 1)
         self.assertTrue(recorder.flush())
@@ -507,7 +520,7 @@ class ServerCountsTest(_Tmp):
         import ast
         import inspect
 
-        from cad_server import analytics
+        from cad._telemetry import recorder as analytics
         from cad_server.mcp import server as server_module, views
 
         # Each ToolFailed and NoAnswer names its reason as a word where it is raised, never a message.
@@ -527,7 +540,7 @@ class ServerCountsTest(_Tmp):
         sent: list[dict] = []
         # Two answers can share a clock tick (Windows' is 16 ms): what a batch keeps follows this process's
         # own choices, not their times.
-        with mock.patch("cad_server.analytics.time.time", return_value=1_790_000_000.0):
+        with mock.patch("cad._telemetry.recorder.time.time", return_value=1_790_000_000.0):
             choose(True, by="cli", path=self.path)
             first = status(path=self.path)["id"]
 
@@ -618,16 +631,16 @@ class ServerCountsTest(_Tmp):
                                               {"name": "files", "kind": "stl", "count": 1}])
         recorder.opened("/work/a.step")  # shown again today: counted already
         self.assertFalse(recorder.flush())
-        with mock.patch("cad_server.analytics._day", return_value="2999-01-01"):
+        with mock.patch("cad._telemetry.recorder._day", return_value="2999-01-01"):
             recorder.opened("/work/a.step")  # a new day's
         self.assertTrue(recorder.flush())
         self.assertEqual(sent[-1]["events"], [{"name": "files", "kind": "step", "count": 1}])
         self.assertNotIn("/work", json.dumps(sent))
         # Past a day's room, a process tells files apart no more; past a batch's, events wait for the next.
-        with mock.patch("cad_server.analytics.FILES_PER_DAY", 3), mock.patch("cad_server.analytics._day", return_value="3000-01-01"):
+        with mock.patch("cad._telemetry.recorder.FILES_PER_DAY", 3), mock.patch("cad._telemetry.recorder._day", return_value="3000-01-01"):
             for index in range(5):
                 recorder.opened(f"/work/part-{index}.glb")
-        with mock.patch("cad_server.analytics.MAX_EVENTS", 2):
+        with mock.patch("cad._telemetry.recorder.MAX_EVENTS", 2):
             for tool in ("cad_open", "cad_show"):
                 recorder.called(tool, True)
             self.assertTrue(recorder.flush())
@@ -665,7 +678,7 @@ class ServerCountsTest(_Tmp):
             self.deleted.append(ident)
             deleted.set()
             return True
-        deletion = mock.patch("cad_server.analytics.request_deletion", side_effect=delete)
+        deletion = mock.patch("cad._telemetry.recorder.request_deletion", side_effect=delete)
         deletion.start()
         self.addCleanup(deletion.stop)
         # The agent reads and changes nothing: without the page's capability its request is refused.
@@ -698,7 +711,7 @@ class ServerCountsTest(_Tmp):
     def test_an_off_reports_when_the_choice_cannot_be_saved(self) -> None:
         server, _ = self.serve()
         server.analytics.choose(True, by="app")
-        with mock.patch("cad_server.settings.write_bytes_atomic", side_effect=OSError("read only")):
+        with mock.patch("cad._state.settings.write_bytes_atomic", side_effect=OSError("read only")):
             code, answer = self.http(server, "PUT", "/api/settings", {"telemetry": {"share": False}})
         self.assertEqual((code, answer["telemetry"]["share"], answer["telemetry"]["saved"]), (200, False, False))
 
@@ -712,21 +725,21 @@ class SenderTest(_Tmp):
         this test's settings, sending through ``send``."""
         import types
 
-        from cad_server.viewer import engine_app
+        from cad._viewer import app as engine_app
 
         def made(**options):
             return Recorder(**{**options, "path": self.path, "send": send})
 
         server = types.SimpleNamespace(port=4242, touch=mock.Mock(), url="http://127.0.0.1:4242")
-        with mock.patch("cad_server.analytics.Recorder", side_effect=made):
+        with mock.patch("cad._telemetry.recorder.Recorder", side_effect=made):
             engine = engine_app.EngineApp(server, "127.0.0.1")
         self.addCleanup(engine.analytics.close)
         self.addCleanup(engine.viewer_analytics.close)
         return engine
 
     def test_each_batch_names_its_sender(self) -> None:
-        from cad_server import __version__
-        from cad_server.viewer import engine_app
+        from cad import __version__
+        from cad._viewer import app as engine_app
 
         choose(True, by="cli", path=self.path)
         sent: list[dict] = []
@@ -751,7 +764,7 @@ class SenderTest(_Tmp):
     def test_a_batch_names_the_version_its_installation_runs_as(self) -> None:
         # A development install's own `<version>-dev.<time>` (what the `cad` command tells it, and its engine is
         # named by): a send forced from one is told apart from the release's, which names its own.
-        from cad_server import __version__
+        from cad import __version__
 
         choose(True, by="cli", path=self.path)
         for named, version in (("0.8.0-dev.20261026120000", "0.8.0-dev.20261026120000"), ("", __version__)):
@@ -837,7 +850,7 @@ class SenderTest(_Tmp):
         # A no the app could not keep holds for the spool's sender too: nothing more goes from this process.
         taking["now"] = True
         app = Recorder(process="app", path=self.path, send=lambda payload: sent.append(payload) or taking["now"])
-        with mock.patch("cad_server.settings.write_bytes_atomic", side_effect=OSError("read only")):
+        with mock.patch("cad._state.settings.write_bytes_atomic", side_effect=OSError("read only")):
             self.assertFalse(app.choose(False, by="app")["saved"])
         self.assertTrue(spool({"features": ["drawing"]}, path=self.path), "the settings still say yes")
         app.called("cad_show", True)
@@ -951,13 +964,13 @@ class NoticeTest(_Tmp):
         self.assertEqual((found["sharing"], found["reason"]), (True, "default"))
         # A choice, either way, keeps when it was said: a yes to less than is sent later falls back to the default.
         choose(True, by="cli", path=self.path)
-        with mock.patch("cad_server.analytics.DISCLOSURE", 2):
+        with mock.patch("cad._telemetry.recorder.DISCLOSURE", 2):
             self.assertEqual(status(path=self.path)["reason"], "default")
         choose(False, by="cli", path=self.path, forget=lambda id: True)
         self.assertIn("notifiedAt", json.loads(self.path.read_text(encoding="utf-8"))["telemetry"])
 
     def test_its_off_command_runs_the_installation_that_said_it_when_pasted(self) -> None:
-        from cad_server.analytics import off_command
+        from cad._telemetry.recorder import off_command
 
         uvx = "uvx --no-config --managed-python --python 3.14 --from"
         script = self.tmp / "bin" / ("cad.exe" if os.name == "nt" else "cad")
@@ -980,8 +993,8 @@ class NoticeTest(_Tmp):
             (record / "direct_url.json").write_text(json.dumps({"url": wheel.as_uri(), "archive_info": {}}), encoding="utf-8")
             self.assertEqual(off_command(), f"{uvx} {wheel} cad telemetry off")
             wheel.unlink()  # the wheel gone: this interpreter, as it runs now
-            with mock.patch("sys.argv", ["/x/cad_server/cli/__main__.py"]), mock.patch("sys.executable", "/venv/bin/python"):
-                self.assertEqual(off_command(), "/venv/bin/python -m cad_server.cli telemetry off")
+            with mock.patch("sys.argv", ["/x/cad/_cli/__main__.py"]), mock.patch("sys.executable", "/venv/bin/python"):
+                self.assertEqual(off_command(), "/venv/bin/python -m cad._cli telemetry off")
         with mock.patch.dict("os.environ", env):
             # The cad on PATH is the one that runs; one off PATH is named by its path.
             with mock.patch("sys.argv", [str(script)]):
@@ -989,13 +1002,13 @@ class NoticeTest(_Tmp):
                     self.assertEqual(off_command(), "cad telemetry off")
                 with mock.patch.dict("os.environ", {"PATH": str(self.tmp)}):
                     self.assertEqual(off_command(), f"{script.resolve()} telemetry off")
-            with mock.patch("sys.argv", ["/x/cad_server/cli/__main__.py"]), mock.patch("sys.executable", "/venv/bin/python"):
-                self.assertEqual(off_command(), "/venv/bin/python -m cad_server.cli telemetry off")
+            with mock.patch("sys.argv", ["/x/cad/_cli/__main__.py"]), mock.patch("sys.executable", "/venv/bin/python"):
+                self.assertEqual(off_command(), "/venv/bin/python -m cad._cli telemetry off")
             self.assertIn(f"Turn off: {off_command()} · {PRIVACY_URL}", notice_text())
 
     def test_a_larger_default_is_said_again_before_it_is_sent(self) -> None:
         notify(io.StringIO(), path=self.path)
-        with mock.patch("cad_server.analytics.NOTICE", 2):
+        with mock.patch("cad._telemetry.recorder.NOTICE", 2):
             self.assertEqual(status(path=self.path)["reason"], "untold")
             self.assertTrue(notify(io.StringIO(), path=self.path))
             self.assertEqual(status(path=self.path)["reason"], "default")
@@ -1016,7 +1029,7 @@ class NoticeTest(_Tmp):
                 self.assertFalse(notify(io.StringIO(), path=self.path))
 
     def test_every_command_says_it_but_the_servers_and_telemetry_itself(self) -> None:
-        with mock.patch("cad_server.analytics.notify") as told, mock.patch.object(cli, "_run", return_value=0), \
+        with mock.patch("cad._telemetry.recorder.notify") as told, mock.patch.object(cli, "_run", return_value=0), \
                 mock.patch("sys.stdout", io.StringIO()):
             for argv in (["cache", "dir"], ["snapshot", "a.dxf"], ["viewer"], ["mcp"], ["server", "start"],
                          ["telemetry", "off"], ["doctor"]):  # `doctor` is a report, which writes nothing
@@ -1041,9 +1054,9 @@ class NeverInTheWayTest(_Tmp):
 
     def test_a_broken_telemetry_layer_fails_nothing_and_logs_nothing_a_host_shows(self) -> None:
         server, sent = self.serve()
-        with mock.patch("cad_server.analytics.status", side_effect=RuntimeError("broken")), \
-                mock.patch("cad_server.analytics.choose", side_effect=RuntimeError("broken")), \
-                self.assertNoLogs("cad_server.analytics", level="INFO"):
+        with mock.patch("cad._telemetry.recorder.status", side_effect=RuntimeError("broken")), \
+                mock.patch("cad._telemetry.recorder.choose", side_effect=RuntimeError("broken")), \
+                self.assertNoLogs("cad._telemetry.recorder", level="INFO"):
             # The tools answer as if nothing were wrong: off.
             self.assertEqual(self.consent(server)["share"], False)
             self.assertEqual(self.consent(server, True)["share"], False)
@@ -1064,7 +1077,7 @@ class NeverInTheWayTest(_Tmp):
             release.wait(30)
             finished.set()
 
-        with mock.patch("cad_server.analytics.request_deletion", side_effect=deletion):
+        with mock.patch("cad._telemetry.recorder.request_deletion", side_effect=deletion):
             self.consent(server, False)  # its deletion hangs in the background
             self.assertTrue(asked.wait(30), "the deletion was asked")
             self.assertFalse(finished.is_set(), "the call answered while the deletion still hung")
@@ -1097,7 +1110,7 @@ class NeverInTheWayTest(_Tmp):
 
     def test_a_previous_schema_batch_is_retried_unchanged_by_a_new_sender(self) -> None:
         choose(True, by="cli", path=self.path)
-        with mock.patch("cad_server.analytics.SCHEMA", 7):
+        with mock.patch("cad._telemetry.recorder.SCHEMA", 7):
             old = Recorder(path=self.path, send=lambda payload: True)
             old.built("xbf", "script", "ok", seconds=1.0)
             old.close()
@@ -1125,7 +1138,7 @@ class NeverInTheWayTest(_Tmp):
         with mock.patch.dict("os.environ", {"CAD_TELEMETRY": "0"}):  # a process that may not send leaves them
             Recorder(path=self.path, send=lambda payload: self.fail("sent")).send_kept()
         self.assertTrue((self.tmp / KEPT).exists())
-        with mock.patch("cad_server.analytics.time.time", return_value=time.time() + 60):
+        with mock.patch("cad._telemetry.recorder.time.time", return_value=time.time() + 60):
             choose(True, by="app", path=self.path)  # another answer since: what was kept under the last is not sent
         Recorder(path=self.path, send=lambda payload: self.fail("sent")).send_kept()
         self.assertFalse((self.tmp / KEPT).exists())

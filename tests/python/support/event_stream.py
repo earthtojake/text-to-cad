@@ -1,5 +1,5 @@
 """A live engine's application on a port of a test's own, and its event stream read on a raw socket: what the tests of
-the event stream and of the home read and await (``cad_server.viewer.watcher``)."""
+the event stream and of the home read and await (``cad._viewer.watcher``)."""
 
 from __future__ import annotations
 
@@ -14,7 +14,7 @@ import time
 from pathlib import Path
 from urllib.parse import quote
 
-from cad_server.viewer import handler as handler_module
+from cad._viewer import handler as handler_module
 from tests.python.support.router import router
 
 # How long any one awaited condition may take before the test fails: far more than the watcher's half-second look.

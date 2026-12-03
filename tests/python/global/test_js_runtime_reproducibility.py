@@ -135,7 +135,7 @@ class ViewerPackageManagerIsDecidedByTheLockfileTest(unittest.TestCase):
 class StaleRuntimeEntriesArePrunedTest(unittest.TestCase):
     def test_an_entry_no_stage_builds_is_removed_and_the_stages_are_kept(self) -> None:
         # The snapshot browser bundle's folder outlived its stage in a checkout and shipped in a
-        # wheel: package-data takes all of _runtime. The bundler's own function, run on a planted
+        # wheel: package-data takes all of _static. The bundler's own function, run on a planted
         # tree, removes what no stage owns, says so, and leaves the stages it builds.
         bundler = VIEWER_BUNDLER.read_text(encoding="utf-8")
         stages = re.search(r"^STAGE_DIRS=\(.*\)$", bundler, re.MULTILINE)
@@ -143,7 +143,7 @@ class StaleRuntimeEntriesArePrunedTest(unittest.TestCase):
         self.assertIsNotNone(stages, "STAGE_DIRS is gone from the runtime bundler")
         self.assertIsNotNone(prune, "prune_stale_runtime is gone from the runtime bundler")
         with tempfile.TemporaryDirectory() as temp_dir:
-            runtime = Path(temp_dir) / "_runtime"
+            runtime = Path(temp_dir) / "_static"
             for kept in ("viewer/index.html", "mcp/shell.html"):
                 (runtime / kept).parent.mkdir(parents=True, exist_ok=True)
                 (runtime / kept).write_text("built", encoding="utf-8")
@@ -157,8 +157,8 @@ class StaleRuntimeEntriesArePrunedTest(unittest.TestCase):
             )
             self.assertEqual(sorted(path.name for path in runtime.iterdir()), ["mcp", "viewer"])
             self.assertEqual((runtime / "viewer" / "index.html").read_text(encoding="utf-8"), "built")
-            self.assertIn("_runtime/browser: no stage builds it", result.stdout)
-            self.assertIn("_runtime/.stale: no stage builds it", result.stdout)
+            self.assertIn("_static/browser: no stage builds it", result.stdout)
+            self.assertIn("_static/.stale: no stage builds it", result.stdout)
 
 
 class TestRunnersStartOnCurrentNodeTest(unittest.TestCase):

@@ -7,7 +7,7 @@ which may depend on the rest of the server; nothing else in the library or the s
 host or import the adapter. The shim (cad-mcp) is the stdio transport an
 agent app starts, an adapter whole: it reads which host launched it.
 
-One more place names the agent apps, for another reason: cad_server/plugin/, the table of apps
+One more place names the agent apps, for another reason: cad/_plugin/, the table of apps
 that `cad plugin install` and `cad plugin update` put the plugin in. It knows where each app keeps
 its plugins, never which app hosts cad, and no code of cad's but that command reaches it
 (test_cad_names_no_skill_or_plugin.py holds both).
@@ -41,9 +41,9 @@ SHARED_PACKAGE_MANIFESTS = (
 CAD_SOURCES = (repo_path("packages/cad/src"),)
 CAD_PACKAGES = ("cad", "cad_server")
 # The adapter: the only code of theirs allowed to know the host.
-CAD_ADAPTER = ("cad_server/mcp/", "cad_server/_internal/engine_host.py")
+CAD_ADAPTER = ("cad_server/mcp/", "cad/_viewer/host.py")
 # The table of the agent apps the plugin is installed in: it names every app, and hosts none of cad.
-CAD_APP_TABLE = "cad_server/plugin/"
+CAD_APP_TABLE = "cad/_plugin/"
 
 # Each entry: (compiled pattern, what the match means).
 HOST_NAMES = (re.compile(r"\b(?:codex|chatgpt|openai|skybridge)\b", re.IGNORECASE), "names a host")
@@ -123,7 +123,7 @@ class ThePackagesKeepTheirHostAdapterApart(unittest.TestCase):
         offenders = []
         self.assertTrue(any(relative.startswith(CAD_APP_TABLE) for _path, relative in sources), "the app table moved")
         for path, relative in sources:
-            if "/_runtime/" in relative or _is_adapter(relative):
+            if "/_static/" in relative or _is_adapter(relative):
                 continue
             if not relative.startswith(CAD_APP_TABLE):
                 offenders.extend(_offenses(path, (HOST_NAMES,)))

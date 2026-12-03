@@ -1,6 +1,6 @@
 """A missing packaged runtime must say how to get one, and assets resolve explicitly.
 
-``packages/cad/src/cad_server/_runtime`` is built, never committed, so the ordinary state
+``packages/cad/src/cad/_static`` is built, never committed, so the ordinary state
 of a fresh clone is that it does not exist. Every failure downstream of that is opaque --
 a page 404ing on its own script -- so what reaches for it answers with the fix instead,
 and the fix differs by where cad is running from: a checkout builds, an installation
@@ -22,7 +22,7 @@ from tests.python.support.paths import add_repo_path
 
 add_repo_path("packages/cad/src")
 
-from cad_server import assets  # noqa: E402
+from cad._viewer import assets  # noqa: E402
 
 BUNDLER = "scripts/bundle/bundle.sh"
 
@@ -30,14 +30,14 @@ BUNDLER = "scripts/bundle/bundle.sh"
 class MissingRuntimeNamesTheBundler(unittest.TestCase):
     def test_a_checkout_is_told_to_run_the_bundler(self) -> None:
         with mock.patch.object(assets, "_in_source_checkout", return_value=True):
-            hint = assets.runtime_build_hint(Path("_runtime") / "mcp" / "index.html")
+            hint = assets.runtime_build_hint(Path("_static") / "mcp" / "index.html")
         self.assertIn(BUNDLER, hint)
 
     def test_an_installed_cadgen_is_told_to_reinstall_not_to_run_a_repo_script(self) -> None:
         # A wheel has no repository around it, so naming the bundler there would be advice
         # nobody can follow. The source-checkout anchor is what decides.
         with mock.patch.object(assets, "_in_source_checkout", return_value=False):
-            hint = assets.runtime_build_hint(Path("_runtime") / "mcp" / "index.html")
+            hint = assets.runtime_build_hint(Path("_static") / "mcp" / "index.html")
         self.assertNotIn(BUNDLER, hint)
         # The one repair, which installs cad alone, never the install script; it names no release, which would pin
         # the install and keep it from updating.
@@ -48,7 +48,7 @@ class MissingRuntimeNamesTheBundler(unittest.TestCase):
 class ExplicitRuntimeAssets(unittest.TestCase):
     def test_an_installed_package_uses_bundled_assets(self):
         with tempfile.TemporaryDirectory() as tmp:
-            packaged = Path(tmp) / "cad_server" / "_runtime"
+            packaged = Path(tmp) / "cad" / "_static"
             with mock.patch.object(assets, "_RUNTIME", packaged), \
                     mock.patch.object(assets, "_dev_viewer_dist_dir", return_value=None), \
                     mock.patch.dict(os.environ, {"CAD_VIEWER_DIST": ""}):
@@ -77,7 +77,7 @@ class ExplicitRuntimeAssets(unittest.TestCase):
             (above / "packages" / "core" / "package.json").write_text("{}", encoding="utf-8")
             installed = above / "venv" / "lib" / "python3.14" / "site-packages" / "cad_server"
             installed.mkdir(parents=True)
-            packaged = installed / "_runtime"
+            packaged = installed / "_static"
             with mock.patch.object(assets, "__file__", str(installed / "assets.py")), \
                     mock.patch.object(assets, "_RUNTIME", packaged), \
                     mock.patch.dict(os.environ, {"CAD_VIEWER_DIST": "", "CAD_MCP_APP_DIR": ""}):

@@ -7,8 +7,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from cad_server import whats_new
-from cad_server.settings import write_section
+from cad._viewer import whats_new
+from cad._state.settings import write_section
 
 
 class WhatsNewTest(unittest.TestCase):
@@ -69,7 +69,7 @@ class WhatsNewTest(unittest.TestCase):
         import os
         from unittest import mock
 
-        from cad_server._internal import started
+        from cad._update import started
 
         state = self.path.parent
         with mock.patch.dict(os.environ, {"CAD_STATE_DIR": str(state)}):

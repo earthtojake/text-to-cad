@@ -2,7 +2,7 @@
 
 The test's own Python holds no kicode (the development environment, ``uv sync``, installs no ``kicad`` extra), so the suite
 runs KiCad where the ``cad`` command does: in the environment of the kicad integration, made by
-``cad_server._internal.integration_env`` (the library from this checkout, editable, with kicode).
+``cad._envs.integration_env`` (the library from this checkout, editable, with kicode).
 ``scripts/test/test-kicad.sh`` makes it once and names its Python in ``CAD_TEST_KICODE_PYTHON``, so every
 test file reuses it; a file run on its own makes it (from uv's cache, after the first) or skips, saying why.
 """
@@ -25,7 +25,7 @@ VARIABLE = "CAD_TEST_KICODE_PYTHON"
 
 @functools.cache
 def _made() -> str:
-    from cad_server._internal import integration_env
+    from cad._envs import integration_env
 
     return integration_env.environment("kicad", lambda line: print(line, file=sys.stderr))
 
@@ -61,9 +61,9 @@ def kicad_cli(case: unittest.TestCase) -> Path:
 
 def call(case: unittest.TestCase, operation: str, *args: Any, document_type: str = "kicad_pcb") -> dict[str, Any]:
     """``cad.<document_type>.<operation>(*args)`` (a board's, by default) run in the environment, as the
-    ``cad`` command runs it: its result as data (``cad_server._internal.integration_env.call``). KiCad's own checks,
+    ``cad`` command runs it: its result as data (``cad._envs.integration_env.call``). KiCad's own checks,
     ``drc`` and ``erc``, are the kicad integration's (``cad.kicad.drc``), as ``cad kicad drc`` runs them."""
-    from cad_server._internal import integration_env
+    from cad._envs import integration_env
 
     owner = "kicad" if operation in ("drc", "erc") else document_type
     return integration_env.call(python(case), owner, operation, [str(arg) for arg in args], {})

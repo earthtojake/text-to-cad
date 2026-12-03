@@ -20,12 +20,16 @@ from tests.python.support.paths import add_sources
 add_sources()
 
 from cad._engine.ids import derived_id, file_id  # noqa: E402
-from cad_server import analytics, background, grid, language, navigation, notices, sharing, theme, whats_new  # noqa: E402
-from cad_server._internal import auto_update  # noqa: E402
-from cad_server.engine import library as library_module  # noqa: E402
-from cad_server.engine.library import Library  # noqa: E402
-from cad_server.settings import read_section, update_section, write_section  # noqa: E402
-from cad_server.viewer.projects import Projects  # noqa: E402
+from cad._telemetry import recorder as analytics
+from cad._state import background, grid, language, navigation, theme
+from cad._update import notices
+from cad._share import sharing
+from cad._viewer import whats_new
+from cad._update import auto as auto_update  # noqa: E402
+from cad._state import library as library_module  # noqa: E402
+from cad._state.library import Library  # noqa: E402
+from cad._state.settings import read_section, update_section, write_section  # noqa: E402
+from cad._viewer.projects import Projects  # noqa: E402
 
 GOLDEN = Path(__file__).resolve().parent / "golden"
 NOW = 1_764_000_000.0

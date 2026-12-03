@@ -1,5 +1,5 @@
-"""``cad plugin install``, and ``cad plugin update``, its hidden second name (``cad_server/cli/plugin.py``,
-``cad_server/plugin/run.py``): the whole run on a computer of its own (``tests/python/support/agent_apps.py``: a
+"""``cad plugin install``, and ``cad plugin update``, its hidden second name (``cad/_cli/plugin.py``,
+``cad/_plugin/run.py``): the whole run on a computer of its own (``tests/python/support/agent_apps.py``: a
 temporary home, stand-in programs for the apps' CLIs), its exit statuses, the report it writes, the lock that keeps it
 the only run, the switch it never changes, the record a server's run keeps and every other run leaves alone, and what
 a run says it was (``run.Facts``)."""
@@ -18,11 +18,12 @@ import types
 import unittest
 from unittest import mock
 
-import cad_server
-from cad_server import analytics, updates
-from cad_server._internal import auto_update, plugin_catch_up
-from cad_server.cli import plugin as command
-from cad_server.plugin import apps, computer, run, source
+import cad
+from cad._telemetry import recorder as analytics
+from cad._update import newest as updates
+from cad._update import auto as auto_update, plugin_catch_up
+from cad._cli import plugin as command
+from cad._plugin import apps, computer, run, source
 from tests.python.support.agent_apps import CODEX_ADD, PluginRuns
 
 ADD = [["plugin", "marketplace", "add", "earthtojake/text-to-cad#latest"],
@@ -33,9 +34,10 @@ ADD = [["plugin", "marketplace", "add", "earthtojake/text-to-cad#latest"],
 STUCK = """
 import sys, threading
 sys.prefix = sys.argv.pop(1)
-from cad_server._internal import plugin_catch_up, telemetry_send
-from cad_server.cli import main
-from cad_server.plugin import apps, run
+from cad._update import plugin_catch_up
+from cad._telemetry import send as telemetry_send
+from cad._cli import main
+from cad._plugin import apps, run
 
 stuck = threading.Event()
 
@@ -56,7 +58,7 @@ sys.exit(main(sys.argv[1:]))
 SERVER = {plugin_catch_up.SERVER_ENV: "7.0"}
 EARLIER = {plugin_catch_up.ATTEMPT_ENV: "7.0"}
 # A release's process outside CI, its telemetry switches unset: one whose runs are counted once a person was told.
-COUNTED = {"CAD_INSTALLATION_VERSION": cad_server.__version__, "CI": "", "DO_NOT_TRACK": "", "CAD_TELEMETRY": "",
+COUNTED = {"CAD_INSTALLATION_VERSION": cad.__version__, "CI": "", "DO_NOT_TRACK": "", "CAD_TELEMETRY": "",
            analytics.NOTICE_ENV: "", "CAD_UPDATE_CHECK": "0", "CAD_API_URL": "http://127.0.0.1:9"}
 
 
@@ -99,14 +101,14 @@ class InstallTests(PluginRuns):
         # install command's to turn on, and stays off; this release is kept as the one the plugin is up to date for,
         # a fact about the computer.
         self.assertEqual([name for name in ("cad", "uv", "curl", "sh") if self.calls(name)], [])
-        self.assertEqual(self.kept(), {"switch": False, "record": {"for": cad_server.__version__}})
+        self.assertEqual(self.kept(), {"switch": False, "record": {"for": cad.__version__}})
 
     def test_its_exit_status_says_how_it_ended(self) -> None:
         # 0: it ended well, with nothing found too.
         done = self.run_install()
         self.assertEqual((done.returncode, done.stderr), (0, ""))
         self.assertNotIn("Start a new session", done.stdout)
-        self.assertEqual(self.kept(), {"switch": False, "record": {"for": cad_server.__version__}})
+        self.assertEqual(self.kept(), {"switch": False, "record": {"for": cad.__version__}})
         # 1: every app it found failed. No release is kept for it.
         self.programs("claude", "codex")
         (self.state / "install-command.json").unlink()
@@ -115,11 +117,11 @@ class InstallTests(PluginRuns):
         self.assertIn("No app got the plugin: see each app's line above, then run this again.", done.stdout)
         self.assertNotIn("Start a new session", done.stdout)
         # It is owed a run, which the server makes (``plugin_catch_up``).
-        self.assertEqual(self.kept(), {"switch": False, "record": {"owed": cad_server.__version__}})
+        self.assertEqual(self.kept(), {"switch": False, "record": {"owed": cad.__version__}})
         # One of them failing is the run ending well (exit status 0), but the plugin is up to date for a release only
         # where every app found went well: no release is kept for it either.
         self.assertEqual(0, self.run_install(FAKE_FAIL="codex").returncode)
-        self.assertEqual(self.kept(), {"switch": False, "record": {"owed": cad_server.__version__}})
+        self.assertEqual(self.kept(), {"switch": False, "record": {"owed": cad.__version__}})
         # 2: a command line it does not take; nothing ran.
         for argv in (["install", "--force"], ["install", "claude"]):
             done = self.cad_plugin(*argv)
@@ -156,7 +158,7 @@ class InstallTests(PluginRuns):
                 self.assertEqual(self.kept(), {"switch": switch, "record": {"for": "0.0.1"}}, argv)
         # The installed cad's own run keeps its release.
         self.assertEqual(0, self.run_install().returncode)
-        self.assertEqual(self.kept(), {"switch": True, "record": {"for": cad_server.__version__}})
+        self.assertEqual(self.kept(), {"switch": True, "record": {"for": cad.__version__}})
 
     def test_update_is_install_by_another_name_and_no_help_lists_it(self) -> None:
         """``cad plugin update`` is the name 0.11.12 and 0.11.13 gave the run, which released skills and scripts may
@@ -177,7 +179,7 @@ class InstallTests(PluginRuns):
                           updated.stderr.replace("cad plugin update", "cad plugin install")))
         self.assertEqual(self.calls(), installed_calls)
         self.assertEqual(self.calls("claude"), ADD)
-        self.assertEqual(self.kept(), {"switch": False, "record": {"for": cad_server.__version__}})
+        self.assertEqual(self.kept(), {"switch": False, "record": {"for": cad.__version__}})
         self.assertEqual(self.cad_plugin("update", "auto").stdout, "plugin update auto: off\n")
         self.assertEqual(self.cad_plugin("update", "auto", "on").stdout, "plugin update auto: on\n")
         self.assertEqual(self.calls(), [], "the switch runs nothing")
@@ -233,7 +235,7 @@ class InstallTests(PluginRuns):
         that asks holds it for the instant it asks. A run that begins just then tries again before it takes the lock
         as another run's: a server's run does its work, where it would have answered 75 and been kept as failed for an
         hour, and a person's says nothing of waiting."""
-        from cad_server._internal import file_lock
+        from cad._state import file_lock
 
         self.programs("claude")
         self.state.mkdir(parents=True)
@@ -306,12 +308,12 @@ class InstallTests(PluginRuns):
                     self.assertFalse(tend(seconds), seconds)
         self.assertEqual((during, begun), ([False], []))
         self.assertEqual((self.calls("claude"), len(self.calls("codex"))), (ADD, 2))
-        self.assertEqual(self.kept(), {"switch": True, "record": {"for": cad_server.__version__}})
+        self.assertEqual(self.kept(), {"switch": True, "record": {"for": cad.__version__}})
 
     def test_a_state_folder_it_may_not_lock_never_stops_the_run(self) -> None:
         self.programs("claude")
-        with mock.patch("cad_server._internal.file_lock.attempt", side_effect=PermissionError("read-only")), \
-                mock.patch("cad_server._internal.file_lock.exclusive", side_effect=PermissionError("read-only")):
+        with mock.patch("cad._state.file_lock.attempt", side_effect=PermissionError("read-only")), \
+                mock.patch("cad._state.file_lock.exclusive", side_effect=PermissionError("read-only")):
             done = self.run_install()
         self.assertEqual(0, done.returncode, done.stdout + done.stderr)
         self.assertEqual(self.calls("claude"), ADD)
@@ -337,7 +339,7 @@ class InstallTests(PluginRuns):
             for name in ("install", "update"):
                 failed = self.cad_plugin(name, **EARLIER, FAKE_FAIL="claude")
                 self.assertEqual(1, failed.returncode, failed.stdout)
-                self.assertEqual(self.kept()["record"], {"for": "0.0.1", "owed": cad_server.__version__, **underway},
+                self.assertEqual(self.kept()["record"], {"for": "0.0.1", "owed": cad.__version__, **underway},
                                  "its run untouched, every field; this release owed a run")
             with self.on_this_computer(**EARLIER):
                 self.assertIsNone(plugin_catch_up.deadline())
@@ -355,7 +357,7 @@ class InstallTests(PluginRuns):
         self.assertEqual(self.calls("claude"), ADD)
         # Ended well on the global install, it keeps this release as the one the plugin is up to date for, as any run
         # does; the run of the record stays the earlier server's.
-        self.assertEqual(self.kept()["record"], {"for": cad_server.__version__, **underway}, "and owed none")
+        self.assertEqual(self.kept()["record"], {"for": cad.__version__, **underway}, "and owed none")
         # This release's server's own name is the one that makes a server's run: its deadline, and its record closed.
         self.keep(**{"for": "0.0.1"}, **underway)
         with self.on_this_computer(**SERVER):
@@ -418,13 +420,13 @@ class UpdateTests(PluginRuns):
         done = self.cad_plugin("update", FAKE_FAIL="claude")
         self.assertEqual(1, done.returncode, done.stdout)
         self.assertIn("Claude Code: failed", done.stdout)
-        self.assertEqual(self.kept(), {"switch": False, "record": {"for": "0.0.1", "owed": cad_server.__version__}})
+        self.assertEqual(self.kept(), {"switch": False, "record": {"for": "0.0.1", "owed": cad.__version__}})
         done = self.cad_plugin("update")
         self.assertEqual((0, ""), (done.returncode, done.stderr), done.stdout)
         self.assertEqual(self.calls("claude"), ADD)
         self.assertEqual(done.stdout.splitlines()[:2], ["Setting up the plugin in each agent app found here:",
                                                         "Claude Code: installed"])
-        self.assertEqual(self.kept(), {"switch": False, "record": {"for": cad_server.__version__}})
+        self.assertEqual(self.kept(), {"switch": False, "record": {"for": cad.__version__}})
 
     def test_it_runs_no_install_command_hosted_or_named(self) -> None:
         """The variable that names the bridge's stand-in for the hosted install command is not this command's: named or
@@ -441,7 +443,7 @@ class UpdateTests(PluginRuns):
 
     def test_a_run_a_server_began_keeps_how_it_ended_has_a_deadline_and_gives_way_to_a_run_going(self) -> None:
         self.programs("claude")
-        version = cad_server.__version__
+        version = cad.__version__
         underway = {"for": "0.0.1", "release": version, "at": 7.0, "tries": 1, "outcome": "underway"}
 
         def ended() -> tuple:
@@ -481,7 +483,7 @@ class UpdateTests(PluginRuns):
         and the others went well exits 0, keeps no release, and, where a server began it, closes its record as failed:
         the server tries it again an hour later and not before, at most three runs for one release, and then nothing
         more for that release. One where every app went well, or that found none, is up to date."""
-        version = cad_server.__version__
+        version = cad.__version__
         now = time.time()
 
         def server_run(tries: int, at: float, **extra: str) -> dict:
@@ -527,7 +529,7 @@ class UpdateTests(PluginRuns):
         (``plugin_catch_up.HardStop``) ends it a short while past the deadline: the record closed as a stopped run's,
         one line, the run counted as stopped with the apps it had done, and the process gone with 124, its lock
         free."""
-        underway = {"for": "0.0.1", "release": cad_server.__version__, "at": 7.0, "tries": 1, "outcome": "underway"}
+        underway = {"for": "0.0.1", "release": cad.__version__, "at": 7.0, "tries": 1, "outcome": "underway"}
         self.keep(**underway)
         with self.on_this_computer(**COUNTED):
             self.assertTrue(analytics.notify(io.StringIO()))  # a person was told: the server's runs are counted
@@ -550,7 +552,7 @@ class UpdateTests(PluginRuns):
                          "the app it had updated is counted, never named")
 
     def test_a_crash_is_kept_as_the_run_s_failure(self) -> None:
-        self.keep(**{"for": "0.0.1", "release": cad_server.__version__, "at": 7.0, "tries": 1, "outcome": "underway"})
+        self.keep(**{"for": "0.0.1", "release": cad.__version__, "at": 7.0, "tries": 1, "outcome": "underway"})
         with mock.patch.object(run, "install", side_effect=RuntimeError("a mistake of ours")), \
                 self.on_this_computer(**SERVER), self.assertRaises(RuntimeError):
             command.main(["install"])

@@ -16,9 +16,9 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-import cad_server
-from cad_server import updates
-from cad_server._internal import auto_update
+import cad
+from cad._update import newest as updates
+from cad._update import auto as auto_update
 
 RECEIPT = '[tool]\nrequirements = [{ name = "cad" }]\nentrypoints = [{ name = "cad" }]\n'
 
@@ -26,7 +26,7 @@ RECEIPT = '[tool]\nrequirements = [{ name = "cad" }]\nentrypoints = [{ name = "c
 class UpdateRouteTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
-        from cad_server._internal.engine_host import http_factory
+        from cad._viewer.host import http_factory
         from cad._engine.serve import Server
 
         cls.server = Server(http_factory=http_factory)
@@ -51,7 +51,7 @@ class UpdateRouteTest(unittest.TestCase):
         for patch in (mock.patch.dict(os.environ, {"CAD_STATE_DIR": str(self.state)}),
                       mock.patch.object(sys, "prefix", str(self.tool)),
                       mock.patch.object(sys, "_base_executable", str(self.tmp / "python3"), create=True),
-                      mock.patch.object(cad_server, "__version__", "0.1.0"),
+                      mock.patch.object(cad, "__version__", "0.1.0"),
                       mock.patch.object(updates, "checking", return_value=True),
                       mock.patch.object(auto_update, "find_uv", return_value=str(uv)),
                       mock.patch.object(updates, "feed", return_value={"latest": "0.2.0", "lines": {"0": "0.2.0"}})):
@@ -88,7 +88,7 @@ class UpdateRouteTest(unittest.TestCase):
             "installer": "uv", "asked": False, **record})
 
     def test_the_server_carries_the_notices_for_this_cad_and_none_where_none_is_posted(self) -> None:
-        # The project's notices (``cad_server.notices``), beside the button: each the viewer shows as a card.
+        # The project's notices (``cad._update.notices``), beside the button: each the viewer shows as a card.
         self.assertEqual(self.ask("GET", "/api/server")[1]["notices"], [], "none posted: none, and nothing else")
         posted = [{"id": "install-moved", "below": "0.2.0", "text": "cad now installs another way.",
                    "url": "https://texttocad.dev/docs/install"},
@@ -108,7 +108,7 @@ class UpdateRouteTest(unittest.TestCase):
         status, answer = self.ask("GET", "/api/server")
         self.assertEqual(status, 200)
         self.assertEqual(answer["update"], {"version": "0.1.0", "latest": "0.2.0", "state": "idle"})
-        self.assertEqual(answer["release"], cad_server.__version__)
+        self.assertEqual(answer["release"], cad.__version__)
         self.keep(outcome="failed", ended=time.time(), cause="in_use")
         update = self.ask("GET", "/api/server")[1]["update"]
         self.assertEqual((update["state"], update["cause"]), ("failed", "in_use"), "from the record: a reload says it too")

@@ -1,5 +1,5 @@
 """The sender and the receiver agree on ``arrival`` and ``update``: every shape cad's telemetry makes of them
-(``cad_server/analytics.py``: ``arrival``, ``update``, sent by its real sender) is read by the real receiver
+(``cad/_telemetry/recorder.py``: ``arrival``, ``update``, sent by its real sender) is read by the real receiver
 (``apps/api/src/events.mjs``: ``rowsOf``) and made the PostHog event a dashboard reads (``posthog.mjs``: ``eventOf``),
 an update's every outcome with each of its causes, every word an attempt's record keeps among them. A word one end has
 and the other lacks would refuse a whole batch. The packages run from source, the receiver
@@ -47,8 +47,8 @@ class ArrivalSenderAndReceiverAgree(unittest.TestCase):
         self.addCleanup(environment.stop)
 
     def test_every_arrival_the_sender_makes_is_one_the_receiver_reads(self) -> None:
-        from cad_server import analytics
-        from cad_server._internal import telemetry_send
+        from cad._telemetry import recorder as analytics
+        from cad._telemetry import send as telemetry_send
 
         settings = analytics.settings_path()
         analytics.choose(True, by="cli", path=settings)
@@ -103,9 +103,9 @@ class ArrivalSenderAndReceiverAgree(unittest.TestCase):
         return [event for found in read for event in found["events"]]
 
     def test_every_update_the_sender_makes_is_one_the_receiver_reads(self) -> None:
-        from cad_server import analytics
-        from cad_server._internal import auto_update_helper as helper
-        from cad_server._internal import telemetry_send
+        from cad._telemetry import recorder as analytics
+        from cad._update import updater as helper
+        from cad._telemetry import send as telemetry_send
 
         settings = analytics.settings_path()
         analytics.choose(True, by="cli", path=settings)
@@ -144,8 +144,8 @@ class ArrivalSenderAndReceiverAgree(unittest.TestCase):
     def test_an_update_a_release_before_schema_13_kept_is_sent_with_no_cause_and_a_word_outside_is_refused(self) -> None:
         """A sender takes what any release kept (``ARRIVALS``): an update an earlier release kept names no ``cause``, and
         is sent with ``none`` where its outcome needs one. A cause outside its outcome's words is never kept."""
-        from cad_server import analytics
-        from cad_server._internal import telemetry_send
+        from cad._telemetry import recorder as analytics
+        from cad._telemetry import send as telemetry_send
 
         settings = analytics.settings_path()
         analytics.choose(True, by="cli", path=settings)

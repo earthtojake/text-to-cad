@@ -73,13 +73,13 @@ class SummaryTest(unittest.TestCase):
         (self.folder / "hinge.ran").unlink()
 
         # The structure: the summary's lists, nothing measured for them.
-        listed = self.run_("-m", "cad_server.engine", "inspect", str(xbf), "--query", "structure")
+        listed = self.run_("-m", "cad._cli.engine_verbs", "inspect", str(xbf), "--query", "structure")
         self.assertEqual(listed.returncode, 0, listed.stderr)
         lines = listed.stdout.splitlines()
         self.assertEqual(lines[2:7], ["parts       2 in hinge", "materials", "  Alu_G6061_T6: hinge/base",
                                       "  no material: hinge/arm", "joints"])
         self.assertIn("closure", lines)
-        data = self.run_("-m", "cad_server.engine", "inspect", str(xbf), "--query", "structure", "--json")
+        data = self.run_("-m", "cad._cli.engine_verbs", "inspect", str(xbf), "--query", "structure", "--json")
         self.assertEqual(data.returncode, 0, data.stderr)
         structure = json.loads(data.stdout)["summary"]
         self.assertFalse({"bounds", "volume", "mass"} & set(structure), structure)
@@ -95,7 +95,7 @@ class SummaryTest(unittest.TestCase):
         self.assertEqual(json.loads(asked.stdout.splitlines()[-1]), structure["materials"])
         (self.folder / "hinge.ran").unlink(missing_ok=True)
 
-        shown = self.run_("-m", "cad_server.engine", "inspect", str(xbf))
+        shown = self.run_("-m", "cad._cli.engine_verbs", "inspect", str(xbf))
         self.assertEqual(shown.returncode, 0, shown.stderr)
         lines = shown.stdout.splitlines()
         ident = lines[0].split()[-1]
@@ -124,7 +124,7 @@ class SummaryTest(unittest.TestCase):
         closure, _end = json.JSONDecoder().raw_decode("\n".join(lines[19:]))  # a file's rebuild line after it
         self.assertEqual(closure["source"]["function"], "hinge")
 
-        data = self.run_("-m", "cad_server.engine", "inspect", str(xbf), "--json")
+        data = self.run_("-m", "cad._cli.engine_verbs", "inspect", str(xbf), "--json")
         self.assertEqual(data.returncode, 0, data.stderr)
         found = json.loads(data.stdout)
         summary = found["summary"]
@@ -150,7 +150,7 @@ class SummaryTest(unittest.TestCase):
                                               encoding="utf-8")
         [report] = engine_build.build(self.folder / "hinge.py", ["hinge"], cwd=self.folder)
         self.assertTrue(report["ok"], report)
-        again = json.loads(self.run_("-m", "cad_server.engine", "inspect", str(xbf), "--json").stdout)["summary"]
+        again = json.loads(self.run_("-m", "cad._cli.engine_verbs", "inspect", str(xbf), "--json").stdout)["summary"]
         self.assertEqual(again["volume"], 146000.0, "the longer arm")
 
 
@@ -165,7 +165,7 @@ class CouplingsTest(unittest.TestCase):
                       "screw": {"range": [None, None], "terms": [["lead", 0, 1.0], ["lead", 1, 0.004]]}}}
 
     def test_a_material_s_parts_past_a_few_are_counted_in_text_and_every_one_named_in_data(self) -> None:
-        from cad_server.engine.cli import summary_text
+        from cad._cli.engine_verbs import summary_text
 
         screws = [f"arm/screw{at}" for at in range(120)]
         summary = {"name": "arm", "id": "x", "state": {"state": "file", "path": "/m/a.xbf"},
@@ -182,7 +182,7 @@ class CouplingsTest(unittest.TestCase):
 
     def test_each_coupling_is_its_name_kind_joints_and_ratio_in_data_and_text(self) -> None:
         from cad._engine.api import couplings_of
-        from cad_server.engine.cli import summary_text
+        from cad._cli.engine_verbs import summary_text
 
         found = couplings_of(self.KINEMATICS)
         self.assertEqual(found[0], {"name": "drive", "kind": "gear_pair", "range": [-90.0, 90.0], "ratio": -2.0,
@@ -208,7 +208,7 @@ class SummaryTextTest(unittest.TestCase):
 
         from cad._engine import document
         from cad._engine.api import _summary
-        from cad_server.engine.cli import summary_text
+        from cad._cli.engine_verbs import summary_text
 
         material = FinishedMaterial(RangeMaterial(name="Imported paint", density=None),
                                     pbr=PbrProperties.create("Paint", color="#ff0000"))
@@ -230,7 +230,7 @@ class SummaryTextTest(unittest.TestCase):
 
     def test_a_part_whose_texture_maps_are_not_drawn_is_listed(self) -> None:
         from cad._engine.api import _summary
-        from cad_server.engine.cli import summary_text
+        from cad._cli.engine_verbs import summary_text
 
         structure = {"name": "box", "prototypes": [{"key": "k", "name": "lid",
                                                     "untextured": {"Hardwood_ASH": ["color", "normal"]}}],
@@ -256,7 +256,7 @@ class SummaryTextTest(unittest.TestCase):
         def measured(data: bytes) -> dict:  # a part's measures as the server asks them, of libcad
             with cad._libcad.open_shape(data) as part:
                 return json.loads(part.measure(0))
-        from cad_server.engine.cli import summary_text
+        from cad._cli.engine_verbs import summary_text
 
         facts = {"right": measured(shape_bytes(bd.Box(10, 10, 10).wrapped)),
                  "inside out": measured(shape_bytes(bd.Box(10, 10, 10).wrapped.Reversed()))}
@@ -271,7 +271,7 @@ class SummaryTextTest(unittest.TestCase):
 
     def test_names_a_file_carries_are_printed_without_their_control_characters(self) -> None:
         # A third-party STEP's product names reach the terminal: OCCT keeps an ESC in them.
-        from cad_server.engine.cli import summary_text
+        from cad._cli.engine_verbs import summary_text
 
         evil = "asm\x1b[2J\x1b]52;c;cHduZWQ=\x07\x9b"
         summary = {"name": evil, "id": "x", "state": {"state": "file", "path": "/m/a.step"},
@@ -286,7 +286,7 @@ class SummaryTextTest(unittest.TestCase):
 
     def test_joint_values_read_as_the_viewer_shows_them_and_round_off_as_zero(self) -> None:
         # A joint placed through a turned sub-assembly measures -2.1e-31 as built: the kernel's zero.
-        from cad_server.engine.cli import summary_text
+        from cad._cli.engine_verbs import summary_text
 
         joints = [{"name": "roll", "type": "revolute", "range": [[-90.0, 90.0]], "units": ["deg"], "asBuilt": -2.148e-31},
                   {"name": "pitch", "type": "revolute", "range": [[-90.0, 90.0]], "units": ["deg"], "asBuilt": 29.99999999},
@@ -306,7 +306,7 @@ class SummaryTextTest(unittest.TestCase):
     def test_a_joint_with_no_limits_or_one_side_open_is_said_not_refused(self) -> None:
         # A continuous revolute (build123d's angular_range=(-inf, inf)) reaches inspect as [[null, null]]: it
         # raised a TypeError in said.number. Each side nothing bounds is said open.
-        from cad_server.engine.cli import summary_text
+        from cad._cli.engine_verbs import summary_text
 
         joints = [{"name": "axle", "type": "revolute", "range": [[None, None]], "units": ["deg"], "asBuilt": 0.0},
                   {"name": "stop", "type": "prismatic", "range": [[0.0, None]], "units": ["mm"], "asBuilt": 0.0},
@@ -381,7 +381,7 @@ class DeclaredMassTest(unittest.TestCase):
     def test_a_declared_mass_and_point_masses_weigh_as_the_robot_description_weighs_them(self) -> None:
         from cad._engine.describe import describe
         from cad._engine.export import Source
-        from cad_server.engine.cli import summary_text
+        from cad._cli.engine_verbs import summary_text
 
         summary, structure, volumes, path = self.summarised(120)
         density = next(prototype["material"]["material"]["density"] for prototype in structure["prototypes"]
@@ -419,7 +419,7 @@ class DeclaredMassTest(unittest.TestCase):
         self.assertEqual(arm["declared"]["pointMasses"], [{"part": "robot/arm/servo", "name": "motor", "grams": 30.0}])
 
     def test_a_mass_the_description_refuses_is_refused_in_its_words_and_weighs_nothing(self) -> None:
-        from cad_server.engine.cli import summary_text
+        from cad._cli.engine_verbs import summary_text
 
         summary, _structure, _volumes, _path = self.summarised(20)
         self.assertIsNone(summary["mass"])

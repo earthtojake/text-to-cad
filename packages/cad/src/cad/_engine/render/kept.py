@@ -31,7 +31,7 @@ the spare one, ``places.spare_cache_dir``), its reader the digest of libcad's ve
 tessellation (``stills._reader``), so a mesh is read back only by the reader that would make it. Written whole beside
 its place and moved over it; a file not whole, or of another key, is no mesh. A process that starts with them meshes no
 part one before it meshed. ``cad cache prune`` removes another reader's folders, and the parts used longest ago past
-``PARTS_BYTES`` (``cad_server.cli.cache``).
+``PARTS_BYTES`` (``cad._cli.cache``).
 """
 
 from __future__ import annotations

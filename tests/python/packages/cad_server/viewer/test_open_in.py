@@ -13,9 +13,9 @@ from pathlib import Path
 from unittest import mock
 from urllib.parse import quote
 
-from cad_server._internal import apps
+from cad._viewer import open_in as apps
 from cad_server.mcp.tunnel import ViewerTunnel
-from cad_server.viewer.http_app import Caller
+from cad._viewer.http_app import Caller
 
 from .test_http_layer import ServerFixture
 
@@ -269,7 +269,7 @@ class OpenInCredentialsTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
         from cad._engine.serve import Server
-        from cad_server._internal.engine_host import http_factory
+        from cad._viewer.host import http_factory
 
         cls.server = Server(http_factory=http_factory)
         with mock.patch.object(apps.DETECTED, "warm"):  # nothing here looks for this computer's apps

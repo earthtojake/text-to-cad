@@ -1,4 +1,4 @@
-"""A KiCad document's project files as its page reads them, against a live server (``cad_server.viewer.kicad_project``):
+"""A KiCad document's project files as its page reads them, against a live server (``cad._viewer.kicad_project``):
 the document's read (``GET /api/documents/<id>``) lists them, with the version they are together, so a page that plots a
 board or a schematic itself re-plots when a sibling changes, and ``GET /api/documents/<id>/file?name=`` sends one.
 
@@ -23,7 +23,7 @@ from urllib.parse import quote
 from tests.python.support.kicad_board import write_board
 from tests.python.support.kicad_schematic import write_schematic
 
-from cad_server.viewer import handler as handler_module
+from cad._viewer import handler as handler_module
 from tests.python.support.router import router
 
 SECRET = "TOP-SECRET-BYTES"

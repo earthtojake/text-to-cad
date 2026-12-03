@@ -1,4 +1,4 @@
-"""``cad cache dir | prune | clean`` (``cad_server.cli.cache``): where cad's cache is; what no file and no release
+"""``cad cache dir | prune | clean`` (``cad._cli.cache``): where cad's cache is; what no file and no release
 needs removed (environments of other releases, the release folders of 0.11.11 and earlier but the current one, a
 file's folder once its file is gone, or once unwritten for a month where its note names no file, the meshes kept by
 geometry past their cap, the least recently used first, and, asked by a person, cad's releases in uv's cache and the
@@ -24,8 +24,9 @@ from tests.python.support.paths import add_repo_path
 add_repo_path("packages/cad/src")
 
 from cad._engine.previous import version  # noqa: E402
-from cad_server._internal import base, installations, releases  # noqa: E402
-from cad_server.cli import cache  # noqa: E402
+from cad._envs import base
+from cad._compat.bridge import installations, releases
+from cad._cli import cache  # noqa: E402
 
 OTHER = "0.11.9"
 MB = 1024 * 1024
@@ -108,7 +109,7 @@ class CacheTest(unittest.TestCase):
     def test_prune_also_removes_on_windows_what_cad_s_update_moved_aside_but_never_while_one_is_underway(self):
         """Each ``cad.exe`` the update moved aside in uv's bin folder and could not remove then (``auto_update.tidy``),
         said; nothing while an update is underway."""
-        from cad_server._internal import auto_update
+        from cad._update import auto as auto_update
 
         theirs = self.environment("theirs00", OTHER, MB)
         moved = str(self.root / "bin" / ".cad-12.exe.old")
@@ -155,7 +156,7 @@ class CacheTest(unittest.TestCase):
         """A file of the work folder, its note written as the engine writes one (``library.Notes``, which names the
         file), and the file then deleted where ``gone``: its folder of the cache."""
         from cad._engine.ids import file_id
-        from cad_server.engine.library import Notes
+        from cad._state.library import Notes
 
         path = self.root / "work" / name
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -246,7 +247,7 @@ class CacheTest(unittest.TestCase):
         """``prune --json``: one document and nothing else -- by kind (``KINDS``) the paths removed and the disk that
         freed, the disk freed in all, what came of uv's cache, and each path kept, of which kind and why -- of the
         removal the text says, a ``cad.exe`` cad's update moved aside (``aside``) among them."""
-        from cad_server._internal import auto_update
+        from cad._update import auto as auto_update
 
         moved = str(self.root / "bin" / ".cad-12.exe.old")
         mine, theirs = self.environment("mine0000", version()), self.environment("theirs00", OTHER, 2 * 1024 * 1024)
@@ -336,9 +337,9 @@ class CacheTest(unittest.TestCase):
         import threading
         import types
 
-        from cad_server._internal import auto_update
-        from cad_server.engine import service
-        from cad_server.engine.service import Service
+        from cad._update import auto as auto_update
+        from cad._viewer import service
+        from cad._viewer.service import Service
 
         self.assertFalse(hasattr(service, "TIDY_SECONDS"), "no timer")
         mine, integrations = self.environment("mine0000", version()), self.environment("mine0001", version())
@@ -426,7 +427,7 @@ class CacheTest(unittest.TestCase):
         import subprocess
         import types
 
-        from cad_server._internal import auto_update
+        from cad._update import auto as auto_update
 
         tool = self.root / "tools" / "cad"
         site = tool / ("Lib/site-packages" if os.name == "nt" else "lib/python3.14/site-packages")
@@ -473,7 +474,7 @@ class CacheTest(unittest.TestCase):
                 self.assertIsNone(auto_update.tidy_cache(), "never raises")
 
     def test_prune_says_what_came_of_uv_s_cache(self) -> None:
-        from cad_server._internal import auto_update
+        from cad._update import auto as auto_update
 
         for came, said in ((auto_update.CLEANED, "removed cad's releases from uv's cache (`uv cache clean cad`)\n"
                                                  "1 removed, 0 B freed\n"),

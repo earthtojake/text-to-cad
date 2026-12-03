@@ -404,7 +404,7 @@ class Reads(unittest.TestCase):
         from unittest import mock
 
         import cad._libcad
-        from cad_server.cli import doctor
+        from cad._cli import doctor
 
         from cad._engine.snapshot import SnapshotRefused
 
@@ -439,7 +439,7 @@ class Reads(unittest.TestCase):
         from unittest import mock
 
         import cad._libcad
-        from cad_server.cli import doctor
+        from cad._cli import doctor
 
         from cad._engine.snapshot import SnapshotRefused
 

@@ -4,8 +4,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from cad_server import language
-from cad_server.settings import write_section
+from cad._state import language
+from cad._state.settings import write_section
 
 
 class LanguageTest(unittest.TestCase):

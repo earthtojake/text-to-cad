@@ -71,7 +71,7 @@ class ProvenanceTest(unittest.TestCase):
         """``cad inspect FILE REF`` in a process of its own: no build, no worker, the file alone."""
         env = {**os.environ, "PYTHONPATH": str(SRC), "CAD_STATE_DIR": str(self.folder / "state"),
                "CAD_CACHE_DIR": str(self.folder / "cache"), "CAD_UPDATE_CHECK": "0"}
-        done = subprocess.run([sys.executable, "-m", "cad_server.cli", "inspect", str(path or self.xbf), ref],
+        done = subprocess.run([sys.executable, "-m", "cad._cli", "inspect", str(path or self.xbf), ref],
                               cwd=self.folder, env=env, capture_output=True, text=True, timeout=300)
         self.assertEqual(done.returncode, 0, done.stderr)
         return json.loads(done.stdout)

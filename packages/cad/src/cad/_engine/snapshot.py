@@ -152,7 +152,7 @@ class SnapshotRefused(ValueError):
     request it refused, one word (``refusing``: ``source``, ``out``, ``display``, ``display.mode``,
     ``display.exploded``, ``display.clip``, ``display.grid``, ``display.visibility``, ``camera``, ``pose``,
     ``size``, ``annotation``, ``measurements``, ``job``), never the value given: what the
-    server's telemetry counts a refusal by (``cad_server.analytics.SNAPSHOT_PARTS``); None where none said."""
+    server's telemetry counts a refusal by (``cad._telemetry.recorder.SNAPSHOT_PARTS``); None where none said."""
 
     part: str | None = None
 

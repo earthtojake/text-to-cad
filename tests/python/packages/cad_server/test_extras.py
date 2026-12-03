@@ -1,5 +1,5 @@
 """``cad run --with`` and a script's inline metadata (PEP 723): the environment of a model's own packages
-beside the base (``cad_server._internal.extras``) -- what names them, how they are keyed, what uv's refusals
+beside the base (``cad._envs.extras``) -- what names them, how they are keyed, what uv's refusals
 are said as -- and, with the real uv and no network (``UV_OFFLINE``), a tiny local package a model imports,
 through ``--with`` and through its header, in an environment made once and used again, and what each
 document's record says builds it again."""
@@ -29,14 +29,14 @@ from tests.python.support.paths import add_sources
 
 add_sources()
 
-from cad_server._internal import base, extras  # noqa: E402
+from cad._envs import base, extras  # noqa: E402
 
 
 class NamingTest(unittest.TestCase):
     def test_with_takes_requirements_repeated_or_comma_separated_as_uv_does(self) -> None:
         self.assertEqual(extras.split("pandas>=2,<3,numpy"), ["pandas>=2,<3", "numpy"], "a version's comma is its own")
         self.assertEqual(extras.split("shapely[vectorized,x],scipy"), ["shapely[vectorized,x]", "scipy"])
-        from cad_server.cli import run
+        from cad._cli import run
 
         plan = run.parse(["--with", "a,b", "--with=c", "-w", "d", "model.py", "--with", "x"])
         self.assertEqual((plan.with_, plan.kind, plan.target, plan.args),
@@ -50,7 +50,7 @@ class NamingTest(unittest.TestCase):
     def test_a_script_or_a_folder_that_is_not_there_is_refused_before_any_environment(self) -> None:
         # The command line's mistake, exit 2, in one line: no environment is made (the installation is never
         # read) and the program's runner never starts, so there is no traceback.
-        from cad_server.cli import run
+        from cad._cli import run
 
         with tempfile.TemporaryDirectory() as folder, contextlib.chdir(folder), \
                 mock.patch.object(base.Installation, "here", side_effect=AssertionError("an environment was asked")):
@@ -65,7 +65,7 @@ class NamingTest(unittest.TestCase):
     def test_a_command_that_cannot_start_is_said_in_one_line_on_windows_as_elsewhere(self) -> None:
         # Windows runs the command as a child (no exec): a child that cannot start is cad run's one line and exit 1,
         # as an exec that fails is, never a traceback.
-        from cad_server.cli import run
+        from cad._cli import run
 
         for platform, failing in (("nt", "subprocess.call"), ("posix", "os.execv")):
             with self.subTest(platform=platform), mock.patch.object(run.os, "name", platform), \
@@ -158,7 +158,7 @@ class NamingTest(unittest.TestCase):
         self.assertEqual(extras.fingerprint(str(folder / "gone")), "missing")
 
     def test_the_engine_hands_uv_no_option_of_its_own_as_a_requirement(self) -> None:
-        from cad_server.engine.service import Service
+        from cad._viewer.service import Service
 
         with self.assertRaisesRegex(extras.Refused, "^--index-url=https://x is no requirement"):
             extras.making(["pandas", "--index-url=https://x"])
@@ -173,8 +173,8 @@ class NamingTest(unittest.TestCase):
         """``{"op": "integration"}`` (a worker's decomposition, ``cad._engine.hulls``): the engine's making of the
         environment ``cad[coacd]`` names followed, its lines log frames, then its Python; an integration the
         registry does not name, or a making that failed, refused in one line."""
-        from cad_server._internal import integration_env
-        from cad_server.engine.service import Service
+        from cad._envs import integration_env
+        from cad._viewer.service import Service
 
         made: list = []
 
@@ -228,7 +228,7 @@ class NamingTest(unittest.TestCase):
         """No ``--python``: the base's Python (``base.kernel_python``), so on a server newer than cad's line a
         program's environment is made on cad's line, a Python uv manages, as the base is; a ``--python`` and uv's
         own Python options stand as given."""
-        from cad_server._internal.launch import PYTHON
+        from cad._update.launch import PYTHON
 
         here = base.dataclasses.replace(base.Installation.here(), python=PYTHON + ".0")
         newer = base.dataclasses.replace(here, python="3.15.0")
@@ -301,7 +301,7 @@ class NamingTest(unittest.TestCase):
         for name, release, given in (("old", "0.8.0", ["/w/gears"]), ("other", "0.10.0", ["pandas"]),
                                      ("base", "0.8.0", None)):
             made(name, release, given)
-        with mock.patch("cad_server._internal.releases.running", side_effect=lambda env: Path(env).name == "held"):
+        with mock.patch("cad._compat.bridge.releases.running", side_effect=lambda env: Path(env).name == "held"):
             self.assertEqual(extras._collect(folder, now, extras.Spec(requirements=("/w/gears",)), {"release": "0.10.0"}),
                              [str(superseded)])
         self.assertEqual(sorted(path.name for path in folder.iterdir()), ["base", "held", "now", "old", "other"],
@@ -333,14 +333,14 @@ class ChoosingTest(unittest.TestCase):
         return path
 
     def spec(self, *argv: str) -> extras.Spec:
-        from cad_server.cli import run
+        from cad._cli import run
 
         found = run.prepare(run.parse(list(argv)), self.RELEASE).spec
         assert isinstance(found, extras.Spec)
         return found
 
     def test_the_scan_finds_an_integration_through_local_imports_and_cad_s_names(self) -> None:
-        from cad_server._internal import scan
+        from cad._envs import scan
 
         self.write("lib/__init__.py", "from .shapes import plate\n")
         self.write("lib/shapes.py", "def plate():\n    import build123d as bd  # inside a body, as a model's\n"
@@ -378,7 +378,7 @@ class ChoosingTest(unittest.TestCase):
     def test_a_name_of_cad_s_needs_what_the_registry_and_the_alias_table_say(self) -> None:
         # A model that reads a STEP and never imports build123d itself still needs it (the reader's integration,
         # the registry's), however the read is spelled: 0.11's, a module's import of it, and 0.10's alias.
-        from cad_server._internal import scan
+        from cad._envs import scan
 
         for code, found in (
                 ("from cad import xbf, step\n@xbf\ndef h():\n    return step.read('p.step')\n", {"build123d"}),
@@ -432,7 +432,7 @@ class ChoosingTest(unittest.TestCase):
         self.assertTrue(self.spec("read.py").default(), "a STEP read runs on the base: cad[build123d]")
 
     def test_a_command_an_integration_declares_adds_it_and_any_other_adds_nothing(self) -> None:
-        from cad_server.cli import run
+        from cad._cli import run
 
         self.assertEqual(self.spec("kicad-cli", "version").integrations, ("kicad",), "kicad-cli is the kicad integration's")
         self.assertEqual(self.spec("kicad-cli.exe", "version").integrations, ("kicad",), "as Windows spells it")
@@ -582,7 +582,7 @@ class ChoosingTest(unittest.TestCase):
             self.spec("m.py")
 
     def test_cad_requirement_prints_the_device_s_exact_requirement(self) -> None:
-        from cad_server.cli import requirement
+        from cad._cli import requirement
 
         installation = base.Installation.here()
         self.assertEqual(requirement.requirement(["kicad,build123d"])["requirement"],
@@ -652,7 +652,7 @@ class RunWithTest(unittest.TestCase):
                                         cls.addClassCleanup)
 
     def run_(self, *args: str, cwd: Path | None = None) -> subprocess.CompletedProcess:
-        return viewer_service.run([sys.executable, "-m", "cad_server.cli", "run", *args], env=self.env,
+        return viewer_service.run([sys.executable, "-m", "cad._cli", "run", *args], env=self.env,
                                  cwd=cwd or self.project)
 
     def test_a_project_s_lock_is_installed_exactly_and_its_uv_configuration_is_read(self) -> None:

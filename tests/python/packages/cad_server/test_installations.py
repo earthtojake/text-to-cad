@@ -1,5 +1,5 @@
 """The installations' registry and the current one, which the clients of 0.11.11 and earlier read, and the module their
-``cad`` command runs (``cad_server._internal.installations``, ``cad_server._internal.proxy``).
+``cad`` command runs (``cad._compat.bridge.installations``, ``cad_server._internal.proxy``).
 
 Each test writes into temporary folders from fake environments; none touches ~/.local/bin or the
 user's state folder, and no engine runs.
@@ -18,9 +18,9 @@ from tests.python.support.paths import add_repo_path
 
 add_repo_path("packages/cad/src")
 
-from cad_server._internal import installations, proxy  # noqa: E402
-from cad_server.engine.state import Folder, State  # noqa: E402
-from cad_server._internal import engine_host  # noqa: E402
+from cad._compat.bridge import installations, proxy  # noqa: E402
+from cad._state.folder import Folder, State  # noqa: E402
+from cad._viewer import host as engine_host  # noqa: E402
 from cad_mcp import host  # noqa: E402
 
 class Fixture(unittest.TestCase):
@@ -141,8 +141,8 @@ class ResolutionTests(Fixture):
 
     def test_a_shell_whose_folder_was_removed_still_resolves(self) -> None:
         with mock.patch("os.getcwd", side_effect=FileNotFoundError(2, "No such file or directory")), \
-                mock.patch("cad_server._internal.installations.records", return_value=[]), \
-                mock.patch("cad_server._internal.installations.current", return_value=None):
+                mock.patch("cad._compat.bridge.installations.records", return_value=[]), \
+                mock.patch("cad._compat.bridge.installations.current", return_value=None):
             self.assertEqual(proxy.main(["status"]), 1, "refused in its line, never a traceback")
 
     def test_every_verb_run_too_execs_the_current_installations_console_script(self) -> None:
@@ -227,7 +227,7 @@ class TokenTests(unittest.TestCase):
             self.assertEqual(path.read_text(encoding="utf-8"), "u" * 43 + "\n", "refused, never replaced")
 
     def test_the_first_engine_makes_the_token_and_another_starting_with_it_serves_that_one(self) -> None:
-        from cad_server.engine import service
+        from cad._viewer import service
 
         with TemporaryDirectory() as scratch:
             held = State(scratch)
@@ -246,7 +246,7 @@ class TokenTests(unittest.TestCase):
     def test_a_token_that_cannot_be_read_is_refused_by_name_and_never_replaced(self) -> None:
         import re
 
-        from cad_server.engine import service
+        from cad._viewer import service
 
         with TemporaryDirectory() as scratch:
             held = State(scratch)

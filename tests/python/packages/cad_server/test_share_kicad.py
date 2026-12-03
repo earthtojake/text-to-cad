@@ -118,7 +118,7 @@ class KiCadShare(unittest.TestCase):
                 "CAD_UPDATE_CHECK": "0", **NO_PROXY, **more}
 
     def shared(self, target: str, cwd: Path) -> dict[str, Any]:
-        done = viewer_service.run([sys.executable, "-m", "cad_server.cli", "share", target, "--yes", "--json"],
+        done = viewer_service.run([sys.executable, "-m", "cad._cli", "share", target, "--yes", "--json"],
                                  env=self.env(), cwd=cwd)
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
         return json.loads(done.stdout)
@@ -128,7 +128,7 @@ class KiCadShare(unittest.TestCase):
         said, and the folder it wrote."""
         other = Path(tempfile.mkdtemp(prefix="elsewhere-", dir=self.base))
         folder = other / "imported"
-        done = viewer_service.run([sys.executable, "-m", "cad_server.cli", "import", link, str(folder), "--json"],
+        done = viewer_service.run([sys.executable, "-m", "cad._cli", "import", link, str(folder), "--json"],
                                  env=self.env(CAD_STATE_DIR=str(other / "state"), CAD_CACHE_DIR=str(other / "cache"),
                                               CAD_ENGINE_DIR=str(other / "engine")), cwd=other)
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)

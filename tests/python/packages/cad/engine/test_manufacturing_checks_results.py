@@ -287,7 +287,7 @@ class KeptResultTest(unittest.TestCase):
 
     def test_the_disk_store_holds_one_version_and_its_bounds_and_drops_what_does_not_read(self) -> None:
         from cad._engine.checks import Disk
-        from cad_server.engine.state import Folder
+        from cad._state.folder import Folder
 
         folder = Folder(tempfile.mkdtemp(prefix="engine-dfm-disk-"))
         self.addCleanup(shutil.rmtree, folder.root, True)
@@ -315,7 +315,7 @@ class KeptResultTest(unittest.TestCase):
         folder wiped) leaves the index as it is asked for; and a folder that takes no write keeps nothing, with
         nothing remembered of it."""
         from cad._engine.checks import Disk
-        from cad_server.engine.state import Folder
+        from cad._state.folder import Folder
 
         root = Path(tempfile.mkdtemp(prefix="engine-dfm-wiped-"))
         self.addCleanup(shutil.rmtree, root, True)
@@ -356,7 +356,7 @@ class KeptResultTest(unittest.TestCase):
         another library's version, always one with no kernel, which names no library."""
         from cad._engine.checks import Disk, key
         from cad._engine.contract import measures_for
-        from cad_server.engine.state import Folder
+        from cad._state.folder import Folder
 
         other = {**MEASURES, "code": "other"}
         newer = {**MEASURES, "libraries": {**MEASURES["libraries"], "build123d": "0.13.1"}}

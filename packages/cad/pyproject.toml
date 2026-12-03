@@ -176,7 +176,7 @@ Repository = "https://github.com/earthtojake/text-to-cad"
 Issues = "https://github.com/earthtojake/text-to-cad/issues"
 
 [project.scripts]
-cad = "cad_server.cli:main"
+cad = "cad._cli:main"
 
 [tool.pyrefly]
 preset = "basic"
@@ -195,20 +195,20 @@ ignore-missing-imports = ["netgen", "netgen.*", "cad_ccx", "coacd", "bpy", "bpy.
 
 [tool.setuptools.packages.find]
 where = ["src"]
-# `cad`, the library, and `cadgen`, its earlier name: an alias of it (src/cadgen/__init__.py); `cad_server`,
-# the server and the `cad` command; `cad_mcp`, the stdio transport an agent app starts.
+# `cad`, the library, the `cad` command and the viewer, and `cadgen`, its earlier name: an alias of it
+# (src/cadgen/__init__.py); `cad_server`, the forwarders earlier releases run by name, and the CAD app's protocol;
+# `cad_mcp`, the stdio transport an agent app starts.
 include = ["cad", "cad.*", "cadgen", "cad_server", "cad_server.*", "cad_mcp", "cad_mcp.*"]
 
 [tool.setuptools.package-data]
-cad = ["py.typed", "*.pyi"]
+cad = ["py.typed", "*.pyi", "_static/**/*"]
 # The engine's look lights the regular display modes with this environment image, which the
 # engine serves to the viewer and the OCCT stills read (cad._engine.render.look).
 "cad._engine.render" = ["studio.hdr"]
-# _runtime holds what the server serves that is not Python: the viewer's built client that
+# _static holds what the server serves that is not Python: the viewer's built client that
 # `cad viewer` serves and the CAD app page its MCP endpoint serves. It is data, not a subpackage (no
-# __init__), and it is found at call time by cad_server.assets. Verified by
+# __init__), and it is found at call time by cad._viewer.assets. Verified by
 # scripts/release/check-wheel-contents.sh.
-cad_server = ["py.typed", "_runtime/**/*"]
 # The viewer server's catalog ordering is ICU root collation, read from this table at
 # runtime; it ships beside the code that reads it.
-"cad_server.viewer" = ["collation.json"]
+"cad._viewer" = ["collation.json"]

@@ -135,7 +135,7 @@ class StoreCase(unittest.TestCase):
         given = {name: value for name, value in os.environ.items() if name != "PYTHONPYCACHEPREFIX"}
         env = viewer_service.watched({**given, "PYTHONPATH": str(SRC), "CAD_ENGINE_DIR": str(engine),
                                      "CAD_STATE_DIR": str(state), "CAD_CACHE_DIR": str(cache), **extra}, cleanup)
-        cleanup(lambda: viewer_service.run([sys.executable, "-m", "cad_server.engine", "stop"], env=dict(env)))
+        cleanup(lambda: viewer_service.run([sys.executable, "-m", "cad._cli.engine_verbs", "stop"], env=dict(env)))
         return env
 
     def setUp(self) -> None:
@@ -153,7 +153,7 @@ class StoreCase(unittest.TestCase):
         self.engine = Path(self.env["CAD_ENGINE_DIR"])
 
     def cli(self, *args: str, env: dict | None = None):
-        return viewer_service.run([sys.executable, "-m", "cad_server.engine", *args], cwd=self.project, env=env or self.env)
+        return viewer_service.run([sys.executable, "-m", "cad._cli.engine_verbs", *args], cwd=self.project, env=env or self.env)
 
     def start(self) -> None:
         """The test's engine started again after a stop: a restart, as ``cad server start`` starts one."""

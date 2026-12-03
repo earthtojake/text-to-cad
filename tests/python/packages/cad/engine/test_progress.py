@@ -393,7 +393,7 @@ class WorkerProgressTest(unittest.TestCase):
         shutil.rmtree(self.state, ignore_errors=True)
 
     def cli(self, *args: str) -> subprocess.CompletedProcess:
-        return viewer_service.run([sys.executable, "-m", "cad_server.engine", *args], cwd=self.folder, env=self.env)
+        return viewer_service.run([sys.executable, "-m", "cad._cli.engine_verbs", *args], cwd=self.folder, env=self.env)
 
     def write(self, size: int = 2, last: str = "lid", fail: bool = False) -> None:
         """The slow model: three bodies, each waiting on its gate file, and a fourth named ``last``."""
@@ -418,7 +418,7 @@ class WorkerProgressTest(unittest.TestCase):
 
     def busy(self) -> dict | None:
         """The building worker's last frame, as ``cad status`` has it (``engine.live.LiveModels.models``)."""
-        from cad_server.engine.live import LiveModels
+        from cad._viewer.live import LiveModels
 
         return next((worker.get("progress") for worker in LiveModels().models() if worker.get("state") == "building"),
                     None)

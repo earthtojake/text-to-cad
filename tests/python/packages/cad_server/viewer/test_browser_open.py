@@ -14,7 +14,7 @@ from unittest import mock
 from urllib.parse import urlsplit
 from urllib.request import url2pathname
 
-from cad_server.viewer import browser_open, main as viewer_main
+from cad._viewer import browser_open, main as viewer_main
 
 URL = 'http://127.0.0.1:4321/abc?token=secret-token'
 DISPLAY_REFUSAL = browser_open.display_refusal  # the module's own, which the tests below patch out

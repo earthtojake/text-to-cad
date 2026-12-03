@@ -109,7 +109,7 @@ MODULE_ALIASES: dict[str, str] = {
 }
 
 #: What an alias keeps of the function it runs (``functools.wraps(done, assigned=ASSIGNED)``): its annotations too,
-#: which a command line is made from (``cad_server._internal.cli_from_function``). From Python 3.14
+#: which a command line is made from (``cad._cli.from_function``). From Python 3.14
 #: ``functools.WRAPPER_ASSIGNMENTS`` copies ``__annotate__`` in their place, which is None for a function whose
 #: annotations were set by hand (a check's: ``manufacturing.dfm_for``), and so left the alias none.
 #: Old package names whose every module is the module of the same name under the new one: ``cad.engine.<x>`` is

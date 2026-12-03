@@ -19,7 +19,7 @@ from tests.python.support.paths import add_repo_path
 
 add_repo_path("packages/cad/src")
 
-import cad_server  # noqa: E402
+import cad  # noqa: E402
 from cad_server.mcp import ui  # noqa: E402
 from cad_server.mcp.tunnel import ViewerTunnel  # noqa: E402
 from tests.python.support.mcp_session import caller, router  # noqa: E402
@@ -40,7 +40,7 @@ class ShellTest(unittest.TestCase):
 
     def test_the_resource_is_the_shell_named_by_the_engine_s_release(self) -> None:
         page = ui.AppPage(self.page)
-        self.assertRegex(page.uri, r"^ui://cad/" + re.escape(cad_server.__version__) + r"/[0-9a-f]{16}/app\.html$")
+        self.assertRegex(page.uri, r"^ui://cad/" + re.escape(cad.__version__) + r"/[0-9a-f]{16}/app\.html$")
         self.assertEqual(page.html(), "<!doctype html><title>CAD</title>")
         self.assertTrue(page.owns("ui://cad/0.0.1/0123456789abcdef/app.html"), "any build's shell reads as this one")
 

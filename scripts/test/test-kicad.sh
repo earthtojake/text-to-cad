@@ -23,7 +23,7 @@ CAD_TEST_KICODE_PYTHON="$(
     PYTHONPATH="$(IFS=:; echo "${PACKAGE_SOURCES[*]}")${PYTHONPATH:+:$PYTHONPATH}" "$PYTHON_BIN" -c \
     "import sys
 from cad._engine import api, client
-from cad_server._internal import integration_env
+from cad._envs import integration_env
 try:  # the server that makes it: this checkout's, started in those folders, as cad server start starts one
     client.start()
     python = integration_env.environment('kicad', lambda line: print(line, file=sys.stderr))

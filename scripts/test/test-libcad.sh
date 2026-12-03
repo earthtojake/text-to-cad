@@ -67,7 +67,7 @@ SAMPLES=(gusset_plate flywheel_disk keyed_shaft_hub pulley_wheel hinged_box_show
 WORK=$(mktemp -d "${TMPDIR:-/tmp}/libcad-parity-XXXXXX")
 export CAD_ENGINE_DIR="$WORK/cad/_engine" CAD_STATE_DIR="$WORK/cad/state" CAD_CACHE_DIR="$WORK/cad/cache"
 export CAD_UPDATE_CHECK=0 PYTHONPATH="$REPO_ROOT/${PACKAGE_SOURCES[0]}${PYTHONPATH:+:$PYTHONPATH}"
-cad() { "$PYTHON_BIN" -m cad_server.cli "$@"; }
+cad() { "$PYTHON_BIN" -m cad._cli "$@"; }
 stop() {
   cad server stop >/dev/null 2>&1 || true
   rm -rf "$WORK"

@@ -26,7 +26,7 @@ from tests.python.support.paths import LIBRARY, add_sources
 
 add_sources()
 
-from cad_server._internal import base  # noqa: E402
+from cad._envs import base  # noqa: E402
 
 MODEL = """\
 import sys
@@ -53,7 +53,7 @@ def setUpModule() -> None:
 
 
 def _uv() -> str:
-    from cad_server._internal.base import find_uv
+    from cad._envs.base import find_uv
 
     return find_uv()
 

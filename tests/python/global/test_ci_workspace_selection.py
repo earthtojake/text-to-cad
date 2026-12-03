@@ -633,7 +633,7 @@ class ChangesRunWhatCanBreak(unittest.TestCase):
         cases = {
             # The packages: their suites whole on both platforms, and every job that runs them.
             "packages/cad/src/cad/__init__.py": packages,
-            "packages/cad/src/cad_server/viewer/__init__.py": packages,
+            "packages/cad/src/cad/_viewer/__init__.py": packages,
             "packages/aliases/cad-mcp/pyproject.toml": packages,
             "scripts/bundle/bundle.sh": packages,
             # A distribution's README is its wheel's description; other prose there is no build's.
@@ -664,14 +664,17 @@ class ChangesRunWhatCanBreak(unittest.TestCase):
             ".github/workflows/real-install.yml": jobs_on("installer"),
             "scripts/test/real-install.py": jobs_on("installer"),
             # ...and the code of this build the update rehearsal runs, beside the packages' suites.
-            **{f"packages/cad/src/cad_server/{path}": packages | jobs_on("installer") for path in (
-                "cli/setup.py", "cli/auto_update.py", "_internal/install_script.py", "_internal/arrival.py",
-                "_internal/auto_update.py", "_internal/auto_update_helper.py", "_internal/installations.py",
-                "engine/service.py",
+            **{f"packages/cad/src/{path}": packages | jobs_on("installer") for path in (
+                "cad/_compat/bridge/setup.py", "cad/_cli/auto_update.py", "cad/_compat/bridge/install_script.py",
+                "cad/_compat/bridge/arrival.py", "cad/_update/auto.py", "cad/_update/updater.py",
+                "cad/_compat/bridge/installations.py", "cad/_viewer/service.py",
+                # ...the forwarders earlier releases run by name,
+                "cad_server/_internal/auto_update_helper.py", "cad_server/_internal/engine_daemon.py",
+                "cad_server/_internal/proxy.py",
                 # ...and what the install command hands the apps to: `cad plugin install`, its table and its run.
-                "cli/plugin.py", "_internal/plugin_catch_up.py", "plugin/apps.py", "plugin/run.py",
+                "cad/_cli/plugin.py", "cad/_update/plugin_catch_up.py", "cad/_plugin/apps.py", "cad/_plugin/run.py",
                 # ...and what a command says while the update switches releases.
-                "cli/update.py", "cli/server.py", "_internal/cli_errors.py")},
+                "cad/_cli/update.py", "cad/_cli/server.py", "cad/_cli/errors.py")},
             "packages/cad/src/cad/_engine/client.py": packages | jobs_on("installer"),
             # cad requires libcad: what runs the packages, and libcad's own job. Its suite is that job's alone.
             "packages/cad/src/cad/_libcad/__init__.py": packages | jobs_on("libcad"),

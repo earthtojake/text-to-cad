@@ -72,7 +72,7 @@ run_suite() {
 cd "$REPO_ROOT"
 
 # The packages' suites, one each: the library's (cad), the server's (cad-server: the CAD
-# Viewer backend, cad_server.viewer, among them) and the shim's (cad-mcp). This is the one
+# Viewer backend, cad._viewer, among them) and the shim's (cad-mcp). This is the one
 # runner that reaches every pull request. Windows matters most of all for the viewer: path
 # handling, locks, subprocesses and file URLs are precisely the class of bug that has only ever
 # shown up there.

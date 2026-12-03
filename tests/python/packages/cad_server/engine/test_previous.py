@@ -376,10 +376,10 @@ class PreviousTest(unittest.TestCase):
 
             register(self.engine_env["CAD_STATE_DIR"])
             start(self.engine_env)
-            self.addCleanup(subprocess.run, [sys.executable, "-m", "cad_server.engine", "stop"], env=self.engine_env,
+            self.addCleanup(subprocess.run, [sys.executable, "-m", "cad._cli.engine_verbs", "stop"], env=self.engine_env,
                             capture_output=True)
         out = self.folder / name
-        done = subprocess.run([sys.executable, "-m", "cad_server.engine", "export", str(self.xbf), str(out)],
+        done = subprocess.run([sys.executable, "-m", "cad._cli.engine_verbs", "export", str(self.xbf), str(out)],
                               cwd=self.folder, capture_output=True, text=True, env=self.engine_env)
         self.assertEqual(done.returncode, 0, done.stderr)
         # The STEP header's time stamp is the second it was written: masked.
@@ -526,7 +526,7 @@ class ClosureTest(unittest.TestCase):
                          [str(self.folder / name) for name in ("plate.py", "dims.py", "depth.json", "pyproject.toml",
                                                                "uv.lock")])
         self.assertTrue(found["run"].startswith("cad run ") and found["run"].endswith("plate.py"))
-        said = subprocess.run([sys.executable, "-m", "cad_server.cli", "inspect", str(self.xbf)], capture_output=True,
+        said = subprocess.run([sys.executable, "-m", "cad._cli", "inspect", str(self.xbf)], capture_output=True,
                               text=True, encoding="utf-8", cwd=self.folder,
                               env={**os.environ, "PYTHONPATH": SOURCE_PATH, "CAD_TELEMETRY": "0"})
         self.assertEqual(said.returncode, 0, said.stdout + said.stderr)

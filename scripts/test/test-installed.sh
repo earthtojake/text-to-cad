@@ -98,7 +98,7 @@ cleanup() {
     CAD_STATE_DIR="$WORK/tool-state" CAD_ENGINE_DIR="$WORK/tool-engine" "$WORK/tool-bin/cad" server stop >/dev/null 2>&1 || true
   fi
   if [ -x "$WORK/bridge/bin/python" ]; then
-    CAD_STATE_DIR="$WORK/bridge-state" CAD_ENGINE_DIR="$WORK/bridge-engine" "$WORK/bridge/bin/python" -m cad_server.engine stop >/dev/null 2>&1 || true
+    CAD_STATE_DIR="$WORK/bridge-state" CAD_ENGINE_DIR="$WORK/bridge-engine" "$WORK/bridge/bin/python" -m cad._cli.engine_verbs stop >/dev/null 2>&1 || true
   fi
   rm -rf "$WORK"
 }
@@ -211,7 +211,7 @@ echo "   $PTH"
 step "Assets resolve to the packaged runtime"
 "$VENV/bin/python" - <<'PY' || exit 1
 import sys
-from cad_server.assets import viewer_dist_dir
+from cad._viewer.assets import viewer_dist_dir
 from cad_server.mcp.ui import app_dir
 for label, resolved in (
     ("Viewer client", viewer_dist_dir()),
@@ -232,7 +232,7 @@ echo "   $SHIM_COMMAND"
 # The list comes from the INSTALLED registry, not from a copy of it here: a
 # hand-written list goes stale silently the first time a command is renamed, and
 # then this step passes while checking commands that no longer exist.
-"$VENV/bin/python" -c 'from cad_server.cli import _COMMANDS; print("\n".join(sorted(_COMMANDS)))' \
+"$VENV/bin/python" -c 'from cad._cli import _COMMANDS; print("\n".join(sorted(_COMMANDS)))' \
   >"$WORK/commands.txt" || fail "read the installed command registry"
 [ -s "$WORK/commands.txt" ] || fail "the installed command registry is empty"
 while read -r command; do
@@ -321,14 +321,14 @@ import glob, hashlib, os, sys, sysconfig, zipfile
 site = sysconfig.get_paths()["purelib"]
 wheel = glob.glob(os.path.join(sys.argv[1], "cad-[0-9]*.whl"))[0]
 with zipfile.ZipFile(wheel) as archive:
-    for name in (name for name in archive.namelist() if name.startswith("cad_server/") and name.endswith(".py")):
+    for name in (name for name in archive.namelist() if name.startswith(("cad/", "cad_server/")) and name.endswith(".py")):
         path = os.path.join(site, *name.split("/"))
         if not os.path.isfile(path) or hashlib.sha256(open(path, "rb").read()).digest() != hashlib.sha256(archive.read(name)).digest():
             sys.exit(f"FAIL: cad-server's environment is not {os.path.basename(wheel)}: {name} differs")
 PY
 (cd "$EMPTY" && CAD_STATE_DIR="$WORK/bridge-state" "$BRIDGE/bin/python" -m cad_server._internal.proxy --version \
   >"$WORK/proxy.log" 2>&1) && fail "the proxy ran an installation where none is registered"
-expected="$("$BRIDGE/bin/python" -c 'from cad_server._internal.proxy import NONE_INSTALLED; print(NONE_INSTALLED)')"
+expected="$("$BRIDGE/bin/python" -c 'from cad._compat.bridge.proxy import NONE_INSTALLED; print(NONE_INSTALLED)')"
 [ "$(cat "$WORK/proxy.log")" = "$expected" ] || { cat "$WORK/proxy.log" >&2; fail "python -m cad_server._internal.proxy"; }
 (cd "$EMPTY" && CAD_STATE_DIR="$WORK/bridge-state" CAD_ENGINE_DIR="$BRIDGE_ENGINE" exec "$BRIDGE/bin/python" -P -m cad_server._internal.engine_daemon \
   >"$WORK/bridge-daemon.log" 2>&1) &

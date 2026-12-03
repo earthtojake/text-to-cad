@@ -22,8 +22,8 @@ from cad_mcp.serve import initialize_params
 from cad_server.mcp.browser import OPENED
 from tests.python.support import viewer_service
 # A release's process: a checkout is a development build, never told of a release and sending nothing by default,
-# unless it is told the version it runs as (``cad_server/_internal/editable.py``).
-RELEASE = __import__("cad_server").__version__
+# unless it is told the version it runs as (``cad/_update/editable.py``).
+RELEASE = __import__("cad").__version__
 
 INIT = {'protocolVersion': '2025-11-25', 'clientInfo': {'name': 'codex-mcp-client'}, 'capabilities': {}}
 TEXT = {'protocolVersion': '2025-11-25', 'clientInfo': {'name': 'some-cli'}, 'capabilities': {}}
@@ -54,7 +54,7 @@ class HttpSessionsTest(unittest.TestCase):
         # own browser (macOS's osascript), which no test may reach.
         cls.opened = cls.root / 'opened.jsonl'
         cls.engine_browser = cls.browser('engine', 0)
-        # An engine that is told of releases (``cad_server.updates``), the feed never read: a release's, as the
+        # An engine that is told of releases (``cad._update.newest``), the feed never read: a release's, as the
         # version it runs as is named to it (a checkout is a development build otherwise).
         cls.env = viewer_service.watched({**os.environ, 'CAD_ENGINE_DIR': str(cls.root / 'engine'),
                    'CAD_STATE_DIR': str(cls.root / 'state'),

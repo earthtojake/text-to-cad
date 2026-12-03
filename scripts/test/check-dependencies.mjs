@@ -74,7 +74,7 @@ const files = [];
 function walk(dir) {
   if (!fs.existsSync(dir)) return;
   for (const item of fs.readdirSync(dir, { withFileTypes: true })) {
-    if (['node_modules', 'dist', '_runtime', 'out', '__tests__', 'harness'].includes(item.name)) continue;
+    if (['node_modules', 'dist', '_static', 'out', '__tests__', 'harness'].includes(item.name)) continue;
     const file = path.join(dir, item.name);
     if (item.isDirectory()) walk(file);
     else if (/\.[cm]?[jt]sx?$/.test(item.name) && !/\.(test|spec)\./.test(item.name)) files.push(file);

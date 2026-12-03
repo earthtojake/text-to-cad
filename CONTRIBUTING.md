@@ -102,7 +102,7 @@ does not work across the boundary.
 
 Iterate inside the worktree, on its own environment and its own server. A worktree is a checkout of
 its own, set up as [Local Checkout](#local-checkout) says, with its own `.venv` (its own
-`packages/cad`, editable), `_runtime`, `node_modules` and server. Worktrees share only uv's download
+`packages/cad`, editable), `_static`, `node_modules` and server. Worktrees share only uv's download
 cache, which uv locks, so several can be worked in at once.
 
 A checkout's `cad` (`uv run cad`) reaches the computer's one server unless it is given folders of its
@@ -138,7 +138,7 @@ uv run cad server start
 - Stop the server when the worktree is done, and never stop one you did not start.
 - The test runners need none of this: each test file gets a server and folders of its own.
 - A checkout's cad is a development build, which sends no telemetry by default
-  (`cad_server/_internal/editable.py`).
+  (`cad/_update/editable.py`).
 - A checkout serves its own web build; `CAD_VIEWER_DIST` and `CAD_MCP_APP_DIR` name another, for a
   test or a build elsewhere.
 
@@ -181,7 +181,7 @@ scripts/install/dev_install.py --release       # back to the published release, 
   then automatic updates on.
 
 **To add an agent app, or correct one**, change its row of `APPS`, cad's one table of apps
-(`packages/cad/src/cad_server/plugin/apps.py`), and say in the row's comment how its commands were
+(`packages/cad/src/cad/_plugin/apps.py`), and say in the row's comment how its commands were
 checked: the vendor's documentation (its address), the CLI's own `--help`, or a run. Change its test
 in `tests/python/packages/cad_server/plugin/test_apps.py`, which runs the command against stand-in
 app commands (`tests/python/support/agent_apps.py`), and its entry in
@@ -220,7 +220,7 @@ policy tests under `tests/python/global/`:
 | A file of 5 MiB or more | Every clone carries it, and claude.ai's directory stops validating at 5 MiB | `check-builds.sh` |
 | A CAD or mesh file (a STEP, STL, GLB, 3MF, DXF, XBF, `.blend` and the like) | It costs every clone and drifts from the code that makes it. A test makes what it needs in a temporary folder, and a sample exports on request into its project's gitignored `STEP/`, `STL/`, `GLB/`, `3MF/`, `DXF/` or `XBF/` | `test_no_cad_assets_tracked.py`, which lists the few tiny fixtures kept, each with the reason no test can make it |
 | A KiCad file a script writes | It is build output, made again by the sample's `cad run build.py`, or by the A/B bench's seeds when its runs are laid out under `tmp/`; a board no script makes is source | `test_generated_kicad_files_untracked.py`, which lists both; `.gitignore` for the bench's |
-| The built runtime, `packages/cad/src/cad_server/_runtime/` | `scripts/bundle/bundle.sh` builds it and only the wheel ships it ([Build artifacts live in the wheel, never in git](docs/contributing/releases.md#build-artifacts-live-in-the-wheel-never-in-git)) | `.gitignore`; the `packaging` job builds it from clean |
+| The built runtime, `packages/cad/src/cad/_static/` | `scripts/bundle/bundle.sh` builds it and only the wheel ships it ([Build artifacts live in the wheel, never in git](docs/contributing/releases.md#build-artifacts-live-in-the-wheel-never-in-git)) | `.gitignore`; the `packaging` job builds it from clean |
 | An environment file, a key or a certificate; a local environment, cache or `tmp/` | Secrets and local state are no one else's | `.gitignore`, `test_secret_files_ignored.py` |
 
 ## Releases

@@ -1,6 +1,6 @@
 """Open in's Blender script parses and imports on the oldest Python a Blender it supports bundles.
 
-``cad_server/_internal/open_in_blender.py`` is not run by our Python: ``apps.open_file`` starts a person's own
+``cad/_viewer/open_in_blender.py`` is not run by our Python: ``apps.open_file`` starts a person's own
 Blender with it (``--python``), so it runs on whatever Python that Blender bundles, with nothing of cad's installed.
 It says it supports Blender 2.80 and later, and 2.80 bundles Python 3.7 (2.93 and 3.0: 3.9). The packages' own floor
 (``test_python_floor_syntax.py``, read from ``requires-python``) is not this file's, and a file can parse on
@@ -24,7 +24,7 @@ import unittest
 
 from tests.python.support.paths import REPO_ROOT
 
-SCRIPT = REPO_ROOT / "packages" / "cad" / "src" / "cad_server" / "_internal" / "open_in_blender.py"
+SCRIPT = REPO_ROOT / "packages" / "cad" / "src" / "cad" / "_viewer" / "open_in_blender.py"
 FLOOR = (3, 7)  # Blender 2.80's Python, the oldest the script's docstring claims
 
 

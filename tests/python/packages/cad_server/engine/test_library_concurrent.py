@@ -21,9 +21,9 @@ from tests.python.support.paths import REPO_ROOT, SOURCE_PATH, add_sources
 add_sources()
 
 from cad._engine.ids import file_id  # noqa: E402
-from cad_server._internal import file_lock  # noqa: E402
-from cad_server.engine.library import Library  # noqa: E402
-from cad_server.settings import read_section, update_section  # noqa: E402
+from cad._state import file_lock  # noqa: E402
+from cad._state.library import Library  # noqa: E402
+from cad._state.settings import read_section, update_section  # noqa: E402
 
 PER_PROCESS = 25
 

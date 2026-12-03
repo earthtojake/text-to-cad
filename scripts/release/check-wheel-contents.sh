@@ -81,60 +81,62 @@ REQUIRED=(
   "cad/_engine/render/studio.hdr"
   # The server, and the `cad` command's code.
   "cad_server/__init__.py"
-  "cad_server/assets.py"
-  "cad_server/cli/__init__.py"
-  "cad_server/cli/verbs.py"
-  "cad_server/cli/viewer.py"
-  "cad_server/cli/document_types.py"
-  "cad_server/viewer/__init__.py"
-  "cad_server/viewer/__main__.py"
-  "cad_server/viewer/main.py"
-  "cad_server/viewer/http_app.py"
-  "cad_server/viewer/collation.json"
+  "cad/_viewer/assets.py"
+  "cad/_cli/__init__.py"
+  "cad/_cli/verbs.py"
+  "cad/_cli/viewer.py"
+  "cad/_cli/document_types.py"
+  "cad/_viewer/__init__.py"
+  "cad/_viewer/__main__.py"
+  "cad/_viewer/main.py"
+  "cad/_viewer/http_app.py"
+  "cad/_viewer/collation.json"
   # The viewer service and the commands. Without the service no page is served.
-  "cad_server/engine/service.py"
-  "cad_server/engine/cli.py"
-  "cad_server/cli/server.py"
-  "cad_server/cli/cache.py"
+  "cad/_viewer/service.py"
+  "cad/_cli/engine_verbs.py"
+  "cad/_cli/server.py"
+  "cad/_cli/cache.py"
   "cad_server/_internal/engine_daemon.py"
   # cad's own update: the switches and their command, and the worker an older release runs as a module of this one
   # (auto_update.HELPER): without the file no cad ever updates itself.
-  "cad_server/_internal/auto_update.py"
+  "cad/_update/auto.py"
   "cad_server/_internal/auto_update_helper.py"
-  "cad_server/cli/auto_update.py"
+  "cad/_update/updater.py"
+  "cad/_cli/auto_update.py"
   # The install command as the bridge's install mode runs it, once (`install_script`); and `cad plugin`, its command:
   # `cad plugin install`, which the server of a newer cad runs where `cad plugin update auto` is on (`plugin_catch_up`,
   # the rule it runs by), and which the install command hands the agent apps to.
-  "cad_server/_internal/install_script.py"
-  "cad_server/_internal/plugin_catch_up.py"
-  "cad_server/cli/plugin.py"
+  "cad/_compat/bridge/install_script.py"
+  "cad/_update/plugin_catch_up.py"
+  "cad/_cli/plugin.py"
   # What those two run: the plugin in the agent apps, every module of it, each imported before a run begins. A
   # wheel without one is a cad whose `cad plugin install` dies at import, and with it every run of the install
   # command, which gets PyPI's newest cad and hands over to it.
-  "cad_server/plugin/__init__.py"
-  "cad_server/plugin/computer.py"
-  "cad_server/plugin/source.py"
-  "cad_server/plugin/apps.py"
-  "cad_server/plugin/terminal.py"
-  "cad_server/plugin/run.py"
+  "cad/_plugin/__init__.py"
+  "cad/_plugin/computer.py"
+  "cad/_plugin/source.py"
+  "cad/_plugin/apps.py"
+  "cad/_plugin/terminal.py"
+  "cad/_plugin/run.py"
   # What the updaters and launchers of 0.10.0 to 0.11.11 run in a release they bring: `cad setup
   # --engine-update`, the records their switch starts a server by, and the module their `cad` command runs.
-  "cad_server/cli/setup.py"
-  "cad_server/_internal/installations.py"
+  "cad/_compat/bridge/setup.py"
+  "cad/_compat/bridge/installations.py"
   "cad_server/_internal/proxy.py"
+  "cad/_compat/bridge/proxy.py"
   # The script Open in starts a person's Blender with on a GLB or an STL (apps.BLENDER_SCRIPT).
-  "cad_server/_internal/open_in_blender.py"
-  "cad_server/_runtime/viewer/index.html"
+  "cad/_viewer/open_in_blender.py"
+  "cad/_static/viewer/index.html"
   # Each page's third-party notice, written by its build: the wheel redistributes what they inline.
-  "cad_server/_runtime/viewer/THIRD_PARTY_LICENSES.txt"
+  "cad/_static/viewer/THIRD_PARTY_LICENSES.txt"
   # The view core beside the page, its module served as any other file of the page.
-  "cad_server/_runtime/viewer/libcad/manifest.json"
+  "cad/_static/viewer/libcad/manifest.json"
   # CAD in an agent host: the server's MCP endpoint and the one page it serves.
   "cad_server/mcp/server.py"
   "cad_server/mcp/tunnel.py"
-  "cad_server/_runtime/mcp/shell.html"
-  "cad_server/_runtime/mcp/app.js"
-  "cad_server/_runtime/mcp/THIRD_PARTY_LICENSES.txt"
+  "cad/_static/mcp/shell.html"
+  "cad/_static/mcp/app.js"
+  "cad/_static/mcp/THIRD_PARTY_LICENSES.txt"
   # What an agent app starts: the CAD app served over stdio, and the earlier command's entry point.
   "cad_mcp/__init__.py"
   "cad_mcp/serve.py"
@@ -267,7 +269,7 @@ if {name: target.strip() for name, target in declared.items()} != wanted:
 PY
 }
 
-check_alias cad-server cad_server "" "cad=cad_server.cli:main"
+check_alias cad-server cad_server "" "cad=cad._cli:main"
 check_alias cad-mcp cad_mcp "" "cad-mcp=cad_mcp.shim:main"
 check_alias cadgen cadgen "build123d kernel" ""
 # cad's last: the runtime checks below read its wheel and listing.
@@ -275,15 +277,15 @@ check cad cad "cad|cadgen|cad_server|cad_mcp|cad\.pth|cad\.start" "${REQUIRED[@]
 
 # The server's runtime. A nested-glob failure usually loses MANY files at once rather than one, so
 # report the count too: it distinguishes "one file moved" from "package-data is not matching".
-runtime_count="$(grep -c '^cad_server/_runtime/' "$listing" || true)"
+runtime_count="$(grep -c '^cad/_static/' "$listing" || true)"
 
 # The runtime is exactly the stages the bundler builds: an entry beside them (a folder a retired
 # stage left in a checkout, which package-data ships whole) is a file the wheel carries that
 # nothing builds, and the byte comparison below would pass it, since it is in the source too.
 expected_runtime="$("$REPO_ROOT/scripts/bundle/pages.sh" --print-outputs | sed 's|.*/||' | sort -u)"
-shipped_runtime="$(sed -n 's|^cad_server/_runtime/\([^/]*\).*|\1|p' "$listing" | sort -u)"
+shipped_runtime="$(sed -n 's|^cad/_static/\([^/]*\).*|\1|p' "$listing" | sort -u)"
 if [ "$shipped_runtime" != "$expected_runtime" ]; then
-  echo "The cad wheel's cad_server/_runtime holds $(echo $shipped_runtime); the bundler builds $(echo $expected_runtime)." >&2
+  echo "The cad wheel's cad/_static holds $(echo $shipped_runtime); the bundler builds $(echo $expected_runtime)." >&2
   echo "Rebuild it with scripts/bundle/bundle.sh, which removes what no stage builds." >&2
   exit 1
 fi
@@ -345,7 +347,7 @@ node "$REPO_ROOT/packages/libcad/tools/modules.mjs" "$modules/libcad.wasm" || {
   exit 1
 }
 echo "Built $(basename "${occt_wheels[0]}"), the libcad cad requires: it carries the page's module, its texts and its sources' digest"
-echo "The four wheels carry their own packages (the aliases none, only cad at the release), each the same built from its sdist; cad's carries its runtime ($runtime_count entries under cad_server/_runtime)."
+echo "The four wheels carry their own packages (the aliases none, only cad at the release), each the same built from its sdist; cad's carries its runtime ($runtime_count entries under cad/_static)."
 if [ "$KEEP_WHEEL" != "1" ]; then
   rm -rf "$OUT_DIR"
 fi

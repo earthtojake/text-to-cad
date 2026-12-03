@@ -174,7 +174,7 @@ class StepWithoutModels(unittest.TestCase):
             self.assertIn("VRML", said)
 
     def test_an_output_folder_that_cannot_be_made_is_the_exports_error(self):
-        from cad_server._internal.integration_env import Failed
+        from cad._envs.integration_env import Failed
 
         with tempfile.TemporaryDirectory(prefix="kicad-export-out-") as folder:
             root = Path(folder)

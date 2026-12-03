@@ -140,7 +140,7 @@ class Integration:
     operations: tuple[Operation, ...] = ()
     files: tuple[str, ...] = ()
     #: Set where its operations are deprecated: what to do instead, in a line. Its command runs nothing: it answers
-    #: with this line (the compatibility law's first tier, ``cad_server.cli._hint``), and ``cad --help`` and the
+    #: with this line (the compatibility law's first tier, ``cad._cli._hint``), and ``cad --help`` and the
     #: reference list it nowhere.
     deprecated: str = ""
     modules: tuple[str, ...] = ()

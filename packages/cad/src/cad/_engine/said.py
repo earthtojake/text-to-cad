@@ -3,7 +3,7 @@ file written, a size, a measure.
 
 A model's run says them in its own process -- ``python model.py`` reports each model its program's own call
 built (``model.Model.__call__``: ``reported``), and a program's own ``export()`` each file it wrote
-(``written``) -- and the ``cad`` command says the same words for its verbs (``cad_server.engine.cli``), so a
+(``written``) -- and the ``cad`` command says the same words for its verbs (``cad._cli.engine_verbs``), so a
 person reads one vocabulary whichever ran it.
 """
 
@@ -22,7 +22,7 @@ __all__ = ["COMMAND", "SERVER", "describe", "files", "given", "log", "number", "
            "shown", "size", "weighed", "written"]
 
 # The server and the command, as every line of the library names them: one place to rename either. Both are cad's,
-# one package (the server names its command in its own, ``cad_server._internal.launch``).
+# one package (the server names its command in its own, ``cad._update.launch``).
 SERVER, COMMAND = "the cad server", "cad"
 
 

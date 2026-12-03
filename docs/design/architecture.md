@@ -9,7 +9,7 @@ worker is a process of the script's own, holding its memo and live kernel object
 (**The workers and the viewer**), and the viewer reads what the workers hold from that record alone (law 19). Every
 document is at `/<id>`; a built model's id is its `.xbf`'s.
 The viewer takes its HTTP application -- the viewer's and the CAD app's -- from `cad_server`'s
-composition root (`service.HTTP_FACTORY`, `cad_server._internal.engine_host`); the library's engine imports
+composition root (`service.HTTP_FACTORY`, `cad._viewer.host`); the library's engine imports
 no application module. Beside the library's own dependencies (numpy) it imports the `build123d`
 extra's -- OCP, build123d, bd_materials, threejs_materials, Pillow (the renderer's rasteriser) and
 ezdxf (build123d's own DXF library, which the DXF export writes and checks a drawing with) -- in the base its workers run in, and an integration's extra only in that integration's environment; a test
@@ -99,7 +99,7 @@ older release's server, an older one joins a newer server that runs (`client.sta
 detached and never waited for. A `cad mcp` that is not the global `cad` installed on the computer (Codex's plugin
 line runs it from uvx's cache) starts the installed cad's by that cad's own `cad server start`, whatever the two
 releases are, so the viewer is always the one that updates itself (`cad_mcp.serve.viewer_command`). Where no global
-cad is installed, one run from uv's cache installs it first (`cad_server._internal.tool_install`: `uv tool install
+cad is installed, one run from uv's cache installs it first (`cad._update.tool_install`: `uv tool install
 cad`, PyPI's newest, never `--force`).
 Every other command, `cad run` and a model run directly among them, needs no viewer: a build runs in its script's
 worker, and a command reads its file itself. A model's own process -- the library -- starts none. No client starts
@@ -107,17 +107,17 @@ another release's viewer beside the device's: a viewer runs on until `cad stop`,
 
 The clients of 0.11.11 and earlier -- their CAD app's line, their `cad` command, the library in a person's own
 Python -- find the same door, and where none answers start the installation `<state>/installations/current` names
-(`cad_server._internal.installations`), by its Python, with `-m cad_server._internal.engine_daemon`: this release's
+(`cad._compat.bridge.installations`), by its Python, with `-m cad_server._internal.engine_daemon`: this release's
 server where the bridge pointed it there (below). Such a client's builds are refused only for another worker contract
 (`contract.refusal`).
 
-The version feed (`cad_server.updates`): read at most once an hour by the hourly check
-(`cad_server._internal.update_check`), which any `cad` process outside a sandbox that finds it due starts in a process
+The version feed (`cad._update.newest`): read at most once an hour by the hourly check
+(`cad._update.check`), which any `cad` process outside a sandbox that finds it due starts in a process
 of its own, detached, never waited on -- a command as it begins, the server as it starts and as it tends itself --,
 the hour taken once across processes (`updates.claim`); `cad update` asks PyPI instead (`updates.pypi`), at once;
 nothing says a newer release to a person or an agent unasked.
 
-A global install of cad (`uv tool install cad`; `cad_server._internal.auto_update.global_install`) updates itself to
+A global install of cad (`uv tool install cad`; `cad._update.auto.global_install`) updates itself to
 the newest release, a new major version too, in place, with the person's own uv (`base.find_uv`): when asked (`cad
 update`, the viewer's button: `Service.update`, begun at once, whatever the switch says), and, unless the person
 turned it off (`cad update auto off`), when the hourly check finds a newer release (`update_check.main`,
@@ -142,12 +142,12 @@ runs, a typed `cad update` begins the update itself (`cli/update.py`), and its w
 
 The updaters of 0.10.0 to 0.11.11 are frozen on computers, though, and update by running a newer release's hidden
 `cad setup --engine-update` from a flat release folder they made (`<state>/releases/X`). The bridge
-(`cad_server.cli.setup`, all of it to be deleted together once those releases are gone) answers: that run writes the
+(`cad._compat.bridge.setup`, all of it to be deleted together once those releases are gone) answers: that run writes the
 installation record their switch starts the server by, naming that folder's environment, owes install mode, and
 changes nothing else; the switch points `installations/current` at X and starts X's server from that folder, and goes
 back where it does not answer. Five minutes after it started with `current` naming X, that server runs the hosted
 install command in install mode (cad as a uv tool, our plugin in every agent app), once, retried as it failed (hourly
-at a start, then daily, 30 attempts or 30 days at most; `cad_server._internal.install_script`); once a report says
+at a start, then daily, 30 attempts or 30 days at most; `cad._compat.bridge.install_script`); once a report says
 cad was installed and nothing is in flight, the records point at the global cad's environment and a helper that is
 not cad stops this server and starts the global cad's. Every server of a global install points `current` and its
 record at itself, so a client of 0.11.11 or earlier that finds no server starts it. On a computer whose agent apps got

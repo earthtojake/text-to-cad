@@ -19,7 +19,7 @@ from tests.python.support.paths import add_sources, repo_path
 add_sources()
 
 from cad._internal import dfm  # noqa: E402
-from cad_server import cli  # noqa: E402
+from cad import _cli as cli  # noqa: E402
 
 REFERENCES = sorted(Path(repo_path("skills/cad/references")).glob("manufacturing-*.md"))
 #: The pages that name rule ids and finding codes: the references, the skill, the library's README and the

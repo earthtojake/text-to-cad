@@ -26,11 +26,11 @@ import html
 import threading
 from pathlib import Path
 
-from cad_server.assets import CAD_APP_MODULE as APP
-from cad_server.assets import CAD_APP_SHELL as SHELL
-from cad_server.assets import cad_app_code as app_code
-from cad_server.assets import cad_app_dir as app_dir
-from cad_server.assets import runtime_build_hint
+from cad._viewer.assets import CAD_APP_MODULE as APP
+from cad._viewer.assets import CAD_APP_SHELL as SHELL
+from cad._viewer.assets import cad_app_code as app_code
+from cad._viewer.assets import cad_app_dir as app_dir
+from cad._viewer.assets import runtime_build_hint
 
 from .host import MIME  # the page's type, which a host that renders MCP Apps lists
 
@@ -86,7 +86,7 @@ class AppPage:
         """``ui://cad/<release>/<build>/app.html``: the release the engine runs and a hash of the page, so a
         host that keys what it caches by the URI (OpenAI's, by its own guidance) never pairs a page with
         an engine of another release."""
-        from cad_server import __version__
+        from cad import __version__
 
         return f"{_PREFIX}{__version__}/{self.build}{_SUFFIX}"
 

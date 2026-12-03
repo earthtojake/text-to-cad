@@ -1,4 +1,4 @@
-"""The base (``cad_server._internal.base``): the one environment, ``cad[build123d]`` at the installation's
+"""The base (``cad._envs.base``): the one environment, ``cad[build123d]`` at the installation's
 release on its Python, made once and reused; an installation that carries the kernel is its own; and
 ``cad run`` runs the script with its Python.
 
@@ -23,9 +23,9 @@ from tests.python.support.paths import add_repo_path
 
 add_repo_path("packages/cad/src")
 
-from cad_server._internal import base  # noqa: E402
+from cad._envs import base  # noqa: E402
 from cad._state import places  # noqa: E402
-from cad_server.cli import run  # noqa: E402
+from cad._cli import run  # noqa: E402
 
 RELEASE = "9.9.9"
 
@@ -214,7 +214,7 @@ class BaseTest(unittest.TestCase):
         # newer than the one this release runs on (launch.PYTHON), the kernel may have no wheels yet (OCP had none
         # for 3.15), so the base is made on cad's line, a Python uv manages, and found by every installation of
         # the release as before. The floor's line and cad's own keep the server's own Python.
-        from cad_server._internal.launch import PYTHON
+        from cad._update.launch import PYTHON
 
         newer = base.dataclasses.replace(self.installation, python="3.15.0b3")
         self.assertEqual(base.where(newer), base.where(self.installation), "one base for the release")
@@ -237,7 +237,7 @@ class BaseTest(unittest.TestCase):
         # line of the making to the request that waits on it (``base.TOLD``, set for each request it serves), and
         # the client says it as it comes, whichever command it is (``client._exchange``).
         from cad._engine import client
-        from cad_server.engine import service
+        from cad._viewer import service
 
         class Served:
             unsaid, refusal, token = "", None, None

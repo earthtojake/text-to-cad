@@ -11,7 +11,7 @@ import { chromium } from 'playwright';
 // An engine document the harness can open: core's bracket (`lib/xbf/__fixtures__/bracket`, a
 // document's structure and its two part buffers, as the view core derives them: a filleted plate and
 // two instances of one peg), served as the engine's API serves it under each pane's origin
-// (`cad_server/viewer/http_app.py`): its read, by its path or its id, and
+// (`cad/_viewer/http_app.py`): its read, by its path or its id, and
 // its `.xbf` by the document routes (`documents.mjs`) -- a stand-in the harness's stand-in core reads its structure
 // from, its parts from `/fixtures/<key>.xbm` (`harness/index.tsx`) -- with the stream that says its next version. The look is the page's own (`harness/index.tsx`
 // provides its environment image, of one texel): no engine is asked for it.

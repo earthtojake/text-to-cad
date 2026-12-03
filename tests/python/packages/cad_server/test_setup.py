@@ -1,4 +1,4 @@
-"""The bridge (``cad_server.cli.setup``): what carries a computer a release of 0.10.0 to 0.11.11 updated onto this one.
+"""The bridge (``cad._compat.bridge.setup``): what carries a computer a release of 0.10.0 to 0.11.11 updated onto this one.
 
 ``--engine-update`` is what those updaters run of a newer release, from the folder they made: it writes the record their
 switch starts its server by, owes install mode (``test_handover`` runs it) and leaves ``current`` and the ``cad`` command
@@ -26,9 +26,10 @@ from unittest import mock
 
 from cad._engine import client
 from cad._state import places
-from cad_server._internal import arrival, auto_update, install_script, installations, tool_install
-from cad_server.cli import setup
-from cad_server.engine.state import Folder
+from cad._compat.bridge import arrival, install_script, installations
+from cad._update import auto as auto_update, tool_install
+from cad._compat.bridge import setup
+from cad._state.folder import Folder
 
 OLD, Y = "0.11.10", "0.12.1"
 REFUSED = ("the install command online is not yet this release's, so nothing was installed: run the install command "
@@ -141,13 +142,13 @@ class Plain(Computer):
             "    runs.write('ran\\n')\n"
             "if len(open(sys.argv[1], encoding='utf-8').read().split()) > 3:\n"
             "    sys.exit(2)\n"
-            "sys.exit(subprocess.call([sys.executable, '-m', 'cad_server.cli', 'setup'], stdin=subprocess.DEVNULL,\n"
+            "sys.exit(subprocess.call([sys.executable, '-m', 'cad._cli', 'setup'], stdin=subprocess.DEVNULL,\n"
             "                         env={**os.environ, 'PYTHONPATH': sys.argv[2]}))\n", encoding="utf-8")
         source = str(Path(setup.__file__).resolve().parents[2])
         env = {**os.environ, "CAD_ENGINE_DIR": str(self.root / "engine"), "CAD_CACHE_DIR": str(self.root / "cache"),
                "CAD_TELEMETRY": "0", "DO_NOT_TRACK": "1", "CAD_API_URL": "http://127.0.0.1:9", "PYTHONPATH": source,
                install_script.INSTALLER_ENV: f'"{sys.executable}" "{stand_in}" "{runs}" "{source}"'}
-        done = subprocess.run([sys.executable, "-m", "cad_server.cli", "setup"], env=env, stdin=subprocess.DEVNULL,
+        done = subprocess.run([sys.executable, "-m", "cad._cli", "setup"], env=env, stdin=subprocess.DEVNULL,
                               capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=120)
         self.assertEqual(done.returncode, 1, done.stderr)
         self.assertEqual(runs.read_text(encoding="utf-8"), "ran\n", "the earlier script ran once")
@@ -203,7 +204,7 @@ class NothingOurs(Computer):
         # A copy of the script 0.10.0 to 0.11.11 offered, which ends in `cad setup` of the feed's newest, this release.
         old = self.root / "old-install.py"
         old.write_text("import subprocess, sys\n"
-                       "sys.exit(subprocess.call([sys.executable, '-m', 'cad_server.cli', 'setup'], "
+                       "sys.exit(subprocess.call([sys.executable, '-m', 'cad._cli', 'setup'], "
                        "stdin=subprocess.DEVNULL))\n", encoding="utf-8")
         source = str(Path(setup.__file__).resolve().parents[2])
         env = {**os.environ, "CAD_ENGINE_DIR": str(self.root / "engine"), "CAD_CACHE_DIR": str(self.root / "cache"),
@@ -651,7 +652,7 @@ class Arriving(unittest.TestCase):
     counted (``analytics.arrival``, as ``test_arrival`` shows the counting itself)."""
 
     def setUp(self) -> None:
-        from cad_server._internal import telemetry_send
+        from cad._telemetry import send as telemetry_send
         from tests.python.packages.cad_server import test_arrival
 
         root = Path(os.path.realpath(tempfile.mkdtemp(prefix="cad-arrival-")))

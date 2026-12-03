@@ -139,7 +139,7 @@ class SandboxTest(unittest.TestCase):
 
         from cad._engine import client
         from cad._state import places
-        from cad_server.engine import service
+        from cad._viewer import service
 
         bytecode = sys.dont_write_bytecode
         self.addCleanup(setattr, sys, "dont_write_bytecode", bytecode)
@@ -217,7 +217,7 @@ class EngineFolderTest(unittest.TestCase):
         import io
         from unittest import mock
 
-        from cad_server.engine import cli
+        from cad._cli import engine_verbs as cli
         from cad._state import places
 
         with mock.patch.dict(os.environ, {"CAD_ENGINE_DIR": str(self.engine)}):
@@ -239,7 +239,7 @@ class EngineFolderTest(unittest.TestCase):
 
         from cad._engine import client
         from cad._state import places
-        from cad_server.engine import cli
+        from cad._cli import engine_verbs as cli
 
         # A sandbox that binds the engine's folder read-only (Codex's on Linux) says EROFS, not EACCES: the system's
         # refusal all the same, whether the folder is still to be made or there, its note or its lock to write.
@@ -353,7 +353,7 @@ class WindowsTokenFirstTest(unittest.TestCase):
         import types
         from unittest import mock
 
-        from cad_server.engine import service
+        from cad._viewer import service
 
         handled = []
         engine = types.SimpleNamespace(token="ab" * 16, refusal=None, unsaid="", ended=lambda request: None,
@@ -478,7 +478,7 @@ class WindowsTokenFirstTest(unittest.TestCase):
 
         from cad._engine import client, door
         from cad._state import places
-        from cad_server.engine import service
+        from cad._viewer import service
 
         token = "ab" * 16
         folder = Path(tempfile.mkdtemp(prefix="eng-port-"))
@@ -523,7 +523,7 @@ class WindowsTokenFirstTest(unittest.TestCase):
 
         from cad._engine import client
         from cad._state import places
-        from cad_server.engine import service
+        from cad._viewer import service
 
         token = "ab" * 16
         folder = Path(tempfile.mkdtemp(prefix="eng-port-"))
@@ -551,7 +551,7 @@ class NoTimerTest(unittest.TestCase):
     def test_a_day_idle_unheld_stays_and_only_stop_stops_it(self) -> None:
         from unittest import mock
 
-        from cad_server.engine import service
+        from cad._viewer import service
 
         engine = service.Service()
         self.addCleanup(engine.live.stop)
@@ -564,7 +564,7 @@ class NoTimerTest(unittest.TestCase):
         self.assertTrue(engine.stopping.is_set())
 
     def test_an_engine_whose_door_is_gone_stops_and_one_whose_door_stands_stays(self) -> None:
-        from cad_server.engine import service
+        from cad._viewer import service
 
         folder = Path(tempfile.mkdtemp(prefix="door-"))
         self.addCleanup(shutil.rmtree, folder, True)
@@ -580,7 +580,7 @@ class NoTimerTest(unittest.TestCase):
         self.assertTrue(engine.stopping.is_set())
 
     def test_it_tends_every_half_minute_unless_a_test_s_computer_says_otherwise(self) -> None:
-        from cad_server.engine import service
+        from cad._viewer import service
 
         with mock.patch.dict(os.environ):
             os.environ.pop(service.TEND_ENV, None)
@@ -593,8 +593,8 @@ class NoTimerTest(unittest.TestCase):
     def test_the_plugin_first_catches_up_a_minute_after_the_start_or_two_tendings_on_a_test_s_computer(self) -> None:
         """The install command that updated cad restarted the server and goes on to the plugin in that minute
         (``plugin_catch_up.START_SECONDS``); a test's computer, tending faster, waits as many of its tendings."""
-        from cad_server._internal import plugin_catch_up
-        from cad_server.engine import service
+        from cad._update import plugin_catch_up
+        from cad._viewer import service
 
         with mock.patch.dict(os.environ):
             os.environ.pop(service.TEND_ENV, None)
@@ -613,7 +613,7 @@ class BusyTest(unittest.TestCase):
     def test_a_launch_binding_its_server_is_busy_until_it_is_answered(self) -> None:
         import threading
 
-        from cad_server.engine import service
+        from cad._viewer import service
 
         engine = service.Service()
         binding, release = threading.Event(), threading.Event()
@@ -657,16 +657,16 @@ class ServiceEnvironmentTest(unittest.TestCase):
         current = places.current(state)
         self.assertEqual((current["python"], current["prefix"]), (sys.executable, str(bare)))
         self.assertEqual(Path(current["cad"]).parent, state / "installations", "its console script, beside it")
-        self.assertIn("-m cad_server.cli", Path(current["cad"]).read_text(encoding="utf-8"))
+        self.assertIn("-m cad._cli", Path(current["cad"]).read_text(encoding="utf-8"))
 
     def test_the_started_daemon_does_not_inherit_the_telemetry_switches(self) -> None:
         from unittest import mock
 
-        from cad_server import analytics
+        from cad._telemetry import recorder as analytics
         from cad._engine import client
 
         self.assertEqual(set(client._PER_PROCESS_TELEMETRY), set(analytics.ENVIRONMENT),
-                         "the engine's copy of the per-process switches must match cad_server.analytics")
+                         "the engine's copy of the per-process switches must match cad._telemetry.recorder")
         captured = {}
 
         class FakePopen:
@@ -693,7 +693,7 @@ class SweepTest(unittest.TestCase):
                                          self.addCleanup, started=False)
 
     def cli(self, *args: str) -> subprocess.CompletedProcess:
-        return viewer_service.run([sys.executable, "-m", "cad_server.engine", *args], env=self.env)
+        return viewer_service.run([sys.executable, "-m", "cad._cli.engine_verbs", *args], env=self.env)
 
     @unittest.skipIf(os.name == "nt", "a door is a POSIX daemon's")
     def test_a_dead_server_s_door_and_lock_are_removed_and_said(self) -> None:
@@ -729,7 +729,7 @@ class SweepTest(unittest.TestCase):
         self.env.update(CAD_STATE_DIR=str(own / "state"), CAD_CACHE_DIR=str(own / "cache"), DO_NOT_TRACK="1")
 
         def cad(*args: str) -> tuple[int, str, str]:
-            done = viewer_service.run([sys.executable, "-m", "cad_server.cli", *args], env=self.env)
+            done = viewer_service.run([sys.executable, "-m", "cad._cli", *args], env=self.env)
             return done.returncode, done.stdout, done.stderr
 
         code, out, _err = cad("status")
@@ -740,7 +740,7 @@ class SweepTest(unittest.TestCase):
             self.assertEqual((code, out, err), (0, cad(form)[1], f"cad: 'cad server {form}' is 'cad {form}' now; this ran it\n"))
         self.assertEqual(json.loads(cad("server", "status", "--json")[1]), json.loads(cad("status", "--json")[1]))
         self.assertEqual(NOT_RUNNING, "the cad viewer is not running: run `cad viewer`")
-        from cad_server._internal import in_use
+        from cad._update import in_use
 
         self.assertEqual([path.name for path in self.state.iterdir()], [in_use.FILE],
                          "nothing started a viewer: the lock every command holds alone is there")
@@ -777,12 +777,12 @@ class SweepTest(unittest.TestCase):
         before (``started``). Starts at the same moment end with one server."""
         from cad._engine import client
         from cad._engine.previous import version
-        from cad_server._internal import started
+        from cad._update import started
 
         own = Path(tempfile.mkdtemp(prefix="own-"))
         self.addCleanup(shutil.rmtree, own, True)
         self.env.update(CAD_STATE_DIR=str(own / "state"), CAD_CACHE_DIR=str(own / "cache"), DO_NOT_TRACK="1")
-        older = subprocess.Popen([sys.executable, "-c", "from cad_server.engine import service; service.version = lambda: "
+        older = subprocess.Popen([sys.executable, "-c", "from cad._viewer import service; service.version = lambda: "
                                   "'0.0.1'; raise SystemExit(service.main([]))"], env=self.env, stdin=subprocess.DEVNULL,
                                  stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         self.addCleanup(viewer_service.reap, older)
@@ -795,7 +795,7 @@ class SweepTest(unittest.TestCase):
         theirs = viewer_service.run([sys.executable, "-c", "from cad._engine.client import request; "
                                     "print(request({'op': 'pid'})['pid'])"], env=self.env)
         self.assertEqual(theirs.stdout.split(), [str(older.pid)], "a person's own Python reaches it")
-        starts = [subprocess.Popen([sys.executable, "-m", "cad_server.cli", "server", "start"], env=self.env,
+        starts = [subprocess.Popen([sys.executable, "-m", "cad._cli", "server", "start"], env=self.env,
                                    stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True) for _ in range(3)]
         outputs = [starting.communicate(timeout=120) for starting in starts]
         said = {out for out, _err in outputs}
@@ -812,7 +812,7 @@ class SweepTest(unittest.TestCase):
             time.sleep(0.05)
         with mock.patch.dict(os.environ, {"CAD_STATE_DIR": self.env["CAD_STATE_DIR"]}):
             self.assertEqual(started.read(), {"release": version(), "before": "0.0.1"})
-        viewer_service.run([sys.executable, "-m", "cad_server.cli", "stop"], env=self.env)
+        viewer_service.run([sys.executable, "-m", "cad._cli", "stop"], env=self.env)
 
 
 class TendTest(unittest.TestCase):
@@ -820,8 +820,8 @@ class TendTest(unittest.TestCase):
         # The hourly check is started from each tending (``update_check.begin``, which starts it only where it is
         # due), in a process of its own: the tending itself begins no update.
         from cad._engine.previous import version
-        from cad_server._internal import auto_update, update_check
-        from cad_server.engine import service
+        from cad._update import auto as auto_update, check as update_check
+        from cad._viewer import service
 
         engine = mock.Mock(address=None, door=None, draining=False, worked=5.0, began=5.0, last=5.0)
         engine.stopping.is_set.return_value = False
@@ -839,9 +839,9 @@ class TendTest(unittest.TestCase):
         """Work in flight and a command a moment ago, as an agent at work keeps a server: the feed is read and what
         follows an update is looked after (``caught_up``) all the same; only the bridge's part waits for a quiet
         moment (``setup.QUIET_SECONDS``)."""
-        from cad_server._internal import update_check
-        from cad_server.cli import setup
-        from cad_server.engine import service
+        from cad._update import check as update_check
+        from cad._compat.bridge import setup
+        from cad._viewer import service
 
         now = time.monotonic()
         for working, worked in ((True, now - 3600.0), (False, now - 1.0), (True, now)):
@@ -865,8 +865,8 @@ class TendTest(unittest.TestCase):
         self.assertIs(engine.bridge.tend.call_args.kwargs["quiet"], True, "a page's asking since is no command")
 
     def test_a_server_that_stops_looks_after_nothing_of_the_update(self) -> None:
-        from cad_server._internal import update_check
-        from cad_server.engine import service
+        from cad._update import check as update_check
+        from cad._viewer import service
 
         engine = mock.Mock(address=None, door=None, draining=True)
         engine.stopping.is_set.return_value = False
@@ -883,7 +883,7 @@ class DrainTest(unittest.TestCase):
         import threading
         import types
 
-        from cad_server.engine.service import Service
+        from cad._viewer.service import Service
 
         busy, looked, asked = threading.Event(), threading.Event(), [0]
         busy.set()
@@ -926,7 +926,7 @@ class OwnFilesTest(unittest.TestCase):
     def started(self) -> subprocess.Popen:
         from cad._engine import client
 
-        server = subprocess.Popen([sys.executable, "-m", "cad_server.engine.service"], env=self.env,
+        server = subprocess.Popen([sys.executable, "-m", "cad._viewer.service"], env=self.env,
                                   stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         self.addCleanup(lambda: server.poll() is None and server.kill())
         deadline = time.monotonic() + 60
@@ -1036,7 +1036,7 @@ class StateDirSpellingTest(unittest.TestCase):
         env = {**os.environ, "PYTHONPATH": str(SRC)}
         dotted_env = viewer_service.watched({**env, "CAD_ENGINE_DIR": dotted}, self.addCleanup)
         plain_env = viewer_service.watched({**env, "CAD_ENGINE_DIR": plain}, self.addCleanup)
-        self.addCleanup(viewer_service.run, [sys.executable, "-m", "cad_server.engine", "stop"], env=plain_env)
+        self.addCleanup(viewer_service.run, [sys.executable, "-m", "cad._cli.engine_verbs", "stop"], env=plain_env)
         probe = "from cad._engine.client import request; print(request({'op': 'status'})['pid'])"
         started = viewer_service.run([sys.executable, "-c", probe], env=dotted_env)
         self.assertEqual(started.returncode, 0, started.stderr)
@@ -1045,7 +1045,7 @@ class StateDirSpellingTest(unittest.TestCase):
             address = places.address()
         self.assertIsNotNone(found, "the plain spelling reaches the server the dotted one started")
         self.assertEqual(str(found["pid"]), started.stdout.split()[-1])
-        done = viewer_service.run([sys.executable, "-m", "cad_server.engine", "stop"], env=plain_env)
+        done = viewer_service.run([sys.executable, "-m", "cad._cli.engine_verbs", "stop"], env=plain_env)
         self.assertEqual((done.returncode, done.stdout), (0, f"stopped the viewer at {address}\n"), done.stderr)
         with mock.patch.dict(os.environ, {"CAD_ENGINE_DIR": dotted}):
             self.assertIsNone(client.request({"op": "status"}, start=False), "stopped under either spelling")
@@ -1089,8 +1089,8 @@ class ListenTest(unittest.TestCase):
         from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
         from unittest import mock
 
-        from cad_server._internal import engine_host
-        from cad_server.engine import service
+        from cad._viewer import host as engine_host
+        from cad._viewer import service
 
         def listener(_server, host: str, port: int) -> ThreadingHTTPServer:  # a plain listener, which the bind fails
             return ThreadingHTTPServer((host, port), BaseHTTPRequestHandler)
@@ -1112,7 +1112,7 @@ class ListenTest(unittest.TestCase):
                 self.assertIsNone(engine.refusal)
             else:
                 self.assertIsNotNone(engine.refusal, "an engine whose own port is held can never serve: it stops")
-        with mock.patch("cad_server.viewer.engine_app.EngineApp") as app, self.assertRaises(OSError):
+        with mock.patch("cad._viewer.app.EngineApp") as app, self.assertRaises(OSError):
             engine_host.http_factory(mock.Mock(), "127.0.0.1", port)
         app.return_value.close.assert_called_once_with()
 

@@ -172,7 +172,7 @@ class DeltaTest(unittest.TestCase):
                                          "CAD_STATE_DIR": str(cls.folder / "state"),
                                          "CAD_CACHE_DIR": viewer_service.unwritable(cls.folder)},
                                         cls.addClassCleanup)
-        cls.addClassCleanup(cls.run_, "-m", "cad_server.engine", "stop")
+        cls.addClassCleanup(cls.run_, "-m", "cad._cli.engine_verbs", "stop")
 
     @classmethod
     def run_(cls, *args: str):

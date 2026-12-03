@@ -58,13 +58,13 @@ class CommandTest(unittest.TestCase):
         self.env = viewer_service.watched({**os.environ, "PYTHONPATH": str(SRC), "CAD_ENGINE_DIR": str(engine),
                                           "CAD_STATE_DIR": str(self.folder / "state"),
                                           "CAD_CACHE_DIR": str(self.folder / "cache")}, self.addCleanup)
-        self.addCleanup(self.run_, "-m", "cad_server.engine", "stop")
+        self.addCleanup(self.run_, "-m", "cad._cli.engine_verbs", "stop")
 
     def run_(self, *args: str):
         return viewer_service.run([sys.executable, *args], cwd=self.folder, env=self.env)
 
     def check(self, *args: str):
-        return self.run_("-m", "cad_server.cli", "inspect", self.ident, "--interference", *args)
+        return self.run_("-m", "cad._cli", "inspect", self.ident, "--interference", *args)
 
     def test_the_command_s_status_is_its_verdict_and_the_same_check_is_answered_from_what_was_kept(self) -> None:
         (self.folder / "kit.py").write_text(textwrap.dedent(KIT), encoding="utf-8")

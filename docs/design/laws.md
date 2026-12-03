@@ -93,7 +93,7 @@ technology, and its extra carries the same name.
 **DEPENDED ON BY** — the server and the `cad` command (`cad_server`), in the same distribution, and
 through them every skill that runs `cad`; the empty aliases `cad-server`, `cad-mcp` and `cadgen`,
 which install it at the same release.
-The viewer is the server's: it serves `cad_server.viewer`’s client, HTTP application and
+The viewer is the server's: it serves `cad._viewer`’s client, HTTP application and
 every STEP and `.xbf` a page opens on one authenticated listener, without a relay, and builds nothing.
 
 ## The rest of the package's documentation
@@ -149,7 +149,7 @@ renumbers the list and every citation in the same change.
    server's, and loads no kernel. The server reaches into the library, never the other way: its
    telemetry is an observer the engine calls with plain facts. Inside the server two things are known
    in one place each: the app that hosts cad, in its MCP adapter (`cad_server/mcp/`); and the agent
-   apps, the plugin and its skills, in `cad_server/plugin/` (the table of apps, how the plugin is
+   apps, the plugin and its skills, in `cad/_plugin/` (the table of apps, how the plugin is
    installed and updated in each, which older copies are ours to remove), which only the `cad plugin`
    command reaches. Nothing else in cad names an app, a plugin or a skill, or imports either place.
 4. **A model's document is XCAF; files are explicit.** *Every document.* A live model holds an XCAF
@@ -217,7 +217,7 @@ renumbers the list and every citation in the same change.
 
     - **Tier 1, what an agent reads each session**: the skills, the commands' verbs and flags, the CAD
       tools' arguments. A command or an option the skills used is replaced, not kept: its old spelling
-      runs nothing and answers in one line with the new one (exit 2), from one table (`cad_server.cli`'s).
+      runs nothing and answers in one line with the new one (exit 2), from one table (`cad._cli`'s).
       Nothing another program calls -- an installer, an earlier release's updater, an agent app's launch --
       is removed before its replacement ships: it is kept, unlisted (the server's **Commands**).
       *Pressure-test*: every spelling the last release's skills ran either runs or names its replacement,
@@ -506,7 +506,7 @@ The server and the transport say their own shapes and commands in their own READ
 
 A `.kicad_pcb` is source, edited in KiCad or as text: the library never builds, caches or writes back an XCAF model
 of a board, and reads no board or schematic in Python. The viewer's page reads each itself, with a reader of the file
-format of its own, from the project's files the server lists and sends it (`cad_server/viewer/kicad_project.py`),
+format of its own, from the project's files the server lists and sends it (`cad/_viewer/kicad_project.py`),
 the pours as the file saved them. A script reads a board or a schematic through KiPy inside its edit (below):
 `cad.kicad_pcb.read`, `inside` and `cad.kicad_sch.read`, removed in 0.12, say so in one line. cad draws no still of either and says nothing of one in one look: `cad snapshot
 BOARD OUT.png` answers in one line with KiCad's own plot, `cad run kicad-cli pcb export png ...` (a schematic's `sch

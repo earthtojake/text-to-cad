@@ -159,7 +159,7 @@ class ReadersTest(unittest.TestCase):
         self.put(0)
 
         def said(*flags: str, reader: str = "") -> str:
-            done = subprocess.run([sys.executable, "-m", "cad_server.cli", "inspect", str(self.document), *flags],
+            done = subprocess.run([sys.executable, "-m", "cad._cli", "inspect", str(self.document), *flags],
                                   env={**os.environ, "CAD_READER": reader, "CAD_UPDATE_CHECK": "0"},
                                   capture_output=True, text=True, timeout=300)
             self.assertEqual(done.returncode, 0, done.stderr)

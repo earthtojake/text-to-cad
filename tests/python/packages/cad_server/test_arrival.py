@@ -1,4 +1,4 @@
-"""How a computer got to a version, counted (``cad_server.analytics.arrival``): each step a word of cad's and a
+"""How a computer got to a version, counted (``cad._telemetry.recorder.arrival``): each step a word of cad's and a
 number, under the rules every count goes by, and sent by a sender of its own -- a setup whose version never runs
 again on the computer is heard from all the same, with no server and no later command. Each of cad's own updates
 (``analytics.update``) is kept and sent the same way."""
@@ -18,14 +18,15 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from cad_server import analytics
-from cad_server._internal import file_lock, telemetry_send
+from cad._telemetry import recorder as analytics
+from cad._state import file_lock
+from cad._telemetry import send as telemetry_send
 from tests.python.support import viewer_service
 from tests.python.support.store_fixtures import await_
 from tests.python.support.paths import add_sources
 
 SRC = add_sources()
-RELEASE = __import__("cad_server").__version__
+RELEASE = __import__("cad").__version__
 # A release's process outside CI, its telemetry switches unset (``test_analytics``'s ``QUIET``).
 QUIET = {"CAD_INSTALLATION_VERSION": RELEASE, "CI": "", "DO_NOT_TRACK": "", "CAD_TELEMETRY": "",
          analytics.NOTICE_ENV: "", "CAD_UPDATE_CHECK": "0", "CAD_API_URL": "http://127.0.0.1:9"}
@@ -224,7 +225,7 @@ class ArrivalTest(unittest.TestCase):
         with mock.patch.object(subprocess, "Popen") as popen:
             self.spawn(self.settings)
         [call] = popen.call_args_list
-        self.assertEqual(call.args[0], [sys.executable, "-P", "-m", "cad_server._internal.telemetry_send"])
+        self.assertEqual(call.args[0], [sys.executable, "-P", "-m", "cad._telemetry.send"])
         self.assertEqual(call.kwargs["stdout"], subprocess.DEVNULL)
 
     def test_a_fresh_folder_s_arrivals_each_start_a_sender_at_once(self) -> None:
@@ -286,7 +287,7 @@ class WithNoServerTest(unittest.TestCase):
                    "        super().__init__(*args, **kwargs)\n"
                    "        print(self.pid, flush=True)\n"
                    "subprocess.Popen = Seen\n"
-                   "from cad_server import analytics\n"
+                   "from cad._telemetry import recorder as analytics\n"
                    "sys.exit(0 if analytics.arrival('setup', route='updater', earlier='0.11.10', outcome='failed',"
                    " reason='network') else 1)\n")
         done = subprocess.run([sys.executable, "-c", command], env=env, capture_output=True, text=True, timeout=120)

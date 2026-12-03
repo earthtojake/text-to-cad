@@ -144,7 +144,7 @@ def default_free() -> bool:
 class Loopback(http.server.ThreadingHTTPServer):
     """A stand-in's server on loopback, bound without ``HTTPServer``'s naming of the host by reverse DNS
     (``socket.getfqdn``), which waits about 35 s where no resolver answers (GitHub's Macs), as cad's own server
-    does (``cad_server.viewer.handler``). Nothing reads the name."""
+    does (``cad._viewer.handler``). Nothing reads the name."""
 
     def server_bind(self) -> None:
         socketserver.TCPServer.server_bind(self)

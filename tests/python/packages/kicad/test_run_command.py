@@ -32,7 +32,7 @@ class RunKicadCli(unittest.TestCase):
                                         cls.addClassCleanup)
 
     def run_(self, *args):
-        return viewer_service.run([sys.executable, "-m", "cad_server.cli", "run", *args], env=self.env, cwd=self.folder)
+        return viewer_service.run([sys.executable, "-m", "cad._cli", "run", *args], env=self.env, cwd=self.folder)
 
     def test_kicad_cli_runs_kicode_s_pinned_kicad_headless_in_private_homes(self):
         pinned = kicode.run_python(self, "import kicode; print(kicode.KICAD_VERSION)")

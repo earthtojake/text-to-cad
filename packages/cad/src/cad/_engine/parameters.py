@@ -21,7 +21,7 @@ A build writes what a model's script declares into its document (``record``: nam
 max, step, unit -- never a file, a line or a span) and answers the rest in its report (``rows``): where
 each is declared and whether it can be previewed at another value (``reason``: ``shared``, declared in another file than
 the model's own; ``expression``, no plain number in the code). The engine holds those rows in memory
-while the worker that recorded them lives (``cad_server.engine.models``), and serves them beside the
+while the worker that recorded them lives (``cad._viewer.live``), and serves them beside the
 document's record (``served``).
 
 Changing a value is changing the script, an edit and a run: the agent's, asked in a prompt with the values a
@@ -30,7 +30,7 @@ as a slider moves): the values are checked against the declarations (``changes``
 what the run recorded (``standing``), then the worker loads the script with those values in place of the
 defaults its own script declares (``recording``'s ``values``: ``param`` returns the value asked, not the
 default), builds the one model on screen and answers its geometry to that page alone; nothing is written,
-and the document is not that build (``cad_server.engine.parameters.Previewing``). This module is the
+and the document is not that build (``cad._engine.serve``'s previews). This module is the
 standard library alone: the server, which imports no kernel, imports it, and so does a script run where
 only the library is installed.
 """

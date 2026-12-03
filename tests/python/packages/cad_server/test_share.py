@@ -544,7 +544,7 @@ class ShareTest(unittest.TestCase):
         cls.cache = Path(cls.given["CAD_CACHE_DIR"])
 
     def setUp(self) -> None:
-        from cad_server.settings import write_section
+        from cad._state.settings import write_section
 
         (self.base / "tetra.stl").write_bytes(STL.encode())  # bytes: Windows writes text with \r\n
         (self.state / "library.json").unlink(missing_ok=True)
@@ -557,7 +557,7 @@ class ShareTest(unittest.TestCase):
                 "CAD_UPDATE_CHECK": "0", **NO_PROXY, **more}
 
     def command(self, *args: str) -> list[str]:
-        return [sys.executable, "-m", "cad_server.cli", "share", *args]
+        return [sys.executable, "-m", "cad._cli", "share", *args]
 
     def cad(self, *args: str, cwd: Path | None = None, **more: str) -> Any:
         return viewer_service.run(self.command(*args), env=self.env(**more), cwd=cwd or self.base)
@@ -570,7 +570,7 @@ class ShareTest(unittest.TestCase):
 
     def records(self) -> list[dict[str, Any]]:
         """The shares this computer keeps, as the library holds them (``sharing.records``)."""
-        from cad_server import sharing
+        from cad._share import sharing
 
         return sharing.records()
 
@@ -579,7 +579,7 @@ class ShareTest(unittest.TestCase):
 
     def folder(self, target: str = "tetra.stl") -> Path:
         from cad._engine.ids import file_id
-        from cad_server import sharing
+        from cad._share import sharing
 
         return sharing.folder_of(file_id(self.base / target))
 
@@ -599,7 +599,7 @@ class ShareTest(unittest.TestCase):
         other = Path(tempfile.mkdtemp(prefix="elsewhere-", dir=self.base)) if elsewhere else None
         more = {"CAD_STATE_DIR": str(other / "state"), "CAD_CACHE_DIR": str(other / "cache"),
                 "CAD_ENGINE_DIR": str(other / "engine")} if other else {}
-        return viewer_service.run([sys.executable, "-m", "cad_server.cli", "import", *args], env=self.env(**more),
+        return viewer_service.run([sys.executable, "-m", "cad._cli", "import", *args], env=self.env(**more),
                                  cwd=cwd)
 
     # --- agreeing, and the setting -------------------------------------------------------------------------------
@@ -848,7 +848,7 @@ class ShareTest(unittest.TestCase):
 
     def run_model(self, project: Path) -> str:
         """``cad run plate.py`` in ``project``, against this file's engine: the id it printed, its ``.xbf``'s."""
-        done = viewer_service.run([sys.executable, "-m", "cad_server.cli", "run", "plate.py"], env=self.env(),
+        done = viewer_service.run([sys.executable, "-m", "cad._cli", "run", "plate.py"], env=self.env(),
                                  cwd=project)
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
         return re.search(r"id: ([0-9a-f-]{36})", done.stdout).group(1)
@@ -857,7 +857,7 @@ class ShareTest(unittest.TestCase):
         """The viewer and the workers stopped and the viewer started again, as ``cad stop`` and ``cad viewer`` do: no
         worker holds a model, and each is its ``.xbf``."""
         pid = viewer_service.engine_pid(dict(os.environ))
-        stopped = viewer_service.run([sys.executable, "-m", "cad_server.cli", "stop"], env=self.env())
+        stopped = viewer_service.run([sys.executable, "-m", "cad._cli", "stop"], env=self.env())
         self.assertEqual(stopped.returncode, 0, stopped.stdout + stopped.stderr)
         viewer_service.await_exit(pid)
         viewer_service.start()
@@ -1115,14 +1115,14 @@ class ShareTest(unittest.TestCase):
         its import's folder since gone too, is refused, as a ref's file, an inspect's document, a snapshot's source, an
         export's and a packet's input, in one line naming the import to make."""
         from cad._engine.ids import file_id
-        from cad_server.engine import cli
+        from cad._cli import engine_verbs as cli
 
         workspace, project = self.project("linked")
         ident = self.run_model(project)
         link = self.shared(target="plate.xbf", cwd=project)["view"]
 
         def cad(*args: str, given: str | None = None) -> Any:
-            return viewer_service.run([sys.executable, "-m", "cad_server.cli", *args, "--json"], env=self.env(),
+            return viewer_service.run([sys.executable, "-m", "cad._cli", *args, "--json"], env=self.env(),
                                      cwd=workspace, input=given)
 
         shared = cad("inspect", f"{link}#plate")
@@ -1327,7 +1327,7 @@ class ShareTest(unittest.TestCase):
         # first byte locked by its holder and no byte of a share (``places.lock``). On POSIX each is read too.
         from cad._state import places
         from cad._engine import record as entries
-        from cad_server._internal.file_lock import STATE_LOCK
+        from cad._state.file_lock import STATE_LOCK
 
         engine = Path(self.given["CAD_ENGINE_DIR"])
         held = {engine / f"{places.NAME}.lock", Path(self.given["CAD_STATE_DIR"]) / STATE_LOCK}
@@ -1435,7 +1435,7 @@ class SourcesTest(unittest.TestCase):
     def test_what_a_share_holds_is_one_closed_list_by_kind_and_never_code(self) -> None:
         from cad.registry import DOCUMENT_TYPES
         from cad.urdf._source import KNOWN_MESH_SUFFIXES
-        from cad_server import sharing
+        from cad._share import sharing
 
         # Every document type has its list, and no list is of a type there is none of (law 15).
         self.assertEqual(set(sharing.ASSETS), {entry.id for entry in DOCUMENT_TYPES.values()})
@@ -1455,7 +1455,7 @@ class SourcesTest(unittest.TestCase):
         self.assertFalse(sharing.asset("nothing", "a.xbf"))
 
     def test_a_model_is_its_xbf_alone_whatever_its_build_closure_names(self) -> None:
-        from cad_server import sharing
+        from cad._share import sharing
 
         project = _write(self.base / "home" / "plate", {"src/plate.py": "WIDTH = 4\n", "src/lib/parts.py": "",
                                                         "data/hole.json": "{}"})
@@ -1477,7 +1477,7 @@ class SourcesTest(unittest.TestCase):
                 sharing.file_sources(str(odd), "xbf")
 
     def test_the_code_a_model_was_made_from_and_edited_since_is_said(self) -> None:
-        from cad_server import sharing
+        from cad._share import sharing
 
         project = _write(self.base / "home" / "plate", {"plate.py": "", "lib/parts.py": "", "data/a.json": "{}"})
         xbf = _xbf(project / "plate.xbf", self.closure(["plate.py", "lib/parts.py", "lib/gone.py"],
@@ -1492,7 +1492,7 @@ class SourcesTest(unittest.TestCase):
         self.assertEqual(sharing.edited(str(xbf), built), [str(project / "lib" / "parts.py")])
         self.assertEqual(sharing.edited(str(xbf), later + 1), [])  # made later: a run that took the .xbf whole
         self.assertEqual(sharing.edited(str(_xbf(project / "crate.xbf", None)), 0.0), [])  # no closure, no code
-        from cad_server.cli.share import _notes
+        from cad._cli.share import _notes
 
         found = sharing.file_sources(str(xbf), "xbf")
         said = _notes(found, None, sharing.edited(str(xbf), built), str(xbf))
@@ -1504,7 +1504,7 @@ class SourcesTest(unittest.TestCase):
 
     def test_the_root_of_a_projects_files_is_its_project_else_the_folder_that_holds_them_never_the_home_folder(
             self) -> None:
-        from cad_server import sharing
+        from cad._share import sharing
 
         home = Path(self.home)
         project = _write(home / "work" / "blinky", {"pcb/blinky.kicad_pcb": "", "lib/parts.kicad_sym": ""})
@@ -1537,8 +1537,8 @@ class SourcesTest(unittest.TestCase):
             sharing.root_of([str(home / "loose.kicad_pcb")], [], home=self.home, projects=[])
 
     def test_a_file_documents_files_are_the_file_and_its_assets_and_a_file_of_no_asset_kind_is_left_out(self) -> None:
-        from cad_server import sharing
-        from cad_server.cli.share import _notes
+        from cad._share import sharing
+        from cad._cli.share import _notes
 
         robot = _write(self.base / "robot", {"arm.urdf": URDF.replace(
             '<link name="tip">', '<link name="tool"><visual><geometry><mesh filename="tools/make.py"/></geometry>'
@@ -1571,7 +1571,7 @@ class SourcesTest(unittest.TestCase):
         return package / "urdf" / "arm.urdf"
 
     def test_a_robot_in_a_ros_package_shares_its_meshes_from_its_project(self) -> None:
-        from cad_server import sharing
+        from cad._share import sharing
 
         ros = ["urdf/arm.urdf", "meshes/base.stl", "meshes/tip.stl"]
         # In a checkout: its root, the package at its path under it.
@@ -1612,7 +1612,7 @@ class SourcesTest(unittest.TestCase):
             sharing.file_sources(str(home / "arm.urdf"), "urdf", home=self.home, projects=[])
 
     def test_a_kicad_projects_files_are_its_design_files_and_a_script_among_them_is_left_out(self) -> None:
-        from cad_server import sharing
+        from cad._share import sharing
 
         project = _write(self.base / "blinky", {
             "blinky.kicad_pcb": "(kicad_pcb (version 20241229))\n", "blinky.kicad_pro": "{}",
@@ -1628,8 +1628,8 @@ class SourcesTest(unittest.TestCase):
                                                   (str(project / "own.pretty" / "make_footprints.py"), "kind")])
 
     def test_a_version_controls_file_a_document_names_is_left_out_and_said(self) -> None:
-        from cad_server import sharing
-        from cad_server.cli.share import _notes
+        from cad._share import sharing
+        from cad._cli.share import _notes
 
         meshes = [".git/a.stl", "data/.GIT./b.stl", "data/GIT~1/c.stl", "data/.h\u200cg/d.stl", "store/HEAD",
                   "store/objects/e.stl", "store/refs/f.stl", "data/ok.stl"]
@@ -1670,14 +1670,14 @@ class SendTest(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.base, True)
 
     def share(self) -> Any:
-        from cad_server import sharing
+        from cad._share import sharing
 
         return sharing.Share.new(self.service.url)
 
     def files(self, files: dict[str, bytes], kind: str = "urdf", shared: str | None = None) -> Any:
         """A document's files, of ``kind``, as ``file_sources`` answers them: the document's own ``shared``, else the
         first of them."""
-        from cad_server import sharing
+        from cad._share import sharing
 
         folder = _write(self.base / "project", files)
         own = shared or next(iter(files))
@@ -1686,7 +1686,7 @@ class SendTest(unittest.TestCase):
                                file=str(folder / own), shared=own)
 
     def send(self, share: Any, sources: Any, stored: dict[str, Any] | None = None, **options: Any) -> Any:
-        from cad_server import sharing
+        from cad._share import sharing
 
         pointer = {"kind": sources.kind, "name": Path(sources.shared).name, "file": sources.shared}
         return sharing.send(share, sources, stored, name="arm", document=pointer, **options)
@@ -1694,7 +1694,7 @@ class SendTest(unittest.TestCase):
     def test_a_new_share_s_id_never_begins_with_a_dash_which_a_command_line_reads_as_an_option(self) -> None:
         import base64
 
-        from cad_server import sharing
+        from cad._share import sharing
 
         def text(data: bytes) -> str:
             return base64.urlsafe_b64encode(data).rstrip(b"=").decode("ascii")
@@ -1707,7 +1707,7 @@ class SendTest(unittest.TestCase):
         self.assertEqual((share.id, share.write, share.delete), ("A" * 22, text(drawn[2]), text(drawn[3])))
 
     def test_new_files_go_as_gzip_members_the_documents_own_first_in_packs_closed_at_4_mib(self) -> None:
-        from cad_server import sharing
+        from cad._share import sharing
 
         large = os.urandom(6 * MIB)  # gzip leaves it as large: its member is split over two packs
         files = {"meshes/a.stl": b"solid a\nendsolid a\n", "arm.urdf": URDF.encode(), "meshes/big.stl": large,
@@ -1760,7 +1760,7 @@ class SendTest(unittest.TestCase):
         self.assertEqual(whole.travelled["files"], 5)
 
     def test_a_share_whose_files_would_hold_code_is_refused_before_anything_is_sent(self) -> None:
-        from cad_server import sharing
+        from cad._share import sharing
 
         for kind, files in (("xbf", {"plate.xbf": b"x", "plate.py": b"import lib\n"}),
                             ("urdf", {"arm.urdf": URDF.encode(), "meshes/make.py": b""}),
@@ -1774,7 +1774,7 @@ class SendTest(unittest.TestCase):
         self.assertEqual(self.service.seen, [])
 
     def test_a_models_xbf_larger_than_a_pack_goes_split_over_packs_and_comes_back_whole(self) -> None:
-        from cad_server import sharing
+        from cad._share import sharing
 
         xbf = os.urandom(sharing.PACK_BYTES + MIB)  # gzip leaves it as large: its member is more than a pack
         share = self.share()
@@ -1792,7 +1792,7 @@ class SendTest(unittest.TestCase):
                 self.assertEqual(opened.read("arm/plate.xbf"), xbf)
 
     def test_a_409_naming_missing_packs_sends_their_files_again_twice_at_most(self) -> None:
-        from cad_server import sharing
+        from cad._share import sharing
 
         files = {"arm.urdf": URDF.encode(), "meshes/big.stl": os.urandom(5 * MIB), "meshes/small.stl": b"solid s\n"}
         sources = self.files(files, shared="arm.urdf")
@@ -1814,7 +1814,7 @@ class SendTest(unittest.TestCase):
         self.assertEqual(self.service.commits - commits, 3)
 
     def test_a_commit_s_answer_cut_off_part_way_is_a_cut_transfer_not_a_refusal(self) -> None:
-        from cad_server import sharing
+        from cad._share import sharing
 
         self.service.cut = 5  # the 201 and its length, five bytes of its JSON, then the connection closed
         with self.assertRaises(sharing.Cut) as cut:
@@ -1823,7 +1823,7 @@ class SendTest(unittest.TestCase):
         self.service.cut = None
 
     def test_a_409_naming_no_pack_commits_again_once(self) -> None:
-        from cad_server import sharing
+        from cad._share import sharing
 
         share = self.share()
         sources = self.files({"arm.urdf": URDF.encode()})
@@ -1859,7 +1859,7 @@ class ImportTest(unittest.TestCase):
         cls.addClassCleanup(patch.stop)
 
     def setUp(self) -> None:
-        from cad_server import sharing
+        from cad._share import sharing
 
         self.service.reset()
         self.base = Path(os.path.realpath(tempfile.mkdtemp(prefix="import-")))
@@ -1883,7 +1883,7 @@ class ImportTest(unittest.TestCase):
         self.state = self.base / "state"
 
     def import_(self, *args: str, **more: str) -> Any:
-        return subprocess.run([sys.executable, "-m", "cad_server.cli", "import", *args], cwd=self.here,
+        return subprocess.run([sys.executable, "-m", "cad._cli", "import", *args], cwd=self.here,
                               env={**os.environ, "PYTHONPATH": SOURCE_PATH, "CAD_SHARE_URL": self.service.url,
                                    "CAD_TELEMETRY": "0", "CAD_UPDATE_CHECK": "0", "PYTHONIOENCODING": "utf-8",
                                    "CAD_STATE_DIR": str(self.state), "CAD_ENGINE_DIR": str(self.base / "engine"),
@@ -2005,7 +2005,7 @@ class ImportTest(unittest.TestCase):
         import of it wrote that the share is of -- a model's .xbf, a file document's file --, the latest import of it; and
         with neither, or an import whose file is gone, refused in one line naming the import. Another origin's link, or a
         files' link, names no document."""
-        from cad_server import sharing
+        from cad._share import sharing
 
         view = self.share.view
         refusal = (f"{view} is a shared model this computer has no copy of: run `cad import {view}`.",

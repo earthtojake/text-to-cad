@@ -104,10 +104,10 @@ def echo(line: str) -> None:
 
 
 def load_apps():
-    """cad's table of agent apps (``cad_server.plugin``, which ``cad plugin install`` runs): the commands it looks
+    """cad's table of agent apps (``cad._plugin``, which ``cad plugin install`` runs): the commands it looks
     for. Loaded from this tree's files as a package of its own, without cad: these modules are the standard library
     alone."""
-    folder = REPO_ROOT / "packages" / "cad" / "src" / "cad_server" / "plugin"
+    folder = REPO_ROOT / "packages" / "cad" / "src" / "cad" / "_plugin"
     spec = importlib.util.spec_from_file_location("text_to_cad_plugin", folder / "__init__.py",
                                                   submodule_search_locations=[str(folder)])
     module = importlib.util.module_from_spec(spec)
@@ -127,7 +127,7 @@ class Run:
         if self.wheel is None:
             raise rc.Failed(f"no cad-{VERSION} wheel in {wheels}")
         with zipfile.ZipFile(self.wheel) as wheel:
-            self.client = any(name.startswith("cad_server/_runtime/viewer/") for name in wheel.namelist())
+            self.client = any(name.startswith("cad/_static/viewer/") for name in wheel.namelist())
         self.cad_path = computer.bin / ("cad.exe" if rc.WINDOWS else "cad")
 
     @property
@@ -260,8 +260,8 @@ class Run:
             raise rc.Failed(f"the cad command is not in uv's bin folder {c.bin}: {tool}")
         with zipfile.ZipFile(self.wheel) as wheel:
             files = {name: wheel.read(name) for name in wheel.namelist()
-                     if name.startswith("cad_server/") and name.endswith(".py")}
-        site = sorted(Path(tool["env"]).rglob("site-packages/cad_server"))
+                     if name.startswith(("cad/", "cad_server/")) and name.endswith(".py")}
+        site = sorted(Path(tool["env"]).rglob("site-packages/cad"))
         differ = [name for name, data in sorted(files.items()) if not site
                   or (site[0].parent / name).read_bytes() != data] if files else ["(none in the wheel)"]
         if differ:

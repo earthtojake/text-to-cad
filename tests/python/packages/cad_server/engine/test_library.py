@@ -22,9 +22,9 @@ from tests.python.support.paths import add_sources
 add_sources()
 
 from cad._engine.ids import canonical, derived_id, file_id  # noqa: E402
-from cad_server.engine import library as library_module  # noqa: E402
-from cad_server.engine.library import Library, Notes  # noqa: E402
-from cad_server.engine.state import file_version  # noqa: E402
+from cad._state import library as library_module  # noqa: E402
+from cad._state.library import Library, Notes  # noqa: E402
+from cad._state.folder import file_version  # noqa: E402
 
 PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 16
 

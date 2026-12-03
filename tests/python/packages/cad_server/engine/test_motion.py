@@ -699,7 +699,7 @@ class GlbTest(_Folder):
         import contextlib
         import io
 
-        from cad_server.engine import cli
+        from cad._cli import engine_verbs as cli
 
         with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
             cli.build_parser().parse_args(["export", "a.xbf", "a.glb", "--animate", "x"])

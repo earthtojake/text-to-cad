@@ -6,12 +6,12 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-from cad_server.analytics import Recorder
-from cad_server.engine.library import Library
+from cad._telemetry.recorder import Recorder
+from cad._state.library import Library
 from cad_server.mcp.server import Server
-from cad_server.settings import FILE
-from cad_server.viewer.http_app import CadApp, Caller
-from cad_server.viewer.scanner import to_posix_path
+from cad._state.settings import FILE
+from cad._viewer.http_app import CadApp, Caller
+from cad._viewer.scanner import to_posix_path
 from tests.python.support.router import router as engine_router
 
 

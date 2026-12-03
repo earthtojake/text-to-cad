@@ -4,8 +4,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from cad_server import navigation
-from cad_server.settings import write_section
+from cad._state import navigation
+from cad._state.settings import write_section
 
 
 class NavigationTest(unittest.TestCase):

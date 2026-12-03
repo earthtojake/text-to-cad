@@ -1,5 +1,5 @@
 """An integration whose tool is built for one Python alone: blender's bpy, CPython 3.13
-(``cad_server._internal.extras.on``, ``cad_server.cli.run``). What a program's imports choose, the Python its
+(``cad._envs.extras.on``, ``cad._cli.run``). What a program's imports choose, the Python its
 environment is made on and how uv is asked for it, what is refused in one line before anything is made (a
 ``--python`` or a ``requires-python`` that leaves that line out, a platform bpy has no build for), its private
 settings folders, and ``cad doctor``'s row. A ``--python`` that admits that line is narrowed to it: one
@@ -25,7 +25,7 @@ from tests.python.support.paths import add_sources
 add_sources()
 
 from cad.registry import INTEGRATIONS  # noqa: E402
-from cad_server._internal import base, extras  # noqa: E402
+from cad._envs import base, extras  # noqa: E402
 
 BLENDER = INTEGRATIONS["blender"]
 RELEASE = "0.11.3"
@@ -49,7 +49,7 @@ class ChoosingTest(unittest.TestCase):
         return path
 
     def prepared(self, *argv: str, engine: str = SERVER):
-        from cad_server.cli import run
+        from cad._cli import run
 
         return run.prepare(run.parse(list(argv)), RELEASE, engine)
 
@@ -139,7 +139,7 @@ class ChoosingTest(unittest.TestCase):
                 self.assertEqual(str(caught.exception),
                                  f"cad's blender integration has no build for {said}: it runs on {BUILT}")
         self.assertFalse((Path(os.environ["CAD_CACHE_DIR"]) / base.BASE).exists(), "nothing made")
-        from cad_server.cli import doctor
+        from cad._cli import doctor
 
         with mock.patch.object(extras, "_system", return_value="darwin"), \
                 mock.patch.object(base.Installation, "here", return_value=dataclasses.replace(here, arch="x86_64")):
@@ -167,7 +167,7 @@ class ChoosingTest(unittest.TestCase):
 
     def test_its_settings_folders_are_private_unless_the_caller_set_them(self) -> None:
         from cad._state.places import cache_dir
-        from cad_server.cli import run
+        from cad._cli import run
 
         homes = run._homes(("blender", "build123d"), {"BLENDER_USER_SCRIPTS": "/mine", "PATH": "/bin"})
         self.assertEqual(sorted(homes), ["BLENDER_USER_CONFIG", "BLENDER_USER_DATAFILES", "BLENDER_USER_EXTENSIONS",
@@ -184,8 +184,8 @@ class ChoosingTest(unittest.TestCase):
                          "a sandbox's: the temporary folder")
 
     def test_cad_doctor_gives_it_the_row_every_integration_has(self) -> None:
-        from cad_server._internal import integration_env
-        from cad_server.cli import doctor
+        from cad._envs import integration_env
+        from cad._cli import doctor
 
         rows = dict((line.split(" ", 1)[0], (status, line)) for status, line in doctor._integrations())
         status, line = rows["blender"]
@@ -200,8 +200,8 @@ class ChoosingTest(unittest.TestCase):
             self.assertTrue(rows["kicad"][1].endswith(": the first command that needs it"), rows["kicad"])
 
     def test_cad_doctor_says_an_environment_whose_python_is_gone_is_made_again(self) -> None:
-        from cad_server._internal import integration_env
-        from cad_server.cli import doctor
+        from cad._envs import integration_env
+        from cad._cli import doctor
 
         if integration_env.carries("blender"):
             self.skipTest("this installation carries the blender integration itself")

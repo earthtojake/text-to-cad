@@ -1,5 +1,5 @@
-"""A run of ``cad plugin install`` or ``cad plugin update``, counted (``cad_server.cli.plugin``: ``_tell``, ``_count``;
-``cad_server.analytics.install``): from what the run says it was (``run.Facts``) to the batch the sender would post --
+"""A run of ``cad plugin install`` or ``cad plugin update``, counted (``cad._cli.plugin``: ``_tell``, ``_count``;
+``cad._telemetry.recorder.install``): from what the run says it was (``run.Facts``) to the batch the sender would post --
 one ``install`` event, counting the apps found and failed, and one ``install_failure`` for each app where it failed and
 for no other, words of cad's and whole numbers, runs alike one row with a count --, kept in a file of its own with a
 sender started at once, under every rule a count goes by; who is told what is sent, and who is not; and a crash of the
@@ -19,14 +19,16 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-import cad_server
-from cad_server import analytics
-from cad_server._internal import file_lock, plugin_catch_up, telemetry_send
-from cad_server.cli import plugin as command
-from cad_server.plugin import apps, computer, run, terminal
+import cad
+from cad._telemetry import recorder as analytics
+from cad._state import file_lock
+from cad._update import plugin_catch_up
+from cad._telemetry import send as telemetry_send
+from cad._cli import plugin as command
+from cad._plugin import apps, computer, run, terminal
 from tests.python.support.agent_apps import PluginRuns
 
-RELEASE = cad_server.__version__
+RELEASE = cad.__version__
 # A release's process outside CI, its telemetry switches unset (``test_arrival``'s ``QUIET``).
 QUIET = {"CAD_INSTALLATION_VERSION": RELEASE, "CI": "", "DO_NOT_TRACK": "", "CAD_TELEMETRY": "",
          analytics.NOTICE_ENV: "", "CAD_UPDATE_CHECK": "0", "CAD_API_URL": "http://127.0.0.1:9"}
@@ -321,11 +323,11 @@ class CountedTest(unittest.TestCase):
         run is counted would be another release's. So counting imports nothing of cad's the command had not."""
         program = (
             "import io, os, sys\n"
-            "from cad_server.cli import plugin as command\n"
+            "from cad._cli import plugin as command\n"
             "command._load()\n"
-            "from cad_server import analytics\n"
-            "from cad_server._internal import telemetry_send\n"
-            "from cad_server.plugin import run\n"
+            "from cad._telemetry import recorder as analytics\n"
+            "from cad._telemetry import send as telemetry_send\n"
+            "from cad._plugin import run\n"
             "telemetry_send._spawn = lambda settings: None\n"
             "assert analytics.notify(io.StringIO())\n"
             "before = set(sys.modules)\n"
@@ -372,7 +374,7 @@ class ToldTest(PluginRuns):
         """``cad <argv>`` by the ``cad`` command itself, which says the notice for the commands it tells."""
         import types
 
-        from cad_server import cli
+        from cad import _cli as cli
 
         self.forget_calls()
         with self.on_this_computer(**extra) as (out, err):
@@ -500,8 +502,8 @@ class ToldTest(PluginRuns):
         self.assertEqual((crash["name"], crash["where"], crash["type"], crash["handled"], crash["count"]),
                          ("exception", "command", "KeyError", False, 1))
         files = [frame["file"] for frame in crash["frames"]]
-        self.assertIn("cad_server/cli/plugin.py", files)
-        self.assertIn("cad_server/plugin/run.py", files)
+        self.assertIn("cad/_cli/plugin.py", files)
+        self.assertIn("cad/_plugin/run.py", files)
         self.assertNotIn("a mistake of ours", json.dumps(batch))
         # ``cad plugin update`` the same, its run kept as failed first (``plugin_catch_up.ended``).
         with mock.patch.object(run, "install_apps", side_effect=KeyError("a mistake of ours")), \

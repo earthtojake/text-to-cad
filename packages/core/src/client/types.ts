@@ -18,7 +18,7 @@ export interface CadNotice {
   text: string;
   url?: string;
 }
-/** What `GET /api/server` says of cad's own update, for the update button (`cad_server/_internal/auto_update.py`'s `button`). */
+/** What `GET /api/server` says of cad's own update, for the update button (`cad/_update/auto.py`'s `button`). */
 export interface CadUpdateState {
   version: string;
   latest: string | null;

@@ -743,7 +743,7 @@ locale files'): `useWhatsNew(settings, see)` reads the settings the host holds (
 host hands `CadViewer` as its `shell`'s `whatsNew`. CadViewer says it, the stock Dialog with one Got it, over the
 home or a file's view once its renderer is up, never over a loading page; every way it closes keeps
 it seen for every view, and a write that fails still closes it. A new person is shown nothing new: the
-server decides, once, whether a device was updated (`cad_server/whats_new.py`). A host leaves
+server decides, once, whether a device was updated (`cad/_viewer/whats_new.py`). A host leaves
 `whatsNew` out where a dialog has no room (the CAD app's cards) or while its own notice covers the
 view (a link that no longer works).
 The shell handles placement and hides the toolbar in

@@ -158,19 +158,19 @@ snapshot refuses one as `snapshot.NoSuchFile`, a `SnapshotRefused`). A verb that
 `cad.registry.removed`), as `cad dfm` of one names KiCad's own check. `cad <verb>
 FILE --help` gives that file's type's options, `cad <verb> --help` every form. An integration's own operations on
 its tool's files are `cad <integration> <operation> <file>` (`cad kicad drc`, `cad kicad erc`, `cad mujoco check`:
-`cad_server.cli.integrations`). A model's document is a type of its own, `xbf`, saved as its `.xbf`: a verb reads
+`cad._cli.integrations`). A model's document is a type of its own, `xbf`, saved as its `.xbf`: a verb reads
 the file, and `inspect` says the file's state, lists its parameters read-only and reads `made_by` from the file; the engine's verbs and the library's functions tell an id from the
 file themselves (`cad._internal.document_type.is_file`). An argument is that file where its suffix is `.xbf`, in
-any case, which no document id ends in. The commands are the server's (`cad_server.cli.verbs`, over each type's
-runner, `cad_server.cli.document_types`), each verb's its own module (`python -m cad_server.cli.export ...`);
-`python -m cad_server.engine VERB ...` takes the engine's verbs, its own entry.
+any case, which no document id ends in. The commands are the server's (`cad._cli.verbs`, over each type's
+runner, `cad._cli.document_types`), each verb's its own module (`python -m cad._cli.export ...`);
+`python -m cad._cli.engine_verbs VERB ...` takes the engine's verbs, its own entry.
 
 A spelling the command had runs nothing (law 14's first tier): `cad xbf export a.xbf a.step`, `cad model ...`,
 `cad step solve`, `cad urdf validate`, `cad kicad_pcb drc`, `cad kicad_pcb export`, bare `cad server` and
 `cad orcaslicer` are each answered in one line with the spelling the command has now, exit 2
 (`usage`): `'cad xbf export' is 'cad export SRC DST' now; 'cad export --help' says its options`; `cad kicad_pcb
 snapshot` and `cad kicad_pcb inspect` with what does it now, KiCad's own plot and summary and KiPy
-(`cad.registry.INSTEAD`). One table holds them (`cad_server.cli._hint`:
+(`cad.registry.INSTEAD`). One table holds them (`cad._cli._hint`:
 `_RENAMED`, `_BARE`, `_OPERATIONS_NOW`, `_KICAD_EXPORT`, the registry's `INSTEAD`, and a deprecated integration's
 words).
 
@@ -200,11 +200,11 @@ person reads, and nothing is sent by default until it is said.
 **Consent.** A command that destroys -- `cad server --rotate-token`, `cad share delete` -- says its plan first, what it removes, and then asks: at a terminal, `... (y/N)` on stderr, anything but `y` or `yes` changing
 nothing (`declined`, exit 1); where no one can be asked (no terminal, `--json`, CI), it changes nothing
 without `-y`/`--yes`, failing `confirmation_required` (exit 2) with the exact command with `--yes`
-(`cad_server._internal.consent`). `--yes` answers that question and no other. `cad setup` asks nothing:
+(`cad._cli.consent`). `--yes` answers that question and no other. `cad setup` asks nothing:
 installing is what was asked. `cad share`'s first share asks for its own yes, once a computer, by the same
 `--yes` (**Sharing**).
 
-**The failure contract**, every command's alike (`cad_server._internal.cli_errors`). A failure's class
+**The failure contract**, every command's alike (`cad._cli.errors`). A failure's class
 sets the exit status, the same with `--json` and without: 2 for the command line and its input -- a
 command or an option it does not take, an argument missing or out of range, a file of another type, an
 input that is not there, a destructive command where no one can be asked and no `--yes` -- which fails

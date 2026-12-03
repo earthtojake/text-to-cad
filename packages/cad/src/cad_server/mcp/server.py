@@ -56,7 +56,7 @@ from urllib.parse import unquote, urlparse
 
 from cad.registry import DOCUMENT_TYPES
 
-from cad_server.viewer.scanner import VIEWER_EXTENSIONS
+from cad._viewer.scanner import VIEWER_EXTENSIONS
 
 from . import host
 from .protocol import INVALID_PARAMS, METHOD_NOT_FOUND, RequestContext, RpcError
@@ -138,7 +138,7 @@ ICON = {
 
 class ToolFailed(Exception):
     """A tool call that fails the way its caller should read: as the tool's result. ``reason`` is why, in
-    telemetry's words (``cad_server.analytics.FAILURES``), named where it is raised: never read from the message."""
+    telemetry's words (``cad._telemetry.recorder.FAILURES``), named where it is raised: never read from the message."""
 
     def __init__(self, message: str, reason: str, *, refused: str | None = None) -> None:
         super().__init__(message)
@@ -190,7 +190,7 @@ _BROWSER_OPEN_ROUTE = "/api/local/browser/open"
 def _stamped(launch: dict[str, Any]) -> dict[str, Any]:
     """A launch with this server's version, which a page of another protocol names as it says it cannot show it.
     Everything else the page starts on rides in the result's UI-only metadata (``_SERVER_META``, ``_HOME_META``)."""
-    from cad_server import __version__
+    from cad import __version__
 
     launch["version"] = __version__
     return launch
@@ -204,7 +204,7 @@ def attention() -> list[str]:
     """What the project's notices say to this cad's agent (``notices.applying``), one line each, in the words the
     ``cad`` command says them; nothing where none applies. Never a line about updating: the CAD app's release is the
     one the agent app's plugin pins, which moves with the plugin, and the installed cad updates itself. Never raises."""
-    from cad_server import notices
+    from cad._update import notices
 
     try:
         return [notices.said(notice) for notice in notices.applying()]
@@ -281,7 +281,7 @@ def _first_report(error: BaseException) -> bool:
     """Whether a call's ``KernelProcessesUnavailable`` is reported as a crash: a kernel environment that could not
     be made, once per making that failed, whichever met it first (``engine_telemetry.first_report``). A check's
     is told by type (``no_kernel``), never sent as a crash."""
-    from cad_server._internal.engine_telemetry import first_report
+    from cad._telemetry.observers import first_report
 
     return first_report(error)
 
@@ -349,7 +349,7 @@ class Server:
     @property
     def analytics(self):
         """Anonymous counts of this session's use, sent by default once the user was told, never after a no
-        (``cad_server/analytics.py``): its caller's recorder."""
+        (``cad/_telemetry/recorder.py``): its caller's recorder."""
         return self.caller.analytics
 
     @property
@@ -375,7 +375,7 @@ class Server:
             raise
         except Exception as error:
             # A request that failed for no reason its client gave: this server's crash, answered as the
-            # protocol answers one (an internal error), and counted (``cad_server/analytics.py``) -- a page's
+            # protocol answers one (an internal error), and counted (``cad/_telemetry/recorder.py``) -- a page's
             # request (``cad_http``) by the viewer's routes, which counted it already (``tunnel.py``).
             calling = method == "tools/call"
             if not (calling and params.get("name") == "cad_http"):
@@ -420,7 +420,7 @@ class Server:
         raise RpcError(METHOD_NOT_FOUND, f"{method} is not supported")
 
     def _initialize(self, params: dict[str, Any]) -> dict[str, Any]:
-        from cad_server import __version__
+        from cad import __version__
 
         client = params.get("clientInfo") if isinstance(params.get("clientInfo"), dict) else {}
         offered = params.get("capabilities") if isinstance(params.get("capabilities"), dict) else {}
@@ -582,7 +582,7 @@ class Server:
             reason = "no_kernel"
             if _first_report(error):
                 self.analytics.crashed(error, "tool", tool=name)
-            from cad_server._internal.kernel_load_hint import unavailable
+            from cad._envs.kernel_load_hint import unavailable
 
             return _text(unavailable(error), error=True)
         finally:
@@ -600,11 +600,11 @@ class Server:
             content.append({"type": "text", "text": UNPROVEN.format(link=link)})
 
     def _refused(self, name: Any, reason: str) -> None:
-        """A call answered with an error before any tool ran, counted all the same (``cad_server/analytics.py``): one
+        """A call answered with an error before any tool ran, counted all the same (``cad/_telemetry/recorder.py``): one
         naming a tool of cad's -- in this host's catalog or another's -- as that tool's call failed for
         ``reason``; any other as ``cad_unknown``'s (``UNKNOWN_TOOL``), for a call no tool of cad's could read
         (``bad_request``): never by the name the host sent."""
-        from cad_server.analytics import UNKNOWN_TOOL
+        from cad._telemetry.recorder import UNKNOWN_TOOL
 
         own = isinstance(name, str) and callable(getattr(type(self), f"_tool_{name}", None))
         self.analytics.called(name if own else UNKNOWN_TOOL, False, reason if own else "bad_request")
@@ -880,7 +880,7 @@ class Server:
         does not. ``{"opened": true}``, or 503 in words where no page or no browser can be opened
         here (no display, a remote shell), when the card opens its launch's page (``browser``)
         through its host instead. The request names a document, never a URL."""
-        from cad_server.viewer import browser_open
+        from cad._viewer import browser_open
         from .browser import ViewerUnavailable
         from .tunnel import _result
 
@@ -912,7 +912,7 @@ class Server:
         (``browser_open``); ``CannotOpen`` in words where no browser can be opened here."""
         import webbrowser
 
-        from cad_server.viewer import browser_open
+        from cad._viewer import browser_open
 
         browser_open.open_page(url, opener=self._browser_opener or webbrowser.open)
 
@@ -1117,7 +1117,7 @@ class Server:
         self._app_only({_APP_TOKEN_ARGUMENT: headers.pop(_APP_TOKEN_HEADER, None)})
         self._contact()
         method, url = str(arguments.get("method") or "GET"), str(arguments.get("url") or "")
-        from cad_server.viewer import url_norm
+        from cad._viewer import url_norm
 
         if url_norm.request_pathname(url) == _BROWSER_OPEN_ROUTE:
             return _data(self._open_in_browser(method, body))

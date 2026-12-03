@@ -141,7 +141,7 @@ def appdata_cache_dir() -> Path | None:
 
 def appdata_engine_dir() -> Path | None:
     """Where 0.10.0's clients look for the engine on Windows, ``cad-engine`` in the temporary folder: the
-    engine writes its port file there too for one release (``cad_server.engine.service``), so a CAD app's
+    engine writes its port file there too for one release (``cad._viewer.service``), so a CAD app's
     server of 0.10.0 still running finds it; None elsewhere, or where ``CAD_ENGINE_DIR`` names the folder."""
     return Path(tempfile.gettempdir()) / "cad-engine" if WINDOWS and not os.environ.get("CAD_ENGINE_DIR") else None
 
@@ -1031,7 +1031,7 @@ def bytecode_tag() -> str:
 
 
 # The environment the engine's kernel processes run in, as the viewer and the CAD app have it made
-# (``cad_server._internal.base.kernel``: the installation's base): ``KERNEL(make)`` answers
+# (``cad._envs.base.kernel``: the installation's base): ``KERNEL(make)`` answers
 # ``{"python", "prefix", "path", "own"}``, or None when it is not made and ``make`` is false, and raises,
 # saying why, when it cannot be made. None (no ``cad`` program in this process: a model's own process, a
 # worker): this interpreter's own (``kernel``).

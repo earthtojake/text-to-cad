@@ -1,4 +1,4 @@
-"""The event stream (``GET /api/events``) and the engine's one watcher behind it (``cad_server.viewer.watcher``), against
+"""The event stream (``GET /api/events``) and the engine's one watcher behind it (``cad._viewer.watcher``), against
 a live server of this test's own.
 
 The stream's header set is pinned on the raw socket, as every other answer's is (``test_http_layer``): an event
@@ -25,9 +25,9 @@ import weakref
 from pathlib import Path
 from unittest import mock
 
-from cad_server.viewer import handler as handler_module
-from cad_server.viewer import watcher as watcher_module
-from cad_server.viewer.response import EventStream
+from cad._viewer import handler as handler_module
+from cad._viewer import watcher as watcher_module
+from cad._viewer.response import EventStream
 from tests.python.support.event_stream import PATIENCE, EngineFixture, Events
 from tests.python.support.router import router
 
@@ -413,7 +413,7 @@ class AStreamOnAHighDescriptor(unittest.TestCase):
         import fcntl
         import resource
 
-        from cad_server.viewer.response import Response
+        from cad._viewer.response import Response
 
         soft, hard = resource.getrlimit(resource.RLIMIT_NOFILE)
         if max(soft, hard if hard != resource.RLIM_INFINITY else 4096) < 1200:

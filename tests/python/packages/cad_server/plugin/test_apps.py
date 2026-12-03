@@ -1,4 +1,4 @@
-"""cad's table of the agent apps (``cad_server/plugin/apps.py``), by what ``cad plugin install`` does in each.
+"""cad's table of the agent apps (``cad/_plugin/apps.py``), by what ``cad plugin install`` does in each.
 
 Each test runs the command on a computer of its own (``tests/python/support/agent_apps.py``): a fresh temporary home,
 stand-in programs on PATH for the apps' CLIs and git, which record how they were called and change nothing else. No
@@ -14,8 +14,8 @@ import sys
 import unittest
 from pathlib import Path
 
-import cad_server
-from cad_server.plugin import apps, computer, source
+import cad
+from cad._plugin import apps, computer, source
 from tests.python.support.agent_apps import CODEX_ADD, LATEST, OURS, OURS_OLD, STAND_IN, THEIRS, PluginRuns
 
 
@@ -164,7 +164,7 @@ class AppTableTests(PluginRuns):
         # on. The switch it leaves as it is.
         self.assertEqual(1, done.returncode, done.stdout)
         self.assertIn("No app got the plugin", done.stdout)
-        self.assertEqual(self.kept(), {"switch": False, "record": {"owed": cad_server.__version__}})
+        self.assertEqual(self.kept(), {"switch": False, "record": {"owed": cad.__version__}})
         self.assertNotIn("Start a new session", done.stdout)
         self.assertEqual(self.calls("claude"), [["plugin", "marketplace", "add", "earthtojake/text-to-cad#latest"]])
         self.assertEqual(self.calls("codex"), [CODEX_ADD])
@@ -610,7 +610,7 @@ class AppTableTests(PluginRuns):
                                                ["plugins", "install", "earthtojake/text-to-cad", "-y"]])
         self.assertIn("Devin CLI: skipped: nobody is signed in to it (Error: You must be logged in to manage plugins. "
                       "Run `devin auth login` first.)\n", done.stdout)
-        self.assertEqual(self.kept()["record"].get("for"), cad_server.__version__)
+        self.assertEqual(self.kept()["record"].get("for"), cad.__version__)
         # Any other failure of its command is still a failure.
         self.assertIn("Devin CLI: failed: devin: something went wrong", self.run_install(FAKE_FAIL="devin").stdout)
 

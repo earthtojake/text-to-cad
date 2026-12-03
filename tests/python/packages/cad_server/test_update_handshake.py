@@ -70,7 +70,7 @@ def _flags(parser) -> list[str]:
 
 def _ask(app, path: str) -> tuple[int, str, bytes]:
     """``app``'s answer to ``GET path``, in process: its status, its content type and its body."""
-    from cad_server.viewer.response import Captured, Request, Response
+    from cad._viewer.response import Captured, Request, Response
 
     handler = Captured()
     app.handle(Request(raw_method="GET", path=path, query=[], headers={}, read_body=lambda: b""), Response(handler))
@@ -91,7 +91,7 @@ def http_surface() -> dict:
     import tempfile
 
     from cad_server.mcp import tunnel
-    from cad_server.viewer.http_app import HANDOVER_ROUTE, Caller
+    from cad._viewer.http_app import HANDOVER_ROUTE, Caller
     from tests.python.support.event_stream import EngineFixture
 
     fixture = EngineFixture()
@@ -135,11 +135,12 @@ def http_surface() -> dict:
 
 def surface() -> dict:
     """The handshake as this source tree has it."""
-    from cad_server._internal import installations, releases
-    from cad_server.cli import setup as setup_cli
+    from cad._compat.bridge import installations, releases
+    from cad._compat.bridge import setup as setup_cli
     from cad._engine import client
-    from cad_server.engine import service, state as engine_state
-    from cad_server.viewer.engine_app import EngineApp
+    from cad._viewer import service
+    from cad._state import folder as engine_state
+    from cad._viewer.app import EngineApp
 
     # A server started by this release (``client.start``): its Python, these arguments, as the helper starts one.
     with mock.patch.object(subprocess, "Popen", side_effect=Started) as popen:
@@ -176,8 +177,9 @@ def surface() -> dict:
     record = json.loads((root / installations.FOLDER / "9.9.9.json").read_text(encoding="utf-8"))
 
     # cad's own update: what A runs of B and hands it, and the record's keys as A claims an attempt.
-    from cad_server import updates
-    from cad_server._internal import auto_update, file_lock
+    from cad._update import newest as updates
+    from cad._update import auto as auto_update
+    from cad._state import file_lock
 
     install = auto_update.Global(Path("ENV"), "UV")
     line = auto_update.helper_command("9.9.9", now=1.0, version="0.0.1", record="RECORD", install=install, log="LOG")
@@ -240,7 +242,7 @@ class UpdateHandshakeTest(unittest.TestCase):
         """An installed release lets a server of the release being left start again once the worker has been silent
         for ``silent_seconds.leaving``, and takes the attempt for lost after ``silent_seconds.lost``: both are its
         own, on computers already. So every later worker beats at least twice within the shorter."""
-        from cad_server._internal import auto_update_helper
+        from cad._update import updater as auto_update_helper
 
         silent = json.loads(GOLDEN.read_text(encoding="utf-8"))["update"]["silent_seconds"]
         self.assertLessEqual(auto_update_helper.BEAT_SECONDS * 2, min(silent.values()))
@@ -249,7 +251,7 @@ class UpdateHandshakeTest(unittest.TestCase):
         """``python -P -m cad_server._internal.engine_daemon`` with nothing after it, as the helpers of 0.10.0 to
         0.11.11 start a release's engine: the service takes it, and the starter earlier releases' clients name is
         taken beside it, its start no update either way."""
-        from cad_server.engine import service
+        from cad._viewer import service
 
         golden = json.loads(GOLDEN.read_text(encoding="utf-8"))["daemon"]
         self.assertEqual(golden["arguments"], ["-P", "-m", golden["module"]], "the bare line, frozen")

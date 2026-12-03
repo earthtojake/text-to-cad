@@ -1,4 +1,4 @@
-"""Structural invariants for ``cad_server.viewer``.
+"""Structural invariants for ``cad._viewer``.
 
 The viewer server is part of cad, so cad's own modules are fair game. What
 must never happen is the CAD KERNEL loading into the server:
@@ -25,13 +25,16 @@ import sys
 import unittest
 from pathlib import Path
 
-import cad_server.viewer
+import cad._viewer
 
-PACKAGE_DIR = Path(cad_server.viewer.__file__).resolve().parent
+PACKAGE_DIR = Path(cad._viewer.__file__).resolve().parent
 
 # The kernel and its wrappers. ezdxf and shapely are cad dependencies too,
 # but they are cheap and not what this fence is about; the kernel is.
 KERNEL_ROOTS = frozenset({"OCP", "build123d", "cadquery"})
+# The viewer service's process (``python -m cad_server._internal.engine_daemon``), the engine's daemon before it
+# joined the viewer: it runs the engine's server, whose processes read and build; the application never does.
+SERVICE = "service.py"
 
 
 def _python_sources() -> list[Path]:
@@ -77,7 +80,7 @@ class NoKernelInTheServer(unittest.TestCase):
         # from another suite, which would make an in-process sys.modules check
         # meaningless in one direction and a false failure in the other.
         # Every module of the package, and the engine's client the engine route speaks through.
-        modules = [f"cad_server.viewer.{path.stem}" for path in _python_sources() if path.stem != "__main__"]
+        modules = [f"cad._viewer.{path.stem}" for path in _python_sources() if path.stem != "__main__"]
         script = (
             "import importlib, sys\n"
             f"for name in {modules + ['cad._engine.client']!r}:\n"
@@ -100,6 +103,8 @@ class NoKernelInTheServer(unittest.TestCase):
                         "cad._engine.reader")
         callers = []
         for path in _python_sources():
+            if path.name == SERVICE:
+                continue
             tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
             for node in ast.walk(tree):  # at any scope: a function's import loads it too
                 names = ([alias.name for alias in node.names] if isinstance(node, ast.Import)
@@ -124,7 +129,7 @@ class NoLookupPathManipulation(unittest.TestCase):
                         offenders.append(f"{path.name}:{node.lineno} {target}")
                 elif isinstance(node, ast.Subscript) and "PYTHONPATH" in ast.unparse(node):
                     offenders.append(f"{path.name}:{node.lineno} PYTHONPATH")
-        self.assertEqual(offenders, [], "cad_server.viewer must not manipulate any lookup path")
+        self.assertEqual(offenders, [], "cad._viewer must not manipulate any lookup path")
 
 
 class ShippedRuntimeData(unittest.TestCase):
@@ -136,8 +141,8 @@ class ShippedRuntimeData(unittest.TestCase):
         self.assertGreater(table.stat().st_size, 100_000)
 
     def test_the_package_is_reachable_as_a_module(self) -> None:
-        # `python -m cad_server.viewer` is the documented spelling beside the front door.
-        self.assertIsNotNone(importlib.util.find_spec("cad_server.viewer.__main__"))
+        # `python -m cad._viewer` is the documented spelling beside the front door.
+        self.assertIsNotNone(importlib.util.find_spec("cad._viewer.__main__"))
 
     def test_no_test_files_live_under_the_package(self) -> None:
         strays = [p.name for p in PACKAGE_DIR.glob("test_*.py")]

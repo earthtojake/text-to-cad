@@ -1,4 +1,4 @@
-"""Telemetry's crash reports (``cad_server/analytics.py``: ``signature``, ``report``, ``Recorder.crashed``): what a
+"""Telemetry's crash reports (``cad/_telemetry/recorder.py``: ``signature``, ``report``, ``Recorder.crashed``): what a
 crash says -- its type and its frames in code that may be named -- and what it never says: its message, a
 value, a path outside cadgen, the standard library or cadgen's own dependencies, or anything of the
 person's own code. And that crashes go where their process sends from, counted rather than repeated."""
@@ -17,7 +17,7 @@ import warnings
 from pathlib import Path
 from unittest import mock
 
-from cad_server import analytics
+from cad._telemetry import recorder as analytics
 
 
 def _user_calls(target, filename: str = "/home/someone/secret_bracket.py"):
@@ -91,7 +91,7 @@ class SignatureTest(unittest.TestCase):
         self.assertEqual((found["where"], found["type"], found["handled"]), ("build", "KeyError", True))
         files = [frame["file"] for frame in found["frames"]]
         self.assertIn("<user>", files)
-        self.assertEqual(files[-1], "cad_server/analytics.py", "the innermost frame is where it failed")
+        self.assertEqual(files[-1], "cad/_telemetry/recorder.py", "the innermost frame is where it failed")
         self.assertEqual(found["frames"][-1]["function"], "_Tally.note")
         self.assertTrue(analytics.valid_signature(found))
         said = json.dumps(found)
@@ -219,7 +219,7 @@ class SignatureTest(unittest.TestCase):
         import importlib
 
         # uv replacing the environment under a running command: a module of cadgen's is not there, nor is cadgen.
-        import cad_server
+        import cad
 
         for missing in ("cadgen._gone_under_this_test", "cad._internal._gone_under_this_test"):
             with self.subTest(missing=missing):
@@ -227,7 +227,7 @@ class SignatureTest(unittest.TestCase):
                     warnings.simplefilter("ignore", FutureWarning)  # cadgen's deprecation, not this test's subject
                     gone = _caught(lambda: importlib.import_module(missing))
                 self.assertIsInstance(gone, ModuleNotFoundError)
-                with mock.patch.object(cad_server, "__file__", str(Path(tempfile.gettempdir()) / "removed" / "__init__.py")):
+                with mock.patch.object(cad, "__file__", str(Path(tempfile.gettempdir()) / "removed" / "__init__.py")):
                     self.assertIsNone(analytics.signature(gone, "command", handled=False))
                 # The same import with cadgen still installed is a stale import: cadgen's bug, reported.
                 self.assertEqual(analytics.signature(gone, "command", handled=False)["type"], "ModuleNotFoundError")
@@ -235,7 +235,7 @@ class SignatureTest(unittest.TestCase):
         # module of cadgen's does not have (the module is there).
         missing_dependency = _caught(lambda: importlib.import_module("cadgen_test_absent_dependency"))
         self.assertEqual(analytics.signature(missing_dependency, "command", handled=False)["type"], "ModuleNotFoundError")
-        no_such_name = _caught(lambda: exec("from cad_server.analytics import no_such_name_here", {}))  # noqa: S102
+        no_such_name = _caught(lambda: exec("from cad._telemetry.recorder import no_such_name_here", {}))  # noqa: S102
         self.assertEqual(analytics.signature(no_such_name, "command", handled=False)["type"], "ImportError")
 
     def test_an_installed_package_that_is_not_cadgens_is_never_named(self) -> None:
@@ -455,7 +455,7 @@ class ServerCrashTest(_Recording):
         import subprocess
 
         from cad._state import places
-        from cad_server._internal import base
+        from cad._envs import base
 
         core = self.tmp / "core"
         installation = base.Installation(release="9.9.9", python="3.14.2",
@@ -493,9 +493,9 @@ class CommandCrashTest(unittest.TestCase):
         return [crash for call in self.handed.call_args_list for crash in call.args[0].get("crashes", ())]
 
     def test_a_command_that_fails_past_its_own_report_is_a_crash_and_still_fails(self) -> None:
-        from cad_server import cli
+        from cad import _cli as cli
 
-        with mock.patch("cad_server.cli.telemetry.main", side_effect=_caught(_cadgen_bug).__class__("secret")), \
+        with mock.patch("cad._cli.telemetry.main", side_effect=_caught(_cadgen_bug).__class__("secret")), \
                 mock.patch.object(cli, "_tell"), self.assertRaises(KeyError):
             cli.main(["telemetry", "status"])
         self.assertEqual([(crash["where"], crash["handled"]) for crash in self.crashes()], [("command", False)])
@@ -508,7 +508,7 @@ class CommandCrashTest(unittest.TestCase):
         # `yes | head`, and nothing handed over, which a command would do through `report`.
         read, write = os.pipe()
         os.close(read)
-        code = ("import sys\nfrom cad_server import analytics, cli\n"
+        code = ("import sys\nfrom cad import _cli as cli\nfrom cad._telemetry import recorder as analytics\n"
                 "analytics.report = lambda *a, **k: sys.stderr.write('reported\\n')\n"
                 "cli._run = lambda *a: sys.stdout.write('x' * 1_000_000) and 0\n"
                 "sys.exit(cli.main(['telemetry', 'status']))\n")
@@ -520,7 +520,7 @@ class CommandCrashTest(unittest.TestCase):
         self.assertEqual((done.returncode, done.stderr), (141, b""))
         # Another pipe it wrote to (a child that died before reading its stdin) is a failure like any other: said,
         # and the command fails, its own output still open.
-        code = ("import sys\nfrom cad_server import cli\n"
+        code = ("import sys\nfrom cad import _cli as cli\n"
                 "def run(*a):\n    raise BrokenPipeError(32, 'Broken pipe')\n"
                 "cli._run = run\nsys.exit(cli.main(['telemetry', 'status']))\n")
         done = subprocess.run([sys.executable, "-c", code], capture_output=True, env={**os.environ, "CAD_TELEMETRY": "0"},
@@ -543,7 +543,7 @@ class CommandCrashTest(unittest.TestCase):
             reader, _ = listener.accept()
         reader.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack("ii", 1, 0))
         reader.close()  # a reset, not a close
-        code = ("import sys\nfrom cad_server import analytics, cli\n"
+        code = ("import sys\nfrom cad import _cli as cli\nfrom cad._telemetry import recorder as analytics\n"
                 "analytics.report = lambda *a, **k: sys.stderr.write('reported\\n')\n"
                 "cli._run = lambda *a: print('x' * 1_000_000) or 0\n"
                 "sys.exit(cli.main(['telemetry', 'status']))\n")
@@ -554,7 +554,7 @@ class CommandCrashTest(unittest.TestCase):
     def test_a_command_whose_output_fails_as_windows_says_it_stops_quietly_and_reports_nothing(self) -> None:
         import signal
 
-        from cad_server import cli
+        from cad import _cli as cli
 
         closed = 128 + signal.SIGPIPE if hasattr(signal, "SIGPIPE") else 1
         # A usage error said on a stderr whose reader left (EINVAL), past the command's own run (`_main`); and a
@@ -579,9 +579,9 @@ class CommandCrashTest(unittest.TestCase):
         import signal
 
         from cad.results import CheckResult
-        from cad_server import cli
-        from cad_server._internal.cli_from_function import emit
-        from cad_server.cli.document_types import _verdict
+        from cad import _cli as cli
+        from cad._cli.from_function import emit
+        from cad._cli.document_types import _verdict
 
         closed = 128 + signal.SIGPIPE if hasattr(signal, "SIGPIPE") else 1
         # A check's answer (`cad dfm --json`: `_verdict`) and a study's (`cad fea`: `emit`) on a stdout
@@ -606,7 +606,7 @@ class CommandCrashTest(unittest.TestCase):
     def test_a_commands_reported_failure_is_a_crash_only_when_it_is_a_mistake_in_cadgens_code(self) -> None:
         import io
 
-        from cad_server._internal.cli_from_function import emit
+        from cad._cli.from_function import emit
 
         def told() -> None:
             raise ValueError("no such file: /home/someone/secret.step")
@@ -614,7 +614,7 @@ class CommandCrashTest(unittest.TestCase):
         for invoke in (told, _cadgen_bug):
             emit(invoke, prog="cad inspect", as_json=True, stdout=io.StringIO())
         [crash] = self.crashes()
-        self.assertEqual((crash["where"], crash["type"], crash["frames"][-1]["file"]), ("command", "KeyError", "cad_server/analytics.py"))
+        self.assertEqual((crash["where"], crash["type"], crash["frames"][-1]["file"]), ("command", "KeyError", "cad/_telemetry/recorder.py"))
 
 
 if __name__ == "__main__":

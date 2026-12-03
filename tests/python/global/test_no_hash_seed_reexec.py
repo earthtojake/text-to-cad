@@ -32,27 +32,26 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 LIBRARY = REPO_ROOT / "packages/cad/src/cad"
-SERVER = REPO_ROOT / "packages/cad/src/cad_server"
 
 # Named explicitly rather than globbed: a glob over the packages would sweep in modules
 # that legitimately spawn other programs. These are the places a build or the viewer starts -- the
 # front door, a model script reaching its worker, the commands, the client starting the
 # viewer, the viewer service, the worker and the worker's build.
 ENTRY_POINT_SOURCES = [
-    SERVER / "cli/__init__.py",
+    LIBRARY / "_cli/__init__.py",
     LIBRARY / "_engine/model.py",
-    SERVER / "engine/cli.py",
+    LIBRARY / "_cli/engine_verbs.py",
     LIBRARY / "_engine/client.py",
-    SERVER / "engine/service.py",
+    LIBRARY / "_viewer/service.py",
     LIBRARY / "_engine/worker.py",
     LIBRARY / "_engine/build.py",
 ]
 
 
 # The one re-run an entry point may make, and why: a ``cad`` command that had to wait for cad's own update to replace
-# its files (``cad_server.cli._in_use``) runs again from its start on macOS and Linux, so none of it runs on files of
+# its files (``cad._cli._in_use``) runs again from its start on macOS and Linux, so none of it runs on files of
 # two releases. It happens only then, never on a build's path, and pins no seed.
-RERUNS = {SERVER / "cli/__init__.py": 1}
+RERUNS = {LIBRARY / "_cli/__init__.py": 1}
 
 
 def _entry_point_sources() -> list[Path]:

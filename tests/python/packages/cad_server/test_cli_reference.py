@@ -1,6 +1,6 @@
 """The ``cad`` command's reference is read off its parsers, and the documentation site's copy is it.
 
-``cad_server._internal.cli_reference`` walks every command the dispatcher answers and writes each one's usage,
+``cad._cli.reference`` walks every command the dispatcher answers and writes each one's usage,
 description, arguments and options; the site renders its copy, so a command or an option that changes
 fails here until the copy is regenerated, rather than leaving the page wrong.
 """
@@ -9,9 +9,9 @@ from __future__ import annotations
 
 import unittest
 
-from cad_server import cli
-from cad_server._internal.cli_parser import parser as command_parser
-from cad_server._internal import cli_reference as reference
+from cad import _cli as cli
+from cad._cli.parser import parser as command_parser
+from cad._cli import reference
 from tests.python.support.paths import repo_path
 
 COPY = repo_path("apps", "docs", "src", "lib", "docs", "cli-reference.generated.json")
@@ -24,8 +24,8 @@ class TheCopyIsTheCommand(unittest.TestCase):
 
     def test_every_command_cad_help_lists_is_in_it(self) -> None:
         from cad.registry import types_for
-        from cad_server.cli.integrations import OPERATIONS as INTEGRATION_OPERATIONS
-        from cad_server.cli.verbs import VERBS
+        from cad._cli.integrations import OPERATIONS as INTEGRATION_OPERATIONS
+        from cad._cli.verbs import VERBS
 
         docs = reference.as_docs()
         verbs = {entry["command"]: entry for entry in docs["verbs"]}

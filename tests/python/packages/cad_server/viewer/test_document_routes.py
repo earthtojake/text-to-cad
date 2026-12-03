@@ -1,5 +1,5 @@
 """A document read and its files sent under ``/api``, for every kind, against a live server of this test's own over an
-engine's server of its own (``cad_server.viewer.document_files``, ``http_app.CadApp.read_document``).
+engine's server of its own (``cad._viewer.document_files``, ``http_app.CadApp.read_document``).
 
 ``GET /api/documents/<id>`` and ``GET /api/documents?path=`` answer one shape for every type: its id, kind, name, the
 version of its files together and each file by name, size and version (its own first), a robot's facts and what
@@ -23,7 +23,7 @@ from urllib.parse import quote
 from tests.python.support.kicad_board import write_board
 from tests.python.support.kicad_schematic import write_schematic
 
-from cad_server.viewer import handler as handler_module
+from cad._viewer import handler as handler_module
 from tests.python.support.router import router
 from cad._engine.ids import stamp
 
@@ -140,8 +140,8 @@ class AFileDocument(DocumentRoutesTestCase):
         """By its name and from a handle open on it (the served file's), by every reader the product has: one token for
         one file left alone, on every system. A file whose change time is not its creation time any more (written
         again, its time set) is the one Windows would name two ways if the token held a change time there."""
-        from cad_server.engine.state import file_version
-        from cad_server.viewer.document_files import file_stamp
+        from cad._state.folder import file_version
+        from cad._viewer.document_files import file_stamp
 
         path = self.root / "part.step"
         path.write_bytes(b"ISO-10303-21;")
@@ -212,7 +212,7 @@ class AFileDocument(DocumentRoutesTestCase):
             self.assertNotIn(SECRET, body)
 
     def test_a_glb_uri_with_a_backslash_or_a_colon_names_no_file(self) -> None:
-        from cad_server.viewer.document_files import glb_beside
+        from cad._viewer.document_files import glb_beside
 
         # Windows would read each as a path of its own: a share (``\\host\share``), a drive, a folder, a stream.
         uris = ["%5C%5Chost%5Cshare%5Cx.png", "%5Cx.png", "C%3A%5Cx.png", "sub%5Cx.png", "x%3Astream.png", "ok.png"]

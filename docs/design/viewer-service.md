@@ -83,7 +83,7 @@ cad_server/
                          #   command fails by (cli_errors); and, kept apart for the bridge from
                          #   0.10.0 to 0.11.11 and deleted with it, what reads that layout
                          #   (installations, releases, proxy, arrival)
-  _runtime/              # BUILT: the viewer client and the CAD app page -- produced when
+  _static/              # BUILT: the viewer client and the CAD app page -- produced when
                          #   the wheel is packaged, never committed, never edited; no view core,
                          #   which is libcad's
 ```
@@ -426,7 +426,7 @@ held to
 a size, the least recently used first, a read counting as a use (`cad cache prune`). A model's document is its `.xbf`, which the engine keeps no copy of. On Windows neither
 is in the local application data, which Windows virtualizes for every process an app package (the Claude
 desktop app) starts. A release reads what the release before wrote and migrates it on first touch, once
-(`cad_server.engine.library`); nothing in the cache is converted.
+(`cad._state.library`); nothing in the cache is converted.
 
 Coming from 0.7 or 0.8 (named cadgen): their caches (`~/.cache/cadgen`, `%LOCALAPPDATA%\cadgen`) and the
 state files only they wrote are not read or removed by anything here; `cad doctor` says where they are,

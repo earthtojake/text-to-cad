@@ -46,4 +46,4 @@ A shape with no function -- a REPL's, a notebook cell's -- is saved instead: `ca
 "bracket.xbf")` returns the same kind of handle, its id its `.xbf`'s too (**Shapes handed over**).
 
 Ids live in the library's `cad._engine.ids`, document names (a CAD file's path or an id) in
-`cad._engine.addresses`; the live models, by id, are read from the workers' record ([engine/live.py](../../packages/cad/src/cad_server/engine/live.py)).
+`cad._engine.addresses`; the live models, by id, are read from the workers' record ([engine/live.py](../../packages/cad/src/cad/_viewer/live.py)).

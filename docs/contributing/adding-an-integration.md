@@ -102,8 +102,8 @@ write code for that tool: OCP is a dependency of `build123d`, not an integration
 - [ ] **An operation of its own**, only for such a check: a function `cad.<name>.<operation>` that is
       fully annotated and answers its operation's one result (a check's findings), named from the
       closed set (`cad.registry.INTEGRATION_OPERATIONS`), and its command
-      `cad <name> <operation> [FILE]`, generated from the function (`cad_server/cli/integrations.py`).
-      Its module, `cad_server/cli/<name>.py`, is a copy of `cli/mujoco.py` with the name changed. Pin
+      `cad <name> <operation> [FILE]`, generated from the function (`cad/_cli/integrations.py`).
+      Its module, `cad/_cli/<name>.py`, is a copy of `cli/mujoco.py` with the name changed. Pin
       both in `tests/python/packages/cad/test_registry.py` and, under
       `tests/python/packages/cad_server/`, `test_cli_commands.py` and `test_public_surface.py`. What a
       document type does for a verb is the type's operation, never here: an operation lives in one place

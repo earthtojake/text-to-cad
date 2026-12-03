@@ -26,7 +26,7 @@ from tests.python.support.paths import add_sources
 SRC = add_sources()  # the three packages' sources, as PYTHONPATH names them
 
 from cad._engine.ids import file_id, stamp  # noqa: E402
-from cad_server.viewer import handler as handler_module  # noqa: E402
+from cad._viewer import handler as handler_module  # noqa: E402
 from tests.python.support.router import router  # noqa: E402
 
 SECRET = "TOP-SECRET-BYTES"
@@ -122,7 +122,7 @@ class DrawingSourceTest(unittest.TestCase):
         code = r"""
 import http.client, json, os, sys
 from urllib.parse import quote
-from cad_server._internal.engine_host import http_factory
+from cad._viewer.host import http_factory
 from cad._engine.serve import Server
 server = Server(http_factory=http_factory)
 server.start()

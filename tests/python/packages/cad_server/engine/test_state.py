@@ -23,7 +23,7 @@ class StateTest(unittest.TestCase):
         self.state = Path(os.path.realpath(tempfile.mkdtemp(prefix="state-")))
         self.addCleanup(shutil.rmtree, self.state, True)
     def test_an_engine_record_reads_only_a_port_number(self) -> None:
-        from cad_server.engine import state
+        from cad._state import folder as state
 
         engines = self.state / state.ENGINES
         engines.mkdir(parents=True, exist_ok=True)

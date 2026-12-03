@@ -86,7 +86,7 @@ async function startDevBackend() {
     python,
     [
       "-m",
-      "cad_server.viewer",
+      "cad._viewer",
       "--host",
       "127.0.0.1",
       "--api-only",

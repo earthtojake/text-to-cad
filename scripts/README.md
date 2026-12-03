@@ -19,7 +19,7 @@ step; nothing else belongs here (one-off helpers go in `tmp/`).
 
 ## Index
 
-`bundle/` — the server's packaged runtime (`packages/cad/src/cad_server/_runtime`).
+`bundle/` — the server's packaged runtime (`packages/cad/src/cad/_static`).
 None of it is committed: the directory is gitignored end to end and the wheel is
 where those files ship, so these scripts are what produces them.
 
@@ -27,11 +27,11 @@ where those files ship, so these scripts are what produces them.
   (`release/sync-version.mjs`), then runs `pages.sh`. `--check` builds
   the runtime and asserts every required output exists, and checks the derived
   metadata (which IS committed) rather than writing it. `--clean` removes the
-  `_runtime` tree first. Called by `test.yml`, `release-publish.yml`,
+  `_static` tree first. Called by `test.yml`, `release-publish.yml`,
   `check-builds.sh`, the pre-commit hook.
 - `pages.sh` — builds the two runtime stages: `--viewer` (vite build of
   `apps/web`) and `--mcp` (vite build of `apps/mcp`: `shell.html`, the shell a host keeps, and `app.js`,
-  the app it loads from the engine), first removing any entry under `_runtime` that no stage builds, and saying so.
+  the app it loads from the engine), first removing any entry under `_static` that no stage builds, and saying so.
   `--print-outputs` lists the directories a bundle always produces; `--check` builds them and asserts each stage's
   pages (the viewer's `index.html`, the CAD app's `shell.html` and `app.js`) and the
   `THIRD_PARTY_LICENSES.txt` its build writes
@@ -164,7 +164,7 @@ where those files ship, so these scripts are what produces them.
   by the cad it hands the apps to, no server started), a model built and its page; then the script again (cad installed already,
   nothing newer for its `cad update` to bring, each copy updated); then each program moved from the state
   0.11.10's installer left. The commands it keeps off the computer's PATH are those of cad's table of apps
-  (`cad_server/plugin`). It cannot test the desktop
+  (`cad/_plugin`). It cannot test the desktop
   apps, or GitHub's `latest` branch before a release. A program missing is skipped and said, unless
   `--require` names it. Called by `real-install.yml`, which `test.yml`'s `real-install` job calls, on
   Windows, macOS and Linux, with each program pinned there. The few files of the machine's own apps and cad
@@ -249,8 +249,8 @@ where those files ship, so these scripts are what produces them.
 - `check-wheel-contents.sh` — builds the four wheels and asserts the aliases carry no package of
   their own and only `cad` at the release as their requirement; that the `cad` wheel carries the
   modules of `cad`, `cad_server` and `cad_mcp`, the engine's page and environment image,
-  the engine's README and its pages and `_runtime/{viewer,mcp}` with each page's third-party notice, and
-  nothing else at the top of `_runtime`, and the runtime with bytes identical to the bundled
+  the engine's README and its pages and `_static/{viewer,mcp}` with each page's third-party notice, and
+  nothing else at the top of `_static`, and the runtime with bytes identical to the bundled
   source; that no engine test golden ships, and no page module (the view core is libcad's). The only gate on
   package data, which fails quietly. And that `cad` requires exactly `libcad==packages/libcad/VERSION`, whose
   wheel it builds beside them in their `libcad` folder (`packages/libcad/scripts/wheel.sh`, which needs the
@@ -357,7 +357,7 @@ where those files ship, so these scripts are what produces them.
   is set). Where a person ran it and cad was here already, that cad's own `cad update` brings it up to date,
   never failing the run, its output captured and said in one line (two on a pipe); where
   cad ran it (0.11.12 and 0.11.13 do, and the bridge from earlier releases), cad is left as it is. Then `<cad> plugin install` puts the plugin into each agent app
-  (cad's table of apps, `cad_server/plugin`, with the terminal's logo and live line); a cad with no such
+  (cad's table of apps, `cad/_plugin`, with the terminal's logo and live line); a cad with no such
   command, or none at all, gets the newest release's by `uv tool run cad@latest plugin install`. Last, that
   cad's own `cad plugin update auto on` turns the switch on (`CAD_INSTALL_FAILED=1` where the plugin's step
   ended non-zero or named an app as failed). It never runs `cad plugin update` alone or `cad setup`, and passes no cad server's name for
@@ -382,7 +382,7 @@ where those files ship, so these scripts are what produces them.
   release. It installs the checkout as the `cad` uv tool, editable, with automatic updates off (the cad step is
   `install.py`'s), writes the plugin into
   `tmp/dev-plugin/text-to-cad` (its version `<VERSION>-dev.<time>`, Codex's CAD server `cad mcp`, the
-  catalog `earthtojake-dev`) and hands that folder to cad's table (`cad_server/plugin`, loaded from the
+  catalog `earthtojake-dev`) and hands that folder to cad's table (`cad/_plugin`, loaded from the
   checkout's files) in place of GitHub, so
   each app's published copy of ours goes and the development copy comes in; `--release` uninstalls the
   editable tool and runs `install.py` as it is, which hands the apps to the published cad. Developer step in
@@ -403,7 +403,7 @@ checkout's sources: the docs site's command and library references (`apps/docs/s
 `library-reference.generated.json`) and its copy of the registry (`registry.generated.json`), and @cad/core's
 table of document types (`packages/core/src/lib/documentTypes.generated.js`) and copy of the engine's look
 (`packages/core/src/lib/xbf/look.generated.js`), each by its source's own module
-(`python -m cad_server._internal.cli_reference --docs`, `cad._internal.reference --docs`, `cad.registry --docs`,
+(`python -m cad._cli.reference --docs`, `cad._internal.reference --docs`, `cad.registry --docs`,
 `cad.registry --js`, `cad._engine.render.look`'s `as_js`), in the Python the test runners take. `--check` writes
 nothing and names each stale file (exit 1). Run by hand after changing a command, a public name of the library, the
 registry or the look, which the tests that hold each file to its source ask for; tested by
@@ -439,9 +439,9 @@ only their pure helpers and the A/B tasks are tested (`tests/python/global/test_
 
 | Workflow | Branches/events | Purpose |
 | -------- | --------------- | ------- |
-| `test.yml` | pushes to and PRs against `main` and `build-test`; nightly on `main`; manual dispatch; called by `release-publish.yml` | One job per thing that has to work, each run whole on its one flag, only when the change selects it (`select_checks.py`; `docs/contributing/testing.md#ci` lists the jobs): `static` always (the version check, the tracked tree's rules, the light contracts, the API's and the share service's tests; on a pull request, what merging it releases); the package suites on Linux and Windows, in shards (`packages (Linux I/2)`, `packages (Windows I/3)`); `skills`; `js-core`, `js-ui`, `js-web`, `js-mcp`, `docs`; `fea`, `kicad`, `blender`; `packaging` bundles from clean (nothing under `_runtime/` is committed, so this is where it comes from), checks the layout, inspects the wheels and runs the installed-mode tests; `viewer-e2e` serves that bundle's viewer through the backend to the launch smoke test and the browser gates. A full run (a `VERSION` change, the nightly, a dispatch, `Publish Release`'s call) adds the release tier: the package suites on Python 3.11, the installer rehearsals and the update rehearsal (`update-rehearsal`, on Linux, macOS and Windows). `CI`, the one required check, fails when any job did. Each run records the tree it tested; a push whose tree its pull request already tested runs nothing again. Superseded PR runs are cancelled. |
+| `test.yml` | pushes to and PRs against `main` and `build-test`; nightly on `main`; manual dispatch; called by `release-publish.yml` | One job per thing that has to work, each run whole on its one flag, only when the change selects it (`select_checks.py`; `docs/contributing/testing.md#ci` lists the jobs): `static` always (the version check, the tracked tree's rules, the light contracts, the API's and the share service's tests; on a pull request, what merging it releases); the package suites on Linux and Windows, in shards (`packages (Linux I/2)`, `packages (Windows I/3)`); `skills`; `js-core`, `js-ui`, `js-web`, `js-mcp`, `docs`; `fea`, `kicad`, `blender`; `packaging` bundles from clean (nothing under `_static/` is committed, so this is where it comes from), checks the layout, inspects the wheels and runs the installed-mode tests; `viewer-e2e` serves that bundle's viewer through the backend to the launch smoke test and the browser gates. A full run (a `VERSION` change, the nightly, a dispatch, `Publish Release`'s call) adds the release tier: the package suites on Python 3.11, the installer rehearsals and the update rehearsal (`update-rehearsal`, on Linux, macOS and Windows). `CI`, the one required check, fails when any job did. Each run records the tree it tested; a push whose tree its pull request already tested runs nothing again. Superseded PR runs are cancelled. |
 | `release-prepare.yml` (`Prepare Release`) | manual dispatch (`bump` or `set_version`; `target`, `dry_run`) | Opens a release pull request of what the target already has: `bump-version.sh` on `release/X.Y.Z`, pushed and opened with `PREPARE_RELEASE_TOKEN` so its checks run. It never merges: merging the pull request releases it. `target=build-test` rehearses. |
-| `release-publish.yml` (`Publish Release`) | pushes to `main` and `build-test` that change `VERSION` (a release pull request's merge); manual dispatch (resume the commit that last moved `VERSION`) | Gate (`VERSION` past the latest tag); the record of a run that tested that tree in full, or else every `test.yml` job on it; the checked OpenAI plugin ZIP (built first, from the untouched release commit) and plugin trees; bundle, wheel build, an `unzip -l` assertion that the shipping wheel carries `_runtime`, install test, distribution artifact; then — on `main` only — PyPI upload (its own `pypi` job in the `release` environment, the only job that may mint a PyPI token; a file PyPI already holds is taken from PyPI, not uploaded again), a wait until PyPI's index lists the version, the plugin committed onto `latest`, `claude-plugin` and `codex-plugin`, and after them the docs deploy and the `v<VERSION>` tag and GitHub Release carrying the wheel, sdist and plugin ZIP. On `build-test` it prints what it would have uploaded, pushed and tagged, and stops. |
+| `release-publish.yml` (`Publish Release`) | pushes to `main` and `build-test` that change `VERSION` (a release pull request's merge); manual dispatch (resume the commit that last moved `VERSION`) | Gate (`VERSION` past the latest tag); the record of a run that tested that tree in full, or else every `test.yml` job on it; the checked OpenAI plugin ZIP (built first, from the untouched release commit) and plugin trees; bundle, wheel build, an `unzip -l` assertion that the shipping wheel carries `_static`, install test, distribution artifact; then — on `main` only — PyPI upload (its own `pypi` job in the `release` environment, the only job that may mint a PyPI token; a file PyPI already holds is taken from PyPI, not uploaded again), a wait until PyPI's index lists the version, the plugin committed onto `latest`, `claude-plugin` and `codex-plugin`, and after them the docs deploy and the `v<VERSION>` tag and GitHub Release carrying the wheel, sdist and plugin ZIP. On `build-test` it prints what it would have uploaded, pushed and tagged, and stops. |
 | `deploy-docs.yml` (`Deploy Docs`) | manual dispatch; called by `release-publish.yml` | Deploys the docs app to Vercel production from a ref (default `main`), or, dispatched with `preview`, that ref as a Vercel preview with production untouched: configures Vercel Authentication for preview deployments only, runs `vercel pull/build/deploy --prod`, and verifies the public production URLs. The site serves the install command, so a production deploy first asks PyPI's newest cad whether it has `cad plugin install` (`scripts/release/newest_cad.py`) and deploys nothing where it has not; a preview, and a ref from before that check, are not asked. |
 | `deploy-api.yml` (`Deploy API`) | pushes to `main` that change `apps/api`; manual dispatch | Deploys `api.texttocad.dev` (`apps/api`) to Vercel production after its tests (`test-api.sh`). It follows no release. |
 | `deploy-share.yml` (`Deploy Share`) | manual dispatch | Deploys the share service (`apps/share`) to Cloudflare after its tests (`test-share.sh`), with the viewer built and copied in as its assets, then checks the deployed origin (`SHARE_ORIGIN`). It follows no release. |

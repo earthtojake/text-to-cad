@@ -1,7 +1,7 @@
 """The regular display modes' look: one frozen record that both renderers draw by.
 
 ``occt.py`` draws it on OCCT's PBR raster (``finish.py``; X-ray on its Phong program), the engine
-serves its environment image at ``GET /api/look/environment`` (``cad_server.viewer``), and the viewer draws an engine document's regular modes by it through three's
+serves its environment image at ``GET /api/look/environment`` (``cad._viewer``), and the viewer draws an engine document's regular modes by it through three's
 physical materials (core's ``lib/xbf/xbfLook.js``). It is a constant of the release, the same for every
 document, so a page with no engine carries its own copy (``as_js``: the bundled ``@cad/core``'s
 ``lib/xbf/look.generated.js``, and its build's own ``studio.hdr``), and no share holds it. Preview's

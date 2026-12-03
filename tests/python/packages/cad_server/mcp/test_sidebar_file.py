@@ -20,7 +20,7 @@ from tests.python.support.paths import REPO_ROOT, SOURCE_PATH, add_sources
 
 add_sources()
 
-from cad_server._internal.file_lock import exclusive  # noqa: E402
+from cad._state.file_lock import exclusive  # noqa: E402
 from cad_server.mcp import views  # noqa: E402
 from cad_server.mcp.sidebar import SidebarViews, Views, location  # noqa: E402
 

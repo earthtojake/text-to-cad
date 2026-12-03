@@ -109,7 +109,7 @@ class CadOcct(unittest.TestCase):
             if done.returncode:
                 raise AssertionError(f"{' '.join(args)}: {done.stdout}{done.stderr}")
 
-        cls.cad = lambda *args: run("-m", "cad_server.cli", *args)
+        cls.cad = lambda *args: run("-m", "cad._cli", *args)
         for name in os.listdir(FIXTURES):
             shutil.copy(FIXTURES / name, cls.work / name)
         cls.files = {}
@@ -121,7 +121,7 @@ class CadOcct(unittest.TestCase):
                 cls.files[model, "xbf"] = (cls.work / f"{model}.xbf").read_bytes()
                 cls.files[model, "step"] = (cls.work / f"{model}.step").read_bytes()
         finally:
-            subprocess.run([sys.executable, "-m", "cad_server.cli", "stop"], cwd=cls.work, env=env,
+            subprocess.run([sys.executable, "-m", "cad._cli", "stop"], cwd=cls.work, env=env,
                            capture_output=True)
 
     @classmethod

@@ -48,18 +48,18 @@ STOPPING = (f"the {COMMAND} viewer of an earlier release was told to stop and is
             "in a few seconds")
 START_SECONDS = 60.0
 # The release a ``cad`` command holds the server it reaches to: its own, which the command line sets
-# (``cad_server.cli``). None, every other process's -- a person's own Python, a model ``cad run`` runs, a worker --
+# (``cad._cli``). None, every other process's -- a person's own Python, a model ``cad run`` runs, a worker --
 # reaches a server of any release, whose builds the worker contract alone refuses (``contract.refusal``).
 RELEASE: str | None = None
 # The release a process reaches a server of, or of a newer one (``cad mcp``, which joins a newer server).
 AT_LEAST: str | None = None
 # Whether cad's own update is switching releases now: its server stopped, or about to be, and the next starting
-# (``cad_server._internal.auto_update.switching``, which the ``cad`` command sets beside ``RELEASE``). A command that
+# (``cad._update.auto.switching``, which the ``cad`` command sets beside ``RELEASE``). A command that
 # then finds no server, or one older than its own release, waits for the next ``SWITCH_SECONDS`` at most. None: never.
 SWITCHING: Callable[[], bool] | None = None
 SWITCH_SECONDS = 30.0
 # Whether cad's own update is switching away from this process's release right now
-# (``cad_server._internal.auto_update.leaving``, which the ``cad`` command sets): the next server is the update's to
+# (``cad._update.auto.leaving``, which the ``cad`` command sets): the next server is the update's to
 # start, so ``start`` launches none meanwhile and waits for the one that answers. None: never.
 LEAVING: Callable[[], bool] | None = None
 
@@ -212,7 +212,7 @@ def _not_started(code: int) -> ConnectionError:
 
 
 # Switches that govern only the process they are set in -- ``DO_NOT_TRACK`` and
-# ``CAD_TELEMETRY`` (the distribution's ``cad_server.analytics.ENVIRONMENT``). The daemon serves
+# ``CAD_TELEMETRY`` (the distribution's ``cad._telemetry.recorder.ENVIRONMENT``). The daemon serves
 # every later client, so it is one of the "processes started for others" that go by the
 # person's saved choice, never by the switch of whichever client happened to start it. The
 # engine imports nothing of cad (law 3), so it carries the names here rather than importing them.

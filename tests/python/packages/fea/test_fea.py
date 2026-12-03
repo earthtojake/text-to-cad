@@ -501,7 +501,7 @@ class Cantilever(unittest.TestCase):
         np.testing.assert_allclose(x_mm[load], LENGTH, atol=1e-3)
 
     def test_the_cli_reports_the_same_numbers_as_json(self):
-        from cad_server import cli
+        from cad import _cli as cli
 
         out = io.StringIO()
         with redirect_stdout(out), quiet():

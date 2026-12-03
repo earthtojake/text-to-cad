@@ -220,7 +220,7 @@ for word, and tests keep the copies from drifting:
   It changes only with a person's approval ([below](#what-changes-only-with-a-persons-approval)).
 - **Commands replaced, not kept** (`tests/python/packages/cad_server/test_cli.py` holds the table): a command
   or an option the skills stop using answers in one line with the one that replaced it, from one table
-  (`_hint`, in `packages/cad/src/cad_server/cli/__init__.py`); a library spelling keeps working, with a
+  (`_hint`, in `packages/cad/src/cad/_cli/__init__.py`); a library spelling keeps working, with a
   warning, for at least one minor release. Say so in the pull request that replaces it.
 - **Show the model** (`tests/python/global/test_skill_show_the_model.py`): how to show the person what
   was made, in every skill that makes something they look at. It covers an agent with the CAD app's
@@ -258,7 +258,7 @@ part of a rewrite, a tidy-up or a fix that happens to reach them. Propose the ch
 - [ ] A rewrite or a change of method was run A/B, with the table in the pull request, and a
       rewrite was audited against the text it replaced.
 - [ ] A command the skill stops using answers with its replacement (a row of `_hint`'s table).
-- [ ] Its name is in `SKILLS` in `packages/cad/src/cad_server/plugin/source.py`, in the same release (a
+- [ ] Its name is in `SKILLS` in `packages/cad/src/cad/_plugin/source.py`, in the same release (a
       skill taken out moves to `RETIRED_SKILLS`): the names `cad plugin install` takes as ours. A copy
       under a name it does not know is someone else's, never replaced or removed
       (`tests/python/global/test_plugin_knows_the_skills_shipped.py`).

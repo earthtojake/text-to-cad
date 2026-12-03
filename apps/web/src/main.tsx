@@ -54,7 +54,7 @@ function startEngine(element: HTMLElement) {
   // The address keeps a working link, so it opens this page in another browser on this machine too.
   const stopAddressLink = keepAddressLink({ fetchLink: () => workspace.link() });
   // The page's crashes -- an error nothing caught, or one a view's boundary caught -- told to this engine for its
-  // telemetry (`cad_server/analytics.py`), each once a page and never its message.
+  // telemetry (`cad/_telemetry/recorder.py`), each once a page and never its message.
   const reportCrash = createCrashReporter(crash => workspace.activity({ crash }));
   const stopCrashes = listenForCrashes(reportCrash);
   const root = createRoot(element, {

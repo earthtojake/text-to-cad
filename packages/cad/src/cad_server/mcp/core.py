@@ -18,8 +18,8 @@ import threading
 from pathlib import Path
 from typing import Any, Callable
 
-from cad_server.viewer.http_app import Caller
-from cad_server.viewer.scanner import to_posix_path
+from cad._viewer.http_app import Caller
+from cad._viewer.scanner import to_posix_path
 
 from .protocol import INTERNAL_ERROR, INVALID_PARAMS, INVALID_REQUEST, RequestContext, RpcError
 from .server import Server

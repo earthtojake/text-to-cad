@@ -54,7 +54,7 @@ class View:
 
 class NoAnswer(Exception):
     """A view did not answer, or answered with an error: ``reason`` says which, as a failed tool call is
-    counted (``cad_server.analytics.FAILURES``) -- ``no_view``, ``timeout`` or ``view_error``."""
+    counted (``cad._telemetry.recorder.FAILURES``) -- ``no_view``, ``timeout`` or ``view_error``."""
 
     def __init__(self, message: str, reason: str) -> None:
         super().__init__(message)

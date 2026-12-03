@@ -27,7 +27,7 @@ RETIRED: dict[str, tuple[str, tuple[str, ...]]] = {
     "cad-occt": (r"(?<![\w-])cad-occt(?![\w])", ()),
     "viewcore": (r"(?<![\w])(?:viewcore|viewCore|view_core)(?:Assets)?(?:\.test)?\.(?:m?js|h|cpp|py)", ()),
     "vc_ and VC_": (r"(?<![\w])(?:vc_[a-z]|VC_[A-Z])", ()),
-    "_runtime": (r"(?<![\w])_runtime(?![\w])", ("",)),
+    "_runtime": (r"(?<![\w])_runtime(?![\w])", ()),
     # Split, so that no test that reads this file takes it for one that names an engine's folder.
     "CAD_ENGINE_ folder": (r"(?<![\w])CAD_ENGINE_" r"DIR(?![\w])", ("",)),
     "CAD_ENGINE_PORT": (r"(?<![\w])CAD_ENGINE_(?:DEFAULT_)?PORT(?![\w])", ("",)),

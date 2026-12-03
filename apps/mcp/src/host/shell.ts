@@ -26,7 +26,7 @@ import noticeCss from '../notice.css?inline';
 import { appCapability } from './capability';
 import { OPEN_IN_VIEWER, refusalOf, unreachableKey, viewerPage } from './unreachable.js';
 
-/** The engine's route that serves the CAD app's code (`cad_server/viewer/http_app.py`). */
+/** The engine's route that serves the CAD app's code (`cad/_viewer/http_app.py`). */
 export const APP_ROUTE = '/app';
 
 export interface CadShell {

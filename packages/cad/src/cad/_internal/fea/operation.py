@@ -33,7 +33,7 @@ __all__ = ["INTEGRATION", "options", "solve_for"]
 
 #: The integration a study runs with: CalculiX solves, and its registry entry names the kernel, which reads the B-rep,
 #: and netgen, which meshes it, ``alongside`` it, so the ``cad`` command runs a study in the environment of
-#: ``cad[build123d,netgen,calculix]`` when its own does not hold all three (``cad_server.cli.document_types``).
+#: ``cad[build123d,netgen,calculix]`` when its own does not hold all three (``cad._cli.document_types``).
 INTEGRATION = "calculix"
 
 def options(*, study: Any, out: Any, occurrence: str | None, deck: bool = False) -> None:

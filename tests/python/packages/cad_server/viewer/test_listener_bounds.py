@@ -12,7 +12,7 @@ import types
 import unittest
 from unittest import mock
 
-from cad_server.viewer import handler as handler_module
+from cad._viewer import handler as handler_module
 
 from .test_http_layer import ServerFixture
 
@@ -76,10 +76,10 @@ class GateOrderTest(unittest.TestCase):
     """EngineApp counts a request as use only once it has passed the gates."""
 
     def engine(self):
-        from cad_server.viewer import engine_app
+        from cad._viewer import app as engine_app
 
         server = types.SimpleNamespace(port=4242, touch=mock.Mock(), url="http://127.0.0.1:4242")
-        with mock.patch("cad_server.analytics.Recorder"):
+        with mock.patch("cad._telemetry.recorder.Recorder"):
             app = engine_app.EngineApp(server, "127.0.0.1")
         return app, server
 

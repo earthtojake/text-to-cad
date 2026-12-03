@@ -1,4 +1,4 @@
-"""A robot's files as its page reads them, against a live server (``cad_server.viewer.robot_files``): the document's
+"""A robot's files as its page reads them, against a live server (``cad._viewer.robot_files``): the document's
 read (``GET /api/documents/<id>``) lists them, with the version they are together and the facts its page finds each by,
 and ``GET /api/documents/<id>/file?name=`` sends one, so a page that resolves a robot itself resolves it again when a
 mesh file or its URDF changes.
@@ -25,7 +25,7 @@ import unittest
 from pathlib import Path
 from urllib.parse import quote
 
-from cad_server.viewer import handler as handler_module
+from cad._viewer import handler as handler_module
 from tests.python.support.router import router
 from cad._engine.ids import stamp
 
@@ -218,7 +218,7 @@ class ItListsAndSendsTheRobotsFiles(RobotFilesTestCase):
             self.assertEqual(status, 404, body)
             self.assertNotIn(SECRET, body)
         # A share of it holds none of them: its files stay inside its project.
-        from cad_server import sharing
+        from cad._share import sharing
 
         sources = sharing.file_sources(str(urdf), "urdf", projects=[])
         self.assertEqual([file.path for file in sources.files], ["arm.urdf"])
@@ -257,7 +257,7 @@ class ItListsAndSendsTheRobotsFiles(RobotFilesTestCase):
         (home / ".git").rmdir()
         from unittest import mock
 
-        from cad_server import sharing
+        from cad._share import sharing
 
         with mock.patch.dict(os.environ, {"HOME": str(home), "USERPROFILE": str(home)}):
             self.assertEqual(os.path.realpath(os.path.expanduser("~")), os.path.realpath(home))

@@ -25,7 +25,7 @@ class StoreKeepingTest(store_fixtures.StoreCase):
         import os
         from unittest import mock
 
-        from cad_server.engine.live import LiveModels
+        from cad._viewer.live import LiveModels
 
         with mock.patch.dict(os.environ, {"CAD_ENGINE_DIR": str(self.engine)}):
             return LiveModels().models()

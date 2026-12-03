@@ -31,7 +31,7 @@ the hulls used longest ago going first.
 **Where coacd is.** An integration runs where its extra is installed: the child runs this interpreter where this
 environment holds coacd (one installed with ``cad[coacd]``, or a model's whose header names it), else the Python
 of the coacd integration's environment, ``cad[coacd]`` at the installation's release, which the ``cad``
-installation's maker makes once on first need and keeps (``cad_server._internal.integration_env``, run as a module
+installation's maker makes once on first need and keeps (``cad._envs.integration_env``, run as a module
 in a process of its own, as the ``cad`` command's ``solve`` has netgen's and CalculiX's), each line of its making
 said on stderr as it comes -- offline first, from uv's cache, and the network for what that lacks; one that cannot
 reach it says so in a line. So no script names ``cad[coacd]`` in its header: a MuJoCo function run with ``cad run``,
@@ -322,7 +322,7 @@ def _told(line: str) -> None:
 
 def _made(told: Callable[[str], None]) -> str | None:
     """The Python of the coacd integration's environment, made where it is not by the ``cad`` installation's own
-    maker in a process of its own (``cad_server._internal.integration_env``, run as a module: this library imports
+    maker in a process of its own (``cad._envs.integration_env``, run as a module: this library imports
     nothing of it), its lines said to ``told``; None where this installation has no such maker (the library alone).
     ``Unavailable`` in the maker's words where it cannot be made."""
     import importlib.util
@@ -331,11 +331,11 @@ def _made(told: Callable[[str], None]) -> str | None:
     from cad._state.places import windowless
 
     try:
-        if importlib.util.find_spec("cad_server") is None:
+        if importlib.util.find_spec("cad._envs") is None:
             return None
     except (ImportError, ValueError):
         return None
-    process = subprocess.Popen([sys.executable, "-P", "-m", "cad_server._internal.integration_env", "coacd"],
+    process = subprocess.Popen([sys.executable, "-P", "-m", "cad._envs.integration_env", "coacd"],
                                stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
                                encoding="utf-8", errors="replace", **windowless())
     assert process.stderr is not None and process.stdout is not None

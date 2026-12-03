@@ -764,14 +764,14 @@ def _exported(order: dict[str, Any], spec: dict[str, Any], shown: Callable[[str]
 
 
 #: Where the file of a document id is, in a process that knows more than the id itself: the ``cad`` command's
-#: (``cad_server.engine.cli``: the library's files and its projects' folders), set as it starts; None elsewhere,
+#: (``cad._cli.engine_verbs``: the library's files and its projects' folders), set as it starts; None elsewhere,
 #: where a handle names its file itself (``_file_of``).
 LOCATE: Callable[[str], str | None] | None = None
 #: What a live worker holds of the model a document id names (``{"state", "builtAt", "source", "files", ...}``),
 #: where something in this process can tell; None: nothing tells, and every document is its file.
 LIVE: Callable[[str], dict[str, Any] | None] | None = None
 #: The Python of an environment that holds the CAD kernel, for a process whose own holds none: the ``cad``
-#: command's (``cad_server.engine.cli``: the installation's base, made on first need, saying so). None, or a
+#: command's (``cad._cli.engine_verbs``: the installation's base, made on first need, saying so). None, or a
 #: process that holds the kernel: this interpreter.
 KERNEL: Callable[[], str] | None = None
 #: Told each file an export wrote (its row: ``path``, ``kind``, ``bytes``, an xbf's ``parts``), where something in
@@ -2087,7 +2087,7 @@ def told_error(report: dict[str, Any]) -> dict[str, Any]:
     innermost last -- the whole traceback the build kept (``build._raised``), else what its text shows --
     and whether it was the engine's own, writing a file (``trace``). The server reads it to tell a mistake
     in the library's code from the model's: for a crash report, and for whether a page offers to report
-    the failure (``cad_server.analytics.told_signature``, the one rule for both)."""
+    the failure (``cad._telemetry.recorder.told_signature``, the one rule for both)."""
     trace = report.get("trace")
     raised = report.get("raised")
     found = dict(raised) if isinstance(raised, dict) and raised.get("frames") else _read(trace or report.get("error") or "")

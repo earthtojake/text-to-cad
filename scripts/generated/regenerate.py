@@ -9,7 +9,7 @@ this checkout's packages (`packages/cad/src`), never an installed cad:
 
 | File | Made by | Held by |
 | --- | --- | --- |
-| `apps/docs/src/lib/docs/cli-reference.generated.json` | `python -m cad_server._internal.cli_reference --docs` | `test_cli_reference.py` |
+| `apps/docs/src/lib/docs/cli-reference.generated.json` | `python -m cad._cli.reference --docs` | `test_cli_reference.py` |
 | `apps/docs/src/lib/docs/library-reference.generated.json` | `python -m cad._internal.reference --docs` | `test_library_reference.py` |
 | `apps/docs/src/lib/docs/registry.generated.json` | `python -m cad.registry --docs` | `test_registry.py` |
 | `packages/core/src/lib/documentTypes.generated.js` | `python -m cad.registry --js` | `test_registry.py` |
@@ -36,7 +36,7 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 SOURCES = REPO_ROOT / "packages" / "cad" / "src"
 # Each generated file, by its path in the checkout: the module that makes it and the function that returns its text.
 GENERATED = (
-    ("apps/docs/src/lib/docs/cli-reference.generated.json", "cad_server._internal.cli_reference", "as_docs_json"),
+    ("apps/docs/src/lib/docs/cli-reference.generated.json", "cad._cli.reference", "as_docs_json"),
     ("apps/docs/src/lib/docs/library-reference.generated.json", "cad._internal.reference", "as_docs_json"),
     ("apps/docs/src/lib/docs/registry.generated.json", "cad.registry", "as_docs_json"),
     ("packages/core/src/lib/documentTypes.generated.js", "cad.registry", "as_js"),

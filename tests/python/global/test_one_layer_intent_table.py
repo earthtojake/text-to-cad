@@ -21,7 +21,7 @@ class OneLayerIntentTable(unittest.TestCase):
             for path in (REPO_ROOT / "packages").rglob("*.js")
             if "node_modules" not in path.parts
             and "dist" not in path.parts
-            and "_runtime" not in path.parts
+            and "_static" not in path.parts
             and "INTENT_BY_TOKEN" in path.read_text(encoding="utf-8", errors="ignore")
         )
         self.assertEqual([], strays, f"a second layer-intent table reappeared in {strays}")

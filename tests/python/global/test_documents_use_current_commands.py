@@ -1,7 +1,7 @@
 """No document, docstring, comment or message spells a command the ``cad`` command had: each says the one it has now.
 
 A command the skills used is replaced, not kept (AGENTS.md): its old spelling runs nothing and answers in one line with
-the new one (``cad_server.cli._hint``: ``cad xbf export`` is ``cad export SRC DST``, ``cad urdf validate`` is ``cad
+the new one (``cad._cli._hint``: ``cad xbf export`` is ``cad export SRC DST``, ``cad urdf validate`` is ``cad
 inspect FILE``). A document that still teaches the old one sends its reader to
 that refusal, and an agent copies what it reads. So every tracked text file is read for a mention of ``cad`` and the
 words after it, and the command's own table judges each: whatever it answers with a hint is an earlier spelling, and a
@@ -14,7 +14,7 @@ any other earlier spelling where it is code, in a code span or a string, since "
 prose. A shell runs the command through a variable that holds it as often as by its name (``"$COMMAND_PATH" xbf
 export``, ``& $cad server stop``, the installed-mode checks' way), or by its path (``"$VENV/bin/cad" server stop``):
 each of those is the command line too. A Python program runs it from a list of arguments, where no text spells the
-line (``[cad, "stop"]``, ``run("-m", "cad_server.cli", "xbf", "inspect", path)``): the strings that follow the command
+line (``[cad, "stop"]``, ``run("-m", "cad._cli", "xbf", "inspect", path)``): the strings that follow the command
 there are read as its words (``runs``), since a cleanup that runs an earlier spelling fails no test and stops nothing.
 The sample models are no test's to read (``test_tests_are_self_contained.py``), and a generated file is its source's
 text (``scripts/generated/regenerate.py``).
@@ -37,7 +37,7 @@ from tests.python.support.paths import REPO_ROOT, add_sources
 add_sources()
 
 from cad.registry import ALIASES, DOCUMENT_TYPES, INTEGRATION_OPERATIONS, OPERATIONS  # noqa: E402
-from cad_server import cli  # noqa: E402
+from cad import _cli as cli  # noqa: E402
 
 #: The files read, by suffix: what holds text a person or an agent reads.
 SUFFIXES = (".md", ".py", ".js", ".jsx", ".mjs", ".cjs", ".mts", ".ts", ".tsx", ".json", ".jsonc", ".sh", ".ps1",
@@ -50,14 +50,14 @@ ALLOWED: dict[str, frozenset[str] | None] = {
     # The guides that say what changed, the earlier spellings among it.
     "docs/migrations/": None,
     # The table that answers each, and its tests.
-    "packages/cad/src/cad_server/cli/__init__.py": None,
+    "packages/cad/src/cad/_cli/__init__.py": None,
     "tests/python/packages/cad_server/test_cli.py": None,
     "tests/python/packages/cad_server/test_cli_commands.py": frozenset({"cad orcaslicer", "cad export",
                                                                          "cad kicad_pcb snapshot",
                                                                          "cad kicad_sch inspect"}),
     "tests/python/packages/cad_server/engine/test_engine_port.py": frozenset({"cad server"}),
     "tests/python/packages/cad_server/engine/test_viewer_service.py": frozenset({"cad server"}),
-    "packages/cad/src/cad_server/cli/server.py": frozenset({"cad server"}),
+    "packages/cad/src/cad/_cli/server.py": frozenset({"cad server"}),
     # The refusal of an .xbf of cad's earlier format, which names the command of release 0.11, the last that read it,
     # that converts one (document.unsupported), and the page and the test that say so.
     "packages/cad/src/cad/_engine/document.py": frozenset({"cad xbf export"}),
@@ -100,7 +100,7 @@ RUN = re.compile(rf'(?:"{_HOLDER}"|{_HOLDER}(?![\w}}])|"[^"\n]*[/\\]cad(?:\.exe|
 # ``CAD_PATH``), or a string that is it: its name or path, its module after ``-m``, or ``-c``'s line that calls its
 # ``main``.
 _HELD = re.compile(r"cad(?:gen)?(?:_?(?:bin|command|exe|path))?", re.IGNORECASE)
-_NAMED = re.compile(r"(?:^|[/\\])cad(?:\.exe|\.cmd)?$|^cad_server\.cli$|\bcad_server\.cli import main\b")
+_NAMED = re.compile(r"(?:^|[/\\])cad(?:\.exe|\.cmd)?$|^cad\._cli$|\bcad\._cli import main\b")
 
 
 def asked(argv: list[str]) -> list[str]:
@@ -244,16 +244,16 @@ class DocumentsUseCurrentCommands(unittest.TestCase):
             return [spelling(argv) for _line, argv in runs(source) if earlier(argv, True)]
 
         for source, named in (('run([CAD, "xbf", "export", str(a), "a.step"])', "cad xbf export"),
-                              ('self.run_("-c", "from cad_server.cli import main; raise SystemExit(main())",\n'
+                              ('self.run_("-c", "from cad._cli import main; raise SystemExit(main())",\n'
                                '          "xbf", "inspect", str(xbf), *options)', "cad xbf inspect"),
                               ('(str(venv / "bin" / "cad"), "/opt/bin/cad", "step", "dfm", part)', "cad step dfm")):
             with self.subTest(source=source):
                 self.assertEqual([named], held(source))
         for source in ('run([cls.cadgen, "server", "stop"], env=env)', 'run([cls.cadgen, "stop"], env=env)',
-                       '[sys.executable, "-m", "cad_server.cli", "status", "--json"]',
+                       '[sys.executable, "-m", "cad._cli", "status", "--json"]',
                        'run([CAD, "export", str(a), "a.step"])',
-                       '[sys.executable, "-m", "cad_server.cli", *argv]', 'self.cad("status", "--json")',
-                       '[sys.executable, "-m", "cad_server.engine", "stop"]', '_build_parser("xbf", "export")',
+                       '[sys.executable, "-m", "cad._cli", *argv]', 'self.cad("status", "--json")',
+                       '[sys.executable, "-m", "cad._cli.engine_verbs", "stop"]', '_build_parser("xbf", "export")',
                        '(["xbf", "export", "a.xbf", "a.step", "--json"], "usage")', '[git, "status"]'):
             with self.subTest(source=source):
                 self.assertEqual([], held(source))

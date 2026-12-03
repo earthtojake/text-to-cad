@@ -29,7 +29,7 @@ PLATE = """\
 class BuiltIdFoundAloneTest(WorkerCase):
     def cad(self, *args: str) -> subprocess.CompletedProcess:
         env = {**os.environ, "PYTHONPATH": str(SRC)}
-        return subprocess.run([sys.executable, "-m", "cad_server.engine", *args], cwd=self.root, env=env,
+        return subprocess.run([sys.executable, "-m", "cad._cli.engine_verbs", *args], cwd=self.root, env=env,
                               capture_output=True, text=True, timeout=300)
 
     def nothing_runs(self) -> None:

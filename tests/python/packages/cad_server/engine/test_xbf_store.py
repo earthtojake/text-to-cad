@@ -67,7 +67,7 @@ class XbfStoreTest(store_fixtures.StoreCase):
         not there, whatever holds it; else ``live`` where a live worker holds it, else ``file``."""
         from unittest import mock
 
-        from cad_server.engine.live import LiveModels
+        from cad._viewer.live import LiveModels
 
         with mock.patch.dict(os.environ, {"CAD_ENGINE_DIR": str(self.engine)}):
             live = LiveModels()
@@ -171,7 +171,7 @@ class XbfStoreTest(store_fixtures.StoreCase):
         work.mkdir(parents=True)
         dropped = work / "dropped.xbf"
         shutil.copyfile(self.xbf("cube"), dropped)  # a file another program drops in a project: nobody opens it
-        launched = viewer_service.run([sys.executable, "-m", "cad_server.viewer", "--json", "--api-only",
+        launched = viewer_service.run([sys.executable, "-m", "cad._viewer", "--json", "--api-only",
                                       str(work.parent)], cwd=self.project, env=self.env)
         self.assertEqual(launched.returncode, 0, launched.stderr)
         self.assertEqual(self.cli("stop").returncode, 0)

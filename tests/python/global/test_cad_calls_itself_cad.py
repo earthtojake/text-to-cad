@@ -6,7 +6,7 @@ name in what it prints or returns: "cad 0.11.11 is not installed on this compute
 So no string literal in their sources but a docstring contains "text-to-cad", in any case, but in an address or an
 identifier that cannot change: the repository's URL and the XML namespaces earlier files carry.
 
-One package is the product's side inside cad: ``cad_server/plugin/``, which ``cad plugin`` runs to put the plugin in the
+One package is the product's side inside cad: ``cad/_plugin/``, which ``cad plugin`` runs to put the plugin in the
 agent apps. The plugin is named text-to-cad in every app, and so are its repository, its catalogs and the marks its
 copies carry, so that package names it; nothing else does (``test_cad_names_no_skill_or_plugin.py`` holds that it is
 the one place that knows the plugin).
@@ -25,7 +25,7 @@ NAME = re.compile(r"text-to-cad", re.IGNORECASE)
 # source), and the XML namespace a URDF of an earlier release declares.
 KEPT = re.compile(r"github\.com/earthtojake/text-to-cad|https://text-to-cad\.dev/urdf", re.IGNORECASE)
 # The one package that installs the plugin in the agent apps, where the plugin's name is its name.
-PLUGIN_PACKAGE = "cad_server/plugin/"
+PLUGIN_PACKAGE = "cad/_plugin/"
 
 
 def _docstrings(tree: ast.AST) -> set[int]:

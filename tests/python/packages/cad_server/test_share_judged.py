@@ -80,8 +80,8 @@ class ShareTest(Linked):
         self.assertFalse([file.path for file in found.files if file.sha256 in digests])
 
     def test_a_footprint_that_is_a_link_to_code_or_a_secret_is_left_out_and_said(self) -> None:
-        from cad_server import sharing
-        from cad_server.cli.share import _notes
+        from cad._share import sharing
+        from cad._cli.share import _notes
 
         project, secret = self.board()
         script = self.link(project / "lib.pretty" / "a.kicad_mod", "../tool.py")
@@ -97,7 +97,7 @@ class ShareTest(Linked):
             f"to one): {script} (to tool.py), {key} (to outside the project)"])
 
     def test_a_library_folder_that_is_a_link_is_judged_as_the_folder_it_reaches(self) -> None:
-        from cad_server import sharing
+        from cad._share import sharing
 
         project, secret = self.board()
         shutil.rmtree(project / "lib.pretty")
@@ -118,7 +118,7 @@ class ShareTest(Linked):
         self.assertEqual(dict(found.links), {str(project / "lib.pretty" / "y.kicad_mod"): None})
 
     def test_a_link_to_a_design_file_inside_the_project_goes_at_its_own_path(self) -> None:
-        from cad_server import sharing
+        from cad._share import sharing
 
         project, _secret_ = self.board()
         self.link(project / "lib.pretty" / "C.kicad_mod", "R.kicad_mod")
@@ -133,7 +133,7 @@ class ShareTest(Linked):
                                              str(project / "lib.pretty" / "E.kicad_mod"): ".git/x.kicad_mod"})
 
     def test_a_robots_mesh_that_is_a_link_is_judged_as_the_file_it_reaches(self) -> None:
-        from cad_server import sharing
+        from cad._share import sharing
 
         robot = _write(self.base / "robot", {"arm.urdf": URDF, "meshes/base.stl": STL, "tools/make.py": "print(1)\n"})
         secret = _secret(self.base / "secret.env")
@@ -158,8 +158,8 @@ class ShareTest(Linked):
         self.assertEqual([file.path for file in found.files], ["arm.urdf", "meshes/base.stl"])
 
     def test_the_file_shared_through_a_link_is_judged_by_the_file_it_reaches(self) -> None:
-        from cad_server._internal.cli_errors import Failure
-        from cad_server.cli.share import _target
+        from cad._cli.errors import Failure
+        from cad._cli.share import _target
 
         secret = _secret(self.base / "secret.env")
         self.assertTrue(secret)
@@ -173,7 +173,7 @@ class ShareTest(Linked):
 
     @unittest.skipUnless(hasattr(os, "mkfifo"), "this platform makes no named pipe")
     def test_a_pipe_or_a_device_named_as_a_design_file_is_left_out_and_never_read(self) -> None:
-        from cad_server import sharing
+        from cad._share import sharing
 
         project, _secret_ = self.board()
         os.mkfifo(project / "lib.pretty" / "pipe.kicad_mod")
@@ -185,7 +185,7 @@ class ShareTest(Linked):
             self.assertIn((str(project / "lib.pretty" / "zero.kicad_mod"), "link"), found.left_out)
 
     def test_what_is_sent_is_what_was_judged_or_nothing(self) -> None:
-        from cad_server import sharing
+        from cad._share import sharing
 
         project, secret = self.board()
         found = sharing.kicad_sources(str(project / "b.kicad_pcb"), "kicad_pcb", projects=[])
@@ -208,7 +208,7 @@ class ShareTest(Linked):
                 footprint.read()  # it returns: a pipe is never opened for its bytes
 
     def test_what_a_share_holds_is_judged_by_every_segment_of_its_path(self) -> None:
-        from cad_server import sharing
+        from cad._share import sharing
 
         for path in (".git/x.step", ".claude/x.step", "a/.hidden/x.step", ".x.step", "x.py", "x.STEP.py", "run.sh",
                      "x.py.", "x.step:evil", "x.ѕtep", ".envrc", "AGENTS.md", ".vscode/tasks.json"):
@@ -241,7 +241,7 @@ class ImportTest(Linked):
     def import_(self, zipped: bytes, *args: str, document: str = "") -> Any:
         self.service.zips[self.ident] = zipped
         self.service.documents[self.ident] = document
-        return subprocess.run([sys.executable, "-m", "cad_server.cli", "import", f"{self.service.url}/{self.ident}",
+        return subprocess.run([sys.executable, "-m", "cad._cli", "import", f"{self.service.url}/{self.ident}",
                                *args, "--json"], cwd=self.here,
                               env={**os.environ, "PYTHONPATH": SOURCE_PATH, "CAD_SHARE_URL": self.service.url,
                                    "CAD_TELEMETRY": "0", "CAD_UPDATE_CHECK": "0", "PYTHONIOENCODING": "utf-8",
@@ -253,14 +253,14 @@ class ImportTest(Linked):
                               timeout=viewer_service.TIMEOUT_SECONDS)
 
     def entries(self, zipped: bytes, document: str) -> tuple[str, str | None, list[str]]:
-        from cad_server import sharing
+        from cad._share import sharing
 
         with zipfile.ZipFile(io.BytesIO(zipped)) as opened:
             top, kind, found = sharing.zip_entries(opened, document)
         return top, kind, [path for path, _info in found]
 
     def test_a_name_windows_gives_a_device_is_no_plain_segment_there(self) -> None:
-        from cad_server import sharing
+        from cad._share import sharing
 
         devices = ["CON", "prn.step", "Aux", "NUL.txt", "COM1", "lpt9.stl", "CONIN$", "conout$.urdf", "COM\u00b9",
                    "lpt\u00b3.stl", "COM\u00b2.step", "COM\u2074", "\uff23\uff2f\uff2e"]
@@ -272,7 +272,7 @@ class ImportTest(Linked):
 
     def test_a_zip_that_holds_anything_but_its_kinds_assets_and_a_source_is_refused_whole_and_nothing_is_written(
             self) -> None:
-        from cad_server import sharing
+        from cad._share import sharing
 
         member = lambda data: gzip.compress(data, mtime=0)  # noqa: E731
         model = [("model.xbf", member(b"cadgen.engine xbf/9\x00{}\x00")), ("model.py", member(b"print(1)\n")),
@@ -365,7 +365,7 @@ class ImportTest(Linked):
         self.assertEqual(list(self.here.iterdir()), [], "nothing written")
 
     def test_a_share_is_judged_by_the_kind_its_files_are_of(self) -> None:
-        from cad_server import sharing
+        from cad._share import sharing
 
         member = lambda data: gzip.compress(data, mtime=0)  # noqa: E731
         board = [("b.kicad_pcb", member(BOARD.encode())), ("fp-lib-table", member(TABLE.encode())),
@@ -394,7 +394,7 @@ class ImportTest(Linked):
 
     def test_a_zip_that_names_a_file_twice_as_another_system_reads_it_or_says_less_than_it_holds_is_refused(
             self) -> None:
-        from cad_server import sharing
+        from cad._share import sharing
 
         def crafted(*entries: tuple[str, bytes]) -> bytes:
             data = io.BytesIO()

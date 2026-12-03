@@ -1,1 +1,1 @@
-"""The server's private modules: no import stability is promised between releases."""
+"""The forwarders earlier releases run by name (see the package)."""

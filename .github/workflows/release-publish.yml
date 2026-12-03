@@ -395,13 +395,13 @@ jobs:
           wheel="$(find dist -name 'cad-[0-9]*.whl' -type f | head -n 1)"
           [ -n "$wheel" ] || { echo "no cad wheel under dist" >&2; exit 1; }
           listing="$(unzip -l "$wheel")"
-          echo "$listing" | grep -E 'cad_server/_runtime/' || true
+          echo "$listing" | grep -E 'cad/_static/' || true
           for required in \
-            cad_server/_runtime/viewer/index.html \
-            cad_server/_runtime/viewer/THIRD_PARTY_LICENSES.txt \
-            cad_server/_runtime/mcp/shell.html \
-            cad_server/_runtime/mcp/app.js \
-            cad_server/_runtime/mcp/THIRD_PARTY_LICENSES.txt; do
+            cad/_static/viewer/index.html \
+            cad/_static/viewer/THIRD_PARTY_LICENSES.txt \
+            cad/_static/mcp/shell.html \
+            cad/_static/mcp/app.js \
+            cad/_static/mcp/THIRD_PARTY_LICENSES.txt; do
             if ! printf '%s\n' "$listing" | grep -qF " $required"; then
               echo "$(basename "$wheel") does not contain $required" >&2
               echo "scripts/bundle/bundle.sh produces it; [tool.setuptools.package-data] ships it." >&2

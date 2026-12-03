@@ -13,7 +13,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from cad_server.viewer import handler as handler_module
+from cad._viewer import handler as handler_module
 from tests.python.support.router import router
 
 

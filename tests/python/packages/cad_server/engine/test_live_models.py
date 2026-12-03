@@ -60,7 +60,7 @@ class LiveModelsTest(WorkerCase):
 
     def test_a_live_worker_s_document_is_its_file_its_state_and_its_parameters(self) -> None:
         from cad._engine import record
-        from cad_server.engine.live import LiveModels
+        from cad._viewer.live import LiveModels
 
         ident, xbf = self.built()
         live = LiveModels(holder="viewer-test")
@@ -92,7 +92,7 @@ class LiveModelsTest(WorkerCase):
     def test_a_preview_is_built_by_the_live_worker_and_none_is_asked_once_it_is_gone(self) -> None:
         from cad._engine import api, record, workers
         from cad._engine.parameters import ParameterRefused
-        from cad_server.engine.live import LiveModels, Previews
+        from cad._viewer.live import LiveModels, Previews
 
         ident, xbf = self.built()
         live = LiveModels(holder="viewer-test")
@@ -143,7 +143,7 @@ class BuildsTest(WorkerCase):
         """A gated model's build started on a thread of its own, and awaited at its body."""
         from cad._engine import api
         from cad._engine.ids import file_id
-        from cad_server.engine.live import builds
+        from cad._viewer.live import builds
 
         script = self.script("gated", GATED)
         ident = file_id(script.parent / "gated.xbf")
@@ -163,7 +163,7 @@ class BuildsTest(WorkerCase):
         return script, ident, thread, answers
 
     def test_a_build_under_way_is_said_with_its_stage_and_is_idle_once_it_answered(self) -> None:
-        from cad_server.engine.live import builds
+        from cad._viewer.live import builds
 
         script, ident, thread, answers = self.gated()
         build = builds([ident, "elsewhere"])
@@ -185,7 +185,7 @@ class BuildsTest(WorkerCase):
 
     def test_a_worker_killed_under_a_build_leaves_no_build_said(self) -> None:
         from cad._engine import record
-        from cad_server.engine.live import builds
+        from cad._viewer.live import builds
 
         _script, ident, thread, answers = self.gated()
         [seen] = record.alive()
@@ -200,7 +200,7 @@ class BuildsTest(WorkerCase):
     def test_a_failed_build_is_said_with_what_failed_until_one_succeeds(self) -> None:
         from cad._engine import api
         from cad._engine.ids import file_id
-        from cad_server.engine.live import builds
+        from cad._viewer.live import builds
 
         # A model whose first build fails: its document is said failed, with the model's error, its own to correct.
         script = self.script("plate", textwrap.dedent(RAISES))

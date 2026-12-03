@@ -249,13 +249,14 @@ RULES: tuple[Rule, ...] = (
     # agent apps, on a private computer of its own.
     Rule((".github/workflows/real-install.yml", "scripts/test/real-install.py", "scripts/test/real_computer.py"),
          select(flags=["installer"]), final=True),
-    Rule(tuple(f"packages/cad/src/cad_server/{path}" for path in (
-        "cli/setup.py", "cli/auto_update.py", "_internal/install_script.py", "_internal/arrival.py",
-        "_internal/auto_update.py", "_internal/auto_update_helper.py",
-        "_internal/installations.py", "engine/service.py", "cli/plugin.py", "_internal/plugin_catch_up.py", "plugin/**",
+    Rule(tuple(f"packages/cad/src/{path}" for path in (
+        "cad/_compat/bridge/setup.py", "cad/_cli/auto_update.py", "cad/_compat/bridge/install_script.py",
+        "cad/_compat/bridge/arrival.py", "cad/_update/auto.py", "cad/_update/updater.py",
+        "cad/_compat/bridge/installations.py", "cad/_viewer/service.py", "cad/_cli/plugin.py",
+        "cad/_update/plugin_catch_up.py", "cad/_plugin/**", "cad_server/_internal/**",
         # ...and what a command says while the update switches releases: `cad update`'s steps and end, a failed
         # start's update, a command that meets the next release's server.
-        "cli/update.py", "cli/server.py", "_internal/cli_errors.py")),
+        "cad/_cli/update.py", "cad/_cli/server.py", "cad/_cli/errors.py")),
         select(flags=["installer"])),
     # ...and the client, which waits for the next release's server while the update switches.
     Rule(("packages/cad/src/cad/_engine/client.py",), select(flags=["installer"])),

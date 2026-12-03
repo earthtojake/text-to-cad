@@ -1,4 +1,4 @@
-"""cad's own update (``cad_server/_internal/auto_update.py``, its helper ``auto_update_helper.py``, ``cad update auto``,
+"""cad's own update (``cad/_update/auto.py``, its helper ``auto_update_helper.py``, ``cad update auto``,
 ``cad plugin``, and the starts that meet a newer server): on by default, for a global install alone; ``on`` only for
 one; no update without the feed or to an older release; the idle rule; the helper's command lines on POSIX and Windows,
 and what it runs, in order, never a ``cad plugin`` command; the server's rule for that command (``plugin_catch_up``): once
@@ -25,12 +25,12 @@ from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from unittest import mock
 
-import cad_server
+import cad
 from cad._engine import client
 from cad._engine.previous import version
-from cad_server import updates
-from cad_server._internal import auto_update, auto_update_helper as helper, update_check
-from cad_server.cli import auto_update as command, plugin as plugin_command
+from cad._update import newest as updates
+from cad._update import auto as auto_update, updater as helper, check as update_check
+from cad._cli import auto_update as command, plugin as plugin_command
 from tests.python.support.agent_apps import a_home_of_its_own
 
 RECEIPT = '[tool]\nrequirements = [{ name = "cad" }]\nentrypoints = [{ name = "cad" }]\n'
@@ -56,13 +56,13 @@ def compiled():
                        and os.path.normcase(os.path.realpath(module.__file__)).startswith(packages)))
 
 
-from cad_server._internal import auto_update
+from cad._update import auto as auto_update
 from cad._engine import client
 
 which = sys.argv[1]
 if which == "check":
-    from cad_server import updates
-    from cad_server._internal import update_check
+    from cad._update import newest as updates
+    from cad._update import check as update_check
 
     def trigger(*_arguments, **_options):
         compiled()
@@ -72,8 +72,8 @@ if which == "check":
             mock.patch.object(auto_update, "trigger", trigger):
         code = update_check.main()
 else:
-    import cad_server.cli as cli
-    from cad_server.cli import update
+    import cad._cli as cli
+    from cad._cli import update
 
     def look(*_arguments):
         compiled()
@@ -146,7 +146,7 @@ class Case(unittest.TestCase):
         for patch in (mock.patch.dict(os.environ, {"CAD_STATE_DIR": str(self.state),
                                                    "CAD_ENGINE_DIR": str(self.engine)}),
                       mock.patch.object(sys, "prefix", str(self.tool)),
-                      mock.patch.object(cad_server, "__version__", "0.1.0"),
+                      mock.patch.object(cad, "__version__", "0.1.0"),
                       # The uv the update runs is the stand-in on PATH; its build of the worker's environment stood in
                       # (``built``).
                       mock.patch.object(updates, "checking", return_value=True),
@@ -249,8 +249,8 @@ class SwitchesTest(Case):
         """0.10.0 to 0.11.11 kept a person's off as ``updates.automatic: false`` in the same settings file: where
         ``auto_update.on`` was never chosen, cad updates nothing and says it is off, and why; ``on`` writes ``true``,
         which wins, and the earlier key stays as it was."""
-        from cad_server.cli import doctor
-        from cad_server.settings import update_section
+        from cad._cli import doctor
+        from cad._state.settings import update_section
 
         update_section(auto_update.EARLIER_SECTION, lambda kept: {**kept, auto_update.EARLIER_KEY: False})
         self.assertEqual(auto_update.switches(), {"on": False, "earlier": True})
@@ -299,7 +299,7 @@ class PluginSwitchTest(Case):
         self.assertEqual((code, err), (0, ""))
         self.assertIn("usage: cad plugin", out)
         self.assertEqual(self.cli("--refresh", main=plugin_command.main), (0, "", ""), "what 0.11.10's updater runs")
-        from cad_server.cli import main as cad
+        from cad._cli import main as cad
 
         self.assertEqual(self.cli("plugin", "--refresh", main=cad), (0, "", ""))
 
@@ -307,7 +307,7 @@ class PluginSwitchTest(Case):
         """What ``cad plugin install`` and ``cad plugin update`` take this computer to be (``computer.Here``), in a
         test of this file: a home in the test's folder, no command but the test's stand-ins, no app's folder named
         elsewhere. A run no mock stood in for finds no agent app, and changes nothing outside that folder."""
-        from cad_server.plugin import apps, computer
+        from cad._plugin import apps, computer
         from tests.python.support.agent_apps import ELSEWHERE
 
         here = computer.Here()
@@ -323,8 +323,8 @@ class PluginSwitchTest(Case):
         (``plugin_catch_up.HardStop``), and keeps how it ended in the server's record; typed by a person, or under the
         name an earlier release gives its server's run (``CAD_INSTALL_ATTEMPT``), it runs as long as it runs. What it runs, the
         deadline's effect and the stop's are ``tests/python/packages/cad_server/plugin/test_command.py``'s."""
-        from cad_server._internal import plugin_catch_up
-        from cad_server.plugin import run
+        from cad._update import plugin_catch_up
+        from cad._plugin import run
 
         self.assertIsNone(plugin_catch_up.deadline(), "a person's own run")
         with mock.patch.dict(os.environ, {plugin_catch_up.ATTEMPT_ENV: "7.0"}):
@@ -369,7 +369,7 @@ class PluginSwitchTest(Case):
         """BRIDGE-ONLY. How the server stops an attempt of the hosted install command it began
         (``install_script._stop``): the command and what it started gone."""
         from cad._state.places import detached
-        from cad_server._internal import install_script
+        from cad._compat.bridge import install_script
 
         pids = self.tmp / "pids"
         stand_in = self.tmp / "hangs.py"
@@ -396,7 +396,7 @@ class PluginSwitchTest(Case):
         """On Windows, in a session with no interactive logon (SSH, a service), ``taskkill /T`` answers "Access denied"
         and ends nothing: ``_stop`` then ends the process itself, within its bound, and says the tree was not
         stopped. taskkill is a stand-in here; the process is real."""
-        from cad_server._internal import install_script
+        from cad._compat.bridge import install_script
 
         refused = subprocess.CompletedProcess(["taskkill"], 1)
         for answer in ({"return_value": refused}, {"side_effect": subprocess.TimeoutExpired("taskkill", 1)},
@@ -455,7 +455,7 @@ class ServerSwitchesTest(Case):
         self.assertFalse(auto_update.switches()["on"], "the server's failure is said, never written over here")
 
     def test_the_server_refuses_what_is_no_switch(self) -> None:
-        from cad_server.engine.service import switch_auto_update, switch_plugin
+        from cad._viewer.service import switch_auto_update, switch_plugin
 
         self.assertIn("failed", switch_auto_update({"op": "auto_update", "on": "yes"}))
         self.assertIn("failed", switch_plugin({"op": "plugin_auto_update"}))
@@ -469,7 +469,7 @@ class FindUvTest(Case):
     that started cad and where other installers put it."""
 
     def find(self, environ, windows=False, beside=()):
-        from cad_server._internal import base
+        from cad._envs import base
 
         return base.find_uv(environ, windows=windows, beside=beside)
 
@@ -492,7 +492,7 @@ class FindUvTest(Case):
                          os.path.normcase(str(self.uv)), "else the one on PATH (Windows spells its suffix as PATHEXT does)")
 
     def test_none_found_is_one_line_that_names_the_fix(self) -> None:
-        from cad_server._internal import base
+        from cad._envs import base
 
         with self.assertRaises(base.Refused) as refused:
             self.find({"PATH": "", "HOME": str(self.tmp / "nowhere")})
@@ -531,7 +531,7 @@ class FindUvTest(Case):
                 found.unlink()
 
     def test_beside_is_this_python_s_scripts_folder_then_homebrew_s_off_windows(self) -> None:
-        from cad_server._internal import base
+        from cad._envs import base
 
         scripts, brew = self.tmp / "scripts", self.tmp / "brew"
         scripts.mkdir()
@@ -550,7 +550,7 @@ class FindUvTest(Case):
             self.assertEqual(base.find_uv(environ, windows=True), str(scripts / "uv.exe"))
 
     def test_on_windows_winget_s_links_scoop_s_shims_and_cargo_s_and_never_a_batch_file_named_by_uv(self) -> None:
-        from cad_server._internal import base
+        from cad._envs import base
 
         profile = self.tmp / "profile"
         environ = {"PATH": "", "USERPROFILE": str(profile), "HOME": "/nowhere"}
@@ -572,7 +572,7 @@ class FindUvTest(Case):
     def test_on_windows_a_batch_file_is_never_run_and_a_real_exe_on_path_is(self) -> None:
         """Windows runs a ``.cmd`` or ``.bat`` through cmd.exe, which reads the ``<`` and ``>`` of ``cad>=X,<N`` as
         redirections: where uv is on PATH only as one, it is not found; a real ``.exe`` of the same name is."""
-        from cad_server._internal import base
+        from cad._envs import base
 
         folder = self.tmp / "shims"
         folder.mkdir()
@@ -605,7 +605,7 @@ class PipxTest(Case):
     says of any other how it is updated."""
 
     def test_a_cad_pipx_installed_does_not_update_itself_and_says_how_it_is_updated(self) -> None:
-        from cad_server.cli import doctor, update as typed
+        from cad._cli import doctor, update as typed
 
         env = self.tmp / "pipx" / "venvs" / "cad"  # pipx's environment of cad
         env.mkdir(parents=True)
@@ -676,7 +676,7 @@ class DueTest(Case):
         self.assertEqual(popen.call_args.args[0][:7], [str(self.uv), "tool", "run", "--isolated", "--managed-python",
                                                        "--from", "cad==9.0.0"],
                          "the worker runs from the very release uv built")
-        with mock.patch.object(cad_server, "__version__", "0.1.0-dev.1"), \
+        with mock.patch.object(cad, "__version__", "0.1.0-dev.1"), \
                 mock.patch.object(auto_update.subprocess, "Popen") as popen:
             (self.state / auto_update.RECORD).unlink(missing_ok=True)
             self.assertFalse(auto_update.trigger("0.2.0"), "no release to move on from: none begins")
@@ -764,7 +764,7 @@ class ScheduleTest(Case):
         for patch in (mock.patch.object(auto_update.time, "time", lambda: self.clock[0]),
                       mock.patch.object(auto_update.subprocess, "Popen"),
                       mock.patch.object(sys, "_base_executable", str(self.tmp / "python3"), create=True),
-                      mock.patch("cad_server.analytics.update", side_effect=lambda **kw: self.counted.append(kw))):
+                      mock.patch("cad._telemetry.recorder.update", side_effect=lambda **kw: self.counted.append(kw))):
             patch.start()
             self.addCleanup(patch.stop)
 
@@ -787,7 +787,7 @@ class ScheduleTest(Case):
         until = self.clock[0] + hours * auto_update.HOUR
         while self.clock[0] < until:
             for version in servers:
-                with mock.patch.object(cad_server, "__version__", version):
+                with mock.patch.object(cad, "__version__", version):
                     if self.check():
                         found = auto_update.last()
                         begun.append((version, found["wanted"], (found["at"] - self.START) / auto_update.HOUR,
@@ -922,7 +922,7 @@ class BeatTest(Case):
         counted: list[dict] = []
         with self.feed("0.2.0"), mock.patch.object(auto_update.subprocess, "Popen"), \
                 mock.patch.object(sys, "_base_executable", str(self.tmp / "python3"), create=True), \
-                mock.patch("cad_server.analytics.update", side_effect=lambda **kw: counted.append(kw)):
+                mock.patch("cad._telemetry.recorder.update", side_effect=lambda **kw: counted.append(kw)):
             self.assertTrue(auto_update.trigger("0.2.0"))
             first = auto_update.last()
             self.assertGreaterEqual(first["beat"], first["at"], "beaten at the claim, and again as uv's build ended")
@@ -977,7 +977,7 @@ class OlderRecordTest(Case):
         record, once, and every other release's count stays."""
         with self.feed("0.2.0"), mock.patch.object(auto_update.subprocess, "Popen"), \
                 mock.patch.object(sys, "_base_executable", str(self.tmp / "python3"), create=True), \
-                mock.patch("cad_server.analytics.update"):
+                mock.patch("cad._telemetry.recorder.update"):
             self.assertTrue(auto_update.trigger("0.2.0"))
             mine = auto_update.last()
             self.assertLessEqual({"release", "wanted", "from", "at", "tries", "outcome"}, set(mine))
@@ -1036,11 +1036,11 @@ class SecondProcessTest(Case):
 import json, os, sys, time
 from pathlib import Path
 from unittest import mock
-import cad_server
-from cad_server import updates
-from cad_server._internal import auto_update
+import cad
+from cad._update import newest as updates
+from cad._update import auto as auto_update
 tool, go, out, automatic = Path(sys.argv[1]), Path(sys.argv[2]), Path(sys.argv[3]), sys.argv[4] == "auto"
-with mock.patch.object(sys, "prefix", str(tool)), mock.patch.object(cad_server, "__version__", "0.1.0"), \\
+with mock.patch.object(sys, "prefix", str(tool)), mock.patch.object(cad, "__version__", "0.1.0"), \\
         mock.patch.object(updates, "checking", return_value=True), \\
         mock.patch.object(sys, "_base_executable", str(tool.parent / "python3"), create=True), \\
         mock.patch.object(auto_update, "build", return_value=("0.2.0", 0, "cad 0.2.0")), \\
@@ -1390,7 +1390,7 @@ class WorkerTest(unittest.TestCase):
         self.assertEqual(found, {"release": "0.2.0", "outcome": "installed", "from": "0.1.0", "at": 1.0, "tries": 1,
                                  "ended": found["ended"], "detail": "cad 0.2.0 runs, upgraded in place by uv",
                                  "started": "started the cad server (cad 0.2.0)", "wanted": "0.2.0",
-                                 "asked": False, "worker": cad_server.__version__})
+                                 "asked": False, "worker": cad.__version__})
         log = Path(self.told["log"]).read_text(encoding="utf-8")
         for said in ("cad's update, begun", "to 0.2.0, by uv", "$ uv tool upgrade cad", "exit 0 after",
                      "| Updated cad v0.1.0 -> v0.2.0", "$ cad server start", "stopped: gone", "ended ", ": installed"):
@@ -1832,7 +1832,7 @@ class WorkerTest(unittest.TestCase):
         the ``cad update`` that waits on the worker, a ``cad server start`` standing by for the next viewer, and the
         hourly check that began it (``update_check``). A compiled module one of them had loaded (numpy's or Pillow's ``.pyd``)
         could not be deleted, and would stop uv midway where that package changes. Each runs here by its real command
-        (``cad_server.cli.main``, ``update_check.main``) up to the moment the worker runs uv -- ``cad update`` waiting
+        (``cad._cli.main``, ``update_check.main``) up to the moment the worker runs uv -- ``cad update`` waiting
         on it (``update.look``), ``cad server start`` standing by for the next server (``auto_update.leaving``), the
         check beginning the update (``auto_update.trigger``) -- with the server, the update's own steps and uv out of
         the picture, and says which compiled modules it has loaded from the environment's site-packages: none."""
@@ -1919,7 +1919,7 @@ class WorkerTest(unittest.TestCase):
     def test_every_write_of_the_record_holds_the_state_folder_s_lock(self) -> None:
         """The record's read-change-write by the beat and the last write, each under the state folder's lock
         (``file_lock.state``, the claim's): what another process changed in between is never written back over."""
-        from cad_server._internal import file_lock
+        from cad._state import file_lock
 
         lock = Path(self.told["record"]).parent / file_lock.STATE_LOCK
         held: list[bool] = []
@@ -1941,7 +1941,7 @@ class WorkerTest(unittest.TestCase):
     def test_a_lock_that_cannot_be_taken_never_ends_the_attempt(self) -> None:
         """Where the state folder's lock cannot be taken (its file refused, the system's lock call failing), each write
         of the record is made without it (``helper.held``): the worker never dies of its record."""
-        with mock.patch("cad_server._internal.file_lock.state", side_effect=OSError(13, "Permission denied")):
+        with mock.patch("cad._state.file_lock.state", side_effect=OSError(13, "Permission denied")):
             self.record()
             beat = helper.Beat(self.told, every=3600)
             self.addCleanup(beat.stop)
@@ -2268,7 +2268,8 @@ class CauseTest(unittest.TestCase):
 
 class LauncherTest(unittest.TestCase):
     """uv's ``cad.exe`` runs ``python cad.exe``: the launcher, a zip, is ``sys.path[0]``, and a process that reads
-    package metadata through it holds it open, which Windows will not rename. Importing ``cad_server`` takes it off."""
+    package metadata through it holds it open, which Windows will not rename. Importing the command (``cad._cli``)
+    takes it off."""
 
     def path_after_import(self, *argv: str) -> list[str]:
         from tests.python.support.paths import SOURCE_PATH
@@ -2286,13 +2287,13 @@ class LauncherTest(unittest.TestCase):
         for name, gone in (("CAD.EXE", True), ("OTHER.EXE", False)):  # cad's launcher, in any case; another program's
             program = folder / name
             with zipfile.ZipFile(program, "w") as archive:
-                archive.writestr("__main__.py", "import json, sys\nimport cad_server\nprint(json.dumps(sys.path))\n")
+                archive.writestr("__main__.py", "import json, sys\nimport cad._cli\nprint(json.dumps(sys.path))\n")
             path = self.path_after_import(str(program))
             self.assertEqual(str(program) not in path, gone, name)
             if not gone:
                 self.assertEqual(path[0], str(program), "another program's zip keeps its first path entry")
         first = str(folder / "bin")
-        script = f"import json, sys\nsys.path.insert(0, {first!r})\nimport cad_server\nprint(json.dumps(sys.path))"
+        script = f"import json, sys\nsys.path.insert(0, {first!r})\nimport cad._cli\nprint(json.dumps(sys.path))"
         self.assertEqual(self.path_after_import("-c", script)[0], first)
 
 
@@ -2401,7 +2402,7 @@ class FailedStartTest(Case):
     def test_a_start_that_fails_says_so_and_begins_no_update(self) -> None:
         """A viewer that does not start is said so and nothing more: no update follows from it (an earlier release
         updated where its start failed; the hourly check begins one now, outside any start)."""
-        from cad_server.cli import server
+        from cad._cli import server
 
         err = io.StringIO()
         with self.feed("0.2.0"), \
@@ -2443,10 +2444,10 @@ class AskedTest(Case):
         """PyPI's newest release (not yanked: ``updates.pypi``'s), a new major version too: nothing holds it back,
         and the answer names nothing beside it."""
         self.assertEqual(self.asked("1.0.0"), {"ok": True, "updating": "1.0.0", "from": "0.1.0"})
-        with mock.patch.object(cad_server, "__version__", "1.4.2"):
+        with mock.patch.object(cad, "__version__", "1.4.2"):
             self.assertEqual(self.asked("2.0.0"), {"ok": True, "updating": "2.0.0", "from": "1.4.2"})
             self.assertEqual(self.asked("1.4.2"), {"ok": True, "newest": "1.4.2"})
-        with mock.patch.object(cad_server, "__version__", "0.1.0-dev.1"):
+        with mock.patch.object(cad, "__version__", "0.1.0-dev.1"):
             self.assertIn("no release", self.asked("0.2.0")["failed"])
 
     def test_begin_starts_one_attempt_counted_as_any_and_joins_the_one_underway(self) -> None:
@@ -2497,7 +2498,7 @@ class ButtonTest(Case):
                 self.assertIsNone(auto_update.button())
             with mock.patch.object(sys, "prefix", str(self.tmp)):  # not a global install
                 self.assertIsNone(auto_update.button())
-            with mock.patch.object(cad_server, "__version__", "0.1.0-dev.1"):
+            with mock.patch.object(cad, "__version__", "0.1.0-dev.1"):
                 self.assertIsNone(auto_update.button())
         for latest, offered in (("0.1.0", None), ("0.0.9", None), ("0.3.0", "0.3.0"), ("1.0.0", "1.0.0")):
             with self.subTest(latest=latest), self.feed(latest):
@@ -2607,7 +2608,7 @@ class StartTest(Case):
         for patch in (mock.patch.object(auto_update.time, "time", lambda: self.clock[0]),
                       mock.patch.object(auto_update.subprocess, "Popen", self.popen),
                       mock.patch.object(updates, "feed", side_effect=lambda **_options: self.known),
-                      mock.patch("cad_server.analytics.update", side_effect=lambda **kw: self.counted.append(kw))):
+                      mock.patch("cad._telemetry.recorder.update", side_effect=lambda **kw: self.counted.append(kw))):
             patch.start()
             self.addCleanup(patch.stop)
 
@@ -2616,7 +2617,7 @@ class StartTest(Case):
 
     def check(self) -> dict | None:
         """The hourly check run as its process runs it (``update_check.main``): the attempt it began, or None."""
-        from cad_server._internal import update_check
+        from cad._update import check as update_check
 
         before = self.popen.call_count
         self.assertEqual(update_check.main(), 0)
@@ -2625,7 +2626,7 @@ class StartTest(Case):
     def test_a_viewer_s_start_is_never_the_update_and_an_earlier_starter_s_line_still_starts_it(self) -> None:
         """Whoever starts it, a person or a command, with an earlier release's ``--starter`` or without: the viewer
         starts, and no update is begun by its start."""
-        from cad_server.engine import service
+        from cad._viewer import service
 
         err = io.StringIO()
         with mock.patch.object(service, "lock", return_value=None) as lock, \
@@ -2657,7 +2658,7 @@ class StartTest(Case):
 
     def test_a_tending_starts_the_check_and_begins_no_update_itself(self) -> None:
         self.assertFalse(hasattr(auto_update, "tend"), "no update in the tending's own process")
-        from cad_server.engine import service
+        from cad._viewer import service
 
         source = Path(service.__file__).read_text(encoding="utf-8")
         tending = source.split("    def tend(self) -> None:", 1)[1].split("\n    def ", 1)[0]
@@ -2669,7 +2670,7 @@ class StartTest(Case):
         it is still underway then, at the first tending after it has ended. Never on a timer."""
         import threading
 
-        from cad_server.engine.service import Service
+        from cad._viewer.service import Service
 
         def server():
             return types.SimpleNamespace(draining=False, stopping=threading.Event(), tidied=False,
@@ -2677,7 +2678,7 @@ class StartTest(Case):
 
         underway = [None]
         with mock.patch.object(auto_update, "tidy") as tidy, mock.patch.object(auto_update, "report"), \
-                mock.patch("cad_server._internal.base.tidy"), mock.patch("cad_server._internal.releases.tidy"), \
+                mock.patch("cad._envs.base.tidy"), mock.patch("cad._compat.bridge.releases.tidy"), \
                 mock.patch.object(auto_update, "underway", side_effect=lambda: underway[0]):
             first = server()
             Service.caught_up(first, starting=True)
@@ -2722,7 +2723,7 @@ class ServerUpdateTest(Case):
     def test_begun_at_once_whatever_is_in_flight_and_an_attempt_underway_joined(self) -> None:
         """A typed update begins at once: its switch stops this server at once, whatever is in
         flight (the worker's ``stop``)."""
-        from cad_server.engine.service import Service
+        from cad._viewer.service import Service
 
         fake = types.SimpleNamespace(working=lambda: True)
         ask = lambda request: Service.update(fake, request)  # noqa: E731
@@ -2754,7 +2755,7 @@ class ServerUpdateTest(Case):
 
     def test_a_real_server_answers_it_and_one_that_is_no_global_install_refuses(self) -> None:
         from tests.python.support import viewer_service
-        from cad_server.cli import update as typed
+        from cad._cli import update as typed
 
         env = {**os.environ, "PATH": os.environ.get("PATH", ""), "CAD_UPDATE_CHECK": "0",
                "CAD_CACHE_DIR": str(self.tmp / "cache")}
@@ -2768,11 +2769,11 @@ class ServerUpdateTest(Case):
 
 
 class UpdateCommandTest(Case):
-    """``cad update`` (``cad_server/cli/update.py``): refused for a cad that is no global install, the one line with no
+    """``cad update`` (``cad/_cli/update.py``): refused for a cad that is no global install, the one line with no
     server, an older server's answer; it waits and says how the update ended, on Windows as everywhere."""
 
     def typed(self, answer=None, *, raises: Exception | None = None, looks=(), argv=()):
-        from cad_server.cli import update as typed
+        from cad._cli import update as typed
 
         out, err = io.StringIO(), io.StringIO()
         looks = iter(looks)
@@ -2815,7 +2816,7 @@ class UpdateCommandTest(Case):
         self.assertNotIn("major", out)
 
     def test_refused_never_started_and_an_older_server_s_answer(self) -> None:
-        from cad_server.cli import update as typed
+        from cad._cli import update as typed
 
         (self.tool / "uv-receipt.toml").unlink()
         code, out, err, request = self.typed()
@@ -2951,7 +2952,7 @@ class UpdateCommandTest(Case):
                          "no server running")
 
     def test_it_gives_up_waiting_after_half_an_hour(self) -> None:
-        from cad_server.cli import update as typed
+        from cad._cli import update as typed
 
         said: list[str] = []
         clock = iter(range(0, 10_000, 100))
@@ -2965,7 +2966,7 @@ class UpdateCommandTest(Case):
         """The worker installs cad again whole (``repairing``). ``cad update`` says so once and waits for how it ends,
         which it then says as any update's end. On Windows it says so and ends instead: its own process runs from the
         environment the worker installs again, and the worker waits for it to leave."""
-        from cad_server.cli import update as typed
+        from cad._cli import update as typed
 
         switching = {"release": "0.2.0", "at": 5.0, "outcome": "underway", "phase": "switching"}
         repairing = {**switching, "phase": "repairing"}
@@ -2997,7 +2998,7 @@ class UpdateCommandTest(Case):
 
 class DoctorTest(Case):
     def test_doctor_shows_the_switches_the_install_uv_and_the_last_attempt(self) -> None:
-        from cad_server.cli import doctor
+        from cad._cli import doctor
 
         auto_update._keep(self.state / auto_update.RECORD, {"release": "0.2.0", "from": "0.1.0", "at": 0.0,
                                                             "outcome": "failed", "detail": "uv said no",
@@ -3013,7 +3014,7 @@ class DoctorTest(Case):
         self.assertRegex(lines["attempt"], r"^0\.1\.0 to 0\.2\.0 on \S+ \S+: failed \(uv said no\); cad 0\.1\.0 runs again$")
 
     def test_doctor_says_the_newest_release_pypi_names_and_the_switch_s_status_the_switch_alone(self) -> None:
-        from cad_server.cli import doctor
+        from cad._cli import doctor
 
         self.assertEqual(doctor._newest(), doctor._check("newest", doctor.INFO, "PyPI has not been read on "
                                                                                "this computer yet"))
@@ -3033,7 +3034,7 @@ class DoctorTest(Case):
     def test_doctor_says_why_each_attempt_ended_as_it_did_and_where_its_log_is(self) -> None:
         """Each outcome's line: the installer's words whatever the outcome, and the cause in plain words, a warning
         where it failed, kept the release that ran, or was lost; then the log, where there is one."""
-        from cad_server.cli import doctor
+        from cad._cli import doctor
 
         now = time.time()
         base = {"release": "0.2.0", "wanted": "0.2.0", "from": "0.1.0", "at": now, "tries": 1, "installer": "uv"}
@@ -3078,14 +3079,14 @@ class DoctorTest(Case):
         self.assertEqual(self.json_check("attempt")["status"], "warning")
 
     def json_check(self, name: str) -> dict:
-        from cad_server.cli import doctor
+        from cad._cli import doctor
 
         with mock.patch.object(doctor, "_probe_kernel", return_value=(doctor.KERNEL_OK, "/site/OCP.pyd")):
             code, out, _err = self.cli("--json", main=doctor.main)
         return next(check for check in json.loads(out)["checks"] if check["name"] == name)
 
     def test_doctor_warns_where_the_release_the_feed_names_has_had_its_tries_or_no_update_can_begin(self) -> None:
-        from cad_server.cli import doctor
+        from cad._cli import doctor
 
         self.state.mkdir(parents=True, exist_ok=True)
         (self.state / updates.FILE).write_text(json.dumps({"checked": time.time(), "feed": {
@@ -3121,7 +3122,7 @@ class DoctorTest(Case):
     def test_a_release_held_back_is_said_plainly_and_never_given_a_next_try(self) -> None:
         """A release whose last automatic try ended with its server not starting (``given_up``) is not tried again by
         itself: the attempt line says it is held back, never when it is tried next, and the line under it what to do."""
-        from cad_server.cli import doctor
+        from cad._cli import doctor
 
         self.state.mkdir(parents=True, exist_ok=True)
         (self.state / updates.FILE).write_text(json.dumps({"checked": time.time(), "feed": {
@@ -3147,7 +3148,7 @@ class DoctorTest(Case):
         self.assertEqual(more, [auto_update.advice("start_failed")])
 
     def test_the_fix_check_is_there_only_where_something_is_wrong_and_says_the_one_thing_to_do(self) -> None:
-        from cad_server.cli import doctor
+        from cad._cli import doctor
 
         def fix() -> list:
             with mock.patch.object(doctor, "_probe_kernel", return_value=(doctor.KERNEL_OK, "/site/OCP.pyd")):
@@ -3186,7 +3187,7 @@ class DoctorTest(Case):
         self.assertEqual(fix(), [], "automatic updates off: the release is the person's choice")
 
     def test_the_newest_line_says_when_the_feed_was_last_asked_for(self) -> None:
-        from cad_server.cli import doctor
+        from cad._cli import doctor
 
         for seconds, said in ((-5, ""), (0, " (asked less than a minute ago)"), (60, " (asked 1 minute ago)"),
                               (119 * 60, " (asked 119 minutes ago)"), (2 * 3600, " (asked 2 hours ago)"),
@@ -3197,8 +3198,8 @@ class DoctorTest(Case):
         self.assertIsNone(updates.asked(), "never asked on this computer")
 
     def test_doctor_shows_the_plugin_s_record(self) -> None:
-        from cad_server._internal import plugin_catch_up
-        from cad_server.cli import doctor
+        from cad._update import plugin_catch_up
+        from cad._cli import doctor
 
         self.assertEqual(doctor._catch_up(), (doctor.INFO, "no record of the plugin being up to date on this "
                                                            "computer"))
@@ -3221,7 +3222,8 @@ class PluginCatchUpTest(Case):
 
     def setUp(self) -> None:
         super().setUp()
-        from cad_server._internal import install_script, plugin_catch_up
+        from cad._compat.bridge import install_script
+        from cad._update import plugin_catch_up
 
         self.catch_up = plugin_catch_up
         # Not set and empty, the runner's way to say the server runs nothing by itself: here the rule is asked.
@@ -3232,7 +3234,7 @@ class PluginCatchUpTest(Case):
 
     def switch_on(self) -> None:
         """The switch on as an earlier setup left it, with no record (``change_plugin`` would write one)."""
-        from cad_server.settings import update_section
+        from cad._state.settings import update_section
 
         update_section(auto_update.PLUGIN_SECTION, lambda kept: {**kept, "auto_update": True})
 
@@ -3383,7 +3385,7 @@ class PluginCatchUpTest(Case):
         """A person's run (or the hosted install command's) holds the lock: the server's tending begins nothing and
         leaves the record exactly as it was, so no try is spent; with the lock free and the plugin up to date for this
         release (that run kept it), still nothing; free and not up to date, one run."""
-        from cad_server._internal import file_lock
+        from cad._state import file_lock
 
         self.switch_on()
         self.catch_up.noted("0.0.9")
@@ -3425,7 +3427,7 @@ class PluginCatchUpTest(Case):
                 self.assertFalse(self.catch_up.due(now=now + self.catch_up.RETRY_SECONDS - 1), "nor within the hour")
                 now += self.catch_up.RETRY_SECONDS
         self.assertFalse(self.catch_up.due(now=now + 100 * self.catch_up.RETRY_SECONDS), "and never again")
-        with mock.patch.object(cad_server, "__version__", "0.1.1"):
+        with mock.patch.object(cad, "__version__", "0.1.1"):
             self.assertTrue(self.catch_up.due(now=now), "a newer cad gets runs of its own")
 
     def test_two_servers_never_both_begin_and_a_run_underway_of_any_release_is_waited_for(self) -> None:
@@ -3442,7 +3444,7 @@ class PluginCatchUpTest(Case):
         self.assertIsNone(second, "the second begins none")
         popen.assert_not_called()
         self.assertEqual((self.catch_up.read()["at"], self.catch_up.read()["tries"]), (now, 1))
-        with mock.patch.object(cad_server, "__version__", "0.2.0"):  # a newer cad, the older release's run underway
+        with mock.patch.object(cad, "__version__", "0.2.0"):  # a newer cad, the older release's run underway
             self.assertFalse(self.catch_up.due(now=now + 60), "waited for")
             self.assertIsNone(self.begun(now=now + 60)[0])
             self.assertEqual(self.catch_up.read()["release"], "0.1.0")
@@ -3469,12 +3471,12 @@ class PluginCatchUpTest(Case):
             def tendings(count: int) -> None:
                 for _ in range(count):
                     for release, catcher in servers.items():
-                        with mock.patch.object(cad_server, "__version__", release):
+                        with mock.patch.object(cad, "__version__", release):
                             if catcher.tend(self.told.append):
                                 begun.append(release)
                                 record = self.catch_up.read()
                                 # The run is the installed cad's command, the newer one: its app failed again.
-                                with mock.patch.object(cad_server, "__version__", "0.1.1"), \
+                                with mock.patch.object(cad, "__version__", "0.1.1"), \
                                         mock.patch.dict(os.environ, {self.catch_up.SERVER_ENV: str(record["at"])}):
                                     self.catch_up.ended(0, failed=True)
                         now[0] += 15.0  # each server tends every 30 seconds
@@ -3533,7 +3535,7 @@ class PluginCatchUpTest(Case):
         is done is left alone. A whole command ended by it: ``plugin/test_command.py``."""
         import threading
 
-        from cad_server.plugin import computer
+        from cad._plugin import computer
 
         catch_up = self.catch_up
         self.assertEqual(catch_up.STOPPED, computer.STOPPED)
@@ -3579,14 +3581,14 @@ class PluginCatchUpTest(Case):
         self.catch_up.noted("0.1.0")
         self.assertFalse(self.catch_up.due())
         # `cad update` typed (or `uv tool upgrade cad`): the cad the server now runs is newer.
-        with mock.patch.object(cad_server, "__version__", "0.2.0"):
+        with mock.patch.object(cad, "__version__", "0.2.0"):
             self.assertTrue(self.catch_up.due())
             self.begun()
             self.assertEqual(self.catch_up.read()["release"], "0.2.0")
 
     def test_never_where_the_check_is_off_a_test_says_so_no_global_install_a_development_build_or_the_bridge_owes_it(
             self) -> None:
-        from cad_server._internal import install_script
+        from cad._compat.bridge import install_script
 
         self.switch_on()
         self.catch_up.noted("0.0.9")
@@ -3601,7 +3603,7 @@ class PluginCatchUpTest(Case):
             self.assertTrue(self.catch_up.due())
         with mock.patch.object(sys, "prefix", str(self.tmp)):  # not a global install
             self.assertFalse(self.catch_up.due())
-        with mock.patch.object(cad_server, "__version__", "0.1.0-dev.20261118"):
+        with mock.patch.object(cad, "__version__", "0.1.0-dev.20261118"):
             self.assertFalse(self.catch_up.due())
         # BRIDGE-ONLY: install mode owed is the bridge's one run; ended well, its command's last step wrote the record.
         install_script.owe("0.1.0")
@@ -3617,7 +3619,7 @@ class PluginCatchUpTest(Case):
         whatever the apps did, and where an app's step failed the plugin is then this rule's: held back no longer, and
         owed a run for the release install mode was owed for, though no run of the global install marked it (here the
         plugin's step ran a cad from uv's cache, or none could run it)."""
-        from cad_server._internal import install_script
+        from cad._compat.bridge import install_script
 
         self.switch_on()
         self.catch_up.noted("0.0.9")
@@ -3641,7 +3643,7 @@ class PluginCatchUpTest(Case):
         is ending (``FAILED_ENV``), as it did for 0.11.12 and 0.11.13, which read it the same way: ending badly, the
         switch is on and ``for`` stays as it was, so the server runs the command again for this release; ending well,
         or typed by a person, ``for`` is this release. By the command itself and by the server alike."""
-        from cad_server.engine.service import switch_plugin
+        from cad._viewer.service import switch_plugin
 
         self.catch_up.noted("0.0.9")  # an earlier run ended well, for 0.0.9
         for by_the_server in (False, True):
@@ -3674,7 +3676,7 @@ class PluginCatchUpTest(Case):
                 self.catch_up._change(lambda found: {**found, "for": "0.0.9"})
                 with mock.patch.object(client, "request", side_effect=lambda request, **_o: answer(request)) as asked, \
                         mock.patch.object(sys, "prefix", str(self.tmp)), \
-                        mock.patch.object(cad_server, "__version__", "9.0.0"):
+                        mock.patch.object(cad, "__version__", "9.0.0"):
                     self.assertTrue(plugin_command._keep(True, note=True))
                     self.catch_up.ended(0)
                 self.assertEqual(asked.call_args.args[0], {"op": "plugin_auto_update", "on": True, "release": "9.0.0",
@@ -3689,7 +3691,7 @@ class PluginCatchUpTest(Case):
         self.assertFalse((self.state / self.catch_up.RECORD).exists())
 
     def test_turning_it_on_takes_the_command_as_up_to_date_for_the_cad_that_asked(self) -> None:
-        from cad_server.engine.service import switch_plugin
+        from cad._viewer.service import switch_plugin
 
         auto_update.change_plugin(True, "0.3.0")
         self.assertEqual(self.catch_up.read()["for"], "0.3.0")
@@ -3707,7 +3709,7 @@ class PluginCatchUpTest(Case):
     def test_the_server_catches_up_then_counts_at_its_start_and_never_while_it_stops(self) -> None:
         import threading
 
-        from cad_server.engine.service import Service
+        from cad._viewer.service import Service
 
         calls: list[str] = []
         stand_in = types.SimpleNamespace(draining=False, stopping=threading.Event(), tidied=float("-inf"),
@@ -3726,7 +3728,7 @@ class UpdateCountTest(Case):
 
     def setUp(self) -> None:
         super().setUp()
-        from cad_server._internal import plugin_catch_up
+        from cad._update import plugin_catch_up
 
         self.catch_up = plugin_catch_up
 
@@ -3774,8 +3776,8 @@ class UpdateCountTest(Case):
         self.catch_up._change(lambda found: {**found, "release": "0.2.0", "at": time.time(), "tries": 1,
                                              "outcome": "underway"})
         self.assertIs(auto_update.event(record), auto_update.WAIT)
-        with mock.patch("cad_server.analytics.update") as counted, \
-                mock.patch.object(cad_server, "__version__", "0.2.0"):  # a server of the release it installed
+        with mock.patch("cad._telemetry.recorder.update") as counted, \
+                mock.patch.object(cad, "__version__", "0.2.0"):  # a server of the release it installed
             self.assertFalse(auto_update.report(), "waits for it")
         counted.assert_not_called()
         for outcome in ("ok", "failed"):
@@ -3799,16 +3801,16 @@ class UpdateCountTest(Case):
         self.ended()
         self.catch_up._change(lambda found: {**found, "release": "0.2.0", "at": time.time(), "tries": 1,
                                              "outcome": "underway"})
-        with mock.patch("cad_server.analytics.update") as counted, \
+        with mock.patch("cad._telemetry.recorder.update") as counted, \
                 mock.patch.object(auto_update.subprocess, "Popen"), \
                 mock.patch.object(sys, "_base_executable", str(self.tmp / "python3"), create=True):
-            with mock.patch.object(cad_server, "__version__", "0.2.0"):  # a server of the release it installed
+            with mock.patch.object(cad, "__version__", "0.2.0"):  # a server of the release it installed
                 self.assertFalse(auto_update.report(), "the server's own count waits for it")
             counted.assert_not_called()
             self.assertTrue(auto_update.trigger("0.2.1", automatic=False))
         counted.assert_called_once_with(earlier="0.1.0", outcome="installed", reason=None, tries=1, installer="uv",
                                         asked=False, plugin="underway", cause=None)
-        from cad_server import analytics
+        from cad._telemetry import recorder as analytics
 
         self.assertEqual(analytics._update_event("0.1.0", "installed", None, 1, "uv", False, "underway")["plugin"],
                          "underway", "a word the sender keeps and sends")
@@ -3818,7 +3820,7 @@ class UpdateCountTest(Case):
         """``cause`` (schema 13's) on every outcome but ``installed``, a word of that outcome's (``UPDATE_CAUSES``);
         none given, ``none`` (an update a release before it kept). Every word an attempt's record keeps is sent for
         one outcome or another."""
-        from cad_server import analytics
+        from cad._telemetry import recorder as analytics
 
         def made(outcome: str, cause: object) -> dict | None:
             return analytics._update_event("0.1.0", outcome, "upgrade" if outcome in ("failed", "restored") else None,
@@ -3841,14 +3843,14 @@ class UpdateCountTest(Case):
 
     def test_counted_once_and_marked_so(self) -> None:
         self.ended(outcome="failed", detail="uv said no", restored=True)
-        with mock.patch("cad_server.analytics.update") as counted:
+        with mock.patch("cad._telemetry.recorder.update") as counted:
             self.assertTrue(auto_update.report())
             self.assertFalse(auto_update.report(), "once")
         counted.assert_called_once_with(earlier="0.1.0", outcome="restored", reason="upgrade", tries=1,
                                         installer="uv", asked=False, plugin="none", cause="none")
         self.assertTrue(auto_update.last()["reported"])
         auto_update._keep(self.state / auto_update.RECORD, {"release": "0.2.0", "at": time.time(), "outcome": "underway"})
-        with mock.patch("cad_server.analytics.update") as counted:
+        with mock.patch("cad._telemetry.recorder.update") as counted:
             self.assertFalse(auto_update.report(), "underway: nothing ended yet")
         counted.assert_not_called()
         (self.state / auto_update.RECORD).unlink()
@@ -3860,24 +3862,24 @@ class UpdateCountTest(Case):
         arrived where it did not. Such a server leaves it for the new release's; an outcome that installed nothing
         newer is the release before's to count, which runs again."""
         self.ended()  # 0.1.0 to 0.2.0; this process is 0.1.0's
-        with mock.patch("cad_server.analytics.update") as counted:
+        with mock.patch("cad._telemetry.recorder.update") as counted:
             self.assertFalse(auto_update.report(), "the release left")
-            with mock.patch.object(cad_server, "__version__", "0.1.5"):
+            with mock.patch.object(cad, "__version__", "0.1.5"):
                 self.assertFalse(auto_update.report(), "another release")
             counted.assert_not_called()
             self.assertFalse(auto_update.last().get("reported"), "left for the release it installed")
-            with mock.patch.object(cad_server, "__version__", "0.2.0"):
+            with mock.patch.object(cad, "__version__", "0.2.0"):
                 self.assertTrue(auto_update.report())
         counted.assert_called_once_with(earlier="0.1.0", outcome="installed", reason=None, tries=1, installer="uv",
                                         asked=False, plugin="none", cause=None)
         self.ended(outcome="failed", detail="uv said no", restored=True)
-        with mock.patch("cad_server.analytics.update") as counted:
+        with mock.patch("cad._telemetry.recorder.update") as counted:
             self.assertTrue(auto_update.report(), "the release before runs again: its own count")
         counted.assert_called_once()
 
     def test_a_new_attempt_counts_the_one_before_it_replaces(self) -> None:
         self.ended(outcome="failed", detail="uv said no", release="0.2.0")
-        with mock.patch("cad_server.analytics.update") as counted, \
+        with mock.patch("cad._telemetry.recorder.update") as counted, \
                 mock.patch.object(auto_update.subprocess, "Popen"), \
                 mock.patch.object(sys, "_base_executable", str(self.tmp / "python3"), create=True):
             self.assertTrue(auto_update.trigger("0.2.1", automatic=False))
@@ -3892,7 +3894,7 @@ class UpdateCountTest(Case):
         auto_update._keep(self.state / auto_update.RECORD, {"release": "0.2.0", "wanted": "0.2.0", "from": "0.1.0",
                                                             "at": now, "tries": 1, "outcome": "underway",
                                                             "installer": "uv", "asked": False})
-        with mock.patch("cad_server.analytics.update") as counted:
+        with mock.patch("cad._telemetry.recorder.update") as counted:
             self.assertFalse(auto_update.report(), "underway")
             with mock.patch.object(auto_update.time, "time", return_value=now + auto_update.RETRY_SECONDS):
                 self.assertTrue(auto_update.report())
@@ -3904,7 +3906,7 @@ class UpdateCountTest(Case):
                                                             "at": now - auto_update.RETRY_SECONDS, "tries": 1,
                                                             "outcome": "underway", "cause": "helper_crash",
                                                             "installer": "uv"})
-        with mock.patch("cad_server.analytics.update") as counted, \
+        with mock.patch("cad._telemetry.recorder.update") as counted, \
                 mock.patch.object(auto_update.subprocess, "Popen"), \
                 mock.patch.object(sys, "_base_executable", str(self.tmp / "python3"), create=True):
             self.assertTrue(auto_update.trigger("0.2.1", automatic=False))
@@ -3918,7 +3920,7 @@ class BlockedCountTest(Case):
 
     def test_counted_once_for_each_release_and_never_where_none_is_due(self) -> None:
         with mock.patch.object(auto_update, "find_uv", return_value=None), \
-                mock.patch("cad_server.analytics.update") as counted:
+                mock.patch("cad._telemetry.recorder.update") as counted:
             with self.feed("0.1.0"):
                 self.assertIsNone(auto_update.due(), "nothing newer: none due, none counted")
             counted.assert_not_called()
@@ -3941,17 +3943,17 @@ class BlockedCountTest(Case):
                 self.assertIsNone(auto_update.due())
             self.assertEqual(counted.call_count, 2, "once more for a newer release")
         self.assertFalse((self.state / auto_update.RECORD).exists(), "no attempt: nothing kept of one")
-        with mock.patch("cad_server.analytics.update") as counted, self.feed("0.2.2"), \
+        with mock.patch("cad._telemetry.recorder.update") as counted, self.feed("0.2.2"), \
                 mock.patch.object(auto_update, "pinned", return_value=True):
             self.assertIsNone(auto_update.due())
         counted.assert_called_once_with(earlier="0.1.0", outcome="blocked", tries=0, installer="uv", asked=False,
                                         cause="pinned")
-        with mock.patch("cad_server.analytics.update") as counted, self.feed("0.2.3"):
+        with mock.patch("cad._telemetry.recorder.update") as counted, self.feed("0.2.3"):
             self.assertEqual(auto_update.due(), "0.2.3", "one that can begin is due")
         counted.assert_not_called()
 
     def test_the_count_is_one_the_sender_keeps(self) -> None:
-        from cad_server import analytics
+        from cad._telemetry import recorder as analytics
 
         self.assertIsNotNone(analytics._update_event("0.1.0", "blocked", None, 0, "uv", False, "none", "no_switch"))
         self.assertIsNone(analytics._update_event("0.1.0", "blocked", None, 1, "uv", False, "none", "no_switch"))
@@ -4018,7 +4020,7 @@ class StartFailedRuleTest(Case):
 class NoticeTest(Case):
     """A global install with automatic updates on that has stayed behind a release for three days
     says so in one line on stderr after a command's own output, at most once a day (``auto_update.notice``, said by
-    ``cad_server.cli``): never where cad is current, automatic updates are off, an update is underway, or a release
+    ``cad._cli``): never where cad is current, automatic updates are off, an update is underway, or a release
     came out less than three days ago; never on stdout; nothing where its record cannot be written. A clock of the
     test's own (``now=``)."""
 
@@ -4131,7 +4133,7 @@ class NoticeTest(Case):
             self.assertIsNone(self.notice(later), "never raises")
 
     def run_cad(self, *argv: str) -> tuple[int, str, str]:
-        from cad_server import cli
+        from cad import _cli as cli
 
         return self.cli(*argv, main=cli.main)
 
@@ -4148,11 +4150,11 @@ class NoticeTest(Case):
             self.assertNotIn(line, err)
             for argv in (("cache", "dir", "--help"), ("cache", "dir", "--json"), ("doctor",), ("update", "auto", "status"),
                          ("telemetry",), ("requirement",)):
-                with self.subTest(argv=argv), mock.patch("cad_server.cli.doctor._probe_kernel",
+                with self.subTest(argv=argv), mock.patch("cad._cli.doctor._probe_kernel",
                                                          return_value=("ok", "/site/OCP.pyd")):
                     _code, out, err = self.run_cad(*argv)
                     self.assertNotIn(line, out + err)
-            with mock.patch("cad_server.cli._output_gone", return_value=True):
+            with mock.patch("cad._cli._output_gone", return_value=True):
                 self.assertNotIn(line, self.run_cad("cache", "dir")[2], "its output's reader gone")
             code, out, err = self.run_cad("cache", "dir")
             self.assertEqual((code, out), (0, f"{cache}\n"), "never on stdout")
@@ -4195,14 +4197,14 @@ class SwitchingTest(Case):
     def test_a_server_of_the_release_being_left_starts_none_while_the_update_switches(self) -> None:
         """``leaving``: between the server the update stopped and the next release's, a start of the release being
         left would take the next one's place, and be taken for the server the update waits to see gone."""
-        from cad_server.engine import service
+        from cad._viewer import service
 
         self.assertFalse(auto_update.leaving(), "no record")
         self.keep(phase="building")
         self.assertFalse(auto_update.leaving(), "nothing has stopped yet")
         self.keep(phase="switching")
         self.assertTrue(auto_update.leaving(), "this release (0.1.0) is the one being left")
-        with mock.patch.object(cad_server, "__version__", "0.2.0"):
+        with mock.patch.object(cad, "__version__", "0.2.0"):
             self.assertFalse(auto_update.leaving(), "the next release's server is the one to start")
         with mock.patch.dict(os.environ, {auto_update.WORKER_ENV: json.dumps(auto_update.last()["at"])}):
             self.assertFalse(auto_update.leaving(), "the worker's own start of it, where its repair goes back to it")
@@ -4232,7 +4234,7 @@ class SwitchingTest(Case):
         lock.assert_called_once()
 
     def test_the_cad_command_sets_the_hook_where_it_holds_its_release(self) -> None:
-        from cad_server import cli
+        from cad import _cli as cli
 
         fake = types.SimpleNamespace(RELEASE=None, SWITCHING=None, LEAVING=None)
         cli._hold_to_release(fake)
@@ -4369,7 +4371,7 @@ class SwitchingTest(Case):
         self.assertEqual((type(found), looks), (client.NotRunning, 1), "a hook that fails is no switch")
 
     def test_a_command_of_the_release_before_that_meets_the_one_after_says_so_in_one_line(self) -> None:
-        from cad_server._internal.cli_errors import classify
+        from cad._cli.errors import classify
 
         error = client.OtherRelease.met("0.2.0", "0.1.0")
         self.assertEqual((error.theirs, error.mine), ("0.2.0", "0.1.0"))
@@ -4408,7 +4410,7 @@ class CutShortTest(unittest.TestCase):
                 self.assertRaises(client.OtherRelease) as met:
             client._exchange(self.closed(), {"op": "status"})
         self.assertEqual((met.exception.theirs, met.exception.mine), ("0.2.0", "0.1.0"))
-        from cad_server._internal.cli_errors import classify
+        from cad._cli.errors import classify
 
         with mock.patch.object(auto_update, "installed", return_value="0.2.0"):
             self.assertEqual(str(classify(met.exception)),

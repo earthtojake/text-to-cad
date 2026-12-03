@@ -80,7 +80,7 @@ class CommandTest(unittest.TestCase):
 
     def cad(self, *argv: str, cwd: Path | None = None) -> tuple[int, str, str]:
         """``cad ARGV`` with both outputs in a pipe: its exit status, and the outputs read strictly as UTF-8."""
-        done = subprocess.run([sys.executable, "-m", "cad_server.cli", *argv], cwd=cwd or self.folder, env=self.env,
+        done = subprocess.run([sys.executable, "-m", "cad._cli", *argv], cwd=cwd or self.folder, env=self.env,
                               stdin=subprocess.DEVNULL, capture_output=True, timeout=300)
         return done.returncode, done.stdout.decode("utf-8"), done.stderr.decode("utf-8")
 
@@ -94,7 +94,7 @@ class CommandTest(unittest.TestCase):
         project.mkdir()
         (project / "say.py").write_text(f"import sys\nprint({SAID!r})\nprint({SAID!r}, file=sys.stderr)\n",
                                         encoding="utf-8")
-        self.addCleanup(subprocess.run, [sys.executable, "-m", "cad_server.engine", "stop"], env=self.env,
+        self.addCleanup(subprocess.run, [sys.executable, "-m", "cad._cli.engine_verbs", "stop"], env=self.env,
                         capture_output=True, timeout=120)
         viewer_service.start(self.env)  # which makes the program's environment
         code, out, err = self.cad("run", "say.py", cwd=project)

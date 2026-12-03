@@ -14,9 +14,9 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from cad_server import updates
-from cad_server._internal import auto_update
-from cad_server.viewer import handler as handler_module
+from cad._update import newest as updates
+from cad._update import auto as auto_update
+from cad._viewer import handler as handler_module
 from tests.python.support.router import router
 
 

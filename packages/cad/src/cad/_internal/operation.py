@@ -43,7 +43,7 @@ from typing import Any
 __all__ = ["REASONS", "main"]
 
 #: The exceptions that are the caller's mistake, by ``(module, class)``, and the reason the server's command
-#: says each by (``cad_server._internal.cli_errors.REASONS``): told by name, nothing of the engine imported.
+#: says each by (``cad._cli.errors.REASONS``): told by name, nothing of the engine imported.
 REASONS: dict[tuple[str, str], str] = {
     ("cad._internal.refused", "ArgumentRefused"): "invalid_argument",
     ("cad._engine.serve", "NotHeld"): "not_found",

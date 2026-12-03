@@ -1131,7 +1131,7 @@ class DaemonFileTest(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.state, ignore_errors=True)
 
         def cli(*args: str) -> subprocess.CompletedProcess:
-            return subprocess.run([sys.executable, "-m", "cad_server.engine", *args], cwd=self.folder, env=env,
+            return subprocess.run([sys.executable, "-m", "cad._cli.engine_verbs", *args], cwd=self.folder, env=env,
                                   capture_output=True, text=True, timeout=300)
 
         self.cli = cli

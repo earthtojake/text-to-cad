@@ -14,7 +14,7 @@ import unittest
 from pathlib import Path
 from urllib.parse import quote, urlsplit
 
-from cad_server.viewer.engine_app import LINK_EXPIRED_PAGE, TOKEN_NEEDED_PAGE, sign
+from cad._viewer.app import LINK_EXPIRED_PAGE, TOKEN_NEEDED_PAGE, sign
 from tests.python.support import viewer_service
 
 
@@ -22,7 +22,7 @@ class LinkLifetimeTest(unittest.TestCase):
     def test_a_link_is_admitted_after_a_day_and_after_years_and_the_token_rotated_ends_it(self):
         from unittest import mock
 
-        from cad_server.viewer import engine_app
+        from cad._viewer import app as engine_app
 
         master = 'm' * 43
         link = engine_app.link_of(master)
@@ -36,7 +36,7 @@ class LinkLifetimeTest(unittest.TestCase):
     def test_a_token_s_link_is_one_text_at_any_time_and_another_token_s_another(self):
         from unittest import mock
 
-        from cad_server.viewer import engine_app
+        from cad._viewer import app as engine_app
 
         master = 'm' * 43
         app = engine_app.EngineApp.__new__(engine_app.EngineApp)  # its link alone: no server, no recorders
@@ -78,14 +78,14 @@ class LauncherTest(unittest.TestCase):
 
     def stop_engine(self):
         pid = viewer_service.engine_pid(self.env)
-        done = subprocess.run([sys.executable, '-m', 'cad_server.engine', 'stop'],
+        done = subprocess.run([sys.executable, '-m', 'cad._cli.engine_verbs', 'stop'],
                               env=self.env, capture_output=True, text=True, timeout=90)
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertTrue(viewer_service.await_exit(pid), "the stopped engine leaves the test's folder")
 
 
     def launch(self, *args, cwd=None, ok=True, reason='failed'):
-        done = subprocess.run([sys.executable, '-m', 'cad_server.viewer', '--json', '--dist', str(self.dist), *args],
+        done = subprocess.run([sys.executable, '-m', 'cad._viewer', '--json', '--dist', str(self.dist), *args],
                               env=self.env, cwd=cwd or self.root, capture_output=True, text=True, timeout=60)
         if not ok:
             # The launch answers in JSON: its failure is its one document on stdout, the contract's, and its
@@ -132,7 +132,7 @@ class LauncherTest(unittest.TestCase):
         status, _, body = self.get(launched, page[len(launched['apiUrl']):], token=False)
         self.assertEqual((status, body), (200, b'<html>viewer</html>'))
         # Without --json, the same page is the line printed, after each file's.
-        done = subprocess.run([sys.executable, '-m', 'cad_server.viewer', '--no-open', '--dist', str(self.dist),
+        done = subprocess.run([sys.executable, '-m', 'cad._viewer', '--no-open', '--dist', str(self.dist),
                                'work', 'work/STL/tag.stl'], env=self.env, cwd=self.root, capture_output=True, text=True,
                               timeout=60)
         self.assertEqual(done.returncode, 0, done.stderr)
@@ -210,8 +210,8 @@ class LauncherTest(unittest.TestCase):
         # The engine refuses the same FILEs by the same rule, for a launch that did not check them first.
         from unittest import mock
 
-        from cad_server.viewer.engine_app import EngineApp
-        from cad_server.viewer.main import Unopened
+        from cad._viewer.app import EngineApp
+        from cad._viewer.main import Unopened
 
         for name, reason in (('model.py', 'wrong_type'), ('gone.step', 'not_found')):
             with self.subTest(name=name), self.assertRaises(Unopened) as refused:
@@ -333,7 +333,7 @@ class LauncherTest(unittest.TestCase):
         # one that is not there, said in the contract's one document -- never a traceback.
         gone = self.root / 'gone'
         gone.mkdir()
-        launcher = [sys.executable, '-m', 'cad_server.viewer', '--json', '--dist', str(self.dist)]
+        launcher = [sys.executable, '-m', 'cad._viewer', '--json', '--dist', str(self.dist)]
 
         def launch(*args):
             return subprocess.run(['sh', '-c', 'cd "$0" && rmdir "$0" && exec "$@"', str(gone), *launcher, *args],
@@ -352,7 +352,7 @@ class LauncherTest(unittest.TestCase):
             'reason': 'not_found'}), done.stderr)
 
     def test_api_only_needs_no_built_client(self):
-        done = subprocess.run([sys.executable, '-m', 'cad_server.viewer', '--api-only', '--json'],
+        done = subprocess.run([sys.executable, '-m', 'cad._viewer', '--api-only', '--json'],
                               env=self.env, cwd=self.root, capture_output=True, text=True, timeout=60)
         self.assertEqual(done.returncode, 0, done.stderr)
         launch = json.loads(done.stdout)

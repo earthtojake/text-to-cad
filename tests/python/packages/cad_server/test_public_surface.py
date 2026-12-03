@@ -25,8 +25,8 @@ import sys
 import unittest
 import warnings
 
-from cad_server import cli
-from cad_server._internal.cli_from_function import (JSON_FLAG_DEST, NotDerivable, cli_from_function, function_parameters, parser_dests)
+from cad import _cli as cli
+from cad._cli.from_function import JSON_FLAG_DEST, NotDerivable, cli_from_function, function_parameters, parser_dests
 
 # The manifest: robot namespace -> exactly the names it exports. A robot description is an authored file, so there
 # is nothing to declare; its check is ``cad.inspect``'s (``cad.<type>.validate`` an alias, kept out of ``__all__``),
@@ -49,7 +49,7 @@ FILE = {"xbf": "part.xbf", "step": "part.step", "stl": "part.stl", "glb": "part.
 # a mode's with its flag too (``inspect step --ranges``), which the parser takes beside the signature.
 MIRRORS: dict[str, tuple[str, str]] = {
     # The mujoco integration's check of a MuJoCo model's file, which is no document type: run here, or where
-    # mujoco is not installed, in cad[mujoco]'s environment (``cad_server.cli.integrations``).
+    # mujoco is not installed, in cad[mujoco]'s environment (``cad._cli.integrations``).
     "mujoco check": ("cad.mujoco", "check"),
     # KiCad's own checks: its design rule check of a saved board and its electrical rules check of a schematic, the
     # kicad integration's, run by its kicad-cli.
@@ -84,7 +84,7 @@ ADAPTERS: dict[str, frozenset[str]] = {
     # The install command run now (`update`), or (`update auto`) whether cad's automatic update runs it after it; and
     # the hidden --refresh the updater of 0.11.10 runs, which does nothing.
     "plugin": frozenset({"command", "install", "update", "refresh"}),
-    # The engine's verbs (cad_server.engine.cli), each type's: a document's export (a model's, a STEP's) meshes a GLB,
+    # The engine's verbs (cad._cli.engine_verbs), each type's: a document's export (a model's, a STEP's) meshes a GLB,
     # an STL or a 3MF to a tolerance and an angle, and takes a robot description's joints from a zero state; a
     # mesh's, to the other mesh kinds, does neither. Each names the kind it writes (--as), agreeing with its file's.
     **{f"export {document_type}": frozenset({"source", "destinations", "as_", "tolerance", "angle", "zero", "json"})
@@ -148,8 +148,8 @@ def _commands() -> set[str]:
     """Every command the dispatcher answers: each verb's runner of each type (``dfm step``, a mode's with its flag:
     ``inspect step --ranges``), each integration's operation on its tool's own files, and the rest."""
     from cad.registry import MODES, operation_for, types_for
-    from cad_server.cli.integrations import OPERATIONS as INTEGRATION_OPERATIONS
-    from cad_server.cli.verbs import VERBS
+    from cad._cli.integrations import OPERATIONS as INTEGRATION_OPERATIONS
+    from cad._cli.verbs import VERBS
 
     found = {name for name in cli._COMMANDS if name not in VERBS}
     for verb in VERBS:
@@ -163,7 +163,7 @@ def _parser(name: str):
     """A command's parser, as the dispatcher reads its command line: a verb's of its type's file, with a mode's
     flag (``inspect step --ranges``)."""
     words = name.split()
-    from cad_server.cli.verbs import VERBS
+    from cad._cli.verbs import VERBS
 
     if words[0] in VERBS:
         return cli.build_parser_for(words[0], [FILE[words[1]], *words[2:]])
@@ -217,15 +217,15 @@ class Manifest(unittest.TestCase):
                         "sdf", "sdf validate", "sdf snapshot", "xbf export", "step export", "urdf validate",
                         "kicad_pcb drc", "kicad_sch erc", "model export", "orcaslicer presets"):
             self.assertNotIn(command, _commands())
-        for module in ("cad_server.cli.build", "cad._engine.shape_input", "cad_server.cli.step_build", "cad_server.cli.step_snapshot", "cad_server.cli.stl_build",
-                       "cad_server.cli.where", "cad_server.cli.store", "cad_server.cli.daemon", "cad_server.cli.daemon_status", "cadgen.store", "cadgen.daemon",
-                       "cad_server.cli.install", "cad_server.cli.mcp", "cad_server.cli.inspect", "cad_server.cli.urdf_validate",
-                       "cad_server.cli.sdf_validate", "cad_server.cli.srdf_validate", "cad_server.kicad.schematic",
-                       "cad_server.cli.mjcf", "cad.mjcf", "cad._engine.mjcf_source", "cad_server.cli.retired",
-                       "cad_server._internal.leftovers", "cad_server.cli.sdf", "cad.sdf", "cad._engine.sdf_source",
-                       "cad_server.cli.xbf", "cad_server.cli.step", "cad_server.cli.urdf", "cad_server.cli.model",
-                       "cad_server.cli.serve",
-                       "cad_server.cli.orcaslicer"):
+        for module in ("cad._cli.build", "cad._engine.shape_input", "cad._cli.step_build", "cad._cli.step_snapshot", "cad._cli.stl_build",
+                       "cad._cli.where", "cad._cli.store", "cad._cli.daemon", "cad._cli.daemon_status", "cadgen.store", "cadgen.daemon",
+                       "cad._cli.install", "cad._cli.mcp", "cad._cli.inspect", "cad._cli.urdf_validate",
+                       "cad._cli.sdf_validate", "cad._cli.srdf_validate", "cad_server.kicad.schematic",
+                       "cad._cli.mjcf", "cad.mjcf", "cad._engine.mjcf_source", "cad._cli.retired",
+                       "cad_server._internal.leftovers", "cad._cli.sdf", "cad.sdf", "cad._engine.sdf_source",
+                       "cad._cli.xbf", "cad._cli.step", "cad._cli.urdf", "cad._cli.model",
+                       "cad._cli.serve",
+                       "cad._cli.orcaslicer"):
             with self.subTest(module=module), self.assertRaises(ModuleNotFoundError), warnings.catch_warnings():
                 warnings.simplefilter("ignore", FutureWarning)  # cad's deprecation, not this test's subject
                 importlib.import_module(module)
@@ -296,8 +296,8 @@ class Manifest(unittest.TestCase):
         self.assertNotIn("deleted", str(caught.exception))
 
     def test_the_engines_verbs_are_commands_of_their_own(self):
-        # One parser per verb, named by the command that runs it: every type's options (cad_server.cli.verbs), and
-        # the server's process control (cad_server.engine.cli).
+        # One parser per verb, named by the command that runs it: every type's options (cad._cli.verbs), and
+        # the server's process control (cad._cli.engine_verbs).
         for verb in ("export", "snapshot", "inspect", "dfm", "fea", "server"):
             with self.subTest(verb=verb):
                 self.assertEqual(cli.build_parser_for(verb).prog, f"cad {verb}")
@@ -358,7 +358,7 @@ class ImportBudget(unittest.TestCase):
         commands = [*MIRRORS, *ADAPTERS]
         code = (
             "import sys\n"
-            "from cad_server import cli\n"
+            "from cad import _cli as cli\n"
             f"files = {FILE!r}\n"
             f"verbs = {('export', 'inspect', 'snapshot', 'dfm', 'fea')!r}\n"
             f"for name in {commands!r}:\n"

@@ -16,13 +16,13 @@ from pathlib import Path
 from unittest import mock
 from urllib.parse import quote
 
-import cad_server
-from cad_server.analytics import PRIVACY_URL, Recorder
-from cad_server.viewer import handler as handler_module
+import cad
+from cad._telemetry.recorder import PRIVACY_URL, Recorder
+from cad._viewer import handler as handler_module
 from tests.python.support.router import router
 # A release's process: a checkout is a development build, never told of a release and sending nothing by default,
-# unless it is told the version it runs as (``cad_server/_internal/editable.py``).
-RELEASE = __import__("cad_server").__version__
+# unless it is told the version it runs as (``cad/_update/editable.py``).
+RELEASE = __import__("cad").__version__
 
 STL = b"solid t\nendsolid t\n"
 
@@ -158,7 +158,7 @@ class ViewerAnalyticsTest(unittest.TestCase):
         ident, gone = self.app.remember(saved), file_id(self.root / "gone.xbf")  # its .xbf, as a run's page knows it
         from unittest import mock
 
-        from cad_server.engine.live import LIVE
+        from cad._viewer.live import LIVE
 
         held = mock.patch.object(LIVE, "holds", side_effect=lambda asked: asked == ident)  # a live worker holds it
         held.start()
@@ -218,10 +218,10 @@ class ViewerAnalyticsTest(unittest.TestCase):
         # address an earlier release's page asks says the release alone, never ``notice`` or ``update``, which the
         # pages of 0.10.0 to 0.11.11 read (``update_handshake.json``).
         status, answer = self.request("GET", "/api/server")
-        self.assertEqual((status, answer["release"]), (200, cad_server.__version__))
+        self.assertEqual((status, answer["release"]), (200, cad.__version__))
         self.assertIsNone(answer["update"])
         status, handover = self.request("GET", "/api/v1/server")
-        self.assertEqual((status, handover["release"]), (200, cad_server.__version__))
+        self.assertEqual((status, handover["release"]), (200, cad.__version__))
         self.assertFalse({"notice", "update"} & set(handover))
         self.assertEqual(self.request("POST", "/api/server", {})[0], 405)
         self.assertEqual(self.request("GET", "/api/local/update")[0], 405)
@@ -230,12 +230,12 @@ class ViewerAnalyticsTest(unittest.TestCase):
         self.assertEqual(self.request("PUT", "/api/settings", {"updates": {"automatic": False}})[0], 400)
 
     def test_an_install_with_no_cad_app_build_names_the_command_that_installs_cad_again(self) -> None:
-        from cad_server._internal.launch import reinstall_command
+        from cad._update.launch import reinstall_command
         from cad_server.mcp import tunnel
 
         self.assertEqual(reinstall_command(), "uv tool install --force cad")
 
-        with mock.patch("cad_server.assets.cad_app_code", return_value=None):
+        with mock.patch("cad._viewer.assets.cad_app_code", return_value=None):
             status, answer = self.request("GET", tunnel._APP_ROUTE)
         self.assertEqual((status, answer), (404, {"error": "this install has no CAD app build",
                                                   "hint": f"install cad again: `{reinstall_command()}`"}))
