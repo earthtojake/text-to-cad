@@ -289,7 +289,6 @@ jobs:
           Need $r 'cad server start' @("cad $([regex]::Escape($env:CAD_RELEASE))")
           $r = Invoke-Cad run box.py
           Need $r 'cad run box.py' @('(?m)^built \S+', 'bounds 40\D+20\D+6 mm')
-          Save "$env:RUNNER_TEMP\box-output.txt" $r.Text
 
       # 2. A hand-made wheel through --with: the model imports it, and a second run is warm.
       - name: Make a local wheel, own-extra 1.0
