@@ -107,8 +107,8 @@ where those files ship, so these scripts are what produces them.
   and fails only when it runs, so only running the suites holds the floor. Called by `test.yml`'s
   `packages (Python 3.11 floor)` job, under Xvfb, on a full run: before a release ships, and nightly.
 - `test-libcad.sh MODULE.wasm NATIVE.so [WHEEL]` — libcad held to this checkout's engine on fixtures
-  it builds: its module, the core on the engine's kernel and, given its wheel, the wheel installed fresh, its unit
-  tests (`tests/python/packages/libcad/`) and its library (`packages/libcad/README.md` says how each is built).
+  it builds: its module, the core on the engine's kernel and, given cad's wheel with the core in it, the wheel
+  installed fresh, the core's unit tests (`tests/python/packages/libcad/`) and the library it carries (`packages/libcad/README.md` says how each is built).
   Called by `test.yml`'s `libcad` job, and by `release-publish.yml` on the module built from a release's tree.
 - `test-api.sh` — `npm --prefix apps/api test`: the version feed's and the
   telemetry receiver's tests, which need no install. Called by `test.yml` (`static`, on every
@@ -123,9 +123,9 @@ where those files ship, so these scripts are what produces them.
   (the checks' measuring modules, loaded from the wheel); installs the same wheels as the uv tool
   the install command makes (`uv tool install cad`, offered them above PyPI's newest), where
   `cad update auto` and `cad plugin update auto` answer, and as an updater of 0.10.0 to 0.11.11
-  brings a release; each beside the libcad wheel cad requires (`--libcad DIR`, else `DIR/libcad`, else built
-  from what `packages/libcad/dist` holds); and the page's module, its manifest and texts asked of the installed
-  server and the CAD app's tunnel, the module's digest the libcad wheel's. Called by `test.yml` and
+  brings a release; cad's wheel the one for this system among those given (else built for it with the core
+  `packages/libcad/dist` holds, `wheel_contents.py build`), its library loaded; and the page's module, its manifest
+  and texts asked of the installed server and the CAD app's tunnel. Called by `test.yml` and
   `release-publish.yml`.
 - `rehearse-update.py [ROUTE ...] [--old RELEASE]` — rehearses cad's updates on private computers (each its
   own home, state, engine, cache and `cad` command folders), with real uv and real servers. `self`: cad, a uv
@@ -246,17 +246,24 @@ where those files ship, so these scripts are what produces them.
   lockfile and `pyproject.toml` metadata, the aliases' `cad==` pins, Codex's server line
   `cad@<VERSION>`, and the release each skill's Setup block names) from
   `VERSION`. Called by `bump-version.sh`, `bundle.sh`, `test.yml` (`static`), `release-publish.yml`.
-- `check-wheel-contents.sh` — builds the four wheels and asserts the aliases carry no package of
+- `check-wheel-contents.sh [CAD_WHEEL...]` — builds the four wheels (cad's for this machine; given cad's wheels,
+  a release's one a platform, it holds those instead) and asserts the aliases carry no package of
   their own and only `cad` at the release as their requirement; that the `cad` wheel carries the
   modules of `cad`, `cad_server` and `cad_mcp`, the engine's page and environment image,
   the engine's README and its pages and `_static/{viewer,mcp}` with each page's third-party notice, and
   nothing else at the top of `_static`, and the runtime with bytes identical to the bundled
-  source; that no engine test golden ships, and no page module (the view core is libcad's). The only gate on
-  package data, which fails quietly. And that `cad` requires exactly `libcad==packages/libcad/VERSION`, whose
-  wheel it builds beside them in their `libcad` folder (`packages/libcad/scripts/wheel.sh`, which needs the
-  library and the module its `dist/` holds) and holds to carrying the page's module its manifest names, loaded as the
-  page loads it, the notice and OCCT's licence texts beside it, and the tree's sources' digest. `CAD_KEEP_WHEEL=1`
+  source; that no engine test golden ships. The only gate on package data, which fails quietly. And that each
+  `cad` wheel carries libcad's core in `cad/_libcad/`: its platform's native library and no other, the page's module
+  its manifest names, loaded as the page loads it, the notice and OCCT's licence texts beside it and in
+  `licenses/`, and the tree's sources' digest; that it requires no `libcad` and its licence says what it carries; and
+  that a wheel built from cad's source alone (an sdist's) is refused in one line. `CAD_KEEP_WHEEL=1`
   keeps the wheels in `CAD_WHEEL_OUT_DIR`. Called by `test.yml` and `release-publish.yml`.
+- `wheel_contents.py build OUT [--library FILE] [--platform TAG]` — cad's wheel for one platform, into `OUT`:
+  `packages/cad` staged, and into the copy's `src/cad/_libcad/` libcad's native library (`FILE`, else the one
+  `packages/libcad/dist` holds for this system), the page's modules there with their manifest, OCCT's licence texts
+  and the sources' digest, then built and tagged `py3-none-TAG` (else this machine's platform); prints the wheel.
+  `stage` and `verify` are `check-wheel-contents.sh`'s. Called by `check-wheel-contents.sh`, `test-installed.sh`,
+  `test.yml`, `wheels.yml`, the install rehearsals and `release-publish.yml`.
 - `plugin_zip.py --out PATH | --check` — builds the plugin ZIP OpenAI's plugin
   submission portal takes (the archive's root holding `.codex-plugin/`, `skills/`,
   `LICENSE` and every file the manifest names, with the MCP config as the root

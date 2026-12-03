@@ -1,8 +1,8 @@
 # libcad (prototype)
 
 libcad is the one implementation of what is read from a kernel file (an `.xbf`, a STEP) and of a drawing (a DXF): C++
-on Open CASCADE Technology (OCCT), one source built two ways, and its own distribution, `libcad`, versioned by OCCT's
-release.
+on Open CASCADE Technology (OCCT), one source built two ways, and shipped inside cad: each of cad's wheels carries
+it, for that wheel's platform, in `cad/_libcad/`.
 
 - **The module** (`libcad.wasm`): WebAssembly that the viewer's page runs in Workers, to read a kernel document
   itself, an `.xbf` or a STEP, and answer what the viewer reads of it: its structure, each part's mesh, an element's
@@ -13,26 +13,27 @@ release.
   cad's engine reads kernel files through it.
 
 Status: a prototype on a branch. The viewer reads kernel documents through the module
-(`packages/core/src/lib/xbf/libcad.js`), which cad's server serves the page from this package (`cad._libcad.modules()`,
-below): an install holds one copy of it, this package's, and the `cad` wheel none. cad requires `libcad`, pinned to
-exactly this `VERSION`, and it answers what it reads of an `.xbf` or a STEP through `cad._libcad`: a document's
+(`packages/core/src/lib/xbf/libcad.js`), which the viewer's build writes beside its page and cad's server serves from
+there. cad carries this package in each of its wheels (["The wheels"](#the-wheels)): no `libcad` distribution
+exists, and cad answers what it reads of an `.xbf` or a STEP through `cad._libcad`: a document's
 structure and parts, a part's mesh and unmeshed faces, an element's facts and a part's measures, each in the file's
 reader, a process that imports `cad._libcad` and no kernel (`packages/cad/src/cad/_engine/render/stills.py`'s
-`read_shapes`, `mesh_parts`, `measure_part`, and `serve.py`'s `_topology_fact`). In development it is installed from the tree (a `uv`
-workspace member), and finds the library `scripts/library.sh` built into `dist/`; without one, its first read is
-refused in one line naming that script. An install with no library to read with -- that checkout, a platform whose
-wheel carries the module alone, a library that does not load there (the loader's reason) or that speaks another ABI (a
-build from an earlier core, which that script builds again) -- is said of itself, never of a file:
+`read_shapes`, `mesh_parts`, `measure_part`, and `serve.py`'s `_topology_fact`). In a checkout cad's loader finds the library
+`scripts/library.sh` built into `dist/`; without one, its first read is refused in one line naming that script. A
+checkout or install with no library to read with -- that checkout before the build, a library that does not load
+there (the loader's reason) or, in a checkout, one that speaks another ABI (a build from an earlier core, which that
+script builds again) -- is said of itself, never of a file:
 `cad._libcad.unavailable()` says why (`load=True` loads the library to find out; a read loads it anyway) and
 `cad._libcad.Unavailable` is what a read raises, and cad's server says it once as it starts, in `cad doctor`'s `reader`
 line (both load it in a fresh interpreter) and in each read it refuses (`serve.no_native_reader`).
 
 ## The version
 
-`VERSION` is the package's one version: OCCT's release, then this package's build on it, from 1 (`8.0.1.1`). The OCCT
-tag every build fetches derives from it (`scripts/version.sh --tag`: `V8_0_1`), and each build script refuses an OCCT
-source or install of another release, so bumping OCCT is bumping that one value. The repository's own `VERSION` and its
-stamping do not reach this package.
+`VERSION` names OCCT's release the core is built on (`8.0.1`), and no distribution's version: the core is released in
+cad's wheels, at cad's release. The OCCT tag every build fetches derives from it (`scripts/version.sh --tag`:
+`V8_0_1`), it keys OCCT's build caches, and each build script refuses an OCCT source or install of another release,
+so bumping OCCT is bumping that value and the commit `scripts/occt-config.sh` pins. The repository's own `VERSION` and
+its stamping do not reach this file.
 
 ## What it does, and what stays in Python
 
@@ -443,8 +444,9 @@ The Python package (`cad/_libcad`) loads it with ctypes: no extension module, so
 Bytes in, bytes out:
 
 ```python
-cad._libcad.__version__, cad._libcad.OCCT_VERSION, cad._libcad.ABI   # "8.0.1.1", "8.0.1", 4
-cad._libcad.library()        # the native library's path, None in the wheel of the module alone
+cad._libcad.occt_version(), cad._libcad.ABI   # "8.0.1", 4: the OCCT the library was built on, the ABI it speaks
+cad._libcad.SOURCES          # in a wheel, the digest of the core's sources its library and module were built from
+cad._libcad.library()        # the native library's path, None in a checkout before scripts/library.sh
 cad._libcad.modules()        # the folder of the page's module, manifest.json (the module's file, SHA-256 and size), texts
 doc = cad._libcad.open(data, format="xbf" | "step", stem="")      # raises cad._libcad.Refused(the core's line)
 part = cad._libcad.open_shape(doc.shape_bytes(i))   # one part's shape bytes by themselves: part 0, no structure, no export
@@ -454,25 +456,27 @@ doc.xbf(release="")       # an opened STEP's .xbf, as `cad export FILE.step OUT.
 cad._libcad.render(scene, payloads)   # a still: the scene's JSON and its payloads end to end (include/libcad.h, cad_render)
 ```
 
-`scripts/wheel.sh OUT` builds the platform's wheel from `dist/` (the library, the module with a manifest naming
-it, OCCT's licence texts beside both and the notice beside the module); `scripts/wheel.sh OUT --any` the wheel of the
-module alone, for a platform no wheel of its own serves, where `cad._libcad.open` refuses in one line. The tag is the
-system's and architecture's (`linux_<arch>`, `macosx_11_0_<arch>`, `win_amd64`), or `--platform TAG`'s: a Linux wheel
-to publish names the manylinux tag its library was built for ("The wheels", below).
+cad's wheel for one platform is built by `scripts/release/wheel_contents.py build OUT [--library FILE] [--platform
+TAG]`, at the repository's root: `packages/cad` staged, and into the copy's `src/cad/_libcad/` the library (`FILE`,
+else the one `dist/` holds for this system), the modules `dist/` holds with their manifest, OCCT's licence texts and
+the notice (`modules/`), the texts again (`licenses/`) and the sources' digest (`SOURCES`), then the wheel built and
+tagged `py3-none-TAG`, else this machine's platform: a Linux wheel to publish names the manylinux tag its library was
+built for ("The wheels", below). cad's `setup.py` refuses a wheel without one library and the modules, in one line.
 
-`modules()` is what serves the page, from any wheel, the module's alone too: cad's server answers the page's
-`/libcad/` from it (the page's manifest, which names the module `libcad.<the first 16 hex digits of its
-SHA-256>.wasm`, the module under that name, the notice and the licence texts). The folder is laid out one way
-wherever it is (`cad/_libcad/_modules.py`: the modules, their manifest, and beside them `licenses/`'s texts):
-`wheel.sh` lays out a wheel's `modules/`; in a checkout `modules()` is `dist/`, where `scripts/core.sh` builds the
-module, and it writes the manifest and the texts there whenever they are not already the module's and `licenses/`'s,
-so a module built again is named anew at once. Before a module is built, `modules()` is refused in one line naming
-`scripts/core.sh`, which the server answers the page's request with.
+`modules()` is the folder of the page's module, its manifest (which names the module `libcad.<the first 16 hex digits
+of its SHA-256>.wasm`), the notice and the licence texts: `cad/_libcad/modules/` in a wheel, `dist/` in a checkout.
+It is laid out one way wherever it is (`cad/_libcad/_modules.py`: the modules, their manifest, and beside them
+`licenses/`'s texts): `wheel_contents.py build` lays out a wheel's `modules/`; in a checkout `modules()` lays out
+`dist/`, where `scripts/core.sh` builds the module, writing the manifest and the texts there whenever they are not
+already the module's and `licenses/`'s, so a module built again is named anew at once. Before a module is built,
+`modules()` is refused in one line naming `scripts/core.sh`. The page itself loads the copy the viewer's build writes
+beside it (`apps/web/scripts/libcadAssets.mjs`), the same module laid out the same way.
 
 ## The wheels
 
-A wheel is published for five targets, each built and held by `.github/workflows/libcad.yml`
-([Testing](../../docs/contributing/testing.md#libcads-wheels)), and one of the module alone (`py3-none-any`):
+cad publishes a wheel for five targets, each with this package's library for it and the module, built and held by
+`.github/workflows/wheels.yml` ([Testing](../../docs/contributing/testing.md#cads-wheels)) and by Publish Release
+([Releases](../../docs/contributing/releases.md#the-core-in-cads-wheels)); there is no wheel for any other platform:
 
 | Target | Built on | Toolchain | Tag |
 |---|---|---|---|
@@ -498,14 +502,14 @@ the C locale (subnormals, powers of two, halfway points, 800-digit inputs, hexad
 fixture's every answer under `de_DE` the same bytes as in the C locale (the package's unit tests hold it where a
 decimal-comma locale can be set or made).
 
-Each wheel is installed into a fresh environment of the platform's Python and the package's unit tests run on the
+Each wheel is installed into a fresh environment of the platform's Python and this package's unit tests run on the
 library it installed, on fixtures Linux's engine made; then every fixture's answers are held to Linux x86_64's
 by the modules' bars (`tools/compare.py`; a STEP's with `--libm`), but that another platform's STEP export may
 differ in a number's last bits (`tools/wheelcheck.py`'s `STEP_APART`: the same text, every number within 1e-12 of
 Linux's, relative to the larger and 1). Measured on the 13 fixtures, each as `.xbf` and STEP (26 documents), for
 OCCT 8.0.1 (the largest difference relative to the larger number and 1, or to a part's size for a mesh's):
 
-| Target | Wheel | Library | Against Linux x86_64 | OCCT built cold |
+| Target | The core in the wheel | Library | Against Linux x86_64 | OCCT built cold |
 |---|---|---|---|---|
 | Linux x86_64 | 16.1 MB | 28.9 MB, glibc 2.27 | the reference | 20 min |
 | Linux aarch64 | 15.4 MB | 27.4 MB, glibc 2.27 | identical: every answer, export and mesh | 21 min |
@@ -547,15 +551,14 @@ picture comes from the browser's store at 845 ms, before the module is ready, ag
 
 | Path | What |
 |---|---|
-| `VERSION` | The package's version: OCCT's release, then its build number (`scripts/version.sh`) |
+| `VERSION` | OCCT's release the core is built on (`scripts/version.sh`) |
 | `include/libcad.h` | The C ABI |
 | `src/` | The core; `src/mesh/`, what has no kernel in it: the mesh writers, and a mesh file's readers |
 | `scripts/occt-config.sh` | OCCT's configuration and the toolkits the core links, for every build; the commits OCCT and zlib are built from |
 | `scripts/fetch.sh` | OCCT or zlib cloned at the commit `occt-config.sh` pins |
-| `scripts/sources.py` | The digest of the sources the binaries and the package are built from, which the wheel carries (`cad._libcad.SOURCES`) |
+| `scripts/sources.py` | The digest of the sources the binaries are built from, which cad's wheel carries (`cad._libcad.SOURCES`) |
 | `scripts/occt.sh`, `scripts/core.sh` | OCCT for WebAssembly; the core linked into `dist/libcad.wasm` |
 | `scripts/occt-native.sh`, `scripts/library.sh` | OCCT natively, static; the core linked into `dist/libcad.so` (`.dylib`, `libcad.dll`) |
-| `cad/_libcad/`, `pyproject.toml`, `setup.py`, `scripts/wheel.sh` | The Python package, its metadata, its wheel's tag, its wheel |
 | `hosts/web/` | Loading a module in a page, and the Worker that runs it |
 | `hosts/node/` | The same loader reading the module from a file, for the checks |
 | `tools/` | The core on the kernel cad's wheel carries (`native.sh`, the engine's parity bridge), what each build answers (`smoke.py` native, `dump.mjs` the module under Node, `drawings.mjs` a DXF's drawing), the comparison (`compare.py`), the checks' fixture models (`fixtures/`, built by `fixtures.sh`) and drawings (`dxf_fixtures.py`), the DXF reader's carried tables (`dxf_tables.py`), a STEP's `.xbf` written by the module (`xbfs.mjs`), what CI holds of each platform's library and wheel (`wheelcheck.py`), profiling |
@@ -570,10 +573,10 @@ scripts/occt.sh EMSDK_DIR OCCT_SRC BUILD_DIR OCCT_DIR    # Emscripten 7.0.1: 15 
 scripts/core.sh EMSDK_DIR OCCT_DIR                       # dist/libcad.wasm: about two minutes
 scripts/occt-native.sh OCCT_SRC BUILD_DIR NATIVE_DIR     # about 20 minutes on four cores
 scripts/library.sh NATIVE_DIR                            # dist/libcad.so: about a minute
-scripts/wheel.sh WHEELS                                  # WHEELS/libcad-8.0.1.1-py3-none-<platform>.whl
+python ../../scripts/release/wheel_contents.py build WHEELS  # WHEELS/cad-<VERSION>-py3-none-<platform>.whl
 python tools/dxf_tables.py DejaVuSans.ttf DejaVuSans-Bold.ttf > src/dxf/dxf_tables.inc   # only where the tables change
 tools/native.sh OCCT_DIR/include/opencascade WHEEL_LIBS OUT.so   # the core on the native kernel cad's wheel carries
-../../scripts/test/test-libcad.sh dist/libcad.wasm OUT.so WHEELS/libcad-*.whl
+../../scripts/test/test-libcad.sh dist/libcad.wasm OUT.so WHEELS/cad-*.whl
 ```
 
 `occt-native.sh` takes the compiler from `CC` and `CXX`, the generator from `CMAKE_GENERATOR` (Ninja where it is
@@ -603,7 +606,7 @@ moved 0.01 mm, every normal set to (0, 0, 1) and a face turned over each fail. M
 fixtures are the native build's exactly, and of the robot's 3137 faces 3136 are the engine's exactly and one holds
 two triangles more inside the same outline, its area 1e-6 apart. A STEP read by the module is held across the C
 maths libraries (`--libm`: a part's geometry moved a last bit counted, everything else held). The package is held as
-it ships: its wheel installed into a fresh environment answers a document there; its unit tests
+it ships: cad's wheel with it inside installed into a fresh environment answers a document there; its unit tests
 (`tests/python/packages/libcad/`: every call, refusals, the damaged files the core refuses before OCCT reads them,
 threads each with its own document and on one, against one thread's answers) run on the library it installed; and that
 library is held to the native build by the module's bars, its STEP export byte for byte. Measured on the 13 fixtures,
@@ -614,21 +617,20 @@ STEPs, 3 parts' shape bytes by a last bit, every STEP export identical). Last, t
 `libcad` job runs it, OCCT's WebAssembly build cached by Emscripten's release, OCCT's tag and its scripts, on the
 run's library for Linux x86_64, linked in the `manylinux_2_28` image as the published wheel's is
 (`.github/actions/libcad-native`, which every workflow links the library with); a release's publish job runs it
-again (without the package's wheel) on the module built from the release's tree, which the pinned libcad's wheels
-are built from (its gate holds them to the tree's sources), whether it came from the release's own Test run or was
-linked there because an earlier run had tested the tree.
+again (without a wheel) on the module built from the release's tree, which every wheel of the release carries,
+whether it came from the release's own Test run or was built there because an earlier run had tested the tree.
 
 ## Licence
 
 The core's code and the Python package are MIT, as the repository. Every binary links OCCT 8.0.1, which is under the
-GNU LGPL 2.1 with the Open CASCADE exception 1.0 (`MIT AND LGPL-2.1-only WITH OCCT-exception-1.0`, the wheel's
-licence): whatever ships the module or the library also ships those two texts (`licenses/`, OCCT's own files at tag
+GNU LGPL 2.1 with the Open CASCADE exception 1.0 (`MIT AND LGPL-2.1-only WITH OCCT-exception-1.0`, cad's
+licence, since every wheel of cad carries them): whatever ships the module or the library also ships those two texts (`licenses/`, OCCT's own files at tag
 `V8_0_1`) and a notice that it uses Open CASCADE Technology, and offers OCCT's source (tag `V8_0_1`, unchanged) with
 the build scripts here, from where the binary is offered. They also link zlib (Emscripten's port in the module, the
 system's or a checkout's in the library, for the 3MF's deflate and inflate), under the zlib licence, which asks
 nothing of a binary. No script changes OCCT's source. `scripts/core.sh` and `scripts/library.sh` put the texts beside their
-output in `dist/` (and `modules()` the notice beside the module there); the wheel carries the texts and the notice
-beside the library, beside the module and in its metadata, and cad's server serves them beside the module wherever it
-serves the module (the viewer's page, the CAD app's tunnel), refusing to serve a module without them. The viewer's
-build writes a copy of the module with the same files beside it in `libcad/` (`apps/web/scripts/libcadAssets.mjs`,
-which refuses to ship a module without them), which the share service deploys; cad's wheel carries none of it.
+output in `dist/` (and `modules()` the notice beside the module there); cad's wheel carries the texts and the
+notice in `cad/_libcad/licenses/`, beside the module and in its metadata. The viewer's build writes a copy of the
+module with the same files beside it in `libcad/` (`apps/web/scripts/libcadAssets.mjs`, which refuses to ship a
+module without them), which cad's server serves wherever it serves the module (the viewer's page, the CAD app's
+tunnel) and the share service deploys.

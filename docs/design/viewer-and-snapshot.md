@@ -207,7 +207,7 @@ OpenGL, no display, no OCP (`render/kept.py`, `render/stills.py`, `render/core.p
 reader, every other file in the process that asks. An `.xbf` or a STEP is read by libcad and its parts meshed on
 threads (each part's mesh the same bytes alone or not); each part's mesh and the faces its mesher left without
 triangles are kept in the cache folder by the part's geometry key (`parts/<reader>/`, the reader the digest of
-libcad's version, sources and library and of the tessellation), written whole beside its place and moved over it,
+libcad's sources and library, cad's release and the tessellation), written whole beside its place and moved over it,
 so two processes at once each keep a whole one; a part the reader holds in memory is reused from there, any other
 read back from the disk, and only a part kept nowhere is meshed. `cad cache prune` removes the parts of another
 reader, and this reader's past 1 GiB, those used longest ago first. Where the cache folder refuses the write (a

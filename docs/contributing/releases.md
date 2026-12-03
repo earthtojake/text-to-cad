@@ -21,7 +21,7 @@ tests, so those still run when a stamp is wrong.
 - **Making one**: [shipping](#shipping-a-release),
   [the OpenAI upload](#submitting-the-plugin-to-openai), [resuming](#resuming-and-republishing),
   [rehearsing](#rehearsing-on-build-test), [fallbacks](#local-and-manual-fallbacks),
-  [the docs site](#redeploying-the-docs-site), [libcad](#libcad)
+  [the docs site](#redeploying-the-docs-site), [the core in cad's wheels](#the-core-in-cads-wheels)
 - **What it stands on**: [the install branches](#the-install-branches),
   [the version feed](#the-version-feed), [repository settings](#repository-settings)
 
@@ -32,8 +32,9 @@ tests, so those still run when a stamp is wrong.
 `scripts/bundle/bundle.sh`: a committed bundle can drift from the source that claims to produce it.
 What a release builds, and where it goes:
 
-- **Four projects**, a wheel and an sdist each: `cad`, and its empty aliases `cad-server`, `cad-mcp`
-  and `cadgen`, which each require `cad` at the same release. To PyPI, where uv installs them from;
+- **Four projects**: `cad`, a wheel for each of five platforms with libcad's core in it and no sdist
+  ([The core in cad's wheels](#the-core-in-cads-wheels)), and its empty aliases `cad-server`, `cad-mcp` and
+  `cadgen`, a wheel and an sdist each, which each require `cad` at the same release. To PyPI, where uv installs them from;
   `cad`'s are also attached to the GitHub Release, the provenance copy of what shipped.
 - **The plugin alone**, onto the branches installers and stores follow
   ([The install branches](#the-install-branches)).
@@ -47,7 +48,7 @@ What a release builds, and where it goes:
 The PyPI project `cad` was transferred to this project on 2026-10-31, and its previous owner had
 published these versions: `0.8.0`, `0.8.1`, `0.8.2`, `0.8.3`, `0.8.4`, `0.8.5`, `0.9.0`, `0.9.1`, `0.9.5`, `0.9.6`, `0.9.7`, `0.9.8`, `0.9.9.1`, `0.9.9.3`, `1.0`, `1.0.1`, `1.0.2`, `1.0.3`, `1.0.4`, `1.1.1`, `1.1.2`.
 PyPI never accepts a filename again, yanked or deleted or not, and `VERSION` is one number for every
-distribution (but `libcad`, versioned by OCCT's release in `packages/libcad/VERSION`, which no release stamps), so no release can carry any of them, nor 1.0.0: a trailing `.0` is insignificant to
+distribution (`packages/libcad/VERSION` names OCCT's release the core is built on, and no distribution's version), so no release can carry any of them, nor 1.0.0: a trailing `.0` is insignificant to
 PyPI. `scripts/release/unavailable-versions.txt` is the machine-checked list. `check-version.sh` and
 `bump-version.sh` (which `Prepare Release` runs) refuse a `VERSION` on it, and
 `tests/python/global/test_unavailable_versions.py` keeps this list identical to the file. So
@@ -330,26 +331,19 @@ A mention of the release must never reach anything an installer tracks before Py
 whoever updated in between would get a server that cannot start. That is why the install commands
 follow `latest` ([The install branches](#the-install-branches)), and why it moves last.
 
-**libcad goes first.** cad requires `libcad` (`packages/libcad`), pinned to exactly its tree's
-`packages/libcad/VERSION` (a policy test holds the pin to that file), and libcad is released apart, by its own
-workflow, `libcad wheels` (`.github/workflows/libcad.yml`), never by `Publish Release`. So a cad release whose
-pin PyPI does not hold yet would install nowhere: `Publish Release`'s gate refuses it before anything irreversible,
-unless PyPI holds that libcad with a wheel for each of the five platforms cad installs on (Linux x86_64 and aarch64,
-macOS arm64 and x86_64, Windows amd64). The order: the pull request that bumps libcad's `VERSION` moves cad's pin
-with it (one change, the policy test), libcad's workflow publishes that version from `main`, and only then does a
-cad release that carries the pin merge. A cad release that leaves libcad's `VERSION` alone needs nothing of it but
-the gate's check. Its publish job installs cad's wheels with that libcad from PyPI.
+**The core ships inside cad.** libcad (`packages/libcad`), the C++ core on OCCT every kernel file is read with,
+is no distribution of its own: each of cad's wheels carries it in `cad/_libcad/`, and cad has a wheel per platform
+and no other (Linux x86_64 and aarch64 for `manylinux_2_28`, macOS arm64 and x86_64 for 11.0, Windows amd64), each
+holding that platform's native library, the page's WebAssembly module with its manifest, OCCT's licence texts and
+notice, and the digest of the core's sources ([The core in cad's wheels](#the-core-in-cads-wheels)). So a cad
+release is the core it was built and tested with, and a change to the core is released the way any change is: in
+cad's next release. cad's licence (`MIT AND LGPL-2.1-only WITH OCCT-exception-1.0`) and its licence files say what
+the wheels carry. cad ships no sdist: one would hold no core, and a wheel built from it is refused in one line.
 
-**The page's module ships in libcad, not in cad.** The WebAssembly module the viewer's page reads every model with,
-and OCCT's licence texts and the notice that go with it, are libcad's (its every wheel carries them, the
-`py3-none-any` one too); cad's wheel carries none, and its server serves the pinned libcad's at `/libcad/`. So
-the module a person's page runs is the one libcad's workflow built, tested and published, and a cad release checks
-that it gets it: the wheel-contents check fails a cad wheel that carries any of it and a libcad wheel, built from the
-tree, without the module, its texts or the tree's sources' digest; the gate holds PyPI's wheels of the pinned version
-to the tree's sources; and the install test serves the page's manifest and module from the installed cad and the
-pinned libcad from PyPI and holds the module's digest to that wheel's manifest. The share service deploys its own
-copy of the page, the module and its texts beside it, built in its deploy from the tree
-([apps/share](../../apps/share/README.md)).
+The page's own build keeps a copy of the module beside the page (`cad/_static/viewer/libcad/`), which cad's
+server serves at `/libcad/`, and the share service deploys its own copy of the page, the module and its texts
+beside it, built in its deploy from the tree ([apps/share](../../apps/share/README.md)). The install test serves
+the page's manifest and module from the installed cad and holds them to the tree's.
 
 The steps, for whoever ships one:
 
@@ -431,8 +425,7 @@ On the merge commit, in this order (the workflow's comments say why each step is
    `v0.5.0` and the bare `0.4.28` before it, and it compares versions, not tag strings. On `main` the
    install branches' deploy key and the PostHog secrets must be set
    ([Repository settings](#repository-settings)), so a release that could not finish stops before
-   the PyPI upload; and PyPI must hold the `libcad` cad pins, with its five platforms' wheels
-   ([Shipping a release](#shipping-a-release)).
+   the PyPI upload.
 2. **Tested?** `scripts/github-workflows/tested_tree.py` looks for the record of a successful `Test`
    run of this repository (never a fork's) that ran every job on exactly this tree
    ([a tree is tested once](testing.md#a-tree-is-tested-once)): the pull request's own, since `main`
@@ -445,15 +438,23 @@ On the merge commit, in this order (the workflow's comments say why each step is
    `bundle.sh --clean` (the release commit carries no runtime; `CAD_RELEASE` makes the pages show
    `v<VERSION>`, where every other build shows `v<VERSION>-dev.<commit>`), `check-builds.sh`, the
    pages' source maps (`scripts/release/sourcemaps.py`: a page whose maps PostHog could not use
-   stops the release), the wheel-contents check (cad's wheel with no page module, libcad's built from the tree
-   with one), and `python -m build` of the four projects into one
-   folder, which must hold a wheel and an sdist of each at the release's version and nothing else.
-4. **Install test.** The `cad`, `cad-server` and `cad-mcp` wheels together into a fresh venv with the pinned
-   `libcad` from PyPI (`cad --help`, `cad viewer --help`, `cad-mcp --help`, `cad doctor`), then
-   `scripts/test/test-installed.sh --wheels <the built folder> --libcad <PyPI's>` (which serves the page's module
+   stops the release). The `core` job, beside it, links libcad's native library on each of the five platforms
+   (`.github/actions/libcad-native`: the `Test` call's where it linked that platform's, else linked there, OCCT
+   from its cache or built where that is cold) and hands each over as `cad-core-<target>`. Then cad's wheel for
+   each platform (`scripts/release/wheel_contents.py build --library <that platform's> --platform <its tag>`), the
+   wheel-contents check of all five and of the aliases, and `python -m build` of the three aliases into the same
+   folder, which must hold cad's five wheels and a wheel and an sdist of each alias at the release's version and
+   nothing else.
+4. **Install test.** The Linux x86_64 `cad` wheel and the `cad-server` and `cad-mcp` wheels together into a fresh
+   venv (`cad --help`, `cad viewer --help`, `cad-mcp --help`, `cad doctor`), then
+   `scripts/test/test-installed.sh --wheels <the built folder>` (which serves the page's module
    from them), then an `unzip -l` assertion that
-   the `cad` wheel about to ship holds `_static/viewer` and `_static/mcp`. The distributions are
-   kept as the workflow artifact `dist-<version>`.
+   every `cad` wheel about to ship holds `_static/viewer`, `_static/mcp` and the core's manifest and licence
+   texts. The distributions are kept as the workflow artifact `dist-<version>`. Then the `wheel-test` job, on each
+   of the five platforms: that platform's wheel held to the library the `core` job linked
+   (`packages/libcad/tools/wheelcheck.py wheel`, `auditwheel` agreeing on Linux), installed into a fresh venv with
+   what it requires, and `cad --version`, the loader, `cad doctor` and `cad inspect` of a document this release's
+   engine wrote. The PyPI upload waits for all five.
 
    Every step from here is irreversible and runs on `main` only.
 
@@ -469,7 +470,7 @@ On the merge commit, in this order (the workflow's comments say why each step is
 6. **Install branches.** `plugin_branch.py` commits the plugin alone onto `latest`, `claude-plugin`
    and `codex-plugin`, in one atomic push. Only now does an installer see the version.
 7. **Announce**, in the same job. The `v<VERSION>` tag and the GitHub Release, with these assets:
-   `cad`'s wheel and sdist as PyPI serves them (the `pypi` job's artifact,
+   `cad`'s wheels as PyPI serves them (the `pypi` job's artifact,
    `dist-<version>-released`; the aliases' are empty, and PyPI keeps them), the plugin ZIP, the
    source maps (`text-to-cad-sourcemaps-<version>.zip`, to upload a version's maps again) and the
    one-line installer, `install.sh`, `install.ps1` and `install.py`, with their `SHA256SUMS`. The
@@ -622,57 +623,40 @@ no release.
 dispatch alone (`gh workflow run deploy-share.yml --ref main`). It follows no release either; its
 one-time set-up is in its [README](../../apps/share/README.md#set-up-once).
 
-## libcad
+## The core in cad's wheels
 
-`libcad` (`packages/libcad`) is a distribution of its own, released apart from cad and never by
-`Publish Release`. Its version is its own `VERSION`: OCCT's release, then this package's build on it from 1
-(`8.0.1.1`). A rebuild on the same OCCT bumps the build number (`8.0.1.2`); a new OCCT is its release and
-build 1 (`8.0.2.1`), with that release's commit beside it in `scripts/occt-config.sh`, which pins OCCT and zlib
-by commit: every build refuses a checkout at another one, so a tag moved upstream builds nothing. PyPI never takes a
-file name twice, so a version once published is not published again.
+libcad (`packages/libcad`), the C++ core on OCCT every kernel file is read with, is built into cad's wheels and
+released with cad, by `Publish Release`, never apart: there is no `libcad` distribution, nothing requires one,
+and no workflow publishes one. `packages/libcad/VERSION` names OCCT's release the core is built on (`8.0.1`): the
+tag every build fetches (`scripts/version.sh --tag`) and part of the key of OCCT's build caches. Beside it,
+`scripts/occt-config.sh` pins OCCT and zlib by commit: every build refuses a checkout at another one, so a tag
+moved upstream builds nothing. A new OCCT is a change to both, released in cad's next release.
 
-A version names its sources. Every wheel carries the digest of the sources it was built from
-(`scripts/sources.py`: the core, the build scripts and their pins, the Python package, its metadata and the licence
-texts; `cad._libcad.SOURCES`), and the tree computes the same one, so a change to them is a new version, held two ways,
-each asking PyPI:
+Each of cad's wheels is one platform's (`py3-none-<platform>`: no Python extension, so any Python 3 loads it) and
+carries in `cad/_libcad/`, beside its loader:
 
-- `libcad wheels`' `Sources and VERSION` job fails a change to the sources that leaves `VERSION` at a version PyPI
-  already holds (`sources.py --pypi`): bump the build number with it.
-- `Publish Release`'s gate, beside its check that PyPI holds the pinned version's five platform wheels, checks that
-  each was built from this tree's sources (`sources.py --pypi --require`), so cad never ships a page whose module is
-  this tree's beside a native library PyPI built from other sources under the same version.
+- the native library of that platform (`libcad.so`, `libcad.dylib` or `libcad.dll`), linked by
+  `.github/actions/libcad-native` (OCCT built natively and statically, `scripts/occt-native.sh`; the link,
+  `scripts/library.sh`, zlib compiled in) and checked (`tools/wheelcheck.py library`);
+- the page's WebAssembly module, built once on Linux (`.github/actions/libcad-wasm`), in `modules/` with its
+  manifest, OCCT's licence texts and the notice;
+- the licence texts again in `licenses/`, which cad's metadata names as licence files;
+- `SOURCES`, the digest of the core's sources the library and module were built from (`scripts/sources.py`: the
+  core, the build scripts and their pins, and the licence texts), which names the reader of what is kept of a
+  read.
 
-A wheel published before the digest was recorded carries none, and counts as built from other sources.
+`scripts/release/wheel_contents.py build OUT --library FILE --platform TAG` builds one: it copies `packages/cad`
+to a staging folder, lays those files into the copy's `src/cad/_libcad/`, and builds the wheel there, tagged
+`TAG`; the source tree is never written. `packages/cad/setup.py` makes the wheel platlib and refuses a wheel
+without one library and the modules, in one line, which is why cad ships no sdist. In a checkout, cad's loader reads
+`packages/libcad/dist` instead ([its README](../../packages/libcad/README.md#building-and-checking)).
 
-A release is six wheels (no sdist: building one needs OCCT and Emscripten), all from one run of
-`libcad wheels` (`.github/workflows/libcad.yml`, [Testing](testing.md#libcads-wheels)): Linux
-x86_64 and aarch64 (`manylinux_2_28`), macOS arm64 and x86_64 (`macosx_11_0`), Windows amd64 and the
-wheel of the page's modules alone (`py3-none-any`). Every run builds and checks them; only a manual run
-publishes. To release: merge the pull request that sets `packages/libcad/VERSION`, then run the
-workflow on `main` with its `publish` input typed exactly `publish libcad <VERSION>`:
-
-```bash
-gh workflow run libcad.yml --ref main -f publish="publish libcad 8.0.1.1"
-```
-
-Its `publish` job runs only for that: a manual run, on `main`, with the confirmation matching `VERSION`.
-It needs every other job of the run green, uploads the run's own `libcad-wheels` artifact (the six
-wheels it built and tested, nothing else), refuses a version PyPI already holds, and is the one job of
-the workflow that may mint a PyPI token, in the `release` environment (deployments from `main` alone),
-with `pypa/gh-action-pypi-publish` as `Publish Release` uses it.
-
-**Before the first release**, PyPI has no project `libcad`; it takes a pending trusted publisher
-(PyPI, Your projects, Publishing, Add a new pending publisher, GitHub):
-
-| Field | Value |
-| --- | --- |
-| PyPI Project Name | `libcad` |
-| Owner | `earthtojake` |
-| Repository name | `text-to-cad` |
-| Workflow name | `libcad.yml` |
-| Environment name | `release` |
-
-The first upload creates the project under the account that added the publisher.
+The targets: Linux x86_64 and aarch64 (`manylinux_2_28`, linked in that image), macOS arm64 and x86_64
+(`macosx_11_0`), Windows amd64 (MSYS2's MinGW-w64, every runtime static). `cad wheels`
+(`.github/workflows/wheels.yml`, [Testing](testing.md#cads-wheels)) builds and tests all five on every change to
+the core, its loader or the wheel's build, and publishes nothing; `Publish Release` builds them the same way from
+the release commit and tests each on its platform before the upload
+([What `Publish Release` does](#what-publish-release-does)). Any `libcad` PyPI already holds stays there.
 
 ## The install branches
 
@@ -819,9 +803,8 @@ What the workflows count on, in GitHub's, PyPI's and Vercel's settings and not i
   whose deployment branches are `main` alone, and the trusted publisher of each of the four projects
   on PyPI names this repository, `release-publish.yml` and that environment, so no run on another
   branch (or a workflow changed on one) can mint a token PyPI takes. A project PyPI does not have yet
-  takes a pending publisher, the same three names, before its first release. The one other job that
-  asks for `id-token` is `libcad wheels`' `publish`, in the same environment, for `libcad` alone,
-  whose publisher names `libcad.yml` ([libcad](#libcad)).
+  takes a pending publisher, the same three names, before its first release. No other job asks for
+  `id-token`.
 - **The install branches**, `latest`, `claude-plugin` and `codex-plugin`, have two rulesets.
   `Install branches` refuses their deletion and any force push, from anyone.
   `Install branches: release only` lets only a deploy key update them, so `Publish Release` is their
