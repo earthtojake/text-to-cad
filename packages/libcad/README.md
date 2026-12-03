@@ -147,6 +147,15 @@ back as the double; the core's reader rounds correctly). The mechanism is writte
 (`write_mechanism`, `src/occt/mechanism.cpp`): the description says what every label of its subtree holds, a
 coupling as its couplers and a motion as its segments, so nothing of it is computed here.
 
+What a version costs: no part it shares with the one before is written, read, keyed or meshed again, but the
+document is made label for label and read back as a file's is, so opening it costs by the faces, edges and vertices
+it names, of the parts that changed and of those that did not (the engine names every one). Measured once
+(`bench/parts.py`: 300 plates, then the same with one changed; x86-64, four cores, a load average of 6.5): of 4 holes
+each (15 000 names, 3.1 MB of parts) the second version gave one part in 0.3 ms and opened in 63 ms, where its `.xbf`
+(4.8 MB) opened in 150 ms; of 64 holes each (123 000 names, 28.6 MB of parts) it gave one part in 4.6 ms and opened
+in 0.79 s, its `.xbf` (44.8 MB) in 1.59 s. Every mesh of the first version took 1.5 s and 40.8 s, of the second
+0.011 s and 0.23 s: the changed part's.
+
 Held to the `.xbf` of the same build byte for byte by `tests/python/packages/cad/engine/test_reads.py` (`Parts`), on
 models of what the two could differ by: parts of one geometry kept apart by a colour, a material or being made twice,
 placements that are chains of datums (a datum twice over, one that places an assembly and its parent), two parts that
@@ -645,7 +654,7 @@ picture comes from the browser's store at 845 ms, before the module is ready, ag
 | `hosts/web/` | Loading a module in a page, and the Worker that runs it |
 | `hosts/node/` | The same loader reading the module from a file, for the checks |
 | `tools/` | The core on the kernel cad's wheel carries (`native.sh`, the engine's parity bridge), what each build answers (`smoke.py` native, with `--parts` each document opened from the description and parts `describe.py` wrote of its build; `dump.mjs` the module under Node, `drawings.mjs` a DXF's drawing), the comparison (`compare.py`), the checks' fixture models (`fixtures/`, built by `fixtures.sh`) and drawings (`dxf_fixtures.py`), the DXF reader's carried tables (`dxf_tables.py`), a STEP's `.xbf` written by the module (`xbfs.mjs`), what CI holds of each platform's library and wheel (`wheelcheck.py`), profiling |
-| `bench/` | Reference outputs from cad's engine, the browser benchmark, sizes; cad's Python mesh conversion (`meshes.py`) |
+| `bench/` | Reference outputs from cad's engine, the browser benchmark, sizes; cad's Python mesh conversion (`meshes.py`); what a version of a model of many parts costs opened from parts (`parts.py`) |
 | `licenses/` | OCCT's licence: the GNU LGPL 2.1 and the Open CASCADE exception, shipped beside every binary; and the notice that the module uses OCCT (`NOTICE.txt`), shipped beside the module |
 
 ## Building and checking
