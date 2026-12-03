@@ -151,7 +151,8 @@ class Kept:
         self.read_structure: dict[str, Any] | None = None  # as a page reads it, before any part is meshed
         self.structure: dict[str, Any] | None = None  # the same, each part's unmeshed faces with it, once meshed
         self.shapes: dict[str, bytes] = {}  # each part's shape bytes, by key
-        self.before: set[str] = set()  # the keys of the version before
+        self.before: set[str] = set()  # what the version before's meshes are kept by (``_kept_by``)
+        self.kept_by: dict[str, str] = {}  # what each part's mesh is kept by, by its key, once found
         self.facts: OrderedDict[str, Any] = OrderedDict()  # each part's facts as a whole, by its geometry
         self.held = Held(self.path)
         self.warmed = False
@@ -182,7 +183,8 @@ class Kept:
                 self.structure = {**self.structure, "version": version}
             return {"changed": False, "readMs": _ms(clock, time.perf_counter())}
         structure, shapes = read_shapes(self.path, data, digest if step else "", (version, stat.st_size))
-        self.before = set(self.shapes)
+        self.before = set(self.kept_by.values())
+        self.kept_by = {}
         self.version, self.read_structure, self.shapes, self.digest = version, structure, shapes, digest
         self.structure = None  # not meshed yet
         return {"changed": True, "readMs": _ms(clock, time.perf_counter())}
@@ -193,6 +195,7 @@ class Kept:
         and how many ``reused`` (``memory``, ``disk``), the face groups the scene made and kept, and each stage's
         milliseconds (``readMs``, ``keyMs``, ``meshMs``, ``sceneMs``)."""
         from cad._engine.render.stills import mesh_parts, meshed_structure
+        from cad._engine.serve import _kept_by
 
         found = self.read()
         if self.structure is not None:
@@ -200,16 +203,19 @@ class Kept:
                     "reused": {"memory": len(self.shapes), "disk": 0}}
         read = time.perf_counter()
         shapes = self.shapes
+        # Each part's mesh is kept by what the file holds for its key (``serve._kept_by``): a key a file's claims made
+        # of several geometries is another file's mesh in no cache, in memory or on disk.
+        by = self.kept_by = {key: _kept_by(key, shape) for key, shape in shapes.items()}
         made: dict[str, tuple[bytes, dict[str, str]]] = {}
         memory = disk = 0
         new: dict[str, bytes] = {}
         for key, shape in shapes.items():
-            buffer = self.meshes.get(key)
+            buffer = self.meshes.get(by[key])
             if buffer is not None:
-                made[key] = (buffer, dict(self.meshes.unmeshed(key) or {}))
+                made[key] = (buffer, dict(self.meshes.unmeshed(by[key]) or {}))
                 memory += 1
                 continue
-            found_on_disk = self.parts.get(key) if self.parts is not None else None
+            found_on_disk = self.parts.get(by[key]) if self.parts is not None else None
             if found_on_disk is not None:
                 made[key] = found_on_disk
                 disk += 1
@@ -219,16 +225,16 @@ class Kept:
         meshed = mesh_parts(self.path, new)
         made.update(meshed)
         for key, (buffer, unmeshed) in made.items():
-            self.meshes.put(key, buffer, unmeshed)
+            self.meshes.put(by[key], buffer, unmeshed)
         if self.parts is not None:
             for key, (buffer, unmeshed) in meshed.items():
-                self.parts.put(key, buffer, unmeshed)
+                self.parts.put(by[key], buffer, unmeshed)
         meshing = time.perf_counter()
         structure = {**meshed_structure(self.read_structure, made), "path": str(self.path), "version": self.version}
         held = self.held.hold(structure, {key: buffer for key, (buffer, _unmeshed) in made.items()})
         done = time.perf_counter()
         if self.prune:
-            keeping = set(shapes) | self.before
+            keeping = set(by.values()) | self.before
             self.meshes.drop([key for key in self.meshes.keys() if key not in keeping])
         self.structure = structure
         return {"changed": True, "parts": len(shapes), "meshed": len(meshed), "reused": {"memory": memory, "disk": disk},
