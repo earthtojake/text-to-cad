@@ -141,6 +141,10 @@ class Book:
                 rows = report.pop("parameters", None)
                 facts = report.pop("facts", None)
                 ident, source = report.get("id"), report.get("source")
+                if not report.get("ok") and ident:
+                    with self.lock:  # its .xbf is still what its previous good build wrote: the document says so
+                        if ident in self.rows:
+                            self.rows[ident]["failed"] = True
                 if not report.get("ok") or not ident or not source:
                     continue
                 if not source.get("xbf"):
@@ -163,11 +167,13 @@ class Book:
                     report["delta"] = delta(facts, old.get("facts"))
 
     def documents(self) -> dict[str, dict[str, Any]]:
-        """Each document as ``state.json`` says it: ``{xbf, version, name, generation}``, its ``version`` the state of
-        the ``.xbf`` as its build left it (``ids.stamp``): another process's rewrite of the file is another."""
+        """Each document as ``state.json`` says it: ``{xbf, version, name, generation, failed}``, its ``version`` the
+        state of the ``.xbf`` as its build left it (``ids.stamp``): another process's rewrite of the file is another;
+        ``failed`` where its last run failed, and the ``.xbf`` is its previous good build's."""
         with self.lock:
             return {ident: {"xbf": row["xbf"], "version": row["version"], "name": row["name"],
-                            "generation": row["generation"]} for ident, row in self.rows.items()}
+                            "generation": row["generation"], "failed": bool(row.get("failed"))}
+                    for ident, row in self.rows.items()}
 
     def parameters(self, ident: str | None = None) -> Any:
         """The parameters' rows of document ``ident`` (``{script, name, rows, generation}``, None for a document

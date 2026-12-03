@@ -88,17 +88,16 @@ class LiveModels:
         return path if path is not None and os.path.isfile(path) else None
 
     def model(self, ident: str) -> dict[str, Any] | None:
-        """What a live worker holds of model document ``ident`` (the library's ``api.LIVE``): ``{"id", "state":
-        "live", "builtAt", "source": {"script", "name", "xbf"}, "generation"}``; None where none does. Its state is
-        ``live`` whatever the worker's last build did: that build's outcome is the run's, of every model it called,
-        and the document is the ``.xbf`` its last good build wrote."""
+        """What a live worker holds of model document ``ident`` (the library's ``api.LIVE``): ``{"id", "state",
+        "builtAt", "source": {"script", "name", "xbf"}, "generation"}``; None where none does. Its state is ``failed``
+        where its last run failed (the document is the ``.xbf`` its previous good build wrote), else ``live``."""
         found = self.holding(ident)
         if found is None:
             return None
         seen, row = found
         outcome = seen.state.get("outcome") or {}
         script = (seen.entry.record() or {}).get("script")
-        return {"id": ident, "state": "live", "builtAt": outcome.get("at"),
+        return {"id": ident, "state": "failed" if row.get("failed") else "live", "builtAt": outcome.get("at"),
                 "source": {"script": script, "name": row.get("name"), "xbf": row.get("xbf")},
                 "generation": row.get("generation")}
 

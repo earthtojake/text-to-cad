@@ -116,7 +116,6 @@ class VerbsTest(unittest.TestCase):
         self.said(self.box, "box/link", None)
         self.assertEqual(self.state_line(self.box), "state       live, built Ns ago")
 
-    @unittest.skip("a live worker records how its last build ended, not each model's")
     def test_a_document_whose_last_run_failed_is_said_to_be_its_previous_good_build(self) -> None:
         self.said(self.bad, "bad", f"the last run of bad failed; {{doing}} its previous good build; "
                                    f"fix {self.script} and run it again")
