@@ -116,7 +116,7 @@ if __name__ == "__main__":
   no `connect_to` moved, and every part no joint places.
 - **A nested assembly is paired by label.** build123d's `connect_to` cannot place a part
   inside a nested assembly: put each part where it stands and write the two joints there
-  with one label, the `RigidJoint` at the moving joint's frame. The server pairs the
+  with one label, the `RigidJoint` at the moving joint's frame. The engine pairs the
   moving joint with the `RigidJoint` of the same label nearest it in the tree. Two rigid
   joints of one label fasten their parts.
 - **A jointed child brings its mechanism.** An assembly that places a child model's
@@ -152,7 +152,7 @@ def hinge_open():
 ```
 
 `posed` takes the handle the model call returns (in a body, an assembly the body built
-too). In a plain script (a check) it poses the document the server holds and returns the
+too). In a plain script (a check) it poses the document its `.xbf` holds and returns the
 tree `.shape` would, at that pose: placed parts, no joints. A plain script's `.shape`
 carries no joints to pose, so pass the handle.
 

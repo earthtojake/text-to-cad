@@ -18,7 +18,7 @@ converted for use in a model. A 2D profile's DXF is [2D profiles and DXF](2d-pro
 ## A file is exported from the `.xbf`
 
 A file is written from the model's `.xbf`, the file its run saved, when asked: one file a
-command, its format by its suffix. No code changes and nothing rebuilds, even after a server restart. The `.xbf`
+command, its format by its suffix. No code changes and nothing rebuilds, even after a restart. The `.xbf`
 holds the model as its last run left it: after an edit, run the script first. The person can
 export the same files from the viewer, as downloads.
 

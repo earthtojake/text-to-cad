@@ -13,7 +13,7 @@ a part's 3D model is missing, or to plot a board's layer, side or window yoursel
 
 ## The board view
 
-In the board's view, in 2D and in 3D, the person can pick, measure, draw on the board and send a
+In the board's view, which is flat, the person can pick, measure, draw on the board and send a
 Quick Edit. Picking works as in KiCad: a part, pad, track, via, zone, rule area, text, dimension or
 graphic, as KiCad's Selection Filter allows (locked items only when the person allows them), or
 everything a box touches. A box that takes nothing names an area on the active layer
@@ -24,15 +24,14 @@ arrives as a reference ([checks](checks.md#references) says what each names and 
 The person chooses how the board is drawn: which layers show and which is active (drawn on top), the
 other layers shown, dimmed or hidden as in KiCad's high-contrast modes (the outline, drills and vias
 through an active copper layer stay at full strength), the copper pours, the zones' and tracks'
-opacity, the parts' 3D models, the side seen, 2D or 3D, and the display mode. That is the display,
+opacity, the side seen and the display mode. That is the display,
 which a Quick Edit does not carry. The board follows the app's theme: KiCad's
 colours on the dark canvas, the same colours darkened to read on the light one.
 
 ## 3D and part models
 
-In 3D the board is a slab whose two faces are drawn as the 2D view draws them, each part standing
-on its 3D model. A pick there takes what the 2D view would take at that point of the face, or the
-part whose body is in front of it. A shared board's page has no 3D: it draws the board in 2D alone.
+The page draws a board flat, its Preview the bare board. The board with its parts' 3D models is an
+export (`cad export board.kicad_pcb board.glb`, or `board.step`), whose own page shows it.
 
 A part's model is the STEP its footprint names, looked for only in these folders, in this order:
 
@@ -42,14 +41,11 @@ A part's model is the STEP its footprint names, looked for only in these folders
 
 A name under any `${KICADn_3DMODEL_DIR}` is read in 2 and 3, a relative name the board's folder lacks
 too, and a `.wrl` name as the `.step` or `.stp` beside it. `CAD_KICAD_3DMODELS` is read from the
-server's environment, so set it before the server starts (`cad server stop`, then `cad server start`
-with it set); a STEP or GLB export reads it from the command's environment. Where it names a KiCad
+command's environment. Where it names a KiCad
 installation's `3dmodels` folder, that installation's stock symbol and footprint libraries are the
 ones a project's library tables resolve to; otherwise the newest installed KiCad's are.
 
-A part without a model stands as a block, and the viewer tells the person why:
-VRML only, not found, outside the folders above, too large, not a STEP, embedded in the board, or
-too many models. A STEP or GLB export (`cad export board.kicad_pcb board.step`, or `board.glb`) holds
+A STEP or GLB export (`cad export board.kicad_pcb board.step`, or `board.glb`) holds
 exactly the models found, and its warning names the parts without one (a model file not found, or only in
 VRML). `cad run kicad-cli` reads KiCad's library as KiCad does, where a `.wrl`
 name needs its `.wrl` file (KiCad 10's library ships STEP alone), so prefer the typed export.

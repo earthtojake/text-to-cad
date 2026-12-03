@@ -110,7 +110,7 @@ Units are fixed: mm, N, MPa (pressure, modulus and stress), t/mm³ for density (
      reaches nothing, or reactions that do not balance the load are refused by the solve.
    - The exit status is 1 when a finding is an error (the part yields or misses a check, results
      written all the same; or `not_connected`, nothing written). Warnings leave it at 0.
-   - Where the server cannot draw (Linux with no display) the pictures are left out and a
+   - Where the stills cannot be drawn (no renderer on this computer) the pictures are left out and a
      `solver_note` says so.
 
 4. **Report with units**: the peak von Mises and the feature it is near, the safety factor and the

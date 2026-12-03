@@ -12,7 +12,7 @@ files into a model, or working out why a run ran what it ran.
 - [What a run runs](#what-a-run-runs)
 - [`@memo` marks stages](#memo-marks-stages)
 - [Inputs](#inputs)
-- [Documents and the server](#documents-and-the-server)
+- [Documents and workers](#documents-and-workers)
 
 ## A model is a function
 
@@ -26,7 +26,7 @@ files into a model, or working out why a run ran what it ran.
   body reads, every part placed, named, coloured and given its material, without its
   joints. Verbs take the handle (`cad.export(handle, ...)`, `posed(handle, state)`).
 - **Kernel objects belong in bodies.** `import build123d as bd` loads no kernel until an
-  attribute is read from `bd`, which in a body happens in the server. Read at module
+  attribute is read from `bd`, which in a body happens in the worker. Read at module
   level (`from build123d import Box`, an `Axis`, a `Location`, a colour palette, a
   shape, a `bd.Align.CENTER` default argument) it loads the kernel in the script's own
   process, 2 to 3 s on every run, a run that rebuilds nothing included. Keep numbers and
@@ -125,8 +125,8 @@ built src/assembly.py::assembly warm in 0.07s: bodies 2 run, 1 replayed; 3 misse
 That run followed an edit of the plate's depth: the plate's body and the assembly's ran,
 the standoff's replayed, and of the kernel's five operations two were hits. `warm` is a
 worker that built the script before. `cold` is a fresh one with nothing kept, so what it
-builds it builds whole: after a server restart, or once the server retired the script's
-worker, which a `cold: ...` line under the run's explains. A run of an unchanged model
+builds it builds whole: after `cad stop`, or once the script's idle
+worker retired, which a `cold: ...` line under the run's explains. A run of an unchanged model
 says `took ...: nothing ran`.
 
 What makes a body run on every build is counted on the run's line (`2 misses, 0 hits, 2
@@ -142,12 +142,12 @@ uncached`) and named under it (`not retained: ...`):
   a dict of them. A function or an object of your own cannot be compared, so every
   operation on that shape runs on every build (the line says `uncached`, and blames a
   shape no keyed call made): keep such data beside the shape, in a dict by label.
-- **A file read past the server's readers**: [inputs](#inputs).
+- **A file read past the engine's readers**: [inputs](#inputs).
 
-What the server cannot see is yours to keep out of a body. Beside the clock, environment
+What the engine cannot see is yours to keep out of a body. Beside the clock, environment
 variables and randomness, that is a file only tested for (`Path.exists`), a folder
 listed (`glob`, `os.listdir`) and state one body leaves in a module for another.
-`bracket.build(verify=True)` tests it: it runs every body the server would replay and
+`bracket.build(verify=True)` tests it: it runs every body the engine would replay and
 compares each fresh result with the kept one (`.models[0]["verify"]`).
 
 `bracket.build()` returns the run's report as data, a dict per model in `.models`: `id`,
@@ -161,12 +161,12 @@ cad run -c "import bracket; print(bracket.bracket.build().models[0]['retention']
 
 ## `@memo` marks stages
 
-`@memo` (`from cad.build123d import memo`) marks a function the server may replay whole
+`@memo` (`from cad.build123d import memo`) marks a function the engine may replay whole
 instead of running. A call of it in a run is keyed by its code and its arguments, and a
 second call with the same arguments in one run is a new placement of the first one's
 result. Outside a run it is its function.
 
-- **Mark rarely.** The server already replays every kernel operation of any model, so a
+- **Mark rarely.** The engine already replays every kernel operation of any model, so a
   memo hit saves only the Python cost of those calls (0.1 to 0.4 ms each). Mark a function
   that holds seconds of kernel work an edit elsewhere leaves alone, roughly a thousand
   kernel calls or more: whole sub-assembly stages (measured: 1.3 to 3 s each, twice as
@@ -240,14 +240,14 @@ def rig():
 - **Every file the body's Python opens** for reading is an input too: `open`,
   `json.load`, `Path.read_text`, `np.loadtxt`. A file opened only for writing is not.
 - **build123d's `import_step`, `import_brep` and `import_stl`** are inputs by the file's
-  bytes as the server's readers are. Prefer `step.read` (names, colours, materials, the
+  bytes as the engine's readers are. Prefer `step.read` (names, colours, materials, the
   assembly tree) and `xbf.read` (fastest); `import_stl` makes a mesh, which no model
   holds.
-- **A read past the server runs the body on every run**: OCCT's readers driven directly
-  (`BRepTools.Read_s`, `STEPControl_Reader`, ...) read files where the server cannot hear
+- **A read past the engine runs the body on every run**: OCCT's readers driven directly
+  (`BRepTools.Read_s`, `STEPControl_Reader`, ...) read files where the engine cannot hear
   them.
 
-## Documents and the server
+## Documents and workers
 
 - **The id names the model, not a state of it.** It is that of the model's `.xbf`
   (`bracket.id`, without a call), which is named for the function or for
@@ -259,7 +259,7 @@ def rig():
   prints the closure). A file derived from a document (a simulator's description, a GLB
   beside a film) that records the key can tell whether the document has been built from
   other sources since. The key is `None` where the model's code cannot be keyed.
-- **A document is its `.xbf`**, across server restarts: its id answers every command as
+- **A document is its `.xbf`**, across restarts: its id answers every command as
   last built while the file is there, and with the file gone the id names nothing: run its
   script again. cad keeps no other copy of it, so to be rid of a document is to delete its
   file. Delete only what the person asked to delete.
@@ -269,10 +269,9 @@ def rig():
   and sequences on the shape go with it; a GLB's animations are passed as
   `animations=[...]`. Any other file of a shape is `cad.export(shape, "plate.step")`. Nothing builds it again but the program that saved it. A
   decorated function in no saved file is refused, with these words.
-- `cad server status` lists each document its workers hold: `live`, `building` or `failed`
-  (its last run failed, and its previous good build is served). One no worker holds is its
-  `.xbf`, read as any file, and a ref's `made_by` is null.
+- `cad status` lists each script's worker and what it is doing, and each document's reader.
+  Every command reads a model's `.xbf` as the file it is, its worker running or not.
 - **A build that runs away on memory is stopped.** A worker past
-  `CAD_ENGINE_WORKER_CEILING_MB` (default: half the machine's memory) at two of the server's
-  checks, half a minute apart, is stopped, and the build's error says so. The server reads
+  `CAD_ENGINE_WORKER_CEILING_MB` (default: half the machine's memory) at two of its own
+  looks, a second apart, is stopped, and the build's error says so. The worker reads
   the setting when it starts.

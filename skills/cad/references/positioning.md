@@ -32,7 +32,7 @@ write the measured offsets or joint frames in the source.
 ## Native joints
 
 Joints express a relationship between datums without hand-solving the placement,
-and the server keeps them as the assembly's mechanism. `src/enclosure.py` seats a lid
+and the document keeps them as the assembly's mechanism. `src/enclosure.py` seats a lid
 on a base with a gasket gap:
 
 ```python

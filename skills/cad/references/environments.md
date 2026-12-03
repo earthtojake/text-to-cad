@@ -37,8 +37,8 @@ Two things follow from that, for a project of several scripts:
   `build123d` in the check itself, or name `"cad[build123d]"` in its header, as the line under the
   error says.
 - **One header for the scripts that call one model.** Each distinct set of packages is an environment,
-  and each environment has a worker of its own in the server that holds the whole model and shares
+  and each environment has a worker of its own that holds the whole model and shares
   nothing it kept with another's. The first of them to run after an edit builds the model in full,
   where a script in the model's own environment replays what the edit did not reach, and several
-  such workers of a large model pass the server's memory limit, which retires one. Give the checks
+  such workers of a large model pass the workers' memory limit, which retires one. Give the checks
   of a project the same header (the union of what they need).

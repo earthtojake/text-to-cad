@@ -153,7 +153,7 @@ the look matters. What each file keeps of a material is in [formats](exports.md#
 - **Build with build123d's constructions** (`bd.Cylinder`, not OCCT's
   `BRepPrimAPI_MakeCylinder`): a shape made by calling `OCP` directly is not kept between runs,
   nor is what is made of it ([models](model-contract.md)). Of the OCCT makers a model drives
-  itself the server keeps only the transforms, `BRepBuilderAPI_Copy`, `ShapeFix_Shape`,
+  itself the engine keeps only the transforms, `BRepBuilderAPI_Copy`, `ShapeFix_Shape`,
   `ShapeUpgrade_UnifySameDomain` and `BRepFilletAPI_MakeFillet`. Where build123d has no
   construction for it (a hand-built B-spline surface), make that shape in a `@memo` function of
   values that returns it as OCCT made it.

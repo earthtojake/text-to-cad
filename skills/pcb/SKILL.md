@@ -196,8 +196,8 @@ unless the person says to go ahead, and the report then names every error they w
 ## Show the model
 
 Show the person each model you create or change as soon as its first run succeeds, and any model
-or file they ask to see. A model's page is the `view:` line its run prints, and a file's is the `url`
-that `cad viewer --json FILE [FILE ...]` prints for it (never guess the port). Once per project,
+or file they ask to see. A page, a model's (by its `.xbf`) or a file's, is the `url` that
+`cad viewer --json FILE [FILE ...]` prints for it (never guess the port). Once per project,
 before the first page you show from it, run `cad viewer --json FOLDER` with the project's folder: it
 opens that folder as a project, so the person reaches its other models and files from any one of
 them. Show a page with the first of these you have:
@@ -219,8 +219,8 @@ of the page. If it fails to launch, say so.
 
 `cad snapshot` draws no board or schematic: look at your own with KiCad's plots ([look at it](#look-at-it)).
 
-A shared board opens in 2D. For its 3D, run `cad export board.kicad_pcb board.glb`, then `cad share board.glb`.
+A board's page is flat. For its 3D, run `cad export board.kicad_pcb board.glb`, then open or share `board.glb`.
 An import of the board's share gets the whole project, its 3D models included.
 
-What the board and schematic pages offer the person (layers, selection, 3D, part models), and what
+What the board and schematic pages offer the person (layers, selection, part models), and what
 they approximate, is in [views](references/views.md).
