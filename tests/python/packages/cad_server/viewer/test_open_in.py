@@ -95,10 +95,13 @@ class OpenInRoutesTest(unittest.TestCase):
 
     def test_open_starts_the_found_app_on_the_known_path(self) -> None:
         step = self.step_file()
-        for payload, expected in (({"id": step, "target": "source", "app": "freecad"}, (str(self.step), FOUND["freecad"])),
-                                  ({"id": step, "target": "source", "app": "default"}, (str(self.step), None)),
-                                  ({"id": step, "target": "source", "app": "bambu"},
-                                   (os.path.normpath(self.fixture.app.file_of(step)), FOUND["bambu"]))):
+        # The file by the canonical path the engine knows it by (on Windows its long name, not the temporary folder's
+        # short one the fixture was given), as every app is started on it.
+        known = os.path.normpath(self.fixture.app.file_of(step))
+        self.assertEqual(os.path.normcase(known), os.path.normcase(os.path.realpath(self.step)))
+        for payload, expected in (({"id": step, "target": "source", "app": "freecad"}, (known, FOUND["freecad"])),
+                                  ({"id": step, "target": "source", "app": "default"}, (known, None)),
+                                  ({"id": step, "target": "source", "app": "bambu"}, (known, FOUND["bambu"]))):
             with self.subTest(payload=payload):
                 self.opener.reset_mock()
                 self.assertEqual(self.post(payload), (204, None))
