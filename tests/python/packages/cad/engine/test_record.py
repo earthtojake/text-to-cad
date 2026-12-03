@@ -11,6 +11,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import unittest
 from pathlib import Path
@@ -74,6 +75,23 @@ class Liveness(RecordCase):
         self.assertEqual([each.key for each in record.entries()], ["a" * 16])
         held.let_go()
         self.assertEqual(record.entries(), [])
+
+    def test_a_claim_waits_for_a_holder_on_its_way_out_and_takes_the_entry_as_it_goes(self) -> None:
+        held = self.worker("d" * 16, state="retiring")
+        taken: list[record.Held | None] = []
+        claiming = threading.Thread(target=lambda: taken.append(record.claim("d" * 16)))
+        claiming.start()
+        time.sleep(0.2)
+        self.assertTrue(claiming.is_alive(), "waited for: its holder is retiring")
+        held.let_go()
+        claiming.join(10)
+        self.assertIsNotNone(taken[0], "taken as the holder went")
+        self.addCleanup(taken[0].handle.close)
+        self.assertIsNone(record.entry("d" * 16).state(), "the one that went left nothing of its own")
+        # One that never goes is waited for no longer than a caller waits for a start.
+        with mock.patch.object(record, "LEAVING_SECONDS", 0.1):
+            taken[0].write(record.STATE, {"state": "retiring"})
+            self.assertIsNone(record.claim("d" * 16))
 
     def test_an_entry_whose_lock_is_free_is_dead_and_swept_its_crash_log_kept_a_day(self) -> None:
         held = self.worker("b" * 16)

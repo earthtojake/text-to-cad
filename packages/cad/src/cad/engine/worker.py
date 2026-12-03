@@ -1167,10 +1167,10 @@ def _pressure() -> Callable[[], bool]:
 
 def serve(key: str, script: str) -> int:
     """``python -P -m cad.engine.worker --serve KEY SCRIPT``: the worker of the record's entry ``KEY``, for the
-    script ``SCRIPT`` (``cad.engine.workers``). It takes its entry (another holding it: exits 0 at once), opens its
-    door before it loads the kernel, and serves until it goes: asked to, idle and unwatched, shed for memory, or
-    past its memory ceiling. Each build and preview runs in one line, in the order asked; a ``state``, a
-    ``parameters``, a ``where`` and a ``retire`` are answered at once, during a build too."""
+    script ``SCRIPT`` (``cad.engine.workers``). It takes its entry (``record.claim``: another holding it that is not
+    on its way out, exits 0), opens its door before it loads the kernel, and serves until it goes: asked to, idle and
+    unwatched, shed for memory, or past its memory ceiling. Each build and preview runs in one line, in the order
+    asked; a ``state``, a ``parameters``, a ``where`` and a ``retire`` are answered at once, during a build too."""
     os.environ["CAD_ENGINE_WORKER"] = "1"
     from cad.engine import door, record
 

@@ -228,6 +228,21 @@ class BuildTest(WorkerCase):
         awaited(lambda: not record.entries() and not alive(pid), what="the retired worker gone")
 
 
+    def test_a_start_that_meets_a_worker_on_its_way_out_waits_for_it_and_answers(self) -> None:
+        from cad.engine import record, workers
+
+        script = self.script("again")
+        leaving = record.claim(workers.key(script))  # the script's last worker: retiring, its door closed already
+        leaving.write(record.RECORD, {"format": "cad worker/1", "pid": os.getpid(), "script": str(script)})
+        leaving.write(record.STATE, {"state": "retiring"})
+        gone = threading.Timer(1.5, leaving.let_go)
+        gone.start()
+        self.addCleanup(gone.join)
+        worker = self.reached(script)
+        self.assertNotEqual(worker.pid, os.getpid(), "the one started, once the entry was free")
+        self.assertIn("done", worker.request(self.order(worker, script))[0])
+
+
 class PrestartTest(WorkerCase):
     def test_cad_run_s_prestart_starts_none_where_the_script_s_worker_in_that_python_answers(self) -> None:
         from cad.engine import workers

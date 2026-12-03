@@ -11,7 +11,8 @@ admission first (``record.admit``: room under the count cap, the least recently 
 asked to retire), then the process, detached so that it outlives the script and the command that ran it
 (``spawn``: ``places.detached`` and, inside a Windows app package, ``places.outside_package``), and its door
 awaited, ``START_SECONDS`` at most. A worker that loses the race for its entry to another started at the same
-moment exits at once, and the caller is answered by the one that won. ``reach`` answers None, and keeps why in
+moment exits at once, and the caller is answered by the one that won; one whose entry is still held by a worker on
+its way out waits for it to go, then takes the entry (``record.claim``). ``reach`` answers None, and keeps why in
 ``last_reason``, where no worker can be had: ``CAD_WORKER=0``, no script file, a record folder the system refuses
 or another user's, a start or a door that fails (a sandbox that refuses the bind among them). The caller then
 builds in its own process (``api._built``).

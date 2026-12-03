@@ -333,8 +333,8 @@ def failed(error: BaseException) -> dict[str, Any]:
 
 def serve(key: str, path: str) -> int:
     """``python -P -m cad.engine.reading --serve KEY PATH``: the reader of the record's entry ``KEY`` for the file
-    ``PATH`` (the module docstring). It takes its entry (another holding it: exits 0 at once), opens its door, and
-    serves until it goes."""
+    ``PATH`` (the module docstring). It takes its entry (``record.claim``: another holding it that is not on its way
+    out, exits 0), opens its door, and serves until it goes."""
     os.environ["CAD_ENGINE_READER"] = "1"
     from cad.engine import door
     from cad.engine.worker import _neutral_folder, _pressure, watch_ceiling

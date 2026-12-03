@@ -54,9 +54,9 @@ from cad.engine import places
 from cad.engine.atomic_replace import RETRY_DELAYS_SECONDS, replace_atomic
 from cad.engine.file_lock import exclusive
 
-__all__ = ["LEASE_SECONDS", "READERS", "STARTING_SECONDS", "WORKERS", "Admit", "Entry", "Held", "Lease", "Seen",
-           "admit", "alive", "claim", "entries", "entry", "ids_append", "ids_lookup", "ids_said", "read_json", "reader_cap", "shed_order", "survey",
-           "sweep", "worker_cap", "write_json"]
+__all__ = ["LEASE_SECONDS", "LEAVING_SECONDS", "READERS", "STARTING_SECONDS", "WORKERS", "Admit", "Entry", "Held",
+           "Lease", "Seen", "admit", "alive", "claim", "entries", "entry", "ids_append", "ids_lookup", "ids_said",
+           "read_json", "reader_cap", "shed_order", "survey", "sweep", "worker_cap", "write_json"]
 
 # The kinds of member the record keeps, each in its own folder (``_members``).
 WORKERS = "workers"
@@ -74,6 +74,9 @@ IDS_LOCK = "ids.lock"
 LEASE_SECONDS = 90.0
 # How long an admitted entry whose process has not taken its lock yet counts as starting.
 STARTING_SECONDS = 30.0
+# How long a start waits for its entry's holder to go, once that holder is retiring (``claim``): as long as a caller
+# waits for a start (``workers.START_SECONDS``).
+LEAVING_SECONDS = 10.0
 # How long a dead entry's stderr.log is kept beside the entries, for a listing of the workers to show.
 CRASH_LOG_SECONDS = 24 * 3600.0
 # What a worker's state says when it may be asked to go: neither starting, building, previewing nor retiring.
@@ -284,17 +287,23 @@ class Held:
 def claim(key: str, kind: str = WORKERS) -> Held | None:
     """The entry ``key`` of ``kind`` taken by this process for its life: its folder made (where an admission
     has not made it), its lock taken, and a dead holder's record, state and retirement cleared. None when
-    another process holds it."""
+    another process holds it -- but a holder on its way out (``_retiring``: its door is closed, so it answers no
+    one) is waited for, ``LEAVING_SECONDS`` at most, and the entry taken as it goes."""
     item = entry(key, kind)
-    with _registry():
-        item.folder.mkdir(parents=True, exist_ok=True, mode=0o700)
-        handle = places.lock(item.folder / LOCK)
-        if handle is None:
+    deadline = time.monotonic() + LEAVING_SECONDS
+    while True:
+        with _registry():
+            item.folder.mkdir(parents=True, exist_ok=True, mode=0o700)
+            handle = places.lock(item.folder / LOCK)
+            if handle is not None:
+                for name in (RECORD, STATE, RETIRING):
+                    with contextlib.suppress(OSError):
+                        (item.folder / name).unlink(missing_ok=True)
+                return Held(item, handle)
+            leaving = _retiring(item)
+        if not leaving or time.monotonic() >= deadline:
             return None
-        for name in (RECORD, STATE, RETIRING):
-            with contextlib.suppress(OSError):
-                (item.folder / name).unlink(missing_ok=True)
-    return Held(item, handle)
+        time.sleep(0.02)
 
 
 # --- the count ----------------------------------------------------------------------------------------------
