@@ -472,8 +472,6 @@ FAILED_TYPES = {"cad._engine.serve.KernelProcessesUnavailable": "no_kernel",
 KERNEL_CAUSES = frozenset({"pool", "import", "broken", "network", "denied", "killed", "python", "resolve", "install", "files", "uv",
                            "probe", "other"})
 KERNEL_UNAVAILABLE = "cad._engine.serve.KernelProcessesUnavailable"
-# The causes of a pool that did not start (``KERNEL_CAUSES``): tried again by each request, and reported each time.
-POOL_CAUSES = frozenset({"pool", "import", "broken"})
 # Which part of a snapshot's request a refusal (``bad_request``) named (``cad._engine.snapshot.SnapshotRefused.part``,
 # where the library refused it): its source, its picture's path (``out``), the display -- its mode, Explode, Clip, the
 # grid, what it hides and isolates -- the camera, the pose, the size, the annotation, the measurements, a board's
