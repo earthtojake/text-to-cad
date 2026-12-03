@@ -475,13 +475,15 @@ test('a document\'s panel ends in the panel\'s foot: under a full-width rule, on
   await scroller.evaluate(node => { node.scrollTop = node.scrollHeight; });
   await settle(page);
   assert.deepEqual(await flush(), [at.y, at.y], 'flush at the end, with no jump');
-  // The cog's menu opens upward: the settings left of the app's menu, no links.
+  // The cog opens Settings, with no links in it (they are the foot's); Escape closes it, the focus back on the cog.
   await foot.getByRole('button', { name: 'Settings' }).click();
-  const menu = page.getByRole('menu', { name: 'Settings' });
-  await menu.waitFor();
-  assert.deepEqual([await menu.getAttribute('data-side'), await menu.locator('[data-link]:not([data-link="made-by"])').count()], ['top', 0]);
+  const dialog = page.getByRole('dialog', { name: 'Settings' });
+  await dialog.waitFor();
+  await dialog.getByRole('tab', { name: 'About' }).click();
+  assert.deepEqual(await dialog.locator('[data-setting]').evaluateAll(rows => rows.map(row => row.getAttribute('data-setting'))), ['version']);
   await page.keyboard.press('Escape');
-  await menu.waitFor({ state: 'detached' });
+  await dialog.waitFor({ state: 'detached' });
+  await page.waitForFunction(() => document.activeElement?.hasAttribute('data-app-settings'));
   // Collapsed, the peek has the same foot, inside its card.
   const toggle = pane.locator('[data-navbar-panel="left"]');
   await toggle.click();
