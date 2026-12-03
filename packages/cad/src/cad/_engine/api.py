@@ -4,7 +4,6 @@
     snapshot(source, out, *, display=None, camera=None, grid=False, pose=None,
              width=None, height=None, annotation=None, measurements=None) -> Drawn
     snapshot(source=None, *, job, the same flags) -> list[Drawn]
-    serve(source, port=0) -> Served
     inspect(source, ref=None) -> Facts (the build closure without a ref)
     check(source, check) -> dict (a manufacturing check, measured by its caller from the file)
     params(source, **values) -> dict (a model's parameters written into its script, the model built again)
@@ -46,8 +45,8 @@ from pathlib import Path
 from typing import Any, Callable, Iterator, TypeVar, cast
 
 __all__ = ["Document", "Drawn", "EngineError", "Facts", "IN_CALLER", "IN_ENGINE", "NoDaemon", "Outdated", "Report",
-           "Served", "Stopped", "Unanswered", "Unreached", "Written", "check", "export", "hand_over", "observers",
-           "serve", "snapshot", "status", "stop", "inspect"]
+           "Stopped", "Unanswered", "Unreached", "Written", "check", "export", "hand_over", "observers",
+           "snapshot", "status", "stop", "inspect"]
 
 class EngineError(RuntimeError):
     """A request the engine refused or could not run: its words; ``raised``: the type the engine failed with
@@ -64,16 +63,17 @@ class EngineError(RuntimeError):
 
 
 class NoDaemon(EngineError):
-    """No engine daemon answered the request: none runs, and none was started for it. The system's state,
-    no refusal."""
+    """No process answered the request: never raised by this release, whose verbs run in the asking process and
+    the script's worker; kept by name for code that catches it (law 14's tier 2). The system's state, no
+    refusal."""
 
     refusal = False
 
 
 class Outdated(EngineError):
-    """The CAD server running is of a release before an option this library asked of it (an export's
-    ``tolerance``, ``angle`` or ``zero``), and did the work without it: updating it is the remedy. The
-    system's state, no refusal."""
+    """Another release did the work without an option this library asked of it (an export's ``tolerance``,
+    ``angle`` or ``zero``): never raised by this release, which does its exports itself; kept by name for code
+    that catches it (law 14's tier 2). The system's state, no refusal."""
 
     refusal = False
 
@@ -134,12 +134,6 @@ class Drawn:
     width: int
     height: int
     report: dict[str, Any]
-
-
-@dataclass
-class Served:
-    url: str
-    port: int
 
 
 Facts = dict
@@ -374,24 +368,7 @@ def hand_over(shape: Any, name: Any, *, animations: Any = None, frame: Any = Non
     return Document(name, Path(scope), report, Path.cwd(), shape=shape)
 
 
-# --- reaching the daemon ---------------------------------------------------------------------
-
-
-def _ask(message: dict[str, Any], on_log: Callable[[dict[str, Any]], None] | None = None,
-         on_progress: Callable[[dict[str, Any]], None] | None = None, connection: Any = None) -> dict[str, Any]:
-    from cad._engine.client import _exchange, environment, request
-
-    if connection is not None:  # reached already (``check``)
-        answer = _exchange(connection, {**message, "env": environment()}, on_log or (lambda _message: None),
-                           on_progress)
-    else:
-        answer = request({**message, "env": environment()}, on_log or (lambda _message: None), on_progress=on_progress)
-    if answer is None:
-        raise NoDaemon("no engine daemon")
-    _heard("worker", answer.get("worker"))
-    if "failed" in answer:
-        raise _failed(answer)
-    return answer
+# --- another process's answer ----------------------------------------------------------------
 
 
 def _failed(answer: dict[str, Any]) -> Exception:
@@ -1349,16 +1326,6 @@ def _document(source: Any, verb: str, named: str | None = None) -> Path | str:
         if not path.is_file():
             raise ValueError(f"no document {named or source}")
     return path
-
-
-def serve(source: Any, port: int = 0) -> Served:
-    """Serve a document (``.xbf``, ``.step``, or a document id the engine holds) from the daemon;
-    its page's URL, ``/<id>``."""
-    from cad._engine.addresses import key
-
-    path = _document(source, "serve")
-    answer = _ask({"op": "serve", "path": str(path), "port": port})
-    return Served(answer["url"], answer["port"])
 
 
 def inspect(source: Any, ref: str | None = None, *, query: str | None = None, progress: Any = None) -> Facts | list[Facts]:
