@@ -42,8 +42,8 @@ __all__ = ["BYTECODE", "EXTRAS", "HOME", "KERNEL", "SEPARATE", "NAME", "RESTARTS
            "alive", "appdata_cache_dir", "appdata_engine_dir", "appdata_state_dir", "bytecode", "bytecode_tag",
            "cache_dir", "current", "detached", "door_path", "earlier_cache_dir", "earlier_state_dir", "endpoints",
            "engine_dir", "engine_root", "extras", "failure_path", "folder_refusal", "home", "installation",
-           "kernel", "lock", "lock_path", "make_engine_dir", "outside_package", "packaged", "port_path", "registered",
-           "state_dir", "tidy_handoff", "used", "windowless", "workers_dir"]
+           "kernel", "lock", "lock_path", "make_engine_dir", "make_spare_cache_dir", "outside_package", "packaged", "port_path",
+           "registered", "spare_cache_dir", "state_dir", "tidy_handoff", "used", "windowless", "workers_dir"]
 
 WINDOWS = os.name == "nt"
 # The engine's name in its engine folder: its lock, door (on Windows its port file) and failure note
@@ -253,6 +253,29 @@ def used(path: str | os.PathLike) -> None:
         pass
 
 
+def spare_cache_dir() -> Path:
+    """Where what the cache folder would keep is kept instead when the cache folder refuses the write (a command in a
+    sandbox, which lets it write its temporary folder alone), laid out as ``cache_dir`` is: ``cad-cache`` in the
+    folder of this user's own the engine's folder is chosen in (``_private_temp``, ``default_engine_dir``'s rule),
+    else ``/tmp/cad-cache-<uid>``; on Windows ``cad-cache`` in the user's temporary folder. Read after the cache
+    folder; the system's clearing of its temporary folder empties it, ``cad cache prune`` never reads it."""
+    if WINDOWS:
+        return Path(tempfile.gettempdir()) / "cad-cache"
+    parent = _private_temp()
+    return Path(parent) / "cad-cache" if parent else Path(f"/tmp/cad-cache-{os.getuid()}")
+
+
+def make_spare_cache_dir() -> Path | None:
+    """The spare cache folder (``spare_cache_dir``) made where it is not, this user's alone (mode 700); None where it
+    cannot be made, or where it is not this user's alone (another user made it first): then nothing is kept."""
+    folder = spare_cache_dir()
+    try:
+        folder.mkdir(parents=True, exist_ok=True, mode=0o700)
+    except OSError:
+        return None
+    return folder if WINDOWS or _users_own(str(folder)) else None
+
+
 def earlier_cache_dir() -> Path:
     """Where the releases before 0.10 kept their cache (``EARLIER_CACHE``, by ``cache_dir``'s rule), or the folder
     ``CAD_CACHE_DIR`` names: where what they left behind is looked for (``cad doctor``)."""
@@ -313,10 +336,17 @@ def default_engine_dir() -> str:
     its engines in ``cadgen-engine``: neither release's clients find the other's door."""
     if WINDOWS:
         return str(_local_state() / "cad-engine")
+    parent = _private_temp()
+    return os.path.join(parent, "cad-engine") if parent else f"/tmp/cad-{os.getuid()}"
+
+
+def _private_temp() -> str | None:
+    """The temporary folder of this user's own that a sandboxed process can write, on POSIX: ``XDG_RUNTIME_DIR``, else
+    macOS's per-user one (``_darwin_temp``) or ``TMPDIR``, each only where it is this user's alone; else None."""
     for parent in (os.environ.get("XDG_RUNTIME_DIR"), _darwin_temp() or os.environ.get("TMPDIR")):
         if parent and os.path.isabs(parent) and _users_own(parent):
-            return os.path.join(parent, "cad-engine")
-    return f"/tmp/cad-{os.getuid()}"
+            return parent
+    return None
 
 
 def _darwin_temp() -> str | None:

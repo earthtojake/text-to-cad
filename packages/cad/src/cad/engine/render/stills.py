@@ -72,12 +72,13 @@ def _reader() -> bytes:
     return json.dumps(named).encode("utf-8")
 
 
-def folder_of(path: Path) -> Path:
-    """Where the cache keeps the reads of the file at ``path``."""
+def folder_of(path: Path, root: Path | None = None) -> Path:
+    """Where the cache keeps the reads of the file at ``path``: in the cache folder, or in ``root`` laid out as it is
+    (the spare one, ``places.spare_cache_dir``)."""
     from cad.engine.ids import file_id
     from cad.engine.places import cache_dir
 
-    return cache_dir() / "documents" / file_id(path) / "stills"
+    return (cache_dir() if root is None else root) / "documents" / file_id(path) / "stills"
 
 
 def _load(kept: Path) -> tuple[dict[str, Any], dict[str, bytes]] | None:
@@ -103,9 +104,9 @@ def _load(kept: Path) -> tuple[dict[str, Any], dict[str, bytes]] | None:
         return None
 
 
-def _keep(kept: Path, structure: dict[str, Any], buffers: dict[str, bytes]) -> None:
+def _keep(kept: Path, structure: dict[str, Any], buffers: dict[str, bytes]) -> bool:
     """A read kept at ``kept``, written whole beside it and moved over it; then the folder's oldest past ``KEEP``
-    removed. A cache folder that cannot be written keeps nothing."""
+    removed. False, and nothing kept, where the folder cannot be written."""
     from cad.engine.atomic_replace import replace_atomic, staging
 
     header = json.dumps({"structure": structure, "meshes": [[key, len(data)] for key, data in buffers.items()]},
@@ -120,8 +121,9 @@ def _keep(kept: Path, structure: dict[str, Any], buffers: dict[str, bytes]) -> N
                     handle.write(data)
             replace_atomic(temporary, kept)
     except OSError:
-        return
+        return False
     _bound(kept.parent)
+    return True
 
 
 def _bound(folder: Path) -> None:
@@ -157,7 +159,8 @@ def read_document(path: Path) -> tuple[dict[str, Any], dict[str, bytes], dict[st
     """The document at ``path`` (an ``.xbf`` or a STEP) as a still draws it: its structure as a page reads it
     (each part with the faces its mesher left without triangles), each part's mesh by its key, and how it was come by
     (``timings``: ``hashMs``, then ``cache`` "kept" or ``readMs`` and ``meshMs`` and "made"). Read back from the cache
-    where the file's bytes were read before, else read and meshed by cad-occt here and kept."""
+    where the file's bytes were read before, else read and meshed by cad-occt here and kept: in the cache folder, or
+    where it refuses the write (a sandbox's), in the spare one (``places.spare_cache_dir``), which is read after it."""
     clock = time.perf_counter()
     where = Path(path).resolve()
     with open(where, "rb") as handle:
@@ -167,18 +170,23 @@ def read_document(path: Path) -> tuple[dict[str, Any], dict[str, bytes], dict[st
     kept_as = hashlib.blake2b(_reader() + b"\0" + where.suffix.lower().encode() + b"\0" + digest.encode(),
                               digest_size=20).hexdigest()
     from cad.engine.ids import stamp
+    from cad.engine.places import make_spare_cache_dir, spare_cache_dir
 
     version = stamp(stat)
     kept = folder_of(where) / f"{kept_as}.still"
+    spare = folder_of(where, spare_cache_dir()) / kept.name
     timings: dict[str, Any] = {"hashMs": round((time.perf_counter() - clock) * 1000)}
-    found = _load(kept)
-    if found is not None:
-        structure, buffers = found
-        _used(kept)
-        timings["cache"] = "kept"
+    for place in (kept, spare):
+        found = _load(place)
+        if found is not None:
+            structure, buffers = found
+            _used(place)
+            timings["cache"] = "kept"
+            break
     else:
         structure, buffers = _read(where, data, digest, version, (stamp(stat), stat.st_size), timings)
-        _keep(kept, structure, buffers)
+        if not _keep(kept, structure, buffers) and make_spare_cache_dir() is not None:
+            _keep(spare, structure, buffers)
         timings["cache"] = "made"
     structure = {**structure, "path": str(where), "version": version}  # this file's, where its bytes were another's
     return structure, buffers, timings

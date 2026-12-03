@@ -613,10 +613,12 @@ def _light_name() -> str:
     return digest.hexdigest()
 
 
-def _light_file(name: str) -> Path:
-    from cad.engine.places import cache_dir
+def _light_files(name: str) -> tuple[Path, Path]:
+    """Where the light named ``name`` is kept: the cache folder, then the spare one where the cache folder refuses the
+    write (``places.spare_cache_dir``), read in that order."""
+    from cad.engine.places import cache_dir, spare_cache_dir
 
-    return cache_dir() / "stills" / f"light-{name}.env"
+    return tuple(root / "stills" / f"light-{name}.env" for root in (cache_dir(), spare_cache_dir()))
 
 
 def _kept_light() -> tuple[str, bytes] | None:
@@ -625,11 +627,14 @@ def _kept_light() -> tuple[str, bytes] | None:
     with _LIGHT_GUARD:
         if "light" not in _KEPT:
             _KEPT["light"] = None
-            try:
-                name = _light_name()
-                path = _light_file(name)
-                data = path.read_bytes()
-            except OSError:
+            name = _light_name()
+            for path in _light_files(name):
+                try:
+                    data = path.read_bytes()
+                    break
+                except OSError:
+                    continue
+            else:
                 return None
             payloads = _Payloads()
             light = {"environment": {"kept": payloads.add(data), "name": name,
@@ -649,7 +654,8 @@ def _kept_light() -> tuple[str, bytes] | None:
 def keep_light() -> None:
     """The look's light as the renderer holds it now kept for the next process (``LIGHT``), where a still of this
     process lit by it baked a texel the kept one lacks; written beside its place and moved over it, so two processes at
-    once each keep a whole one. A cache folder that cannot be written keeps nothing."""
+    once each keep a whole one. Where the cache folder refuses the write it is kept in the spare one
+    (``places.spare_cache_dir``); where neither can be written, nowhere."""
     if not _KEPT.get("light used"):
         return
     from cad.engine.atomic_replace import replace_atomic, staging
@@ -661,14 +667,22 @@ def keep_light() -> None:
     data, _seconds = render(scene, payloads.data)
     if not data:
         return
+    from cad.engine.places import make_spare_cache_dir
+
     name = _light_name()
-    path = _light_file(name)
-    try:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        with staging(path) as temporary:
-            temporary.write_bytes(data)
-            replace_atomic(temporary, path)
-    except OSError:
+    cached, spare = _light_files(name)
+    for path in (cached, spare):
+        if path is spare and make_spare_cache_dir() is None:
+            return
+        try:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            with staging(path) as temporary:
+                temporary.write_bytes(data)
+                replace_atomic(temporary, path)
+            break
+        except OSError:
+            continue
+    else:
         return
     with _LIGHT_GUARD:
         _KEPT["light"] = (name, data)

@@ -186,7 +186,13 @@ without triangles -- is kept in the cache folder's folder for the file (`documen
 named by the digest of the file's bytes and of the reader: cad-occt's version, sources and library, the
 tessellation), written whole beside its place and moved over it, so two commands at once each keep a whole one; a
 file's folder keeps the two versions used last, and `cad cache prune` removes it by its rules. A file unchanged is
-read back and nothing is meshed.
+read back and nothing is meshed. Where the cache folder refuses the write (a command in a sandbox that lets it
+write its temporary folder alone), the same files are kept, by the same keys, the same atomic writes and the same
+two-versions rule, under a folder of this user's alone in the temporary folder (`places.spare_cache_dir`:
+`cad-cache` in the folder the engine's own folder is chosen in -- `$XDG_RUNTIME_DIR`, else the user's own
+temporary folder -- else `/tmp/cad-cache-<uid>`; on Windows `%TEMP%\cad-cache`), mode 700, used only where no other
+user made it first; a still reads the cache folder first, then that one. The system's clearing of its temporary
+folder empties it; `cad cache prune` does not read it.
 
 A mesh file or a robot is read by its reader (`formats/`: numpy, and Pillow for a GLB's images; no kernel). The
 picture is one scene (`render/occt.py`'s `Scene`, the decisions: the modes, the camera fit, clip and caps, grid,

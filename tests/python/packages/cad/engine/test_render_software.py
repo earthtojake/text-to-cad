@@ -91,6 +91,34 @@ class SoftwareStillTest(unittest.TestCase):
         self.assertEqual(len(self.kept()), KEEP)
         self.assertNotIn(first, self.kept(), "the version used longest ago goes first")
 
+    def test_a_cache_folder_that_refuses_writes_keeps_them_in_the_user_s_temporary_folder(self) -> None:
+        from cad.engine.places import spare_cache_dir
+        from cad.engine.render import core
+        from cad.engine.render.stills import draw_each, folder_of, read_document
+
+        # A cache folder a sandbox lets the command read but not write: read-only, and (since the superuser writes
+        # through a mode) its folders' places taken by files, so every write under it fails.
+        cache = Path(tempfile.mkdtemp(prefix="read-only-", dir=self.folder))
+        for name in ("documents", "stills"):
+            (cache / name).write_bytes(b"")
+        cache.chmod(0o555)
+        self.addCleanup(cache.chmod, 0o755)
+        temporary = Path(tempfile.mkdtemp(prefix="runtime-", dir=self.folder))
+        temporary.chmod(0o700)
+        with mock.patch.dict(os.environ, {"CAD_CACHE_DIR": str(cache), "XDG_RUNTIME_DIR": str(temporary)}), \
+                mock.patch.dict(core._KEPT, clear=True):
+            spare = spare_cache_dir()
+            self.assertEqual(spare, temporary / "cad-cache")
+            [(_data, first)] = draw_each(self.document, [Still({}, size=SIZE)])
+            self.assertEqual(first["timings"]["cache"], "made")
+            self.assertEqual(len(list(folder_of(self.document, spare).glob("*.still"))), 1)
+            self.assertEqual(len(list((spare / "stills").glob("light-*.env"))), 1, "the light kept there too")
+            self.assertEqual(spare.stat().st_mode & 0o777, 0o700, "this user's alone")
+            _structure, _buffers, again = read_document(self.document)
+            self.assertEqual(again["cache"], "kept", "the second still of the file is read back")
+            self.assertNotIn("meshMs", again)
+        self.assertEqual(sorted(path.name for path in cache.iterdir()), ["documents", "stills"], "nothing written")
+
     def test_two_reads_at_once_each_keep_a_whole_file(self) -> None:
         from cad.engine.render.stills import _keep, _load, read_document
 
