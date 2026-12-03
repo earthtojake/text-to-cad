@@ -321,11 +321,13 @@ def spawn(script: str | os.PathLike, item: record.Entry, *, module: str = MODULE
 def prestart(script: str | os.PathLike, python: str, env: dict[str, str] | None = None) -> None:
     """``script``'s worker started by the interpreter ``python`` (an environment's, ``cad run``'s), in ``env``
     (this process's by default): a short process of that Python's that starts it as ``reach`` would, and none
-    of it waited for. Nothing is said where it cannot start: the program's own first build then starts one."""
+    of it waited for. Nothing is said where it cannot start: the program's own first build then starts one. It
+    stands in its Python's own folder, never in the caller's, as the worker stands in its entry's: a process left
+    standing in a person's folder holds it on Windows, where the folder cannot then be removed or renamed."""
     try:
         subprocess.Popen([python, "-P", "-m", __name__, "--start", os.path.abspath(script)],
                          stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                         env=env, **places.detached())
+                         env=env, cwd=os.path.dirname(os.path.abspath(python)) or None, **places.detached())
     except OSError:
         pass
 
