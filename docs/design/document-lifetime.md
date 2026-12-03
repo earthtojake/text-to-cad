@@ -130,6 +130,14 @@ file's bytes, which outlive its library entry (**Forgetting**). The folder is sh
 reads, writes and removes only under `documents/` there (its processes' bytecode is under `pycache/`), and lists,
 counts and removes nothing else (`cad cache clean` neither).
 
+**A document without its file.** What a worker holds of a build, its tree, says the whole document: `document.describe(tree)`
+writes it as plain values, each part named by its geometry key and each placement by the datums it is made of, and
+libcad opens a document from that description and the parts it was given by key, with no `.xbf` read
+(`cad._libcad.part_give`, `open_parts`; [packages/libcad](../../packages/libcad/README.md), "A document from parts").
+It answers what the document read from the `.xbf` the same build saved answers, byte for byte, exports too, and a
+part two versions of a model name is read and meshed once for both. No process opens a document this way yet: a
+page's and a verb's document is its file, which its reader reads.
+
 A run takes the model from its `.xbf`, every model alike. A fresh worker -- after a restart, or once the script's
 worker retired -- reads the model's `.xbf` before its body runs (**Build closure**). With the key the model
 has now, the document is taken whole and nothing runs (`cache: {"used": true, "from": "xbf"}`; the CLI's `took
