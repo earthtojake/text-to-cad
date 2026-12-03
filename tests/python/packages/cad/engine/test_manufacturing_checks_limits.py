@@ -1,5 +1,6 @@
 """A manufacturing check its caller measures (``api.check``) that does not complete: its process, held to a check's
-limits from outside (``manufacturing._watched``), is stopped past its time or its memory, or lost, and the check is
+limits from outside (its document's reader's kernel process, ``kernel_child``, else ``manufacturing._watched``), is
+stopped past its time or its memory, or lost, and the check is
 ``not_checked`` by that reason, with what to do; nothing is kept for it, so the next check measures again. In a cache
 folder of this file's own."""
 
@@ -53,9 +54,9 @@ class LimitsTest(unittest.TestCase):
         from cad._internal import manufacturing
 
         step = _box(self)
-        # A fresh process, not one kept warm by an earlier check.
+        # A fresh process of the caller's own (no reader: ``CAD_READER=0``), not one kept warm by an earlier check.
         with mock.patch.object(manufacturing, "_CHILD", "import os; os._exit(3)"), \
-                mock.patch.dict(manufacturing._Child._IDLE, clear=True):
+                mock.patch.dict(manufacturing._Child._IDLE, clear=True), mock.patch.dict(os.environ, {"CAD_READER": "0"}):
             found = cad.step.dfm(step, process="printing")
         self.assertEqual((found.status, found.reason), ("not_checked", "process_lost"))
         self.assertIn("exited (3) before it answered", " ".join(finding.message for finding in found.findings))

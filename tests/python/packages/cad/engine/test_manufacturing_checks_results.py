@@ -1,6 +1,6 @@
 """A manufacturing check's result (``cad dfm``, ``cad.<type>.dfm``) as its caller measures it (``api.check``): a
-STEP's and an xbf's from its file, a model's from its ``.xbf``, in a process of its own (``manufacturing._watched``,
-``checks.measure``). It equals the one the same document gets read from a file in this process, for every process,
+STEP's and an xbf's from its file, a model's from its ``.xbf``, by its document's reader's kernel process, else in a
+process of its own (``manufacturing._watched``, ``checks.measure``). It equals the one the same document gets read from a file in this process, for every process,
 with no process given and ranking candidates; the same check of the same bytes is the result kept on disk
 (``checks.Disk``), measuring nothing, in a new process as in this one; an edit, other options or another file's bytes
 -- even ones of the same size and time -- are measured again. In a state and a cache folder of this file's own."""
@@ -27,7 +27,7 @@ PROCESSES = ("cnc", "sheet", "molding", "printing")
 class Fixture:
     """A script of ``text`` in a folder of its own, built in this process; its models' ``.xbf`` files, which their
     ids name here (``api.LOCATE``, as the ``cad`` command sets it), and how many checks were measured, not reused
-    (``measured``)."""
+    (``measured``: by the document's reader or by a process of the caller's own)."""
 
     def __init__(self, case: unittest.TestCase, text: str) -> None:
         from cad._internal import manufacturing
@@ -51,6 +51,16 @@ class Fixture:
         counting = mock.patch.object(manufacturing, "_watched", counted)
         counting.start()
         case.addCleanup(counting.stop)
+        by_reader = api._kernel_check
+
+        def counted_by_reader(*args, **kwargs):
+            found = by_reader(*args, **kwargs)
+            self.measured += found is not None  # measured by the document's reader's kernel process
+            return found
+
+        reading = mock.patch.object(api, "_kernel_check", counted_by_reader)
+        reading.start()
+        case.addCleanup(reading.stop)
         self.ids = self.build(text)
 
     def build(self, text: str | None = None) -> list[str]:

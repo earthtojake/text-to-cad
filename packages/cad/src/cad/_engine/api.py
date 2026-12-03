@@ -951,16 +951,53 @@ def _told_meshed(document: Any, structure: dict[str, Any], target: Path, looks: 
 
 def _here_or_kernel(order: dict[str, Any], shown: Callable[[str], None],
                     progress: Callable[[dict], None] | None) -> dict:
-    """An export by the kernel's writers (``worker._export``): in this process where it holds the kernel, or the
-    export needs none (a mesh file's, a model this program builds), else in a process of the kernel's environment
-    (``_by_kernel``)."""
+    """An export by the kernel's writers (``worker._export``): a document's file by its reader's kernel process
+    (``_kernel_export``); with no reader, or of no document's file, in this process where it holds the kernel, or
+    the export needs none (a mesh file's, a model this program builds), else in a process of the kernel's
+    environment (``_by_kernel``)."""
     from cad._engine.export import MESHES
 
     source = order["source"]
     needs = "path" in source and Path(source["path"]).suffix.lower() not in MESHES
+    if needs:
+        done = _kernel_export(order, shown, progress)
+        if done is not None:
+            return done
     if needs and not _carries_kernel() and KERNEL is not None:
         return _by_kernel(order, shown, progress)
     return _export_here(order, shown, progress)
+
+
+def _kernel_export(order: dict[str, Any], shown: Callable[[str], None],
+                   progress: Callable[[dict], None] | None) -> dict | None:
+    """``worker._export`` of a document's file run by its reader's kernel process (``readers.kernel``), its log lines
+    to ``shown`` and its frames to ``progress`` as they come, and its failure raised as ``_by_kernel`` raises it;
+    None where no reader can be had."""
+    from cad._engine import readers
+
+    def told(said: dict[str, Any]) -> None:
+        if "log" in said:
+            shown(str(said["log"]))
+        elif "frame" in said and progress is not None:
+            try:
+                progress(said["frame"])
+            except Exception:  # noqa: BLE001 - saying where it is never fails the export
+                pass
+
+    found = readers.kernel(Path(order["source"]["path"]), {"job": "export", "order": order}, kernel_python(),
+                           {**kernel_limits(), "seconds": None}, told)
+    if found is None:
+        return None
+    if "stopped" in found:
+        stopped = found["stopped"]
+        raise EngineError(f"the export's kernel process exited ({stopped.get('code')}) before it answered"
+                          if stopped["reason"] == "process_lost" else
+                          f"the export's kernel process was stopped at {stopped.get('resident', 0):.0f} MB, over "
+                          f"its memory limit of {stopped.get('limit', 0):.0f} MB (CAD_ENGINE_CHECK_RSS_MB): nothing "
+                          "was written")
+    if "failed" in found:
+        raise _failed(found)
+    return found["done"]
 
 
 def _export_here(order: dict[str, Any], shown: Callable[[str], None],
@@ -1102,9 +1139,9 @@ IN_ENGINE, IN_CALLER = "engine", "caller"
 def check(source: Any, check: dict[str, Any], measured: Callable[..., dict[str, Any]] | None = None) -> dict[str, Any]:
     """A manufacturing check or an interference check of a document, measured for this caller (``checks``): a
     STEP's or an xbf's file -- a model's handle or document id is its ``.xbf`` (``_file_of``), never built -- read and
-    measured in a process this one starts and holds to a check's limits (``measured``: the library's
-    ``manufacturing._watched``, which its callers hand it; the kernel's
-    Python, this one's where it holds the kernel, else ``KERNEL``'s). ``check`` is ``{"type", "process",
+    measured by its document's reader's kernel process (``_kernel_check``), else in a process this one starts and
+    holds to a check's limits (``measured``: the library's ``manufacturing._watched``, which its callers hand it);
+    either in the kernel's Python, this one's where it holds the kernel, else ``KERNEL``'s. ``check`` is ``{"type", "process",
     "resolved", "candidates", "given"}``, its options resolved by the caller (``manufacturing.options``). The same
     check of the same bytes is answered from the result kept on disk (``checks.Disk``: ``reused``: true), measuring
     nothing, whichever process measured it. The answer says the release whose library measured it (``release``)
@@ -1139,9 +1176,11 @@ def check(source: Any, check: dict[str, Any], measured: Callable[..., dict[str, 
         kept = checks.disk().get(ident, version, asked)
         if kept is not None and measures_for(mine, kept[1]):
             return {**kept[0], "release": ours, "measured_in": IN_CALLER, "reused": True}
-        if measured is None:
-            raise EngineError("a check is measured by the process its caller hands it (manufacturing._watched)")
-        found = measured({"path": str(path), "check": check}, python=kernel_python())
+        found = _kernel_check(path, check)
+        if found is None:
+            if measured is None:
+                raise EngineError("a check is measured by the process its caller hands it (manufacturing._watched)")
+            found = measured({"path": str(path), "check": check}, python=kernel_python())
         if found.get("changed"):
             continue  # rewritten while it was read: read again, as the file is now
         by = found.pop("by", None)
@@ -1152,6 +1191,69 @@ def check(source: Any, check: dict[str, Any], measured: Callable[..., dict[str, 
     superseded = EngineError(f"{path.name} was rewritten under each read of it: check it again once it is written")
     superseded.reason = "superseded"
     raise superseded
+
+
+def kernel_limits() -> dict[str, float | None]:
+    """What a job of a document's kernel process may take (``worker.check_limits``, this caller's settings): its
+    ``seconds`` and its ``memory`` in MiB, each None for none, as its reader holds the process to them
+    (``kernel_child``)."""
+    from cad._engine.worker import check_limits
+
+    seconds, memory, notes = check_limits()
+    for note in notes:
+        print(f"cad: {note}", file=sys.stderr, flush=True)
+    return {"seconds": seconds, "memory": memory()}
+
+
+def _printed(said: dict[str, Any]) -> None:
+    """A line a kernel process's job printed (``{"log"}``) on this process's standard error, as its own would be."""
+    if "log" in said:
+        print(said["log"], file=sys.stderr, flush=True)
+
+
+def kernel_operation(path: Path, document_type: str, operation: str, args: list[Any],
+                     kwargs: dict[str, Any]) -> dict[str, Any] | None:
+    """``cad.<document_type>.<operation>(*args, **kwargs)`` of the document at ``path`` run by its reader's kernel
+    process (``readers.kernel``), what it prints on this process's standard error: the runner's answer
+    (``cad._internal.operation``: ``{"result"}`` or ``{"error", "reason"}``), or ``{"error"}`` where the process
+    stopped or failed; None where no reader can be had."""
+    from cad._engine import readers
+
+    found = readers.kernel(path, {"type": document_type, "operation": operation, "args": args, "kwargs": kwargs},
+                           kernel_python(), {**kernel_limits(), "seconds": None}, _printed)
+    if found is None:
+        return None
+    if "stopped" in found:
+        stopped = found["stopped"]
+        return {"error": f"the {document_type} {operation} gave no answer (its process "
+                         + (f"exited {stopped.get('code')})" if stopped["reason"] == "process_lost" else
+                            f"was stopped at {stopped.get('resident', 0):.0f} MB, over its memory limit of "
+                            f"{stopped.get('limit', 0):.0f} MB, CAD_ENGINE_CHECK_RSS_MB)")}
+    if "done" not in found:
+        return {"error": str(found.get("failed"))}
+    return found["done"]
+
+
+def _kernel_check(path: Path, check: dict[str, Any]) -> dict[str, Any] | None:
+    """``check`` of the file at ``path`` measured by its document's reader's kernel process (``readers.kernel``),
+    answered as the caller's own process answers it (``checks.measure``, ``checks.stopped``); None where no reader
+    can be had."""
+    from cad._engine import checks, readers
+
+    found = readers.kernel(path, {"job": "check", "path": str(path), "check": check}, kernel_python(),
+                           kernel_limits(), _printed)
+    if found is None:
+        return None
+    if "stopped" in found:
+        return checks.stopped(**found["stopped"])
+    if "done" not in found:
+        return {"unmeasured": {"code": "error", "message": f"the manufacturing check failed where it was "
+                                                           f"measured: {found.get('failed')}"}}
+    answer = found["done"]
+    missing = answer.get("missing")
+    if isinstance(missing, dict):
+        raise ModuleNotFoundError(missing["words"], name=missing["name"])
+    return answer
 
 
 def snapshot(source: Any = None, out: Any = None, *, job: Any = None, folder: Any = None, display: Any = None,

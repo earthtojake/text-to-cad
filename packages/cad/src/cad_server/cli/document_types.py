@@ -8,18 +8,18 @@ wrote; ``dfm``, ``interference``, ``solve``, ``ranges`` and ``validate`` their f
 and a location; ``--json`` the ``cad.results.CheckResult``). A type's own options live with the type.
 
 A B-rep type's ``interference`` (``xbf``, ``step``; ``cad inspect FILE --interference``) is the check that no two parts
-of the document share volume: ``cad inspect arm.xbf --interference --pose open --fit pin base``. This command
-measures it from the file, in a process of the kernel's environment that it holds to a check's limits
-(``cad._internal.interference``, ``cad._engine.api.check``); its own environment holds no kernel.
+of the document share volume: ``cad inspect arm.xbf --interference --pose open --fit pin base``. It is measured from
+the file by the document's reader's kernel process, else in a process of the kernel's environment this command holds
+to a check's limits (``cad._internal.interference``, ``cad._engine.api.check``); its own environment holds no kernel.
 
 A 3D type's ``dfm`` (``xbf``, ``step``, ``stl``, ``threemf``, ``glb``) is the manufacturing
 check, and a DXF's the check of a sheet's cut file: ``cad dfm part.step --process molding --pull -z``,
 ``cad dfm arm.xbf --process printing --candidates``, ``cad dfm cut.dxf``. A B-rep's (an xbf,
 a STEP) and a DXF's are the build123d integration's, for cnc, sheet, molding or printing (a DXF: sheet); a
 mesh's (STL, 3MF, GLB) the trimesh integration's, for printing (molding, CNC and sheet are judged on exact
-geometry: a mesh asked for one is refused with the check to run instead). A B-rep's is measured by this command
-from the file (a model's, its ``.xbf``) in a process of the kernel's environment, and the result kept for the same
-bytes answers the next check of them. A DXF's and a mesh's run here when this
+geometry: a mesh asked for one is refused with the check to run instead). A B-rep's is measured from the file (a
+model's, its ``.xbf``) by the document's reader's kernel process, else by this command in a process of the kernel's
+environment, and the result kept for the same bytes answers the next check of them. A DXF's and a mesh's run here when this
 environment holds its integration, else in the environment that does -- for build123d the installation's
 base, for trimesh the one made for ``cad[trimesh]`` (``cad_server._internal.integration_env``) --
 and a call refused there is the command line's mistake as it is here (exit 2). The check's exit status is
@@ -32,8 +32,9 @@ the pairs that touch and a part's faces a study names, and ``cad fea part.step -
 it, writing its results into DIR; it runs here when this environment holds the kernel, netgen and CalculiX, else in
 the environment of ``cad[build123d,calculix,netgen]``. Their ``ranges`` (``cad inspect FILE --ranges``) sweeps each
 joint of the document's mechanism against its parts' surfaces and says where each stops (``cad inspect arm.step
---ranges``, ``cad inspect arm.xbf --ranges --step 0.5 --json``), writing nothing; it runs here when this environment
-holds the kernel, else in the installation's base, which does. A KiCad file's ``export``, and KiCad's own checks of
+--ranges``, ``cad inspect arm.xbf --ranges --step 0.5 --json``), writing nothing; it runs in the document's reader's
+kernel process, and with no reader here when this environment holds the kernel, else in the installation's base,
+which does. A KiCad file's ``export``, and KiCad's own checks of
 one (``cad kicad drc``, ``cad kicad erc``: the kicad integration's, ``cad_server.cli.integrations``, run by the
 runners here), are the kicad integration's, run the same way: here when this process runs KiCad itself
 (``CAD_KICAD_CLI``, or kicode installed here), else in the environment of ``cad[kicad]``.
@@ -50,6 +51,7 @@ Dispatch stays lazy: the library's verbs and the checks import when an operation
 from __future__ import annotations
 
 import argparse
+import dataclasses
 import os
 import sys
 from collections.abc import Callable, Sequence
@@ -256,8 +258,8 @@ def _verdict(invoke: Callable[[], object], *, prog: str, as_json: bool, source: 
 def _dfm(document_type: str) -> Callable[[list[str], str], int]:
     """``cad dfm FILE``: the library's manufacturing check (``cad.dfm``), its ``--process`` the
     type's -- cnc, sheet, molding or printing for a B-rep, printing for a mesh, sheet for a DXF.
-    A B-rep's (a model, an xbf, a STEP) is measured from its file in a process of the kernel's environment, the
-    result kept for the same bytes (``cad._engine.api.check``). A DXF's and a mesh's run here when this
+    A B-rep's (a model, an xbf, a STEP) is measured from its file by its document's reader's kernel process, else in
+    a process of the kernel's environment, the result kept for the same bytes (``cad._engine.api.check``). A DXF's and a mesh's run here when this
     environment holds the type's integration
     (build123d for a B-rep and a DXF, trimesh for a mesh), else in the environment that holds it
     (``cad_server._internal.integration_env``), its options refused here first, before one is made. An xbf or a model given no ``--process`` is checked for the one
@@ -344,7 +346,8 @@ def _interference_parser(document_type: str, prog: str) -> argparse.ArgumentPars
 
 def _interference(document_type: str) -> Callable[[list[str], str], int]:
     """``cad inspect FILE --interference``: the library's interference check (``cad.inspect(source,
-    interference=True)``), measured from the file in a process of the kernel's environment (``cad._engine.api.check``);
+    interference=True)``), measured from the file by its document's reader's kernel process, else in a process of the
+    kernel's environment (``cad._engine.api.check``);
     this command's own environment holds no kernel. Its ``--fit`` takes two values a time, which no signature derives a flag for, so its parser is an
     adapter's; its exit status is a check's (``_verdict``): 0 clear, 1 parts share volume,
     3 none found but a pair unmeasured, 2 an option refused by name."""
@@ -529,23 +532,30 @@ def _solve_elsewhere(document_type: str, target: tuple[str, str], integration: s
 
 def _ranges(document_type: str) -> Callable[[list[str], str], int]:
     """``cad inspect FILE --ranges [--step S] [--clearance MM] [--joint NAME]``: the library's joint stops
-    (``cad.inspect(source, ranges=True)``), run here when this environment holds the kernel, else in the
+    (``cad.inspect(source, ranges=True)``), run by the document's reader's kernel process
+    (``cad._engine.api.kernel_operation``); with no reader, here when this environment holds the kernel, else in the
     installation's base, which does (``cad_server._internal.integration_env``), its options refused here first."""
 
     def run(argv: list[str], prog: str) -> int:
         from cad._internal.ranges import INTEGRATION, RESOLUTION, StopsResult, options
+        from cad._engine import api, readers
         from cad.results import CheckFinding, CheckResult
         from cad_server._internal import integration_env
         from cad_server._internal.cli_from_function import (JSON_FLAG_DEST, _call_arguments, _explicit_option_dests,
                                                             _verb, emit, generated_parser, run_cli)
+        from cad_server.engine.cli import found_here
 
+        found_here()
         target = (f"cad.{document_type}", "ranges")
         parser = _typed(flagged(generated_parser(target, prog=prog), "ranges"), document_type, "ranges", "source")
-        if integration_env.carries(INTEGRATION):
-            return run_cli(_verb(target), argv, prog=prog, parser=parser)
         parsed = parser.parse_args(argv)
         positional, keywords = _call_arguments(_verb(target), parsed,
                                                explicit_keywords=_explicit_option_dests(parser, argv))
+        named = [_named(value) for value in positional]
+        document = Path(named[0]) if named and Path(named[0]).suffix.lower() in readers.DOCUMENTS else None
+        carries = integration_env.carries(INTEGRATION)
+        if carries and (document is None or readers.reach(document) is None):
+            return run_cli(_verb(target), argv, prog=prog, parser=parser)
 
         def said(line: str) -> None:
             print(f"{prog}: {line}", file=sys.stderr, flush=True)
@@ -553,9 +563,15 @@ def _ranges(document_type: str) -> Callable[[list[str], str], int]:
         def swept() -> CheckResult:
             options(step=keywords.get("step", 1.0), clearance=keywords.get("clearance", RESOLUTION),
                     joint=tuple(keywords.get("joint") or ()))
-            python = integration_env.environment(INTEGRATION, said)
-            found = integration_env.call(python, document_type, "ranges", [_named(value) for value in positional],
-                                         keywords)
+            answer = None if document is None else api.kernel_operation(document, document_type, "ranges", named,
+                                                                        keywords)
+            if answer is not None:
+                found = integration_env.answered(answer)
+            elif carries:
+                found = dataclasses.asdict(_verb(target)(*positional, **keywords))
+            else:
+                python = integration_env.environment(INTEGRATION, said)
+                found = integration_env.call(python, document_type, "ranges", named, keywords)
             return StopsResult(ok=bool(found["ok"]), path=Path(found["path"]),
                                findings=tuple(CheckFinding(**finding) for finding in found.get("findings") or ()),
                                summary=str(found.get("summary") or ""), measurements=found.get("measurements") or {})

@@ -18,7 +18,10 @@ only other way, and it draws the same bytes.
 
 ``draw(path, stills)`` is a still's: each still's PNG bytes and report, drawn by the reader (``snapshot``);
 ``export(path, destinations)`` an export's at the default mesh: each file's bytes (``export``); an inspection's reads
-are ``api._inspected``'s (``inspect``). The reader returns bytes; the caller writes the files.
+are ``api._inspected``'s (``inspect``). The reader returns bytes; the caller writes the files. ``kernel(path, job)``
+is the document's kernel work -- a manufacturing or an interference check (``api.check``), the joint stops, an
+export by the kernel's writers (``api._here_or_kernel``) -- run by the reader's one kernel process
+(``kernel_child``); with no reader, the caller runs it as it always did.
 """
 
 from __future__ import annotations
@@ -32,8 +35,8 @@ from typing import Any, Callable
 from cad._state import places
 from cad._engine import record
 
-__all__ = ["OPT_OUT", "DOCUMENTS", "ask", "draw", "export", "here", "interpreter", "key", "last_reason", "listed", "reach",
-           "retire_all"]
+__all__ = ["OPT_OUT", "DOCUMENTS", "ask", "draw", "export", "here", "interpreter", "kernel", "key", "last_reason", "listed",
+           "reach", "retire_all"]
 
 # ``CAD_READER=0`` reads every document in the asking process, with no reader.
 OPT_OUT = "CAD_READER"
@@ -207,9 +210,32 @@ def export(path: Path, destinations: list[Path]) -> list[tuple[bytes, dict[str, 
     return list(zip(_bytes(data, [row["length"] for row in rows]), rows))
 
 
+def kernel(path: Path, job: dict[str, Any], python: str, limits: dict[str, Any],
+           told: Callable[[dict[str, Any]], None] = lambda _line: None) -> dict[str, Any] | None:
+    """``job`` -- a check of the file, an operation of its type, an export by the kernel's writers -- run by the
+    kernel process of the document's reader (``reading._kernel``, ``kernel_child``: in ``python``, the kernel's
+    environment, held to ``limits``), each of its log lines and frames given to ``told``: its answer (``done`` or
+    ``failed``, or ``stopped`` with its reason), with ``started`` the kernel processes started for it and ``pid`` the
+    one that answered. None where no
+    reader can be had: the caller runs it as it would with none. What the reader fails at is raised
+    (``RuntimeError``)."""
+    def heard(frame: dict[str, Any]) -> None:
+        if isinstance(frame.get("kernel"), dict):
+            told(frame["kernel"])
+
+    found = ask(path, {"op": "kernel", "python": python, "limits": limits, "job": job}, heard)
+    if found is None:
+        return None
+    answer, _data = found
+    if "done" not in answer:
+        raise RuntimeError(f"the document's reader failed:\n{answer.get('failed')}")
+    return {**answer["done"]["answer"], "started": answer["done"]["started"], "pid": answer["done"].get("pid")}
+
+
 def listed() -> list[dict[str, Any]]:
     """Every live reader, as ``cad status`` lists it (``workers`` alike): its key, process, file, Python and release,
-    state, memory, how long since it was used, whether a page watches it, its file's version and parts."""
+    state, memory and its kernel process's (``kernelMb``, None with none), how long since it was used, whether a page
+    watches it, its file's version and parts."""
     import time
 
     now = time.time()
@@ -218,7 +244,7 @@ def listed() -> list[dict[str, Any]]:
         made = seen.entry.record() or {}
         found.append({"key": seen.entry.key, "pid": made.get("pid"), "path": made.get("path"),
                       "python": made.get("python"), "release": made.get("release"), "state": seen.state.get("state"),
-                      "rssMb": seen.state.get("rssMb"), "watched": seen.watched,
+                      "rssMb": seen.state.get("rssMb"), "kernelMb": seen.state.get("kernelMb"), "watched": seen.watched,
                       "idle": round(max(0.0, now - float(seen.state.get("lastUsed") or now)), 1),
                       "version": seen.state.get("version"), "parts": seen.state.get("parts"),
                       "requests": seen.state.get("requests")})
