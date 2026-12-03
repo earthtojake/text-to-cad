@@ -213,15 +213,20 @@ class CadOcct(unittest.TestCase):
             with self.subTest(format=format), cad_occt.open(self.files["solid", format], format, stem="pièce") as doc:
                 self.assertEqual(json.loads(doc.structure())["name"], "bracket")
 
-    def cad_xbf(self, step: Path) -> bytes:
-        """The .xbf `cad export STEP OUT.xbf` writes of ``step``, by this checkout's cad."""
+    def needs_cad(self) -> None:
+        """Skips where the package is tested alone, on the fixtures it was given: no cad is installed beside it."""
         if os.environ.get("CAD_OCCT_FIXTURES"):
             self.skipTest("the fixtures were given: no cad here writes an .xbf of a STEP")
+
+    def cad_xbf(self, step: Path) -> bytes:
+        """The .xbf `cad export STEP OUT.xbf` writes of ``step``, by this checkout's cad."""
+        self.needs_cad()
         out = step.with_name(f"{step.stem}-cad.xbf")
         type(self).cad("export", str(step), str(out))
         return out.read_bytes()
 
     def test_a_step_s_xbf_is_the_bytes_cad_export_writes(self):
+        self.needs_cad()
         from cad.engine.previous import version
 
         for model in MODELS:
@@ -232,6 +237,7 @@ class CadOcct(unittest.TestCase):
         """A STEP cad did not write, of nested assemblies placed by rotations, named and coloured, and of two roots: its
         .xbf is cad's in meaning. Its placements are the file's own, where cad's Python works each out again from its
         parent's inverse: they differ from its in the last bits only."""
+        self.needs_cad()
         from cad.engine import document
         from cad.engine.previous import version
 
