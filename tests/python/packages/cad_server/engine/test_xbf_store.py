@@ -50,8 +50,9 @@ class XbfStoreTest(store_fixtures.StoreCase):
     def assert_taken(self, name: str = "cube") -> None:
         """A run of ``<name>.py`` a fresh worker took from its ``.xbf``: no body ran."""
         done = self.run_script(name)
-        self.assertIn(f"took {name}.py::{name} cold in", done.stdout)
-        self.assertIn("its .xbf holds the model's key, 1 body loaded, nothing ran", done.stdout)
+        # Its stderr says why where the run had no worker (``cad: built in this process, with no worker (...)``).
+        self.assertIn(f"took {name}.py::{name} cold in", done.stdout, done.stderr)
+        self.assertIn("its .xbf holds the model's key, 1 body loaded, nothing ran", done.stdout, done.stderr)
         self.assertNotIn("the body ran", done.stderr)
 
     def version(self, ident: str) -> str:
