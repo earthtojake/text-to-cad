@@ -9,6 +9,7 @@ writes them): a platform with no engine of its own tests its wheel on Linux's (.
 """
 from __future__ import annotations
 
+import ctypes
 import gc
 import hashlib
 import json
@@ -210,6 +211,172 @@ class CadOcct(unittest.TestCase):
             with self.assertRaisesRegex(cad._libcad.Refused, "ordinal"):
                 doc.give_mesh(0, mesh, '{"face": "no"}')
             self.assertEqual(doc.mesh(0), mesh, "a refused mesh leaves the part's own")
+
+    def shapes(self, model="fixture"):
+        """Every part's shape bytes of a fixture: shapes to give, whatever key each is kept by."""
+        with self.open(model) as doc:
+            return [doc.shape_bytes(part) for part in range(len(json.loads(doc.structure())["prototypes"]))]
+
+    def test_a_part_given_is_kept_by_its_key_until_no_list_names_it(self):
+        self.addCleanup(cad._libcad.parts_keep, [])
+        cad._libcad.parts_keep([])
+        shapes = self.shapes() + self.shapes("solid")
+        keys = [cad._libcad.part_give(shape) for shape in shapes]
+        for key in keys:
+            self.assertRegex(key, "^[0-9a-f]{32}$")
+        self.assertEqual(len(set(keys)), len(set(shapes)), "a key a geometry")
+        self.assertEqual([cad._libcad.part_give(shape) for shape in shapes], keys, "given again, kept by the same key")
+        other = "0123456789abcdef" * 2
+        self.assertEqual(cad._libcad.parts_lacking(keys), [])
+        self.assertEqual(cad._libcad.parts_lacking([other, keys[0], other[::-1]]), [other, other[::-1]])
+        self.assertEqual(cad._libcad.parts_lacking([]), [])
+        # Every part the list does not name is let go, and no other: a key named that was never given is no part.
+        self.assertEqual(cad._libcad.parts_keep([keys[0], other]), len(set(keys)) - 1)
+        self.assertEqual(cad._libcad.parts_lacking(keys), [key for key in keys if key != keys[0]])
+        self.assertEqual(cad._libcad.parts_keep([keys[0]]), 0)
+        self.assertEqual(cad._libcad.parts_keep([]), 1)
+        self.assertEqual(cad._libcad.parts_lacking(keys), keys)
+        self.assertEqual(cad._libcad.part_give(shapes[0]), keys[0], "given after it was let go: the same key")
+
+    def test_what_is_no_part_or_no_key_is_refused_in_one_line_and_lets_nothing_go(self):
+        self.addCleanup(cad._libcad.parts_keep, [])
+        key = cad._libcad.part_give(self.shapes("solid")[0])
+        for data in (b"", b"no shape at all", self.files["solid", "xbf"]):
+            with self.subTest(data=data[:16]), self.assertRaises(cad._libcad.Refused) as refused:
+                cad._libcad.part_give(data)
+            self.assertNotIn("\n", str(refused.exception))
+        for keys in (["0123"], [key.upper()], [key[:-1] + "g"], [b"0" * 32], key):
+            with self.subTest(keys=keys):
+                with self.assertRaises(ValueError):
+                    cad._libcad.parts_lacking(keys)
+                with self.assertRaises(ValueError):
+                    cad._libcad.parts_keep(keys)
+        # The library's own refusal, of text the package would not hand it: said in one line, and nothing is let go.
+        lib, size = cad._libcad._core(), ctypes.c_uint32()
+        for text in (b"0123", key.upper().encode(), (key[:-1] + "g").encode()):
+            with self.subTest(text=text):
+                self.assertIsNone(lib.cad_parts_lacking(text, len(text), ctypes.byref(size)))
+                self.assertEqual(lib.cad_last_error(), b"the keys are not 32 hexadecimal characters each, end to end")
+                self.assertEqual(lib.cad_parts_keep(text, len(text)), 0)
+        self.assertEqual(cad._libcad.parts_lacking([key]), [])
+
+    def test_threads_giving_the_same_parts_at_once_keep_one_of_each(self):
+        self.addCleanup(cad._libcad.parts_keep, [])
+        cad._libcad.parts_keep([])
+        shapes = self.shapes() + self.shapes("solid")
+        alone = [cad._libcad.part_give(shape) for shape in shapes]
+        cad._libcad.parts_keep([])
+        got, failed = {}, []
+
+        def run(i):
+            try:
+                keys = [cad._libcad.part_give(shape) for shape in (shapes if i % 2 else shapes[::-1])]
+                got[i] = (keys if i % 2 else keys[::-1], cad._libcad.parts_lacking(alone))
+            except Exception as error:  # noqa: BLE001 - reported below
+                failed.append(repr(error))
+
+        threads = [threading.Thread(target=run, args=(i,)) for i in range(THREADS)]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join()
+        self.assertEqual(failed, [])
+        self.assertEqual(got, {i: (alone, []) for i in range(THREADS)})
+        self.assertEqual(cad._libcad.parts_keep([]), len(set(alone)), "one part a key, however many gave it")
+
+    def described(self, keys, datums=(), chains=None):
+        """A description written by hand: each key a part, and an assembly placing each once, by ``chains`` (one a
+        part: its datums and their powers) where given."""
+        order = [{"part": key, "key": None, "name": f"part{at}", "color": None, "material": None, "declarations": None,
+                  "faces": {"names": [], "colors": [], "materials": []}, "edges": [], "vertices": []}
+                 for at, key in enumerate(keys)]
+        order.append({"assembly": "top", "components": [
+            {"of": at, "at": chains[at] if chains else [], "name": f"placed{at}", "color": None}
+            for at in range(len(keys))]})
+        return {"description": 1, "stem": "", "writer": "cadgen.engine xbf/9 (cadgen 0.0.0)", "closure": None,
+                "animations": None, "parameters": None, "materials": [], "datums": [list(datum) for datum in datums],
+                "order": order, "root": len(keys), "mechanism": None}
+
+    def test_a_document_opens_from_a_description_and_the_parts_given(self):
+        self.addCleanup(cad._libcad.parts_keep, [])
+        shapes = self.shapes()
+        keys = [cad._libcad.part_give(shape) for shape in shapes]
+        # Numbers no short decimal says, a translation each: what the description says is what places the part.
+        moves = [(0.1 + at, 1 / 3, -2e-7 * math.pi) for at in range(len(keys))]
+        datums = [(1.0, 0.0, 0.0, x, 0.0, 1.0, 0.0, y, 0.0, 0.0, 1.0, z) for x, y, z in moves]
+        description = self.described(keys, datums, [[[at, 1]] for at in range(len(keys))])
+        with cad._libcad.open_parts(description) as doc:
+            structure = json.loads(doc.structure())
+            self.assertEqual((structure["name"], [p["name"] for p in structure["prototypes"]]),
+                             ("top", [f"part{at}" for at in range(len(keys))]))
+            self.assertEqual([p["key"] for p in structure["prototypes"]], keys)
+            for at, key in enumerate(keys):
+                self.assertEqual(hashlib.blake2b(doc.shape_bytes(at), digest_size=16).hexdigest(), key,
+                                 "a part's key is the digest of the shape bytes its document answers")
+            self.assertEqual([tuple(instance["matrix"][12:15]) for instance in structure["instances"]], moves)
+            everything = answers(doc)
+            with self.assertRaisesRegex(cad._libcad.Refused, "not written again"):
+                doc.xbf()
+        # The same parts placed twice over and back: a datum to a power, and its inverse.
+        again = self.described(keys, datums, [[[at, 2], [at, -1]] for at in range(len(keys))])
+        with cad._libcad.open_parts(json.dumps(again)) as doc:
+            self.assertEqual([tuple(i["matrix"][12:15]) for i in json.loads(doc.structure())["instances"]],
+                             [(2 * x - x, 2 * y - y, 2 * z - z) for x, y, z in moves])
+        # From threads at once, each a document of its own over the same parts: what one thread was answered.
+        got, failed = {}, []
+
+        def run(i):
+            try:
+                with cad._libcad.open_parts(description) as doc:
+                    got[i] = answers(doc)
+            except Exception as error:  # noqa: BLE001 - reported below
+                failed.append(repr(error))
+
+        threads = [threading.Thread(target=run, args=(i,)) for i in range(THREADS)]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join()
+        self.assertEqual(failed, [])
+        self.assertEqual(got, {i: everything for i in range(THREADS)})
+
+    def test_a_description_that_does_not_read_is_refused_in_one_line(self):
+        self.addCleanup(cad._libcad.parts_keep, [])
+        cad._libcad.parts_keep([])
+        key = cad._libcad.part_give(self.shapes("solid")[0])
+        good = self.described([key])
+        other = "0123456789abcdef" * 2
+
+        def changed(**fields):
+            return {**good, **fields}
+
+        cases = {
+            "is no JSON": b"no description at all",
+            "is no JSON object": "[1]",
+            "is of another version": changed(description=2),
+            "names no writer record": changed(writer=None),
+            "holds a datum that is not twelve numbers": changed(datums=[[1.0] * 11]),
+            "names a root it does not hold": changed(root=7),
+            "places a prototype before it holds it": changed(order=[good["order"][1], good["order"][0]]),
+            "places by a datum it does not hold": changed(order=[good["order"][0], {"assembly": "top", "components": [
+                {"of": 0, "at": [[0, 1]], "name": "placed", "color": None}]}]),
+            "holds a colour that is not four numbers": changed(order=[{**good["order"][0], "color": [1, 0, 0]},
+                                                                      good["order"][1]]),
+            "the description's mechanism names no \"links\"": changed(mechanism={"name": "moving"}),
+            "the description's mechanism names a ground link it does not hold": changed(mechanism={
+                "name": "moving", "ground": 3, "links": [{"name": "base", "members": [[0]]}], "pairs": [],
+                "as_built": [], "configurations": [], "motions": [], "couplings": []}),
+            "holds a mechanism of an occurrence it does not place": changed(mechanism={
+                "name": "moving", "ground": 0, "links": [{"name": "base", "members": [[5]]}], "pairs": [],
+                "as_built": [], "configurations": [], "motions": [], "couplings": []}),
+            f"names 1 part not given: {other}$": changed(order=[{**good["order"][0], "part": other}, good["order"][1]]),
+        }
+        for said, description in cases.items():
+            with self.subTest(said=said), self.assertRaisesRegex(cad._libcad.Refused, said) as refused:
+                cad._libcad.open_parts(description)
+            self.assertNotIn("\n", str(refused.exception))
+        with cad._libcad.open_parts(good) as doc:  # a refusal leaves the parts as they were
+            self.assertTrue(doc.mesh(0))
 
     def test_a_stem_is_given_and_a_named_root_keeps_its_name(self):
         for format in ("xbf", "step"):

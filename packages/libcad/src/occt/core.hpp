@@ -8,6 +8,7 @@
 #include <functional>
 #include <map>
 #include <memory>
+#include <mutex>
 #include <optional>
 #include <istream>
 #include <locale>
@@ -70,6 +71,7 @@ constexpr const char* TESSELLATION = "0.25-28.5";
 std::string write_shape(const TopoDS_Shape& shape);           // mesh._write
 std::string shape_bytes(const TopoDS_Shape& shape);           // mesh.shape_bytes(shape, read=True)
 TopoDS_Shape read_shape(const std::string& data);             // mesh.read_shape
+TopoDS_Shape read_shape(const uint8_t* data, size_t size);    // the same, of bytes read where they lie
 
 // --- the B-rep's facts (topology.cpp)
 std::vector<TopoDS_Face> unique_faces(const NCollection_List<TopoDS_Shape>& owners);
@@ -107,6 +109,27 @@ std::string mesh_bytes(const std::string& data, std::set<int>* unmeshed = nullpt
                        std::map<int, std::string>* verdicts = nullptr);
 
 // --- the document (document.cpp)
+// What is a function of a part's geometry alone, whichever documents place it and whatever they name or paint it: its
+// shape, its canonical bytes and what is made of them. Parts hold one together (std::shared_ptr), each document its
+// own unless its parts were given by key; its lock is taken by a call that reads or makes what it holds, after the
+// document's (abi.cpp), so calls on two documents holding one take turns on it.
+struct Geometry {
+  std::mutex lock;
+  TopoDS_Shape shape;  // at the identity
+  std::string bytes;   // shape_bytes(shape), made once (the key is its digest)
+  std::string key;     // blake2b-128 of the bytes, whatever key a document's file claims for its part
+  std::unique_ptr<Topology> topology;  // made on the first pick (or whole-part answer)
+  // Its XBM2 buffer, once an export or cad_mesh made it (part_mesh), held by whoever reads it while it is let go
+  // here; the faces it left without triangles, and what was said of each (Mesh.unmeshed).
+  std::shared_ptr<const std::string> mesh;
+  std::set<int> unmeshed;
+  std::map<int, std::string> verdicts;
+  // The shape again, each a topology of its own over the same geometry whose canonical bytes are these bytes: what
+  // a document's second, third... part of this geometry holds, since a document's shape tool gives one shape one
+  // label (description.cpp). Made at the first document that needs one and kept.
+  std::vector<TopoDS_Shape> again;
+};
+
 // The part's name, colour, material and its faces' (Looks, mesh/scene.hpp) are what the mesh writers read of it.
 struct Part : Looks {
   int index = 0;
@@ -114,15 +137,9 @@ struct Part : Looks {
   // material_json writes it), and its faces' where theirs differ. Its frames and the rest of its declarations:
   std::vector<std::pair<std::string, std::vector<double>>> frames;  // by name, sorted
   std::vector<std::pair<std::string, Value>> declared;              // document.DECLARED, in that order
-  TopoDS_Shape shape;  // at the identity
-  std::string key;
+  std::string key;  // the geometry's, or the one checked_keys settles for what the file claims
   std::map<int, std::string> face_names, edge_names, vertex_names;
-  std::string bytes;  // shape_bytes(shape), made once on open (the key is its digest)
-  std::unique_ptr<Topology> topology;  // made on the first pick (or whole-part answer)
-  std::set<int> unmeshed;              // the faces its mesh left without triangles, once meshed
-  std::map<int, std::string> verdicts;  // and what was said of each (Mesh.unmeshed)
-  std::string mesh;                    // its XBM2 buffer, once an export or cad_mesh made it (part_mesh)
-  bool meshed = false;
+  std::shared_ptr<Geometry> geometry;
 };
 
 // The document's name, tree, placements, mechanism, animations record and each occurrence's local placement
@@ -140,9 +157,30 @@ struct Document : Assembly {
 
 // `stem` names the document where its file does not (Python's path.stem): an unnamed root, several roots.
 std::unique_ptr<Document> open_xbf(const uint8_t* data, size_t size, const std::string& stem);
+// description.cpp: a document made of a description and the parts given by the keys it names (cad_open_parts), with
+// no file: the document a conversion of the description makes (convert.cpp), read as an .xbf's is. Text that is no
+// description, and one naming a part not given, are refused by what they are.
+std::unique_ptr<Document> open_parts(const char* description, size_t size);
 // A part's canonical shape bytes opened by themselves, as the engine hands a part to a process of its own: one part
 // (index 0) whose bytes are those given, keyed by their digest; no structure, nothing to export.
 std::unique_ptr<Document> open_shape(const uint8_t* data, size_t size);
+
+// --- parts given by key (parts.cpp)
+// The geometries the library was given (cad_part_give) and keeps for the documents cad_open_parts opens, by geometry
+// key, across documents and for the process: a part given stays until cad_parts_keep lets it go, and one a document
+// still holds then lives on, with its mesh, while that document does, the one a later give of it finds again.
+// A part's shape as its maker wrote it and nothing has read, read once here: its geometry key. One already held stays.
+std::string give_part(const uint8_t* data, size_t size);
+// Keys end to end, 32 hexadecimal characters each: the list of them; text that is none is refused.
+std::vector<std::string> keys_of(const char* text, size_t size);
+// Which of `keys` name no part given and kept, in the order given.
+std::vector<std::string> parts_lacking(const std::vector<std::string>& keys);
+// Lets go of every given part `keys` does not name: how many.
+size_t keep_parts(const std::vector<std::string>& keys);
+// The part given under `key`, or none.
+std::shared_ptr<Geometry> given_part(const std::string& key);
+// What the given parts hold that can be made again (a mesh buffer, a topology), let go where no call is in one: how many.
+size_t let_go_given();
 
 // The file's bytes as a stream, read where they lie: a document is not copied again for its reader.
 struct Bytes : std::streambuf {
@@ -167,6 +205,9 @@ std::vector<occ::handle<Standard_Transient>>& failed_reads();
 struct Reading {
   bool step = false;
   std::string keyed;
+  // A document made of parts given by key (description.cpp): the geometry kept for the shape each part's label
+  // holds, which the part takes as it is in place of one made of the label's shape.
+  std::map<const TopoDS_TShape*, std::shared_ptr<Geometry>> pooled;
 };
 // document.Loaded over an XCAF document already read: its parts, instances, tree and records.
 std::unique_ptr<Document> read_document(const occ::handle<TDocStd_Document>& xdoc, const std::string& stem,
@@ -179,6 +220,11 @@ std::optional<std::string> kinematics(const TDF_Label& main, const std::map<std:
                                       const std::vector<Occurrence>& instance_paths,
                                       const std::map<Occurrence, std::array<double, 16>>& worlds);
 std::string utf8(const TCollection_ExtendedString& text);
+// mechanism.cpp: mechanism.write, of a description's mechanism (mechanism.described: every label's name, entity,
+// numbers and references, in its labels' order). `occurrence` is an occurrence's labels, the root's then each
+// component's down to it, by its component places from the root.
+void write_mechanism(const occ::handle<TDocStd_Document>& xdoc, const Value& mechanism,
+                     const std::function<std::vector<TDF_Label>(const std::vector<int>&)>& occurrence);
 
 // xbf.cpp: a STEP's document as the .xbf `cad export FILE.step OUT.xbf` writes (export/tree.py, document.to_xcaf,
 // document.save), its writer record naming `release` (cad's; none given, 0+unknown). The BinXCAF application the

@@ -1,26 +1,34 @@
 // exports.cpp: an OCCT document's STL, 3MF and GLB, each written by the mesh writers (mesh/) from the document's
 // parts, meshed at cad's one tolerance.
 #include <map>
+#include <memory>
+#include <mutex>
 #include <set>
 
 #include "exports.hpp"
 
 namespace cad {
 
-const std::string& part_mesh(Part& part) {
-  if (!part.meshed) {
+std::shared_ptr<const std::string> part_mesh(Geometry& geometry) {
+  if (!geometry.mesh) {
     std::set<int> unmeshed;
     std::map<int, std::string> verdicts;
-    part.mesh = mesh_bytes(part.bytes, &unmeshed, &verdicts);
-    part.unmeshed = unmeshed;
-    part.verdicts = verdicts;
-    part.meshed = true;
+    geometry.mesh = std::make_shared<const std::string>(mesh_bytes(geometry.bytes, &unmeshed, &verdicts));
+    geometry.unmeshed = std::move(unmeshed);
+    geometry.verdicts = std::move(verdicts);
   }
-  return part.mesh;
+  return geometry.mesh;
 }
 
 Scene scene_of(Document& doc) {
-  Scene scene{doc, {}, [&doc](int index) { return mesh_arrays(part_mesh(*doc.parts[index])); }};
+  // Each part's buffer is held here while the writer reads its arrays: another document's call may let the
+  // geometry's own go meanwhile.
+  auto held = std::make_shared<std::map<int, std::shared_ptr<const std::string>>>();
+  Scene scene{doc, {}, [&doc, held](int index) {
+                Geometry& geometry = *doc.parts[index]->geometry;
+                std::lock_guard<std::mutex> busy(geometry.lock);
+                return mesh_arrays(*((*held)[index] = part_mesh(geometry)));
+              }};
   for (const auto& part : doc.parts) scene.parts.push_back(part.get());
   return scene;
 }

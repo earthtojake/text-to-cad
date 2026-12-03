@@ -29,6 +29,11 @@ to Node so the folder layout is written for compare.py. `node web_bench.mjs OUT_
 `tmp/files/`, or pass .xbf paths). `--throttle` sets CDP `Emulation.setCPUThrottlingRate` on the page. Measured: it does NOT slow the Worker (core
 times in juno / centrifugal_impeller were unchanged at 4x), so it only throttles the page's main thread.
 
+**parts.py** times a document opened from parts (`cad_open_parts`) on a model it builds in a temporary folder, many
+plates with every face, edge and vertex named as the engine names them: a first version, every part given, then a
+second with one part changed, each beside the same build's `.xbf` opened, and the meshes of each. It prints JSON:
+`.venv/bin/python packages/libcad/bench/parts.py [--parts 300] [--holes 4,64]`. Run by hand, on a quiet machine.
+
 **sizes.mjs** prints `libcad.wasm` raw, gzip -9 and brotli quality 11 sizes: `node sizes.mjs [PATH]`.
 
 Hosts: `hosts/web/libcad.js` + `worker.js` (protocol documented in the worker's header), and `hosts/node/libcad.mjs`,

@@ -7,8 +7,9 @@
 
 namespace cad {
 
-// A part's mesh at the engine's tolerance, made once and kept on the part (what cad_mesh answers too).
-const std::string& part_mesh(Part& part);
+// A geometry's mesh at the engine's tolerance, made once and kept on it (what cad_mesh answers too), its lock held by
+// the caller. The buffer is the answer's to hold: it outlives the geometry's letting go of it.
+std::shared_ptr<const std::string> part_mesh(Geometry& geometry);
 
 // The document as the writers read it: its parts' looks, and each part's mesh made when a writer asks for it.
 Scene scene_of(Document& doc);

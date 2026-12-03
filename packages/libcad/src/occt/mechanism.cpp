@@ -1,7 +1,8 @@
 // mechanism.cpp: a document's mechanism read as cad's mechanism.read reads it, and written as the structure's
 // "kinematics" (mechanism.block): the subtree under Main() marked by mechanism.GUID, of standard attributes only
 // (names, NamedData, reference lists, real and integer arrays, assembly item references). See mechanism.py's module
-// docstring for the layout.
+// docstring for the layout. And that subtree written into a document made of a description (write_mechanism), as
+// mechanism.write writes it.
 #include <algorithm>
 #include <cmath>
 #include <deque>
@@ -24,6 +25,7 @@
 #include <TDataStd_NamedData.hxx>
 #include <TDataStd_RealArray.hxx>
 #include <TDataStd_ReferenceList.hxx>
+#include <TDataStd_UAttribute.hxx>
 #include <XCAFDoc_AssemblyItemId.hxx>
 #include <XCAFDoc_AssemblyItemRef.hxx>
 
@@ -571,6 +573,197 @@ std::optional<std::string> kinematics(const TDF_Label& main, const std::map<std:
   }
   out.close_list().close();
   return out.out;
+}
+
+namespace {
+
+// mechanism.TAG: Main():100, clear of XCAFDoc_DocumentTool's tool labels.
+constexpr int TAG = 100;
+
+[[noreturn]] void unread(const std::string& what) {
+  throw std::invalid_argument("the description's mechanism " + what);
+}
+
+const Value& part_of(const Value& object, const char* name, Value::Kind kind) {
+  const Value* found = object.kind == Value::OBJECT ? object.get(name) : nullptr;
+  if (!found || found->kind != kind) unread(std::string("names no \"") + name + "\"");
+  return *found;
+}
+
+int place_of(const Value& value, size_t within, const char* what) {
+  if (value.kind != Value::INT || value.text.size() > 9) unread(std::string("names ") + what + " by no whole number");
+  const int at = std::atoi(value.text.c_str());
+  if (at < 0 || (size_t)at >= within) unread(std::string("names ") + what + " it does not hold");
+  return at;
+}
+
+double real_in(const Value& value) {
+  if (!value.is_number()) unread("holds what is no number where one is");
+  return value.number();
+}
+
+TCollection_ExtendedString wide(const std::string& text) { return TCollection_ExtendedString(text.c_str(), true); }
+
+occ::handle<NCollection_HArray1<double>> reals_of(const Value& list) {
+  if (list.kind != Value::LIST) unread("holds what is no list of numbers where one is");
+  occ::handle<NCollection_HArray1<double>> array = new NCollection_HArray1<double>(1, (int)list.items.size());
+  for (size_t at = 0; at < list.items.size(); ++at) array->SetValue((int)at + 1, real_in(list.items[at]));
+  return array;
+}
+
+// mechanism._label: the child at `tag`, named, and its entity where it has one.
+TDF_Label labelled(const TDF_Label& parent, int tag, const std::string& name, const std::string* entity = nullptr) {
+  TDF_Label label = parent.FindChild(tag, true);
+  TDataStd_Name::Set(label, wide(name));
+  if (entity) TDataStd_NamedData::Set(label)->SetString(wide("entity"), wide(*entity));
+  return label;
+}
+
+TDF_Label labelled(const TDF_Label& parent, int tag, const std::string& name, const char* entity) {
+  const std::string said = entity;
+  return labelled(parent, tag, name, &said);
+}
+
+// mechanism._state: a state's rows, each a pair, the place of one of its values and the value.
+void write_state(const TDF_Label& label, const std::vector<TDF_Label>& pairs, const Value& rows) {
+  if (rows.kind != Value::LIST) unread("holds a state that is no list");
+  if (rows.items.empty()) return;
+  const int count = (int)rows.items.size();
+  occ::handle<TDataStd_ReferenceList> references = TDataStd_ReferenceList::Set(label);
+  occ::handle<TDataStd_RealArray> reals = TDataStd_RealArray::Set(label, 1, count);
+  occ::handle<TDataStd_IntegerArray> dofs = TDataStd_IntegerArray::Set(label, 1, count);
+  for (int row = 1; row <= count; ++row) {
+    const Value& said = rows.items[row - 1];
+    if (said.kind != Value::LIST || said.items.size() != 3) unread("holds a state's row that is no pair, place and value");
+    references->Append(pairs[place_of(said.items[0], pairs.size(), "a pair")]);
+    reals->SetValue(row, real_in(said.items[2]));
+    dofs->SetValue(row, place_of(said.items[1], 3, "a pair's value"));
+  }
+}
+
+}  // namespace
+
+void write_mechanism(const occ::handle<TDocStd_Document>& xdoc, const Value& mechanism,
+                     const std::function<std::vector<TDF_Label>(const std::vector<int>&)>& occurrence) {
+  if (mechanism.kind != Value::OBJECT) unread("is no object");
+  TDF_Label root = labelled(xdoc->Main(), TAG, "Kinematics");
+  TDataStd_UAttribute::Set(root, Standard_GUID(GUID));
+  occ::handle<TDataStd_NamedData> data = TDataStd_NamedData::Set(root);
+  data->SetString(wide("schema"), wide(SCHEMA));
+  data->SetString(wide("angle_unit"), wide("deg"));
+  data->SetString(wide("length_unit"), wide("mm"));
+  TDF_Label top = labelled(root, 1, part_of(mechanism, "name", Value::STRING).text, "MECHANISM_REPRESENTATION");
+  TDF_Label links_label = labelled(top, 1, "links");
+  TDF_Label pairs_label = labelled(top, 2, "pairs");
+
+  std::vector<TDF_Label> links;
+  for (const Value& link : part_of(mechanism, "links", Value::LIST).items) {
+    TDF_Label label = labelled(links_label, (int)links.size() + 1, part_of(link, "name", Value::STRING).text, "KINEMATIC_LINK");
+    int member = 0;
+    for (const Value& path : part_of(link, "members", Value::LIST).items) {
+      if (path.kind != Value::LIST) unread("holds a link's member that is no occurrence");
+      std::vector<int> steps;
+      for (const Value& step : path.items) steps.push_back(place_of(step, size_t(1) << 30, "a component"));
+      NCollection_List<TCollection_AsciiString> entries;
+      for (const TDF_Label& at : occurrence(steps)) entries.Append(TCollection_AsciiString(entry(at).c_str()));
+      XCAFDoc_AssemblyItemRef::Set(label.FindChild(++member, true), XCAFDoc_AssemblyItemId(entries));
+    }
+    links.push_back(label);
+  }
+  // MECHANISM_REPRESENTATION's base: the link that does not move.
+  if (!links.empty())
+    TDataStd_ReferenceList::Set(top)->Append(links[place_of(part_of(mechanism, "ground", Value::INT), links.size(), "a ground link")]);
+
+  std::vector<TDF_Label> pairs;
+  for (const Value& pair : part_of(mechanism, "pairs", Value::LIST).items) {
+    TDF_Label label = labelled(pairs_label, (int)pairs.size() + 1, part_of(pair, "label", Value::STRING).text,
+                               &part_of(pair, "entity", Value::STRING).text);
+    occ::handle<TDataStd_NamedData> held = TDataStd_NamedData::Set(label);
+    if (const Value* frames = pair.get("frames"); frames && frames->kind != Value::NUL) {
+      if (frames->kind != Value::LIST || frames->items.size() != 2) unread("holds a pair's frames that are not two");
+      held->SetArrayOfReals(wide("transform_item_1"), reals_of(frames->items[0]));
+      held->SetArrayOfReals(wide("transform_item_2"), reals_of(frames->items[1]));
+    }
+    for (const Value& limit : part_of(pair, "limits", Value::LIST).items) {
+      if (limit.kind != Value::LIST || limit.items.size() != 2 || limit.items[0].kind != Value::STRING)
+        unread("holds a pair's limit that is no name and number");
+      held->SetReal(wide(limit.items[0].text), real_in(limit.items[1]));
+    }
+    const Value& ends = part_of(pair, "links", Value::LIST);
+    if (ends.items.size() != 2) unread("holds a pair that is not between two links");
+    occ::handle<TDataStd_ReferenceList> references = TDataStd_ReferenceList::Set(label);
+    references->Append(links[place_of(ends.items[0], links.size(), "a pair's link")]);  // KINEMATIC_JOINT.edge_start
+    references->Append(links[place_of(ends.items[1], links.size(), "a pair's link")]);  // edge_end
+    pairs.push_back(label);
+  }
+  write_state(labelled(top, 3, "as built", "MECHANISM_STATE_REPRESENTATION"), pairs, part_of(mechanism, "as_built", Value::LIST));
+
+  TDF_Label configurations_label = labelled(top, 4, "configurations");
+  std::vector<TDF_Label> configurations;
+  for (const Value& configuration : part_of(mechanism, "configurations", Value::LIST).items) {
+    TDF_Label label = labelled(configurations_label, (int)configurations.size() + 1,
+                               part_of(configuration, "name", Value::STRING).text, "MECHANISM_STATE_REPRESENTATION");
+    write_state(label, pairs, part_of(configuration, "state", Value::LIST));
+    configurations.push_back(label);
+  }
+
+  // Each motion as AP242's interpolated configuration sequence: its segments' times and states.
+  const Value& motions = part_of(mechanism, "motions", Value::LIST);
+  if (!motions.items.empty()) {
+    TDF_Label motions_label = labelled(top, 5, "motions");
+    int at = 0;
+    for (const Value& motion : motions.items) {
+      TDF_Label label = labelled(motions_label, ++at, part_of(motion, "name", Value::STRING).text,
+                                 "INTERPOLATED_CONFIGURATION_SEQUENCE");
+      int key = 0;
+      for (const Value& segment : part_of(motion, "segments", Value::LIST).items) {
+        TDF_Label made = labelled(label, ++key, part_of(segment, "name", Value::STRING).text,
+                                  "INTERPOLATED_CONFIGURATION_SEGMENT");
+        occ::handle<TDataStd_NamedData> held = TDataStd_NamedData::Set(made);
+        const Value* t = segment.get("t");
+        if (!t) unread("holds a motion's segment at no time");
+        held->SetReal(wide("t_parameter"), real_in(*t));
+        held->SetString(wide("interpolation"), wide(part_of(segment, "interpolation", Value::STRING).text));
+        if (const Value* named = segment.get("configuration"); named && named->kind != Value::NUL) {
+          TDataStd_ReferenceList::Set(made)->Append(configurations[place_of(*named, configurations.size(), "a configuration")]);
+        } else {
+          write_state(made, pairs, part_of(segment, "state", Value::LIST));
+        }
+      }
+    }
+  }
+
+  // Each coupling as the standard's couplers, chained from its first-named value (mechanism._couplers).
+  const Value& couplings = part_of(mechanism, "couplings", Value::LIST);
+  if (!couplings.items.empty()) {
+    TDF_Label couplings_label = labelled(top, 6, "couplings");
+    int at = 0;
+    for (const Value& coupling : couplings.items) {
+      TDF_Label holder = labelled(couplings_label, ++at, part_of(coupling, "name", Value::STRING).text);
+      int coupler_at = 0;
+      for (const Value& coupler : part_of(coupling, "couplers", Value::LIST).items) {
+        TDF_Label label = labelled(holder, ++coupler_at, part_of(coupler, "name", Value::STRING).text,
+                                   &part_of(coupler, "entity", Value::STRING).text);
+        occ::handle<TDataStd_NamedData> held = TDataStd_NamedData::Set(label);
+        for (const Value& attribute : part_of(coupler, "attributes", Value::LIST).items) {
+          if (attribute.kind != Value::LIST || attribute.items.size() != 2 || attribute.items[0].kind != Value::STRING)
+            unread("holds a coupler's attribute that is no name and value");
+          const TCollection_ExtendedString key = wide(attribute.items[0].text);
+          const Value& value = attribute.items[1];
+          if (value.kind == Value::STRING) {
+            held->SetString(key, wide(value.text));
+          } else if (value.kind == Value::LIST) {
+            held->SetArrayOfReals(key, reals_of(value));
+          } else {
+            held->SetReal(key, real_in(value));
+          }
+        }
+        occ::handle<TDataStd_ReferenceList> references = TDataStd_ReferenceList::Set(label);
+        for (const Value& end : part_of(coupler, "ends", Value::LIST).items)
+          references->Append(pairs[place_of(end, pairs.size(), "a coupler's pair")]);
+      }
+    }
+  }
 }
 
 }  // namespace cad

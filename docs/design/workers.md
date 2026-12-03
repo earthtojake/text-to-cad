@@ -89,7 +89,8 @@ snapshot**). `cad inspect FILE` is one request: the document's summary, which th
 file's version and keeps (`Kept.summary`), the command adding only the model's state. A mesh file it exports (GLB, STL, 3MF) is written from the same parts' meshes, a still's or an earlier
 export's, the new parts alone meshed (`cad._libcad.Document.give_mesh`); a STEP meshes nothing. It answers bytes; the command writes its file. It never takes the lock the `cad` commands hold, so an
 update's switch does not wait on it; cad's update asks every reader to go before it switches, as it stops the
-viewer.
+viewer. A reader's document is always its file's: libcad also opens one from a worker's tree and its parts, with no
+file ([document-lifetime.md](document-lifetime.md), **A document without its file**), which no process does yet.
 
 - **A count.** At most `CAD_ENGINE_READERS` readers (default: the machine's cores); a start at the cap asks the
   least recently used idle reader to retire.

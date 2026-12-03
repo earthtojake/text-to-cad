@@ -2,7 +2,7 @@
 bench/reference.py's layout: what tools/compare.py holds against cad's engine, and the module's answers
 (tools/dump.mjs) against.
 
-    python tools/smoke.py --native libcad.so [--picks 100] [--exports] OUT_DIR FILE.xbf|FILE.step [...]
+    python tools/smoke.py --native libcad.so [--picks 100] [--exports] [--parts DIR] OUT_DIR FILE.xbf|FILE.step [...]
 
 Per document, in OUT_DIR/<file stem>/: structure.json, timing.json, parts/<index>/{key, shape.bin, mesh.xbm,
 unmeshed.json, elements.json, groups.json, measure.json}, and with --exports exports/{step,stl,threemf,glb}. Parts sharing
@@ -11,6 +11,12 @@ as cad's engine hands a part to a process of its own, and must answer what the d
 its shape bytes, mesh, unmeshed faces, table, groups, measures and first face's facts (it exits 1 where one differs). timing.json holds seconds per stage (open, structure, then shape bytes, mesh,
 elements and measure summed over the distinct keys, each export) and cad_fact's median latency over random picks (all,
 a part's first, later ones). One thread.
+
+With --parts DIR, no file is read: each document is opened from what tools/describe.py wrote of its build in
+DIR/<file stem>/ (description.json, and parts/<key>.bin given by key: cad_parts_lacking, cad_part_give,
+cad_open_parts), and answers into the same layout, so tools/compare.py --exact holds a document of parts to the one
+read from the .xbf of the same build. A part the library answers another key for than its file's name is an error;
+each document's parts are let go after it (cad_parts_keep).
 """
 from __future__ import annotations
 
@@ -41,7 +47,7 @@ class NativeCore:
         self.ctypes = ctypes
         u32p = ctypes.POINTER(ctypes.c_uint32)
         for name in ("cad_structure", "cad_shape_bytes", "cad_mesh", "cad_unmeshed", "cad_fact", "cad_groups", "cad_elements",
-                     "cad_measure", *EXPORTS.values()):
+                     "cad_measure", "cad_part_give", "cad_parts_lacking", *EXPORTS.values()):
             getattr(self.lib, name).restype = ctypes.c_void_p
         self.lib.cad_last_error.restype = ctypes.c_char_p
         self.lib.cad_free.argtypes = [ctypes.c_void_p]
@@ -66,6 +72,22 @@ class NativeCore:
         handle = self.lib.cad_open_shape(data, len(data))
         if not handle:
             raise RuntimeError(f"cad_open_shape: {self.error()}")
+        return handle
+
+    def open_parts(self, folder: Path) -> int:
+        """The document of a build described in ``folder`` (tools/describe.py): the parts the library lacks given,
+        then the description opened."""
+        description = (folder / "description.json").read_bytes()
+        keys = sorted({entry["part"] for entry in json.loads(description)["order"] if "part" in entry})
+        joined = "".join(keys).encode()
+        for key in json.loads(self.result("cad_parts_lacking", joined, len(joined))):
+            data = (folder / "parts" / f"{key}.bin").read_bytes()
+            given = self.result("cad_part_give", data, len(data)).decode()
+            if given != key:
+                raise RuntimeError(f"cad_part_give answers {given} for the part described as {key}")
+        handle = self.lib.cad_open_parts(description, len(description))
+        if not handle:
+            raise RuntimeError(f"cad_open_parts: {self.error()}")
         return handle
 
     def open(self, data: bytes, stem: str = "", step: bool = False) -> int:
@@ -98,10 +120,13 @@ def alone(core, doc: int, index: int, folder: Path) -> None:
         core.call("cad_close", part)
 
 
-def dump(core, path: Path, out: Path, picks: int, exports: bool = False) -> dict:
+def dump(core, path: Path, out: Path, picks: int, exports: bool = False, parts: Path | None = None) -> dict:
     timing = {"compile_s": core.compile_s, "instantiate_s": core.instantiate_s}
-    data = path.read_bytes()
-    t = time.perf_counter(); doc = core.open(data, path.stem, path.suffix.lower() in (".step", ".stp")); timing["open_s"] = time.perf_counter() - t
+    if parts is not None:
+        t = time.perf_counter(); doc = core.open_parts(parts / path.stem); timing["open_s"] = time.perf_counter() - t
+    else:
+        data = path.read_bytes()
+        t = time.perf_counter(); doc = core.open(data, path.stem, path.suffix.lower() in (".step", ".stp")); timing["open_s"] = time.perf_counter() - t
     t = time.perf_counter(); structure = core.result("cad_structure", doc); timing["structure_s"] = time.perf_counter() - t
     out.mkdir(parents=True, exist_ok=True)
     (out / "structure.json").write_bytes(structure)
@@ -151,6 +176,8 @@ def dump(core, path: Path, out: Path, picks: int, exports: bool = False) -> dict
             t = time.perf_counter(); body = core.result(name, doc); timing[f"{format}_s"] = time.perf_counter() - t
             (out / "exports" / format).write_bytes(body)
     core.call("cad_close", doc)
+    if parts is not None:
+        core.call("cad_parts_keep", b"", 0)
     timing = {k: round(v, 6) for k, v in timing.items()}
     timing.update(parts=len(prototypes), keys=len(done), instances=len(json.loads(structure)["instances"]))
     (out / "timing.json").write_text(json.dumps(timing))
@@ -162,9 +189,12 @@ if __name__ == "__main__":
     parser.add_argument("--native", type=Path, required=True, help="a native build of the core (tools/native.sh)")
     parser.add_argument("--picks", type=int, default=100)
     parser.add_argument("--exports", action="store_true", help="also write the document's four exports")
+    parser.add_argument("--parts", type=Path, help="open each document from what tools/describe.py wrote of its build "
+                        "here, with no file")
     parser.add_argument("out", type=Path)
     parser.add_argument("files", type=Path, nargs="+")
     args = parser.parse_args()
     for name in args.files:
         core = NativeCore(args.native)
-        print(json.dumps(dump(core, name.resolve(), args.out / name.stem, args.picks, args.exports)), flush=True)
+        print(json.dumps(dump(core, name.resolve(), args.out / name.stem, args.picks, args.exports, args.parts)),
+              flush=True)
