@@ -54,11 +54,13 @@ source "$HERE/scripts/flags.sh"
 CXXFLAGS=("${CORE_FLAGS[@]}" -fPIC -fvisibility=hidden -fvisibility-inlines-hidden -DOCCT_NO_PLUGINS
           -DOCCT_STATIC_BUILD -DVC_BUILDING_LIBRARY ${ZLIB[@]+"${ZLIB[@]}"} ${SYSTEM[@]+"${SYSTEM[@]}"}
           -I"$OCCT/include/opencascade" -Wall -Wno-deprecated-declarations)
-# Every source but the WebAssembly build's own (src/wasi_only.cpp).
-SOURCES=($(ls "$HERE"/src/*.cpp | grep -v '/wasi_only\.cpp$'))
+# Every source but the WebAssembly build's own (src/wasi_only.cpp): the core's, and the kernel-free mesh files'
+# (src/mesh/), each object named by its path under src/.
+SOURCES=($(ls "$HERE"/src/*.cpp "$HERE"/src/mesh/*.cpp | grep -v '/wasi_only\.cpp$'))
 pids=()
 for source in "${SOURCES[@]}"; do
-  "$CXX" "${CXXFLAGS[@]}" -c "$source" -o "$OBJ/$(basename "$source" .cpp).o" & pids+=($!)
+  object=${source#"$HERE"/src/}
+  "$CXX" "${CXXFLAGS[@]}" -c "$source" -o "$OBJ/${object//\//_}.o" & pids+=($!)
 done
 for pid in "${pids[@]}"; do wait "$pid"; done
 

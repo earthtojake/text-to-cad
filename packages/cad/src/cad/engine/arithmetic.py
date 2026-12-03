@@ -7,7 +7,7 @@ fuses each multiply into its add, rounding once where a plain product and sum ro
 computer to the next. Here every product is a multiply and every sum an add, element by element, in index order:
 ``a[0]*b[0] + a[1]*b[1] + a[2]*b[2]``, left to right, each rounded as IEEE 754 rounds it, never fused. numpy's
 elementwise ``*``, ``+``, ``-``, ``/`` and ``sqrt`` round each value alone on every CPU, so these are exact functions
-of their inputs, vectorised over any leading axes, and cad-occt's core computes the same (its ``glb.hpp``: the same
+of their inputs, vectorised over any leading axes, and cad-occt's core computes the same (its ``mesh/glb.hpp``: the same
 order, built with floating-point contraction off), so its GLB, STL and structure are the engine's byte for byte.
 ``acos`` is the C library's, as the core's: numpy's ``arccos`` is SVML's on a CPU with AVX-512, another last bit.
 """

@@ -42,8 +42,10 @@ source "$HERE/scripts/flags.sh"
 CXXFLAGS=("${CORE_FLAGS[@]}" -fwasm-exceptions -include mutex -DOCCT_NO_PLUGINS -DVC_ALLOCATION_LIMIT "${ZLIB[@]}"
           -I"$OCCT/include/opencascade" -Wall -Wno-deprecated-declarations ${DEFINES[@]+"${DEFINES[@]}"})
 pids=()
-for source in "$HERE"/src/*.cpp; do
-  em++ "${CXXFLAGS[@]}" -c "$source" -o "$OBJ/$(basename "$source" .cpp).o" & pids+=($!)
+# The core's sources and the kernel-free mesh files' (src/mesh/), each object named by its path under src/.
+for source in "$HERE"/src/*.cpp "$HERE"/src/mesh/*.cpp; do
+  object=${source#"$HERE"/src/}
+  em++ "${CXXFLAGS[@]}" -c "$source" -o "$OBJ/${object//\//_}.o" & pids+=($!)
 done
 for pid in "${pids[@]}"; do wait "$pid"; done
 

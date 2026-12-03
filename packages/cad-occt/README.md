@@ -41,7 +41,7 @@ colours, materials, frames and declarations, placements, the tree, the mechanism
 parameters, the build closure); reading a STEP as the engine reads and serves the file (`src/step_read.cpp`, below);
 meshing a part by cad's rule into the XBM2 buffer, one element's facts and a part's groups (what a pick asks), a
 part's whole table, a part's measures, and the whole document exported as `cad export` writes it: STEP (OCCT's STEP
-writer, then cad's settling of its bytes), STL, 3MF and GLB (`src/exports.cpp`, `src/step.cpp`, `src/glb.cpp`); and
+writer, then cad's settling of its bytes), STL, 3MF and GLB (`src/step.cpp`, and the mesh writers in `src/mesh/`, which `src/exports.cpp` hands a document to); and
 reading a DXF into the drawing a 2D view draws (`src/dxf_*.cpp`, below), which cad's stills of a DXF and the viewer's
 DXF pane draw by; and drawing a still in software (`vc_render`, `src/render.cpp`): a scene of meshes, edges, a clip
 plane and its cap, lines, see-through triangles, PBR under an environment with a shadow map, or Phong, drawn with no
@@ -86,7 +86,7 @@ Measured on the fixtures' STEPs and a large robot's (249 parts, 363 instances, 2
 
 - The core built natively (`tools/native.sh`, on the kernel cad's wheel carries) answers the engine byte for byte:
   the structure, every part's shape bytes, mesh, table, groups and measure, and the STEP's four exports. The two
-  compute what they share in one plain order, each product and sum rounded on its own in index order (`src/glb.hpp`;
+  compute what they share in one plain order, each product and sum rounded on its own in index order (`src/mesh/glb.hpp`;
   the engine's `cad/engine/arithmetic.py`, which calls no BLAS), and every build compiles the core with
   floating-point contraction off (`scripts/flags.sh`), so the bytes are the same on any CPU: the parity holds the
   engine's answers again on another BLAS kernel.

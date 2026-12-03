@@ -1,4 +1,4 @@
-// glb.cpp: an .xbf's GLB, as cad's export/glb.py writes it: a mesh per part (positions and normals one accessor
+// mesh/glb.cpp: a document's GLB, as cad's export/glb.py writes it: a mesh per part (positions and normals one accessor
 // pair, a primitive per look), a glTF material per look (threejs_materials' to_gltf, then glb._material), the
 // assembly as nodes under one root in glTF's frame, and every configuration sequence and animation() as a glTF
 // animation (glb_motion.cpp). Its arithmetic is the engine's where it reaches the bytes: plain products and sums in
@@ -380,11 +380,12 @@ std::string floats(const float* data, size_t count) {
 
 }  // namespace
 
-std::string glb_document(Document& doc) {
+std::string glb_document(const Scene& given) {
+  const Assembly& doc = given.assembly;
   // Each placed prototype's mesh (export/mesh.meshes), in the order first placed.
   std::map<int, MeshArrays> held;
   for (const Instance& placed : doc.instances)
-    if (!held.count(placed.prototype)) held[placed.prototype] = mesh_arrays(part_mesh(*doc.parts[placed.prototype]));
+    if (!held.count(placed.prototype)) held[placed.prototype] = given.mesh(placed.prototype);
 
   Buffers buffers;
   std::vector<Value> materials;
@@ -415,7 +416,7 @@ std::string glb_document(Document& doc) {
       if (key.first == index && key.second == color) return found;
     const MeshArrays& mesh = held[index];
     if (!mesh.triangles()) return -1;
-    const Part& part = *doc.parts[index];
+    const Looks& part = *given.parts[index];
     if (!shared.count(index)) {
       Shared s;
       s.positions = buffers.add(floats(mesh.positions, 3 * (size_t)mesh.nodes), mesh.nodes, 34962, "VEC3", 5126,
@@ -539,6 +540,6 @@ std::string glb_document(Document& doc) {
 
 }  // namespace glb
 
-std::string glb_bytes(Document& doc) { return glb::glb_document(doc); }
+std::string glb_file(const Scene& scene) { return glb::glb_document(scene); }
 
 }  // namespace vc

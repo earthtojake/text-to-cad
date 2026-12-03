@@ -1,4 +1,4 @@
-// glb_motion.cpp: the GLB's node tree (glb._tree), and its clips: every configuration sequence baked by forward
+// mesh/glb_motion.cpp: the GLB's node tree (glb._tree), and its clips: every configuration sequence baked by forward
 // kinematics (export/motion.py, through mechanism.Timeline and LinkWorlds), every animation() the document records
 // (export/animation.py), each track written as the fewest LINEAR keys within a tenth of a millimetre and of a degree
 // (export/keys.py), as glb._animations writes them.
@@ -13,7 +13,7 @@
 #include <tuple>
 
 #include "glb.hpp"
-#include "text.hpp"
+#include "../text.hpp"
 
 namespace vc {
 namespace glb {
@@ -45,7 +45,7 @@ std::string joined(const std::vector<std::string>& names, size_t from) {
 
 }  // namespace
 
-Tree build_tree(const Document& doc, const std::map<int, int>& drawn) {
+Tree build_tree(const Assembly& doc, const std::map<int, int>& drawn) {
   Tree tree;
   const double ROT = std::sqrt(0.5);
   Value root = object();
@@ -1105,7 +1105,7 @@ struct Channel {
 
 // animation._Animation: one resolved animation over the GLB's nodes.
 struct Animation {
-  const Document& doc;
+  const Assembly& doc;
   double duration;
   std::map<int, const MeshArrays*> held;
   std::map<int, int> placed;  // instance -> its prototype, for each placement the GLB draws
@@ -1120,7 +1120,7 @@ struct Animation {
   std::map<int, Aim> targets;
   std::map<double, std::map<const Group*, Mat4>> held_at;
 
-  Animation(const Document& d, const Kinematics* k, const Value& row, const std::map<int, MeshArrays>& meshes,
+  Animation(const Assembly& d, const Kinematics* k, const Value& row, const std::map<int, MeshArrays>& meshes,
             const std::vector<int>& shown)
       : doc(d) {
     duration = row.get("duration")->number();
@@ -1568,7 +1568,7 @@ bool moves(const Channel& c, const Vec& rest) {
 struct BakedAnimation { std::string name; double duration; std::vector<Channel> channels; };
 
 // animation.bake
-std::vector<BakedAnimation> bake(const Document& doc, const Kinematics* k, const std::map<int, MeshArrays>& meshes,
+std::vector<BakedAnimation> bake(const Assembly& doc, const Kinematics* k, const std::map<int, MeshArrays>& meshes,
                                  const std::vector<int>& shown, const std::vector<Target>& targets, double size) {
   std::vector<BakedAnimation> found;
   if (doc.animations_record.empty()) return found;
@@ -1857,7 +1857,7 @@ std::pair<Vec, Rows> linear_keys(const Vec& times, const std::vector<std::vector
 // --- glb._animations ---------------------------------------------------------------------------------------------
 
 // glb._size: the model's size, the diagonal of every placed mesh's box.
-double model_size(const Document& doc, const std::map<int, MeshArrays>& held, const std::vector<int>& shown) {
+double model_size(const Assembly& doc, const std::map<int, MeshArrays>& held, const std::vector<int>& shown) {
   double low[3] = {INF, INF, INF}, high[3] = {-INF, -INF, -INF};
   for (int index : shown) {
     const Instance& placed = doc.instances[index];
@@ -1925,7 +1925,7 @@ std::string bytes_of(const Vec& v) { return std::string(reinterpret_cast<const c
 
 }  // namespace
 
-std::vector<Value> bake_animations(const Document& doc, const std::map<int, MeshArrays>& held,
+std::vector<Value> bake_animations(const Assembly& doc, const std::map<int, MeshArrays>& held,
                                    const std::vector<int>& shown, Tree& tree, Buffers& buffers) {
   std::unique_ptr<Kinematics> k;
   if (doc.kinematics) k = read_kinematics(*doc.kinematics);

@@ -1,4 +1,4 @@
-// glb.hpp: the GLB writer's parts (glb.cpp: the file, its meshes and materials; glb_motion.cpp: its tree, its
+// mesh/glb.hpp: the GLB writer's parts (glb.cpp: the file, its meshes and materials; glb_motion.cpp: its tree, its
 // motions and animations), and the arithmetic they share with cad's engine (cad/engine/arithmetic.py, which writes
 // the same GLB): every product a multiply and every sum an add, in index order (a[0]*b[0] + a[1]*b[1] + ...), each
 // rounded on its own, never fused, so the two give the same bytes on every computer (the build's contraction off:
@@ -13,7 +13,7 @@
 #include <string>
 #include <vector>
 
-#include "exports.hpp"
+#include "scene.hpp"
 
 namespace vc {
 namespace glb {
@@ -81,7 +81,7 @@ struct Tree {
 
 // glb._tree: the document's tree as glTF nodes (the root first, every node before those under it), and each node but
 // the root as a Target. `drawn`: each placement the file draws (instance -> its mesh).
-Tree build_tree(const Document& doc, const std::map<int, int>& drawn);
+Tree build_tree(const Assembly& doc, const std::map<int, int>& drawn);
 
 // The GLB's buffer and its views and accessors (glb.rendered's add).
 struct Buffers {
@@ -134,7 +134,7 @@ struct Buffers {
 
 // glb._animations: every configuration sequence baked into an animation, then every animation() the document
 // records; the nodes they move given translation and rotation in place of their matrices.
-std::vector<Value> bake_animations(const Document& doc, const std::map<int, MeshArrays>& held,
+std::vector<Value> bake_animations(const Assembly& doc, const std::map<int, MeshArrays>& held,
                                    const std::vector<int>& shown, Tree& tree, Buffers& buffers);
 
 }  // namespace glb
