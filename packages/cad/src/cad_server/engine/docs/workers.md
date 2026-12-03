@@ -64,7 +64,8 @@ the Python of the installation the caller belongs to -- the `cad` command's, or,
 that installation's -- never the script's environment, and imports `cad_occt` and no kernel. It serves one request
 at a time; before each it looks at the file's state and takes the digest of its bytes only where that changed, then
 meshes only the parts whose geometry keys are new and measures only the facts it has not (**The viewer and the
-snapshot**). It answers bytes; the command writes its file. It never takes the lock the `cad` commands hold, so an
+snapshot**). A mesh file it exports (GLB, STL, 3MF) is written from the same parts' meshes, a still's or an earlier
+export's, the new parts alone meshed (`cad_occt.Document.give_mesh`); a STEP meshes nothing. It answers bytes; the command writes its file. It never takes the lock the `cad` commands hold, so an
 update's switch does not wait on it; cad's update asks every reader to go before it switches, as it stops the
 viewer.
 
