@@ -275,7 +275,7 @@ struct Prefiltered {
   inline bool baked(size_t at) const { return done[at].load(std::memory_order_acquire) == 2; }
 };
 
-const int ENVIRONMENT_SIDE = 256;  // the cube map cad hands OCCT (finish.CUBE_SIZE)
+const int ENVIRONMENT_SIDE = 256;  // the side of the cube map OCCT bakes the light from
 const int SPECULAR_POW2 = 9;       // OCCT's PbrEnvPow2Size
 const int SPECULAR_LEVELS = 6;     // PbrEnvSpecMapNbLevels
 const int SPECULAR_SAMPLES = 256;  // PbrEnvBakingSpecNbSamples
@@ -304,7 +304,7 @@ inline float van_der_corput(unsigned number) {
 struct Environment {
   std::vector<Level> mips;
   float sh[9][3];
-  float brightest = 0;  // the cube map's 1, as cad hands the map over (finish.cube_pixmap)
+  float brightest = 0;  // the cube map's 1: its brightest texel
   Prefiltered levels[SPECULAR_LEVELS];
 
   int pow2 = SPECULAR_POW2;       // the specular map's side, as a power of two
@@ -348,8 +348,7 @@ struct Environment {
     harmonics();
   }
 
-  // finish.sample: the image along a model direction, bilinear; columns once around +Z from -X through +Y, rows
-  // from +Z to -Z.
+  // The image along a model direction, bilinear; columns once around +Z from -X through +Y, rows from +Z to -Z.
   static void equirectangular(const uint8_t* image, int width, int height, double x, double y, double z, float* out) {
     double u = 0.5 - std::atan2(y, x) / (2 * PI);
     double v = 0.5 - std::asin(std::min(1.0, std::max(-1.0, z))) / PI;

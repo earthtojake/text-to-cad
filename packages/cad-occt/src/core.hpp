@@ -191,7 +191,7 @@ void quiet_messages();
 std::vector<occ::handle<Standard_Transient>>& failed_reads();
 
 // How a document read into XCAF is walked: a STEP's names as its file means them (document.step_name), and each
-// part keyed as the engine keys a STEP's (serve._read_foreign): `keyed`, then the part's label entry.
+// part keyed by the file: `keyed` (step-<the file's digest>-), then the part's label entry.
 struct Reading {
   bool step = false;
   std::string keyed;
@@ -199,8 +199,7 @@ struct Reading {
 // document.Loaded over an XCAF document already read: its parts, instances, tree and records.
 std::unique_ptr<Document> read_document(const occ::handle<TDocStd_Document>& xdoc, const std::string& stem,
                                         const Reading& reading);
-// step_read.cpp: a STEP's bytes read as the engine reads the file (document._read's STEP reader) and
-// serves it (serve._read_foreign, serve._read_step).
+// step_read.cpp: a STEP's bytes read as the engine reads the file (document._read's STEP reader).
 std::unique_ptr<Document> open_step(const uint8_t* data, size_t size, const std::string& stem);
 
 // mechanism.cpp: mechanism.read then mechanism.block, as JSON; none where the document holds no mechanism.

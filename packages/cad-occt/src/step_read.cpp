@@ -2,8 +2,8 @@
 // answers of it -- its parts, keys, names, colours, materials, instances and element ordinals, which `cad inspect
 // FILE.step REF` resolves. document._read's STEP reader (names, colours, materials, the file's element names), its
 // refusal of a file naming another, its corrections (correct_step_densities, forget_step_attributes) and its looks
-// (step_style.read_visual_styles); then document.Loaded's walk with the file's names (step_name), each part keyed as
-// serve._read_foreign keys it: step-<the file's digest>-<the part's label entry>.
+// (step_style.read_visual_styles); then document.Loaded's walk with the file's names (step_name), each part keyed
+// step-<the file's digest>-<the part's label entry>.
 #include <algorithm>
 #include <array>
 #include <cctype>
@@ -379,8 +379,8 @@ std::unique_ptr<Document> open_step(const uint8_t* data, size_t size, const std:
   }
   delete held;  // read whole: the reader goes, and the document is the walk's
   kept.pop_back();
-  // serve._read_foreign: each part keyed by the file's bytes (serve._digest, blake2b of 20 bytes, its first 20 hex
-  // digits) and the part's label entry, so a part's key names this file's part, whatever its geometry.
+  // Each part keyed by the file's bytes (blake2b of 20 bytes, its first 20 hex digits) and the part's label entry,
+  // so a part's key names this file's part, whatever its geometry.
   Reading reading;
   reading.step = true;
   reading.keyed = "step-" + blake2b_hex(data, size, 20).substr(0, 20) + "-";

@@ -685,7 +685,7 @@ class Walker {
   std::string keyed;
   std::map<int, std::string> label_entries;  // each part's label entry, for that
 
-  // serve._read_foreign's keys: by the part's geometry key, `keyed` and the entry of the last part of that geometry
+  // A STEP's keys: by the part's geometry key, `keyed` and the entry of the last part of that geometry
   // (a dict by geometry key), so parts of one geometry share one key, as they share their answers.
   void step_keys() {
     if (keyed.empty()) return;
