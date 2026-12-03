@@ -169,7 +169,7 @@ class RunStartsTheViewerTest(unittest.TestCase):
         done = self.cad("run", "-c", "print('ran')", env=env)
         self.assertEqual((done.returncode, done.stdout), (0, "ran\n"), done.stderr)
         self.assertEqual([line for line in done.stderr.splitlines() if "making the environment" not in line], [])
-        starter = int(await_(lambda: pid.is_file() and pid.read_text(), "the viewer's start, hung"))
+        starter = int(await_(lambda: pid.is_file() and pid.read_text(encoding="utf-8"), "the viewer's start, hung"))
         self.addCleanup(os.kill, starter, signal.SIGKILL if os.name != "nt" else signal.SIGTERM)
         self.assertIsNone(self.viewer(), "the run ended while its viewer's start had not")
 
