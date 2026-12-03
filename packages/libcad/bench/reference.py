@@ -6,8 +6,8 @@ A STEP is read as the engine served one before libcad read it for the engine (``
 each part keyed by the file's digest and the part's label, the document named by the file's stem where it has several
 roots), its structure without where the file is and with no closure (a STEP holds none), each part's answers made
 from the shape bytes the read serves. ``document`` and ``foreign`` are the engine's reads as its own Python made them
-in its reader processes (serve._read_document, serve._read_foreign), which libcad answers now: the reference it is
-held to, here and in the engine's own tests (tests/python/packages/cad/engine/test_reads.py).
+in its reader processes, which libcad answers now: the reference it is held to, here and in the engine's own tests
+(tests/python/packages/cad/engine/test_reads.py).
 
 Per document, in OUT_DIR/<file stem>/:
   structure.json            what the core's cad_structure answers, as the engine has it (libcad.h): document.Loaded's
@@ -39,7 +39,7 @@ def served(loaded, path: Path) -> dict:
 
 
 def document(path: Path) -> tuple:
-    """An .xbf read as the engine's reader process read it in Python (serve._read_document, before libcad): its
+    """An .xbf read as the engine's reader process read it in Python, before libcad: its
     structure (document.Loaded.structure()), its version (the file's state), each part's shape bytes by key, and each
     key's name."""
     from cad._engine.document import Loaded
@@ -51,8 +51,8 @@ def document(path: Path) -> tuple:
 
 
 def foreign(path: Path, digest: str) -> dict:
-    """A STEP read as the engine's reader process read it in Python (serve._read_foreign, before libcad), named as
-    the server then named it (serve._read_step): its structure (document.Loaded.structure(), each part keyed
+    """A STEP read as the engine's reader process read it in Python, before libcad, and named as it then named
+    it: its structure (document.Loaded.structure(), each part keyed
     step-<the file's digest>-<its label's entry>; named by the file's stem where the file has several free shapes, or
     none) and each part's shape bytes by key."""
     from OCP.collections import Sequence_TDF_Label
