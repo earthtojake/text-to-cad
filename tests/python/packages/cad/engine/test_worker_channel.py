@@ -1,5 +1,5 @@
 """A script's worker over its door (``cad._engine.worker --serve``, ``cad._engine.workers``), against a real worker
-process: a build and its relayed prints, one line of builds in the order asked, a preview and a ``parameters``
+process: a build and its relayed prints, ``cad run``'s prestart where the worker answers already, one line of builds in the order asked, a preview and a ``parameters``
 question answered while a build runs, ``retire``, the exit of an idle worker nobody watches, the memory ceiling, a crash, the line a
 build with no worker says, and a build of another environment refused. Every test's record is a folder of its own,
 and its teardown retires every worker there and fails on any left."""
@@ -226,6 +226,22 @@ class BuildTest(WorkerCase):
         self.assertTrue(alive(pid))
         self.assertEqual(worker.request({"op": "retire"})[0], {"done": {}})
         awaited(lambda: not record.entries() and not alive(pid), what="the retired worker gone")
+
+
+class PrestartTest(WorkerCase):
+    def test_cad_run_s_prestart_starts_none_where_the_script_s_worker_in_that_python_answers(self) -> None:
+        from cad._engine import workers
+
+        script = self.script("warm")
+        worker = self.reached(script)
+        self.assertEqual(workers.key(script, sys.executable, sys.prefix), worker.key)
+        with mock.patch("cad._engine.workers.subprocess.Popen") as started:
+            workers.prestart(script, sys.executable, prefix=sys.prefix)
+        started.assert_not_called()
+        cold = self.script("cold")
+        with mock.patch("cad._engine.workers.subprocess.Popen") as started:
+            workers.prestart(cold, sys.executable, prefix=sys.prefix)
+        started.assert_called_once()
 
 
 class LeaveTest(WorkerCase):
