@@ -89,11 +89,13 @@ runs it in its one kernel process (`cad.engine.kernel_child`): the library's run
 (`python -m cad._internal.operation --serve`), in the kernel's environment the command names, started on the first
 such request and kept for the next. It holds one version of the document: a second check of the file unchanged loads
 no kernel and reads nothing, a new version is read once. It is held to a check's limits from outside
-(`CAD_ENGINE_CHECK_SECONDS`, `CAD_ENGINE_CHECK_RSS_MB`; an export to the memory limit alone), and one stopped there,
-or lost, is the check's failure in the command's words, the next request starting another; its standard input is its
+(`CAD_ENGINE_CHECK_SECONDS`, `CAD_ENGINE_CHECK_RSS_MB`; an export and the joint stops to none, as before), and one
+stopped there, or lost, is the check's failure in the command's words, the next request starting another; its standard input is its
 leash, so it exits with its reader however that goes. It is the memory to watch: about 440 MB resident with a small
-model read (the reader beside it about 45 MB), more with a large one. It goes when its reader is idle five seconds,
-with the stills' memory (the reader alone then, about 40 MB), when its reader goes, and first under the memory rule:
+model read (the reader beside it about 45 MB), more with a large one. It is kept five minutes after its last job
+(`reading.KERNEL_IDLE_SECONDS`, or the reader's own idle where that is shorter), so the next check after an edit, a run
+and a look finds it warm, while the stills' memory goes after five seconds; then it goes (the reader alone then,
+about 40 MB). It goes too when its reader goes, and first under the memory rule:
 a reader's `state.json` says its kernel process's memory apart (`kernelMb`), and where the readers hold more than
 their cap that is given back before any reader is retired. What a check still costs with it: the kernel's start and
 the file's read are paid once per version, the measure each time -- a check of a new version measures the whole

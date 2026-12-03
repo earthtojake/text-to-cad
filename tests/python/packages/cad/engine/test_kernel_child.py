@@ -1,8 +1,9 @@
 """A document reader's kernel process (`engine/kernel_child.py`, `reading._kernel`): a document's kernel work -- a
 manufacturing check, an interference check, the joint stops, an export by the kernel's writers -- asked of its reader,
 which starts one process in the kernel's environment on the first such request and keeps it: a second check of the same
-version starts none and reads nothing, a new version is read once. It goes when its reader is idle and when its reader
-is killed, and its memory is given back before any reader is retired. Its answers are the asking process's own."""
+version starts none and reads nothing, a new version is read once. It is kept past the stills' release and goes at its
+own idle and when its reader is killed, and its memory is given back before any reader is retired. An export is held to
+no memory limit, as it was in a process of its own. Its answers are the asking process's own."""
 
 from __future__ import annotations
 
@@ -137,11 +138,21 @@ class KernelChildTest(unittest.TestCase):
         self.assertEqual(second["done"], first["done"])
         self.assertNotEqual(third["done"]["digest"], first["done"]["digest"])
 
-    def test_the_process_goes_when_its_reader_is_idle_and_when_its_reader_is_killed(self) -> None:
-        from cad.engine import readers
+    def test_the_process_is_kept_past_the_stills_release_goes_when_idle_and_when_its_reader_is_killed(self) -> None:
+        from cad.engine import readers, record
 
-        pid = self.check()["pid"]
-        self.assertTrue(gone(pid), "the reader idle gave its kernel process back")
+        # The reader's own idle shorter than the kernel process's (``KERNEL_IDLE_SECONDS``), and a lease that keeps the
+        # reader past it: the process goes at that idle, the reader stays.
+        with mock.patch.dict(os.environ, {"CAD_READER_IDLE_SECONDS": "15"}):
+            pid = self.check()["pid"]
+        [seen] = record.alive(kind=record.READERS)
+        record.Lease(seen.entry.folder, "kernel-child-test").renew()
+        deadline = time.monotonic() + 60
+        while not (seen.entry.state() or {}).get("released") and time.monotonic() < deadline:
+            time.sleep(0.2)
+        self.assertTrue((seen.entry.state() or {}).get("released"), "the stills' memory was given back")
+        self.assertTrue(alive(pid), "the kernel process stays past the stills' release")
+        self.assertTrue(gone(pid), "the kernel process goes at its idle")
         [reader] = readers.listed()
         self.assertIsNone(reader.get("kernelMb"))
         again = self.check()
@@ -149,6 +160,28 @@ class KernelChildTest(unittest.TestCase):
         [reader] = readers.listed()
         os.kill(int(reader["pid"]), signal.SIGKILL if os.name != "nt" else signal.SIGTERM)
         self.assertTrue(gone(again["pid"]), "a killed reader's kernel process exited with it")
+
+    def test_an_export_is_held_to_no_memory_limit(self) -> None:
+        import cad
+        from cad.engine import readers
+
+        out = self.work / "fine.stl"
+        with mock.patch.dict(os.environ, {"CAD_ENGINE_CHECK_RSS_MB": "1"}):
+            cad.export(self.document, out, tolerance=0.05)
+        self.assertGreater(out.stat().st_size, 0)
+        self.assertEqual([each["requests"] for each in readers.listed()], [1], "written by the reader's process")
+
+    def test_the_joint_stops_refuse_an_option_before_any_reader_starts(self) -> None:
+        import subprocess
+
+        from cad.engine import readers
+
+        done = subprocess.run([sys.executable, "-m", "cad_server.cli", "inspect", str(self.document), "--ranges",
+                               "--step", "-1"], env={**os.environ, "CAD_UPDATE_CHECK": "0"}, capture_output=True,
+                              text=True, timeout=300)
+        self.assertEqual(done.returncode, 2, done.stderr)
+        self.assertIn("--step", done.stdout + done.stderr)
+        self.assertEqual(readers.listed(), [])
 
     def test_a_check_past_its_limit_is_stopped_in_the_caller_s_words_and_the_next_starts_a_process(self) -> None:
         from cad.engine import api
