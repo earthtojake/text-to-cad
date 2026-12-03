@@ -140,8 +140,9 @@ REQUIRED=(
   "cad_server/_runtime/mcp/shell.html"
   "cad_server/_runtime/mcp/app.js"
   "cad_server/_runtime/mcp/THIRD_PARTY_LICENSES.txt"
-  # The stdio transport an agent app starts: the standard library alone.
+  # What an agent app starts: the CAD app served over stdio, and the earlier command's entry point.
   "cad_mcp/__init__.py"
+  "cad_mcp/serve.py"
   "cad_mcp/shim.py"
   "cad_mcp/protocol.py"
 )
