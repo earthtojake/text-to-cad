@@ -668,10 +668,12 @@ class Service:
         return self.live.where(ident, key, kind, ordinal)
 
     def _made(self, port: int, token: str, host: str) -> Any:
-        from cad._engine.serve import MESHES, Server, memory_budget
+        from cad._engine.serve import Server
 
-        return Server(port=port, touch=self.touch, provenance=self.provenance, cache=MESHES, isolated=True, host=host,
-                      http_factory=HTTP_FACTORY, budget=memory_budget(), token=token)
+        # The pages read their documents themselves: the server reads, meshes and holds none, so it is given no
+        # mesh cache and no memory budget, and watches no memory pressure.
+        return Server(port=port, touch=self.touch, provenance=self.provenance, isolated=True, host=host,
+                      http_factory=HTTP_FACTORY, token=token)
 
     def serve(self, request: dict[str, Any]) -> Any:
         """The service's server of pages, started on the first request that needs one."""

@@ -223,7 +223,7 @@ class App:
 
     def __init__(self, starting: Starting | None = None) -> None:
         from cad._state import places
-        from cad._engine.serve import MESHES, Server, memory_budget
+        from cad._engine.serve import Server
         from cad_server._internal.engine_host import kernel
         from cad_server.analytics import Recorder
         from cad_server.engine.live import LiveModels, served
@@ -236,7 +236,8 @@ class App:
         places.KERNEL = kernel
         self.starting = starting
         self.live = LiveModels(holder=f"mcp-{os.getpid()}")
-        self.server = server = Server(isolated=True, cache=MESHES, budget=memory_budget(),
+        # The app's pages read their documents themselves, as the viewer's do: no mesh cache, no memory budget.
+        self.server = server = Server(isolated=True,
                                       provenance=lambda ident, key, kind, ordinal: self.live.where(ident, key, kind, ordinal))
         self.previews = served(server, self.live)
         self.analytics = Recorder(process="app")
