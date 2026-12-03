@@ -259,7 +259,7 @@ class EngineApp:
 
     def document(self, name, start):
         """A file or an id a launch names, as ``{id, file}``: a file registered by its canonical path
-        (its id derived from it), an id taken as the engine holds it. ``Unopened`` (a ``ValueError``) for
+        (its id derived from it), an id taken as the engine holds it; ``file`` either way the canonical path. ``Unopened`` (a ``ValueError``) for
         another: an id the engine does not hold, or a FILE the viewer does not open (``main.unopened``, the
         rule the launcher refuses one by before it asks)."""
         from cad.engine.ids import is_id
@@ -275,7 +275,9 @@ class EngineApp:
             raise Unopened(refused[1], refused[0])
         path = os.path.join(start, os.path.expanduser(name))
         ident = self.server.remember(path)
-        return {'id': ident, 'file': to_posix_path(self.server.file_of(ident))}
+        # Its canonical path as the engine holds it, as an id's is given above: the system's own spelling (on
+        # Windows its backslashes), the one a person or an agent names the file by.
+        return {'id': ident, 'file': self.server.file_of(ident)}
 
     def sessions(self):
         page = [{'kind': 'viewer', 'start': self._default.start}] if self._paged and self._default is not None else []
