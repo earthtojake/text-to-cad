@@ -87,22 +87,20 @@ def awaited(condition, seconds: float = 60.0, what: str = "the condition") -> No
 
 
 def alive(pid: int | None) -> bool:
-    if not isinstance(pid, int):
-        return False
-    try:
-        os.kill(pid, 0)
-    except ProcessLookupError:
-        return False
-    except PermissionError:
-        return True
-    return True
+    """Whether process ``pid`` runs: on Windows by its own termination signal, where ``os.kill(pid, 0)`` would end
+    it (``TerminateProcess``) and an exited one this process holds a handle to still answers."""
+    from tests.python.support.viewer_service import _alive
+
+    return isinstance(pid, int) and _alive(pid)
 
 
 class WorkerCase(unittest.TestCase):
     """A record folder and a scripts folder of the test's own; its workers retired at its end, none left."""
 
     def setUp(self) -> None:
-        self.root = Path(tempfile.mkdtemp(prefix="cad-worker-"))
+        # Its real name: Windows' temporary folder may be named in its short form (RUNNER~1), and cad names every
+        # path it records by its one spelling (``ids.canonical``).
+        self.root = Path(os.path.realpath(tempfile.mkdtemp(prefix="cad-worker-")))
         self.addCleanup(shutil.rmtree, self.root, True)
         self.record = self.root / "record"
         self.scripts = self.root / "scripts"
@@ -131,7 +129,7 @@ class WorkerCase(unittest.TestCase):
                 for item in left:
                     pid = (item.record() or {}).get("pid")
                     if alive(pid):
-                        os.kill(pid, signal.SIGKILL)
+                        os.kill(pid, getattr(signal, "SIGKILL", signal.SIGTERM))  # Windows: TerminateProcess
                 self.fail(f"workers left behind: {[item.key for item in left]}")
 
     def script(self, name: str, text: str | None = None) -> Path:
