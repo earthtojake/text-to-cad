@@ -29,9 +29,11 @@
 // FAILURE. A Worker is handed one request at a time, and each request's deadline counts from when it is posted: the
 // work it asks for, never the time it waited in line. A deadline grows with the document's size to a ceiling no size
 // moves (`DEADLINE_CEILING`); past it the Worker is ended. Each instance is told the most memory it may take: one
-// document's instances share the device's budget (`viewCoreBudget`) evenly, as many as each still has the most its read
-// takes (helpers only for an `.xbf` small enough), and all the page's together stay within twice that budget
-// (`PAGE_BUDGET_TIMES`), the document used longest ago with nothing in flight giving its instances back past it.
+// document's instances share the device's budget (`viewCoreBudget`) evenly, and a document is read by more than one
+// only while every copy of it together takes no more than a quarter of that budget (`SPREAD_SHARE`): a large document
+// is held once and meshed by one Worker, slower and within the page's memory. All the page's instances together stay
+// within twice the budget (`PAGE_BUDGET_TIMES`), the document used longest ago with nothing in flight giving its
+// instances back past it.
 //   Final for the bytes, refused while anything holds that reading: a trap or an answer that is no document's
 //   (`VIEW_CORE_UNREADABLE`), more memory than this device lets the reader take (`VIEW_CORE_TOO_LARGE`).
 //   Not final, said for the person to Retry: a deadline passed (`VIEW_CORE_STOPPED`) -- never asked again by the page,
@@ -88,9 +90,17 @@ const READ_BUDGET_FACTOR = Object.freeze({ step: 16, xbf: 24, dxf: 32 });
 // A read whose least need is more than this share of the budget runs close to the device's memory: the module then
 // lets go of what it can make again and tries again rather than refusing, so it may take minutes, and is said so.
 export const NEAR_BUDGET_SHARE = 0.5;
-// The most an `.xbf`'s read takes, as a multiple of its size (the module's measure: 4.4 to 5.0): how many instances may
-// share one document's budget and still each read it.
+// The most an `.xbf`'s read takes, as a multiple of its size (the module's measure: 4.4 to 5.0): what each copy of a
+// document a helper Worker opens costs the page.
 const XBF_MOST_FACTOR = 5;
+/**
+ * The share of the budget every copy of one document may take together before it is read by one instance alone. The
+ * budget is the most one instance may take before the module refuses, not what the device has to spare: three copies
+ * of a 166 MB `.xbf` are 2.5 GB, within a desktop's 3 GB budget and more than a tab keeps. At a quarter, a desktop
+ * reads an `.xbf` of up to 38 MB in four instances, up to 76 MB in two, and a larger one in one; a phone (512 MB) reads
+ * one of up to 12 MB in two.
+ */
+export const SPREAD_SHARE = 0.25;
 // What every instance of the page together may take: twice one document's budget (on a phone, 1 GB; on a desktop that
 // says nothing of its memory, 6 GB), so two documents near the budget may be open at once and no more.
 export const PAGE_BUDGET_TIMES = 2;
@@ -439,12 +449,12 @@ export function createViewCore({ load, workers: most = defaultViewCoreWorkers(),
   }
 
   /**
-   * How many instances may read `entry` at once (its home and its helpers), so that together they stay within the
-   * budget: as many as each has at least the most an `.xbf`'s read takes (`XBF_MOST_FACTOR` times its size) in an
-   * even split, up to `limit`; one for a STEP or a DXF.
+   * How many instances may read `entry` at once (its home and its helpers): as many as together take no more than
+   * `SPREAD_SHARE` of the budget, each at the most an `.xbf`'s read takes (`XBF_MOST_FACTOR` times its size), up to
+   * `limit`; one for a larger `.xbf`, a STEP or a DXF.
    */
   const instancesOf = entry => (entry.format !== "xbf" ? 1
-    : Math.max(1, Math.min(limit, Math.floor(budget / (XBF_MOST_FACTOR * Math.max(1, entry.bytes.byteLength))))));
+    : Math.max(1, Math.min(limit, Math.floor(SPREAD_SHARE * budget / (XBF_MOST_FACTOR * Math.max(1, entry.bytes.byteLength))))));
   /**
    * Each of `entry`'s instances' budget: the budget split evenly among as many as may read it, and no more than the module
    * lets a read of its size take in any case (its README, "Memory": 256 MiB plus 24 times an `.xbf`'s size, 16 times a

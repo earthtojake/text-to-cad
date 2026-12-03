@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import test from "node:test";
 
-import { VIEW_CORE_ABI, VIEW_CORE_STOPPED, VIEW_CORE_TOO_LARGE, VIEW_CORE_UNAVAILABLE, VIEW_CORE_UNREADABLE,
+import { SPREAD_SHARE, VIEW_CORE_ABI, VIEW_CORE_STOPPED, VIEW_CORE_TOO_LARGE, VIEW_CORE_UNAVAILABLE, VIEW_CORE_UNREADABLE,
   createViewCore, DEADLINE_CEILING, deadlineOf, defaultViewCoreInstances, viewCoreBudget, defaultViewCoreWorkers, probeViewCore } from "./libcad.js";
 
 // The smallest module there is: a header, no sections. It compiles; nothing here instantiates it.
@@ -553,6 +553,30 @@ test("a document's instances share the budget, and the page's together stay with
   assert.equal(large.state, "parked", "600 MB and four of 256 MB pass twice the budget: the one used longest ago gave way");
   for (const doc of [large, ...small]) doc.release();
   view.dispose();
+});
+
+test("a document is read by more than one instance only while its copies together take a quarter of the budget", async () => {
+  const MB = 2 ** 20;
+  // An `.xbf` of `size` MB (named, as the fake reads it, by its copy's text), every one of its twelve parts asked at once.
+  const meshedBy = async (size, name) => {
+    const { createWorker, log } = fakeWorkers();
+    const view = core({ workers: 4, createWorker, budget: 3072 * MB, instances: 24 });
+    const bytes = new Uint8Array(1);
+    Object.defineProperty(bytes, "byteLength", { value: size * MB });
+    Object.defineProperty(bytes, "slice", { value: () => encode(name) });
+    const document = await view.open(bytes, { digest: name });
+    await Promise.all(Array.from({ length: 12 }, (_, part) => document.mesh(part)));
+    const found = [new Set(log.filter(([, op]) => op === "mesh").map(([worker]) => worker)).size, opens(log).length];
+    document.release();
+    view.dispose();
+    return found;
+  };
+  // 3 GB a desktop's budget, a quarter of it 768 MB, a copy five times the file: four copies of 38 MB, two of 76 MB.
+  assert.deepEqual(await meshedBy(38, "s"), [4, 4], "a small one: its home and three helpers, each its own copy");
+  assert.deepEqual(await meshedBy(76, "m"), [2, 2], "a larger one: one helper");
+  assert.deepEqual(await meshedBy(77, "l"), [1, 1], "past it, one instance: one copy, however many parts wait");
+  assert.deepEqual(await meshedBy(166, "xl"), [1, 1]);
+  assert.equal(SPREAD_SHARE, 0.25);
 });
 
 test("the module's host refuses a module that reports no ABI in its one line, as one of another", async () => {
