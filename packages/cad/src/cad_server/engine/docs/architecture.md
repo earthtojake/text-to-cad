@@ -117,25 +117,28 @@ Python -- find the same door, and where none answers start the installation `<st
 server where the bridge pointed it there (below). Such a client's builds are refused only for another worker contract
 (`contract.refusal`).
 
-The version feed (`cad_server.updates`): the server reads it in the background at most once an hour as it tends
-itself (`updates.refresh`), never waited on, for the update at a start and the button's release alone; `cad update` asks PyPI instead
-(`updates.pypi`), at once; nothing says a newer release to a person or an agent unasked.
+The version feed (`cad_server.updates`): read at most once an hour by the hourly check
+(`cad_server._internal.update_check`), which any `cad` process outside a sandbox that finds it due starts in a process
+of its own, detached, never waited on -- a command as it begins, the server as it starts and as it tends itself --,
+the hour taken once across processes (`updates.claim`); `cad update` asks PyPI instead (`updates.pypi`), at once;
+nothing says a newer release to a person or an agent unasked.
 
 A global install of cad (`uv tool install cad`; `cad_server._internal.auto_update.global_install`) updates itself to
-the newest release, a new major version too, in place, with the person's own uv (`base.find_uv`), at two moments
-alone: when asked (`cad update`, the viewer's button: `Service.update`, begun at once, whatever the switch says), and,
-unless the person turned it off (`cad update auto off`), as the server next starts where PyPI as last read names a
-newer release (the start is the update, begun before it serves anything:
-`service.main`, never in the foreground nor on a port the start names; `auto_update.restart`). Nothing runs in the
-background: the server's tending only reads the feed. A detached worker (`auto_update_helper`, the release it updates
-to, run by uv from its cache and outside any Windows app package) stops the server at once, as `cad stop`
-does, runs `uv tool upgrade cad` (on Windows after moving uv's `cad.exe` aside
+the newest release, a new major version too, in place, with the person's own uv (`base.find_uv`): when asked (`cad
+update`, the viewer's button: `Service.update`, begun at once, whatever the switch says), and, unless the person
+turned it off (`cad update auto off`), when the hourly check finds a newer release (`update_check.main`,
+`auto_update.trigger`). A server's start is never the update. A detached worker (`auto_update_helper`, the release it
+updates to, run by uv from its cache and outside any Windows app package) waits, unless a person asked, until no page
+of the server is in view (its `status`'s `visible`: the browser pages' event streams open, `Watcher.pages`), then
+until no `cad` command runs (`_internal/in_use.py`: the lock every command holds shared, taken exclusively for the
+switch, so a command that starts meanwhile waits for it), however long either takes; then it stops the server, as
+`cad stop` does, runs `uv tool upgrade cad` (on Windows after moving uv's `cad.exe` aside
 and stopping every process of the environment, since a process holds the files uv deletes one by one with no
 rollback), checks that the release runs and starts its server, and
 repairs the environment where it does not, installing it again whole where only that brings cad back. A command it
 cuts short says cad updated itself while it ran (`client._cut_short`). Meanwhile a command that finds no server
 waits for the next (`client.SWITCHING`), and a server of the release being left starts none in its place
-(`service.main`, `auto_update.leaving`); a `cad server start` that fails asks for the update before it gives up; a
+(`service.main`, `auto_update.leaving`); a
 start never replaces a newer server, it joins it (`client.start`). With `cad plugin
 update auto` on, the server, at its start and at each tending, whatever is in flight, runs `cad plugin install` (which updates the
 plugin in each agent app with that app's own command, with 15 minutes at most) once where its cad is newer than the

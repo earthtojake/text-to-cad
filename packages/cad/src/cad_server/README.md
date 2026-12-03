@@ -251,14 +251,18 @@ cad==X`) is left alone (cause `pinned`). Two switches in the person's settings:
 whether the server runs `cad plugin install` once where cad is newer than the release the plugin is up to date for,
 off unless turned on (`cad plugin update auto`).
 
-**When** (`due`). cad updates at two moments alone, and nothing runs in the background: a person's ask (`cad update`,
-and the viewer's button, which is `cad update`'s), and the server's start, where the switch is on and the feed as last
-read names a newer release (`restart`, from `service.main`: the start becomes the update; never for
-`--foreground` or `--port`), or `cad server start` where the start failed. The server reads PyPI (`updates.py`, at
-most once an hour, in the background: its index page for cad, `pypi.org/simple/cad/` as JSON, the newest release that is not yanked: the sign
-that there is something to take, never what is installed) and the project's notices (`api.texttocad.dev/v1/notices`), kept together in `releases.json`, and does
-nothing else with them. Holding a release back is yanking it on PyPI. A server never restarted, whose person never asks, stays on its
-release, the button showing the update. Not due where the environment holds that release already under this older
+**When** (`due`). The hourly check (`_internal/update_check.py`): any `cad` process outside a sandbox that finds the
+last check an hour old or more (`updates.due`) starts it in a process of its own, detached, and never waits on it --
+a command as it begins (`cli._main`, but help, `doctor`, `mcp`, `update` and `setup`), the viewer service as it starts
+and as it tends itself, which, staying up, repeats it hourly. The hour is taken in one step across processes, under
+the state folder's lock (`updates.claim`), so one process starts it however many find it due. Inside a sandbox (no
+loopback port to listen on: `client._sandboxed`) nothing is started and nothing is said. The check reads PyPI
+(`updates.py`: its index page for cad, `pypi.org/simple/cad/` as JSON, the newest release that is not yanked: the sign
+that there is something to take, never what is installed) and the project's notices (`api.texttocad.dev/v1/notices`),
+kept together in `releases.json`; then, where the switch is on and an update is due, it begins it (`trigger`); with
+the switch off it does nothing more, and the button and `cad update` read what it found. A person's ask (`cad update`,
+and the viewer's button, which is `cad update`'s) updates at once. A viewer's start is never an update. Holding a
+release back is yanking it on PyPI. Not due where the environment holds that release already under this older
 server (`stale`: `cad server start` replaces the server), nor for a release whose last try ended `start_failed`
 (`given_up`; `cad update` still tries it), nor while an attempt is underway. One due that cannot begin (`blocked`:
 `pinned`, `no_installer`) is counted once for its release. `CAD_UPDATE_CHECK=0` turns the check off for a process.
@@ -266,12 +270,14 @@ A global install behind a release for three days, the switch on, says so at most
 after a command's output (`auto_update.notice`; not after `cad update`, `cad doctor`, `cad run`, `cad plugin`, the
 server's commands, help or `--json`), with what to do (`advice`, the line `cad doctor` and a failed `cad update` give).
 
-**The schedule and the record.** A release that does not install is tried again at a later start: an hour after its
+**The schedule and the record.** A release that does not install is tried again by a later check: an hour after its
 first automatic try, then 2, 4, 8 and 16 hours, then a day after each (`next_try`), counted for that release, so a newer
 release starts afresh; no automatic update begins where four attempts, of any release, began in the last day; a
 person's own (`asked`) counts among them and spends no try. The attempt is kept in `auto-update.json`, begun in one step
-under the state folder's lock, so two servers begin one; its worker beats in it every minute, and one silent for 20
-minutes is `lost`. It ends `installed`, `current` or `failed`, with `detail`, `restored`, `started` and, where it did
+under the state folder's lock, so two processes begin one; its worker beats in it every minute, and one silent for 20
+minutes is `lost`. It waits in the phase `waiting` (no bound: no deadline forces it), and once it switches, six hours
+from then at most (`switched`, `LONGEST_SECONDS`). A person's ask while an automatic attempt waits joins it, marking it
+`asked`; the button offers the update meanwhile (`idle`), and says `working` once it is asked or switching. It ends `installed`, `current` or `failed`, with `detail`, `restored`, `started` and, where it did
 not install what it was for, `cause`, one word of a closed list (`auto_update_helper.CAUSES`), said in plain words by
 `auto_update.SAID`, and `worker`, the release whose worker ran. The release that began the attempt reads the record its
 worker writes, so the record only gains fields.
@@ -290,9 +296,20 @@ back; on Windows a file a running process holds cannot be deleted, so the worker
 where it fails anyway. uv prepares the release before it changes anything, so a download that fails leaves cad as it
 was. In order:
 
-1. **Switch** (the record's `phase` is `switching`: a server of the release being left starts none, `leaving`). On
-   Windows inside an app package: refused, cause `packaged`. The server that answers is stopped at once, as `cad server
-   stop` stops it; a `cad` command it cuts short says cad updated itself while it ran. On Windows, uv's bin `cad.exe` is
+1. **Quiet** (the record's `phase` is `waiting`, and `quiet` says what for: `pages`, then `commands`; `quiet`). On
+   Windows inside an app package: refused, cause `packaged`. Unless a person asked, it waits, however long, until no
+   page of the viewer is in view (its `status`'s `visible`: the browser pages' event streams open on it, which a page
+   closes while hidden; a dropped connection counts as closed; a viewer of a release that does not say counts as
+   none). Then it takes, exclusively, the lock every `cad` command holds shared while it runs (`_internal/in_use.py`,
+   `commands.lock` in the record folder), however long that takes, and holds it until the switch ends: a command that
+   starts meanwhile waits for it, then, on macOS and Linux, runs again from its start, on the release installed.
+   `cad run` holds it while it makes its environment; on Windows for its program's whole run (the program is its
+   child), on macOS and Linux not after the exec into the program, which runs from an environment of its own.
+   `mcp`, `update`, `server` and `setup` hold none (a switch would wait on them for ever, or they wait on it). Where
+   the lock's file cannot be opened at all it goes on without it, and the log says so. Build workers are neither
+   waited for nor stopped. Where the record is no longer this attempt's by then, it switches nothing.
+   **Switch** (the record's `phase` is `switching`: a server of the release being left starts none, `leaving`). The
+   viewer that answers is stopped at once, as `cad stop` stops it. On Windows, uv's bin `cad.exe` is
    moved aside, and the environment's own `Scripts\cad.exe` too: a command it spares may run it (the MCP transport
    starts the server by it), and Windows lets a running program be renamed, never deleted, which uv must do; then
    every other process of the environment stopped but those it spares, until none is left (by the Win32 API, else

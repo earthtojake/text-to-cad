@@ -57,8 +57,8 @@ so its capability would have to ride elsewhere.
   path and Finder acting on its script (Finder disabled, with its reason, where the script was moved or deleted;
   Browser needs none), then the apps the server finds on this computer for the document's files, through the tunnel as
   Reveal goes (the source's, each export's as "App (file name)", then Default app) — no Export, as this host has no
-  downloads; then, at the right, a put-away alert's icon, the view's Display and Preview and, outermost, the update
-  button while cad is behind; Back and Forward are dropped on a phone-width view. Then the tool strip, the view's
+  downloads; then, at the right, a put-away alert's icon, the view's Display and Preview (no update
+  button, cad behind or not); Back and Forward are dropped on a phone-width view. Then the tool strip, the view's
   panel, the axis balls or the view cube (the person's Navigation), and Quick Edit. In Preview its own bar (the file's name, its settings, its exit) takes the
   navbar's place. *Open with CAD* shows its file alone, under the same navbar. A tab's name and icon in Codex's tab strip are the page's own `<title>` and icon
   (`shell.html`: **CAD**, and the blue mark as a 32px PNG data URL), which the Codex app (26.1111.21308,
@@ -254,7 +254,7 @@ list CAD twice in the Code tab.
   under the same 40px navbar as every other view, so the panel's toggle is there: first the
   logo, which opens the app menu there, links and all (a view with no home has no foot in its panel), then the
   panel's toggle, the file's name and its ⋯ (no Open in › Browser; File
-  info, the file's facts), then at the right the view's Display and Preview, then the update button.
+  info, the file's facts), then at the right the view's Display and Preview; no update button.
   Preview's bar hides the
   navbar as it does everywhere. Its launch carries no page (`browser`). The agent reads it
   (`cad_view` lists it) but shows nothing in it: `cad_show` refuses its view, and

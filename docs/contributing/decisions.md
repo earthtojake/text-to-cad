@@ -13,7 +13,7 @@ The decisions, by what they govern:
   installs cad; the install command gets cad and hands the apps to it; no Skills CLI route; inside a
   Windows app's package
 - **Updating**: PyPI says when, uv says what; notices reach what a release cannot; always the newest
-  release; who updates which copy; updated at a start or a person's ask; forward only;
+  release; who updates which copy; updated when nothing is in use, or at a person's ask; forward only;
   replaced, not kept
 - **Past releases**: the bridge for 0.10.0 to 0.11.11; old releases are carried through the newest
   0.11; no version left behind
@@ -167,11 +167,12 @@ An upper bound on Python would make a resolver on a newer Python fall back to an
 
 ## PyPI says when, uv says what
 
-**Decision.** cad asks PyPI, at most once an hour in the background, which release is newest:
+**Decision.** cad asks PyPI, at most once an hour in the background (the hourly check, which any cad process
+outside a sandbox starts), which release is newest:
 its index page for cad (`pypi.org/simple/cad/` as JSON, PEP 691: the standard every index answers by, and the
 page uv itself resolves from), the newest `X.Y.Z` with a file that is not yanked. That
-answer is only the sign that there is something to take: it shows the update button, and makes the
-server's next start the update. What is installed is uv's to say, as the update begins: uv builds
+answer is only the sign that there is something to take: it shows the update button, and the check that
+read it begins the update. What is installed is uv's to say, as the update begins: uv builds
 `cad@latest` in its cache, and the worker runs `uv tool upgrade cad`. `cad update` does the same, at
 once. A release is held back by yanking it on PyPI. 0.11.12 to 0.11.18 read the version feed instead
 (`api.texttocad.dev/v1/releases`), and the releases before them its frozen address
@@ -361,29 +362,42 @@ Released 0.11.12 and 0.11.13 still download the hosted install command and run i
 [SECURITY.md](../../SECURITY.md) says so, and nothing shipped later can change them. An app that
 fails for good costs up to three background runs a release, each running every app found again. The
 hard stop cannot end a process none of whose threads runs (one a signal stopped). A cad whose update
-fails for good tries it again at a start, up to once a day, for as long as it stays behind, and each
-try stops the server. A store's copy of the skills lags
+fails for good tries it again by the hourly check, up to once a day, for as long as it stays behind, and each
+try restarts the viewer once no page of it is in view. A store's copy of the skills lags
 cad by however long its store takes.
 
-## Updated at a start or a person's ask
+## Updated when nothing is in use, or at a person's ask
 
-**Decision.** cad updates itself at two moments alone, and nothing runs in the background: a person's ask
-(`cad update`, the viewer's button), and the server's start, where PyPI as last read names a newer
-release (the start becomes the update, and no server of the release before serves anything; not
-a start in the foreground or one that names its port, which are the person's own; and a `cad server start`
-that failed asks for the update before it gives up). The server's tending only reads PyPI and the notices. An update
-stops the server at once, as `cad server stop` stops it: what is in flight stops, and a command cut short
-says cad updated itself while it ran. With automatic updates off, only a person's ask updates.
+**Decision.** cad updates itself in the background, once nothing of it is in use, and at once at a person's
+ask (`cad update`, the viewer's button). Any `cad` process outside an agent's sandbox that finds the last
+check an hour old or more starts the hourly check in a process of its own, detached, and never waits on it:
+a command as it begins, and the viewer service as it starts and as it tends itself, which, staying up,
+repeats it hourly. The hour is taken in one step across processes, so one process starts it, however many
+find it due at once. Inside a sandbox nothing is started and nothing is said. Where the check finds a newer
+release and automatic updates are on, it begins the update; with them off it only notes the release, for
+the button and `cad update`. The update's worker then waits, with no deadline, until no page of the viewer
+is in view (the viewer counts its browser pages' event streams, which a page closes while it is hidden; a
+dropped connection counts as closed) and no `cad` command runs (a lock the operating system holds: every
+command holds it shared while it runs, the worker takes it exclusively for its switch, and a command that
+starts during the switch waits for it, then runs on the release installed). Only then does it stop the
+viewer and switch. Nothing waits on a script's build workers, which run from environments of their own, and
+nothing stops them. A person's ask waits for no page, only for the commands running. A viewer's start is
+never an update.
 
 The button is a small icon and nothing else, always the last control at the navbar's right end, over the
 home as over a file. It has one state: where a release is out it is a download arrow that says "Update", and
 one click updates in place and restarts. Nothing opens, by itself or on a click.
 
 **Why.** The restart is the one part of an update a person can feel: a page they are looking at loses its
-server, says so, and reloads. A start is the moment with nobody there: no server yet, so no page has one to
-lose; a person's ask is theirs. No step waits on how busy or idle the server looks: such a rule can be held
-off for ever by anything that keeps talking to the server (a busy agent, a CAD app view that syncs every
-second, a feature added later), and it held cad's own update off silently. Getting a release ready in the
+server, says so, and reloads; a command cut short fails. So the update waits for exactly those two, by
+facts the system keeps rather than by how busy or idle the viewer looks: a page in view is an event stream
+open, and a command running is a lock held, which the system lets go however the process ends. A rule by
+idleness can be held off for ever by anything that keeps talking to the viewer (a busy agent, a CAD app view
+that syncs every second, a feature added later), and it held cad's own update off silently. An earlier rule
+updated only at a person's ask or as the viewer next started, which left computers whose viewer was never
+restarted on an old release for weeks; the viewer no longer runs builds, and a command needs none started,
+so a start is no moment of its own. No deadline forces the update: a page left in view keeps it waiting, and the button still
+offers it. Getting a release ready in the
 background was built first, with a "Restart to update" state, and taken out: it needed a second copy of cad
 beside the one that runs, which the in-place update does not make. The button is what the apps people use
 every day show: a quiet mark, always in the same corner, that an update is there (Discord's arrow, Slack's
@@ -391,11 +405,13 @@ badge, Spotify's dot). A wide labelled button, which shouted from the navbar, an
 or Restart on every click, were built first and taken out on the owner's word. Anything that
 opens by itself over a model someone is looking at interrupts them, so nothing does.
 
-**What it costs.** A computer whose server is never restarted and whose person never clicks stays on the
-release it runs for as long as that lasts: the button shows the update, and after three days the
-stayed-behind line and `cad doctor` say so. A click on the button, and an update at a start, stop what is in
-flight and reload the page with no further question. A `cad server start` that becomes the update answers
-later than one that does not, by as long as the update takes.
+**What it costs.** A computer with a viewer page always in view stays on the release it runs for as long as
+that lasts: the button shows the update, and after three days the stayed-behind line and `cad doctor` say
+so. A click on the button stops what is in flight and reloads the page with no further question. A command
+that starts during the switch waits for it, seconds; on Windows, which cannot replace a file a process has
+open, the switch ends every process of cad's environment, such a command among them. The first update from a
+release before the lock waits on no command of that release, which holds none. The CAD app shows no button:
+an agent app's view is the agent's, and `cad update` is a person's ask there.
 
 ## Forward only
 

@@ -296,9 +296,11 @@ renumbers the list and every citation in the same change.
     plausible-wrong output at exit 0. No silent fallbacks, no globs, no guessing; a failed write or
     render leaves no file this run wrote, and an earlier file stays byte for byte.
 17. **Nothing waits on the network.** *The package.* Once installed, cad works offline: every command,
-    build, snapshot, viewer and page. Its own requests are telemetry and the hourly version check;
-    both run in the background and fail silently, and no start, command, build or tool call waits on
-    them. The waits are the ones a person asks for by name (`cad update`; `cad plugin install`, which
+    build, snapshot, viewer and page. Its own requests are telemetry and the hourly version check,
+    which any cad process outside a sandbox starts in a process of its own and which begins cad's own
+    update where one is due; each runs in the background and fails silently, and no start, command,
+    build or tool call waits on them. The update waits for them instead: for no `cad` command running
+    and no viewer page in view. The waits are the ones a person asks for by name (`cad update`; `cad plugin install`, which
     runs each agent app's own command and fetches the plugin from GitHub; `cad telemetry off`; `cad
     share`, which uploads a file to the share service, and `cad import`, which downloads a share's files
     from it, each failing loudly, in one line, where the network does not reach it) and the first fetch of

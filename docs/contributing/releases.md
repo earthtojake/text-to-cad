@@ -116,16 +116,22 @@ major](#before-the-first-release-of-a-higher-major).
 ## How a release reaches a computer
 
 - **cad updates itself, to the newest release.** A global install that uv made does, unless `cad update
-  auto off`, and only at a person's ask (the viewer's button, `cad update`) or as its server next
-  starts: nothing is done in the background. Where PyPI, as cad last read it, names a newer release, uv
-  builds the newest release in its cache (`cad@latest`), and a worker of that release, which uv runs
-  from there (an older release starts a newer one's worker by its entry, `auto_update.HELPER`, which
-  every release keeps), stops the server and runs the person's own uv on the installed cad, `uv tool
+  auto off`. Any `cad` process outside an agent's sandbox (a command, the viewer service, which repeats it
+  every hour it stays up) that finds the last look at PyPI an hour old starts the hourly check in a process
+  of its own, detached, and never waits on it; inside a sandbox nothing is started or said. Where PyPI
+  names a newer release, the check begins the update; with automatic updates off it only notes the
+  release, for the viewer's button and `cad update`. uv builds the newest release in its cache
+  (`cad@latest`), and a worker of that release, which uv runs from there (an older release starts a
+  newer one's worker by its entry, `auto_update.HELPER`, which every release keeps), waits, however
+  long, until no page of the viewer is in view and no `cad` command runs (a lock every command holds
+  shared while it runs, which the worker takes exclusively for the switch; nothing waits on a script's
+  build workers), then stops the viewer and runs the person's own uv on the installed cad, `uv tool
   upgrade cad`, in place; on Windows after moving uv's `cad.exe` aside and stopping every process of
   the environment, since uv deletes the old files one by one with no rollback and a running process
   holds them. It checks that the new release runs and starts its server, goes back to the release
   before where it does not, and where no cad runs installs cad again whole (`uv tool install --force
-  cad`). A typed `cad update` does the same at once. Only a cad `uv tool install` made updates itself:
+  cad`). A person's ask (`cad update`, the viewer's button) does the same at once, waiting for no page
+  (only for the `cad` commands running, which the switch would cut short). Only a cad `uv tool install` made updates itself:
   one pipx or pip installed is updated the way it was installed, and one pinned to a release by hand is
   left alone. Nothing installs an older release.
 - **Nothing names a release or holds a major back.** cad's update, its install of itself where a
@@ -214,10 +220,12 @@ the agents running them reach for them, and nothing shipped later can change wha
    - **The record** is written by the newer release and read by the older. A key or a phase may be
      added; none that an installed release reads is removed or renamed. Six keys it cannot do
      without: `release` and `at` (a record without them is no record to it), `outcome` (`underway`,
-     then `installed`, `current` or `failed`), `beat`, `phase` (`switching`, `repairing`) and
-     `from`. The others (`tries`, `wanted`, `asked`, and the worker's `cause`, `detail`, `restored`,
-     `started`) it reads where they are there and does without where they are not; a `cause` it
-     does not know it takes for none.
+     then `installed`, `current` or `failed`), `beat`, `phase` (`waiting`, `switching`, `repairing`)
+     and `from`. The others (`tries`, `wanted`, `asked`, `quiet`, `switched`, and the worker's
+     `cause`, `detail`, `restored`, `started`) it reads where they are there and does without where
+     they are not; a `cause` it does not know it takes for none. A release before `waiting` takes an
+     attempt that waits for six hours or more for lost and may begin another: the worker checks the
+     record is still its own once nothing is in use, and switches nothing where it is not.
    - **While the worker runs, the installed release goes by its own clock and rules**, which are on
      computers already. It lets a server of the release being left start again once the `beat` is
      150 seconds old, and takes the attempt for lost after twenty minutes without one: a worker
@@ -225,6 +233,13 @@ the agents running them reach for them, and nothing shipped later can change wha
      sets `CAD_UPDATE_WORKER` to the attempt's `at` for every command it runs, so the server it
      starts on the way back to that release is let through. And both write the record under the
      state folder's lock, `settings.lock`.
+   - **The moment nothing is in use** is told by the installed release and read by the newer
+     worker. Every `cad` command holds `commands.lock` in the record folder (`CAD_ENGINE_DIR`)
+     shared while it runs (`flock` on macOS and Linux, `LockFileEx` on its first byte on Windows),
+     and the worker takes it exclusively for its switch; the running viewer's `status` answers
+     `visible`, the browser pages' event streams open on it, which the worker waits to be 0. So every
+     later release keeps that file, those locks and that field. A release before them holds no lock
+     and says no `visible`: its commands and pages are not waited for, once.
    - **`told`** is written by the older release and read by the newer. A worker may use any key that
      every release still updating this way sends, and needs none of them: it can find each itself.
      A later release may stop sending a key where the workers after it do without. The one thing
@@ -733,7 +748,7 @@ refuses.
 ## The version feed
 
 The releases after 0.11.18 read no feed: they ask PyPI itself (its index page for cad, `pypi.org/simple/cad/`, at most once
-an hour, in the background, and once more for `cad update`) whether a newer release is out, have uv
+an hour, by the hourly check any cad process starts in the background, and once more for `cad update`) whether a newer release is out, have uv
 install the newest it finds, which is never a yanked one, and read the project's notices from
 `api.texttocad.dev/v1/notices`. So **a release is held back from them by yanking it on PyPI**, and
 nothing else: no hour's wait, no list of holds, and a yank holds from the moment it is made, since no

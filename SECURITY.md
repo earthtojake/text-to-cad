@@ -189,15 +189,16 @@ the newest release, not that one.
 
 **Automatic updates.** A cad installed globally with uv (`uv tool install cad`) installs
 new releases by itself, a new major version too, unless you turn that off with `cad update
-auto off`, and only at two moments: as its server starts, or when you ask (`cad update`, the
-viewer's update button). At most once an hour, in the background, cad asks PyPI
+auto off`: by itself, in the background, once no `cad` command is running and no page of its viewer is
+in view, or at once when you ask (`cad update`, the viewer's update button). At most once an hour, in
+the background, a cad process (never one inside an agent app's sandbox) starts a check that asks PyPI
 (its index page for `cad`, `pypi.org/simple/cad/`, the page uv installs from) which release is newest, leaving out every release we yanked there,
 and asks `api.texttocad.dev/v1/notices` for the project's notices, which are text it shows and
 never runs (releases 0.11.12 to 0.11.18 ask `api.texttocad.dev/v1/releases` instead, and
 releases before them `api.texttocad.dev/v1/versions`). PyPI's answer only says that there is
-something newer. When it does, cad, at its server's next start or when you ask, has your own
+something newer. When it does, cad, by that check or when you ask, has your own
 uv, with your uv's settings, find and download the newest release (`uv tool run --from
-cad@latest`, into uv's cache), stops its server at once and runs `uv tool upgrade cad` on its
+cad@latest`, into uv's cache), waits until nothing of cad is in use, stops its viewer and runs `uv tool upgrade cad` on its
 own environment, which replaces cad's files where they are with the newest release the package
 index uv uses holds, never one yanked there; then it checks that it runs and starts the server
 again. It names no release and sets no limit: what your uv would install for `cad` is what is

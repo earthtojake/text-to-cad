@@ -168,8 +168,10 @@ to ask the agent to open the model again and use the new link; it keeps asking, 
 heals once that link, opened beside it, has left the new cookie.
 
 A page closing never stops the engine, and no timer does: it runs until `cad server stop`, or
-until cad's own update restarts it on a newer release: at a person's ask (the update button, `cad update`), or as
-the server next starts, never by how busy or idle it is.
+until cad's own update restarts it on a newer release: at a person's ask (the update button, `cad update`), or by
+itself once no page of it is in view and no `cad` command runs, never by how busy or idle it is. A page holds its
+event stream while it is shown and closes it while hidden, and the engine counts the streams open as the pages in
+view (`visible`): a page in view holds the restart off, a hidden, closed or dropped one does not.
 Code changes in a checkout require
 restarting an engine you own, then rerunning the launcher. Vite handles client HMR.
 

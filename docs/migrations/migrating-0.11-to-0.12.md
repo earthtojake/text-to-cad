@@ -208,6 +208,32 @@ before its replacement ships: `cad setup --engine-update`, `cad plugin update` a
   file and rules, and cad's plotting code: the first export after an update runs KiCad again, and a change to the
   board's `.kicad_dru` alone no longer does.
 
+## cad's own update
+
+0.11 updated itself only at a person's ask or as its viewer next started, and nothing was done in the background. 0.12
+updates itself in the background, once nothing of it is in use:
+
+- **The hourly check.** Any `cad` command (but help, `cad doctor`, `cad mcp`, `cad update` and `cad setup`), and
+  the viewer as it starts and every hour it stays up, starts the check for a newer release where the last was an hour
+  ago or more: in a process of its own, never waited on, once across processes. Inside an agent app's sandbox nothing
+  is started or said. With automatic updates on, a newer release found begins the update; off (`cad update auto off`),
+  the check only notes it, for the button and `cad update`.
+- **It waits for nothing to be in use, with no deadline.** No page of the viewer in view (a hidden tab, a closed one or
+  one whose connection dropped is not), then no `cad` command running: every command holds a lock while it runs (a
+  file in the engine folder, `commands.lock`), and the update takes it for the switch. A command that starts during the
+  switch waits for it, then runs on the new release (on Windows it is ended by the switch, as before). Build workers
+  are not waited for, and not stopped. `cad run` holds the lock while it makes its environment, and on Windows for
+  the program's whole run; on macOS and Linux the program it runs holds nothing.
+- **A viewer's start is never an update**, and a `cad server start` that fails begins none. `cad update` and the
+  viewer's button update at once, waiting only for the commands running; asked while an automatic update waits, they
+  join it. The button keeps offering the update while one waits.
+- **The CAD app shows no update button**; it follows an update and says a failed one as before.
+- The viewer's `status` answers `visible` (the pages in view), and the update's record has the phase `waiting` and
+  the keys `quiet` and `switched`. `--starter`, which 0.11's clients pass a viewer they start, is still taken, and
+  read by nothing.
+
+The first update from 0.11 waits on no 0.11 command or page: 0.11 holds no lock and says no `visible`.
+
 ## The HTTP API (tier 4)
 
 The engine's HTTP API is the release's own: the page, the CAD app and the engine ship together, and the API changes

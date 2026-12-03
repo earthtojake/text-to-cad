@@ -126,9 +126,10 @@ frosted surface ([The frosted surface](design-system.md#the-frosted-surface)).
   The page then reloads into the new release once nothing on it is unsaved, and nothing opens: one click, no popover, no prompt. An
   automatic update underway shows the same. The button changes by itself as the engine says its update changed (its
   events, which a hidden web page hears again as it is shown), and the page asks nothing for it. Why: it is the one thing the chrome
-  asks a person to act on, so it is always in the same corner; cad updates only when the person asks
-  or as the server next starts, never in the background and never by how busy the server is, so no page, seen or
-  hidden, can hold an update off. A failed update, automatic or
+  asks a person to act on, so it is always in the same corner; cad updates when the person asks, or by
+  itself once no page of the viewer is in view and no `cad` command runs, never by how busy the server is: a page
+  in view holds an automatic update off (it waits, the button still offering it), a hidden one does not, and a
+  click updates at once. The CAD app shows no button. A failed update, automatic or
   not, is the viewer's alert card, the one every error is said in ([the alert card](#loading-and-status-screens)), and
   the button shows as it is offered; the card's Try again is its click. Why: automatic updates fail on some
   computers, and this is where the person learns why and what to do; nothing is blocked, and an error looks like every

@@ -376,11 +376,13 @@ cad and the plugin update separately.
 ### cad
 
 cad updates itself to every new release, in place,
-with your own uv, as
-its server next starts, or when you ask: the viewer's update button, which shows
-while a newer release is out, does it with one click. It does nothing in the background. An update stops
-the server at once, as `cad server stop` does; a command it cuts short says cad updated itself while it
-ran, and runs again as it was. Where an update leaves cad unable to run, cad installs itself again. A cad
+with your own uv: by itself, once an hour at most it looks for a newer release, and installs it once no
+`cad` command is running and no page of the viewer is in view (a hidden tab or a closed one is not), or
+when you ask: the viewer's update button, which shows while a newer release is out, does it with one
+click, and `cad update` at once. Nothing looks or updates from inside an agent app's sandbox; the viewer,
+outside it, does. An update restarts the viewer; a command that starts while cad's files are replaced
+waits a moment for it, then runs on the new release (on Windows, which cannot replace a file in use, it is
+ended instead, and says so: run it again). Where an update leaves cad unable to run, cad installs itself again. A cad
 you pinned to a release (`uv tool install cad==X`) is left as it is, and so is a cad something other
 than `uv tool install` put there (pipx, pip): move it onto uv (`pipx uninstall cad`, then
 `uv tool install cad`), or update it the way you installed it. To update it now:
