@@ -468,30 +468,29 @@ for process in cnc sheet molding printing; do
 done
 echo "   a verdict for cnc, sheet, molding and printing"
 
-# The page's view core is the one cad's wheel carries in cad/_libcad, an install's one copy of it (the page's build
-# names it alone): the server serves its module by its digest's name, the page's manifest naming it and the texts
+# The page's view core is the one cad's wheel carries with the page's build (cad/_static/viewer/libcad), an install's
+# one copy of it: the server serves its module by its digest's name, the page's manifest naming it and the texts
 # beside it, and the CAD app's tunnel the same files: asked as its page asks them, by the card's requests (cad_http,
 # with the capability a launch hands the page) of an MCP session the cad-mcp alias's command serves, as an agent host
-# starts it. The module's digest is the one the wheel's manifest records.
+# starts it. The module's digest is the one the wheel's manifest of it records.
 step "The page's view core: the installed wheel's module, from the server and through the CAD app's tunnel"
 "$COMMAND_PATH" viewer --json >"$WORK/viewer.json" || fail "$COMMAND viewer --json"
 "$VENV/bin/python" - "$WORK/viewer.json" "$cad_wheel" "$VENV/bin/$SHIM_COMMAND" <<'PY' || exit 1
 import base64, gzip, hashlib, json, os, subprocess, sys, threading, urllib.request, zipfile
 from pathlib import Path
 
-import cad._libcad
+import cad
 from cad._mcp.tunnel import MAX_REPLY_BYTES
 
 launch = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
 texts = ("NOTICE.txt", "LICENSE_LGPL_21.txt", "OCCT_LGPL_EXCEPTION.txt")
 with zipfile.ZipFile(sys.argv[2]) as archive:
-    listed = json.loads(archive.read("cad/_libcad/modules/manifest.json"))["modules"]
-    carried = {name: archive.read(f"cad/_libcad/modules/{name}") for name in texts}
-wheel = next(module for module in listed if module["wasm"] == "libcad.wasm")
-folder = cad._libcad.modules()
-if "site-packages" not in folder.resolve().parts:
-    sys.exit(f"FAIL: libcad's modules are {folder}, not the installed wheel's")
-want = {"wasm": f"libcad.{wheel['sha256'][:16]}.wasm", "sha256": wheel["sha256"], "bytes": wheel["bytes"]}
+    wheel = json.loads(archive.read("cad/_static/viewer/libcad/manifest.json"))["module"]
+    carried = {name: archive.read(f"cad/_static/viewer/libcad/{name}") for name in texts}
+folder = Path(cad.__file__).resolve().parent / "_static" / "viewer" / "libcad"
+if "site-packages" not in folder.parts or not (folder / wheel["wasm"]).is_file():
+    sys.exit(f"FAIL: the page's module is not in the installed wheel's {folder}")
+want = {"wasm": wheel["wasm"], "sha256": wheel["sha256"], "bytes": wheel["bytes"]}
 opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
 

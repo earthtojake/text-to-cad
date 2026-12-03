@@ -253,15 +253,15 @@ where those files ship, so these scripts are what produces them.
   the engine's README and its pages and `_static/{viewer,mcp}` with each page's third-party notice, and
   nothing else at the top of `_static`, and the runtime with bytes identical to the bundled
   source; that no engine test golden ships. The only gate on package data, which fails quietly. And that each
-  `cad` wheel carries libcad's core in `cad/_libcad/`: its platform's native library and no other, the page's module
-  its manifest names, loaded as the page loads it, the notice and OCCT's licence texts beside it and in
-  `licenses/`, and the tree's sources' digest; that it requires no `libcad` and its licence says what it carries; and
-  that a wheel built from cad's source alone (an sdist's) is refused in one line. `CAD_KEEP_WHEEL=1`
-  keeps the wheels in `CAD_WHEEL_OUT_DIR`. Called by `test.yml` and `release-publish.yml`.
+  `cad` wheel carries libcad's core in `cad/_libcad/`: its platform's native library and no other, OCCT's licence
+  texts in `licenses/` and the tree's sources' digest; that the page's module its build's manifest names is this
+  tree's build of it, loaded as the page loads it, with the notice and texts beside it, and the wheel's one copy;
+  that it requires no `libcad` and its licence says what it carries; and that a wheel built from cad's source
+  alone (an sdist's) is refused in one line. `CAD_KEEP_WHEEL=1` keeps the wheels in `CAD_WHEEL_OUT_DIR`. Called by `test.yml` and `release-publish.yml`.
 - `wheel_contents.py build OUT [--library FILE] [--platform TAG]` — cad's wheel for one platform, into `OUT`:
   `packages/cad` staged, and into the copy's `src/cad/_libcad/` libcad's native library (`FILE`, else the one
-  `packages/libcad/dist` holds for this system), the page's modules there with their manifest, OCCT's licence texts
-  and the sources' digest, then built and tagged `py3-none-TAG` (else this machine's platform); prints the wheel.
+  `packages/libcad/dist` holds for this system), OCCT's licence texts and the sources' digest, then built and
+  tagged `py3-none-TAG` (else this machine's platform); prints the wheel.
   `stage` and `verify` are `check-wheel-contents.sh`'s. Called by `check-wheel-contents.sh`, `test-installed.sh`,
   `test.yml`, `wheels.yml`, the install rehearsals and `release-publish.yml`.
 - `plugin_zip.py --out PATH | --check` — builds the plugin ZIP OpenAI's plugin

@@ -12,11 +12,9 @@ from __future__ import annotations
 
 import base64
 import hashlib
-import importlib.util
 import os
 import shutil
 import stat
-import tempfile
 import tomllib
 import zipfile
 from pathlib import Path
@@ -98,11 +96,9 @@ def release(version: str, folder: Path, replace: dict[str, bytes] | None = None)
 
 def core() -> dict[str, bytes]:
     """What cad's wheel carries of libcad (``cad/_libcad/``), as this source tree's packages/libcad built it: the
-    native library its ``scripts/library.sh`` built into its ``dist/`` where there is one, the page's module its
-    ``scripts/core.sh`` built there where there is one (in ``modules/``, laid out as a release's wheel lays it out:
-    the manifest, OCCT's licence texts and the notice beside it), and OCCT's licence texts. The wheel is tagged
-    ``py3-none-any`` though it may hold this machine's library: a rehearsal installs it on the machine that built it,
-    and no index ever holds it."""
+    native library its ``scripts/library.sh`` built into its ``dist/`` where there is one, and OCCT's licence texts.
+    The wheel is tagged ``py3-none-any`` though it may hold this machine's library: a rehearsal installs it on the
+    machine that built it, and no index ever holds it."""
     source = REPO_ROOT / "packages" / "libcad"
     files: dict[str, bytes] = {}
     for name in ("libcad.so", "libcad.dylib", "libcad.dll"):
@@ -110,24 +106,7 @@ def core() -> dict[str, bytes]:
             files[f"cad/_libcad/{name}"] = (source / "dist" / name).read_bytes()
     for text in sorted((source / "licenses").glob("*.txt")):
         files[f"cad/_libcad/licenses/{text.name}"] = text.read_bytes()
-    if (source / "dist" / "libcad.wasm").is_file():
-        with tempfile.TemporaryDirectory(prefix="libcad-modules-") as scratch:
-            modules = Path(scratch)
-            shutil.copy(source / "dist" / "libcad.wasm", modules / "libcad.wasm")
-            _modules_layout().lay_out(modules, source / "licenses")
-            for laid in sorted(modules.iterdir()):
-                files[f"cad/_libcad/modules/{laid.name}"] = laid.read_bytes()
     return files
-
-
-def _modules_layout():
-    """The layout of the modules' folder (``cad/_libcad/_modules.py``), by its file: it imports nothing of the
-    package, which needs its own installation to import."""
-    path = REPO_ROOT / "packages" / "cad" / "src" / "cad" / "_libcad" / "_modules.py"
-    spec = importlib.util.spec_from_file_location("libcad_modules_layout", path)
-    layout = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(layout)
-    return layout
 
 
 def forget(uv_cache: Path, versions: tuple[str, ...]) -> list[str]:

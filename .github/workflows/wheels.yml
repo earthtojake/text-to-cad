@@ -2,8 +2,6 @@
 # a wheel of cad is published for, whenever the core, its loader or how the wheels are built changes. Nothing is
 # published here: Publish Release builds and publishes the release's wheels the same way (release-publish.yml).
 #
-#   modules   the page's WebAssembly modules, once, on Linux (.github/actions/libcad-wasm, OCCT for WebAssembly
-#             from its cache): whatever dist/ then holds, handed to the wheels.
 #   fixtures  the checks' fixture models built by this checkout's engine, each as .xbf and STEP (tools/fixtures.sh),
 #             for the platforms that have no engine; the engine reads them through Linux x86_64's library.
 #   library   per target, by .github/actions/libcad-native, the one way every workflow links it: OCCT built
@@ -11,12 +9,12 @@
 #             scripts, and the native library linked (scripts/library.sh), zlib compiled in; its exports and what it
 #             needs checked (tools/wheelcheck.py library). Linux in the manylinux_2_28 image of its architecture,
 #             macOS for 11.0, Windows with MSYS2's MinGW-w64 (UCRT64), every runtime static.
-#   wheel     per target, on the runner itself: cad's wheel with the target's library and the modules
+#   wheel     per target, on the runner itself: cad's wheel with the target's library
 #             (scripts/release/wheel_contents.py build, tagged for the target; auditwheel agreeing on Linux), checked
 #             (tools/wheelcheck.py wheel), installed into a fresh environment of the platform's Python, which runs
 #             `cad --version`, the core's unit tests on the library it installed with the Linux-made fixtures, and
 #             its answers to every fixture written (tools/smoke.py).
-#   report    every target's answers held to Linux x86_64's by the modules' bars (tools/compare.py, through
+#   report    every target's answers held to Linux x86_64's by the page module's bars (tools/compare.py, through
 #             tools/wheelcheck.py compare), the five wheels counted and uploaded as one artifact (cad-wheels), and the
 #             run's summary.
 #
@@ -34,7 +32,6 @@ on:
       - scripts/release/wheel_contents.py
       - tests/python/packages/libcad/**
       - .github/workflows/wheels.yml
-      - .github/actions/libcad-wasm/**
       - .github/actions/libcad-native/**
   pull_request:
     branches: [main]
@@ -46,7 +43,6 @@ on:
       - scripts/release/wheel_contents.py
       - tests/python/packages/libcad/**
       - .github/workflows/wheels.yml
-      - .github/actions/libcad-wasm/**
       - .github/actions/libcad-native/**
   workflow_dispatch:
 
@@ -63,42 +59,6 @@ env:
   REFERENCE: linux-x86_64
 
 jobs:
-  modules:
-    name: Modules
-    # A pull request from a branch of this repository is tested by its push's run.
-    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
-    runs-on: ubuntu-latest
-    timeout-minutes: 90
-    steps:
-      - name: Check out repository
-        uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-
-      - name: Set up dependencies
-        timeout-minutes: 10
-        uses: ./.github/actions/setup-deps
-        with:
-          python: "false"
-          playwright: "false"
-          npm: none
-
-      - name: Build the modules
-        timeout-minutes: 70
-        uses: ./.github/actions/libcad-wasm
-        with:
-          build: "true"
-
-      - name: Hand the modules to the wheels
-        uses: actions/upload-artifact@v7
-        with:
-          name: libcad-wasm
-          path: |
-            packages/libcad/dist/*.wasm
-            packages/libcad/dist/*.json
-          if-no-files-found: error
-          retention-days: 7
-
   # The engine reads every kernel file through libcad's library (the tree's, which cad's loader in the development
   # environment reads from packages/libcad/dist), so the fixtures wait for Linux x86_64's: whatever became of another target's.
   fixtures:
@@ -198,9 +158,9 @@ jobs:
 
   wheel:
     name: Wheel (${{ matrix.target }})
-    needs: [modules, fixtures, library]
+    needs: [fixtures, library]
     # Each target whose library was built, whatever became of another's: a target without one fails at its download.
-    if: ${{ !cancelled() && needs.modules.result == 'success' && needs.fixtures.result == 'success' }}
+    if: ${{ !cancelled() && needs.fixtures.result == 'success' }}
     strategy:
       fail-fast: false
       matrix:
@@ -240,12 +200,6 @@ jobs:
       - name: Set up uv
         timeout-minutes: 10
         uses: astral-sh/setup-uv@v10.4.0
-
-      - name: Take the modules
-        uses: actions/download-artifact@v8
-        with:
-          name: libcad-wasm
-          path: packages/libcad/dist
 
       # The library job's for this runner's target, by the action every job takes it with.
       - name: Take the library
@@ -320,9 +274,9 @@ jobs:
 
   report:
     name: Compare and report
-    needs: [modules, wheel]
+    needs: [wheel]
     # Whatever targets passed are compared and reported; one missing fails the count of the wheels.
-    if: ${{ !cancelled() && needs.modules.result == 'success' }}
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -340,12 +294,6 @@ jobs:
       - name: Set up uv
         timeout-minutes: 10
         uses: astral-sh/setup-uv@v10.4.0
-
-      - name: Take the modules
-        uses: actions/download-artifact@v8
-        with:
-          name: libcad-wasm
-          path: packages/libcad/dist
 
       - name: Take every target's answers
         uses: actions/download-artifact@v8

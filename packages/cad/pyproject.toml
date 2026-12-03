@@ -7,7 +7,7 @@ name = "cad"
 version = "0.11.22"
 description = "CAD models as Python: the library a model imports, built into documents (.xbf) and the STEP, GLB, STL, 3MF and DXF they declare, with the CAD kernel as its build123d extra; and the cad command, its server and the viewer."
 readme = "README.md"
-# cad's code is MIT; the native library and the page's modules it carries (cad/_libcad, built from packages/libcad)
+# cad's code is MIT; the native library (cad/_libcad) and the page's module (cad/_static) it carries, built from packages/libcad,
 # link Open CASCADE Technology, under the LGPL 2.1 with the Open CASCADE exception 1.0, whose texts ship beside them.
 license = "MIT AND LGPL-2.1-only WITH OCCT-exception-1.0"
 license-files = ["LICENSE", "src/cad/_libcad/licenses/*.txt"]
@@ -207,11 +207,11 @@ cad = ["py.typed", "*.pyi", "_static/**/*"]
 # __init__), and it is found at call time by cad._viewer.assets. Verified by
 # scripts/release/check-wheel-contents.sh.
 # libcad, the reader of kernel files, which this wheel carries as its loader's data: the native library of the
-# wheel's platform, the page's WebAssembly modules with their manifest, OCCT's licence texts and the digest of the
-# core's sources. A checkout's source holds none of them (cad._libcad reads packages/libcad/dist there): they are
+# wheel's platform, OCCT's licence texts and the digest of the core's sources (the page's WebAssembly module ships
+# with the page, in _static). A checkout's source holds none of them (cad._libcad reads packages/libcad/dist there): they are
 # laid into a staging copy before the wheel is built (scripts/release/wheel_contents.py build), and setup.py refuses
 # a wheel without them.
-"cad._libcad" = ["libcad.so", "libcad.dylib", "libcad.dll", "modules/*", "licenses/*", "SOURCES"]
+"cad._libcad" = ["libcad.so", "libcad.dylib", "libcad.dll", "licenses/*", "SOURCES"]
 # The viewer server's catalog ordering is ICU root collation, read from this table at
 # runtime; it ships beside the code that reads it.
 "cad._viewer" = ["collation.json"]

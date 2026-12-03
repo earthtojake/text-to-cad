@@ -1,11 +1,10 @@
 """cad is one distribution, and its wheel carries libcad, the C++ core every kernel file is read with: no libcad
-distribution exists, nothing requires one, and each of cad's wheels is one platform's, with the native library, the
-page's modules with their manifest and OCCT's licence texts in cad/_libcad, where its loader finds them. No wheel of
+distribution exists, nothing requires one, and each of cad's wheels is one platform's, with the native library and
+OCCT's licence texts in cad/_libcad, where its loader finds them; the page's module is the page's build's alone. No wheel of
 cad is built without them: a cad that reads no file is no release."""
 from __future__ import annotations
 
 import importlib.util
-import json
 import re
 import subprocess
 import tomllib
@@ -60,21 +59,23 @@ class NoLibcadDistribution(unittest.TestCase):
         self.assertEqual(CAD["project"]["license"], "MIT AND LGPL-2.1-only WITH OCCT-exception-1.0")
         self.assertEqual(CAD["project"]["license-files"], ["LICENSE", "src/cad/_libcad/licenses/*.txt"])
         data = CAD["tool"]["setuptools"]["package-data"]["cad._libcad"]
-        for entry in ("libcad.so", "libcad.dylib", "libcad.dll", "modules/*", "licenses/*", "SOURCES"):
+        for entry in ("libcad.so", "libcad.dylib", "libcad.dll", "licenses/*", "SOURCES"):
             self.assertIn(entry, data)
+        self.assertFalse([entry for entry in data if entry.startswith("modules")], "one copy of the page's module")
+        self.assertFalse((REPO_ROOT / "packages/cad/src/cad/_libcad/_modules.py").exists())
 
 
 class APlatformWheel(unittest.TestCase):
-    """cad's wheel built as a release builds it (scripts/release/wheel_contents.py build), from a stand-in library and
-    module: it is the platform's, carries them, the manifest, the licence texts and the sources' digest, and requires
-    no libcad; and a wheel built from cad's source alone (an sdist's) is refused in one line."""
+    """cad's wheel built as a release builds it (scripts/release/wheel_contents.py build), from a stand-in library: it is
+    the platform's, carries it, the licence texts and the sources' digest and no second copy of the page's module,
+    and requires no libcad; and a wheel built from cad's source alone (an sdist's) is refused in one line."""
 
     @classmethod
     def setUpClass(cls):
         cls.contents = load("wheel_contents", REPO_ROOT / "scripts/release/wheel_contents.py")
         cls.sources = load("libcad_sources", REPO_ROOT / "packages/libcad/scripts/sources.py")
 
-    def test_it_carries_the_library_the_modules_and_the_licence_texts(self):
+    def test_it_carries_the_library_and_the_licence_texts(self):
         with temporary_directory(prefix="cad-wheel-") as temp:
             dist = Path(temp) / "dist"
             dist.mkdir()
@@ -86,12 +87,9 @@ class APlatformWheel(unittest.TestCase):
             with zipfile.ZipFile(wheel) as archive:
                 names = set(archive.namelist())
                 self.assertEqual(archive.read("cad/_libcad/libcad.so"), library.read_bytes())
-                self.assertEqual(archive.read("cad/_libcad/modules/libcad.wasm"), b"\0asm a stand-in module")
-                listed = json.loads(archive.read("cad/_libcad/modules/manifest.json"))["modules"]
-                self.assertEqual([module["wasm"] for module in listed], ["libcad.wasm"])
+                self.assertFalse([name for name in names if name.startswith("cad/_libcad/modules")])
                 for text in LICENCES:
                     self.assertIn(f"cad/_libcad/licenses/{text}", names)
-                    self.assertIn(f"cad/_libcad/modules/{text}", names)
                 self.assertEqual(archive.read("cad/_libcad/SOURCES").decode().strip(), self.sources.digest())
                 self.assertIn("cad/_libcad/__init__.py", names)
                 info = f"cad-{VERSION}.dist-info"

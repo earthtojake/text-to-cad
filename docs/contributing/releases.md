@@ -334,8 +334,8 @@ follow `latest` ([The install branches](#the-install-branches)), and why it move
 **The core ships inside cad.** libcad (`packages/libcad`), the C++ core on OCCT every kernel file is read with,
 is no distribution of its own: each of cad's wheels carries it in `cad/_libcad/`, and cad has a wheel per platform
 and no other (Linux x86_64 and aarch64 for `manylinux_2_28`, macOS arm64 and x86_64 for 11.0, Windows amd64), each
-holding that platform's native library, the page's WebAssembly module with its manifest, OCCT's licence texts and
-notice, and the digest of the core's sources ([The core in cad's wheels](#the-core-in-cads-wheels)). So a cad
+holding that platform's native library, OCCT's licence texts and notice, and the digest of the core's sources,
+beside the page's build, which carries the page's WebAssembly module ([The core in cad's wheels](#the-core-in-cads-wheels)). So a cad
 release is the core it was built and tested with, and a change to the core is released the way any change is: in
 cad's next release. cad's licence (`MIT AND LGPL-2.1-only WITH OCCT-exception-1.0`) and its licence files say what
 the wheels carry. cad ships no sdist: one would hold no core, and a wheel built from it is refused in one line.
@@ -638,17 +638,17 @@ carries in `cad/_libcad/`, beside its loader:
 - the native library of that platform (`libcad.so`, `libcad.dylib` or `libcad.dll`), linked by
   `.github/actions/libcad-native` (OCCT built natively and statically, `scripts/occt-native.sh`; the link,
   `scripts/library.sh`, zlib compiled in) and checked (`tools/wheelcheck.py library`);
-- the page's WebAssembly module, built once on Linux (`.github/actions/libcad-wasm`), in `modules/` with its
-  manifest, OCCT's licence texts and the notice;
-- the licence texts again in `licenses/`, which cad's metadata names as licence files;
-- `SOURCES`, the digest of the core's sources the library and module were built from (`scripts/sources.py`: the
+- the licence texts in `licenses/`, which cad's metadata names as licence files;
+- `SOURCES`, the digest of the core's sources the library was built from (`scripts/sources.py`: the
   core, the build scripts and their pins, and the licence texts), which names the reader of what is kept of a
   read.
 
 `scripts/release/wheel_contents.py build OUT --library FILE --platform TAG` builds one: it copies `packages/cad`
 to a staging folder, lays those files into the copy's `src/cad/_libcad/`, and builds the wheel there, tagged
-`TAG`; the source tree is never written. `packages/cad/setup.py` makes the wheel platlib and refuses a wheel
-without one library and the modules, in one line, which is why cad ships no sdist. In a checkout, cad's loader reads
+`TAG`; the source tree is never written. The page's WebAssembly module, built once on Linux
+(`.github/actions/libcad-wasm`), goes in with the page's build (`cad/_static/viewer/libcad/`: the module by its
+digest's name, its manifest, OCCT's licence texts and the notice), the one copy a wheel carries.
+`packages/cad/setup.py` makes the wheel platlib and refuses a wheel without one library, in one line, which is why cad ships no sdist. In a checkout, cad's loader reads
 `packages/libcad/dist` instead ([its README](../../packages/libcad/README.md#building-and-checking)).
 
 The targets: Linux x86_64 and aarch64 (`manylinux_2_28`, linked in that image), macOS arm64 and x86_64

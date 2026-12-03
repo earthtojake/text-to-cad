@@ -139,38 +139,6 @@ class CadOcct(unittest.TestCase):
         self.assertEqual(cad._libcad.ABI, 4)
         self.assertIsNotNone(cad._libcad.library())
 
-    def test_the_modules_are_the_manifests(self):
-        folder = cad._libcad.modules()
-        listed = json.loads((folder / "manifest.json").read_text(encoding="utf-8"))["modules"]
-        self.assertEqual([module["wasm"] for module in listed], ["libcad.wasm"])
-        for module in listed:
-            data = (folder / module["wasm"]).read_bytes()
-            self.assertEqual(data[:4], b"\0asm")
-            self.assertEqual((hashlib.sha256(data).hexdigest(), len(data)), (module["sha256"], module["bytes"]))
-        # OCCT's licence texts and the notice go wherever the modules go.
-        for text in ("LICENSE_LGPL_21.txt", "OCCT_LGPL_EXCEPTION.txt", "NOTICE.txt"):
-            carried, held = (path.read_bytes().replace(b"\r\n", b"\n")
-                             for path in (folder / text, REPO / "packages/libcad/licenses" / text))
-            self.assertEqual(carried, held, text)
-
-    def test_a_checkout_s_modules_are_its_dist_laid_out_and_refused_before_one_is_built(self):
-        tree = self.work / "checkout"
-        (tree / "dist").mkdir(parents=True)
-        shutil.copytree(REPO / "packages/libcad/licenses", tree / "licenses")
-        with mock.patch.object(cad._libcad, "_TREE", tree):
-            with self.assertRaises(cad._libcad.Refused) as refused:
-                cad._libcad.modules()
-            self.assertEqual(str(refused.exception),
-                             f"libcad's page module is not built in {tree}: its scripts/core.sh builds it into dist/")
-            for build in (b"\0asm first", b"\0asm built again"):
-                (tree / "dist" / "libcad.wasm").write_bytes(build)
-                self.assertEqual(cad._libcad.modules(), tree / "dist")
-                listed = json.loads((tree / "dist" / "manifest.json").read_text(encoding="utf-8"))
-                module = {"wasm": "libcad.wasm", "sha256": hashlib.sha256(build).hexdigest(), "bytes": len(build)}
-                self.assertEqual(listed, {"modules": [module]}, "the manifest is the module's as it is")
-            for text in ("LICENSE_LGPL_21.txt", "OCCT_LGPL_EXCEPTION.txt", "NOTICE.txt"):
-                self.assertEqual((tree / "dist" / text).read_bytes(), (tree / "licenses" / text).read_bytes())
-
     def test_every_call_answers(self):
         for format in ("xbf", "step"):
             with self.subTest(format=format), self.open(format=format) as doc:

@@ -387,7 +387,7 @@ jobs:
           path: ${{ runner.temp }}/sourcemaps/zip/
           if-no-files-found: error
 
-      # cad's wheel for each platform, into dist: the bundle above, the platform's library and the page's module
+      # cad's wheel for each platform, into dist: the bundle above (the page's module in it) and the platform's library
       # laid into a staged copy of packages/cad (scripts/release/wheel_contents.py build), tagged for the platform.
       - name: Build cad's wheel for each platform
         run: |
@@ -461,7 +461,7 @@ jobs:
               cad/_static/mcp/shell.html \
               cad/_static/mcp/app.js \
               cad/_static/mcp/THIRD_PARTY_LICENSES.txt \
-              cad/_libcad/modules/manifest.json \
+              cad/_static/viewer/libcad/manifest.json \
               cad/_libcad/licenses/LICENSE_LGPL_21.txt; do
               if ! printf '%s\n' "$listing" | grep -qF " $required"; then
                 echo "$(basename "$wheel") does not contain $required" >&2

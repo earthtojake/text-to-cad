@@ -1,9 +1,9 @@
 """libcad: what is read from a kernel file (an .xbf, a STEP) or a drawing (a DXF), answered by one C++ core on OCCT.
 
 The same source (packages/libcad) is built twice: natively, as the library this package loads with ctypes
-(``open``), and into the WebAssembly modules a page runs (``modules``). cad's wheel carries both, built from the same
-core as this loader, beside it (``library``, ``modules``); a checkout reads what packages/libcad's scripts built into
-its ``dist/``. Bytes in, bytes out: a document's structure and a part's facts are
+(``open``), and into the WebAssembly module the viewer's page runs, which ships with the page's build
+(``cad/_static/viewer/libcad/``). cad's wheel carries the library, built from the same core as this loader, beside it
+(``library``); a checkout reads what packages/libcad's scripts built into its ``dist/``. Bytes in, bytes out: a document's structure and a part's facts are
 JSON, its mesh an XBM2 buffer, its exports the files themselves; nothing here parses them.
 
     import cad._libcad
@@ -29,7 +29,7 @@ import sys
 import weakref
 from pathlib import Path
 
-__all__ = ["ABI", "Document", "MESHES", "Refused", "Unavailable", "convert", "library", "modules", "occt_version",
+__all__ = ["ABI", "Document", "MESHES", "Refused", "Unavailable", "convert", "library", "occt_version",
            "open", "open_shape", "render", "unavailable", "zip"]
 
 # The C ABI this package speaks (include/libcad.h's CAD_ABI_VERSION): a checkout's library of another is refused.
@@ -45,7 +45,7 @@ _PARTS = ("cad_shape_bytes", "cad_mesh", "cad_unmeshed", "cad_groups", "cad_elem
 _ANSWERS = ("cad_structure", *_PARTS, "cad_fact", *_EXPORTS.values(), "cad_drawing")
 # A checkout of the package (an editable install, ``uv sync``'s): the built files are where its scripts leave them.
 _TREE = _HERE.parents[3] / "libcad" if (_HERE.parents[3] / "libcad" / "include" / "libcad.h").is_file() else None
-# The digest of the core's sources the wheel's library and modules were built from (packages/libcad/scripts/sources.py),
+# The digest of the core's sources the wheel's library was built from (packages/libcad/scripts/sources.py),
 # which cad's wheel carries; None in a checkout, whose sources are the tree as it is (sources.py prints their digest).
 SOURCES = (_HERE / "SOURCES").read_text(encoding="utf-8").strip() if (_HERE / "SOURCES").is_file() else None
 
@@ -90,20 +90,6 @@ def _stale(found: Path, what: str) -> str:
     again. cad's wheel carries the library built with this package, so an install never meets one."""
     return (f"libcad's native library {found.name} {what}: it was built from another core (its scripts/library.sh "
             f"in {_TREE} builds it again)")
-
-
-def modules() -> Path:
-    """The folder of the page's WebAssembly module (libcad.wasm), its manifest (manifest.json: the module's file,
-    SHA-256 and size), OCCT's licence texts and the notice, for whoever serves the page; in a checkout of the package,
-    its ``dist/``, where its ``scripts/core.sh`` builds the module, with the manifest and the texts laid out there
-    (``_modules``), refused in one line before the module is built."""
-    if _TREE is None:
-        return _HERE / "modules"
-    from cad._libcad import _modules
-
-    if not _modules.built(_TREE / "dist"):
-        raise Refused(f"libcad's page module is not built in {_TREE}: its scripts/core.sh builds it into dist/")
-    return _modules.lay_out(_TREE / "dist", _TREE / "licenses")
 
 
 _loaded: ctypes.CDLL | None = None

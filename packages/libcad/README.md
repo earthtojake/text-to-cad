@@ -447,7 +447,6 @@ Bytes in, bytes out:
 cad._libcad.occt_version(), cad._libcad.ABI   # "8.0.1", 4: the OCCT the library was built on, the ABI it speaks
 cad._libcad.SOURCES          # in a wheel, the digest of the core's sources its library and module were built from
 cad._libcad.library()        # the native library's path, None in a checkout before scripts/library.sh
-cad._libcad.modules()        # the folder of the page's module, manifest.json (the module's file, SHA-256 and size), texts
 doc = cad._libcad.open(data, format="xbf" | "step", stem="")      # raises cad._libcad.Refused(the core's line)
 part = cad._libcad.open_shape(doc.shape_bytes(i))   # one part's shape bytes by themselves: part 0, no structure, no export
 doc.structure(); doc.shape_bytes(i); doc.mesh(i); doc.unmeshed(i); doc.fact(i, "face" | "edge" | "vertex", ordinal)
@@ -458,19 +457,16 @@ cad._libcad.render(scene, payloads)   # a still: the scene's JSON and its payloa
 
 cad's wheel for one platform is built by `scripts/release/wheel_contents.py build OUT [--library FILE] [--platform
 TAG]`, at the repository's root: `packages/cad` staged, and into the copy's `src/cad/_libcad/` the library (`FILE`,
-else the one `dist/` holds for this system), the modules `dist/` holds with their manifest, OCCT's licence texts and
-the notice (`modules/`), the texts again (`licenses/`) and the sources' digest (`SOURCES`), then the wheel built and
-tagged `py3-none-TAG`, else this machine's platform: a Linux wheel to publish names the manylinux tag its library was
-built for ("The wheels", below). cad's `setup.py` refuses a wheel without one library and the modules, in one line.
+else the one `dist/` holds for this system), OCCT's licence texts and the notice (`licenses/`) and the sources'
+digest (`SOURCES`), then the wheel built and tagged `py3-none-TAG`, else this machine's platform: a Linux wheel to
+publish names the manylinux tag its library was built for ("The wheels", below). cad's `setup.py` refuses a wheel
+without one library, in one line.
 
-`modules()` is the folder of the page's module, its manifest (which names the module `libcad.<the first 16 hex digits
-of its SHA-256>.wasm`), the notice and the licence texts: `cad/_libcad/modules/` in a wheel, `dist/` in a checkout.
-It is laid out one way wherever it is (`cad/_libcad/_modules.py`: the modules, their manifest, and beside them
-`licenses/`'s texts): `wheel_contents.py build` lays out a wheel's `modules/`; in a checkout `modules()` lays out
-`dist/`, where `scripts/core.sh` builds the module, writing the manifest and the texts there whenever they are not
-already the module's and `licenses/`'s, so a module built again is named anew at once. Before a module is built,
-`modules()` is refused in one line naming `scripts/core.sh`. The page itself loads the copy the viewer's build writes
-beside it (`apps/web/scripts/libcadAssets.mjs`), the same module laid out the same way.
+The page's module ships once, with the page: the viewer's build writes it beside its page
+(`apps/web/scripts/libcadAssets.mjs`: `libcad/`, a manifest naming the module `libcad.<the first 16 hex digits of
+its SHA-256>.wasm`, the module under that name, the notice and the licence texts), from `dist/libcad.wasm`, which
+`scripts/core.sh` builds; cad's wheel carries that build (`cad/_static/viewer/libcad/`) and its server serves the
+page's `/libcad/` from it.
 
 ## The wheels
 
@@ -629,8 +625,7 @@ licence, since every wheel of cad carries them): whatever ships the module or th
 the build scripts here, from where the binary is offered. They also link zlib (Emscripten's port in the module, the
 system's or a checkout's in the library, for the 3MF's deflate and inflate), under the zlib licence, which asks
 nothing of a binary. No script changes OCCT's source. `scripts/core.sh` and `scripts/library.sh` put the texts beside their
-output in `dist/` (and `modules()` the notice beside the module there); cad's wheel carries the texts and the
-notice in `cad/_libcad/licenses/`, beside the module and in its metadata. The viewer's build writes a copy of the
+output in `dist/`; cad's wheel carries the texts and the notice in `cad/_libcad/licenses/` and in its metadata. The viewer's build writes a copy of the
 module with the same files beside it in `libcad/` (`apps/web/scripts/libcadAssets.mjs`, which refuses to ship a
 module without them), which cad's server serves wherever it serves the module (the viewer's page, the CAD app's
 tunnel) and the share service deploys.

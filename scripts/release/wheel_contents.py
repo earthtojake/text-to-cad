@@ -5,12 +5,11 @@
     wheel_contents.py build OUT [--library FILE] [--platform TAG]
         cad's wheel for one platform, into OUT: packages/cad staged, and into the copy's src/cad/_libcad/ what
         packages/libcad built (packages/libcad/README.md) -- the native library (FILE, else the one its
-        scripts/library.sh left in its dist/ for this system), every page's module its scripts/core.sh left there,
-        laid out with their manifest and OCCT's licence texts and notice beside them (cad/_libcad/_modules.py), the
-        texts again in licenses/, and the digest of the core's sources (scripts/sources.py) as SOURCES -- then built
-        (`python -m build --wheel`, else `uv build --wheel`, else `pip wheel`) and tagged py3-none-TAG (a manylinux
-        tag the library's build holds to, say), else this machine's platform. The source tree is never written.
-        Prints the wheel.
+        scripts/library.sh left in its dist/ for this system), OCCT's licence texts and the notice in licenses/, and
+        the digest of the core's sources (scripts/sources.py) as SOURCES -- then built (`python -m build --wheel`,
+        else `uv build --wheel`, else `pip wheel`) and tagged py3-none-TAG (a manylinux tag the library's build holds
+        to, say), else this machine's platform. The page's module goes in with the page's build (_static/viewer/libcad,
+        scripts/bundle/bundle.sh). The source tree is never written. Prints the wheel.
 """
 
 from __future__ import annotations
@@ -71,21 +70,13 @@ def _load(name: str, path: Path):
     return module
 
 
-def lay_core(core: Path, library: Path, dist: Path = LIBCAD / "dist") -> None:
-    """Into ``core`` (a staged ``cad/_libcad``), what cad's wheel carries of libcad: ``library``, the modules ``dist``
-    (packages/libcad/dist) holds with their manifest and texts, the licence texts and the sources' digest."""
+def lay_core(core: Path, library: Path) -> None:
+    """Into ``core`` (a staged ``cad/_libcad``), what cad's wheel carries of libcad: ``library``, the licence texts and
+    the sources' digest."""
     if library.name not in NATIVE.values() or not library.is_file():
         raise ValueError(f"{library} is no native library of libcad's ({', '.join(NATIVE.values())}): "
                          "packages/libcad/scripts/library.sh builds it")
-    wasm = sorted(dist.glob("*.wasm"))
-    if not wasm:
-        raise ValueError(f"{dist} holds no page's module: packages/libcad/scripts/core.sh builds it")
     shutil.copy2(library, core / library.name)
-    (core / "modules").mkdir()
-    for module in wasm:
-        shutil.copy2(module, core / "modules" / module.name)
-    _load("libcad_modules_layout", CAD / "src" / "cad" / "_libcad" / "_modules.py").lay_out(core / "modules",
-                                                                                           LIBCAD / "licenses")
     (core / "licenses").mkdir()
     for text in sorted((LIBCAD / "licenses").glob("*.txt")):
         shutil.copy2(text, core / "licenses" / text.name)
@@ -113,7 +104,7 @@ def build(out: Path, library: Path | None, platform: str | None, dist: Path = LI
     with tempfile.TemporaryDirectory(prefix="cad-wheel-") as scratch:
         stage = Path(scratch) / "cad"
         stage_package(CAD, stage)
-        lay_core(stage / "src" / "cad" / "_libcad", library, dist)
+        lay_core(stage / "src" / "cad" / "_libcad", library)
         before = set(out.glob("cad-*.whl"))
         options = [f"--build-option=--plat-name={platform}"] if platform else []
         done = subprocess.run(wheel_command(stage, out, options), capture_output=True, text=True)

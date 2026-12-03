@@ -323,9 +323,6 @@ EXEMPT = {
     # uv failed. Its rename writes no file either. The helper's fallback would copy the command and leave it where it
     # was, so uv would refuse; a rename that fails is skipped, and uv then says why it refused.
     "packages/cad/src/cad/_update/tool_install.py",
-    # The layout of the page's modules: run by its file by libcad's wheel build too, it imports the standard library
-    # alone. Its one rename puts a manifest it wrote beside it in a build's folder, which nothing else holds.
-    "packages/cad/src/cad/_libcad/_modules.py",
 }
 RENAMES = re.compile(r"\bos\.replace\(|\.replace\(\s*target")
 

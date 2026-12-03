@@ -12,7 +12,7 @@ macOS library is built for macOS 11.0 (MACOS_DEPLOYMENT_TARGET, scripts/occt-con
 platform's own tools: readelf and nm (ELF), otool, nm and codesign (Mach-O), objdump (PE).
 
 ``wheel``: the wheel is cad's at its release (VERSION) and a platform's, it carries that very library (by its SHA-256)
-and no other, the modules its manifest lists, OCCT's licence texts and the notice, and the digest of this tree's core
+and no other, OCCT's licence texts and the notice, no page module (that ships in _static), and the digest of this tree's core
 sources; its metadata requires no libcad; a manylinux wheel is one auditwheel (on PATH) finds consistent with its tag.
 
 ``compare``: REF_DIR and OUT_DIR each hold xbf/ and step/, tools/smoke.py's folders of the same documents. Each is held
@@ -145,18 +145,11 @@ def wheel(path: Path, built: dict | None) -> dict:
             wrong.append(f"carries {carried}, not cad/_libcad/{built['library']}")
         elif hashlib.sha256(archive.read(carried[0])).hexdigest() != built["sha256"]:
             wrong.append(f"its {carried[0]} is not the library checked")
-        manifest = json.loads(archive.read("cad/_libcad/modules/manifest.json"))["modules"]
-        record["modules"] = [module["wasm"] for module in manifest]
-        for module in manifest:
-            data = archive.read(f"cad/_libcad/modules/{module['wasm']}")
-            if data[:4] != b"\0asm" or (hashlib.sha256(data).hexdigest(), len(data)) != (module["sha256"], module["bytes"]):
-                wrong.append(f"its module {module['wasm']} is not the manifest's")
-        for folder in ("cad/_libcad/licenses", "cad/_libcad/modules"):
-            missing = [text for text in LICENCES if f"{folder}/{text}" not in names]
-            if missing:
-                wrong.append(f"{folder} lacks {missing}")
-        if not manifest:
-            wrong.append("its manifest lists no module")
+        missing = [text for text in LICENCES if f"cad/_libcad/licenses/{text}" not in names]
+        if missing:
+            wrong.append(f"cad/_libcad/licenses lacks {missing}")
+        if any(name.startswith("cad/_libcad/modules/") for name in names):
+            wrong.append("carries cad/_libcad/modules: the page's module ships with the page's build alone (cad/_static)")
         # The digest of the core's sources it was built from (scripts/sources.py): the tree's, which built it.
         record["sources"] = archive.read("cad/_libcad/SOURCES").decode().strip() if "cad/_libcad/SOURCES" in names else None
         if record["sources"] != sources.digest():
