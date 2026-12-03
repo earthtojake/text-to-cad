@@ -22,7 +22,7 @@ It does five things, and nothing else:
    for new terminals (on macOS and Linux in your shell's profile, on Windows in your user PATH).
    Setting `UV_NO_MODIFY_PATH` stops that.
 3. Where cad was installed already, brings it up to date with its own `cad update`: the newest
-   release ([Updating](#updating)), which restarts a running cad server on it
+   release ([Updating](#updating)), which restarts a running viewer on it
    at once; it waits for that 11 minutes at most. It says one line as it begins, and in its place one line of what
    came of it: the release cad was updated to, that it is the newest already, or why cad was not
    updated now, which never stops the run: cad updates itself.
@@ -33,7 +33,7 @@ It does five things, and nothing else:
 5. Turns on the plugin's automatic updates, with cad's own `cad plugin update auto on`
    ([Updating](#updating)).
 
-It takes no options and does not start cad's server. Run it again at any time to bring cad and the
+It takes no options and does not start the viewer. Run it again at any time to bring cad and the
 plugin up to date in every app. To do step 4 alone, leaving cad and the plugin's automatic updates as
 they are, run:
 
@@ -74,7 +74,7 @@ PowerShell 5.1 does not follow the redirect from `texttocad.dev`.
 ## What it sends
 
 `cad plugin install` counts each run in cad's telemetry: who started it (you,
-the install command or cad's server), how it ended, how many seconds it took, what the terminal was
+the install command or the viewer), how it ended, how many seconds it took, what the terminal was
 shown (the logo, and in which colours), and how many agent apps it found on your computer and how many
 of those failed, as numbers. cad names an agent app only where its install failed: by cad's own short
 name for it (`claude`, `codex`, `cursor`, ...), with its seconds and one word for why (a command that
@@ -417,9 +417,8 @@ own Python never does. Setting `CAD_UPDATE_CHECK=0` (or `CI`) where cad runs tur
 that process, and makes `cad update` refuse there too. You can also update cad with uv yourself:
 
 ```bash
-cad server stop
+cad stop
 uv tool upgrade cad
-cad server start
 ```
 
 cad's own update is that same `uv tool upgrade cad`: it takes the newest of all, a new major version
@@ -435,7 +434,7 @@ The install command turns on the plugin's automatic updates as its last step: ea
 newer than the release the plugin is up to date for, cad runs `cad plugin install` once, in the
 background, which puts the newest plugin in every agent app it finds. That holds however cad
 got newer: by itself, by `cad update`, or by `uv tool upgrade cad`. It happens
-the next time cad's server starts or looks after itself with nothing running. A run that fails (any
+the next time the viewer starts or looks after itself with nothing running. A run that fails (any
 app failing counts, though the others went well), or that is still running after 15 minutes and is stopped (a minute later for certain, whatever it is
 doing), is tried again an hour or more later: at most three runs for one release. To update the plugin now:
 
@@ -470,7 +469,7 @@ is what runs, whatever cad's own update installed beside it):
 
 ```bash
 cad update auto off
-cad server stop
+cad stop
 uv tool install cad==0.11.12
 cad server start
 ```
@@ -509,14 +508,14 @@ Remove the plugin from each app with that app's own command:
 | Kimi Code, Muse | remove text-to-cad in the app's plugin manager |
 | Other agents | delete our skills from the agent's skills folder |
 
-Then stop cad's server and remove cad:
+Then stop what cad runs and remove cad:
 
 ```bash
-cad server stop
+cad stop
 uv tool uninstall cad
 ```
 
-That removes the program. Your settings, Recents and the records of your models stay in two
+That removes the program. Your settings and the library stay in two
 folders, which you can delete by hand:
 
 | | Data | Cache |
@@ -531,7 +530,7 @@ clears cad's own releases there). The data folder also
 holds cad's settings, the library (the projects, and the files you opened, starred, built,
 shared or imported) and the update's record and log. The cache folder holds
 the CAD kernel environment of the release that runs, its files links into uv's cache where both are
-on one file system. cad removes by itself, as its server starts, what no process runs from of the
+on one file system. cad removes by itself, as the viewer starts, what no process runs from of the
 environments made for other releases and of the release folders cad 0.11.11 and earlier kept in the
 data folder. `cad cache prune` does the same now, and also clears cad's own entries from uv's cache
 (`uv cache clean cad`), where every release cad updated from stays unpacked, about 15 MB each; cad
