@@ -1081,18 +1081,19 @@
    "command": "cad stop",
    "summary": "stop every script's worker and the viewer",
    "usage": "cad stop [--workers] [--json]",
+   "description": 107,
    "options": [
     {
      "flags": [
       "--workers"
      ],
-     "help": 107
+     "help": 108
     },
     {
      "flags": [
       "--json"
      ],
-     "help": 108
+     "help": 109
     }
    ]
   },
@@ -1100,7 +1101,7 @@
    "command": "cad telemetry",
    "summary": "show or change the usage stats and crash reports CAD sends: status, on, off",
    "usage": "cad telemetry [{status,on,off}]",
-   "description": 109,
+   "description": 110,
    "arguments": [
     {
      "name": "{status,on,off}",
@@ -1117,7 +1118,7 @@
    "command": "cad update",
    "summary": "update cad now to the newest release; `update auto`: whether it does so itself",
    "usage": "cad update\ncad update auto [{status,on,off}]",
-   "description": 110,
+   "description": 111,
    "arguments": [
     {
      "name": "{auto} ...",
@@ -1131,7 +1132,7 @@
    "command": "cad update auto",
    "summary": "show or change whether cad updates itself: status, on, off",
    "usage": "cad update auto [{status,on,off}]",
-   "description": 111,
+   "description": 112,
    "arguments": [
     {
      "name": "{status,on,off}",
@@ -1148,11 +1149,11 @@
    "command": "cad viewer",
    "summary": "open a viewer page, starting the viewer where it is not running",
    "usage": "cad viewer [--host HOST] [--port PORT] [--json] [--no-open] [--dist DIST] [--api-only] [FILE ...]",
-   "description": 112,
+   "description": 113,
    "arguments": [
     {
      "name": "FILE",
-     "help": 113,
+     "help": 114,
      "optional": true,
      "repeatable": true
     }
@@ -1163,39 +1164,39 @@
       "--host"
      ],
      "metavar": "HOST",
-     "help": 114
+     "help": 115
     },
     {
      "flags": [
       "--port"
      ],
      "metavar": "PORT",
-     "help": 115
+     "help": 116
     },
     {
      "flags": [
       "--json"
      ],
-     "help": 116
+     "help": 117
     },
     {
      "flags": [
       "--no-open"
      ],
-     "help": 117
+     "help": 118
     },
     {
      "flags": [
       "--dist"
      ],
      "metavar": "DIST",
-     "help": 118
+     "help": 119
     },
     {
      "flags": [
       "--api-only"
      ],
-     "help": 119
+     "help": 120
     }
    ]
   }
@@ -1280,8 +1281,8 @@
   "narrate the target on stderr.",
   "cad's cache: what cad makes again when it needs it (environments, bytecode, hulls it derived). Never your documents or settings.",
   "Print where cad's cache is.",
-  "Remove what no file and no release of cad needs: environments made for other releases; the release folders of 0.11.11 and earlier; the cache's folder of a file that is gone, and of a file no note names once unused for 30 days; and, past 1.0 GB, the parts' hulls used longest ago: about what the CAD kernel takes, each made again when next needed. Where no update is underway, also cad's own releases in uv's cache (`uv cache clean cad`) and, on Windows, each cad.exe cad's update moved aside. What is in use stays: an environment a process runs from.",
-  "one JSON document: by kind (environments, releases, gone, unused, hulls, aside) the paths removed and the bytes freed, the bytes freed in all, what came of uv's cache (cleaned, busy, linked or null), and each path kept, of which kind, and why",
+  "Remove what no file and no release of cad needs: environments made for other releases; the release folders of 0.11.11 and earlier; the cache's folder of a file that is gone, and of a file no note names once unused for 30 days; past 1.0 GB, the parts' hulls used longest ago: about what the CAD kernel takes, each made again when next needed; the parts' meshes the stills keep of another reader, and past 1.0 GB those used longest ago. Where no update is underway, also cad's own releases in uv's cache (`uv cache clean cad`) and, on Windows, each cad.exe cad's update moved aside. What is in use stays: an environment a process runs from.",
+  "one JSON document: by kind (environments, releases, gone, unused, hulls, parts, aside) the paths removed and the bytes freed, the bytes freed in all, what came of uv's cache (cleaned, busy, linked or null), and each path kept, of which kind, and why",
   "Remove all of cad's cache, and what prune removes; cad makes it again as it needs it. Refused while the cad server runs.",
   "Report this cad: its release, its data and cache folders and what `cad cache prune` would free, the CAD kernel environment and the integrations', and the viewer. It changes nothing. Exit 1 when the CAD kernel is installed and does not load.",
   "the same report",
@@ -1306,9 +1307,10 @@
   "after delete: the file this computer shared, or a share's delete link",
   "share: the person agreed to sharing, kept for this computer; the first share on a computer never asks, and without it is refused, saying what goes; delete: delete without asking, which a terminal asks and nothing else (an agent, a pipe, --json) runs without it",
   "share the document's files alone: not the source that made it (a model's script, modules, the files its build read and its dependency files), which goes by default",
-  "what runs: the viewer, and each script's worker with what it is doing",
-  "the viewer's and the workers' state as JSON",
-  "stop the workers alone, and leave the viewer running",
+  "what runs: the viewer, each script's worker with what it is doing, and each document's reader",
+  "the viewer's, the workers' and the readers' state as JSON",
+  "stop every script's worker, every document's reader and the viewer",
+  "stop the workers and the documents' readers alone, and leave the viewer running",
   "what was stopped as JSON",
   "Show or change the usage stats and crash reports cad sends from CAD's apps (the CAD app in an agent app, and the viewer) and its build daemon. By default, once a cad command has said so: a random install id, versions, the OS and agent app, counts of CAD tool calls, view activity, which of the viewer's tools and settings are used (never a value or a name), files shown by format, builds and snapshots, how they ended and how long they took, and where cad's own code failed (never a message). `off` sends nothing. Never file names, paths, contents or prompts.",
   "cad installs every newer release by itself. `cad update` updates cad now to the newest release, even with automatic updates off: cad asks PyPI, and uv, which installed it, upgrades cad in place once no cad command runs. A viewer that was running restarts on it at once; with none running, none is started. By itself, cad looks for a newer release every hour and updates once no cad command runs and no viewer page is in view. `cad update auto` shows or changes whether cad updates itself.",
