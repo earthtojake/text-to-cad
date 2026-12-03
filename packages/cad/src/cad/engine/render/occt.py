@@ -1,6 +1,6 @@
 """What a still of an engine document shows, and how: the scene's decisions, which the software
 renderer's scene (``core.CoreScene``) draws. Named for the OCCT viewer whose numbers it keeps --
-its camera's scale and field of view (``occt_scale``, ``occt_fov``), its polygon offsets -- so a
+its camera's scale and field of view, its polygon offsets -- so a
 still is the picture the viewer's own look gives.
 
 - The document is read (``document.Loaded``: structure, names, colours, the mechanism) and every
@@ -93,18 +93,6 @@ SHADOW_TEXELS = 160
 # their room.
 KEY_ILLUMINANCE = 2.4
 STUDIO_BAKE = {"PbrEnvPow2Size": 7, "PbrEnvBakingSpecNbSamples": 4096}
-
-
-def occt_scale(height: float, aspect: float) -> float:
-    """OCCT's orthographic scale for a view ``height`` tall: the scale is the view's height, or its
-    width when the picture is taller than wide."""
-    return height if aspect >= 1 else height * aspect
-
-
-def occt_fov(fov: float, aspect: float) -> float:
-    """OCCT's field of view for a vertical one of ``fov`` degrees: like its scale, OCCT's field of
-    view spans the width when the picture is taller than wide."""
-    return fov if aspect >= 1 else math.degrees(2 * math.atan(math.tan(math.radians(fov) / 2) * aspect))
 
 
 def vertical_fov(aspect: float, focal_length: float = FOCAL_LENGTH) -> float:

@@ -410,17 +410,6 @@ def _failed(answer: dict[str, Any]) -> Exception:
     return error
 
 
-def _interpreter() -> dict[str, Any]:
-    """What an order that starts or reaches a script's worker says of the Python it comes from
-    (``contract.interpreter``: its executable, environment, release and worker contract), which the
-    server checks against its own contract and builds the script in; nothing from a base the server made
-    (``cad run``'s), whose scripts it builds in its own environment."""
-    from cad.engine.contract import interpreter
-
-    named = interpreter()
-    return {"interpreter": named} if named is not None else {}
-
-
 def _program() -> str | None:
     """The program this process runs, ``__main__``'s file, which an order to the engine names; None where
     it has no file."""
