@@ -152,7 +152,10 @@ models of what the two could differ by: parts of one geometry kept apart by a co
 placements that are chains of datums (a datum twice over, one that places an assembly and its parent), two parts that
 share a face, painted faces, materials, frames, parameters and declared masses, and mechanisms with states, a gear
 pair, a rack and pinion, a screw and motions of each kind; and, with no engine, by
-`tests/python/packages/libcad/test_libcad.py` for what is kept, let go and refused.
+`tests/python/packages/libcad/test_libcad.py` for what is kept, let go and refused. `scripts/test/test-libcad.sh` holds
+it on every fixture the engine builds too: `tools/describe.py` builds each and writes its description and parts,
+`tools/smoke.py --parts` opens the document from them, and what it answers is the bytes the document read from the
+fixture's `.xbf` answers (`tools/compare.py --exact`).
 
 ## A mesh file
 
@@ -641,7 +644,7 @@ picture comes from the browser's store at 845 ms, before the module is ready, ag
 | `scripts/occt-native.sh`, `scripts/library.sh` | OCCT natively, static; the core linked into `dist/libcad.so` (`.dylib`, `libcad.dll`) |
 | `hosts/web/` | Loading a module in a page, and the Worker that runs it |
 | `hosts/node/` | The same loader reading the module from a file, for the checks |
-| `tools/` | The core on the kernel cad's wheel carries (`native.sh`, the engine's parity bridge), what each build answers (`smoke.py` native, `dump.mjs` the module under Node, `drawings.mjs` a DXF's drawing), the comparison (`compare.py`), the checks' fixture models (`fixtures/`, built by `fixtures.sh`) and drawings (`dxf_fixtures.py`), the DXF reader's carried tables (`dxf_tables.py`), a STEP's `.xbf` written by the module (`xbfs.mjs`), what CI holds of each platform's library and wheel (`wheelcheck.py`), profiling |
+| `tools/` | The core on the kernel cad's wheel carries (`native.sh`, the engine's parity bridge), what each build answers (`smoke.py` native, with `--parts` each document opened from the description and parts `describe.py` wrote of its build; `dump.mjs` the module under Node, `drawings.mjs` a DXF's drawing), the comparison (`compare.py`), the checks' fixture models (`fixtures/`, built by `fixtures.sh`) and drawings (`dxf_fixtures.py`), the DXF reader's carried tables (`dxf_tables.py`), a STEP's `.xbf` written by the module (`xbfs.mjs`), what CI holds of each platform's library and wheel (`wheelcheck.py`), profiling |
 | `bench/` | Reference outputs from cad's engine, the browser benchmark, sizes; cad's Python mesh conversion (`meshes.py`) |
 | `licenses/` | OCCT's licence: the GNU LGPL 2.1 and the Open CASCADE exception, shipped beside every binary; and the notice that the module uses OCCT (`NOTICE.txt`), shipped beside the module |
 

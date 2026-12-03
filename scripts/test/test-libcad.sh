@@ -3,7 +3,9 @@
 # checkout's engine in a folder of their own, with a server of their own, and each exported to STEP by it too; then
 # every .xbf and STEP read three ways -- by the engine (bench/reference.py, and `cad export` to STEP, STL, 3MF and
 # GLB), by the core's native build (tools/smoke.py) and by its WebAssembly module under Node (tools/dump.mjs) -- and
-# compared (tools/compare.py): the native build to the engine byte for byte, exports too, the engine's again on
+# compared (tools/compare.py): the native build to the engine byte for byte, exports too, and to itself where it opens
+# each document with no file, from what the engine says of the same build and its parts given by key
+# (tools/describe.py, tools/smoke.py --parts), byte for byte, exports too; the engine's again on
 # two other BLAS kernels (which its own arithmetic does not reach), and the module to the native build within the parity
 # bar, its STEP export byte for byte; a STEP's read by the module across the two
 # builds' C maths libraries (compare.py --libm: a part's geometry moved a last bit counted, everything else held);
@@ -129,6 +131,19 @@ done
 echo "==> the native build's"
 "$PYTHON_BIN" "$CORE/tools/smoke.py" --native "$NATIVE" --exports "$WORK/native" "${files[@]}"
 "$PYTHON_BIN" "$CORE/tools/smoke.py" --native "$NATIVE" --exports "$WORK/native-step" "${steps[@]}"
+
+echo "==> the native build's again, each document opened from its build's description and parts, with no file"
+# Every fixture the engine builds: occt_plain's .xbf is plain OCCT's, the document of no build.
+built=() scripts=() names=()
+for file in "${files[@]}"; do
+  name=$(basename "$file" .xbf)
+  [ "$name" = occt_plain ] && continue
+  built+=("$file") scripts+=("${file%.xbf}.py") names+=("$name")
+done
+"$PYTHON_BIN" "$CORE/tools/describe.py" "$WORK/described" "${scripts[@]}"
+"$PYTHON_BIN" "$CORE/tools/smoke.py" --native "$NATIVE" --exports --parts "$WORK/described" "$WORK/native-parts" "${built[@]}"
+echo "==> a document of parts against the one read from its .xbf, byte for byte, exports too"
+"$PYTHON_BIN" "$CORE/tools/compare.py" --exact "$WORK/native" "$WORK/native-parts" "${names[@]}"
 
 if [ -n "$WHEEL" ]; then
   echo "==> the package's library's"
