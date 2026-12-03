@@ -74,8 +74,71 @@ own test of its reads holds the server's answers through `cad._libcad` to them b
 (`bench/meshes.py`), which `tests/python/packages/cad/engine/test_mesh_conversion.py` holds `cad._libcad.convert` to. `include/libcad.h` is the ABI (version 4, the module's and the
 native library's alike): a host refuses a module of another (`hosts/web/libcad.js`), and the package a library of
 another (`cad/_libcad`), or one that lacks a function the header declares. A function added keeps the number
-(`cad_open_shape`, `cad_unmeshed`, `cad_open_dxf`, `cad_drawing`, `cad_render`, `cad_convert_mesh`, `cad_xbf`, `cad_zip`, `cad_give_mesh`, `cad_part_give`, `cad_parts_lacking` and `cad_parts_keep` were); a change to what one takes or answers bumps it. Every build exports every
+(`cad_open_shape`, `cad_unmeshed`, `cad_open_dxf`, `cad_drawing`, `cad_render`, `cad_convert_mesh`, `cad_xbf`, `cad_zip`, `cad_give_mesh`, `cad_part_give`, `cad_parts_lacking`, `cad_parts_keep` and `cad_open_parts` were); a change to what one takes or answers bumps it. Every build exports every
 function the header declares.
+
+## A document from parts
+
+A document also opens with no file: from a description of it and its parts, each given once and kept by its geometry
+key (`cad_part_give`, `cad_parts_lacking`, `cad_parts_keep`, `cad_open_parts`; `src/occt/parts.cpp`,
+`src/occt/description.cpp`). It is for a host that builds a model again and again, as cad's engine does: a new version
+names mostly the parts the last one named, so it hands over the few that changed and the description, and nothing is
+written to a file and read back. The document answers every call as the document opened from the `.xbf` the engine
+saves of the same build answers it, byte for byte: its structure, each part's shape bytes, mesh, unmeshed faces, facts,
+groups, table and measures, and its STEP, STL, 3MF and GLB. Like that one, it is not written as an `.xbf`.
+
+A version is opened in this order:
+
+1. `cad_parts_lacking(keys)`: which of the keys the description names the library does not hold.
+2. `cad_part_give(bytes)` for each: the part's shape at the identity as its maker wrote it (BinTools format 4, no
+   triangulation) and nothing has read. The library reads it once, as a document's reader reads the part out of a
+   file, and answers its key: the blake2b-128 of the shape bytes `cad_shape_bytes` answers of it, which is the
+   engine's `document.geometry_key` of the same shape.
+3. `cad_open_parts(description)`: the document. A description naming a part not given is refused, the keys said.
+4. `cad_close` of the version before, then `cad_parts_keep(keys)` with the keys still served: every other part is let
+   go.
+
+The parts are the process's, whichever documents are open (`Geometry`, `src/occt/core.hpp`): a part two documents name
+is one, with one topology and one mesh, made at the first call that needs them and kept for the next version. A part
+let go while a document holds it lives on with that document, and given again before then is that one. Two parts of a
+document that name one key (parts of one geometry named or painted apart) are parts of the one geometry too; the
+second holds the shape made again as a topology of its own, since a document's shape tool gives one shape one label.
+
+The description is JSON, what cad's `document.describe(tree)` says of a build's tree (`cad._libcad.open_parts` takes it
+as it is); every text is carried as the engine wrote it, never made again here:
+
+```
+{"description": 1,
+ "stem": "",                      names the document where its root does not, as a file's stem does
+ "writer": "cadgen.engine xbf/9 (cadgen 0.12.0)", "closure": TEXT | null, "animations": TEXT | null,
+ "parameters": TEXT | null,       the records of the document's main label
+ "materials": [TEXT, ...],        each a material's record (document.material_key), named below by its place
+ "datums": [[12 numbers], ...],   each a placement's datum: rows of its 3x4 matrix, as the kernel writes one
+ "order": [                       every prototype once, each after the ones it places
+   {"part": KEY,                  the geometry key of the shape its label holds: the part to give
+    "key": KEY | null,            the key its label claims (the first part's, for a copy kept apart)
+    "name": TEXT, "color": [r, g, b, a] | null, "material": INDEX | null, "declarations": TEXT | null,
+    "faces": {"names": [TEXT | null, ...], "colors": [[ORDINAL, [r, g, b, a]], ...],
+              "materials": [[ORDINAL, INDEX], ...]},
+    "edges": [TEXT | null, ...], "vertices": [TEXT | null, ...]},     names by ordinal, from 1
+   {"assembly": NAME, "components": [
+     {"of": INDEX,                the prototype placed, by its place in the order
+      "at": [[DATUM, POWER], ...],   its location: each datum to its power, the first one first
+      "name": TEXT, "color": [r, g, b, a] | null}, ...]}, ...],
+ "root": INDEX,                   the prototype the document's one free shape is
+ "mechanism": null}
+```
+
+A placement is carried as its datums and not as one matrix because a reader of a file composes a location of the
+datums the file holds, and the product's last bits depend on how: the same datums, composed in the same order, place a
+part where the file's reader places it. A number crosses the JSON exactly (Python writes the shortest text that reads
+back as the double; the core's reader rounds correctly). A description holding a mechanism is refused.
+
+Held to the `.xbf` of the same build byte for byte by `tests/python/packages/cad/engine/test_reads.py` (`Parts`), on
+models of what the two could differ by: parts of one geometry kept apart by a colour, a material or being made twice,
+placements that are chains of datums (a datum twice over, one that places an assembly and its parent), two parts that
+share a face, painted faces, materials, frames, parameters and declared masses; and, with no engine, by
+`tests/python/packages/libcad/test_libcad.py` for what is kept, let go and refused.
 
 ## A mesh file
 
@@ -401,12 +464,12 @@ checks. Against the exnref encoding the legacy one is 6 % smaller (12.0 MB again
 `scripts/occt-native.sh` builds OCCT natively with the module's configuration (`scripts/occt-config.sh`: the same
 toolkits, OCCT's checks on, no signal conversion), as static libraries of position-independent code with every symbol
 hidden, floating-point contraction off and no window system (no X11, OpenGL, GLES or Direct3D). `scripts/library.sh`
-links the core's sources into one shared library that exports the ABI's 33 functions alone
+links the core's sources into one shared library that exports the ABI's 34 functions alone
 (`CAD_API`, and each platform's linker list): OCCT, the C++ runtime (linked statically) and everything else are local
 to it, so it lives in a process that loads another OCCT, as cad's engine does. On Linux it needs only the C library,
 its maths library and zlib (with zlib compiled in, as every published wheel's is, not zlib: "The wheels"). Measured
 on Linux x86-64 (GCC 13): OCCT's native build takes about 20 minutes on four cores, the library's link under a
-minute; the library is 29.9 MB stripped, and `nm -D` lists the 33 `cad_*`
+minute; the library is 29.9 MB stripped, and `nm -D` lists the 34 `cad_*`
 functions and no other.
 
 The ABI's lengths are 32 bits, so an input past 4 GiB is refused before it is given (`cad._libcad.open`, the page's
@@ -419,7 +482,10 @@ per document (`src/occt/abi.cpp`): `cad_last_error` is the calling thread's last
 it, so a close a finalizer runs between a refusal and its read, or a call that succeeds, loses nothing); each document has a lock, so calls on
 different documents run at once and calls on one take turns; a read and a STEP written also take one lock for the
 process, since OCCT's translator parameters (`Interface_Static`), its STEP controller and a failed read's kept
-objects are the process's. Only the module's memory budget is process-wide, and a module has no threads.
+objects are the process's, and so does a document opened from parts, which is made of shapes other documents hold. A
+part's geometry has a lock of its own, taken after its document's by a call that reads or makes its topology or its
+mesh, so calls on two documents that hold one part take turns on it; the parts kept have one lock, held only while
+the table of them is read or changed. Only the parts kept and the module's memory budget are process-wide, and a module has no threads.
 
 A still (`cad_render`) opens no document and takes no lock: stills are drawn at once from any threads. Natively it
 draws with threads of its own besides (the scene's `threads`, one a processor by default), each drawing whole bands of
@@ -456,6 +522,7 @@ cad._libcad.render(scene, payloads)   # a still: the scene's JSON and its payloa
 key = cad._libcad.part_give(written)  # a part's shape as its maker wrote it, kept by the library: its geometry key
 cad._libcad.parts_lacking(keys)       # which of these keys name no part kept, in the order given
 cad._libcad.parts_keep(keys)          # every other part kept is let go: how many (one an open document holds lives with it)
+doc = cad._libcad.open_parts(description)   # a document of what document.describe says of a tree and the parts given
 ```
 
 cad's wheel for one platform is built by `scripts/release/wheel_contents.py build OUT [--library FILE] [--platform

@@ -99,6 +99,16 @@ CAD_API char *cad_parts_lacking(const char *keys, uint32_t keys_len, uint32_t *o
  * many it let go of. A part an open document holds lives on, with its mesh, until that document is closed, and given
  * again before then is that one. 0 too, with cad_last_error(), for text that is no keys: nothing is let go. */
 CAD_API uint32_t cad_parts_keep(const char *keys, uint32_t keys_len);
+/* Open a document from a description and the parts given: a handle > 0, or 0. `description` (UTF-8 JSON,
+ * `description_len` bytes; README.md, "A document from parts") is what cad's engine says of a build's tree
+ * (document.describe): its prototypes in order, each part named by its geometry key, its name, colours, materials,
+ * element names and declarations, each assembly its components and their placements, and the records the document
+ * holds. The document answers every call as the one opened from the .xbf the engine saves of the same tree answers
+ * it, byte for byte, with no file made; like that one, it is not written as an .xbf (cad_xbf refuses it). Its parts
+ * are the ones given: a part two documents name is one, meshed once. 0 with cad_last_error() for a description that
+ * does not read, and for one naming a part not given (the keys said: cad_parts_lacking lists them, cad_part_give
+ * hands each over). */
+CAD_API int32_t cad_open_parts(const char *description, uint32_t description_len);
 /* Read a DXF (ASCII or binary, R12 to R2018) from memory and draw its modelspace: a handle > 0, or 0. The drawing is
  * made when it opens, so what refuses it refuses the open: a file whose structure does not read (no group code where
  * one must be, a section cut short, no ENTITIES section), a coordinate that is no finite number or past 1e12 drawing

@@ -21,6 +21,7 @@ JSON, its mesh an XBM2 buffer, its exports the files themselves; nothing here pa
     key = cad._libcad.part_give(written)         # a part's shape as written, kept by its geometry key
     lacking = cad._libcad.parts_lacking(keys)    # which keys name no part kept
     cad._libcad.parts_keep(keys)                 # every other part kept is let go
+    doc = cad._libcad.open_parts(description)    # a document of a description and the parts given, with no file
 
 A call the core refuses raises ``Refused`` with the core's one line. Calls on different documents may run at once,
 from any threads (ctypes lets go of the GIL); calls on one document run one after another.
@@ -34,7 +35,7 @@ import weakref
 from pathlib import Path
 
 __all__ = ["ABI", "Document", "MESHES", "Refused", "Unavailable", "convert", "library", "occt_version",
-           "open", "open_shape", "part_give", "parts_keep", "parts_lacking", "render", "unavailable", "zip"]
+           "open", "open_parts", "open_shape", "part_give", "parts_keep", "parts_lacking", "render", "unavailable", "zip"]
 
 # The C ABI this package speaks (include/libcad.h's CAD_ABI_VERSION): a checkout's library of another is refused.
 ABI = 4
@@ -123,7 +124,7 @@ def _core() -> ctypes.CDLL:
         raise Unavailable(_failed)
     lacking = [name for name in ("cad_open_shape", "cad_open_dxf", *_ANSWERS, "cad_render", "cad_convert_mesh",
                                  "cad_xbf", "cad_zip", "cad_give_mesh", "cad_occt_version", "cad_part_give",
-                                 "cad_parts_lacking", "cad_parts_keep") if not hasattr(lib, name)]
+                                 "cad_parts_lacking", "cad_parts_keep", "cad_open_parts") if not hasattr(lib, name)]
     if _TREE is not None and lacking:
         _failed = _stale(found, f"lacks {', '.join(lacking)}, which ABI {ABI} declares")
         raise Unavailable(_failed)
@@ -164,6 +165,8 @@ def _core() -> ctypes.CDLL:
     lib.cad_parts_lacking.restype = ctypes.c_void_p
     lib.cad_parts_keep.argtypes = [ctypes.c_char_p, ctypes.c_uint32]
     lib.cad_parts_keep.restype = ctypes.c_uint32
+    lib.cad_open_parts.argtypes = [ctypes.c_char_p, ctypes.c_uint32]
+    lib.cad_open_parts.restype = ctypes.c_int32
     _loaded = lib
     return lib
 
@@ -270,6 +273,24 @@ def parts_keep(keys) -> int:
     holds lives on, with its mesh, until that document is closed."""
     joined = _keys(keys)  # checked here: the core's 0 is then a count, never its refusal of what is no keys
     return _core().cad_parts_keep(joined, len(joined))
+
+
+def open_parts(description: bytes | str | dict) -> Document:
+    """A document opened from a description and the parts given (include/libcad.h, cad_open_parts), with no file:
+    ``description`` what the engine's ``document.describe`` says of a build's tree, as it is or as its JSON. It answers
+    what the document opened from the ``.xbf`` the engine saves of that tree answers. Every part it names must have
+    been given (``parts_lacking`` says which were not, ``part_give`` hands one over): a description naming one that
+    was not, or one that does not read, raises ``Refused``."""
+    if isinstance(description, dict):
+        description = json.dumps(description, separators=(",", ":"), allow_nan=False)
+    text = description.encode("utf-8") if isinstance(description, str) else bytes(description)
+    if len(text) >= 2**32:
+        raise Refused(f"the description is {len(text)} bytes, more than the core can be given")
+    lib = _core()
+    handle = lib.cad_open_parts(text, len(text))
+    if not handle:
+        raise _refused(lib.cad_last_error(), "cad_open_parts")
+    return Document(lib, handle)
 
 
 def render(scene: bytes | str, payloads: bytes = b"") -> bytes:

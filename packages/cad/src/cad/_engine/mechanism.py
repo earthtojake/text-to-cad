@@ -2014,6 +2014,58 @@ def write(doc: Any, mechanism: Mechanism, occurrence: Callable[[tuple[int, ...]]
                     references.Append(pair_label[end])
 
 
+def described(mechanism: Mechanism) -> dict[str, Any]:
+    """The mechanism as ``write`` writes it, in plain values (``document.describe``): every label's name and entity,
+    its numbers and what it refers to, each list in its labels' order, so a writer of the same subtree computes
+    nothing. A state is its rows ``[pair, value's place, value]``, the pairs in their own order; a reference to a
+    link, a pair or a configuration is its place in its list."""
+
+    def state(values: dict[str, tuple[float, ...]]) -> list[list[Any]]:
+        return [[at, dof, float(value)] for at, pair in enumerate(mechanism.pairs) if pair.label in values
+                for dof, value in enumerate(values[pair.label])]
+
+    pair_at = {pair.label: at for at, pair in enumerate(mechanism.pairs)}
+    by_label = {pair.label: pair for pair in mechanism.pairs}
+    pairs = []
+    for pair in mechanism.pairs:
+        entity, dofs = KINDS[pair.kind]
+        ranged = any(limit is not None for limits in pair.limits for limit in limits)
+        limits = [[name, float(limit)] for (_unit, lower_name, upper_name), (lower, upper) in zip(dofs, pair.limits)
+                  for name, limit in ((lower_name, lower), (upper_name, upper)) if limit is not None]
+        pairs.append({"label": pair.label, "entity": entity + ("_WITH_RANGE" if ranged else ""),
+                      "frames": [[float(value) for value in frame] for frame in pair.frames]
+                      if pair.frames is not None else None,
+                      "limits": limits, "links": list(pair.links)})
+    configurations = list(mechanism.configurations)
+    motions = []
+    for name, motion in mechanism.motions.items():
+        segments = []
+        for key_at, (t, configuration, values) in enumerate(motion.keys, 1):
+            last = key_at == len(motion.keys)
+            segments.append({"name": repr(float(t)), "t": float(t),
+                             "interpolation": LAST_INTERPOLATION if last else INTERPOLATIONS[motion.ease],
+                             "configuration": configurations.index(configuration) if configuration is not None else None,
+                             "state": state(values) if configuration is None else None})
+        motions.append({"name": name, "segments": segments})
+    couplings = []
+    for name, coupling in mechanism.couplings.items():
+        couplers = []
+        for coupler_at, (entity, attributes, ends) in enumerate(_couplers(coupling, by_label), 1):
+            couplers.append({"name": f"{name}.{coupler_at}", "entity": entity,
+                             "attributes": [[key, value if isinstance(value, str) else
+                                             [float(v) for v in value] if isinstance(value, tuple) else float(value)]
+                                            for key, value in attributes.items()],
+                             "ends": [pair_at[end] for end in ends]})
+        couplings.append({"name": name, "couplers": couplers})
+    return {"name": mechanism.name, "ground": mechanism.ground,
+            "links": [{"name": link.name, "members": [list(path) for path in link.members]}
+                      for link in mechanism.links],
+            "pairs": pairs, "as_built": state(mechanism.as_built),
+            "configurations": [{"name": name, "state": state(values)}
+                               for name, values in mechanism.configurations.items()],
+            "motions": motions, "couplings": couplings}
+
+
 def _value_type(pair: Pair, index: int) -> str:
     """A pair's value as a coupler names it: ``rotation`` or ``translation``."""
     return "translation" if pair.kind == "prismatic" or (pair.kind == "cylindrical" and index == 1) else "rotation"

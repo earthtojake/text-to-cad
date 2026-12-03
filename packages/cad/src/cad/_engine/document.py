@@ -977,6 +977,102 @@ def _animations_record(tree: Tree) -> str | None:
     return record(tree.animations)
 
 
+# The geometry key of a part's copy (``_apart``), by the part's shape: made once a shape, of the copy written and read.
+_APART_KEYS: "OrderedDict[Any, tuple[Any, str]]" = OrderedDict()
+_APART_KEYS_HELD = 1 << 12
+
+
+def _apart_key(shape: Any) -> str:
+    """``geometry_key(_apart(shape))``, kept by the shape's topology and orientation: the copy is made the same
+    each time, so its key is the shape's to keep."""
+    key = (shape.TShape(), shape.Orientation())
+    found = _APART_KEYS.get(key)
+    if found is not None:
+        _APART_KEYS.move_to_end(key)
+        return found[1]
+    made = geometry_key(_apart(shape))
+    _APART_KEYS[key] = (shape, made)
+    while len(_APART_KEYS) > _APART_KEYS_HELD:
+        _APART_KEYS.popitem(last=False)
+    return made
+
+
+def describe(tree: Tree, stem: str = "") -> tuple[dict[str, Any], dict[str, Callable[[], bytes]]]:
+    """A tree as libcad opens it from parts (``cad._libcad.open_parts``; packages/libcad/README.md, "A document from
+    parts"): the description, plain values that ``json.dumps`` writes, and for each part it names a function
+    that writes that part's shape for ``cad._libcad.part_give``, by the part's geometry key. The document libcad makes
+    of the two is the one ``_convert`` makes of the tree, label for label, read once: it answers what the tree's
+    saved ``.xbf`` answers. ``stem`` names the document where its root does not, as a file's stem does.
+
+    A part is named by the key of what its label holds: its shape, or the shape's copy (``_apart``) where an earlier
+    part's label holds the shape, whose bytes are the copy's own. A placement is the datums it is made of and their
+    powers, each datum once for the document and as the kernel writes it, so a placement libcad composes is the one
+    a reader of the file composes."""
+    from cad._engine import mechanism
+    from cad._engine.mesh import _write
+
+    records = _records(tree)
+    index = {id(prototype): at for at, prototype in enumerate(tree.order)}
+    materials: dict[str, int] = {}
+    datums: dict[int, tuple[int, Any]] = {}  # by the datum's identity, each kept while its number stands
+    rows: list[list[float]] = []
+    givers: dict[str, Callable[[], bytes]] = {}
+
+    def material(found: Any) -> int | None:
+        return None if found is None else materials.setdefault(material_key(found), len(materials))
+
+    def whole(shape: Any) -> bytes:
+        with unchecked([shape]):
+            return _write(shape)
+
+    def placed(location: Any) -> list[list[int]]:
+        chain = []
+        while not location.IsIdentity():
+            datum = location.FirstDatum()
+            if id(datum) not in datums:
+                trsf = datum.Trsf()
+                moved, turned = trsf.TranslationPart(), trsf.VectorialPart()
+                rows.append([value for row in (1, 2, 3)
+                             for value in (*(turned.Value(row, column) for column in (1, 2, 3)), moved.Coord(row))])
+                datums[id(datum)] = (len(datums), datum)
+            chain.append([datums[id(datum)][0], location.FirstPower()])
+            location = location.NextLocation()
+        return chain
+
+    order: list[dict[str, Any]] = []
+    for prototype, record in zip(tree.order, records):
+        if isinstance(prototype, Part):
+            shape = prototype.shape
+            if record.values[1]:  # an earlier part's label holds the shape: this one's holds its copy
+                key = _apart_key(shape)
+                givers.setdefault(key, lambda shape=shape: _write(_apart(shape)))
+            else:
+                key = prototype.key or geometry_key(shape)
+                givers.setdefault(key, lambda shape=shape: whole(shape))
+            names = prototype.names or {}
+            order.append({
+                "part": key, "key": prototype.key or None, "name": prototype.name,
+                "color": list(prototype.color) if prototype.color is not None else None,
+                "material": material(prototype.material),
+                "declarations": declarations_key(prototype.frames, prototype.declared),
+                "faces": {"names": list(names.get("faces") or []),
+                          "colors": [[ordinal, list(rgba)] for ordinal, rgba in sorted(prototype.face_colors.items())],
+                          "materials": [[ordinal, material(given)]
+                                        for ordinal, given in sorted(prototype.face_materials.items())]},
+                "edges": list(names.get("edges") or []), "vertices": list(names.get("vertices") or [])})
+        else:
+            order.append({"assembly": prototype.name, "components": [
+                {"of": index[id(component.prototype)], "at": placed(component.location), "name": component.name,
+                 "color": list(color) if (color := _component_color(component)) is not None else None}
+                for component in prototype.components]})
+    description = {
+        "description": 1, "stem": stem, "writer": _writer(), "closure": tree.closure,
+        "animations": _animations_record(tree), "parameters": tree.parameters, "materials": list(materials),
+        "datums": rows, "order": order, "root": index[id(tree.root)],
+        "mechanism": mechanism.described(tree.mechanism) if tree.mechanism is not None else None}
+    return description, givers
+
+
 def _patch(kept: Kept, tree: Tree, records: list[_Record]) -> Any:
     """The kept document patched to ``tree`` (see ``to_xcaf``), or None where only a whole
     conversion makes the cold document."""

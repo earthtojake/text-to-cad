@@ -10,7 +10,12 @@ states, a motion, repeated parts and a parameter, each as its ``.xbf`` and its S
 writer record, as another program's; a STEP of several roots; and a part with a face its mesher leaves without
 triangles. A document cad wrote in another format (``xbf/8``, saved by its release; the same relabelled ``xbf/7`` and
 ``xbf/10``) is refused by both readers in the same words. And the jobs as a pool's process runs them, which imports
-libcad and no kernel."""
+libcad and no kernel.
+
+And a document libcad opens with no file (``Parts``): from what the engine says of a build's tree
+(``document.describe``) and the tree's parts given by key, held to the document opened from the ``.xbf`` the same
+build saved, every answer byte for byte, on models of what the two could differ by: parts of one geometry kept
+apart, placements that are chains of datums, parts that share a face."""
 
 from __future__ import annotations
 
@@ -687,6 +692,249 @@ class Reads(unittest.TestCase):
         self.assertEqual([name for name in loaded if name.split(".")[0] in ("OCP", "build123d", "numpy")], [])
         self.assertNotIn("cad._engine.document", loaded)
         self.assertNotIn("cad._engine.mesh", loaded)
+
+
+# Parts of one geometry that stay parts of their own (a colour, then two materials, on one shape; the same solid made
+# twice more), each a compound of turned solids; placed by locations that are chains of datums: one datum twice over
+# (a power), one before and after another, and one that places an assembly and its parent alike.
+TURNED = """
+import build123d as bd
+from bd_materials import metals
+from cad import xbf
+
+
+@xbf("turned.xbf")
+def turned():
+    lump = bd.Rot(0, 0, 33) * bd.Box(4, 3, 2) + bd.Rot(17, 29, 41) * bd.Cylinder(1, 3)
+    kids = []
+    for n, color in enumerate([(0.8, 0.1, 0.1), (0.1, 0.8, 0.1), (0.1, 0.1, 0.8)]):
+        painted = bd.Pos(10 * n, 0.1 * n, 0) * bd.Rot(13 * n, 7, 3) * lump
+        painted.label, painted.color = f"lump{n}", bd.Color(*color)
+        kids.append(painted)
+    for n, material in enumerate([metals.aluminum(), metals.brass()]):
+        made = bd.Pos(0, -20 - 10 * n, 0) * lump
+        made.label, made.material = f"made{n}", material
+        kids.append(made)
+    for n in range(2):
+        again = bd.Rot(0, 0, 33) * bd.Box(4, 3, 2) + bd.Rot(17, 29, 41) * bd.Cylinder(1, 3)
+        again = bd.Pos(0, 20 + 10 * n, 0) * again
+        again.label, again.color = f"again{n}", bd.Color(0.3 * n, 0.5, 0.5)
+        kids.append(again)
+    inner = bd.Compound(children=kids, label="inner")
+    where = bd.Location((0.1, 0.2, 0.3), (1, 2, 3), 37.5)
+    other = bd.Location((3, 0.7, 0.9), (0, 1, 1), 11.25)
+    outer = bd.Compound(children=[inner.moved(where), inner.moved(where).moved(where),
+                                  inner.moved(where).moved(other).moved(where), bd.Rot(90, 0, 0) * inner],
+                        label="outer")
+    return bd.Compound(children=[bd.Pos(1e-7, 1 / 3, 2 / 3) * bd.Rot(0.1, 0.2, 0.3) * outer, outer.moved(where), outer],
+                       label="turned")
+"""
+
+# Two solids cut from one, each a part: the face between them is one face of both.
+SHARED = """
+import build123d as bd
+from OCP.BRepAlgoAPI import BRepAlgoAPI_Splitter
+from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeFace
+from OCP.BRepPrimAPI import BRepPrimAPI_MakeBox
+from OCP.collections import List_TopoDS_Shape
+from OCP.gp import gp_Dir, gp_Pln, gp_Pnt
+from OCP.TopAbs import TopAbs_SOLID
+from OCP.TopExp import TopExp_Explorer
+from cad import xbf
+
+
+@xbf("shared.xbf")
+def shared():
+    splitter, objects, tools = BRepAlgoAPI_Splitter(), List_TopoDS_Shape(), List_TopoDS_Shape()
+    objects.Append(BRepPrimAPI_MakeBox(10, 8, 6).Shape())
+    tools.Append(BRepBuilderAPI_MakeFace(gp_Pln(gp_Pnt(4, 0, 0), gp_Dir(1, 0.2, 0)), -50, 50, -50, 50).Face())
+    splitter.SetArguments(objects)
+    splitter.SetTools(tools)
+    splitter.Build()
+    halves, explorer = [], TopExp_Explorer(splitter.Shape(), TopAbs_SOLID)
+    while explorer.More():
+        halves.append(bd.Solid(explorer.Current()))
+        explorer.Next()
+    halves[0].label, halves[1].label = "left", "right"
+    halves[1].color = bd.Color(0.2, 0.4, 0.9)
+    return bd.Compound(children=halves, label="shared")
+"""
+
+# Two versions of one model: the base is the same part in both, the arm another.
+VERSIONS = """
+import build123d as bd
+from cad import xbf
+
+
+@xbf("versions.xbf")
+def versions():
+    base = bd.fillet(bd.Box(30, 20, 5).edges().filter_by(bd.Axis.Z), radius=3)
+    arm = bd.Pos(0, 0, 5) * bd.Box(REACH, 4, 4, align=(bd.Align.MIN, bd.Align.CENTER, bd.Align.MIN))
+    base.label, arm.label = "base", "arm"
+    return bd.Compound(children=[base, arm], label="versions")
+"""
+
+
+def every_answer(doc) -> dict[str, bytes]:
+    """Everything a document answers, by what was asked: its structure, each part's shape bytes, mesh, unmeshed
+    faces, table, groups, measures and the facts of the first and last element of each kind, and its exports."""
+    found = {"structure": doc.structure()}
+    for part, prototype in enumerate(json.loads(found["structure"])["prototypes"]):
+        for name in ("shape_bytes", "mesh", "unmeshed", "elements", "groups", "measure"):
+            found[f"part {part} {name}"] = getattr(doc, name)(part)
+        table = json.loads(found[f"part {part} elements"])
+        for kind in ("face", "edge", "vertex"):
+            for ordinal in {1, len(table[f"{kind}s" if kind != "vertex" else "vertices"])} - {0}:
+                found[f"part {part} {kind} {ordinal}"] = doc.fact(part, kind, ordinal)
+    for format in ("stl", "3mf", "glb", "step"):
+        found[format] = doc.export(format)
+    return found
+
+
+class Parts(unittest.TestCase):
+    """A document opened from a description and parts given, against the one opened from the build's ``.xbf``."""
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        import cad._libcad
+        from cad._engine import document
+
+        cls.libcad, cls.document = cad._libcad, document
+        cls.folder = Path(tempfile.mkdtemp(prefix="engine-parts-")).resolve()
+        cls.trees = {}
+        for name, text in (("plate", PLATE), ("apart", APART), ("turned", TURNED), ("shared", SHARED)):
+            cls.trees[name] = cls.built(name, text)
+
+    @classmethod
+    def tearDownClass(cls) -> None:
+        cls.libcad.parts_keep([])
+        shutil.rmtree(cls.folder, ignore_errors=True)
+
+    @classmethod
+    def built(cls, name: str, text: str):
+        """``text``'s model ``name`` built into the class's folder: the tree its ``.xbf`` was saved from."""
+        script = cls.folder / f"{name}.py"
+        script.write_text(textwrap.dedent(text), encoding="utf-8")
+        reports = engine_build.build(script, [name], cwd=cls.folder)
+        assert reports[-1]["ok"], reports
+        return cls.document.saved(cls.folder / f"{name}.xbf")
+
+    def given(self, tree, stem: str):
+        """What the engine says of ``tree`` and the keys it names, every part the library lacks given."""
+        description, givers = self.document.describe(tree, stem)
+        for key in self.libcad.parts_lacking(list(givers)):
+            self.assertEqual(self.libcad.part_give(givers[key]()), key, "a part is kept by the key it is named by")
+        return description, list(givers)
+
+    def test_the_fixtures_hold_what_they_are_for(self) -> None:
+        from OCP.TopAbs import TopAbs_FACE
+        from OCP.TopExp import TopExp
+        from OCP.collections import IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher
+
+        turned, keys = self.given(self.trees["turned"], "turned")
+        parts = [entry for entry in turned["order"] if "part" in entry]
+        self.assertEqual((len(parts), len(keys)), (5, 2), "five parts of one geometry: its shape and its copy")
+        self.assertEqual([entry["part"] for entry in parts].count(parts[0]["part"]), 3, "the same solid made thrice")
+        self.assertEqual(len({entry["key"] for entry in parts}), 1)
+        chains = [component["at"] for entry in turned["order"] if "assembly" in entry
+                  for component in entry["components"]]
+        self.assertTrue(any(power == 2 for chain in chains for _datum, power in chain), "a datum twice over")
+        self.assertTrue(any(len(chain) == 3 and chain[0][0] == chain[2][0] for chain in chains))
+        root = turned["order"][turned["root"]]["components"]
+        self.assertIn(root[1]["at"], chains[:-3], "one location places an assembly and its parent")
+        apart, keys = self.given(self.trees["apart"], "apart")
+        self.assertEqual((len([entry for entry in apart["order"] if "part" in entry]), len(keys)), (4, 4))
+        left, right = (IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher() for _ in range(2))
+        for part, faces in zip(self.trees["shared"].parts, (left, right)):
+            TopExp.MapShapes_s(part.shape, TopAbs_FACE, faces)
+        self.assertEqual(sum(right.Contains(left.FindKey(at)) for at in range(1, left.Extent() + 1)), 1,
+                         "one face of both parts")
+
+    def test_a_document_of_parts_answers_what_its_xbf_answers(self) -> None:
+        for name, tree in self.trees.items():
+            with self.subTest(name):
+                path = self.folder / f"{name}.xbf"
+                description, _keys = self.given(tree, path.stem)
+                with self.libcad.open(path.read_bytes(), stem=path.stem) as read, \
+                        self.libcad.open_parts(description) as made:
+                    want, got = every_answer(read), every_answer(made)
+                    self.assertEqual(list(got), list(want))
+                    for asked in want:
+                        self.assertEqual(got[asked], want[asked], f"{name}: {asked}")
+                    refusals = []
+                    for doc in (read, made):
+                        with self.assertRaises(self.libcad.Refused) as refused:
+                            doc.xbf()
+                        refusals.append(str(refused.exception))
+                    self.assertEqual(refusals[0], refusals[1], "neither is written as an .xbf")
+
+    def test_the_description_is_plain_values_and_reads_the_same_as_its_json(self) -> None:
+        description, _keys = self.given(self.trees["turned"], "turned")
+        text = json.dumps(description, allow_nan=False)
+        self.assertEqual(json.loads(text), description)
+        with self.libcad.open_parts(description) as one, self.libcad.open_parts(text) as two, \
+                self.libcad.open_parts(text.encode()) as three:
+            self.assertEqual(one.structure(), two.structure())
+            self.assertEqual(one.structure(), three.structure())
+
+    def test_a_description_naming_a_part_not_given_is_refused_by_its_key(self) -> None:
+        description, keys = self.given(self.trees["plate"], "plate")
+        self.libcad.parts_keep(keys[1:])
+        self.assertEqual(self.libcad.parts_lacking(keys), [keys[0]])
+        with self.assertRaisesRegex(self.libcad.Refused, f"^the description names 1 part not given: {keys[0]}$"):
+            self.libcad.open_parts(description)
+        self.given(self.trees["plate"], "plate")
+        with self.libcad.open_parts(description) as doc:
+            self.assertTrue(doc.structure())
+
+    def test_a_part_two_versions_name_is_given_once_and_is_one_part_of_both(self) -> None:
+        self.libcad.parts_keep([])
+        first = self.built("versions", "REACH = 20\n" + VERSIONS)
+        described, keys = self.document.describe(first, "versions")
+        self.assertEqual(self.libcad.parts_lacking(list(keys)), list(keys))
+        described, keys = self.given(first, "versions")
+        base, arm = (entry["part"] for entry in described["order"] if "part" in entry)
+        one = self.libcad.open_parts(described)
+        self.addCleanup(one.close)
+        # The base's mesh given as the arm's, a buffer no meshing of the base makes: where it is answered, the base is
+        # the one part this document holds, not one read or meshed again.
+        marker = one.mesh(1)
+        self.assertNotEqual(one.mesh(0), marker)
+        one.give_mesh(0, marker)
+        second = self.built("versions", "REACH = 25\n" + VERSIONS)
+        described, keys = self.document.describe(second, "versions")
+        self.assertEqual([entry["part"] for entry in described["order"] if "part" in entry][0], base)
+        lacking = self.libcad.parts_lacking(list(keys))
+        self.assertEqual(len(lacking), 1, "the arm alone is another part")
+        self.assertNotIn(lacking[0], (base, arm))
+        self.assertEqual(self.libcad.part_give(keys[lacking[0]]()), lacking[0])
+        two = self.libcad.open_parts(described)
+        self.addCleanup(two.close)
+        self.assertEqual(two.mesh(0), marker, "the base is the part the first version holds, with its mesh")
+        self.assertEqual(json.loads(two.structure())["prototypes"][0]["key"], base)
+        # The first version closed and its arm let go: the second answers as before.
+        one.close()
+        self.assertEqual(self.libcad.parts_keep(list(keys)), 1)
+        self.assertEqual(self.libcad.parts_lacking([arm, *keys]), [arm])
+        # Every part let go while the second version is open: it holds its own, and the base given again before it
+        # closes is that one still.
+        self.assertEqual(self.libcad.parts_keep([]), 2)
+        self.assertEqual(self.libcad.parts_lacking(list(keys)), list(keys))
+        self.assertEqual(two.mesh(0), marker)
+        with self.assertRaisesRegex(self.libcad.Refused, "names 2 parts not given"):
+            self.libcad.open_parts(described)
+        for key, give in keys.items():
+            self.assertEqual(self.libcad.part_give(give()), key)
+        with self.libcad.open_parts(described) as three:
+            self.assertEqual(three.mesh(0), marker)
+        # No document holds it and it is let go: given again it is read and meshed anew.
+        two.close()
+        self.assertEqual(self.libcad.parts_keep([]), 2)
+        self.given(second, "versions")
+        with self.libcad.open_parts(described) as four, \
+                self.libcad.open((self.folder / "versions.xbf").read_bytes(), stem="versions") as read:
+            self.assertNotEqual(four.mesh(0), marker)
+            self.assertEqual(four.mesh(0), read.mesh(0))
 
 
 if __name__ == "__main__":

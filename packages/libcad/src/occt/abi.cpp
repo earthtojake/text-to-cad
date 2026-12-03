@@ -310,6 +310,19 @@ uint32_t cad_parts_keep(const char* keys, uint32_t keys_len) {
   return guarded<uint32_t>(0, [&] { return cad::size32(cad::keep_parts(cad::keys_of(keys, keys_len)), "the parts"); });
 }
 
+int32_t cad_open_parts(const char* description, uint32_t description_len) {
+  return guarded<int32_t>(0, [&] {
+    if (!description || !description_len) throw std::invalid_argument("no description");
+    cad::allow_read(read_budget(description_len, XBF_TIMES));
+    // The document is made of shapes other documents hold too, by a shape tool whose naming is the process's: under
+    // the lock a read and a STEP written take.
+    std::unique_lock<std::mutex> making(exchange);
+    auto doc = cad::open_parts(description, description_len);
+    making.unlock();
+    return opened(std::move(doc));
+  });
+}
+
 int32_t cad_open_dxf(const uint8_t* data, uint32_t size) {
   return guarded<int32_t>(0, [&] {
     if (!data || !size) throw std::invalid_argument("no data");

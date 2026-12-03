@@ -600,19 +600,25 @@ void read_declarations(Part& part, const std::optional<std::string>& text) {
 }
 
 // document._prototype.
-std::unique_ptr<Part> make_part(int index, const TDF_Label& label, const TopoDS_Shape& shape, bool step) {
+std::unique_ptr<Part> make_part(int index, const TDF_Label& label, const TopoDS_Shape& shape, bool step,
+                                const std::shared_ptr<Geometry>& pooled) {
   auto part = std::make_unique<Part>();
   part->index = index;
-  part->geometry = std::make_shared<Geometry>();
-  Geometry& geometry = *part->geometry;
-  geometry.shape = shape.Located(TopLoc_Location());
-  // A STEP's transfer is judged by what came out of it, as the engine's measure of it would: a part whose box (its
-  // faces', and its edges' and vertices' where it has none) is no finite number within SANE is garbage the engine
-  // serves as such, so the file is refused.
-  if (step) refuse_insane(geometry.shape);
-  geometry.bytes = shape_bytes(geometry.shape);
-  geometry.key = blake2b_hex(geometry.bytes.data(), geometry.bytes.size());
-  part->key = geometry.key;
+  if (pooled) {
+    // A part given by key (Reading::pooled): its geometry is the one kept, its bytes and key made when it was given.
+    part->geometry = pooled;
+  } else {
+    part->geometry = std::make_shared<Geometry>();
+    Geometry& geometry = *part->geometry;
+    geometry.shape = shape.Located(TopLoc_Location());
+    // A STEP's transfer is judged by what came out of it, as the engine's measure of it would: a part whose box (its
+    // faces', and its edges' and vertices' where it has none) is no finite number within SANE is garbage the engine
+    // serves as such, so the file is refused.
+    if (step) refuse_insane(geometry.shape);
+    geometry.bytes = shape_bytes(geometry.shape);
+    geometry.key = blake2b_hex(geometry.bytes.data(), geometry.bytes.size());
+  }
+  part->key = part->geometry->key;
   part->color = label_color(label);
   part->material = label_material(label);
   NCollection_Sequence<TDF_Label> subs;
@@ -696,6 +702,8 @@ class Walker {
   // A STEP's parts are keyed by the file and their labels (Reading::keyed): `keyed` and the label's entry.
   std::string keyed;
   std::map<int, std::string> label_entries;  // each part's label entry, for that
+  // The geometries of parts given by key (Reading::pooled), by the shape each label holds; none for a file's.
+  const std::map<const TopoDS_TShape*, std::shared_ptr<Geometry>>* pooled = nullptr;
 
   // A STEP's keys: by the part's geometry key, `keyed` and the entry of the last part of that geometry
   // (a dict by geometry key), so parts of one geometry share one key, as they share their answers.
@@ -769,7 +777,12 @@ class Walker {
     int index;
     if (found == by_entry.end()) {
       index = by_entry[entry] = (int)doc.parts.size();
-      doc.parts.push_back(make_part(index, label, shape, step));
+      std::shared_ptr<Geometry> kept;
+      if (pooled && !shape.IsNull()) {
+        auto given = pooled->find(shape.TShape().get());
+        if (given != pooled->end()) kept = given->second;
+      }
+      doc.parts.push_back(make_part(index, label, shape, step, kept));
       if (!keyed.empty()) label_entries[index] = entry;
       if (auto claim = label_text(label, KEY_GUID)) claims[index] = *claim;
     } else {
@@ -989,6 +1002,7 @@ std::unique_ptr<Document> read_document(const occ::handle<TDocStd_Document>& xdo
   Walker walker(*doc);
   walker.step = reading.step;
   if (!reading.keyed.empty()) walker.keyed = reading.keyed;
+  if (!reading.pooled.empty()) walker.pooled = &reading.pooled;
   occ::handle<XCAFDoc_ShapeTool> shapes = XCAFDoc_DocumentTool::ShapeTool(xdoc->Main());
   NCollection_Sequence<TDF_Label> free;
   shapes->GetFreeShapes(free);

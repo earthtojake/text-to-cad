@@ -124,6 +124,10 @@ struct Geometry {
   std::shared_ptr<const std::string> mesh;
   std::set<int> unmeshed;
   std::map<int, std::string> verdicts;
+  // The shape again, each a topology of its own over the same geometry whose canonical bytes are these bytes: what
+  // a document's second, third... part of this geometry holds, since a document's shape tool gives one shape one
+  // label (description.cpp). Made at the first document that needs one and kept.
+  std::vector<TopoDS_Shape> again;
 };
 
 // The part's name, colour, material and its faces' (Looks, mesh/scene.hpp) are what the mesh writers read of it.
@@ -153,6 +157,10 @@ struct Document : Assembly {
 
 // `stem` names the document where its file does not (Python's path.stem): an unnamed root, several roots.
 std::unique_ptr<Document> open_xbf(const uint8_t* data, size_t size, const std::string& stem);
+// description.cpp: a document made of a description and the parts given by the keys it names (cad_open_parts), with
+// no file: the document a conversion of the description makes (convert.cpp), read as an .xbf's is. Text that is no
+// description, and one naming a part not given, are refused by what they are.
+std::unique_ptr<Document> open_parts(const char* description, size_t size);
 // A part's canonical shape bytes opened by themselves, as the engine hands a part to a process of its own: one part
 // (index 0) whose bytes are those given, keyed by their digest; no structure, nothing to export.
 std::unique_ptr<Document> open_shape(const uint8_t* data, size_t size);
@@ -197,6 +205,9 @@ std::vector<occ::handle<Standard_Transient>>& failed_reads();
 struct Reading {
   bool step = false;
   std::string keyed;
+  // A document made of parts given by key (description.cpp): the geometry kept for the shape each part's label
+  // holds, which the part takes as it is in place of one made of the label's shape.
+  std::map<const TopoDS_TShape*, std::shared_ptr<Geometry>> pooled;
 };
 // document.Loaded over an XCAF document already read: its parts, instances, tree and records.
 std::unique_ptr<Document> read_document(const occ::handle<TDocStd_Document>& xdoc, const std::string& stem,
