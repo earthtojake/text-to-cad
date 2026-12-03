@@ -323,11 +323,36 @@ export class Doc {
   /** A DXF's drawing (include/viewcore.h, vc_drawing: schema 4), its JSON's bytes and parsed. */
   drawingBytes() { return this.core.result("vc_drawing", this.h); }
   drawing() { return json(this.drawingBytes()); }
-  /** The whole document as a file, as `cad export` writes it: `format` one of EXPORTS' keys. */
-  exportBytes(format) {
+  /**
+   * The whole document as a file, as `cad export` writes it: `format` one of EXPORTS' keys, or "xbf" for a STEP's
+   * document (`xbfBytes`, its writer record naming `release`).
+   */
+  exportBytes(format, release = "") {
+    if (format === "xbf") return this.xbfBytes(release);
     const fn = EXPORTS[format];
     if (!fn) throw new ViewCoreError(`the core exports no ${format}`);
     return this.core.result(fn, this.h);
+  }
+  /**
+   * A STEP's document as the .xbf `cad export FILE.step OUT.xbf` writes (vc_xbf): its writer record names `release`,
+   * the cad release the host is ("" for 0+unknown). A document read from an .xbf refuses it.
+   */
+  xbfBytes(release = "") {
+    const core = this.core, h = this.h;
+    const said = new TextEncoder().encode(String(release || ""));
+    if (said.length > 64) throw new ViewCoreError("the release an .xbf's writer record names is at most 64 characters");
+    const at = said.length ? core.enter(() => {
+      const ptr = core.x.vc_alloc(said.length) >>> 0;
+      if (!ptr) core.fail("vc_alloc");
+      new Uint8Array(core.memory.buffer, ptr, said.length).set(said);
+      return ptr;
+    }) : 0;
+    try {
+      return core.result("vc_xbf", h, at, said.length);
+    } finally {
+      // Freed only where the call returned: an instance a trap left is entered no more (`enter`).
+      if (at && !core.trapped) core.x.vc_free(at);
+    }
   }
   close() {
     if (this.handle && this.generation === this.core.generation) this.core.x.vc_close(this.handle);

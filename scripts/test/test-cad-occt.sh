@@ -17,7 +17,9 @@
 # crashed thread -- and no more of the reads trap, or hang past 10 s, than the ceilings allow (MOST_*, SAMPLE_*); and
 # drawings (tools/dxf_fixtures.py, written by ezdxf): each drawn by the module and by the package's library, the same
 # bytes, then mutated as the documents are, none trapping or hanging (MOST_*_DXF); and mesh files
-# (tools/mesh_fixtures.py), each converted to the other two kinds by the module and the native build, the same bytes. And
+# (tools/mesh_fixtures.py), each converted to the other two kinds by the module and the native build, the same bytes;
+# and each STEP written as an .xbf (vc_xbf) by the native build, the bytes `cad export FILE.step OUT.xbf` writes, and by
+# the module (tools/xbfs.mjs), which the native build reads back to the same structure, its parts' keys aside. And
 # the package as it ships: its wheel installed into a fresh environment, which answers a document there; its own unit
 # tests (tests/python/packages/cad_occt) against the library it installed; and that library held to the native build
 # as the module is, by the same bars. The module, the native build on the engine's kernel (tools/native.sh) and the
@@ -233,3 +235,65 @@ for name in sys.argv[3:]:
         lib.vc_free(at)
 ' "$NATIVE" "$WORK/meshes-native" "$WORK"/meshes/*
 diff -r "$WORK/meshes-module" "$WORK/meshes-native"
+echo "==> a STEP's .xbf: the native build's are cad export's bytes, the module's read back as the native build's reads"
+RELEASE=$("$PYTHON_BIN" -c 'from cad.engine.previous import version; print(version())')
+mkdir -p "$WORK/xbf-cad" "$WORK/xbf-native"
+for file in "${steps[@]}"; do cad export "$file" "$WORK/xbf-cad/$(basename "${file%.*}").xbf"; done
+node "$CORE/tools/xbfs.mjs" --wasm "$MODULE" --release "$RELEASE" --out "$WORK/xbf-module" "${steps[@]}"
+"$PYTHON_BIN" -I -c '
+import ctypes, json, pathlib, sys
+sys.path.insert(0, sys.argv[1])
+from compare import diff
+lib = ctypes.CDLL(sys.argv[2])
+u32p = ctypes.POINTER(ctypes.c_uint32)
+for name in ("vc_open_step", "vc_open_xbf"):
+    getattr(lib, name).argtypes = [ctypes.c_char_p, ctypes.c_uint32, ctypes.c_char_p, ctypes.c_uint32]
+lib.vc_xbf.argtypes = [ctypes.c_int32, ctypes.c_char_p, ctypes.c_uint32, u32p]
+lib.vc_structure.argtypes = [ctypes.c_int32, u32p]
+lib.vc_xbf.restype = lib.vc_structure.restype = ctypes.c_void_p
+lib.vc_last_error.restype = ctypes.c_char_p
+lib.vc_free.argtypes = [ctypes.c_void_p]
+lib.vc_close.argtypes = [ctypes.c_int32]
+release, work = sys.argv[3].encode(), pathlib.Path(sys.argv[4])
+
+def answer(at, size):
+    if not at:
+        raise SystemExit(lib.vc_last_error().decode())
+    try:
+        return ctypes.string_at(at, size.value)
+    finally:
+        lib.vc_free(at)
+
+def opened(data, kind, stem):
+    doc = getattr(lib, f"vc_open_{kind}")(data, len(data), stem.encode(), len(stem.encode()))
+    if not doc:
+        raise SystemExit(lib.vc_last_error().decode())
+    return doc
+
+def structure(data, stem):
+    doc, size = opened(data, "xbf", stem), ctypes.c_uint32()
+    try:
+        found = json.loads(answer(lib.vc_structure(doc, ctypes.byref(size)), size))
+    finally:
+        lib.vc_close(doc)
+    for prototype in found["prototypes"]:
+        prototype.pop("key")  # the geometry key: a last bit the C maths libraries move moves it
+    return found
+
+for name in sys.argv[5:]:
+    path = pathlib.Path(name)
+    doc, size = opened(path.read_bytes(), "step", path.stem), ctypes.c_uint32()
+    try:
+        made = answer(lib.vc_xbf(doc, release, len(release), ctypes.byref(size)), size)
+    finally:
+        lib.vc_close(doc)
+    (work / "xbf-native" / f"{path.stem}.xbf").write_bytes(made)
+    module = (work / "xbf-module" / f"{path.stem}.xbf").read_bytes()
+    found = diff(structure(made, path.stem), structure(module, path.stem), 1e-12, 1e-9, ordered=False)
+    wrote = "the same bytes" if module == made else "other bytes"
+    read = found or "the same"
+    print(f"{path.stem}: the module wrote {wrote}, read back {read}")
+    if found:
+        raise SystemExit(1)
+' "$CORE/tools" "$NATIVE" "$RELEASE" "$WORK" "${steps[@]}"
+diff -r "$WORK/xbf-cad" "$WORK/xbf-native"

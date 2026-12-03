@@ -14,7 +14,8 @@
 //            memory doing so; gone: no document is open here, or it is gone; malformed: its answer about the document
 //            is not JSON, as a number it could not write, NaN or infinite, leaves it; budget: it needs more memory than
 //            the budget lets an instance here take, a document too large for this device; unavailable: the module is
-//            none this host runs, reporting no ABI or another, which no document changes)
+//            none this host runs, reporting no ABI or another, which no document changes; refused: the core refused
+//            a mesh file's conversion, in its own line, and its instance is as it was)
 // ops:
 //   init   { module, budget? } | { url } -> { abi, instantiateMs, memoryBytes, occt, budgeted }
 //          (`budget`: the most memory each instance here may take, in bytes, set in every instance at its start;
@@ -22,18 +23,22 @@
 //   open   { bytes: Uint8Array, stem?, format?, budget? }  -> { doc: 1 }   (bytes transferred in; budget: this
 //          document's share of the Worker's budget, at most it; stem: the name the document
 //          goes by where its file names none; format "step" for a STEP's bytes, "dxf" for a DXF's, a drawing that
-//          answers drawing alone). Refused while a document is open here.
+//          answers drawing alone; "stl", "3mf" or "glb" for a mesh file's, held as it is and answering exportBytes
+//          alone, written by vc_convert_mesh, `stem` its file's name). Refused while a document is open here.
 //   structureBytes|shapeBytes|mesh|groupsBytes|elementsBytes|measureBytes  { part } -> Uint8Array
 //   factBytes { part, kind, ordinal } -> Uint8Array
 //   structure|groups|elements|measure|fact -> parsed JSON (same args as the *Bytes forms)
-//   exportBytes { format }               -> Uint8Array: the document as a file (format: step, stl, threemf, glb)
+//   exportBytes { format, release? }     -> Uint8Array: the document as a file (format: step, stl, threemf, glb; xbf
+//                                           for a STEP's, its writer record naming `release`); a mesh file's, it
+//                                           as another of the three mesh kinds (stl, threemf, glb)
 //   drawingBytes|drawing {}              -> a DXF's drawing (include/viewcore.h, vc_drawing): its JSON's bytes, parsed
 //   close  {}                            the document and its instance let go (its memory with it)
 //   memory {}                            -> { memoryBytes }: the instance's, 0 with none
 // `ms` is the time the worker spent in the call. Once its handler is set the worker says so, once: { ready: true }
 // (a page waits for it before its first request, so none is sent to a worker still loading its modules). Requests
 // are answered one at a time, in the order they came.
-import { Core, isFault } from "./viewcore.js";
+import { Core, isFault, ViewCoreError } from "./viewcore.js";
+import { convertMesh, MESH_FORMATS } from "../../../core/src/lib/xbf/meshConversion.js";
 
 // A trap with the memory at its ceiling is the module having run out of it (an allocation that failed).
 const OUT_OF_MEMORY_BYTES = 3.75 * 2 ** 30;
@@ -47,6 +52,20 @@ const BINARY = new Set(["exportBytes", "structureBytes", "shapeBytes", "mesh", "
 const JSONOPS = new Set(["structure", "groups", "elements", "measure", "fact", "drawing"]);
 
 const gone = () => Object.assign(new Error("no document is open in this worker"), { gone: true });
+
+// The viewer's names for the mesh kinds a mesh file is written as, by the core's.
+const MESH_TO = Object.freeze({ stl: "stl", threemf: "3mf", glb: "glb" });
+
+/** A mesh file held as it is: each export of it converted from its bytes (vc_convert_mesh), in its instance. */
+function meshFile(held, bytes, from, name) {
+  return {
+    exportBytes(format) {
+      const to = MESH_TO[format];
+      if (!to) throw new ViewCoreError(`a mesh file is written as no ${format}: stl, threemf or glb`);
+      return held.enter(() => convertMesh(held.x, bytes, { from, to, name }));
+    },
+  };
+}
 
 async function handle(m) {
   switch (m.op) {
@@ -67,8 +86,9 @@ async function handle(m) {
       // This document's share of the budget, where the page splits it among the instances that read the document.
       core.setBudget(Number(m.budget) > 0 ? Math.min(Number(m.budget), budget || Infinity) : budget);
       core.used = true;
-      doc = m.format === "step" ? core.openStep(m.bytes, m.stem) : m.format === "dxf" ? core.openDxf(m.bytes)
-        : core.openXbf(m.bytes, m.stem);
+      doc = MESH_FORMATS.includes(m.format) ? meshFile(core, m.bytes, m.format, m.stem || "mesh")
+        : m.format === "step" ? core.openStep(m.bytes, m.stem) : m.format === "dxf" ? core.openDxf(m.bytes)
+          : core.openXbf(m.bytes, m.stem);
       return { doc: 1 };
     }
     case "close": {
@@ -83,7 +103,7 @@ async function handle(m) {
       if (BINARY.has(m.op) || JSONOPS.has(m.op)) {
         const args = m.op === "structure" || m.op === "structureBytes" || m.op === "drawing" || m.op === "drawingBytes" ? [] :
           m.op === "fact" || m.op === "factBytes" ? [m.part, m.kind, m.ordinal] :
-          m.op === "exportBytes" ? [m.format] : [m.part];
+          m.op === "exportBytes" ? [m.format, m.release] : [m.part];
         if (!JSONOPS.has(m.op)) return doc[m.op](...args);
         try {
           return doc[m.op](...args);
@@ -123,7 +143,9 @@ async function answer(e) {
     self.postMessage({ id: m.id, ok: false, error: String(err && err.message || err),
       ...(fault ? { fault: true } : {}), ...(memory ? { memory: true } : {}), ...(err?.gone ? { gone: true } : {}),
       ...(err?.malformed ? { malformed: true } : {}), ...(overBudget ? { budget: true } : {}),
-      ...(err?.unavailable ? { unavailable: true } : {}) });
+      ...(err?.unavailable ? { unavailable: true } : {}),
+      // The core's refusal of a mesh file (vc_convert_mesh's line): the export's answer, not the instance's fault.
+      ...(err?.name === "MeshConversionError" ? { refused: true } : {}) });
   }
 }
 
