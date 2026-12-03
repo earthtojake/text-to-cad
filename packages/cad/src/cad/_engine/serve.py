@@ -3,9 +3,11 @@
 A page reads a document's bytes itself (an ``.xbf``'s or a STEP's file, a preview's ``.xbf``: ``cad_server.viewer``'s
 document routes) and derives what it draws from them; it asks nothing of this module, whose server the viewer's
 application holds to know each file by its id (``remember``, ``file_of``), each build (``build_of``), each preview
-(``preview_source``) and each document a page shows (``watch``, ``in_page``). The engine's own clients -- ``cad
-inspect`` through the daemon's door (``read``), a snapshot, an export's check -- read the document here, where it is
-held (``Served``) and measured, each by its id (``ids.file_id``: a file's, and so a model's, its ``.xbf``'s, by
+(``preview_source``) and each document a page shows (``watch``, ``in_page``). The engine's own reads of a document's
+file -- an inspection, a still, an export -- are its reader's (``cad._engine.readers``), and nothing of the package
+reaches the reads below any more (``route``, ``read``, ``document``, ``measure``, ``mesh_all``, the STEP and DXF
+reader processes, ``Mesher``): they stay, with their tests, until they are removed. They read the document here, where
+it is held (``Served``) and measured, each by its id (``ids.file_id``: a file's, and so a model's, its ``.xbf``'s, by
 which every map here is keyed). In this module's own vocabulary, ``GET /api/doc/<id>`` is one document's structure (``document.Loaded.structure``): its parts with their names,
 keys, colours, materials and element names, its instances with world matrices, its tree, and its version, and
 for each part already meshed (a snapshot's) the faces its mesher left without triangles (``unmeshed``) with

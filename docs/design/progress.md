@@ -87,11 +87,11 @@ Each model's report holds its last frame (`progress`), so a failed build
 says where it was; a worker that dies during a build fails it with where it was in the words.
 
 **An export's, a snapshot's and a measurement's stages** reach their caller the same way. An export
-runs in the command's own process, which reads the document's file, under a job of kind `export`
-(`worker.job_progress`): `read` as it reads the file, then `write` for each destination. A snapshot's are three: `scene` while the document is served, meshed and its scene made,
-`draw` while the frame is drawn, `write` as the PNG is written -- said wholly by the verb's own process, which
-draws every file's still
-(`render.service.draw_here_each`, `render.stills.draw_each`). A measurement's are `inspect`'s summary
+runs under a job of kind `export` in the command's own process (`worker.job_progress`): `read` as the document's
+file is read, then `write` for each destination -- said by the file's reader, where it reads and writes it, and relayed
+as the command's own. A snapshot's are three: `scene` while the document is read, meshed and its scene made, `draw`
+while the frame is drawn, `write` as the PNG is written -- the first two said by the file's reader where it draws it
+(`readers.draw`), else by the command's own process (`render.stills.draw_each`, `render.service.draw_here_each`). A measurement's are `inspect`'s summary
 measuring a volume per part, in the process that asks (`api._summary`). `cad export`, `cad
 snapshot` and `cad inspect` draw them as `python model.py` draws a build's: the one bar, on a
 terminal, nothing piped (`api.export(progress=)`, `api.snapshot(progress=)` and

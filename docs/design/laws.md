@@ -269,8 +269,9 @@ renumbers the list and every citation in the same change.
     where none can run (**A script's worker**). The viewer is started, detached and never waited for, by
     `cad mcp`, `cad viewer` and the kept `cad server start`, and by no run (`cad run` is headless); a newer release's
     start replaces an older viewer, forward only. Kernel work runs in a worker or in
-    the command that asked, never in the viewer. A document's file (an `.xbf`, a STEP) is read for a still or an
-    inspection by its reader, one process per file and no kernel, else by the command that asked; never by a build's
+    the command that asked, never in the viewer. A document's file (an `.xbf`, a STEP) is read for a still, an
+    inspection or an export at the default mesh by its reader, one process per file and no kernel, else by the
+    command that asked; never by a build's
     worker. An id is found from its path alone (the engine's **Architecture**, **Starting and updating** and **The
     workers and the viewer**).
 20. **Operations on documents are the verbs the CLI exposes; process control is the CLI's alone.**

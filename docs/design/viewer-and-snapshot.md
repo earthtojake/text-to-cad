@@ -179,7 +179,8 @@ or schematic either: the page plots each itself, from the project's files the en
 (nothing refills them). Viewing a board needs no KiCad: KiCad's own CLI (kicode's, the `kicad` integration's)
 performs DRC, ERC and the exports, each fetching kicode on its first need.
 
-**A document's reader.** Every read of an `.xbf` or a STEP -- a still, an inspection -- is asked of that file's
+**A document's reader.** Every read of an `.xbf` or a STEP -- a still, an inspection, an export at the default mesh --
+is asked of that file's
 reader (`engine/readers.py`, `engine/reading.py`): one process per document file, keyed by the file's canonical path,
 the Python it runs in and cad's release, kept in the engine's record beside the scripts' workers
 (`<engine>/readers/`, **Workers**) and reached as a worker is, through its door. It runs cad's own code in the Python of
@@ -187,7 +188,8 @@ the installation the asking process belongs to, never a script's environment, an
 It serves one request at a time; before each it looks at the file's state, takes the digest of its bytes only where
 that changed, and takes a new version by meshing only the parts whose geometry keys are new (`render/kept.py`'s
 `Kept`); an inspection's facts are measured once per part by the same keys (`serve.Server.measure`). It answers
-bytes -- a still's PNG, an inspection's JSON -- and the command writes them. Idle five seconds, it gives back what its
+bytes -- a still's PNG, an inspection's JSON, an export's file (the last export's kept for the file unchanged) -- and
+the command writes them. Idle five seconds, it gives back what its
 stills allocated (the renderer's frame samples, its light -- the environment's cube map and baked texels, read back
 from the cache folder by the next still --, the parts its facts opened, and the heap's free pages on Linux); idle
 `CAD_READER_IDLE_SECONDS` (20 minutes), it exits. `cad status` lists the readers (`--json`: `readers`,
@@ -195,7 +197,7 @@ from the cache folder by the next still --, the parts its facts opened, and the 
 (else the processor count) live at once, the least recently used idle one asked to go to make room. Where no reader
 can be had (`CAD_READER=0`, a record folder refused, a start that fails, a process that is itself a reader or a
 worker) the command reads the file in its own process with the same component, the same bytes. No command asks a
-build's worker for a still or an inspection.
+build's worker for a still, an inspection or an export.
 
 **How a still is drawn.** Every still -- an `.xbf`, a STEP, a mesh file, a robot, a DXF -- is drawn in software: no
 OpenGL, no display, no OCP (`render/kept.py`, `render/stills.py`, `render/core.py`); an `.xbf` or a STEP by its

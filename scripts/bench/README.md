@@ -64,7 +64,7 @@ prints the machine's load before and after. Its copies, cache folder and parts a
 
 `loop_bench.py` copies the model's folder under `--out` (else `tmp/bench/loop-<time>`), builds it (`cad run`), then
 round after round makes the small edit (`--edit OLD NEW`, then back), builds again and times each read verb of the
-model's `.xbf` (`snapshot`, `inspect`, `inspect-ref`; `--verb` names some), each a fresh `cad` process: its first run
+model's `.xbf` (`snapshot`, `inspect`, `inspect-ref`, `export` to a GLB; `--verb` names some), each a fresh `cad` process: its first run
 after the rebuild (`first`), then `--repeats` more (`repeat`). It prints the machine's load before and after and per
 verb and case the median and least wall time, and writes `rows.jsonl`; its cache, state and engine folders are its
 own, and it stops every worker and reader it started. `--src DIR` puts `DIR/packages/cad/src` first on `PYTHONPATH`,
