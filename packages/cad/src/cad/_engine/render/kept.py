@@ -260,6 +260,7 @@ class Kept:
         not hold is a ``KeyError``."""
         import concurrent.futures
 
+        from cad._engine.render.stills import measure_part
         from cad._engine.serve import _held, _kept_by
 
         self.inspected(version)
@@ -281,7 +282,7 @@ class Kept:
         fresh = [key for key in wanted if key not in found]
         if fresh:
             with concurrent.futures.ThreadPoolExecutor(max(1, min(len(fresh), os.cpu_count() or 1))) as threads:
-                futures = {threads.submit(_measure, self.shapes[key]): key for key in fresh}
+                futures = {threads.submit(measure_part, self.shapes[key]): key for key in fresh}
                 for future in concurrent.futures.as_completed(futures):
                     key = futures[future]
                     found[key] = self.facts[by[key]] = future.result()
@@ -355,15 +356,6 @@ class Kept:
         stay."""
         self.idle()
         self.held.close()
-
-
-def _measure(data: bytes) -> Any:
-    """A part's facts as a whole, from its shape bytes, by libcad (``measure``) in a part of its own (parts are
-    measured at once on threads)."""
-    import cad._libcad
-
-    with cad._libcad.open_shape(data) as part:
-        return json.loads(part.measure(0))
 
 
 def _ms(start: float, end: float) -> int:

@@ -16,8 +16,9 @@ that is a reader or a worker itself, a record folder refused, a start or a door 
 answered. The caller then reads the file itself, in its own process, with the same component (``here``): that is the
 only other way, and it draws the same bytes.
 
-``draw(path, stills)`` is a still's: each still's PNG bytes and report, drawn by the reader (``snapshot``), which
-returns the bytes; the caller writes the file.
+``draw(path, stills)`` is a still's: each still's PNG bytes and report, drawn by the reader (``snapshot``);
+``export(path, destinations)`` an export's at the default mesh: each file's bytes (``export``); an inspection's reads
+are ``api._inspected``'s (``inspect``). The reader returns bytes; the caller writes the files.
 """
 
 from __future__ import annotations
@@ -31,7 +32,7 @@ from typing import Any, Callable
 from cad._state import places
 from cad._engine import record
 
-__all__ = ["OPT_OUT", "DOCUMENTS", "ask", "draw", "here", "interpreter", "key", "last_reason", "listed", "reach",
+__all__ = ["OPT_OUT", "DOCUMENTS", "ask", "draw", "export", "here", "interpreter", "key", "last_reason", "listed", "reach",
            "retire_all"]
 
 # ``CAD_READER=0`` reads every document in the asking process, with no reader.
@@ -158,14 +159,9 @@ def draw(path: Path, stills: list[Any]) -> list[tuple[bytes, dict[str, Any]]]:
     """Each of ``stills`` (``snapshot.Still``) of the document at ``path`` drawn by its reader -- else in this process
     (``here``) --: the PNG's bytes and the report, as ``stills.draw_each`` draws them. Its stages are this process's
     job's (``progress.say``). What the reader refuses is refused in its words (``snapshot.SnapshotRefused``)."""
-    from cad._engine.progress import say
     from cad._engine.snapshot import SnapshotRefused
 
-    def said(frame: dict[str, Any]) -> None:
-        if frame.get("stage"):
-            say(str(frame["stage"]), **{name: frame[name] for name in ("detail", "count") if name in frame})
-
-    found = ask(path, {"op": "snapshot", "stills": [still.as_json() for still in stills]}, said)
+    found = ask(path, {"op": "snapshot", "stills": [still.as_json() for still in stills]}, _said)
     if found is None:
         return here(path, stills)
     answer, data = found
@@ -173,11 +169,41 @@ def draw(path: Path, stills: list[Any]) -> list[tuple[bytes, dict[str, Any]]]:
         if answer.get("code") == "refused":
             raise SnapshotRefused(str(answer.get("failed")), part=str(answer.get("part") or "source"))
         raise RuntimeError(f"the document's reader failed:\n{answer.get('failed')}")
-    drawn, at = [], 0
-    for report, length in zip(answer["done"]["reports"], answer["done"]["lengths"]):
-        drawn.append((data[at:at + length], report))
+    return list(zip(_bytes(data, answer["done"]["lengths"]), answer["done"]["reports"]))
+
+
+def _said(frame: dict[str, Any]) -> None:
+    """A reader's progress frame said as this process's job's stage (``progress.say``)."""
+    from cad._engine.progress import say
+
+    if frame.get("stage"):
+        say(str(frame["stage"]), **{name: frame[name] for name in ("detail", "count") if name in frame})
+
+
+def _bytes(data: bytes, lengths: list[int]) -> list[bytes]:
+    found, at = [], 0
+    for length in lengths:
+        found.append(data[at:at + length])
         at += length
-    return drawn
+    return found
+
+
+def export(path: Path, destinations: list[Path]) -> list[tuple[bytes, dict[str, Any]]]:
+    """The document at ``path`` written as each of ``destinations`` by its reader -- else in this process by the same
+    component (``api.occt_exports``) --: each one's bytes and row (``kind``, ``seconds``, ``told``); the caller writes
+    the files. What the reader refuses is refused in its words (``ValueError``)."""
+    from cad._engine.api import occt_exports
+
+    found = ask(path, {"op": "export", "destinations": [str(target) for target in destinations]}, _said)
+    if found is None:
+        return occt_exports(path, destinations)
+    answer, data = found
+    if "done" not in answer:
+        if answer.get("code") == "refused":
+            raise ValueError(str(answer.get("failed")))
+        raise RuntimeError(f"the document's reader failed:\n{answer.get('failed')}")
+    rows = answer["done"]["rows"]
+    return list(zip(_bytes(data, [row["length"] for row in rows]), rows))
 
 
 def listed() -> list[dict[str, Any]]:

@@ -741,7 +741,7 @@ def _exporting(source: Any, destinations: tuple, log: Callable[[str], None] | No
              **({"tolerance": tolerance} if tolerance is not None else {}),
              **({"angle": angle} if angle is not None else {}),
              **({"zero": zero} if zero is not None else {})}
-    done = _exported(order, spec, shown, daemon, progress, held=source if isinstance(source, Document) else None)
+    done = _exported(order, spec, shown, progress, held=source if isinstance(source, Document) else None)
     return [Written(Path(row["path"]), row["kind"], row["bytes"], row["seconds"], row.get("written", True),
                     row.get("robot")) for row in done["files"]]
 
@@ -762,16 +762,15 @@ def _called(source: Any, daemon: bool) -> Any:
     return called
 
 
-def _exported(order: dict[str, Any], spec: dict[str, Any], shown: Callable[[str], None], daemon: bool,
+def _exported(order: dict[str, Any], spec: dict[str, Any], shown: Callable[[str], None],
               progress: Callable[[dict], None] | None = None, *, held: Any = None) -> dict:
     """An ``export`` request (``worker._export``'s) answered by this process, reading the file: a document named by
     its handle or its id is its file (``_file_of``), read as it is and never built. A STEP, an STL, a 3MF or a GLB of
     an ``.xbf`` or a STEP at the default mesh, and nothing drawn, is written by libcad in this process
     (``_by_occt``), the same bytes as the kernel writes; every other export by the kernel's writers -- in this process
     where it holds the kernel (or needs none: a mesh file's), else in a process of the kernel's environment
-    (``_by_kernel``: for the ``cad`` command, the installation's base). ``daemon=False`` says the same: the work is
-    this process's either way, a still (an order with ``draw``: a document that is no file) as any other. Its progress frames go
-    to ``progress`` where one is given (``progress.py``)."""
+    (``_by_kernel``: for the ``cad`` command, the installation's base). A still (an order with ``draw``) is of a
+    document that is no file. Its progress frames go to ``progress`` where one is given (``progress.py``)."""
     if "id" in spec:
         path = _file_of(spec["id"], held)
         if path is None:
@@ -872,11 +871,12 @@ def kernel_python() -> str:
 def _by_occt(order: dict[str, Any], shown: Callable[[str], None],
              progress: Callable[[dict], None] | None) -> dict | None:
     """An export of a file libcad writes as the kernel's writers do (``cad._libcad.Document.export``): an ``.xbf``'s or
-    a STEP's, to STEP, STL, 3MF or GLB, at the default mesh, nothing drawn; read once, each destination landed whole
-    and only where its bytes differ (``atomic_replace.put``). What each file's writer says of it -- the faces of a part
-    meshed without triangles, the parts whose texture maps a look leaves out -- is said as the kernel's export says it
-    (``export.Prepared.land``). None for any other export, or where libcad does not read here: the kernel's."""
-    from cad._engine.export import LOOKS, SOURCES, kind_of
+    a STEP's, to STEP, STL, 3MF or GLB, at the default mesh, nothing drawn: read once and written by the file's reader
+    (``readers.export``: else by the same component here, ``occt_exports``), which answers the bytes; each destination
+    landed here whole and only where its bytes differ (``atomic_replace.put``). What each file's writer says of it is
+    said as the kernel's export says it (``export.Prepared.land``). None for any other export, or where libcad does
+    not read here: the kernel's."""
+    from cad._engine.export import SOURCES, kind_of
 
     path = Path(order["source"]["path"])
     destinations = [Path(destination) for destination in order["destinations"]]
@@ -891,44 +891,69 @@ def _by_occt(order: dict[str, Any], shown: Callable[[str], None],
     if cad._libcad.unavailable() is not None:
         return None
     from cad._engine import progress as progressing
+    from cad._engine import readers
     from cad._engine.atomic_replace import put
     from cad._engine.export import ExportIncomplete
-    from cad._engine.progress import say
-    from cad._engine.serve import _unread
     from cad._engine.worker import job_progress
 
     said = job_progress(progress or (lambda _frame: None), order)
     files: list[dict[str, Any]] = []
     with progressing.building(said):
-        clock = time.perf_counter()
-        say("read", detail=path.name)
-        data = path.read_bytes()
-        try:
-            document = cad._libcad.open(data, format="step" if path.suffix.lower() != ".xbf" else "xbf", stem=path.stem)
-        except cad._libcad.Refused as error:
-            raise _unread(path, error) from None
-        with document:
-            structure = json.loads(document.structure())
-            read = time.perf_counter() - clock
-            for index, target in enumerate(destinations):
-                clock = time.perf_counter()
-                say("write", detail=target.name, count=[index, len(destinations)])
-                kind = kind_of(target)
-                try:
-                    data = document.export(_OCCT[kind])
-                    target.parent.mkdir(parents=True, exist_ok=True)
-                    written, size = put(target, lambda temporary, data=data: temporary.write_bytes(data))
-                except Exception as error:
-                    if not index:
-                        raise
-                    raise ExportIncomplete([row.name for row in destinations[:index]], target.name,
-                                           [row.name for row in destinations[index + 1:]], error) from error
-                if kind != "step":
-                    _told_meshed(document, structure, target, kind in LOOKS, shown)
-                files.append({"path": str(target), "kind": kind, "bytes": size,
-                              "seconds": round((read if not index else 0.0) + time.perf_counter() - clock, 4),
-                              "written": written})
+        found = readers.export(path, destinations)
+        for index, (target, (data, row)) in enumerate(zip(destinations, found)):
+            clock = time.perf_counter()
+            for line in row["told"]:
+                shown(line)
+            try:
+                target.parent.mkdir(parents=True, exist_ok=True)
+                written, size = put(target, lambda temporary, data=data: temporary.write_bytes(data))
+            except Exception as error:
+                if not index:
+                    raise
+                raise ExportIncomplete([each.name for each in destinations[:index]], target.name,
+                                       [each.name for each in destinations[index + 1:]], error) from error
+            files.append({"path": str(target), "kind": row["kind"], "bytes": size,
+                          "seconds": round(row["seconds"] + time.perf_counter() - clock, 4), "written": written})
     return {"reports": [], "files": files, "drawn": None}
+
+
+def occt_exports(path: Path, destinations: list[Path],
+                 tell: Callable[..., None] | None = None) -> list[tuple[bytes, dict[str, Any]]]:
+    """The file at ``path`` (an ``.xbf`` or a STEP) read once by libcad and written as each of ``destinations``
+    (``cad._libcad.Document.export``, the same bytes as the kernel's writers): each one's bytes, and its ``kind``, the
+    ``seconds`` it took (the read with the first) and what its writer says of it (``told``: the faces of a part meshed
+    without triangles, the parts whose texture maps a look leaves out, as ``export.Prepared.land`` says them). Its
+    stages go to ``tell`` (``tell(stage, **where)``), else to this process's job (``progress.say``). A reader's
+    answer and the asking process's own alike."""
+    import cad._libcad
+
+    from cad._engine.export import LOOKS, kind_of
+    from cad._engine.progress import say
+    from cad._engine.serve import _unread
+
+    tell = tell or say
+    clock = time.perf_counter()
+    tell("read", detail=path.name)
+    data = path.read_bytes()
+    try:
+        document = cad._libcad.open(data, format="step" if path.suffix.lower() != ".xbf" else "xbf", stem=path.stem)
+    except cad._libcad.Refused as error:
+        raise _unread(path, error) from None
+    found: list[tuple[bytes, dict[str, Any]]] = []
+    with document:
+        structure = json.loads(document.structure())
+        read = time.perf_counter() - clock
+        for index, target in enumerate(destinations):
+            clock = time.perf_counter()
+            tell("write", detail=target.name, count=[index, len(destinations)])
+            kind = kind_of(target)
+            told: list[str] = []
+            written = document.export(_OCCT[kind])
+            if kind != "step":
+                _told_meshed(document, structure, target, kind in LOOKS, told.append)
+            found.append((written, {"kind": kind, "told": told,
+                                    "seconds": (read if not index else 0.0) + time.perf_counter() - clock}))
+    return found
 
 
 # What libcad writes, by the export's kind: its own name for each.
@@ -1255,7 +1280,7 @@ def _snapshot(source: Any, out: Path, *, display: Any, camera: Any, grid: bool, 
                 "measurements": drawing.parse_measurements(measurements)}
         order = {"op": "export", "source": spec, "destinations": [], "draw": draw,
                  "cwd": str(source.cwd) if isinstance(source, Document) else os.getcwd()}
-        found = _exported(order, spec, lambda _text: None, daemon, progress,
+        found = _exported(order, spec, lambda _text: None, progress,
                           held=source if isinstance(source, Document) else None)["drawn"]
         if "id" in spec:
             found["document"] = spec["id"]  # what was drawn, by the id it was named by

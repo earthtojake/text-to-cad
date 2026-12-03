@@ -7,7 +7,8 @@ open in its folder, its ``record.json`` written once and its ``state.json`` as i
 **A request** is one frame, answered as a worker answers (``frames``): a ``progress`` frame per stage, then one
 ``done`` or ``failed``. ``snapshot`` (``{"stills": [Still.as_json()...]}``) answers each still's report, and the PNGs'
 bytes after it, end to end (``lengths``); ``inspect`` (``{"what", ...}``: ``inspect``) what an inspection reads -- the
-structure, the parts' volumes and boxes, an element's facts -- its JSON after it; ``state`` and ``retire`` are answered at once. Requests that read run one at
+structure, the parts' volumes and boxes, an element's facts -- its JSON after it; ``export`` (``{"destinations"}``)
+each file's bytes at the default mesh; ``state`` and ``retire`` are answered at once. Requests that read run one at
 a time, each after the file is looked at (``Kept.update``: its state, its bytes' digest only where that changed, and
 only the parts whose geometry keys are new meshed). What the reader cannot read is ``failed`` with ``code``
 ``refused`` (and the refusal's ``part``); what it hits otherwise, ``code`` ``error``. A request that comes while it
@@ -73,6 +74,7 @@ class Reading:
         self.busy = False
         self.released = True
         self.door: Any = None
+        self.exports: dict[tuple[str, str, str], tuple[bytes, dict[str, Any]]] = {}  # the last export's (``_export``)
         self.state: dict[str, Any] = {"state": "idle", "lastUsed": time.time(), "rssMb": None, "path": str(self.path),
                                       "version": None, "parts": None, "requests": 0, "released": True,
                                       "overMemory": False}
@@ -132,6 +134,7 @@ class Reading:
             with self.serial:
                 if not self.busy:
                     self.kept.idle()
+                    self.exports = {}
                     from cad._engine.serve import _let_go_parts
 
                     _let_go_parts()  # the parts its elements' facts opened: each opened again from its bytes
@@ -207,8 +210,34 @@ def inspect(kept: Any, request: dict[str, Any], counted: Callable[[int, int, str
     raise ValueError(f"no inspection reads {what!r}")
 
 
+def _export(reading: Reading, request: dict[str, Any], _payload: bytes,
+            send: Callable[..., None]) -> tuple[dict[str, Any], bytes]:
+    """``export`` (``{"destinations"}``): the file written as each destination at the default mesh
+    (``api.occt_exports``): each one's row (``kind``, ``seconds``, ``told``, ``length``), the bytes end to end after
+    it. Its stages are progress frames. The last export's bytes are kept for the file's state they were made of, so
+    the same export of a file unchanged writes nothing again; given back when idle."""
+    from cad._engine.api import occt_exports
+
+    def tell(stage: str, **where: Any) -> None:
+        send({"progress": {"stage": stage, **where}})
+
+    from cad._engine.export import kind_of
+    from cad._engine.ids import stamp
+
+    destinations = [Path(target) for target in request.get("destinations") or []]
+    state = stamp(reading.path.stat())
+    asked = [(state, kind_of(target), target.name) for target in destinations]
+    if all(each in reading.exports for each in asked):
+        found = [(reading.exports[each][0], {**reading.exports[each][1], "seconds": 0.0}) for each in asked]
+    else:
+        found = occt_exports(reading.path, destinations, tell)
+        reading.exports = dict(zip(asked, found))
+    rows = [{**row, "length": len(data)} for data, row in found]
+    return {"done": {"rows": rows}}, b"".join(data for data, _row in found)
+
+
 # What a reader reads for, by its request's ``op``: each one at a time, the file looked at first.
-READS: dict[str, Callable[..., tuple[dict[str, Any], bytes]]] = {"snapshot": _snapshot, "inspect": _inspect}
+READS: dict[str, Callable[..., tuple[dict[str, Any], bytes]]] = {"snapshot": _snapshot, "inspect": _inspect, "export": _export}
 
 
 def failed(error: BaseException) -> dict[str, Any]:
