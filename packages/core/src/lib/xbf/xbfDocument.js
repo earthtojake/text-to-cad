@@ -156,7 +156,7 @@ export function xbfLiveOf(document) {
  * @property {object} structure  The core's structure, with the version and what the engine knows live.
  * @property {string} version
  * @property {string} digest  The SHA-256 of the `.xbf` it was read from.
- * @property {Uint8Array} bytes  That `.xbf`.
+ * @property {Uint8Array | null} bytes  That `.xbf`; none once it is let go.
  * @property {Map<string, ReturnType<typeof createPart>>} parts  By geometry key.
  * @property {object} look  The look of the regular display modes (`xbfLookOf`).
  * @property {(key: string, kind: "face" | "edge" | "vertex", ordinal: number) => Promise<object>} facts
@@ -212,20 +212,9 @@ export async function loadXbfDocument(document, { core, previous = null, cache, 
   const format = document.kind === "step" ? "step" : "xbf";
   // The core holds the document from now until it is released: a pick asks it, so it is opened at once, beside
   // whatever the cache already holds.
-  let opened = null;
-  let handle = null;
-  let letGo = false;
-  const open = () => opened || (opened = core.open(bytes, { digest, stem, format, signal }).then((found) => {
-    // A document let go before the core had it open lets the core's go the moment it is.
-    if (letGo) { found.release(); throw new DOMException("The document was let go.", "AbortError"); }
-    return (handle = found);
-  }));
-  /** The core's document let go: at once where it is open, else as soon as it is. */
-  const letCoreGo = () => {
-    if (letGo) return;
-    letGo = true;
-    if (handle) handle.release();
-  };
+  const inCore = coreDocument(core, bytes, { digest, stem, format, signal });
+  const open = inCore.open;
+  const letCoreGo = inCore.letGo;
   const structureId = `${format}:${digest}:${stem}`;
   let structureCached = false;
   let first;
@@ -334,20 +323,63 @@ export async function loadXbfDocument(document, { core, previous = null, cache, 
     releaseAll();
     throw error;
   }
-  // Facts and groups, by geometry key: an element's facts are the same in every document that holds its part.
-  const facts = new Map();
-  let released = false;
-  return {
+  return heldDocument({
     source: { doc: String(document.id || ""), kind: String(document.kind || ""), file: own.name, fileVersion: String(own.version || "") },
-    structure,
-    version: structure.version,
-    digest,
-    bytes,
-    parts,
-    look,
+    structure, digest, bytes, parts, look, indexOf, kept, inCore,
     load: { derived, cached, kept: keptKeys, fetched: [...derived, ...cached], sourceMs: Math.round(sourceMs),
       structureMs: Math.round(structureMs), partsMs: Math.round(performance.now() - partsStarted), bytes: partBytes,
       sourceBytes: bytes.byteLength, structureCached },
+  });
+}
+
+/**
+ * The core's hold of a document read: opened at its first need, and let go at once where it is open, else as soon
+ * as it is. The bytes are handed to the core once and not kept here: the core keeps what it reads while it holds it.
+ */
+function coreDocument(core, bytes, options) {
+  let unread = bytes;
+  let opened = null;
+  let handle = null;
+  let letGo = false;
+  return {
+    open() {
+      if (opened) return opened;
+      opened = core.open(unread, options).then((found) => {
+        // A document let go before the core had it open lets the core's go the moment it is.
+        if (letGo) { found.release(); throw new DOMException("The document was let go.", "AbortError"); }
+        return (handle = found);
+      });
+      unread = null;
+      return opened;
+    },
+    letGo() {
+      if (letGo) return;
+      letGo = true;
+      if (handle) handle.release();
+    },
+  };
+}
+
+/**
+ * The document the page holds once it is read (`XbfDocument`), made apart from its read so that it keeps nothing the
+ * read alone needed (the read's progress, the `previous` it kept parts of): a page that holds one version holds no
+ * earlier one through it. Let go, it holds neither its bytes, its parts nor the facts it was asked.
+ */
+function heldDocument({ source, structure, digest, bytes, parts, look, load, indexOf, kept, inCore }) {
+  const open = inCore.open;
+  // Facts and groups, by geometry key: an element's facts are the same in every document that holds its part.
+  const facts = new Map();
+  let file = bytes;
+  let released = false;
+  return {
+    source,
+    structure,
+    version: structure.version,
+    digest,
+    get bytes() { return file; },
+    parts,
+    look,
+    load,
     facts(key, kind, ordinal) {
       if (!["face", "edge", "vertex"].includes(kind)) return Promise.reject(new Error(`no ${kind} facts: an element is a face, an edge or a vertex`));
       if (!indexOf.has(String(key))) return Promise.reject(Object.assign(new Error(`no part ${key} in this document`), { status: 404 }));
@@ -381,7 +413,11 @@ export async function loadXbfDocument(document, { core, previous = null, cache, 
     release() {
       if (released) return;
       released = true;
-      releaseAll();
+      for (const part of parts.values()) part.release();
+      parts.clear();
+      facts.clear();
+      file = null;
+      inCore.letGo();
     }
   };
 }
