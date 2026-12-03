@@ -171,6 +171,12 @@ export function useDocument({ documents, file, read, release = () => {}, adopt =
     h.onMoved = () => { needOpen = true; force = true; wake(); };
     // Whether the document is near this device's memory as it is read (slower, and said so on a long read).
     let near = false;
+    // What each read reports through: made once, outside every read, so that whatever a read hands them to (a document
+    // that keeps them) keeps no value read here.
+    const readProgress = (progress) => {
+      if (held.current.value === null && reading && !reading.controller.signal.aborted) setState(current => ({ ...current, progress }));
+    };
+    const nearMemory = (flag) => { near = Boolean(flag); };
     setState(current => ({ ...current, busy: true, failure: null, faulted: null, gone: false,
       progress: h.value !== null ? current.progress : current.progress || live.current.opening }));
     const started = performance.now();
@@ -260,8 +266,8 @@ export function useDocument({ documents, file, read, release = () => {}, adopt =
               value = await live.current.read(document, {
                 previous: h.value !== null ? [h.value] : [], previousDocuments: h.value !== null && h.document ? [h.document] : [],
                 signal: ended.signal,
-                onProgress: (progress) => { if (held.current.value === null && !ended.signal.aborted) setState(current => ({ ...current, progress })); },
-                nearMemory: (flag) => { near = Boolean(flag); },
+                onProgress: readProgress,
+                nearMemory,
               });
             } finally {
               reading = null;

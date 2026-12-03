@@ -1,3 +1,4 @@
+import { queryObjects } from 'node:v8';
 import { act, cleanup, renderHook } from '@testing-library/react';
 import { StrictMode, createElement } from 'react';
 import { afterEach, expect, it, vi } from 'vitest';
@@ -414,5 +415,27 @@ it('draws a value the family holds on the first render, reading only where its d
   act(() => moved());
   await vi.waitFor(() => expect(read).toHaveBeenCalledTimes(2));
   expect(documents.open).toHaveBeenCalledTimes(3);
+  hook.unmount();
+});
+
+it('hands each read callbacks that reach no value read: one kept past its read keeps no version', async () => {
+  // A reader may keep what it is handed past the read (a document kept its progress callback): what the hook hands
+  // it reaches no value, so the versions let go are gone. Counted after a full collection, not waited on.
+  class Read { constructor(readonly of: string) {} }
+  const { state, documents, say } = backend();
+  const handed: unknown[] = [];
+  const read = async (document: any, context: any) => { handed.push(context.onProgress, context.nearMemory); return new Read(document.version); };
+  const hook = renderHook(() => useDocument<Read>({ documents, file: '/m/a.xbf', read, release: () => {} }));
+  await vi.waitFor(() => expect(hook.result.current.version).toBe('v1'));
+  for (const version of ['v2', 'v3', 'v4']) {
+    state.version = version;
+    act(() => say({ type: 'version', version }));
+    await vi.waitFor(() => expect(hook.result.current.version).toBe(version));
+  }
+  expect(handed).toHaveLength(8);
+  // One more render, so that React's own copy of the state before holds the version on screen too.
+  act(() => say({ type: 'build', build: { id: 'b' } }));
+  await vi.waitFor(() => expect(hook.result.current.build).toEqual({ id: 'b' }));
+  expect(queryObjects(Read)).toBe(1);
   hook.unmount();
 });
