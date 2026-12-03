@@ -173,7 +173,6 @@ KINDS: dict[str, tuple[str, tuple]] = {
                                      ("deg", "lower_limit_yaw", "upper_limit_yaw"))),
 }
 _BY_ENTITY = {entity: kind for kind, (entity, _dofs) in KINDS.items()}
-_STRING_KEYS = ("schema", "angle_unit", "length_unit", "entity")
 
 
 class KinematicsError(ValueError):
