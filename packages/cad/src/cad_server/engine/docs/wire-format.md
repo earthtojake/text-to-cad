@@ -29,19 +29,17 @@ bytes, and one event stream per page for everything that changes (`viewer/docume
 | `GET /api/documents/<id>`, `GET /api/documents?path=<absolute path>` | the document (the read, below), known by its id from then on: a file named by its path is registered as a page's open registers it, and a model built from code is its `.xbf`, read the same whether it is named by its id or its path. 404 `{"error", "hint", "path"?}` for an id that names nothing now (`path` the file it was, where the engine knows it), 400 for a path that is no CAD file (a hidden name, another extension) and for no path at all, 404 for one that is not there |
 | `GET /api/documents/<id>/file?name=<name>` | one of the document's files, by the name its read lists: its bytes, sent as data (`nosniff`, a sandbox), `x-cad-version` the file's version and `etag` that version quoted, a `Range` answered with `206` as every file is; a name the read does not list now is a 404 (no path a request names is opened), and a file this account may not read a 403 (`code` `unreadable`). 400 without `name` |
 | `GET /api/documents/<id>/thumbnail` | its picture, the PNG a page kept (`POST /api/home`'s `picture`), as it kept it (a `?v=` the page adds is ignored: it keeps an older picture out of a cache) |
-| `POST /api/documents/<id>/exports` | an export, `{"requestId", "epoch", "source": {"doc": <id>, "revision": <its read's version>}, "format"}`, answered `202` with its job (`GET /api/exports/<job>`); 400 for a format its kind does not offer (its read's `exports`); 409 where the document's files are not that version now, and the job fails where its own file changes after (the export checks its file's version again as it reads it). A model's `.xbf` is exported from the file, whoever made it |
-| `POST /api/documents/<id>/preview` | `{"values": {name: number}, "page": token}`: the model at those values, built in the live worker that holds its build for that page alone and written nowhere (**Parameters**): `{"preview": <the preview's read> + {"values", "basis", "seconds", "memo"}}` (`basis` the version of the document it was built from), `{"preview": null}` for the document's own values, `{"superseded": true}` for one a newer request replaced; refused with the engine's `code` (**Parameters**). A preview is a document of its own id, `<id>~preview-<token>`: one file, its document's `.xbf` as that worker serialised it, read and sent by the two routes above, its version its token, no exports, no picture, no `local`, never in a stream's changes |
-| `GET /api/events?doc=<id>&doc=<id>&home=<place>&export=<job>` | the page's event stream (below); a name it cannot watch -- a `doc` that is no document's id nor a preview's (`<id>~preview-<16 hex digits>`), a place that is none, an `export` that is no job of this engine's -- is refused alone, by a `refused` event, and the rest stand; 400 for an address naming anything but `doc`, `home` and `export` |
+| `POST /api/documents/<id>/preview` | `{"values": {name: number}, "page": token}`: the model at those values, built in the live worker that holds its build for that page alone and written nowhere (**Parameters**): `{"preview": <the preview's read> + {"values", "basis", "seconds", "memo"}}` (`basis` the version of the document it was built from), `{"preview": null}` for the document's own values, `{"superseded": true}` for one a newer request replaced; refused with the engine's `code` (**Parameters**). A preview is a document of its own id, `<id>~preview-<token>`: one file, its document's `.xbf` as that worker serialised it, read and sent by the two routes above, its version its token, no picture, no `local`, never in a stream's changes |
+| `GET /api/events?doc=<id>&doc=<id>&home=<place>&export=<job>` | the page's event stream (below); a name it cannot watch -- a `doc` that is no document's id nor a preview's (`<id>~preview-<16 hex digits>`), a place that is none, an `export`, which names no job: the page writes its exports itself -- is refused alone, by a `refused` event, and the rest stand; 400 for an address naming anything but `doc`, `home` and `export` |
 | `GET /api/home?place=<place>[&q=<words>]`, `POST /api/home` | the home's read of a place, and a change to what it shows (**The home**, below) |
 | `POST /api/projects`, `DELETE /api/projects/<id>` | a folder opened as a project, a project forgotten (**The home**); the home's read is what reads them |
 | `GET /api/server` | who this engine is and what it does for who asks (**The home**) |
 | `GET\|PUT /api/settings` | `{"background": {"mode"}, "grid": {"show"}, "language": {"locale"}, "navigation": {"gizmo"}, "telemetry": {"share", "reason", "policy"}, "whats_new": {"seen", "release"}, "notices": {"dismissed"}}` (`telemetry` null where the server keeps none, `saved` beside it after a change; `whats_new` the releases whose What's new the person has seen; `notices` the project's notices the person dismissed, by their slugs; `background` the model area's Background, `"system"` (the default: the app's theme), `"light"` or `"dark"`; `navigation` the control a 3D view's corner draws, `"axes"` (the default) or `"cube"`; `grid` whether its 3D views show the floor grid, on by default), the person's, one for every view; PUT takes the same shape, or a part of it (the read-only `reason`, `policy` and `release` ignored; `seen` and `dismissed` added to what is kept, never taken from), and answers the whole, and every page's event stream says it (a `settings` event) |
-| `GET /api/exports[/<job>[/file]]` | the session's epoch, a job, its file |
 | `GET /api/look/environment` | the Radiance image of the regular modes' look (below) |
 | `POST /api/local/reveal`, `/clipboard`, `/pick`, `/activity`; `GET /api/local/link`, `/open-in`; `POST /api/local/open`, `/update` | what a local engine does on this computer (**This computer's routes**, below) |
 
 The read is one shape for every type: `{"id", "kind", "name", "version", "files", "facts"?, "build"?,
-"parameters"?, "exports", "local"}`. `kind` is the file's (by its extension: a model's document is an `xbf`, whoever
+"parameters"?, "local"}`. `kind` is the file's (by its extension: a model's document is an `xbf`, whoever
 made it); `name` its file's name (a document or a root its file names none of is named by that name's stem, as
 `cad inspect` names it). `files` is every file a page reads the document from, `{"name", "size", "version"}` each,
 the document's own first, each named by its path from the document's folder, `/` between folders (`..` steps where
@@ -64,11 +62,9 @@ is there while a live worker holds the build of a model's `.xbf`: each parameter
 `{"name", "value", "kind", "min", "max", "step", "unit", "writable", "reason", "source"}`, at the values that build
 ran with, which a preview builds from (`[]` for none): `writable` whether a preview may set it at another value,
 `reason` why not (`shared`, `expression`; null where it may) and `source` the file that declares it (**Parameters**). Neither is there because of how the document was named: a copy of a model's `.xbf`, or the
-file once its worker is gone, has neither. `exports` is the formats its Export offers (an `.xbf`'s own bytes are its
-`original`). `local` is what this computer knows of it: its `path` (`/`-separated), the `project` it is in
-(`{"id", "name", "root", "folder"}` or null), its `producers` (`[{"tool": "cad", "release", "at", "script",
-"function"}]` while a live worker holds a model's build, else `[]`) and whether their script is there now
-(`sourcePresent`).
+file once its worker is gone, has neither. Its exports are the page's own (**Exports**): the read names none. `local`
+is what this computer knows of it: its `path` (`/`-separated) and the `project` it is in (`{"id", "name", "root",
+"folder"}` or null).
 
 The event stream is `text/event-stream`: no length, `cache-control: no-store`, `connection: close`, each event
 written whole as it comes and never compressed, a comment line (`: `) after `15` seconds with none, which a reader
@@ -92,14 +88,13 @@ engine stops.
 | `document` | `{"id", "version", "files", "facts"?}`, the read's; `{"id", "gone": true}` once its file is not there (and the listing again when it is back) | at the start for each `doc`, then when any of its files changes, is added or goes |
 | `build` | `{"id", "state", "progress", "failure"}`, the read's `build` with the id | at the start where one is under way or failed, then at every frame and at its end |
 | `home` | `{"place", "revision"}`: the `revision` the home's read of the place answers now (**The home**), null for a place that names nothing (a project forgotten, a folder gone) | at the start for each `home`, then when it moves |
-| `export` | a job as `GET /api/exports/<job>` answers it | at the start for each `export` named, then at each change of it; never for a job not named |
 | `settings` | `GET /api/settings`'s answer | at the start (last), then when they change: another page's change, a command's |
 | `refused` | `{"kind": "document" \| "place" \| "export", "name", "error"}`: a name the stream does not watch, and why | at the start, after `engine`, once for each |
 
 One thread of the engine looks for every change on behalf of every stream (`viewer/watcher.py`): it holds the state
 of each path what the streams name depends on -- each document's files and the paths its listing looked for and did
 not find; a place's records and its rows' files (**The home**) -- and states them again twice a second, and it wakes
-at once on a build's every frame and an export job's every change; the engine's facts and the settings, which no
+at once on a build's every frame; the engine's facts and the settings, which no
 record announces, are read again every two seconds while a stream is open, and at once after a change made through
 the engine. It reads and states no file while it holds what the streams
 read: a file that is slow to answer (a share that hangs) holds up no stream, no settings change and no new page. It
@@ -232,7 +227,7 @@ its page's), `release`, `update` (what the update button shows, null where cad c
 most recent launch. `capabilities` says, as data, what a page would otherwise find out by trying: a chooser for the
 home's Import (`pick`), one chooser that takes a file or a folder (`pickAny`, a Mac's), a file manager Reveal opens
 (`reveal`), the page's link (`link`, `GET /api/local/link`) and usage counted (`activity`, `POST
-/api/local/activity`). What a document exports is its read's `exports`.
+/api/local/activity`).
 
 **The CAD app's sync.** The CAD app's page holds no stream: it reads the same events on the one call it makes each
 second, `cad_sync` (`cad_server/mcp/server.py`), which also carries the agent's requests for the view and the view's

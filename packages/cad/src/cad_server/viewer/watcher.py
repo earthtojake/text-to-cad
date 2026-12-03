@@ -345,9 +345,6 @@ class Watcher:
                 for subject in [subject for subject in self.latest if subject[0] in ("engine", "settings", "export")
                                 and subject[1] == key]:
                     del self.latest[subject]
-                jobs = held.app._exports
-                if jobs is not None and getattr(jobs, "heard", None) == self.poke:
-                    jobs.heard = None
 
     def _publish(self, subject: tuple, event: str, data: dict) -> None:
         self.seq += 1
@@ -406,12 +403,6 @@ class Watcher:
         if held is not None:
             if facts:
                 looked.facts.append((held, _read(held.app.engine_facts), _read(held.app.settings)))
-            jobs = held.app._exports
-            if jobs is not None:
-                jobs.heard = self.poke  # woken by every change of a job from now on
-                with jobs.changed:
-                    looked.exports.append((held, {ident: (job["sequence"], jobs.public(job))
-                                                  for ident, job in jobs.jobs.items()}))
         return looked
 
     def _apply(self, looked: _Looked) -> None:

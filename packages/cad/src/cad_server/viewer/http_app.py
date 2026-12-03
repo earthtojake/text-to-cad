@@ -42,7 +42,7 @@ from .content_types import content_type_for_path, content_type_for_static_asset,
 from .encoding import UriError, strict_decode_uri_component
 from .scanner import VIEWER_EXTENSIONS, is_document_file, node_basename, to_posix_path
 
-from .kinds import EXPORTS, XBF, file_kind
+from .kinds import XBF, file_kind
 from .projects import Projects, Refused, locate, public
 from .response import VERSION_HEADER
 from cad_server.engine.state import stamp
@@ -64,7 +64,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import Any
 
-_EXPORTS_LOCK = threading.Lock()
+_WATCHER_LOCK = threading.Lock()
 
 
 @dataclass(frozen=True)
@@ -237,7 +237,7 @@ CHANGING_METHODS = frozenset({"POST", "PUT", "PATCH", "DELETE"})
 # What to do, said with an error of each status the routes' funnel answers.
 # The API's families, each answered by ``_api``; a 404 names them (``_ROUTES_HINT``).
 API_ROUTES = ("/api/documents", "/api/events", "/api/home", "/api/projects", "/api/server", "/api/settings",
-              "/api/exports", "/api/local", "/api/look/environment")
+              "/api/local", "/api/look/environment")
 _ROUTES_HINT = f"the engine's routes are {', '.join(API_ROUTES[:-1])} and {API_ROUTES[-1]}"
 _FUNNEL_HINTS = {400: "fix the request as the error says", 404: "check the path or id", 413: "send less",
                  500: "this is a bug in the CAD server: report it with the error"}
@@ -245,7 +245,7 @@ PREVIEW_MARK = "~preview-"
 # A preview's own part of its id (``parameters.Previewing``'s token).
 _PREVIEW_TOKEN = re.compile(r"preview-[0-9a-f]{16}")
 # What a document's routes under /api are, said with a 404 among them.
-_DOCUMENT_HINT = ("a document's routes are GET /api/documents/<id>, GET .../file?name=, GET .../thumbnail, POST .../exports, "
+_DOCUMENT_HINT = ("a document's routes are GET /api/documents/<id>, GET .../file?name=, GET .../thumbnail, "
                   "POST .../preview")
 # How often an event stream with nothing to say sends a comment (``_events``), and how often, meanwhile, it looks
 # whether its page has left.
@@ -343,7 +343,6 @@ class CadApp:
         # The browser page's router (``EngineApp.default_app``), whose reads say a page shows a document
         # (``serve.Server.in_page``); never an MCP session's request (``Caller``).
         self.page = False
-        self._exports = None
         self._watcher = None
         self.start = to_posix_path(os.path.abspath(start if start is not None else _working_folder()))
         # Whether this computer has a chooser for the home's Import (``POST /api/local/pick``), and whether
@@ -421,15 +420,6 @@ class CadApp:
             yield
         finally:
             _CALLER.reset(token)
-
-    @property
-    def exports(self):
-        # CadApp handles concurrent requests; construct exactly one coordinator per session.
-        from .exports import ExportJobs
-        with _EXPORTS_LOCK:
-            if self._exports is None:
-                self._exports = ExportJobs(self.server)
-            return self._exports
 
     def remember(self, path) -> str:
         """An on-disk file the page or a launcher opens, known by its id from now on (the engine's server keeps it):
@@ -631,9 +621,9 @@ class CadApp:
 
     def _api(self, request, response) -> None:
         """One request of the API, answered by its family; ``ApiError`` for one no route answers, or one its route
-        refuses: a document's read, its files, its preview, its exports and the event stream (``_document_routes``,
+        refuses: a document's read, its files, its preview and the event stream (``_document_routes``,
         ``_events``), the home's read of a place and its changes (``home_read``, ``_change_home``, the projects opened
-        and forgotten), who the engine is (``server_read``), the person's settings, the export jobs, this computer's
+        and forgotten), who the engine is (``server_read``), the person's settings, this computer's
         actions (``_local``) and the look's environment image; and the hand-over to an earlier release's open page
         (``HANDOVER_ROUTE``), the one route outside these."""
         pathname = request.path
@@ -662,8 +652,6 @@ class CadApp:
         if head == "settings" and not rest:
             return self._methods(request, {"GET": lambda: send_json(response, 200, self.settings()),
                                            "PUT": lambda: send_json(response, 200, self._change_settings(request))})
-        if head == "exports":
-            return self._export_jobs(request, response, rest)
         if head == "local":
             return self._local(request, response, rest)
         if head == "look" and rest == ["environment"]:
@@ -781,13 +769,6 @@ class CadApp:
 
         return self.file_of(ident) or (self.library.read()["files"].get(ident) or {}).get("path") or LIVE.named(ident)
 
-    def _export_jobs(self, request, response, rest) -> None:
-        """``/api/exports``: the session's epoch (``GET``), a job's state (``GET <job>``) and its
-        file (``GET <job>/file``, a browser download)."""
-        if len(rest) <= 2 and (len(rest) < 2 or rest[1] == "file") and all(rest):
-            return self._methods(request, {"GET": lambda: self.exports.handle(request, response, rest)})
-        raise ApiError(404, f"no route {request.path}", _ROUTES_HINT)
-
     # --- a document: /api/documents ----------------------------------------------------
 
     def _document_routes(self, request, response, rest) -> None:
@@ -805,8 +786,6 @@ class CadApp:
         if PREVIEW_MARK not in ident:
             if tail == ["thumbnail"]:
                 return self._methods(request, {"GET": lambda: self._thumbnail(response, ident)})
-            if tail == ["exports"]:
-                return self._methods(request, {"POST": lambda: self._export_document(request, response, ident)})
             if tail == ["preview"]:
                 return self._methods(request, {"POST": lambda: self._preview_document(request, response, ident)})
         raise ApiError(404, f"no route {request.path}", _DOCUMENT_HINT)
@@ -838,7 +817,7 @@ class CadApp:
         ``kind``, ``name`` (its file's), ``version`` (its files' together) and ``files`` (``document_files``), its
         type's ``facts`` where it has any (a robot's), its ``build`` while a file's import is under way, its
         ``parameters`` where a live worker holds the model (what a preview builds at, each with whether a preview may
-        set it), the formats it ``exports``, and what this computer knows of it (``local``: its ``path`` and the
+        set it), and what this computer knows of it (``local``: its ``path`` and the
         ``project`` it is in)."""
         from .document_files import entries
 
@@ -867,7 +846,6 @@ class CadApp:
             answer["build"] = build
         if live is not None and live["parameters"] is not None:
             answer["parameters"] = live["parameters"]
-        answer["exports"] = list(EXPORTS[kind])
         answer["local"] = {"path": to_posix_path(target),
                            "project": self._project_of(self._reached(given, ident), canonical(target))}
         return answer
@@ -906,7 +884,7 @@ class CadApp:
         data, version = self._preview_source(ident)
         name = node_basename(path)
         return {"id": ident, "kind": XBF, "name": name, "version": together([(name, path, version)]),
-                "files": [{"name": name, "size": len(data), "version": version}], "exports": []}
+                "files": [{"name": name, "size": len(data), "version": version}]}
 
     def _document_file(self, request, response, ident) -> None:
         """``GET /api/documents/<id>/file?name=<name>``: one file of the document by the name its read lists, its
@@ -942,31 +920,6 @@ class CadApp:
             if refused is None:
                 raise
             raise ApiError(refused[0], refused[1]["error"], refused[1]["hint"], code=refused[1]["code"]) from None
-
-    def _export_document(self, request, response, ident) -> None:
-        """``POST /api/documents/<id>/exports``: an export of the document as the page shows it, its job answered at
-        once (202, ``exports.ExportJobs``), read at ``/api/exports/<job>``. Its ``source`` is ``{"doc": <id>,
-        "revision": <its read's version>}``: refused (409) where the document's files are not that version now, and by
-        the export itself where its file changes after (its file's version, which the job checks again)."""
-        from .exports import ExportError
-
-        self._limit(request, 65536)
-        payload = json.loads(request.body() or b"{}")
-        source = payload.get("source") if type(payload) is dict else None
-        if not isinstance(source, dict) or source.get("doc") != ident:
-            raise ApiError(400, f"the export's source is not document {ident}", "export the document the page shows")
-        path, kind = self._document_path(ident)
-        if payload.get("format") not in EXPORTS[kind]:
-            offered = ", ".join(EXPORTS[kind]) or "nothing"
-            raise ApiError(400, f"a {kind} does not export as {payload.get('format')!r}", f"name one it offers: {offered}")
-        found = self._listing(ident, path, kind)
-
-        def create(jobs):
-            if source.get("revision") != found.version:
-                raise ExportError("The source changed. Open Export again to use the displayed revision.", 409)
-            return 202, jobs.create(payload, file=found.files[0][1:])
-
-        self.exports.answer(response, create)
 
     def _preview_document(self, request, response, ident) -> None:
         """``POST /api/documents/<id>/preview`` with ``{"values": {name: number, ...}, "page": token}``: the model at
@@ -1076,17 +1029,9 @@ class CadApp:
                 refuse("place", place, str(error))
                 continue
             checked.append(place)
-        jobs, held = self._exports, []
-        for job in dict.fromkeys(exports):
-            known = False
-            if jobs is not None:
-                with jobs.changed:
-                    known = job in jobs.jobs
-            if not known:
-                refuse("export", job, f"{job!r} is no export job of this engine's")
-                continue
-            held.append(job)
-        return documents, checked, held, fixed
+        for job in dict.fromkeys(exports):  # the page writes its exports itself: the viewer runs no export job
+            refuse("export", job, f"{job!r} is no export job of this engine's")
+        return documents, checked, [], fixed
 
     def events_since(self, idents, places, exports, cursor: str | None) -> dict:
         """The events a caller that holds no stream reads (the CAD app's sync): what the documents ``idents``, the
@@ -1109,7 +1054,7 @@ class CadApp:
     def watcher(self):
         """The engine's watcher (``watcher.py``): one for every application over one engine; this one's own where
         it has none."""
-        with _EXPORTS_LOCK:
+        with _WATCHER_LOCK:
             if self._watcher is None:
                 from .watcher import Watcher
 

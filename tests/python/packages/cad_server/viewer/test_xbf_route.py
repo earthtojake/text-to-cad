@@ -245,13 +245,12 @@ finally:
         return project["project"]["id"]
 
     def test_an_xbf_is_read_as_its_file_and_a_models_own_says_its_live_build(self) -> None:
-        # A copy of a model's .xbf is a file of its own: no live worker holds it, so no parameters; it exports itself
-        # as its original.
+        # A copy of a model's .xbf is a file of its own: no live worker holds it, so no parameters.
         copied = self.base / "copied" / "block.xbf"
         copied.parent.mkdir(exist_ok=True)
         shutil.copyfile(self.document, copied)
         copy = self.read(copied)
-        self.assertEqual((copy["kind"], copy["name"], copy["exports"][-1]), ("xbf", "block.xbf", "original"))
+        self.assertEqual((copy["kind"], copy["name"]), ("xbf", "block.xbf"))
         self.assertFalse({"build", "parameters"} & set(copy))
         api = f"/api/documents/{copy['id']}"
         # Its bytes, the file's, named by its version (a range is the tunnel's: over HTTP the whole body answers, as
@@ -268,8 +267,8 @@ finally:
         self.assertEqual(status, 200, by_id)
         self.assertEqual(self.read(self.document), by_id)
         found = opened(self.document)
-        self.assertEqual({key: by_id[key] for key in ("kind", "name", "files", "exports")},
-                         {"kind": "xbf", "name": "block.xbf", "exports": ["step", "stl", "threemf", "glb", "dxf", "original"],
+        self.assertEqual({key: by_id[key] for key in ("kind", "name", "files")},
+                         {"kind": "xbf", "name": "block.xbf",
                           "files": [{"name": "block.xbf", "size": found.st_size,
                                      "version": stamp(found)}]})
         self.assertEqual(("build" in by_id, by_id["parameters"]), (False, []))
@@ -489,26 +488,6 @@ finally:
         os.utime(arm, ns=(later, later))
         self.assertEqual((sorted(listed()), listed()["arm.xbf"]["parts"]),
                          (["arm-copy.xbf", "arm.xbf", "hub.step", "hub.xbf"], None))
-
-    def test_the_export_route_under_api_exports_a_models_xbf_through_the_engines_worker(self) -> None:
-        ident = file_id(self.document)
-        status, read = self.get(f"/api/documents/{ident}")
-        self.assertEqual(status, 200, read)
-        epoch = self.get("/api/exports")[1]["epoch"]
-
-        def asked(request, revision):
-            return self.post(f"/api/documents/{ident}/exports", {"requestId": f"api-export-{request}-000001",
-                             "epoch": epoch, "source": {"doc": ident, "revision": revision}, "format": "stl"})
-
-        self.assertEqual(asked("stale", "0123456789abcdef")[0], 409)
-        status, job = asked("shown", read["version"])
-        self.assertEqual(status, 202, job)
-        while job["state"] in ("queued", "running"):
-            job = self.get(f"/api/exports/{job['id']}?after={job['sequence']}&wait=25")[1]
-        self.assertEqual((job["state"], job["filename"]), ("ready", "block.stl"), job)
-        status, headers, data = self.request(f"/api/exports/{job['id']}/file")
-        self.assertEqual((status, len(data)), (200, job["bytes"]))
-        self.assertGreater(len(data), 84, "a binary STL of the model's triangles")
 
     def send(self, method: str, target: str, payload: dict) -> tuple[int, dict]:
         connection = http.client.HTTPConnection("127.0.0.1", self.port, timeout=300)

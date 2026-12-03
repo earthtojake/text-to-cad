@@ -147,24 +147,15 @@ class EngineApp:
 
     def active(self):
         with self.lock:
-            apps = [self._default] if self._default else []
-            return self.active_requests > 0 or any(app._exports and app._exports.keeps_alive() for app in apps)
+            return self.active_requests > 0
 
     def working(self):
-        """What an update's drain waits for here (``serve.Server.clients_working``): an export job of the one
-        router's, whoever asked for it (the page, or a CAD app view through its tunnel), and an agent's MCP call
-        (``Sessions.working``). A page's or a view's own requests are not: each reconnects to the engine that follows."""
-        with self.lock:
-            apps = [self._default] if self._default else []
-            exporting = any(app._exports and app._exports.keeps_alive() for app in apps)
-        return exporting or bool(self._mcp and self._mcp.working())
+        """What an update's drain waits for here (``serve.Server.clients_working``): an agent's MCP call
+        (``Sessions.working``). A page's or a view's own requests are not: each reconnects to the engine that follows,
+        and a page writes its exports itself."""
+        return bool(self._mcp and self._mcp.working())
 
     def close(self):
-        with self.lock:
-            apps = [self._default] if self._default else []
-        for app in apps:
-            if app._exports is not None:
-                app._exports.close()
         if self._mcp is not None:
             self._mcp.close()
         self.analytics.close()

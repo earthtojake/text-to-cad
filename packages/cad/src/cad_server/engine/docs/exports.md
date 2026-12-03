@@ -4,38 +4,15 @@ A page of [the engine's documentation](../README.md). A name in bold in parenthe
 
 ## Viewer exports
 
-The browser's Export action writes the displayed document as its code built it,
-through `export/viewer.py` and the same worker writer as `cad export`. Its source is the
-displayed document and revision, nothing else (`viewer.exports.specification`: `{doc,
-revision}`); no part, no pose, and nothing of the view -- selection, visibility, Clip, Explode,
-Preview -- is an input. A posed or partial file is a function in the model's code.
+The browser's Export action writes the displayed document in the page itself, by the view core
+(`@cad/core`'s `createViewCoreExports`, cad-occt's module): a kernel document -- a STEP, a model's `.xbf`, a model
+held by its id -- as STEP, STL, 3MF and GLB, and an `.xbf` as its own bytes (`original`). Its source is the file's
+bytes the page read, nothing else: no part, no pose, and nothing of the view -- selection, visibility, Clip, Explode,
+Preview -- is an input. A posed or partial file is a function in the model's code. The viewer service runs no export
+job and has no export route.
 
-- **A document's export** (`POST /api/documents/<id>/exports`, **Wire format**) names it by its id at the version
-  its read gave (`revision`: its files' version together), checked before the job; the job reads the document's
-  own file at the version that file had then (its state, `ids.stamp`), checked again in the worker before anything is
-  written. Every type is exported from its file this way: a model's `.xbf` too, whoever made it and whether a live
-  worker holds its build or not; nothing is built again.
-
-Nothing the engine read of a file before stands in for it: one rewritten just before the export (which its page
-already shows, reading the bytes itself) is exported as it is now, never refused until a read of it in the
-background lands.
-
-The page offers what the file's kind writes, and nothing is inspected first: an engine document
-(a STEP, an xbf) as STEP, STL, 3MF, GLB and DXF, a STEP as xbf too, and an `.xbf`'s XBF download is its original
-bytes (`original`). DXF is offered where the page draws it flat on z=0; a mesh
-file offers the other two mesh kinds and nothing else. A KiCad board offers KiCad's files of it, the kinds `cad
-export BOARD DST --as <kind>` writes (Gerbers, Drill, Position, BOM, STEP, GLB, ODB++, IPC-2581, PDF, DXF), run by the job on its
-own thread in the environment of `cad[kicad]` (made on first need), from the board at the bytes shown
-(its version, checked before; its state, after): one file downloads as it is, a folder
-of them (the Gerbers, the drill files, the PDF's two pages) as `<board>-<kind>.zip`. A job the writer refuses (a DXF
-whose drawing checks fail) fails with its reason. A changed source is refused, saying to open Export again. There is no source bundle in
-this interface.
-
-The enclosing distribution owns the HTTP queue, the browser download and temporary
-artifact lifetime; the library's engine owns revision validation and
-translation only. One explicit job names one temporary output, with no intermediate
-XBF, no source and no registry (law 2). Cancellation takes effect between worker operations, discarding an in-flight
-result without killing a worker shared with another caller.
+The page offers nothing else: a DXF, a mesh file's other mesh kinds, a STEP's XBF and a KiCad file's own exports are
+`cad export`'s (`cad export BOARD DST --as <kind>` for a board's Gerbers, drill files, PDF and the rest).
 
 ## Translation formats
 

@@ -27,7 +27,6 @@ from unittest import mock
 
 from cad_server.viewer import handler as handler_module
 from cad_server.viewer import watcher as watcher_module
-from cad_server.viewer.exports import ExportJobs
 from cad_server.viewer.response import EventStream
 from tests.python.support.event_stream import PATIENCE, EngineFixture, Events
 from tests.python.support.router import router
@@ -160,88 +159,6 @@ class AStream(unittest.TestCase):
 </robot>
 """)
         self.sibling_moves(urdf, mesh)
-
-    def test_an_import_is_build_events_and_its_document_is_watched_while_the_stream_is_open(self) -> None:
-        _path, read = self.fixture.document("part.xbf", b"XBF")
-        ident, engine = read["id"], self.fixture.engine
-        stream = self.fixture.events(docs=[ident])
-        self.addCleanup(stream.close)
-        self.assertEqual([stream.next()[0] for _ in range(3)], ["engine", "document", "settings"])
-        # Law 18: a document a page's stream names is watched, and shown in a page, while the stream is open.
-        self.assertIn(ident, engine.watched())
-        self.assertTrue(engine.in_page(ident))
-        engine.importing(ident, {"kind": "import", "stage": "Reading part"})
-        _name, building = stream.until(lambda name, data: name == "build")
-        self.assertEqual(building, {"id": ident, "state": "building", "progress": {"kind": "import", "stage": "Reading part"},
-                                    "failure": None})
-        engine.importing(ident, None, {"error": "it broke"})
-        failed = stream.until(lambda name, data: name == "build")[1]
-        self.assertEqual((failed["state"], failed["failure"]), ("failed", {"error": "it broke"}))
-        # A stream opened now starts with the failed build, the current state.
-        later = self.fixture.events(docs=[ident])
-        self.addCleanup(later.close)
-        self.assertEqual([later.next()[0] for _ in range(3)], ["engine", "document", "build"])
-        self.assertEqual(self.fixture.request("GET", f"/api/documents/{ident}")[1]["build"]["state"], "failed")
-
-    def test_an_export_is_its_jobs_events(self) -> None:
-        path, read = self.fixture.document("part.step", b"ISO-10303-21;")
-        written = threading.Event()
-        jobs = self.fixture.app._exports = ExportJobs(self.fixture.engine, root=str(self.fixture.base),
-                                                      run=lambda spec, target, _progress: (target.write_bytes(b"solid"),
-                                                                                           written.set()))
-
-        def asked(revision):
-            return self.fixture.request("POST", f"/api/documents/{read['id']}/exports", {
-                "requestId": f"request-{revision}-0123456789", "epoch": jobs.epoch,
-                "source": {"doc": read["id"], "revision": revision}, "format": "stl"})
-
-        self.assertEqual(asked("not-the-version")[0], 409)
-        status, job = asked(read["version"])
-        self.assertEqual(status, 202, job)
-        # A stream that names the job hears it, from its state as it opens; one router's jobs are every page's and
-        # view's, so a stream or a caller that does not name it never does.
-        named = self.fixture.events(exports=[job["id"]])
-        self.addCleanup(named.close)
-        ready = named.until(lambda name, data: name == "export" and data["state"] == "ready")[1]
-        self.assertEqual((ready["id"], ready["filename"]), (job["id"], "part.stl"))
-        self.assertTrue(written.is_set())
-        app = self.fixture.app
-        self.assertNotIn("export", [event["event"] for event in app.events_since([read["id"]], [], [], None)["events"]])
-        said = [event["data"] for event in app.events_since([], [], [job["id"]], None)["events"] if event["event"] == "export"]
-        self.assertEqual([(data["id"], data["state"]) for data in said], [(job["id"], "ready")])
-
-
-    def test_an_export_of_a_format_its_kind_does_not_offer_is_refused_and_one_whose_file_changed_since_fails(self) -> None:
-        path, read = self.fixture.document("part.step", b"ISO-10303-21;")
-        running, go = threading.Event(), threading.Event()
-        self.addCleanup(go.set)
-
-        def run(spec, target, _progress):
-            if spec["format"] == "stl":  # the first job holds the queue until the file has changed
-                running.set()
-                go.wait(PATIENCE)
-            target.write_bytes(b"made")
-
-        jobs = self.fixture.app._exports = ExportJobs(self.fixture.engine, root=str(self.fixture.base), run=run)
-
-        def asked(request, format):
-            return self.fixture.request("POST", f"/api/documents/{read['id']}/exports", {
-                "requestId": f"request-{request}-0123456789", "epoch": jobs.epoch,
-                "source": {"doc": read["id"], "revision": read["version"]}, "format": format})
-
-        status, refused = asked("gerbers", "gerbers")
-        self.assertEqual((status, set(refused)), (400, {"error", "hint"}), "a STEP exports no Gerbers")
-        self.assertEqual(asked("first", "stl")[0], 202)
-        self.assertTrue(running.wait(PATIENCE))
-        status, queued = asked("second", "glb")  # checked against the file as it is now, then queued
-        self.assertEqual(status, 202, queued)
-        path.write_bytes(b"ISO-10303-21; saved since")
-        go.set()
-        with jobs.changed:
-            self.assertTrue(jobs.changed.wait_for(lambda: jobs.jobs[queued["id"]]["state"] in ("ready", "failed"), PATIENCE))
-        self.assertEqual(jobs.jobs[queued["id"]]["state"], "failed")
-        self.assertIn("The source changed", jobs.jobs[queued["id"]]["error"])
-
     def test_a_settings_change_is_a_settings_event_on_every_stream(self) -> None:
         stream = self.fixture.events()
         self.addCleanup(stream.close)

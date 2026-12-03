@@ -18,17 +18,6 @@ FILE_KINDS = {extension: entry.wire for entry in DOCUMENT_TYPES.values() for ext
 # A model's document, its .xbf: built from code or opened from disk, one kind.
 XBF = DOCUMENT_TYPES["xbf"].wire
 
-# What each kind's Export offers (``packages/ui``'s ``export/formats.ts``), by its format name
-# (``exports.FORMATS``); ``dxf`` only where the view draws the document flat. An ``.xbf`` exports its own bytes as the
-# ``original``, whoever made it. A KiCad board's are KiCad's (``cad export --as``, ``exports.BOARD``).
-_SOLID = ["step", "stl", "threemf", "glb", "dxf"]
-EXPORTS = {"step": [*_SOLID, "xbf"], "xbf": [*_SOLID, "original"],
-           "glb": ["stl", "threemf"], "stl": ["threemf", "glb"], "3mf": ["stl", "glb"],
-           "dxf": [], "urdf": [], "srdf": [],
-           "kicad_pcb": ["gerbers", "drill", "pos", "bom", "step", "glb", "odb", "ipc2581", "pdf", "dxf"]}
-# A KiCad schematic's are KiCad's too (``cad export --as``, ``exports.SCHEMATIC``).
-EXPORTS["kicad_sch"] = ["pdf", "svg", "netlist", "bom"]
-
 
 def file_kind(path) -> str | None:
     """The kind of the file at ``path``, by its extension; None for a file no page reads."""

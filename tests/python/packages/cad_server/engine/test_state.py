@@ -10,7 +10,6 @@ import shutil
 import tempfile
 import unittest
 from pathlib import Path
-from unittest import mock
 
 from tests.python.support.paths import add_sources
 
@@ -23,36 +22,6 @@ class StateTest(unittest.TestCase):
     def setUp(self) -> None:
         self.state = Path(os.path.realpath(tempfile.mkdtemp(prefix="state-")))
         self.addCleanup(shutil.rmtree, self.state, True)
-
-    def test_a_file_s_derived_views_live_under_its_document_keyed_by_its_bytes(self) -> None:
-        """A KiCad board's kept export downloads are kept in the document cache under the board's own document, keyed
-        by its bytes, its project file's and the KiCad that writes them: a changed file is a new entry, and keeping
-        one removes the others (an earlier release's plots among them)."""
-        from cad.engine.ids import file_id
-        from cad_server.viewer import exports
-
-        cache = self.state / "cache"
-        board = self.state / "board.kicad_pcb"
-        board.write_text("(kicad_pcb (version 20241229))", encoding="utf-8")
-        made = self.state / "board-gerbers.zip"
-        made.write_bytes(b"zip")
-        with mock.patch.dict(os.environ, {"CAD_CACHE_DIR": str(cache)}):
-            key = exports.export_key(board)
-            earlier = cache / "documents" / file_id(board) / "kicad" / ("0" * 64)
-            earlier.mkdir(parents=True)
-            (earlier / "plot.json.gz").write_bytes(b"")
-            exports.keep(board, key, "gerbers", made)
-            self.assertEqual(exports.kept(board, key, "gerbers", made.name),
-                             cache / "documents" / file_id(board) / "kicad" / key / "exports" / "gerbers" / made.name)
-            self.assertFalse(earlier.exists(), "another key's folder goes")
-            self.assertIsNone(exports.kept(board, key, "step", "board.step"), "a 3D export reads its models: never kept")
-            board.with_suffix(".kicad_pro").write_text("{}", encoding="utf-8")
-            self.assertNotEqual(exports.export_key(board), key, "a changed project file is a new entry")
-            board.with_suffix(".kicad_pro").unlink()
-            self.assertEqual(exports.export_key(board), key)
-            board.write_text("(kicad_pcb (version 20241229) (general))", encoding="utf-8")
-            self.assertNotEqual(exports.export_key(board), key, "a changed file is a new entry")
-
     def test_an_engine_record_reads_only_a_port_number(self) -> None:
         from cad_server.engine import state
 

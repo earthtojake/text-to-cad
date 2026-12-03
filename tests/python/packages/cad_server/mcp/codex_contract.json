@@ -29,10 +29,6 @@
   "cad_file": {
    "_meta": {
     "dev.texttocad/document": {
-     "exports": [
-      "threemf",
-      "glb"
-     ],
      "files": [
       {
        "name": "bracket.stl",
@@ -133,10 +129,6 @@
   "cad_open": {
    "_meta": {
     "dev.texttocad/document": {
-     "exports": [
-      "threemf",
-      "glb"
-     ],
      "files": [
       {
        "name": "bracket.stl",
@@ -212,10 +204,6 @@
   "cad_tab": {
    "_meta": {
     "dev.texttocad/document": {
-     "exports": [
-      "threemf",
-      "glb"
-     ],
      "files": [
       {
        "name": "bracket.stl",

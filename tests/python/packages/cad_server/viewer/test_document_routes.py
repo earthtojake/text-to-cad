@@ -2,8 +2,8 @@
 engine's server of its own (``cad_server.viewer.document_files``, ``http_app.CadApp.read_document``).
 
 ``GET /api/documents/<id>`` and ``GET /api/documents?path=`` answer one shape for every type: its id, kind, name, the
-version of its files together and each file by name, size and version (its own first), a robot's facts, what it
-exports and what this computer knows of it. ``GET /api/documents/<id>/file?name=`` sends one listed file with its
+version of its files together and each file by name, size and version (its own first), a robot's facts and what
+this computer knows of it. ``GET /api/documents/<id>/file?name=`` sends one listed file with its
 version in ``x-cad-version`` and an ``etag`` naming its bytes; a name the listing does not hold is a 404 and its bytes
 are never sent. Nothing else answers at ``/api/v1`` but the hand-over to an earlier release's open page.
 """
@@ -132,7 +132,7 @@ class AFileDocument(DocumentRoutesTestCase):
                 self.assertEqual({key: read[key] for key in ("kind", "name")}, {"kind": kind, "name": name})
                 self.assertEqual(read["files"], [{"name": name, "size": len(data),
                                                   "version": stamp(found)}])
-                self.assertEqual(set(read), {"id", "kind", "name", "version", "files", "exports", "local"})
+                self.assertEqual(set(read), {"id", "kind", "name", "version", "files", "local"})
                 self.assertEqual(read["local"], {"path": path.as_posix(), "project": None})
                 self.assert_sends(read, lambda listed: self.root / listed)
 
@@ -159,11 +159,6 @@ class AFileDocument(DocumentRoutesTestCase):
                   "the read's version": read["files"][0]["version"], "its x-cad-version": headers["x-cad-version"],
                   "its etag": headers["etag"].strip('"')}
         self.assertEqual(len(set(tokens.values())), 1, tokens)
-
-    def test_an_xbf_exports_as_the_file_it_is_whoever_made_it(self) -> None:
-        path = self.root / "part.xbf"
-        path.write_bytes(b"XBF")
-        self.assertEqual(self.server.read(path)["exports"], ["step", "stl", "threemf", "glb", "dxf", "original"])
 
     def test_the_version_moves_with_the_file_and_a_gone_file_is_a_404_naming_it(self) -> None:
         path = self.root / "part.step"
@@ -301,8 +296,9 @@ class OneApi(DocumentRoutesTestCase):
         for route in ("settings", "exports", "documents", "projects", "local/open-in", "look/environment", "nope"):
             with self.subTest(route=route):
                 self.assertEqual(self.server.request("GET", f"/api/v1/{route}")[0], 404)
-        for route in ("settings", "exports", "look/environment"):
+        for route in ("settings", "look/environment"):
             self.assertEqual(self.server.request("GET", f"/api/{route}")[0], 200, route)
+        self.assertEqual(self.server.request("GET", "/api/exports")[0], 404, "the page writes its exports itself")
         # The projects are read by the home's read (``GET /api/home``): opened and forgotten there alone.
         self.assertEqual(self.server.request("GET", "/api/projects")[0], 405)
         path = self.root / "part.step"
