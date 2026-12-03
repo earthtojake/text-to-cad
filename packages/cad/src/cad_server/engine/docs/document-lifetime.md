@@ -3,43 +3,29 @@
 A page of [the engine's documentation](../README.md). A name in bold in parentheses, such as (**Kinematics**), is another page or a named paragraph of one: the index says which.
 
 A model's document is its `.xbf`: every run writes it (law 10), and a document outlives the worker that
-built it, the engine's memory and the engine itself: it is its file, and lives while its file does
-([models.py](../models.py), the library's `cad.engine.serve`). What the engine knows of a model comes from a run
-alone (law 21): a run of its script pushes the model's code, its key and its document, and outside a run the
-engine reads and watches no script and runs nothing -- a file's bytes, which are the disk, are no model's code.
-The engine keeps no record of a document: what it says of one is read from the file, or worked out from its
-path. A document's state (`models.STATES`, what `cad server status` lists):
+built it and the viewer: it is its file, and lives while its file does. What a worker knows of a model comes from a
+run alone (law 21): a run of its script pushes the model's code, its key and its document, and outside a run
+nothing reads or watches a script or runs anything -- a file's bytes, which are the disk, are no model's code.
+Nothing keeps a record of a document but the file and where its id's file is (`ids.jsonl`, **An id's path**): what
+is said of one is read from the file, or worked out from its path. A document's state:
 
-- `live`: a live worker holds it, with its memo and its trace: its page is the model, its parameters editable
-  and its provenance asked of that worker. A script's own worker (**A script's worker**), which builds what a
-  run calls, holds its documents the same way, said in its `state.json` (`documents`) and asked at its door
-  (`where`, `parameters`, `preview`); the pages read the running server's rows alone, of the builds it made.
-- `held`: no worker holds it, and its `.xbf` is there: the engine answers it from that file, as it answers any
-  file -- a page reads it by its id and reads it again when its bytes change, `cad inspect`, an export and
-  a snapshot by its id go to the documents worker with its path (`Daemon.document`), and what made an element is
-  null (law 7: provenance is the worker's).
-- `building`, `failed`: its build now, or its last one.
+- `live`: a live worker holds it, with its memo and its trace, said in that worker's `state.json` (`documents`)
+  and asked at its door (`where`, `parameters`, `preview`): its page shows its parameters and a preview at other
+  values, and its provenance is asked of that worker (`engine.live.LiveModels`).
+- `file`: no worker holds it, and its `.xbf` is there: it is that file, as any file is -- a page reads it by its
+  id and reads it again when its bytes change, `cad inspect`, an export and a snapshot by its id read the file in
+  the command's own process, and what made an element is null (law 7: provenance is the worker's).
 
 An id whose file is gone names nothing: `no document <id> is held` (`serve.NotHeld`: a page's 404, a verb's
-exit 2), whether or not a live worker still holds its build (`Models.held` lets go of that row, as `release` does),
-and running its script writes the file again. Nothing says which script: the file is not there to
-read it from. One whose `.xbf` another process wrote since its run (a copy, a checkout, a sync folder) is that
-file from then on, as after a restart: the row keeps the version of the file its run left (`written`,
-`state.file_version`), and `Models.held` lets go of a row whose file is another version, unless a request of
-its worker is under way (its lease, taken before the request is sent and let go once its answer gave the row
-the version its run left: the daemon knows it before any of the run's progress reaches it); the server asks it
-before it serves a model from its worker (`serve.Server.model_held`), so every verb and page reads the file at
-once, and a page on it follows as it follows any file changed on disk. Nothing the engine's own runs write lets
-a row go: a run that fails keeps the file it left as its row's (one that wrote its `.xbf` before a declared file
-failed), and only the row judged is let go, never one an answer put in its place meanwhile -- a row let go hears
-no progress or failure of the next run, which the daemon tells the rows of the worker that runs it. A file
-another process writes while a request of its worker is under way is seen once that request ends, and is taken
-as the run's own when the request is a run of its model. Running its script builds and holds it again. A rewrite of the same size within
-one tick of the file system's clock keeps the version, and is not seen.
+exit 2), and running its script writes the file again. Nothing says which script: the file is not there to read it
+from. One whose `.xbf` another process wrote since its run (a copy, a checkout, a sync folder) is that file from
+then on, read as it is, and a page on it follows as it follows any file changed on disk. Running its script builds
+it again. A rewrite of the same size within one tick of the file system's clock keeps the version, and is not
+seen.
 
 **Two kinds.** A function in a file is a model: its document is
 its `.xbf`, which `@xbf` declares; one with file decorators alone writes those files and is no document
-(`Models.unsaved`: no document, its page its first file's; law 6). A shape is saved (**Shapes handed over**), and its document is its `.xbf` too. Nothing
+(no document, its page its first file's; law 6). A shape is saved (**Shapes handed over**), and its document is its `.xbf` too. Nothing
 else is kept, and how is not the author's to choose: the decorators and
 `cad.save` take no store (`store=` is an unexpected keyword argument, as any other). A function in no
 saved file (a notebook cell, a REPL, `python -c`) is refused, with the words that save its shape instead
@@ -70,9 +56,9 @@ names the folder, `places.state_dir`), holds what a person keeps in cad and noth
 A project is a folder a person opened as one, keyed by its id (`ids.derived_id` of its canonical `root`). A
 file is keyed by its id (`ids.file_id` of its canonical `path`), so an id is one lookup; the id stays a
 function of the path, never read back as its authority. An entry is made when a page opens the file (`opened`),
-when a person pins it (`pinned`, kept only while true), and the first time a run or a hand-over writes it as a
-model's `.xbf` (`created` alone: `Models.noted`), so a model a run just built answers by its id after a restart
-wherever its file is. Nothing else makes one: not an export, not a folder's listing, not a picture, not a count.
+when a person pins it (`pinned`, kept only while true), and when a command or the viewer first finds a model's
+`.xbf` by the id its build recorded (**An id's path**), so a model a run just built answers by its id wherever its
+file is. Nothing else makes one: not an export, not a folder's listing, not a picture, not a count.
 `reached` is kept only while a page named the file by another path that still reaches it (a file in a linked
 folder is in the project it was reached in). An entry goes once a write of the library finds its file gone, unless it is pinned or a share of it is live
 (`library._kept`): a pinned file comes back with its file (**Forgetting**).
@@ -97,15 +83,15 @@ the file's when the note was written (its state: `state.file_version`, `ids.stam
 the file's version now: a file that changed has no count and no picture until one is in hand again, which replaces the note
 whole. It is filled only with what the engine already holds, and nothing is ever read to fill one: a file's
 part occurrences as the page that read it counted them, of the bytes it read (`POST /api/home`'s `count`, with its `x-cad-version`: an `.xbf`, a STEP), from a build's facts
-or a hand-over's structure as it registers, and from the document an export wrote an `.xbf` from
-(`Models.exported`); its picture when the page showing it sends one (`POST /api/home`'s `picture`, of the bytes of
+or a hand-over's structure, and from the document an export wrote an `.xbf` from (`api.WROTE`); its picture when the page showing it sends one (`POST /api/home`'s `picture`, of the bytes of
 the version it names). Every list of the home says `parts` and the picture from it. An `.xbf` exported to another path, or copied, is another file, so another document with its
 own id, note and card.
 
-**An id's path.** With no record, an id is found from its path alone (`Models.locate`, the application's
-`projects.locate`), stopping at the first path that is a file now: the `.xbf` a live worker's row names; the
-files the engine was named since it started (`serve.Server.files`: by a launcher, a page, a folder's listing, a
-hand-over, a worker's retirement); the library's entry; then the project folders, the one opened last first,
+**An id's path.** An id is found from its path alone (the viewer's `projects.locate`, the `cad` command's
+`api.LOCATE`), stopping at the first path that is a file now: the files the viewer was named since it started
+(`serve.Server.files`: by a launcher, a page, a folder's listing); the library's entry; the `.xbf` a live worker's
+`state.json` names, else the path the last build of the id recorded in the record's `ids.jsonl`
+(`engine.live.LiveModels.file_of`), which a build writes whether or not anything runs; then the project folders, the one opened last first,
 each by a bounded walk (**Wire format**: 1,000 files, 24 folders down, 1.5 seconds, kept 4 seconds). A path found
 is known from then on, so a folder is walked at most once for a file. A file in a project that nobody opened has
 no entry anywhere and still opens by `/<id>` after a restart; one past the walk's bounds does once its folder's
@@ -123,11 +109,11 @@ records, the pictures kept beside them (`recents/`) and each copy of a model's d
 nothing and the next read finishes it. A record that names no file is not carried: 0.11.17's of a model names
 none, so its model is listed again, by its `.xbf` and under that file's id, when its script next runs. The pass
 says one line on stderr, `library: carried N files and M projects from the records of an earlier release; K not
-carried`, which `cad server status` says too while that engine runs (`--json`: `library`, with the ids not
+carried`, which `cad status` says too while the viewer runs (`--json`: `library`, with the ids not
 carried); a pass with nothing to do says nothing, and one that fails never keeps the engine from starting.
 
 A live document's `revision` is its closure's key (the same code, the same revision, after a
-restart too) -- digested with the document's parameters' record where it records any (`models.revision`,
+restart too) -- digested with the document's parameters' record where it records any (`previewing.revision`,
 **Parameters**) -- or a token of the build's own where the closure has none. A served document's
 generation (its structure's `version`, which a check of it compares; a page reads the version of the model's
 `.xbf` instead, as of any file) is a token of its build's own: a rebuild is a new generation, and no generation is a counter that
@@ -155,9 +141,8 @@ does not read, builds the model, which writes its `.xbf` again, and says why. A 
 built itself: no body runs or is replayed. A model taken writes its other declared files all the same, as exports
 of the document it took (**Exports**): each translated, compared with the file, and written only where it differs
 or is missing, so a declared file someone deleted or edited is written again from the document with nothing run.
-A verb given an `.xbf`'s path reads the file, in the documents worker (`Daemon._routed`); a page given it serves the
-model while a live worker holds it and the file is the one its run left (`serve.Server.add`), else the file, as it serves any file: its version is the
-file's, the page reads the file again when its bytes change (**The page's route**), and it names no model -- no
+A verb given an `.xbf`'s path reads the file in the command's own process; a page given it serves the file, as it
+serves any file, and shows the model's parameters while a live worker holds it: its version is the file's, the page reads the file again when its bytes change (**The page's route**), and it names no model -- no
 `made_by`, no worker kept warm.
 
 An `.xbf` cad wrote in another format than the current one is refused in one line, and its bytes are kept as they
@@ -167,18 +152,14 @@ since that reader ends its process on such input rather than report it (`documen
 BinOcaf header is another file; a header, or a root label whose declared size, that does not end where the file
 does is a file cut short. What the reader still cannot read of a body is the same refusal, so every verb, a
 script's `xbf.read` and the page say it in one line (a verb exits 2). A file damaged inside at its full length can
-still end the process reading it (the documents worker, the page's reader, a build's worker), never the engine.
+still end the process reading it (a command, the page's reader, a build's worker), never the viewer.
 
 **The last run.** A document is what its model's last run made, and that is all the engine knows
-of the code: it never compares a script, a module or an input file on disk with what a build read,
+of the code: nothing compares a script, a module or an input file on disk with what a build read,
 and no surface -- the page, `status`, `inspect`, `export`, `snapshot`, `cad_show` -- says whether
 the code has changed since. When to run the code again is the agent's call (`cad run`), and
-nothing reruns on its own. What the engine knows from its own last run it says: a document whose
-last run failed is served as its previous good build, and every verb that reads it by its id
-(`export`, `snapshot`, `inspect`, with a ref or without) says so once on stderr (`cli.told_state`,
-from `model_info`) -- "the last run of turbine failed; exporting its previous good build; fix
-…/turbine.py and run it again" -- and goes on: a notice, never a refusal. `cad server
-status` ends that document's line with "serving its previous good build".
+nothing reruns on its own. A run whose build failed leaves the `.xbf` its previous good build wrote, and that
+file is the document until a run builds it again.
 
 **Forgetting.** cad deletes no document: a document is its file, and deleting a file is the person's own act,
 after which its id names nothing. The library keeps an entry for every file it knows, and Recents lists 200 of them at
@@ -189,31 +170,30 @@ derived of its bytes (its note, its kept checks), which is the file's whether or
 A file in a project's folder stays on its folder's page: the folder lists it. An
 unsupported document format or a failed saved-format conversion preserves the file (**Document compatibility**).
 
-**Drain.** Before the supervisor stops a worker -- the count cap's least recently used, replaced for
-another environment, retired for memory -- the daemon lets go of every document of it (`Models.drain`,
-`Models.release`): its row goes, and its page and every verb by its id read its `.xbf` from then on, which its
-build wrote. Nothing is taken from the worker, and nothing is written. A worker over its memory cap no longer
-exits on its own: it answers, and is stopped. A worker that died is let go of the same way (`Models.prune`).
+**Drain.** A worker that retires -- the count cap's least recently used, replaced for another environment, over the
+memory cap, idle -- or dies takes nothing with it but its memo: its documents are their `.xbf` files, which its
+builds wrote, and its page and every verb by its id read those from then on. Nothing is taken from the worker, and
+nothing is written.
 
-**One budget.** Everything the daemon holds is counted against one budget: each served
+**One budget.** Everything the viewer, or a command's reads, hold is counted against one budget: each served
 document's structure (as JSON), its shape bytes and the bytes made from live shapes (`Served.size`), every
 tessellation (`MeshCache`, which has no cap of its
-own in the daemon), and every part's facts (`FactCache`, each counted as its JSON): what the engine's own reads (an inspection, a
+own), and every part's facts (`FactCache`, each counted as its JSON): what the engine's own reads (an inspection, a
 snapshot, an export's check) hold. A page holds nothing here: it reads a document's file and derives its view in the
 browser. Evicting a document drops all of it.
-Bytes are counted as they are put, never sampled. Workers and checks processes are processes of
-their own, held together to the workers' memory cap (**The engine server and its workers**). The budget is `CAD_ENGINE_MEMORY_MB`, else a quarter
+Bytes are counted as they are put, never sampled. Workers are processes of
+their own, held together to the workers' memory cap (**The workers and the viewer**). The budget is `CAD_ENGINE_MEMORY_MB`, else a quarter
 of the machine's physical memory (`serve.memory_budget`: macOS `hw.memsize`, Linux
 `sysconf(SC_PHYS_PAGES)` or the cgroup's `memory.max` when that is less, Windows
 `GlobalMemoryStatusEx`). Past it, what is held is evicted from memory down to 80 % of it
 (`Server.trim`): tessellations first, least recently used first (a tessellation is made again from
 its shape), then the parts' face tables (made again when asked), then the parts' facts (measured again when asked); then documents, least recently used first, in one order: every document is read again
 from where it is kept, under the same id, on its next access, and reading runs no code -- a file
-from its file, a model's document from its worker, or from its `.xbf` once no worker holds it. A document a page watches is never
+from its file, a model's document from its `.xbf`. A document a page watches is never
 evicted, nor its tessellations, its parts' tables or its parts' facts (law 18, connected means warm), nor the document being served as it is put.
 The STEP reads held by their bytes go with the first document evicted.
 
-**Pressure.** The daemon's server asks the operating system's memory-pressure signal every two
+**Pressure.** The viewer's server asks the operating system's memory-pressure signal every two
 seconds (`serve.Pressure`) and, under pressure, evicts in the same order down to the low-water
 mark, half the budget:
 
@@ -230,13 +210,11 @@ mark, half the budget:
 
 Where none can be read, the budget alone applies. `Pressure.simulate` is the tests' hook.
 
-Asked of the server, an id that names nothing is a refusal (`serve.NotHeld`): the server answers
-its type with its words (`daemon.refused`) and the caller raises it as that type (`api._failed`), so
-`cad inspect`, `export`, `snapshot` and `viewer` of such an id exit 2. The engine runs nothing to bring a
-document back: no access, no start and no restart runs code.
+Asked of the viewer, an id that names nothing is a refusal (`serve.NotHeld`), and a command reading such an id
+raises it (`api._file_of`), so `cad inspect`, `export`, `snapshot` and `viewer` of such an id exit 2. Nothing runs
+to bring a document back: no access, no start and no restart runs code.
 
-`cad server stop` stops the engine, whatever release runs it (`places.endpoints()`: its one door).
-Both `stop` and `status` remove the door and lock of a dead server (nothing reads the door and nobody
-holds its lock) and say so on stderr. `stop` prints a line per server it stopped
-(`stopped the engine server at DOOR`), or `no engine server is running`; `--json` prints
-`{"ok": true, "stopped": [DOOR, ...]}` instead.
+`cad stop` stops the viewer, whatever release runs it (`places.endpoints()`: its one door), and asks every worker
+to retire. Both `stop` and `status` remove the door and lock of a dead viewer (nothing reads the door and nobody
+holds its lock) and say so on stderr. `stop` prints `stopped the viewer at DOOR` and how many workers it asked to
+stop, or `nothing was running`; `--json` prints `{"ok": true, "stopped": [DOOR, ...], "workers": [...]}` instead.

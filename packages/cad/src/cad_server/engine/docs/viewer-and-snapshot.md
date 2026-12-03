@@ -2,22 +2,22 @@
 
 A page of [the engine's documentation](../README.md). A name in bold in parentheses, such as (**Kinematics**), is another page or a named paragraph of one: the index says which.
 
-The viewer and its document reads share the daemon's HTTP listener. The page
+The viewer and its document reads share the viewer service's HTTP listener. The page
 reads a document's files (`/api/documents/<id>/file?name=`, as its read lists them: an `.xbf`'s or a STEP's file, a
 preview's `.xbf`) and derives what it draws from them in the browser with the view core (a WebAssembly build of the
 kernel), and hears what changes on its event stream (`/api/events`, **Wire format**), which the engine's one watcher
 feeds. The engine's server (`serve.py`) binds no listener of its own: its documents are served only through the
-daemon's. Reading a document for a page reads nothing of it in the engine.
-The view core comes from the same listener, beside the page at `/cad-occt/` (`cad_server/viewer/view_core.py`): the
-module the cad-occt distribution carries (`cad_occt.modules()`), the installation's one copy of it, named by its
-digest and sent as immutable, the page's manifest naming it, and OCCT's licence texts and the notice beside it; the
-CAD app's page reads the same files through its tunnel. Where cad-occt holds no module, each is refused in one line.
+viewer's. Reading a document for a page reads nothing of it in the engine.
+The view core comes from the same listener, beside the page at `/cad-occt/`: the module the viewer's build carries in
+its own files (`cad-occt/`, named by its digest and sent as immutable, the page's manifest naming it), with OCCT's
+licence texts and the notice beside it, served as static files as the rest of the page is; the CAD app's page reads
+the same files through its tunnel. A file the build does not hold there is a 404.
 The engine's own XBF/STEP reads (an inspection's, a snapshot's), a DXF's read for its still and geometry facts run in
 child processes; the DXF pane's drawing is the page's own, by the view core, of the file's bytes (its `file?name=`), as a
 kernel document is read. A launcher starts or reuses the
 engine's one page, prints its authenticated URL -- a file's page, `/<id>`, for each file it names,
-else the home's -- and exits. A library server made without the daemon's listener (a render
-process's) binds nothing and is read in process.
+else the home's -- and exits. A library server made without the viewer's listener binds nothing and is read in
+process.
 
 **The look.** The regular display modes draw a document as OCCT's PBR raster draws it, one frozen
 record (`render/look.py`) that the OCCT prototype (`render/occt.py`, its finishes and light in
@@ -211,16 +211,15 @@ goldens holds for every platform (`render_golden/`, `test_render_software.py`).
 What it refuses, each in one line before anything is written (`snapshot.SnapshotRefused`): a picture past 2^26
 samples (its size times `renderScale`, squared, past 8192 x 8192: lower the size or `renderScale`); a file cad-occt
 does not read, in the words every other verb says it in; cad-occt missing or not loading here; a document id
-no worker holds whose file this process does not find (name its `.xbf` instead). A document named by its id is
-drawn, through the daemon, by the worker that holds it, in that worker's process, the same way; where no worker holds
-it (no daemon, `daemon=False`, or one that holds none of it) its file, found by the `cad` command's library lookup
-(`api.LOCATE`), is drawn in this process.
+no worker holds whose file this process does not find (name its `.xbf` instead). A document named by its id is its
+file, found by the `cad` command's lookup (`api.LOCATE`: the library, a live worker's record, the path its build
+recorded), drawn in this process.
 What Preview does not draw -- the model seen from under the floor -- is refused in one line naming the regular
 views (`core.PREVIEW_REFUSED`). An engine of an earlier release asked to draw by a later `cad` -- or a later engine
 asked by an earlier `cad` (`op: "draw"`) -- answers in one line that the command draws it in its own process.
 
 `SRC` may also be a file the viewer opens that is no document, each read by its reader
-(`formats/`) and drawn in the same look in the command's process, daemon or not:
+(`formats/`) and drawn in the same look in the command's process:
 
 - **A mesh file** (`.stl`, `.3mf`, `.glb`) becomes a structure and part buffers as a document's are,
   so the modes, the camera fit, the grid, clip, Explode and the annotation are a

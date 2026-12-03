@@ -1,7 +1,7 @@
 # cad_server
 
-The CAD server and the `cad` command, part of the `cad` distribution: the daemon that builds, keeps and
-serves CAD documents, one per computer; the viewer and the CAD app's MCP endpoint on its listener; the
+The CAD server and the `cad` command, part of the `cad` distribution: the viewer service, one per computer, that
+serves CAD documents to pages with no kernel of its own, and the CAD app's MCP endpoint on its listener; the
 environment the CAD kernel runs in; cad's own update; and the command that runs them all.
 
 Models are written against the library, `cad`, which the server imports without its CAD kernel: the kernel
@@ -17,11 +17,9 @@ The mechanisms its laws constrain are the engine's pages: [`engine/README.md`](e
 
 ```
 cad_server/
-  engine/                # the engine's server half: the daemon, its supervisor and the services it
-                         #   declares (its workers, its checks processes), the library and the state
-                         #   folder's own (library, state), the live models' book, the verbs as commands
-                         #   (cli), and the engine's README and pages (docs/), the mechanisms the laws
-                         #   constrain
+  engine/                # the engine's server half: the viewer service (service), the library and the
+                         #   state folder's own (library, state), the verbs as commands (cli), and the
+                         #   engine's README and pages (docs/), the mechanisms the laws constrain
   cli/                   # the `cad` command: a module per command and per verb (`cad <verb> FILE`:
                          #   verbs, over what each document type does for it, document_types,
                          #   from the library's registry), each a shell over the function or
@@ -35,8 +33,8 @@ cad_server/
                          #   absolute path (backend), what a file is to a page by its name (scanner), the
                          #   folders a person opened as projects (projects), a KiCad board's or
                          #   schematic's project files, which its page plots (kicad_project), a robot's
-                         #   files, which its page resolves (robot_files), and the view core beside the page
-                         #   (/cad-occt/: the cad-occt distribution's WebAssembly module and its texts, view_core)
+                         #   files, which its page resolves (robot_files), and the models live workers
+                         #   hold, read from their record (live)
   plugin/                # the plugin in the agent apps, and the one place that names an app, a plugin or
                          #   a skill: the table of apps (apps), this computer and its files (computer),
                          #   where the plugin comes from and what is ours (source), what a person's
@@ -75,7 +73,7 @@ cad_server/
                          #   the plugin kept as new as cad
                          #   (plugin_catch_up), cad installed globally by a cad run
                          #   from uv's cache (tool_install), the hosted install command as the bridge
-                         #   runs it (install_script), the daemon's entry (engine_daemon,
+                         #   runs it (install_script), the viewer's entry (engine_daemon,
                          #   engine_host), telemetry's sender, file locks, the one parser every command
                          #   reads its options by (cli_parser) and the one failure contract every
                          #   command fails by (cli_errors); and, kept apart for the bridge from
@@ -102,21 +100,22 @@ cad_server/
   `cli/document_types.py`).
 - **Integrations**, a tool's own operations on its files: `cad kicad drc BOARD`, `cad kicad erc SCHEMATIC`
   (KiCad's own checks) and `cad mujoco check MODEL.xml` (`cli/integrations.py`).
-- **The server**: `cad server start` starts it, detached, and says so; `cad server stop` stops it;
-  `cad server status` says whether it runs, its release, its workers and what they build.
-  `cad server start --foreground` runs it in this process; `cad server --rotate-token` replaces the page
-  token. Nothing else starts the server but `cad mcp`. A command that needs it and finds none says so in
-  one line (`the cad server is not running: run cad server start`) and exits 1. On Windows, `cad server
-  start` names any uv folder in an app's private copy of AppData, and says to delete it in File Explorer
-  (a delete from inside that app does not reach it).
+- **What runs**: `cad status` says whether the viewer runs, its release, and each script's worker and what it
+  builds, read from the record and starting nothing; `cad stop` stops the viewer and asks every worker to retire.
+  `cad server start` is the earlier spelling of the viewer's start, kept (`--foreground` runs it in this process);
+  `cad server stop` and `cad server status` answer in one line with `cad stop` and `cad status`; `cad server
+  --rotate-token` replaces the page token. No command needs the viewer but `cad viewer`. On Windows, `cad server
+  start` names any uv folder in an app's private copy of AppData, and says to delete it in File Explorer (a delete
+  from inside that app does not reach it).
 - **`cad mcp`**: the CAD app's stdio transport an agent app starts (Codex's plugin line). It starts the
-  server once, as `cad server start` does. Run from uv's cache on a computer with no global cad, it
+  viewer once, as `cad viewer` does. Run from uv's cache on a computer with no global cad, it
   installs one first (`_internal/tool_install.py`) and uses that cad's server
   ([the transport's README](../cad_mcp/README.md)).
 - **`cad run`**: a program exactly as `uv run` runs it, with cad pinned at this release and the
   integrations its imports use (`_internal/extras.py`, `_internal/scan.py`), in an environment the engine
   makes.
-- **`cad viewer [FILE|FOLDER ...]`** opens a page of the running server: each file's, a folder as a project.
+- **`cad viewer [FILE|FOLDER ...]`** starts the viewer where none runs and opens its page: each file's, a folder as a
+  project.
 - **`cad doctor`**: one read-only report: this cad's release, its Python, where it runs from (the environment,
   the release installed there and who installed it), its data and cache folders and what `cad cache prune` would free,
   the CAD kernel environment and whether it loads, the integrations, whether the server runs and its release, and
@@ -223,8 +222,7 @@ installer, an earlier release's updater, an agent app's launch -- is removed bef
 A command or an option the skills used is replaced, not kept: its old spelling runs nothing and answers in one
 line with the spelling the command has now, exit 2 (`usage`), from one table (`cli/__init__.py`'s `_hint`):
 `cad xbf export a.xbf a.step` and every other `cad <type> <operation>`, `cad model <operation>` (the skill text
-of releases up to 0.12), the short forms `cad status` and `cad stop` (0.11.0 to 0.11.11's skill text), bare
-`cad server` and `cad orcaslicer`: `'cad xbf export' is 'cad export SRC DST' now; 'cad export --help' says its
+of releases up to 0.12), `cad server stop` and `cad server status`, bare `cad server` and `cad orcaslicer`: `'cad xbf export' is 'cad export SRC DST' now; 'cad export --help' says its
 options`.
 
 On Windows, what a command writes to a pipe or a file is UTF-8, and so is what the program `cad run` runs
@@ -251,7 +249,7 @@ off unless turned on (`cad plugin update auto`).
 
 **When** (`due`). cad updates at two moments alone, and nothing runs in the background: a person's ask (`cad update`,
 and the viewer's button, which is `cad update`'s), and the server's start, where the switch is on and the feed as last
-read names a newer release (`restart`, from `daemon.main`: the start becomes the update; never for
+read names a newer release (`restart`, from `service.main`: the start becomes the update; never for
 `--foreground` or `--port`), or `cad server start` where the start failed. The server reads PyPI (`updates.py`, at
 most once an hour, in the background: its index page for cad, `pypi.org/simple/cad/` as JSON, the newest release that is not yanked: the sign
 that there is something to take, never what is installed) and the project's notices (`api.texttocad.dev/v1/notices`), kept together in `releases.json`, and does

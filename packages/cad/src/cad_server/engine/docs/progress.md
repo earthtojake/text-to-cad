@@ -26,7 +26,7 @@ page first opens), an export, a snapshot, or a measurement (`inspect`'s summary,
 - `elapsedMs`: since the job began.
 
 The stages, in the order a job passes them, with the words the engine gives them (`progress.words`,
-what a terminal and `cad server status` print); a page says each in its own language by the key
+what a terminal and `cad status` print); a page says each in its own language by the key
 `progress.<kind>.<stage>`:
 
 | `kind` | `stage` | words | counted |
@@ -80,39 +80,29 @@ times a second), where any process reads where a build is. The run passes it on 
 with its time, the one in flight repainted in place -- and nothing when it is not (`progress.Bar`;
 `api.build_script(progress=)` takes the frames instead, `False` none); a build in the run's own process says
 its frames the same way. A run killed meanwhile (a shell's time limit) leaves its build running, nothing
-cancelled, and a rerun waits for it in the worker's line. The pages of the documents a script's worker builds
-hear nothing of it yet; the frames of a build the running server makes (an earlier release's library asks it)
-still wake them (below, `Daemon.progressed`).
+cancelled, and a rerun waits for it in the worker's line. No page hears a build's frames: a page shows the
+document's file, and reads it again once the build rewrote it.
 
 Each model's report holds its last frame (`progress`), so a failed build
 says where it was; a worker that dies during a build fails it with where it was in the words.
 
 **An export's, a snapshot's and a measurement's stages** reach their caller the same way. An export
-runs in the worker that holds the document (or the documents worker, which reads a file), under a
-job of kind `export` (`worker.job_progress`): `read` as it reads a file source, then `write` for each
-destination. A snapshot's are three: `scene` while the document is served, meshed and its scene made,
-`draw` while the frame is drawn, `write` as the PNG is written -- said by the worker that holds a
-model's document named by its id, else wholly by the verb's own process, which draws every file's still
+runs in the command's own process, which reads the document's file, under a job of kind `export`
+(`worker.job_progress`): `read` as it reads the file, then `write` for each destination. A snapshot's are three: `scene` while the document is served, meshed and its scene made,
+`draw` while the frame is drawn, `write` as the PNG is written -- said wholly by the verb's own process, which
+draws every file's still
 (`render.service.draw_here_each`, `render.stills.draw_each`). A measurement's are `inspect`'s summary
 measuring a volume per part, in the process that asks (`api._summary`). `cad export`, `cad
 snapshot` and `cad inspect` draw them as `python model.py` draws a build's: the one bar, on a
 terminal, nothing piped (`api.export(progress=)`, `api.snapshot(progress=)` and
-`api.inspect(progress=)` take the frames instead, `False` none, as `build_script` does). A viewer
-export's job (`cad_server.jobs`) keeps its worker's latest as its status's `progress` and the stage's
-words as its `stage`, and a status asked `after` wakes with each. An export's or a snapshot's frames are the
-request's, never its document's build: no page is woken by them (`Daemon.progressed`).
+`api.inspect(progress=)` take the frames instead, `False` none, as `build_script` does). An export's or a
+snapshot's frames are the request's, never its document's build: no page is woken by them.
 
-**The page's stream.** A page's event stream (`GET /api/events`, **Wire format**) says a document's build as
-`build` events, `{"id", "state", "progress", "failure"}`: `state` `building` with the last frame as `progress`,
-`failed` with what failed as `failure`, or `idle`, at the start where one is under way or failed and then at every
-frame and at the build's end, as the engine's server hears them (`Server.building`, `Server.built`, its import
-frames); the document's read says the same as its `build`. Its files' changes are its `document` events, whoever
-wrote them.
-
-The page says the frame's stage in its language by its key, with its count (the bundled viewer's `kit/status`). A
-file names no model, so a run sends its page nothing; what a file's `build` says is its own **import**: a STEP the
+**The page's stream.** A page's event stream (`GET /api/events`, **Wire format**) says a document's files' changes
+as its `document` events, whoever wrote them. Its `build` events, `{"id", "state", "progress", "failure"}`, say a
+STEP's own **import** alone, and the document's read says the same as its `build`: a STEP the
 engine's own reads (an inspection, a snapshot) first read is parsed in a reader process (**The server**), and while
-that runs the server says where it is on the same channel (`Server.importing`): frames of kind `import`, `read`
+that runs the viewer says where it is on the same channel (`Server.importing`): frames of kind `import`, `read`
 while the reader parses the file (its detail `<name> (<size>)`), then `collect` with `done` of `total` as the parts'
 shapes are collected (the reader writes its counts to a file the server reads every quarter second while it waits),
 `idle` once the document is in, or `failed` with the reader's error. A page reads a STEP itself, as it reads an

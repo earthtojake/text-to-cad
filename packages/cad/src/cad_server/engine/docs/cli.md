@@ -113,9 +113,15 @@ cad mujoco check FILE [--strict] [--json]    a MuJoCo model's file (an MJCF: no 
                                              as what and the contact excludes; in cad[mujoco]'s
                                              environment (made first) where this one holds no mujoco
 cad viewer [FILE|FOLDER ...] [--json] [--no-open]
-                                             the running server's page: each file's, a folder opened as
-                                             a project, or the home (The viewer and the snapshot)
-cad server start [--port N] [--foreground] | stop [--json] | status [--json]; cad server --rotate-token [--yes]
+                                             the viewer's page, the viewer started where none runs: each
+                                             file's, a folder opened as a project, or the home (The viewer
+                                             and the snapshot)
+cad status [--json]                          what runs: the viewer and each script's worker, read from
+                                             the record; starts nothing (The workers and the viewer)
+cad stop [--json]                            the viewer stopped and every worker asked to retire
+cad server start [--port N] [--foreground]; cad server --rotate-token [--yes]
+                                             the earlier spelling of cad viewer's start, kept; the page
+                                             token replaced, asked first
 cad share FILE [--yes] [--no-source] [--json]
                                              one file shared, by its canonical path: a model by its .xbf, with
                                              its source (what its build record names, inside its project, of the
@@ -160,8 +166,8 @@ runner, `cad_server.cli.document_types`), each verb's its own module (`python -m
 `python -m cad_server.engine VERB ...` takes the engine's verbs, its own entry.
 
 A spelling the command had runs nothing (law 14's first tier): `cad xbf export a.xbf a.step`, `cad model ...`,
-`cad step solve`, `cad urdf validate`, `cad kicad_pcb drc`, `cad kicad_pcb export`, `cad status`, `cad stop`, bare
-`cad server` and `cad orcaslicer` are each answered in one line with the spelling the command has now, exit 2
+`cad step solve`, `cad urdf validate`, `cad kicad_pcb drc`, `cad kicad_pcb export`, `cad server stop`, `cad server
+status`, bare `cad server` and `cad orcaslicer` are each answered in one line with the spelling the command has now, exit 2
 (`usage`): `'cad xbf export' is 'cad export SRC DST' now; 'cad export --help' says its options`; `cad kicad_pcb
 snapshot` and `cad kicad_pcb inspect` with what does it now, KiCad's own plot and summary and KiPy
 (`cad.registry.INSTEAD`). One table holds them (`cad_server.cli._hint`:
@@ -169,19 +175,18 @@ snapshot` and `cad kicad_pcb inspect` with what does it now, KiCad's own plot an
 words).
 
 Every `SRC` and `FILE` is an on-disk CAD file's path, a model's its `.xbf`, which `cad run SCRIPT.py` writes,
-printing its page (`view: <engine>/<id>`). The id the engine names a document by (`ids`), which the viewer's
-pages and the CAD app pass, is its file, found in the library (`api.LOCATE`) and read as it is, never built: one
+printing its id and the files it wrote. The id a document is named by (`ids`), which the viewer's pages and the CAD
+app pass, is its file, found in the library, where a live worker lists it or where its build recorded it
+(`api.LOCATE`), and read as it is, never built: one
 that names no file is refused with the command that builds it again, `cad run <the script that defines it>`. A script is never a source: `x.py`
 and `x.py::fn` are refused as any other file that is no document is.
 
-Every build goes through the engine. `export`, `inspect`, `dfm`, `fea` and `share` read the file in the
-command's own process (cad-occt), running what needs the kernel in a process of the installation's base, and need
-no server running. A verb that starts the engine to answer says so, `engine started` on stderr, once, and only when the
-engine that answers is the one it started (`client.on_started`); `cad server status` and `stop` never start
-one, nor does an MCP host closing its session.
+Every build runs in its script's worker, or in its own process where none can run (**A script's worker**).
+`export`, `inspect`, `snapshot`, `dfm`, `fea` and `share` read the file in the command's own process (cad-occt),
+running what needs the kernel in a process of the installation's base, and need nothing running. `cad viewer` alone
+starts the viewer; `cad status` and `cad stop` never start one, nor does an MCP host closing its session.
 `daemon=False` on the Python functions (`Model.build`, `snapshot`) is a seam for tests
-and debugging only: it runs in this process, cold, and no document is served: no page, and
-nothing for `inspect` to read of it.
+and debugging only: it runs in this process, cold, in no worker.
 
 **Help** -- `-h` or `--help` at any depth, or `cad help <command ...>` (`cad help export`) -- prints
 the help on stdout and exits 0, and does nothing else: it moves no earlier release's state, writes nothing
@@ -220,18 +225,18 @@ failure is its words on stderr. A
 command line no parser can read is the parser's own usage error (`cli_parser`: every command's options are
 read by the one parser, which takes no abbreviation of an option -- `--js` is no `--json` -- and suggests
 at most one option, choice or command it is closest to, never running it). A refusal keeps its type
-across the daemon: the worker answers its kind beside its words (`worker.refusal`) and the caller raises
+across the door: the worker answers its kind beside its words (`worker.refusal`) and the caller raises
 it as that type (`api._failed`), so a pose a document lacks is refused the same, exit 2, whether a worker
 or the caller's own process refused it.
 
 `python SCRIPT.py` executes normal Python. Decoration only registers a model;
-imports and definitions build nothing. A call such as `arm()` asks the daemon to
-build that model and the children its body calls, prints its report -- its `id:` and its
-`view:` -- when the call is the program's (made in `__main__`, wherever the model is defined:
+imports and definitions build nothing. A call such as `arm()` asks its script's worker to
+build that model and the children its body calls, prints its report -- its `id:` and the files it
+wrote -- when the call is the program's (made in `__main__`, wherever the model is defined:
 `python caller.py` calling `parts.cube()` reports cube), and returns the document's handle
 (`api.Document`), whose `.shape` is transferred only when it is read. The run line (`built …`,
 or `took …` for a model taken from its key) is followed by the model's delta against its build
-before, which the daemon says from the facts the worker's tree held (`delta`): `parts 21 (+2) ·
+before, said from the facts the worker's tree held (`delta`): `parts 21 (+2) ·
 bounds 461.4 × 152 × 709.3 mm (was 504.9 × 152 × 709.3) · joints 1 · sequences 1`, with `warnings
 N` where there are or were some, what a changed value was beside it, then `changed 2` when that
 many parts have a geometry the build before had none of (by the geometry keys the build already
@@ -244,8 +249,8 @@ are measured, their outermost faces exactly (a cold walk of tom lists 5 of its 2
 measures no face exactly; juno's, 41 of 246 and 12 faces; measuring every part took 5.5 s and
 8.2 s), and a tree whose signature is its last build's is not walked again, so a warm no-op pays
 nothing measurable for it. A failed build
-raises; a successful call resumes the script. A failed run's line says when the model's previous
-good build is still served (`failed parts.py::bad; serving its previous good build`), and, the
+raises; a successful call resumes the script. A failed run's line names the model
+(`failed parts.py::bad`), its `.xbf` left as its last good build wrote it, and, the
 error left uncaught, that the program stopped there: `the run stopped at bad`, and, where its code
 calls a model after that line, `: a model it calls after this one is not built` (`model._calls_after`,
 read from the program's source). Nothing builds those models for it: Python decides which calls run
@@ -276,18 +281,17 @@ re-runs the bodies that reach it (**Body retention**). The script and every firs
 it imports are compiled from their bytes on disk, never from a `__pycache__` `.pyc`, and a
 build writes no bytecode of them: CPython takes a `.pyc` as current by the source's whole-second
 mtime and its size, so a same-length edit inside the second another tool compiled the file would
-otherwise run that tool's code. The libraries a worker loads are another matter: the daemon and
-its workers cache their bytecode under `pycache/<installation>` in the cache folder (`places.bytecode`, `PYTHONPYCACHEPREFIX`; one given is honoured, a caller's
-`PYTHONDONTWRITEBYTECODE` is not, as the daemon serves every later client), never beside a
+otherwise run that tool's code. The libraries a worker loads are another matter: the workers
+and the viewer cache their bytecode under `pycache/<installation>` in the cache folder (`places.bytecode`, `PYTHONPYCACHEPREFIX`; one given is honoured, a caller's
+`PYTHONDONTWRITEBYTECODE` is not, as a worker serves every later run), never beside a
 library or a model. A uv installation compiles nothing on install, so without it every worker's
 start compiled build123d and the pure-Python libraries it loads: measured on a fresh
-environment of the wheel, a fresh daemon's first build of a one-body model took 5.2-6.2 s with
-none cached and 2.4-2.9 s cached. A folder no daemon started in 30 days goes (`PYCACHE_UNUSED_DAYS`). With no cache folder that is this user's alone, nothing is written.
-The daemon's standby (**The engine server and its workers**) loads the kernel once the base exists:
-the first load of a fresh installation on macOS also waits on the system's first look at each native
-library, 43 s measured, which the standby pays while nobody waits. A build that waits
-on such a load -- one arriving before the standby is ready, or the first of a worker whose kernel is
-not loaded -- says so once, on stderr, when it has waited `worker.KERNEL_PATIENCE` (5 s): `loading
+environment of the wheel, a fresh worker's first build of a one-body model took 5.2-6.2 s with
+none cached and 2.4-2.9 s cached. A folder no process started in 30 days goes (`PYCACHE_UNUSED_DAYS`). With no cache folder that is this user's alone, nothing is written.
+The first load of the kernel in a fresh installation on macOS also waits on the system's first look at each
+native library, 43 s measured; `cad run` starts the script's worker as the program starts, so the worker pays it
+while the program does (`workers.prestart`). A build that waits on such a load -- the first of a worker whose kernel
+is not loaded -- says so once, on stderr, when it has waited `worker.KERNEL_PATIENCE` (5 s): `loading
 the CAD kernel for the first time in this environment, up to a minute`. A warm worker says nothing. An
 environment without the build123d integration (**Running a model**) loads none.
 A warm build does not make the document again: the worker holds the XCAF
@@ -304,25 +308,20 @@ header is always `01/01/2000` (`document.WRITTEN_DATE`, put over the driver's in
 place), so two cold builds of the same code are the same bytes on any day.
 If a body raises, the error is reported with the model's frames and the
 previous files stay. The report also keeps the error's whole traceback as facts (`raised`,
-`build._raised`: its type and every frame, the library's included), and the daemon decides
-from them whether the failure is a mistake in cad's own code (`reportable`,
-`daemon._reportable`) by the rule telemetry counts a build's crash by
-(`analytics.told_signature`), so the tracker hears of what telemetry would: an error Python
-raised in cad's code at a line that is no `raise`, past the memo's and the history's wrappers
-of build123d's calls. The model's own code, a library it called, the kernel refusing a call and
-the library refusing what it was given are the model's to correct. The page's record of the failed
-build carries `reportable`, and the card offers Report Issue only where it is not `false`; a
-worker that died under the build is reportable. The program's own call prints those frames once on stderr, then `failed
+`build._raised`: its type and every frame, the library's included), by which telemetry counts a build's crash
+(`analytics.told_signature`): an error Python raised in cad's code at a line that is no `raise`, past the memo's and
+the history's wrappers of build123d's calls. The model's own code, a library it called, the kernel refusing a call
+and the library refusing what it was given are the model's to correct. The program's own call prints those frames once on stderr, then `failed
 <script>::<model>`, and nothing else; the call still raises (`EngineError`), so a caller may catch
 it, and left uncaught it ends the program with status 1 without its traceback again
-(`model._told`). A call the engine never served -- none runs and this shell's sandbox cannot
-start one, a folder refused, its port held -- raises its `ConnectionError` or `EngineError` the
+(`model._told`). A call no worker served and that could not build in its own process -- a folder refused, say --
+raises its `ConnectionError` or `EngineError` the
 same way: left uncaught, its one line on stderr (`cad: <why>`, as a `cad` verb says it) and
-status 1, no traceback; caught, nothing said. Builds run in the daemon's warm workers, at most one per core alive
-(**The engine server and its workers**). `CAD_ENGINE_DIR` moves its door and lock; the client and the server resolve it alike (`places.engine_dir`: a `..`, a symlink or a trailing slash names the same folder). On POSIX the folder must be the user's own and closed to writing by anyone else (`places.folder_refusal`): whoever owns or can write the folder could take the door's place, so a client refuses to connect or start there and the daemon refuses to lock there, saying why.
-`CAD_ENGINE_MEMORY_MB` sets the server's memory budget (**Document lifetime**); a model's store is its
+status 1, no traceback; caught, nothing said. Builds run in the scripts' warm workers, at most one per core alive
+(**The workers and the viewer**). `CAD_ENGINE_DIR` moves its door and lock; the client and the server resolve it alike (`places.engine_dir`: a `..`, a symlink or a trailing slash names the same folder). On POSIX the folder must be the user's own and closed to writing by anyone else (`places.folder_refusal`): whoever owns or can write the folder could take the door's place, so a client refuses to connect or start there and a worker or the viewer refuses to lock there, saying why.
+`CAD_ENGINE_MEMORY_MB` sets the viewer's memory budget (**Document lifetime**); a model's store is its
 `.xbf`, which has no size to set.
-`CAD_ENGINE_DEFAULT_PORT` stands in for 3245 as the default port (`daemon.default_port`): the
+`CAD_ENGINE_DEFAULT_PORT` stands in for 3245 as the default port (`service.default_port`): the
 tests' seam, so a suite holds or frees a default of its own and never touches the machine's 3245.
 `CAD_ENGINE_MEMO=0` turns memo hits off. `CAD_ENGINE_MESH=processes|inline`
 picks how parts are meshed. The default, `processes`, uses a warm pool of
@@ -331,27 +330,23 @@ largest first, meshed by cad-occt (**The pools**). `inline` meshes one part at a
 in a kernel process (a worker drawing a document itself). Python
 threads add nothing, because the kernel's mesher holds the interpreter's lock.
 
-A served document stays in memory. `serve` reads its file once; from then on
-the script's worker sends each build's document to the daemon the moment the
-xbf is in place, before the exports are written: its structure, made from the
-build's tree, the meshes of the parts that are new to it and to the daemon,
-meshed in the worker, and the shapes the daemon lacks. The daemon puts it in
-place of the one it serves and answers the waiting page. The file is read
-again only when another process rewrote it.
+A served document stays in memory. The viewer reads its file once, and again when its bytes change: a build in
+the script's worker rewrites the model's `.xbf`, and the page that shows it reads the new one, as it reads any file
+another program wrote.
 
-A served STEP is read in a reader process of the server's, never in the daemon
+A served STEP is read in a reader process of the viewer's, never in the viewer
 (the XCAF reader's working memory is many times its result's, and its allocator
 keeps it): one read per process, the next process started and warm meanwhile,
-answering the structure and each part's shape bytes, which are all the daemon
+answering the structure and each part's shape bytes, which are all the viewer
 keeps. Reads that come while one is under way (a board's part models: 22 files at once on
 KiCad's "video" demo) are read beside it by up to three helper processes (`serve.READERS`: four
 reads at once at most, and never every core), each reading up to 16 files before it goes: only
 files of at most 8 MB (what such a parse leaves in a process is about 100 MB), never under memory
 pressure, and the helpers go once no read has been under way for 10 seconds, so with no page
-reading the daemon's children are what they were. A larger file waits for the one reader. Measured
+reading the viewer's children are what they were. A larger file waits for the one reader. Measured
 on a 10-core Mac, that board's 22 models: 19.0 s to read one at a time in fresh processes, 3.0 s
 so. The read is held by the file's bytes, so the same bytes served again --
-the file touched, copied, or put back -- are not parsed again while the daemon
+the file touched, copied, or put back -- are not parsed again while the viewer
 lives, and a part's key is made from those bytes and its label, so its mesh is
 not made again either. A STEP is read outside the server's lock (every other
 document is served meanwhile), and one rewritten while it is served is read

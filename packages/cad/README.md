@@ -2,7 +2,7 @@
 
 The library: CAD models written as Python, imported as `cad`, built by the engine (`cad.engine`) into live XCAF documents and the files those models
 declare (XBF, STEP, GLB, STL, 3MF, DXF). The same distribution, `cad`, holds the server (imported as
-`cad_server`), the computer's one daemon that builds, keeps and serves the documents, with the CAD
+`cad_server`): the computer's one viewer, which serves the documents a script's worker builds, with the CAD
 Viewer, the CAD app's MCP endpoint and the `cad` command that runs them all; and the stdio transport
 an agent app starts (`cad_mcp`, run as `cad mcp`). The server ships what is not Python: the CAD
 Viewer's client and the CAD app page, which it serves, built from their JavaScript packages and
@@ -144,7 +144,7 @@ technology, and its extra carries the same name.
 through them every skill that runs `cad`; the empty aliases `cad-server`, `cad-mcp` and `cadgen`,
 which install it at the same release.
 The viewer is the server's: it serves `cad_server.viewer`’s client, HTTP application and
-every STEP and `.xbf` a page opens on one authenticated listener, without a relay.
+every STEP and `.xbf` a page opens on one authenticated listener, without a relay, and builds nothing.
 
 ## The rest of the package's documentation
 
@@ -155,7 +155,7 @@ disagree, the engine's pages are right about what the code does.
 |---|---|---|
 | The server's README, `src/cad_server/README.md` | The server's shape, its commands, cad's own update and where it keeps things | changing a command, the server's folders or the update |
 | The transport's README, `src/cad_mcp/README.md` | What `cad mcp` does between an agent app and the server | changing how an agent app reaches the server |
-| The engine's README, `src/cad_server/engine/README.md`, and the pages it indexes in `docs/` beside it | The engine, a page per mechanism: models, the server and its workers, the door, document lifetime, progress, the viewer and the snapshot, exports, kinematics, materials, imports, the mesh, the wire format, sharing, element names, references, the memo, the build closure and a model's parameters. Read the index, then the one page | changing anything a build, an export, a snapshot or a served document does |
+| The engine's README, `src/cad_server/engine/README.md`, and the pages it indexes in `docs/` beside it | The engine, a page per mechanism: models, the workers and the viewer, the door, document lifetime, progress, the viewer and the snapshot, exports, kinematics, materials, imports, the mesh, the wire format, sharing, element names, references, the memo, the build closure and a model's parameters. Read the index, then the one page | changing anything a build, an export, a snapshot or a served document does |
 
 ## The design laws
 
@@ -179,20 +179,20 @@ renumbers the list and every citation in the same change.
    contents, nothing of git's. Names remain the per-element tie to code (the engine's **Build
    closure**).
 2. **Only requested files reach the disk.** *Every document.* The engine writes the files a model
-   declares and its `.xbf` (law 10), the exports a command or a person asks for, and a model's own script only where a person or an
-   agent asks to set a parameter it declares (law 30), and nothing beside a model or an input: no
+   declares and its `.xbf` (law 10) and the exports a command or a person asks for, and nothing beside a model
+   or an input: no
    sidecar, index, memo, mesh or record of a build. What it keeps for itself lives in three folders of
    the user's own, the same whatever release runs: state (settings and the library (the project folders, and the
    files a person opened, starred, built, shared or imported); never geometry or source),
    cache (the views it derived of a document, keyed by its bytes, a file's count and picture, valid for the file
    as it is, a shared file's last view bundle (none of a model, an `.xbf`, a STEP or a DXF, whose page reads the
    file itself) and where the service keeps its files, bytecode and the environments it
-   installs, every one regenerable; never a copy of a model's `.xbf`) and the engine's folder
-   (its door and lock). The code stays the only source of truth: a document is what its last run made,
+   installs, every one regenerable; never a copy of a model's `.xbf`) and the record folder in the temporary
+   folder (each worker's and the renderer's door, lock and state, and the viewer's). The code stays the only source of truth: a document is what its last run made,
    and nothing reruns (the server's **Folders**; `cad.engine.places`).
 3. **Three sides, by where the code runs.** *The package.* The library (`cad`: what a model imports
    and what runs in a worker) imports nothing of the server's or the transport's, so a model runs where
-   only it is installed. The server (`cad_server`: the daemon, the commands, the viewer, telemetry)
+   only it is installed. The server (`cad_server`: the viewer service, the commands, telemetry)
    imports the library's kernel-free modules and never the kernel or an integration's code that needs its
    extra (law 27).
    The transport (`cad_mcp`) is the standard library, the engine's client and the server's MCP
@@ -283,9 +283,9 @@ renumbers the list and every citation in the same change.
       touch, once. Opening, viewing or exporting a document the previous release wrote never needs its
       source or a rebuild because cad was updated; a document of an older format is refused in one line,
       saying what writes it anew (the engine's **Build closure**).
-    - **Tier 4, protocols where two releases meet while both run**: the door, the HTTP API, the CAD
-      app's server and page, the version feed, the installation records, the analytics schemas, the
-      worker contract. Each is numbered or frozen in a golden, so a break is never silent: a change
+    - **Tier 4, protocols where two releases meet while both run**: the viewer service's door and the
+      worker channel, the HTTP API, the CAD app's server and page, the version feed, the installation
+      records, the analytics schemas. Each is numbered or frozen in a golden, so a break is never silent: a change
       within a number is additive, a breaking change bumps the number, and the side that meets a number
       it does not speak says so in one line, naming which package to update.
 
@@ -296,7 +296,7 @@ renumbers the list and every citation in the same change.
     plausible-wrong output at exit 0. No silent fallbacks, no globs, no guessing; a failed write or
     render leaves no file this run wrote, and an earlier file stays byte for byte.
 17. **Nothing waits on the network.** *The package.* Once installed, cad works offline: every command,
-    build, snapshot, server and page. Its own requests are telemetry and the hourly version check;
+    build, snapshot, viewer and page. Its own requests are telemetry and the hourly version check;
     both run in the background and fail silently, and no start, command, build or tool call waits on
     them. The waits are the ones a person asks for by name (`cad update`; `cad plugin install`, which
     runs each agent app's own command and fetches the plugin from GitHub; `cad telemetry off`; `cad
@@ -305,29 +305,25 @@ renumbers the list and every citation in the same change.
     an integration's environment, which says so in a line. The
     pages load nothing from the internet (the server's **cad's own update** and **Telemetry**).
     *Pressure-test*: with every integration's environment made, and every request refused, then
-    hanging, start a server, open a view, call each tool, and run a build, a snapshot and each
+    hanging, start the viewer, open a view, call each tool, and run a build, a snapshot and each
     integration's operation: each works, and nothing waits on a request.
 18. **Connected means warm.** *Models.* A document a page watches keeps its worker, and no timer retires
     it; an unwatched worker exits after 20 idle minutes. Memory retires a watched one only when no other is
     left; the worker-count cap is exceeded rather than retire one. A worker outlives the script that started
-    it, and a page closing never stops one (the engine's **The engine server and its workers**, **A script's
+    it, and a page closing never stops one (the engine's **The workers and the viewer**, **A script's
     worker**).
-19. **A worker per script, one server per computer; a tab selects a document at `/<id>`.** *Every
+19. **A worker per script, one viewer per computer; a tab selects a document at `/<id>`.** *Every
     document.* A script's library starts its worker or joins the one alive, and builds in its own process
-    where none can run (**A script's worker**). Every other process reaches the one server through the one
-    door in the engine folder, whatever release it is. Only
-    `cad server start` and `cad mcp` start it: any other client that finds none says so in a line and
-    starts none, and no Python function starts, stops or serves it. A newer release's start replaces
-    an older engine, and an older one joins a newer engine that runs: forward only. Launchers exit and
-    clients closing never stop it; kernel work runs in child processes, never in its request threads;
-    there are no page sessions. An id is found from its path alone: the library's, or a project folder's
-    (the engine's **Architecture** and **Starting and updating**).
+    where none can run (**A script's worker**). The viewer is started by `cad viewer` and `cad mcp`; a
+    newer release's start replaces an older viewer, forward only. Kernel work runs in a worker or in
+    the command that asked, never in the viewer. An id is found from its path alone (the engine's
+    **Architecture** and **Starting and updating**).
 20. **Operations on documents are the verbs the CLI exposes; process control is the CLI's alone.**
     *Every document.* What is done to a document is a verb, one function of the library's root
     (`cad.export`, `cad.inspect`, `cad.snapshot`, `cad.dfm`, `cad.fea`; a tool's check, its integration's:
-    `cad.kicad.drc`), one to one with the command that calls it (`cad export`, `cad kicad drc`). Serving, the
-    engine's status and stopping it are commands only, with no function of the library. Every successful
-    build the server makes reports its page; one a script's worker makes reports its document's id and files.
+    `cad.kicad.drc`), one to one with the command that calls it (`cad export`, `cad kicad drc`). Serving, what
+    runs (`cad status`) and stopping it (`cad stop`) are commands only, with no function of the library. Every
+    successful build reports its document's id and files.
 21. **Push, not pull: a model is what its last run told its worker.** *Models.* A worker's knowledge
     of a model comes from a run an agent or a person starts, which pushes the model's code, key and
     document to it. No worker reads a script to learn what a model is, watches one, infers a document from
@@ -406,26 +402,18 @@ renumbers the list and every citation in the same change.
     output, and the file is written again from the model whenever it runs. An edit is a native file's
     own: `with <type>.edit(path) as document:` opens the file in its tool, hands the block the tool's
     live document, and saves at the block's end only when the block changed it, never when it raises.
-    A type has a decorator or an edit, never both. A page's Save of parameters (law 30) is neither: it
-    opens no tool and makes no declared file; it rewrites numbers in a model's own script, and the engine
-    builds the model again from it, as a run does.
-30. **A model's parameters are its code's, and the viewer's Save is the one way the engine changes a
-    script.** *Models.* A script declares a parameter at a module's top level (`cad.xbf.param`: a
+    A type has a decorator or an edit, never both.
+30. **A model's parameters are its code's.** *Models.* A script declares a parameter at a module's top level (`cad.xbf.param`: a
     lower-case name, a plain number default it returns unchanged, and the closed set `min`, `max`,
     `step`, `unit`); one declared inside a function is refused, since a body can be replayed without
     running. A build records the declarations in the document (law 4); the worker that loaded the
     script keeps where each default is spelled in memory alone, as provenance is (law 7). A value
-    changes only in the code: an agent or a person edits it and runs the script, or a person saves new
-    values in the viewer's Parameters tab. The Save is a page's request, as its preview is, and no
-    operation (law 20): no command or library function writes parameters, and an agent changes one by
-    editing the code. The Save writes only a literal of the model's own script, only while the file
-    holds the bytes its last run read, and runs that run again in the warm worker; a build the new
-    values break puts the bytes back, never over another writer's change. A page's preview of other
-    values is built in the same worker for that page alone and becomes nothing else: never a file, the
+    changes only in the code: an agent or a person edits it and runs the script. No command, library
+    function or page writes parameters (law 20). A page's preview of other values is built in the same worker for that page alone and becomes nothing else: never a file, the
     document or the cache, never what another page, an export or an agent reads (the
     engine's **Parameters**).
     *Pressure-test*: declare a parameter in a shared module, in a loop and as an expression: each is
-    listed read-only and a Save refuses it; edit the script by hand and a Save refuses
+    listed read-only and a preview refuses it; edit the script by hand and a preview refuses
     (`script_changed`) until the script runs again.
 
 

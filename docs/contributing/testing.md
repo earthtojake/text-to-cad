@@ -25,10 +25,10 @@ two it leaves out.
    (`tests/python/global/test_ci_workspace_selection.py`)
 2. **Tests are self-contained.** What `models/` builds is generated and absent in CI, so a test that
    reads it fails on a fresh clone or passes only on what a developer built earlier. Nor does a test
-   build on your own server. (`tests/python/global/test_tests_are_self_contained.py`, and the runner:
+   build in your own workers. (`tests/python/global/test_tests_are_self_contained.py`, and the runner:
    step 3 below) A policy test may read a source file tracked there, which every clone has:
    `test_skill_ab_tasks.py` holds the A/B bench's seeds to the sample boards they edit.
-3. **The cheapest level, once.** A unit or jsdom test first; the CAD kernel, a daemon or a real
+3. **The cheapest level, once.** A unit or jsdom test first; the CAD kernel, a worker, the viewer or a real
    browser only where the subject is geometry, a process or WebGL. A test protects a contract, a user
    flow or a fixed bug that no other test does.
 4. **No flakes.** A test that passes on a re-run is a defect: fix its mechanism or delete it, and
@@ -72,17 +72,17 @@ two it leaves out.
    tests: a CAD or mesh file only when no test can make it, and then listed in
    `tests/python/global/test_no_cad_assets_tracked.py`.
 
-   The runner gives each test file engine, state, cache and `cad` command folders of its own, with a
-   server it starts there and stops when the file ends. It fails the run, naming the test, when the
-   run adds an entry to your own library, or writes an engine or installation record in your own
-   state folder, or your `cad` command. A test that needs a server to itself (a cold start, its workers) calls
-   `engine_daemon.isolate(unittest.addModuleCleanup)` in `setUpModule`
-   (`tests/python/support/engine_daemon.py`), or sets `CAD_ENGINE_DIR` with `CAD_STATE_DIR` and
-   `CAD_CACHE_DIR` beside it, registers an installation there and starts the server (`register` and
-   `start`, which `watched` also calls): no command starts one, and a client starts no engine where no
-   installation is registered. A test that spawns a build sets `CAD_ENGINE_DIR` itself, so that the
-   file run directly never builds on your own server. Stop what a test starts and remove what it
-   writes.
+   The runner gives each test file record, state, cache and `cad` command folders of its own. It starts a
+   viewer there only for a file that uses the viewer fixture (`tests/python/support/viewer_service.py`,
+   imported by name), and when the file ends it stops whatever runs there and retires every worker its builds
+   left. It fails the run, naming the test, when the run adds an entry to your own library, or writes a record
+   or an installation record in your own state folder, or your `cad` command. A test that needs a viewer to
+   itself (a cold start, a port) calls `viewer_service.isolate(unittest.addModuleCleanup)` in `setUpModule`,
+   or sets `CAD_ENGINE_DIR` with `CAD_STATE_DIR` and `CAD_CACHE_DIR` beside it, registers an installation
+   there and starts the viewer (`register` and `start`, which `watched` also calls). A test that builds in a
+   real worker sets `CAD_ENGINE_DIR` to a folder of its own and retires its workers at its end
+   (`WorkerCase` in `tests/python/packages/cad/engine/test_worker_channel.py`), so that the file run directly
+   never builds in your own workers. Stop what a test starts and remove what it writes.
 
    A test that runs `cad plugin install` (by either name) or the install script gives it a computer
    of its own: a temporary home and stand-in programs on PATH for the agent apps' CLIs, git, uv and
@@ -92,7 +92,7 @@ two it leaves out.
 
 4. **Count its cost.** A worker's first build pays about 2.6 s importing the CAD kernel, and every
    subprocess an interpreter's start. Build a fixture the tests only read once for the class and copy
-   it in; build in-process (`daemon=False`) where the subject is not the daemon; start a subprocess
+   it in; build in-process (`daemon=False`) where the subject is not the worker; start a subprocess
    only where the subject is the process; pin a non-deterministic property directly and run the case
    once, since repeating it is not coverage. `scripts/test/test-python.sh --print-weights <paths>`
    prints what each slow file costs.
@@ -197,7 +197,7 @@ In the table, the packages are `packages/cad`, `packages/aliases` and `scripts/b
 | integration | `fea (Windows smoke)` | as `fea`, on its flag | One solve of the fea suite through the command on Windows, with the cad-ccx wheel for that platform: about 2 minutes a run, most of it installing |
 | integration | `kicad` | the packages; its suite | `test-kicad.sh`, in the environment of `cad[kicad]`, the page's KiCad reader run by Node and held to KiCad's netlist |
 | integration | `blender` | the packages; its suite | `test-blender.sh`, in the environment `cad run` makes for bpy; a test that skips there fails the run |
-| integration | `cad-occt (<part>)` | whatever runs `cad-occt`, `packaging`, `viewer-e2e`, the installers' rehearsals or a job that installs cad (the packages' suites on both systems, the floor's, `fea` on both, `blender`, `kicad`, `skills`, `routing (macOS)`) | What cad-occt makes for the run, once, each part on a runner of its own and uploaded: `modules`, its WebAssembly module (`cad-occt-modules`), from OCCT for WebAssembly restored from the cache its pins key (Emscripten's release, the OCCT tag cad-occt's `VERSION` names, `occt.sh` and `occt-config.sh`), built when the cache has none (15 to 30 minutes on four cores), then the core's link (about a minute); and its native library for each system a job takes it on, `linux-x86_64` (linked in the `manylinux_2_28` image, as the published wheel's is), `macos-arm64` and `windows-amd64` (`cad-occt-library-<target>`, `.github/actions/cad-occt-library`), from OCCT built natively restored from the cache its pins key, built and saved when that is cold (18 to 36 minutes). Every job that builds the viewer's page or a wheel takes the module through `.github/actions/cad-occt-modules` (which builds it where a run holds none, as a dispatch of a called workflow alone, Publish Release when the tree was tested already, and the share service's deploy do) and builds the page under `CAD_VIEWCORE=required`, which fails without it (the page's build keeps a copy, which the share service deploys and the browser gates' share service serves; cad's runtime leaves it out, since the server serves cad-occt's) |
+| integration | `cad-occt (<part>)` | whatever runs `cad-occt`, `packaging`, `viewer-e2e`, the installers' rehearsals or a job that installs cad (the packages' suites on both systems, the floor's, `fea` on both, `blender`, `kicad`, `skills`, `routing (macOS)`) | What cad-occt makes for the run, once, each part on a runner of its own and uploaded: `modules`, its WebAssembly module (`cad-occt-modules`), from OCCT for WebAssembly restored from the cache its pins key (Emscripten's release, the OCCT tag cad-occt's `VERSION` names, `occt.sh` and `occt-config.sh`), built when the cache has none (15 to 30 minutes on four cores), then the core's link (about a minute); and its native library for each system a job takes it on, `linux-x86_64` (linked in the `manylinux_2_28` image, as the published wheel's is), `macos-arm64` and `windows-amd64` (`cad-occt-library-<target>`, `.github/actions/cad-occt-library`), from OCCT built natively restored from the cache its pins key, built and saved when that is cold (18 to 36 minutes). Every job that builds the viewer's page or a wheel takes the module through `.github/actions/cad-occt-modules` (which builds it where a run holds none, as a dispatch of a called workflow alone, Publish Release when the tree was tested already, and the share service's deploy do) and builds the page under `CAD_VIEWCORE=required`, which fails without it (the page's build keeps a copy, which the share service deploys, the browser gates' share service serves and cad's runtime carries for the viewer to serve) |
 | integration | `cad-occt` | `packages/cad-occt`, `tests/python/packages/cad_occt`; the engine code the core follows (`mesh.py`, `mesh_format.py`, `document.py`, `mechanism.py`, `kernel/bounds.py`, `step_style.py`, `export/`) | `test-cad-occt.sh`: the run's module, the core's native build on the wheel's kernel, and cad-occt's wheel with the run's library for Linux, and fixture models the engine builds, as `.xbf` and as STEP, read by all of them: the wheel installed fresh and its unit tests run on the library it installed, the native build held to the engine byte for byte, exports too, the module and the package's library to the native build |
 | integration | `packaging` | what ships in a wheel (the packages, the UI, `apps/web`, `apps/mcp`); the scripts that build and check it | The bundle from clean, its layout, the wheels' contents (cad's without the page's module, the pinned cad-occt's with it, its texts and its sources' digest) and the installed commands, the installed pair serving the page's module |
 | integration | `viewer-e2e` | the packages; the UI; `apps/web`; `tests/browser`; the share service's Worker and runner | The bundle's viewer through the real backend: the launch smoke test, then the format, camera and prompt gates in Chromium, and the kicad gate (a board and a schematic plotted in the page from the files the engine lists, plotted again when a sibling is saved; no page of the suite may ask for a plot), and the live gate (the engine stopped under an open page: the model stays drawn and turns, the navbar says "Not live", Copy link says in one line beside the menu that it needs CAD, and the engine started again makes the page live by itself), then, with the engine stopped, a model `cad share` shared by its `.xbf`, then shared again unchanged by its id (the same link, no file sent again) and imported (`cad import` writes its `.xbf` alone, byte for byte, from the service's zip, as another computer; on this one it says where the file is), opened from the share service's own Worker (`apps/share/serve.mjs`) with a face's facts and read-only parameters and nothing asked of an engine, where a prompt copied from the view is the one the engine's page copies for the same model (the prompt gate's: its snapshot inline, no file), its address the share's link; and a KiCad board (drawn as saved: no KiCad is fetched) and schematic shared the same way, their view their project's files, plotted in the page, the board drawn in 2D alone (its Display has no Mode, 3 opens nothing and there is no Preview), the schematic's second sheet from its Hierarchy; and a DXF, drawn by the view core in the page from the engine (its file and version alone asked, a second open the browser's cache's), from its share (its file alone, picked, its files' zip offered and imported byte for byte) and held in the page with no engine at all (the renderers' harness, `openLocalDocument`) |
@@ -344,16 +344,13 @@ installer rehearsal's slim Debian among them). Where wheels are installed, cad-o
 carry it as it is (`real_computer.publish`; `tests/python/support/machine.py` writes one from the tree, with the
 module where `dist/` holds one); on macOS and Windows a rehearsal builds its own system's cad-occt wheel first.
 
-The page's module is cad-occt's too, and an install holds one copy of it: the server serves `/cad-occt/` (the page's
-manifest, the module by its digest's name, the notice and OCCT's licence texts) from `cad_occt.modules()`
-(`packages/cad/src/cad_server/viewer/view_core.py`), and cad's wheel carries none. In a checkout that is
-`packages/cad-occt/dist/`, where `packages/cad-occt/scripts/core.sh` builds the module, its manifest and the texts
-laid out there when it is first asked; before the module is built, the page's request for it is refused in one line
-naming that script, and the page says it cannot read models. The viewer's build still writes a copy beside its page
-(`apps/web/scripts/viewcoreAssets.mjs`) for what serves the build itself: the share service's deploy, its runner in
-the browser gates (which serves `apps/web/dist`) and the dev server. `check-wheel-contents.sh` fails a cad wheel that
-carries any of it and a cad-occt wheel that lacks the module its manifest names, the texts or the tree's sources'
-digest; `test-installed.sh` fetches the manifest and the module from the installed server and through the CAD app's
+The page's module is cad-occt's, built by `packages/cad-occt/scripts/core.sh`, and the viewer's build writes it beside
+its page (`apps/web/scripts/viewcoreAssets.mjs`: `cad-occt/`, the page's manifest, the module by its digest's name,
+the notice and OCCT's licence texts). The viewer serves it from its build as static files, the module as immutable,
+as the share service's deploy, its runner in the browser gates (which serves `apps/web/dist`) and the dev server
+do; the bundled runtime keeps it (`scripts/bundle/cadgen-runtime.sh`). Before the module is built, the page's
+request for it is a 404 and the page says it cannot read models. `check-wheel-contents.sh` fails a cad-occt wheel
+that lacks the module its manifest names, the texts or the tree's sources' digest; `test-installed.sh` fetches the manifest and the module from the installed server and through the CAD app's
 tunnel and holds the module's digest to the cad-occt wheel's manifest.
 
 Which caches a run finds is GitHub's to scope (by branch: a pull request's run reads its merge ref's, its base

@@ -77,7 +77,7 @@ ignores. Each event is `event: <name>` and `data: <one line of JSON>`. The strea
 `project/<id>` or `project/<id>/<path below its root>`), each `export` a job by its id: one
 engine's jobs are every page's and CAD app view's, so a stream hears of the jobs it names alone -- and is its own
 subscription: no session is kept of it, and what it names is watched while it is open, every document as a page's
-(**The engine server and its workers**: a watched model keeps its worker; a
+(**The workers and the viewer**: a watched model keeps its worker; a
 browser page's stream shows its documents in a page). Its first events are the current state of what it names, looked at afresh as it
 opens, in this order; then each change as it comes, each subject once at its latest state, never a backlog. A `doc`
 whose file is gone is `gone` and is looked for at the path it had: its listing comes when the file is back. A name

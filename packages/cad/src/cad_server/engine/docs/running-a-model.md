@@ -2,8 +2,8 @@
 
 A page of [the engine's documentation](../README.md). A name in bold in parentheses, such as (**Kinematics**), is another page or a named paragraph of one: the index says which.
 
-A model runs where the CAD kernel is. The server (`cad_server`, in the `cad` distribution: the engine's daemon, the `cad`
-command, the viewer's server, and the numpy they read meshes with) depends on the library (`cad`) without its kernel, and the CAD kernel (OCP,
+A model runs where the CAD kernel is. The server (`cad_server`, in the `cad` distribution: the viewer service, the `cad`
+command, and the numpy they read meshes with) depends on the library (`cad`) without its kernel, and the CAD kernel (OCP,
 build123d and the rest) is the library's `build123d` extra. The library's layer over it (the model
 API, `kernel/`'s memo, naming and determinism settings) is the build123d integration, named for its
 technology as its extra is; each of cad's integrations is an extra, listed with the modules, the
@@ -228,30 +228,26 @@ its own release (**A script's worker**), so no build meets another release. A sc
 Python.
 
 Every other process of the engine's that loads the kernel runs the base's Python (`places.kernel`,
-which the distribution makes as `places.KERNEL`): a model's worker but one in its script's own Python,
-the documents worker, the standby, the checks processes, and the meshing and reading pools (which load cad-occt's
+which the distribution makes as `places.KERNEL`): a model's worker but one in its script's own Python, the
+process of a command that exports, inspects, checks or draws a file, and the meshing and reading pools (which load cad-occt's
 library, the base's as cad requires it, and no kernel: **The pools**), whose spawned
 processes start on the base's own import path, which the marker records (`serve._spawn_in`). **It is made on
-first need**, by the server, for any cad of its release: a release just installed, or a base that was removed. The engine starts and
+first need**, for any cad of its release: a release just installed, or a base that was removed. The viewer starts and
 serves with none made -- pages, the home, `status` -- and `cad doctor` reports
 one that is missing without making it. The first thing that needs it makes it: a `cad run` of a script whose
-environment it is, or the start of one of the engine's kernel processes -- a build's worker, or a view or
-an operation that opens or draws a STEP or an xbf, or meshes one (`places.kernel`, `base.kernel`) --, by
-the engine's one making (`base.Making`, its lines in the engine's log and its state in `status`), and
-every kernel process asked for meanwhile waits on it; those processes start only once it exists. The
-standby stands only once the base exists -- at the engine's start where it is made already, else the
-moment its making is done -- and until then none stands and nothing waits on one. A
+environment it is, or a command or a view that opens, draws or meshes a STEP or an xbf (`places.kernel`,
+`base.kernel`), by one making per process (`base.Making`, its state in the viewer's `status`), and every kernel
+process asked for meanwhile waits on it; those processes start only once it exists. A
 `cad run` that finds no base makes it itself, each line said as it comes (`extras.ensure`). A base that cannot be
 made fails the
 request that needed it in one line (`serve.KernelProcessesUnavailable`) that says what to do next. The
-engine remembers the failure in memory alone (`base.Making.remembered`): every kernel process asked for
+process remembers the failure in memory alone (`base.Making.remembered`): every kernel process asked for
 after it is told it at once, as the earlier failure, rather than making the base again (uv run anew, every
 call waiting on it). A failure that can clear by itself -- the network, uv killed, a file it could not
 write or remove, a download its install failed for, a release or requirements uv cannot resolve (its cache
 of an index lags a release by minutes) (`base.PASSING`) -- is made again on the first need five
 minutes after it (`RETRY_SECONDS`); any other -- a denial, a Python uv cannot use, a base whose Python does
 not run, no uv -- until something that could change it does: a
-`cad run` that asks the engine for the base (`{"op": "base"}` always makes it again; the failure names
-`cad run -c "import build123d"` for it), a base another process made, or the engine's restart (an update
-among them). Its crash is reported once per making that failed, with its cause, however many calls it
+`cad run` that makes the base itself (the failure names `cad run -c "import build123d"` for it), a base another
+process made, or the viewer's restart (an update among them). Its crash is reported once per making that failed, with its cause, however many calls it
 answers (`base.Making.claim`, `mcp.server._first_report`).

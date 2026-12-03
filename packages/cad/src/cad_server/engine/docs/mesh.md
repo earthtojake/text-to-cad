@@ -34,7 +34,7 @@ names for it only when the two agree (`document.Loaded`). Where one part naming 
 key does not make it, the parts naming it are keyed together, by the key and their
 own keys (a placement's look kept apart is such a copy, and shares one key, one mesh
 and one set of facts with its first; a crafted claim over other geometries is one
-part within its file, drawn and measured as one of them). The daemon's caches are
+part within its file, drawn and measured as one of them). A server's caches are
 shared by every document it serves, and keep such a key's mesh and facts by the key
 and the digest of the bytes held for it (`serve._kept_by`): a file never lends its
 part another document's key, and never its mesh or facts.
@@ -93,7 +93,7 @@ of its call, and, for a name that folds its derivation, the derivation spelled
 out. It comes from the trace of the worker that built the document, asked over
 the worker's pipe (a `where` request, answered by the worker's reading thread,
 during a build too) and never from a file: a document served cold, with no live
-worker that built it (for example, after a daemon restart), answers
+worker that built it (for example, after that worker retired), answers
 `made_by: null`, and so does an element the served version names otherwise than
 that worker's last build. The line is the call's in the run that named the part. A file's
 element -- a model's declared xbf among them -- answers no `made_by`: a file names no model,
@@ -144,12 +144,6 @@ workers**). A summary that finds a part's facts missing waits for them: no figur
 part's as it comes in -- the ones held at once, the rest as the pool answers their batches -- ahead
 of its answer. Measuring is lazy: a document is measured when an inspection first asks for its
 facts (a summary, a part's or an assembly's ref), and a build of a document no inspection has asked
-of reads nothing, measures nothing and starts no pool process. Once one has asked, the document is
-an inspected one (`Server.inspected`, in memory: an engine started afresh measures it again at its
-next inspection), and each later build of it is read at its new version once the build's worker has
-settled (free for half a second with no request waiting for it, `daemon.MEASURE_IDLE`: a program
-calling its models one after another sends its next build within milliseconds, so those calls do
-not wait on that read), its parts whose geometry key changed measured then, in the facts queue
-ahead of meshes (`Server.measure_later`), so the inspection after the edit finds them. The command
+of reads nothing, measures nothing and starts no pool process. The command
 parses the ref and places what it names in its own process with no kernel: the element-name grammar
 it reads is `refs.ELEMENT_NAME`.

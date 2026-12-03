@@ -67,20 +67,16 @@ as one with none: the format stays `xbf/9`, and documents earlier releases wrote
 tier 3). STEP, GLB and the other translations carry none.
 
 **Held while the worker lives.** The build's report carries the rows with their spans and digests
-(`report["parameters"]`); the daemon takes them out of it as it registers the document (`models.Models.register`)
-and keeps them beside its record, in memory alone, never in the registry, a file or an answer. They are
-the worker's to say: `Models.live` answers them only while the worker that recorded them is live in the
-supervisor and of the generation asked; a worker retired or gone (`prune`) takes them with it, and a build
-that records others replaces them.
-
-A script's own worker (**A script's worker**), which builds every model a run calls, keeps the rows itself
+(`report["parameters"]`). A script's own worker (**A script's worker**), which builds every model a run calls, keeps the rows itself
 (`cad.engine.previewing.Book`): it takes them out of each report before it answers, with the document's
 generation (kept by a build of the same revision, a closure's key and the rows it recorded) and where its last
 run ran, and answers them while it lives, `{"op": "parameters", "document"}`; its `state.json` says how many
 each document records. It answers `{"op": "preview", "document", "values"}` as steps 1 to 5 below do, in the
 same line as its builds: one asked while a build runs or waits is refused `busy`, one waiting when a build is
-asked is answered `busy`, and per document one waits, the newest (`superseded`). The page reaches no script's
-worker yet: what it reads and previews below is the running server's, of the builds it made.
+asked is answered `busy`, and per document one waits, the newest (`superseded`). The rows are in memory alone,
+never in the record, a file or an answer but these, and a worker retired or gone takes them with it. The viewer asks
+them of the live worker that lists the document in its `state.json`, found by the document's id
+(`engine.live.LiveModels.parameters`).
 
 **What the page reads.** The page reads the parameters a document records in its `.xbf` itself, and hears what only
 the live worker knows of them in the document's read (`GET /api/documents/<id>`'s `parameters`, while a live worker
@@ -105,34 +101,31 @@ them in the code and runs the script; the next version of the document holds the
 token}` (`viewer/http_app.py`, behind
 the guard header and the page token every changing route has; only a model's document has it, and it names a
 document, parameters, numbers and the page's token alone, never a path or text; `page` a token of the page's own making, letters,
-digits, `-` and `_`, which keeps one page's previews from another's), answered by `parameters.Previewing.preview`
-in the daemon (a document's `parameters.preview` on the page; no command and no library function: nothing but the
-page reads what it makes). It writes nothing, and does in order:
+digits, `-` and `_`, which keeps one page's previews from another's), forwarded by the viewer to the live worker that holds the document (`engine.live.Previews.preview`; a document's
+`parameters.preview` on the page; no command and no library function: nothing but the page reads what it makes).
+Where no live worker holds it, the answer is `no_worker` and the page shows no Parameters tab. The worker writes
+nothing, and does in order:
 
-1. The values checked against the live rows (`parameters.changes`): the model's rows, while its worker is live
-   (`Models.live`), else `no_worker` (a document the engine does not hold at all is not held, `serve.NotHeld`);
+1. The values checked against the rows its last run recorded (`parameters.changes`, `previewing.Book.checked`);
    every name one of the rows, else `unknown_parameter`; every one writable, else `not_writable` with its
    `reason`; every value a finite number of its parameter's kind -- an integer parameter takes an integral one --
    within its declared range, else `not_a_number` or `out_of_range` (an integer beyond what a float holds is
    `not_a_number` whatever the range; a float is rounded to six decimals, and a value that is not zero but rounds
    to zero is `not_a_number`). Values that are all the document's build nothing: the page's previews are let go
    and the answer is `{"id", "preview": null}` (the page's Reset, a new version that holds them).
-2. A build of the script comes first: one under way (`previewing.Builds`, which the daemon's build path holds from
-   a build's request to its answer) refuses the preview `busy`.
+2. A build of the script comes first: one under way or waiting in the worker refuses the preview `busy`.
 3. Per document, one preview builds at a time and one waits: a request that comes while one builds waits in the
    slot, and a newer one takes its place, the one replaced answered `{"id", "superseded": true}`, never built. A
-   build that begins answers the one waiting `busy` (`Previewing.yield_to`), so a preview never runs
-   before a run; one already building finishes -- a kernel call is not cut short -- and the run's lease waits for
-   it, that one build at most.
+   build that is asked answers the one waiting `busy`, so a preview never runs before a run; one already
+   building finishes -- a kernel call is not cut short -- and the run waits for it, that one build at most.
 4. Its turn come, the values are checked again (a run may have landed meanwhile), and the script's bytes against
    the digest and spans its last run recorded (`parameters.standing`: `script_changed`). A preview runs the
    script as it is on disk -- the worker loads its modules again from their files, and keys the memo by their
    source there -- so a script changed by hand since its run is refused, never built: its new code at the last
    run's positions of the numbers would be neither run. The engine never looks at the file for any other
    reason, and says nothing of it before a preview reads it.
-5. The worker that recorded the rows, under a lease of the preview's own (no other worker: one started afresh
-   holds neither the rows nor the memo, `no_worker`), is sent `{"op": "preview", "script", "name", "values",
-   "digest"}` with the last run's working folder and environment (`worker.py`, `build.preview`). It loads
+5. The worker that recorded the rows (no other: one started afresh holds neither the rows nor the memo,
+   `no_worker`) builds it in the last run's working folder and environment (`worker.py`, `build.preview`). It loads
    the script as a build does but inside `parameters.recording` given the values: each declaration of those names
    in the model's own script returns the value asked, not its default, and records it as its value; a load whose
    declarations are not where the run recorded them, or not of its digest, is `script_changed`
@@ -147,7 +140,8 @@ page reads what it makes). It writes nothing, and does in order:
    previewed document as an `.xbf`'s bytes, made as a build makes its own (`document.to_xcaf`, `to_bytes`), which the
    page reads: about 0.4 s and 10 MB of bytes for a document of 249 parts.
 6. A model that fails at those values is `build_failed` with the build's words as `detail`; the page keeps the
-   last preview that built. Else the preview is held in the server's memory under an id of its own,
+   last preview that built. Else the preview's bytes are sent back to the viewer, which holds them in memory under
+   an id of its own,
    `<id>~preview-<token>` (`serve.Server.keep_preview`), and answered `{"id", "preview": {"id", "version",
    "basis", "values", "seconds", "memo"}}` -- `basis` the document version it was built against, `memo` the
    build's hits and misses -- which the route answers `{"preview": <the preview's read> + {"values", "basis",
@@ -158,9 +152,9 @@ A preview is read as its bytes under its id, and that alone (`GET /api/documents
 does a document's, and meshes again only the parts whose geometry keys it has not held. It has no export, no thumbnail and no Recents row
 (`http_app.PREVIEW_MARK`); only the page that asked is told its id. It is never the document: the document's
 structure, version, record, `.xbf` and every verb of it are as they were. A page holds two at most (the one
-drawn and the next), the server those of eight pages; a page's are let go by its next preview, by values equal to
-the document's, by a new version of the document (`Models.register`), and once nobody has read them for
-`PREVIEW_IDLE` seconds (two minutes, `Previewing.expire` at the daemon's `tend`).
+drawn and the next), the viewer those of eight pages; a page's are let go by its next preview, by values equal to
+the document's, and once nobody has read them for `PREVIEW_IDLE` seconds (two minutes, `Previews.expire` at the
+viewer's `tend`).
 
 A refusal is `parameters.ParameterRefused`, a `ValueError` with `code` (one of `parameters.CODES`), `hint` and,
 for `not_writable`, `reason`. The route answers `200` with the answer, and a refusal as every route does (`{"error",

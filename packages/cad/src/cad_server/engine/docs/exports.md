@@ -258,7 +258,7 @@ The xbf is saved first, then each derived file. Nothing of them is sent to a pag
 a declared file follows that file's bytes (**Document lifetime**).
 
 **Functions** (`api`, behind the library's verbs, `cad.export`, `cad.snapshot` and `cad.inspect`; `serve`,
-`status` and `stop` only the CLI calls): one per command; a build through the daemon, `export`, `inspect` and
+`status` and `stop` only the CLI calls): one per command; a build in its script's worker, `export`, `inspect` and
 `check` in the calling process, reading the file. No function builds source text;
 a shape made elsewhere is saved, never built (`cad.save(shape, "plate.xbf")`, **Shapes handed over**).
 `export(source, *destinations)` a list of `Written`; `check(source, check)` a manufacturing check's report,
