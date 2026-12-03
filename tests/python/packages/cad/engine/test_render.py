@@ -408,6 +408,57 @@ class SeeThroughTest(unittest.TestCase):
         self.assertLessEqual(spread, 4, f"the pane over the box varies by {spread} levels: shards where it lies on it")
 
 
+PILLAR = """
+import build123d as bd
+from cad.engine import model
+
+
+@model("XBF/pillar.xbf")
+def pillar():
+    return bd.Box(10, 10, 40)
+"""
+
+
+class PreviewShadowTest(unittest.TestCase):
+    """Preview's floor shadow where its key light puts it: a pillar seen from above casts it away from the key."""
+
+    def test_a_pillar_s_shadow_falls_on_the_floor_away_from_the_key_light(self) -> None:
+        from cad.engine.render.occt import KEY_DIRECTION
+        from cad.engine.render.service import Held
+
+        folder = Path(tempfile.mkdtemp(prefix="engine-shadow-")).resolve()
+        self.addCleanup(shutil.rmtree, folder, ignore_errors=True)
+        document = build(folder, PILLAR, "pillar")
+        held = Held(document)
+        self.addCleanup(held.close)
+        held.hold(*served(document))
+        data, _report = held.draw(Still({"camera": {"projection": "orthographic"}}, camera="top", preview=True,
+                                        size=(400, 400), padding=0.3))
+        scene = held.scenes[True]
+        grey = pixels(data).astype(float).mean(-1)
+        # The pillar stands on the floor (z -20) with its top (z 20) over its footprint; the floor around it, outside
+        # that square, darkened by its shadow below the floor's own grey (its brightest twentieth).
+        top = np.rint(scene.project(np.array([[-5, -5, 20], [5, 5, 20]], float))).astype(int)
+        (x0, y0), (x1, y1) = top.min(0), top.max(0)
+        floor = np.ones_like(grey, bool)
+        floor[y0:y1 + 1, x0:x1 + 1] = False
+        dark = np.clip(np.percentile(grey[floor], 95) - grey, 0, None) * floor
+        rows, columns = np.indices(grey.shape)
+        centroid = np.array([(dark * columns).sum(), (dark * rows).sum()]) / dark.sum()
+        # Away from the key: along the key's direction over the floor, turned back.
+        away = -np.array([KEY_DIRECTION[0], KEY_DIRECTION[1], 0.0])
+        centre, toward = scene.project(np.array([[0, 0, -20], [0, 0, -20] + away], float))
+        want = (toward - centre) / np.linalg.norm(toward - centre)
+        reach = np.linalg.norm(centroid - centre)
+        angle = np.degrees(np.arccos(np.clip(want @ ((centroid - centre) / reach), -1, 1)))
+        self.assertLess(angle, 12, f"the shadow's weight lies {angle:.0f} degrees off the way away from the key")
+        self.assertGreater(reach, 0.3 * (x1 - x0), "and well off the pillar's centre, not round it")
+        # Beside the pillar's face away from the key the floor is darker than beside the face toward it.
+        near = np.rint(scene.project(np.array([[0, 6, -20], [0, -6, -20]], float))).astype(int)
+        (shaded, lit) = (grey[y, x] for x, y in near)
+        self.assertGreater(lit - shaded, 30, (shaded, lit))
+
+
 def setUpModule() -> None:
     # The registry and cache of every engine this module starts are its own, never the developer's
     # (``engine_daemon.isolate``); each test still names its own engine folder.
