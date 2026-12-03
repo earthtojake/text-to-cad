@@ -130,7 +130,7 @@ class KiCadShare(unittest.TestCase):
         folder = other / "imported"
         done = viewer_service.run([sys.executable, "-m", "cad._cli", "import", link, str(folder), "--json"],
                                  env=self.env(CAD_STATE_DIR=str(other / "state"), CAD_CACHE_DIR=str(other / "cache"),
-                                              CAD_ENGINE_DIR=str(other / "engine")), cwd=other)
+                                              CAD_RUNTIME_DIR=str(other / "engine")), cwd=other)
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
         return json.loads(done.stdout), folder
 

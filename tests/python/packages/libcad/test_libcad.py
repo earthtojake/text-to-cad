@@ -102,7 +102,7 @@ class CadOcct(unittest.TestCase):
             cls.files = {(model, format): (Path(given) / f"{model}.{format}").read_bytes()
                          for model in MODELS for format in ("xbf", "step")}
             return
-        env = {**os.environ, "CAD_ENGINE_DIR": str(cls.work / "cad/_engine"), "CAD_STATE_DIR": str(cls.work / "cad/state"),
+        env = {**os.environ, "CAD_RUNTIME_DIR": str(cls.work / "cad/_engine"), "CAD_STATE_DIR": str(cls.work / "cad/state"),
                "CAD_CACHE_DIR": str(cls.work / "cad/cache"), "CAD_UPDATE_CHECK": "0"}
 
         def run(*args):

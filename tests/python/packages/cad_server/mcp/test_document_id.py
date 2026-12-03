@@ -30,7 +30,7 @@ class ShowByIdTest(unittest.TestCase):
         # A record of this test's own, which no viewer serves until a test starts one there.
         engine = tempfile.mkdtemp(prefix="eng-", dir="/tmp" if os.name != "nt" else None)
         self.addCleanup(shutil.rmtree, engine, True)
-        self.env = {**os.environ, "CAD_ENGINE_DIR": engine, "CAD_STATE_DIR": str(self.tmp / "state"),
+        self.env = {**os.environ, "CAD_RUNTIME_DIR": engine, "CAD_STATE_DIR": str(self.tmp / "state"),
                     "CAD_CACHE_DIR": str(self.tmp / "cache")}
         patched = mock.patch.dict(os.environ, self.env)
         patched.start()

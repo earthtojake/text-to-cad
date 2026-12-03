@@ -61,7 +61,7 @@ class ProjectFolderLastTest(unittest.TestCase):
         cls.addClassCleanup(shutil.rmtree, cls.folder, True)
         engine = Path(tempfile.mkdtemp(prefix="eng-", dir="/tmp" if os.name != "nt" else None)).resolve()
         cls.addClassCleanup(shutil.rmtree, engine, True)
-        cls.env = viewer_service.watched({**os.environ, "PYTHONPATH": SRC, "CAD_ENGINE_DIR": str(engine),
+        cls.env = viewer_service.watched({**os.environ, "PYTHONPATH": SRC, "CAD_RUNTIME_DIR": str(engine),
                                          "CAD_STATE_DIR": str(cls.folder / "state"),
                                          "CAD_CACHE_DIR": str(cls.folder / "cache")},
                                         cls.addClassCleanup)
@@ -131,7 +131,7 @@ class RunIsHeadlessTest(unittest.TestCase):
         page = Path(tempfile.mkdtemp(prefix="page-"))
         self.addCleanup(shutil.rmtree, page, True)
         (page / "index.html").write_text("<!doctype html><title>test page</title>", encoding="utf-8")
-        self.env = viewer_service.watched({**os.environ, "PYTHONPATH": SRC, "CAD_ENGINE_DIR": str(self.engine),
+        self.env = viewer_service.watched({**os.environ, "PYTHONPATH": SRC, "CAD_RUNTIME_DIR": str(self.engine),
                                            "CAD_STATE_DIR": str(self.folder / "state"),
                                            "CAD_CACHE_DIR": str(self.folder / "cache"),
                                            "CAD_VIEWER_DIST": str(page)},

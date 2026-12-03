@@ -118,9 +118,9 @@ class XbfRouteTest(unittest.TestCase):
     def setUpClass(cls) -> None:
         cls.base = Path(os.path.realpath(tempfile.mkdtemp(prefix="viewer-xbf-")))
         cls.state = Path(tempfile.mkdtemp(prefix="eng-", dir="/tmp" if os.name != "nt" else None)).resolve()
-        cls.saved = {name: os.environ.get(name) for name in ("CAD_ENGINE_DIR",)}
+        cls.saved = {name: os.environ.get(name) for name in ("CAD_RUNTIME_DIR",)}
         # The daemon this test starts is its own: its own socket folder.
-        os.environ.update({"CAD_ENGINE_DIR": str(cls.state)})
+        os.environ.update({"CAD_RUNTIME_DIR": str(cls.state)})
         (cls.base / "models.py").write_text(textwrap.dedent(MODEL), encoding="utf-8")
         env = cls.env = viewer_service.watched({**os.environ, "PYTHONPATH": str(SRC)}, cls.addClassCleanup)
         # Built as a script runs: through this test's own engine daemon.

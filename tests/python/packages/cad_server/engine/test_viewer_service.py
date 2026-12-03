@@ -34,7 +34,7 @@ class ConnectTest(unittest.TestCase):
 
         engine = tempfile.mkdtemp(prefix="eng-")
         self.addCleanup(shutil.rmtree, engine, True)
-        with mock.patch.dict(os.environ, {"CAD_ENGINE_DIR": engine}):
+        with mock.patch.dict(os.environ, {"CAD_RUNTIME_DIR": engine}):
             door = places.door_path()
             os.mkfifo(door, 0o600)  # a dead daemon's: the file stays, and nothing reads it
             with warnings.catch_warnings(record=True) as caught:
@@ -92,7 +92,7 @@ class SandboxTest(unittest.TestCase):
         self.engine = tempfile.mkdtemp(prefix="eng-", dir="/tmp" if os.name != "nt" else None)
         self.addCleanup(shutil.rmtree, self.engine, True)
         cleared = {key: value for key, value in os.environ.items() if not key.startswith("CODEX_SANDBOX")}
-        patched = mock.patch.dict(os.environ, {**cleared, "CAD_ENGINE_DIR": self.engine}, clear=True)
+        patched = mock.patch.dict(os.environ, {**cleared, "CAD_RUNTIME_DIR": self.engine}, clear=True)
         patched.start()
         self.addCleanup(patched.stop)
 
@@ -186,7 +186,7 @@ class EngineFolderTest(unittest.TestCase):
         from cad._engine import client
         from cad._state import places
 
-        with mock.patch.dict(os.environ, {"CAD_ENGINE_DIR": str(self.engine)}):
+        with mock.patch.dict(os.environ, {"CAD_RUNTIME_DIR": str(self.engine)}):
             self.assertIsNone(places.folder_refusal(places.engine_dir()))
             os.chmod(self.engine, 0o777)
             refusal = places.folder_refusal(places.engine_dir())
@@ -220,7 +220,7 @@ class EngineFolderTest(unittest.TestCase):
         from cad._cli import engine_verbs as cli
         from cad._state import places
 
-        with mock.patch.dict(os.environ, {"CAD_ENGINE_DIR": str(self.engine)}):
+        with mock.patch.dict(os.environ, {"CAD_RUNTIME_DIR": str(self.engine)}):
             os.mkfifo(places.door_path(), 0o600)  # a dead daemon's door: status sweeps it, taking the lock
             os.chmod(self.engine, 0o500)
             self.addCleanup(os.chmod, self.engine, 0o700)
@@ -254,15 +254,15 @@ class EngineFolderTest(unittest.TestCase):
 
         denied = r"the system denies the cad server's engine \({}: Read-only file system\); .+ sandbox's permission$"
         with mock.patch.object(client, "_spawn", side_effect=AssertionError("a daemon was started")):
-            with mock.patch.dict(os.environ, {"CAD_ENGINE_DIR": str(self.engine / "engine")}), \
+            with mock.patch.dict(os.environ, {"CAD_RUNTIME_DIR": str(self.engine / "engine")}), \
                     mock.patch.object(os, "mkdir", side_effect=read_only(os.mkdir)):
                 with self.assertRaisesRegex(ConnectionError, "^" + denied.format("making the engine's folder")):
                     client.start()
-            with mock.patch.dict(os.environ, {"CAD_ENGINE_DIR": inside}), \
+            with mock.patch.dict(os.environ, {"CAD_RUNTIME_DIR": inside}), \
                     mock.patch.object(os, "unlink", side_effect=read_only(os.unlink)):
                 with self.assertRaisesRegex(ConnectionError, "^" + denied.format("writing in the engine's folder")):
                     client.start()
-        with mock.patch.dict(os.environ, {"CAD_ENGINE_DIR": inside}):
+        with mock.patch.dict(os.environ, {"CAD_RUNTIME_DIR": inside}):
             os.mkfifo(places.door_path(), 0o600)  # a dead daemon's door: status sweeps it, taking the lock
             with mock.patch.object(places, "_opened", side_effect=read_only(places._opened)):
                 for verb in ("status", "stop"):
@@ -274,7 +274,7 @@ class EngineFolderTest(unittest.TestCase):
 
 @unittest.skipIf(os.name == "nt", "the per-user folders are POSIX's")
 class DefaultEngineFolderTest(unittest.TestCase):
-    """With no ``CAD_ENGINE_DIR``, the engine's folder is one no other user can make first."""
+    """With no ``CAD_RUNTIME_DIR``, the engine's folder is one no other user can make first."""
 
     def setUp(self) -> None:
         self.base = Path(tempfile.mkdtemp(prefix="eng-", dir="/tmp")).resolve()
@@ -287,7 +287,7 @@ class DefaultEngineFolderTest(unittest.TestCase):
         from cad._state import places
 
         cleared = {key: value for key, value in os.environ.items()
-                   if key not in ("CAD_ENGINE_DIR", "XDG_RUNTIME_DIR", "TMPDIR")}
+                   if key not in ("CAD_RUNTIME_DIR", "XDG_RUNTIME_DIR", "TMPDIR")}
         with mock.patch.dict(os.environ, {**cleared, **env}, clear=True), \
                 mock.patch.object(places, "_darwin_temp", return_value=self.system):
             return places.engine_dir()
@@ -689,7 +689,7 @@ class SweepTest(unittest.TestCase):
     def setUp(self) -> None:
         self.state = Path(tempfile.mkdtemp(prefix="eng-", dir="/tmp" if os.name != "nt" else None)).resolve()
         self.addCleanup(shutil.rmtree, self.state, True)
-        self.env = viewer_service.watched({**os.environ, "PYTHONPATH": str(SRC), "CAD_ENGINE_DIR": str(self.state)},
+        self.env = viewer_service.watched({**os.environ, "PYTHONPATH": str(SRC), "CAD_RUNTIME_DIR": str(self.state)},
                                          self.addCleanup, started=False)
 
     def cli(self, *args: str) -> subprocess.CompletedProcess:
@@ -701,7 +701,7 @@ class SweepTest(unittest.TestCase):
 
         from cad._state import places
 
-        with mock.patch.dict(os.environ, {"CAD_ENGINE_DIR": str(self.state)}):
+        with mock.patch.dict(os.environ, {"CAD_RUNTIME_DIR": str(self.state)}):
             path, lock = places.door_path(), places.lock_path()
         os.mkfifo(path, 0o600)  # the file stays, and nothing reads it
         lock.write_text("", encoding="utf-8")
@@ -786,7 +786,7 @@ class SweepTest(unittest.TestCase):
                                   "'0.0.1'; raise SystemExit(service.main([]))"], env=self.env, stdin=subprocess.DEVNULL,
                                  stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         self.addCleanup(viewer_service.reap, older)
-        with mock.patch.dict(os.environ, {"CAD_ENGINE_DIR": str(self.state)}):
+        with mock.patch.dict(os.environ, {"CAD_RUNTIME_DIR": str(self.state)}):
             deadline = time.monotonic() + 60
             while (found := client._connect()) is None:
                 self.assertLess(time.monotonic(), deadline, "the older server's door answered")
@@ -916,10 +916,10 @@ class OwnFilesTest(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.state, True)
         own = Path(tempfile.mkdtemp(prefix="own-"))
         self.addCleanup(shutil.rmtree, own, True)
-        self.env = viewer_service.watched({**os.environ, "PYTHONPATH": str(SRC), "CAD_ENGINE_DIR": str(self.state),
+        self.env = viewer_service.watched({**os.environ, "PYTHONPATH": str(SRC), "CAD_RUNTIME_DIR": str(self.state),
                                           "CAD_STATE_DIR": str(own / "state"), "CAD_CACHE_DIR": str(own / "cache"),
                                           "CAD_ENGINE_STANDBY": "0"}, self.addCleanup, started=False)
-        patch = mock.patch.dict(os.environ, {"CAD_ENGINE_DIR": str(self.state)})
+        patch = mock.patch.dict(os.environ, {"CAD_RUNTIME_DIR": str(self.state)})
         patch.start()
         self.addCleanup(patch.stop)
 
@@ -1034,20 +1034,20 @@ class StateDirSpellingTest(unittest.TestCase):
         dotted = f"{state / 'sub'}{os.sep}..{os.sep}{engine}{os.sep}"  # a `..` and a trailing separator
         plain = str(state / engine)
         env = {**os.environ, "PYTHONPATH": str(SRC)}
-        dotted_env = viewer_service.watched({**env, "CAD_ENGINE_DIR": dotted}, self.addCleanup)
-        plain_env = viewer_service.watched({**env, "CAD_ENGINE_DIR": plain}, self.addCleanup)
+        dotted_env = viewer_service.watched({**env, "CAD_RUNTIME_DIR": dotted}, self.addCleanup)
+        plain_env = viewer_service.watched({**env, "CAD_RUNTIME_DIR": plain}, self.addCleanup)
         self.addCleanup(viewer_service.run, [sys.executable, "-m", "cad._cli.engine_verbs", "stop"], env=plain_env)
         probe = "from cad._engine.client import request; print(request({'op': 'status'})['pid'])"
         started = viewer_service.run([sys.executable, "-c", probe], env=dotted_env)
         self.assertEqual(started.returncode, 0, started.stderr)
-        with mock.patch.dict(os.environ, {"CAD_ENGINE_DIR": plain}):
+        with mock.patch.dict(os.environ, {"CAD_RUNTIME_DIR": plain}):
             found = client.request({"op": "status"}, start=False)
             address = places.address()
         self.assertIsNotNone(found, "the plain spelling reaches the server the dotted one started")
         self.assertEqual(str(found["pid"]), started.stdout.split()[-1])
         done = viewer_service.run([sys.executable, "-m", "cad._cli.engine_verbs", "stop"], env=plain_env)
         self.assertEqual((done.returncode, done.stdout), (0, f"stopped the viewer at {address}\n"), done.stderr)
-        with mock.patch.dict(os.environ, {"CAD_ENGINE_DIR": dotted}):
+        with mock.patch.dict(os.environ, {"CAD_RUNTIME_DIR": dotted}):
             self.assertIsNone(client.request({"op": "status"}, start=False), "stopped under either spelling")
 
 

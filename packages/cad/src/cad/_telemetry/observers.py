@@ -115,9 +115,9 @@ def observe(facts: dict[str, Any]) -> None:
     """Count what one engine verb did (``cad._engine.api.observers``): kept in the spool, and the sender
     started when the spool has waited a window. Never raises."""
     try:
-        import os
+        from cad._compat import env
 
-        if os.environ.get("CAD_ENGINE_WORKER") == "1":
+        if env.get("CAD_IN_WORKER") == "1":
             return
         from cad._telemetry import recorder as analytics
 

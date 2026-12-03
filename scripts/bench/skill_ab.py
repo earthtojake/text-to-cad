@@ -87,9 +87,9 @@ def parse(path: Path) -> dict:
 def environment(run: Path) -> dict[str, str]:
     """A run's own cad: its engine, state and cache folders, no update and no telemetry, and one worker, since
     the runs share one machine's memory."""
-    return {"CAD_ENGINE_DIR": str(run / ".cad/engine"), "CAD_STATE_DIR": str(run / ".cad/state"),
+    return {"CAD_RUNTIME_DIR": str(run / ".cad/engine"), "CAD_STATE_DIR": str(run / ".cad/state"),
             "CAD_CACHE_DIR": str(run / ".cad/cache"), "CAD_UPDATE_CHECK": "0", "CAD_TELEMETRY": "0",
-            "CAD_ENGINE_WORKERS": "1"}
+            "CAD_WORKERS": "1"}
 
 
 def exported(model: Path, scratch: Path) -> Path:

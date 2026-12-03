@@ -75,7 +75,7 @@ class CommandTest(unittest.TestCase):
         keep = {key: value for key, value in os.environ.items()
                 if key not in ("PYTHONIOENCODING", "PYTHONUTF8", "PYTHONLEGACYWINDOWSSTDIO", "CAD_INSTALLATION_VERSION")}
         self.env = {**keep, "PYTHONPATH": SRC, "CAD_STATE_DIR": str(self.folder / "state"),
-                    "CAD_CACHE_DIR": str(self.folder / "cache"), "CAD_ENGINE_DIR": str(self.folder / "engine"),
+                    "CAD_CACHE_DIR": str(self.folder / "cache"), "CAD_RUNTIME_DIR": str(self.folder / "engine"),
                     "CAD_LAUNCHER_DIR": str(self.folder / "bin"), "CAD_UPDATE_CHECK": "0", "DO_NOT_TRACK": "1"}
 
     def cad(self, *argv: str, cwd: Path | None = None) -> tuple[int, str, str]:

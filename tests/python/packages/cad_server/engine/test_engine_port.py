@@ -1,4 +1,4 @@
-"""The device's page links outlive its engine: one HTTP port (``--port``, else ``CAD_ENGINE_PORT``,
+"""The device's page links outlive its engine: one HTTP port (``--port``, else ``CAD_VIEWER_PORT``,
 else 3245 or the port it rolled to when 3245 was another's, remembered) and the user's one page token,
 the same at every start until ``cad server --rotate-token``. A named port another process holds
 is refused by name, and the device's port is rolled from it: another engine on it -- of another
@@ -69,12 +69,12 @@ class EnginePortTest(unittest.TestCase):
     def setUp(self) -> None:
         self.root = Path(tempfile.mkdtemp(prefix="eport-", dir="/tmp" if os.name != "nt" else None)).resolve()
         self.addCleanup(shutil.rmtree, self.root, True)
-        environment = {key: value for key, value in os.environ.items() if key != "CAD_ENGINE_PORT"}
+        environment = {key: value for key, value in os.environ.items() if key != "CAD_VIEWER_PORT"}
         # The test's own default port (``daemon.default_port``): nothing here touches the machine's 3245.
         self.default = free_port()
         self.env = viewer_service.watched({**environment, "PYTHONPATH": str(SRC),
-                                          "CAD_ENGINE_DEFAULT_PORT": str(self.default),
-                                          "CAD_ENGINE_DIR": str(self.root / "engine"),
+                                          "CAD_VIEWER_DEFAULT_PORT": str(self.default),
+                                          "CAD_RUNTIME_DIR": str(self.root / "engine"),
                                           "CAD_STATE_DIR": str(self.root / "state"),
                                           "CAD_CACHE_DIR": str(self.root / "cache")},
                                          self.addCleanup, started=False)
@@ -120,7 +120,7 @@ class EnginePortTest(unittest.TestCase):
         """The engine's door in the test's engine folder (on Windows, its port file)."""
         from cad._state import places
 
-        with mock.patch.dict(os.environ, {"CAD_ENGINE_DIR": self.env["CAD_ENGINE_DIR"]}):
+        with mock.patch.dict(os.environ, {"CAD_RUNTIME_DIR": self.env["CAD_RUNTIME_DIR"]}):
             return places.address()
 
     def server(self, *args: str, **extra: str) -> subprocess.Popen:
@@ -133,7 +133,7 @@ class EnginePortTest(unittest.TestCase):
         process = subprocess.Popen([sys.executable, "-m", "cad._cli", "server", *args], env=env,
                                    stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         self.addCleanup(viewer_service.reap, process)
-        with mock.patch.dict(os.environ, {"CAD_ENGINE_DIR": env["CAD_ENGINE_DIR"]}):
+        with mock.patch.dict(os.environ, {"CAD_RUNTIME_DIR": env["CAD_RUNTIME_DIR"]}):
             deadline = time.monotonic() + 60
             while (found := client._connect(places.address())) is None:
                 self.assertIsNone(process.poll(), "the server exited before its door answered")
@@ -177,10 +177,10 @@ class EnginePortTest(unittest.TestCase):
         (closed at the end) and where its port came from. ``extra``: this process's environment."""
         from cad._viewer import service
 
-        environment = {key: value for key, value in os.environ.items() if key != "CAD_ENGINE_PORT"}
-        with mock.patch.dict(os.environ, {**environment, "CAD_ENGINE_DIR": self.env["CAD_ENGINE_DIR"],
+        environment = {key: value for key, value in os.environ.items() if key != "CAD_VIEWER_PORT"}
+        with mock.patch.dict(os.environ, {**environment, "CAD_RUNTIME_DIR": self.env["CAD_RUNTIME_DIR"],
                                           "CAD_STATE_DIR": str(self.root / "state"),
-                                          "CAD_ENGINE_DEFAULT_PORT": str(default), **extra},
+                                          "CAD_VIEWER_DEFAULT_PORT": str(default), **extra},
                              clear=True):
             server, where = service.bind("127.0.0.1", None, Listener)
         self.addCleanup(server.socket.close)
@@ -196,20 +196,20 @@ class EnginePortTest(unittest.TestCase):
         from cad._viewer import service
 
         self.assertEqual(service.DEFAULT_PORT, 3245)
-        with mock.patch.dict(os.environ, {"CAD_ENGINE_DEFAULT_PORT": ""}):
+        with mock.patch.dict(os.environ, {"CAD_VIEWER_DEFAULT_PORT": ""}):
             self.assertEqual(service.default_port(), 3245)
         self.assertEqual(self.launch()["port"], self.default)  # the test's stand-in for 3245, free
         self.assertIn(f"\n  port {self.default} (the default port)\n", self.cli("status").stdout)
 
     def test_a_port_another_program_holds_is_refused_by_name_and_leaves_no_engine(self) -> None:
         port = held_port(self)
-        done = self.started(CAD_ENGINE_PORT=str(port))
+        done = self.started(CAD_VIEWER_PORT=str(port))
         self.assertEqual(done.returncode, 1, done.stdout)
         found = json.loads(done.stdout)  # the launch answers in JSON: its failure is its one document there
         said = found["error"]
         self.assertEqual(found["reason"], "failed")
         self.assertRegex(said, rf"^port {port} is held by (.+ \(pid (\d+)\)|another process): "
-                               r"stop it, or start the server with another CAD_ENGINE_PORT$")
+                               r"stop it, or start the viewer with another CAD_VIEWER_PORT$")
         if os.name != "nt":  # the system names the holder: this process
             self.assertIn(f" (pid {os.getpid()}): ", said)
         self.answering()
@@ -218,7 +218,7 @@ class EnginePortTest(unittest.TestCase):
         # An engine already running for other clients (no page yet): one viewer's --port, held by
         # another program, refuses that viewer and never stops the engine under the others.
         own = free_port()
-        begun = self.cad("server", "start", CAD_ENGINE_PORT=str(own))
+        begun = self.cad("server", "start", CAD_VIEWER_PORT=str(own))
         self.assertEqual(begun.returncode, 0, begun.stderr)
         before = viewer_service.run([sys.executable, "-c", "from cad._engine import client; "
                                     "print(client.request({'op': 'pid'})['pid'])"], env=self.env)
@@ -251,7 +251,7 @@ class EnginePortTest(unittest.TestCase):
     def test_a_start_beside_a_running_server_of_its_release_does_nothing(self) -> None:
         from cad._engine.previous import version
 
-        running = self.launch(CAD_ENGINE_PORT=str(free_port()))
+        running = self.launch(CAD_VIEWER_PORT=str(free_port()))
         asked = free_port()
         for words in (("server", "start", "--port", str(asked)), ("server", "start", "--foreground", "--port", str(asked))):
             done = self.cad(*words)
@@ -265,7 +265,7 @@ class EnginePortTest(unittest.TestCase):
 
     def test_a_held_default_rolls_to_the_next_free_port_says_so_once_and_keeps_it(self) -> None:
         default = held_port(self)  # the test's default, held by this process: another program's
-        extra = {"CAD_ENGINE_DEFAULT_PORT": str(default)}
+        extra = {"CAD_VIEWER_DEFAULT_PORT": str(default)}
         done = self.started(**extra)
         self.assertEqual(done.returncode, 0, done.stderr)
         port = json.loads(done.stdout)["port"]
@@ -329,11 +329,11 @@ class EnginePortTest(unittest.TestCase):
         """An engine of another engine folder on the device's port -- as 0.8's server is to 0.10's -- is
         rolled from as any program is, said as a cad's, never asked to stop: it runs on."""
         default = free_port()
-        other = {"CAD_ENGINE_DIR": str(self.root / "other-engine"), "CAD_STATE_DIR": str(self.root / "other-state"),
+        other = {"CAD_RUNTIME_DIR": str(self.root / "other-engine"), "CAD_STATE_DIR": str(self.root / "other-state"),
                  "CAD_ENGINE_STANDBY": "0"}
         theirs = self.server("start", "--foreground", "--port", str(default), **other)
         self.addCleanup(lambda: self.cli("stop", **other))
-        done = self.started(CAD_ENGINE_DEFAULT_PORT=str(default))
+        done = self.started(CAD_VIEWER_DEFAULT_PORT=str(default))
         self.assertEqual(done.returncode, 0, done.stderr)
         port = json.loads(done.stdout)["port"]
         self.assertTrue(default < port <= default + 64, port)
@@ -379,7 +379,7 @@ class EnginePortTest(unittest.TestCase):
 
     def test_a_named_port_wins_and_rotate_token_replaces_the_token(self) -> None:
         named = free_port()
-        first = self.launch(CAD_ENGINE_PORT=str(named))
+        first = self.launch(CAD_VIEWER_PORT=str(named))
         self.assertEqual(first["port"], named)
         self.assertNotIn("port", self.record(), "a named port is never remembered")
         self.assertEqual(first["token"], self.token())
@@ -394,16 +394,16 @@ class EnginePortTest(unittest.TestCase):
         self.assertEqual(status, 200)
         cookie = headers["set-cookie"].split(";")[0]
         self.stop()
-        moved = self.launch(CAD_ENGINE_PORT=str(free_port()))
+        moved = self.launch(CAD_VIEWER_PORT=str(free_port()))
         self.assertNotEqual((moved["pid"], moved["port"]), (first["pid"], named))
         self.assertEqual(self.ask(moved["port"], "/api/server", Cookie=cookie)[0], 200)
         self.assertEqual(self.ask(moved["port"], f"/api/server?token={link}")[0], 200)
         self.stop()
-        # --port on ``cad server`` outranks CAD_ENGINE_PORT; --rotate-token retires every link
+        # --port on ``cad server`` outranks CAD_VIEWER_PORT; --rotate-token retires every link
         # and every session: each page then needs a new link. It destroys, so it asks first: where no one
         # can be asked (here), nothing is replaced and nothing starts without --yes.
         other = free_port()
-        self.env["CAD_ENGINE_PORT"] = str(named)
+        self.env["CAD_VIEWER_PORT"] = str(named)
         asked = self.cad("server", "--port", str(other), "--rotate-token")
         self.assertEqual(asked.returncode, 2, asked.stderr)
         self.assertIn(f"`cad server --rotate-token --port {other} --yes` says yes", asked.stderr)
@@ -532,7 +532,7 @@ class PagesNoteTest(unittest.TestCase):
     def setUp(self) -> None:
         self.root = Path(tempfile.mkdtemp(prefix="pages-", dir="/tmp" if os.name != "nt" else None)).resolve()
         self.addCleanup(shutil.rmtree, self.root, True)
-        patch = mock.patch.dict(os.environ, {"CAD_ENGINE_DIR": str(self.root)})
+        patch = mock.patch.dict(os.environ, {"CAD_RUNTIME_DIR": str(self.root)})
         patch.start()
         self.addCleanup(patch.stop)
         from cad._state import places

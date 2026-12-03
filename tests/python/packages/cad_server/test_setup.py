@@ -145,7 +145,7 @@ class Plain(Computer):
             "sys.exit(subprocess.call([sys.executable, '-m', 'cad._cli', 'setup'], stdin=subprocess.DEVNULL,\n"
             "                         env={**os.environ, 'PYTHONPATH': sys.argv[2]}))\n", encoding="utf-8")
         source = str(Path(setup.__file__).resolve().parents[2])
-        env = {**os.environ, "CAD_ENGINE_DIR": str(self.root / "engine"), "CAD_CACHE_DIR": str(self.root / "cache"),
+        env = {**os.environ, "CAD_RUNTIME_DIR": str(self.root / "engine"), "CAD_CACHE_DIR": str(self.root / "cache"),
                "CAD_TELEMETRY": "0", "DO_NOT_TRACK": "1", "CAD_API_URL": "http://127.0.0.1:9", "PYTHONPATH": source,
                install_script.INSTALLER_ENV: f'"{sys.executable}" "{stand_in}" "{runs}" "{source}"'}
         done = subprocess.run([sys.executable, "-m", "cad._cli", "setup"], env=env, stdin=subprocess.DEVNULL,
@@ -207,7 +207,7 @@ class NothingOurs(Computer):
                        "sys.exit(subprocess.call([sys.executable, '-m', 'cad._cli', 'setup'], "
                        "stdin=subprocess.DEVNULL))\n", encoding="utf-8")
         source = str(Path(setup.__file__).resolve().parents[2])
-        env = {**os.environ, "CAD_ENGINE_DIR": str(self.root / "engine"), "CAD_CACHE_DIR": str(self.root / "cache"),
+        env = {**os.environ, "CAD_RUNTIME_DIR": str(self.root / "engine"), "CAD_CACHE_DIR": str(self.root / "cache"),
                "CAD_TELEMETRY": "0", "DO_NOT_TRACK": "1", "CAD_API_URL": "http://127.0.0.1:9", "PYTHONPATH": source,
                **self.installer()}
         self.assertEqual(os.listdir(self.state), [], "an empty state folder")
@@ -342,7 +342,7 @@ class Serving(Computer):
     by, and leaves ``os.environ`` as it was. Measured on Windows: computed from an emptied one, it started no server."""
 
     def test_the_server_gets_this_process_s_environment_less_the_run_s_own_and_it_is_put_back(self) -> None:
-        kept = {"CAD_ENGINE_DIR": str(self.root / "engine"), "CAD_BRIDGE_MARK": "kept"}
+        kept = {"CAD_RUNTIME_DIR": str(self.root / "engine"), "CAD_BRIDGE_MARK": "kept"}
         dropped = {"PYTHONPATH": str(self.root / "src"), setup.PREPARE_ENV: "1", "UV_NO_MODIFY_PATH": "1",
                    install_script.BY_CAD_ENV: "1"}
         with mock.patch.dict(os.environ, {**kept, **dropped}):
@@ -382,7 +382,7 @@ class AppdataServing(unittest.TestCase):
         asked: list[Path] = []
         with tempfile.TemporaryDirectory() as folder:
             root = Path(os.path.realpath(folder))
-            named = {"CAD_ENGINE_DIR": str(root / "engines"), "CAD_STATE_DIR": str(root / "state"),
+            named = {"CAD_RUNTIME_DIR": str(root / "engines"), "CAD_STATE_DIR": str(root / "state"),
                      "CAD_CACHE_DIR": str(root / "cache")}
             with mock.patch.object(client, "_connect", side_effect=lambda door: asked.append(door)), \
                     mock.patch.dict(os.environ, named):

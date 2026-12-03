@@ -120,7 +120,7 @@ class CadMcpTest(unittest.TestCase):
         browser.chmod(0o755)
         # uv's tools of its own, none: the viewer each `cad mcp` starts is this Python's, as the runner's is.
         self.env = viewer_service.watched({
-            **os.environ, "CAD_ENGINE_DIR": engine, "CAD_STATE_DIR": str(self.tmp / "state"),
+            **os.environ, "CAD_RUNTIME_DIR": engine, "CAD_STATE_DIR": str(self.tmp / "state"),
             "CAD_CACHE_DIR": str(self.tmp / "cache"), "CAD_UPDATE_CHECK": "0",
             "CAD_VIEWER_DIST": str(page), "CAD_MCP_APP_DIR": str(page), "CAD_MCP_PRESENTATION": "tabs",
             "UV_TOOL_DIR": str(self.tmp / "tools"), "BROWSER": str(browser), "DISPLAY": ":0", "CI": ""},
@@ -174,7 +174,7 @@ class CadMcpTest(unittest.TestCase):
         self.assertEqual(shown["structuredContent"], {"delivered": 1, "view": "s1", "sidebar": True}, shown)
         taken = first.tool("cad_sync", {"view": "s1", "surface": "sidebar", "app": token})["structuredContent"]["requests"]
         self.assertEqual([(event["type"], event["launch"]["model"]) for event in taken], [("show", str(other))])
-        self.assertTrue((Path(self.env["CAD_ENGINE_DIR"]) / "mcp" / "sidebar.json").is_file())
+        self.assertTrue((Path(self.env["CAD_RUNTIME_DIR"]) / "mcp" / "sidebar.json").is_file())
 
     @unittest.skipIf(os.name == "nt", "a BROWSER command here is a script run by its #! line")
     def test_a_text_turn_s_show_opens_the_browser_from_cad_mcp_once(self) -> None:

@@ -18,7 +18,7 @@ reads, meshes and measures it in processes of its own.
 
 The engine serves every CAD file by absolute path on port 3245, or the port this
 engine rolled to when another program held it (`cad server status` says which and why),
-or the one `--port N` or `CAD_ENGINE_PORT` names. Run the installed CLI from anywhere:
+or the one `--port N` or `CAD_VIEWER_PORT` names. Run the installed CLI from anywhere:
 
 ```bash
 cad viewer --host 127.0.0.1 --json

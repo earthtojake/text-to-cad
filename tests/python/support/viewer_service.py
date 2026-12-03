@@ -82,7 +82,7 @@ def register(state: str | os.PathLike, python: str | None = None, prefix: str | 
 
 
 def isolate(cleanup: Callable[..., Any], *, started: bool = True) -> dict[str, str]:
-    """An engine, a state and a cache folder of the caller's own (``CAD_ENGINE_DIR``,
+    """An engine, a state and a cache folder of the caller's own (``CAD_RUNTIME_DIR``,
     ``CAD_STATE_DIR``, ``CAD_CACHE_DIR``) in ``os.environ``, and a server started there -- but ``started`` false,
     for a caller that starts its own with an environment of its own (``watched``) --, until ``cleanup`` (a
     module's ``unittest.addModuleCleanup``, a test's ``addCleanup``) stops the server running there, puts the
@@ -95,7 +95,7 @@ def isolate(cleanup: Callable[..., Any], *, started: bool = True) -> dict[str, s
     folder = tempfile.mkdtemp(prefix="cadgen-test-")
     # A short folder of its own for the engine's door: a socket's path has a length limit on POSIX.
     engine = tempfile.mkdtemp(prefix="eng-", dir="/tmp" if os.name != "nt" else None)
-    given = {"CAD_ENGINE_DIR": engine, "CAD_STATE_DIR": os.path.join(folder, "state"),
+    given = {"CAD_RUNTIME_DIR": engine, "CAD_STATE_DIR": os.path.join(folder, "state"),
              "CAD_CACHE_DIR": os.path.join(folder, "cache")}
     register(given["CAD_STATE_DIR"])
     patch = mock.patch.dict(os.environ, given)
@@ -111,7 +111,7 @@ def isolate(cleanup: Callable[..., Any], *, started: bool = True) -> dict[str, s
 
 def start(env: dict[str, str] | None = None, cleanup: Callable[..., Any] | None = None) -> None:
     """A server started where ``env`` -- this process's environment, by default -- names the engine's folder
-    (``CAD_ENGINE_DIR``: never the developer's own, where none is named), with that environment, by a process of
+    (``CAD_RUNTIME_DIR``: never the developer's own, where none is named), with that environment, by a process of
     its own as ``cad server start`` starts one (``client.start``: so the server is no child of this one), and
     stopped by ``cleanup``; nothing where one runs there already (the runner's, or one a test started)."""
     from unittest import mock
@@ -120,8 +120,8 @@ def start(env: dict[str, str] | None = None, cleanup: Callable[..., Any] | None 
     from tests.python.support.paths import SOURCE_PATH
 
     given = dict(os.environ if env is None else env)
-    engine = given["CAD_ENGINE_DIR"]
-    with mock.patch.dict(os.environ, {"CAD_ENGINE_DIR": engine}):
+    engine = given["CAD_RUNTIME_DIR"]
+    with mock.patch.dict(os.environ, {"CAD_RUNTIME_DIR": engine}):
         found = client._connect()
     if found is not None:
         found.close()
@@ -144,7 +144,7 @@ def _stop_engine(engine: str) -> None:
 
     from cad._engine import api
 
-    with mock.patch.dict(os.environ, {"CAD_ENGINE_DIR": engine}):
+    with mock.patch.dict(os.environ, {"CAD_RUNTIME_DIR": engine}):
         api.stop()
 
 
@@ -172,7 +172,7 @@ def watched(env: dict[str, str], cleanup: Callable[..., Any], *, started: bool =
     cleanup(shutil.rmtree, folder, True)
     path = os.pathsep.join(item for item in (str(SITE), env.get("PYTHONPATH", "")) if item)
     journaled = {**env, "PYTHONPATH": path, JOURNAL: folder}
-    if started and journaled.get("CAD_ENGINE_DIR"):
+    if started and journaled.get("CAD_RUNTIME_DIR"):
         start(journaled, cleanup)
     return journaled
 
@@ -271,7 +271,7 @@ def _text(data: bytes) -> str:
 
 
 def _state(env: dict[str, str]) -> Path | None:
-    folder = env.get("CAD_ENGINE_DIR")
+    folder = env.get("CAD_RUNTIME_DIR")
     return Path(folder) if folder else None
 
 

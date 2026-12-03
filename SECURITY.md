@@ -11,7 +11,7 @@ viewing and exporting. It starts only when asked (`cad server start`, or the CAD
 app an agent app starts). Its clients reach it through its door, a named pipe with
 a pair of pipes per connection, that only you can open (on Windows, a loopback
 port and a token in a file only you can read). The door lives in the servers'
-folder (`CAD_ENGINE_DIR`, by default
+folder (`CAD_RUNTIME_DIR`, by default
 `cad-engine` in `$XDG_RUNTIME_DIR`, else in a temporary folder that is yours alone (on macOS
 the system's per-user one, else `$TMPDIR`),
 else `/tmp/cad-<uid>`). The client and the daemon refuse a folder that

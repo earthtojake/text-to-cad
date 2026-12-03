@@ -191,14 +191,14 @@ class ManufacturingCheckCommand(unittest.TestCase):
         from cad._internal import manufacturing
 
         with mock.patch.object(manufacturing, "WATCH_SECONDS", 0.01), \
-                mock.patch.dict(os.environ, {"CAD_ENGINE_CHECK_SECONDS": "1e-9"}):
+                mock.patch.dict(os.environ, {"CAD_CHECK_SECONDS": "1e-9"}):
             code, out, _ = _run(str(self.box), "--process", "printing")
             # the path as the command names it, resolved (a temporary folder is a link on macOS)
             self.assertEqual((code, out.splitlines()[-1]), (3, f"NOT CHECKED {self.box.resolve().as_posix()}: over_time"))
             code, out, _ = _run(str(self.box), "--process", "printing", "--json")
         payload = json.loads(out)
         self.assertEqual((code, payload["status"], payload["reason"]), (3, "not_checked", "over_time"))
-        self.assertIn("CAD_ENGINE_CHECK_SECONDS", payload["findings"][0]["message"])
+        self.assertIn("CAD_CHECK_SECONDS", payload["findings"][0]["message"])
 
     def test_strict_fails_on_a_warning(self) -> None:
         from build123d import Box, export_step

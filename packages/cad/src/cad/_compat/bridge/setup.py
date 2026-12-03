@@ -345,15 +345,16 @@ def stop_appdata(told: Callable[[str], None]) -> bool:
 
 def _appdata_serving() -> str | None:
     """The environment of the server that answers where 0.10.0's clients look for one on Windows (the port file in
-    ``places.appdata_engine_dir``; where ``CAD_ENGINE_DIR`` names the engines' folder, its own port file), as its
+    ``places.appdata_engine_dir``; where ``CAD_RUNTIME_DIR`` names the engines' folder, its own port file), as its
     ``status`` says (``prefix``); None where none answers."""
     import threading
 
+    from cad._compat import env
     from cad._engine import client
     from cad._state import places
 
     folder = places.appdata_engine_dir()
-    if folder is None and places.WINDOWS and os.environ.get("CAD_ENGINE_DIR"):
+    if folder is None and places.WINDOWS and env.get("CAD_RUNTIME_DIR"):
         folder = places.engine_dir()
     if folder is None:
         return None

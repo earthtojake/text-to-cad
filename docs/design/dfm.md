@@ -36,8 +36,8 @@ process; a document holds one version's results. A document that did not read, a
 measured is not kept.
 
 Every check of a file -- a B-rep's, a mesh's, a DXF's -- runs in a process of its own that the caller starts and
-holds to a check's limits from outside (`manufacturing._watched`: `CAD_ENGINE_CHECK_SECONDS`, half an hour by
-default, and `CAD_ENGINE_CHECK_RSS_MB`, read each second), since a kernel call that never returns can be stopped
+holds to a check's limits from outside (`manufacturing._watched`: `CAD_CHECK_SECONDS`, half an hour by
+default, and `CAD_CHECK_RSS_MB`, read each second), since a kernel call that never returns can be stopped
 from nowhere else; the process ends with its caller, so one a shell's time limit killed leaves nothing measuring.
 Past a limit the check is `not_checked` by its reason (`over_time`, `over_memory`); a process that exits with no
 answer is `process_lost`, and a measuring that raised is `error`, in one line. A file rewritten under each of three
@@ -446,7 +446,7 @@ of the part is no obstacle to its tools and no wall of its gaps --, its refs the
 summary counts the parts judged. A
 part of more than 4000 faces (`FACE_BUDGET`, cad's own bound) is not measured: `model` is
 `{"error": ...}`, the report `partial`, never a pass. The bound keeps a check of a large part inside a check's
-time limit (`CAD_ENGINE_CHECK_SECONDS`, past which the check is stopped, not checked): a check's time grows about as its
+time limit (`CAD_CHECK_SECONDS`, past which the check is stopped, not checked): a check's time grows about as its
 part's faces to the power 1.4 -- a plate of 144 holes takes 9 seconds, one of 576 a minute -- so a part at the
 bound takes about a quarter of an hour, and one of 20000 faces would take over two.
 

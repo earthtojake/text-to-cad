@@ -19,7 +19,7 @@ if [ "${#MODELS[@]}" -eq 0 ]; then
 fi
 
 WORK=$(mktemp -d "${TMPDIR:-/tmp}/libcad-fixtures-XXXXXX")
-export CAD_ENGINE_DIR="$WORK/cad/_engine" CAD_STATE_DIR="$WORK/cad/state" CAD_CACHE_DIR="$WORK/cad/cache"
+export CAD_RUNTIME_DIR="$WORK/cad/_engine" CAD_STATE_DIR="$WORK/cad/state" CAD_CACHE_DIR="$WORK/cad/cache"
 export CAD_UPDATE_CHECK=0 PYTHONPATH="$REPO_ROOT/${PACKAGE_SOURCES[0]}${PYTHONPATH:+:$PYTHONPATH}"
 cad() { "$PYTHON_BIN" -m cad._cli "$@"; }
 stop() {

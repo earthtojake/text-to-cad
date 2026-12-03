@@ -29,10 +29,10 @@ RETIRED: dict[str, tuple[str, tuple[str, ...]]] = {
     "vc_ and VC_": (r"(?<![\w])(?:vc_[a-z]|VC_[A-Z])", ()),
     "_runtime": (r"(?<![\w])_runtime(?![\w])", ()),
     # Split, so that no test that reads this file takes it for one that names an engine's folder.
-    "CAD_ENGINE_ folder": (r"(?<![\w])CAD_ENGINE_" r"DIR(?![\w])", ("",)),
-    "CAD_ENGINE_PORT": (r"(?<![\w])CAD_ENGINE_(?:DEFAULT_)?PORT(?![\w])", ("",)),
-    "CAD_ENGINE_WORKER*": (r"(?<![\w])CAD_ENGINE_WORKER(?:S|_RSS_MB|_CEILING_MB)?(?![\w])", ("",)),
-    "CAD_ENGINE_CHECK_*": (r"(?<![\w])CAD_ENGINE_CHECK_(?:SECONDS|RSS_MB)(?![\w])", ("",)),
+    "CAD_ENGINE_ folder": (r"(?<![\w])CAD_ENGINE_" r"DIR(?![\w])", ("docs/migrations/", "models/", "packages/cad/src/cad/_compat/env.py", "tests/python/packages/cad/compat/test_env.py", "scripts/test/rehearse-update.py", "scripts/test/real-install.py", "scripts/test/real_computer.py")),
+    "CAD_ENGINE_PORT": (r"(?<![\w])CAD_ENGINE_(?:DEFAULT_)?PORT(?![\w])", ("docs/migrations/", "models/", "packages/cad/src/cad/_compat/env.py", "tests/python/packages/cad/compat/test_env.py", "scripts/test/rehearse-update.py", "scripts/test/real-install.py", "scripts/test/real_computer.py", "packages/cad/src/cad/_viewer/service.py", "packages/cad/src/cad/_cli/engine_verbs.py")),
+    "CAD_ENGINE_WORKER*": (r"(?<![\w])CAD_ENGINE_WORKER(?:S|_RSS_MB|_CEILING_MB)?(?![\w])", ("docs/migrations/", "models/", "packages/cad/src/cad/_compat/env.py", "tests/python/packages/cad/compat/test_env.py", "scripts/test/rehearse-update.py", "scripts/test/real-install.py", "scripts/test/real_computer.py", "skills/")),
+    "CAD_ENGINE_CHECK_*": (r"(?<![\w])CAD_ENGINE_CHECK_(?:SECONDS|RSS_MB)(?![\w])", ("docs/migrations/", "models/", "packages/cad/src/cad/_compat/env.py", "tests/python/packages/cad/compat/test_env.py", "scripts/test/rehearse-update.py", "scripts/test/real-install.py", "scripts/test/real_computer.py")),
     "CAD_VIEWCORE and CAD_OCCT_*": (r"(?<![\w])CAD_(?:VIEWCORE|OCCT_\w+)(?![\w])", ("",)),
 }
 

@@ -46,7 +46,7 @@ class Case(unittest.TestCase):
         self.state = self.tmp / "state"
         self.state.mkdir()
         for patch in (mock.patch.dict(os.environ, {"CAD_STATE_DIR": str(self.state), "CAD_CACHE_DIR": str(self.tmp / "cache"),
-                                                   "CAD_ENGINE_DIR": str(self.tmp / "engine"), "DO_NOT_TRACK": "1"}),
+                                                   "CAD_RUNTIME_DIR": str(self.tmp / "engine"), "DO_NOT_TRACK": "1"}),
                       mock.patch.object(cad, "__version__", "0.1.0"),
                       mock.patch.object(updates, "checking", return_value=True),
                       # No command reads the feed; were one to, it would find no network.

@@ -17,7 +17,7 @@ class SnapshotIdFileTest(unittest.TestCase):
     def setUp(self) -> None:
         self.folder = Path(tempfile.mkdtemp(prefix="cad-snapshot-id-")).resolve()
         self.addCleanup(shutil.rmtree, self.folder, True)
-        patched = mock.patch.dict(os.environ, {"CAD_ENGINE_DIR": str(self.folder / "engine"),
+        patched = mock.patch.dict(os.environ, {"CAD_RUNTIME_DIR": str(self.folder / "engine"),
                                                "CAD_STATE_DIR": str(self.folder / "state"),
                                                "CAD_CACHE_DIR": str(self.folder / "cache")})
         patched.start()

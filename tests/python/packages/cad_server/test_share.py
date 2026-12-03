@@ -598,7 +598,7 @@ class ShareTest(unittest.TestCase):
         computer's shares."""
         other = Path(tempfile.mkdtemp(prefix="elsewhere-", dir=self.base)) if elsewhere else None
         more = {"CAD_STATE_DIR": str(other / "state"), "CAD_CACHE_DIR": str(other / "cache"),
-                "CAD_ENGINE_DIR": str(other / "engine")} if other else {}
+                "CAD_RUNTIME_DIR": str(other / "engine")} if other else {}
         return viewer_service.run([sys.executable, "-m", "cad._cli", "import", *args], env=self.env(**more),
                                  cwd=cwd)
 
@@ -682,8 +682,8 @@ class ShareTest(unittest.TestCase):
     def test_the_setting_is_written_here_where_no_server_runs(self) -> None:
         empty = tempfile.mkdtemp(prefix="eng-", dir="/tmp" if os.name != "nt" else None)
         self.addCleanup(shutil.rmtree, empty, True)
-        self.assertEqual(self.cad("off", CAD_ENGINE_DIR=empty).returncode, 0)
-        status = json.loads(self.cad("status", "--json", CAD_ENGINE_DIR=empty).stdout)
+        self.assertEqual(self.cad("off", CAD_RUNTIME_DIR=empty).returncode, 0)
+        status = json.loads(self.cad("status", "--json", CAD_RUNTIME_DIR=empty).stdout)
         self.assertEqual((status["sharing"], status["agreed"], status["service"]), ("off", False, self.service.url))
 
     # --- what travels --------------------------------------------------------------------------------------------
@@ -1329,12 +1329,12 @@ class ShareTest(unittest.TestCase):
         from cad._engine import record as entries
         from cad._state.file_lock import STATE_LOCK
 
-        engine = Path(self.given["CAD_ENGINE_DIR"])
+        engine = Path(self.given["CAD_RUNTIME_DIR"])
         held = {engine / f"{places.NAME}.lock", Path(self.given["CAD_STATE_DIR"]) / STATE_LOCK}
         self.shared()
         (record,) = self.records()
         self.assertTrue((self.folder() / "stored.json").is_file())
-        for folder in (self.given["CAD_ENGINE_DIR"], self.given["CAD_STATE_DIR"], self.given["CAD_CACHE_DIR"]):
+        for folder in (self.given["CAD_RUNTIME_DIR"], self.given["CAD_STATE_DIR"], self.given["CAD_CACHE_DIR"]):
             for path in Path(folder).rglob("*"):
                 if path.is_file() and path.name != "library.json":
                     try:
@@ -1886,7 +1886,7 @@ class ImportTest(unittest.TestCase):
         return subprocess.run([sys.executable, "-m", "cad._cli", "import", *args], cwd=self.here,
                               env={**os.environ, "PYTHONPATH": SOURCE_PATH, "CAD_SHARE_URL": self.service.url,
                                    "CAD_TELEMETRY": "0", "CAD_UPDATE_CHECK": "0", "PYTHONIOENCODING": "utf-8",
-                                   "CAD_STATE_DIR": str(self.state), "CAD_ENGINE_DIR": str(self.base / "engine"),
+                                   "CAD_STATE_DIR": str(self.state), "CAD_RUNTIME_DIR": str(self.base / "engine"),
                                    **NO_PROXY, **more},
                               stdin=subprocess.DEVNULL, capture_output=True, text=True, encoding="utf-8",
                               timeout=viewer_service.TIMEOUT_SECONDS)

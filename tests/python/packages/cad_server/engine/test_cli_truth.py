@@ -64,7 +64,7 @@ class VerbsTest(unittest.TestCase):
         cls.addClassCleanup(shutil.rmtree, cls.folder, True)
         engine = Path(tempfile.mkdtemp(prefix="eng-", dir="/tmp" if os.name != "nt" else None)).resolve()
         cls.addClassCleanup(shutil.rmtree, engine, True)
-        cls.env = viewer_service.watched({**os.environ, "PYTHONPATH": str(SRC), "CAD_ENGINE_DIR": str(engine),
+        cls.env = viewer_service.watched({**os.environ, "PYTHONPATH": str(SRC), "CAD_RUNTIME_DIR": str(engine),
                                          "CAD_STATE_DIR": str(cls.folder / "state"),
                                          "CAD_CACHE_DIR": str(cls.folder / "cache")},
                                         cls.addClassCleanup)
@@ -74,7 +74,7 @@ class VerbsTest(unittest.TestCase):
         built = cls.run_("parts.py")
         assert built.returncode == 0, built.stderr
         cls.box, cls.bad = [line.split()[1] for line in built.stdout.splitlines() if line.strip().startswith("id:")]
-        with mock.patch.dict(os.environ, {"CAD_ENGINE_DIR": str(engine)}):  # a page opened on it, by the viewer
+        with mock.patch.dict(os.environ, {"CAD_RUNTIME_DIR": str(engine)}):  # a page opened on it, by the viewer
             from cad._engine.client import request
 
             cls.views = [request({"op": "serve", "path": cls.box})["url"]]

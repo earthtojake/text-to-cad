@@ -1126,7 +1126,7 @@ class DaemonFileTest(unittest.TestCase):
 
         self.folder = Path(tempfile.mkdtemp(prefix="engine-formats-daemon-")).resolve()
         self.state = Path(tempfile.mkdtemp(prefix="eng-", dir="/tmp" if os.name != "nt" else None)).resolve()
-        env = {**os.environ, "PYTHONPATH": SOURCE_PATH, "CAD_ENGINE_DIR": str(self.state)}
+        env = {**os.environ, "PYTHONPATH": SOURCE_PATH, "CAD_RUNTIME_DIR": str(self.state)}
         self.addCleanup(shutil.rmtree, self.folder, ignore_errors=True)
         self.addCleanup(shutil.rmtree, self.state, ignore_errors=True)
 

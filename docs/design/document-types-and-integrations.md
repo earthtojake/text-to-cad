@@ -142,14 +142,14 @@ gone), because a
 Boolean cannot be stopped from inside: a pair past its time (five minutes) has its process killed and is
 answered **unmeasured** (`over_time`), as is one whose process exited (`process_lost`), one the kernel refused
 (`error`) and every pair not reached
-within the check's own time (twenty minutes, kept under `CAD_ENGINE_CHECK_SECONDS`, so a long check answers with
+within the check's own time (twenty minutes, kept under `CAD_CHECK_SECONDS`, so a long check answers with
 what it measured and goes on from there when asked again); neither limit is an option of the check. The result is a
 `CheckResult`: `failed` with an `overlapping_parts` finding a pair, as a stress study names the same fact; `not_checked` (`unmeasured`) where none was found
 but a pair went unmeasured; `ok` only with none of either.
 
 **A check that does not complete** is `not_checked` by one word for why (`reason`), for its caller to tell from a
-part that fails its rules: `over_time`, `over_memory` -- past a check's own limits, `CAD_ENGINE_CHECK_SECONDS`
-measuring (half an hour by default) or `CAD_ENGINE_CHECK_RSS_MB` resident in its process, `0` for no limit, which
+part that fails its rules: `over_time`, `over_memory` -- past a check's own limits, `CAD_CHECK_SECONDS`
+measuring (half an hour by default) or `CAD_CHECK_RSS_MB` resident in its process, `0` for no limit, which
 the caller reads every second from outside the process (`/proc`, `ps`, the system's count on Windows; where the
 system says no memory, the time limit alone), so a kernel call that never returns is stopped all the same;
 `process_lost` -- its process exited before it answered (one the system killed: usually for memory, and said so);

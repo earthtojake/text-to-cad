@@ -369,8 +369,8 @@ class PreviousTest(unittest.TestCase):
         if not hasattr(self, "engine_env"):
             engine = Path(tempfile.mkdtemp(prefix="eng-", dir="/tmp" if os.name != "nt" else None)).resolve()
             self.addCleanup(shutil.rmtree, engine, True)
-            self.engine_env = {**os.environ, "CAD_ENGINE_DIR": str(engine), "CAD_STATE_DIR": str(engine / "state"),
-                               "CAD_CACHE_DIR": str(engine / "cache"), "CAD_ENGINE_PORT": "0",
+            self.engine_env = {**os.environ, "CAD_RUNTIME_DIR": str(engine), "CAD_STATE_DIR": str(engine / "state"),
+                               "CAD_CACHE_DIR": str(engine / "cache"), "CAD_VIEWER_PORT": "0",
                                "CAD_ENGINE_STANDBY": "0"}
             from tests.python.support.viewer_service import register, start
 

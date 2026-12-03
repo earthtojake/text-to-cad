@@ -973,7 +973,7 @@ def _gb(megabytes: Any) -> str:
 
 
 def _port(serving: dict[str, Any]) -> str:
-    """Where the served port came from, in words -- the default, ``--port``, ``CAD_ENGINE_PORT``
+    """Where the served port came from, in words -- the default, ``--port``, ``CAD_VIEWER_PORT``
     or a roll from a held default -- as the serving line's parenthesis; nothing for an answer that
     does not say."""
     port, default = serving.get("port"), serving.get("defaultPort")
@@ -984,7 +984,7 @@ def _port(serving: dict[str, Any]) -> str:
     source = serving.get("portSource") or ""
     if source == "rolled":
         return f" (rolled from {default} because {serving.get('portBecause') or 'another process'} holds it)"
-    return " (" + {"--port": "the port --port named", "CAD_ENGINE_PORT": "the port CAD_ENGINE_PORT names",
+    return " (" + {"--port": "the port --port named", "CAD_ENGINE_PORT": "the port CAD_VIEWER_PORT names",
                    "handed": "the port pages were on before this server started"}.get(source, f"not the default {default}") + ")"
 
 

@@ -4,7 +4,7 @@ inspect -- with nothing run, and finds an id's file from the library or a projec
 after a restart is taken from the file's own key, whoever wrote the file last, and one that does not read is built
 and written again; a function with a file decorator alone writes that file alone, is no document, and says each run that a restart builds it again. On a
 class engine of the file's own (``store_fixtures.StoreCase``), with an engine, a state and a cache folder of its own
-(``CAD_ENGINE_DIR``, ``CAD_STATE_DIR``, ``CAD_CACHE_DIR``)."""
+(``CAD_RUNTIME_DIR``, ``CAD_STATE_DIR``, ``CAD_CACHE_DIR``)."""
 
 from __future__ import annotations
 
@@ -69,7 +69,7 @@ class XbfStoreTest(store_fixtures.StoreCase):
 
         from cad._viewer.live import LiveModels
 
-        with mock.patch.dict(os.environ, {"CAD_ENGINE_DIR": str(self.engine)}):
+        with mock.patch.dict(os.environ, {"CAD_RUNTIME_DIR": str(self.engine)}):
             live = LiveModels()
             found = live.file_of(ident)
             if found is None or not os.path.isfile(found):

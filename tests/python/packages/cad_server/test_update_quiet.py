@@ -112,7 +112,7 @@ class LockTest(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.engine, True)
         self.state = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, self.state, True)
-        given = {"CAD_ENGINE_DIR": str(self.engine), "CAD_STATE_DIR": str(self.state / "state")}
+        given = {"CAD_RUNTIME_DIR": str(self.engine), "CAD_STATE_DIR": str(self.state / "state")}
         patch = mock.patch.dict(os.environ, given)
         patch.start()
         self.addCleanup(patch.stop)
@@ -169,11 +169,11 @@ class LockTest(unittest.TestCase):
         nothing of it; the switch is told it cannot take the lock (``OSError``), and goes on without it."""
         blocked = self.state / "blocked"
         blocked.write_text("", encoding="utf-8")
-        env = {**self.env, "CAD_ENGINE_DIR": str(blocked)}
+        env = {**self.env, "CAD_RUNTIME_DIR": str(blocked)}
         command = self.start(COMMAND, "status", env=env)
         self.assertEqual(command.said("running")[1:], ["running"])
         self.assertEqual(command.end(), (0, ""))
-        with mock.patch.dict(os.environ, {"CAD_ENGINE_DIR": str(blocked)}):
+        with mock.patch.dict(os.environ, {"CAD_RUNTIME_DIR": str(blocked)}):
             self.assertIsNone(in_use.hold())
             with self.assertRaises(OSError), in_use.held_off():
                 pass
@@ -258,7 +258,7 @@ class CheckTest(unittest.TestCase):
         # A release's install, so the check is on: no CI, no development build, not turned off.
         self.engine = Path(tempfile.mkdtemp(prefix="eng-", dir="/tmp" if os.name != "nt" else None))
         self.addCleanup(shutil.rmtree, self.engine, True)
-        given = {"CAD_STATE_DIR": str(self.state), "CAD_ENGINE_DIR": str(self.engine),
+        given = {"CAD_STATE_DIR": str(self.state), "CAD_RUNTIME_DIR": str(self.engine),
                  "CAD_INSTALLATION_VERSION": "0.1.0", "CI": "", "CAD_UPDATE_CHECK": ""}
         patch = mock.patch.dict(os.environ, given)
         patch.start()
@@ -448,7 +448,7 @@ class QuietTest(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.engine, True)
         self.tmp = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, self.tmp, True)
-        patch = mock.patch.dict(os.environ, {"CAD_ENGINE_DIR": str(self.engine)})
+        patch = mock.patch.dict(os.environ, {"CAD_RUNTIME_DIR": str(self.engine)})
         patch.start()
         self.addCleanup(patch.stop)
         self.record = self.tmp / "auto-update.json"

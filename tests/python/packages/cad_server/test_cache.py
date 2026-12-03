@@ -47,7 +47,7 @@ class CacheTest(unittest.TestCase):
         self.state, self.cache = self.root / "state", self.root / "cache"
         (self.root / "engine").mkdir(mode=0o700)
         environment = mock.patch.dict("os.environ", {"CAD_STATE_DIR": str(self.state), "CAD_CACHE_DIR": str(self.cache),
-                                                     "CAD_ENGINE_DIR": str(self.root / "engine")})
+                                                     "CAD_RUNTIME_DIR": str(self.root / "engine")})
         environment.start()
         self.addCleanup(environment.stop)
 

@@ -1,7 +1,7 @@
 """The record (``cad._engine.record``): its atomic files, liveness by a held lock and the sweep of the dead, the
 count rule's admission (in one process, and two processes admitting at once), the memory rule's order, leases
 by their age, and the id -> path list. Every record is a temporary folder of the test's own
-(``CAD_ENGINE_DIR``, its state and cache folders beside it)."""
+(``CAD_RUNTIME_DIR``, its state and cache folders beside it)."""
 
 from __future__ import annotations
 
@@ -26,7 +26,7 @@ class RecordCase(unittest.TestCase):
     def setUp(self) -> None:
         self.root = Path(tempfile.mkdtemp(prefix="record-"))
         self.addCleanup(shutil.rmtree, self.root, True)
-        patched = mock.patch.dict(os.environ, {"CAD_ENGINE_DIR": str(self.root),
+        patched = mock.patch.dict(os.environ, {"CAD_RUNTIME_DIR": str(self.root),
                                                "CAD_STATE_DIR": str(self.root / "state"),
                                                "CAD_CACHE_DIR": str(self.root / "cache")})
         patched.start()
@@ -146,10 +146,10 @@ class Count(RecordCase):
         self.assertFalse(any((each.folder / record.RETIRING).exists() for each in record.entries()))
 
     def test_the_cap_is_the_variable_else_the_cores(self) -> None:
-        with mock.patch.dict(os.environ, {"CAD_ENGINE_WORKERS": "3"}):
+        with mock.patch.dict(os.environ, {"CAD_WORKERS": "3"}):
             self.assertEqual(record.worker_cap(), 3)
         for unset in ("", "none", "0", "-2"):
-            with mock.patch.dict(os.environ, {"CAD_ENGINE_WORKERS": unset}):
+            with mock.patch.dict(os.environ, {"CAD_WORKERS": unset}):
                 self.assertEqual(record.worker_cap(), os.cpu_count() or 1)
 
     def test_two_processes_admitting_at_once_retire_one_worker_and_count_each_other(self) -> None:

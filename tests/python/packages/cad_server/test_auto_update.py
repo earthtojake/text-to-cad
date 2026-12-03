@@ -144,7 +144,7 @@ class Case(unittest.TestCase):
         # change, were a test's mock ever to miss, is this folder's and no agent app's.
         a_home_of_its_own(self, self.home, self.bin)
         for patch in (mock.patch.dict(os.environ, {"CAD_STATE_DIR": str(self.state),
-                                                   "CAD_ENGINE_DIR": str(self.engine)}),
+                                                   "CAD_RUNTIME_DIR": str(self.engine)}),
                       mock.patch.object(sys, "prefix", str(self.tool)),
                       mock.patch.object(cad, "__version__", "0.1.0"),
                       # The uv the update runs is the stand-in on PATH; its build of the worker's environment stood in
@@ -1397,7 +1397,7 @@ class WorkerTest(unittest.TestCase):
         for name in [name for name in os.environ if name.startswith(("UV_", "SSL_CERT_"))]:  # this computer's
             del os.environ[name]
         os.environ.update(XDG_CONFIG_HOME=str(self.tmp / "config"), XDG_CONFIG_DIRS=str(self.tmp / "config"),
-                          HOME=str(self.tmp), CAD_ENGINE_DIR=str(self.tmp / "engine"))
+                          HOME=str(self.tmp), CAD_RUNTIME_DIR=str(self.tmp / "engine"))
 
     # --- the stand-ins -------------------------------------------------------------------------------------------
 
@@ -1914,7 +1914,7 @@ class WorkerTest(unittest.TestCase):
             with self.subTest(spared):
                 done = subprocess.run([sys.executable, "-c", SPARED, spared], capture_output=True, text=True,
                                       timeout=120, cwd=str(self.tmp),
-                                      env={**os.environ, "PYTHONPATH": SOURCE_PATH, "CAD_ENGINE_DIR": str(engine),
+                                      env={**os.environ, "PYTHONPATH": SOURCE_PATH, "CAD_RUNTIME_DIR": str(engine),
                                            "CAD_STATE_DIR": str(self.tmp / "state"), "CAD_UPDATE_CHECK": "0"})
                 self.assertEqual((done.returncode, done.stdout.strip().splitlines()[-1:]), (0, ["[]"]),
                                  done.stdout + done.stderr)
@@ -1934,7 +1934,7 @@ class WorkerTest(unittest.TestCase):
         done = subprocess.run([sys.executable, "-P", "-m", "cad_server._internal.auto_update_helper", json.dumps(told)],
                               capture_output=True, text=True, timeout=120, cwd=str(self.tmp),
                               env={**os.environ, "CAD_STATE_DIR": str(state), "PYTHONPATH": SOURCE_PATH,
-                                   "CAD_ENGINE_DIR": str(self.tmp / "engine")})
+                                   "CAD_RUNTIME_DIR": str(self.tmp / "engine")})
         self.assertEqual(done.returncode, 0, done.stderr)
         found = json.loads(record.read_text(encoding="utf-8"))
         self.assertEqual((found["outcome"], found["cause"], found["at"]), ("failed", "broken", 1.0))
@@ -4528,7 +4528,7 @@ class TheServerStopsTest(unittest.TestCase):
                 engine = Path(tempfile.mkdtemp(prefix="eng-", dir="/tmp" if os.name != "nt" else None))
                 self.addCleanup(shutil.rmtree, engine, ignore_errors=True)
                 env = {**os.environ, "CAD_UPDATE_CHECK": "0", "CAD_STATE_DIR": str(tmp / "state"),
-                       "CAD_CACHE_DIR": str(tmp / "cache"), "CAD_ENGINE_DIR": str(engine)}
+                       "CAD_CACHE_DIR": str(tmp / "cache"), "CAD_RUNTIME_DIR": str(engine)}
                 with mock.patch.dict(os.environ, env):
                     viewer_service.start(env, self.addCleanup)
                     found = client._connect()

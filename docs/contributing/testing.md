@@ -78,9 +78,9 @@ two it leaves out.
    left. It fails the run, naming the test, when the run adds an entry to your own library, or writes a record
    or an installation record in your own state folder, or your `cad` command. A test that needs a viewer to
    itself (a cold start, a port) calls `viewer_service.isolate(unittest.addModuleCleanup)` in `setUpModule`,
-   or sets `CAD_ENGINE_DIR` with `CAD_STATE_DIR` and `CAD_CACHE_DIR` beside it, registers an installation
+   or sets `CAD_RUNTIME_DIR` with `CAD_STATE_DIR` and `CAD_CACHE_DIR` beside it, registers an installation
    there and starts the viewer (`register` and `start`, which `watched` also calls). A test that builds in a
-   real worker sets `CAD_ENGINE_DIR` to a folder of its own and retires its workers at its end
+   real worker sets `CAD_RUNTIME_DIR` to a folder of its own and retires its workers at its end
    (`WorkerCase` in `tests/python/packages/cad/engine/test_worker_channel.py`), so that the file run directly
    never builds in your own workers. Stop what a test starts and remove what it writes.
 
@@ -474,7 +474,7 @@ performance mechanism first lists what it made faster.
 
 The numbers come from one batch, measured once every change that moves them is in the branch: on one
 machine with nothing else building, `main` and the branch side by side on the same models, each with an
-engine folder of its own (`CAD_ENGINE_DIR`), cold and warm. They are timed by hand: each build's own line
+engine folder of its own (`CAD_RUNTIME_DIR`), cold and warm. They are timed by hand: each build's own line
 says its seconds, the bodies it ran and replayed and its memo's hits and misses. Nothing measured is
 committed.
 

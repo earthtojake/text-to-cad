@@ -178,7 +178,7 @@ class WindowsTest(Folders):
         write(self.ten / "releases" / "0.10.0" / "Scripts" / "python.exe")
         write(self.appdata / "cad" / "documents" / "a" / "document.xbf", "xbf")
         write(self.appdata / "cad" / "base" / "0123" / "pyvenv.cfg")
-        environment = {"CAD_STATE_DIR": "", "CAD_CACHE_DIR": "", "CAD_ENGINE_DIR": "", "XDG_STATE_HOME": "",
+        environment = {"CAD_STATE_DIR": "", "CAD_CACHE_DIR": "", "CAD_RUNTIME_DIR": "", "XDG_STATE_HOME": "",
                        "XDG_CACHE_HOME": "", "HOME": str(self.home), "USERPROFILE": str(self.home),
                        "LOCALAPPDATA": str(self.appdata)}
         for patch in (mock.patch.object(places, "WINDOWS", True), mock.patch("sys.platform", "win32"),
@@ -193,7 +193,7 @@ class WindowsTest(Folders):
         self.assertEqual(Path(places.default_engine_dir()), self.home / ".local" / "state" / "cad-engine")
         self.assertEqual((places.appdata_state_dir(), places.appdata_cache_dir()), (self.ten, self.appdata / "cad"))
         self.assertEqual(places.appdata_engine_dir(), Path(tempfile.gettempdir()) / "cad-engine")
-        with mock.patch.dict(os.environ, {"CAD_STATE_DIR": "s", "CAD_CACHE_DIR": "c", "CAD_ENGINE_DIR": "e"}):
+        with mock.patch.dict(os.environ, {"CAD_STATE_DIR": "s", "CAD_CACHE_DIR": "c", "CAD_RUNTIME_DIR": "e"}):
             self.assertEqual((places.appdata_state_dir(), places.appdata_cache_dir(), places.appdata_engine_dir()),
                              (None, None, None))
 
@@ -329,7 +329,7 @@ class OutsidePackageTest(unittest.TestCase):
 
     def test_a_hand_off_starts_the_command_by_the_go_between_and_leaves_nothing(self) -> None:
         schtasks, kernel = Schtasks(self, between=True), Kernel()
-        given = {"Path": "caller-path", "UV": "the-uv-that-ran-cad", "CAD_ENGINE_DIR": "e", "uv_cache_dir": "u",
+        given = {"Path": "caller-path", "UV": "the-uv-that-ran-cad", "CAD_RUNTIME_DIR": "e", "uv_cache_dir": "u",
                  "PYTHONPATH": "src", "https_proxy": "h", "SSL_CERT_FILE": "c", "OPENAI_API_KEY": "sk-never-written",
                  "A": "1"}
         own = {"PERSONS_OWN": "theirs", "PYTHONDONTWRITEBYTECODE": "1", "PATH": "default-path"}

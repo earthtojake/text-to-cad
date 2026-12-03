@@ -53,7 +53,7 @@ class DoctorTests(unittest.TestCase):
         self.root = Path(root.name).resolve()
         environment = mock.patch.dict("os.environ", {"CAD_STATE_DIR": str(self.root / "state"),
                                                      "CAD_CACHE_DIR": str(self.root / "cache"),
-                                                     "CAD_ENGINE_DIR": str(self.root / "engine")})
+                                                     "CAD_RUNTIME_DIR": str(self.root / "engine")})
         environment.start()
         self.addCleanup(environment.stop)
 
@@ -229,7 +229,7 @@ class WhereCadRunsFromTests(unittest.TestCase):
 
         for patcher in (mock.patch.dict("os.environ", {"CAD_STATE_DIR": str(self.root / "state"),
                                                        "CAD_CACHE_DIR": str(self.root / "cache"),
-                                                       "CAD_ENGINE_DIR": str(self.root / "engine"),
+                                                       "CAD_RUNTIME_DIR": str(self.root / "engine"),
                                                        "CAD_UPDATE_CHECK": "0"}),
                         mock.patch.object(doctor, "_probe_kernel", return_value=(doctor.KERNEL_OK, "/site/OCP.pyd")),
                         mock.patch.object(sys, "prefix", str(self.prefix)),
@@ -285,7 +285,7 @@ class PrivateFolderTests(unittest.TestCase):
         (self.local / "Packages/App_4/LocalCache/Roaming/other").mkdir(parents=True)
         for patcher in (mock.patch.dict("os.environ", {"CAD_STATE_DIR": str(self.root / "state"),
                                                        "CAD_CACHE_DIR": str(self.root / "cache"),
-                                                       "CAD_ENGINE_DIR": str(self.root / "engine"),
+                                                       "CAD_RUNTIME_DIR": str(self.root / "engine"),
                                                        "CAD_UPDATE_CHECK": "0", "LOCALAPPDATA": str(self.local)}),
                         mock.patch.object(doctor, "_probe_kernel", return_value=(doctor.KERNEL_OK, "/site/OCP.pyd")),
                         mock.patch.object(doctor, "WINDOWS", True)):

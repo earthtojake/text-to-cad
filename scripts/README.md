@@ -74,7 +74,7 @@ where those files ship, so these scripts are what produces them.
 - `unittest_files.py` — the runner underneath, invoked by `common.sh`. Loads each
   test file under its full dotted path so an import failure names the file, and
   runs the files `--jobs` at a time, each in its own interpreter with an engine
-  directory of its own (`CAD_ENGINE_DIR`), and stops the daemon a file left
+  directory of its own (`CAD_RUNTIME_DIR`), and stops the daemon a file left
   there after it; run one test file through it too, rather than
   `python -m unittest`, which would build on your own daemon.
   Each file's state, cache and `cad` command folders are its own too

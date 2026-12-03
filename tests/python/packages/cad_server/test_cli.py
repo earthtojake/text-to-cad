@@ -121,7 +121,7 @@ class Dispatch(unittest.TestCase):
             env = {key: value for key, value in os.environ.items()
                    if key not in ("CI", "DO_NOT_TRACK", "CAD_TELEMETRY", "CAD_TELEMETRY_NOTICE")}
             env.update({"PYTHONPATH": str(add_sources()), "CAD_STATE_DIR": state,
-                        "CAD_CACHE_DIR": os.path.join(folder, "cache"), "CAD_ENGINE_DIR": os.path.join(folder, "e"),
+                        "CAD_CACHE_DIR": os.path.join(folder, "cache"), "CAD_RUNTIME_DIR": os.path.join(folder, "e"),
                         "CAD_LAUNCHER_DIR": os.path.join(folder, "bin"),
                         # A release's run: a checkout not told the version it runs as is a development build,
                         # which tells no one.

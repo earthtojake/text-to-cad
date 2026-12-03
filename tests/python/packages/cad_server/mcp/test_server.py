@@ -110,7 +110,7 @@ class _Session(unittest.TestCase):
         engine.mkdir(mode=0o700)
         from cad._mcp.stdio import browser as transport
         from cad._viewer import browser_open
-        for patched in (mock.patch.dict(os.environ, {"CAD_ENGINE_DIR": str(engine)}),
+        for patched in (mock.patch.dict(os.environ, {"CAD_RUNTIME_DIR": str(engine)}),
                         mock.patch.object(browser_open, "display_refusal", return_value=None),
                         mock.patch.object(transport, "display_refusal", return_value=None)):
             patched.start()
@@ -673,7 +673,7 @@ class TabServerTest(_Session):
         self.server._viewer_url = lambda model=None: "http://127.0.0.1:3245/" + ("doc" if model else "") + "?token=t"
         self.server._browser_opener = opener
         route = "http://cad.invalid/api/local/browser/open"
-        with mock.patch.dict(os.environ, {"CAD_ENGINE_DIR": str(engine)}), \
+        with mock.patch.dict(os.environ, {"CAD_RUNTIME_DIR": str(engine)}), \
                 mock.patch.object(browser_open, "display_refusal", return_value=None):
             self.assertEqual(self.http("POST", route, {"model": self.bracket}), (200, {"opened": True}))
             self.assertEqual(self.http("POST", route, {"model": None}), (200, {"opened": True}))

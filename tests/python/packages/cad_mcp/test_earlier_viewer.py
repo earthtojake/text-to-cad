@@ -34,7 +34,7 @@ class EarlierViewerTest(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
         engine = tempfile.mkdtemp(prefix="eng-", dir="/tmp" if os.name != "nt" else None)
         self.addCleanup(shutil.rmtree, engine, True)
-        env = {"CAD_ENGINE_DIR": engine, "CAD_STATE_DIR": str(self.tmp / "state"), "CAD_CACHE_DIR": str(self.tmp / "cache"),
+        env = {"CAD_RUNTIME_DIR": engine, "CAD_STATE_DIR": str(self.tmp / "state"), "CAD_CACHE_DIR": str(self.tmp / "cache"),
                "CAD_UPDATE_CHECK": "0", "CAD_MCP_PRESENTATION": "", "DISPLAY": ":0"}
         patched = mock.patch.dict(os.environ, env)
         patched.start()

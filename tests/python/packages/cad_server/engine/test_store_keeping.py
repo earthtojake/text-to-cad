@@ -3,7 +3,7 @@ untouched; every document out of memory and out of its worker read again from
 its file, nothing written in the cache folder; and an ``.xbf`` of an older format, or of one no release reads, as it
 is across restarts. Through a class engine
 of the file's own (``store_fixtures.StoreCase``), with an engine, a state and a cache folder of its own
-(``CAD_ENGINE_DIR``, ``CAD_STATE_DIR``, ``CAD_CACHE_DIR``)."""
+(``CAD_RUNTIME_DIR``, ``CAD_STATE_DIR``, ``CAD_CACHE_DIR``)."""
 
 from __future__ import annotations
 
@@ -27,7 +27,7 @@ class StoreKeepingTest(store_fixtures.StoreCase):
 
         from cad._viewer.live import LiveModels
 
-        with mock.patch.dict(os.environ, {"CAD_ENGINE_DIR": str(self.engine)}):
+        with mock.patch.dict(os.environ, {"CAD_RUNTIME_DIR": str(self.engine)}):
             return LiveModels().models()
 
     def legacy_xbf(self, data: bytes) -> str:
@@ -76,7 +76,7 @@ class StoreKeepingTest(store_fixtures.StoreCase):
     def test_every_document_out_of_memory_is_read_again_from_its_xbf_and_the_cache_folder_is_not_touched(self) -> None:
         # Its workers go after each build, over a memory cap of 1 MB: every document leaves its worker, and is read
         # again from its .xbf.
-        self.use(self.folder / "state", self.folder / "cache", CAD_ENGINE_WORKER_RSS_MB="1")
+        self.use(self.folder / "state", self.folder / "cache", CAD_WORKER_RSS_MB="1")
         foreign = self.cache / "objects" / "ab" / "0.7-object"
         foreign.parent.mkdir(parents=True)
         foreign.write_bytes(b"a 0.7 store object")

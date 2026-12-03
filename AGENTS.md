@@ -121,7 +121,7 @@ scripts/bundle/bundle.sh     # the pages the viewer serves, its own and the CAD 
 Run a viewer of your own, never one you did not start, with these set in every command:
 
 ```bash
-export CAD_ENGINE_DIR=$PWD/tmp/cad/_engine CAD_STATE_DIR=$PWD/tmp/cad/state \
+export CAD_RUNTIME_DIR=$PWD/tmp/cad/_engine CAD_STATE_DIR=$PWD/tmp/cad/state \
        CAD_CACHE_DIR=$PWD/tmp/cad/cache CAD_UPDATE_CHECK=0
 ```
 

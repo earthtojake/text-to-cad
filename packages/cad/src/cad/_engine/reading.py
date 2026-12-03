@@ -362,7 +362,7 @@ def serve(key: str, path: str) -> int:
 
     def stop(used: float, ceiling: float) -> None:
         print(f"cad: the reader passed the memory ceiling ({used:.0f} MB of {ceiling:.0f} MB, "
-              "CAD_ENGINE_WORKER_CEILING_MB): it stops", file=sys.stderr, flush=True)
+              "CAD_WORKER_CEILING_MB): it stops", file=sys.stderr, flush=True)
         reading.set(overMemory=True)
         os._exit(OVER_MEMORY)
 

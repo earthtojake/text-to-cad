@@ -168,7 +168,7 @@ class DeltaTest(unittest.TestCase):
         cls.addClassCleanup(shutil.rmtree, cls.folder, True)
         engine = Path(tempfile.mkdtemp(prefix="eng-", dir="/tmp" if os.name != "nt" else None)).resolve()
         cls.addClassCleanup(shutil.rmtree, engine, True)
-        cls.env = viewer_service.watched({**os.environ, "PYTHONPATH": str(SRC), "CAD_ENGINE_DIR": str(engine),
+        cls.env = viewer_service.watched({**os.environ, "PYTHONPATH": str(SRC), "CAD_RUNTIME_DIR": str(engine),
                                          "CAD_STATE_DIR": str(cls.folder / "state"),
                                          "CAD_CACHE_DIR": viewer_service.unwritable(cls.folder)},
                                         cls.addClassCleanup)
@@ -278,7 +278,7 @@ class RunLineTest(unittest.TestCase):
         self.assertEqual(said.describe(cold, 67.7, True).splitlines(), [
             "built m.py::m cold in 67.70s: bodies 1 run; 2 misses, 0 hits",
             "  cold: this script's worker went 3m ago: the engine's processes were over their memory cap "
-            "(CAD_ENGINE_WORKER_RSS_MB, read when the engine starts)"])
+            "(CAD_WORKER_RSS_MB, read when the engine starts)"])
         self.assertEqual(said.describe(cold, 0.1, False), "built m.py::m warm in 0.10s: bodies 1 run; 2 misses, 0 hits")
         took = {"ok": True, "model": "m.py::m", "memo": {"bodies_loaded": 3}, "timings": {}, "bodies": {}, "cache": {"from": "memory"}}
         self.assertEqual(said.describe(took, 0.1, None), "took m.py::m in 0.10s: its document in memory holds the model's key, "

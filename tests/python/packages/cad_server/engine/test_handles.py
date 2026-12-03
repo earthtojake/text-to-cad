@@ -248,7 +248,7 @@ class HandleTest(unittest.TestCase):
         cls.state, cls.cache = cls.folder / "state", cls.folder / "cache"
         cls.addClassCleanup(shutil.rmtree, cls.folder, True)
         cls.addClassCleanup(shutil.rmtree, cls.engine, True)
-        cls.env = viewer_service.watched({**os.environ, "PYTHONPATH": str(SRC), "CAD_ENGINE_DIR": str(cls.engine),
+        cls.env = viewer_service.watched({**os.environ, "PYTHONPATH": str(SRC), "CAD_RUNTIME_DIR": str(cls.engine),
                                          "CAD_STATE_DIR": str(cls.state), "CAD_CACHE_DIR": str(cls.cache)},
                                         cls.addClassCleanup)
         cls.addClassCleanup(cls.cli, "stop")
@@ -277,7 +277,7 @@ class HandleTest(unittest.TestCase):
     def ask(self, message: dict) -> dict:
         from cad._engine.client import request
 
-        with mock.patch.dict(os.environ, {"CAD_ENGINE_DIR": str(self.engine)}):
+        with mock.patch.dict(os.environ, {"CAD_RUNTIME_DIR": str(self.engine)}):
             return request(message, start=False) or {}
 
     def serve(self, ident: str) -> str:
@@ -358,7 +358,7 @@ class HandleTest(unittest.TestCase):
 
         library = Library(self.state, self.cache)
         home = SimpleNamespace(library=library, notes=Notes(self.cache), projects=Projects(library))
-        with mock.patch.dict(os.environ, {"CAD_ENGINE_DIR": str(self.engine)}):  # where its save said its id
+        with mock.patch.dict(os.environ, {"CAD_RUNTIME_DIR": str(self.engine)}):  # where its save said its id
             rows = {row["id"]: row for row in read(home, "recents").answer["rows"]}
         self.assertEqual((rows[ident]["path"], rows[ident]["name"], rows[ident]["kind"], rows[ident]["parts"],
                           rows[found["tag"]]["parts"]), ((project / "crate.xbf").as_posix(), "crate.xbf", "xbf", 2, 1))

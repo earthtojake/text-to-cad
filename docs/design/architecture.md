@@ -76,7 +76,7 @@ folder (`places.engine_dir`; **Starting and updating**): its door, lock and port
 
 **A link outlives its engine.** The port is the device's and the page token the user's, not one
 engine's (`service.bind`). A port named -- `--port` (`cad server start --port`, or a `serve`/`viewer`
-request's), else `CAD_ENGINE_PORT` (0: any free port), read from the engine's own environment --
+request's), else `CAD_VIEWER_PORT` (0: any free port), read from the engine's own environment --
 is taken or refused. Else the engine's own port: 3245 (`service.DEFAULT_PORT`, 0xCAD) when it can, as
 Vite, Jupyter and Next.js take theirs; when another program holds it, the next free port
 (`service.PORTS_TRIED` above it, then any), which the engine remembers in its record and takes at
@@ -179,13 +179,13 @@ a server that served pages: a client that stops a server (`client.sweep`: `cad s
 before it starts the next, a start that replaces an older server, and cad's own update's switch) first asks it where
 it serves pages, any release's server alike, and notes the port (`places.pages_path`); the next server to start takes
 the note and serves pages there at once with the user's token (`service.resumed`, `Service.resume`), so a page open in a
-browser reconnects with nobody doing anything. A port named (`--port`, `CAD_ENGINE_PORT`) comes first; where the port noted is taken,
+browser reconnects with nobody doing anything. A port named (`--port`, `CAD_VIEWER_PORT`) comes first; where the port noted is taken,
 that server runs as one with no pages before, and its log says so. A port that
 request names (`cad viewer --port`) refuses that request alone, with the line: the engine runs
 on, unbound, for its other clients' builds and the next request that serves. Its own port held
-(`CAD_ENGINE_PORT` in the environment it started in) fails that request with the line, and the
+(`CAD_VIEWER_PORT` in the environment it started in) fails that request with the line, and the
 engine, which can never serve, leaves its note (`places.failure_path`) and exits 1: `port 3245 is
-held by <name> (pid N): stop it, or start the server with another CAD_ENGINE_PORT` (`…or pass another
+held by <name> (pid N): stop it, or start the viewer with another CAD_VIEWER_PORT` (`…or pass another
 --port` for a port `--port` named).
 
 The token is made at the first engine's start and every start serves with it: the engine's record,
@@ -201,7 +201,7 @@ user's folders whenever the engine runs. `cad server --rotate-token` replaces th
 (**Consent**, `--yes`), in the state folder every release reads, and tells every running server to take it at once (`{"op": "token"}`, `Service.retoken`): every link and session made
 before stops working now, in every server. One that cannot be told (a server of 0.11.11 or earlier) is said, and
 takes the new token as it starts again. `cad status` says the
-port and where it came from: the default, `--port`, `CAD_ENGINE_PORT`, or `rolled from 3245
+port and where it came from: the default, `--port`, `CAD_VIEWER_PORT`, or `rolled from 3245
 because <name> (pid N) holds it`.
 
 **The CAD app.** `cad mcp`, which an agent app starts, serves the app over MCP on its standard input and output in

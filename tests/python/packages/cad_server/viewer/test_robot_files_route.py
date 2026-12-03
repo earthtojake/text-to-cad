@@ -48,8 +48,8 @@ class Server:
     def __init__(self) -> None:
         # Resolved: a path the server names is the real one, which on macOS is /private/var where mkdtemp said /var.
         self.base = Path(os.path.realpath(tempfile.mkdtemp()))
-        self._saved = {name: os.environ.get(name) for name in ("CAD_ENGINE_DIR", "CAD_STATE_DIR", "CAD_CACHE_DIR")}
-        for name, folder in (("CAD_ENGINE_DIR", "engine"), ("CAD_STATE_DIR", "state"), ("CAD_CACHE_DIR", "cache")):
+        self._saved = {name: os.environ.get(name) for name in ("CAD_RUNTIME_DIR", "CAD_STATE_DIR", "CAD_CACHE_DIR")}
+        for name, folder in (("CAD_RUNTIME_DIR", "engine"), ("CAD_STATE_DIR", "state"), ("CAD_CACHE_DIR", "cache")):
             os.environ[name] = str(self.base / folder)
         self.app = router()
         self.server = handler_module.serve(self.app, "127.0.0.1", 0)

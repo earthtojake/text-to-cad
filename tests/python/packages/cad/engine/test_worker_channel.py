@@ -105,7 +105,7 @@ class WorkerCase(unittest.TestCase):
         self.record = self.root / "record"
         self.scripts = self.root / "scripts"
         self.scripts.mkdir()
-        patched = mock.patch.dict(os.environ, {"CAD_ENGINE_DIR": str(self.record),
+        patched = mock.patch.dict(os.environ, {"CAD_RUNTIME_DIR": str(self.record),
                                                "CAD_STATE_DIR": str(self.root / "state"),
                                                "CAD_CACHE_DIR": str(self.root / "cache")})
         patched.start()
@@ -120,7 +120,7 @@ class WorkerCase(unittest.TestCase):
         """Every worker in the record asked to retire and awaited gone; one that stays is killed and fails."""
         from cad._engine import record, workers
 
-        with mock.patch.dict(os.environ, {"CAD_ENGINE_DIR": str(self.record)}):
+        with mock.patch.dict(os.environ, {"CAD_RUNTIME_DIR": str(self.record)}):
             workers.retire_all()
             try:
                 awaited(lambda: not record.sweep() and not record.entries(), 30.0, "every worker gone")
@@ -287,7 +287,7 @@ class LeaveTest(WorkerCase):
         from cad._engine import record, workers
 
         script = self.script("gated", GATED)
-        worker = self.reached(script, CAD_ENGINE_WORKER_CEILING_MB="1")
+        worker = self.reached(script, CAD_WORKER_CEILING_MB="1")
         with self.assertRaises(workers.WorkerLost) as lost:
             worker.request(self.order(worker, script))
         self.assertEqual(lost.exception.reason, "over_memory")
@@ -331,7 +331,7 @@ class AloneTest(WorkerCase):
         blocked.write_text("", encoding="utf-8")
         script = self.script("refused")
         said = io.StringIO()
-        with mock.patch.dict(os.environ, {"CAD_ENGINE_DIR": str(blocked / "record")}), redirect_stderr(said):
+        with mock.patch.dict(os.environ, {"CAD_RUNTIME_DIR": str(blocked / "record")}), redirect_stderr(said):
             built = api.build_script(script, progress=False)
         self.assertTrue(built.ok, built.models)
         self.assertIsNone(built.fresh)

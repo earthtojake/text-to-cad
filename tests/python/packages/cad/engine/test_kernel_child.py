@@ -95,7 +95,7 @@ class KernelChildTest(unittest.TestCase):
     def setUp(self) -> None:
         self.work = Path(tempfile.mkdtemp(prefix="work-", dir=self.folder))
         engine = Path(tempfile.mkdtemp(prefix="kc-", dir="/tmp" if os.name != "nt" else None))
-        self.environment = {"CAD_CACHE_DIR": str(self.work / "cache"), "CAD_ENGINE_DIR": str(engine),
+        self.environment = {"CAD_CACHE_DIR": str(self.work / "cache"), "CAD_RUNTIME_DIR": str(engine),
                             "CAD_STATE_DIR": str(self.work / "state"), "CAD_READER": "", "CAD_ENGINE_READERS": ""}
         patch = mock.patch.dict(os.environ, self.environment)
         patch.start()
@@ -166,7 +166,7 @@ class KernelChildTest(unittest.TestCase):
         from cad._engine import readers
 
         out = self.work / "fine.stl"
-        with mock.patch.dict(os.environ, {"CAD_ENGINE_CHECK_RSS_MB": "1"}):
+        with mock.patch.dict(os.environ, {"CAD_CHECK_RSS_MB": "1"}):
             cad.export(self.document, out, tolerance=0.05)
         self.assertGreater(out.stat().st_size, 0)
         self.assertEqual([each["requests"] for each in readers.listed()], [1], "written by the reader's process")
@@ -187,7 +187,7 @@ class KernelChildTest(unittest.TestCase):
         from cad._engine import api
 
         # Past its time before it answers -- a fresh process loads the kernel for longer than the watch's first look.
-        with mock.patch.dict(os.environ, {"CAD_ENGINE_CHECK_SECONDS": "0.5"}):
+        with mock.patch.dict(os.environ, {"CAD_CHECK_SECONDS": "0.5"}):
             stopped = api._kernel_check(self.document, CNC)
         self.assertEqual(stopped["unmeasured"]["code"], "over_time")
         self.assertRegex(stopped["unmeasured"]["message"],

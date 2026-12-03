@@ -9,7 +9,7 @@ with no kernel -- for a still, an inspection and an export at the default mesh (
 runs a server for them: every process of cad finds the workers and the readers in one record on disk.
 
 **The record** (`cad._engine.record`, whose docstring is the mechanism) is a folder in the temporary folder, this
-user's alone (`places.engine_dir`; `CAD_ENGINE_DIR` moves it). Each live worker has a folder of its own under
+user's alone (`places.engine_dir`; `CAD_RUNTIME_DIR` moves it). Each live worker has a folder of its own under
 `workers/`: a lock it holds for its whole life (alive while held, never judged by a signal), its door, what it is
 (`record.json`, written once), what it does now (`state.json`, written by it alone: its state, its memory, when it
 was last used, the progress of a build under way, how its last build ended and the documents its runs built, by
@@ -21,16 +21,16 @@ build that writes a model's `.xbf` adds its id and path to `ids.jsonl`, so an id
 
 **Caps.**
 
-- **A count.** At most `CAD_ENGINE_WORKERS` workers are alive (default: the machine's cores). A start at the cap
+- **A count.** At most `CAD_WORKERS` workers are alive (default: the machine's cores). A start at the cap
   asks the least recently used idle worker nobody watches to retire; where every idle one is watched, the cap is
   exceeded rather than retire one (`record.admit`).
-- **Memory.** The workers' resident memory is held to `CAD_ENGINE_WORKER_RSS_MB` together (default: a quarter of
+- **Memory.** The workers' resident memory is held to `CAD_WORKER_RSS_MB` together (default: a quarter of
   the machine's memory, at least 2 GiB; `0` for none). Over it, the workers nobody watches go first, then the
   watched ones, the least recently used first, never the last worker and never a busy one: each works the order
   out from the same files (`record.shed_order`) and those in it retire themselves. A worker alone over the cap
   after a build is retired once it has answered, and its report says so (`retired`).
 - **A ceiling on a busy worker.** A build in native code cannot stop itself, so a worker past
-  `CAD_ENGINE_WORKER_CEILING_MB` (default: half the machine's memory, at least 4 GiB; `0` for none) stops its own
+  `CAD_WORKER_CEILING_MB` (default: half the machine's memory, at least 4 GiB; `0` for none) stops its own
   work: the build fails as one out of memory, saying at what size and past which setting.
 - **Idle.** A worker nobody watches exits after `CAD_WORKER_IDLE_SECONDS` without a request (20 minutes). A
   document a page watches keeps its worker, and no timer retires it (law 18).
@@ -75,7 +75,7 @@ viewer.
   least recently used idle reader to retire.
 - **Memory.** Idle five seconds, a reader gives back what its stills and facts allocated (about 40 MB left of a
   reader that drew); it counts in the memory order among the readers as a worker does among the workers, and past
-  `CAD_ENGINE_WORKER_CEILING_MB` while it reads it exits, the command reading the file itself.
+  `CAD_WORKER_CEILING_MB` while it reads it exits, the command reading the file itself.
 - **Idle.** A reader exits after `CAD_READER_IDLE_SECONDS` without a request (20 minutes).
 
 Where no reader can be had -- `CAD_READER=0`, a record folder refused, a start or a door that fails, a reader that
@@ -90,7 +90,7 @@ runs it in its one kernel process (`cad._engine.kernel_child`): the library's ru
 (`python -m cad._internal.operation --serve`), in the kernel's environment the command names, started on the first
 such request and kept for the next. It holds one version of the document: a second check of the file unchanged loads
 no kernel and reads nothing, a new version is read once. It is held to a check's limits from outside
-(`CAD_ENGINE_CHECK_SECONDS`, `CAD_ENGINE_CHECK_RSS_MB`; an export and the joint stops to none, as before), and one
+(`CAD_CHECK_SECONDS`, `CAD_CHECK_RSS_MB`; an export and the joint stops to none, as before), and one
 stopped there, or lost, is the check's failure in the command's words, the next request starting another; its standard input is its
 leash, so it exits with its reader however that goes. It is the memory to watch: about 440 MB resident with a small
 model read (the reader beside it about 45 MB), more with a large one. It is kept five minutes after its last job

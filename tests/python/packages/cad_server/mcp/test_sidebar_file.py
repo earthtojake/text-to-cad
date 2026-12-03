@@ -80,7 +80,7 @@ class SidebarFileTest(unittest.TestCase):
 
     def test_the_views_are_kept_in_the_engines_folder(self) -> None:
         engine = self.tmp / "engine"
-        with mock.patch.dict(os.environ, {"CAD_ENGINE_DIR": str(engine), "CAD_STATE_DIR": str(self.tmp / "state"),
+        with mock.patch.dict(os.environ, {"CAD_RUNTIME_DIR": str(engine), "CAD_STATE_DIR": str(self.tmp / "state"),
                                           "CAD_CACHE_DIR": str(self.tmp / "cache")}):
             self.assertEqual(location(), Path(os.path.realpath(engine)) / "mcp" / "sidebar.json")
 

@@ -20,7 +20,7 @@ CI job exists to run it whole, where a test that skips is a job that passed havi
 nothing.
 
 Each FILE runs in its own interpreter, ``--jobs`` at a time (default one), with an engine
-directory of its own (``CAD_ENGINE_DIR``), its builds' workers recorded there alone, never beside a developer's
+directory of its own (``CAD_RUNTIME_DIR``), its builds' workers recorded there alone, never beside a developer's
 own; a file that uses the viewer fixture (``uses_viewer``) has a viewer started there before it runs
 (``start_engine``, as ``cad viewer`` starts one), and whatever runs there is stopped once it ends (``stop_engine``). Its ``CAD_CACHE_DIR``,
 ``CAD_STATE_DIR``, ``CAD_LAUNCHER_DIR`` and uv's ``UV_TOOL_DIR`` (no tool in it) are folders of its own, the state
@@ -369,12 +369,12 @@ def stop_engine(top: str, engine_dir: str) -> None:
         return
     for folder, module in (("workers", "workers"), ("readers", "readers")):
         if os.path.isdir(os.path.join(engine_dir, folder)):
-            env = {**os.environ, "CAD_ENGINE_DIR": engine_dir, "PYTHONPATH": _source_path(top)}
+            env = {**os.environ, "CAD_RUNTIME_DIR": engine_dir, "PYTHONPATH": _source_path(top)}
             subprocess.run([sys.executable, "-P", "-c", f"from cad._engine import {module}; {module}.retire_all()"],
                            env=env, capture_output=True, text=True, timeout=ENGINE_STOP_SECONDS)
     if not any(name.endswith((".door", ".port")) for name in names):
         return
-    env = {**os.environ, "CAD_ENGINE_DIR": engine_dir, "PYTHONPATH": _source_path(top)}
+    env = {**os.environ, "CAD_RUNTIME_DIR": engine_dir, "PYTHONPATH": _source_path(top)}
     stopped = subprocess.run([sys.executable, "-P", "-c", "from cad._engine import api; api.stop()"],
                              env=env, capture_output=True, text=True, timeout=ENGINE_STOP_SECONDS)
     if stopped.returncode:
@@ -383,7 +383,7 @@ def stop_engine(top: str, engine_dir: str) -> None:
 
 def _engine_python(top: str, code: str, **env: str) -> subprocess.CompletedProcess:
     """``code`` run against this checkout's packages, the environment as this run's but ``env``."""
-    given = {key: value for key, value in os.environ.items() if key != "CAD_ENGINE_DIR"}
+    given = {key: value for key, value in os.environ.items() if key != "CAD_RUNTIME_DIR"}
     given["PYTHONPATH"] = _source_path(top)
     return subprocess.run([sys.executable, "-P", "-c", code], env={**given, **env}, capture_output=True, text=True,
                           timeout=ENGINE_STOP_SECONDS)
@@ -404,7 +404,7 @@ def engine_answers(top: str, door: str) -> bool:
         return False
     found = _engine_python(top, "from cad._engine.client import request; "
                                 "print('yes' if request({'op': 'pid'}, start=False) else 'no')",
-                           CAD_ENGINE_DIR=os.path.dirname(door))
+                           CAD_RUNTIME_DIR=os.path.dirname(door))
     return found.stdout.strip() == "yes"
 
 
@@ -485,7 +485,7 @@ def _run_one_file(path: str, top: str, verbose: bool, env: dict[str, str],
         return _run_file(path, top, verbose, env, started, places,
                          FILE_HANG_SECONDS if hang_seconds is None else hang_seconds)
     finally:
-        stop_engine(top, env["CAD_ENGINE_DIR"])
+        stop_engine(top, env["CAD_RUNTIME_DIR"])
 
 
 def _run_file(path: str, top: str, verbose: bool, env: dict[str, str], started: float,
@@ -674,7 +674,7 @@ def run_files(files: list[str], top: str, jobs: int, verbose: bool, print_weight
                 # developer's, never a test's. Its state folder registers the file's interpreter as its
                 # current installation, as an installation registers itself: a client starts no engine
                 # with none.
-                env = {**os.environ, **shared, "CAD_ENGINE_DIR": os.path.join(engines, f"e{index}"),
+                env = {**os.environ, **shared, "CAD_RUNTIME_DIR": os.path.join(engines, f"e{index}"),
                        "CAD_STATE_DIR": os.path.join(engines, f"s{index}"),
                        "CAD_CACHE_DIR": os.path.join(engines, f"c{index}"),
                        "CAD_LAUNCHER_DIR": os.path.join(engines, f"l{index}"),
@@ -693,7 +693,7 @@ def run_files(files: list[str], top: str, jobs: int, verbose: bool, print_weight
                 if door is not None and not developers and engine_answers(top, door):
                     beside = running_now()
                     leaked.append(f"{door}, after {path} (running beside it: {beside})")
-                    _engine_python(top, "from cad._engine import api; api.stop()", CAD_ENGINE_DIR=os.path.dirname(door))
+                    _engine_python(top, "from cad._engine import api; api.stop()", CAD_RUNTIME_DIR=os.path.dirname(door))
                 for where, test in _OUTSIDE.findall(output):
                     seen_in.setdefault(where, []).append(f"{test} ({path})")
                 output = _OUTSIDE.sub("", output)

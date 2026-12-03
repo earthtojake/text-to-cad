@@ -246,7 +246,7 @@ class ImportTest(Linked):
                               env={**os.environ, "PYTHONPATH": SOURCE_PATH, "CAD_SHARE_URL": self.service.url,
                                    "CAD_TELEMETRY": "0", "CAD_UPDATE_CHECK": "0", "PYTHONIOENCODING": "utf-8",
                                    "CAD_STATE_DIR": str(self.cad / "state"),
-                                   "CAD_ENGINE_DIR": str(self.cad / "engine"),
+                                   "CAD_RUNTIME_DIR": str(self.cad / "engine"),
                                    "CAD_CACHE_DIR": str(self.cad / "cache"),
                                    **NO_PROXY},
                               stdin=subprocess.DEVNULL, capture_output=True, text=True, encoding="utf-8",

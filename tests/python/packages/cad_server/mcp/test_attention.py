@@ -38,7 +38,7 @@ class Case(unittest.TestCase):
         (self.tool / "uv-receipt.toml").write_text(RECEIPT, encoding="utf-8")
         self.known = {"latest": "0.2.0", "lines": {"0": "0.2.0"}}
         for patch in (mock.patch.dict(os.environ, {"CAD_STATE_DIR": str(self.state), "CAD_CACHE_DIR": str(self.tmp / "cache"),
-                                                   "CAD_ENGINE_DIR": str(self.tmp / "engine"), "DO_NOT_TRACK": "1"}),
+                                                   "CAD_RUNTIME_DIR": str(self.tmp / "engine"), "DO_NOT_TRACK": "1"}),
                       mock.patch.object(sys, "prefix", str(self.tool)),
                       mock.patch.object(cad, "__version__", "0.1.0"),
                       mock.patch.object(auto_update, "find_uv", return_value="/bin/uv"),

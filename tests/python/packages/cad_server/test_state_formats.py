@@ -55,7 +55,7 @@ class _Folders(unittest.TestCase):
             folder.mkdir()
         # The settings' and the library's files are the ones of this folder, as each module finds them.
         patch = mock.patch.dict(os.environ, {"CAD_STATE_DIR": str(self.state), "CAD_CACHE_DIR": str(self.cache),
-                                             "CAD_ENGINE_DIR": str(self.tmp / "engine")})
+                                             "CAD_RUNTIME_DIR": str(self.tmp / "engine")})
         patch.start()
         self.addCleanup(patch.stop)
 

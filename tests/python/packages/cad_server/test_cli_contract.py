@@ -271,7 +271,7 @@ class EndToEnd(unittest.TestCase):
     def test_a_json_failure_is_one_document_on_stdout_with_its_class_s_status(self) -> None:
         with tempfile.TemporaryDirectory() as folder:
             env = {**os.environ, "PYTHONPATH": str(SRC), "CAD_STATE_DIR": os.path.join(folder, "state"),
-                   "CAD_CACHE_DIR": os.path.join(folder, "cache"), "CAD_ENGINE_DIR": os.path.join(folder, "engine")}
+                   "CAD_CACHE_DIR": os.path.join(folder, "cache"), "CAD_RUNTIME_DIR": os.path.join(folder, "engine")}
             for argv, reason in ((["dfm", "robot.urdf", "--json"], "wrong_type"),
                                  (["export", "--json"], "usage"), (["stats", "--json"], "usage"),
                                  (["xbf", "export", "a.xbf", "a.step", "--json"], "usage")):

@@ -45,7 +45,7 @@ class EngineTelemetryTest(unittest.TestCase):
         self.tmp = Path(tempfile.mkdtemp(prefix="engine-telemetry-")).resolve()
         self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
         environment = mock.patch.dict(os.environ, {"CAD_STATE_DIR": str(self.tmp / "state"), "DO_NOT_TRACK": "",
-                                                   "CAD_TELEMETRY": "", "CAD_ENGINE_WORKER": ""})
+                                                   "CAD_TELEMETRY": "", "CAD_IN_WORKER": ""})
         environment.start()
         self.addCleanup(environment.stop)
         self.settings = self.tmp / "state" / "settings.json"
@@ -308,7 +308,7 @@ class EngineTelemetryTest(unittest.TestCase):
 
     def test_nothing_is_counted_where_the_environment_or_the_asker_says_so(self) -> None:
         exported = facts("export", source="xbf", outputs=[{"kind": "step", "seconds": 0.5}])
-        for switch in ({"DO_NOT_TRACK": "1"}, {"CAD_TELEMETRY": "0"}, {"CAD_ENGINE_WORKER": "1"}):
+        for switch in ({"DO_NOT_TRACK": "1"}, {"CAD_TELEMETRY": "0"}, {"CAD_IN_WORKER": "1"}):
             with mock.patch.dict(os.environ, switch):
                 engine_telemetry.observe(exported)
         with mock.patch.object(engine_telemetry, "command", "viewer"):  # a server's own work: it counts its own
@@ -352,7 +352,7 @@ class EngineTelemetryTest(unittest.TestCase):
 
         engine = self.tmp / "engine"
         engine.mkdir()
-        with mock.patch.dict(os.environ, {"CAD_ENGINE_DIR": str(engine)}):
+        with mock.patch.dict(os.environ, {"CAD_RUNTIME_DIR": str(engine)}):
             fresh = facts(models=[{"ok": True, "cached": False}], worker={**WORKER, "fresh": True})
             self.assertIsNotNone(kept.spool("build", env={}, facts=fresh))
             self.assertIsNotNone(kept.spool("build", env={}, facts=facts(models=[{"ok": True, "cached": True}])))
@@ -376,7 +376,7 @@ class EngineTelemetryTest(unittest.TestCase):
         engine.mkdir()
         lost = api.EngineError("the worker exited during the build")
         lost.lost, lost.refusal = True, False
-        with mock.patch.dict(os.environ, {"CAD_ENGINE_DIR": str(engine)}):
+        with mock.patch.dict(os.environ, {"CAD_RUNTIME_DIR": str(engine)}):
             api._died({}, lost, 0.5)
             self.assertEqual(len(list(kept.folder().iterdir())), 1)
             cli._drain()
@@ -434,7 +434,7 @@ class ThroughTheViewerTest(unittest.TestCase):
         self.folder, self.state = self.root / "models", self.root / "state"
         self.folder.mkdir()
         self.env = viewer_service.watched({**os.environ, "PYTHONPATH": str(SRC), "CAD_STATE_DIR": str(self.state),
-                                          "CAD_ENGINE_DIR": str(self.root / "engine"),
+                                          "CAD_RUNTIME_DIR": str(self.root / "engine"),
                                           "CAD_CACHE_DIR": str(self.root / "cache"),
                                           "DO_NOT_TRACK": "", "CAD_TELEMETRY": "",
                                           # The viewer counts what the workers kept as it tends itself: each second.

@@ -128,7 +128,7 @@ def describe(report: dict[str, Any], wall: float, fresh: bool | None) -> str:
 
 # Why the engine retired a script's worker (the supervisor's reasons), as the next run's line says it.
 _RETIRED = {
-    "RSS": "the engine's processes were over their memory cap (CAD_ENGINE_WORKER_RSS_MB, read when the engine starts)",
+    "RSS": "the engine's processes were over their memory cap (CAD_WORKER_RSS_MB, read when the engine starts)",
     "pressure": "the system was short of memory",
     "LRU": "the engine was at its count of workers, and this one was the least recently used",
     "exited": "it exited (the system ends a process when memory runs out)",

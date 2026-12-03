@@ -623,7 +623,7 @@ severity: a `not_checked` result carries an `error` finding too, the one whose c
 says why nothing was judged. The command exits 3 too for a check that did not run to its end --
 its document changed under every try of it, its environment gave no answer, it crashed -- where `--json` is the failure's document with `"status": "not_checked"` and a
 `reason`, and one line on stderr says `NOT CHECKED (<reason>)` and why; a library call raises those. Every check
-of a file runs in a process of its own its caller holds to a check's limits (`CAD_ENGINE_CHECK_SECONDS`, `CAD_ENGINE_CHECK_RSS_MB`): past one its result is `not_checked`,
+of a file runs in a process of its own its caller holds to a check's limits (`CAD_CHECK_SECONDS`, `CAD_CHECK_RSS_MB`): past one its result is `not_checked`,
 `over_time` or `over_memory`. Exit 2 stays the command line's mistake (`"status": "usage"` in its `--json`
 document): an option refused by name, a file of another type or not there, an id that names no document.
 

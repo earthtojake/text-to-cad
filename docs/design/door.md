@@ -87,7 +87,7 @@ port refuses no FIFO, so on POSIX the door works there.
   (`record.claim`); one whose lock is free after that is a dead process's, which `record.sweep` removes, keeping
   what it printed (`stderr.log`) as `<key>.crash.log` for a day. A process that ends cleanly removes its own
   (`Held.let_go`). Admissions, sweeps, claims and let-gos each hold `registry.lock` for that moment alone.
-- **Who goes.** At the cap on workers (`CAD_ENGINE_WORKERS`, else the cores), an admission (`record.admit`)
+- **Who goes.** At the cap on workers (`CAD_WORKERS`, else the cores), an admission (`record.admit`)
   marks the least recently used idle worker nobody watches to retire (its `retiring` file), and with none it
   exceeds the cap rather than retire a watched or busy one. A holder watches an entry by a lease,
   `watch/<holder>.lease`, whose time is its last renewal: one younger than 90 seconds watches

@@ -19,7 +19,7 @@ cd "$REPO_ROOT"
 scratch="$REPO_ROOT/tmp/kicad-suite"
 mkdir -p "$scratch"
 CAD_TEST_KICODE_PYTHON="$(
-  CAD_CACHE_DIR="$scratch/cache" CAD_STATE_DIR="$scratch/state" CAD_ENGINE_DIR="$scratch/engine" \
+  CAD_CACHE_DIR="$scratch/cache" CAD_STATE_DIR="$scratch/state" CAD_RUNTIME_DIR="$scratch/engine" \
     PYTHONPATH="$(IFS=:; echo "${PACKAGE_SOURCES[*]}")${PYTHONPATH:+:$PYTHONPATH}" "$PYTHON_BIN" -c \
     "import sys
 from cad._engine import api, client

@@ -12,7 +12,7 @@ runs), then one ``done`` (the build's reports) or ``failed`` (with ``kind`` wher
 writes is sent nowhere: a page serving it reads it from the disk, as it reads any file another program wrote. What
 the model prints goes to the worker's log.
 
-A worker whose resident memory alone is over the workers' memory cap after a build (``CAD_ENGINE_WORKER_RSS_MB``, by
+A worker whose resident memory alone is over the workers' memory cap after a build (``CAD_WORKER_RSS_MB``, by
 default a quarter of the machine's memory: ``rss_cap_mb``) is retired: its reports say so (``retired``) and it goes
 once it has answered; its documents are their ``.xbf`` files from then on, and the next build starts a fresh one.
 
@@ -162,9 +162,11 @@ def _memory_status() -> Any:
 def rss_cap_mb() -> float | None:
     """The resident memory the scripts' workers may hold together (``record.shed_order``), and so one of them
     alone after a build or a frame:
-    ``CAD_ENGINE_WORKER_RSS_MB`` (``0`` for no cap), else a quarter of the machine's memory, at
+    ``CAD_WORKER_RSS_MB`` (``0`` for no cap), else a quarter of the machine's memory, at
     least 2 GiB. None: no cap."""
-    given = os.environ.get("CAD_ENGINE_WORKER_RSS_MB", "").strip()
+    from cad._compat import env
+
+    given = (env.get("CAD_WORKER_RSS_MB") or "").strip()
     if given:
         try:
             value = float(given)
@@ -235,9 +237,11 @@ def footprint_mb(pid: int) -> float | None:
 
 def memory_ceiling_mb() -> float | None:
     """The memory one busy worker may reach before it stops its work (``Serving.watch_ceiling``): a build runs in native code, which nothing of its own interrupts, and
-    left alone one that runs away takes the machine. ``CAD_ENGINE_WORKER_CEILING_MB`` (``0`` for
+    left alone one that runs away takes the machine. ``CAD_WORKER_CEILING_MB`` (``0`` for
     none), else half the machine's memory, at least 4 GiB. None: no ceiling."""
-    given = os.environ.get("CAD_ENGINE_WORKER_CEILING_MB", "").strip()
+    from cad._compat import env
+
+    given = (env.get("CAD_WORKER_CEILING_MB") or "").strip()
     if given:
         try:
             value = float(given)
@@ -251,7 +255,7 @@ def memory_ceiling_mb() -> float | None:
 
 # --- a manufacturing check's limits ---------------------------------------------------------------
 
-# A manufacturing check measured this long is stopped (``check_limits``): ``CAD_ENGINE_CHECK_SECONDS``, by
+# A manufacturing check measured this long is stopped (``check_limits``): ``CAD_CHECK_SECONDS``, by
 # default half an hour.
 CHECK_SECONDS = 1800.0
 
@@ -260,15 +264,17 @@ def check_limits(cap: Callable[[], float | None] = rss_cap_mb) -> tuple[
         float | None, Callable[[], float | None], tuple[str, ...]]:
     """What one manufacturing check may take before the caller that measures it in a process it starts
     (``cad._internal.manufacturing``) stops it: the seconds it may measure (None: no limit),
-    ``CAD_ENGINE_CHECK_SECONDS``, by default ``CHECK_SECONDS``; its process's resident memory in MiB, asked each
-    time it is looked at (None: no limit), ``CAD_ENGINE_CHECK_RSS_MB``, by default ``cap()`` -- the memory the
-    engine holds all its processes to together (``rss_cap_mb``: ``CAD_ENGINE_WORKER_RSS_MB``), which one check
+    ``CAD_CHECK_SECONDS``, by default ``CHECK_SECONDS``; its process's resident memory in MiB, asked each
+    time it is looked at (None: no limit), ``CAD_CHECK_RSS_MB``, by default ``cap()`` -- the memory the
+    engine holds all its processes to together (``rss_cap_mb``: ``CAD_WORKER_RSS_MB``), which one check
     alone never takes; ``0`` for no limit; and what is said of a setting that is no number of zero or more,
     for which the default holds."""
+    from cad._compat import env
+
     notes: list[str] = []
 
     def number(name: str) -> float | None:
-        given = os.environ.get(name, "").strip()
+        given = (env.get(name) or "").strip()
         if not given:
             return None
         try:
@@ -276,11 +282,11 @@ def check_limits(cap: Callable[[], float | None] = rss_cap_mb) -> tuple[
         except ValueError:
             value = -1.0
         if value < 0:
-            notes.append(f"{name}={given!r} is no number of zero or more: the default holds")
+            notes.append(f"{env.named(name)}={given!r} is no number of zero or more: the default holds")
             return None
         return value
 
-    seconds, memory = number("CAD_ENGINE_CHECK_SECONDS"), number("CAD_ENGINE_CHECK_RSS_MB")
+    seconds, memory = number("CAD_CHECK_SECONDS"), number("CAD_CHECK_RSS_MB")
     return (CHECK_SECONDS if seconds is None else (seconds or None),
             cap if memory is None else (lambda: memory or None), tuple(notes))
 
@@ -343,7 +349,7 @@ def retirement(reports: list[dict[str, Any]], resident: float | None, cap: float
         return False
     for report in reports:
         report["retired"] = (f"the worker held {resident:.0f} MB after the build, over its {cap:.0f} MB cap "
-                             "(CAD_ENGINE_WORKER_RSS_MB): the next build starts a fresh one")
+                             "(CAD_WORKER_RSS_MB): the next build starts a fresh one")
     return True
 
 
@@ -412,7 +418,7 @@ def kept() -> dict[str, str]:
     set for itself."""
     from cad._state.places import BYTECODE, RESTARTS
 
-    return {name: os.environ[name] for name in (*RESTARTS, *BYTECODE, "CAD_ENGINE_WORKER") if name in os.environ}
+    return {name: os.environ[name] for name in (*RESTARTS, *BYTECODE, "CAD_IN_WORKER") if name in os.environ}
 
 
 def adopt(environment: dict[str, str] | None, own: dict[str, str]) -> None:
@@ -841,7 +847,7 @@ class Serving:
 
         def stop(used: float, ceiling: float) -> None:
             print(f"cad: the build passed the memory ceiling ({used:.0f} MB of {ceiling:.0f} MB, "
-                  "CAD_ENGINE_WORKER_CEILING_MB): the worker stops", file=sys.stderr, flush=True)
+                  "CAD_WORKER_CEILING_MB): the worker stops", file=sys.stderr, flush=True)
             self.set(overMemory=True, outcome={"failed": "over_memory", "at": time.time(), "error": "over_memory"})
             os._exit(OVER_MEMORY)
 
@@ -1171,7 +1177,7 @@ def serve(key: str, script: str) -> int:
     on its way out, exits 0), opens its door before it loads the kernel, and serves until it goes: asked to, idle and
     unwatched, shed for memory, or past its memory ceiling. Each build and preview runs in one line, in the order
     asked; a ``state``, a ``parameters``, a ``where`` and a ``retire`` are answered at once, during a build too."""
-    os.environ["CAD_ENGINE_WORKER"] = "1"
+    os.environ["CAD_IN_WORKER"] = "1"
     from cad._engine import door, record
 
     held = record.claim(key)

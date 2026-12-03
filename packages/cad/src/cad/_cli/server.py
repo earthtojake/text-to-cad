@@ -44,7 +44,7 @@ def build_parser(prog: str = DEFAULT_PROG) -> argparse.ArgumentParser:
                                             "release is replaced, and one of a newer release is joined, left "
                                             "running. Pages open on the viewer replaced are served on the same port "
                                             "by the one that starts.")
-    _port(start, "the HTTP port the viewer takes, refused when another process holds it (else CAD_ENGINE_PORT, else "
+    _port(start, "the HTTP port the viewer takes, refused when another process holds it (else CAD_VIEWER_PORT, else "
                  "3245 or the port it rolled to); 0 takes any free port")
     start.add_argument("--foreground", action="store_true",
                        help="run it in this process, its log on this terminal, until it is stopped")

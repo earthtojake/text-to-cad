@@ -37,8 +37,8 @@ class Server:
         self.root = os.path.join(self.base, "project")
         os.makedirs(self.root)
         # This test's own engine folder, state and cache: nothing of another's is read or written.
-        self._saved = {name: os.environ.get(name) for name in ("CAD_ENGINE_DIR", "CAD_STATE_DIR", "CAD_CACHE_DIR")}
-        for name, folder in (("CAD_ENGINE_DIR", "engine"), ("CAD_STATE_DIR", "state"), ("CAD_CACHE_DIR", "cache")):
+        self._saved = {name: os.environ.get(name) for name in ("CAD_RUNTIME_DIR", "CAD_STATE_DIR", "CAD_CACHE_DIR")}
+        for name, folder in (("CAD_RUNTIME_DIR", "engine"), ("CAD_STATE_DIR", "state"), ("CAD_CACHE_DIR", "cache")):
             os.environ[name] = os.path.join(self.base, folder)
         self.app = router(start=self.root)
         self.server = handler_module.serve(self.app, "127.0.0.1", 0)

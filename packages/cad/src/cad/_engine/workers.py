@@ -63,7 +63,7 @@ last_reason: str | None = None
 
 class WorkerLost(ConnectionError):
     """A worker gone before it answered: ``reason`` is ``over_memory`` (it passed its memory ceiling,
-    ``CAD_ENGINE_WORKER_CEILING_MB``) or ``exited``; the words say which, with the last lines it printed."""
+    ``CAD_WORKER_CEILING_MB``) or ``exited``; the words say which, with the last lines it printed."""
 
     def __init__(self, words: str, reason: str) -> None:
         super().__init__(words)
@@ -132,7 +132,7 @@ def lost(item: record.Entry) -> WorkerLost:
     lines of its ``stderr.log`` (or the crash log a sweep kept of it)."""
     state = item.state() or {}
     if state.get("overMemory"):
-        return WorkerLost("the worker passed its memory ceiling (CAD_ENGINE_WORKER_CEILING_MB) during the build "
+        return WorkerLost("the worker passed its memory ceiling (CAD_WORKER_CEILING_MB) during the build "
                           "and was stopped: the model needs less memory, or a higher ceiling", "over_memory")
     tail = _tail(item)
     return WorkerLost("the worker exited during the build" + (":\n" + "\n".join(tail) if tail else ""), "exited")
