@@ -119,6 +119,7 @@ def served(document: Path) -> tuple[dict, dict[str, bytes]]:
     kept = Kept(document, meshes=MeshCache())
     try:
         kept.update()
-        return kept.structure, {p["key"]: kept.meshes.get(p["key"]) for p in kept.structure["prototypes"]}
+        # Each part's mesh is kept by what the file holds for its key (``kept_by``), never the key alone.
+        return kept.structure, {p["key"]: kept.meshes.get(kept.kept_by[p["key"]]) for p in kept.structure["prototypes"]}
     finally:
         kept.close()
