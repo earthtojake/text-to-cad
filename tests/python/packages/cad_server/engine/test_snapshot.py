@@ -779,7 +779,7 @@ class SnapshotTest(unittest.TestCase):
         xbf = folder / "XBF" / "stand.xbf"
         written = xbf.stat().st_mtime_ns
         # A fresh process: nothing held, so the build takes the model's xbf whole from its file.
-        for held in (engine_build._WRITTEN, engine_build._PARTS, engine_build._BUILT):
+        for held in (engine_build._WRITTEN, engine_build._PARTS):
             held.clear()
         memo.clear()
         self.addCleanup(memo.clear)

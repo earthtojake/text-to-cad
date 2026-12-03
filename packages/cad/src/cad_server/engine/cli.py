@@ -630,8 +630,8 @@ def inspect_parser(prog: str = "cad inspect") -> argparse.ArgumentParser:
 
 def inspect_main(argv: list[str] | None = None, prog: str = "cad inspect") -> int:
     """``cad inspect FILE.xbf``: the build closure the xbf holds; ``cad inspect ID REF``: what the
-    kernel measures of the elements a ref names, and what made each (``made_by``, null for a model's
-    document no live worker built; none of a file, which names no model)."""
+    kernel measures of the elements a ref names, and what made each (``made_by``, from the record a model's
+    build wrote in its ``.xbf``; null for a file that holds none)."""
     return run("inspect", argv, prog)
 
 

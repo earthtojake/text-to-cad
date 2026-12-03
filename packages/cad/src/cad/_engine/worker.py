@@ -12,10 +12,6 @@ runs), then one ``done`` (the build's reports) or ``failed`` (with ``kind`` wher
 writes is sent nowhere: a page serving it reads it from the disk, as it reads any file another program wrote. What
 the model prints goes to the worker's log.
 
-A ``{"op": "where", "document", "key", "kind", "ordinal"}`` request asks what made one element of a document this
-worker built (``build.made_by``): it is answered at once, during a build too, from the last build that named the
-document, so a page asking about an element never waits on a build.
-
 A worker whose resident memory alone is over the workers' memory cap after a build (``CAD_ENGINE_WORKER_RSS_MB``, by
 default a quarter of the machine's memory: ``rss_cap_mb``) is retired: its reports say so (``retired``) and it goes
 once it has answered; its documents are their ``.xbf`` files from then on, and the next build starts a fresh one.
@@ -920,15 +916,6 @@ class Serving:
                     send({"done": self.snapshot()})
                 elif op == "parameters":
                     send({"done": self.book.parameters(str(request.get("document")))})
-                elif op == "where":
-                    from cad._engine.build import made_by
-
-                    try:
-                        found = made_by(str(request.get("document")), str(request.get("key")),
-                                        str(request.get("kind")), int(request.get("ordinal") or 0))
-                    except Exception:  # noqa: BLE001 - a question it cannot answer is answered with nothing
-                        found = None
-                    send({"done": found})
                 elif op == "retire":
                     send({"done": {}})
                     self.retire()

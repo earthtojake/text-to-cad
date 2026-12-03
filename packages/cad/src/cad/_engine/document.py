@@ -27,7 +27,9 @@ read makes that key again (``Loaded``); and on a part that declares them, its
 named frames, its body, its joints' drive limits, the masses it is
 declared part of, its point masses, the nodes declared free above it and
 the link names declared above it (``declarations``:
-``DECLARATIONS_GUID``), what a robot description is made of beside the material. Saved with the
+``DECLARATIONS_GUID``), what a robot description is made of beside the material; and on a part a
+build named, what made its elements (``PROVENANCE_GUID``: ``provenance.record``), which ``made_by``
+reads back from the file. Saved with the
 BinXCAF driver as ``.xbf``, atomically, and only when its bytes changed -- every
 sub-shape's ``Checked`` flag written cleared (``unchecked``), so a cold build and a
 warm one of the same sources write the same bytes.
@@ -87,6 +89,10 @@ DECLARATIONS_GUID = "8d3b6f2a-4c71-4e9b-a5d8-1f0c7e2b9a64"
 # what each is and holds (name, value, kind, min, max, step, unit), never where the code keeps it; none on
 # a document whose script declares none, so such a document's bytes are what they were before the record.
 PARAMETERS_GUID = "5b0e7c93-2f4d-4a68-9d31-c6a8e04f7b25"
+# What made a model's part's elements (``provenance.record``), on the part's label after its declarations: the
+# features its names hold, each its operation, function and file, and its names' fold table; none on a part no
+# feature named, or one a build did not make (a file read, a preview), so such a part's bytes are what they were.
+PROVENANCE_GUID = "0e4b9a7c-6d21-4f83-b5c0-93a1d8e2f647"
 _XCAF_LOCK = threading.RLock()
 # The last document ``to_xcaf`` made and its tree; per path, the tree last saved there.
 _MADE: list = []
@@ -118,6 +124,8 @@ class Part:
     frames: dict[str, tuple[float, ...]] = field(default_factory=dict)
     # And the rest of it, as JSON holds it (``DECLARED``): its body, its joints' drives, its masses.
     declared: dict[str, Any] = field(default_factory=dict)
+    # What made its elements, as its label holds it (``provenance.record``), or None.
+    provenance: str | None = None
 
 
 # The base colour of a part with a material and no colour: the exports' default grey.
@@ -697,7 +705,7 @@ def _records(tree: Tree) -> list[_Record]:
             base = prototype.color or DEFAULT_COLOR
             found.append(_Record(
                 ("part", apart, prototype.name, prototype.color, material, painted, given, prototype.key,
-                 declarations_key(prototype.frames, prototype.declared)),
+                 declarations_key(prototype.frames, prototype.declared), prototype.provenance),
                 shape=prototype.shape, names=prototype.names,
                 colours=((prototype.color,) if prototype.color is not None else ())
                 + tuple(rgba for _, rgba in painted),
@@ -814,6 +822,7 @@ class _Converter:
         self.patching = patching
         self.key_guid = Standard_GUID(KEY_GUID)
         self.declarations_guid = Standard_GUID(DECLARATIONS_GUID)
+        self.provenance_guid = Standard_GUID(PROVENANCE_GUID)
 
     def label(self, at: int) -> Any:
         return self.shapes.Label().FindChild(at + 1, False)
@@ -848,6 +857,8 @@ class _Converter:
         declared = declarations_key(prototype.frames, prototype.declared)
         if declared is not None:
             TDataStd_AsciiString.Set_s(label, self.declarations_guid, TCollection_AsciiString(declared))
+        if prototype.provenance is not None:
+            TDataStd_AsciiString.Set_s(label, self.provenance_guid, TCollection_AsciiString(prototype.provenance))
         faces = IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher()
         TopExp.MapShapes_s(shape, TopAbs_FACE, faces)
         face_names = (prototype.names or {}).get("faces") or []

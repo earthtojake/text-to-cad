@@ -186,10 +186,9 @@ What it answers, one frame each way (`cad._engine.frames`):
 | `{"op": "state"}` | `{"done": state.json}` |
 | `{"op": "parameters", "document"}` | `{"done": {script, name, rows, generation}}`, or null |
 | `{"op": "preview", "document", "values"}` | `{"done": ...}` and the `.xbf`'s bytes; refused `busy` while a build runs or waits (**Parameters**) |
-| `{"op": "where", "document", "key", "kind", "ordinal"}` | `{"done": made_by}` (law 7) |
 | `{"op": "retire"}` | `{"done": {}}`; it goes once its line is done |
 
-Builds and previews run one at a time, in the order asked; `state`, `parameters`, `where` and `retire` are
+Builds and previews run one at a time, in the order asked; `state`, `parameters` and `retire` are
 answered at once, during a build too. A caller that goes is dropped: its build finishes and updates the state.
 What the model prints is said line by line to `stderr.log` (1 MiB, rotated once) and to the run that asked,
 which prints it as its own. **It goes** when asked (`retire`), when idle twenty minutes with no lease younger

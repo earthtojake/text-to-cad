@@ -164,7 +164,6 @@ class MemoCase(unittest.TestCase):
         memo.clear()
         engine_build._WRITTEN.clear()
         engine_build._PARTS.clear()
-        engine_build._BUILT.clear()
 
     def write(self, name: str, text: str) -> None:
         path = self.folder / name

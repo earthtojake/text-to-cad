@@ -15,7 +15,8 @@ study=..., out="results/")``, a stress study of it (``cad._internal.fea.operatio
 the file given, or one the engine writes of a held model in a temporary folder. A model's ``.xbf``, or its
 handle, is snapshotted and inspected from its file, by the file's reader (one process per document file,
 ``cad._engine.readers``), never by the worker that built it: its inspection says the file's state and closure,
-lists its parameters read-only and names no ``made_by``. Any other file is refused by name (``arm.step`` is
+lists its parameters read-only, and ``made_by`` comes from the record the build wrote in the file
+(``cad._engine.provenance``). Any other file is refused by name (``arm.step`` is
 ``cad.step``'s). Its script declares its parameters with it at a module's top level, ``WALL =
 xbf.param("wall", 2.0, min=1, max=5)`` (``cad._engine.parameters.param``, the standard library alone); a value
 changes in the script, by an edit and a run.

@@ -11,9 +11,9 @@ reads any file
 said its id (``record.ids_lookup``) or where the library knows it.
 
 What a page asks of a model beyond its file goes to its worker, found by the document's id, over the worker's
-door: the parameters its last run recorded (``parameters``), a look at other values of them (``Previews``), and
-what made one element of it (``where``). Nothing here knows a script: where none is live, there is nothing to ask,
-and the page shows no Parameters tab.
+door: the parameters its last run recorded (``parameters``) and a look at other values of them (``Previews``).
+What made one element of it is its file's to say (``provenance``), not a worker's. Nothing here knows a script:
+where none is live, there is nothing to ask, and the page shows no Parameters tab.
 """
 
 from __future__ import annotations
@@ -143,13 +143,6 @@ class LiveModels:
         if answered is None or not isinstance(answered[0].get("done"), dict):
             return None
         return answered[0]["done"]
-
-    def where(self, ident: str, key: str, kind: str, ordinal: int) -> dict[str, Any] | None:
-        """What made one element of document ``ident`` (``build.made_by``), asked of the worker that built it; None
-        for a document no live worker holds."""
-        answered = self.ask(ident, {"op": "where", "document": ident, "key": key, "kind": kind, "ordinal": ordinal})
-        done = answered[0].get("done") if answered is not None else None
-        return done if isinstance(done, dict) else None
 
     # --- what a page watches ------------------------------------------------------------------------------------
 

@@ -10,11 +10,11 @@ Nothing keeps a record of a document but the file and where its id's file is (`i
 is said of one is read from the file, or worked out from its path. A document's state:
 
 - `live`: a live worker holds it, with its memo and its trace, said in that worker's `state.json` (`documents`)
-  and asked at its door (`where`, `parameters`, `preview`): its page shows its parameters and a preview at other
-  values, and its provenance is asked of that worker (`engine.live.LiveModels`).
+  and asked at its door (`parameters`, `preview`): its page shows its parameters and a preview at other
+  values (`engine.live.LiveModels`).
 - `file`: no worker holds it, and its `.xbf` is there: it is that file, as any file is -- a page reads it by its
   id and reads it again when its bytes change, `cad inspect`, an export and a snapshot by its id read the file in
-  the command's own process, and what made an element is null (law 7: provenance is the worker's).
+  the command's own process, and what made an element is read from the file, as in the `live` state (law 7).
 
 An id whose file is gone names nothing: `no document <id> is held` (`serve.NotHeld`: a page's 404, a verb's
 exit 2), and running its script writes the file again. Nothing says which script: the file is not there to read it
@@ -140,8 +140,8 @@ built itself: no body runs or is replayed. A model taken writes its other declar
 of the document it took (**Exports**): each translated, compared with the file, and written only where it differs
 or is missing, so a declared file someone deleted or edited is written again from the document with nothing run.
 A verb given an `.xbf`'s path reads the file in the command's own process; a page given it serves the file, as it
-serves any file, and shows the model's parameters while a live worker holds it: its version is the file's, the page reads the file again when its bytes change (**The page's route**), and it names no model -- no
-`made_by`, no worker kept warm.
+serves any file, and shows the model's parameters while a live worker holds it: its version is the file's, the page reads the file again when its bytes change (**The page's route**), and it names no model --
+no worker kept warm; `made_by` is the file's own record (`provenance`), whatever holds it.
 
 An `.xbf` cad wrote in another format than the current one is refused in one line, and its bytes are kept as they
 are (**Document compatibility**). Explicitly running the model still compares the current build key and rebuilds

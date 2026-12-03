@@ -51,7 +51,6 @@ class _Folder(unittest.TestCase):
         memo.clear()
         engine_build._WRITTEN.clear()
         engine_build._PARTS.clear()
-        engine_build._BUILT.clear()
 
     def write(self, name: str, text: str) -> Path:
         script = self.folder / name

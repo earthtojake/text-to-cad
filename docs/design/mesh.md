@@ -89,15 +89,15 @@ a part's groups (libcad's `cad_groups`, which a page asks) how a pick of one fac
 selector table says: each face's tangent group (faces joined across tangent edges of one
 solid) and each edge's chain (edges that run on through a shared vertex). An element of a model's document also answers `made_by`: the element's name, the feature that made
 it (its name's last step), that feature's operation, the function, file and line
-of its call, and, for a name that folds its derivation, the derivation spelled
-out. It comes from the trace of the worker that built the document, asked over
-the worker's pipe (a `where` request, answered by the worker's reading thread,
-during a build too) and never from a file: a document served cold, with no live
-worker that built it (for example, after that worker retired), answers
-`made_by: null`, and so does an element the served version names otherwise than
-that worker's last build. The line is the call's in the run that named the part. A file's
-element -- a model's declared xbf among them -- answers no `made_by`: a file names no model,
-whichever run wrote it.
+of its call, whether that file `changed` since the build, and, for a name that folds its derivation, the
+derivation spelled out. It comes from the file (`cad._engine.provenance`): the build writes, on each named part's
+label, each feature's operation, function and file (relative to the `.xbf`) and the part's fold table, and a
+reader finds a part's record by its key in the file's bytes, with no kernel and no worker -- the same answer
+from the process that built it, a fresh one, or another computer the file and its source were shared to. No
+line is written: the line is that function's statement naming the feature, else its `def`, in the source as it
+is now, so a comment edited since the build (which builds nothing again) answers the line it moved to, with
+`changed: true`; a source not there answers the function and its path with `line: null`. An element of a file
+no build of this release wrote (an earlier release's, another program's) answers `made_by: null`.
 `cad inspect DOC REF` serves the document on demand and resolves `REF` (**References**):
 an element answers its facts and, of a model's document, `made_by`, with its canonical `ref`, its occurrence's `path`
 (`hand/finger.2`), its part, key, kind, ordinal and name, its points (centroid, position,

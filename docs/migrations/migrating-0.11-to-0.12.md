@@ -41,6 +41,13 @@ while that server runs.
   together with its `.xbf`, it is taken from that file; moved alone, it is built.
 - **The first run after the server restarts says no "was ..." line** under its report: what it
   compares against is kept in memory.
+- **`made_by` is read from the `.xbf`.** A build writes what made each element in the file, so `cad inspect DOC
+  REF` answers `made_by` with no worker running, after a restart and on another computer the file and its source
+  were shared to. Its `file` is where that source is beside the `.xbf` now, its `line` where the call is in that
+  source now (`null` where the source is not there), and the new `changed` says the source is not the one the
+  file was built from. A `.xbf` written before 0.12 holds none, and answers `made_by: null` until its model is
+  built again; running an unchanged script takes the file as it is, so change the model (or delete the `.xbf`)
+  to have it written. A worker no longer answers `{"op": "where"}`.
 - **`cad server status`** lists `live`, `building`, `failed` and `held` documents, and no command
   beside any. With `--json`, the key `identity` is gone and `library` says what the first start
   carried.

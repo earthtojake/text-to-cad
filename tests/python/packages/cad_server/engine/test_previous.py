@@ -386,22 +386,21 @@ class PreviousTest(unittest.TestCase):
         return re.sub(rb"'\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d'", b"'T'", out.read_bytes(), count=1)
 
     def test_a_taken_document_serves_and_exports_as_the_cold_one(self) -> None:
-        from tests.python.support.ids import model_id
+        from cad._engine import provenance
 
         self.cold()
         structure = document.Loaded(self.xbf).structure()
-        built = document.Loaded(self.xbf).prototypes[0].key
-        self.assertIsNotNone(engine_build.made_by(model_id(self.script, "kit", xbf="XBF/kit.xbf"), built, "face", 1),
-                             "the process that built it names what made its elements")
+        built = structure["prototypes"][0]
+        made = provenance.made_by(self.xbf, built["key"], built["faceNames"]["1"])
+        self.assertIsNotNone(made, "the file names what made its elements")
         step = self.export("cold.step")
         self.restart()
         self.assertTrue(self.kit()["cache"]["used"])
         again = document.Loaded(self.xbf)
         self.assertEqual(json.loads(json.dumps(again.structure())), json.loads(json.dumps(structure)))
         self.assertEqual(self.export("taken.step"), step)
-        # Provenance is the worker's that built it: a taken document has none to give.
-        key = again.prototypes[0].key
-        self.assertIsNone(engine_build.made_by(model_id(self.script, "kit", xbf="XBF/kit.xbf"), key, "face", 1))
+        # What made its elements is the file's: a taken document answers as the cold one did.
+        self.assertEqual(provenance.made_by(self.xbf, built["key"], built["faceNames"]["1"]), made)
 
 
 HELPER = """
@@ -738,7 +737,6 @@ class WarmModelTest(unittest.TestCase):
         memo.clear()
         engine_build._WRITTEN.clear()
         engine_build._PARTS.clear()
-        engine_build._BUILT.clear()
 
     def write(self, name: str, text: str) -> None:
         path = self.folder / name
@@ -843,7 +841,6 @@ class LoadTest(unittest.TestCase):
         memo.clear()
         engine_build._WRITTEN.clear()
         engine_build._PARTS.clear()
-        engine_build._BUILT.clear()
         engine_build._LOAD.clear()
 
     def strip(self, width: str) -> dict:

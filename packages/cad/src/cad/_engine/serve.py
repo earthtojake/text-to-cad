@@ -13,11 +13,11 @@ keys, colours, materials and element names, its instances with world matrices, i
 for each part already meshed (a snapshot's) the faces its mesher left without triangles (``unmeshed``) with
 ``BRepCheck``'s verdict on each (``unmeshedCheck``);
 ``GET /api/doc/<id>/part/<key>/face|edge|vertex/<ordinal>`` is what the kernel measures
-of that element, now (libcad's, ``_topology_fact``), and, of a model's document, ``made_by``: the
+of that element, now (libcad's, ``_topology_fact``), and, of an ``.xbf``, ``made_by``: the
 element's name, the feature that made it, its operation, and the function, file and line of
-that feature's call, asked of the worker that built the document (``provenance``) -- never read
-from a file, so a document served cold, with no live worker that built it, answers null; a file's
-answers no ``made_by``, since a file names no model, whichever model's run wrote it;
+that feature's call, read from the record the model's build wrote in the file (``provenance.made_by``),
+whether or not a worker that built it lives -- null for an element of a file no build of this
+release wrote;
 ``GET /api/doc/<id>/volumes[?keys=K,...]`` is every part's facts as a whole (or those named), by key -- its
 volume in cubic millimetres, what its mass is weighed from, its solids and its box in its own frame
 (libcad's ``cad_measure``) -- each measured once and kept by its geometry key (``FactCache``), a document's parts
@@ -1279,7 +1279,6 @@ def _closed(structure: dict[str, Any], path: Path) -> dict[str, Any]:
 class Server:
     def __init__(self, port: int = 0, touch: Callable[[], None] = lambda: None,
                  host: str = "127.0.0.1", mesh_mode: str | None = None,
-                 provenance: Callable[[str, str, str, int], dict[str, Any] | None] | None = None,
                  cache: MeshCache | None = None, isolated: bool = False, http_factory=None,
                  budget: int | None = None, token: str | None = None) -> None:
         # The page token its HTTP application admits (``daemon.bind``: the installation's, kept
@@ -1347,7 +1346,6 @@ class Server:
         # What a drain waits for beside the daemon's own work (``service.Service.working``): the application's
         # exports and agents' MCP calls in flight, as the distribution's application says.
         self.clients_working: Callable[[], bool] = lambda: False
-        self.provenance = provenance
         self.load_lock = threading.RLock()
         self.changed = threading.Condition()
         self.watch_lock = threading.Lock()
@@ -2286,23 +2284,23 @@ class Server:
             unmeshed = self._unmeshed(doc, key)
             found["meshed"] = None if unmeshed is None else ordinal not in unmeshed
         if isinstance(doc.path, Path) and doc.path.suffix.lower() == ".xbf":
-            found["made_by"] = self.made_by(doc, key, kind, ordinal)  # a model's, where a live worker built it
+            found["made_by"] = self.made_by(doc, key, kind, ordinal)  # a model's, from the record its file holds
         self.json(handler, found)
 
     def made_by(self, doc: Served, key: str, kind: str, ordinal: int) -> dict[str, Any] | None:
-        """What made an element of a model's document, from the worker that built it
-        (``provenance``), when the name it gives is the one the served document holds: None for a
-        document no live worker built, or whose served version that worker's last build is not."""
-        if self.provenance is None:
+        """What made an element of an ``.xbf`` served, by the name the served version gives it, from the record
+        the model's build wrote in the file (``provenance.made_by``): None for an element with no name, or a file
+        with no record of it."""
+        prototype = next((p for p in doc.structure["prototypes"] if p["key"] == key), None)
+        name = None if prototype is None else (prototype.get(f"{kind}Names") or {}).get(str(ordinal))
+        if not name:
             return None
+        from cad._engine import provenance
+
         try:
-            found = self.provenance(doc.ident, key, kind, ordinal)
+            return provenance.made_by(doc.path, key, name, doc.structure.get("closure"))
         except Exception:  # noqa: BLE001 - provenance never fails the facts
             return None
-        prototype = next((p for p in doc.structure["prototypes"] if p["key"] == key), None)
-        if not found or prototype is None or prototype.get(f"{kind}Names", {}).get(str(ordinal)) != found.get("name"):
-            return None
-        return found
 
     # --- responses -------------------------------------------------------------------
 

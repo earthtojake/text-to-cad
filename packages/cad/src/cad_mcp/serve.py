@@ -237,8 +237,7 @@ class App:
         self.starting = starting
         self.live = LiveModels(holder=f"mcp-{os.getpid()}")
         # The app's pages read their documents themselves, as the viewer's do: no mesh cache, no memory budget.
-        self.server = server = Server(isolated=True,
-                                      provenance=lambda ident, key, kind, ordinal: self.live.where(ident, key, kind, ordinal))
+        self.server = server = Server(isolated=True)
         self.previews = served(server, self.live)
         self.analytics = Recorder(process="app")
         self.analytics.start()

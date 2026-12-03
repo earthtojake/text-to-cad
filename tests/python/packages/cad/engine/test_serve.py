@@ -207,7 +207,6 @@ class DeclaredFileTest(unittest.TestCase):
         consulted = AssertionError("a model was consulted")
         with mock.patch.object(engine_build, "held", side_effect=consulted), \
                 mock.patch.object(engine_build, "taken", side_effect=consulted), \
-                mock.patch.object(engine_build, "made_by", side_effect=consulted), \
                 mock.patch.object(document, "saved", side_effect=consulted):
             server.watch(ident, page=True)  # a page's stream names the file while the model runs again
             self.build(6)

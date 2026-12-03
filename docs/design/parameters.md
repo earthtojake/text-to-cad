@@ -135,7 +135,7 @@ nothing, and does in order:
    among them). A body whose key falls back to its module's bytes (law 5's fallbacks: a `globals()`, a value with
    no canonical form) is keyed by the values too (`BuildContext.preview`), since a preview leaves those bytes as
    they are and must not replay another value's run. Nothing a build keeps is touched: no declared file is
-   written, no document is kept (`_WRITTEN`, `_BUILT`, the provenance `made_by` answers), no closure is made,
+   written, no document is kept (`_WRITTEN`), no closure or provenance record is made,
    nothing is taken from an `.xbf`, and where the worker's last run ran (`ran`) is not changed; no progress frame is sent, so no page shows a build. It answers the structure, and the
    previewed document as an `.xbf`'s bytes, made as a build makes its own (`document.to_xcaf`, `to_bytes`), which the
    page reads: about 0.4 s and 10 MB of bytes for a document of 249 parts.

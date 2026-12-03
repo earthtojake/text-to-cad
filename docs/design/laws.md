@@ -173,10 +173,12 @@ renumbers the list and every citation in the same change.
    with file decorators alone writes no `.xbf`, so it is no model document, and after a restart it is built from
    nothing. A document is its file: it lives while its file does, and one whose file is gone names nothing.
    Neither its worker retiring nor memory ends it (the engine's **Document lifetime**).
-7. **Provenance is served live, never written.** *Models.* What made an element (the feature, its
-   operation, the function, file and line of its call) lives in the trace of the worker that built the
-   document and is asked of it while it lives (`made_by`). A document opened with no such worker says
-   so (`made_by: null`); a file names no model and answers none.
+7. **Provenance is written in the document, never served live.** *Models.* What made an element (the
+   feature, its operation, the function and file of its call) is written by the build in the `.xbf`
+   beside the element's name, and any reader of the file answers it (`made_by`), with or without the
+   worker that built it. No line is written (law 9): the line is read from the source as it is now, and
+   the answer says whether that source changed since the build. A file no build wrote one in answers
+   `made_by: null`.
 8. **Poses and motion definitions, never frames.** *Models.* The document carries kinematics as poses
    and definitions: the mechanism, its states and its configuration sequences. A GLB export is the one
    place a sequence is baked into a clip; the engine plays nothing.
@@ -326,8 +328,8 @@ renumbers the list and every citation in the same change.
     writes one), `inspect` (`--interference`, `--ranges`), `snapshot`, `dfm` and `fea`, each meaning one thing;
     a tool's own operation on its files is `cad <integration> <operation> <file>` (`cad kicad drc`, `cad
     mujoco check`). `xbf` is a model, in the library and the command alike, by its handle or its `.xbf`, which
-    is its document: live while its worker holds the build that wrote it, else read as the file it is (it names no
-    `made_by` then: law 7). One type, one word, everywhere. One result shape per verb: a check returns
+    is its document: live while its worker holds the build that wrote it, else read as the file it is (its
+    `made_by` the file's own: law 7). One type, one word, everywhere. One result shape per verb: a check returns
     findings, each with a severity, a code and a location (`cad.results.CheckResult`), and `export` says the
     files it wrote. A new verb must be code-free, frequently needed and meaningful across types. A name is a
     type's, an integration's or a verb's, never two, and an operation lives in one place.
@@ -363,7 +365,7 @@ renumbers the list and every citation in the same change.
     lower-case name, a plain number default it returns unchanged, and the closed set `min`, `max`,
     `step`, `unit`); one declared inside a function is refused, since a body can be replayed without
     running. A build records the declarations in the document (law 4); the worker that loaded the
-    script keeps where each default is spelled in memory alone, as provenance is (law 7). A value
+    script keeps where each default is spelled in memory alone, never written. A value
     changes only in the code: an agent or a person edits it and runs the script. No command, library
     function or page writes parameters (law 20). A page's preview of other values is built in the same worker for that page alone and becomes nothing else: never a file, the
     document or the cache, never what another page, an export or an agent reads (the
