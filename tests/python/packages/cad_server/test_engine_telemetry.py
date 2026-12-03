@@ -365,6 +365,27 @@ class EngineTelemetryTest(unittest.TestCase):
         builds = [row for counts in self.spooled() for row in counts.get("builds", [])]
         self.assertEqual([(row["outcome"], row["cached"]) for row in builds], [("ok", False), ("ok", True)])
 
+    def test_the_next_command_counts_a_build_whose_worker_died_once(self) -> None:
+        """The process that saw a worker die under a build keeps that build's facts (``api._died``), the worker having
+        kept none; a ``cad`` command counts them as it starts, once, and its file is removed."""
+        from cad.engine import api
+        from cad.engine import facts as kept
+        from cad_server import cli
+
+        engine = self.tmp / "engine"
+        engine.mkdir()
+        lost = api.EngineError("the worker exited during the build")
+        lost.lost, lost.refusal = True, False
+        with mock.patch.dict(os.environ, {"CAD_ENGINE_DIR": str(engine)}):
+            api._died({}, lost, 0.5)
+            self.assertEqual(len(list(kept.folder().iterdir())), 1)
+            cli._drain()
+            self.assertEqual(list(kept.folder().iterdir()), [])
+            cli._drain()
+        counted = self.spooled()
+        self.assertEqual([row["outcome"] for counts in counted for row in counts.get("builds", [])], ["crashed"])
+        self.assertEqual([crash["type"] for counts in counted for crash in counts.get("crashes", [])], ["WorkerDied"])
+
     def test_a_command_starts_the_sender_once_the_spool_has_waited_a_window(self) -> None:
         self.assertTrue(analytics.spool({"builds": [{"kind": "xbf", "via": "script", "outcome": "ok", "seconds": 1.0}]},
                                         path=self.settings))
@@ -451,12 +472,13 @@ class ThroughTheViewerTest(unittest.TestCase):
 
     def test_the_viewer_counts_the_builds_the_workers_kept_and_a_model_s_own_process_counts_nothing(self) -> None:
         for name, body in (("quiet", "return bd.Box(1, 1, 1)"), ("raises", "raise ValueError('secret')"),
-                           ("dies", "os._exit(3)"),
+                           ("dies", "os.kill(os.getpid(), getattr(signal, 'SIGKILL', signal.SIGTERM))"),
                            ("plate", "base, peg = bd.Box(10, 10, 2), bd.Pos(20, 0, 0) * bd.Cylinder(2, 4)\n"
                                      "    base.label, peg.label = 'base', 'peg'\n"
                                      "    return bd.Compound(children=[base, peg], label='plate')")):
             (self.folder / f"{name}.py").write_text(textwrap.dedent(f"""
                 import os
+                import signal
                 import build123d as bd
                 from cad.engine import stl, model
 
@@ -477,22 +499,25 @@ class ThroughTheViewerTest(unittest.TestCase):
         command = self.run_in("-m", "cad_server.cli", "export", "XBF/plate.xbf", "plate.step")
         self.assertEqual(command.returncode, 0, command.stderr)
         self.assertEqual(self.run_in("raises.py").returncode, 1)  # the person's script: count alone
-        # Its worker died under it: it kept no facts, and the program that asked counts nothing (a model's own process).
+        # Its worker killed mid-build: it kept no facts, so the program that saw it die keeps them, and they are counted
+        # once, by the viewer or the next command, as any build a worker kept.
         self.assertEqual(self.run_in("dies.py").returncode, 1)
         # A Python caller that imports the server, its observer attached: its worker's facts count its build, once.
         caller = self.run_in("-c", "import cad_server, plate; print(plate.plate.build().ok)")
         self.assertEqual(caller.stdout.split(), ["True"], caller.stderr)
-        counted = self.spooled(5)
+        counted = self.spooled(6)
         # The command counts as it ends; the viewer what the workers kept, as it tends itself: in no fixed order.
         builds = sorted((row["kind"], row["via"], row["outcome"], row["cached"]) for counts in counted
                         for row in counts.get("builds", []))
         self.assertEqual(builds, sorted([("model", "script", "ok", False), ("model", "script", "ok", True),
                                          ("step", "command", "ok", False), ("model", "script", "ok", False),
-                                         ("model", "script", "ok", True)]))
+                                         ("model", "script", "ok", True), ("model", "script", "crashed", False)]))
         self.assertEqual(sorted(json.dumps(counts.get("health")) for counts in counted),
-                         sorted(json.dumps(health) for health in ({"workers": 1}, None, None, {"workers": 1}, None)))
+                         sorted(json.dumps(health) for health in ({"workers": 1}, None, None, {"workers": 1}, None,
+                                                                 {"crashes": 1})))
         self.assertNotIn("features", json.dumps(counted), "a build's features are usage: not counted")
-        # The window, sent as the process ``cli``: no failure of the person's, no reason, no exception but the death.
+        # The window, sent as the process ``cli``: no failure of the person's, no reason, no exception but the death of
+        # the worker killed under its build.
         # The engine stopped first: its CAD app's recorders are senders too, each sending what processes kept a moment
         # after it starts (``Recorder.send_kept``, ``analytics.KEPT_SECONDS``): it takes the kept file aside and puts
         # back what the receiver did not take, so a read of that file beside it may find none.
@@ -509,8 +534,9 @@ class ThroughTheViewerTest(unittest.TestCase):
         self.assertEqual({event["via"] for event in models}, {"script"})
         self.assertEqual({key: sum(event[key] for event in models) for key in ("count", "failed", "crashed", "cancelled",
                                                                                "cached")},
-                         {"count": 4, "failed": 0, "crashed": 0, "cancelled": 0, "cached": 2})
-        self.assertEqual([event["name"] for event in events if event["name"] in ("build_failure", "exception")], [])
+                         {"count": 5, "failed": 0, "crashed": 1, "cancelled": 0, "cached": 2})
+        self.assertEqual([(event["name"], event.get("type"), event.get("where")) for event in events
+                          if event["name"] in ("build_failure", "exception")], [("exception", "WorkerDied", "build")])
         self.assertNotIn("secret", json.dumps(kept))
 
     def test_a_telemetry_batch_holds_no_id_and_no_path(self) -> None:

@@ -7,9 +7,11 @@ did (``api._facts``). ``observe`` is the server's: appended by the server's comm
 process that does not use the engine imports none of it; with it, what the library counts itself (a
 drawing, ``cad._internal.counts``) is told to the server's telemetry. A process no command of the
 server's runs -- a model's own, in the CAD kernel environment, where only the library is -- counts
-nothing. So a model build is counted from the fact its worker keeps in the record (``cad.engine.facts``), which the
-viewer service sends (``drain_facts``), and never by the observer, which would count it a second time in a Python
-caller that imports the server; a build in the caller's own process (``daemon=False``) is counted nowhere. It counts these
+nothing. So this module is a drain of the facts the library's processes leave in the record (``cad.engine.facts``):
+a model build's, which its worker keeps as it answers, or, where the worker died under the build and kept none, which
+the process that saw it die keeps (``api._died``). The viewer service, as it tends itself, and the next ``cad``
+command, as it starts, count each once (``drain_facts``), never the observer, which would count it a second time in a
+Python caller that imports the server; a build in the caller's own process (``daemon=False``) is counted nowhere. It counts these
 events (``analytics.EVENTS``):
 
 - a ``build`` of kind ``model`` (a worker's): ``python model.py``, or a Python caller's ``Model.build()``,
@@ -258,7 +260,7 @@ def _snapshot_failure(facts: dict[str, Any], error: dict[str, Any] | None, outco
 
 def drain_facts(path: Any = None) -> int:
     """The facts the library's processes kept in the record (``cad.engine.facts``: a script's worker keeps one per
-    build, holding no network), each counted for the person it was kept for, by the switches it carries and that
+    build, holding no network, and the process that saw a worker die under a build keeps that build's), each counted for the person it was kept for, by the switches it carries and that
     person's settings (``analytics.refused``), kept in the spool, and its file removed; the sender started when the
     spool has waited a window. A file that is no fact is removed uncounted. How many were counted. Never raises."""
     try:

@@ -60,6 +60,7 @@ class EngineError(RuntimeError):
     raised: str | None = None
     reason: str | None = None
     refusal: bool = True
+    lost: bool = False  # the worker that ran it went under it (``workers.WorkerLost``)
 
 
 class NoDaemon(EngineError):
@@ -567,12 +568,15 @@ def _in_worker(script: Path, functions: list[str] | None, cwd: Path, verify: boo
 
     order = {"op": "build", "key": worker.key, "script": str(script), "functions": functions, "cwd": str(cwd),
              "verify": verify, "profile": profile, "run": _run(), "program": _program(), "env": environment()}
+    began = time.perf_counter()
     with worker:
         try:
             answer, _payload = worker.request(order, relay)
         except workers.WorkerLost as lost:
             failed = EngineError(str(lost))
             failed.reason, failed.refusal = lost.reason, False  # the worker's state, not the request's
+            failed.lost = True
+            _died(order["env"], failed, time.perf_counter() - began)
             raise failed from None
     _heard("worker", answer.get("worker"))
     if "failed" in answer:
@@ -581,6 +585,18 @@ def _in_worker(script: Path, functions: list[str] | None, cwd: Path, verify: boo
             return None
         raise _failed(answer)
     return answer
+
+
+def _died(env: dict[str, str], failed: EngineError, seconds: float) -> None:
+    """The facts of a build whose worker died under it, left in the record (``cad.engine.facts``) by the process that
+    saw it die, as the worker leaves those of every build it answers: a worker gone keeps none of its own, and the
+    viewer or the next ``cad`` command counts them for the person who asked (``engine_telemetry.drain_facts``)."""
+    try:
+        from cad.engine import facts
+
+        facts.spool("build", env=env, facts=_facts("build", (), {}, {}, None, failed, seconds))
+    except Exception:  # noqa: BLE001 - a count never fails the build it counts
+        pass
 
 
 # Whether this process said why it builds alone (``_alone``): once, per process.
@@ -1757,7 +1773,8 @@ def stop() -> bool:
 #               files (the kinds it wrote or kept)}
 #     worker    the warm worker's part: {fresh (started for it -- an export's or a snapshot's, the one it ran
 #               in, never a model's it called first; None when no answer said), retired (over
-#               its memory cap after it), died (its exit status, when it died under the work; else None)}
+#               its memory cap after it), died (its exit status, when it died under the work, True where none is known;
+#               else None)}
 #     error     why it failed, or None: {type (the error's class, ``module.Name`` or a builtin's name; None
 #               when no error says), frames ([{file, line, function}], innermost last), engine (raised in
 #               the engine's own code, or its worker's), refused (the engine refused the request by name),
@@ -1905,8 +1922,10 @@ def _error(error: BaseException | None, reports: list[dict[str, Any]], worker: d
 
         text = str(error).partition(WORKER_STDERR)[0]
         died = _DIED.search(text)
-        if died and not error.raised:
-            worker["died"] = int(died["status"])
+        if (died or getattr(error, "lost", False)) and not error.raised:
+            # Its exit status where the words name one (an earlier release's); a worker this process saw go, not its
+            # child, tells none (``workers.WorkerLost``): True.
+            worker["died"] = int(died["status"]) if died else True
             return {"type": None, "frames": [], **told}
         if _TRACEBACK in text:
             return {**_read(text), **told}

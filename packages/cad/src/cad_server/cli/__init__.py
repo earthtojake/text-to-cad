@@ -563,7 +563,24 @@ def _run(command: str, module_name: str, rest: list[str]) -> int:
     from cad_server._internal import engine_telemetry
 
     engine_telemetry.command = command
+    _drain()
     return _run_module(command, module_name, rest)
+
+
+def _drain() -> None:
+    """The facts the library's processes left in the record -- a worker's builds, a build whose worker died under it
+    -- counted now, by the person's settings (``engine_telemetry.drain_facts``), where any wait: a command reads one
+    folder, imports nothing more where it is empty, and never fails for it."""
+    try:
+        from cad.engine import facts
+
+        if not any(name.endswith(".json") for name in os.listdir(facts.folder())):
+            return
+    except (OSError, ImportError):
+        return
+    from cad_server._internal import engine_telemetry
+
+    engine_telemetry.drain_facts()
 
 
 def _run_module(command: str, module_name: str, rest: list[str]) -> int:
