@@ -68,7 +68,7 @@ def _application(server: Any, host: str, port: int) -> Any:
 
 
 def _kernel(make: bool) -> dict[str, Any] | None:
-    """The environment the helper processes of its reads and meshing run in: the installation's base
+    """The environment the library's kernel processes run in: the installation's base
     (``cad_server._internal.engine_host.kernel``). The service itself loads no kernel."""
     from cad_server._internal.engine_host import kernel as made
 
@@ -102,8 +102,8 @@ HTTP_FACTORY: Callable[[Any, str, int], Any] = _application
 # Another listener of that application, on a port asked for while it serves on another (``Service.serve``).
 ALSO_FACTORY: Callable[[Any, str, int], Any] = _listen_also
 
-# The helper processes of the server's reads and meshing run in the installation's base, which the library's
-# modules that start them are told here (``places.kernel``): the library knows no installation.
+# The library's kernel processes run in the installation's base, which its modules that start them are told here
+# (``places.kernel``): the library knows no installation.
 _places.KERNEL = _kernel
 
 # The ops an earlier release's library sent to have a model built, exported, drawn or read in the server, and
@@ -522,11 +522,6 @@ class Service:
         self.port_notice = ""  # a start that moved the port: the line it says, once (``bind``)
         self.unsaid = ""
         self.refusal: PortHeld | None = None  # its named port held by another process: it stops (``serve``)
-        from cad._engine.serve import Pressure
-
-        # The system's memory-pressure signal, under which the server trims what it holds; as
-        # ``CAD_ENGINE_PRESSURE`` says, where it is set (``Pressure.from_environment``).
-        self.pressure = Pressure.from_environment()
         self.born = time.time()
         # What the library's first read carried of an earlier release's records (``library.Library.migrate``).
         self.carried: dict[str, Any] | None = None

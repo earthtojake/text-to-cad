@@ -58,11 +58,9 @@ engine; its connections' pipes are in the `clients/` folder beside them. The 0.1
   `cad stop` remove them, its lock free and nothing answering at its door (`client.sweep`). A lock is
   taken on the file its name names (`places.lock`), so a lock file removed under a viewer starting
   is never two viewers' lock.
-- **Reads.** What a client used to ask of the loopback port, `inspect`'s document reads, goes
-  through the door too (`{"op": "read"}`, `serve.Server.read`, answered in process), so a
-  sandboxed shell needs no socket at all. A read of the parts' facts asked with `"progress": true`
-  sends `{"progress": {done, total, key}}` lines as each part's comes in, before its answer. The
-  HTTP listener serves pages, which run outside any shell's sandbox, and `/mcp` for earlier releases'
+- **Reads.** A command reads a document through its file's reader (**The readers**), never through the
+  door: `{"op": "read"}`, an earlier release's, is answered with the one line every op of an earlier release's
+  library is (`service.OLD_OPS`). The HTTP listener serves pages, which run outside any shell's sandbox, and `/mcp` for earlier releases'
   relays. Whether a page shows a document is asked through the door (`{"op": "page", "document"}`, with
   `"opening": true` once a browser was opened on it: `{"ok": true, "shown"}`), by `cad mcp`.
 - **Trust.** The door changes no boundary: the engine's folder is the user's own and closed to

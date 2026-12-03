@@ -22,17 +22,12 @@ reader/mesh subprocesses of that command's, through libcad's library (**The read
 imports no kernel and loads no libcad library, and of the processes it starts only one loads that library: the
 fresh interpreter that checks, once at its start, that the library loads on this install (`serve.no_native_reader`,
 which says it once where it does not). Its installation may have no kernel
-(the wheel's core), and every process that loads the kernel -- a model's worker, a command that exports, inspects,
-checks or draws a file -- or libcad's library -- the meshing and reading pools -- runs in an environment that has
-it (**Running a
-model**): the base, or the Python a script was run with, for that script's worker. If Python cannot
-start those processes (on Windows, a loader refusing `_multiprocessing.pyd`), they die as they start in
-a new pool as in the one before it, or the environment they run in cannot be made, the request fails with
-`serve.KernelProcessesUnavailable`, which carries the loader's (or the environment's) words and a word
-for which failure it was (`cause`). The engine has no fallback. A meshing pool holds one process per
-core, on Windows 61 at most: the standard library refuses a larger pool there. A refused or broken pool
-is tried again by the next request; a failed making of the environment is remembered until something could change it (**Running a
-model**).
+(the wheel's core), and every process that loads the kernel -- a model's worker, a command that exports or checks a
+file with it -- runs in an environment that has it (**Running a model**): the base, or the Python a script was run
+with, for that script's worker. A document's reader loads libcad's library and no kernel (**The readers**). If the
+environment the kernel runs in cannot be made, the request fails with `serve.KernelProcessesUnavailable`, which
+carries the environment's words and a word for which failure it was (`cause`). The engine has no fallback; a failed
+making of the environment is remembered until something could change it (**Running a model**).
 
 Every document has one id (law 6), a lower-case UUID string (the library's `cad._engine.ids`), by one formula
 (`derived_id`: uuid5 of a scope's canonical path, `::` and a name): a file's is its canonical path and no name
@@ -61,8 +56,8 @@ a lease in that worker's `watch/` folder, renewed while the page watches it (`Li
 script at the worker-count cap, the least recently used unwatched idle worker is asked to retire; when every idle
 worker is watched, the new worker starts past the cap instead: a build never waits on an open page, and never costs
 one its warm worker. The workers' memory cap retires a watched worker only when no unwatched one is left to retire.
-A retired worker's documents stay served: each is its `.xbf`, read as any file is, under one memory budget that never
-evicts a watched one (**Document lifetime**).
+A retired worker's documents stay served: each is its `.xbf`, which its page reads as any file
+(**Document lifetime**).
 
 The installation's door (**The door**) supplies its HTTP token, which programmatic clients send as a
 Bearer header; no URL carries it. A page URL the engine prints or opens carries a link instead, good

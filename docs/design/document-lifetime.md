@@ -173,27 +173,11 @@ memory cap, idle -- or dies takes nothing with it but its memo: its documents ar
 builds wrote, and its page and every verb by its id read those from then on. Nothing is taken from the worker, and
 nothing is written.
 
-**One budget.** Everything the viewer, or a command's reads, hold is counted against one budget: each served
-document's structure (as JSON), its shape bytes and the bytes made from live shapes (`Served.size`), every
-tessellation (`MeshCache`, which has no cap of its
-own), and every part's facts (`FactCache`, each counted as its JSON): what the engine's own reads (an inspection, a
-snapshot, an export's check) hold. A page holds nothing here: it reads a document's file and derives its view in the
-browser. Evicting a document drops all of it.
-Bytes are counted as they are put, never sampled. Workers are processes of
-their own, held together to the workers' memory cap (**The workers and the viewer**). The budget is `CAD_ENGINE_MEMORY_MB`, else a quarter
-of the machine's physical memory (`serve.memory_budget`: macOS `hw.memsize`, Linux
-`sysconf(SC_PHYS_PAGES)` or the cgroup's `memory.max` when that is less, Windows
-`GlobalMemoryStatusEx`). Past it, what is held is evicted from memory down to 80 % of it
-(`Server.trim`): tessellations first, least recently used first (a tessellation is made again from
-its shape), then the parts' face tables (made again when asked), then the parts' facts (measured again when asked); then documents, least recently used first, in one order: every document is read again
-from where it is kept, under the same id, on its next access, and reading runs no code -- a file
-from its file, a model's document from its `.xbf`. A document a page watches is never
-evicted, nor its tessellations, its parts' tables or its parts' facts (law 18, connected means warm), nor the document being served as it is put.
-The STEP reads held by their bytes go with the first document evicted.
-
-**Pressure.** The viewer's server asks the operating system's memory-pressure signal every two
-seconds (`serve.Pressure`) and, under pressure, evicts in the same order down to the low-water
-mark, half the budget:
+**Memory.** The viewer holds no document: a page reads a document's file and derives its view in the browser. What a
+command reads of a document is held by its file's reader (**The readers**), its parts' meshes kept by geometry key
+in the cache folder and its parts' facts in its memory, and a reader goes when it has been idle. Workers are
+processes of their own, held together to the workers' memory cap (**The workers and the viewer**), which is halved
+under the operating system's memory-pressure signal (`serve.Pressure`):
 
 - macOS: `sysctlbyname("kern.memorystatus_vm_pressure_level")`, 1 normal, 2 warning, 4 critical;
   warning and critical are pressure. It is the level `DISPATCH_SOURCE_TYPE_MEMORYPRESSURE`
@@ -206,7 +190,8 @@ mark, half the budget:
 - Linux: pressure stall information, the cgroup's `memory.pressure`, else `/proc/pressure/memory`;
   `some avg10` over 10 is pressure.
 
-Where none can be read, the budget alone applies. `Pressure.simulate` is the tests' hook.
+Where none can be read, there is no pressure. `CAD_ENGINE_PRESSURE` sets it, and `Pressure.simulate` is the tests'
+hook.
 
 Asked of the viewer, an id that names nothing is a refusal (`serve.NotHeld`), and a command reading such an id
 raises it (`api._file_of`), so `cad inspect`, `export`, `snapshot` and `viewer` of such an id exit 2. Nothing runs

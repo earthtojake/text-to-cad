@@ -1,82 +1,28 @@
-"""The engine's documents: held in memory for the engine's own reads, by id.
+"""The engine's documents known by id, for the pages that read them, and what a part's facts are answered by.
 
-A page reads a document's bytes itself (an ``.xbf``'s or a STEP's file, a preview's ``.xbf``: ``cad_server.viewer``'s
-document routes) and derives what it draws from them; it asks nothing of this module, whose server the viewer's
-application holds to know each file by its id (``remember``, ``file_of``), each build (``build_of``), each preview
-(``preview_source``) and each document a page shows (``watch``, ``in_page``). The engine's own reads of a document's
-file -- an inspection, a still, an export -- are its reader's (``cad._engine.readers``), and nothing of the package
-reaches the reads below any more (``route``, ``read``, ``document``, ``measure``, ``mesh_all``, the STEP and DXF
-reader processes, ``Mesher``): they stay, with their tests, until they are removed. They read the document here, where
-it is held (``Served``) and measured, each by its id (``ids.file_id``: a file's, and so a model's, its ``.xbf``'s, by
-which every map here is keyed). In this module's own vocabulary, ``GET /api/doc/<id>`` is one document's structure (``document.Loaded.structure``): its parts with their names,
-keys, colours, materials and element names, its instances with world matrices, its tree, and its version, and
-for each part already meshed (a snapshot's) the faces its mesher left without triangles (``unmeshed``) with
-``BRepCheck``'s verdict on each (``unmeshedCheck``);
-``GET /api/doc/<id>/part/<key>/face|edge|vertex/<ordinal>`` is what the kernel measures
-of that element, now (libcad's, ``_topology_fact``), and, of an ``.xbf``, ``made_by``: the
-element's name, the feature that made it, its operation, and the function, file and line of
-that feature's call, read from the record the model's build wrote in the file (``provenance.made_by``),
-whether or not a worker that built it lives -- null for an element of a file no build of this
-release wrote;
-``GET /api/doc/<id>/volumes[?keys=K,...]`` is every part's facts as a whole (or those named), by key -- its
-volume in cubic millimetres, what its mass is weighed from, its solids and its box in its own frame
-(libcad's ``cad_measure``) -- each measured once and kept by its geometry key (``FactCache``), a document's parts
-measured together in batches (``Server.measure``). The structure carries the document's mechanism as
-``kinematics`` (``mechanism.block``). The server binds no listener of its own: these routes are answered in
-process (``route``), through the door alone.
+**The server** (``Server``) reads, meshes and holds no document. A page reads a document's bytes itself (an
+``.xbf``'s or a STEP's file, a preview's ``.xbf``: ``cad_server.viewer``'s document routes) and derives what it draws
+from them; the viewer's application, and the CAD app's, hold a server to know each file by its id (``add``,
+``remember``, ``file_of``: ``ids.file_id``, a model's its ``.xbf``'s), each build (``build_of``), each preview a page
+asked for (``keep_preview``, ``preview_source``) and each document a page shows (``watch``, ``in_page``), and to wake
+the pages' streams when any of it moves (``changed``, ``generation``). The engine's own reads of a document's file
+-- an inspection, a still, an export -- are its reader's (``cad._engine.readers``: one process per document file,
+which holds it in ``render.kept.Kept``); a file follows its disk there, read again whenever its bytes change.
 
-**A file follows its disk.** A file is read when the engine's own reads first ask for it (``document``;
-known by its id, ``add``, nothing is read), and again whenever its modification time or size is not what was
-read: they are compared each time the document is asked for. That is all that moves a file's version: whatever
-program wrote the file -- a model's run writing the xbf it declares among them -- nothing is sent of it, and a file
-names no model. A part whose geometry key the new version shares with the old keeps its tessellation (one cache, by
-key).
+**What a reader answers by** is here, for every process that reads a kernel file: a document's structure as the page
+reads it (``_as_loaded``, with the closure an ``.xbf``'s head holds, ``_closed``), a file libcad refuses in the
+engine's words (``_unread``), a part's facts (``_topology_fact``, of a part held open by its bytes: ``_part``),
+what a part's mesh and facts are kept by (``_kept_by``, ``_held``) and a DXF's drawing (``_read_drawing``). Each
+answers through libcad and loads no kernel; where this install has no native reader, every one says so of the
+install (``no_native_reader``).
 
-**A STEP is read in a reader process, held by its bytes.** OCCT's XCAF reader works in many
-times the memory of what it makes and its allocator keeps most of it, so the server never
-parses a ``.step``/``.stp`` itself: a reader process of its own does (``_read_foreign``, libcad's read of the
-file's bytes, as every read of a pool's process is: the section below the pools; one
-read per process, the next one started and warm meanwhile) and answers the structure and each
-part's shape bytes, which are all the server keeps. Reads asked while one is under way (a board's
-part models, many small files at once) are read beside it, by at most ``READERS - 1`` helper
-processes, each of which reads up to ``HELPER_READS`` files before it goes (a warm reader parses a
-small file in a tenth of the time a fresh one takes to start): only files of at most
-``HELPER_BYTES`` (what a parse leaves in a helper's memory stays small), never under memory
-pressure, and the helpers go once no read has been under way for ``HELPERS_LINGER`` seconds; a
-larger file waits for the one reader, as every read did before. The read is held by the file's bytes
-(``FOREIGN_HELD`` of them): the same bytes served again -- the file touched, copied, or put
-back -- are not parsed again while the server lives, and their parts' keys (and so their
-meshes) are the same. A STEP is read outside the server's lock, so every other document is
-served meanwhile; one rewritten while it is served is read again in the background, and an
-inspection that does not wait for it keeps the old version until the new one is in. A page reads a STEP's
-bytes itself (``cad_server.viewer``'s document routes): opening one for a page reads nothing here. Its structure says
-how long the parse took and which process made it (``read``). While a read of a STEP runs, its import says where it
-is on the build's own channel (``importing``, read by ``build_of``): progress events of kind ``import`` (``progress.py``) -- ``read`` while the reader
-parses the file, its detail the file and its size, then ``collect`` with ``done`` of ``total`` as
-the parts' shapes are collected (the reader writes its counts to a file the server reads while it
-waits) -- and nothing once the document is in, or what failed.
-
-**A DXF's still draws what libcad reads of it, read in a reader process too** (``drawing``,
-``_read_drawing``): by the reader, or by a helper beside a read under way, by the same rules as a STEP's
-read; its answer is the drawing's JSON (``cad_drawing``) and the file's state, handed to what draws it
-(``render/drawing.py``), and nothing of it is held here.
-
-Meshing runs off the request's thread (``Mesher``), for a snapshot (``mesh_all``) and a part's
-``unmeshed`` faces: by default on a pool of processes started as an inspection's facts or a snapshot need
-them (never by a build alone, nor by a page, which meshes in itself), and kept warm, each handed one part's
-shape bytes, which it meshes with libcad (``_meshed``); or ``inline`` (``CAD_ENGINE_MESH=inline``, a kernel
-process's own server), one part after another on one thread, each spread over the kernel's own threads. A
-document's parts go to the pool largest first, by their shape bytes (of face count, bounding diagonal and bytes, the
-bytes predicted a part's mesh time best), each meshed on one thread of its process: a whole document's wall is set
-by its largest part, which the kernel's face parallelism, measured, moved within the noise. The pool takes its jobs
-from two queues
-(``Mesher.run``): facts (inspection measurements, picked elements, and an inspected document's measurement
-after its next build) before every mesh still waiting.
+**Memory** (``MeshCache``, ``MESHES``): a process's part tessellations by geometry key, under one cap; and the
+operating system's memory-pressure signal (``Pressure``), which the workers' memory rule and the viewer's service
+watch.
 """
 
 from __future__ import annotations
 
-import concurrent.futures
 import hashlib
 import json
 import os
@@ -104,9 +50,7 @@ PAGE_OPENING = 30.0
 
 class MeshCache:
     """Part tessellations in memory, by geometry key; with each, the faces its mesher left
-    without triangles and why. On its own (a worker's, a still's) the least recently
-    used is dropped past ``cap`` bytes. The daemon's server holds it under its one memory budget
-    instead (``cap`` None, ``Server.trim``), told of every buffer put (``grown``)."""
+    without triangles and why. The least recently used is dropped past ``cap`` bytes (None: no cap)."""
 
     def __init__(self, cap: int | None = 2 << 30) -> None:
         self.cap = cap
@@ -114,8 +58,6 @@ class MeshCache:
         self.notes: dict[str, dict[int, str]] = {}
         self.size = 0
         self.lock = threading.Lock()
-        self.pending: dict[str, concurrent.futures.Future] = {}
-        self.grown: Callable[[], None] | None = None
 
     def get(self, key: str) -> bytes | None:
         with self.lock:
@@ -135,7 +77,7 @@ class MeshCache:
             return self.notes.get(key) if key in self.items else None
 
     def drop(self, keys: Any) -> None:
-        """Forget these parts' tessellations (``POST .../mesh?drop=1``: mesh them again)."""
+        """Forget these parts' tessellations (a reader's, of parts its file holds no more)."""
         with self.lock:
             for key in keys:
                 found = self.items.pop(key, None)
@@ -155,28 +97,9 @@ class MeshCache:
                 old, dropped = self.items.popitem(last=False)
                 self.notes.pop(old, None)
                 self.size -= len(dropped)
-        grown = self.grown
-        if grown is not None:
-            grown()
-
-    def oldest(self) -> list[str]:
-        """The keys held, the least recently used first."""
-        with self.lock:
-            return list(self.items)
-
-    def evict(self, key: str) -> int:
-        """Forget one part's tessellation: the bytes it held."""
-        with self.lock:
-            found = self.items.pop(key, None)
-            self.notes.pop(key, None)
-            if found is None:
-                return 0
-            self.size -= len(found)
-            return len(found)
 
 
-# The process's one mesh cache: the daemon's server serves from it, and in a worker a
-# build's exports and a snapshot it draws take a part's buffer from it.
+# The process's one mesh cache: in a worker a build's exports and a snapshot it draws take a part's buffer from it.
 MESHES = MeshCache()
 
 
@@ -193,9 +116,9 @@ class Pressure:
     ``QueryMemoryResourceNotification``) or the system's commit nearly spent (``GlobalMemoryStatusEx``:
     less than ``COMMIT_HEADROOM`` of the commit limit left), Linux's pressure stall information (the
     cgroup's ``memory.pressure``, else ``/proc/pressure/memory``: ``some avg10`` past ``PSI_SOME``).
-    None of them anywhere else, or unreadable: never under pressure, and the budget alone applies.
+    None of them anywhere else, or unreadable: never under pressure.
     ``simulate`` is the test hook: it answers in place of the system's signal and wakes the poller.
-    ``CAD_ENGINE_PRESSURE`` is its form for a daemon in another process (``from_environment``):
+    ``CAD_ENGINE_PRESSURE`` is its form for another process, a worker (``from_environment``):
     ``0`` never under pressure, ``1`` always, unset measured; any other value is refused."""
 
     PSI_SOME = 10.0
@@ -306,17 +229,6 @@ class NotHeld(ValueError):
     """An id that names no document: no worker holds one of it, and no file of it is there."""
 
 
-# --- the pools ---------------------------------------------------------------------------
-#
-# The kernel's mesher holds the interpreter's lock for the whole of a call (measured: ten
-# threads mesh no faster than one), so parts are meshed in parallel two ways: ``inline``,
-# one part after another, each call spreading that part's faces over the kernel's own
-# threads; or ``processes``, a pool started on its first job -- never
-# with the server, which every build starts -- and kept warm, each job one
-# part's shape handed over as the kernel's binary shape bytes -- no process reads a
-# document, so a large document costs its parts' bytes, not one read per process.
-
-
 class KernelProcessesUnavailable(RuntimeError):
     """The engine could not start the processes its kernel work runs in: the environment they run in
     could not be made (``places.kernel``), or Python refused what a process pool needs -- on Windows,
@@ -339,14 +251,14 @@ class KernelProcessesUnavailable(RuntimeError):
         return type(self), (str(self), self.cause)
 
 
-# --- what a pool's process answers: libcad -------------------------------------------------
+# --- what a reading process answers by: libcad ----------------------------------------------
 #
-# A pool's process -- the reader, its helpers, the meshing pool -- answers through libcad (``cad._libcad``), the one
-# implementation of what is read from a kernel file or a drawing, which the viewer's page runs too: a document's read,
-# a part's mesh, an element's facts, a part's measures and a DXF's drawing, each from bytes. It imports libcad and no kernel; the server
-# never loads libcad's library itself (law 3), so a file whose read ends a process natively (OCCT on damaged
-# bytes) costs that process alone, which its pool reports. Every answer is plain data, with libcad's refusals
-# made the server's own (``_unread``, ``_element``): no object of libcad's crosses into the server.
+# A process that reads a kernel file -- a document's reader, a command that reads one itself -- answers through
+# libcad (``cad._libcad``), the one implementation of what is read from a kernel file or a drawing, which the viewer's
+# page runs too: a document's read, an element's facts, a part's measures and a DXF's drawing, each from bytes. It
+# imports libcad and no kernel; the viewer never loads libcad's library itself (law 3), so a file whose read ends a
+# process natively (OCCT on damaged bytes) costs that process alone. Every answer is plain data, with libcad's
+# refusals made the engine's own (``_unread``): no object of libcad's crosses into its caller.
 
 
 def no_native_reader(*, load: bool = False) -> str | None:
@@ -355,9 +267,9 @@ def no_native_reader(*, load: bool = False) -> str | None:
     ``scripts/library.sh`` runs; a library may not load here (another architecture, a system library missing) or be a
     build from an earlier core (another ABI). Then every read of an ``.xbf`` or a STEP, and of a DXF for its still, is
     refused in these words, of the install and never of a file, and the server's start and ``cad doctor`` say it once. The library is found, never
-    loaded in this process (law 3: a library that ends the process that loads it ends a pool's): ``load``, the start's
+    loaded in this process (law 3: a library that ends the process that loads it ends a reader's): ``load``, the start's
     and doctor's, loads it in a fresh interpreter of this one's (``_loads``); without it, a load that failed in this
-    process (a pool's, as it read) is said."""
+    process (a reader's, as it read) is said."""
     try:
         import cad._libcad
     except ImportError as error:
@@ -399,13 +311,11 @@ class NoNativeReader(ValueError):
     file's."""
 
 
-# Kernel jobs return only serializable values. Daemon request threads never own kernel objects. The parts a pool
-# process holds open in libcad, by what it opened (a digest of the shape bytes it was given, never the key it was
+# The parts a reading process holds open in libcad, by what it opened (a digest of the shape bytes it was given, never the key it was
 # asked by: where a file's key claims fail, ``document._checked_keys`` gives several geometries one derived key), the
 # most recent last (``_part``): a part's picks and its measures share one read of its bytes. Each is held with its shape bytes' size: an open part with its facts asked takes about 8.2
 # times its shape bytes resident (measured: 159 MB for 19.4 MB, 80 MB for 9.7 MB), so the parts held are bounded by
-# count and by those bytes (``PARTS_BYTES``, about 260 MB resident a process at most, and the meshing pool runs one
-# process a core), and under the system's memory pressure (``Pressure``) a process holds only the part it answers.
+# count and by those bytes (``PARTS_BYTES``, about 260 MB resident a process at most), and under the system's memory pressure (``Pressure``) a process holds only the part it answers.
 # The most recent part is held whatever its size: its next pick needs it.
 _PARTS: OrderedDict = OrderedDict()
 PARTS_HELD = 32
@@ -508,7 +418,7 @@ def _let_go_parts() -> None:
 def _topology_fact(key: str, data: bytes, method: str, args: tuple) -> Any:
     """What libcad measures of a part from its shape bytes: one element's facts (``method`` face, edge or vertex,
     ``args`` its ordinal) or the part's as a whole (``measured``), as plain data. An ordinal past the part's elements
-    is a ``KeyError`` saying so; another refusal a ``RuntimeError``. A pool process's job."""
+    is a ``KeyError`` saying so; another refusal a ``RuntimeError``."""
     import cad._libcad
 
     try:
@@ -547,9 +457,6 @@ def _held(key: str) -> str:
     from cad._engine.mesh_format import FACTS_VERSION
 
     return f"{key}@facts{FACTS_VERSION}"
-
-
-# --- a STEP's reader process ----------------------------------------------------------------
 
 
 # --- a DXF's drawing ---------------------------------------------------------------------------
@@ -610,9 +517,13 @@ def _closed(structure: dict[str, Any], path: Path) -> dict[str, Any]:
 
 
 class Server:
+    """What the viewer's application, and the CAD app's, know of the documents their pages show (see the module):
+    each file by its id, each build's state, each preview a page asked for and each document a page watches; and,
+    with ``http_factory``, the one listener the pages read over (``start``, ``stop``). It reads no document."""
+
     def __init__(self, port: int = 0, touch: Callable[[], None] = lambda: None,
                  host: str = "127.0.0.1", http_factory=None, token: str | None = None) -> None:
-        # The page token its HTTP application admits (``daemon.bind``: the installation's, kept
+        # The page token its HTTP application admits (``service.bind``: the installation's, kept
         # across restarts), or None: the application makes one of its own.
         self.token = token
         # Every on-disk file a page or a launcher opened, by its id (``ids.file_id``): its canonical path
@@ -866,8 +777,8 @@ class Server:
         """The ids of documents watched now (``watch``: a page's event stream, an app's view) or in the last LIVE
         seconds, or synced in them.
 
-        This lock is independent of document loading and the worker pool: retirement must
-        not wait for a document's reader, nor take their locks in the opposite order.
+        This lock is independent of the builds' (``load_lock``) and the workers': retirement must not wait for either, nor
+        take their locks in the opposite order.
         """
         now = time.monotonic()
         with self.watch_lock:

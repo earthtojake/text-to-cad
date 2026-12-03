@@ -81,7 +81,7 @@ them of the live worker that lists the document in its `state.json`, found by th
 **What the page reads.** The page reads the parameters a document records in its `.xbf` itself, and hears what only
 the live worker knows of them in the document's read (`GET /api/documents/<id>`'s `parameters`, while a live worker
 holds its build: each row whole, with `writable` (whether a preview may set it), `reason` and `source`; none where
-no live worker built it). An inspection's structure carries the same (`serve.Server.structure`: the
+no live worker built it). An inspection's structure carries the same (`render.kept.Kept.inspected`: the
 document's `parameters`, `[]` for none, through `parameters.served`). `writable` is true only for a model's document whose live worker recorded a span for the value
 the document holds; else `reason` is one of
 `no_worker` (no live worker recorded where it is: a model's `.xbf` no worker holds, an exported or a copied one

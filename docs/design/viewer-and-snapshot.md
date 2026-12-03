@@ -188,7 +188,7 @@ the installation the asking process belongs to, never a script's environment, an
 It serves one request at a time; before each it looks at the file's state, takes the digest of its bytes only where
 that changed, and takes a new version by meshing only the parts whose geometry keys are new (`render/kept.py`'s
 `Kept`, each part's mesh kept by what the file holds for its key, `serve._kept_by`, in memory and on disk); an
-inspection's facts are measured once per part by the same keys, and a mesh file it exports is written from the
+inspection's facts are measured once per part by the same keys (`Kept.measured`), and a mesh file it exports is written from the
 parts' meshes it holds (`Kept.mesh`, libcad's writers given them: the bytes they write meshing each part
 themselves). It answers
 bytes -- a still's PNG, an inspection's JSON, an export's file (the last export's kept for the file unchanged) -- and

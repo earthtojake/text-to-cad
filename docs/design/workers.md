@@ -80,11 +80,8 @@ Where no reader can be had -- `CAD_READER=0`, a record folder refused, a start o
 goes before it answers twice, or a process that is itself a reader or a worker -- the command reads the file in its
 own process with the same component, the same bytes. No command asks a build's worker for a still, an inspection or
 an export. An export with a tolerance, an angle or a zero state, or to another format, and the checks (`cad dfm`,
-`--interference`, `--ranges`, `cad fea`) need the kernel, and run in a process of the kernel's environment. What else is read of a kernel file outside a worker -- an export's, a check's, a page's -- is answered
-by libcad in reader processes of a server's (`serve.Mesher`, and a STEP's reader with its helpers), each importing
-`cad._libcad` and no kernel, in the base's environment (**Running a model**); the viewer starts one only to import a STEP
-a page opened. A damaged file can end any of these natively: the read is reported failed, and the next process
-starts afresh. Their memory counts toward neither of the workers' caps.
+`--interference`, `--ranges`, `cad fea`) need the kernel, and run in a process of the kernel's environment. The viewer reads no kernel file: a page reads its file's bytes
+itself. A damaged file can end a reader natively: the read is reported failed, and the next reader starts afresh. Their memory counts toward neither of the workers' caps.
 
 A worker runs each request in that request's folder (its script's, or the caller's), so a model's relative reads
 resolve as under `python SCRIPT`, and stands in the temporary folder between requests: an idle worker holds no
