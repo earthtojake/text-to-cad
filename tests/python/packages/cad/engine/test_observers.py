@@ -96,19 +96,20 @@ class ObserversTest(unittest.TestCase):
         self.assertEqual((exported["verb"], exported["source"], exported["ok"]), ("export", "xbf", True))
 
     def test_a_worker_s_words_are_read_for_its_error_and_its_death(self) -> None:
-        """What the daemon answers when its worker failed or died (``worker.main``, ``daemon.Worker.build``)
-        is all that comes back of it: the engine reads the error's type and frames from it, and the death's
-        exit status, and tells those."""
+        """What comes back of a worker that failed is its words (``worker.main``): the engine reads the error's
+        type and frames from them. A worker that went under the work (``workers.WorkerLost``) tells its death."""
         api = self.api
         crash = "".join(["Traceback (most recent call last):\n",
                          '  File "/site/cad/engine/worker.py", line 401, in main\n    reports = build(script)\n',
                          '  File "/site/cad/engine/document.py", line 88, in to_xcaf\n    label = kept.labels[key]\n',
                          "        ~~~~~~~~~~~^^^^^\n", "KeyError: 'secret'\n"])
-        cases = {crash: {"type": "KeyError", "functions": ["main", "to_xcaf"], "died": None},
-                 "the worker for secret.py exited (-11) during the build": {"type": None, "functions": [], "died": -11}}
-        for text, expected in cases.items():
+        lost = api.EngineError("the worker exited during the build")
+        lost.lost, lost.refusal = True, False
+        cases = ((api.EngineError(crash), {"type": "KeyError", "functions": ["main", "to_xcaf"], "died": None}),
+                 (lost, {"type": None, "functions": [], "died": True}))
+        for raised, expected in cases:
             worker = {"fresh": None, "retired": False, "died": None}
-            error = api._error(api.EngineError(text), [], worker)
+            error = api._error(raised, [], worker)
             self.assertEqual((error["type"], [frame["function"] for frame in error["frames"]], worker["died"]),
                              (expected["type"], expected["functions"], expected["died"]))
             self.assertEqual((error["engine"], error["refused"], error["here"]), (True, False, False))
