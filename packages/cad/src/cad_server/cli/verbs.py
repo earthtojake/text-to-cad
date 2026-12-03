@@ -131,8 +131,8 @@ def _takes_values(verb: str) -> dict[str, int]:
 
 def _source_at(verb: str, argv: list[str]) -> int | None:
     """Where in the command line its first positional word, its source, stands: past each option and the words it
-    takes."""
-    takes = _takes_values(verb)
+    takes. Every type's options are read only for a line that has an option before its source."""
+    takes: dict[str, int] | None = None
     index = 0
     while index < len(argv):
         token = argv[index]
@@ -140,6 +140,8 @@ def _source_at(verb: str, argv: list[str]) -> int | None:
             return index + 1 if index + 1 < len(argv) else None
         if token.startswith("-") and token != "-":
             flag, equals, _value = token.partition("=")
+            if not equals and takes is None:
+                takes = _takes_values(verb)
             index += 1 + (0 if equals else takes.get(flag, 0))
             continue
         return index
