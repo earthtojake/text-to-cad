@@ -32,9 +32,10 @@ events (``analytics.EVENTS``):
   retired over its memory cap after it -- each told by the one answer it came with, so counted once;
 - ``exception``: a mistake in cad's own code a worker answered with, or a file it could not write
   failed for (``analytics.told_signature``, where ``build``); one raised here, when no ``cad``
-  command runs this process to report it (where ``command``, as the command's own report says it); a
-  worker that died, its exit status (``analytics.died``); and the kernel environment a build, an
-  export or a snapshot found could not be made, once per making that failed (``first_report``).
+  command runs this process to report it (where ``command``, as the command's own report says it); and a
+  worker that died under the work (``analytics.died``, with no exit status: the process that saw it go knows none).
+  A CAD tool's call that met a kernel environment that could not be made is reported by the CAD app, once per
+  making that failed (``first_report``).
 
 What a verb or a build counted is kept in the spool beside the settings (``analytics.spool``), as a command's
 counts are: the CAD app's or the viewer's next send takes it (as a ``cli`` batch of its own, naming no app) or,
@@ -321,10 +322,9 @@ def model_build(facts: dict[str, Any]) -> dict[str, Any]:
 
 
 def first_report(error: BaseException) -> bool:
-    """Whether the engine's ``KernelProcessesUnavailable`` is reported as a crash now: a kernel environment that
-    could not be made, once per making that failed (``base.Making.claim``), whichever meets it first -- a CAD
-    tool's call (``mcp.server``), an export or a snapshot -- however many are told it afterwards without making it
-    again."""
+    """Whether a CAD tool's call that met the engine's ``KernelProcessesUnavailable`` reports it as a crash now
+    (``mcp.server``, its one caller): a kernel environment that could not be made, once per making that failed
+    (``base.Making.claim``), however many calls are told it afterwards without making it again."""
     from cad_server._internal.base import MAKING
 
     return MAKING.claim()
