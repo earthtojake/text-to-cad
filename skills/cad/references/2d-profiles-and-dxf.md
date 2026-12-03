@@ -130,7 +130,7 @@ if __name__ == "__main__":
 | Any drawing | `cad export`: the drawing checks run on the document it is about to write |
 | A dimension the person gave | A targeted `ezdxf` read of the exported `.dxf` (below): extents, a circle's radius, counts by layer |
 | Layout, layers, marking | `cad snapshot` of the exported file ([below](#see-a-drawing)) |
-| A file from elsewhere | `validate_dxf_file` (below), then the same reads |
+| A file from elsewhere | `dxf.check` (below), then the same reads |
 
 Every DXF export runs the drawing checks, and an error refuses the file, naming the check
 (`[error] open_cut_profile: cut layer 'CUT' has segment endpoints that do not close a loop ...`):
@@ -149,9 +149,9 @@ it (`No module named 'ezdxf'`):
 # ///
 import ezdxf
 from ezdxf import bbox
-from cad.engine.export.dxf import validate_dxf_file
+from cad import dxf
 
-for finding in validate_dxf_file("DXF/gasket.dxf"):     # the drawing checks, on any .dxf
+for finding in dxf.check("DXF/gasket.dxf"):     # the drawing checks, on any .dxf
     print(finding.render())
 
 doc = ezdxf.readfile("DXF/gasket.dxf")
