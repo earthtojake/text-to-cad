@@ -6,6 +6,7 @@ import { useAnalyticsConsent, type AnalyticsConsent } from '../consent/useAnalyt
 import type { AppSetting, ColorSchemeSetting, HostAlert } from '../file-viewer/types.js';
 import type { ClipboardPort, PromptFiles, ViewerHost } from '../host/types.js';
 import { useLanguage, type LanguageSetting } from '../i18n/useLanguage.js';
+import { translator } from '../i18n/core.js';
 import type { Appearance, TabStore } from '../tab-store/index.js';
 import { UpdateButton } from '../update/UpdateButton.js';
 import { useUpdate, type UpdateCalls, type UpdateReply } from '../update/useUpdate.js';
@@ -14,28 +15,54 @@ import { useWhatsNew } from '../whats-new/useWhatsNew.js';
 /**
  * `@cad/ui/shell`: what every page with an engine behind it does the same way, whichever app it is -- ONE
  * implementation over its engine's `Workspace`, each app keeping only what is its own (the web's address, downloads
- * and clipboard; the CAD app's launch, sync and the agent's link). The person's settings (their language, their usage
- * stats answer, What's new, the notices they dismissed, and Display's Background, Navigation and Show grid, the same in
- * every view), read once and again as they change (the engine's `settings` events), never on a page's focus; cad's update (`useUpdate` over the engine's facts, heard as they change); the
- * appearance (the tab's choice over the system's colour scheme, on the document); and the host's ports a view's
+ * and clipboard; the CAD app's launch, sync and the agent's link). The person's settings (their language, their theme,
+ * their usage stats answer, whether sharing is on and cad updates itself, What's new, the notices they dismissed, and
+ * the Background, Navigation and Show grid, the same in every view), read once and again as they change (the engine's `settings` events), never on a page's focus; cad's update (`useUpdate` over the engine's facts, heard as they change); the
+ * appearance (the person's theme over the system's colour scheme, on the document); and the host's ports a view's
  * engine answers (its file actions, the usage it counts, how a Quick Edit names this computer's files).
  */
 
+/** The person's theme as the engine keeps it, for `useAppearance`: `mode` undefined until read, null where none is chosen. */
+export interface PersonTheme {
+  mode: Appearance | null | undefined;
+  write(mode: Appearance): void;
+}
+
 /**
- * The appearance: the tab's choice (Light, Dark), else the system's (`system`: the operating system's on the web, the
+ * The appearance: the theme (System, Light, Dark), else the system's (`system`: the operating system's on the web, the
  * host app's in its frame), on the document -- the class the styles compile against and the property native controls
- * read -- and the app menu's Theme row (`colorScheme`). Every page's, a share's too.
+ * read -- and Settings' Theme row (`colorScheme`). Every page's, a share's too. Where the engine keeps the person's
+ * theme (`person`) it is theirs, the same in every view of both apps; the tab's record keeps a copy, which the page's
+ * first paint reads (`index.html`) and which stands until the person's is read. A person with none kept yet whose tab
+ * holds a choice an earlier release kept there (Light or Dark) has it carried over, once. With no engine (a share's
+ * page), or one that keeps no theme (an earlier release's), the theme is the tab's.
  */
-export function useAppearance(tabStore: TabStore, system: 'light' | 'dark') {
+export function useAppearance(tabStore: TabStore, system: 'light' | 'dark', person: PersonTheme | null = null) {
   const settings = useSyncExternalStore(tabStore.settings.subscribe, tabStore.settings.getSnapshot, tabStore.settings.getSnapshot);
-  const preference: Appearance = settings.appearance;
+  const tab: Appearance = settings.appearance;
+  const kept = person?.mode;
+  const preference: Appearance = kept === undefined ? tab : kept ?? 'system';
   const scheme: 'light' | 'dark' = preference === 'light' || preference === 'dark' ? preference : system;
   useEffect(() => {
     document.documentElement.classList.toggle('dark', scheme === 'dark');
     document.documentElement.style.colorScheme = scheme;
   }, [scheme]);
-  const colorScheme = useMemo(() => ({ preference, onPreferenceChange: (value: Appearance) => tabStore.settings.update({ appearance: value }) }),
-    [preference, tabStore]);
+  // The tab's copy follows the person's theme; a tab's own choice is carried over where they have none, once a page.
+  const carried = useRef(false);
+  const write = person?.write;
+  useEffect(() => {
+    if (kept === undefined || !write) return;
+    if (kept === null) {
+      if (tab !== 'system' && !carried.current) { carried.current = true; write(tab); }
+      return;
+    }
+    if (tab !== kept) tabStore.settings.update({ appearance: kept });
+  }, [kept, tab, write, tabStore]);
+  const colorScheme = useMemo(() => ({ preference, onPreferenceChange: (value: Appearance) => {
+    carried.current = true;
+    tabStore.settings.update({ appearance: value });
+    write?.(value);
+  } }), [preference, tabStore, write]);
   return { colorScheme, scheme };
 }
 
@@ -82,7 +109,10 @@ function changed(settings: CadSettings, change: CadSettingsChange): CadSettings 
     navigation: change.navigation ? { gizmo: change.navigation.gizmo } : settings.navigation,
     grid: change.grid ? { show: change.grid.show } : settings.grid,
     language: change.language ? { locale: change.language.locale } : settings.language,
+    theme: change.theme ? { mode: change.theme.mode } : settings.theme,
     telemetry: change.telemetry && settings.telemetry ? { ...settings.telemetry, share: change.telemetry.share } : settings.telemetry,
+    auto_update: change.auto_update && settings.auto_update ? { on: change.auto_update.on } : settings.auto_update,
+    share: change.share && settings.share ? { on: change.share.on } : settings.share,
     whats_new: change.whats_new && settings.whats_new
       ? { ...settings.whats_new, seen: [...new Set([...settings.whats_new.seen, ...change.whats_new.seen])] } : settings.whats_new,
     notices: change.notices ? { dismissed: [...new Set([...settings.notices.dismissed, ...change.notices.dismissed])] } : settings.notices,
@@ -190,7 +220,20 @@ export function useViewerShell({ workspace, tabStore, system, preferred, setting
   const { locale, language } = useLanguage(settings ? settings.language.locale : undefined, choose, { preferred });
   useEffect(() => { document.documentElement.lang = locale; }, [locale]);
   const answer = useCallback((share: boolean) => write({ telemetry: { share } }), [write]);
-  const { appSettings } = useAnalyticsConsent((settings?.telemetry ?? null) as AnalyticsConsent | null, answer, locale);
+  const { appSettings: telemetry } = useAnalyticsConsent((settings?.telemetry ?? null) as AnalyticsConsent | null, answer, locale);
+  // Settings' other switches the engine keeps: whether sharing is on (Privacy), and whether cad updates itself
+  // (Updates), each where the engine says it (none where cad cannot update itself, or for the CAD app).
+  const sharing = settings?.share ?? null;
+  const automatic = settings?.auto_update ?? null;
+  const appSettings = useMemo<AppSetting[] | undefined>(() => {
+    const t = translator(locale);
+    const rows: AppSetting[] = [...(telemetry ?? []),
+      ...(sharing ? [{ id: 'sharing', section: 'privacy' as const, label: t('settings.sharing'), info: t('settings.sharingInfo'), checked: sharing.on,
+        onCheckedChange: (on: boolean) => write({ share: { on } }) }] : []),
+      ...(automatic ? [{ id: 'autoUpdate', section: 'updates' as const, label: t('settings.autoUpdate'), info: t('settings.autoUpdateInfo'),
+        checked: automatic.on, onCheckedChange: (on: boolean) => write({ auto_update: { on } }) }] : [])];
+    return rows.length ? rows : undefined;
+  }, [telemetry, sharing, automatic, locale, write]);
   const see = useCallback((seen: readonly string[]) => write({ whats_new: { seen } }), [write]);
   const whatsNew = useWhatsNew(settings?.whats_new ?? null, see);
   // The notices dismissed: none where the settings cannot be read (a notice is said rather than lost).
@@ -218,7 +261,14 @@ export function useViewerShell({ workspace, tabStore, system, preferred, setting
   const updater = useUpdate(calls, initial, { instance: initial?.instance, followed, notices,
     restartForSkills: updates.restartForSkills ?? false, onRestarted: updates.onRestarted });
 
-  const { colorScheme, scheme } = useAppearance(tabStore, system);
+  // The theme: the person's, which a tab's choice an earlier release kept is carried over to; the tab's alone where
+  // the engine keeps none (an earlier engine's).
+  const kept = settings === null ? undefined : settings.theme;
+  const keepsTheme = kept !== null;
+  const themeMode = kept ? kept.mode as Appearance | null : undefined;
+  const writeTheme = useCallback((mode: Appearance) => write({ theme: { mode } }), [write]);
+  const person = useMemo<PersonTheme | null>(() => (keepsTheme ? { mode: themeMode, write: writeTheme } : null), [keepsTheme, themeMode, writeTheme]);
+  const { colorScheme, scheme } = useAppearance(tabStore, system, person);
 
   // The host's ports the engine answers: the file menu's (Copy path, Reveal, Copy link, Open in), what a person used,
   // counted where the engine counts usage, and the folders a Quick Edit names this computer's files from (the folder
