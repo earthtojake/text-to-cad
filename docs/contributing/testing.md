@@ -253,7 +253,7 @@ its pull request. The tier holds:
   Windows, macOS and Linux, each on a private computer, with cad from this tree's wheel and the plugin
   from this tree's `latest` copy: an install, the script again, and a migration from the state
   0.11.10's installer left. It is the one test of what cad does in agent apps on Windows, where the
-  unit tests of its table of apps (`tests/python/packages/cad_server/plugin/`, stand-in programs) are
+  unit tests of its table of apps (`tests/python/packages/cad/plugin/`, stand-in programs) are
   skipped. It cannot test the desktop apps (they need a person) or GitHub's `latest`
   branch, which before a release is the last release's. About 10 minutes a system.
 - **The update rehearsal** (`scripts/test/rehearse-update.py`): the one test of the move every

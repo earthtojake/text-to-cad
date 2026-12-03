@@ -322,7 +322,7 @@ class PluginSwitchTest(Case):
         ``RUN_SECONDS``, a hard stop armed for them before the run begins and let go as the command ends
         (``plugin_catch_up.HardStop``), and keeps how it ended in the server's record; typed by a person, or under the
         name an earlier release gives its server's run (``CAD_INSTALL_ATTEMPT``), it runs as long as it runs. What it runs, the
-        deadline's effect and the stop's are ``tests/python/packages/cad_server/plugin/test_command.py``'s."""
+        deadline's effect and the stop's are ``tests/python/packages/cad/plugin/test_command.py``'s."""
         from cad._update import plugin_catch_up
         from cad._plugin import run
 

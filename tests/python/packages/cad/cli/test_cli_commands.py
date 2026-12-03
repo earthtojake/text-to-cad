@@ -79,7 +79,7 @@ class TheCommandTable(unittest.TestCase):
         """``cad update auto``, ``cad plugin install`` and ``cad plugin update [auto]``; ``cad auto-update`` and ``cad
         plugin auto-update`` answer as commands that never existed (no release had them), and ``cad plugin install``
         takes no options. Only its help and its usage errors are asked here: the command itself changes the agent apps
-        of the computer it runs on (``tests/python/packages/cad_server/plugin`` runs it on a computer of its own). So
+        of the computer it runs on (``tests/python/packages/cad/plugin`` runs it on a computer of its own). So
         that a parser that one day took one of these lines would not run it on this one, they are asked in a home of
         their own, with nothing on PATH."""
         scratch = tempfile.TemporaryDirectory()

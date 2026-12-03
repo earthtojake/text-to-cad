@@ -1,4 +1,4 @@
-"""Shared fixtures for the engine's store suite (``tests/python/packages/cad_server/engine/test_xbf_store.py``,
+"""Shared fixtures for the engine's store suite (``tests/python/packages/cad/viewer/test_xbf_store.py``,
 ``test_store_keeping.py``): the models its tests build, and ``StoreCase``, the class engine each file's tests run
 through, with a state and a cache folder of its own. A model's store is its ``.xbf``; the cache folder holds no copy
 of it (``copies``).

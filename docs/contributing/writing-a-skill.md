@@ -218,7 +218,7 @@ for word, and tests keep the copies from drifting:
   install script, and no skill pre-approves a tool (`allowed-tools`). A new skill copies the block
   from one beside it.
   It changes only with a person's approval ([below](#what-changes-only-with-a-persons-approval)).
-- **Commands replaced, not kept** (`tests/python/packages/cad_server/test_cli.py` holds the table): a command
+- **Commands replaced, not kept** (`tests/python/packages/cad/cli/test_cli.py` holds the table): a command
   or an option the skills stop using answers in one line with the one that replaced it, from one table
   (`_hint`, in `packages/cad/src/cad/_cli/__init__.py`); a library spelling keeps working, with a
   warning, for at least one minor release. Say so in the pull request that replaces it.

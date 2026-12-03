@@ -41,8 +41,8 @@ from typing import Callable, Iterable
 
 ROOT = Path(__file__).resolve().parents[2]
 
-# The three packages' suites, one folder each under it: the library's (cad), the server's
-# (cad_server) and the shim's (cad_mcp). The packages jobs run them all.
+# The packages' suites, one folder each under it: cad's (its tests in the folders of the packages they test,
+# as its source is), and the integrations' own. The packages jobs run them all.
 PACKAGES_SUITE = "tests/python/packages"
 POLICY_SUITE = "tests/python/global"
 SKILL_SUITES = "tests/python/skills"
@@ -226,7 +226,7 @@ RULES: tuple[Rule, ...] = (
     # Its references, the command's read off its parsers and the library's off its declarations, each held to
     # its generator by its own test (the code they describe is a package's, which runs the packages' suites).
     Rule(("apps/docs/src/lib/docs/cli-reference.generated.json",),
-         select(packages=[f"{PACKAGES_SUITE}/cad_server/test_cli_reference.py"])),
+         select(packages=[f"{PACKAGES_SUITE}/cad/cli/test_cli_reference.py"])),
     Rule(("apps/docs/src/lib/docs/library-reference.generated.json",),
          select(packages=[f"{PACKAGES_SUITE}/cad/test_library_reference.py"])),
     # The install guide and the migration guides are pages of the documentation site, which its
@@ -396,7 +396,7 @@ def _heavy(paths: list[str], suite: str) -> list[str]:
 
 
 # The packages' own suites: a changed test file under one is run first, ahead of its job's suite.
-_PACKAGE_TEST = re.compile(rf"{re.escape(PACKAGES_SUITE)}/(?:cad|cad_server|cad_mcp)/(?:.*/)?test[^/]*\.py\Z")
+_PACKAGE_TEST = re.compile(rf"{re.escape(PACKAGES_SUITE)}/cad/(?:.*/)?test[^/]*\.py\Z")
 
 
 # How many test files a change may touch and still have them run before the suite: past it the

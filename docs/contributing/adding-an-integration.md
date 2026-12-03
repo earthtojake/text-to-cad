@@ -105,13 +105,13 @@ write code for that tool: OCP is a dependency of `build123d`, not an integration
       `cad <name> <operation> [FILE]`, generated from the function (`cad/_cli/integrations.py`).
       Its module, `cad/_cli/<name>.py`, is a copy of `cli/mujoco.py` with the name changed. Pin
       both in `tests/python/packages/cad/test_registry.py` and, under
-      `tests/python/packages/cad_server/`, `test_cli_commands.py` and `test_public_surface.py`. What a
+      `tests/python/packages/cad/cli/`, `test_cli_commands.py` and `test_public_surface.py`. What a
       document type does for a verb is the type's operation, never here: an operation lives in one place
       (law 26).
 - [ ] **Our code**, in `packages/cad/src/cad/<name>/` for the library's side (helpers that take the
       tool's objects; producers in `_producers.py`, gathered in `cad.registry._producers`), and in
       `cad_server` for a program the `cad` command runs. It imports only its own extra's dependencies and
-      re-exports nothing of the tool. `tests/python/packages/cad_server/test_core_imports.py` holds
+      re-exports nothing of the tool. `tests/python/packages/cad/test_core_imports.py` holds
       the package to the registry: add the name to `cad._INTEGRATIONS`
       (`packages/cad/src/cad/__init__.py`) and the modules the extra brings to the test's
       `EXTRA_MODULES`; it also holds `distributions`, `python` and `platforms` to the extra's

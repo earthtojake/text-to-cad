@@ -503,7 +503,7 @@ class ThroughTheViewerTest(unittest.TestCase):
         # once, by the viewer or the next command, as any build a worker kept.
         self.assertEqual(self.run_in("dies.py").returncode, 1)
         # A Python caller that imports the server, its observer attached: its worker's facts count its build, once.
-        caller = self.run_in("-c", "import cad_server, plate; print(plate.plate.build().ok)")
+        caller = self.run_in("-c", "import cad._viewer, plate; print(plate.plate.build().ok)")
         self.assertEqual(caller.stdout.split(), ["True"], caller.stderr)
         counted = self.spooled(6)
         # The command counts as it ends; the viewer what the workers kept, as it tends itself: in no fixed order.

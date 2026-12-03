@@ -653,7 +653,7 @@ class Arriving(unittest.TestCase):
 
     def setUp(self) -> None:
         from cad._telemetry import send as telemetry_send
-        from tests.python.packages.cad_server import test_arrival
+        from tests.python.packages.cad.compat import test_arrival
 
         root = Path(os.path.realpath(tempfile.mkdtemp(prefix="cad-arrival-")))
         self.addCleanup(shutil.rmtree, root, True)

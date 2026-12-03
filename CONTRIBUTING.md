@@ -183,7 +183,7 @@ scripts/install/dev_install.py --release       # back to the published release, 
 **To add an agent app, or correct one**, change its row of `APPS`, cad's one table of apps
 (`packages/cad/src/cad/_plugin/apps.py`), and say in the row's comment how its commands were
 checked: the vendor's documentation (its address), the CLI's own `--help`, or a run. Change its test
-in `tests/python/packages/cad_server/plugin/test_apps.py`, which runs the command against stand-in
+in `tests/python/packages/cad/plugin/test_apps.py`, which runs the command against stand-in
 app commands (`tests/python/support/agent_apps.py`), and its entry in
 [docs/install.md](docs/install.md) (install, update and remove by hand); a new app is also named in
 the README and the homepage's copy. Every test of the command runs it in a temporary home (the

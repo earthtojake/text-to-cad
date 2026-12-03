@@ -22,7 +22,7 @@ Regenerate with (from the repository root):
 
 Both outputs are committed: the UI's tests hand the JSON to the page's stand-in for the
 view core (no unit test loads the module), and the `.dxf` is what makes the JSON
-reproducible; ``tests/python/packages/cad_server/viewer/test_drawing_fixtures.py``
+reproducible; ``tests/python/packages/cad/viewer/test_drawing_fixtures.py``
 holds the JSON to what the core draws of the `.dxf`.
 """
 

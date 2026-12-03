@@ -255,7 +255,7 @@ the agents running them reach for them, and nothing shipped later can change wha
    that is all uv goes by.
 
    And `api.texttocad.dev/v1/notices` keeps answering `{"notices": [...]}`.
-   `tests/python/packages/cad_server/test_update_handshake.py` holds the lines, what this release
+   `tests/python/packages/cad/update/test_update_handshake.py` holds the lines, what this release
    sends in `told`, and the record against `update_handshake.json`, so a change to any of them is
    made on purpose. It lasts as long as the releases that update this way are to update by
    themselves. This is what lets everything else about the

@@ -157,7 +157,7 @@ class EveryTestRunsInCI(unittest.TestCase):
     def test_the_shards_of_a_suite_are_all_of_it(self):
         # A matrix written by hand could leave a shard out, and its tests with it: the packages
         # jobs take theirs from the selector, which names every shard of however many there are.
-        for selected in (route(), selector.outputs(selector.EVERYTHING), route(a_test_in(f"{PACKAGES}/cad_mcp"))):
+        for selected in (route(), selector.outputs(selector.EVERYTHING), route(a_test_in(f"{PACKAGES}/cad/mcp/stdio"))):
             for platform in selector.SHARDS:
                 shards = json.loads(selected[f"{platform}_shards"])
                 self.assertEqual(shards, [f"{index}/{len(shards)}" for index in range(1, len(shards) + 1)])
@@ -587,7 +587,7 @@ class ChangesRunWhatCanBreak(unittest.TestCase):
                 self.assertEqual(route(path)["full"], "false")
 
     def test_a_test_file_runs_itself_and_a_helper_its_suite(self):
-        test = a_test_in(f"{PACKAGES}/cad_server")
+        test = a_test_in(f"{PACKAGES}/cad/cli")
         selected = route(test)
         self.assertEqual(selected["packages_tests"], test)
         self.assertEqual(jobs_for(test), jobs_on("packages"))
@@ -602,21 +602,21 @@ class ChangesRunWhatCanBreak(unittest.TestCase):
                 self.assertEqual(jobs_for(a_test_in(f"{PACKAGES}/{suite}")), jobs_on(flag))
 
     def test_a_deleted_test_file_has_nothing_left_to_run(self):
-        self.assertEqual(jobs_for(f"{PACKAGES}/cad_server/test_gone_for_good.py"), set())
+        self.assertEqual(jobs_for(f"{PACKAGES}/cad/cli/test_gone_for_good.py"), set())
 
     def test_mixed_changes_take_the_union(self):
-        test, page = a_test_in(f"{PACKAGES}/cad_mcp"), "apps/docs/src/app/page.tsx"
+        test, page = a_test_in(f"{PACKAGES}/cad/mcp/stdio"), "apps/docs/src/app/page.tsx"
         self.assertEqual(jobs_for(test, page, "README.md"), jobs_for(test) | jobs_for(page))
         self.assertEqual(route("README.md", "some/new/kind/of.file")["full"], "true")
 
     def test_the_tests_a_change_touches_run_first(self):
         # A break in a pull request's own test reports in a minute or two, not at the suite's end.
-        module, first, second = "packages/cad/src/cad/__init__.py", a_test_in(f"{PACKAGES}/cad_mcp"), a_test_in(f"{PACKAGES}/cad_server")
+        module, first, second = "packages/cad/src/cad/__init__.py", a_test_in(f"{PACKAGES}/cad/cli"), a_test_in(f"{PACKAGES}/cad/mcp/stdio")
         self.assertEqual(route(module, first, second)["changed_tests"], f"{first} {second}")
         # ...but not when they are all the suite step runs anyway, nor a file that is gone, nor one
         # of a suite another job owns.
         self.assertEqual(route(first)["changed_tests"], "")
-        self.assertEqual(route(module, f"{PACKAGES}/cad_server/test_gone_for_good.py")["changed_tests"], "")
+        self.assertEqual(route(module, f"{PACKAGES}/cad/cli/test_gone_for_good.py")["changed_tests"], "")
         self.assertEqual(route(module, a_test_in(f"{PACKAGES}/fea"))["changed_tests"], "")
         self.assertEqual(route("VERSION", first)["changed_tests"], first)
         # ...nor more of them than is a quick answer: that many would be the suite run twice.
@@ -698,7 +698,7 @@ class ChangesRunWhatCanBreak(unittest.TestCase):
         robot = route("packages/ui/src/renderers/robot/__fixtures__/anything.json")
         self.assertEqual(robot["packages_tests"], route("packages/ui/src/renderers/robot/RobotRenderer.jsx")["packages_tests"])
         # The site's copies of the references run the tests that hold each to its generator.
-        for copy, test in (("cli-reference", "cad_server/test_cli_reference.py"),
+        for copy, test in (("cli-reference", "cad/cli/test_cli_reference.py"),
                            ("library-reference", "cad/test_library_reference.py")):
             self.assertEqual(route(f"apps/docs/src/lib/docs/{copy}.generated.json")["packages_tests"],
                              f"{PACKAGES}/{test}")

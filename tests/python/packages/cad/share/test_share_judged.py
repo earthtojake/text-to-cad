@@ -24,7 +24,7 @@ from pathlib import Path
 from typing import Any
 from unittest import mock
 
-from tests.python.packages.cad_server.test_share import (NO_PROXY, STL, URDF, Service, _sha, _write, _zipped)
+from tests.python.packages.cad.share.test_share import (NO_PROXY, STL, URDF, Service, _sha, _write, _zipped)
 from tests.python.support import viewer_service
 from tests.python.support.paths import SOURCE_PATH, add_sources
 

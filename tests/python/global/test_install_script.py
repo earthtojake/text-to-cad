@@ -4,7 +4,7 @@ Each test runs install.py in a fresh temporary home with stand-in programs on PA
 uv, pipx, curl, a ``cad``), which record how they were called and change nothing else. No real app, network, uv or cad
 runs: every proxy is a closed port, and a failure's report goes to a stand-in receiver on loopback (``Receiver``).
 What the plugin's step does in each agent app, and the terminal's logo and live line, are tested where cad's own table
-of apps is (``tests/python/packages/cad_server/plugin``): here that step is the stand-in ``cad``.
+of apps is (``tests/python/packages/cad/plugin``): here that step is the stand-in ``cad``.
 
 ``run_install`` runs the checkout's own file, which reports nothing (a development run); ``run_hosted`` a copy alone
 in a folder, as the hosted one is run.

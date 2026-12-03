@@ -35,7 +35,7 @@ guide records what the types so far needed, and is no template for the next.
       (`packages/cad/src/cad/__init__.py`). Put here only what takes paths, plain values or our own
       types (the signature rule, law 24): its reader, its check (`validate`, ...), its
       standard's own vocabulary. It imports no third-party library; a helper that takes a tool's
-      objects is that integration's. `tests/python/packages/cad_server/test_core_imports.py` holds
+      objects is that integration's. `tests/python/packages/cad/test_core_imports.py` holds
       both.
 - [ ] **Its operations.** Every operation it lists must run through the verb that runs it, as a
       function (`cad.export`, `cad.inspect`, ...: `cad.registry.VERBS`) and as a command (`cad export
@@ -51,7 +51,7 @@ guide records what the types so far needed, and is no template for the next.
 - [ ] **Its command line.** Each operation's runner is made in `cad/_cli/document_types.py`
       (`OPERATIONS`): a check's options are generated from its function's signature, and one that needs
       a parser of its own gets one there. Pin the verbs' commands of the type in
-      `tests/python/packages/cad_server/test_cli_commands.py`.
+      `tests/python/packages/cad/cli/test_cli_commands.py`.
 - [ ] **The viewer.** A renderer for its view in `packages/ui/src/renderers/` (or an existing one's
       registration), listed in `cadRenderers` (`packages/ui/src/cad-viewer/OffscreenPicture.tsx`) and
       designed as [Designing its viewer](#designing-its-viewer) says; its icon

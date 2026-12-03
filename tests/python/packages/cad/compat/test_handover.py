@@ -27,7 +27,7 @@ from cad._update import newest as updates
 from cad._compat.bridge import arrival, install_script, installations
 from cad._update import plugin_catch_up
 from cad._telemetry import send as telemetry_send
-from tests.python.packages.cad_server import test_arrival
+from tests.python.packages.cad.compat import test_arrival
 from tests.python.support.agent_apps import PluginRuns
 
 OLD, X, Y = "0.11.10", "0.12.0", "0.12.1"
