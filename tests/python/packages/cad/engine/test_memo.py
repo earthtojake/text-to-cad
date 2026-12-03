@@ -1,6 +1,6 @@
 """The kernel memo as the engine holds it: a hit is the first run's objects, booleans
 leave their inputs alone and write their own p-curves, a hit's restore costs what
-changed, a container registers at its children's cost, a maker a model runs is a call."""
+changed, a container registers and is forgotten at its children's cost, a maker a model runs is a call."""
 
 from __future__ import annotations
 
@@ -239,6 +239,35 @@ class RegistrationCostTest(MemoCase):
         self.assertTrue(all(memo._SUBS.get(sub) is memo._REGISTRY[part.wrapped.TShape()]
                             for part in parts for sub in mapped(part.wrapped)[1]))
         self.assertIs(memo._SUBS.get(assembly.wrapped.TShape()), memo._REGISTRY[assembly.wrapped.TShape()])
+
+    def test_a_container_forgotten_while_its_parts_are_kept_walks_its_children_alone(self) -> None:
+        from build123d import Compound, Pos, Solid
+
+        def parts():
+            return [Solid.make_box(1, 2, 3), Pos(5, 0, 0) * Solid.make_cylinder(1, 2)]
+
+        def model(gap):
+            made = parts()
+            return made, Compound(children=[*made, Pos(gap, 9, 0) * Solid.make_box(1, 1, 1)])
+
+        (made, first), _, _ = _run(model, 1.0)
+        held = {sub: memo._SUBS[sub] for part in made for sub in memo._mapped(part.wrapped)[1]}
+        walked: list = []
+        mapped = memo._mapped
+
+        def walking(handle):
+            found = mapped(handle)
+            walked.extend(found[1])
+            return found
+
+        with mock.patch.object(memo, "_mapped", side_effect=walking):
+            for gap in [2.0 + i for i in range(memo.RUNS_KEPT + 1)]:
+                (again, _assembly), _, _ = _run(model, gap)
+        self.assertIs(again[0], made[0], "the parts are kept")
+        self.assertNotIn(first.wrapped.TShape(), memo._SUBS, "the first container is forgotten")
+        below = set(held) - {part.wrapped.TShape() for part in made}
+        self.assertFalse(below & set(walked), "the kept parts' sub-shapes are not walked")
+        self.assertTrue(all(memo._SUBS.get(sub) is root for sub, root in held.items()))
 
 
 class CastTest(MemoCase):
