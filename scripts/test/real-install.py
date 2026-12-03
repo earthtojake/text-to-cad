@@ -570,8 +570,6 @@ def main(argv: list[str] | None = None) -> int:
         kernel = [f'{line}; extra == "build123d"' for line in project["project"]["optional-dependencies"]["build123d"]]
         for wheel in built.glob("*.whl"):
             rc.rewrite(wheel, wheels, VERSION, requires=kernel if wheel.name.startswith("cad-") else None)
-        for wheel in (built / "libcad").glob("*.whl"):  # libcad, which cad requires, at its own version
-            shutil.copy2(wheel, wheels / wheel.name)
         say("note  no --wheels: this tree's wheels built from the source, with no packaged client (the pages' "
             "links are checked for their token alone)")
     else:

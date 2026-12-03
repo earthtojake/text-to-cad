@@ -959,9 +959,9 @@ jobs:
 
   # libcad held to this checkout's engine (scripts/test/test-libcad.sh): the run's module, the core built natively
   # on the kernel cad's wheel carries (on OCCT's WebAssembly build's headers, from the cache the run's module build
-  # filled), and the package's wheel with the run's library for Linux x86_64 (libcad-build's, linked in the
+  # filled), and cad's wheel for Linux x86_64 with the run's library and module in it (libcad-build's, linked in the
   # manylinux_2_28 image as the published wheel's is), on fixture models the runner builds, as .xbf and as STEP: the
-  # wheel installed fresh, its unit tests, the parity, the bars and the damaged files. About fifteen minutes.
+  # wheel installed fresh, the core's unit tests, the parity, the bars and the damaged files. About fifteen minutes.
   libcad:
     name: libcad
     needs: [changes, libcad-build]
@@ -1001,15 +1001,15 @@ jobs:
           libs=$(python -c 'import sysconfig; print(sysconfig.get_paths()["purelib"])')/cadquery_ocp_novtk.libs
           packages/libcad/tools/native.sh "$RUNNER_TEMP/occt-wasm/include/opencascade" "$libs" "$RUNNER_TEMP/libcad-engine.so"
 
-      - name: Build the package's wheel
+      - name: Build cad's wheel
         timeout-minutes: 10
-        run: packages/libcad/scripts/wheel.sh "$RUNNER_TEMP/libcad-wheels"
+        run: python scripts/release/wheel_contents.py build "$RUNNER_TEMP/cad-wheel" --platform manylinux_2_28_x86_64
 
       - name: Hold libcad to the engine
         timeout-minutes: 40
         run: |
           scripts/test/test-libcad.sh packages/libcad/dist/libcad.wasm "$RUNNER_TEMP/libcad-engine.so" \
-            "$RUNNER_TEMP"/libcad-wheels/libcad-*-linux_*.whl
+            "$RUNNER_TEMP"/cad-wheel/cad-*-py3-none-manylinux_2_28_x86_64.whl
 
   # ---- integration: what ships, and the viewer it serves -----------------------------------------
 
@@ -1058,8 +1058,8 @@ jobs:
 
       # The server ships the JS it executes as package data. A package-data glob that stops
       # matching produces a wheel that imports fine and fails on a user's machine, so the
-      # wheels (the library's, the server's and the shim's) are built and inspected here rather
-      # than trusted.
+      # wheels (cad's for this system, with libcad's library and module in it, and its aliases') are built and
+      # inspected here rather than trusted.
       - name: Check the wheels' contents
         timeout-minutes: 10
         env:

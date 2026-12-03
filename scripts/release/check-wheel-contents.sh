@@ -2,10 +2,18 @@
 set -euo pipefail
 
 # Assert the four projects' wheels carry what they must, and only their own packages: cad's (the library,
-# the server and the shim), and its aliases' (cad-server, cad-mcp, cadgen), which carry nothing but cad at
-# the release and the commands each shipped until 0.11.11 (cad-server's `cad`, cad-mcp's `cad-mcp`). And the
-# libcad wheel cad requires, built from what packages/libcad/dist holds (its native library and the page's module
-# built first: packages/libcad/README.md); cad's wheel carries the page's own copy of its module beside the page.
+# the server and the shim, and libcad, the core every kernel file is read with), and its aliases' (cad-server,
+# cad-mcp, cadgen), which carry nothing but cad at the release and the commands each shipped until 0.11.11
+# (cad-server's `cad`, cad-mcp's `cad-mcp`).
+#
+# cad's wheel is a platform's: in cad/_libcad, the native library of its platform, the page's modules with their
+# manifest, OCCT's licence texts and the digest of the core's sources, built in packages/libcad and laid in by
+# wheel_contents.py build (packages/libcad/README.md says how to build them). With no argument, it is built here for
+# this machine, from what packages/libcad/dist holds, so a missing library or module fails here, in one line. Given
+# wheels (CAD_WHEEL...: a release's, one a platform), each is held instead, its runtime to this checkout's bundle.
+# No sdist of cad ships: one holds no core, and a wheel built from it is refused, which is checked too.
+#
+#   scripts/release/check-wheel-contents.sh [CAD_WHEEL...]
 #
 # The server ships JavaScript it serves (the viewer's built client, the CAD app page) and
 # non-Python data it reads (collation.json); the library ships the page `serve` shows a document
@@ -18,9 +26,9 @@ set -euo pipefail
 # code 0).
 #
 # So: build each in clean scratch, require the paths, keep each wheel to its own top-level
-# packages, and compare every runtime file's bytes with the bundled source. The release builds each wheel
+# packages, and compare every runtime file's bytes with the bundled source. The release builds each alias's wheel
 # from its sdist (`python -m build`), so each is built that way too and must hold exactly the files of the
-# wheel built from source: a file the sdist leaves out (the .pth, the runtime) ships missing otherwise. Reusing setuptools'
+# wheel built from source: a file the sdist leaves out ships missing otherwise. Reusing setuptools'
 # build/lib can retain obsolete hashed viewer chunks even after the source bundle removed them.
 # The viewer client is NOT committed (scripts/bundle/pages.sh --viewer writes it
 # right before the build), so this is the only gate proving it made the wheel.
@@ -141,7 +149,22 @@ REQUIRED=(
   "cad/_mcp/stdio/__init__.py"
   "cad/_mcp/stdio/transport.py"
   "cad/_mcp/stdio/protocol.py"
+  # libcad, which every kernel file is read with: its loader, the page's modules with their manifest, OCCT's licence
+  # texts beside them and on their own, and the digest of the core's sources. The native library is the wheel's
+  # platform's (below).
+  "cad/_libcad/__init__.py"
+  "cad/_libcad/_modules.py"
+  "cad/_libcad/SOURCES"
+  "cad/_libcad/modules/manifest.json"
+  "cad/_libcad/modules/libcad.wasm"
+  "cad/_libcad/modules/NOTICE.txt"
+  "cad/_libcad/modules/LICENSE_LGPL_21.txt"
+  "cad/_libcad/modules/OCCT_LGPL_EXCEPTION.txt"
+  "cad/_libcad/licenses/NOTICE.txt"
+  "cad/_libcad/licenses/LICENSE_LGPL_21.txt"
+  "cad/_libcad/licenses/OCCT_LGPL_EXCEPTION.txt"
 )
+CAD_WHEELS=("$@")
 
 rm -rf "$OUT_DIR"
 mkdir -p "$OUT_DIR"
@@ -149,8 +172,7 @@ BUILD_SCRATCH="$(mktemp -d "${TMPDIR:-/tmp}/wheel-build.XXXXXX")"
 trap 'rm -rf "$BUILD_SCRATCH"' EXIT
 
 # check PROJECT DISTRIBUTION TOP REQUIRED...: build packages/PROJECT's wheel, and hold it to the paths it
-# must carry and to TOP, the top-level entries it may hold beside its dist-info (its packages, its .pth and module;
-# none for an alias); then build it as the release does, its sdist and a wheel from that, which must hold
+# must carry and to TOP (hold); then build it as the release does, its sdist and a wheel from that, which must hold
 # the same files.
 check() {
   local project="$1" distribution="$2" top="$3"
@@ -172,8 +194,36 @@ check() {
   fi
   wheel="${wheels[0]}"
   echo "Built $(basename "$wheel")"
+  hold "$project" "$distribution" "$top" "$wheel" "$@"
 
-  listing="$OUT_DIR/$label-contents.txt"
+  # The release's way: the sdist, and the wheel built from it (`python -m build`, no flag).
+  local released="$BUILD_SCRATCH/released-$label"
+  "$PYTHON_BIN" -m build --outdir "$released" "$BUILD_SCRATCH/$project" >"$OUT_DIR/$label-sdist-build.log" 2>&1 || {
+    echo "The $project sdist, or the wheel built from it, failed:" >&2
+    tail -40 "$OUT_DIR/$label-sdist-build.log" >&2
+    exit 1
+  }
+  local from_sdist=("$released/$distribution"-[0-9]*.whl)
+  "$PYTHON_BIN" -c "
+import sys, zipfile
+with zipfile.ZipFile(sys.argv[1]) as zf:
+    sys.stdout.write('\n'.join(sorted(zf.namelist())) + '\n')
+" "${from_sdist[0]}" > "$OUT_DIR/$label-sdist-contents.txt"
+  if ! diff -u "$listing" "$OUT_DIR/$label-sdist-contents.txt" >&2; then
+    echo "The $project wheel built from its sdist differs from the one built from source (above):" >&2
+    echo "the sdist leaves out what the wheel needs; check MANIFEST.in and the package data." >&2
+    exit 1
+  fi
+}
+
+# hold PROJECT DISTRIBUTION TOP WHEEL REQUIRED...: WHEEL carries the paths REQUIRED names, and beside its dist-info
+# only TOP, the top-level entries it may hold (its packages, its .pth and module; none for an alias), and no
+# engine test golden. Leaves its listing in $listing.
+hold() {
+  local project="$1" distribution="$2" top="$3" wheel="$4"
+  local label="${project//\//-}"
+  shift 4
+  listing="$OUT_DIR/$label-$(basename "$wheel" .whl)-contents.txt"
   "$PYTHON_BIN" -c "
 import sys, zipfile
 with zipfile.ZipFile(sys.argv[1]) as zf:
@@ -214,25 +264,6 @@ with zipfile.ZipFile(sys.argv[1]) as zf:
     printf '%s\n' "$shipped_goldens" >&2
     exit 1
   fi
-
-  # The release's way: the sdist, and the wheel built from it (`python -m build`, no flag).
-  local released="$BUILD_SCRATCH/released-$label"
-  "$PYTHON_BIN" -m build --outdir "$released" "$BUILD_SCRATCH/$project" >"$OUT_DIR/$label-sdist-build.log" 2>&1 || {
-    echo "The $project sdist, or the wheel built from it, failed:" >&2
-    tail -40 "$OUT_DIR/$label-sdist-build.log" >&2
-    exit 1
-  }
-  local from_sdist=("$released/$distribution"-[0-9]*.whl)
-  "$PYTHON_BIN" -c "
-import sys, zipfile
-with zipfile.ZipFile(sys.argv[1]) as zf:
-    sys.stdout.write('\n'.join(sorted(zf.namelist())) + '\n')
-" "${from_sdist[0]}" > "$OUT_DIR/$label-sdist-contents.txt"
-  if ! diff -u "$listing" "$OUT_DIR/$label-sdist-contents.txt" >&2; then
-    echo "The $project wheel built from its sdist differs from the one built from source (above):" >&2
-    echo "the sdist leaves out what the wheel needs; check MANIFEST.in and the package data." >&2
-    exit 1
-  fi
 }
 
 # An alias, packages/aliases/PROJECT: its dist-info alone, and cad at the release (a project that declares
@@ -271,82 +302,106 @@ PY
 check_alias cad-server cad_server "" "cad=cad._cli:main"
 check_alias cad-mcp cad_mcp "" "cad-mcp=cad._mcp.stdio.transport:main"
 check_alias cadgen cadgen "build123d kernel" ""
-# cad's last: the runtime checks below read its wheel and listing.
-check cad cad "cad|cadgen|cad_server|cad\.pth|cad\.start" "${REQUIRED[@]}"
-
-# The server's runtime. A nested-glob failure usually loses MANY files at once rather than one, so
-# report the count too: it distinguishes "one file moved" from "package-data is not matching".
-runtime_count="$(grep -c '^cad/_static/' "$listing" || true)"
-
-# The runtime is exactly the stages the bundler builds: an entry beside them (a folder a retired
-# stage left in a checkout, which package-data ships whole) is a file the wheel carries that
-# nothing builds, and the byte comparison below would pass it, since it is in the source too.
-expected_runtime="$("$REPO_ROOT/scripts/bundle/pages.sh" --print-outputs | sed 's|.*/||' | sort -u)"
-shipped_runtime="$(sed -n 's|^cad/_static/\([^/]*\).*|\1|p' "$listing" | sort -u)"
-if [ "$shipped_runtime" != "$expected_runtime" ]; then
-  echo "The cad wheel's cad/_static holds $(echo $shipped_runtime); the bundler builds $(echo $expected_runtime)." >&2
-  echo "Rebuild it with scripts/bundle/bundle.sh, which removes what no stage builds." >&2
-  exit 1
+# cad's: the wheels given, else one built here for this machine (wheel_contents.py build, the core laid in).
+if [ "${#CAD_WHEELS[@]}" -eq 0 ]; then
+  echo "Building the cad wheel for its content check..."
+  built="$("$PYTHON_BIN" "$SCRIPT_DIR/wheel_contents.py" build "$OUT_DIR" 2>"$OUT_DIR/cad-build.log")" || {
+    echo "The cad wheel's build failed:" >&2
+    tail -40 "$OUT_DIR/cad-build.log" >&2
+    exit 1
+  }
+  CAD_WHEELS=("$built")
+  echo "Built $(basename "$built")"
 fi
 
-"$PYTHON_BIN" "$SCRIPT_DIR/wheel_contents.py" verify "$wheel" "$REPO_ROOT/packages/cad"
+# No sdist of cad ships (it holds no core): one built anyway makes no wheel, and says why in one line, rather than a
+# cad that reads no file.
+"$PYTHON_BIN" "$SCRIPT_DIR/wheel_contents.py" stage "$REPO_ROOT/packages/cad" "$BUILD_SCRATCH/cad-sdist"
+if "$PYTHON_BIN" -m build --outdir "$BUILD_SCRATCH/cad-sdist-out" "$BUILD_SCRATCH/cad-sdist" >"$OUT_DIR/cad-sdist-build.log" 2>&1; then
+  echo "A wheel of cad built from its sdist, which holds no native library, was not refused:" >&2
+  ls "$BUILD_SCRATCH/cad-sdist-out" >&2
+  exit 1
+fi
+grep -q "cad's wheel carries libcad's native library" "$OUT_DIR/cad-sdist-build.log" || {
+  echo "A wheel of cad built from its sdist failed, but not with setup.py's line on the native library:" >&2
+  tail -20 "$OUT_DIR/cad-sdist-build.log" >&2
+  exit 1
+}
 
-# cad requires libcad at exactly its tree's version (packages/libcad/VERSION).
-occt_version="$(tr -d '[:space:]' < "$REPO_ROOT/packages/libcad/VERSION")"
-"$PYTHON_BIN" - "$wheel" "$occt_version" <<'PY' || exit 1
-import sys, zipfile
-wheel, version = sys.argv[1], sys.argv[2]
-with zipfile.ZipFile(wheel) as archive:
-    metadata = next(archive.read(name).decode() for name in archive.namelist() if name.endswith(".dist-info/METADATA"))
-pins = [line for line in metadata.splitlines() if line.replace("_", "-").lower().startswith("requires-dist: libcad")]
-if pins != [f"Requires-Dist: libcad=={version}"]:
-    sys.exit(f"the cad wheel requires {pins or 'no libcad'}, not libcad=={version} (packages/libcad/VERSION)")
-PY
-# That libcad's wheel, built beside cad's in OUT_DIR/libcad (kept with the wheels for whatever installs them:
-# scripts/test/test-installed.sh, the rehearsals): the platform's, with the native library and the module
-# packages/libcad/dist holds (scripts/library.sh, scripts/core.sh; scripts/wheel.sh), so a missing one fails here,
-# in one line. It must carry what the server serves the page: the module its manifest names, the bytes its SHA-256
-# says, loaded as the page loads it (the ABI the page's host speaks, every function it declares:
-# packages/libcad/tools/modules.mjs), OCCT's licence texts and the notice beside it; and the digest of the sources
-# it was built from, the tree's (packages/libcad/scripts/sources.py).
-PYTHON="$PYTHON_BIN" "$REPO_ROOT/packages/libcad/scripts/wheel.sh" "$OUT_DIR/libcad" >"$OUT_DIR/libcad-build.log" 2>&1 || {
-  echo "libcad's wheel, which cad requires, could not be built: $(tail -1 "$OUT_DIR/libcad-build.log")" >&2
-  exit 1
-}
-occt_wheels=("$OUT_DIR"/libcad/libcad-"$occt_version"-py3-none-*.whl)
-[ "${#occt_wheels[@]}" -eq 1 ] && [ -f "${occt_wheels[0]}" ] || {
-  echo "No single libcad $occt_version wheel in $OUT_DIR/libcad" >&2
-  exit 1
-}
-modules="$BUILD_SCRATCH/libcad"
-mkdir -p "$modules"
-"$PYTHON_BIN" - "${occt_wheels[0]}" "$modules" "$("$PYTHON_BIN" "$REPO_ROOT/packages/libcad/scripts/sources.py")" <<'PY' || exit 1
+version="$(tr -d '[:space:]' < "$REPO_ROOT/VERSION")"
+for wheel in "${CAD_WHEELS[@]}"; do
+  [ -f "$wheel" ] || { echo "No cad wheel at $wheel" >&2; exit 1; }
+  case "$(basename "$wheel")" in
+    cad-"$version"-py3-none-*linux*.whl) library=libcad.so ;;
+    cad-"$version"-py3-none-macosx_*.whl) library=libcad.dylib ;;
+    cad-"$version"-py3-none-win_*.whl) library=libcad.dll ;;
+    *) echo "$(basename "$wheel") is no platform's wheel of cad $version (VERSION)" >&2; exit 1 ;;
+  esac
+  hold cad cad "cad|cadgen|cad_server|cad\.pth|cad\.start" "$wheel" "${REQUIRED[@]}" "cad/_libcad/$library"
+  others="$(grep -E '^cad/_libcad/libcad\.(so|dylib|dll)$' "$listing" | grep -Fxv "cad/_libcad/$library" || true)"
+  if [ -n "$others" ]; then
+    echo "$(basename "$wheel") carries another platform's library beside its own: $others" >&2
+    exit 1
+  fi
+
+  # The server's runtime. A nested-glob failure usually loses MANY files at once rather than one, so
+  # report the count too: it distinguishes "one file moved" from "package-data is not matching".
+  runtime_count="$(grep -c '^cad/_static/' "$listing" || true)"
+
+  # The runtime is exactly the stages the bundler builds: an entry beside them (a folder a retired
+  # stage left in a checkout, which package-data ships whole) is a file the wheel carries that
+  # nothing builds, and the byte comparison below would pass it, since it is in the source too.
+  expected_runtime="$("$REPO_ROOT/scripts/bundle/pages.sh" --print-outputs | sed 's|.*/||' | sort -u)"
+  shipped_runtime="$(sed -n 's|^cad/_static/\([^/]*\).*|\1|p' "$listing" | sort -u)"
+  if [ "$shipped_runtime" != "$expected_runtime" ]; then
+    echo "The cad wheel's cad/_static holds $(echo $shipped_runtime); the bundler builds $(echo $expected_runtime)." >&2
+    echo "Rebuild it with scripts/bundle/bundle.sh, which removes what no stage builds." >&2
+    exit 1
+  fi
+
+  "$PYTHON_BIN" "$SCRIPT_DIR/wheel_contents.py" verify "$wheel" "$REPO_ROOT/packages/cad"
+
+  # The core it carries: requires no libcad (no index holds one), says the licence of what it carries, and the module
+  # its manifest names is the bytes its SHA-256 says, loaded as the page loads it (the ABI the page's host speaks,
+  # every function it declares: packages/libcad/tools/modules.mjs), built from this tree's core
+  # (packages/libcad/scripts/sources.py).
+  modules="$BUILD_SCRATCH/modules-$(basename "$wheel" .whl)"
+  mkdir -p "$modules"
+  "$PYTHON_BIN" - "$wheel" "$modules" "$("$PYTHON_BIN" "$REPO_ROOT/packages/libcad/scripts/sources.py")" <<'PY' || exit 1
 import hashlib, json, sys, zipfile
 wheel, out, sources = sys.argv[1], sys.argv[2], sys.argv[3]
 folder = "cad/_libcad/modules/"
 with zipfile.ZipFile(wheel) as archive:
     names = set(archive.namelist())
-    listed = json.loads(archive.read(folder + "manifest.json"))["modules"] if folder + "manifest.json" in names else []
+    metadata = next(archive.read(name).decode() for name in names if name.endswith(".dist-info/METADATA"))
+    headers = metadata.split("\n\n", 1)[0].splitlines()
+    pins = [line for line in headers if line.replace("_", "-").lower().startswith("requires-dist: libcad")]
+    if pins:
+        sys.exit(f"{wheel} requires {pins}: cad carries the core itself, and no index holds a libcad")
+    if "License-Expression: MIT AND LGPL-2.1-only WITH OCCT-exception-1.0" not in headers:
+        sys.exit(f"{wheel}'s licence is not what it carries: {[line for line in headers if line.startswith('License')]}")
+    texts = [line for line in headers if line.startswith("License-File:")]
+    if not any(line.endswith("LICENSE_LGPL_21.txt") for line in texts):
+        sys.exit(f"{wheel}'s metadata names no LGPL text among its licence files: {texts}")
+    listed = json.loads(archive.read(folder + "manifest.json"))["modules"]
     entry = next((module for module in listed if module.get("wasm") == "libcad.wasm"), None)
     if entry is None:
         sys.exit(f"{wheel}'s {folder}manifest.json lists no libcad.wasm, the module the server serves the page")
     data = archive.read(folder + "libcad.wasm")
     if hashlib.sha256(data).hexdigest() != entry["sha256"] or len(data) != entry["bytes"]:
         sys.exit(f"{wheel}'s libcad.wasm is not the module its manifest names")
-    missing = [text for text in ("NOTICE.txt", "LICENSE_LGPL_21.txt", "OCCT_LGPL_EXCEPTION.txt") if folder + text not in names]
-    if missing:
-        sys.exit(f"{wheel} carries its module without {', '.join(missing)} beside it")
-    carried = archive.read("cad/_libcad/SOURCES").decode().strip() if "cad/_libcad/SOURCES" in names else None
+    carried = archive.read("cad/_libcad/SOURCES").decode().strip()
     if carried != sources:
-        sys.exit(f"{wheel} carries the sources' digest {carried}, not this tree's {sources}")
+        sys.exit(f"{wheel} carries the core sources' digest {carried}, not this tree's {sources}")
     open(f"{out}/libcad.wasm", "wb").write(data)
 PY
-node "$REPO_ROOT/packages/libcad/tools/modules.mjs" "$modules/libcad.wasm" || {
-  echo "libcad's module is not the one the page loads (above): rebuild it with packages/libcad/scripts/core.sh." >&2
-  exit 1
-}
-echo "Built $(basename "${occt_wheels[0]}"), the libcad cad requires: it carries the page's module, its texts and its sources' digest"
-echo "The four wheels carry their own packages (the aliases none, only cad at the release), each the same built from its sdist; cad's carries its runtime ($runtime_count entries under cad/_static)."
+  node "$REPO_ROOT/packages/libcad/tools/modules.mjs" "$modules/libcad.wasm" || {
+    echo "$(basename "$wheel")'s module is not the one the page loads (above): rebuild it with packages/libcad/scripts/core.sh." >&2
+    exit 1
+  }
+  echo "$(basename "$wheel") carries its own packages, its runtime ($runtime_count entries under cad/_static) and the core: $library, the page's module, the licence texts and the sources' digest."
+done
+echo "The aliases' wheels carry their dist-info alone, only cad at the release, each the same built from its sdist; a wheel of cad from its sdist is refused."
 if [ "$KEEP_WHEEL" != "1" ]; then
   rm -rf "$OUT_DIR"
 fi

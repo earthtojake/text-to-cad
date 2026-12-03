@@ -393,12 +393,8 @@ class Box:
     def out(self, version: str) -> None:
         """``version`` out: uv finds it in the computer's folder of releases (a shipped release, from PyPI, has none
         there), and the feed and PyPI name what is out: ``latest`` the newest of all, ``lines`` each major's newest,
-        PyPI's ``releases`` each one. With this tree's release goes the libcad wheel its cad requires, at libcad's
-        own version (``rc.publish`` leaves it beside every release's wheels), which no index holds."""
-        ours = list(self.wheels.glob(f"*-{version}-*.whl"))
-        if ours:
-            ours += self.wheels.glob("libcad-*.whl")
-        for wheel in ours:
+        PyPI's ``releases`` each one."""
+        for wheel in self.wheels.glob(f"*-{version}-*.whl"):
             shutil.copy2(wheel, self.links / wheel.name)
         self.released.append(version)
         self.named()
@@ -2473,7 +2469,6 @@ def publish_all(source: Path | None, out: Path) -> None:
     else:
         for wheel in source.glob("*.whl"):
             shutil.copy2(wheel, base / wheel.name)
-        shutil.copytree(source / "libcad", base / "libcad", dirs_exist_ok=True)  # the libcad wheel cad requires
     for version in (NEW, NEXT, AFTER, HIGH):
         rc.publish(base, version, out)
     rc.publish(base, BROKEN, out, replace={"cad/_viewer/service.py": BROKEN_DAEMON})

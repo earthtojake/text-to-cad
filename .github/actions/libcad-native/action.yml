@@ -1,9 +1,9 @@
 name: libcad's native library
 description: >-
   libcad's native library in packages/libcad/dist (libcad.so, libcad.dylib, libcad.dll), which cad's
-  engine reads every .xbf and STEP through: cad requires libcad, and the development environment installs it from
-  the tree, where it finds the library its scripts built. The one way any workflow gets it, for the machine it runs
-  on, as the published wheel's: this run's (the libcad-library-<target> artifact test.yml's libcad-build uploads
+  engine reads every .xbf and STEP through: cad's wheel for the machine's platform carries it, and in a checkout cad's
+  loader finds it there, where the package's scripts built it. The one way any workflow gets it, for the machine it
+  runs on, as cad's published wheels carry it: this run's (the libcad-library-<target> artifact test.yml's libcad-build uploads
   for each target its jobs run on), or linked here by the package's scripts -- OCCT built natively and statically
   (scripts/occt-native.sh) restored from the cache its pins key, built and saved here where that cache is cold, then
   the link (scripts/library.sh, zlib compiled in) and its check (tools/wheelcheck.py library). Linux in the
@@ -23,8 +23,11 @@ inputs:
 
 outputs:
   target:
-    description: The target the library is for, as libcad.yml names it (linux-x86_64, macos-arm64, windows-amd64...).
+    description: The target the library is for, as wheels.yml names it (linux-x86_64, macos-arm64, windows-amd64...).
     value: ${{ steps.plan.outputs.target }}
+  platform:
+    description: The platform tag of cad's wheel for that target (manylinux_2_28_x86_64, macosx_11_0_arm64, win_amd64...).
+    value: ${{ steps.plan.outputs.platform }}
 
 runs:
   using: composite
@@ -36,7 +39,7 @@ runs:
         source packages/libcad/scripts/occt-config.sh
         arch=$(uname -m)
         [ "$arch" = amd64 ] && arch=x86_64
-        # The target as libcad.yml names it, and the platform tag of its wheel, which keys OCCT's cache everywhere.
+        # The target as wheels.yml names it, and the platform tag of cad's wheel for it, which keys OCCT's cache everywhere.
         case "$RUNNER_OS" in
           Linux) target=linux-$arch library=libcad.so platform=manylinux_2_28_$arch ;;
           macOS) target=macos-$arch library=libcad.dylib platform="macosx_${MACOS_DEPLOYMENT_TARGET//./_}_$arch" ;;
@@ -140,7 +143,7 @@ runs:
 
     # Saved as soon as it is built, so a later step that fails does not cost the next run the build. Every workflow
     # keys it alike, so a run restores what another workflow's run saved where GitHub's cache scopes allow it. Two jobs
-    # that build the same key at once (Test's and libcad wheels' runs on one push to main) each link from their own
+    # that build the same key at once (Test's and cad wheels' runs on one push to main) each link from their own
     # build, never from the cache's: the save that comes second is refused by the cache service, and actions/cache/save
     # reports any failure to save as a warning, never as the step's failure.
     - name: Save OCCT built natively

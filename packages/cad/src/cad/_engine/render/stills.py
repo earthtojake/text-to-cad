@@ -48,8 +48,8 @@ def _refused(text: str) -> Exception:
 
 
 def _reader() -> bytes:
-    """What names the reader that read a file, for its kept read's digest: libcad's version and sources, its
-    library's size and time (a checkout's library built again is another reader), and the tessellation."""
+    """What names the reader that read a file, for its kept read's digest: the digest of libcad's sources its wheel
+    carries, its library's size and time (a checkout's library built again is another reader), and the tessellation."""
     import cad._libcad
 
     from cad._engine.mesh_format import TESSELLATION, VERSION
@@ -59,7 +59,7 @@ def _reader() -> bytes:
         stat = os.stat(library) if library is not None else None
     except OSError:
         stat = None
-    named = [FORMAT, cad._libcad.__version__, cad._libcad.SOURCES, stat and stat.st_size, stat and stat.st_mtime_ns,
+    named = [FORMAT, cad._libcad.SOURCES, stat and stat.st_size, stat and stat.st_mtime_ns,
              TESSELLATION, VERSION]
     return json.dumps(named).encode("utf-8")
 

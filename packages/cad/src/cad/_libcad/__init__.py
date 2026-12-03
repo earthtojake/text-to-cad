@@ -1,7 +1,9 @@
 """libcad: what is read from a kernel file (an .xbf, a STEP) or a drawing (a DXF), answered by one C++ core on OCCT.
 
-The same source is built twice: natively, as the library this package loads with ctypes (``open``), and into two
-WebAssembly modules a page runs (``modules``). Bytes in, bytes out: a document's structure and a part's facts are
+The same source (packages/libcad) is built twice: natively, as the library this package loads with ctypes
+(``open``), and into the WebAssembly modules a page runs (``modules``). cad's wheel carries both, built from the same
+core as this loader, beside it (``library``, ``modules``); a checkout reads what packages/libcad's scripts built into
+its ``dist/``. Bytes in, bytes out: a document's structure and a part's facts are
 JSON, its mesh an XBM2 buffer, its exports the files themselves; nothing here parses them.
 
     import cad._libcad
@@ -24,18 +26,13 @@ from __future__ import annotations
 
 import ctypes
 import sys
-import sysconfig
 import weakref
-from importlib import metadata
 from pathlib import Path
 
-__all__ = ["ABI", "OCCT_VERSION", "Document", "MESHES", "Refused", "Unavailable", "convert", "library", "modules", "open",
-           "open_shape", "render", "unavailable", "zip"]
+__all__ = ["ABI", "Document", "MESHES", "Refused", "Unavailable", "convert", "library", "modules", "occt_version",
+           "open", "open_shape", "render", "unavailable", "zip"]
 
-__version__ = metadata.version("libcad")
-# The package's version is OCCT's release, then this package's build on it.
-OCCT_VERSION = ".".join(__version__.split(".")[:3])
-# The C ABI this package speaks (include/libcad.h's CAD_ABI_VERSION): a library of another is refused.
+# The C ABI this package speaks (include/libcad.h's CAD_ABI_VERSION): a checkout's library of another is refused.
 ABI = 4
 
 _HERE = Path(__file__).resolve().parent
@@ -48,8 +45,8 @@ _PARTS = ("cad_shape_bytes", "cad_mesh", "cad_unmeshed", "cad_groups", "cad_elem
 _ANSWERS = ("cad_structure", *_PARTS, "cad_fact", *_EXPORTS.values(), "cad_drawing")
 # A checkout of the package (an editable install, ``uv sync``'s): the built files are where its scripts leave them.
 _TREE = _HERE.parents[3] / "libcad" if (_HERE.parents[3] / "libcad" / "include" / "libcad.h").is_file() else None
-# The digest of the sources this package was built from (scripts/sources.py), which its wheel carries; None in a
-# checkout, whose sources are the tree as it is (scripts/sources.py prints their digest).
+# The digest of the core's sources the wheel's library and modules were built from (packages/libcad/scripts/sources.py),
+# which cad's wheel carries; None in a checkout, whose sources are the tree as it is (sources.py prints their digest).
 SOURCES = (_HERE / "SOURCES").read_text(encoding="utf-8").strip() if (_HERE / "SOURCES").is_file() else None
 
 
@@ -63,25 +60,23 @@ class Unavailable(Refused):
 
 
 def library() -> Path | None:
-    """The native library this wheel carries, or None where it carries none (the wheel of the modules alone); in a
-    checkout of the package, the one its ``scripts/library.sh`` built into ``dist/``, or None before it has."""
+    """The native library: the one cad's wheel carries beside this package; in a checkout, the one packages/libcad's
+    ``scripts/library.sh`` built into its ``dist/``, or None before it has."""
     name = _NAMES.get(sys.platform, _NAMES["linux"])
-    found = _HERE / name if _TREE is None else _TREE / "dist" / name
+    if _TREE is None:
+        return _HERE / name
+    found = _TREE / "dist" / name
     return found if found.is_file() else None
 
 
 def unavailable(load: bool = False) -> str | None:
     """Why this install has no native reader, in one line, or None where it has one: a checkout before its
-    ``scripts/library.sh`` has built the library, or the wheel of the page's modules alone, which a platform with no
-    wheel of its own installs; a library that does not load (the loader's reason: another architecture, a system
-    library it needs missing) or that speaks another ABI than this package's (a build from an earlier core). The
-    library is found, not loaded, unless ``load`` asks (the first read loads it, ``_core``): without it, a load is
-    said only once one has failed in this process."""
+    ``scripts/library.sh`` has built the library, or one built from another core than this package's; a library that
+    does not load (the loader's reason: a system library it needs missing, say). The library is found, not loaded,
+    unless ``load`` asks (the first read loads it, ``_core``): without it, a load is said only once one has failed in
+    this process."""
     if library() is None:
-        if _TREE is not None:
-            return f"libcad's native library is not built in {_TREE}: its scripts/library.sh builds it into dist/"
-        return (f"this libcad wheel carries no native library for {sysconfig.get_platform()}, only the page's "
-                "WebAssembly module")
+        return f"libcad's native library is not built in {_TREE}: its scripts/library.sh builds it into dist/"
     if load and _loaded is None and _failed is None:
         try:
             _core()
@@ -91,10 +86,10 @@ def unavailable(load: bool = False) -> str | None:
 
 
 def _stale(found: Path, what: str) -> str:
-    """A library built from another core than this package's (``what`` it is), in one line: what makes it again."""
-    again = (f"its scripts/library.sh in {_TREE} builds it again" if _TREE is not None
-             else "install libcad again")
-    return f"libcad's native library {found.name} {what}: it was built from another core ({again})"
+    """A checkout's library built from another core than this package's (``what`` it is), in one line: what makes it
+    again. cad's wheel carries the library built with this package, so an install never meets one."""
+    return (f"libcad's native library {found.name} {what}: it was built from another core (its scripts/library.sh "
+            f"in {_TREE} builds it again)")
 
 
 def modules() -> Path:
@@ -117,8 +112,8 @@ _failed: str | None = None
 
 
 def _core() -> ctypes.CDLL:
-    """The native library, loaded once and checked to speak this package's ABI; ``Unavailable`` where this install has
-    none to read with (``unavailable``), said once found and remembered."""
+    """The native library, loaded once (a checkout's checked to speak this package's ABI); ``Unavailable`` where this
+    install has none to read with (``unavailable``), said once found and remembered."""
     global _loaded, _failed
     if _loaded is not None:
         return _loaded
@@ -133,16 +128,17 @@ def _core() -> ctypes.CDLL:
     except (OSError, AttributeError) as error:  # not loadable here, or no library of this core's
         _failed = f"libcad's native library {found.name} does not load: {error}"
         raise Unavailable(_failed) from None
-    if speaks != ABI:
+    if _TREE is not None and speaks != ABI:
         _failed = _stale(found, f"speaks ABI {speaks}, and this package speaks ABI {ABI}")
         raise Unavailable(_failed)
-    lacking = [name for name in ("cad_open_shape", "cad_open_dxf", *_ANSWERS, "cad_render",
-                                    "cad_convert_mesh", "cad_xbf", "cad_zip", "cad_give_mesh") if not hasattr(lib, name)]
-    if lacking:
+    lacking = [name for name in ("cad_open_shape", "cad_open_dxf", *_ANSWERS, "cad_render", "cad_convert_mesh",
+                                 "cad_xbf", "cad_zip", "cad_give_mesh", "cad_occt_version") if not hasattr(lib, name)]
+    if _TREE is not None and lacking:
         _failed = _stale(found, f"lacks {', '.join(lacking)}, which ABI {ABI} declares")
         raise Unavailable(_failed)
     u32p = ctypes.POINTER(ctypes.c_uint32)
     lib.cad_last_error.restype = ctypes.c_char_p
+    lib.cad_occt_version.restype = ctypes.c_char_p
     lib.cad_free.argtypes = [ctypes.c_void_p]
     lib.cad_close.argtypes = [ctypes.c_int32]
     for name in ("cad_open_xbf", "cad_open_step"):
@@ -173,6 +169,11 @@ def _core() -> ctypes.CDLL:
     lib.cad_zip.restype = ctypes.c_void_p
     _loaded = lib
     return lib
+
+
+def occt_version() -> str:
+    """The OCCT release the native library was built on (include/libcad.h, cad_occt_version), loading it."""
+    return _core().cad_occt_version().decode("ascii")
 
 
 def _refused(said: bytes | None, what: str) -> Refused:

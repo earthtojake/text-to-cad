@@ -1,9 +1,8 @@
-"""What CI holds of each platform's wheel (.github/workflows/libcad.yml): the native library as built, the wheel as
-built, the wheel of the modules alone as installed, and one platform's answers against another's.
+"""What CI holds of the core in each platform's wheel of cad (.github/workflows/wheels.yml, release-publish.yml): the
+native library as built, cad's wheel as built, and one platform's answers against another's.
 
     python tools/wheelcheck.py library LIB [--record FILE]
-    python tools/wheelcheck.py wheel WHEEL [--library-record FILE] [--record FILE]
-    python tools/wheelcheck.py modules-only                    # by the Python the modules' wheel is installed in
+    python tools/wheelcheck.py wheel WHEEL --library-record FILE [--record FILE]
     python tools/wheelcheck.py compare REF_DIR OUT_DIR [--record FILE]
     python tools/wheelcheck.py summary RECORDS_DIR --reference TARGET   # Markdown, for the run's summary
 
@@ -12,9 +11,9 @@ the system's own libraries (ALLOWED, per format: no C++ runtime, no X11, OpenGL,
 macOS library is built for macOS 11.0 (MACOS_DEPLOYMENT_TARGET, scripts/occt-config.sh) and signed. Read with the
 platform's own tools: readelf and nm (ELF), otool, nm and codesign (Mach-O), objdump (PE).
 
-``wheel``: the wheel's name is the package's version and its tag, it carries that very library (by its SHA-256; the
-wheel of the modules alone, none), the modules its manifest lists, OCCT's licence texts and the notice; a manylinux wheel is one
-auditwheel (on PATH) finds consistent with its tag.
+``wheel``: the wheel is cad's at its release (VERSION) and a platform's, it carries that very library (by its SHA-256)
+and no other, the modules its manifest lists, OCCT's licence texts and the notice, and the digest of this tree's core
+sources; its metadata requires no libcad; a manylinux wheel is one auditwheel (on PATH) finds consistent with its tag.
 
 ``compare``: REF_DIR and OUT_DIR each hold xbf/ and step/, tools/smoke.py's folders of the same documents. Each is held
 by tools/compare.py, the bars the modules are held to: an .xbf's answers by the parity bar, a STEP's with --libm
@@ -127,21 +126,20 @@ def library(path: Path) -> dict:
 
 
 def wheel(path: Path, built: dict | None) -> dict:
-    version = (HERE / "VERSION").read_text().strip()
-    found = re.fullmatch(r"libcad-([^-]+)-py3-none-([\w.]+)\.whl", path.name)
+    version = (HERE.parents[1] / "VERSION").read_text().strip()
+    found = re.fullmatch(r"cad-([^-]+)-py3-none-([\w.]+)\.whl", path.name)
     record = {"wheel": path.name, "bytes": path.stat().st_size, "sha256": sha256(path), "library": built}
     wrong = []
     if not found or found[1] != version:
-        wrong.append(f"named {path.name}: not libcad {version}'s py3-none wheel")
+        wrong.append(f"named {path.name}: not cad {version}'s py3-none wheel")
     tag = found[2] if found else ""
     record["tag"] = tag
+    if tag == "any":
+        wrong.append("a wheel of cad for any platform carries no native library")
     with zipfile.ZipFile(path) as archive:
         names = set(archive.namelist())
         carried = [name for name in names if name in {f"cad/_libcad/{library}" for library in NAMES.values()}]
-        if tag == "any":
-            if carried:
-                wrong.append(f"the wheel of the modules alone carries {carried}")
-        elif built is None:
+        if built is None:
             wrong.append("a platform's wheel is checked against its library's record (--library-record)")
         elif carried != [f"cad/_libcad/{built['library']}"]:
             wrong.append(f"carries {carried}, not cad/_libcad/{built['library']}")
@@ -159,10 +157,13 @@ def wheel(path: Path, built: dict | None) -> dict:
                 wrong.append(f"{folder} lacks {missing}")
         if not manifest:
             wrong.append("its manifest lists no module")
-        # The digest of the sources it was built from (scripts/sources.py): the tree's, which built it.
+        # The digest of the core's sources it was built from (scripts/sources.py): the tree's, which built it.
         record["sources"] = archive.read("cad/_libcad/SOURCES").decode().strip() if "cad/_libcad/SOURCES" in names else None
         if record["sources"] != sources.digest():
             wrong.append(f"carries the sources' digest {record['sources']}, not this tree's {sources.digest()}")
+        metadata = next((archive.read(name).decode() for name in names if name.endswith(".dist-info/METADATA")), "")
+        if re.search(r"(?mi)^Requires-Dist: libcad\b", metadata):
+            wrong.append("its metadata requires libcad, which no index holds: cad carries the core itself")
     if tag.startswith("manylinux_"):
         # auditwheel names the most compatible tag the wheel's symbols allow; the wheel's own must be that or newer.
         said = run("auditwheel", "show", str(path))
@@ -177,29 +178,6 @@ def wheel(path: Path, built: dict | None) -> dict:
     record["ok"] = not wrong
     record["wrong"] = wrong
     return record
-
-
-def modules_only() -> list[str]:
-    import cad._libcad  # the installed wheel's
-
-    wrong = []
-    if cad._libcad.library() is not None:
-        wrong.append(f"the wheel of the modules alone carries a library: {cad._libcad.library()}")
-    folder = cad._libcad.modules()
-    listed = json.loads((folder / "manifest.json").read_text(encoding="utf-8"))["modules"]
-    if not listed:
-        wrong.append("its manifest lists no module")
-    for module in listed:
-        data = (folder / module["wasm"]).read_bytes()
-        if data[:4] != b"\0asm" or (hashlib.sha256(data).hexdigest(), len(data)) != (module["sha256"], module["bytes"]):
-            wrong.append(f"{module['wasm']} is not the manifest's")
-    try:
-        cad._libcad.open(b"")
-        wrong.append("open answered with no library")
-    except cad._libcad.Refused as refused:
-        if "\n" in str(refused) or "no native library" not in str(refused):
-            wrong.append(f"open refused otherwise than in its one line: {refused!r}")
-    return wrong
 
 
 # A STEP export written on another platform: the same text, every number within STEP_APART of the reference's,
@@ -339,10 +317,6 @@ def summary(folder: Path, reference: str) -> str:
         built = json.loads(path.read_text())
         lib = built["library"]
         compared = path.parent / "compare.json"
-        if lib is None:
-            rows.append(f"| {target} | `{built['wheel']}` | {size(built['bytes'])} | none | | | the modules alone "
-                        f"({', '.join(built['modules'])}): {'checked' if built['ok'] else 'FAILS'} |")
-            continue
         if target == reference:
             verdict = "the reference"
         elif compared.is_file():
@@ -378,7 +352,6 @@ def main() -> int:
     one.add_argument("path", type=Path)
     one.add_argument("--library-record", type=Path, help="a platform's wheel: its library's record (library --record)")
     one.add_argument("--record", type=Path)
-    commands.add_parser("modules-only")
     one = commands.add_parser("compare")
     one.add_argument("ref", type=Path)
     one.add_argument("out", type=Path)
@@ -391,12 +364,6 @@ def main() -> int:
         record = library(args.path)
     elif args.command == "wheel":
         record = wheel(args.path, json.loads(args.library_record.read_text()) if args.library_record else None)
-    elif args.command == "modules-only":
-        wrong = modules_only()
-        for line in wrong:
-            print(line, file=sys.stderr)
-        print("the modules' wheel holds" if not wrong else "the modules' wheel does not hold")
-        return 1 if wrong else 0
     elif args.command == "compare":
         record = compare_answers(args.ref, args.out)
     else:

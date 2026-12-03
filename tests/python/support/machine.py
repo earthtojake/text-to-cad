@@ -1,8 +1,9 @@
 """Releases of this source tree, as wheels, for the rehearsals of the install command and of cad's updates.
 
 ``release``: this source tree's library and its alias ``cad-server`` (which the updaters of 0.10.0 to 0.11.11 install a
-release by) as wheels of release ``version``, with the libcad wheel cad requires beside them (``cad._libcad``) (the library's ``build123d`` extra naming nothing, and no packaged
-runtime: the kernel's install is uv's, and nothing here serves a page). ``forget`` takes what uv kept of such wheels
+release by) as wheels of release ``version``, cad's carrying the core its ``cad._libcad`` loads (the library's
+``build123d`` extra naming nothing, and no packaged runtime: the kernel's install is uv's, and nothing here serves a
+page). ``forget`` takes what uv kept of such wheels
 out of its cache again. Used by ``scripts/test/rehearse-update.py`` and ``scripts/test/real-install.py``, whose private
 computers (``scripts/test/real_computer.py``) hold the state folder, flat, as cad keeps it.
 """
@@ -46,7 +47,8 @@ def _is_junction(path: Path) -> bool:
 def wheel(distribution: str, version: str, folder: Path, replace: dict[str, bytes] | None = None) -> Path:
     """This source tree's ``distribution`` as a wheel of release ``version``: its packages and package data
     but the built runtime (``_static``: nothing here serves a page), what it carries at its root, its dependencies -- the library pinned at ``version``
-    -- and command as ``pyproject.toml`` declares them, and a ``build123d`` extra that names nothing. ``replace``: files
+    -- and command as ``pyproject.toml`` declares them, and a ``build123d`` extra that names nothing; cad's with the core
+    (``core``). ``replace``: files
     of its packages, by their path in the wheel, given other bytes in the wheel alone (a variant of the release a
     rehearsal publishes: the source tree is never written)."""
     source, packages, roots = DISTRIBUTIONS[distribution]
@@ -61,6 +63,8 @@ def wheel(distribution: str, version: str, folder: Path, replace: dict[str, byte
             if (path.is_file() and parts[0] != "_static" and "__pycache__" not in parts and path.suffix != ".pyc"
                     and not path.name.startswith(".")):
                 files["/".join((top, *parts))] = path.read_bytes()
+    if distribution == "cad":
+        files.update(core())
     for name, data in (replace or {}).items():
         if name.split("/", 1)[0] in packages:
             if name not in files:
@@ -87,23 +91,19 @@ def wheel(distribution: str, version: str, folder: Path, replace: dict[str, byte
 
 def release(version: str, folder: Path, replace: dict[str, bytes] | None = None) -> None:
     """Release ``version`` published to ``folder``: cad's wheel and its alias cad-server's (``replace``: as ``wheel``
-    takes it), and in its ``libcad`` folder the libcad wheel cad requires (``cad._libcad``)."""
+    takes it)."""
     for distribution in DISTRIBUTIONS:
         wheel(distribution, version, folder, replace)
-    libcad(folder / "libcad")
 
 
-def libcad(folder: Path) -> Path:
-    """libcad as this source tree holds it, at its own version (``packages/libcad/VERSION``, which cad pins), as
-    a wheel in ``folder``: its package, with the native library its ``scripts/library.sh`` built into its ``dist/``
-    where there is one, the page's module its ``scripts/core.sh`` built there where there is one (in ``modules/``,
-    laid out as its ``scripts/wheel.sh`` lays it out: the manifest, OCCT's licence texts and the notice beside it),
-    and OCCT's licence texts. Tagged ``py3-none-any`` though it may hold this machine's library: a rehearsal installs
-    it on the machine that built it, and no index ever holds it. Without a library, its first read is refused in one
-    line, as the source tree's is; without a module, so is a page's request for it."""
+def core() -> dict[str, bytes]:
+    """What cad's wheel carries of libcad (``cad/_libcad/``), as this source tree's packages/libcad built it: the
+    native library its ``scripts/library.sh`` built into its ``dist/`` where there is one, the page's module its
+    ``scripts/core.sh`` built there where there is one (in ``modules/``, laid out as a release's wheel lays it out:
+    the manifest, OCCT's licence texts and the notice beside it), and OCCT's licence texts. The wheel is tagged
+    ``py3-none-any`` though it may hold this machine's library: a rehearsal installs it on the machine that built it,
+    and no index ever holds it."""
     source = REPO_ROOT / "packages" / "libcad"
-    version = (source / "VERSION").read_text(encoding="utf-8").strip()
-    info = f"libcad-{version}.dist-info"
     files: dict[str, bytes] = {}
     for name in ("libcad.so", "libcad.dylib", "libcad.dll"):
         if (source / "dist" / name).is_file():
@@ -117,22 +117,12 @@ def libcad(folder: Path) -> Path:
             _modules_layout().lay_out(modules, source / "licenses")
             for laid in sorted(modules.iterdir()):
                 files[f"cad/_libcad/modules/{laid.name}"] = laid.read_bytes()
-    files[f"{info}/METADATA"] = f"Metadata-Version: 2.4\nName: libcad\nVersion: {version}\n".encode("utf-8")
-    files[f"{info}/WHEEL"] = b"Wheel-Version: 1.0\nGenerator: text-to-cad tests\nRoot-Is-Purelib: true\nTag: py3-none-any\n"
-    record = [f"{name},sha256={base64.urlsafe_b64encode(hashlib.sha256(data).digest()).rstrip(b'=').decode()},{len(data)}"
-              for name, data in files.items()]
-    files[f"{info}/RECORD"] = ("\n".join([*record, f"{info}/RECORD,,"]) + "\n").encode("utf-8")
-    folder.mkdir(parents=True, exist_ok=True)
-    out = folder / f"libcad-{version}-py3-none-any.whl"
-    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED, compresslevel=1) as archive:
-        for name, data in files.items():
-            archive.writestr(name, data)
-    return out
+    return files
 
 
 def _modules_layout():
-    """libcad's own layout of its modules' folder (``cad/_libcad/_modules.py``), by its file: it imports nothing
-    of the package, which needs its own installation to import."""
+    """The layout of the modules' folder (``cad/_libcad/_modules.py``), by its file: it imports nothing of the
+    package, which needs its own installation to import."""
     path = REPO_ROOT / "packages" / "cad" / "src" / "cad" / "_libcad" / "_modules.py"
     spec = importlib.util.spec_from_file_location("libcad_modules_layout", path)
     layout = importlib.util.module_from_spec(spec)

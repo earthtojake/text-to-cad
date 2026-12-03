@@ -20,12 +20,11 @@
 # (tools/mesh_fixtures.py), each converted to the other two kinds by the module and the native build, the same bytes;
 # and each STEP written as an .xbf (cad_xbf) by the native build, the bytes `cad export FILE.step OUT.xbf` writes, and by
 # the module (tools/xbfs.mjs), which the native build reads back to the same structure, its parts' keys aside. And
-# the package as it ships: its wheel installed into a fresh environment, which answers a document there; its own unit
-# tests (tests/python/packages/libcad/) against the library it installed; and that library held to the native build
-# as the module is, by the same bars. The module, the native build on the engine's kernel (tools/native.sh) and the
-# wheel (scripts/wheel.sh, the library inside) are built first (packages/libcad/README.md says how; CI's libcad
-# job builds them). Without WHEEL, the module alone is held (a cad release's publish job, which ships it and not the
-# package).
+# the core as it ships, in cad's wheel: installed into a fresh environment, which answers a document there; the core's
+# unit tests (tests/python/packages/libcad/) against the library it installed; and that library held to the native
+# build as the module is, by the same bars. The module, the native build on the engine's kernel (tools/native.sh) and
+# cad's wheel for this machine (scripts/release/wheel_contents.py build, the library inside) are built first
+# (packages/libcad/README.md says how; CI's libcad job builds them). Without WHEEL, the module alone is held.
 #
 #   scripts/test/test-libcad.sh MODULE.wasm NATIVE.so [WHEEL]
 set -euo pipefail
@@ -88,24 +87,22 @@ for script in "$WORK"/models/*.py; do
 done
 
 if [ -n "$WHEEL" ]; then
-  echo "==> libcad's wheel, installed into a fresh environment"
+  echo "==> cad's wheel, installed into a fresh environment"
   "$PYTHON_BIN" -m venv "$WORK/venv"
   VENV_PYTHON="$WORK/venv/bin/python"
   [ -x "$VENV_PYTHON" ] || VENV_PYTHON="$WORK/venv/Scripts/python.exe"
-  env -u PYTHONPATH "$VENV_PYTHON" -m pip install --quiet --no-index --disable-pip-version-check "$WHEEL"
-  # The wheel carries libcad's built files alone, into cad/_libcad/; the loader there is cad's, put beside them as
-  # installing cad puts it (tools/loader.py: this tree's).
-  env -u PYTHONPATH "$VENV_PYTHON" "$CORE/tools/loader.py"
+  # Without its dependencies: the core's loader and what it loads import none of them.
+  env -u PYTHONPATH "$VENV_PYTHON" -m pip install --quiet --no-index --no-deps --disable-pip-version-check "$WHEEL"
   (cd "$WORK" && env -u PYTHONPATH "$VENV_PYTHON" -I -c '
 import json, sys, cad._libcad
 with cad._libcad.open(open(sys.argv[1], "rb").read()) as doc:
     parts = len(json.loads(doc.structure())["prototypes"])
-print(f"libcad {cad._libcad.__version__} (OCCT {cad._libcad.OCCT_VERSION}) answers {sys.argv[1]}: {parts} parts")
+print(f"libcad (OCCT {cad._libcad.occt_version()}) answers {sys.argv[1]}: {parts} parts")
 ' "${files[0]}")
   LIBRARY=$(env -u PYTHONPATH "$VENV_PYTHON" -I -c 'import cad._libcad; print(cad._libcad.library())')
   INSTALLED=$(env -u PYTHONPATH "$VENV_PYTHON" -I -c 'import cad._libcad, pathlib; print(pathlib.Path(cad._libcad.__file__).parent)')
-  echo "==> libcad's unit tests, on the library it installed"
-  # This checkout's cad with the installed cad/_libcad/ in place of its own, as cad and libcad installed together are.
+  echo "==> libcad's unit tests, on the library cad's wheel installed"
+  # This checkout's cad with the installed cad/_libcad/ in place of its own: the loader and the files beside it.
   OVERLAY="$WORK/installed"
   mkdir -p "$OVERLAY/cad"
   for entry in "$REPO_ROOT/${PACKAGE_SOURCES[0]}"/*; do [ "$(basename "$entry")" = cad ] || ln -s "$entry" "$OVERLAY/"; done

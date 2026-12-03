@@ -61,9 +61,9 @@ jobs:
           npm: packages/core packages/ui apps/web apps/mcp
           playwright: "false"
 
-      # cad requires libcad, whose wheel is built beside cad's (check-wheel-contents.sh): its native library first,
-      # the calling run's (test.yml's libcad-build), else linked here (a dispatch of this workflow alone; a cold OCCT
-      # cache costs its build).
+      # cad's wheel carries libcad, the core every kernel file is read with (check-wheel-contents.sh builds it): its
+      # native library first, the calling run's (test.yml's libcad-build), else linked here (a dispatch of this
+      # workflow alone; a cold OCCT cache costs its build).
       - name: Take libcad's library
         timeout-minutes: 60
         uses: ./.github/actions/libcad-native
@@ -74,8 +74,8 @@ jobs:
         timeout-minutes: 70
         uses: ./.github/actions/libcad-wasm
 
-      # A page without the view core opens no model: the page's build fails without its module, which libcad's
-      # wheel, built beside cad's below, carries to the install (cad's carries none).
+      # A page without the view core opens no model: the page's build fails without its module, which cad's wheel
+      # carries too.
       - name: Bundle production outputs from clean
         env:
           CAD_VIEWCORE: required
@@ -92,9 +92,7 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: install-linux-wheels
-          path: |
-            ${{ runner.temp }}/wheels/*.whl
-            ${{ runner.temp }}/wheels/libcad/*.whl
+          path: ${{ runner.temp }}/wheels/*.whl
           if-no-files-found: error
           retention-days: 1
 

@@ -322,7 +322,7 @@ class TheWorkflowFollowsTheSelector(unittest.TestCase):
 
     def test_libcad_s_scripts_are_linked_by_one_action(self):
         # OCCT's native build and the library's link (packages/libcad/scripts) run from the one action, in every
-        # workflow that needs the library, libcad's own wheels included: no workflow's step calls them itself.
+        # workflow that needs the library, cad's wheels included: no workflow's step calls them itself.
         action = (REPO_ROOT / ".github/actions/libcad-native/action.yml").read_text(encoding="utf-8")
         for script in ("scripts/occt-native.sh", "scripts/library.sh"):
             self.assertIn(script, action)
@@ -331,7 +331,7 @@ class TheWorkflowFollowsTheSelector(unittest.TestCase):
                     code = [line for line in workflow.read_text(encoding="utf-8").splitlines()
                             if not line.lstrip().startswith("#")]
                     self.assertNotIn(script, "\n".join(code))
-        self.assertIn("./.github/actions/libcad-native", (WORKFLOWS / "libcad.yml").read_text(encoding="utf-8"))
+        self.assertIn("./.github/actions/libcad-native", (WORKFLOWS / "wheels.yml").read_text(encoding="utf-8"))
 
     def test_no_step_runs_on_a_flag(self):
         # A green job ran all of itself. A step may wait on a list being there to run (a runner

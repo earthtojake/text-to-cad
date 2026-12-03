@@ -203,7 +203,7 @@ RULES: tuple[Rule, ...] = (
     Rule(("apps/mcp/**",), select(flags=["mcp", "packaging"])),
     # libcad: its job holds the module, the native library and the wheel to the engine, whose code the core follows
     # (packages/libcad/README.md names it), so a change to that code runs it too. Its suite and runner are that job's
-    # alone. cad requires libcad: whatever runs the packages reads every kernel file through its library, the wheels
+    # alone. cad carries libcad: whatever runs the packages reads every kernel file through its library, the wheels
     # carry it and the page reads every model with its module, so a change to the package runs all of that too.
     Rule(("scripts/test/test-libcad.sh", "tests/python/packages/libcad/**"), select(flags=["libcad"]), final=True),
     Rule(("packages/libcad/**",), PACKAGE_CONSUMERS | select(flags=["libcad"])),
@@ -307,7 +307,7 @@ RULES: tuple[Rule, ...] = (
         "scripts/git-hooks/**", "scripts/bench/**", "scripts/generated/**", "scripts/README.md",
         ".github/workflows/release-publish.yml", ".github/workflows/release-prepare.yml",
         ".github/workflows/deploy-docs.yml", ".github/workflows/deploy-api.yml", ".github/workflows/deploy-share.yml",
-        ".github/workflows/libcad.yml",  # libcad's wheels: a workflow of its own, run on its own paths
+        ".github/workflows/wheels.yml",  # cad's wheels: a workflow of its own, run on its own paths
         ".github/dependabot.yml", ".github/release.yml", ".github/FUNDING.yml", ".githooks/**",
         ".claude-plugin/**", ".codex-plugin/**", ".cursor-plugin/**", ".grok-plugin/**", "gemini-extension.json",
         ".antigravity-plugin/**", ".kimi-plugin/**", ".devin-plugin/**", ".muse-plugin/**",

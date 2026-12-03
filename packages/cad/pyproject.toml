@@ -7,8 +7,10 @@ name = "cad"
 version = "0.11.22"
 description = "CAD models as Python: the library a model imports, built into documents (.xbf) and the STEP, GLB, STL, 3MF and DXF they declare, with the CAD kernel as its build123d extra; and the cad command, its server and the viewer."
 readme = "README.md"
-license = "MIT"
-license-files = ["LICENSE"]
+# cad's code is MIT; the native library and the page's modules it carries (cad/_libcad, built from packages/libcad)
+# link Open CASCADE Technology, under the LGPL 2.1 with the Open CASCADE exception 1.0, whose texts ship beside them.
+license = "MIT AND LGPL-2.1-only WITH OCCT-exception-1.0"
+license-files = ["LICENSE", "src/cad/_libcad/licenses/*.txt"]
 requires-python = ">=3.11"
 authors = [{ name = "earthtojake" }]
 keywords = ["cad", "step", "glb", "build123d", "parametric", "agent-skills"]
@@ -41,11 +43,6 @@ dependencies = [
   # the server's imports Pillow (Recents keep the PNGs a page sends, unread), and whether the core
   # still needs it is its own change: until then it stays.
   "pillow",
-  # The reader of kernel files: what the server reads of an .xbf or a STEP (its structure, a part's shape bytes,
-  # mesh, facts and measures) is answered by libcad's native library, in processes of the server's own, on every
-  # install, with no kernel environment. Pinned exactly, to its VERSION (OCCT's release and its build on it), which a
-  # policy test holds.
-  "libcad==8.0.1.2",
 ]
 
 [project.optional-dependencies]
@@ -209,6 +206,12 @@ cad = ["py.typed", "*.pyi", "_static/**/*"]
 # `cad viewer` serves and the CAD app page its MCP endpoint serves. It is data, not a subpackage (no
 # __init__), and it is found at call time by cad._viewer.assets. Verified by
 # scripts/release/check-wheel-contents.sh.
+# libcad, the reader of kernel files, which this wheel carries as its loader's data: the native library of the
+# wheel's platform, the page's WebAssembly modules with their manifest, OCCT's licence texts and the digest of the
+# core's sources. A checkout's source holds none of them (cad._libcad reads packages/libcad/dist there): they are
+# laid into a staging copy before the wheel is built (scripts/release/wheel_contents.py build), and setup.py refuses
+# a wheel without them.
+"cad._libcad" = ["libcad.so", "libcad.dylib", "libcad.dll", "modules/*", "licenses/*", "SOURCES"]
 # The viewer server's catalog ordering is ICU root collation, read from this table at
 # runtime; it ships beside the code that reads it.
 "cad._viewer" = ["collation.json"]

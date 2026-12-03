@@ -211,16 +211,16 @@ class VersionSyncMirrorTests(unittest.TestCase):
             self.assertEqual(1, pinned.returncode, pinned.stdout + pinned.stderr)
             self.assertIn("skills/cad/references/pinned.md", pinned.stderr)
 
-    def test_every_distribution_takes_the_release_but_libcad(self) -> None:
-        """Every pyproject a distribution is built from is stamped from VERSION, but libcad's: it is versioned by
-        OCCT's release, then its own build number (packages/libcad/VERSION), and released apart."""
+    def test_every_distribution_takes_the_release(self) -> None:
+        """Every pyproject a distribution is built from is stamped from VERSION: cad's carries the core, which has no
+        version of its own (packages/libcad/VERSION names the OCCT release it builds on, and nothing else)."""
         stamped = json.loads(_node("const { tomlTargets } = await import(%s);\nconsole.log(JSON.stringify(tomlTargets));"
                                    % json.dumps(SYNC_SCRIPT.as_uri())))
         built = subprocess.run(["git", "ls-files", "packages/*pyproject.toml"], capture_output=True, text=True,
                                cwd=str(repo_path()), check=True).stdout.split()
-        self.assertEqual(sorted(set(built) - {"packages/libcad/pyproject.toml"}), sorted(stamped))
-        own = repo_path("packages", "libcad", "VERSION").read_text(encoding="utf-8").strip()
-        self.assertRegex(own, r"^\d+\.\d+\.\d+\.[1-9]\d*$")
+        self.assertEqual(sorted(built), sorted(stamped))
+        occt = repo_path("packages", "libcad", "VERSION").read_text(encoding="utf-8").strip()
+        self.assertRegex(occt, r"^\d+\.\d+\.\d+$")
 
     def test_derived_metadata_is_synced_at_the_current_version(self) -> None:
         """The gate the release workflows run, at the version in VERSION."""

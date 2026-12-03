@@ -1,10 +1,11 @@
-"""cad._libcad, the package as a wheel installs it, against its native library: every call, refusals, threads; and a
+"""cad._libcad, as cad's wheel installs it, against its native library: every call, refusals, threads; and a
 DXF's drawing (``Drawings``), on DXF texts the tests write here, ASCII and binary.
 
-Run by scripts/test/test-libcad.sh with the installed wheel on the path. The fixtures are built here, in a folder
+Run by scripts/test/test-libcad.sh with the installed wheel's on the path, and on every platform's wheel by
+.github/workflows/wheels.yml. The fixtures are built here, in a folder
 of their own, by this checkout's engine (two of the core's fixture models, each as .xbf and as STEP), or, where
 CAD_OCCT_FIXTURES names a folder, read from it (MODEL.xbf and MODEL.step, as packages/libcad/tools/fixtures.sh
-writes them): a platform with no engine of its own tests its wheel on Linux's (.github/workflows/libcad.yml).
+writes them): a platform with no engine of its own tests its wheel on Linux's (.github/workflows/wheels.yml).
 """
 from __future__ import annotations
 
@@ -131,9 +132,10 @@ class CadOcct(unittest.TestCase):
     def open(self, model="fixture", format="xbf"):
         return cad._libcad.open(self.files[model, format], format=format, stem=model)
 
-    def test_its_versions_are_occts(self):
-        self.assertRegex(cad._libcad.__version__, r"^\d+\.\d+\.\d+\.\d+$")
-        self.assertEqual(cad._libcad.OCCT_VERSION, cad._libcad.__version__.rsplit(".", 1)[0])
+    def test_it_is_built_on_the_occt_release_its_version_names(self):
+        # packages/libcad/VERSION: the OCCT release every build fetches and checks, which the library reports.
+        occt = (REPO / "packages" / "libcad" / "VERSION").read_text(encoding="utf-8").strip()
+        self.assertEqual(cad._libcad.occt_version(), occt)
         self.assertEqual(cad._libcad.ABI, 4)
         self.assertIsNotNone(cad._libcad.library())
 
@@ -941,7 +943,8 @@ class Drawings(unittest.TestCase):
 
 class Sources(unittest.TestCase):
     def test_a_wheel_names_the_sources_it_was_built_from_and_they_are_this_tree_s(self):
-        # scripts/sources.py's digest, which scripts/wheel.sh writes into the wheel; a checkout's package names none.
+        # scripts/sources.py's digest, which scripts/release/wheel_contents.py build writes into cad's wheel; a
+        # checkout's package names none.
         if Path(cad._libcad.__file__).resolve().parent != REPO / "packages" / "cad" / "src" / "cad" / "_libcad":
             said = subprocess.run([sys.executable, str(REPO / "packages" / "libcad" / "scripts" / "sources.py")],
                                   capture_output=True, text=True, check=True).stdout.strip()

@@ -799,23 +799,15 @@ def stamp(patch: int = 9999, version: str | None = None) -> str:
 
 def publish(wheels: Path, version: str, out: Path, *, replace: dict[str, bytes] | None = None,
             commands: bool = True, requires: list[str] | None = None) -> list[Path]:
-    """Every wheel of one release in ``wheels`` (cad's and its aliases': cad-server, cad-mcp, cadgen) written into
-    ``out`` as release ``version`` (``rewrite``; ``replace``, ``commands`` and ``requires`` apply to cad's own wheel),
-    and beside them, as it is, the libcad wheel cad requires, from ``wheels``' ``libcad`` folder (where
-    scripts/release/check-wheel-contents.sh and tests/python/support/machine.py leave it): libcad is its own
-    distribution, at its own version, which no release of cad's restamps. The wheels written."""
+    """Every wheel of one release in ``wheels`` (cad's, which carries the core, and its aliases': cad-server, cad-mcp,
+    cadgen) written into ``out`` as release ``version`` (``rewrite``; ``replace``, ``commands`` and ``requires`` apply
+    to cad's own wheel). The wheels written."""
     found = sorted(Path(wheels).glob("*.whl"))
     releases = {path.name.split("-")[1] for path in found}
     if len(releases) != 1 or not any(path.name.startswith("cad-") for path in found):
         raise Failed(f"{wheels}: expected the wheels of one release, cad's among them: {[path.name for path in found]}")
-    occt = sorted((Path(wheels) / "libcad").glob("libcad-*.whl"))
-    if not occt:
-        raise Failed(f"{wheels}: no libcad wheel in its libcad folder, which cad requires")
     out.mkdir(parents=True, exist_ok=True)
-    for wheel in occt:
-        shutil.copy2(wheel, out / wheel.name)
-    return [*(out / wheel.name for wheel in occt),
-            *(rewrite(path, out, version, **({"replace": replace, "commands": commands, "requires": requires}
+    return [*(rewrite(path, out, version, **({"replace": replace, "commands": commands, "requires": requires}
                                               if path.name.startswith("cad-") else {})) for path in found)]
 
 

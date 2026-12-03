@@ -260,10 +260,9 @@ class KernelProcessesUnavailable(RuntimeError):
 
 
 def no_native_reader(*, load: bool = False) -> str | None:
-    """Why this install reads no kernel file natively, in one line, or None where it does. A platform no
-    ``libcad`` wheel of its own serves installs the wheel of the page's module alone; a checkout has none before its
-    ``scripts/library.sh`` runs; a library may not load here (another architecture, a system library missing) or be a
-    build from an earlier core (another ABI). Then every read of an ``.xbf`` or a STEP, and of a DXF for its still, is
+    """Why this install reads no kernel file natively, in one line, or None where it does. cad's wheel carries the
+    library; a checkout has none before its ``scripts/library.sh`` runs, or one built from an earlier core (another
+    ABI); a library may not load here (a system library missing, say). Then every read of an ``.xbf`` or a STEP, and of a DXF for its still, is
     refused in these words, of the install and never of a file, and the viewer's start and ``cad doctor`` say it once. The library is found, never
     loaded in this process (law 3: a library that ends the process that loads it ends a reader's): ``load``, the start's
     and doctor's, loads it in a fresh interpreter of this one's (``_loads``); without it, a load that failed in this

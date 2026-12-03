@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # The checks' fixture models (tools/fixtures), built by this checkout's engine in a folder of their own, with a server
 # of their own, each as an .xbf and exported by the engine to STEP: the documents CI's other platforms, which have no
-# engine, read with the package's library (.github/workflows/libcad.yml).
+# engine, read with the package's library (.github/workflows/wheels.yml).
 # Usage: tools/fixtures.sh OUT_DIR [MODEL ...]     every model in tools/fixtures but the helpers (_*.py) by default
 # OUT_DIR then holds MODEL.xbf and MODEL.step for each.
 set -euo pipefail

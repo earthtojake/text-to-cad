@@ -1,18 +1,18 @@
 #!/usr/bin/env bash
-# The package's version and the OCCT release it builds on. VERSION holds OCCT's release, then this package's build
-# number on it (8.0.1.1): bumping OCCT is bumping that one value, and every build script and CI job reads it here.
-# Usage: version.sh             the version (8.0.1.1)
-#        version.sh --occt      OCCT's release (8.0.1)
+# The OCCT release the core builds on. VERSION holds it (8.0.1), and nothing else: the core is no distribution of its
+# own (cad's wheel carries it), so it has no version but cad's. Bumping OCCT is bumping that one value (and
+# OCCT_COMMIT beside it, scripts/occt-config.sh); every build script and CI job reads it here, and OCCT's builds are
+# cached by its tag.
+# Usage: version.sh             OCCT's release (8.0.1)
+#        version.sh --occt      the same
 #        version.sh --tag       OCCT's tag in its repository (V8_0_1)
 #        version.sh --check DIR refuse, in one line, an OCCT source or install (DIR/include/opencascade) of another
 #                               release than VERSION names
 set -euo pipefail
 HERE=$(cd "$(dirname "$0")/.." && pwd)
-VERSION=$(tr -d '[:space:]' <"$HERE/VERSION")
-OCCT=${VERSION%.*}
+OCCT=$(tr -d '[:space:]' <"$HERE/VERSION")
 case "${1:-}" in
-  "") echo "$VERSION" ;;
-  --occt) echo "$OCCT" ;;
+  ""|--occt) echo "$OCCT" ;;
   --tag) echo "V${OCCT//./_}" ;;
   --check)
     DIR=$2
@@ -24,7 +24,7 @@ case "${1:-}" in
       echo "version.sh: $DIR is no OCCT source or install" >&2; exit 1
     fi
     if [ "$found" != "$OCCT" ]; then
-      echo "version.sh: $DIR is OCCT $found, and VERSION ($VERSION) names $OCCT" >&2; exit 1
+      echo "version.sh: $DIR is OCCT $found, and VERSION names $OCCT" >&2; exit 1
     fi ;;
   *) echo "version.sh: no option $1 (--occt, --tag, --check DIR)" >&2; exit 2 ;;
 esac

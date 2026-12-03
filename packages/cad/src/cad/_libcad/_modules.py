@@ -2,8 +2,8 @@
 manifest (``manifest.json``: ``{"modules": [{"wasm", "sha256", "bytes"}, ...]}``, by name) and the texts that go with
 them (OCCT's licence texts and the notice that the modules use OCCT, ``licenses/``'s files).
 
-``scripts/wheel.sh`` lays out a wheel's ``modules/`` with it (run as a script, which imports nothing of the package):
-``python _modules.py FOLDER LICENSES``. In a checkout, ``cad._libcad.modules()`` lays out ``dist/`` with it, where
+``scripts/release/wheel_contents.py build`` lays out cad's wheel's ``modules/`` with it (loaded by its file or run as
+a script, ``python _modules.py FOLDER LICENSES``: it imports nothing of the package). In a checkout, ``cad._libcad.modules()`` lays out ``dist/`` with it, where
 ``scripts/core.sh`` builds the module: the manifest is made from the modules as they are, and a file is written only
 where it is not already those bytes (atomically, so a reader never sees half of one).
 """

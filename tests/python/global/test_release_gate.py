@@ -136,8 +136,29 @@ class PublishGate(unittest.TestCase):
         ]
         for result, tested, expected in cases:
             with self.subTest(test=result, tested=tested):
-                self.assertEqual(evaluate(publish, {"test": result}, {"should_publish": "true", "tested": tested}), expected)
-        self.assertFalse(evaluate(publish, {"test": "skipped"}, {"should_publish": "false", "tested": "true"}))
+                self.assertEqual(evaluate(publish, {"test": result, "core": "success"},
+                                          {"should_publish": "true", "tested": tested}), expected)
+        self.assertFalse(evaluate(publish, {"test": "skipped", "core": "success"},
+                                  {"should_publish": "false", "tested": "true"}))
+        # Nor without every platform's library: cad's wheels are built from them.
+        for result in ("failure", "skipped", "cancelled"):
+            with self.subTest(core=result):
+                self.assertFalse(evaluate(publish, {"test": "success", "core": result},
+                                          {"should_publish": "true", "tested": "false"}))
+
+    def test_every_platform_s_library_is_linked_its_wheel_tested_before_pypi(self):
+        core = JOBS["core"]
+        self.assertEqual(re.findall(r"tag: (\S+)", core), ["manylinux_2_28_x86_64", "manylinux_2_28_aarch64",
+                                                           "macosx_11_0_arm64", "macosx_11_0_x86_64", "win_amd64"])
+        self.assertIn("uses: ./.github/actions/libcad-native", core)
+        self.assertIn("name: cad-core-${{ matrix.target }}", core)
+        self.assertEqual(condition("core"), condition("publish").replace(" && needs.core.result == 'success'", ""))
+        wheel_test = JOBS["wheel-test"]
+        self.assertEqual(re.findall(r"tag: (\S+)", wheel_test), re.findall(r"tag: (\S+)", core))
+        self.assertIn("packages/libcad/tools/wheelcheck.py wheel", wheel_test)
+        self.assertIn('"$bin/cad" inspect', wheel_test)
+        self.assertNotIn("--no-deps", wheel_test)
+        self.assertIn("- wheel-test", JOBS["pypi"])
 
     def test_the_release_bundles_the_viewer_and_the_cad_app_as_the_release(self):
         # The bundle step names the version it releases in the variable the apps' build reads
@@ -159,15 +180,22 @@ class PublishGate(unittest.TestCase):
 
     def test_the_release_builds_the_four_projects_and_installs_its_three_wheels_together(self):
         publish = JOBS["publish"]
-        self.assertIn("for project in cad aliases/cad-server aliases/cad-mcp aliases/cadgen; do\n"
+        # cad's wheel for each platform the core job linked a library for, then the aliases' wheels and sdists.
+        self.assertIn("python3 scripts/release/wheel_contents.py build dist --library", publish)
+        self.assertIn("for project in aliases/cad-server aliases/cad-mcp aliases/cadgen; do\n"
                       "            python3 -m build --outdir dist \"packages/$project\"", publish)
-        # Exactly the four projects' wheels and sdists at the release, nothing else.
+        self.assertIn("scripts/release/check-wheel-contents.sh dist/cad-*.whl", publish)
+        # Exactly cad's five platforms' wheels and the aliases' wheels and sdists at the release, nothing else.
         check = publish.split("- name: Check the distributions are the release's\n", 1)[1].split("\n      - name: ", 1)[0]
-        self.assertIn("for name in cad cad_server cad_mcp cadgen; do", check)
+        tags = re.search(r"for tag in ([\w ]+); do", check)[1].split()
+        self.assertEqual(tags, ["manylinux_2_28_x86_64", "manylinux_2_28_aarch64", "macosx_11_0_arm64",
+                                "macosx_11_0_x86_64", "win_amd64"])
+        self.assertIn('expected+=("cad-$VERSION-py3-none-$tag.whl")', check)
         self.assertEqual({project.replace("-", "_") for project in pypi_release.PROJECTS},
-                         set(re.search(r"for name in ([\w ]+); do", check)[1].split()))
+                         {"cad", *re.search(r"for name in ([\w ]+); do", check)[1].split()})
+        self.assertNotIn("cad-$VERSION.tar.gz", check)
         install = publish.split("- name: Install the built wheels and exercise them\n", 1)[1].split("\n      - name: ", 1)[0]
-        self.assertIn("dist/cad-[0-9]*.whl", install)
+        self.assertIn("dist/cad-[0-9]*-manylinux_2_28_x86_64.whl", install)
         self.assertIn("dist/cad_server-*.whl dist/cad_mcp-*.whl", install)
         self.assertIn("scripts/test/test-installed.sh --wheels dist", install)
         self.assertIn('"$RUNNER_TEMP/install-test/bin/cad-mcp" --help', install)
@@ -221,11 +249,13 @@ class PublishGate(unittest.TestCase):
         self.assertRegex(JOBS["pypi"], re.compile(r"^    environment: release$", re.M))
         self.assertNotRegex(WORKFLOW, re.compile(r"^permissions:(?:\n  .*)*\n  id-token", re.M), "no workflow-wide token")
         pypi = condition("pypi")
-        self.assertTrue(evaluate(pypi, {"publish": "success"}, {"is_main": "true"}))
-        self.assertFalse(evaluate(pypi, {"publish": "success"}, {"is_main": "true"}, ref="refs/heads/build-test"))
-        self.assertFalse(evaluate(pypi, {"publish": "success"}, {"is_main": "false"}))
+        passed = {"publish": "success", "wheel-test": "success"}
+        self.assertTrue(evaluate(pypi, passed, {"is_main": "true"}))
+        self.assertFalse(evaluate(pypi, passed, {"is_main": "true"}, ref="refs/heads/build-test"))
+        self.assertFalse(evaluate(pypi, passed, {"is_main": "false"}))
         for result in ("failure", "skipped", "cancelled"):
-            self.assertFalse(evaluate(pypi, {"publish": result}, {"is_main": "true"}))
+            self.assertFalse(evaluate(pypi, {**passed, "publish": result}, {"is_main": "true"}))
+            self.assertFalse(evaluate(pypi, {**passed, "wheel-test": result}, {"is_main": "true"}))
         # A file PyPI already holds is never uploaded again unchecked: no skip-existing, and the
         # release attaches what PyPI serves.
         self.assertNotIn("skip-existing", WORKFLOW)
@@ -281,21 +311,22 @@ class PublishGate(unittest.TestCase):
 
     def test_the_release_carries_cad_s_distributions_not_the_empty_aliases(self):
         # The aliases (cad-server, cad-mcp, cadgen) are empty and PyPI keeps them: the release page carries cad's
-        # wheel and sdist alone, in a release and a rehearsal alike. `cad-*` names cad's files and none of the
-        # aliases' (cad_server-, cad_mcp-, cadgen-).
+        # wheels alone, one a platform (cad ships no sdist), in a release and a rehearsal alike. `cad-*` names cad's
+        # files and none of the aliases' (cad_server-, cad_mcp-, cadgen-).
         import fnmatch
 
         attach = JOBS["tag-release"].split("- name: Create release tag and GitHub Release\n", 1)[1]
         rehearsal = JOBS["publish"].split("- name: Rehearsal summary (build-test)", 1)[1]
         for body, folder in ((attach, '"$RUNNER_TEMP"/dist/'), (rehearsal, "dist/")):
             self.assertIn(f"{folder}cad-*.whl", body)
-            self.assertIn(f"{folder}cad-*.tar.gz", body)
-            self.assertNotIn(f"{folder}*", body.replace(f"{folder}cad-*", ""))
-        built = ["cad-0.11.13-py3-none-any.whl", "cad-0.11.13.tar.gz", "cad_server-0.11.13-py3-none-any.whl",
-                 "cad_server-0.11.13.tar.gz", "cad_mcp-0.11.13-py3-none-any.whl", "cad_mcp-0.11.13.tar.gz",
+            self.assertNotIn(f"{folder}*", body.replace(f"{folder}cad-*.whl", ""))
+        built = ["cad-0.11.13-py3-none-manylinux_2_28_x86_64.whl", "cad-0.11.13-py3-none-win_amd64.whl",
+                 "cad_server-0.11.13-py3-none-any.whl", "cad_server-0.11.13.tar.gz",
+                 "cad_mcp-0.11.13-py3-none-any.whl", "cad_mcp-0.11.13.tar.gz",
                  "cadgen-0.11.13-py3-none-any.whl", "cadgen-0.11.13.tar.gz"]
-        attached = [name for name in built if fnmatch.fnmatch(name, "cad-*.whl") or fnmatch.fnmatch(name, "cad-*.tar.gz")]
-        self.assertEqual(attached, ["cad-0.11.13-py3-none-any.whl", "cad-0.11.13.tar.gz"])
+        attached = [name for name in built if fnmatch.fnmatch(name, "cad-*.whl")]
+        self.assertEqual(attached, ["cad-0.11.13-py3-none-manylinux_2_28_x86_64.whl",
+                                    "cad-0.11.13-py3-none-win_amd64.whl"])
 
 
 pypi_release = load("pypi_release", "scripts/release/pypi_release.py")

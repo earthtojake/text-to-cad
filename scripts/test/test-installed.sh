@@ -18,9 +18,9 @@
 #
 # Usage: scripts/test/test-installed.sh [--wheels DIR]
 #   DIR holds cad's wheel and its aliases' (cad, cad_server, cad_mcp), as scripts/release/check-wheel-contents.sh
-#   leaves them (and in DIR/libcad, with the wheels kept, the libcad wheel cad requires); without it they are built.
-#   --libcad DIR: the folder holding that libcad wheel (a release's, from PyPI), else DIR/libcad, else it is
-#   built from what packages/libcad/dist holds (packages/libcad/scripts/wheel.sh).
+#   leaves them, or a release's: cad's for several platforms, of which this machine's is taken. Without it they are
+#   built (cad's by scripts/release/wheel_contents.py build, with the native library and the page's module
+#   packages/libcad/dist holds).
 # The uv tool and the old way install the same wheels written again as a release no index holds, above PyPI's
 # newest (scripts/test/real_computer.py stamp and publish): an index's release never stands in. They need uv and
 # the network (the wheels' dependencies).
@@ -36,22 +36,15 @@ source "$SCRIPT_DIR/common.sh"
 # cad's command, and the one its cad-mcp alias keeps.
 COMMAND=cad
 SHIM_COMMAND=cad-mcp
-USAGE="Usage: scripts/test/test-installed.sh [--wheels DIR] [--libcad DIR]"
+USAGE="Usage: scripts/test/test-installed.sh [--wheels DIR]"
 
 WHEELS=""
-OCCT_WHEELS=""
 while [ "$#" -gt 0 ]; do
   case "$1" in
     --wheels)
       [ "$#" -ge 2 ] || { echo "--wheels requires a folder" >&2; exit 2; }
       [ -d "$2" ] || { echo "no such folder: $2" >&2; exit 2; }
       WHEELS="$(cd "$2" && pwd -P)"
-      shift 2
-      ;;
-    --libcad)
-      [ "$#" -ge 2 ] || { echo "--libcad requires a folder" >&2; exit 2; }
-      [ -d "$2" ] || { echo "no such folder: $2" >&2; exit 2; }
-      OCCT_WHEELS="$(cd "$2" && pwd -P)"
       shift 2
       ;;
     -h|--help)
@@ -121,7 +114,9 @@ step() { printf '\n== %s\n' "$*"; }
 if [ -z "$WHEELS" ]; then
   step "Build the wheels"
   "$REPO_ROOT/scripts/bundle/bundle.sh" >/dev/null
-  for project in cad aliases/cad-server aliases/cad-mcp; do
+  "$PYTHON_BIN" "$REPO_ROOT/scripts/release/wheel_contents.py" build "$DIST" >"$WORK/build.log" 2>&1 \
+    || { cat "$WORK/build.log" >&2; fail "the cad wheel's build"; }
+  for project in aliases/cad-server aliases/cad-mcp; do
     "$PYTHON_BIN" -m build --wheel --outdir "$DIST" "$REPO_ROOT/packages/$project" >"$WORK/build.log" 2>&1 \
       || { cat "$WORK/build.log" >&2; fail "the $project wheel's build"; }
   done
@@ -129,21 +124,26 @@ if [ -z "$WHEELS" ]; then
 else
   step "Use the supplied wheels"
 fi
-# The libcad wheel cad requires: --libcad's, else the wheels' libcad folder's (as check-wheel-contents.sh leaves
-# it), else built from the tree's (packages/libcad/scripts/wheel.sh: the library and module its dist/ holds). The
-# releases below are written from this run's own folder of both, so a folder given is never written to.
-if [ -z "$OCCT_WHEELS" ] && [ -d "$WHEELS/libcad" ]; then OCCT_WHEELS="$WHEELS/libcad"; fi
-if [ -z "$OCCT_WHEELS" ]; then
-  OCCT_WHEELS="$WORK/libcad"
-  PYTHON="$PYTHON_BIN" "$REPO_ROOT/packages/libcad/scripts/wheel.sh" "$OCCT_WHEELS" >"$WORK/occt.log" 2>&1 \
-    || { cat "$WORK/occt.log" >&2; fail "libcad's wheel, which cad requires"; }
-fi
-occt=("$OCCT_WHEELS"/libcad-[0-9]*-py3-none-*.whl)
-[ "${#occt[@]}" -eq 1 ] && [ -f "${occt[0]}" ] || fail "expected one libcad wheel in $OCCT_WHEELS"
-echo "   $(basename "${occt[0]}")"
-# cad's wheel and its two aliases': a wheel's name spells a distribution's hyphens as underscores.
-installing=("${occt[0]}")
-for distribution in cad cad_server cad_mcp; do
+# cad's wheel for this machine (a release's folder holds one a platform: the one whose tag this Python installs)
+# and its two aliases': a wheel's name spells a distribution's hyphens as underscores.
+cad_wheel="$("$PYTHON_BIN" - "$WHEELS" <<'PY'
+import sys
+from pathlib import Path
+try:
+    from packaging.tags import sys_tags
+except ImportError:
+    from pip._vendor.packaging.tags import sys_tags
+here = {str(tag) for tag in sys_tags()}
+found = [wheel for wheel in sorted(Path(sys.argv[1]).glob("cad-[0-9]*.whl"))
+         if any(f"{python}-{abi}-{platform}" in here for python in wheel.stem.split("-")[2].split(".")
+                for abi in wheel.stem.split("-")[3].split(".") for platform in wheel.stem.split("-")[4].split("."))]
+print(found[0] if len(found) == 1 else "")
+PY
+)"
+[ -n "$cad_wheel" ] && [ -f "$cad_wheel" ] || fail "expected one cad wheel this machine installs in $WHEELS"
+installing=("$cad_wheel")
+echo "   $(basename "$cad_wheel")"
+for distribution in cad_server cad_mcp; do
   found=("$WHEELS/$distribution"-[0-9]*.whl)
   [ "${#found[@]}" -eq 1 ] && [ -f "${found[0]}" ] || fail "expected one $distribution wheel in $WHEELS"
   installing+=("${found[0]}")
@@ -176,11 +176,13 @@ for package in (cad, cad_server, cad._mcp.stdio, cadgen):
     if "site-packages" not in where.parts:
         sys.exit(f"FAIL: imported {package.__name__} from {where}, not an installed wheel")
     print(f"   {package.__name__} at {where.parent}")
-# libcad, which cad requires: the wheel's, with the native library its reads load.
+# libcad, which cad's wheel carries: the native library its reads load, beside the loader, and it loads.
 import cad._libcad
 library = cad._libcad.library()
-if library is None or "site-packages" not in library.resolve().parts:
+if library is None or "site-packages" not in library.resolve().parts or not library.is_file():
     sys.exit(f"FAIL: libcad's native library is {library}, not the installed wheel's")
+if cad._libcad.unavailable(load=True) is not None:
+    sys.exit(f"FAIL: the installed wheel's native library does not load: {cad._libcad.unavailable()}")
 print(f"   cad._libcad at {library.parent}")
 import cad.build123d
 if cadgen.build123d is not cad.build123d or cadgen.model is not cad.xbf:
@@ -247,9 +249,8 @@ RELEASE="$("$VENV/bin/python" -c 'import cad; print(cad.__version__)')"
 STAMP="$("$PYTHON_BIN" "$REPO_ROOT/scripts/test/real_computer.py" stamp "$((9000 + $$ % 900))")" \
   || fail "the release to stamp the wheels with"
 RELEASED="$WORK/released"
-mkdir -p "$RELEASED/libcad"
-cp "$WHEELS"/*.whl "$RELEASED/"
-cp "${occt[0]}" "$RELEASED/libcad/"
+mkdir -p "$RELEASED"
+cp "${installing[@]}" "$RELEASED/"
 "$PYTHON_BIN" "$REPO_ROOT/scripts/test/real_computer.py" publish "$RELEASED" "$STAMP" "$WORK/stamped" >/dev/null \
   || fail "writing the wheels again as $STAMP"
 UV=(uv)
@@ -467,14 +468,14 @@ for process in cnc sheet molding printing; do
 done
 echo "   a verdict for cnc, sheet, molding and printing"
 
-# The page's view core is the installed libcad's, an install's one copy of it (cad's wheel carries none): the
-# server serves its module by its digest's name, the page's manifest naming it and the texts beside it, and the CAD
-# app's tunnel the same files: asked as its page asks them, by the card's requests (cad_http, with the capability a
-# launch hands the page) of an MCP session the cad-mcp alias's command serves, as an agent host starts it. The
-# module's digest is the one the libcad wheel's manifest records.
-step "The page's view core: the installed libcad's module, from the server and through the CAD app's tunnel"
+# The page's view core is the one cad's wheel carries in cad/_libcad, an install's one copy of it (the page's build
+# names it alone): the server serves its module by its digest's name, the page's manifest naming it and the texts
+# beside it, and the CAD app's tunnel the same files: asked as its page asks them, by the card's requests (cad_http,
+# with the capability a launch hands the page) of an MCP session the cad-mcp alias's command serves, as an agent host
+# starts it. The module's digest is the one the wheel's manifest records.
+step "The page's view core: the installed wheel's module, from the server and through the CAD app's tunnel"
 "$COMMAND_PATH" viewer --json >"$WORK/viewer.json" || fail "$COMMAND viewer --json"
-"$VENV/bin/python" - "$WORK/viewer.json" "${occt[0]}" "$VENV/bin/$SHIM_COMMAND" <<'PY' || exit 1
+"$VENV/bin/python" - "$WORK/viewer.json" "$cad_wheel" "$VENV/bin/$SHIM_COMMAND" <<'PY' || exit 1
 import base64, gzip, hashlib, json, os, subprocess, sys, threading, urllib.request, zipfile
 from pathlib import Path
 
@@ -555,20 +556,20 @@ def through(name):
 
 manifest, _ = served("manifest.json")
 if json.loads(manifest)["module"] != want or json.loads(through("manifest.json"))["module"] != want:
-    sys.exit(f"FAIL: the page's manifest names {json.loads(manifest)['module']}, not the libcad wheel's {want}")
+    sys.exit(f"FAIL: the page's manifest names {json.loads(manifest)['module']}, not cad's wheel's {want}")
 module, headers = served(want["wasm"])
 if hashlib.sha256(module).hexdigest() != wheel["sha256"] or hashlib.sha256(through(want["wasm"])).hexdigest() != wheel["sha256"]:
-    sys.exit("FAIL: the module served is not the one the libcad wheel's manifest records")
+    sys.exit("FAIL: the module served is not the one the wheel's manifest records")
 if headers["cache-control"] != "public, max-age=31536000, immutable":
     sys.exit(f"FAIL: the module is sent {headers['cache-control']}, not immutable")
 for name in texts:
     if served(name)[0] != carried[name] or through(name) != carried[name]:
-        sys.exit(f"FAIL: {name} served is not the libcad wheel's")
+        sys.exit(f"FAIL: {name} served is not cad's wheel's")
 shim.stdin.close()
 if shim.wait(30) != 0:
     sys.exit(f"FAIL: {os.path.basename(sys.argv[3])} exited {shim.returncode} when the host closed its input")
 watchdog.cancel()
-print(f"   {want['wasm']}: {wheel['bytes']} bytes, the libcad wheel's (sha256 {wheel['sha256'][:16]}...), from {folder}")
+print(f"   {want['wasm']}: {wheel['bytes']} bytes, cad's wheel's (sha256 {wheel['sha256'][:16]}...), from {folder}")
 PY
 
 printf '\nInstalled-mode checks passed.\n'

@@ -1,6 +1,6 @@
-# libcad's wheels (packages/libcad), built and held on every platform a wheel is published for, and published to
-# PyPI by hand. Its own workflow: libcad is its own distribution, versioned by OCCT's release, which no release of
-# cad's publishes.
+# cad's wheels, one a platform, each carrying libcad (packages/libcad) in cad/_libcad: built and held on every platform
+# a wheel of cad is published for, whenever the core, its loader or how the wheels are built changes. Nothing is
+# published here: Publish Release builds and publishes the release's wheels the same way (release-publish.yml).
 #
 #   modules   the page's WebAssembly modules, once, on Linux (.github/actions/libcad-wasm, OCCT for WebAssembly
 #             from its cache): whatever dist/ then holds, handed to the wheels.
@@ -11,21 +11,17 @@
 #             scripts, and the native library linked (scripts/library.sh), zlib compiled in; its exports and what it
 #             needs checked (tools/wheelcheck.py library). Linux in the manylinux_2_28 image of its architecture,
 #             macOS for 11.0, Windows with MSYS2's MinGW-w64 (UCRT64), every runtime static.
-#   wheel     per target, on the runner itself: the wheel (scripts/wheel.sh, tagged for the target; auditwheel
-#             agreeing on Linux), installed into a fresh environment of the platform's Python, the package's unit
-#             tests run on the library it installed with the Linux-made fixtures, and its answers to every fixture
-#             written (tools/smoke.py).
+#   wheel     per target, on the runner itself: cad's wheel with the target's library and the modules
+#             (scripts/release/wheel_contents.py build, tagged for the target; auditwheel agreeing on Linux), checked
+#             (tools/wheelcheck.py wheel), installed into a fresh environment of the platform's Python, which runs
+#             `cad --version`, the core's unit tests on the library it installed with the Linux-made fixtures, and
+#             its answers to every fixture written (tools/smoke.py).
 #   report    every target's answers held to Linux x86_64's by the modules' bars (tools/compare.py, through
-#             tools/wheelcheck.py compare), the wheel of the modules alone built and checked, the six wheels uploaded
-#             as one artifact (libcad-wheels), and the run's summary.
-#   sources   PyPI's libcad at VERSION, where it holds one, built from this tree's sources (scripts/sources.py): a
-#             change to them is a new VERSION.
-#   publish   a manual run on main alone, with the typed confirmation: the six wheels this run built and tested, to
-#             PyPI by trusted publishing, unless PyPI already holds the version (docs/contributing/releases.md,
-#             "libcad").
+#             tools/wheelcheck.py compare), the five wheels counted and uploaded as one artifact (cad-wheels), and the
+#             run's summary.
 #
 # Not part of Test's required check (CI): a run here is its own check, on pushes and on pull requests into main.
-name: libcad wheels
+name: cad wheels
 
 on:
   push:
@@ -33,8 +29,11 @@ on:
     paths:
       - packages/libcad/**
       - packages/cad/src/cad/_libcad/**
+      - packages/cad/setup.py
+      - packages/cad/pyproject.toml
+      - scripts/release/wheel_contents.py
       - tests/python/packages/libcad/**
-      - .github/workflows/libcad.yml
+      - .github/workflows/wheels.yml
       - .github/actions/libcad-wasm/**
       - .github/actions/libcad-native/**
   pull_request:
@@ -42,26 +41,22 @@ on:
     paths:
       - packages/libcad/**
       - packages/cad/src/cad/_libcad/**
+      - packages/cad/setup.py
+      - packages/cad/pyproject.toml
+      - scripts/release/wheel_contents.py
       - tests/python/packages/libcad/**
-      - .github/workflows/libcad.yml
+      - .github/workflows/wheels.yml
       - .github/actions/libcad-wasm/**
       - .github/actions/libcad-native/**
   workflow_dispatch:
-    inputs:
-      publish:
-        description: >-
-          Leave empty to build and test. To publish to PyPI (a run on main alone), type exactly
-          "publish libcad VERSION", VERSION being packages/libcad/VERSION.
-        type: string
-        default: ""
 
 permissions:
   contents: read
 
-# A newer push or pull request supersedes a run of the same branch; a manual run (a publish) is never cancelled.
+# A newer push or pull request supersedes a run of the same branch.
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event_name }}
-  cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' }}
+  cancel-in-progress: true
 
 env:
   # The target every other's answers are held to.
@@ -104,25 +99,8 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-  # A version names its sources: every wheel carries the digest of the sources it was built from (scripts/sources.py,
-  # cad._libcad.SOURCES), so a change to them under a VERSION PyPI already holds, which no publish could ship, fails here
-  # in one line: the build number in VERSION is bumped with it. PyPI holding no such version passes (a new one).
-  sources:
-    name: Sources and VERSION
-    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - name: Check out repository
-        uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-
-      - name: PyPI's libcad at this VERSION, if it holds one, is this tree's
-        run: python3 packages/libcad/scripts/sources.py --pypi --tags any
-
-  # The engine reads every kernel file through libcad's library (the tree's, which the development environment
-  # installs), so the fixtures wait for Linux x86_64's: whatever became of another target's.
+  # The engine reads every kernel file through libcad's library (the tree's, which cad's loader in the development
+  # environment reads from packages/libcad/dist), so the fixtures wait for Linux x86_64's: whatever became of another target's.
   fixtures:
     name: Fixtures
     needs: [library]
@@ -208,7 +186,7 @@ jobs:
         run: |
           [ "$BUILT" = "$TARGET" ] || { echo "::error::the runner for $TARGET linked a library for $BUILT"; exit 1; }
 
-      - name: Hand the library to its wheel
+      - name: Hand the library to cad's wheel
         uses: actions/upload-artifact@v7
         with:
           name: libcad-library-${{ matrix.target }}
@@ -282,29 +260,31 @@ jobs:
           name: libcad-fixtures
           path: tmp/ci/fixtures
 
-      - name: Build the wheel
+      - name: Build cad's wheel for the target
         timeout-minutes: 10
         env:
-          PYTHON: python
           TAG: ${{ matrix.tag }}
-        run: packages/libcad/scripts/wheel.sh tmp/ci/wheel --platform "$TAG"
+        run: |
+          python -m pip install --quiet --disable-pip-version-check build
+          python scripts/release/wheel_contents.py build tmp/ci/wheel --platform "$TAG"
 
       - name: Check the wheel
         timeout-minutes: 10
         run: |
           if [ "$RUNNER_OS" = Linux ]; then uv tool install --quiet auditwheel; fi
-          python packages/libcad/tools/wheelcheck.py wheel tmp/ci/wheel/libcad-*.whl \
+          python packages/libcad/tools/wheelcheck.py wheel tmp/ci/wheel/cad-*.whl \
             --library-record packages/libcad/dist/library.json --record tmp/ci/out/wheel.json
 
+      # cad alone, without what it requires: the core's loader and its tests need nothing else, and Publish Release
+      # installs each platform's wheel with everything it requires.
       - name: Install the wheel into a fresh environment
         timeout-minutes: 10
         run: |
           python -m venv tmp/ci/venv
           venv=tmp/ci/venv/bin/python
           [ -x "$venv" ] || venv=tmp/ci/venv/Scripts/python.exe
-          "$venv" -m pip install --quiet --no-index --disable-pip-version-check tmp/ci/wheel/libcad-*.whl
-          "$venv" packages/libcad/tools/loader.py
-          "$venv" -I -c 'import cad._libcad; print("libcad", cad._libcad.__version__, "loads", cad._libcad.library())'
+          "$venv" -m pip install --quiet --no-index --no-deps --disable-pip-version-check tmp/ci/wheel/cad-*.whl
+          "$venv" -I -c 'import cad._libcad as core; problem = core.unavailable(load=True); assert problem is None, problem; print("libcad", core.occt_version(), "loads", core.library())'
           echo "VENV_PYTHON=$venv" >>"$GITHUB_ENV"
 
       - name: Run the package's unit tests on the library it installed
@@ -325,8 +305,8 @@ jobs:
       - name: Hand the wheel to the report
         uses: actions/upload-artifact@v7
         with:
-          name: libcad-wheel-${{ matrix.target }}
-          path: tmp/ci/wheel/libcad-*.whl
+          name: cad-wheel-${{ matrix.target }}
+          path: tmp/ci/wheel/cad-*.whl
           if-no-files-found: error
           retention-days: 7
 
@@ -376,21 +356,9 @@ jobs:
       - name: Take every target's wheel
         uses: actions/download-artifact@v8
         with:
-          pattern: libcad-wheel-*
+          pattern: cad-wheel-*
           path: tmp/ci/wheels
           merge-multiple: true
-
-      - name: Build and check the wheel of the modules alone
-        timeout-minutes: 10
-        run: |
-          packages/libcad/scripts/wheel.sh tmp/ci/wheels --any
-          python packages/libcad/tools/wheelcheck.py wheel tmp/ci/wheels/libcad-*-py3-none-any.whl \
-            --record tmp/ci/targets/any/wheel.json
-          python -m venv tmp/ci/venv-any
-          tmp/ci/venv-any/bin/python -m pip install --quiet --no-index --disable-pip-version-check \
-            tmp/ci/wheels/libcad-*-py3-none-any.whl
-          tmp/ci/venv-any/bin/python packages/libcad/tools/loader.py
-          tmp/ci/venv-any/bin/python -I packages/libcad/tools/wheelcheck.py modules-only
 
       - name: Hold every target's answers to the reference's
         run: |
@@ -411,17 +379,17 @@ jobs:
       - name: Count the wheels
         run: |
           ls -l tmp/ci/wheels
-          count=$(ls tmp/ci/wheels/libcad-*.whl | wc -l)
-          if [ "$count" -ne 6 ]; then
-            echo "::error::$count wheels, not the five platforms' and the modules' alone"
+          count=$(ls tmp/ci/wheels/cad-*-py3-none-*.whl | wc -l)
+          if [ "$count" -ne 5 ]; then
+            echo "::error::$count wheels of cad, not the five platforms'"
             exit 1
           fi
 
       - name: Upload the wheels
         uses: actions/upload-artifact@v7
         with:
-          name: libcad-wheels
-          path: tmp/ci/wheels/libcad-*.whl
+          name: cad-wheels
+          path: tmp/ci/wheels/cad-*.whl
           if-no-files-found: error
           retention-days: 30
 
@@ -429,64 +397,9 @@ jobs:
         if: always()
         run: |
           {
-            echo "## libcad $(packages/libcad/scripts/version.sh) wheels"
+            echo "## cad $(cat VERSION) wheels, on OCCT $(packages/libcad/scripts/version.sh)"
             echo
             python packages/libcad/tools/wheelcheck.py summary tmp/ci/targets --reference "$REFERENCE"
           } >tmp/ci/summary.md
           cat tmp/ci/summary.md
           cat tmp/ci/summary.md >>"$GITHUB_STEP_SUMMARY"
-
-  # The upload alone, by hand: a manual run of this workflow on main whose `publish` input is the typed confirmation,
-  # in the `release` environment (deployments from main alone), the one job here that may mint a token PyPI takes.
-  # It publishes the libcad-wheels artifact of this very run, which only a run whose every target built, tested and
-  # matched the reference uploads, and refuses a version PyPI already holds (a file name PyPI never takes again).
-  # PyPI's trusted publisher for libcad names this repository, this workflow and that environment
-  # (docs/contributing/releases.md, "libcad").
-  publish:
-    name: Publish to PyPI
-    needs: [library, wheel, report]
-    if: github.event_name == 'workflow_dispatch' && inputs.publish != '' && github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    environment: release
-    permissions:
-      contents: read
-      id-token: write
-    steps:
-      - name: Check out repository
-        uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-
-      - name: Take the wheels this run built and tested
-        uses: actions/download-artifact@v8
-        with:
-          name: libcad-wheels
-          path: upload-to-pypi
-
-      - name: Check the confirmation, the wheels and what PyPI holds
-        env:
-          CONFIRMATION: ${{ inputs.publish }}
-        run: |
-          version=$(packages/libcad/scripts/version.sh)
-          if [ "$CONFIRMATION" != "publish libcad $version" ]; then
-            echo "::error::the confirmation must be exactly \"publish libcad $version\""
-            exit 1
-          fi
-          ls -l upload-to-pypi
-          if [ "$(ls upload-to-pypi | wc -l)" -ne 6 ] || [ "$(ls upload-to-pypi/libcad-"$version"-py3-none-*.whl | wc -l)" -ne 6 ]; then
-            echo "::error::the artifact is not libcad $version's six wheels"
-            exit 1
-          fi
-          status=$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' --max-time 60 \
-            "https://pypi.org/pypi/libcad/$version/json")
-          case "$status" in
-            404) echo "PyPI holds no libcad $version" ;;
-            200) echo "::error::PyPI already holds libcad $version: bump packages/libcad/VERSION's build number"; exit 1 ;;
-            *) echo "::error::PyPI answered $status for libcad $version"; exit 1 ;;
-          esac
-
-      - name: Publish libcad to PyPI
-        uses: pypa/gh-action-pypi-publish@release/v1
-        with:
-          packages-dir: upload-to-pypi

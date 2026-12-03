@@ -417,9 +417,9 @@ def _kernel() -> dict:
 
 def _reader() -> tuple[str, str]:
     """The native reader a command reads an .xbf or a STEP with: libcad's library, loaded in a fresh interpreter,
-    never here (``serve.no_native_reader``'s ``load``). An install without one (the wheel of the page's module alone, a
-    checkout before its build, a library that does not load here or speaks another ABI) is a warning, said in the
-    words each read it refuses says."""
+    never here (``serve.no_native_reader``'s ``load``). An install without one (a checkout before its build or with a
+    library built from another core, a library that does not load here) is a warning, said in the words each read it
+    refuses says."""
     from cad._engine.serve import no_native_reader
 
     lacking = no_native_reader(load=True)
@@ -427,7 +427,7 @@ def _reader() -> tuple[str, str]:
         return WARNING, lacking
     import cad._libcad
 
-    return OK, f"libcad {cad._libcad.__version__} ({cad._libcad.library()})"
+    return OK, f"libcad ({cad._libcad.library()})"
 
 
 def _probe_kernel(python: str | None = None) -> tuple[str, str]:
