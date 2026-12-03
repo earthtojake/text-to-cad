@@ -1370,9 +1370,7 @@ def inspect(source: Any, ref: str | None = None, *, query: str | None = None, pr
 
 def _inspected(source: Any, ref: str | None, query: str | None, progress: Callable[[dict], None] | None) -> Facts | list[Facts]:
     """``inspect``, its summary's frames to ``progress`` (a callable, or None for nowhere)."""
-    from urllib.parse import quote
-
-    from cad.engine import readers, refs
+    from cad.engine import refs
     from cad.engine.said import weighed
     from cad.engine.weights import declares
 
@@ -1423,28 +1421,30 @@ def _inspected(source: Any, ref: str | None, query: str | None, progress: Callab
     file = path if isinstance(path, Path) else _held_file(path, handle)
     ident = document_id(key(file))
     version = None
-    # Every read of a B-rep document's file is its reader's (``readers``), the same reads in this process where
-    # none can be had (``_reader``), from then on for the rest of this inspection.
-    routed = [file.suffix.lower() in readers.DOCUMENTS]
+    # Every read of a B-rep document's file is its reader's (``readers``), else the same reads of the same holder in
+    # this process (``_held_here``), from then on for the rest of this inspection.
+    routed = [True]
 
-    def get(route: str, counted: Callable[[int, int, str], None] | None = None) -> Any:
-        # Read from the file by cad-occt, which measures each part (``Server.read``, as a page's read is answered).
-        # ``counted``: a read of the parts' facts hears each part's as it is measured (``Server.measure``).
-        found = _read_by_reader(file, route, version, counted) if routed[0] else None
-        if found is None:
-            routed[0] = False
-            reader = _reader()
-            found = reader.read(f"/api/doc/{reader.add(file)}{route}", counted, fresh=True, version=version)
-        status, body = found
-        if 200 <= status < 300:
-            return json.loads(body)
+    def get(what: str, counted: Callable[[int, int, str], None] | None = None, **asked: Any) -> Any:
+        # What cad-occt reads and measures of the file (``reading.inspect``). ``counted``: a read of the parts'
+        # facts hears each part's as it is measured.
+        request = {"what": what, "version": version, **asked}
+        found = _inspected_by_reader(file, request, counted) if routed[0] else None
+        if found is not None:
+            return found[0]
+        routed[0] = False
+        from cad.engine.reading import inspect as inspecting
+
         try:
-            said = json.loads(body).get("error")
-        except ValueError:
-            said = None
-        raise refs.RefError(said or f"HTTP {status}")
+            return inspecting(_held_here(file), request, counted)
+        except KeyError as error:
+            raise refs.RefError(str(error.args[0]) if error.args else "not found") from None
+        except refs.RefError:
+            raise
+        except ValueError as error:
+            raise refs.RefError(str(error)) from None
 
-    structure = get("")
+    structure = get("structure")
     if Path(str(structure.get("path", ""))).suffix.lower() in (".step", ".stp"):
         version = structure["version"]  # the rest of this inspection must describe the same STEP
     if query in ("summary", "structure"):
@@ -1466,7 +1466,7 @@ def _inspected(source: Any, ref: str | None, query: str | None, progress: Callab
                      for hit in hits if hit.kind is None for node in hit.node.parts()})
     if weighs and declares(structure):  # a declared mass scales the parts beside the ref's too: every part measured
         weighs = sorted({prototype["key"] for prototype in structure["prototypes"]})
-    measured = get("/volumes?keys=" + ",".join(quote(key, safe="") for key in weighs)) if weighs else {}
+    measured = get("volumes", keys=weighs) if weighs else {}
     volumes = {key: facts["volume"] for key, facts in measured.items()}
     boxes = {key: facts.get("box") for key, facts in measured.items()}
     for hit in hits:
@@ -1476,7 +1476,7 @@ def _inspected(source: Any, ref: str | None, query: str | None, progress: Callab
         prototype = structure["prototypes"][hit.node.payload["prototype"]]
         matrix = structure["instances"][hit.node.payload["instance"]]["matrix"]
         try:
-            facts = get(f"/part/{prototype['key']}/{hit.kind}/{hit.ordinal}")
+            facts = get("element", key=prototype["key"], kind=hit.kind, ordinal=hit.ordinal)
         except refs.RefError as error:  # an ordinal past the part's elements
             raise refs.RefError(str(error).replace("the part", hit.path or os.path.basename(str(path)), 1)) from None
         if not isinstance(path, Path):
@@ -1487,27 +1487,45 @@ def _inspected(source: Any, ref: str | None, query: str | None, progress: Callab
     return found[0] if len(found) == 1 else found
 
 
-def _read_by_reader(file: Path, route: str, version: Any,
-                    counted: Callable[[int, int, str], None] | None) -> tuple[int, bytes] | None:
-    """A read of the document at ``file`` (``route`` under ``/api/doc/<id>``, as ``Server.read`` takes it) asked of
-    its reader (``readers.ask``, its ``read``): its status and body, ``counted`` told each part's facts as the reader
-    measures them. None where no reader can be had: the caller reads it itself."""
+def _inspected_by_reader(file: Path, request: dict[str, Any],
+                         counted: Callable[[int, int, str], None] | None) -> tuple[Any] | None:
+    """What an inspection reads of the document at ``file`` (``reading.inspect``'s ``request``) asked of its reader
+    (``readers.ask``, its ``inspect``), ``counted`` told each part's facts as the reader measures them: the answer,
+    alone in a tuple. None where no reader can be had: the caller reads it itself. What the reader refuses is refused
+    as a ref that names nothing is (``refs.RefError``)."""
+    from cad.engine import readers, refs
+
     def said(frame: dict[str, Any]) -> None:
         if counted is not None and isinstance(frame.get("counted"), list):
             counted(*frame["counted"])
 
-    from cad.engine import readers
-
-    found = readers.ask(file, {"op": "read", "route": route, "version": version, "counted": counted is not None},
-                        said)
+    found = readers.ask(file, {"op": "inspect", **request, "counted": counted is not None}, said)
     if found is None:
         return None
     answer, data = found
     if "done" in answer:
-        return int(answer["done"]["status"]), data
-    if answer.get("code") == "refused":
-        return 400, json.dumps({"error": str(answer.get("failed"))}).encode()
+        return (json.loads(data),)
+    if answer.get("code") in ("refused", "missing"):
+        raise refs.RefError(str(answer.get("failed")))
     raise EngineError(f"the document's reader failed:\n{answer.get('failed')}")
+
+
+#: The documents this process holds for its own inspections where no reader can be had, by path, the last used last.
+_HELD: dict[str, Any] = {}
+
+
+def _held_here(file: Path) -> Any:
+    """The document at ``file`` held in this process for reading (``render.kept.Kept``, as a reader holds it), the
+    same reads a reader answers made of it here; the last ``readers.HELD_HERE`` kept."""
+    from cad.engine.readers import HELD_HERE
+    from cad.engine.render.kept import Kept
+
+    name = str(file.resolve())
+    held = _HELD.pop(name, None) or Kept(file)
+    _HELD[name] = held
+    while len(_HELD) > HELD_HERE:
+        _HELD.pop(next(iter(_HELD)))
+    return held
 
 
 def _file_or_none(ident: str, held: Any = None) -> Path | None:
@@ -1529,33 +1547,6 @@ def _held_file(ident: str, held: Any = None) -> Path:
     if found is None:
         raise NotHeld(f"no document {ident} is held as a file: save it as an .xbf and inspect that")
     return found
-
-
-_READER: list[Any] = []
-
-
-def _reader() -> Any:
-    """This process's reader of documents (``serve.Server``, no port, no page): an ``.xbf`` read by cad-occt here
-    (``serve._read_document``), a STEP in a reader process as every STEP is (``Server._read_step``), each part's facts
-    measured here by cad-occt; kept for the process, so a second read of an unchanged file reads nothing again."""
-    if not _READER:
-        _READER.append(file_reader())
-    return _READER[0]
-
-
-def file_reader() -> Any:
-    """A reader of document files (``serve.Server``, no port, no page) as ``_reader`` describes it, new: this
-    process's own (``_reader``), or a document's reader's (``cad.engine.reading``)."""
-    from cad.engine import serve
-
-    class Reader(serve.Server):
-        def _read(self, ident: str, path: Path) -> Any:
-            if path.suffix.lower() in serve.FOREIGN:
-                return self._read_step(ident, path)
-            structure, version, shapes, names = serve._read_document(str(path))
-            return serve.Served(ident, path, serve._closed(structure, path), version, shapes, names, claimed=True)
-
-    return Reader(cache=serve.MeshCache())
 
 
 def _mesh(path: Path, named: str, query: str) -> Facts:
@@ -1687,7 +1678,7 @@ def _summary(structure: dict[str, Any], path: Path | str, get: Callable[..., Any
         said = Progress(progress or (lambda _frame: None), kind="inspect-measure", job=str(structure.get("name") or ident))
         said.stage("measure", count=[0, len(names)])
         heard = None if progress is None else (lambda done, total, key: said.counted(done, total, detail=names.get(key, "")))
-        each = get("/volumes", heard) if prototypes else {}
+        each = get("volumes", heard) if prototypes else {}
         said.close()
     low, high, volume = [math.inf] * 3, [-math.inf] * 3, 0.0
     materials: dict[str, dict[str, Any]] = {}
