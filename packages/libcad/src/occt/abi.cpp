@@ -108,8 +108,9 @@ std::string out_of_memory() {
   return "out of memory";
 }
 
-// What every part's geometry holds that can be made again from its shape bytes: its mesh buffer and its topology (the
-// host keeps the answers it was given). Let go of all at once; the count of what was let go.
+// What every part's geometry holds that can be made again from its shape bytes: its mesh buffer, its topology and
+// the shape made again for a document's further parts of it (the host keeps the answers it was given). Let go of all
+// at once; the count of what was let go.
 size_t let_go() {
   size_t freed = 0;
   std::lock_guard<std::mutex> hold(table);
@@ -127,6 +128,7 @@ size_t let_go() {
         g.verdicts.clear();
         ++freed;
       }
+      freed += cad::let_go_again(g);
     }
   }
   // Parts given and held by no open document (parts.cpp): theirs too. The pool's lock is taken after the table's here

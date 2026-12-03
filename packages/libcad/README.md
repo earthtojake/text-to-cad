@@ -93,8 +93,12 @@ A version is opened in this order:
 2. `cad_part_give(bytes)` for each: the part's shape at the identity as its maker wrote it (BinTools format 4, no
    triangulation) and nothing has read. The library reads it once, as a document's reader reads the part out of a
    file, and answers its key: the blake2b-128 of the shape bytes `cad_shape_bytes` answers of it, which is the
-   engine's `document.geometry_key` of the same shape.
-3. `cad_open_parts(description)`: the document. A description naming a part not given is refused, the keys said.
+   engine's `document.geometry_key` of the same shape. A location the bytes give their root is none of the part's:
+   the part kept is at the identity, as its bytes and its key are.
+3. `cad_open_parts(description)`: the document. A description naming a part not given is refused, the keys said
+   (found in time that grows with their number); so is one whose assemblies nest deeper, or name more occurrences,
+   than a document's walk reads (64 levels, 250 000 occurrences), in the walk's words and before the document is
+   made, since the kernel updates each assembly's shape level within level with no bound of its own.
 4. `cad_close` of the version before, then `cad_parts_keep(keys)` with the keys still served: every other part is let
    go.
 
@@ -103,6 +107,10 @@ is one, with one topology and one mesh, made at the first call that needs them a
 let go while a document holds it lives on with that document, and given again before then is that one. Two parts of a
 document that name one key (parts of one geometry named or painted apart) are parts of the one geometry too; the
 second holds the shape made again as a topology of its own, since a document's shape tool gives one shape one label.
+The shapes made again are kept with the part for the next version once the document has opened, eight at most (a
+document naming one key more often makes the further ones for itself), none of an open that was refused, and are
+let go with its mesh and its topology; one is made under no lock of the part's, so an open does not wait for a part
+that is being meshed.
 
 The description is JSON, what cad's `document.describe(tree)` says of a build's tree (`cad._libcad.open_parts` takes it
 as it is); every text is carried as the engine wrote it, never made again here:

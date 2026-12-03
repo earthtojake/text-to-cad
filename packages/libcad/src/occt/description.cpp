@@ -17,6 +17,8 @@
 #include <cmath>
 #include <cstdlib>
 #include <map>
+#include <memory>
+#include <set>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -144,17 +146,32 @@ class Again {
   }
 };
 
-// The shape a document's `nth` part of this geometry holds (0 the first): the one kept, then each made again.
-TopoDS_Shape shape_of(Geometry& geometry, size_t nth) {
-  if (!nth) return geometry.shape;
-  std::lock_guard<std::mutex> ours(geometry.lock);
-  while (geometry.again.size() < nth) {
-    TopoDS_Shape made = Again().of(geometry.shape);
-    if (shape_bytes(made) != geometry.bytes)
-      throw std::runtime_error("a part's shape made again for a second part of its geometry is not written as the first is");
-    geometry.again.push_back(made);
+// The shapes a document being opened made again of the geometries it names more than once: kept with each geometry
+// for the next document once this one has opened (Geometry::KEPT_AGAIN at most), and gone with a refused open.
+using Fresh = std::vector<std::pair<std::shared_ptr<Geometry>, TopoDS_Shape>>;
+
+// The shape a document's `nth` part of this geometry holds (0 the first): the one kept, then each made again, one
+// kept from an earlier document where there is one. Made under no lock of the geometry's: its shape is read alone,
+// which nothing writes, so an open never waits for a call that is in the geometry (a part being meshed).
+TopoDS_Shape shape_of(const std::shared_ptr<Geometry>& geometry, size_t nth, Fresh& fresh) {
+  if (!nth) return geometry->shape;
+  {
+    std::lock_guard<std::mutex> ours(geometry->copying);
+    if (nth <= geometry->again.size()) return geometry->again[nth - 1];
   }
-  return geometry.again[nth - 1];
+  TopoDS_Shape made = Again().of(geometry->shape);
+  if (shape_bytes(made) != geometry->bytes)
+    throw std::runtime_error("a part's shape made again for a second part of its geometry is not written as the first is");
+  fresh.emplace_back(geometry, made);
+  return made;
+}
+
+void keep(Fresh& fresh) {
+  for (auto& [geometry, made] : fresh) {
+    std::lock_guard<std::mutex> ours(geometry->copying);
+    if (geometry->again.size() < Geometry::KEPT_AGAIN) geometry->again.push_back(made);
+  }
+  fresh.clear();
 }
 
 }  // namespace
@@ -211,7 +228,13 @@ std::unique_ptr<Document> open_parts(const char* description, size_t size) {
 
   Reading reading;
   std::map<std::string, size_t> named;  // how many parts so far name each key
-  std::vector<std::string> lacking;
+  Fresh fresh;
+  std::vector<std::string> lacking;     // in the order named, each once
+  std::set<std::string> lacked;
+  // How deep each prototype's tree is and how many occurrences it holds, itself among them, as a document's walk
+  // counts them (read_document): a description past either bound is refused here, in the walk's words, before the
+  // document is made, since the kernel updates an assembly's shape level within level, with no bound of its own.
+  std::vector<int> depths, occurrences;
   const Value& order = held(said, "order", Value::LIST, "prototypes");
   for (const Value& entry : order.items) {
     if (entry.kind != Value::OBJECT) refuse("holds a prototype that is no object");
@@ -242,12 +265,15 @@ std::unique_ptr<Document> open_parts(const char* description, size_t size) {
       prototype.vertex_names = names_of(entry.get("vertices"));
       std::shared_ptr<Geometry> geometry = given_part(key->text);
       if (!geometry) {
-        if (std::find(lacking.begin(), lacking.end(), key->text) == lacking.end()) lacking.push_back(key->text);
+        if (lacked.insert(key->text).second) lacking.push_back(key->text);
       } else if (lacking.empty()) {
-        prototype.shape = shape_of(*geometry, named[key->text]++);
+        prototype.shape = shape_of(geometry, named[key->text]++, fresh);
         reading.pooled[prototype.shape.TShape().get()] = geometry;
       }
+      depths.push_back(0);
+      occurrences.push_back(1);
     } else {
+      int depth = 0, count = 1;
       prototype.name = held(entry, "assembly", Value::STRING, "part or assembly").text;
       for (const Value& placed : held(entry, "components", Value::LIST, "assembly's components").items) {
         if (placed.kind != Value::OBJECT) refuse("holds a component that is no object");
@@ -266,8 +292,14 @@ std::unique_ptr<Document> open_parts(const char* description, size_t size) {
           if (datum < 0 || datum >= (int)datums.size()) refuse("places by a datum it does not hold");
           component.placed = component.placed * datums[datum].Powered(power);
         }
+        depth = std::max(depth, depths[component.prototype] + 1);
+        count = std::min(count + occurrences[component.prototype], MAX_OCCURRENCES + 1);
         prototype.components.push_back(std::move(component));
       }
+      if (count > MAX_OCCURRENCES) throw std::runtime_error("the assembly names too many occurrences");
+      if (depth > MAX_ASSEMBLY_DEPTH) throw std::runtime_error("the assembly is too deep");
+      depths.push_back(depth);
+      occurrences.push_back(count);
     }
     conversion.order.push_back(std::move(prototype));
   }
@@ -305,7 +337,9 @@ std::unique_ptr<Document> open_parts(const char* description, size_t size) {
     });
   }
   const std::optional<std::string> stem = text_of(said, "stem");
-  return read_document(xdoc, stem ? *stem : std::string(), reading);
+  std::unique_ptr<Document> doc = read_document(xdoc, stem ? *stem : std::string(), reading);
+  keep(fresh);
+  return doc;
 }
 
 }  // namespace cad

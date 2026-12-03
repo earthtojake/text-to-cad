@@ -126,9 +126,20 @@ struct Geometry {
   std::map<int, std::string> verdicts;
   // The shape again, each a topology of its own over the same geometry whose canonical bytes are these bytes: what
   // a document's second, third... part of this geometry holds, since a document's shape tool gives one shape one
-  // label (description.cpp). Made at the first document that needs one and kept.
+  // label (description.cpp). Those a document that opened made are kept for the next one, KEPT_AGAIN at most (a
+  // document naming the geometry more often makes the further ones for itself), and are let go with the mesh and the
+  // topology. Their own lock, held for a look or a push alone, never while one is made: an open does not wait for a
+  // call that is in the geometry.
+  static constexpr size_t KEPT_AGAIN = 8;
+  std::mutex copying;
   std::vector<TopoDS_Shape> again;
 };
+
+// A document's assembly as it is walked: a sub-assembly shared by several components is walked once for each of
+// them, so a few kilobytes can name an exponential tree. A read refuses past either (document.MAX_OCCURRENCES,
+// document.MAX_ASSEMBLY_DEPTH), and a description before its document is made.
+constexpr int MAX_OCCURRENCES = 250000;
+constexpr int MAX_ASSEMBLY_DEPTH = 64;
 
 // The part's name, colour, material and its faces' (Looks, mesh/scene.hpp) are what the mesh writers read of it.
 struct Part : Looks {
@@ -179,8 +190,11 @@ std::vector<std::string> parts_lacking(const std::vector<std::string>& keys);
 size_t keep_parts(const std::vector<std::string>& keys);
 // The part given under `key`, or none.
 std::shared_ptr<Geometry> given_part(const std::string& key);
-// What the given parts hold that can be made again (a mesh buffer, a topology), let go where no call is in one: how many.
+// What the given parts hold that can be made again (a mesh buffer, a topology, the shape made again), let go where
+// no call is in one: how many.
 size_t let_go_given();
+// The geometry's shapes made again (Geometry::again) let go: 1 where it kept any, else 0.
+size_t let_go_again(Geometry& geometry);
 
 // The file's bytes as a stream, read where they lie: a document is not copied again for its reader.
 struct Bytes : std::streambuf {

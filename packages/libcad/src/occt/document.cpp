@@ -183,8 +183,6 @@ const int FORMAT = 9;
 const char* DECLARED[] = {"body", "drives", "mass", "pointMasses", "free", "link"};
 // parameters._RECORDED: what a recorded parameter says.
 const char* RECORDED[] = {"name", "value", "kind", "min", "max", "step", "unit"};
-const int MAX_OCCURRENCES = 250000;
-const int MAX_ASSEMBLY_DEPTH = 64;
 
 std::string entry_of(const TDF_Label& label) {
   TCollection_AsciiString text;

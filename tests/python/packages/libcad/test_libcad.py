@@ -15,6 +15,7 @@ import hashlib
 import json
 import math
 import os
+import re
 import shutil
 import struct
 import subprocess
@@ -22,6 +23,7 @@ import sys
 import tempfile
 import textwrap
 import threading
+import time
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -377,6 +379,134 @@ class CadOcct(unittest.TestCase):
             self.assertNotIn("\n", str(refused.exception))
         with cad._libcad.open_parts(good) as doc:  # a refusal leaves the parts as they were
             self.assertTrue(doc.mesh(0))
+
+    def nested(self, key, levels, each=1):
+        """A description of one part under ``levels`` assemblies, each placing the one before it ``each`` times."""
+        good = self.described([key])
+        order = [good["order"][0]] + [{"assembly": f"level{at}", "components": [
+            {"of": at, "at": [], "name": f"placed{n}", "color": None} for n in range(each)]} for at in range(levels)]
+        return {**good, "order": order, "root": levels}
+
+    def test_a_description_past_the_walk_s_bounds_is_refused_before_its_document_is_made(self):
+        self.addCleanup(cad._libcad.parts_keep, [])
+        key = cad._libcad.part_give(self.shapes("solid")[0])
+        # As deep as a document is walked (document.MAX_ASSEMBLY_DEPTH) opens; a level more, or a hundred thousand,
+        # is refused in the walk's words, where the kernel's own update of each assembly's shape would nest as deep.
+        with cad._libcad.open_parts(self.nested(key, 64)) as doc:
+            self.assertEqual(len(json.loads(doc.structure())["instances"]), 1)
+        for levels in (65, 100_000):
+            with self.subTest(levels=levels), self.assertRaisesRegex(cad._libcad.Refused, "^the assembly is too deep$"):
+                cad._libcad.open_parts(self.nested(key, levels))
+        # Twenty levels of two each name a million occurrences in a few kilobytes (document.MAX_OCCURRENCES).
+        with cad._libcad.open_parts(self.nested(key, 16, each=2)) as doc:
+            self.assertEqual(len(json.loads(doc.structure())["instances"]), 2 ** 16)
+        with self.assertRaisesRegex(cad._libcad.Refused, "^the assembly names too many occurrences$"):
+            cad._libcad.open_parts(self.nested(key, 20, each=2))
+
+    def test_the_parts_a_description_lacks_are_found_in_time_that_grows_with_their_number(self):
+        def refused(count):
+            good = self.described([f"{at:032x}" for at in range(count)])
+            text = json.dumps({**good, "order": good["order"][:-1] + [{"assembly": "top", "components": []}]}).encode()
+            best = math.inf
+            for _ in range(3):
+                started = time.perf_counter()
+                with self.assertRaisesRegex(cad._libcad.Refused, f"names {count} parts not given"):
+                    cad._libcad.open_parts(text)
+                best = min(best, time.perf_counter() - started)
+            return best
+
+        # Four times the keys in about four times the time; a search of the keys found so far for each takes sixteen.
+        few, many = refused(20_000), refused(80_000)
+        self.assertLess(many, 10 * few, f"{few:.3f} s for 20000 keys, {many:.3f} s for 80000")
+
+    def located(self, shape, rows):
+        """A part's shape bytes with one more location in their table, ``rows``, which their root is placed by."""
+        found = re.search(rb"Locations (\d+)\n", shape)
+        count, end = int(found.group(1)), shape.index(b"Curve2ds ", found.end())
+        self.assertEqual(shape[-4:], struct.pack("<i", 0), "the root of a part's bytes is at the identity")
+        return (shape[:found.start()] + b"Locations %d\n" % (count + 1) + shape[found.end():end] + b"\x01" +
+                struct.pack("<12d", *rows) + shape[end:-4] + struct.pack("<i", count + 1))
+
+    def test_a_part_given_with_its_root_placed_is_the_part_at_the_identity(self):
+        self.addCleanup(cad._libcad.parts_keep, [])
+        cad._libcad.parts_keep([])
+        shape = self.shapes("solid")[0]
+        key = cad._libcad.part_give(shape)
+        with cad._libcad.open_parts(self.described([key])) as doc:
+            alone = answers(doc)
+        cad._libcad.parts_keep([])
+        # The same part, its root moved 100 mm and turned a quarter: its bytes and its key are the part's at the
+        # identity, and so is the part a document places by its components alone.
+        moved = self.located(shape, (0.0, -1.0, 0.0, 100.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0))
+        self.assertEqual(cad._libcad.part_give(moved), key)
+        with cad._libcad.open_parts(self.described([key])) as doc:
+            self.assertEqual(json.loads(doc.structure())["instances"][0]["matrix"],
+                             [1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0])
+            self.assertEqual(answers(doc), alone)
+
+    def test_the_shapes_made_again_for_one_key_named_often_are_kept_within_a_bound_and_none_of_a_refused_open(self):
+        try:
+            libc = ctypes.CDLL(None)
+            libc.mallinfo2.restype = type("mallinfo2", (ctypes.Structure,), {"_fields_": [
+                (name, ctypes.c_size_t) for name in ("arena", "ordblks", "smblks", "hblks", "hblkhd", "usmblks",
+                                                     "fsmblks", "uordblks", "fordblks", "keepcost")]})
+        except (OSError, AttributeError, TypeError):
+            self.skipTest("the bytes this process holds allocated are read from glibc (mallinfo2), which is not here")
+
+        def held():
+            gc.collect()
+            found = libc.mallinfo2()
+            return found.uordblks + found.hblkhd
+
+        def named(times, **changes):
+            good = self.described([key] * times)
+            return json.dumps({**good, **changes}).encode()
+
+        self.addCleanup(cad._libcad.parts_keep, [])
+        cad._libcad.parts_keep([])
+        key = cad._libcad.part_give(self.shapes("solid")[0])
+        once, thrice, often, unread = named(1), named(3), named(60), named(60, root=999)
+        cad._libcad.open_parts(once).close()
+        before = held()
+        cad._libcad.open_parts(thrice).close()
+        copy = (held() - before) / 2  # two shapes made again, kept for the next document
+        self.assertGreater(copy, 4096)
+        before = held()
+        with self.assertRaisesRegex(cad._libcad.Refused, "names a root it does not hold"):
+            cad._libcad.open_parts(unread)
+        self.assertLess(held() - before, copy, "a refused open keeps none of the 57 shapes it made again")
+        cad._libcad.open_parts(often).close()
+        self.assertLess(held() - before, 7 * copy, "eight are kept of the 59 a document made, two of them already")
+
+    def test_a_document_opens_while_a_part_it_names_twice_is_meshed(self):
+        self.needs_cad()
+        import io
+
+        from OCP.BinTools import BinTools, BinTools_FormatVersion_VERSION_4
+        from OCP.BRep import BRep_Builder
+        from OCP.BRepPrimAPI import BRepPrimAPI_MakeTorus
+        from OCP.gp import gp_Ax2, gp_Dir, gp_Pnt
+        from OCP.TopoDS import TopoDS_Compound
+
+        # A part that takes seconds to mesh: fifteen hundred tori.
+        compound, builder, written = TopoDS_Compound(), BRep_Builder(), io.BytesIO()
+        builder.MakeCompound(compound)
+        for at in range(1500):
+            builder.Add(compound, BRepPrimAPI_MakeTorus(gp_Ax2(gp_Pnt(30.0 * at, 0, 0), gp_Dir(0, 0, 1)), 10.0, 3.0).Shape())
+        BinTools.Write_s(compound, written, False, False, BinTools_FormatVersion_VERSION_4)
+        self.addCleanup(cad._libcad.parts_keep, [])
+        key = cad._libcad.part_give(written.getvalue())
+        with cad._libcad.open_parts(self.described([key])) as doc:
+            meshing = threading.Thread(target=doc.mesh, args=(0,))
+            meshing.start()
+            time.sleep(0.1)  # the mesh is under way, in the part's geometry
+            # A second part of the geometry is its shape made again, which waits for no call that is in the geometry:
+            # the document opens, and the mesh is still being made.
+            with cad._libcad.open_parts(self.described([key, key])) as twice:
+                still = meshing.is_alive()
+                self.assertEqual(len(json.loads(twice.structure())["prototypes"]), 2)
+            meshing.join()
+        self.assertTrue(still, "the open returned before the mesh it would have waited for")
 
     def test_a_stem_is_given_and_a_named_root_keeps_its_name(self):
         for format in ("xbf", "step"):

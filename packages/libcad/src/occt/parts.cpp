@@ -7,6 +7,8 @@
 #include <string>
 #include <vector>
 
+#include <TopLoc_Location.hxx>
+
 #include "../base/blake2b.hpp"
 #include "core.hpp"
 
@@ -27,8 +29,10 @@ std::map<std::string, std::weak_ptr<Geometry>> living;
 std::string give_part(const uint8_t* data, size_t size) {
   if (!data || !size) throw std::invalid_argument("no data");
   auto made = std::make_shared<Geometry>();
-  // The one read of what the maker wrote: what a document read from the file holding this part holds of it.
-  made->shape = read_shape(data, size);
+  // The one read of what the maker wrote: what a document read from the file holding this part holds of it. At the
+  // identity, as its bytes and its key are: a location the bytes give their root is none of the part's, which a
+  // document places by its components alone.
+  made->shape = read_shape(data, size).Located(TopLoc_Location());
   if (made->shape.IsNull()) throw std::runtime_error("the bytes hold no shape");
   made->bytes = shape_bytes(made->shape);
   made->key = blake2b_hex(made->bytes.data(), made->bytes.size());
@@ -97,6 +101,15 @@ std::shared_ptr<Geometry> given_part(const std::string& key) {
   return found == given.end() ? nullptr : found->second;
 }
 
+size_t let_go_again(Geometry& geometry) {
+  std::vector<TopoDS_Shape> dropped;  // destroyed outside the lock
+  {
+    std::lock_guard<std::mutex> ours(geometry.copying);
+    dropped.swap(geometry.again);
+  }
+  return dropped.empty() ? 0 : 1;
+}
+
 size_t let_go_given() {
   size_t freed = 0;
   std::lock_guard<std::mutex> hold(pool);
@@ -113,6 +126,7 @@ size_t let_go_given() {
       geometry->verdicts.clear();
       ++freed;
     }
+    freed += let_go_again(*geometry);
   }
   return freed;
 }
