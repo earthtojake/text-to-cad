@@ -30,7 +30,7 @@ from typing import Any, Iterator
 from cad.engine import parameters as declared
 from cad.engine.parameters import ParameterRefused
 
-__all__ = ["LAST_RUN", "Book", "Builds", "busy", "last_line", "ran", "revision"]
+__all__ = ["LAST_RUN", "Book", "Builds", "busy", "failure", "last_line", "ran", "revision"]
 
 # Where a worker keeps where its last run ran: the working folder and the environment a preview loads the script in.
 LAST_RUN = "last_run"
@@ -46,6 +46,16 @@ def last_line(text: str) -> str:
     """A build's error as one line: the last line of its traceback, which says the error and its words."""
     lines = [line.strip() for line in str(text).splitlines() if line.strip()]
     return lines[-1] if lines else "the build failed"
+
+
+def failure(report: dict[str, Any]) -> dict[str, Any]:
+    """What failed of a model's build, as its document's row keeps it (``Book.documents``' ``failed``): the model as
+    its report names it, its error, the last progress frame it reached (``progress.py``) and the error as the verbs
+    tell it (``api.told_error``), by which a reader tells a mistake in the library's code from the model's."""
+    from cad.engine.api import told_error
+
+    return {"model": report.get("model"), "error": report.get("error"), "progress": report.get("progress"),
+            "told": told_error(report)}
 
 
 def busy(text: str) -> ParameterRefused:
@@ -131,8 +141,9 @@ class Book:
         self.rows: dict[str, dict[str, Any]] = {}
 
     def built(self, reports: list[dict[str, Any]], request: dict[str, Any]) -> None:
-        """A build's reports taken in: each model document's row made or kept, its ``delta`` said in its report
-        where its facts are known, and its parameters' rows taken out of the report (kept here alone)."""
+        """A build's reports taken in: each model document's row made or kept, or marked with what failed
+        (``failure``), its ``delta`` said in its report where its facts are known, and its parameters' rows taken out
+        of the report (kept here alone)."""
         from cad.engine.delta import delta
 
         last = {key: request[key] for key in ("cwd", "env") if key in request}
@@ -141,11 +152,11 @@ class Book:
                 rows = report.pop("parameters", None)
                 facts = report.pop("facts", None)
                 ident, source = report.get("id"), report.get("source")
-                if not report.get("ok") and ident:
-                    with self.lock:  # its .xbf is still what its previous good build wrote: the document says so
-                        if ident in self.rows:
-                            self.rows[ident]["failed"] = True
-                if not report.get("ok") or not ident or not source:
+                if not report.get("ok"):
+                    if ident or report is root:
+                        self._failed(failure(report), ident, source)
+                    continue
+                if not ident or not source:
                     continue
                 if not source.get("xbf"):
                     if facts is not None:
@@ -166,13 +177,40 @@ class Book:
                 if facts is not None:
                     report["delta"] = delta(facts, old.get("facts"))
 
+    def _failed(self, said: dict[str, Any], ident: str | None, source: dict[str, Any] | None) -> None:
+        """A failed report's model document marked ``said`` (``failure``), its ``.xbf`` still what its previous good
+        build wrote; one this worker never built held from now on, its file as it is; every document where the report
+        names none (the script itself failed)."""
+        with self.lock:
+            if not ident:
+                for row in self.rows.values():
+                    row["failed"] = said
+                return
+            row = self.rows.get(ident)
+            if row is None and source and source.get("xbf"):
+                row = self.rows[ident] = {"xbf": source["xbf"], "version": _version(source["xbf"]),
+                                          "name": source.get("name"), "script": source.get("script"),
+                                          "generation": secrets.token_hex(8), "revision": None, "facts": None,
+                                          "rows": None}
+            if row is not None:
+                row["failed"] = said
+
+    def failed(self, said: dict[str, Any], outputs: list[str]) -> None:
+        """A build that answered no report failed (``failure``): each document whose ``.xbf`` ``outputs`` names marked
+        ``said``, every one where it names none (the script itself failed)."""
+        with self.lock:
+            for row in self.rows.values():
+                if not outputs or row["xbf"] in outputs:
+                    row["failed"] = said
+
     def documents(self) -> dict[str, dict[str, Any]]:
         """Each document as ``state.json`` says it: ``{xbf, version, name, generation, failed}``, its ``version`` the
         state of the ``.xbf`` as its build left it (``ids.stamp``): another process's rewrite of the file is another;
-        ``failed`` where its last run failed, and the ``.xbf`` is its previous good build's."""
+        ``failed`` where its last run failed, what failed (``failure``), and the ``.xbf`` is its previous good
+        build's; else None."""
         with self.lock:
             return {ident: {"xbf": row["xbf"], "version": row["version"], "name": row["name"],
-                            "generation": row["generation"], "failed": bool(row.get("failed"))}
+                            "generation": row["generation"], "failed": row.get("failed")}
                     for ident, row in self.rows.items()}
 
     def parameters(self, ident: str | None = None) -> Any:

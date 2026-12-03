@@ -1014,6 +1014,14 @@ class Serving:
         finally:
             self.busy = False
         if "failed" in answer:
+            # No report: the documents the build was at when it failed (its last frame's files, every one before
+            # any) say so, as a failed report's do.
+            from cad.engine.previewing import failure
+
+            with self.lock:
+                frame = self.state.get("progress") or {}
+            self.book.failed(failure({"model": frame.get("job") or Path(self.script).name, "error": answer["failed"],
+                                      "progress": frame or None}), list(frame.get("outputs") or ()))
             self.set(outcome={"failed": True, "at": time.time(), "error": last_words(answer["failed"])})
         with self.lock:
             self.builds_waiting -= 1
