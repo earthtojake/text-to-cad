@@ -39,7 +39,6 @@ PLAN_KEYS = frozenset({"position", "target", "up", "orthographicHalfHeight"})
 PLAN_TOLERANCE = 1e-6  # how far off straight down, or off +Y up, a plan view may be: rounding, never a tilt
 TEXT_LINE_HEIGHT = 1.25  # a text mark's line pitch, of its words' size (``marks.js``)
 CAP_PER_EM = 0.7  # a face's cap height in ems, where the face does not say (the pane's fallback)
-DESCENT = 0.2853  # a drawing string's box below its baseline, of its cap height (vc_drawing's)
 POINT_RADIUS = 1.6  # a point's dot, in pixels of the picture (``DRAWING_POINT_RADIUS_CSS_PX``)
 # How far a flattened curve may stray from the curve, of the drawing's size: a hundred-thousandth, so a
 # drawing's own window zoomed a hundred times still shows its curves round within a pixel.

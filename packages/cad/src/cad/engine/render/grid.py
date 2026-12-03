@@ -179,9 +179,6 @@ def profile(backdrop: str) -> np.ndarray:
     return np.concatenate(blocks)
 
 
-_TEXTURES: dict[str, Any] = {}
-
-
 def _texel_v(block: int, fade: np.ndarray) -> np.ndarray:
     """The texture's v for a kind's block at ``fade`` (0..1): its rows' centres, row 0 at the top."""
     row = block * LEVELS + np.clip(fade, 0.0, 1.0) * (LEVELS - 1)

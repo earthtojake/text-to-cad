@@ -52,7 +52,6 @@ PRESETS = {
 # backdrop among them: every snapshot of a 3D document stands on BACKGROUND, flat.
 BACKGROUND = LOOK.backdrop
 EDGE = dict(LOOK.edge_colours)
-DEFAULT_FILL = LOOK.fill
 PARTS = LOOK.palette
 REFERENCE_HEIGHT = 900  # an annotation's ink is as heavy against the picture as on a viewer this tall
 PADDING = 0.04
