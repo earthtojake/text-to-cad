@@ -15,7 +15,7 @@ The `profile` field in each top-level `Report.models` entry covers
 one entire build request, including script loading, all requested and child models,
 document processing and declared exports. For multiple targets those entries carry
 the **same request-wide profile**, not separate per-model measurements to add together.
-It runs in the worker (or the caller with `daemon=False`), excludes client/daemon startup
+It runs in the worker (or the caller with `daemon=False`), excludes the worker's start
 and queuing, and includes waits during that worker call. Work in other processes is
 not function-profiled.
 

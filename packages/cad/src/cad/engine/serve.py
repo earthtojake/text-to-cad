@@ -231,17 +231,11 @@ class NotHeld(ValueError):
 
 class KernelProcessesUnavailable(RuntimeError):
     """The engine could not start the processes its kernel work runs in: the environment they run in
-    could not be made (``places.kernel``), or Python refused what a process pool needs -- on Windows,
-    most often the loader refusing ``_multiprocessing.pyd`` (``DLL load failed while importing ...``).
-    It is a ``RuntimeError``, as ``api.EngineError`` is, and not the ``ImportError`` it wraps: no model
-    is missing a module. Its message carries the original error's type and words, and ``__cause__`` the
-    error itself; ``cause`` is a word saying which failure it was, never read from the words (``import``:
-    the pool's own modules did not import, the loader's refusal among them; ``pool``: Python refused the
-    pool otherwise; ``broken``: the pool's processes died as it started them, in a new pool too; else the
-    word the server gave the environment's failure). There is no in-process fallback, because kernel work
-    never runs in the engine's threads (law 19). A refused or broken pool is tried again by the next
-    request; a failed making of the environment is remembered by the server that made it, which says what
-    clears it."""
+    could not be made (``places.kernel``). It is a ``RuntimeError``, as ``api.EngineError`` is. Its message
+    carries the original error's type and words, and ``__cause__`` the error itself; ``cause`` is the word
+    the making of the environment gave its failure (``other`` where it gave none), never read from the words.
+    Kernel work never runs in the viewer's threads instead (law 19). A failed making of the environment is
+    remembered by the process that made it, which says what clears it."""
 
     def __init__(self, message: str = "", cause: str = "other") -> None:
         super().__init__(message)

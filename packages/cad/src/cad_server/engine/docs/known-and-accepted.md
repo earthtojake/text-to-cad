@@ -21,7 +21,7 @@ Why that holds, checked:
   of that file builds the reading model once more, to the same result.
 - **Names and refs resolve alike.** On the moonwatch's case (its tachymeter one of these),
   a cold build, a body re-run whose 2,673 kernel calls all replayed, and a second cold build
-  in a new daemon wrote three different files of one size; their 15,646 element names are the
+  in a new process wrote three different files of one size; their 15,646 element names are the
   same set, each on the same geometry (a face's area and centre, an edge's length and
   centre, a vertex's point), and refs resolve to the same elements through `cad inspect`.
   `test_memo_marker.py` holds the same for a cold build, a replay and a second cold build.
