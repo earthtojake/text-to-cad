@@ -8,7 +8,9 @@ open in its folder, its ``record.json`` written once and its ``state.json`` as i
 ``done`` or ``failed``. ``snapshot`` (``{"stills": [Still.as_json()...]}``) answers each still's report, and the PNGs'
 bytes after it, end to end (``lengths``); ``inspect`` (``{"what", ...}``: ``inspect``) what an inspection reads -- the
 structure, the parts' volumes and boxes, an element's facts -- its JSON after it; ``export`` (``{"destinations"}``)
-each file's bytes at the default mesh; ``state`` and ``retire`` are answered at once. Requests that read run one at
+each file's bytes at the default mesh; ``kernel`` (``{"python", "limits", "job"}``) a job of the document's kernel work,
+run by its one kernel process (``kernel_child``: in the kernel's environment, started on the first such request and
+kept until it is idle); ``state`` and ``retire`` are answered at once. Requests that read run one at
 a time, each after the file is looked at (``Kept.update``: its state, its bytes' digest only where that changed, and
 only the parts whose geometry keys are new meshed). What the reader cannot read is ``failed`` with ``code``
 ``refused`` (and the refusal's ``part``); what it hits otherwise, ``code`` ``error``. A request that comes while it
@@ -16,7 +18,7 @@ goes is ``failed`` with ``code`` ``retiring``.
 
 **Idle**: ``RELEASE_SECONDS`` after its last request, what its stills allocated is given back (``Kept.idle``: the
 renderer's frame samples and the process's light, the parts its facts opened, and the heap's free pages on
-Linux); ``IDLE_SECONDS`` after it (``CAD_READER_IDLE_SECONDS``), with no
+Linux), and its kernel process ended; ``IDLE_SECONDS`` after it (``CAD_READER_IDLE_SECONDS``), with no
 lease watching it, it exits. It goes too as a worker goes (``worker.goes``): asked to (``retire``, ``cad stop``,
 cad's update), marked by an admission past the readers' cap, its record gone, or first in the memory rule's order
 among the readers; and past the memory ceiling while it reads (``worker.watch_ceiling``), exiting ``OVER_MEMORY``.
@@ -58,6 +60,7 @@ class Reading:
     connection = Serving.connection
 
     def __init__(self, held: Any, key: str, path: str) -> None:
+        from cad.engine.kernel_child import Child
         from cad.engine.previous import version
         from cad.engine.render.kept import Kept, Parts
         from cad.engine.serve import MeshCache
@@ -71,13 +74,14 @@ class Reading:
         self.retiring = threading.Event()
         self.idle = idle_seconds(IDLE_VARIABLE, IDLE_SECONDS)
         self.kept = Kept(self.path, parts=Parts(), meshes=MeshCache(), prune=True, open_document=True)
+        self.child = Child()  # its kernel process, none until a kernel request needs it (``_kernel``)
         self.busy = False
         self.released = True
         self.door: Any = None
         self.exports: dict[tuple[str, str, str], tuple[bytes, dict[str, Any]]] = {}  # the last export's (``_export``)
         self.state: dict[str, Any] = {"state": "idle", "lastUsed": time.time(), "rssMb": None, "path": str(self.path),
                                       "version": None, "parts": None, "requests": 0, "released": True,
-                                      "overMemory": False}
+                                      "overMemory": False, "kernelMb": None}
         self.written = 0.0
 
     # --- the door ------------------------------------------------------------------------------------------
@@ -126,13 +130,16 @@ class Reading:
     # --- idle --------------------------------------------------------------------------------------------------
 
     def tend(self, pressure: Any) -> bool:
-        """An idle reader's look around, every ``TEND_SECONDS``: what its stills allocated given back once it has been
-        idle ``RELEASE_SECONDS``; whether it goes now (``worker.goes``)."""
+        """An idle reader's look around, every ``TEND_SECONDS``: what its stills allocated, and its kernel process,
+        given back once it has been idle ``RELEASE_SECONDS``; its kernel process given back first under the memory
+        rule (``shed_kernel``); whether it goes now (``worker.goes``)."""
         from cad.engine.worker import goes
 
+        self.shed_kernel(pressure)
         if not self.released and time.time() - float(self.snapshot().get("lastUsed") or 0) >= RELEASE_SECONDS:
             with self.serial:
                 if not self.busy:
+                    self.end_kernel()
                     self.kept.idle()
                     self.exports = {}
                     from cad.engine.serve import _let_go_parts
@@ -143,14 +150,44 @@ class Reading:
             self.set(released=True)
         return goes(self, pressure, record.READERS)
 
+    def shed_kernel(self, pressure: Any) -> None:
+        """Its kernel process's memory written to its state (``kernelMb``), and the process ended, idle, where the
+        processes of the memory rule hold more than its cap (``record.over``): what a reader's kernel process holds
+        goes before any reader is retired (``record.shed_order`` counts it apart)."""
+        from cad.engine.worker import rss_cap_mb
+
+        kernel = self.child.resident()
+        if kernel is not None and not self.busy:
+            cap = rss_cap_mb()
+            try:
+                under = bool(pressure()) if cap is not None else False
+            except Exception:  # noqa: BLE001 - a signal that cannot be read is no pressure
+                under = False
+            if cap is not None and record.over(record.survey(time.time(), record.READERS), cap, under):
+                with self.serial:
+                    if not self.busy:
+                        self.end_kernel()
+                        kernel = None
+        old = self.snapshot().get("kernelMb")
+        if (kernel is None) != (old is None) or (kernel is not None and abs(kernel - old) >= 1):
+            self.set(kernelMb=None if kernel is None else round(kernel))
+
+    def end_kernel(self) -> None:
+        """Its kernel process ended, where it has one, its state saying so first (``kernelMb``)."""
+        if self.child.process is not None:
+            self.set(kernelMb=None)
+            self.child.end()
+
     def leave(self) -> None:
         """Gone: no request taken, the one it reads finished, and its entry let go (its folder removed). Its state
         is written under ``self.lock``, held while the folder goes: a write in flight lands first and is removed
         with it, and one after finds no folder (``set`` passes over that), so nothing is left either way."""
         self.retire()
-        record.let_go_of_output()
-        with self.serial, self.lock:
-            self.held.let_go()
+        with self.serial:
+            self.child.end()  # its kernel process first: on Windows it holds the reader's log open
+            record.let_go_of_output()
+            with self.lock:
+                self.held.let_go()
 
 
 def _trimmed() -> None:
@@ -244,8 +281,23 @@ def _export(reading: Reading, request: dict[str, Any], _payload: bytes,
     return {"done": {"rows": rows}}, b"".join(data for data, _row in found)
 
 
+def _kernel(reading: Reading, request: dict[str, Any], _payload: bytes,
+            send: Callable[..., None]) -> tuple[dict[str, Any], bytes]:
+    """``kernel`` (``{"python", "limits", "job"}``): the job run by the reader's kernel process (``kernel_child``),
+    started first where there is none: each of its log lines and frames a progress frame (``{"kernel": line}``),
+    and its last line the answer (``answer``: ``done`` or ``failed`` with ``loaded``, or ``stopped``), with the
+    processes started for it (``started``) and the one that answered (``pid``, None where it was stopped)."""
+    started = reading.child.started
+    answer = reading.child.ask(str(request["python"]), dict(request["job"]), dict(request.get("limits") or {}),
+                               lambda line: send({"progress": {"kernel": line}}))
+    process = reading.child.process
+    return {"done": {"answer": answer, "started": reading.child.started - started,
+                     "pid": process.pid if process is not None else None}}, b""
+
+
 # What a reader reads for, by its request's ``op``: each one at a time, the file looked at first.
-READS: dict[str, Callable[..., tuple[dict[str, Any], bytes]]] = {"snapshot": _snapshot, "inspect": _inspect, "export": _export}
+READS: dict[str, Callable[..., tuple[dict[str, Any], bytes]]] = {"snapshot": _snapshot, "inspect": _inspect,
+                                                                 "export": _export, "kernel": _kernel}
 
 
 def failed(error: BaseException) -> dict[str, Any]:

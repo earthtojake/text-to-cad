@@ -400,17 +400,32 @@ def _number(value: Any) -> float:
     return float(value) if isinstance(value, (int, float)) and not isinstance(value, bool) else 0.0
 
 
+def _held_mb(seen: Seen) -> float:
+    """What a member holds: its own memory and its kernel process's (a reader's, ``kernelMb``)."""
+    return _number(seen.state.get("rssMb")) + _number(seen.state.get("kernelMb"))
+
+
+def over(states: Iterable[Seen], cap_mb: float, pressure: bool) -> bool:
+    """Whether the members (``states``, retiring ones counting for nothing) hold more than ``cap_mb`` (half of it
+    under ``pressure``), their kernel processes with them: where they do, a reader's kernel process goes
+    (``reading.Reading.shed_kernel``) before ``shed_order`` retires any member."""
+    limit = cap_mb / 2 if pressure else cap_mb
+    return sum(_held_mb(each) for each in states if each.state.get("state", IDLE) != "retiring") > limit
+
+
 def shed_order(states: Iterable[Seen], cap_mb: float, pressure: bool) -> list[Entry]:
     """Who retires so the workers' memory comes under ``cap_mb`` (half of it under ``pressure``): the shortest
     run of this ranking that does it -- workers nobody watches, then watched ones, each the least recently used
     first -- or all of it where none does. A worker busy (any state but idle) or retiring already is never in it,
-    and the last worker never: one is left. Retiring workers count for nothing. Pure: every worker works out the
-    same order from the same files."""
+    and the last worker never: one is left. Retiring workers count for nothing. A reader's kernel process
+    (``kernelMb``) is given back before anyone retires (``over``): where they alone take the total over, nobody
+    does. Pure: every worker works out the same order from the same files."""
     members = [each for each in states if each.state.get("state", IDLE) != "retiring"]
     limit = cap_mb / 2 if pressure else cap_mb
     total = sum(_number(each.state.get("rssMb")) for each in members)
     if total <= limit:
         return []
+    total += sum(_number(each.state.get("kernelMb")) for each in members)
     ranked = sorted((each for each in members if each.state.get("state", IDLE) == IDLE),
                     key=lambda each: (each.watched, _number(each.state.get("lastUsed")), each.entry.key))
     if ranked and len(ranked) == len(members):
@@ -420,7 +435,7 @@ def shed_order(states: Iterable[Seen], cap_mb: float, pressure: bool) -> list[En
         if total <= limit:
             break
         order.append(each.entry)
-        total -= _number(each.state.get("rssMb"))
+        total -= _held_mb(each)
     return order
 
 

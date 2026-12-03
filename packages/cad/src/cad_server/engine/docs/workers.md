@@ -80,8 +80,27 @@ viewer.
 Where no reader can be had -- `CAD_READER=0`, a record folder refused, a start or a door that fails, a reader that
 goes before it answers twice, or a process that is itself a reader or a worker -- the command reads the file in its
 own process with the same component, the same bytes. No command asks a build's worker for a still, an inspection or
-an export. An export with a tolerance, an angle or a zero state, or to another format, and the checks (`cad dfm`,
-`--interference`, `--ranges`, `cad fea`) need the kernel, and run in a process of the kernel's environment. The viewer reads no kernel file: a page reads its file's bytes
+an export.
+
+**The reader's kernel process.** What of a document needs the kernel -- the manufacturing check (`cad dfm`), the
+interference check (`cad inspect --interference`), the joint stops (`--ranges`) and an export by the kernel's
+writers (a tolerance, an angle or a zero state, or another format) -- is asked of the document's reader too, which
+runs it in its one kernel process (`cad.engine.kernel_child`): the library's runner of one operation kept serving
+(`python -m cad._internal.operation --serve`), in the kernel's environment the command names, started on the first
+such request and kept for the next. It holds one version of the document: a second check of the file unchanged loads
+no kernel and reads nothing, a new version is read once. It is held to a check's limits from outside
+(`CAD_ENGINE_CHECK_SECONDS`, `CAD_ENGINE_CHECK_RSS_MB`; an export to the memory limit alone), and one stopped there,
+or lost, is the check's failure in the command's words, the next request starting another; its standard input is its
+leash, so it exits with its reader however that goes. It is the memory to watch: about 440 MB resident with a small
+model read (the reader beside it about 45 MB), more with a large one. It goes when its reader is idle five seconds,
+with the stills' memory (the reader alone then, about 40 MB), when its reader goes, and first under the memory rule:
+a reader's `state.json` says its kernel process's memory apart (`kernelMb`), and where the readers hold more than
+their cap that is given back before any reader is retired. What a check still costs with it: the kernel's start and
+the file's read are paid once per version, the measure each time -- a check of a new version measures the whole
+document (each part's process, every pair, every joint), keeping no part's result from the version before; the same
+check of the same bytes is answered from disk before any process is asked. With no reader the command runs it as it
+did: a check in a process of its own, an export and the joint stops in the kernel's environment, or here where this
+process holds the kernel. `cad fea` runs as it did. The viewer reads no kernel file: a page reads its file's bytes
 itself. A damaged file can end a reader natively: the read is reported failed, and the next reader starts afresh. Their memory counts toward neither of the workers' caps.
 
 A worker runs each request in that request's folder (its script's, or the caller's), so a model's relative reads

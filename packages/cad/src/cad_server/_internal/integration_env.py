@@ -153,6 +153,13 @@ def call(python: str, document_type: str, operation: str, args: list[Any], kwarg
         answer = None
     if not isinstance(answer, dict) or not ({"result", "error"} & set(answer)):
         raise Failed(f"the {document_type} {operation} gave no answer (its Python exited {done.returncode})")
+    return answered(answer)
+
+
+def answered(answer: dict[str, Any]) -> dict[str, Any]:
+    """The runner's answer (``RUNNER``: ``{"result"}`` or ``{"error", "reason"}``) as ``call`` returns it: its result,
+    or its error raised (``Refused`` for the caller's mistake, else ``Failed``) -- a document's reader's kernel
+    process answers in the same words (``cad.engine.api.kernel_operation``)."""
     if "error" in answer:
         reason = answer.get("reason")
         if isinstance(reason, str) and REASONS.get(reason) == 2:  # the caller's mistake, never the work's
