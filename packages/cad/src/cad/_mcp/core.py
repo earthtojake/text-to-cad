@@ -1,7 +1,7 @@
 """The MCP protocol as cad answers it, with no transport: one connection's JSON-RPC message in, the messages that
 answer it out (``Core.handle``). It reads and writes no stream and no socket: what carries the messages does that.
 Two things do, each handing a Core every message it reads and sending back what it answers: ``cad mcp``'s standard
-input and output (``cad_mcp.serve``), and the viewer's ``/mcp`` route (``http.py``), which earlier releases' stdio
+input and output (``cad._mcp.stdio.transport``), and the viewer's ``/mcp`` route (``http.py``), which earlier releases' stdio
 relays post to, a Core per session id.
 
 A connection is one MCP session: its ``initialize`` opens the session's server (``server.Server``, made by the
@@ -26,12 +26,12 @@ from .server import Server
 from .sidebar import SidebarViews, Views
 from .ui import AppPage
 
-LOG = logging.getLogger("cad_server.mcp")
+LOG = logging.getLogger("cad._mcp")
 
 # What a request that failed for no reason its client gave is answered with: the session's server counted it
 # (``Server.handle``), and its words are cad's own, never a traceback's.
 INTERNAL = "internal MCP request failure"
-# The facts a transport adds to the client's initialize about itself (``cad_mcp.serve.initialize_params``): the
+# The facts a transport adds to the client's initialize about itself (``cad._mcp.stdio.transport.initialize_params``): the
 # folder its agent works in, the program that launched it, its browser, the development switch, the CAD app's page
 # folder, and, from an earlier release's relay, the name of its hold and the capability its views carry.
 TRANSPORT = "dev.texttocad/transport"

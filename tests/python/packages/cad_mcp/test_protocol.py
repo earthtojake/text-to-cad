@@ -12,7 +12,7 @@ import time
 import unittest
 from unittest import mock
 
-from cad_mcp.protocol import Connection, RequestContext, RpcError
+from cad._mcp.stdio.protocol import Connection, RequestContext, RpcError
 
 
 def answering(handler):
@@ -113,7 +113,7 @@ class ConnectionTest(unittest.TestCase):
     def test_errors_keep_their_code_and_unexpected_ones_are_internal(self) -> None:
         self.pipe.send({"jsonrpc": "2.0", "id": 1, "method": "bad"})
         self.assertEqual(self.sink.next()["error"], {"code": -32602, "message": "bad params", "data": {"field": "x"}})
-        with self.assertLogs("cad_mcp", "ERROR"):
+        with self.assertLogs("cad._mcp.stdio", "ERROR"):
             self.pipe.send({"jsonrpc": "2.0", "id": 2, "method": "boom"})
             error = self.sink.next()["error"]
         self.assertEqual(error["code"], -32603)
@@ -122,7 +122,7 @@ class ConnectionTest(unittest.TestCase):
     def test_a_request_the_system_gives_no_thread_is_answered_and_the_stream_survives(self) -> None:
         # What a process near its memory or thread limit gets (Windows): the request fails, never the transport.
         refused = mock.patch.object(threading.Thread, "start", side_effect=RuntimeError("can't start new thread"))
-        with refused, self.assertLogs("cad_mcp", "ERROR"):
+        with refused, self.assertLogs("cad._mcp.stdio", "ERROR"):
             self.pipe.send({"jsonrpc": "2.0", "id": 4, "method": "fast"})
             self.assertEqual(self.sink.next(), {"jsonrpc": "2.0", "id": 4, "error": {
                 "code": -32603, "message": "RuntimeError: can't start new thread"}})
@@ -169,7 +169,7 @@ class EndTest(unittest.TestCase):
 
         script = (
             "import sys, threading\n"
-            "from cad_mcp.protocol import Connection\n"
+            "from cad._mcp.stdio.protocol import Connection\n"
             "def handler(message):\n"
             "    sys.stderr.buffer.write(b'entered\\n'); sys.stderr.flush()\n"
             "    threading.Event().wait()\n"
@@ -191,7 +191,7 @@ class ClaimStdoutTest(unittest.TestCase):
 
         script = (
             "import os,sys\n"
-            "from cad_mcp.protocol import claim_stdout\n"
+            "from cad._mcp.stdio.protocol import claim_stdout\n"
             "out = claim_stdout()\n"
             "print('stray')\n"
             "os.system('echo child')\n"
@@ -210,7 +210,7 @@ class ClaimStdinTest(unittest.TestCase):
 
         script = (
             "import os,sys\n"
-            "from cad_mcp.protocol import claim_stdin\n"
+            "from cad._mcp.stdio.protocol import claim_stdin\n"
             "requests = claim_stdin()\n"
             "null = os.stat(os.devnull)\n"
             "zero = os.fstat(0)\n"

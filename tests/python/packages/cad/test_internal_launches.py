@@ -15,7 +15,7 @@ import re
 import unittest
 from tests.python.support.paths import SOURCES
 
-LAUNCH = re.compile(r'"-m",\s*f?"(?:cad|cad_server|cad_mcp|cadgen)\b')
+LAUNCH = re.compile(r'"-m",\s*f?"(?:cad|cad_server|cadgen)\b')
 
 
 class InternalLaunches(unittest.TestCase):

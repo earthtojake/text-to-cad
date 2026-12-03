@@ -39,10 +39,10 @@ from cad._telemetry.recorder import (
     status,
 )
 from cad._cli import telemetry as telemetry_cli
-from cad_mcp.serve import initialize_params
-from cad_server.mcp.protocol import RequestContext, RpcError
-from cad_server.mcp.server import Server
-from cad_server.mcp.ui import AppPage
+from cad._mcp.stdio.transport import initialize_params
+from cad._mcp.protocol import RequestContext, RpcError
+from cad._mcp.server import Server
+from cad._mcp.ui import AppPage
 from tests.python.support.mcp_session import session
 
 # Where the notice is said, and the default holds: a release's process outside CI (a checkout is a development build
@@ -521,7 +521,7 @@ class ServerCountsTest(_Tmp):
         import inspect
 
         from cad._telemetry import recorder as analytics
-        from cad_server.mcp import server as server_module, views
+        from cad._mcp import server as server_module, views
 
         # Each ToolFailed and NoAnswer names its reason as a word where it is raised, never a message.
         named = set()

@@ -1,4 +1,4 @@
-"""``cad mcp``'s own process (``cad_mcp.serve``): it ends quietly on Ctrl+C, an interrupt landing as SIGTERM does,
+"""``cad mcp``'s own process (``cad._mcp.stdio.transport``): it ends quietly on Ctrl+C, an interrupt landing as SIGTERM does,
 through ``_Leaving``, never as a ``KeyboardInterrupt`` traceback in the host's terminal; signals while it leaves never
 cut its sessions' end short; its arguments are those of releases before; and what the app declared at initialize, and
 the tools it was offered, go to the app's log."""
@@ -12,7 +12,7 @@ import threading
 import unittest
 from unittest import mock
 
-from cad_mcp import serve
+from cad._mcp.stdio import transport as serve
 
 
 class Stubbed:
@@ -20,7 +20,7 @@ class Stubbed:
 
     def stubbed(self, core):
         patches = [mock.patch.object(serve, "Starting"), mock.patch.object(serve, "App"),
-                   mock.patch("cad_server.mcp.core.Core", return_value=core),
+                   mock.patch("cad._mcp.core.Core", return_value=core),
                    mock.patch.object(serve, "claim_stdin", return_value=io.BytesIO(b"")),
                    mock.patch.object(serve, "claim_stdout", return_value=io.BytesIO()),
                    mock.patch.object(serve, "launcher", return_value=None)]
@@ -148,7 +148,7 @@ class ArgumentsTest(unittest.TestCase):
             self.assertIn("unrecognized arguments", err.getvalue())
 
     def test_the_earlier_command_is_the_same_entry_point(self) -> None:
-        from cad_mcp import shim
+        from cad._mcp.stdio import transport as shim
 
         self.assertIs(shim.main, serve.main)
 
@@ -161,14 +161,14 @@ class DeclaredLogTest(unittest.TestCase):
             {"protocolVersion": "2025-06-18"} if message["method"] == "initialize" else {"tools": []})}]
         transport = serve.Transport(core, lambda: {"host": "gemini", "renders": None})
         ui = {"io.modelcontextprotocol/ui": {"mimeTypes": ["text/html;profile=mcp-app"]}}
-        with self.assertLogs("cad_mcp", "INFO") as logged:
+        with self.assertLogs("cad._mcp.stdio", "INFO") as logged:
             transport.handle({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {
                 "clientInfo": {"name": "some-app", "version": "1.2"}, "capabilities": {"extensions": ui}}})
             transport.handle({"jsonrpc": "2.0", "id": 2, "method": "tools/list"})
         self.assertEqual(logged.output, [
-            'INFO:cad_mcp:some-app 1.2 declares io.modelcontextprotocol/ui {"mimeTypes": ["text/html;profile=mcp-app"]}; '
+            'INFO:cad._mcp.stdio:some-app 1.2 declares io.modelcontextprotocol/ui {"mimeTypes": ["text/html;profile=mcp-app"]}; '
             "launched by gemini",
-            "INFO:cad_mcp:this app is offered no tools"])
+            "INFO:cad._mcp.stdio:this app is offered no tools"])
         initialize = core.handle.call_args_list[0].args[0]
         told = initialize["params"]["_meta"]["dev.texttocad/transport"]
         self.assertEqual(told["launcher"], {"host": "gemini", "renders": None})

@@ -2,7 +2,7 @@
 reads a kernel file answers by; and the memory a process keeps and the system's pressure on it.
 
 **The record of the documents** (``Server``) is the viewer service's (``cad._viewer.service``, which gives it
-the one listener the pages read over) and the CAD app's (``cad_mcp.serve``, with no listener): each knows every file
+the one listener the pages read over) and the CAD app's (``cad._mcp.stdio.transport``, with no listener): each knows every file
 a page or a launcher opened by its id (``add``, ``remember``, ``file_of``: ``ids.file_id``, a model's its
 ``.xbf``'s), each preview a page asked for (``keep_preview``, ``preview_source``) and each document a page shows
 (``watch``, ``in_page``), and wakes the pages' streams when any of it moves (``changed``, ``generation``). It reads,

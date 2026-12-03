@@ -548,7 +548,7 @@ class NoDistConfigured(unittest.TestCase):
 class Streaming(unittest.TestCase):
     def test_atomic_replacement_before_open_uses_the_open_file_length(self):
         from cad._viewer.response import Response
-        from cad_server.mcp.tunnel import ViewerTunnel
+        from cad._mcp.tunnel import ViewerTunnel
         from cad._viewer.http_app import Caller
         import base64
 
@@ -595,7 +595,7 @@ class Streaming(unittest.TestCase):
 
     def test_atomic_replacement_after_headers_keeps_the_open_inode_and_etag(self):
         from cad._viewer.response import Response
-        from cad_server.mcp.tunnel import ViewerTunnel
+        from cad._mcp.tunnel import ViewerTunnel
         from cad._viewer.http_app import Caller
         import base64
 

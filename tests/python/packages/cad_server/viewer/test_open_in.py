@@ -14,7 +14,7 @@ from unittest import mock
 from urllib.parse import quote
 
 from cad._viewer import open_in as apps
-from cad_server.mcp.tunnel import ViewerTunnel
+from cad._mcp.tunnel import ViewerTunnel
 from cad._viewer.http_app import Caller
 
 from .test_http_layer import ServerFixture

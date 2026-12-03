@@ -18,7 +18,7 @@ def http_factory(server, host, port):
     from cad._viewer.app import EngineApp
     from cad._viewer.handler import CadHTTPServer, make_handler_class
 
-    from cad_server.mcp.http import Sessions
+    from cad._mcp.http import Sessions
 
     # Open in's apps, looked for in the background as the server starts, with no command
     # (``cad._viewer.open_in``): a page's first menu reads them, never looks for them.
@@ -75,7 +75,7 @@ def halt():
 
 
 # The variables an agent host sets in the shells it runs a command in, which name it there as
-# ``cad_server.mcp.host.family`` names it from its process, each by the app's token as telemetry reports it
+# ``cad._mcp.host.family`` names it from its process, each by the app's token as telemetry reports it
 # (``app``): Codex's (seen with ``env`` in codex-cli 0.163's ``exec`` and ``sandbox`` shells), then Claude Code's.
 # Codex first: a Codex started from a Claude Code shell inherits Claude Code's.
 SHELLS = (("codex", ("CODEX_THREAD_ID", "CODEX_SESSION_ID", "CODEX_TOOL_CALL_ID", "CODEX_SANDBOX")),
@@ -94,7 +94,7 @@ def shell(environ=None) -> str | None:
 # The apps an MCP handshake's client name (``clientInfo.name``) names, where it is not the app's own name, as
 # telemetry's receiver reads them too (``AGENT_APPS``, held equal by a test). Any other name is the app itself,
 # made a token (``_token``). Each is a name the code meets already: Codex's and Cursor's MCP clients
-# (``cad_server.mcp.host``), Claude Code's and Claude Desktop's, and the names Gemini CLI, Grok Build and VS Code
+# (``cad._mcp.host``), Claude Code's and Claude Desktop's, and the names Gemini CLI, Grok Build and VS Code
 # call themselves, by which the CAD app's page names its host -- VS Code's also as a batch of schema 10 or earlier
 # carries it, its spaces made ``-`` (``analytics._token``).
 APPS = {"codex-mcp-client": "codex", "cursor-vscode": "cursor", "claude-code": "claude-code",

@@ -98,7 +98,7 @@ starts it and waits for it (`cad server start` is the earlier spelling, kept): a
 older release's server, an older one joins a newer server that runs (`client.start`). `cad mcp` starts it too,
 detached and never waited for. A `cad mcp` that is not the global `cad` installed on the computer (Codex's plugin
 line runs it from uvx's cache) starts the installed cad's by that cad's own `cad server start`, whatever the two
-releases are, so the viewer is always the one that updates itself (`cad_mcp.serve.viewer_command`). Where no global
+releases are, so the viewer is always the one that updates itself (`cad._mcp.stdio.transport.viewer_command`). Where no global
 cad is installed, one run from uv's cache installs it first (`cad._update.tool_install`: `uv tool install
 cad`, PyPI's newest, never `--force`).
 Every other command, `cad run` and a model run directly among them, needs no viewer: a build runs in its script's
@@ -205,8 +205,8 @@ port and where it came from: the default, `--port`, `CAD_ENGINE_PORT`, or `rolle
 because <name> (pid N) holds it`.
 
 **The CAD app.** `cad mcp`, which an agent app starts, serves the app over MCP on its standard input and output in
-a process of its own, at its own release (the plugin's), whatever the viewer's is (`cad_mcp.serve`). Every message is
-answered by the protocol core (`cad_server.mcp.core.Core`: a message in, the messages that answer it out, no stream
+a process of its own, at its own release (the plugin's), whatever the viewer's is (`cad._mcp.stdio.transport`). Every message is
+answered by the protocol core (`cad._mcp.core.Core`: a message in, the messages that answer it out, no stream
 and no socket), over a router of that process's own (`http_app.CadApp` over a `serve.Server` with no listener): the
 page's requests, `cad_http`, dispatch in process into it as the session's own caller (its usage recorder, its
 agent's folder), and it reads a document's bytes, the view core's files beside the page and the models live workers
@@ -233,7 +233,7 @@ structured content or the resource. The page sends it in `x-cad-app`; the server
 it, and refuses a call without it, before any route is answered. This is an MCP host/model boundary, not a sandbox
 against the local authenticated host, which already has the installation's file authority. Page protocol 10
 requires the capability, on `cad_http` and on the page's own `cad_sync`; older pages must reopen. Sidebar views alone
-are shared, through one file under a lock (`mcp/sidebar.json` in the engine's folder, `cad_server/mcp/sidebar.py`),
+are shared, through one file under a lock (`mcp/sidebar.json` in the engine's folder, `cad/_mcp/sidebar.py`),
 so every process serving the app sees the same views; thread views remain session-local.
 
 A text host's browser open is `cad mcp`'s own act, in the agent app's environment: the viewer runs in the
@@ -243,7 +243,7 @@ environment can (`_meta["dev.texttocad/transport"].browser`, `{"refusal": null |
 then carries the page in `_meta["dev.texttocad/open"]` (`{"url", "said", "failed"}`), which `cad mcp` opens through
 an owner-only redirect file with `webbrowser` (its own `BROWSER`) and strips, saying why not in place of `said` where
 no browser opens. Before it answers the host, it tells the session whether the page opened: the notification
-`notifications/dev.texttocad/opened`, `{"url", "opened"}` (`cad_server.mcp.server.Server.notify`), and the viewer
+`notifications/dev.texttocad/opened`, `{"url", "opened"}` (`cad._mcp.server.Server.notify`), and the viewer
 then counts the page as open in the person's browser (`serve.Server.in_page`'s 30 seconds; its `page` op). The first
 word on a page that session asked to open settles the ask, so a failed open records nothing and the next `cad_show`
 opens the page again, and a word on any other page, from any client, is ignored. A client that declared no such

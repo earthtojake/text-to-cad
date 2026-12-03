@@ -7,7 +7,7 @@ offered no tools at all and shows a model the way it shows any web page (the ``c
 The Codex app greets the server as ``codex-mcp-client``, and so do ``codex exec`` and the Codex terminal UI,
 which show no views; from 0.169 the app and perhaps the others declare the ``io.modelcontextprotocol/ui``
 extension too, so neither the name nor the declaration tells them apart. The stdio transport that Codex
-started says which program launched it, read from its parent processes (``cad_mcp.host.launcher``), and hands
+started says which program launched it, read from its parent processes (``cad._mcp.stdio.host.launcher``), and hands
 it to the server with the initialize (``launcher``): that decides. Where it cannot be read (Windows, a
 wrapper), a Codex is offered tabs, and a call made in a ``codex exec`` turn says so in its metadata
 (``headless``), which comes before any declaration.

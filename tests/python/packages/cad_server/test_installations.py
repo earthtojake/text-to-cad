@@ -21,7 +21,7 @@ add_repo_path("packages/cad/src")
 from cad._compat.bridge import installations, proxy  # noqa: E402
 from cad._state.folder import Folder, State  # noqa: E402
 from cad._viewer import host as engine_host  # noqa: E402
-from cad_mcp import host  # noqa: E402
+from cad._mcp.stdio import host  # noqa: E402
 
 class Fixture(unittest.TestCase):
     def setUp(self) -> None:

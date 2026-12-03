@@ -1,4 +1,4 @@
-"""An MCP session's server for a test, as the engine makes one (``cad_server.mcp.http``) but over a router of the
+"""An MCP session's server for a test, as the engine makes one (``cad._mcp.http``) but over a router of the
 test's own: its library and the person's settings in the test's folder, the session's use counted by a recorder of
 its own there, its views served as that session's caller (``http_app.Caller``)."""
 from __future__ import annotations
@@ -8,7 +8,7 @@ from typing import Any
 
 from cad._telemetry.recorder import Recorder
 from cad._state.library import Library
-from cad_server.mcp.server import Server
+from cad._mcp.server import Server
 from cad._state.settings import FILE
 from cad._viewer.http_app import CadApp, Caller
 from cad._viewer.scanner import to_posix_path

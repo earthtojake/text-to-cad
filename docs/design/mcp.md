@@ -4,7 +4,7 @@ What an agent app starts for cad's CAD app (`cad mcp`; `cad-mcp`, its command in
 point): it serves the app MCP on its standard input and output, in its own process. Imported as `cad_mcp`, part of the
 `cad` distribution.
 
-Every message is answered by the protocol core (`cad_server.mcp.core`), the same one the viewer's `/mcp` route
+Every message is answered by the protocol core (`cad._mcp.core`), the same one the viewer's `/mcp` route
 answers earlier releases' stdio relays with, over a router of this process's own (`serve.App`). The CAD app's page
 reads through it, by its card's call (`cad_http`), the documents' bytes, the view core's files beside the page, and
 the models live workers hold, from the record they keep. Two of these processes at once (an app starts one per

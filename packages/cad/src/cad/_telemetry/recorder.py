@@ -382,7 +382,7 @@ def _file_kinds() -> dict[str, str]:
 
 
 UNCOUNTED = frozenset({"cad_sync", "cad_http"})
-# The tool a call naming none of cadgen's tools is counted as (``cad_server.mcp.server``): the name a host sent is its
+# The tool a call naming none of cadgen's tools is counted as (``cad._mcp.server``): the name a host sent is its
 # own string, never sent.
 UNKNOWN_TOOL = "cad_unknown"
 # A file's format, by extension: what the viewer opens (``cad._viewer.scanner.SOURCE_EXTENSIONS``), the
@@ -400,7 +400,7 @@ VIAS = frozenset({"script", "command"})
 # How a build ended: built; failed (the model raised, or its command refused what it was given); crashed (its
 # worker died under it); or cancelled (whoever asked interrupted it).
 OUTCOMES = frozenset({"ok", "failed", "crashed", "cancelled"})
-# Why a CAD tool's call failed, named where it failed (``cad_server.mcp.server.ToolFailed``), never read from its
+# Why a CAD tool's call failed, named where it failed (``cad._mcp.server.ToolFailed``), never read from its
 # message. The caller's: it named no file (``no_path``), one by a relative path (``relative_path``), a path with
 # no file (``no_file``) or a file CAD does not open (``not_cad``); no view, one that is gone or shows no model, or
 # a call to a tool of cadgen's its host was not listed -- a tab's or a view's, where the host shows none
@@ -410,7 +410,7 @@ OUTCOMES = frozenset({"ok", "failed", "crashed", "cancelled"})
 # an image (``view_error``), or with one too large for the host (``too_large``). The machine's: the viewer
 # did not start (``no_viewer``), or the engine could start no kernel process for the call -- no kernel environment,
 # a pool the system refused (``no_kernel``, schema 10's; earlier schemas counted it as ``other``; its crash, with its
-# ``cause``, is sent once per failure, ``cad_server.mcp.server``). cadgen's: anything else it raised (``bug``,
+# ``cause``, is sent once per failure, ``cad._mcp.server``). cadgen's: anything else it raised (``bug``,
 # reported as an ``exception`` too). ``other``: a failure that named none of these, which no tool names now (releases
 # before the agent operations were removed sent it for an operation's render or read that failed, or the engine not
 # reached; the receiver reads it still), and a reason outside this vocabulary (``Recorder.called``).
@@ -2121,7 +2121,7 @@ class Recorder:
     @_guarded(lambda: None)
     def started(self, *, client: dict[str, Any], presentation: str) -> None:
         """Whose use this process's batches count: the agent app a session's initialize names, and how it shows CAD
-        (``cad_server.mcp.server``), or the browser viewer's page as the client ``cad-viewer`` in a ``browser``
+        (``cad._mcp.server``), or the browser viewer's page as the client ``cad-viewer`` in a ``browser``
         (``cad._viewer.app``)."""
         name, version = client.get("name"), client.get("version")
         said = {"name": _token(name or "unknown", 64), "version": _token(version, 32)}

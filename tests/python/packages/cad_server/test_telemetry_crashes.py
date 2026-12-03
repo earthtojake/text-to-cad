@@ -416,7 +416,7 @@ class ServerCrashTest(_Recording):
     """The CAD app: a request that fails for no reason its client gave is a crash; a tool's own failure is not."""
 
     def serve(self):
-        from cad_server.mcp.ui import AppPage
+        from cad._mcp.ui import AppPage
         from tests.python.support.mcp_session import session
 
         (self.tmp / "app").mkdir(exist_ok=True)
@@ -426,13 +426,13 @@ class ServerCrashTest(_Recording):
         return server
 
     def call(self, server, name: str, arguments: dict | None = None):
-        from cad_server.mcp.protocol import RequestContext
+        from cad._mcp.protocol import RequestContext
 
         return server.handle("tools/call", {"name": name, "arguments": arguments or {}}, RequestContext(1, {"threadId": "t"}))
 
     def test_a_tool_that_breaks_is_answered_as_ever_and_counted_as_a_crash(self) -> None:
-        from cad_server.mcp.protocol import RpcError
-        from cad_server.mcp.server import Server
+        from cad._mcp.protocol import RpcError
+        from cad._mcp.server import Server
 
         server = self.serve()
         self.assertTrue(self.call(server, "cad_show", {"source": str(self.tmp / "missing.step")}).get("isError"))  # its own failure

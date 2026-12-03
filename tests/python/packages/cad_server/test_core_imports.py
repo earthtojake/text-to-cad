@@ -12,7 +12,7 @@
   importing every module of it loads no kernel module, not even bound lazily (the build123d extra lives in
   the base: ``cad._envs.base``). Of the library it imports the modules that need no kernel; what cad keeps on disk
   (``cad._state``), which both read, loads no kernel either.
-- **The CAD app's process** (``cad_mcp``): what an agent app starts (``cad mcp``), which serves the app itself over
+- **The CAD app's process** (``cad._mcp``): what an agent app starts (``cad mcp``), which serves the app itself over
   stdio: the standard library, the library's modules that need no kernel and the server's (its MCP core, its router,
   and what cad's own update knows of the uv tool ``cad``: where it is installed, whose viewer it starts), loading no
   kernel.
@@ -38,11 +38,11 @@ from tests.python.support.paths import LIBRARY, REPO_ROOT, SOURCE_PATH, add_sour
 add_sources()
 
 # The source tree and the top-level packages it holds.
-TREES = {LIBRARY / "src": ("cad", "cadgen", "cad_server", "cad_mcp")}
+TREES = {LIBRARY / "src": ("cad", "cadgen", "cad_server")}
 # The server's packages, inside cad and beside it; the CAD app's process's.
 SERVER_PACKAGES = ("cad._cli", "cad._viewer", "cad._plugin", "cad._update", "cad._telemetry", "cad._share", "cad._envs",
                    "cad._compat.bridge", "cad_server")
-APP_PACKAGE = "cad_mcp"
+APP_PACKAGE = "cad._mcp"
 # What cad keeps on disk: the library's, read by the server too, and no kernel's.
 STATE_PACKAGE = "cad._state"
 # The build123d extra's distributions, as their modules are named, and what build123d brings.
@@ -78,8 +78,9 @@ def server(name: str) -> bool:
 
 
 def library() -> dict[str, Path]:
-    """The library's modules: cad's but the server's packages, and cadgen's."""
-    return {name: path for top in ("cad", "cadgen") for name, path in modules(top).items() if not server(name)}
+    """The library's modules: cad's but the server's packages and the CAD app's, and cadgen's."""
+    return {name: path for top in ("cad", "cadgen") for name, path in modules(top).items()
+            if not server(name) and not of(APP_PACKAGE, name)}
 
 
 def side(packages: tuple[str, ...]) -> dict[str, Path]:
@@ -131,7 +132,7 @@ class SidesTest(unittest.TestCase):
         self.assertEqual(offenders, [])
 
     def test_nothing_of_ours_imports_the_deprecated_alias(self) -> None:
-        offenders = [f"{name}:{line} -> {imported}" for top in ("cad", "cad_server", APP_PACKAGE)
+        offenders = [f"{name}:{line} -> {imported}" for top in ("cad", "cad_server")
                      for name, path in modules(top).items() for line, imported in imports(name, path)
                      if of("cadgen", imported)]
         self.assertEqual(offenders, [], "it warns where it is imported: only a person's program may")
@@ -157,14 +158,14 @@ class SidesTest(unittest.TestCase):
     def test_the_cad_app_s_process_imports_the_library_and_the_server_and_no_kernel(self) -> None:
         allowed = ("cad", *SERVER_PACKAGES)
         offenders = []
-        for name, path in modules(APP_PACKAGE).items():
+        for name, path in side((APP_PACKAGE,)).items():
             for line, imported in imports(name, path):
                 root = imported.partition(".")[0]
-                if root not in (APP_PACKAGE, "__future__") and root not in sys.stdlib_module_names \
+                if root != "__future__" and root not in sys.stdlib_module_names \
                         and not any(of(package, imported) for package in allowed):
                     offenders.append(f"{name}:{line} -> {imported}")
         self.assertEqual(offenders, [])
-        app = sorted(name for name in modules(APP_PACKAGE) if not name.endswith("__main__"))
+        app = sorted(name for name in side((APP_PACKAGE,)) if not name.endswith("__main__"))
         code = ("import importlib, json, sys\n"
                 f"for name in {app!r}:\n"
                 "    importlib.import_module(name)\n"
@@ -191,7 +192,7 @@ REQUIRED = {"numpy"}
 # The library's packages that are neither an integration nor a document type: the engine and the internals.
 INFRASTRUCTURE = {"_engine", "_internal", "_libcad", "_state", "_compat"}
 # The server's packages inside it.
-SERVERS = {"_cli", "_viewer", "_plugin", "_update", "_telemetry", "_share", "_envs"}
+SERVERS = {"_cli", "_viewer", "_mcp", "_plugin", "_update", "_telemetry", "_share", "_envs"}
 # Its top-level modules: the registry, the shared result types, and @eng_drawing (open: a future pdf type).
 MODULES = {"registry", "results", "eng_drawing"}
 

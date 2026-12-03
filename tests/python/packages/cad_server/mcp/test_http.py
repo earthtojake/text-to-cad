@@ -18,8 +18,8 @@ from unittest.mock import patch
 from urllib.parse import urlsplit
 
 from cad._engine.client import request
-from cad_mcp.serve import initialize_params
-from cad_server.mcp.browser import OPENED
+from cad._mcp.stdio.transport import initialize_params
+from cad._mcp.browser import OPENED
 from tests.python.support import viewer_service
 # A release's process: a checkout is a development build, never told of a release and sending nothing by default,
 # unless it is told the version it runs as (``cad/_update/editable.py``).

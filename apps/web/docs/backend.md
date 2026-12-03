@@ -190,7 +190,7 @@ it does not take a 405 naming the ones it does (`Allow`), a body over its route'
 | `POST /api/local/activity` | What the page did, for telemetry, where the engine counts usage (`capabilities.activity`): `{touched: true}`, `{quickEdit: true}`, `{controls: [{control, count, seconds}]}`. |
 | `POST /api/local/browser/open` | The CAD app's alone, through its `cad_http` (no HTTP listener answers it): `{model}`, a document's page opened in the person's browser by the CAD app's server, where a launch carried a page. |
 | `GET /api/look/environment` | The Radiance image of the regular display modes' look; the page holds its own copy and asks for none. |
-| `GET /app` | The CAD app's module (`app.js`), which the shell a host keeps loads (`cad_server.mcp.ui`); 404 with none built. |
+| `GET /app` | The CAD app's module (`app.js`), which the shell a host keeps loads (`cad._mcp.ui`); 404 with none built. |
 
 The API has no version number: the page, the CAD app and the engine ship together, and it changes with them. One
 route outside it stays at an earlier release's address, `GET /api/v1/server`, the hand-over: a page of an earlier

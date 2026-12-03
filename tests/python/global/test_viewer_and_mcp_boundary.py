@@ -1,7 +1,7 @@
 """The viewer's backend and the CAD app's server are leaves of the server.
 
-Outside `cad/_viewer/`'s HTTP application, `cad_server/mcp/` and the commands that start them (`cad/_cli/viewer.py`, `cad/_cli/mcp.py`,
-which the CLI registry names by string), no module of the server's imports either (the library imports nothing of the
+Outside `cad/_viewer/`'s HTTP application, `cad/_mcp/` and what starts them (`cad/_cli/viewer.py`, and the CAD app's
+stdio side, `cad/_mcp/stdio/`, which the CLI registry names by string), no module of the server's imports either (the library imports nothing of the
 server's at all: test_core_imports) -- except the injected `cad/_viewer/host.py` composition root, and the name earlier
 releases start the viewer service by (`cad_server/_internal/engine_daemon.py`, a forwarder to it).
 """
@@ -14,15 +14,15 @@ from tests.python.support.paths import REPO_ROOT
 
 SRC = REPO_ROOT / "packages/cad/src"
 # The server's code: the command's, the viewer's and the CAD app's, and what they run on.
-SERVER = ("cad/_cli", "cad/_viewer", "cad/_plugin", "cad/_update", "cad/_telemetry", "cad/_share", "cad/_envs",
-          "cad/_state", "cad/_compat/bridge", "cad_server")
+SERVER = ("cad/_cli", "cad/_viewer", "cad/_mcp", "cad/_plugin", "cad/_update", "cad/_telemetry", "cad/_share",
+          "cad/_envs", "cad/_state", "cad/_compat/bridge", "cad_server")
 SHELLS = {"cad/_cli/viewer.py"}
 # What starts the viewer service by the name earlier releases know: its forwarder.
 STARTS = {"cad_server/_internal/engine_daemon.py"}
 
 
 def inside(relative: str) -> bool:
-    return relative.startswith(("cad/_viewer/", "cad_server/mcp/")) or relative in SHELLS
+    return relative.startswith(("cad/_viewer/", "cad/_mcp/")) or relative in SHELLS
 
 
 # What the viewer's folder holds beside its HTTP application, which the commands and the server reach: the viewer
@@ -34,7 +34,8 @@ BESIDE = {"service", "live", "host", "open_in", "open_in_blender", "picker", "as
 def leaf(name: str) -> bool:
     if name.startswith("cad._viewer."):
         return name.split(".")[2] not in BESIDE
-    return name == "cad_server.mcp" or name.startswith("cad_server.mcp.")
+    # The CAD app's server; not its stdio side, which the command starts as the viewer's command starts the viewer.
+    return name == "cad._mcp" or name.startswith("cad._mcp.") and name.split(".")[2] != "stdio"
 
 
 def references(path, relative: str) -> list[str]:

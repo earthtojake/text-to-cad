@@ -1,4 +1,4 @@
-"""The engine's one router serves the browser page and every MCP session at once (``cad_server.mcp.http``), each
+"""The engine's one router serves the browser page and every MCP session at once (``cad._mcp.http``), each
 session's requests as its own caller (``http_app.Caller``): on a real engine, with two sessions and the page
 asking side by side, each session's use is counted by its own recorder and the page's by the page's, each sees the
 folder its own agent works in, and a session's reads never say a browser page shows a document."""
@@ -17,7 +17,7 @@ from pathlib import Path
 from unittest import mock
 from urllib.parse import quote
 
-from cad_mcp.serve import initialize_params
+from cad._mcp.stdio.transport import initialize_params
 
 CODEX_APP = {"host": "codex app-server", "renders": True}
 ROUNDS = 12

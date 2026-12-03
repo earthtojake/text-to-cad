@@ -148,7 +148,7 @@ renumbers the list and every citation in the same change.
    The CAD app's process (`cad_mcp`) is the standard library, the library's kernel-free modules and the
    server's, and loads no kernel. The server reaches into the library, never the other way: its
    telemetry is an observer the engine calls with plain facts. Inside the server two things are known
-   in one place each: the app that hosts cad, in its MCP adapter (`cad_server/mcp/`); and the agent
+   in one place each: the app that hosts cad, in its MCP adapter (`cad/_mcp/`); and the agent
    apps, the plugin and its skills, in `cad/_plugin/` (the table of apps, how the plugin is
    installed and updated in each, which older copies are ours to remove), which only the `cad plugin`
    command reaches. Nothing else in cad names an app, a plugin or a skill, or imports either place.

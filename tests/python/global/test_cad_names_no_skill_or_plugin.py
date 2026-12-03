@@ -5,7 +5,7 @@ and its skills in exactly one package, ``cad._plugin``: the table of apps, how t
 updated in each, and which copies of our skills are ours to remove. It is reached only by the ``cad plugin`` command
 (``cad._cli.plugin``): ``install`` and ``update`` run it, and ``update auto`` says whether the server runs
 ``update`` once where cad is newer than the release the plugin is up to date for. Everything else in cad says what
-cad does without those words (as ``cad_server/mcp/`` is the one place that knows the host:
+cad does without those words (as ``cad/_mcp/`` is the one place that knows the host:
 ``test_host_neutral_packages.py``).
 
 So no string a package can print or return -- every string literal in its sources but a docstring -- says "skill"

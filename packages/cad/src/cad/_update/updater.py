@@ -37,7 +37,7 @@ repairs it where it fails anyway. In order (``update``):
    c. On Windows, the installer's bin ``cad.exe`` (``tool_command``) moved aside, so a
       new ``cad`` fails at once rather than open the files being replaced, and the environment's own
       ``Scripts\\cad.exe`` beside it: a process spared that runs it (the starter, where something started the server
-      by the environment's own command, as the MCP transport does, ``cad_mcp.shim.installed``) holds it as its
+      by the environment's own command, as the MCP transport does, ``cad._mcp.stdio.transport.installed``) holds it as its
       program, which Windows lets be renamed and never deleted, and uv deletes it; then every other process running
       from the environment stopped, but those spared, and looked for again until none is left (``stop_environment``).
       In that order: a ``cad`` launched between a sweep and the rename would hold the files being replaced.

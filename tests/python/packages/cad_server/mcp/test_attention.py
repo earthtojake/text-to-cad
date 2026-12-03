@@ -1,4 +1,4 @@
-"""What cad needs, told to the agent in the MCP channel (``cad_server.mcp.server.attention``): each of the project's
+"""What cad needs, told to the agent in the MCP channel (``cad._mcp.server.attention``): each of the project's
 notices that applies, one line each, in the words the ``cad`` command says them, in the initialize answer's
 instructions and once a session on the first result of a tool the agent calls. Never a line about updating, however
 far behind cad is and whatever its updates did: the CAD app's release is the agent app's plugin's. Nothing where all is
@@ -17,9 +17,9 @@ from unittest import mock
 import cad
 from cad._update import newest as updates
 from cad._update import auto as auto_update
-from cad_server.mcp import server as mcp
-from cad_server.mcp.protocol import RequestContext
-from cad_server.mcp.ui import AppPage
+from cad._mcp import server as mcp
+from cad._mcp.protocol import RequestContext
+from cad._mcp.ui import AppPage
 from tests.python.support.mcp_session import session
 
 RECEIPT = '[tool]\nrequirements = [{ name = "cad" }]\nentrypoints = [{ name = "cad" }]\n'

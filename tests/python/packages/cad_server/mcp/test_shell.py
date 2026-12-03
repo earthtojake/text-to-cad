@@ -1,4 +1,4 @@
-"""The CAD app as a host keeps it (``cad_server.mcp.ui``): the resource is the shell, addressed by the
+"""The CAD app as a host keeps it (``cad._mcp.ui``): the resource is the shell, addressed by the
 engine's release and its build, and the app it loads is the engine's own (``GET /app``),
 read through the call a card's host carries back (``cad_http``) as any viewer route is."""
 
@@ -20,8 +20,8 @@ from tests.python.support.paths import add_repo_path
 add_repo_path("packages/cad/src")
 
 import cad  # noqa: E402
-from cad_server.mcp import ui  # noqa: E402
-from cad_server.mcp.tunnel import ViewerTunnel  # noqa: E402
+from cad._mcp import ui  # noqa: E402
+from cad._mcp.tunnel import ViewerTunnel  # noqa: E402
 from tests.python.support.mcp_session import caller, router  # noqa: E402
 
 
@@ -118,7 +118,7 @@ class ShellTest(unittest.TestCase):
 
 
 def tunnel_max() -> int:
-    from cad_server.mcp.tunnel import MAX_REPLY_BYTES
+    from cad._mcp.tunnel import MAX_REPLY_BYTES
 
     return MAX_REPLY_BYTES
 

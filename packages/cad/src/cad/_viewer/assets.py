@@ -31,7 +31,7 @@ __all__ = [
     "viewer_dist_dir",
 ]
 
-# The CAD app's built page (``cad_server.mcp.ui``): the shell a host keeps as its resource, and the app,
+# The CAD app's built page (``cad._mcp.ui``): the shell a host keeps as its resource, and the app,
 # one module, which the shell loads from the engine (``GET /app``).
 CAD_APP_SHELL, CAD_APP_MODULE = "shell.html", "app.js"
 

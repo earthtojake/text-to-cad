@@ -29,7 +29,7 @@ export CAD_READER_IDLE_SECONDS=120
 # client prints, and so the failing test's output, says where.
 export PYTHONFAULTHANDLER=1
 # The CAD MCP server's development switch forces how every session a test opens is served
-# (cad_server/mcp/host.py): the tests that want it set it.
+# (cad/_mcp/host.py): the tests that want it set it.
 unset CAD_MCP_PRESENTATION
 
 # The one distribution's source tree (the library, the server and the shim): every suite runs on this

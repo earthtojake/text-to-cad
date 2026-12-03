@@ -1,6 +1,6 @@
 """JSON-RPC 2.0 over newline-delimited stdio: the transport an MCP host speaks (its error codes and
-``RpcError`` the server's own, ``cad_server.mcp.protocol``). What answers each message is the protocol core
-(``cad_server.mcp.core.Core.handle``: a message in, the messages that answer it out); this module only frames them.
+``RpcError`` the server's own, ``cad._mcp.protocol``). What answers each message is the protocol core
+(``cad._mcp.core.Core.handle``: a message in, the messages that answer it out); this module only frames them.
 
 One reader thread parses messages. Requests the host sends run on daemon threads, a
 bounded number at once, so the process ends with its host even mid-call, and a slow request (a model's bytes, a picture) never blocks the others;
@@ -26,15 +26,15 @@ import threading
 from collections.abc import Callable, Iterable
 from typing import Any, BinaryIO
 
-from cad_server.mcp.protocol import INTERNAL_ERROR, INVALID_REQUEST, PARSE_ERROR, RequestContext, RpcError
+from cad._mcp.protocol import INTERNAL_ERROR, INVALID_REQUEST, PARSE_ERROR, RequestContext, RpcError
 
-LOG = logging.getLogger("cad_mcp")
+LOG = logging.getLogger("cad._mcp.stdio")
 __all__ = ["Connection", "RequestContext", "RpcError", "claim_stdin", "claim_stdout"]
 
 # Methods answered on the reader thread, in arrival order.
 _INLINE_METHODS = frozenset({"initialize", "ping"})
 
-# What answers one message: the messages it sends back (``cad_server.mcp.core.Core.handle``).
+# What answers one message: the messages it sends back (``cad._mcp.core.Core.handle``).
 Handler = Callable[[dict[str, Any]], list[dict[str, Any]]]
 
 

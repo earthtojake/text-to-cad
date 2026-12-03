@@ -4,7 +4,7 @@ and the server say of it.
 Such a ``cad_show`` opens the model's page in the person's browser, but never from the server: the
 server runs in the environment of whatever started it (another agent's shell, another ``BROWSER``, no
 display), so its open could land in the wrong browser, or nowhere. The stdio transport the host started
-(``cad_mcp.browser``), which runs in the agent's own environment, opens it instead. It says at initialize
+(``cad._mcp.stdio.browser``), which runs in the agent's own environment, opens it instead. It says at initialize
 that it opens a browser for its host, and whether it can; the server's answer then carries the page to
 open in its result's ``_meta`` (``OPEN``), which the transport opens and strips before the host sees the
 result, and before that it tells the server on its session whether the page opened (``OPENED``): the server

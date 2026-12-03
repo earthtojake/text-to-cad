@@ -1,6 +1,6 @@
 import type { ToolResult } from './bridge';
 
-/** Where CAD's server puts the page's capability (`cad_server/mcp/server.py`'s `_APP_TOKEN_META`). */
+/** Where CAD's server puts the page's capability (`cad/_mcp/server.py`'s `_APP_TOKEN_META`). */
 export const CAPABILITY_META = 'dev.texttocad/httpToken';
 
 /**

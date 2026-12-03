@@ -21,8 +21,8 @@ from tests.python.support.paths import REPO_ROOT, SOURCE_PATH, add_sources
 add_sources()
 
 from cad._state.file_lock import exclusive  # noqa: E402
-from cad_server.mcp import views  # noqa: E402
-from cad_server.mcp.sidebar import SidebarViews, Views, location  # noqa: E402
+from cad._mcp import views  # noqa: E402
+from cad._mcp.sidebar import SidebarViews, Views, location  # noqa: E402
 
 PAGE = {"model": "/work/arm.xbf", "state": {"model": "/work/arm.xbf", "selection": ["/work/arm.xbf#f:1"]}}
 POSTS = 20
@@ -160,7 +160,7 @@ class SidebarFileTest(unittest.TestCase):
         blocker.write_text("not a folder", encoding="utf-8")
         store = Views(blocker / "sidebar.json")
         page, agent = SidebarViews(store), SidebarViews(store)
-        with self.assertLogs("cad_server.mcp.sidebar", "WARNING"):
+        with self.assertLogs("cad._mcp.sidebar", "WARNING"):
             page.publish("s1", model="/m.xbf", state=None, touched=True)
         self.assertEqual([view.id for view in agent.live()], ["s1"])
         agent.post("s1", {"type": "show"})

@@ -230,7 +230,7 @@ home's Import (`pick`), one chooser that takes a file or a folder (`pickAny`, a 
 /api/local/activity`).
 
 **The CAD app's sync.** The CAD app's page holds no stream: it reads the same events on the one call it makes each
-second, `cad_sync` (`cad_server/mcp/server.py`), which also carries the agent's requests for the view and the view's
+second, `cad_sync` (`cad/_mcp/server.py`), which also carries the agent's requests for the view and the view's
 answer to a capture. Its arguments, each but `view`, `surface` and `app` left out where there is nothing to say:
 
 ```json
@@ -341,7 +341,7 @@ or rewritten with its time and size kept (`cp -p`, `rsync -t`) is another state,
 version from `x-cad-version` alone and never parses the `etag`. A file this account may not read is `403` with
 `code` `unreadable`. Through the CAD app's tunnel the page reads it a range at a time (`Range`, each part `206` with
 `content-range`, `x-cad-version` and the same `etag`, the later ones naming it in `if-range`:
-`cad_server/mcp/tunnel.py`, 4 MiB a part, what one host message carries with room to spare); a later part whose
+`cad/_mcp/tunnel.py`, 4 MiB a part, what one host message carries with room to spare); a later part whose
 `etag` is not the first's is of other bytes, and the read fails rather than join them. A card's cross-origin read is
 exposed both headers.
 

@@ -64,7 +64,7 @@ class ExplicitRuntimeAssets(unittest.TestCase):
     def test_an_installation_never_takes_a_folder_above_it_for_a_checkout(self):
         # A wheel installed under any folder (a venv inside some project, a tool directory): an
         # apps/web or apps/mcp build in a folder above it is not this cad's, and is never served.
-        from cad_server.mcp import ui
+        from cad._mcp import ui
 
         with tempfile.TemporaryDirectory() as tmp:
             above = Path(tmp).resolve()

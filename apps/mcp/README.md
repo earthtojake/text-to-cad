@@ -2,7 +2,7 @@
 
 The page an agent host renders for CAD: the same `@cad/ui` FileViewer and
 renderers `apps/web` composes (`cadRenderers`: every format the viewer opens, a KiCad board and
-schematic among them, and the file handler's extensions with them: `cad_server/mcp/server.py`'s
+schematic among them, and the file handler's extensions with them: `cad/_mcp/server.py`'s
 `EXTENSIONS`), behind a different host — an MCP Apps bridge instead of an HTTP origin.
 `cad mcp`, which agent hosts launch (Codex's plugin line runs it as
 `uvx --isolated --no-config --managed-python --python 3.14 cad@<VERSION> mcp`), serves its tools, page resource and
@@ -11,7 +11,7 @@ viewer does (`docs/design/mcp.md` in `packages/cad/src`). As it begins it starts
 never waited for. Each `cad mcp` is one MCP session; closing it ends that session and leaves the viewer, the workers
 and other clients alive.
 
-Which apps are offered CAD's tools, and how, `initialize` decides (`cad_server/mcp/host.py`). **Browser
+Which apps are offered CAD's tools, and how, `initialize` decides (`cad/_mcp/host.py`). **Browser
 first**: the CAD server ships to, and offers tools to, one app, the Codex app, the only one whose CAD view
 is verified as solid (a tab beside the thread). Only Codex's manifest names a server
 (`.codex-plugin/plugin.json` → `codex.mcp.json`); every other app gets the skills alone, and its agent shows
@@ -72,8 +72,8 @@ so its capability would have to ride elsewhere.
 A Codex call made in a turn that shows no app (`x-codex-turn-metadata.turn_trigger: exec`, which the 0.163 app
 server's binary sends) never loads this page: its `cad_show` and `cad_open` open the model's page in this
 machine's viewer, `/<id>` (the file registered by its id, as a launch registers it)
-(`cad_server/mcp/browser.py`), in the person's browser through an owner-only redirect file
-(`cad_mcp/browser.py`), and answer with the page's URL for the agent to give the person: "opened in your
+(`cad/_mcp/browser.py`), in the person's browser through an owner-only redirect file
+(`cad/_mcp/stdio/browser.py`), and answer with the page's URL for the agent to give the person: "opened in your
 browser at <url>". The host's stdio process (`cad mcp`) makes that open, in the agent's own environment (its
 `BROWSER`, its display), from the page its session's answer names (`_meta["dev.texttocad/open"]`, stripped
 before the host sees it), and tells its session, and through it the viewer, whether it opened before the host has the
@@ -98,7 +98,7 @@ renders apps never has a browser opened by a tool.
 presentation on any client, to test the page's tabs outside Codex, or no tools.
 
 **What a connecting app declared** is in the server's log, one line per session at `initialize`
-(`cad_server.mcp`, INFO): `client <name> <version>: <tabs views | no tools>, <why> (extensions:
+(`cad._mcp`, INFO): `client <name> <version>: <tabs views | no tools>, <why> (extensions:
 <declared>; launcher: <host>)`, and `a view called back: <app> shows CAD views` at its first call back. The
 log is the engine's (`cad server start --foreground` in a terminal shows it; a started engine writes it to its log file).
 
@@ -262,7 +262,7 @@ list CAD twice in the Code tab.
 - **An agent reads the sidebar too, and shows beside its thread.** Each MCP session
   owns its conversation views. Sidebar views alone are shared across sessions, and across
   the processes that serve the app, in one file, `mcp/sidebar.json` in the engine's folder, changed under a
-  lock (`cad_server/mcp/sidebar.py`). Selection, requests and capture replies cross sessions through it.
+  lock (`cad/_mcp/sidebar.py`). Selection, requests and capture replies cross sessions through it.
   `cad_show` targets the thread’s tab unless it names
   the sidebar’s view. A session closing removes its sidebar views; stale views expire
   by the same heartbeat rule as other views.
@@ -304,7 +304,7 @@ list CAD twice in the Code tab.
   as from every host. No images or file bytes are attached, even where the host accepts images. In
   Codex, Send from a thread's CAD tab posts into that thread; from the
   sidebar page it goes to the page's own chat tab.
-- **Host-neutral shared code.** Host specifics live here and in `cad_server/mcp`,
+- **Host-neutral shared code.** Host specifics live here and in `cad/_mcp`,
   never in `packages/core` or `packages/ui`, which choose by capability (the
   prompt destination's `kind`, a port's presence, `environment.compact`). A policy
   test enforces it: `tests/python/global/test_host_neutral_packages.py`.
@@ -417,7 +417,7 @@ list CAD twice in the Code tab.
   `browser` (the viewer's page of what it shows, the same link — a page URL's `?token=`, good until the token is
   rotated ([the web README](../web/README.md#launching)) — a Codex whose launcher is unknown gives the agent with
   each show until a view calls back, loopback only), so the view needs no call to read it
-  (`cad_server/mcp/server.py`, `_reach`), for Open in browser and the notice above; the shows its sync carries
+  (`cad/_mcp/server.py`, `_reach`), for Open in browser and the notice above; the shows its sync carries
   carry it too, and the file handler's carry none.
 - **Nothing is held open, and a view makes one call a second.** A host relays
   every call its views make through a few slots they all share, and holds a call
@@ -544,9 +544,9 @@ Quick Edit's: the composer and the sidebar's chat button float at the bottom, cl
 
 ## Transport
 
-`cad mcp` answers the host's JSON-RPC on stdio with the protocol core (`cad_server/mcp/core.py`). Every document's
+`cad mcp` answers the host's JSON-RPC on stdio with the protocol core (`cad/_mcp/core.py`). Every document's
 changes come with the view's sync (what it watches), so no request of the page waits in a host call slot; there is no
-host-specific timing rule. Host-specific capability corrections live in `cad_mcp/serve.py`. Codex's manifest
+host-specific timing rule. Host-specific capability corrections live in `cad/_mcp/stdio/transport.py`. Codex's manifest
 launches `cad mcp`.
 
 The viewer keeps an authenticated Streamable HTTP route at `/mcp` for earlier releases' stdio relays, answered by

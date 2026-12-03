@@ -1,4 +1,4 @@
-"""The engine's MCP sessions (``cad_server.mcp.http``) are served by its one router, the browser page's, each as its
+"""The engine's MCP sessions (``cad._mcp.http``) are served by its one router, the browser page's, each as its
 own caller, and no session is a page: what a session's views watch stays watched while they sync (law 18)."""
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ import time
 import unittest
 from pathlib import Path
 
-from cad_mcp.serve import initialize_params
+from cad._mcp.stdio.transport import initialize_params
 
 CODEX = {"protocolVersion": "2025-11-25", "capabilities": {}, "clientInfo": {"name": "codex-mcp-client", "version": "0.169.0"}}
 CODEX_APP = {"host": "codex app-server", "renders": True}

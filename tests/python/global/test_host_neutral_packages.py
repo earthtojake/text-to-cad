@@ -2,7 +2,7 @@
 
 packages/core and packages/ui serve every app -- the web viewer and the Codex
 plugin -- through injected host capabilities (packages/ui/docs/viewer-host.md).
-The Python packages are shared the same way: the server's host adapter lives in cad_server/mcp/,
+The Python packages are shared the same way: the server's host adapter lives in cad/_mcp/,
 which may depend on the rest of the server; nothing else in the library or the server may name a
 host or import the adapter. The shim (cad-mcp) is the stdio transport an
 agent app starts, an adapter whole: it reads which host launched it.
@@ -41,7 +41,7 @@ SHARED_PACKAGE_MANIFESTS = (
 CAD_SOURCES = (repo_path("packages/cad/src"),)
 CAD_PACKAGES = ("cad", "cad_server")
 # The adapter: the only code of theirs allowed to know the host.
-CAD_ADAPTER = ("cad_server/mcp/", "cad/_viewer/host.py")
+CAD_ADAPTER = ("cad/_mcp/", "cad/_viewer/host.py")
 # The table of the agent apps the plugin is installed in: it names every app, and hosts none of cad.
 CAD_APP_TABLE = "cad/_plugin/"
 
@@ -62,8 +62,8 @@ SHARED_JS_RULES = (
     ),
 )
 CAD_ADAPTER_IMPORT = re.compile(
-    r"^\s*(?:from\s+(?:cad_server\.mcp|\.+mcp)\b|import\s+cad_server\.mcp\b"
-    r"|from\s+(?:cad_server|\.+)\s+import\s+(?:[^#\n]*,\s*)?mcp\b)",
+    r"^\s*(?:from\s+(?:cad\._mcp|\.+_mcp)\b|import\s+cad\._mcp\b"
+    r"|from\s+(?:cad|\.+)\s+import\s+(?:[^#\n]*,\s*)?_mcp\b)",
     re.MULTILINE,
 )
 

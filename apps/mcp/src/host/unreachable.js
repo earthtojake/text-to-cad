@@ -16,7 +16,7 @@ export const UNREACHABLE_KEYS = Object.freeze(['cad.unreachable.openModel', 'cad
 
 /**
  * Why a card cannot reach CAD's server, where the server said (its refusal's `structuredContent.refused`,
- * `cad_server/mcp/server.py`'s `_app_only`): `capability`, the card's call carried none (or another
+ * `cad/_mcp/server.py`'s `_app_only`): `capability`, the card's call carried none (or another
  * session's); `stale`, it carried one from before CAD restarted. Any other refusal says nothing here.
  * @param {{ isError?: boolean, structuredContent?: Record<string, unknown> } | undefined} result
  * @returns {'capability' | 'stale' | null}

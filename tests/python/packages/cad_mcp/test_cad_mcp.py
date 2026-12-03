@@ -20,7 +20,7 @@ from unittest import mock
 from urllib.parse import urlsplit
 
 from cad._engine.client import request
-from cad_mcp.serve import initialize_params
+from cad._mcp.stdio.transport import initialize_params
 from tests.python.support import viewer_service
 
 CODEX = {"protocolVersion": "2025-06-18", "clientInfo": {"name": "codex-mcp-client", "version": "0.159.0"},
@@ -42,7 +42,7 @@ class Stdio:
 
     def __init__(self, test: unittest.TestCase, env: dict[str, str]) -> None:
         self.test = test
-        self.process = subprocess.Popen([sys.executable, "-m", "cad_mcp"], env=env, stdin=subprocess.PIPE,
+        self.process = subprocess.Popen([sys.executable, "-m", "cad._mcp.stdio"], env=env, stdin=subprocess.PIPE,
                                         stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
         test.addCleanup(self.close)
         self.lines: queue.Queue = queue.Queue()

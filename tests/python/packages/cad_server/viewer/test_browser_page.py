@@ -1,5 +1,5 @@
 """Whether a browser page shows a document (``serve.Server.in_page``): what a host with no app asks before it opens a
-document's page once (``cad_server.mcp``)."""
+document's page once (``cad._mcp``)."""
 import shutil
 import tempfile
 import unittest

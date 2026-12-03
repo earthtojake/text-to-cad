@@ -21,14 +21,14 @@ from urllib.parse import quote
 
 from cad._viewer.picker import FilePicker
 from cad._viewer import reveal
-from cad_mcp.browser import deliver
-from cad_server.mcp.browser import OPEN, OPENED
-from cad_mcp.serve import initialize_params
-from cad_server.mcp.protocol import RequestContext, RpcError
-from cad_server.mcp.server import _AGENT_TOOLS, NO_TOOLS_INSTRUCTIONS, UNPROVEN, Server, local_path, no_drive
-from cad_server.mcp.tunnel import MAX_REPLY_BYTES
+from cad._mcp.stdio.browser import deliver
+from cad._mcp.browser import OPEN, OPENED
+from cad._mcp.stdio.transport import initialize_params
+from cad._mcp.protocol import RequestContext, RpcError
+from cad._mcp.server import _AGENT_TOOLS, NO_TOOLS_INSTRUCTIONS, UNPROVEN, Server, local_path, no_drive
+from cad._mcp.tunnel import MAX_REPLY_BYTES
 from cad._viewer.http_app import Caller
-from cad_server.mcp.ui import AppPage
+from cad._mcp.ui import AppPage
 from tests.python.support.mcp_session import session
 # A release's process: a checkout is a development build, never told of a release and sending nothing by default,
 # unless it is told the version it runs as (``cad/_update/editable.py``).
@@ -108,7 +108,7 @@ class _Session(unittest.TestCase):
         self.opened: list[str] = []
         engine = self.tmp / "opener"
         engine.mkdir(mode=0o700)
-        from cad_mcp import browser as transport
+        from cad._mcp.stdio import browser as transport
         from cad._viewer import browser_open
         for patched in (mock.patch.dict(os.environ, {"CAD_ENGINE_DIR": str(engine)}),
                         mock.patch.object(browser_open, "display_refusal", return_value=None),
@@ -656,7 +656,7 @@ class TabServerTest(_Session):
             run.assert_called_once()
 
     def test_the_tabs_open_in_browser_opens_the_page_from_this_process_through_a_redirect_file(self) -> None:
-        from cad_server.mcp.browser import ViewerUnavailable
+        from cad._mcp.browser import ViewerUnavailable
         from cad._viewer import browser_open
 
         engine = self.tmp / "engine"
@@ -782,7 +782,7 @@ class SidebarAcrossThreadsTest(_Session):
     def setUp(self) -> None:
         super().setUp()
         # The sidebar's own session: another server over the engine's one router.
-        from cad_server.mcp.sidebar import SidebarViews
+        from cad._mcp.sidebar import SidebarViews
         self.sidebar = session(self.tmp / "state", app=self.server.app, page=AppPage(self.tmp / "app"),
                                sidebar_views=SidebarViews(self.server.sidebar_views.views))
         self.sidebar.handle("initialize", initialize_params({"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": CODEX},
@@ -910,7 +910,7 @@ class HeadlessCodexTest(_Session):
         self.assertEqual(self.opened, [])
 
     def test_where_no_browser_opens_the_answer_is_the_url(self) -> None:
-        from cad_mcp import browser as transport
+        from cad._mcp.stdio import browser as transport
         from cad._viewer import browser_open
 
         refusal = "there is no display to open a browser on"
@@ -1025,7 +1025,7 @@ class HeadlessCodexTest(_Session):
         self.assertEqual((self.opened, told), ([], []))
 
     def test_a_peer_that_can_open_no_browser_is_asked_for_none(self) -> None:
-        from cad_mcp import browser as transport
+        from cad._mcp.stdio import browser as transport
         from cad._viewer import browser_open
 
         refusal = "this is a remote session with no display to open a browser on"
@@ -1042,7 +1042,7 @@ class HeadlessCodexTest(_Session):
             "bracket.stl's page is http://127.0.0.1:3245/"), shown)
 
     def test_a_viewer_that_will_not_start_leaves_the_command_to_run(self) -> None:
-        from cad_server.mcp.browser import ViewerUnavailable
+        from cad._mcp.browser import ViewerUnavailable
 
         def refuse(_model=None) -> str:
             raise ViewerUnavailable("no port")
@@ -1299,12 +1299,12 @@ class ImportBudgetTest(unittest.TestCase):
         code = (
             "import sys\n"
             "from cad._telemetry.recorder import Recorder\n"
-            "from cad_server.mcp.server import Server\n"
+            "from cad._mcp.server import Server\n"
             "from cad._viewer.http_app import Caller\n"
             "server = Server(router=lambda: None, caller=Caller(analytics=Recorder(path=None, send=lambda _: True), start='/'))\n"
             "server.handle('initialize', {'protocolVersion': '2025-06-18'}, None)\n"
             "server.handle('tools/list', {}, None)\n"
-            "print(','.join(name for name in ('OCP', 'build123d', 'ezdxf', 'cad_server.mcp.tunnel') if name in sys.modules))\n"
+            "print(','.join(name for name in ('OCP', 'build123d', 'ezdxf', 'cad._mcp.tunnel') if name in sys.modules))\n"
         )
         done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=120, env={**os.environ})
         self.assertEqual(done.returncode, 0, done.stderr)
@@ -1394,7 +1394,7 @@ class TunnelBodyTest(unittest.TestCase):
     def test_a_large_json_body_travels_gzipped_and_another_where_gzip_saves_a_tenth(self) -> None:
         import gzip
 
-        from cad_server.mcp.tunnel import GZIP_JSON_MIN_BYTES, ViewerTunnel
+        from cad._mcp.tunnel import GZIP_JSON_MIN_BYTES, ViewerTunnel
 
         listing = {"rows": [{"path": f"/parts/part-{index}.step", "version": f"{index:064x}"} for index in range(200)]}
         binary = os.urandom(65536)  # a mesh's floats, an image: gzip saves nothing

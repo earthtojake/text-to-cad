@@ -12,10 +12,10 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from cad_mcp.serve import initialize_params
+from cad._mcp.stdio.transport import initialize_params
 from cad._telemetry.recorder import Recorder
-from cad_server.mcp.core import INTERNAL, Core, session
-from cad_server.mcp.sidebar import Views
+from cad._mcp.core import INTERNAL, Core, session
+from cad._mcp.sidebar import Views
 from tests.python.support.mcp_session import router
 
 CODEX = {"protocolVersion": "2025-06-18", "clientInfo": {"name": "codex-mcp-client", "version": "0.159.0"},
@@ -96,7 +96,7 @@ class CoreTest(unittest.TestCase):
     def test_a_failure_of_cad_s_own_is_said_in_its_words_never_a_traceback(self) -> None:
         self.initialize()
         with mock.patch.object(self.core.server, "handle", side_effect=KeyError("deep inside")), \
-                self.assertLogs("cad_server.mcp", "ERROR"):
+                self.assertLogs("cad._mcp", "ERROR"):
             self.assertEqual(self.send("tools/list")["error"], {"code": -32603, "message": INTERNAL})
 
     def test_the_catalog_and_each_tool_on_a_model(self) -> None:
@@ -123,7 +123,7 @@ class CoreTest(unittest.TestCase):
         (view,) = self.tool("cad_view")["structuredContent"]["views"]
         self.assertEqual(view["selection"], ["bracket#f1"])
         self.assertEqual(self.tool("cad_show", {"source": str(self.model)})["structuredContent"]["view"], "v1")
-        with mock.patch("cad_server.mcp.server.OPENING_SECONDS", 0.0), mock.patch("cad_server.mcp.server.CAPTURE_SECONDS", 0.0):
+        with mock.patch("cad._mcp.server.OPENING_SECONDS", 0.0), mock.patch("cad._mcp.server.CAPTURE_SECONDS", 0.0):
             captured = self.result("tools/call", {"name": "cad_screenshot", "arguments": {},
                                                   "_meta": {"threadId": "t"}})
         self.assertIn("content", captured)

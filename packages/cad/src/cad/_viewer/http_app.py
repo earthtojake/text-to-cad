@@ -70,7 +70,7 @@ _WATCHER_LOCK = threading.Lock()
 @dataclass(frozen=True)
 class Caller:
     """Who a request on the engine's one router comes from where that is not the browser page: an MCP session's view
-    (``cad_server.mcp``), whose requests reach the router in process. What is the session's own and not the router's:
+    (``cad._mcp``), whose requests reach the router in process. What is the session's own and not the router's:
     the recorder its use is counted by (``analytics``, its agent app's) and whose answer a telemetry change is
     (``consent_by``) and the folder its agent works in, which a Quick Edit names files from (``start``). Its reads
     never say a browser page shows a document (``page``). In force for the requests it sends (``CadApp.serving``)."""

@@ -63,7 +63,7 @@ function Frame({ context, overlay = null, children }: { context: HostContext; ov
 }
 
 /**
- * The viewer's page of each document a launch named, from its `browser` (`cad_server/mcp/server.py`'s
+ * The viewer's page of each document a launch named, from its `browser` (`cad/_mcp/server.py`'s
  * `_reach`, the link a text client's `cad_show` gives): by absolute path and by its document's id, the home's under ''.
  */
 type Pages = ReadonlyMap<string, string>;

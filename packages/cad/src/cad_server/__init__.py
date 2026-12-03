@@ -8,7 +8,7 @@ is in ``cad`` now; releases already installed on computers start them by these n
   does, by the name the process lists of every release know: ``cad._viewer.service``.
 - ``_internal.proxy``: what the ``cad`` command that 0.10.0 to 0.11.11 wrote runs: ``cad._compat.bridge.proxy``.
 
-``mcp`` is the CAD app's protocol, served here until it joins ``cad/_mcp``. ``cad_server.__version__`` is cad's.
+``cad_server.__version__`` is cad's.
 """
 
 

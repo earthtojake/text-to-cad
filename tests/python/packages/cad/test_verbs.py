@@ -204,7 +204,7 @@ class TheEarlierSpellings(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             robot = Path(folder) / "robot.urdf"
             robot.write_text('<robot name="r"><link name="base"/></robot>', encoding="utf-8")
-            for owner in ("cad._cli.document_types", "cad._internal.operation", "cad_mcp.serve"):
+            for owner in ("cad._cli.document_types", "cad._internal.operation", "cad._mcp.stdio.transport"):
                 with self.subTest(owner=owner), Said(self) as caught:
                     exec(compile("validate(robot)", "<own>", "exec"),  # noqa: S102 - a module's frame, named
                          {"__name__": owner, "validate": cad.urdf.validate, "robot": robot})

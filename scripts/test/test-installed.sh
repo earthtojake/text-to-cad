@@ -169,9 +169,9 @@ _link_repo_deps
 step "The installed packages are the WHEELS', not the checkout's; cadgen is the library's alias"
 "$VENV/bin/python" - <<'PY' || exit 1
 import pathlib, sys
-import cad, cad_mcp, cad_server, cadgen
+import cad, cad._mcp.stdio, cad_server, cadgen
 import cadgen.build123d
-for package in (cad, cad_server, cad_mcp, cadgen):
+for package in (cad, cad_server, cad._mcp.stdio, cadgen):
     where = pathlib.Path(package.__file__).resolve()
     if "site-packages" not in where.parts:
         sys.exit(f"FAIL: imported {package.__name__} from {where}, not an installed wheel")
@@ -185,8 +185,8 @@ print(f"   cad._libcad at {library.parent}")
 import cad.build123d
 if cadgen.build123d is not cad.build123d or cadgen.model is not cad.xbf:
     sys.exit("FAIL: the cadgen alias is not the library's own modules and names")
-# One distribution, cad: each package that reports a release reports cad's, never an alias's (cad_mcp, the
-# transport inside cad, reports none of its own).
+# One distribution, cad: each package that reports a release reports cad's, never an alias's (the transport
+# inside cad, cad._mcp.stdio, reports none of its own).
 from importlib.metadata import version
 releases = {cad.__version__, cad_server.__version__, version("cad")}
 if len(releases) != 1:
@@ -212,7 +212,7 @@ step "Assets resolve to the packaged runtime"
 "$VENV/bin/python" - <<'PY' || exit 1
 import sys
 from cad._viewer.assets import viewer_dist_dir
-from cad_server.mcp.ui import app_dir
+from cad._mcp.ui import app_dir
 for label, resolved in (
     ("Viewer client", viewer_dist_dir()),
     ("CAD app page", app_dir()),
@@ -479,7 +479,7 @@ import base64, gzip, hashlib, json, os, subprocess, sys, threading, urllib.reque
 from pathlib import Path
 
 import cad._libcad
-from cad_server.mcp.tunnel import MAX_REPLY_BYTES
+from cad._mcp.tunnel import MAX_REPLY_BYTES
 
 launch = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
 texts = ("NOTICE.txt", "LICENSE_LGPL_21.txt", "OCCT_LGPL_EXCEPTION.txt")

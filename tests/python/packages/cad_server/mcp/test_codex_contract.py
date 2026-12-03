@@ -18,10 +18,10 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from cad_mcp.serve import initialize_params
-from cad_server.mcp.protocol import RequestContext
-from cad_server.mcp.server import Server
-from cad_server.mcp.ui import AppPage
+from cad._mcp.stdio.transport import initialize_params
+from cad._mcp.protocol import RequestContext
+from cad._mcp.server import Server
+from cad._mcp.ui import AppPage
 from tests.python.support.mcp_session import session
 
 CONTRACT = Path(__file__).with_name("codex_contract.json")
@@ -47,7 +47,7 @@ def converse(tmp: Path) -> dict:
         return server.handle("tools/call", {"name": name, "arguments": arguments or {}}, context)
 
     def unwaited(name: str, arguments: dict | None = None) -> dict:
-        with mock.patch("cad_server.mcp.server.OPENING_SECONDS", 0.0):
+        with mock.patch("cad._mcp.server.OPENING_SECONDS", 0.0):
             return call(name, arguments)
 
     initialized = server.handle("initialize", initialize_params(CODEX_INITIALIZE), None)

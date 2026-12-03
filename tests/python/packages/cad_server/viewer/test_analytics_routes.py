@@ -231,7 +231,7 @@ class ViewerAnalyticsTest(unittest.TestCase):
 
     def test_an_install_with_no_cad_app_build_names_the_command_that_installs_cad_again(self) -> None:
         from cad._update.launch import reinstall_command
-        from cad_server.mcp import tunnel
+        from cad._mcp import tunnel
 
         self.assertEqual(reinstall_command(), "uv tool install --force cad")
 

@@ -90,7 +90,7 @@ def http_surface() -> dict:
     page a tab is at, and the CAD app's module a kept shell imports."""
     import tempfile
 
-    from cad_server.mcp import tunnel
+    from cad._mcp import tunnel
     from cad._viewer.http_app import HANDOVER_ROUTE, Caller
     from tests.python.support.event_stream import EngineFixture
 

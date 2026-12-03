@@ -516,8 +516,8 @@ finally:
 
     def test_the_cad_apps_tunnel_carries_an_engine_document(self) -> None:
         # ``cad mcp``'s own router and protocol core, as an app's session reaches them.
-        from cad_mcp.serve import App, initialize_params
-        from cad_server.mcp.core import Core
+        from cad._mcp.stdio.transport import App, initialize_params
+        from cad._mcp.core import Core
 
         app = App()
         self.addCleanup(app.close)

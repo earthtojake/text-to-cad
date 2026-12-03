@@ -589,7 +589,7 @@ an app that sandboxes the agent's shell, that needs one approval, for a server t
 loopback port (`127.0.0.1`, 3245 by default).
 
 **Adding an app back.** Verify its CAD view in the real app first. Then add its manifest's server entry
-and its name to the server's rule (`cad_server/mcp/host.py`), in one change.
+and its name to the server's rule (`cad/_mcp/host.py`), in one change.
 
 ## No hooks, no pre-approved tools
 

@@ -55,7 +55,7 @@ export interface Launch {
   home?: Record<string, unknown>;
   /**
    * The viewer's page of what the launch shows, with its link (`?token=`), where the engine gives one
-   * (`cad_server/mcp/server.py`'s `_reach`): Open in browser's, and the page a view whose host carries
+   * (`cad/_mcp/server.py`'s `_reach`): Open in browser's, and the page a view whose host carries
    * none of its calls links instead.
    */
   browser?: string;
@@ -106,7 +106,7 @@ export const toolText = (result: ToolResult, fallback = 'CAD could not do that.'
   result.content?.find(part => part.type === 'text')?.text || fallback;
 
 /**
- * Where CAD's server hands the page what it starts on, in a tool result's UI-only metadata (`cad_server/mcp/server.py`'s
+ * Where CAD's server hands the page what it starts on, in a tool result's UI-only metadata (`cad/_mcp/server.py`'s
  * `_DOCUMENT_META`, `_SERVER_META`, `_HOME_META`): a launched document's read, the engine's description, the home's read.
  */
 export const DOCUMENT_META = 'dev.texttocad/document';

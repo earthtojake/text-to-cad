@@ -13,9 +13,9 @@ from unittest import mock
 
 from cad._engine import record
 from cad._engine.ids import file_id
-from cad_mcp.serve import initialize_params
-from cad_server.mcp.protocol import RequestContext
-from cad_server.mcp.ui import AppPage
+from cad._mcp.stdio.transport import initialize_params
+from cad._mcp.protocol import RequestContext
+from cad._mcp.ui import AppPage
 from tests.python.support import viewer_service
 from tests.python.support.mcp_session import session
 

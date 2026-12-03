@@ -4,7 +4,7 @@
  *
  * Hosts may keep a UI resource by its URI (OpenAI's guidance makes the URI the cache key; Claude
  * Desktop keeps a thread's page until it restarts), so the resource is this shell, and the app is
- * the engine's (`GET /app`: the app's code as one module, `cad_server/mcp/ui.py`). The shell
+ * the engine's (`GET /app`: the app's code as one module, `cad/_mcp/ui.py`). The shell
  * greets the host and waits for the launch, as the app did (`host/bridge.ts`), then reads the app
  * through the call the host carries back to CAD's server (`cad_http`, in parts as the tunnel sends
  * long bodies); imports it, and hands it what it greeted: `globalThis.__cadShell` (its bridge, the

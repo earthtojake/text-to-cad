@@ -145,8 +145,8 @@ VERB_ALIASES: dict[str, dict[str, tuple[str, str]]] = {
     "cad.build123d": {"dfm": ("cad.build123d._dfm_check.dfm", "cad.dfm")},
 }
 
-# The library's, the server's and the transport's own modules: a spelling one of them calls is no program's.
-_OWN = ("cad", "cad_server", "cad_mcp")
+# cad's own modules and the forwarders': a spelling one of them calls is no program's.
+_OWN = ("cad", "cad_server")
 
 _WARNED: set[str] = set()
 # A module alias's module's own spec, kept while the import system stamps the alias's on it.
@@ -187,7 +187,7 @@ def spelled(old: str, new: str, *, depth: int = 2) -> None:
     (``cad.xbf(shape, ...)``) or an integration's function a verb does now (``cad.build123d.dfm``) -- is deprecated,
     naming ``new``, once per process (``warn``), where
     ``SPELLINGS_WARN`` is on and the frame ``depth`` above this one (the alias's caller) is a program's: never
-    one of the library's, the server's or the transport's own modules (``_OWN``), which call their own."""
+    one of cad's own modules (``_OWN``), which call their own."""
     if not SPELLINGS_WARN or old in _WARNED:
         return
     try:

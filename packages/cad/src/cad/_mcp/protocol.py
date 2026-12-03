@@ -1,6 +1,6 @@
 """JSON-RPC 2.0 as the engine's MCP endpoint answers it: the error codes, an error a handler returns as
 it is (``RpcError``), and what a handler knows of the request it serves (``RequestContext``). The stdio
-transport a host starts speaks the same over its standard input and output (``cad_mcp.protocol``)."""
+transport a host starts speaks the same over its standard input and output (``cad._mcp.stdio.protocol``)."""
 
 from __future__ import annotations
 

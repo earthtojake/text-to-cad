@@ -1,5 +1,5 @@
-"""Which host launched the stdio transport, read from its parent processes (``cad_mcp.host``), and what
-decides how a host presents CAD (the server's ``cad_server.mcp.host``)."""
+"""Which host launched the stdio transport, read from its parent processes (``cad._mcp.stdio.host``), and what
+decides how a host presents CAD (the server's ``cad._mcp.host``)."""
 
 from __future__ import annotations
 
@@ -9,8 +9,8 @@ import subprocess
 import sys
 import unittest
 
-from cad_mcp import host as launcher
-from cad_server.mcp import host
+from cad._mcp.stdio import host as launcher
+from cad._mcp import host
 
 # Parent chains as the hosts start the server, nearest first (measured on macOS, 2026-10-24).
 UVX = ["/Users/u/.local/bin/uv", "tool", "uvx", "--no-config", "--managed-python", "--python", "3.13", "--from",
@@ -80,7 +80,7 @@ class LauncherTest(unittest.TestCase):
 
     @unittest.skipUnless(sys.platform == "darwin" or sys.platform.startswith("linux"), "read on macOS and Linux")
     def test_a_parent_is_read_with_its_arguments_exactly(self) -> None:
-        child = "import json; from cad_mcp.host import ancestors; print(json.dumps(ancestors()[0]))"
+        child = "import json; from cad._mcp.stdio.host import ancestors; print(json.dumps(ancestors()[0]))"
         parent = f"import subprocess, sys; sys.exit(subprocess.run([sys.executable, '-c', {child!r}]).returncode)"
         done = subprocess.run([sys.executable, "-c", parent, "exec", "two words"], capture_output=True, text=True, timeout=30)
         self.assertEqual(done.returncode, 0, done.stderr)
@@ -94,7 +94,7 @@ class PresentationTest(unittest.TestCase):
     UI = {"extensions": {host.UI_EXTENSION: {"mimeTypes": [host.MIME]}}}
 
     def test_tools_go_to_the_codex_app_alone_whatever_an_app_declares(self) -> None:
-        # What the transport reads of each launcher (``cad_mcp.host.host_of``), as it hands it to the server.
+        # What the transport reads of each launcher (``cad._mcp.stdio.host.host_of``), as it hands it to the server.
         execd = {"host": "codex exec", "renders": False}
         app = {"host": "codex app-server", "renders": True}
         desktop = {"host": "claude desktop", "renders": True}

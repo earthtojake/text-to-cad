@@ -1657,7 +1657,7 @@ class WorkerTest(unittest.TestCase):
 
     def test_on_windows_a_spared_starter_running_the_environment_s_own_cad_exe_never_holds_the_upgrade_back(self):
         """Something started the server by the environment's own ``Scripts\\cad.exe`` (the MCP transport does,
-        ``cad_mcp.shim.installed``), and the start became the update: that command is spared and runs the file uv
+        ``cad._mcp.stdio.transport.installed``), and the start became the update: that command is spared and runs the file uv
         deletes, which Windows refuses (``Access is denied``, seen on a VM). It is moved aside before uv runs, as
         Windows lets a running program be renamed: uv finds none to delete and writes the new one; the one moved
         aside goes, or stays for the tidying where it still runs."""

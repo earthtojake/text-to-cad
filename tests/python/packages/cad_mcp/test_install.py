@@ -16,7 +16,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from cad_mcp import serve
+from cad._mcp.stdio import transport as serve
 from cad._update import auto as auto_update, launch, tool_install
 
 TOOL = Path("/tools/cad")
@@ -35,12 +35,12 @@ class Started(unittest.TestCase):
         found = self.patch(serve, "installed_tool", side_effect=[None, TOOL])
         self.patch(serve, "from_uv_cache", return_value=True)
         install = self.patch(tool_install, "install", return_value=["Installed 1 executable: cad"])
-        with self.assertLogs("cad_mcp", "INFO") as logged:
+        with self.assertLogs("cad._mcp.stdio", "INFO") as logged:
             command, _environment = serve.viewer_command()
         install.assert_called_once_with(timeout=serve.INSTALL_SECONDS)
         self.assertEqual(found.call_count, 2, "asked again once installed")
         self.assertEqual(command, [str(auto_update.tool_command(TOOL)), "server", "start"])
-        self.assertIn("INFO:cad_mcp:uv: Installed 1 executable: cad", logged.output)
+        self.assertIn("INFO:cad._mcp.stdio:uv: Installed 1 executable: cad", logged.output)
 
     def test_with_a_global_cad_nothing_is_installed_and_its_own_command_starts_its_viewer(self) -> None:
         self.patch(serve, "installed_tool", return_value=TOOL)
@@ -66,11 +66,11 @@ class Started(unittest.TestCase):
                 self.patch(serve, "installed_tool", return_value=None)
                 self.patch(serve, "from_uv_cache", return_value=True)
                 self.patch(tool_install, "install", **({"side_effect": failed} if failed else {"return_value": []}))
-                with self.assertLogs("cad_mcp", "INFO") as logged:
+                with self.assertLogs("cad._mcp.stdio", "INFO") as logged:
                     command, _environment = serve.viewer_command()
                 self.assertEqual(command[0], sys.executable)
                 if failed:
-                    self.assertIn(f"INFO:cad_mcp:could not install cad with uv: {failed}", logged.output)
+                    self.assertIn(f"INFO:cad._mcp.stdio:could not install cad with uv: {failed}", logged.output)
 
     def test_a_viewer_that_cannot_start_is_silent_and_one_running_is_not_started_again(self) -> None:
         self.patch(serve, "door_open", return_value=True)

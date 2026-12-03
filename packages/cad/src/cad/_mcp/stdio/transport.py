@@ -1,7 +1,7 @@
 """``cad mcp``: the CAD app served to the agent app that started this process, over MCP on its standard input and
 output, by this process itself.
 
-Every message the app sends is answered here by the protocol core (``cad_server.mcp.core.Core``), the one the
+Every message the app sends is answered here by the protocol core (``cad._mcp.core.Core``), the one the
 viewer's ``/mcp`` route answers earlier releases' relays with, over a router of this process's own
 (``http_app.CadApp``, ``App``): the CAD app's page reads through it, by its card's call, the documents' bytes, the view
 core's files of the viewer's build beside the page and the library, and it reads the models live workers hold from
@@ -34,11 +34,11 @@ import threading
 import time
 from typing import Any
 
-from cad_mcp.browser import OPENED, deliver, transport_browser
-from cad_mcp.host import launcher
-from cad_mcp.protocol import Connection, claim_stdin, claim_stdout
+from cad._mcp.stdio.browser import OPENED, deliver, transport_browser
+from cad._mcp.stdio.host import launcher
+from cad._mcp.stdio.protocol import Connection, claim_stdin, claim_stdout
 
-LOG = logging.getLogger("cad_mcp")
+LOG = logging.getLogger("cad._mcp.stdio")
 
 # The presentations the development switch forces on any client (``CAD_MCP_PRESENTATION``; the server's
 # ``host.presentation``).
@@ -227,7 +227,7 @@ class App:
         from cad._viewer.host import kernel
         from cad._telemetry.recorder import Recorder
         from cad._viewer.live import LiveModels, served
-        from cad_server.mcp.sidebar import Views, location
+        from cad._mcp.sidebar import Views, location
         from cad._viewer.http_app import CadApp
         from cad._viewer.main import resolve_dist_dir
         from cad._viewer.projects import locate
@@ -319,7 +319,7 @@ class App:
 
     def opened(self, params: dict[str, Any]) -> Any:
         """The session an ``initialize`` opens (``core.session``) over this process's router."""
-        from cad_server.mcp.core import session
+        from cad._mcp.core import session
 
         return session(params, router=self.default_app, analytics=self.analytics, launch=self.launch,
                        sidebar=self.sidebar, in_browser=self.in_browser, browser_opened=self.browser_opened)
@@ -406,7 +406,7 @@ def _declared(params: Any, launched: Any) -> None:
 def serve() -> int:
     """Serve the host on standard input and output until it closes them, or ends this process: the viewer and the base
     started first, on a thread of their own and never waited for (``Starting``)."""
-    from cad_server.mcp.core import Core
+    from cad._mcp.core import Core
 
     logging.basicConfig(stream=sys.stderr, level=logging.INFO, format="cad mcp: %(message)s")
     output = claim_stdout()

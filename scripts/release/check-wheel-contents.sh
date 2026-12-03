@@ -132,16 +132,15 @@ REQUIRED=(
   # The view core beside the page, its module served as any other file of the page.
   "cad/_static/viewer/libcad/manifest.json"
   # CAD in an agent host: the server's MCP endpoint and the one page it serves.
-  "cad_server/mcp/server.py"
-  "cad_server/mcp/tunnel.py"
+  "cad/_mcp/server.py"
+  "cad/_mcp/tunnel.py"
   "cad/_static/mcp/shell.html"
   "cad/_static/mcp/app.js"
   "cad/_static/mcp/THIRD_PARTY_LICENSES.txt"
-  # What an agent app starts: the CAD app served over stdio, and the earlier command's entry point.
-  "cad_mcp/__init__.py"
-  "cad_mcp/serve.py"
-  "cad_mcp/shim.py"
-  "cad_mcp/protocol.py"
+  # What an agent app starts: the CAD app served over stdio, which the cad-mcp command runs too.
+  "cad/_mcp/stdio/__init__.py"
+  "cad/_mcp/stdio/transport.py"
+  "cad/_mcp/stdio/protocol.py"
 )
 
 rm -rf "$OUT_DIR"
@@ -270,10 +269,10 @@ PY
 }
 
 check_alias cad-server cad_server "" "cad=cad._cli:main"
-check_alias cad-mcp cad_mcp "" "cad-mcp=cad_mcp.shim:main"
+check_alias cad-mcp cad_mcp "" "cad-mcp=cad._mcp.stdio.transport:main"
 check_alias cadgen cadgen "build123d kernel" ""
 # cad's last: the runtime checks below read its wheel and listing.
-check cad cad "cad|cadgen|cad_server|cad_mcp|cad\.pth|cad\.start" "${REQUIRED[@]}"
+check cad cad "cad|cadgen|cad_server|cad\.pth|cad\.start" "${REQUIRED[@]}"
 
 # The server's runtime. A nested-glob failure usually loses MANY files at once rather than one, so
 # report the count too: it distinguishes "one file moved" from "package-data is not matching".

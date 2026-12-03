@@ -8,8 +8,8 @@ import time
 import unittest
 from pathlib import Path
 
-from cad_server.mcp import views
-from cad_server.mcp.views import NoAnswer, ViewRegistry
+from cad._mcp import views
+from cad._mcp.views import NoAnswer, ViewRegistry
 
 
 class _Clock:
@@ -99,7 +99,7 @@ class ViewRegistryTest(unittest.TestCase):
 
 class SidebarViewsTest(unittest.TestCase):
     def test_expired_sidebar_and_its_queued_events_are_forgotten(self):
-        from cad_server.mcp.sidebar import SidebarViews, Views
+        from cad._mcp.sidebar import SidebarViews, Views
         now = [1_764_000_000.0]
         with tempfile.TemporaryDirectory() as folder:
             store = Views(Path(folder) / "sidebar.json", clock=lambda: now[0])

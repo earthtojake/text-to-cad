@@ -83,7 +83,7 @@ _COMMANDS: dict[str, tuple[str, str]] = {
     # Kept for earlier plugins and updaters: `cad server start` starts the viewer; then the CAD app an agent app's
     # plugin starts, which this process serves over MCP on stdio.
     "server": ("cad._cli.server", "kept for earlier releases: `cad server start` starts the viewer"),
-    "mcp": ("cad_mcp.serve", "serve the CAD app to the agent app that starts it, over MCP on stdin and stdout"),
+    "mcp": ("cad._mcp.stdio.transport", "serve the CAD app to the agent app that starts it, over MCP on stdin and stdout"),
     # Generic / services
     "run": ("cad._cli.run", "run a script (or -m, -c) as uv run does, cad pinned at this device's release "
                                   "with the integrations its imports use"),
@@ -522,7 +522,7 @@ def _report(error: Exception) -> None:
 
 # Commands that reach a server of any release (``cad._engine.client.RELEASE``): the server's own -- which start this
 # release's in place of another's, stop whichever runs, and say which runs --, `mcp`, which serves the CAD app at its own
-# release and starts a viewer of whatever release (``cad_mcp.serve.viewer_command``), those that only ask whether one runs, and which (`doctor`, `cache`), and
+# release and starts a viewer of whatever release (``cad._mcp.stdio.transport.viewer_command``), those that only ask whether one runs, and which (`doctor`, `cache`), and
 # `update auto` and `plugin`, whose switches are the person's, kept for every release, which any server that knows how
 # keeps, and `update`, which any server that knows how carries out (one that does not is said), and whose next server
 # is another.

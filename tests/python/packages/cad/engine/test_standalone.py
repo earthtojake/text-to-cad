@@ -20,9 +20,9 @@ from pathlib import Path
 from tests.python.support.paths import LIBRARY, SOURCE_PATH
 
 ENGINE = LIBRARY / "src" / "cad" / "_engine"
-# The packages' import names: the library (its earlier name, an alias of it, among them), the server
-# and the shim.
-OURS = {"cad", "cadgen", "cad_server", "cad_mcp"}
+# The packages' import names: cad (its earlier name, an alias of it, among them) and the forwarders earlier
+# releases run.
+OURS = {"cad", "cadgen", "cad_server"}
 # Law 3: what the engine imports besides itself and the standard library. Pillow is the renderer's
 # rasteriser (a dependency of the library's kernel already). OCCT draws every snapshot, of every kind,
 # so no module drives a browser.

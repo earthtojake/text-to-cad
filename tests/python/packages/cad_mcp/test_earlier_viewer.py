@@ -12,8 +12,8 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from cad_mcp import serve
-from cad_server.mcp.core import Core
+from cad._mcp.stdio import transport as serve
+from cad._mcp.core import Core
 
 CODEX = {"protocolVersion": "2025-06-18", "clientInfo": {"name": "codex-mcp-client", "version": "0.159.0"},
          "capabilities": {}}

@@ -64,7 +64,7 @@ from .ui import MIME, RESOURCE_META, AppPage
 from .sidebar import SidebarView
 from .views import CAPTURE_SECONDS, NoAnswer, ViewRegistry
 
-LOG = logging.getLogger("cad_server.mcp")
+LOG = logging.getLogger("cad._mcp")
 
 NAME = "cad"
 TITLE = "CAD"

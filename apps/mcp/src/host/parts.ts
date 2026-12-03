@@ -11,7 +11,7 @@
 export const TUNNEL_ORIGIN = 'http://cad.invalid';
 
 /**
- * The most body one `cad_http` reply carries (`cad_server/mcp/tunnel.py`'s `MAX_REPLY_BYTES`): one
+ * The most body one `cad_http` reply carries (`cad/_mcp/tunnel.py`'s `MAX_REPLY_BYTES`): one
  * part of a longer body. A reply crosses the host's
  * JSON-RPC channel as one message, its body base64, 4/3 of its size, and a host reads its
  * server's messages with a ceiling: the MCP TypeScript SDK's stdio reader stops at 10 MiB unless
@@ -26,7 +26,7 @@ export const FIRST_PART = `bytes=0-${TUNNEL_REPLY_MAX_BYTES - 1}`;
 
 /**
  * A `cad_http` reply. `encoding: 'gzip'`: the server gzipped the body for the trip
- * (`cad_server/mcp/tunnel.py`), and its headers describe the inflated body.
+ * (`cad/_mcp/tunnel.py`), and its headers describe the inflated body.
  */
 export interface TunnelReply { status: number; headers: Record<string, string>; body: string; encoding?: string }
 

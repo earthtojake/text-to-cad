@@ -1,6 +1,6 @@
 """The plugin in the agent apps: the one place in cad that names an agent app, a plugin or a skill.
 
-Everything else in cad says what cad does without those words (as ``cad_server.mcp`` is the one place that knows the
+Everything else in cad says what cad does without those words (as ``cad._mcp`` is the one place that knows the
 host). This package is reached only by the ``cad plugin`` command (``cad._cli.plugin``): ``cad plugin install``
 (and ``cad plugin update``, its hidden second name) runs it (``run.install``); nothing else in cad imports it, and it
 runs no install command, hosted or other, never cad's own update, and never cad itself.
