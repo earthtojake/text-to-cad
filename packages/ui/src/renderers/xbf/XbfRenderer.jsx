@@ -76,8 +76,6 @@ const EMPTY = Object.freeze([]);
 const NO_HOVER = Object.freeze({ parts: EMPTY, element: null });
 const EXPLODE_OFF = Object.freeze({ exploded: { enabled: false, amount: 0 } });
 const isElementId = id => String(id).includes("/");
-// How far off z=0 a point may be, in the document's millimetres, for its DXF: the writer's own test.
-const PLANAR = 1e-6;
 
 /**
  * The selection after a pick of a part or subassembly, as a STEP's: a plain pick drops the faces and edges.
@@ -374,12 +372,9 @@ function XbfSurface({ view, data }) {
   });
   // Export writes the document as its code built it: the displayed document and revision alone,
   // never the selection, the pose or Preview (`docs/viewer-host.md`, Export destinations and jobs).
-  // A document the scene draws flat on z=0 at rest holds no solid, so it writes a DXF too.
-  const restBounds = scene?.restBounds;
-  const planar = Boolean(restBounds && Math.abs(restBounds.min[2]) <= PLANAR && Math.abs(restBounds.max[2]) <= PLANAR);
   const exportView = useMemo(() => own && loaded.document?.exports && !host.environment.compact ? {
-    doc: loaded.document.id, revision: loaded.version, file: view.file.path, name: view.file.name, planar, exports: loaded.document.exports
-  } : null, [own, loaded.document, loaded.version, host.environment.compact, view.file.path, view.file.name, planar]);
+    doc: loaded.document.id, revision: loaded.version, file: view.file.path, name: view.file.name, exports: loaded.document.exports
+  } : null, [own, loaded.document, loaded.version, host.environment.compact, view.file.path, view.file.name]);
   useExportView(exportView);
   // A measurement taken, deleted or cleared is a step of the view's one history, with the ink's.
   measure.history.current = shell.frame.history;

@@ -49,8 +49,8 @@ test('a kernel file opens as one document, read by the view core, its version it
   assert.equal(client.viewCore(), core, 'read by the core given');
   // Its exports are the page's own, written by that core from its file, under its stem.
   assert.deepEqual([...document.exports.formats], ['step', 'stl', 'threemf', 'glb', 'xbf', 'original']);
-  const job = await document.exports.create({ requestId: 'r', epoch: 'page', source: { doc: document.id, revision: document.version }, format: 'stl' });
-  assert.equal(job.state, 'ready');
+  const job = await document.exports.create({ requestId: 'r', source: { doc: document.id, revision: document.version }, format: 'stl' });
+  assert.equal(job.filename, 'export.stl');
   assert.deepEqual(core.opened.map(({ stem }) => stem), ['plate']);
   client.dispose();
   assert.deepEqual([...LOCAL_DOCUMENT_KINDS], ['step', 'xbf', 'dxf', 'stl', 'glb', '3mf', 'urdf', 'srdf', 'kicad_pcb', 'kicad_sch']);

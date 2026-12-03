@@ -110,15 +110,9 @@ export interface CadDocumentParameters {
   rows: CadDocumentParameter[];
   preview(values: Record<string, number>, options?: CadRequestOptions): Promise<CadDocumentPreview>;
 }
-/**
- * The formats a document's Export offers and the jobs that make them (`ExportService`): an engine's export jobs,
- * each asked at the document's version, or the page's own (a share's kernel document, made by the view core). Where
- * its backend hears the engine's events, `follow(job, onJob, onRefused)` hears a job's state as it changes (the first,
- * its state now) instead of asking for it, and `onRefused` where the backend would not watch it; it answers how to stop.
- */
+/** The formats a document's Export offers and what makes them (`ExportService`), in the page, by the view core. */
 export interface CadDocumentExports extends ExportService {
   readonly formats: readonly string[];
-  follow?(job: string, onJob: (job: ExportJob) => void, onRefused?: (error: string) => void): () => void;
 }
 /** What the computer the engine runs on knows of a document (`CadDocument.local`): a local engine's alone. */
 export interface CadDocumentLocal {
@@ -213,12 +207,10 @@ export interface CadParametersRefusal extends Error { code: string; hint: string
 /**
  * The CAD service a page's renderers read through, one per page, lent to every view: where its documents are read
  * (`documents`: an engine's by its document routes, a share's or files in hand by their files), the page's view core
- * they are read by, the export jobs every document's Export shares where the backend makes them, and the events port
- * its documents are heard on where it has one (an engine's). What an engine holds beside its documents is its
+ * they are read by, and the events port its documents are heard on where it has one (an engine's). What an engine holds beside its documents is its
  * `Workspace`, never this.
  */
 export interface CadService {
-  exports?: ExportService;
   readonly documents: CadDocuments;
   /** The host's events port its documents are heard on; none where they never change. */
   readonly events?: CadEventsPort | null;
@@ -229,7 +221,6 @@ export interface CadService {
 /** A local engine's CAD service (`createCadClient`), at its origin. */
 export interface CadClient extends CadService {
   readonly origin: string;
-  readonly exports: ExportService;
 }
 /**
  * One file of a share (`ShareManifest`): the SHA-256 and the size of its own bytes, and where its gzip member
@@ -518,27 +509,18 @@ export interface CadActivity {
   crash?: CadPageCrash;
 }
 
-/** What the server writes: an engine document's or a mesh file's kinds, and a KiCad board's (`cad export --as`). */
-export type ExportFormat = 'step' | 'glb' | 'stl' | 'threemf' | 'dxf' | 'xbf' | 'original'
-  | 'gerbers' | 'drill' | 'pos' | 'bom' | 'odb' | 'ipc2581' | 'pdf' | 'svg' | 'netlist';
+/** What the page writes: a kernel document's kinds, its `.xbf` (a STEP's, written; an `.xbf`'s own, `original`), or
+ * a mesh file's other kinds. */
+export type ExportFormat = 'step' | 'glb' | 'stl' | 'threemf' | 'xbf' | 'original';
 export interface ExportSource { doc: string; revision: string }
-/** One export: `epoch` is the session's (`ExportService.epoch`), `''` until the page has asked it. */
-export interface ExportRequest { requestId: string; epoch: string; source: ExportSource; format: ExportFormat }
-export interface ExportJob {
-  id: string; requestId: string; epoch: string; filename: string;
-  state: 'queued' | 'running' | 'cancelling' | 'cancelled' | 'failed' | 'ready' | 'expired';
-  stage: string; sequence: number; createdAt: number; finishedAt: number; expiresAt: number;
-  bytes?: number; error?: string;
-  /** Expired because the browser fetched the whole file (it is deleted then), not by its window. */
-  fetched?: boolean;
-}
+export interface ExportRequest { requestId: string; source: ExportSource; format: ExportFormat }
+/** One export written: its file, ready when it is made (`fileUrl`), named `filename`, of `bytes` bytes. */
+export interface ExportJob { id: string; requestId: string; filename: string; bytes: number }
 export interface ExportService {
-  /** The formats it makes, where it makes only some (a page's own, with no engine): the viewer offers no other. */
+  /** The formats it writes: the viewer offers no other. */
   formats?: readonly string[];
-  /** The session's epoch, which a request names so that a server restarted since refuses it. */
-  epoch(signal?: AbortSignal): Promise<string>;
+  /** Writes the export, or refuses it (`ExportRequestError`, in one line). */
   create(request: ExportRequest, signal?: AbortSignal): Promise<ExportJob>;
-  status(id: string, sequence?: number, signal?: AbortSignal): Promise<ExportJob>;
-  /** Where the browser downloads a ready job's file: the session's own origin, never a token. */
+  /** Where the browser downloads a written export's file: a blob of this page. */
   fileUrl(id: string): string;
 }

@@ -1,4 +1,3 @@
-import { createExportService } from './exports.js';
 import { normalizeViewerOrigin } from '../lib/origin.js';
 import { createViewCoreAt } from '../lib/xbf/viewCore.js';
 import { createEngineDocuments } from './engineDocuments.js';
@@ -10,7 +9,7 @@ export function isMissingFileError(error) {
 
 /**
  * The CAD service of a local engine (`CadService`): its documents, read by the engine's document routes and followed
- * through the host's events port, the export jobs every document's Export shares, and the page's view core, all with
+ * through the host's events port, and the page's view core (which writes each document's exports), all with
  * the fetch the host sends every request with (the CAD app's goes through its tunnel). What the engine holds beside
  * its documents -- the home, the settings, the engine itself -- is its `Workspace` (`workspace.js`). Construction
  * starts no request.
@@ -29,8 +28,6 @@ export function createCadClient({ origin = '', fetch: fetchImpl = globalThis.fet
     origin,
     documents,
     events,
-    // The export jobs of every document (`/api/exports`): a job kept across a reload is picked up by them.
-    exports: createExportService({ origin, fetch: fetchImpl }),
     viewCore: coreOf,
     dispose() {
       if (disposed) return;

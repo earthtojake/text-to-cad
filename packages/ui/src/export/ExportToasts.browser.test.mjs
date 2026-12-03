@@ -19,20 +19,20 @@ import { useExportView } from '../../dist/export/context.js';
 import { I18nProvider } from '../../dist/i18n/index.js';
 import { ViewerElementContext, ViewerHostContext } from '../../dist/host/context.js';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '../../dist/primitives/dropdown-menu.js';
-const view = { doc: 'doc', revision: 'v1', file: '/probe_couple.xbf', name: 'probe_couple.xbf' };
-function Document() { useExportView(view); return null; }
 const finish = [];
 window.finish = () => finish.splice(0).forEach(done => done());
-const service = {
-  epoch: async () => 'epoch',
-  create: async request => ({ ...request, id: request.requestId, filename: 'probe_couple.step', state: 'queued', stage: '', sequence: 0 }),
-  status: (id, sequence) => new Promise(resolve => finish.push(() => resolve({ id, filename: 'probe_couple.step', state: 'ready', stage: '', sequence: sequence + 1 }))),
+// The document's own exports, as the page writes them: one is written when the test says.
+const exports = {
+  formats: ['step'],
+  create: request => new Promise(resolve => finish.push(() => resolve({ id: request.requestId, requestId: request.requestId, filename: 'export.step', bytes: 5 }))),
   fileUrl: id => '/file/' + id,
 };
+const view = { doc: 'doc', revision: 'v1', file: '/probe_couple.xbf', name: 'probe_couple.xbf', exports };
+function Document() { useExportView(view); return null; }
 const downloads = { save() {} };
 function App() {
   const viewer = useRef(null);
-  return <I18nProvider locale="en"><ExportControls service={service} downloads={downloads} file={view.file}>{({ menu, overlay }) =>
+  return <I18nProvider locale="en"><ExportControls downloads={downloads} file={view.file}>{({ menu, overlay }) =>
     <ViewerHostContext.Provider value={{ environment: { colorScheme: 'light' } }}><ViewerElementContext.Provider value={viewer}>
       <div ref={viewer} className="text-ui" style={{ height: '100vh' }}>
         <header data-viewer-navbar="" style={{ height: 40, display: 'flex', justifyContent: 'flex-start' }}>

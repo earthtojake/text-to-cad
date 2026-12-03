@@ -193,8 +193,8 @@ function MeshSurface({ view, data }) {
   const previewAnimation = useGlbAnimation(previewScene?.document || null, () => shell.frame.previewViewRef.current?.requestRender?.());
   const previewView = useMemo(() => ({ scene: previewScene, animation: previewAnimation }), [previewScene, previewAnimation]);
 
-  // Export converts the file shown to the other mesh kinds: the document's own exports, at the version on screen, which
-  // its backend refuses where its files have changed since. A document with none (a share's, a file in hand) offers none.
+  // Export converts the file shown to the other mesh kinds: the document's own exports, written in the page by the view
+  // core from its file. A document with none offers none.
   const exportView = useMemo(() => scene && loaded.document?.exports && !host.environment.compact ? {
     doc: loaded.document.id, revision: loaded.version, file: view.file.path, name: view.file.name, exports: loaded.document.exports
   } : null, [scene, loaded.document, loaded.version, host.environment.compact, view.file.path, view.file.name]);

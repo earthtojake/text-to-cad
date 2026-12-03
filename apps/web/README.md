@@ -20,7 +20,7 @@ persistence, the file menu's reveal route, and the app menu's links.
 `CadViewer` (`@cad/ui/cad-viewer`), which registers one renderer per file
 family and draws the navbar, the home and the search, over the page's engine: its documents (`createCadClient`) and its
 workspace (`createWorkspace`: the home, the person's settings, the engine), both heard on the tab's ONE event stream
-(`src/host/cadClient.js`). The engine serves CAD artifacts only. Explicit exports write only the requested download to temporary server storage.
+(`src/host/cadClient.js`). The engine serves CAD artifacts only. The page writes its exports itself.
 Follow the [shared host contract](../../packages/ui/docs/viewer-host.md) when
 adding viewer features; browser effects belong in this app's adapters.
 The [shared Model tab](../../packages/ui/docs/cad-renderer.md#engine-document-panels)
@@ -266,7 +266,7 @@ ids): they change with the build, so the service computes them from the `index.h
 - **Vite's transform cache can outlive HMR and hard reloads.** If a source
   edit does not show up, restart the dev server and delete
   `node_modules/.vite`.
-- Export routes never open a server-side dialog: a finished file is a browser download.
+- Export never opens a dialog of its own: a written file is a browser download.
   Automation tests inject the download port and use isolated documents and servers.
 
 ## Export and job status
@@ -283,39 +283,23 @@ source's, each export's as "App (file name)", then Default app; a choice is `POS
 alert's icon, when there is one, then the view's Display and, for a 3D view or a board, Preview. For a model it captures the displayed revision and writes the document as its code built it: every
 part, as authored. The menu chooses a format alone; a posed or partial file is a function
 in the model's code. A STEP, XBF or held model offers STEP, STL, 3MF, GLB and XBF (an XBF's
-XBF is its own bytes), and DXF where the view draws it flat on z=0; on a GLB, STL or 3MF page Export converts the file shown, at the
-bytes on screen, to the other two mesh kinds and nothing else; a file changed since is refused.
-Source and outputs stay separate.
+XBF is its own bytes; a STEP's is written as `cad export FILE.step OUT.xbf` writes it); on a GLB, STL or 3MF page Export converts the file shown to the other two mesh kinds and
+nothing else. A board, a schematic, a drawing or a robot has no Export in the menu (`cad export` writes theirs): the
+menu holds the file's other actions alone. Source and outputs stay separate.
 
-Exports work as a browser's downloads do. Choosing a format submits the job at once; nothing
-is asked first. When the file is ready the page hands it to the browser as a plain download
-(`src/host/downloads.ts`: a same-origin link with `download`), once, in every browser: where
-it goes is the browser's own setting (its download bubble and folder, or its Save dialog for a
-person who asked for one), and the page never claims it was saved. The link's URL carries no
-token: the session cookie authenticates it, as it does every request the page makes.
+Every export is written in the page by the view core (`@cad/core/client`'s `createViewCoreExports`), from the
+document's file: nothing is asked but the file's bytes. Choosing a format starts it at once. When the file
+is written the page hands it to the browser as a plain download (`src/host/downloads.ts`: a link with `download` to a
+blob of the page), once, in every browser: where it goes is the browser's own setting (its download bubble and folder,
+or its Save dialog for a person who asked for one), and the page never claims it was saved.
 
 Each export has one small single-line toast (Sonner, at the view's top right under the navbar):
-a spinner while it is queued or running, and while a dropped connection is asked again,
-**Preparing part.step…**, dismissed the moment the file is handed to the browser's download
-(the toast shows the prepare, never a download; there is no success toast); or the engine's
-one-line reason, which stays until dismissed. Exports
-run independently; choosing a format again starts another.
-
-The queue accepts up to 16 unfinished jobs per viewer session, executes them in order,
-and retains at most 4 GiB of completed downloads. An artifact is deleted as soon as the
-browser has fetched it whole (the server saw its GET end; a range or a broken transfer keeps
-it), ten minutes after completion if nobody fetched it, when its job is released, or when the engine
-stops; an active transfer holds its file until it finishes. Job records last as long as the
-engine serving the page, the page session (up to 128 records), with bounded
-request-ID tombstones for the session so an expired request cannot regenerate a file.
-Private temporary folders left by a crash are reaped after a day by the next export.
-There is no durable job registry; a server restart ends these jobs.
-
-Reload picks up the exports still under way from this tab's session storage and reconnects
-with the same request IDs; an export leaves it once its file is handed to the browser or it
-fails. Each request names the session's epoch, read as its export starts, so a server
-restarted since refuses it rather than running it again, and its toast says so. Client transport is `@cad/core/client`'s `ExportService`, shared UI is
-`packages/ui/src/export`, and `src/host/downloads.ts` owns the browser effect.
+a spinner while it is written, **Preparing part.step…**, dismissed the moment the file is handed to the browser's
+download (the toast shows the prepare, never a download; there is no success toast); or the one-line reason it was
+refused (the view core's, or that it needs CAD where the file could not be read), which stays until dismissed. Exports
+run independently; choosing a format again starts another. A file written in the page is gone with it: nothing is
+picked up again after a reload. Shared UI is `packages/ui/src/export`, and `src/host/downloads.ts` owns the browser
+effect.
 
 ## Shared interface
 

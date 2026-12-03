@@ -114,27 +114,19 @@ use the [explicit fake host](../src/host/testing/host.ts).
 
 ## Export destinations and jobs
 
-`ViewerHost.downloads` is an optional `DownloadPort`: `save(url, filename)` hands the
-browser a ready job's same-origin file URL (`ExportService.fileUrl`) as a plain download,
-so the browser's own download setting decides where it goes. Optional `remember`/`restore`
-persist the page's export records (request, filename, whether the file was handed over),
-never a file, handle or server path. A request names the session's epoch
-(`ExportService.epoch`, asked as its export starts), so a record restored after the server
-restarted is refused, never run again. No shared UI detects a browser or writes to the host
-filesystem.
+`ViewerHost.downloads` is an optional `DownloadPort`: `save(url, filename)` hands the browser a written export's
+file URL (`ExportService.fileUrl`, a blob of the page) as a plain download, so the browser's own download setting
+decides where it goes. No shared UI detects a browser or writes to the host filesystem.
 
 `CadViewer` combines that port with the displayed document's own exports (`CadDocument.exports`, which a renderer
-that reads a `CadDocument` publishes in its export view: its formats, and jobs made at the document's version, each
-followed by its own job's events where the backend hears them) or else `CadService.exports`
-(`ExportService`). The port and one of them are required to show Export. A host whose page cannot make a browser
-download omits the port: the MCP host has no HTTP origin (every request is a `cad_http` call), so
-it has no Export. The XBF renderer publishes only the displayed document, its version and its exports:
-Export writes the document as its code built it, so the menu offers formats alone, never a
-selection or a pose, and the formats follow from the file's kind (`export/formats.ts`) and the document's own, so it
-has nothing to load; it says too whether its scene lies flat on z=0 (`planar`), which adds DXF. The board and
-schematic renderers publish the same of theirs (KiCad's files of it, its engine's export jobs). The GLB and mesh renderers publish the file shown: its path as the
-document and its version as the revision, which the engine checks
-before it converts the file to the other mesh kinds. `FileViewer.navbarActions`, `fileMenuItems` and `overlay` are named
+that reads a `CadDocument` publishes in its export view: the formats the page writes it as, each written in the page
+by the view core). Both are required to show Export. A host whose page cannot make a browser download omits the
+port: the MCP host has no HTTP origin (every request is a `cad_http` call), so it has no Export. The XBF renderer
+publishes only the displayed document, its version and its exports: Export writes the document as its code built it,
+so the menu offers formats alone, never a selection or a pose, and the formats follow from the file's kind
+(`export/formats.ts`) and the document's own, so it has nothing to load. The mesh renderer publishes the file shown
+and its exports, the other two mesh kinds. A board, a schematic and a drawing publish none, and have no Export.
+`FileViewer.navbarActions`, `fileMenuItems` and `overlay` are named
 composition slots: the first is the navbar's right group, outermost (no host fills it now; kept as the host's slot); the second is the end of the file's ⋯ menu,
 after Copy path and Open in (`CadViewer` puts Export's submenu there); the third is in the
 relative viewport below it. The generic FileViewer knows nothing about export jobs.

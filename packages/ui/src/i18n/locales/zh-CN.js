@@ -164,9 +164,6 @@ export default {
   "export.preparing": "正在准备 {name}…",
   "export.dismiss": "隐藏导出状态",
   "export.failed": "导出失败",
-  "export.format.drill": "钻孔",
-  "export.format.netlist": "网表",
-  "export.format.position": "元件位置",
 
   "app.start.notAnswering": "CAD 没有响应",
   "app.engine.linkReplaced": "此链接已失效。",

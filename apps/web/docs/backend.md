@@ -181,7 +181,6 @@ it does not take a 405 naming the ones it does (`Allow`), a body over its route'
 | `POST /api/projects`, `DELETE /api/projects/<id>` | A folder opened as a project (`201 {project, made: true}`, or `200` with the project it already is or is inside; 400 for the home folder, one above it or a disk's root), a project forgotten (nothing in its folder; its documents are standalone again). |
 | `GET /api/server` | Who this engine is (`instance`, `identityToken`, `release`, `update`, `notices`, `platform`, `home`, `start`), what it does here for who asks, as data (`capabilities`: `pick`, `pickAny`, `reveal`, `link`, `activity`). What a document exports is its read's `exports`. |
 | `GET`/`PUT /api/settings` | The person's settings, one for every CAD view: `{background: {mode}, grid: {show}, language: {locale}, navigation: {gizmo}, telemetry: {share, reason, policy}, whats_new: {seen, release}, notices: {dismissed}}` (`cad_server/background.py`, the model area's Background, `system` by default (the app's theme), `light` or `dark`; `cad_server/navigation.py`, the axis balls `axes` by default or the view cube `cube` in every 3D view's corner; `cad_server/grid.py`, the floor grid, on by default). PUT takes part of it and answers the whole; it takes what GET answers, the read-only fields ignored. `telemetry` is null on an engine that keeps no usage stats. |
-| `GET /api/exports`, `GET /api/exports/<job>`, `GET /api/exports/<job>/file` | The session's epoch, a job's state, the download (below). |
 | `POST /api/local/reveal` | `{path}`: show a file in the desktop's file manager; 404 for a file that is not there, 501 where the machine has no file manager to open (`capabilities.reveal`). |
 | `POST /api/local/pick` | Open the machine's own chooser (`cad_server._internal.picker`) and answer the file picked, `{path}` or `{cancelled: true}`; with `{folder: true, start?}`, a folder, the chooser opening in `start`; with `{any: true}`, either, where one chooser takes both (`capabilities.pickAny`), answered `{path, folder}`. |
 | `GET /api/local/open-in?id=`, `POST /api/local/open` | The apps on this computer for a document's files, and one opened in an app or the OS's own handler. |
@@ -205,14 +204,8 @@ DNS-rebinding defense. The trust model is documented in
 `cad_server.viewer.http_app`; keep these gates intact.
 
 The service serves local bytes and JSON; its host-native actions are the ones above (reveal,
-clipboard, pick), and its one write to the person's machine is a browser download:
-`POST /api/documents/<id>/exports` `{requestId, epoch, source: {doc, revision}, format}` queues an
-export (202) of the displayed document as its code built it -- the document of that id, which the
-request's `source` must name (a mesh file by its path)
-([the app README](../README.md#export-and-job-status)); `GET /api/exports` is the session's
-epoch, `GET /api/exports/<job>` a job's state (heard on the event stream), and `GET /api/exports/<job>/file`
-the download, whose file goes once the browser has it whole or after ten minutes. CLI exports
-remain outside this HTTP interface.
+clipboard, pick). It writes no export: the page writes each itself from the document's file
+([the app README](../README.md#export-and-job-status)), and `cad export` writes the rest.
 
 Backend tests live in `tests/python/packages/cad_server/viewer` and are run by
 `scripts/test/test-python.sh`. The web app's `npm run test` covers its JavaScript

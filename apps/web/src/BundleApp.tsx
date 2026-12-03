@@ -52,10 +52,9 @@ export default function BundleApp({ client, tabStore, language: chosenLanguage =
   const display = useMemo(() => ({ background: { value: background, onChange: setBackground }, navigation: { value: gizmo, onChange: setGizmo },
     grid: { value: grid, onChange: setGrid } }), [background, gizmo, grid]);
   const shell = useMemo(() => ({ colorScheme, language, display }), [colorScheme, language, display]);
-  // A kernel document's exports are made in the page (its document's `exports`), and saved as any download; none is
-  // under way across a reload: a file made in the page is gone with it.
+  // A document's exports are made in the page (its document's `exports`), and saved as any download.
   const exported = Boolean(client.document.exports);
-  const downloads = useMemo(() => (exported ? createBrowserDownloads({ storage: { getItem: () => null, setItem: () => {}, removeItem: () => {} } }) : undefined), [exported]);
+  const downloads = useMemo(() => (exported ? createBrowserDownloads() : undefined), [exported]);
   const host = useMemo<CadViewerProps['host']>(() => ({
     clipboard: pageClipboard, promptContext, links, promptSubject, ...(exported ? {} : { sharedFiles }),
     ...(downloads ? { downloads } : {}),

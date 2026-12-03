@@ -163,9 +163,6 @@ export default {
   "export.preparing": "{name} hazırlanıyor…",
   "export.dismiss": "Dışa aktarma durumunu kapat",
   "export.failed": "Dışa aktarma başarısız oldu",
-  "export.format.drill": "Delik",
-  "export.format.netlist": "Ağ listesi",
-  "export.format.position": "Yerleşim",
 
   // The page before the viewer answers (`apps/web`'s starting view).
   "app.start.notAnswering": "CAD yanıt vermiyor",

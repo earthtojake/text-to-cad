@@ -330,7 +330,7 @@ export function CadViewer({ client, workspace = null, home: homeAllowed = true, 
   return <I18nProvider locale={locale}>
     <WorkspaceContext.Provider value={workspace}>
     <ControlUsageProvider report={host.usage?.controls}>
-    <ExportControls service={client.exports} downloads={host.downloads} file={shownPath ?? file}>{({ menu, overlay }) => <FileViewer update={update} alert={hostAlert}
+    <ExportControls downloads={host.downloads} file={shownPath ?? file}>{({ menu, overlay }) => <FileViewer update={update} alert={hostAlert}
       fileMenuItems={menu || host.sharedFiles ? <>{menu}{host.sharedFiles ? <SharedFilesItem url={host.sharedFiles.url} /> : null}</> : null}
       overlay={<>{overlay}{homed && workspace ? <DocumentSearch search={search} workspace={workspace} onOpen={open} navigation={viewerHost.navigation} current={searchCurrent} onError={onError} /> : null}</>}
       onSearch={homed ? search.show : null} file={file || null} name={name} filePath={shownPath} host={viewerHost} renderers={renderers} state={state} onStateChange={onStateChange}

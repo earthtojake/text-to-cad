@@ -26,8 +26,8 @@ export function pageExportFormats(kind) {
 }
 
 /**
- * The exports of one document, made in the page: each job ready when it is made, its file a blob of this page,
- * named `export<suffix>` as the engine names a job's file. A format the core does not write is refused, saying so.
+ * The exports of one document, made in the page: each ready when it is made, its file a blob of this page,
+ * named `export<suffix>`. A format the core does not write is refused, saying so.
  * `formats` lists what it makes, so the viewer offers nothing else. `viewCore` gives the core that writes them.
  * @param {{ viewCore: () => ReturnType<typeof import('../lib/xbf/viewCore.js').createViewCore>,
  *   read: (options?: { signal?: AbortSignal }) => Promise<{ bytes: Uint8Array }>, stem?: string,
@@ -45,8 +45,6 @@ export function createViewCoreExports({ viewCore, read, stem = '', format: kind 
   const mesh = Object.values(MESH_KIND).includes(kind);
   return {
     formats,
-    // The page's own: no server restarts under it.
-    epoch: async () => 'page',
     async create(request, signal) {
       const format = request?.format;
       if (!formats.includes(format)) throw new ExportRequestError(`This page writes no ${format}: that needs CAD's engine.`, 400);
@@ -68,16 +66,9 @@ export function createViewCoreExports({ viewCore, read, stem = '', format: kind 
       if (signal?.aborted) throw signal.reason;
       const id = `page-${next++}`;
       const url = URL.createObjectURL(new Blob([made], { type: TYPE[format] }));
-      const at = Date.now();
-      const job = { id, requestId: request.requestId, epoch: request.epoch, filename: `export${SUFFIX[format]}`,
-        state: 'ready', stage: 'ready', sequence: 1, createdAt: at, finishedAt: at, expiresAt: 0, bytes: made.byteLength };
+      const job = { id, requestId: request.requestId, filename: `export${SUFFIX[format]}`, bytes: made.byteLength };
       files.set(id, { job, url });
       return job;
-    },
-    async status(id) {
-      const held = files.get(id);
-      if (!held) throw Object.assign(new Error(`no export ${id}`), { status: 404 });
-      return held.job;
     },
     fileUrl: (id) => files.get(id)?.url ?? '',
     /** Each export's file let go. */

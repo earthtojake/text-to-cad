@@ -163,9 +163,6 @@ export default {
   "export.preparing": "{name} を準備中…",
   "export.dismiss": "エクスポートの状態を非表示",
   "export.failed": "エクスポートに失敗しました",
-  "export.format.drill": "ドリル",
-  "export.format.netlist": "ネットリスト",
-  "export.format.position": "部品配置",
 
   "app.start.notAnswering": "CAD が応答しません",
   "app.engine.linkReplaced": "このリンクは使えなくなりました。",

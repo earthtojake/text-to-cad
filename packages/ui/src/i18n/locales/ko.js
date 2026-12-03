@@ -163,9 +163,6 @@ export default {
   "export.preparing": "{name} 준비 중…",
   "export.dismiss": "내보내기 상태 숨기기",
   "export.failed": "내보내기 실패",
-  "export.format.drill": "드릴",
-  "export.format.netlist": "넷리스트",
-  "export.format.position": "부품 배치",
 
   "app.start.notAnswering": "CAD가 응답하지 않습니다",
   "app.engine.linkReplaced": "이 링크는 더 이상 유효하지 않습니다.",
