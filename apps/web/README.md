@@ -681,5 +681,6 @@ library by its `.xbf`, and its picture is taken by
 its id as a file's is: on screen once it settles, once per build. Once its worker retires or
 the engine restarts, its page shows its `.xbf`, read as a file is (no parameters to edit, no provenance); once
 that file is gone its id names nothing, and its page says the model is no longer held. The page shows the engine's last
-build and says nothing of the script it came from: an edit not yet built is no state of the page's;
-what it shows is the engine's own run, building or failed. Rebuilding the model updates the same view through the document version stream.
+build and says nothing of the script it came from: an edit not yet built, a build running and a build that failed are
+no state of the page's, which follows the `.xbf` alone and says only its own loading. Rebuilding the model updates the
+same view through the document version stream, the model on screen kept until the new file is read.

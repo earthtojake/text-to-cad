@@ -11,14 +11,10 @@ function importing(hint) {
   return /\bcompil|\bimport/.test(hint);
 }
 
-// The phases a cad build once reported before the engine's progress event (below); the page emits
-// none of them.
-const BUILD_PHASES = new Set(["load", "body", "names", "document", "write", "generate", "package", "components", "finalize", "mesh"]);
-
 // Internal phases stay diagnostic data. The screen describes the user's wait. "Reading model" is
 // only ever an actual read of a model the store holds; a wait with nothing more specific to say is
-// "Opening model". The engine's own progress event (`progressEvent.js`: a build's, an import's, an
-// export's, a snapshot's or a measurement's stage) is named by its key, `progress.<kind>.<stage>`,
+// "Opening model". A progress event (`progressEvent.js`: a stage of the engine's vocabulary, as the
+// page's own read of a file says it) is named by its key, `progress.<kind>.<stage>`,
 // which the screen says in the view's language (`statusLabels.js`), with its count where it has one.
 export function loadingProgress(progress, { finding = false, preparing = false } = {}) {
   if (!finding && !preparing && isProgressEvent(progress)) {
@@ -33,8 +29,6 @@ export function loadingProgress(progress, { finding = false, preparing = false }
     : preparing ? "Preparing view"
     : /catalog|metadata|finding/.test(hint) ? "Finding file"
     : importing(hint) ? "Importing model"
-    // A model script running: every phase of its build, the parts it stores included.
-    : BUILD_PHASES.has(phase) ? "Building model"
     // cad is meshing parts the store did not hold (a cold open); a warm open only reads them.
     : phase === "meshing" ? "Meshing parts"
     : phase === "read" ? "Reading model"
@@ -54,20 +48,19 @@ export function loadingProgress(progress, { finding = false, preparing = false }
   };
 }
 
-// `currentPreview`: what is drawn is the build's own preview revision, so the
-// wait for that build is over even though its write is not; the view says so in its place.
+// The view's wait is its own: a read of the file, the first (nothing on screen yet) or a newer version's (the model on
+// screen kept meanwhile).
 export function viewerLoadingState({
-  busy = false, editPending = false, previousView = false, currentPreview = false,
+  busy = false, previousView = false,
   error = null, progress = null,
   finding = false, preparing = false,
 } = {}) {
   const failed = error && (typeof error === "string" || error.severity !== "warning" || error.blocking === true);
-  const active = !failed && (busy || (editPending && !currentPreview));
+  const active = !failed && busy;
   return {
     opening: active && !previousView,
     updating: active && previousView,
     busy: active,
-    preview: currentPreview === true,
     progress: loadingProgress(progress, { finding, preparing }),
   };
 }

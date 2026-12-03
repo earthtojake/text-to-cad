@@ -78,14 +78,6 @@ export interface CadDrawingPayload {
  * whenever its bytes may have (compared only for equality).
  */
 export interface CadDocumentFile { name: string; size: number; version: string }
-/** A document's build, where a backend has one (a model's, an import's): its state, its last frame, what failed. */
-export interface CadDocumentBuild {
-  state: 'idle' | 'building' | 'failed';
-  /** The build's last progress frame (`kit/status/progressEvent.js`'s shape), null where none. */
-  progress: Record<string, unknown> | null;
-  /** The last build that failed: the model, its error, whether it is CAD's own fault, the stage it reached. */
-  failure: { model?: string; error?: string; reportable?: boolean; progress?: Record<string, unknown> | null } | null;
-}
 /**
  * One parameter of a model, as the backend that holds its build says it (`CadDocument.parameters.rows`): its value
  * now, its kind and range, whether a preview may set it at another value (`writable`, else `reason`) and the file
@@ -122,14 +114,13 @@ export interface CadDocumentLocal {
 }
 /**
  * A change of a watched document (`CadDocument.watch`): its files moved (`version`, the document's new version and
- * each of its files', its own first: open it again to read it), it is gone (`gone`, its file no longer there; a later `version` says it is back), its
- * build moved (`build`), the backend went away or came back (`connection`; on coming back the current state is
+ * each of its files', its own first: open it again to read it), it is gone (`gone`, its file no longer there; a later `version` says it is back),
+ * the backend went away or came back (`connection`; on coming back the current state is
  * said again, so a change missed meanwhile is heard), or the backend refused to watch it (`refused`, in its words).
  */
 export type CadDocumentChange =
   | { type: 'version'; version: string; files: readonly CadDocumentFile[] }
   | { type: 'gone' }
-  | { type: 'build'; build: CadDocumentBuild }
   | { type: 'connection'; connected: boolean }
   | { type: 'refused'; error: string };
 /**
@@ -152,7 +143,6 @@ export interface CadDocument {
   watch?(onChange: (change: CadDocumentChange) => void): () => void;
   /** What a type's reader needs beside the files to resolve its names (a robot's `urdf`, `packages`, `references`, ...). */
   readonly facts?: Record<string, unknown>;
-  readonly build?: CadDocumentBuild;
   readonly parameters?: CadDocumentParameters;
   readonly exports?: CadDocumentExports;
   readonly local?: CadDocumentLocal;

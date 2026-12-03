@@ -48,16 +48,16 @@ it('names cadgen meshing a cold load behind the view, counted, and calls anythin
   expect(modelUpdateStatus(null)).toBe(MODEL_UPDATE_STATUS);
 });
 
-// The engine's one progress event (`cad/_engine/progress.py`), as a build's or an import's `build` event hands it to the page.
+// The engine's one progress event (`cad/_engine/progress.py`), as a frame of a read hands it to the view.
 const event = (kind: string, stage: string, done = 0, total: number | null = null, detail = '') =>
   ({ kind, stage, job: 'hand.py::hand', outputs: [], detail, done, total, elapsedMs: 120 });
 
 it('says the stage of the engine\'s progress event behind the view, for every kind, counted where it has units', () => {
   vi.useFakeTimers();
-  expect(modelUpdateStatus(loadingProgress(event('build', 'body', 2, null, 'finger')))).toEqual({ pending: true, label: 'progress.build.body', counts: '' });
+  expect(modelUpdateStatus(loadingProgress(event('import', 'read', 2, null, 'finger')))).toEqual({ pending: true, label: 'progress.import.read', counts: '' });
   const said: Record<string, string> = {};
   for (const [kind, stage, done, total, line] of [
-    ['build', 'body', 2, null, 'Building geometry…'], ['build', 'write', 1, 2, 'Writing files 1/2…'],
+    ['export', 'write', 1, 2, 'Writing files 1/2…'],
     ['import', 'read', 0, null, 'Importing model…'], ['export', 'read', 0, null, 'Reading the document…'],
     ['snapshot', 'draw', 0, null, 'Drawing the picture…'], ['inspect-measure', 'measure', 37, 256, 'Measuring parts 37/256…'],
   ] as const) {
@@ -68,7 +68,7 @@ it('says the stage of the engine\'s progress event behind the view, for every ki
     unmount();
   }
   // In the view's language: the key's words, the count beside them.
-  render(<I18nProvider locale="ja"><ViewUpdateStatus status={modelUpdateStatus(loadingProgress(event('build', 'write', 1, 2)))} /></I18nProvider>);
+  render(<I18nProvider locale="ja"><ViewUpdateStatus status={modelUpdateStatus(loadingProgress(event('export', 'write', 1, 2)))} /></I18nProvider>);
   act(() => vi.advanceTimersByTime(150));
   expect(screen.getByRole('status').textContent).toBe('ファイルを書き込んでいます 1/2…');
 });

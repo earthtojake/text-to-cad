@@ -6,7 +6,7 @@
 // core, from the document's file (`libcad.js`), whatever the engine is doing.
 // Its files' bytes go through the page's one memory of them (`fileCache.js`), by the document's id, the file's name
 // and its version, with the host's store behind it where it gives one. It changes, and says so, through the host's
-// events port (`CadEventsPort`: the web's stream, the CAD app's sync): `watch` hears its versions, its build and the
+// events port (`CadEventsPort`: the web's stream, the CAD app's sync): `watch` hears its versions and the
 // engine going away and coming back. Nothing here parses an address: every one is made here, from an id or a path.
 
 import { requestViewerJson, serverErrorMessage, ViewerRequestError } from './request.js';
@@ -52,14 +52,6 @@ export function missingDocument(detail, path = '', cause) {
 /** A file read at another version than its document listed: the document is opened again. */
 export function movedDocument(name) {
   return Object.assign(new Error(`${name} changed while it was read.`), { code: DOCUMENT_MOVED });
-}
-
-/** A build as a read or a `build` event says it. */
-function buildOf(value) {
-  const found = record(value);
-  if (!found) return null;
-  const state = ['idle', 'building', 'failed'].includes(found.state) ? found.state : 'idle';
-  return { state, progress: record(found.progress), failure: record(found.failure) };
 }
 
 /**
@@ -130,7 +122,7 @@ export function createEngineDocuments({ origin = '', fetch: fetchImpl = globalTh
     return done === bytes.byteLength ? bytes : bytes.slice(0, done);
   }
 
-  /** The document's changes, as its events say them: its versions after `version`, its build, the engine's comings and goings. */
+  /** The document's changes, as its events say them: its versions after `version`, the engine's comings and goings. */
   function watchOf(id, version) {
     return (onChange) => {
       let last = version;
@@ -153,9 +145,6 @@ export function createEngineDocuments({ origin = '', fetch: fetchImpl = globalTh
           last = next;
           gone = false;
           onChange({ type: 'version', version: next, files: filesOf(data.files) });
-        } else if (event === 'build') {
-          const build = buildOf(data);
-          if (build) onChange({ type: 'build', build });
         }
       });
     };
@@ -191,7 +180,6 @@ export function createEngineDocuments({ origin = '', fetch: fetchImpl = globalTh
     if (!id || !files.length) throw new Error('The engine read a document with no file.');
     const versions = new Map(files.map(file => [file.name, file.version]));
     const version = text(read.version);
-    const build = buildOf(read.build);
     const rows = Array.isArray(read.parameters) ? read.parameters.filter(row => typeof row?.name === 'string') : null;
     const kind = text(read.kind);
     const name = text(read.name) || files[0].name;
@@ -208,7 +196,6 @@ export function createEngineDocuments({ origin = '', fetch: fetchImpl = globalTh
       read: readFile,
       ...(events && !isPreview ? { watch: watchOf(id, version) } : {}),
       ...(record(read.facts) ? { facts: read.facts } : {}),
-      ...(build ? { build } : {}),
       ...(rows && !isPreview ? { parameters: Object.freeze({ rows, preview: (values, options) => preview(id, values, options) }) } : {}),
       ...(exports ? { exports } : {}),
       ...(local ? { local: Object.freeze({ path: text(local.path), project: record(local.project) }) } : {}),

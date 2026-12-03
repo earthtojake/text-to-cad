@@ -5,8 +5,8 @@ The stream's header set is pinned on the raw socket, as every other answer's is 
 stream has no length, is closed at its end, is never stored and never compressed. Over an engine's server held in
 process (``serve.Server``, no daemon) the stream's first events are the current state of what it names, a file
 changed is a ``document`` event (a document's own, or one its read lists beside it: a board's project file, a robot's
-mesh), a build's frames are ``build`` events, an export job its ``export`` events where it is
-named, and the stream ends when the engine stops and lets go of what it named when its page leaves: nothing waits on a
+mesh), a build is no event of its own (its page hears the file it writes), an export job its ``export`` events
+where it is named, and the stream ends when the engine stops and lets go of what it named when its page leaves: nothing waits on a
 fixed time, each step awaits what it asserts.
 """
 
@@ -97,7 +97,7 @@ class AStream(unittest.TestCase):
         self.fixture = EngineFixture()
         self.addCleanup(self.fixture.close)
 
-    def test_a_build_a_workers_record_says_is_its_documents_build_event_and_in_its_read(self) -> None:
+    def test_a_build_is_never_an_event_nor_in_a_read_and_only_the_file_it_writes_is(self) -> None:
         from cad._engine import record
         from cad._engine.api import told_error
         from cad._engine.ids import stamp
@@ -109,26 +109,23 @@ class AStream(unittest.TestCase):
         stream.until(lambda name, data: name == "settings")
         # A worker's entry, held by this process as a worker holds its own: alive while its lock is held.
         held = record.claim("worker-test")
+        self.addCleanup(held.let_go)
         held.write(record.RECORD, {"pid": os.getpid(), "script": str(self.fixture.base / "part.py")})
         frame = {"kind": "build", "stage": "body", "job": "part.py::part", "outputs": [str(path)], "detail": "rib",
                  "done": 2, "total": None, "elapsedMs": 40}
         held.write(record.STATE, {"state": "building", "progress": frame, "documents": {}})
-        building = {"state": "building", "progress": frame, "failure": None}
-        self.assertEqual(stream.until(lambda name, data: name == "build")[1], {"id": ident, **building})
-        self.assertEqual(self.fixture.request("GET", f"/api/documents/{ident}")[1]["build"], building)
-
         error = "Traceback (the model's frames):\nValueError: the plate is too thin"
         failed = {"model": "part.py::part", "error": error, "progress": frame, "told": told_error({"error": error})}
         held.write(record.STATE, {"state": "idle", "progress": None, "documents": {ident: {
             "xbf": str(path), "version": stamp(os.stat(path)), "name": "part", "generation": "g", "failed": failed}}})
-        said = stream.until(lambda name, data: name == "build" and data["state"] != "building")[1]
-        self.assertEqual(said, {"id": ident, "state": "failed", "progress": None, "failure": {
-            "model": "part.py::part", "error": error, "progress": frame, "reportable": False}})
+        self.assertNotIn("build", self.fixture.request("GET", f"/api/documents/{ident}")[1],
+                         "a read says the file, never a build")
 
-        held.let_go()  # the worker gone: what it said goes with it
-        self.assertEqual(stream.until(lambda name, data: name == "build")[1],
-                         {"id": ident, "state": "idle", "progress": None, "failure": None})
-        self.assertNotIn("build", self.fixture.request("GET", f"/api/documents/{ident}")[1])
+        # The file the next build writes is the one event its page hears; nothing about the build came before it.
+        path.write_bytes(b"XBF, again")
+        said = []
+        stream.until(lambda name, data: said.append(name) or name == "document")
+        self.assertNotIn("build", said)
 
     def test_its_first_events_are_the_current_state_and_a_file_changed_is_a_document_event(self) -> None:
         path, read = self.fixture.document("part.step", b"ISO-10303-21;")

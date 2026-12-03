@@ -24,7 +24,7 @@ test("every stage of the engine's progress event is said in every language, by i
   // in the locales; a policy test holds the two to each other. Here: each key reads as words in every
   // language, never as the key or as English, and an update line carries the count in flight.
   const keys = Object.keys(en).filter(key => key.startsWith("progress."));
-  assert.ok(keys.length >= 12, keys);
+  assert.ok(keys.length >= 7, keys);
   for (const locale of LOCALES) {
     const t = translator(locale);
     for (const key of keys) {
@@ -33,10 +33,9 @@ test("every stage of the engine's progress event is said in every language, by i
       if (locale !== "en") assert.notEqual(said, en[key], `${locale} translates ${key}`);
     }
   }
-  assert.equal(statusLabel("progress.build.body", translator("zh-CN")), "正在构建几何体");
-  assert.equal(statusLine({ label: "progress.build.write", counts: "1/2" }), "Writing files 1/2…");
-  assert.equal(statusLine({ label: "progress.build.write", counts: "1/2" }, translator("ja")), "ファイルを書き込んでいます 1/2…");
+  assert.equal(statusLine({ label: "progress.export.write", counts: "1/2" }), "Writing files 1/2…");
+  assert.equal(statusLine({ label: "progress.export.write", counts: "1/2" }, translator("ja")), "ファイルを書き込んでいます 1/2…");
   assert.equal(statusLine({ label: "progress.export.read", counts: "" }, translator("ko")), "문서 읽는 중…");
   assert.equal(statusLine({ label: "Updating model…" }), "Updating model…", "a line of the page's own, as before");
-  assert.equal(statusLabel("progress.build.nothing", english), "progress.build.nothing", "a key nobody has reads as itself");
+  assert.equal(statusLabel("progress.export.nothing", english), "progress.export.nothing", "a key nobody has reads as itself");
 });

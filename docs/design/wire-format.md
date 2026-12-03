@@ -55,10 +55,8 @@ Python says the creation time there from one kind of `stat` and the change time 
 that keeps its time and size is the same version there, as before; a rename is still another. The document's `version` is a digest of its files' names
 and versions, which moves when any of them does. No file is hashed for either. `facts` is what a page needs beside
 the files to resolve a type's names, where the type has any: a robot's `urdf`, `packages`, `references` and
-`unsent` (**A robot's files**); a KiCad document has none. `build`, `{"state": "idle" | "building" | "failed",
-"progress", "failure"}` -- `progress` the build's last frame (**Progress**), `failure` what failed (`{"model",
-"error", "progress", "reportable"}`) -- is there for a model's `.xbf` while a live worker builds it, or once one's
-last build of it failed (**The page's stream**). `parameters`
+`unsent` (**A robot's files**); a KiCad document has none. A read says nothing of a build: a page follows the
+file a build writes (**The page's stream**). `parameters`
 is there while a live worker holds the build of a model's `.xbf`: each parameter its script declares,
 `{"name", "value", "kind", "min", "max", "step", "unit", "writable", "reason", "source"}`, at the values that build
 ran with, which a preview builds from (`[]` for none): `writable` whether a preview may set it at another value,
@@ -86,7 +84,6 @@ engine stops.
 | --- | --- | --- |
 | `engine` | `{"instance", "identityToken", "release", "update", "notices"}`: the engine's facts, as `GET /api/server` and `POST /api/local/update` say them | first, then when the update or the notices change |
 | `document` | `{"id", "version", "files", "facts"?}`, the read's; `{"id", "gone": true}` once its file is not there (and the listing again when it is back) | at the start for each `doc`, then when any of its files changes, is added or goes |
-| `build` | `{"id", "state", "progress", "failure"}`, the read's `build` with the id (`idle` for none) | at the start where one is under way or failed, then as the workers' record moves: its frames, at most twice a second, and its end |
 | `home` | `{"place", "revision"}`: the `revision` the home's read of the place answers now (**The home**), null for a place that names nothing (a project forgotten, a folder gone) | at the start for each `home`, then when it moves |
 | `settings` | `GET /api/settings`'s answer | at the start (last), then when they change: another page's change, a command's |
 | `refused` | `{"kind": "document" \| "place" \| "export", "name", "error"}`: a name the stream does not watch, and why | at the start, after `engine`, once for each |

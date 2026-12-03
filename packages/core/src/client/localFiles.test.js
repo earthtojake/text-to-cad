@@ -45,7 +45,7 @@ test('a kernel file opens as one document, read by the view core, its version it
   // Its documents are that one document, by any name the page has for it; never another, and it never changes.
   for (const ref of ['/plate.xbf', document.id, 'parts/plate.xbf']) assert.equal(await client.documents.open(ref), document);
   await assert.rejects(client.documents.open('/other.xbf'), error => error.status === 404 && error.code === 'cad-file-missing');
-  assert.deepEqual([document.watch, document.build, document.parameters], [undefined, undefined, undefined]);
+  assert.deepEqual([document.watch, document.parameters], [undefined, undefined]);
   assert.equal(client.viewCore(), core, 'read by the core given');
   // Its exports are the page's own, written by that core from its file, under its stem.
   assert.deepEqual([...document.exports.formats], ['step', 'stl', 'threemf', 'glb', 'xbf', 'original']);

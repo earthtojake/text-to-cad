@@ -61,8 +61,8 @@ function FrameContextNote() {
 const LOAD_STAGES = Object.freeze({
   idle: { load: {} },
   finding: { load: { busy: true, finding: true } },
-  // Queued work of the person's own, with nothing of it on screen yet.
-  editing: { load: { editPending: true } },
+  // A newer version of the file read behind the model on screen, which stays until it is ready.
+  updating: { load: { updating: true } },
   // A newer revision failed and the model on screen survives it: the viewport's card says
   // so, and can be put away, because the previous version is still there to use.
   failed: {

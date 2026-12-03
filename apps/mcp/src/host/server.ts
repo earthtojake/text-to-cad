@@ -23,7 +23,6 @@ export interface DocumentRead {
   version: string;
   files: { name: string; size: number; version: string }[];
   facts?: Record<string, unknown>;
-  build?: { state: 'idle' | 'building' | 'failed'; progress: unknown; failure: unknown };
   parameters?: Record<string, unknown>[];
   exports: string[];
   local?: { path: string; project: { id: string; name: string; root: string; folder: string } | null;

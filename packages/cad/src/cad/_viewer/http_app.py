@@ -867,7 +867,7 @@ class CadApp:
         """``GET /api/documents/<id>``, or ``?path=`` a CAD file's absolute path: the document, as every page reads it
         first, and known by its id from then on. One answer for every type (``docs/wire-format.md``): its ``id``,
         ``kind``, ``name`` (its file's), ``version`` (its files' together) and ``files`` (``document_files``), its
-        type's ``facts`` where it has any (a robot's), its ``build`` while a file's import is under way, its
+        type's ``facts`` where it has any (a robot's), its
         ``parameters`` where a live worker holds the model (what a preview builds at, each with whether a preview may
         set it), and what this computer knows of it (``local``: its ``path`` and the
         ``project`` it is in)."""
@@ -893,9 +893,6 @@ class CadApp:
         if found.facts:
             answer["facts"] = found.facts
         live = self._live_model(ident)
-        build = self._build_of(ident)
-        if build is not None:
-            answer["build"] = build
         if live is not None and live["parameters"] is not None:
             answer["parameters"] = live["parameters"]
         answer["local"] = {"path": to_posix_path(target),
@@ -913,16 +910,6 @@ class CadApp:
 
         rows = live.get("rows")
         return {"parameters": served(rows, live=live) if isinstance(rows, list) else None}
-
-    def _build_of(self, ident) -> dict | None:
-        """A model document's build under way or failed, as the live workers' record says it (``engine.live.builds``):
-        ``{"state": "building" | "failed", "progress": its last frame, "failure": what failed}``; None for none."""
-        from cad._viewer.live import builds
-
-        build = builds([ident])[ident]
-        if build["state"] == "idle":
-            return None
-        return {"state": build["state"], "progress": build["progress"], "failure": build["failure"]}
 
     def _preview_read(self, ident) -> dict:
         """A preview's read (``<id>~preview-<token>``): a document of its own id, one file -- its document's as the

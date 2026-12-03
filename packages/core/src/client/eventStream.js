@@ -19,7 +19,7 @@
 import { normalizeViewerOrigin, viewerOriginUrl } from '../lib/origin.js';
 
 /** The engine's events a stream says (`docs/wire-format.md` of cad's engine). */
-export const ENGINE_EVENTS = Object.freeze(['engine', 'document', 'build', 'home', 'settings']);
+export const ENGINE_EVENTS = Object.freeze(['engine', 'document', 'home', 'settings']);
 /** How long a stream the engine refused or closed waits before it is opened again, the nth time in a row. */
 export const STREAM_RETRY_MS = Object.freeze([1000, 2000, 5000, 10000]);
 // EventSource's readyState once it has given up (it tries again by itself while CONNECTING).
@@ -41,7 +41,7 @@ export function createEventStream({ origin = '', EventSource: Source = globalThi
   visibility = null, retryMs = STREAM_RETRY_MS, setTimeout: schedule = globalThis.setTimeout, clearTimeout: cancel = globalThis.clearTimeout } = {}) {
   origin = normalizeViewerOrigin(origin);
   const subscriptions = new Set();
-  // The last event of each subject heard on this stream (a document's listing, its build, the engine, the settings):
+  // The last event of each subject heard on this stream (a document's listing, the engine, the settings):
   // a subscription that joins a stream already open hears them first, as the stream's first events would say them.
   const latest = new Map();
   let source = null;

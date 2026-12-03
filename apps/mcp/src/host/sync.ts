@@ -62,16 +62,16 @@ const REFUSED_KIND: Record<string, Kind> = { document: 'documents', place: 'plac
 
 interface Subscriber { names: Record<Kind, ReadonlySet<string>>; onEvent(event: SyncEvent): void }
 
-/** The thing an event says the state of: one document's files or build, a place, or the engine's own. */
+/** The thing an event says the state of: one document's files, a place, or the engine's own. */
 function subjectOf({ event, data }: EngineEvent): string {
-  if (event === 'document' || event === 'build') return `${event}\u0000${String(data.id)}`;
+  if (event === 'document') return `document\u0000${String(data.id)}`;
   if (event === 'home') return `home\u0000${String(data.place)}`;
   return event;
 }
 
 /** What an event is of, as a subscriber names it, or null for one every subscriber hears (`engine`, `settings`). */
 function namedBy({ event, data }: EngineEvent): [Kind, string] | null {
-  if (event === 'document' || event === 'build') return ['documents', String(data.id)];
+  if (event === 'document') return ['documents', String(data.id)];
   if (event === 'home') return ['places', String(data.place)];
   return null;
 }

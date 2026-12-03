@@ -143,7 +143,7 @@ answer.
 
 A STEP (`.step`, `.stp`) and an `.xbf` open in the engine document renderer
 (`@cad/ui`'s `renderers/xbf`), read by the page from their files. The page reads the document
-(`GET /api/documents?path=<abs>`, or `/api/documents/<id>`: its id, kind, files and their versions, its build, its
+(`GET /api/documents?path=<abs>`, or `/api/documents/<id>`: its id, kind, files and their versions, its
 parameters where a live worker holds its build, its exports), then its file's bytes
 (`GET /api/documents/<id>/file?name=`, its version in `x-cad-version`), and derives everything it draws in the page:
 the engine is never asked for its reading of a kernel document. A model built from code is its `.xbf`, read the same

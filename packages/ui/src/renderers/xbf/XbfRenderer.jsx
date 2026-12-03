@@ -155,10 +155,8 @@ function XbfSurface({ view, data }) {
   const drawn = loaded.drawn?.document || null;
   const own = loaded.value?.document || null;
   useEffect(() => { publishXbfLoad(loaded.drawn, { core: client.viewCore(), preview: Boolean(loaded.previewing) }); }, [loaded.drawn, loaded.previewing, client]);
-  // A build writing the file is the model on screen updating, its stage the progress (`progress.py`'s frame), until it
-  // lands or fails; a failed build is said over the version on screen, the last that built, and the view updates by
-  // itself when one succeeds. The view shows the engine's last build and says nothing of the code it came from.
-  const building = loaded.build?.state === "building";
+  // The view follows the document's file: what is on screen stays until the file a build writes is read, and a build
+  // that fails writes nothing, so the model on screen stays and nothing is said. The view says only its own loading.
   // A frame whose policy refuses the view core (an app host's that allows no WebAssembly): the file's picture, the
   // reason in one sentence, and the host's way to the browser, where the page has no such restriction.
   const blocked = Boolean(loaded.failure?.error?.blocked);
@@ -362,10 +360,7 @@ function XbfSurface({ view, data }) {
   const shell = useRendererShell({
     view, services: document.services, resource: resource, modelKey: document.modelKey, revisionKey: loaded.version,
     features, toolModes: XBF_TOOL_MODES, tool, previewable: true, preview, scene, sceneEffects: true, animation: motion,
-    // A build writing the file is the model on screen updating, its stage the progress
-    // (`progress.py`'s frame), until it lands or fails.
-    load: { busy: loaded.busy && !scene, updating: loaded.busy && Boolean(scene), editPending: building,
-      progress: loaded.progress || (building ? loaded.build.progress : null), alert: loadAlert },
+    load: { busy: loaded.busy && !scene, updating: loaded.busy && Boolean(scene), progress: loaded.progress, alert: loadAlert },
     live, promptReferences, escape, deleteSelection: measure.removeSelected, preserveInteractionPixelRatio: edgesDrawn, viewState, rendererState,
     // A prompt's annotation is in the scene's coordinates: the document's millimetres.
     annotationUnits: scene?.units?.unit || "mm"

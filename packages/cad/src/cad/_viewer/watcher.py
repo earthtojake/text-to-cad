@@ -5,9 +5,7 @@ it shows: documents by id and places of the home. A stream is its own subscripti
 watched while it is open, and nothing is kept of it after (law 19: no page sessions). One thread, this one, looks for
 a change on behalf of every stream: it holds the state (``look``) of every path what they name depends on -- each
 document's files and the paths its listing looked for (``document_files.listing``), the records a place of the home is
-read from (``home.Read``) -- and states them again twice a second (``LOOK``); at every look it reads each document's
-build from the live workers' record (``engine.live.builds``: one under way, its last progress frame, or one that
-failed); it also wakes on the engine's own condition (``serve.Server.changed``). A place is read again (``home.read``, which digests it into the revision its ``home`` event
+read from (``home.Read``) -- and states them again twice a second (``LOOK``); it also wakes on the engine's own condition (``serve.Server.changed``). A place is read again (``home.read``, which digests it into the revision its ``home`` event
 says) only when what its read depends on moved (``home.Read``): at every look, its records by their state (the
 library's file; a project folder's own folder, whose entries changing moves it, and which is read again at every look
 for ``RACY_NS`` after its time) and each project's folder by whether it is there, no more; its rows' files
@@ -19,7 +17,7 @@ settings, records with no notice of their own, are read again every ``FACTS`` se
 once after a change this engine made (``refresh``). The thread starts with the first stream and stops with the last;
 it ends when the engine stops.
 
-What it finds is kept as the latest state of each subject -- a document's listing, its build, a place's revision,
+What it finds is kept as the latest state of each subject -- a document's listing, a place's revision,
 the engine's facts, the settings -- each with the sequence number of its last change. A stream's
 first events are the current state of what it names, looked at afresh as it opens (never the last look's), and each
 later read the subjects it names that changed since the number it last read, each once, as it is now: what a page
@@ -52,7 +50,6 @@ import time
 from typing import Any
 
 from cad._state.library import notes_written
-from cad._viewer.live import builds
 
 from .document_files import entries, folder_time, listing, look
 from .home import read
@@ -95,9 +92,9 @@ def _digest(value: Any) -> str:
 class _Document:
     """A document watched: its id, its file and kind (its path kept while it is gone, so it is looked for again), how
     many streams name it, until when a caller without a stream keeps it, the paths its listing depends on, what its
-    last ``document`` event said and when the look that said it began, and the same of its last ``build`` event."""
+    last ``document`` event said and when the look that said it began."""
 
-    __slots__ = ("ident", "path", "kind", "refs", "until", "looked", "said", "seen", "build", "built")
+    __slots__ = ("ident", "path", "kind", "refs", "until", "looked", "said", "seen")
 
     def __init__(self, ident: str, path: str | None, kind: str | None) -> None:
         self.ident, self.path, self.kind = ident, path, kind
@@ -106,8 +103,6 @@ class _Document:
         self.looked: tuple[str, ...] = (path,) if path else ()
         self.said: Any = None
         self.seen = float("-inf")
-        self.build: Any = None
-        self.built = float("-inf")
 
 
 class _Place:
@@ -168,7 +163,6 @@ class _Looked:
         self.roots: dict[str, bool] = {}
         self.documents: list[tuple[_Document, Any, tuple[str, ...]]] = []
         self.places: list[tuple[_Place, Any]] = []  # each with its read (``home.Read``), None for one that failed
-        self.builds: list[tuple[_Document, dict[str, Any]]] = []
         self.facts: list[tuple[_App, Any, Any]] = []
 
 
@@ -337,7 +331,6 @@ class Watcher:
             if document.refs <= 0 and document.until <= now:
                 del self.documents[ident]
                 self.latest.pop(("document", ident), None)
-                self.latest.pop(("build", ident), None)
         for place, known in list(self.places.items()):
             if known.refs <= 0 and known.until <= now:
                 del self.places[place]
@@ -356,21 +349,17 @@ class Watcher:
 
     def _events(self, app: Any, documents, places, cursor: int | None) -> list[tuple[str, dict]]:
         """What a subscriber of ``app`` naming ``documents`` and ``places`` reads (the module): the current state of
-        each (``cursor`` None: the engine's facts first, each document and its build where one is under way or
-        failed, each place, the settings), else what changed of them since ``cursor``."""
+        each (``cursor`` None: the engine's facts first, each document, each place, the settings), else what changed of them since ``cursor``."""
         key = id(app)
         if cursor is None:
             subjects = [("engine", key)]
             for ident in documents:
                 subjects.append(("document", ident))
-                build = self.latest.get(("build", ident))
-                if build is not None and build[2]["state"] != "idle":
-                    subjects.append(("build", ident))
             subjects += [("home", place) for place in places]
             subjects.append(("settings", key))
             return [(self.latest[subject][1], self.latest[subject][2]) for subject in subjects if subject in self.latest]
         named = {("engine", key), ("settings", key), *(("document", ident) for ident in documents),
-                 *(("build", ident) for ident in documents), *(("home", place) for place in places)}
+                 *(("home", place) for place in places)}
         changed = sorted((seq, event, data) for subject, (seq, event, data) in self.latest.items()
                          if seq > cursor and subject in named)
         return [(event, data) for _seq, event, data in changed]
@@ -378,8 +367,7 @@ class Watcher:
     # --- a look, with no lock held, and what it found published ------------------------------------
 
     def _look(self, held: _App | None, documents, places, *, facts: bool = True, states=None, roots=()) -> _Looked:
-        """One look at what was taken, with no lock held: each document listed (``document_files.listing``) and its
-        build as the live workers' record says it, each place's read (``home.read``), the app's facts and settings (``facts``), the paths of ``states`` stated and each of ``roots`` asked whether it is a folder. In an empty context, whoever asks (a caller's read,
+        """One look at what was taken, with no lock held: each document listed (``document_files.listing``), each place's read (``home.read``), the app's facts and settings (``facts``), the paths of ``states`` stated and each of ``roots`` asked whether it is a folder. In an empty context, whoever asks (a caller's read,
         ``since``): what it finds is every subscriber's, never one caller's (``http_app.Caller``)."""
         return contextvars.Context().run(self._looking, held, documents, places, facts, states, roots)
 
@@ -392,7 +380,6 @@ class Watcher:
         for document in documents:
             found, paths = _listed(document.ident, document.path, document.kind)
             looked.documents.append((document, found, paths))
-        looked.builds = _builds(documents)
         for place in places:
             try:
                 looked.places.append((place, read(place.app, place.place)))
@@ -417,11 +404,6 @@ class Watcher:
             if found != document.said:
                 document.said = found
                 self._publish(("document", document.ident), "document", found)
-        for document, build in looked.builds:
-            if self.documents.get(document.ident) is not document or started < document.built or build == document.build:
-                continue
-            document.built, document.build = started, build
-            self._publish(("build", document.ident), "build", build)
         for place, found in looked.places:
             if self.places.get(place.place) is not place or started < place.seen:
                 continue
@@ -512,19 +494,11 @@ class Watcher:
             if documents_again or places_again:
                 again = self._look(None, documents_again, places_again)
                 looked.documents, looked.places = again.documents, again.places
-            looked.builds = _builds(documents)
             for held, due in apps:
                 found = self._look(held, [], [], facts=due)
                 looked.facts += found.facts
             with self.lock:
                 self._apply(looked)
-
-
-def _builds(documents) -> list[tuple[_Document, dict]]:
-    """Each document's build as the live workers' record says it (``engine.live.builds``): of a file with no model, and
-    of one no worker builds, ``idle``."""
-    found = builds([document.ident for document in documents if document.path is not None])
-    return [(document, found[document.ident]) for document in documents if document.ident in found]
 
 
 def _read(answer) -> Any:

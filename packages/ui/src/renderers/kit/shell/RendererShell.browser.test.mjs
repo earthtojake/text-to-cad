@@ -1261,10 +1261,10 @@ test('a renderer says more about its load than a download: finding the file, edi
   assert.match(await overlay.innerText(), /Finding file/);
   assert.equal(await pane.locator('[data-harness-frame-context]').innerText(), 'frame:finding');
 
-  // AN EDIT OF THE PERSON'S OWN is a wait with nothing downloading, and the model it
-  // edits stays on screen: nothing covers it. The corner says the model is catching up.
+  // A NEWER VERSION READ BEHIND THE MODEL ON SCREEN (a rebuild's file): the model it replaces
+  // stays on screen until it is ready, and nothing covers it. The corner says the model is catching up.
   const updating = pane.locator('[data-view-update-status]');
-  await stage('editing');
+  await stage('updating');
   await overlay.waitFor({ state: 'detached' });
   assert.equal(await card.count(), 0);
   await updating.waitFor();
@@ -1277,7 +1277,7 @@ test('a renderer says more about its load than a download: finding the file, edi
   assert.ok(updateBox.y >= toolsBox.y + toolsBox.height && Math.abs(middleX(updateBox) - middleX(toolsBox)) < 1,
     `model update status sits under the tool strip, centred on it: ${JSON.stringify({ updateBox, toolsBox })}`);
 
-  // THE BUILD ENDING ENDS IT: the saved file is on screen, so the wait is over.
+  // THE NEW VERSION DRAWN ENDS IT: the wait is over.
   await stage('idle');
   await updating.waitFor({ state: 'detached' });
   const settled = await stillShot();

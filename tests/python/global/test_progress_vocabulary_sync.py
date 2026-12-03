@@ -3,8 +3,9 @@
 Every job the engine runs says where it is in one progress event, whose `kind` and `stage` are a
 closed vocabulary (`packages/cad/src/cad/_engine/progress.py`: `STAGES`); the page says each
 stage in the view's language by the key `progress.<kind>.<stage>` (`packages/ui/src/i18n/locales`).
-A stage no locale names would read on screen as its key, and a key no stage has is dead. Read as
-text, so this needs nothing installed.
+A stage no locale names would read on screen as its key, and a key no stage has is dead. A build's
+stages are said in a terminal alone: the page follows the file a build writes, never the build, so
+no locale names them. Read as text, so this needs nothing installed.
 """
 
 from __future__ import annotations
@@ -33,6 +34,7 @@ class TheVocabularyIsOneInEveryLanguage(unittest.TestCase):
     def test_every_stage_of_every_kind_has_its_key_in_every_locale_and_no_key_is_dead(self) -> None:
         vocabulary = stages()
         self.assertEqual(list(vocabulary), ["build", "import", "export", "snapshot", "inspect-measure"])
+        del vocabulary["build"]  # never on a page
         wanted = {f"progress.{kind}.{stage}" for kind, found in vocabulary.items() for stage in found}
         locales = sorted(LOCALES.glob("*.js"))
         self.assertEqual([path.name for path in locales], ["en.js", "ja.js", "ko.js", "tr.js", "zh-CN.js", "zh-TW.js"])

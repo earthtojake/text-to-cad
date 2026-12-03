@@ -39,7 +39,7 @@ const FILE = '/models/a.step';
 const plain = defineFileRenderer({ id: 'plain', priority: 1, matches: () => true, prepare: async () => ({ data: null }),
   load: async () => ({ default: () => <p>the model</p> }) });
 // A file whose view says its own error, in the one card, put away into the navbar as a view's is.
-const FILE_ALERT = { severity: 'error', title: 'Couldn’t update the model', message: 'The model’s latest build failed.', blocking: false };
+const FILE_ALERT = { severity: 'error', title: 'Couldn’t read the latest version', message: 'You’re still viewing the previous version.', blocking: false };
 const failing = defineFileRenderer({ id: 'failing', priority: 1, matches: () => true, prepare: async () => ({ data: null }),
   load: async () => ({ default: ({ onNavigationActionsChange }: { onNavigationActionsChange?: (actions: readonly object[]) => void }) => {
     const { dismissed, dismiss } = useAlertDismissal(FILE_ALERT, { hasContent: true, scope: FILE, onNavigationActionsChange });
@@ -306,15 +306,15 @@ it('over a file, the same card; one card at a time: a file\'s own error wins, an
   show({ server: calls({ dismiss: async () => failed('disk_full', 100, { dismissed: true }) }), initial: failed('disk_full'), file: FILE,
     renderer: failing });
   await opened();
-  expect(cards().map(card => card.querySelector('h2')!.textContent)).toEqual(['Couldn’t update the model']);
+  expect(cards().map(card => card.querySelector('h2')!.textContent)).toEqual(['Couldn’t read the latest version']);
   // The file's put away: its icon first, and the update's card, which waited, shows.
   await act(async () => { fireEvent.click(within(cards()[0]).getByRole('button', { name: 'Dismiss' })); });
   expect(cards().map(card => card.querySelector('h2')!.textContent)).toEqual(['Couldn’t update to 0.9.1']);
   await act(async () => { fireEvent.click(within(cards()[0]).getByRole('button', { name: 'Dismiss' })); });
-  expect([cards(), rightHand()]).toEqual([[], ['Couldn’t update the model', 'Couldn’t update to 0.9.1', 'Update to 0.9.1']]);
+  expect([cards(), rightHand()]).toEqual([[], ['Couldn’t read the latest version', 'Couldn’t update to 0.9.1', 'Update to 0.9.1']]);
   // The file's brought back: it takes the screen, and the update's stays behind its icon.
-  await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Couldn’t update the model' })); });
-  expect(cards().map(card => card.querySelector('h2')!.textContent)).toEqual(['Couldn’t update the model']);
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Couldn’t read the latest version' })); });
+  expect(cards().map(card => card.querySelector('h2')!.textContent)).toEqual(['Couldn’t read the latest version']);
 });
 
 it('the failure comes from the server: a page loaded afresh says it, and one that comes back to the page reads it', async () => {

@@ -12,14 +12,13 @@ import { useDocument } from './useDocument.js';
 afterEach(() => { cleanup(); vi.useRealTimers(); vi.clearAllMocks(); });
 
 type Change = { type: string; [key: string]: unknown };
-/** A backend of one document, `a`: its version now, its build, and `say(change)` to its watchers. */
-function backend({ version = 'v1', watched = true, build = null as unknown } = {}) {
+/** A backend of one document, `a`: its version now, and `say(change)` to its watchers. */
+function backend({ version = 'v1', watched = true } = {}) {
   const watchers = new Set<(change: Change) => void>();
-  const state = { version, build, missing: false, fail: null as unknown };
+  const state = { version, missing: false, fail: null as unknown };
   const documentAt = (at: string) => ({
     id: 'a', kind: 'xbf', name: 'a.xbf', version: at, files: [{ name: 'a.xbf', size: 1, version: at }],
     read: vi.fn(async () => new Uint8Array([1])),
-    ...(state.build ? { build: state.build } : {}),
     ...(watched ? { watch: (onChange: (change: Change) => void) => { watchers.add(onChange); return () => watchers.delete(onChange); } } : {}),
   });
   const documents = {
@@ -176,13 +175,17 @@ it('says a document gone, and asks its host once to reload; one that comes back 
   none.unmount();
 });
 
-it('says the build its backend reads with the document, and each build change it hears', async () => {
-  const { documents, say } = backend({ build: { state: 'failed', progress: null, failure: { error: 'ValueError: too thick' } } });
-  const hook = renderHook(() => useDocument<Value>({ documents, file: '/m/a.xbf', read: reader() }));
-  await vi.waitFor(() => expect(hook.result.current.build).toMatchObject({ state: 'failed' }));
-  const frame = { kind: 'build', stage: 'run', detail: '', done: 1, total: 3 };
-  act(() => say({ type: 'build', build: { state: 'building', progress: frame, failure: null } }));
-  expect(hook.result.current.build).toEqual({ state: 'building', progress: frame, failure: null });
+it('says nothing of a build: one that fails writes no new version, and the value on screen stays as it was', async () => {
+  const { documents, say } = backend();
+  const read = reader();
+  const hook = renderHook(() => useDocument<Value>({ documents, file: '/m/a.xbf', read }));
+  await vi.waitFor(() => expect(hook.result.current.version).toBe('v1'));
+  const shown = hook.result.current.value;
+  // What a backend might say of a build is none of the page's: only the file it writes is.
+  act(() => say({ type: 'build', build: { state: 'failed', progress: null, failure: { error: 'ValueError: too thick' } } }));
+  expect(hook.result.current).toMatchObject({ value: shown, version: 'v1', busy: false, updating: false, failure: null, progress: null });
+  expect('build' in hook.result.current).toBe(false);
+  expect(read).toHaveBeenCalledTimes(1);
   hook.unmount();
 });
 
@@ -434,8 +437,7 @@ it('hands each read callbacks that reach no value read: one kept past its read k
   }
   expect(handed).toHaveLength(8);
   // One more render, so that React's own copy of the state before holds the version on screen too.
-  act(() => say({ type: 'build', build: { id: 'b' } }));
-  await vi.waitFor(() => expect(hook.result.current.build).toEqual({ id: 'b' }));
+  hook.rerender();
   expect(queryObjects(Read)).toBe(1);
   hook.unmount();
 });

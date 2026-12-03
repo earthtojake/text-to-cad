@@ -256,7 +256,7 @@ lists that is not there is `gone`.
 (`viewCore()`, one per service). A document reaches a page through ONE interface whatever holds it
 ([docs/documents.md](docs/documents.md)): `documents.open(ref)` answers a `CadDocument` -- its id, kind, name, files
 (each with its size and opaque version), version, `read(name)` a file's bytes, `watch` where it can change, and, where
-its type and backend have them, its build, parameters (a preview at other values), exports and what this computer
+its type and backend have them, parameters (a preview at other values), exports and what this computer
 knows of it. It is the one thing the page knows of where a document comes from: the page parses no URL and builds
 none. An engine's client reads it by the engine's document routes (`client/engineDocuments.js`: `GET
 /api/documents/<id>` or `?path=`, its files at `GET /api/documents/<id>/file?name=`) with the client's own fetch,

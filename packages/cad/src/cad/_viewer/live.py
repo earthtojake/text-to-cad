@@ -10,11 +10,8 @@ reads any file
 (``watch``, renewed while the page shows it). A document no live worker lists is its file alone, found where a build
 said its id (``record.ids_lookup``) or where the library knows it.
 
-A build under way and a build that failed are read from the same record (``builds``): a worker building says, in its
-``state.json``, its last progress frame (``progress.py``), whose ``outputs`` name the ``.xbf`` of the model it is at,
-and none while its script loads, when every document it lists is being built again; once it has answered, a document
-its run failed is listed with what failed (``failed``), until a build of it succeeds. Nothing is written for the
-viewer: a worker that dies is gone from the record (its lock let go), and what it said with it.
+The viewer reads no build: a page follows its document's file on disk and says only its own loading. Nothing is
+written for the viewer: a worker that dies is gone from the record (its lock let go), and what it said with it.
 
 What a page asks of a model beyond its file goes to its worker, found by the document's id, over the worker's
 door: the parameters its last run recorded (``parameters``) and a look at other values of them (``Previews``).
@@ -30,11 +27,11 @@ import secrets
 import threading
 import time
 from collections import OrderedDict
-from typing import Any, Iterable
+from typing import Any
 
 from cad._engine import record
 
-__all__ = ["LIVE", "LiveModels", "PREVIEW_IDLE", "Previews", "builds"]
+__all__ = ["LIVE", "LiveModels", "PREVIEW_IDLE", "Previews"]
 
 # How long a preview is held with nothing reading it, in seconds: a page that closed without dropping its own.
 PREVIEW_IDLE = 120.0
@@ -209,51 +206,6 @@ class LiveModels:
             leases, self.leases, self.watching = list(self.leases.values()), {}, {}
         for lease in leases:
             lease.drop()
-
-
-def builds(idents: Iterable[str]) -> dict[str, dict[str, Any]]:
-    """Each model document of ``idents`` (ids), its build as the live workers' record says it (the module):
-    ``{"id", "state": "building" | "failed" | "idle", "progress", "failure"}``. ``building`` while a live worker's
-    build is at it, ``progress`` its last frame; ``failed`` where the worker that listed it last failed to build it and
-    its ``.xbf`` is the one that worker's build left, ``failure`` what failed (``{"model", "error", "progress",
-    "reportable"}``: ``reportable``, whether the error is a mistake in cad's own code); ``idle`` otherwise. A worker
-    building says no failure of its documents until it answers."""
-    from cad._engine.ids import file_id
-
-    found = {ident: {"id": ident, "state": "idle", "progress": None, "failure": None} for ident in idents}
-    if not found:
-        return found
-    failed: dict[str, dict[str, Any]] = {}
-    for seen in record.alive():
-        documents = seen.state.get("documents")
-        documents = documents if isinstance(documents, dict) else {}
-        if seen.state.get("state") == "building":
-            frame = seen.state.get("progress")
-            frame = frame if isinstance(frame, dict) and frame.get("kind") == "build" else None
-            outputs = [file_id(path) for path in (frame or {}).get("outputs") or ()
-                       if isinstance(path, str) and path.endswith(".xbf")]
-            for ident in outputs or documents:
-                if ident in found:
-                    found[ident] = {"id": ident, "state": "building", "progress": frame, "failure": None}
-            continue
-        for ident, row in documents.items():
-            if ident in found and isinstance(row, dict) and isinstance(row.get("failed"), dict) and _written(row):
-                failed[ident] = row["failed"]
-    for ident, said in failed.items():
-        if found[ident]["state"] == "idle":
-            found[ident] = {"id": ident, "state": "failed", "progress": None, "failure": _failure(said)}
-    return found
-
-
-def _failure(said: dict[str, Any]) -> dict[str, Any]:
-    """What failed, as a page says it (``builds``): the error, told as the verbs tell it, judged a mistake in cad's
-    own code or the model's by the rule telemetry counts a crash by (``analytics.told_signature``)."""
-    from cad._telemetry import recorder as analytics
-
-    told = said.get("told")
-    reportable = isinstance(told, dict) and analytics.told_signature(told, "build") is not None
-    return {"model": said.get("model"), "error": said.get("error"), "progress": said.get("progress"),
-            "reportable": reportable}
 
 
 # The viewer's one reader of the live workers (``cad._viewer.service``, its application's).

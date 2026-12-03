@@ -49,7 +49,7 @@ the file's digest; the viewport reads "Reading drawing". What the
 kernel measures of an element is asked of the core when a person asks (the document's `facts`), never
 extracted ahead.
 
-## 2. Following an active build
+## 2. Following the file a build writes
 
 Once a version is on screen the page follows the document's changes (`watch`: the web's one event stream, the CAD
 app's sync; a document with no `watch` is read once): a build that rewrites the document, or a STEP written again,
@@ -57,9 +57,9 @@ is said at once, and the document is opened again at its new version. The new ve
 part is meshed once per geometry key, so only the parts the edit changed are meshed, and
 every other part keeps its buffer and the geometry already uploaded. The new scene replaces
 the old when it is ready, so the old one stays on screen meanwhile, reported as an update --
-the build's own stage while it runs ("Building geometry…", "Writing files 1/5…": the engine's
-progress event, said by its key, [view-updates](view-updates.md#status-placement)), then
 "Updating model…" while the new version is read -- never as the loading screen, and the camera
-stays where it is. An engine
+stays where it is. The page says only its own loading: a build running is nothing to it until the
+file it writes is read, and a build that fails writes nothing, so the model on screen stays and
+nothing is said. An engine
 that stopped answering is waited for by the host's events port, which says when it is back and then says the
 document's state again, so a version written meanwhile is read.

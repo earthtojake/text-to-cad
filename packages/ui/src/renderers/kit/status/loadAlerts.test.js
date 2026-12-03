@@ -1,36 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { buildFailedAlert, coreFailedAlert, documentAlert, failureAlert, unreadVersionAlert } from "./loadAlerts.js";
+import { coreFailedAlert, documentAlert, failureAlert, unreadVersionAlert } from "./loadAlerts.js";
 
 /** A drawing's load whose first read failed with `error`, said by the one composer. */
 const drawingFailureAlert = (name, error, _t, { openInBrowser = null } = {}) => documentAlert({ value: null, failure: error ? { error, version: "" } : null },
   { name, drawing: true, openInBrowser });
-
-test("a failed build is said over the model on screen: what was raised, the traceback in the details", () => {
-  const failed = { model: "demo.py::demo", progress: { kind: "build", stage: "body", job: "demo.py::demo", outputs: [], detail: "base", done: 0, total: null, elapsedMs: 9 },
-    error: "Traceback (the model's frames):\n  File \"demo.py\", line 17, in block\n    raise ValueError(...)\nValueError: base has no height" };
-  const over = buildFailedAlert("XBF/demo.xbf", failed, true);
-  assert.equal(over.title, "Couldn’t update the model");
-  assert.equal(over.reason, "ValueError: base has no height");
-  assert.ok(over.details.includes("Model: demo.py::demo\nStage: Building geometry · base"));
-  assert.ok(over.details.endsWith(failed.error));
-  // The last version that built stands, so the card is no block (it can be put away); with none, it is the view.
-  assert.equal(over.blocking, false);
-  const alone = buildFailedAlert("XBF/demo.xbf", { error: "" }, false);
-  assert.deepEqual([alone.title, alone.blocking, alone.reason], ["Couldn’t build the model", undefined, "The build returned no diagnostic."]);
-});
-
-test("a failed build is reported only when the engine says it is CAD's own mistake; any other is the model's to correct", () => {
-  const error = "AssertionError: ('disconnected', 'PLYF01', 3)";
-  const alert = reportable => buildFailedAlert("XBF/demo.xbf", { model: "demo.py::demo", error, reportable }, true);
-  assert.equal(alert(false).reportable, false);
-  assert.equal(alert(false).recovery, "Correct the error in the model’s source: the view updates when a build succeeds.");
-  assert.equal(alert(true).reportable, undefined);
-  assert.equal(alert(true).recovery, "This error comes from CAD itself, not from the model’s code. Please report it with the details below.");
-  // A record that does not say (an engine before it) is reportable, as every failure was.
-  assert.equal(alert(undefined).reportable, undefined);
-  assert.equal(alert(undefined).recovery, "Correct the error in the model’s source: the view updates when a build succeeds.");
-});
 
 test("a request that failed says what it was doing in words, and keeps the client's name for it in the details", () => {
   const lost = failureAlert("741015b2", "Failed to fetch", { kind: "network", operation: "engine-document", detail: "Failed to fetch" });
@@ -140,15 +114,13 @@ test("a family's own words say a failure over the value on screen; a refusal tha
   assert.match(said.details, /Operation: plotting/);
 });
 
-test("the one composer says a load in its order: a failed build, then a value lacking some of its parts, then a later version unread", () => {
+test("the one composer says a load in its order: a value lacking some of its parts, then a later version unread", () => {
   const retry = () => {};
   const partial = { title: "A mesh could not be read", message: "arm.stl is missing, so its link is not drawn.", details: "arm.stl: 404" };
-  const shown = { value: {}, failure: null, faulted: null, gone: false, build: null, retry };
+  const shown = { value: {}, failure: null, faulted: null, gone: false, retry };
   assert.deepEqual(documentAlert(shown, { name: "arm.urdf", partial }),
     { severity: "warning", kind: "partial", title: partial.title, message: partial.message, details: partial.details, blocking: false });
   assert.equal(documentAlert({ ...shown, value: null }, { name: "arm.urdf", partial }), null, "with nothing on screen there is nothing partial");
-  const failed = { ...shown, build: { state: "failed", progress: null, failure: { error: "ValueError: too thick" } } };
-  assert.equal(documentAlert(failed, { name: "arm.urdf", partial }).kind, "build");
   const unread = { ...shown, failure: { error: new Error("x"), version: "v2" } };
   assert.equal(documentAlert(unread, { name: "arm.urdf", partial }).kind, "partial");
   assert.equal(documentAlert(unread, { name: "arm.urdf" }).kind, "unread-version");

@@ -42,7 +42,7 @@ test('a document is opened by one read, by its id or its absolute path, and is i
   for (const document of [byId, byPath]) {
     assert.deepEqual([document.id, document.kind, document.name, document.version], [ID, 'xbf', 'bracket.xbf', 'doc-1']);
     assert.deepEqual(document.files, [{ name: 'bracket.xbf', size: 3, version: 'f-1' }]);
-    assert.deepEqual(document.build, { state: 'idle', progress: null, failure: null });
+    assert.equal('build' in document, false, 'what a read says of a build is no part of the document');
     assert.equal(document.exports, undefined, 'no view core given: the page writes no export');
     assert.equal(document.local.path, '/m/bracket.xbf');
     assert.equal(document.parameters, undefined, 'no live worker holds its build: no rows, no preview');
@@ -110,7 +110,7 @@ test("a file's refusals keep what the engine said; one gone from the listing is 
   await assert.rejects(document.read('bracket.xbf'), error => error.failure.kind === 'network');
 });
 
-test('a document is watched through the events port: its new versions, its going and coming back, its build, the engine away and back', async () => {
+test('a document is watched through the events port: its new versions, its going and coming back, the engine away and back, and never a build', async () => {
   const events = port();
   const documents = createEngineDocuments({ fetch: async () => Response.json(READ), events });
   const document = await documents.open(ID);
@@ -130,13 +130,12 @@ test('a document is watched through the events port: its new versions, its going
   events.say('document', { id: ID, version: 'doc-2', files: READ.files });
   assert.deepEqual(heard, [
     { type: 'version', version: 'doc-2', files: READ.files },
-    { type: 'build', build: { state: 'building', progress: { kind: 'build', stage: 'run' }, failure: null } },
     { type: 'gone' },
     { type: 'refused', error: 'no document is here by that id' },
     { type: 'connection', connected: false },
     { type: 'connection', connected: true },
     { type: 'version', version: 'doc-2', files: READ.files },
-  ], 'the version it was read at is no news, another document none of its; back at the same version after it went is');
+  ], 'the version it was read at is no news, another document none of its, a build none; back at the same version after it went is');
   stop();
   assert.equal(events.subscriptions.size, 0);
 });

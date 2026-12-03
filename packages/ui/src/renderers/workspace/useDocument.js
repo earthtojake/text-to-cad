@@ -20,7 +20,7 @@ const pause = (ms, signal) => new Promise((resolve, reject) => {
 });
 
 const IDLE = Object.freeze({ document: null, value: null, version: "", busy: true, progress: null, failure: null, faulted: null,
-  gone: false, build: null, previewing: null, previewValue: null, previewVersion: "", previewFailure: null });
+  gone: false, previewing: null, previewValue: null, previewVersion: "", previewFailure: null });
 
 /**
  * ONE document on screen, for every renderer: opened through its host's documents (`CadDocuments`, `@cad/core/client`:
@@ -48,7 +48,6 @@ const IDLE = Object.freeze({ document: null, value: null, version: "", busy: tru
  * - **Gone.** A document no longer there (its open or a read refused as missing, or a `gone` change) is `gone`, and
  *   `onGone` is told once: the host is asked to reload (the file viewer then says what became of the file). Should it
  *   come back, at any version, it is opened and read again.
- * - **Build.** A backend that builds the document says its build (`CadDocument.build`, then `build` changes): `build`.
  * - **Refused.** A backend that would not watch it (`refused`, in its words) leaves its changes unheard: that is the
  *   load's `failure` (the value on screen kept), until the next attempt (Retry) asks again; a read that lands meanwhile
  *   does not clear it.
@@ -216,7 +215,6 @@ export function useDocument({ documents, file, read, release = () => {}, adopt =
           if (reading && reading.version !== change.version) { superseded = true; reading.controller.abort(SUPERSEDED); }
           wake();
         } else if (change.type === "gone") goneNow();
-        else if (change.type === "build") setState(current => ({ ...current, build: change.build }));
         // The backend would not watch it: its changes go unheard, which is said until the next attempt asks again.
         else if (change.type === "refused") {
           const failure = { error: Object.assign(new Error(change.error), { code: "cad-watch-refused" }), version: "", retryable: true, stopped: false };
@@ -251,8 +249,7 @@ export function useDocument({ documents, file, read, release = () => {}, adopt =
             if (wasGone) { wasGone = false; force = true; }
             document = opened;
             held.current.toldGone = false;
-            setState(current => ({ ...current, document: current.value === null ? opened : current.document, gone: false,
-              build: opened.build ?? null }));
+            setState(current => ({ ...current, document: current.value === null ? opened : current.document, gone: false }));
           }
           if (force || document.version !== held.current.version) {
             force = false;
@@ -354,7 +351,7 @@ export function useDocument({ documents, file, read, release = () => {}, adopt =
   return {
     document: state.document, value: state.value, version: state.version, busy: state.busy,
     updating: state.busy && state.value !== null, progress: state.value !== null ? null : state.progress,
-    failure: state.failure, faulted: state.faulted, gone: state.gone, build: state.build,
+    failure: state.failure, faulted: state.faulted, gone: state.gone,
     previewing: state.previewing, previewFailure: state.previewFailure, drawn,
     drawnVersion: state.previewing ? state.previewVersion : state.version, retry,
   };

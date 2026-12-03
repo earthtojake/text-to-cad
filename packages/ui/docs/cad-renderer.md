@@ -175,7 +175,7 @@ calls one hook; the shell owns the rest.
 | `fileView.js` | The file's view `{ version, camera, display, preview, playback, renderer }`, read forgivingly and written exactly: the camera (restored in place of the open-time fit; null fits), the Display settings, Preview's Render settings (`preview`), the playback settings (`tools/playbar/playbackPreferences.js`), and the renderer's own slices, each `{ signature, value }` and restored only under the signature the renderer declares now (`readFileView(raw, signatures)`); the camera, the display, the preview and the playback are always kept. The host keys it `[file path, renderer id]` in the tab store, which keeps it for the file on screen alone. Not in it: the tool in hand, a selection, measurements, ink, Preview, a routine's time — every open starts those afresh. |
 | `liveBinding.ts` | `attachLiveBinding`: the live command surface. Base commands (`readState`, `setCamera`, `resetCamera`, `setDisplaySettings`, `capture`, `thumbnail`) mean the same for every renderer; a renderer ADDS commands by name and DECLINES the known host commands (`HOST_LIVE_COMMANDS`) that make no sense for it with the sentence the caller reads. Binding fails when a renderer does neither. |
 | `promptContext.js` | `createViewPromptContext` (a snapshot and what it depicts) and `promptDeliveryError`. A renderer with a reference vocabulary of its own passes `promptContext` instead, and may then return that vocabulary from `promptReferences`. |
-| `loadReport.js` | `shellLoadReport`: what the shell asks the status kit about one document load, as one pure function, and all it returns is the loading presentation over the viewport. A renderer whose document is a plain download passes `load` and nothing more. One whose document can be EDITED or PREVIEWED while it is open knows more than the shell can: `load.editPending` (queued work of the person's own, with nothing of it on screen), `load.currentPreview` (that work IS what is drawn, so the wait is over even though the write is not) and `load.finding` (the file is not even located yet). An alert is `load.alert`, which the frame draws as the alert card (`ViewerAlertCard`: every alert; one the model survives, a warning beside it included, can be dismissed). |
+| `loadReport.js` | `shellLoadReport`: what the shell asks the status kit about one document load, as one pure function, and all it returns is the loading presentation over the viewport. Every renderer passes `load`: its own reads alone (`busy`, `updating`, `progress`), and `load.finding` where the file is not even located yet. An alert is `load.alert`, which the frame draws as the alert card (`ViewerAlertCard`: every alert; one the model survives, a warning beside it included, can be dismissed). |
 | `useViewerShortcuts.js` | Which mounted viewer an Escape or a ⌘C / Ctrl+C belongs to (focus inside it, or the page after a press inside it); the renderer says what Escape means, and a copy is the active tool's (the drawing tools' view with its annotations, else the selection's references, `copySelection`). The order is [the viewer's](viewer-ux.md#keyboard). |
 | `viewportLayout.js` | The chrome's geometry: its inset from the viewer's edges (`VIEWPORT_INSET_PX`, 8px), the strip's row (`VIEWPORT_TOP_BAR_PX`, 48px, which the status takes where there is no strip; the bar itself `STRIP_BAR_PX`, 40px), the cube's size and place (`VIEWPORT_CUBE_SIZE`, 6rem; top-right, 2px from the right, `VIEWPORT_CORNER_INSET_PX`, and `VIEWPORT_CUBE_TOP`, 8px off the top as the strip is, plus `--cad-viewport-corner-top`, which a host whose control floats over that corner sets to lower it clear), the tool column's bottom (`VIEWPORT_STACK_BOTTOM`: clear of Quick Edit's row), and where a flat view's zoom stands (`viewCornerLayout()`'s `pill`: its outer edge the corner's inset from the right edge, `chromeInset.js`'s `CORNER_INSET_PX`, its middle on the strip's, `STRIP_BAR_PX`). The corner, at the top-right (the bottom row is Quick Edit's), holds the camera's own control alone: a 3D view's cube (the viewport's) or a flat view's "100%" zoom dropdown (`ZoomControl.jsx`) ([the tool strip and the corner](viewer-ux.md#the-tool-strip-and-the-corner)). |
 | `useStageViewport.js` | A `ShellViewport` outside the shell: the applied view settings as its props (`useStageView`, Preview's view's) and the projection's control (`projectionControl`, the shell's too). |
@@ -333,12 +333,13 @@ What it does for every renderer:
   Retry.
 - **Stop, Retry, the engine back.** Stop on a first read past ten seconds; Retry reads afresh; when the host's events
   port says the engine is back (`connection`, which every host says), a failure that may pass is retried by itself.
-- **Gone, refused, build, preview.** A document gone asks the host to reopen once, and is read again if it comes back;
-  a watch the backend refused is the load's failure until the next attempt (a read landing does not clear it); its
-  build as its backend says it; a preview read with what is held and drawn over the document.
+- **Gone, refused, preview.** A document gone asks the host to reopen once, and is read again if it comes back;
+  a watch the backend refused is the load's failure until the next attempt (a read landing does not clear it); a
+  preview read with what is held and drawn over the document. A build is none of the load's: only the file it writes
+  is, and a build that fails writes nothing, so the value on screen stays and nothing is said.
 
 `documentAlert(load, { name, t, drawing, words, empty, sliced, picture, openInBrowser, partial })` says, in
-this order: a frame that refuses the reader, the open or first read failed, the last build failed, a
+this order: a frame that refuses the reader, the open or first read failed, a
 value on screen lacking some of its parts (`partial: { title, message, details? }`, the family's own words: one robot
 mesh missing, a schematic's sheet that would not plot), a later version unread, the value's reader broken since,
 nothing to draw (`empty`), or a slicer's print file (`sliced`); `drawing` says it of a drawing, `words` are a family's
@@ -354,8 +355,8 @@ a reader never writes them and copies before it hands them to a Worker (the view
 `loadXbfDocument(document, { core, previous })` then `createXbfScene`, its value `{ document, scene }`, released by
 `releaseXbf` (the scene, then the document); a preview's read takes the document's parts and the preview's before it,
 and the document's word on its parameters. `adoptXbf` counts a file's parts for its Recents row and hears the core
-fail. The renderer draws `load.drawn`, gives the shell `load: { busy, updating, editPending: build building,
-progress: load.progress || the build's frame, alert: documentAlert(load, …) }`, hands Export `load.document.exports`
+fail. The renderer draws `load.drawn`, gives the shell `load: { busy, updating,
+progress: load.progress, alert: documentAlert(load, …) }`, hands Export `load.document.exports`
 at `load.version`, and the Params tab `load.document.parameters`. The DXF renderer is the same with
 `dxf/drawingReader.js` (its value `{ document, drawing }`) and `documentAlert`'s `drawing`; the mesh renderer with
 `mesh/meshReader.js` (an STL, a 3MF, a GLB: its value says which, and its scene) and `documentAlert`'s `empty` and

@@ -48,7 +48,7 @@ A stage opens with a frame of its own; the frames a stage says as its count move
 measured) come at least 100 ms apart (`progress.INTERVAL`), the latest held one sent when
 the interval is up, so a job of a thousand small steps sends a frame an interval and a job's last
 state is always its last frame. The end of a job is no stage: it is the job's answer on the same
-channel -- a build's report, the page's `building` null, the verb's `wrote` line, an operation's
+channel -- a build's report, the verb's `wrote` line, an operation's
 `succeeded`. No frame is a guess: a stage is said where the job reaches it, never on a timer, and a
 stage with no countable units says its stage alone.
 
@@ -79,8 +79,8 @@ times a second), where any process reads where a build is. The run passes it on 
 with its time, the one in flight repainted in place -- and nothing when it is not (`progress.Bar`;
 `api.build_script(progress=)` takes the frames instead, `False` none); a build in the run's own process says
 its frames the same way. A run killed meanwhile (a shell's time limit) leaves its build running, nothing
-cancelled, and a rerun waits for it in the worker's line. A page hears them from the same `state.json`
-(**The page's stream**), and reads the document's file again once the build rewrote it.
+cancelled, and a rerun waits for it in the worker's line. A page hears none of them: it reads the document's
+file again once the build rewrote it (**The page's stream**).
 
 Each model's report holds its last frame (`progress`), so a failed build
 says where it was; a worker that dies during a build fails it with where it was in the words.
@@ -95,22 +95,14 @@ measuring a volume per part, in the process that asks (`api._summary`). `cad exp
 snapshot` and `cad inspect` draw them as `python model.py` draws a build's: the one bar, on a
 terminal, nothing piped (`api.export(progress=)`, `api.snapshot(progress=)` and
 `api.inspect(progress=)` take the frames instead, `False` none, as `build_script` does). An export's or a
-snapshot's frames are the request's, never its document's build: no page is woken by them.
+snapshot's frames are the request's: no page is woken by them.
 
 **The page's stream.** A page's event stream (`GET /api/events`, **Wire format**) says a document's files' changes
-as its `document` events, whoever wrote them. Its `build` events, `{"id", "state", "progress", "failure"}`, and the
-document's read's `build` say a model's build as the workers' record says it (`cad._viewer.live.builds`), read
-at the watcher's every look: nothing is written for a page, and no build waits on one. A live worker whose state is
-`building` builds the documents its last frame's `outputs` name (an `.xbf`), and every document it lists while its
-frame names none (its script loading): `building`, `progress` that frame. Once it has answered, a document its run
-failed is listed with what failed (`failed`: the model, its error, the frame it reached; one the worker never built
-is listed from then on), and the page hears `failed`, `failure` `{"model", "error", "progress", "reportable"}`
-(`reportable`: a mistake in cad's own code, by the rule telemetry counts a crash by), until a build of it succeeds,
-its worker builds again or its `.xbf` is another process's. A failure with no report -- a script that defines no
-model -- marks the documents its last frame names, every one where it names none. A worker that dies is gone from the
-record with its lock, and its pages hear `idle`; a build with no worker (`CAD_WORKER=0`) says nothing to a page. No
-other job is a `build` event: a page reads a STEP itself, as it reads an `.xbf`, so its open reads nothing and waits
-on no import.
+as its `document` events, whoever wrote them, and nothing of any job: the viewer reads no build from the workers'
+record and sends no build's frames, so a page says only its own loading (reading its file, meshing, drawing). A build
+running is nothing to a page until the file it writes is read, and the model on screen stays meanwhile; a build that
+fails writes nothing, so the page keeps the model it shows and says nothing (the run that asked says what failed). A
+page reads a STEP itself, as it reads an `.xbf`, so its open reads nothing and waits on no import.
 A file's version is its state (its inode, size, modification time and, but on Windows, change time: `ids.stamp`): the viewer
 looks at them each time the file is asked for and at least twice a second while a page's stream names it (by the
 engine's one watcher), and the page reads the file again when they changed -- whatever program wrote it, a model's run writing

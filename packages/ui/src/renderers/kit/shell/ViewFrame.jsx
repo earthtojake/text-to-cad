@@ -2,7 +2,7 @@ import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { cn } from "@cad/ui/utils";
 import ViewerAlertCard from "../status/ViewerAlertCard.jsx";
 import ViewerLoadingOverlay from "../status/ViewerLoadingOverlay.js";
-import { ViewPreviewLabel, ViewUpdateStatus } from "../status/ViewUpdateStatus.jsx";
+import { ViewUpdateStatus } from "../status/ViewUpdateStatus.jsx";
 import FloatingToolBar, { StripTouchProvider } from "../tools/FloatingToolBar.js";
 import PreviewChrome from "../tools/PreviewChrome.jsx";
 import { ToolbarTooltipScope } from "@cad/ui/primitives/toolbar-button";
@@ -119,7 +119,6 @@ export default function ViewFrame({ rootRef = null, surface = null, className = 
   const statusScheme = previewing ? (preview?.scheme ?? scheme) : scheme;
   const statusNode = !status || (chromeHidden && alert?.alert) ? null : <div className={cn("pointer-events-none flex max-w-full items-center gap-2", statusScheme)}
     data-viewport-status="" data-scheme={statusScheme ?? undefined}>
-    {status.preview ? <ViewPreviewLabel /> : null}
     <ViewUpdateStatus status={status.update ?? IDLE_STATUS} onRetry={status.onRetry ?? undefined} className="rounded-md bg-background/95 px-1 py-0.5 shadow-sm" />
   </div>;
   const ownRoot = useRef(null);

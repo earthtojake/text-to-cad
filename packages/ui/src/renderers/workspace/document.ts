@@ -1,4 +1,4 @@
-import type { CadDocument, CadDocumentBuild, CadDocuments } from '@cad/core/client';
+import type { CadDocument, CadDocuments } from '@cad/core/client';
 
 /**
  * What a reader is given beside the document (`DocumentReader`): what was read before and is still held -- the value
@@ -72,8 +72,6 @@ export interface DocumentLoad<T> {
   faulted: unknown;
   /** The document is no longer there: the host is asked to reload. */
   gone: boolean;
-  /** Its build, where its backend builds it. */
-  build: CadDocumentBuild | null;
   /** The preview drawn now (its document's id), else null. */
   previewing: string | null;
   /** A preview that could not be read, else null. */
