@@ -253,7 +253,7 @@ answer to a capture. Its arguments, each but `view`, `surface` and `app` left ou
 
 `events` and `cursor` are those of `events_since` for what `watch` names (the stream's first events where it gives
 no cursor or one given for another `watch`, else what changed since), and come only where it names a `watch`. A name
-the engine refuses (an id that is no document's, a place that is none, a job it does not hold) is said in
+the engine refuses (an id that is no document's, a place that is none, any export, which names no job) is said in
 `watchError`, one entry each, and the others are watched and answered; a `watch` it cannot read at all is one entry
 `{"kind": "watch", "error"}`. The agent's `requests` come regardless. What it watches stays watched while it syncs.
 A show (`requests`' `launch`) is the page's alone and carries the document's read, `document`. A capture's PNG is at
