@@ -544,10 +544,10 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     if plan.kind == "script":
         # The script's worker started by the environment's Python while the program starts, never waited for: its
-        # first model call finds it loading the kernel, or loaded (``cad.engine.workers.prestart``).
+        # first model call finds it loading the kernel, or loaded, or alive already (``cad.engine.workers.prestart``).
         from cad.engine import workers
 
-        workers.prestart(plan.target, env.python, dict(os.environ))
+        workers.prestart(plan.target, env.python, dict(os.environ), env.prefix)
     sys.stdout.flush()
     return _start(command)
 

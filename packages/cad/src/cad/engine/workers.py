@@ -17,7 +17,7 @@ or another user's, a start or a door that fails (a sandbox that refuses the bind
 builds in its own process (``api._built``).
 
 ``prestart(script, python)`` is ``cad run``'s: the same start, by the environment's own interpreter, not awaited,
-so the worker loads the kernel while the program starts.
+so the worker loads the kernel while the program starts; none where that worker answers already.
 
 The requests and their answers are the worker's (``worker.serve``): a request is one frame, and its answer is
 frames, a ``log`` or a ``progress`` while it works, then one ``done`` or ``failed``. A connection that ends
@@ -68,15 +68,18 @@ class WorkerLost(ConnectionError):
         self.reason = reason
 
 
-def key(script: str | os.PathLike) -> str:
-    """The key of ``script``'s worker in this Python (the module's docstring): 16 hexadecimal characters."""
+def key(script: str | os.PathLike, python: str | None = None, prefix: str | None = None) -> str:
+    """The key of ``script``'s worker in this Python, or in the interpreter ``python`` of the environment at
+    ``prefix`` (the module's docstring): 16 hexadecimal characters."""
     from cad.engine.client import environment
     from cad.engine.ids import canonical
     from cad.engine.previous import version
 
+    if python is None or prefix is None:
+        python, prefix = sys.executable, sys.prefix
     environ = environment()  # a relative PYTHONPATH as this process resolves it
     restarts = [f"{name}={environ.get(name, '')}" for name in sorted(places.RESTARTS)]
-    material = "\0".join([canonical(script), os.path.realpath(sys.executable), sys.prefix, *restarts, version()])
+    material = "\0".join([canonical(script), os.path.realpath(python), prefix, *restarts, version()])
     return hashlib.sha256(material.encode("utf-8", "surrogatepass")).hexdigest()[:16]
 
 
@@ -317,12 +320,19 @@ def spawn(script: str | os.PathLike, item: record.Entry, *, module: str = MODULE
     return process
 
 
-def prestart(script: str | os.PathLike, python: str, env: dict[str, str] | None = None) -> None:
+def prestart(script: str | os.PathLike, python: str, env: dict[str, str] | None = None,
+             prefix: str | None = None) -> None:
     """``script``'s worker started by the interpreter ``python`` (an environment's, ``cad run``'s), in ``env``
     (this process's by default): a short process of that Python's that starts it as ``reach`` would, and none
     of it waited for. Nothing is said where it cannot start: the program's own first build then starts one. It
     stands in its Python's own folder, never in the caller's, as the worker stands in its entry's: a process left
-    standing in a person's folder holds it on Windows, where the folder cannot then be removed or renamed."""
+    standing in a person's folder holds it on Windows, where the folder cannot then be removed or renamed. With the
+    folder of ``python``'s environment (``prefix``), none is started where that worker answers already."""
+    if prefix is not None:
+        found = _dial(record.entry(key(script, python, prefix)))
+        if found is not None:
+            found.close()
+            return
     try:
         subprocess.Popen([python, "-P", "-m", __name__, "--start", os.path.abspath(script)],
                          stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
