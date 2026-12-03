@@ -25,12 +25,26 @@ class ProfilingTest(unittest.TestCase):
         state = tempfile.TemporaryDirectory(prefix="eng-", dir="/tmp" if os.name != "nt" else None)
         cls.addClassCleanup(state.cleanup)
         cls.enterClassContext(mock.patch.dict(os.environ, {"CAD_ENGINE_DIR": state.name}))
-        # A warm worker keeps its cwd open on Windows. Stop this class's own engine
-        # before removing any fixture directory; all cases still share its warm daemon.
-        cls.addClassCleanup(stop)
+        # A script's worker holds its lock in the engine folder until it goes, and Windows removes no open file:
+        # this class's own viewer and workers are stopped, and the workers awaited gone, before any folder goes.
+        cls.addClassCleanup(cls.stop_everything)
         from tests.python.support import viewer_service
 
         viewer_service.start()
+
+    @staticmethod
+    def stop_everything() -> None:
+        import time
+
+        from cad.engine import record, workers
+
+        stop()
+        workers.retire_all()
+        deadline = time.monotonic() + 60
+        while record.sweep() or record.entries():
+            if time.monotonic() > deadline:
+                raise AssertionError(f"workers left running: {[item.key for item in record.entries()]}")
+            time.sleep(0.05)
 
     def setUp(self) -> None:
         self.folder = self.root / self._testMethodName
