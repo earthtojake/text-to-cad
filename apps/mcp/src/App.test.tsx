@@ -485,28 +485,28 @@ it('settings changed elsewhere are heard on the sync, never read again on a focu
   expect(viewer.props!.shell!.appSettings![0]).toEqual(expect.objectContaining({ disabled: true, label: 'Telemetry (set by your environment)' }));
 });
 
-it('the update button: from the launch, outermost in the navbar; a click through the host, the engine going for it no banner, and the next release loaded in the card\'s place', async () => {
+it('no update button, a newer release offered or not; an update begun elsewhere is followed, the engine going for it no banner, and the next release loaded in the card\'s place', async () => {
   const { bridge, server } = host({ displayMode: 'fullscreen' });
+  const offered = host({ displayMode: 'fullscreen' });
+  const { unmount } = render(<App bridge={offered.bridge as any} server={offered.server as any}
+    launch={{ ...home, surface: 'sidebar', server: facts({ update: { version, latest: '99.0.0', state: 'idle' } }) }} />);
+  expect(viewer.props!.shell!.update).toBeNull();
+  unmount();
   const reload = vi.fn(async () => {});
   vi.stubGlobal('__cadShell', { reload });
   let reads = 0;
-  server.answers['/api/local/update'] = () => new Status(202, { release: version, instance: 'first',
-    update: { version, latest: '99.0.0', state: 'working' } });
   server.answers['/api/server'] = () => {
     reads += 1;
-    if (reads === 1) return facts({ update: { version, latest: '99.0.0', state: 'working', at: 5, asked: true } });
+    if (reads === 1) return facts({ update: { version, latest: '99.0.0', state: 'working', at: 5 } });
     if (reads === 2) throw new TypeError('the engine is gone');
     return facts({ release: '99.0.0', instance: 'second', update: { version: '99.0.0', latest: null, state: 'idle' } });
   };
   render(<App bridge={bridge as any} server={server as any}
-    launch={{ ...home, surface: 'sidebar', server: facts({ update: { version, latest: '99.0.0', state: 'idle' } }) }} />);
-  const button = () => viewer.props!.shell!.update as any;
-  expect(button().props.state.latest).toBe('99.0.0');
-  expect(server.asked('/api/server')).toEqual([]);  // it draws with the card: nothing read for it
-  await act(async () => { button().props.onUpdate(); });
-  expect(server.asked('/api/local/update')).toEqual([{}]);
-  await waitFor(() => expect(button().props.phase.phase).toBe('restarting'), { timeout: 5000 });
-  expect(reload).toHaveBeenCalledOnce();
+    launch={{ ...home, surface: 'sidebar', server: facts({ update: { version, latest: '99.0.0', state: 'working', at: 5 } }) }} />);
+  expect(viewer.props!.shell!.update).toBeNull();
+  await waitFor(() => expect(reload).toHaveBeenCalledOnce(), { timeout: 5000 });
+  expect(viewer.props!.shell!.update).toBeNull();
+  expect(server.asked('/api/local/update')).toEqual([]);
   expect(screen.queryByText(/stopped responding/)).toBeNull();
 });
 

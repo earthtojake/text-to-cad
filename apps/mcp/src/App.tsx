@@ -204,7 +204,8 @@ export default function App({ bridge, server, launch: initial }: { bridge: Bridg
   // What every page with an engine does alike (`@cad/ui/shell`): the person's language -- inferred from the host's
   // locale, else the frame's languages, until they choose one -- their usage stats answer, What's new, the appearance
   // (System is the host's theme; Light or Dark the person's, over it, for as long as this view is open), and cad's own
-  // update, from what the launch carried, the engine's facts heard as they change: once an engine of another release
+  // update -- never a button here (`button: false`): it is followed, and a failed one said, from what the launch
+  // carried, the engine's facts heard as they change: once an engine of another release
   // answers after an update the card followed, the card loads that release's app in its own place (the shell a host
   // keeps: `host/shell.ts`'s `reload`), which says it is updated, once, and suggests restarting the host app, which
   // reads a release's skills only as a session starts. A card whose shell cannot load another app says CAD was
@@ -215,7 +216,7 @@ export default function App({ bridge, server, launch: initial }: { bridge: Bridg
   const linkOrigin = useMemo(() => (paged ? () => engineOrigin.current : null), [paged]);
   const shell = useViewerShell({ workspace, tabStore, system: context.theme === 'dark' ? 'dark' : 'light',
     preferred: [context.locale, ...(navigator.languages ?? [navigator.language])], clipboard: frameClipboard,
-    origin: linkOrigin, update: { followed: FOLLOWED, restartForSkills: true, described: Boolean(initial.server),
+    origin: linkOrigin, update: { followed: FOLLOWED, restartForSkills: true, described: Boolean(initial.server), button: false,
       onRestarted: () => { if (!loadNextRelease(version)) setStale(true); } } });
   const { locale, updater } = shell;
   const updating = updater.phase.phase !== 'idle';

@@ -3,7 +3,8 @@
 // names documents, places and export jobs, or nothing (the engine's facts, the settings and the connection alone, which
 // every stream says); the stream names them all, and is opened again when what they name changes. It is closed
 // while the page is hidden (a browser gives an origin few connections, and a hidden page needs none) and opened again
-// when it is shown. Its first events are the current state of all it names, so a stream opened again is a page told
+// when it is shown: so the viewer counts the streams open as the pages in view (its status's `visible`), which cad's own
+// update waits on before it restarts the viewer. Its first events are the current state of all it names, so a stream opened again is a page told
 // everything again: nothing missed while it was closed stays missed. Where the engine is away the stream is tried
 // again, waiting longer each time, and every subscriber is told it went (`connection`, `{ connected: false }`; with
 // `refused: true` where an engine answers and refuses this page's token) and that it came back (`{ connected: true }`),

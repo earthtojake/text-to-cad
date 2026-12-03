@@ -61,6 +61,11 @@ export interface ShellUpdate {
   restartForSkills?: boolean;
   /** False where the host started with no description of the engine (a launch that carried none): it is read once. */
   described?: boolean;
+  /**
+   * False where the host shows no update button (the CAD app: cad updates itself by its hourly check, and a person
+   * asks with `cad update`); an update underway is followed and a failed one is the alert all the same.
+   */
+  button?: boolean;
 }
 
 /** The pieces of a `ViewerHost` a page's engine answers. */
@@ -231,8 +236,9 @@ export function useViewerShell({ workspace, tabStore, system, preferred, setting
       ...(read.home ? { home: read.home } : {}) })) } satisfies PromptFiles,
   }), [workspace, clipboard, origin, server]);
   const updating = updater.phase.phase !== 'idle';
-  const button = useMemo(() => (updater.shown ? createElement(UpdateButton, { state: updater.state, phase: updater.phase, onUpdate: updater.update }) : null),
-    [updater.shown, updater.state, updater.phase, updater.update]);
+  const offered = updates.button !== false;
+  const button = useMemo(() => (offered && updater.shown ? createElement(UpdateButton, { state: updater.state, phase: updater.phase, onUpdate: updater.update }) : null),
+    [offered, updater.shown, updater.state, updater.phase, updater.update]);
   const viewer = useMemo<ViewerShell>(() => ({ appSettings, colorScheme, language, update: button, alert: updater.alert, display,
     ...(updating ? {} : { whatsNew: { entry: whatsNew.entry, onDismiss: whatsNew.dismiss } }) }),
   [appSettings, colorScheme, language, button, updater.alert, display, updating, whatsNew.entry, whatsNew.dismiss]);
