@@ -44,6 +44,50 @@ def _stand_in(calls: list, *, child_error: Exception | None = None, leaves_a_dae
     return run
 
 
+def _popen(run):
+    """subprocess.Popen for the runner, which starts a file's interpreter with it (and waits on it under its guard):
+    the file run as ``run`` runs it."""
+    class Popen:
+        pid = 0
+
+        def __init__(self, argv, *, env, **kwargs) -> None:
+            run(argv, env=env, **kwargs)
+
+        def __enter__(self) -> "Popen":
+            return self
+
+        def __exit__(self, *_exc) -> None:
+            return None
+
+        def wait(self, timeout=None) -> int:
+            return 0
+
+        def kill(self) -> None:
+            pass
+
+    return Popen
+
+
+def _running(calls: list, **given):
+    """The runner's subprocess.run and subprocess.Popen stood in for (``_stand_in``, ``_popen``), recording ``calls``."""
+    return _Running(_stand_in(calls, **given))
+
+
+class _Running:
+    def __init__(self, run) -> None:
+        self.patches = [mock.patch.object(runner.subprocess, "run", side_effect=run),
+                        mock.patch.object(runner.subprocess, "Popen", _popen(run))]
+
+    def __enter__(self):
+        for patch in self.patches:
+            patch.start()
+        return self
+
+    def __exit__(self, *_exc) -> None:
+        for patch in reversed(self.patches):
+            patch.stop()
+
+
 class PythonTestRunnerIsolation(unittest.TestCase):
     def setUp(self) -> None:
         # Where nothing names an engine's folder, and the developer's own state (the guards below):
@@ -72,7 +116,7 @@ class PythonTestRunnerIsolation(unittest.TestCase):
     def test_each_file_has_an_engine_directory_of_its_own_never_the_developers(self):
         calls = []
         with mock.patch.dict(os.environ, {"CAD_ENGINE_DIR": "developer-engine"}), \
-                mock.patch.object(runner.subprocess, "run", side_effect=_stand_in(calls)), \
+                _running(calls), \
                 mock.patch.object(runner.sys, "stderr", io.StringIO()):
             runner.run_files(["first.py", "second.py"], str(REPO_ROOT), 2, False)
             self.assertEqual(os.environ["CAD_ENGINE_DIR"], "developer-engine")
@@ -95,7 +139,7 @@ class PythonTestRunnerIsolation(unittest.TestCase):
 
     def test_a_daemon_a_file_left_running_is_stopped_after_it(self):
         calls = []
-        with mock.patch.object(runner.subprocess, "run", side_effect=_stand_in(calls, leaves_a_daemon=True)), \
+        with _running(calls, leaves_a_daemon=True), \
                 mock.patch.object(runner.sys, "stderr", io.StringIO()):
             runner.run_files(["leaves.py"], str(REPO_ROOT), 1, False)
         (start_argv, start_env), (_file_argv, file_env), (stop_argv, stop_env) = calls
@@ -106,8 +150,7 @@ class PythonTestRunnerIsolation(unittest.TestCase):
 
     def test_a_failed_child_still_stops_its_daemon(self):
         calls = []
-        stand_in = _stand_in(calls, child_error=OSError("test child could not run"), leaves_a_daemon=True)
-        with mock.patch.object(runner.subprocess, "run", side_effect=stand_in), \
+        with _running(calls, child_error=OSError("test child could not run"), leaves_a_daemon=True), \
                 mock.patch.object(runner.sys, "stderr", io.StringIO()):
             with self.assertRaisesRegex(OSError, "test child could not run"):
                 runner.run_files(["failed.py"], str(REPO_ROOT), 1, False)

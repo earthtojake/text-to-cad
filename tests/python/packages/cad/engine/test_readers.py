@@ -35,6 +35,7 @@ class ReadersTest(unittest.TestCase):
         self.work = Path(tempfile.mkdtemp(prefix="work-", dir=self.folder))
         engine = Path(tempfile.mkdtemp(prefix="re-", dir="/tmp" if os.name != "nt" else None))
         patch = mock.patch.dict(os.environ, {"CAD_CACHE_DIR": str(self.work / "cache"), "CAD_ENGINE_DIR": str(engine),
+                                             "CAD_STATE_DIR": str(self.work / "state"),
                                              "CAD_READER": "", "CAD_ENGINE_READERS": ""})
         patch.start()
         self.addCleanup(shutil.rmtree, engine, True)
