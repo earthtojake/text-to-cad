@@ -13,33 +13,23 @@ its ``.xbf`` or the worker's last run. Values equal to the document's build noth
 A build of the script comes first: a preview asked while one runs or waits is refused ``busy``, and one waiting when
 a build is asked is answered ``busy`` and never runs (``busy``). Per document one preview waits, the newest: one asked
 while another waits takes its place, and the one it replaces is answered ``superseded``, never built.
-
-``Builds`` and ``ran`` are the viewer's own half's too (``cad_server.engine.parameters``), which counts the builds of
-a script under way the same way.
 """
 
 from __future__ import annotations
 
-import contextlib
 import os
 import secrets
 import threading
 from pathlib import Path
-from typing import Any, Iterator
+from typing import Any
 
 from cad._engine import parameters as declared
 from cad._engine.parameters import ParameterRefused
 
-__all__ = ["LAST_RUN", "Book", "Builds", "busy", "failure", "last_line", "ran", "revision"]
+__all__ = ["LAST_RUN", "Book", "busy", "failure", "last_line", "revision"]
 
 # Where a worker keeps where its last run ran: the working folder and the environment a preview loads the script in.
 LAST_RUN = "last_run"
-
-
-def ran(worker: Any, request: dict[str, Any]) -> None:
-    """A build ``worker`` ran for ``request``: its working folder and its environment kept, which a preview of its
-    model loads the script in, as the run did."""
-    worker.state[LAST_RUN] = {key: request[key] for key in ("cwd", "env") if key in request}
 
 
 def last_line(text: str) -> str:
@@ -61,41 +51,6 @@ def failure(report: dict[str, Any]) -> dict[str, Any]:
 def busy(text: str) -> ParameterRefused:
     """A preview refused because a build of its script comes first."""
     return ParameterRefused(text, "busy", "change the value again once the build is done")
-
-
-class Builds:
-    """The builds of each script under way, from request to answer (``building``), by its canonical path or a
-    worker's label: what a preview of the script waits behind (``under_way``). ``yield_to`` is told each one that
-    begins."""
-
-    def __init__(self, owner: Any = None) -> None:
-        self.owner = owner
-        self.lock = threading.Lock()
-        self.counts: dict[str, int] = {}
-
-    @contextlib.contextmanager
-    def building(self, key: str | None) -> Iterator[None]:
-        if not key:
-            yield
-            return
-        with self.lock:
-            self.counts[key] = self.counts.get(key, 0) + 1
-        previewing = getattr(self.owner, "previewing", None)
-        if previewing is not None:
-            previewing.yield_to(key)
-        try:
-            yield
-        finally:
-            with self.lock:
-                left = self.counts.get(key, 1) - 1
-                if left > 0:
-                    self.counts[key] = left
-                else:
-                    self.counts.pop(key, None)
-
-    def under_way(self, *keys: str | None) -> bool:
-        with self.lock:
-            return any(key and self.counts.get(key) for key in keys)
 
 
 # What starts a revision that is a build's own token, never a closure's key (hexadecimal).
