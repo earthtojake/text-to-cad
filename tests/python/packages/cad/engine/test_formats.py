@@ -919,20 +919,16 @@ class RobotTest(FixtureTest):
 
 class DxfTest(FixtureTest):
     def test_a_dxf_is_drawn_in_its_pens_and_what_it_does_not_draw_is_said(self) -> None:
-        """A still's DXF is what cad-occt reads of it, read in a reader process of a server's (here, of this test's own)
-        and flattened for OCCT and the painter: each pen's strokes, its fills, its strings and its points, and what it
-        holds and does not draw said as a warning."""
+        """A still's DXF is what cad-occt reads of it, read in the process that draws it (``serve._read_drawing``) and
+        flattened for OCCT and the painter: each pen's strokes, its fills, its strings and its points, and what it holds
+        and does not draw said as a warning."""
         from cad.engine.render.drawing import flattened
-        from cad.engine.serve import Server
+        from cad.engine.serve import _read_drawing
 
         path = self.folder / "plate.dxf"
         path.write_text(DXF.replace("0\nENDSEC\n0\nEOF", "0\nPOINT\n8\nCUT\n10\n1\n20\n1\n0\n3DSOLID\n8\nCUT\n"
                                                          "0\nENDSEC\n0\nEOF"), encoding="ascii")
-        server = Server()
-        try:
-            payload, files = server.drawing(path)
-        finally:
-            server.stop()
+        payload, files = _read_drawing(str(path))
         self.assertEqual(set(files), {str(path.resolve())})
         drawing = flattened(json.loads(payload))
         pens = {pen or "ink": len(counts) for pen, (_points, counts) in drawing.strokes.items()}

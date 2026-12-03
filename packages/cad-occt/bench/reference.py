@@ -80,9 +80,8 @@ def step_read(path: Path) -> tuple[dict, list[tuple[int, str, bytes]]]:
     """A STEP as the engine serves it (``foreign``): its structure as the core answers it, and each prototype's
     index, key and shape bytes."""
     from cad.engine.mesh_format import TESSELLATION
-    from cad.engine.serve import _digest
 
-    read = foreign(path, _digest(path))
+    read = foreign(path, hashlib.blake2b(path.read_bytes(), digest_size=20).hexdigest())
     structure = dict(read["structure"])
     found = {"name": structure["name"], "units": structure["units"], "tessellation": TESSELLATION}
     found.update((key, value) for key, value in structure.items() if key not in ("name", "units", "path", "version"))

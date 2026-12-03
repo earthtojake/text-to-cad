@@ -78,7 +78,6 @@ from __future__ import annotations
 
 import concurrent.futures
 import hashlib
-import itertools
 import json
 import os
 import re
@@ -87,34 +86,21 @@ import threading
 import time
 import weakref
 from collections import OrderedDict
-from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable
 
 from cad.engine.said import plain
 
-__all__ = ["MeshCache", "NotHeld", "Pressure", "Served", "Server", "memory_budget"]
+__all__ = ["MeshCache", "NotHeld", "Pressure", "Server", "memory_budget"]
 
 from cad.engine.addresses import document_id, key as document_key
-from cad.engine.ids import canonical, file_id, stamp
+from cad.engine.ids import canonical, file_id
 
 # How long a document stays watched after its last watch ended or its last sync: a page's stream reconnecting, an
 # app's view between two syncs.
 LIVE = 90.0
 # How long a browser opened on a document's page counts as showing it before the page reads it.
 PAGE_OPENING = 30.0
-# A file this engine did not write, read by a reader process (the module docstring).
-FOREIGN = (".step", ".stp")
-# How many STEP reads are held by their bytes: a read a served document holds stays in memory
-# with it whatever this says; past it, the least recently served read goes.
-FOREIGN_HELD = 8
-# Reads at once (the module docstring): the reader and its helpers, at most four and never all of
-# the machine's cores; the largest file a helper reads, how many it reads before it goes, and how
-# long the helpers stay once no read is under way.
-READERS = max(1, min(4, (getattr(os, "process_cpu_count", os.cpu_count)() or 2) - 1))
-HELPER_BYTES = 8 << 20
-HELPER_READS = 16
-HELPERS_LINGER = 10.0
 
 
 class MeshCache:
@@ -201,11 +187,6 @@ MESHES = MeshCache()
 # the tessellations -- is held under one budget (the engine's **Document lifetime**). Past it,
 # what is held is evicted down to ``TRIM`` of it; on the operating system's memory-pressure
 # signal, down to the low-water mark, ``LOW_WATER`` of it.
-
-TRIM = 0.8
-LOW_WATER = 0.5
-# How often the pressure signal is asked, in seconds.
-PRESSURE_PERIOD = 2.0
 
 
 def _cgroup_limit() -> int | None:
@@ -635,12 +616,6 @@ def _give_back() -> None:
         return
 
 
-def shape_bytes(shape, **kwargs):
-    # Only worker jobs and the standalone snapshot server can own live shapes.
-    from cad.engine.mesh import shape_bytes as encode
-    return encode(shape, **kwargs)
-
-
 def _unread(path: Path, error: Exception) -> ValueError:
     """cad-occt's refusal of a file (``cad_occt.Refused``, its core's one line) as the server says it, in the words
     and the type the engine's own reader said it in (``document.NoXbf``, a refusal of the caller's input, its module
@@ -681,28 +656,6 @@ def _as_loaded(found: dict[str, Any], path: Path, version: tuple[str, int]) -> d
     structure.update((key, value) for key, value in found.items()
                      if key not in ("name", "units", "tessellation", "closure"))
     return structure
-
-
-def _read_document(path: str) -> tuple:
-    """An ``.xbf`` read by cad-occt: its structure (``_as_loaded``), its version (the file's state, as it was when its
-    bytes were read), each part's shape bytes by key, and each key's name. A reader process's job."""
-    import cad_occt
-
-    where = Path(path).resolve()
-    stat = where.stat()
-    data = where.read_bytes()
-    shapes: dict[str, bytes] = {}
-    names: dict[str, str] = {}
-    try:
-        with cad_occt.open(data, format="xbf", stem=where.stem) as doc:
-            found = json.loads(doc.structure())
-            for prototype in found["prototypes"]:
-                shapes[prototype["key"]] = doc.shape_bytes(prototype["index"])
-                names[prototype["key"]] = prototype["name"]
-    except cad_occt.Refused as error:
-        raise _unread(where, error) from None
-    version = (stamp(stat), stat.st_size)
-    return _as_loaded(found, where, version), version, shapes, names
 
 
 def _part(key: str, data: bytes) -> Any:
@@ -785,39 +738,13 @@ def _held(key: str) -> str:
 # --- a STEP's reader process ----------------------------------------------------------------
 
 
-def _read_foreign(path: str, digest: str) -> dict[str, Any]:
-    """A STEP read into a document by cad-occt in a reader process (the module docstring): its structure
-    (``_as_loaded``), named by the file's stem where its file names it by none (several free shapes), each part's
-    shape bytes by a key made from the file's bytes and the part's label (``step-<digest>-<entry>``: cad-occt keys
-    each part so from the bytes it read, which must be the bytes ``digest`` was made of), the seconds the read took
-    and the process that made it. A reader process's job."""
-    import cad_occt
-
-    started = time.perf_counter()
-    where = Path(path).resolve()
-    stat = where.stat()
-    data = where.read_bytes()
-    shapes: dict[str, bytes] = {}
-    try:
-        with cad_occt.open(data, format="step", stem=where.stem) as doc:
-            found = json.loads(doc.structure())
-            for prototype in found["prototypes"]:
-                shapes[prototype["key"]] = doc.shape_bytes(prototype["index"])
-    except cad_occt.Refused as error:
-        raise _unread(where, error) from None
-    if any(not key.startswith(f"step-{digest[:20]}-") for key in shapes):
-        raise ValueError(f"{where} changed while it was read; read it again")
-    return {"structure": _as_loaded(found, where, (stamp(stat), stat.st_size)), "shapes": shapes,
-            "seconds": round(time.perf_counter() - started, 4), "process": os.getpid()}
-
-
 # --- a DXF's drawing ---------------------------------------------------------------------------
 
 
 def _read_drawing(path: str) -> tuple[bytes, dict[str, tuple[int, int]]]:
     """A DXF drawn by cad-occt (``vc_drawing``: its modelspace flattened, schema 4, JSON, the bytes as the core wrote
     them) and the file's state when its bytes were read (``formats.files_of``'s, by its path): what a still of it draws
-    (``render/drawing.py``). A reader process's job (``Server.drawing``). A file the core does not read as a DXF is a
+    (``render/drawing.py``), in the process that draws it. A file the core does not read as a DXF is a
     ``formats.FormatError`` in its one line; a refusal of the install is said of it (``NoNativeReader``)."""
     import cad_occt
 
@@ -836,72 +763,7 @@ def _read_drawing(path: str) -> tuple[bytes, dict[str, tuple[int, int]]]:
     return payload, {str(where): (stat.st_mtime_ns, stat.st_size)}
 
 
-def _digest(path: Path) -> str:
-    """The file's bytes, digested: what a STEP's read is held by."""
-    found = hashlib.blake2b(digest_size=20)
-    with open(path, "rb") as handle:
-        for chunk in iter(lambda: handle.read(1 << 20), b""):
-            found.update(chunk)
-    return found.hexdigest()
-
-
 # --- the documents -----------------------------------------------------------------------
-
-
-@dataclass
-class Served:
-    """One document as the server holds it: its structure (no meshing facts), its
-    version, the file state it reflects, and each part's shape by key -- a live shape when
-    the document was read from its file, the shape's bytes when a worker sent it."""
-
-    ident: str
-    path: Path | str
-    structure: dict[str, Any]
-    stat: tuple | None
-    shapes: dict[str, Any]
-    names: dict[str, str]
-    data: dict[str, bytes] = field(default_factory=dict)  # shape bytes made from live shapes
-    _size: int | None = field(default=None, repr=False, compare=False)
-    # Whether its keys are a file's (its key records, which a reader checks: ``document._checked_keys``), not a
-    # build's own; and what each part's mesh and facts are kept by (``Server.held_as``), by key, once found.
-    claimed: bool = False
-    held: dict[str, str] = field(default_factory=dict, repr=False, compare=False)
-
-    @property
-    def version(self) -> str:
-        return self.structure["version"]
-
-    @property
-    def size(self) -> int:
-        """The bytes it holds, as the memory budget counts them: its structure as JSON, its shape
-        bytes and the bytes made from its live shapes (a live shape itself is not counted)."""
-        if self._size is None:
-            self._size = (len(json.dumps(self.structure, separators=(",", ":"), default=str))
-                          + sum(len(shape) for shape in self.shapes.values() if isinstance(shape, (bytes, bytearray)))
-                          + sum(len(made) for made in self.data.values()))
-        return self._size
-
-    def shape_data(self, key: str) -> bytes | None:
-        """A part's shape bytes: made once from the shape its file read gave."""
-        found = self.shapes.get(key)
-        if found is None or isinstance(found, (bytes, bytearray)):
-            return found
-        made = self.data.get(key)
-        if made is None:
-            made = self.data[key] = shape_bytes(found, read=True)
-            self._size = None
-        return made
-
-
-def _stat(path: Path | str) -> tuple | None:
-    """A file's state (``ids.stamp``) and its size, from one ``stat``; None for a model's id or no file."""
-    if isinstance(path, str):
-        return None
-    try:
-        stat = path.stat()
-    except OSError:
-        return None
-    return (stamp(stat), stat.st_size)
 
 
 # --- the server --------------------------------------------------------------------------
@@ -941,11 +803,8 @@ class Server:
         # The page token its HTTP application admits (``daemon.bind``: the installation's, kept
         # across restarts), or None: the application makes one of its own.
         self.token = token
-        # Every document by its id (``ids.file_id``: a file's, a model's its ``.xbf``'s).
-        self.served: dict[str, Served] = {}
-        # Every on-disk file a page or a launcher opened, by its id: its canonical path (``remember``).
-        # Process memory only: what a page's ``/<id>`` names and an evicted file is read again
-        # from, under the same id; never a record on disk.
+        # Every on-disk file a page or a launcher opened, by its id (``ids.file_id``): its canonical path
+        # (``remember``). Process memory only: what a page's ``/<id>`` names; never a record on disk.
         self.files: dict[str, str] = {}
         # The daemon's server and a worker's snapshot serve from the process's one cache
         # (``MESHES``); a server of its own (a test's) holds its own.
@@ -953,13 +812,7 @@ class Server:
         # The one memory budget (bytes) over the documents and the tessellations held, or None:
         # a server of its own (a worker's snapshot, a test's) keeps the cache's own cap.
         self.budget = budget
-        self.used: dict[str, int] = {}  # each served document's last use, for least recently used
-        self.uses = itertools.count(1)
-        self.trim_lock = threading.Lock()
-        self.evictions = 0
         self.pressure = Pressure()
-        # Told after each trim under pressure.
-        self.pressed: Callable[[], Any] = lambda: None
         self.stopping = threading.Event()
         # The path of the file of an id this server was not named (its application's: the library's, a project
         # folder's), known as a file from then on (``remember``) and read when it is asked for; None for an id
@@ -984,9 +837,6 @@ class Server:
         self.previews: dict[str, str] = {}
         self.preview_xbf: dict[str, bytes] = {}
         self.preview_reads: dict[str, float] = {}
-        if budget is not None:
-            self.cache.cap = None
-            self.cache.grown = self._grown
         self.isolated = isolated
         self.touch = touch
         self.clients_active = lambda: False
@@ -1007,27 +857,11 @@ class Server:
         self.opening: dict[str, float] = {}
         self.shown: dict[str, int] = {}
         self.generation = 0
-        # STEP reads (the module docstring): held by the file's bytes, each read once however
-        # many ask for it at a time, by a reader process started on the first.
-        self.foreign: "OrderedDict[str, dict[str, Any]]" = OrderedDict()
-        self.foreign_reads: dict[str, concurrent.futures.Future] = {}
-        self.foreign_lock = threading.Lock()
-        self.reader: concurrent.futures.ProcessPoolExecutor | None = None
-        # The reader's helpers while reads come at once (``_reading``), the reads under way in the
-        # reader and in all, and the let-go of the helpers the last read's end set off.
-        self.helpers: concurrent.futures.ProcessPoolExecutor | None = None
-        self.reading = {"reader": 0, "all": 0}
-        self.helpers_idle: threading.Timer | None = None
-        # A served STEP being read again in the background, and one whose file could not be read
-        # as it stands (by its state): it is read again once the file changes.
-        self.rereading: set[str] = set()
-        self.unreadable: dict[str, tuple | None] = {}
-        # Per served document (its id), its build: the last progress frame of the build writing it
+        # Per document (its id), its build: the last progress frame of the build writing it
         # now, the last build of it that failed, and a count that moves with either (``build_of``).
         self.builds: dict[str, dict[str, Any]] = {}
         # The listener a page reads the server over: the daemon's (``http_factory``, the engine's one
-        # authenticated listener), or none -- a server of its own (a still's, a test's)
-        # binds nothing and is read in process (``route``, ``document``, ``read``).
+        # authenticated listener), or none: a server of its own (a test's) binds nothing.
         self.http: Any = None
         self.port: int | None = None
         self.url: str | None = None
@@ -1042,23 +876,6 @@ class Server:
         if self.http is not None:
             self.thread = threading.Thread(target=self.http.serve_forever, daemon=True)
             self.thread.start()
-        if self.budget is not None:
-            threading.Thread(target=self._pressured, name="cad-memory-pressure", daemon=True).start()
-
-    def _pressured(self) -> None:
-        """The pressure poller: each ``PRESSURE_PERIOD`` (or when woken), the system's signal; under
-        pressure, what is held is evicted down to the low-water mark, and ``pressed`` is told."""
-        while not self.stopping.is_set():
-            self.pressure.wake.wait(PRESSURE_PERIOD)
-            self.pressure.wake.clear()
-            if self.stopping.is_set():
-                return
-            if self.pressure.under():
-                self.trim(int(self.budget * LOW_WATER))
-                try:
-                    self.pressed()
-                except Exception:  # noqa: BLE001 - the poller outlives what it tells
-                    pass
 
     def stop(self) -> None:
         self.stopping.set()
@@ -1069,13 +886,6 @@ class Server:
         if self.http is not None:
             self.http.server_close()
         self.on_close()
-        with self.foreign_lock:
-            pools, self.reader, self.helpers = (self.reader, self.helpers), None, None
-            if self.helpers_idle is not None:
-                self.helpers_idle.cancel()
-        for pool in pools:
-            if pool is not None:
-                _end(pool)  # shut down, a reader loading the kernel too
 
     # --- documents -------------------------------------------------------------------
 
@@ -1092,40 +902,6 @@ class Server:
         self.remember(path)
         return ident
 
-    def _load(self, ident: str, path: Path) -> None:
-        """The file at ``path`` read and served as document ``ident``, unless it is served already. A STEP is
-        read outside the lock (its parse is long, ``_foreign``), every other document served meanwhile;
-        two first reads of one file share its one parse."""
-        if path.suffix.lower() in FOREIGN:
-            with self.load_lock:
-                if ident in self.served:
-                    return
-            served = self._read(ident, path)  # a document that cannot be read is the caller's error
-            with self.load_lock:
-                if ident not in self.served:
-                    self.served[ident] = served
-                    self.used[ident] = next(self.uses)
-        else:
-            with self.load_lock:
-                if ident not in self.served:
-                    self.served[ident] = self._read(ident, path)  # a document that cannot be read is the caller's error
-                    self.used[ident] = next(self.uses)
-        self._grown(ident)
-
-    def put(self, path: Path | str, structure: dict[str, Any], shapes: dict[str, Any], *, grow: bool = True) -> str:
-        """Serve a document held in memory (a build's, which a worker draws), at ``path`` (a
-        file, or a model's id): its structure and each part's shape (or shape bytes) by
-        key. No file is read for it. Its id."""
-        path = document_key(path)
-        ident = document_id(path)
-        with self.load_lock:
-            self.served[ident] = Served(ident, path, structure, _stat(path), dict(shapes),
-                                        {p["key"]: p["name"] for p in structure["prototypes"]})
-            self.used[ident] = next(self.uses)
-        self._changed()
-        if grow:
-            self._grown(ident)
-        return ident
 
     def keep_preview(self, ident: str, version: str, xbf: bytes) -> None:
         """A preview of a model at other values (``parameters.Previewing``), held for the page that asked under its
@@ -1149,17 +925,9 @@ class Server:
             return self.preview_reads.get(ident, 0.0)
 
     def holds(self, ident: str) -> bool:
-        """Whether a document of this id is served, or registered to be (a live model's), or is a
-        file this server read once, read again when asked (``document``)."""
-        return ident in self.served or ident in self.files
+        """Whether a file of this id is known here (``remember``)."""
+        return ident in self.files
 
-    def path_of(self, ident: str) -> Path | str:
-        """The path of a file served, or the id of a model served or registered."""
-        with self.load_lock:
-            found = self.served.get(ident)
-            if found is not None:
-                return found.path
-            raise KeyError(ident)
 
     def remember(self, path: Path | str) -> str:
         """An on-disk file a page or a launcher opens, known by its id from now on: its id."""
@@ -1172,283 +940,21 @@ class Server:
     def file_of(self, ident: str) -> str | None:
         """The canonical path of the on-disk file of id ``ident`` this server knows, else None."""
         with self.load_lock:
-            found = self.files.get(ident)
-            served = self.served.get(ident)
-        if found is None and served is not None and not isinstance(served.path, str):
-            found = str(served.path)
-        return found
+            return self.files.get(ident)
 
-    def forget(self, ident: str) -> None:
-        """What this server holds of document ``ident`` forgotten: its served copy and the file it knew it by."""
-        with self.load_lock:
-            self.files.pop(ident, None)
-            self.served.pop(ident, None)
-            self.used.pop(ident, None)
-        self._changed()
 
     def listing(self, every: bool = False) -> list[dict[str, Any]]:
-        """The documents served, each its id and path; ``every``: with each the bytes it holds, and
-        the files it read and evicted too (``state`` ``held`` or ``evicted``)."""
+        """The files known here, each its id and path; ``every`` (the status's ``documents``): with each the state
+        and bytes earlier releases said of a document held in memory, ``evicted`` and 0, since none is held here."""
         with self.load_lock:
             if not every:
-                return [{"id": ident, "path": str(doc.path)} for ident, doc in self.served.items()]
-            found = [{"id": ident, "path": str(doc.path), "state": "held", "bytes": doc.size}
-                     for ident, doc in self.served.items()]
-            found += [{"id": ident, "path": path, "state": "evicted", "bytes": 0}
-                      for ident, path in self.files.items() if ident not in self.served]
-            return found
+                return [{"id": ident, "path": path} for ident, path in self.files.items()]
+            return [{"id": ident, "path": path, "state": "evicted", "bytes": 0} for ident, path in self.files.items()]
 
     def memory(self) -> dict[str, Any]:
-        """What the budget counts: the documents' bytes, the tessellations', the parts' facts' (none held here: 0)
-        and the budget's."""
-        with self.load_lock:
-            documents = sum(doc.size for doc in self.served.values())
-        return {"budget": self.budget, "documents": documents, "meshes": self.cache.size,
-                "facts": 0, "evictions": self.evictions}
-
-    # --- the memory budget -------------------------------------------------------------
-
-    def holding(self) -> int:
-        """The bytes held under the budget: every served document's and every tessellation's."""
-        with self.load_lock:
-            documents = sum(doc.size for doc in self.served.values())
-        return documents + self.cache.size
-
-    def _grown(self, spare: str | None = None) -> None:
-        """Something was put: past the budget, what is held is evicted (``trim``), never ``spare``
-        (the document being served now)."""
-        if self.budget is not None and self.holding() > self.budget:
-            self.trim(int(self.budget * TRIM), spare)
-
-    def trim(self, target: int, spare: str | None = None) -> list[str]:
-        """Evict from memory until what is held is ``target`` bytes or less (the engine's **Document
-        lifetime**): tessellations first, least recently used first, then documents, least recently used
-        first -- never a document a page watches, nor its tessellations, nor
-        ``spare``.
-        Every document is read again from where it is kept (a file from its file, a model's from its worker,
-        or its ``.xbf`` once no worker holds it). The ids evicted."""
-        evicted: list[str] = []
-        with self.trim_lock:
-            watched = self.watched()
-            with self.load_lock:
-                kept = {ident for ident in watched if ident in self.served}
-                if spare is not None:
-                    kept.add(spare)
-                spared = {self.served[ident].held.get(key, key) for ident in kept if ident in self.served
-                          for key in self.served[ident].shapes}
-            total = self.holding()
-            for key in self.cache.oldest():
-                if total <= target:
-                    break
-                if key not in spared:
-                    total -= self.cache.evict(key)
-            with self.load_lock:
-                order = sorted((ident for ident in self.served if ident not in kept),
-                               key=lambda ident: self.used.get(ident, 0))
-                for ident in order:
-                    if total <= target:
-                        break
-                    doc = self.served.pop(ident)
-                    self.used.pop(ident, None)
-                    self.evictions += 1
-                    total -= doc.size
-                    evicted.append(ident)
-                if evicted:
-                    # A STEP read is held by its bytes for the documents served of it: theirs go with them.
-                    with self.foreign_lock:
-                        self.foreign.clear()
-        if evicted:
-            self._changed()
-        return evicted
-
-    def _read(self, ident: str, path: Path) -> Served:
-        if path.suffix.lower() in FOREIGN:
-            return self._read_step(ident, path)
-        if self.isolated:
-            try:
-                structure, version, shapes, names = self._readers().submit(_read_document, str(path)).result()
-            except concurrent.futures.BrokenExecutor:  # the reader died mid-read
-                with self.foreign_lock:
-                    self.reader = None  # the next read starts a reader afresh
-                raise ValueError(f"the reader exited reading {plain(path.name)}") from None
-            return Served(ident, path, _closed(structure, path), version, shapes, names, claimed=True)
-        from cad.engine.document import Loaded
-
-        loaded = Loaded(path)
-        return Served(ident, path, _closed(loaded.structure(), path), loaded.version,
-                      {p.key: p.shape for p in loaded.prototypes}, {p.key: p.name for p in loaded.prototypes},
-                      claimed=True)
-
-    def _read_step(self, ident: str, path: Path) -> Served:
-        """A STEP served: its read (``_foreign``), named and versioned as this file."""
-        read, stat = self._foreign(path)
-        structure = {**read["structure"], "path": str(path), "version": stat[0],
-                     "read": {"seconds": read["seconds"], "process": read["process"]}}
-        return Served(ident, path, structure, stat, dict(read["shapes"]),
-                      {prototype["key"]: prototype["name"] for prototype in structure["prototypes"]})
-
-    def drawing(self, path: Path | str) -> tuple[bytes, dict[str, tuple[int, int]]]:
-        """The DXF at ``path`` drawn by cad-occt in a reader process (``_read_drawing``), as a STEP is read: by the
-        reader, or beside a read under way by a helper (``_reading``). Its drawing's JSON and the file's state read,
-        for a still of it (``render/drawing.py``); nothing is kept here."""
-        path = Path(path)
-        stat = _stat(path)
-        if stat is None:
-            raise FileNotFoundError(f"no drawing {path}")
-        lane = self._reading(stat[1])
-        try:
-            pool = self._readers() if lane == "reader" else self._helpers()
-            return pool.submit(_read_drawing, str(path)).result()
-        except concurrent.futures.BrokenExecutor:  # the reader died mid-read
-            with self.foreign_lock:
-                setattr(self, lane, None)  # the next read starts one afresh
-            raise ValueError(f"the reader exited reading {plain(path.name)}") from None
-        finally:
-            self._read_done(lane)
-
-    def _readers(self) -> concurrent.futures.ProcessPoolExecutor:
-        """The reader processes: one at a time, each gone after its read (with what the parse
-        left in its memory), the next started and warm meanwhile."""
-        with self.foreign_lock:
-            if self.reader is not None and getattr(self.reader, "_broken", False):
-                self.reader.shutdown(wait=False, cancel_futures=True)  # a child died; it serves no one now
-                self.reader = None
-            if self.reader is None:
-                self.reader = _process_pool(1, initializer=_helper_ready, max_tasks_per_child=1)
-            return self.reader
-
-    def _helpers(self) -> concurrent.futures.ProcessPoolExecutor:
-        """The reader's helpers (the module docstring): ``READERS - 1`` processes, started as reads
-        need them, each gone after ``HELPER_READS`` reads."""
-        with self.foreign_lock:
-            if self.helpers is not None and getattr(self.helpers, "_broken", False):
-                self.helpers.shutdown(wait=False, cancel_futures=True)
-                self.helpers = None
-            if self.helpers is None:
-                self.helpers = _process_pool(max(1, READERS - 1), initializer=_helper_ready,
-                                             max_tasks_per_child=HELPER_READS)
-            return self.helpers
-
-    def _reading(self, size: int) -> str:
-        """Where a read of a file of ``size`` bytes goes, counted as under way: the reader when it is
-        free, a file too large for a helper, or under memory pressure; else a helper."""
-        under = READERS > 1 and size <= HELPER_BYTES and self.pressure.under()
-        with self.foreign_lock:
-            lane = "helpers" if READERS > 1 and self.reading["reader"] and size <= HELPER_BYTES and not under else "reader"
-            if lane == "reader":
-                self.reading["reader"] += 1
-            self.reading["all"] += 1
-            if self.helpers_idle is not None:
-                self.helpers_idle.cancel()
-                self.helpers_idle = None
-        return lane
-
-    def _read_done(self, lane: str) -> None:
-        """A read's end: once none is under way, the helpers go ``HELPERS_LINGER`` seconds later unless
-        another read comes first."""
-        with self.foreign_lock:
-            if lane == "reader":
-                self.reading["reader"] -= 1
-            self.reading["all"] -= 1
-            if self.reading["all"] or self.helpers is None or self.stopping.is_set():
-                return
-            self.helpers_idle = threading.Timer(HELPERS_LINGER, self._let_helpers_go)
-            self.helpers_idle.daemon = True
-            self.helpers_idle.start()
-
-    def _let_helpers_go(self) -> None:
-        with self.foreign_lock:
-            if self.reading["all"]:
-                return
-            helpers, self.helpers, self.helpers_idle = self.helpers, None, None
-        if helpers is not None:
-            helpers.shutdown(wait=False, cancel_futures=True)
-
-    def _foreign(self, path: Path) -> tuple[dict[str, Any], tuple]:
-        """The read of the STEP at ``path`` and the file state it is of: held by the file's
-        bytes, else read by a reader process -- once, however many ask for it meanwhile."""
-        stat = _stat(path)
-        if stat is None:
-            raise FileNotFoundError(f"no document {path}")
-        digest = _digest(path)
-        with self.foreign_lock:
-            found = self.foreign.get(digest)
-            if found is not None:
-                self.foreign.move_to_end(digest)
-                return found, stat
-            reading = self.foreign_reads.get(digest)
-            owner = reading is None
-            if owner:
-                reading = self.foreign_reads[digest] = concurrent.futures.Future()
-        if not owner:
-            return reading.result(), stat
-        try:
-            lane = self._reading(stat[1])
-            try:
-                pool = self._readers() if lane == "reader" else self._helpers()
-                read = pool.submit(_read_foreign, str(path), digest).result()
-            except concurrent.futures.BrokenExecutor:  # the reader died mid-read
-                with self.foreign_lock:
-                    setattr(self, lane, None)  # the next read starts one afresh
-                raise ValueError(f"the STEP reader exited reading {plain(path.name)}") from None
-            finally:
-                self._read_done(lane)
-        except BaseException as error:
-            with self.foreign_lock:
-                self.foreign_reads.pop(digest, None)
-            reading.set_exception(error)
-            raise
-        with self.foreign_lock:
-            self.foreign_reads.pop(digest, None)
-            if _stat(path) == stat:  # held only when the bytes read are the bytes digested
-                self.foreign[digest] = read
-                while len(self.foreign) > FOREIGN_HELD:
-                    self.foreign.popitem(last=False)
-        reading.set_result(read)
-        return read, stat
-
-
-    def document(self, ident: str, *, fresh: bool = False) -> Served:
-        """The document as the server holds it, read from its file again only when some
-        other process rewrote the file (and no build is writing it now). A STEP is read
-        again in the background (the module docstring): until it is in, this is the last.
-        A fresh read for inspection waits for a changed STEP instead."""
-        if ident not in self.served and ident in self.files:
-            self._load(ident, Path(self.files[ident]))  # a file first read, or evicted and read again: reading runs no code
-        with self.load_lock:
-            if ident not in self.served and ident in self.files:  # evicted again meanwhile, by another's trim
-                self.served[ident] = self._read(ident, Path(self.files[ident]))
-            doc = self.served[ident]
-            self.used[ident] = next(self.uses)
-            path = doc.path
-            if not isinstance(path, Path):
-                return doc
-            stat = _stat(path)
-            step = path.suffix.lower() in FOREIGN
-            if stat is None:
-                if fresh and step:
-                    raise ValueError(f"cannot read {plain(path)}")
-                return doc
-            if stat == doc.stat:
-                return doc
-            if step:
-                if not fresh:
-                    if ident not in self.rereading and self.unreadable.get(ident, ()) != stat:
-                        self.rereading.add(ident)
-                        threading.Thread(target=self._reread, args=(ident, doc, stat), daemon=True).start()
-                    return doc
-            else:
-                doc = self.served[ident] = self._read(ident, path)
-        if step:
-            # The reader shares an import of the same bytes with any background read.
-            doc = self._read_step(ident, path)
-            with self.load_lock:
-                if doc.stat != _stat(path):
-                    raise ValueError(f"{path} changed during inspection; inspect it again")
-                self.served[ident] = doc
-        self._changed()
-        self._grown(ident)
-        return doc
+        """What the status's ``memory`` says, its keys as earlier releases wrote them: the budget's, and the bytes of
+        documents, tessellations and facts held and evicted, none here (0)."""
+        return {"budget": self.budget, "documents": 0, "meshes": self.cache.size, "facts": 0, "evictions": 0}
 
     # --- a preview's bytes, which a page reads as a document's file --------------------------
 
@@ -1464,27 +970,9 @@ class Server:
             raise NotHeld("no such preview: the page's values were reset, or the document changed since")
         return data, version
 
-    def _reread(self, ident: str, doc: Served, stat: tuple) -> None:
-        """A served STEP whose file changed, read again and put in place of ``doc``: the page
-        waiting on the version is answered then. A file that cannot be read as it stands (a
-        writer midway, garbage) is tried again once it changes."""
-        fresh = None
-        try:
-            fresh = self._read(ident, doc.path)
-        except Exception:  # noqa: BLE001 - the page keeps the version it has
-            pass
-        with self.load_lock:
-            self.rereading.discard(ident)
-            if fresh is None:
-                self.unreadable[ident] = stat
-            else:
-                self.unreadable.pop(ident, None)
-                if self.served.get(ident) is doc:
-                    self.served[ident] = fresh
-        self._changed()
 
     def _ids(self, texts: Any) -> list[str]:
-        """The served documents among ``texts`` (ids or paths), by id."""
+        """The known documents among ``texts`` (ids or paths), by id."""
         found = []
         for text in texts:
             try:
@@ -1500,49 +988,9 @@ class Server:
             self.generation += 1
             self.changed.notify_all()
 
-    def held_as(self, doc: Served, key: str) -> str:
-        """What part ``key`` of ``doc`` is meshed and measured as (``_kept_by``): its key, or for a key a file's
-        claims made of several geometries the key and the digest of the bytes the document holds for it. Found once
-        per document; a part the document does not hold is a ``KeyError``."""
-        found = doc.held.get(key)
-        if found is None:
-            if key not in doc.shapes:
-                raise KeyError(key)
-            found = doc.held[key] = _kept_by(key, self.shape_of(doc, key)) if doc.claimed else key
-        return found
-
-    def _unmeshed(self, doc: Served, key: str) -> dict[int, str] | None:
-        """The faces of part ``key`` of ``doc`` its mesher left without triangles (``MeshCache.unmeshed``), or None for
-        a part not meshed: what it is held as found only where that costs no shape's bytes made for it, or a mesh is
-        held under its key."""
-        kept = doc.held.get(key)
-        if kept is None:
-            shape = doc.shapes.get(key)
-            if shape is not None and not isinstance(shape, (bytes, bytearray)) and self.cache.unmeshed(key) is None:
-                return None
-            kept = self.held_as(doc, key)
-        return self.cache.unmeshed(kept)
-
-    def shape_of(self, doc: Served, key: str) -> Any:
-        """A part's shape bytes, from the document, or -- for one no process sent -- from
-        its file, read once to fill every shape it lacks."""
-        found = doc.shape_data(key)
-        if found is None:
-            with self.load_lock:
-                read = self._read(doc.ident, doc.path)
-                for missing, shape in read.shapes.items():
-                    doc.shapes.setdefault(missing, shape)
-                    if doc.shapes[missing] is None:
-                        doc.shapes[missing] = shape
-                doc._size = None
-            found = doc.shape_data(key)
-        if found is None:
-            raise KeyError(f"no shape for part {key}")
-        return found
-
 
     def build_of(self, ident: str) -> dict[str, Any]:
-        """A served document's build, by its id: ``building``, ``failed`` and their ``progress`` count."""
+        """A document's build, by its id: ``building``, ``failed`` and their ``progress`` count."""
         with self.load_lock:
             return dict(self.builds.get(ident) or {"building": None, "failed": None, "progress": 0})
 

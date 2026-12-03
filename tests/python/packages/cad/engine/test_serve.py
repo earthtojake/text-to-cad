@@ -81,13 +81,12 @@ class ServeTest(unittest.TestCase):
         self.assertEqual(int(part.edges[:, 2].sum()), len(part.edge_points))
         self.assertTrue(len(part.edges))
 
-    def test_a_document_known_by_its_id_is_read_by_no_one(self) -> None:
+    def test_a_document_is_known_by_its_id(self) -> None:
         fresh = Server()
         self.addCleanup(fresh.stop)
         ident = fresh.add(self.folder / "XBF/rack.xbf")
         self.assertEqual(Path(fresh.file_of(ident)), (self.folder / "XBF/rack.xbf").resolve())
-        fresh.watch(ident, page=True)  # a page's stream names it
-        self.assertEqual(fresh.served, {}, "known by its id, read by no one")
+        self.assertTrue(fresh.holds(ident))
 
 
 SHELF = """
@@ -190,43 +189,30 @@ class ServedStepTest(unittest.TestCase):
         self.server = Server(mesh_mode="inline")
         self.addCleanup(self.server.stop)
 
-    def test_a_step_is_read_by_a_reader_process_and_held_by_its_bytes(self) -> None:
+    def test_a_step_is_read_as_the_engine_reads_it_and_held_by_its_bytes(self) -> None:
         from cad.engine import document
+        from cad.engine.render.kept import Kept
 
-        ident = self.server.add(self.step)
-        served = self.server.document(ident)
-        self.assertNotIn(served.structure["read"]["process"], (0, os.getpid()))
-        self.assertTrue(all(isinstance(shape, bytes) for shape in served.shapes.values()), "only shape bytes are kept")
+        kept = Kept(self.step, meshes=serve.MeshCache())  # what the document's reader holds of it
+        self.assertTrue(kept.read()["changed"])
+        self.assertTrue(all(isinstance(shape, bytes) for shape in kept.shapes.values()), "only shape bytes are kept")
         # The document is the engine's reading of the file: what a read in this process makes of it.
-        read, kept = (json.loads(json.dumps(structure)) for structure in (document.Loaded(self.step).structure(), served.structure))
+        read, held = (json.loads(json.dumps(structure)) for structure in (document.Loaded(self.step).structure(),
+                                                                         kept.read_structure))
         names = lambda structure: sorted((p["name"], p["color"], (p["material"] or {}).get("name"))  # noqa: E731
                                          for p in structure["prototypes"])
-        self.assertEqual(names(kept), names(read))
-        self.assertEqual(kept["instances"], read["instances"])
-        # Served again, from another path, or touched: the same read.
-        copy = self.folder / "copy.step"
-        shutil.copyfile(self.step, copy)
-        self.assertEqual(self.server.add(self.step), ident)
-        self.assertEqual(self.server.document(self.server.add(copy)).structure["read"], served.structure["read"])
+        self.assertEqual(names(held), names(read))
+        self.assertEqual(held["instances"], read["instances"])
+        # Touched, or the same bytes copied over it: the same read, its version the file's state.
+        keys = sorted(kept.shapes)
         later = time.time_ns() + 5_000_000_000
         os.utime(self.step, ns=(later, later))
-        touched = self.server.document(ident, fresh=True)
-        self.assertNotEqual(touched.version, served.version)
-        self.assertEqual(touched.version, stamp(self.step.stat()), "its version is the file's state")
-        self.assertEqual(touched.structure["read"], served.structure["read"], "the same bytes: not parsed again")
-        self.assertEqual(sorted(touched.shapes), sorted(served.shapes), "its parts' keys are the bytes'")
-        # Other bytes are read again, in a reader of their own.
+        self.assertEqual(kept.read()["changed"], False, "the same bytes: not parsed again")
+        self.assertEqual(kept.version, stamp(self.step.stat()), "its version is the file's state")
+        self.assertEqual(sorted(kept.shapes), keys, "its parts' keys are the bytes'")
+        # Other bytes are read again.
         self.step.write_bytes(self.step.read_bytes() + b"\n")
-        rewritten = self.server.document(ident, fresh=True)
-        self.assertNotEqual(rewritten.structure["read"]["process"], served.structure["read"]["process"])
-
-    def test_a_step_that_will_not_read_keeps_the_version_served_until_it_changes(self) -> None:
-        ident = self.server.add(self.step)
-        served = self.server.document(ident)
-        self.step.write_text("not a step file\n", encoding="utf-8")
-        self.server._reread(ident, served, serve._stat(self.step))  # as a version ask starts it
-        self.assertIs(self.server.document(ident), served, "the page keeps the version it has")
-        self.assertNotIn(ident, self.server.rereading, "and nothing reads the file again until it changes")
+        self.assertTrue(kept.read()["changed"])
 
     def test_an_inspection_reads_the_rewritten_step_and_checks_the_facts_version(self) -> None:
         import build123d as bd
