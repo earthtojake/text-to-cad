@@ -6,14 +6,17 @@ open in its folder, its ``record.json`` written once and its ``state.json`` as i
 
 **A request** is one frame, answered as a worker answers (``frames``): a ``progress`` frame per stage, then one
 ``done`` or ``failed``. ``snapshot`` (``{"stills": [Still.as_json()...]}``) answers each still's report, and the PNGs'
-bytes after it, end to end (``lengths``); ``state`` and ``retire`` are answered at once. Requests that read run one at
+bytes after it, end to end (``lengths``); ``read`` (``{"route", "version"}``) a read of the document's facts as a
+page's is answered (its structure, its parts' volumes and boxes, an element's: ``Server.read``), its status and its
+body after it; ``state`` and ``retire`` are answered at once. Requests that read run one at
 a time, each after the file is looked at (``Kept.update``: its state, its bytes' digest only where that changed, and
 only the parts whose geometry keys are new meshed). What the reader cannot read is ``failed`` with ``code``
 ``refused`` (and the refusal's ``part``); what it hits otherwise, ``code`` ``error``. A request that comes while it
 goes is ``failed`` with ``code`` ``retiring``.
 
 **Idle**: ``RELEASE_SECONDS`` after its last request, what its stills allocated is given back (``Kept.idle``: the
-renderer's frame samples and the process's light, and the heap's free pages on Linux); ``IDLE_SECONDS`` after it (``CAD_READER_IDLE_SECONDS``), with no
+renderer's frame samples and the process's light, the parts its facts opened, and the heap's free pages on
+Linux); ``IDLE_SECONDS`` after it (``CAD_READER_IDLE_SECONDS``), with no
 lease watching it, it exits. It goes too as a worker goes (``worker.goes``): asked to (``retire``, ``cad stop``,
 cad's update), marked by an admission past the readers' cap, its record gone, or first in the memory rule's order
 among the readers; and past the memory ceiling while it reads (``worker.watch_ceiling``), exiting ``OVER_MEMORY``.
@@ -70,6 +73,7 @@ class Reading:
         self.busy = False
         self.released = True
         self.door: Any = None
+        self.reads: tuple[Any, str] | None = None  # its reader of files and the file's id there (``inspection``)
         self.state: dict[str, Any] = {"state": "idle", "lastUsed": time.time(), "rssMb": None, "path": str(self.path),
                                       "version": None, "parts": None, "requests": 0, "released": True,
                                       "overMemory": False}
@@ -118,6 +122,15 @@ class Reading:
         if self.door is not None:
             self.door.close()
 
+    def inspection(self) -> tuple[Any, str]:
+        """Its reader of files (``api.file_reader``), made at its first ``read``, and its file's id there."""
+        if self.reads is None:
+            from cad._engine.api import file_reader
+
+            server = file_reader()
+            self.reads = (server, server.add(self.path))
+        return self.reads
+
     # --- idle --------------------------------------------------------------------------------------------------
 
     def tend(self, pressure: Any) -> bool:
@@ -129,6 +142,10 @@ class Reading:
             with self.serial:
                 if not self.busy:
                     self.kept.idle()
+                    if self.reads is not None:
+                        from cad._engine.serve import _let_go_parts
+
+                        _let_go_parts()  # the parts its facts opened: each opened again from its bytes
                     _trimmed()
                     self.released = True
             self.set(released=True)
@@ -175,8 +192,25 @@ def _snapshot(reading: Reading, request: dict[str, Any], _payload: bytes,
             b"".join(data for data, _report in drawn))
 
 
+def _read(reading: Reading, request: dict[str, Any], _payload: bytes,
+          send: Callable[..., None]) -> tuple[dict[str, Any], bytes]:
+    """``read`` (``{"route", "version", "counted"}``): a read of the document's (``route`` under ``/api/doc/<id>``:
+    its structure, its parts' facts, an element's), answered as this process's reader of files answers it
+    (``api.file_reader``, ``Server.read``: the file's state looked at first, read again only where it changed, each
+    part's facts measured once by its geometry key): its status, and its body after it. ``counted``: each part's
+    facts, as they are measured, a progress frame (``{"counted": [done, total, key]}``)."""
+    server, ident = reading.inspection()
+
+    def counted(done: int, total: int, key: str) -> None:
+        send({"progress": {"counted": [done, total, key]}})
+
+    status, body = server.read(f"/api/doc/{ident}{request.get('route') or ''}",
+                               counted if request.get("counted") else None, fresh=True, version=request.get("version"))
+    return {"done": {"status": status}}, body
+
+
 # What a reader reads for, by its request's ``op``: each one at a time, the file looked at first.
-READS: dict[str, Callable[..., tuple[dict[str, Any], bytes]]] = {"snapshot": _snapshot}
+READS: dict[str, Callable[..., tuple[dict[str, Any], bytes]]] = {"snapshot": _snapshot, "read": _read}
 
 
 def failed(error: BaseException) -> dict[str, Any]:

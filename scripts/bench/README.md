@@ -1,6 +1,6 @@
 # Benchmarks
 
-Manual commands that measure the manufacturing checks, a still's whole command and a document held for reading, and lay out the skills' A/B test. None of them runs in CI:
+Manual commands that measure the manufacturing checks, a still's whole command, a document held for reading and the edit loop, and lay out the skills' A/B test. None of them runs in CI:
 what they write goes under an ignored `tmp/` folder, never into the tree
 (`AGENTS.md`), and only their pure helpers and the A/B tasks are tested
 (`tests/python/global/test_bench_helpers.py`, `test_skill_ab_tasks.py`). Performance
@@ -54,6 +54,21 @@ each still checked to be the same bytes as `stills.draw_each` draws of the file,
 then a fresh process taking the version on disk with the parts kept on disk warm, its start (`startMs`) with it. It
 prints the machine's load before and after. Its copies, cache folder and parts are under `--out` (else
 `tmp/bench/kept-<time>`).
+
+## The edit loop: build, edit, rebuild, read
+
+```sh
+.venv/bin/python scripts/bench/loop_bench.py path/to/model.py --edit "BORE_R = 4.0" "BORE_R = 4.2" --rounds 3
+.venv/bin/python scripts/bench/loop_bench.py path/to/model.py --edit ... --src tmp/before   # another tree's cad
+```
+
+`loop_bench.py` copies the model's folder under `--out` (else `tmp/bench/loop-<time>`), builds it (`cad run`), then
+round after round makes the small edit (`--edit OLD NEW`, then back), builds again and times each read verb of the
+model's `.xbf` (`snapshot`, `inspect`, `inspect-ref`; `--verb` names some), each a fresh `cad` process: its first run
+after the rebuild (`first`), then `--repeats` more (`repeat`). It prints the machine's load before and after and per
+verb and case the median and least wall time, and writes `rows.jsonl`; its cache, state and engine folders are its
+own, and it stops every worker and reader it started. `--src DIR` puts `DIR/packages/cad/src` first on `PYTHONPATH`,
+so an export of an earlier commit is timed by the same loop beside this one.
 
 ## The skills, A/B
 

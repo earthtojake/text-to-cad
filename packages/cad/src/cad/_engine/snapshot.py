@@ -2,11 +2,12 @@
 libcad's software renderer (``render/core.py``) as the viewer draws it: no OpenGL, no display, no
 render process. One dispatcher by SRC's suffix:
 
-- ``.xbf``, ``.step``: a document, read and meshed by libcad in the process that asks, what it
-  made kept in the cache (``render/stills.py``); a model's own document, which ``Model.snapshot``
-  and ``cadgen.snapshot(model, ...)`` draw, meshed from its worker's memory over its one mesh cache
-  (``render/service.py``); a document named by its id, by the engine's worker that holds it, else its file
-  where this process finds it (``api.LOCATE``).
+- ``.xbf``, ``.step``: a document's file, drawn by its reader (``readers``): one process per document file,
+  which holds it between its versions and meshes only the parts whose geometry keys are new, each part's mesh kept
+  on disk by its key (``render/kept.py``); where no reader can be had, by the same component in the process that
+  asks. A document named by its id is its file first, where this process finds it (``api.LOCATE``), and is
+  refused where it finds none; a build's document held in this process and in no file (``cadgen.snapshot(model,
+  ...)``, a ``source``) is meshed here (``render/service.py``). No still is asked of a build's worker.
 - ``.stl``, ``.3mf``, ``.glb``: a mesh file, read by its reader (``formats/``: numpy, zip and XML,
   Pillow for a GLB's base colour textures) into a structure and part buffers as a document's are,
   with the viewer's feature edges, and drawn by the documents' own path.
@@ -17,8 +18,8 @@ render process. One dispatcher by SRC's suffix:
 A KiCad board or schematic, which cad drew until 0.12, is refused by name, naming KiCad's own plot of it (``cad run
 kicad-cli pcb export png ...``, ``sch export png``: ``cad.registry.INSTEAD``).
 
-A file is drawn in the process that asks, whether or not a daemon runs; ``daemon`` decides only whether
-a document named by its id is asked of the worker that holds it. A picture past what the renderer draws (``MOST_DRAWN`` pixels) is
+``daemon=False`` draws a document's file in the process that asks, with no reader; every other file is drawn
+there always. A picture past what the renderer draws (``MOST_DRAWN`` pixels) is
 refused in one line before anything is drawn. Every kind is drawn in the engine's one
 look (``render/look.py``). The modes, the camera fit, clip, grid and Preview are the viewer's, in
 the look the viewer's viewport resolves for the same display settings. Every picture is light: a 3D
@@ -1316,9 +1317,9 @@ def job_pictures(job: Any, source: Any = None, *, folder: Any = None, display: A
 def draw_pictures(pictures: list[tuple[Path, Path, Still]], *, daemon: bool = True,
                   progress: Callable[[dict[str, Any]], None] | None = None) -> list[dict[str, Any]]:
     """A job's pictures drawn (``job_pictures``), each written to its file in this process, each file read once for
-    all its pictures (a document named by its id, through the daemon by the worker that holds it). All or nothing:
-    every picture is drawn into a staged file beside its output, and the staged files are moved over the outputs
-    only once every one is drawn. A picture that fails leaves every output as it was and removes only the staged files
+    all its pictures (a B-rep document's by its reader, ``_drawn``; a document named by its id, its file's). All or
+    nothing: every picture is drawn into a staged file beside its output, and the staged files are moved over the
+    outputs only once every one is drawn. A picture that fails leaves every output as it was and removes only the staged files
     (``_staged``). Where each picture is goes to ``progress`` (``snapshot``'s frames)."""
     with contextlib.ExitStack() as stages:  # each picture's staging folder, gone with the job
         staged = []

@@ -1372,11 +1372,11 @@ def _inspected(source: Any, ref: str | None, query: str | None, progress: Callab
     """``inspect``, its summary's frames to ``progress`` (a callable, or None for nowhere)."""
     from urllib.parse import quote
 
-    from cad._engine import refs
+    from cad._engine import readers, refs
     from cad._engine.said import weighed
     from cad._engine.weights import declares
 
-    from cad._engine.addresses import key, parts, split
+    from cad._engine.addresses import document_id, key, parts, split
 
     handle = source if isinstance(source, Document) else None
     if handle is not None:
@@ -1420,14 +1420,22 @@ def _inspected(source: Any, ref: str | None, query: str | None, progress: Callab
         return json.loads(found)
     if ref is not None:
         refs.parse(ref)  # refuse invalid refs before serving
-    reader = _reader()
-    ident = reader.add(path if isinstance(path, Path) else _held_file(path, handle))
+    file = path if isinstance(path, Path) else _held_file(path, handle)
+    ident = document_id(key(file))
     version = None
+    # Every read of a B-rep document's file is its reader's (``readers``), the same reads in this process where
+    # none can be had (``_reader``), from then on for the rest of this inspection.
+    routed = [file.suffix.lower() in readers.DOCUMENTS]
 
     def get(route: str, counted: Callable[[int, int, str], None] | None = None) -> Any:
-        # Read in this process, from the file: libcad measures each part (``Server.read``, as a page's read is
-        # answered). ``counted``: a read of the parts' facts hears each part's as it is measured (``Server.measure``).
-        status, body = reader.read(f"/api/doc/{ident}{route}", counted, fresh=True, version=version)
+        # Read from the file by libcad, which measures each part (``Server.read``, as a page's read is answered).
+        # ``counted``: a read of the parts' facts hears each part's as it is measured (``Server.measure``).
+        found = _read_by_reader(file, route, version, counted) if routed[0] else None
+        if found is None:
+            routed[0] = False
+            reader = _reader()
+            found = reader.read(f"/api/doc/{reader.add(file)}{route}", counted, fresh=True, version=version)
+        status, body = found
         if 200 <= status < 300:
             return json.loads(body)
         try:
@@ -1479,6 +1487,29 @@ def _inspected(source: Any, ref: str | None, query: str | None, progress: Callab
     return found[0] if len(found) == 1 else found
 
 
+def _read_by_reader(file: Path, route: str, version: Any,
+                    counted: Callable[[int, int, str], None] | None) -> tuple[int, bytes] | None:
+    """A read of the document at ``file`` (``route`` under ``/api/doc/<id>``, as ``Server.read`` takes it) asked of
+    its reader (``readers.ask``, its ``read``): its status and body, ``counted`` told each part's facts as the reader
+    measures them. None where no reader can be had: the caller reads it itself."""
+    def said(frame: dict[str, Any]) -> None:
+        if counted is not None and isinstance(frame.get("counted"), list):
+            counted(*frame["counted"])
+
+    from cad._engine import readers
+
+    found = readers.ask(file, {"op": "read", "route": route, "version": version, "counted": counted is not None},
+                        said)
+    if found is None:
+        return None
+    answer, data = found
+    if "done" in answer:
+        return int(answer["done"]["status"]), data
+    if answer.get("code") == "refused":
+        return 400, json.dumps({"error": str(answer.get("failed"))}).encode()
+    raise EngineError(f"the document's reader failed:\n{answer.get('failed')}")
+
+
 def _file_or_none(ident: str, held: Any = None) -> Path | None:
     """The file of document ``ident`` (``_file_of``), or None where it names none."""
     from cad._engine.serve import NotHeld
@@ -1507,8 +1538,14 @@ def _reader() -> Any:
     """This process's reader of documents (``serve.Server``, no port, no page): an ``.xbf`` read by libcad here
     (``serve._read_document``), a STEP in a reader process as every STEP is (``Server._read_step``), each part's facts
     measured here by libcad; kept for the process, so a second read of an unchanged file reads nothing again."""
-    if _READER:
-        return _READER[0]
+    if not _READER:
+        _READER.append(file_reader())
+    return _READER[0]
+
+
+def file_reader() -> Any:
+    """A reader of document files (``serve.Server``, no port, no page) as ``_reader`` describes it, new: this
+    process's own (``_reader``), or a document's reader's (``cad._engine.reading``)."""
     from cad._engine import serve
 
     class Reader(serve.Server):
@@ -1518,8 +1555,7 @@ def _reader() -> Any:
             structure, version, shapes, names = serve._read_document(str(path))
             return serve.Served(ident, path, serve._closed(structure, path), version, shapes, names, claimed=True)
 
-    _READER.append(Reader(cache=serve.MeshCache()))
-    return _READER[0]
+    return Reader(cache=serve.MeshCache())
 
 
 def _mesh(path: Path, named: str, query: str) -> Facts:

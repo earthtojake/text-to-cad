@@ -45,6 +45,22 @@ while that server runs.
   beside any. With `--json`, the key `identity` is gone and `library` says what the first start
   carried.
 
+## A document's reader (tier 1)
+
+- **A still and an inspection of an `.xbf` or a STEP are read by that file's reader**: one process per document
+  file, which holds it between its versions, takes a new version by meshing only the parts that changed, and loads
+  no kernel. A document named by its id is read from its file the same way; an id whose file is not found here is
+  refused in one line naming its `.xbf`. No command asks a build's worker for a still or an inspection any more. The
+  answers are the same bytes as before.
+- **`cad status` lists the readers** (`readers   N of M`, a line each: its file, process, state, memory, idle
+  time); with `--json`, `readers` and `readerCap`. `cad stop` (and `--workers`) stops them, and cad's update stops
+  them before it switches. A reader exits after 20 idle minutes (`CAD_READER_IDLE_SECONDS`), at most
+  `CAD_ENGINE_READERS` run at once (the processor count), and `CAD_READER=0` reads every file in the command's own
+  process instead.
+- **The stills' cache keeps each part's mesh by its geometry, not each file's read.** `documents/<id>/stills/` is
+  no longer written: `cad cache prune` removes it (kind `parts`, beside the parts' meshes of another release's
+  reader and this one's past 1 GiB, those used longest ago first), and the cache's `parts/` folder holds them now.
+
 ## The command line (tier 1)
 
 Every command is a verb, then a file, and the file's suffix says its type: `cad export SRC DST`, `cad inspect

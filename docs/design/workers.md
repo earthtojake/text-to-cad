@@ -3,9 +3,10 @@
 A page of [the engine's documentation](README.md). A name in bold in parentheses, such as (**Kinematics**), is another page or a named paragraph of one: the index says which.
 
 Kernel work runs in two places: a model script's own worker, which builds its models and keeps their memo warm
-between runs (**A script's worker**), and the command that asked, which reads a file, exports it, measures it or
-draws its still in its own process (**The viewer and the snapshot**). No process builds for another, and nothing
-runs a server for them: every process of cad finds the workers in one record on disk.
+between runs (**A script's worker**), and the command that asked, which exports a file or measures it in its own
+process. A document's file is read by its reader -- one process per `.xbf` or STEP, holding it between its versions,
+with no kernel -- for a still and an inspection (**The readers**, below). No process builds for another, and nothing
+runs a server for them: every process of cad finds the workers and the readers in one record on disk.
 
 **The record** (`cad._engine.record`, whose docstring is the mechanism) is a folder in the temporary folder, this
 user's alone (`places.engine_dir`; `CAD_ENGINE_DIR` moves it). Each live worker has a folder of its own under
@@ -52,13 +53,35 @@ Parameters tab (**Parameters**). The viewer has no idle exit: it runs until `cad
 release's start replaces it (**Starting and updating**). Every 30 seconds it tends: it drains the telemetry the
 workers and commands left in the spool, ends previews nobody reads and checks for a newer release.
 
-**The readers.** What is read of a kernel file outside a worker -- an `.xbf`'s or a STEP's structure and each part's
-shape bytes, a part's mesh, an element's facts, a part's measures -- is answered by libcad (`cad._libcad`, the
-distribution cad requires), loaded in reader processes alone (`serve.Mesher`, and a STEP's reader with its helpers),
-each importing `cad._libcad` and no kernel, in the base's environment (**Running a model**). A command that inspects or
-draws starts the processes its jobs need; the viewer starts a reader only to import a STEP a page opened. A damaged
-file can end such a process natively: the read is reported failed, the next process starts afresh and
-serves every other document. Their memory counts toward neither of the workers' caps.
+**The readers.** Every still and every inspection of an `.xbf` or a STEP, by its path or by an id (an id is its
+file first), is asked of that file's reader (`cad._engine.readers`, the caller's side; `cad._engine.reading`, the
+reader's): one process per document file, its key the digest of the file's canonical path, the Python it runs in
+and cad's release. It lives in the same record, under `readers/` (`record.READERS`): its own folder, the lock it
+holds for its life, its door, `record.json` and `state.json` (its file, its state, its memory, its file's version and
+parts, its requests), started, dialled, admitted under a cap and retired as a worker is. It runs cad's own code in
+the Python of the installation the caller belongs to -- the `cad` command's, or, for a model's script `cad run` runs,
+that installation's -- never the script's environment, and imports `cad._libcad` and no kernel. It serves one request
+at a time; before each it looks at the file's state and takes the digest of its bytes only where that changed, then
+meshes only the parts whose geometry keys are new and measures only the facts it has not (**The viewer and the
+snapshot**). It answers bytes; the command writes its file. It never takes the lock the `cad` commands hold, so an
+update's switch does not wait on it; cad's update asks every reader to go before it switches, as it stops the
+viewer.
+
+- **A count.** At most `CAD_ENGINE_READERS` readers (default: the machine's cores); a start at the cap asks the
+  least recently used idle reader to retire.
+- **Memory.** Idle five seconds, a reader gives back what its stills and facts allocated (about 40 MB left of a
+  reader that drew); it counts in the memory order among the readers as a worker does among the workers, and past
+  `CAD_ENGINE_WORKER_CEILING_MB` while it reads it exits, the command reading the file itself.
+- **Idle.** A reader exits after `CAD_READER_IDLE_SECONDS` without a request (20 minutes).
+
+Where no reader can be had -- `CAD_READER=0`, a record folder refused, a start or a door that fails, a reader that
+goes before it answers twice, or a process that is itself a reader or a worker -- the command reads the file in its
+own process with the same component, the same bytes. No command asks a build's worker for a still or an
+inspection. What else is read of a kernel file outside a worker -- an export's, a check's, a page's -- is answered
+by libcad in reader processes of a server's (`serve.Mesher`, and a STEP's reader with its helpers), each importing
+`cad._libcad` and no kernel, in the base's environment (**Running a model**); the viewer starts one only to import a STEP
+a page opened. A damaged file can end any of these natively: the read is reported failed, and the next process
+starts afresh. Their memory counts toward neither of the workers' caps.
 
 A worker runs each request in that request's folder (its script's, or the caller's), so a model's relative reads
 resolve as under `python SCRIPT`, and stands in the temporary folder between requests: an idle worker holds no
@@ -80,8 +103,12 @@ viewer  http://127.0.0.1:3245/  pid 98307  cad 0.13.0  up 2h10m  held by 1 app s
 workers   2 of 10
   tom.py         98310  building Building geometry · 3/7 arm   3.6 GB  idle 0s  watched
   motorbike.py   98410  idle   0.6 GB  idle 4m
+readers   1 of 10
+  tom.xbf        98502  idle   0.0 GB  idle 12s
 ```
 
 A worker's line is its script, its process, its state (a build's last progress frame while it builds,
 **Progress**), its memory, how long since it was used and whether a page watches it. With nothing running it says
-`viewer    not running` and `workers   0 of N`. `cad stop` stops the viewer and asks every worker to retire.
+`viewer    not running` and `workers   0 of N`. A reader's line is its file, its process, its state, its memory and
+how long since it was used; with none running there is no `readers` line (`--json` lists `readers` and `readerCap`
+always). `cad stop` stops the viewer and asks every worker and every reader to retire.
