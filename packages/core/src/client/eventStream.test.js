@@ -27,10 +27,10 @@ test('one stream names everything subscribed, and is opened again when that chan
   const first = [];
   const second = [];
   const stopFirst = port.subscribe({ documents: ['b', 'a'], places: [] }, event => first.push(event));
-  const stopSecond = port.subscribe({ documents: ['a'], places: ['recents'], exports: ['job-1'] }, event => second.push(event));
+  const stopSecond = port.subscribe({ documents: ['a'], places: ['recents'] }, event => second.push(event));
   await settled();
   assert.equal(made.length, 1, 'two subscriptions made at once are one stream');
-  assert.equal(live()[0].url, 'http://one.test/api/events?doc=a&doc=b&home=recents&export=job-1');
+  assert.equal(live()[0].url, 'http://one.test/api/events?doc=a&doc=b&home=recents');
   live()[0].answer();
   live()[0].say('document', { id: 'a', version: 'v1', files: [] });
   assert.deepEqual([first, second].map(heard => heard.map(({ event, data }) => [event, data.id])), [[['document', 'a']], [['document', 'a']]],
@@ -38,7 +38,7 @@ test('one stream names everything subscribed, and is opened again when that chan
   stopFirst();
   await settled();
   assert.equal(live().length, 1);
-  assert.equal(live()[0].url, 'http://one.test/api/events?doc=a&home=recents&export=job-1', 'opened again for what is still watched');
+  assert.equal(live()[0].url, 'http://one.test/api/events?doc=a&home=recents', 'opened again for what is still watched');
   assert.equal(made[0].closed, true);
   stopSecond();
   await settled();
@@ -168,40 +168,31 @@ test('a name the engine does not watch is told to the subscribers naming it alon
   const { made, FakeSource, live } = fakeEventSource();
   const port = createEventStream({ EventSource: FakeSource, fetch: async () => { throw new Error('not asked'); } });
   const document = [];
-  const job = [];
+  const place = [];
   port.subscribe({ documents: ['a'] }, event => document.push(event));
-  port.subscribe({ exports: ['old-job'] }, event => job.push(event));
+  port.subscribe({ places: ['nowhere'] }, event => place.push(event));
   await settled();
-  assert.equal(live()[0].url, '/api/events?doc=a&export=old-job');
+  assert.equal(live()[0].url, '/api/events?doc=a&home=nowhere');
   live()[0].answer();
-  live()[0].say('refused', { kind: 'export', name: 'old-job', error: 'no export old-job here' });
-  assert.deepEqual([document, job.map(({ event, data }) => [event, data.name])], [[], [['refused', 'old-job']]]);
+  live()[0].say('refused', { kind: 'place', name: 'nowhere', error: 'nowhere is no place of the home' });
+  assert.deepEqual([document, place.map(({ event, data }) => [event, data.name])], [[], [['refused', 'nowhere']]]);
   const later = [];
-  port.subscribe({ exports: ['old-job'], documents: ['b'] }, event => later.push(event));
+  port.subscribe({ places: ['nowhere'], documents: ['b'] }, event => later.push(event));
   await settled();
-  assert.deepEqual(later.filter(({ event }) => event === 'refused').map(({ data }) => data.name), ['old-job']);
+  assert.deepEqual(later.filter(({ event }) => event === 'refused').map(({ data }) => data.name), ['nowhere']);
   assert.equal(live()[0].url, '/api/events?doc=a&doc=b', 'opened again without it');
   assert.equal(made.length, 2);
   port.dispose();
 });
 
-test('an export job named is one more name on the stream, which is not opened again when the job is let go; a stream the engine answers otherwise than 400 is let go', async () => {
-  const { made, FakeSource, live } = fakeEventSource();
+test('a stream the engine answers otherwise than 400 is let go', async () => {
+  const { FakeSource, live } = fakeEventSource();
   let cancelled = 0;
   const fetch = async () => new Response(new ReadableStream({ cancel() { cancelled += 1; } }), { status: 503 });
   const port = createEventStream({ EventSource: FakeSource, fetch, setTimeout: () => 1, clearTimeout: () => {} });
   port.subscribe({ documents: ['d1'] }, () => {});
   await settled();
-  const states = [];
-  const stop = port.subscribe({ exports: ['j1'] }, ({ event, data }) => { if (event === 'export') states.push(data.state); });
-  await settled();
-  for (const state of ['queued', 'running', 'ready']) live()[0].say('export', { id: 'j1', state });
-  stop();
-  await settled();
-  // Followed again (a caller that watches state by state), and let go: the stream that names it already serves.
-  port.subscribe({ exports: ['j1'] }, () => {})();
-  await settled();
-  assert.deepEqual([states, made.length, live()[0].url], [['queued', 'running', 'ready'], 2, '/api/events?doc=d1&export=j1']);
+  assert.equal(live()[0].url, '/api/events?doc=d1');
   live()[0].drop(true);
   await settled();
   await settled();

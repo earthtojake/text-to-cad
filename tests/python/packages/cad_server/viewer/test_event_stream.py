@@ -220,13 +220,13 @@ class TheWatcher(unittest.TestCase):
         path, read = self.fixture.document("part.dxf", b"0\nEOF\n")
         app, watcher = self.fixture.app, self.fixture.app.watcher
         named = [(read["id"], str(path), "dxf")]
-        first, cursor = watcher.since(app, named, ["recents"], [], None)
+        first, cursor = watcher.since(app, named, ["recents"], None)
         self.assertEqual([name for name, _data in first], ["engine", "document", "home", "settings"])
-        self.assertEqual(watcher.since(app, named, ["recents"], [], cursor)[0], [])
+        self.assertEqual(watcher.since(app, named, ["recents"], cursor)[0], [])
         said = watcher.latest[("document", read["id"])][0]
         path.write_bytes(b"0\nEOF\n\n")
         self.fixture.settled(lambda: watcher.latest[("document", read["id"])][0] > said)
-        changed, _cursor = watcher.since(app, named, ["recents"], [], cursor)
+        changed, _cursor = watcher.since(app, named, ["recents"], cursor)
         self.assertEqual([name for name, _data in changed], ["document"])
         self.assertIn(read["id"], self.fixture.engine.watched(), "a caller's read keeps its documents watched")
 
@@ -251,12 +251,12 @@ class TheWatcher(unittest.TestCase):
     def test_a_places_revision_moves_when_what_its_read_answers_does(self) -> None:
         path, read = self.fixture.document("part.step", b"ISO-10303-21;")
         app, watcher = self.fixture.app, self.fixture.app.watcher
-        first, cursor = watcher.since(app, [], ["recents"], [], None)
+        first, cursor = watcher.since(app, [], ["recents"], None)
         before = dict(first)["home"]
         said = watcher.latest[("home", "recents")][0]
         app.library.opened(str(path))  # a page opened it: Recents lists it now
         self.fixture.settled(lambda: watcher.latest[("home", "recents")][0] > said)
-        after = dict(watcher.since(app, [], ["recents"], [], cursor)[0])["home"]
+        after = dict(watcher.since(app, [], ["recents"], cursor)[0])["home"]
         self.assertEqual(after["place"], "recents")
         self.assertNotEqual(after["revision"], before["revision"])
         self.assertEqual(json.loads(json.dumps(after))["revision"], after["revision"])

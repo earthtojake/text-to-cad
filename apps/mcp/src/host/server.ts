@@ -73,8 +73,8 @@ export interface HttpReply { status: number; headers: Record<string, string>; bo
 export interface SyncRequest {
   view: string; surface: string; model: string | null;
   focused?: boolean; state?: Record<string, unknown>;
-  /** What the view watches: documents by id, places of the home, export jobs by id; the engine's events of them come back. */
-  watch?: { documents: string[]; places: string[]; exports: string[] };
+  /** What the view watches: documents by id and places of the home; the engine's events of them come back. */
+  watch?: { documents: string[]; places: string[] };
   /** The cursor the last answer gave, for the same `watch`. */
   cursor?: string;
   capture?: CaptureAnswer;

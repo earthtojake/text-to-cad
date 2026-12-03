@@ -998,14 +998,14 @@ class CadApp:
     # --- the event stream: /api/events ---------------------------------------------------
 
     def _events(self, request, response) -> None:
-        """``GET /api/events?doc=<id>&doc=<id>&home=<place>&export=<job>``: one page's event stream
+        """``GET /api/events?doc=<id>&doc=<id>&home=<place>``: one page's event stream
         (``text/event-stream``, ``watcher.py``): first what each thing it names is now -- the engine (``engine``), each
         document's files (``document``) and its build where one is under way or failed (``build``), each place of the
-        home's revision (``home``), each export job it names (``export``), the settings (``settings``) -- then each
-        change as it comes, and a comment every ``HEARTBEAT_SECONDS`` when there is none. It ends when the page leaves
-        or the engine stops; a page that connects again reads the current state again. Its documents are watched while
-        it is open (law 18). A name it cannot watch -- an id that is no document's, a place that is none, a job this
-        engine does not hold (one of an engine before a restart) -- is left out and said, one ``refused`` event each
+        home's revision (``home``), the settings (``settings``) -- then each change as it comes, and a comment every
+        ``HEARTBEAT_SECONDS`` when there is none. It ends when the page leaves or the engine stops; a page that
+        connects again reads the current state again. Its documents are watched while it is open (law 18). A name it
+        cannot watch -- an id that is no document's, a place that is none, an export job (``export=<job>``, which an
+        earlier release's page names: the viewer runs none) -- is left out and said, one ``refused`` event each
         (``{"kind": "document" | "place" | "export", "name", "error"}``, as a sync says it), and the rest stand; only an
         address that names something else than ``doc``, ``home`` and ``export`` is a 400."""
         unknown = sorted({name for name, _value in request.query if name not in ("doc", "home", "export")})
@@ -1013,11 +1013,11 @@ class CadApp:
             raise ApiError(400, f"an event stream names doc, home and export, not {', '.join(unknown)}",
                            "name documents by doc=<id>, places by home=<place>, export jobs by export=<job>")
         refused: list = []
-        documents, places, exports, fixed = self._subjects(request.query.get_all("doc"), request.query.get_all("home"),
-                                                           request.query.get_all("export"), refused)
+        documents, places, fixed = self._subjects(request.query.get_all("doc"), request.query.get_all("home"),
+                                                  request.query.get_all("export"), refused)
         if not response.streams:
             raise ApiError(400, "an event stream needs a connection of its own", "read the documents' routes instead")
-        with self.watcher.subscribe(self, documents, places, exports, page=self.page) as subscription:
+        with self.watcher.subscribe(self, documents, places, page=self.page) as subscription:
             stream = response.events()
             events, cursor = subscription.since(None)
             events[1:1] = [*fixed, *(("refused", item) for item in refused)]
@@ -1037,12 +1037,12 @@ class CadApp:
                     return
                 events, cursor = subscription.since(cursor)
 
-    def _subjects(self, idents, places, exports, refused: list | None = None) -> tuple[list, list, list, list]:
+    def _subjects(self, idents, places, exports, refused: list | None = None) -> tuple[list, list, list]:
         """What a stream or a caller without one names (``_events``, ``events_since``): each document by id, with its
         file and kind where it names one now (``(id, path, kind)``); each place of the home, checked
-        (``home.parse_place``); each export job, one of this router's; and a preview's ``document`` event each, what
-        it is now (a preview never changes). A name that is none of these -- an id that is no document id, a place
-        that is none, a job this router does not hold -- is a ``ValueError``, or, given ``refused``, is left out and
+        (``home.parse_place``); and a preview's ``document`` event each, what it is now (a preview never changes). A
+        name that is none of these -- an id that is no document id, a place that is none, any export job (an earlier
+        release's page's: the viewer runs none) -- is a ``ValueError``, or, given ``refused``, is left out and
         said there, ``{"kind": "document" | "place" | "export", "name", "error"}``, and the rest stand."""
         from .home import parse_place
 
@@ -1077,18 +1077,19 @@ class CadApp:
             checked.append(place)
         for job in dict.fromkeys(exports):  # the page writes its exports itself: the viewer runs no export job
             refuse("export", job, f"{job!r} is no export job of this engine's")
-        return documents, checked, [], fixed
+        return documents, checked, fixed
 
     def events_since(self, idents, places, exports, cursor: str | None) -> dict:
         """The events a caller that holds no stream reads (the CAD app's sync): what the documents ``idents``, the
-        ``places`` of the home and the export jobs ``exports`` are now (``cursor`` None: the stream's first events),
-        else what changed of them since ``cursor``, as ``{"events": [{"event", "data"}], "cursor"}``, the cursor to
-        give next, opaque (one of another engine, or given for other documents, places or jobs, reads as none). A name
-        that is none of these is left out, the rest answered, and said in ``refused`` (``_subjects``). What they name
+        ``places`` of the home are now (``cursor`` None: the stream's first events), else what changed of them since
+        ``cursor``, as ``{"events": [{"event", "data"}], "cursor"}``, the cursor to give next, opaque (one of another
+        engine, or given for other documents or places, reads as none). A name that is none of these, and every export
+        job ``exports`` names (an earlier page's: the viewer runs none), is left out, the rest answered, and said in
+        ``refused`` (``_subjects``). What they name
         stays watched a while after each read (``watcher.LEASE``)."""
         refused: list = []
-        documents, places, exports, fixed = self._subjects(idents, places, exports, refused)
-        events, after = self.watcher.since(self, documents, places, exports, cursor)
+        documents, places, fixed = self._subjects(idents, places, exports, refused)
+        events, after = self.watcher.since(self, documents, places, cursor)
         if cursor is None:
             events[1:1] = fixed
         answer = {"events": [{"event": name, "data": data} for name, data in events], "cursor": after}

@@ -171,20 +171,20 @@ export interface CadDocuments {
 }
 /**
  * One engine event (`GET /api/events`' `event:` and `data:`, or a sync's `events`): `engine`, `document`, `build`,
- * `home`, `export`, `settings`, and `refused` (`{ kind: 'document' | 'place' | 'export' | 'watch', name?, error }`: a
+ * `home`, `settings`, and `refused` (`{ kind: 'document' | 'place' | 'watch', name?, error }`: a
  * name the engine would not watch, or all it was asked to watch, `watch`, and why); and `connection`
  * (`{ connected }`), which every host's port says to every subscriber when its engine goes away and when it is back
  * (it then says the state of what is watched again).
  */
 export interface CadEngineEvent { event: string; data: any }
 /**
- * How a host hears its engine's events (an engine backend's `watch`, an export's `follow`): `subscribe` names the
- * documents (by id), the home's places and the export jobs (by id) it watches, and hears every event of them, the first
+ * How a host hears its engine's events (an engine backend's `watch`): `subscribe` names the
+ * documents (by id) and the home's places it watches, and hears every event of them, the first
  * ones the current state; it answers how to stop. A host merges what every subscription names into one feed (a tab's
  * one stream, a view's one sync).
  */
 export interface CadEventsPort {
-  subscribe(watched: { documents?: readonly string[]; places?: readonly string[]; exports?: readonly string[] },
+  subscribe(watched: { documents?: readonly string[]; places?: readonly string[] },
     onEvent: (event: CadEngineEvent) => void): () => void;
 }
 /**
