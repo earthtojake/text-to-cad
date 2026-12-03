@@ -1,3 +1,4 @@
+import { queryObjects } from 'node:v8';
 import { afterEach, expect, it, vi } from 'vitest';
 import { loadXbfDocument } from '@cad/core/lib/xbf/xbfDocument.js';
 import { releaseXbf, xbfReader } from './xbfReader.js';
@@ -53,4 +54,21 @@ it('reads a preview beside the document\'s parts and the preview\'s before it, w
   expect(options.live).toEqual({ parameters: base.document.structure.parameters });
   expect(value.scene).toMatchObject({ of: 'p2' });
   expect(base.document.release).not.toHaveBeenCalled();
+});
+
+it('hands the read of a new version nothing that reaches the version before it', async () => {
+  // A document may keep what its read was handed: what the reader hands one reaches no earlier version, so a page
+  // that holds the version on screen holds no other through it. Counted after a full collection, not waited on.
+  class Version { version = 'v1'; source = { doc: 'one', kind: 'xbf' }; structure = { instances: [{}] }; parts = new Map(); look = {}; load = {}; release() {} }
+  const reader = xbfReader({ id: 'core', nearBudget: () => false } as never);
+  vi.mocked(loadXbfDocument).mockResolvedValueOnce(new Version() as never);
+  let value: { document: unknown, scene: unknown } | null = await reader(document('v1') as never, context([]));
+  vi.mocked(loadXbfDocument).mockImplementationOnce((async (_document: unknown, options: any) => (
+    { ...read('v2', []), handed: [options.onProgress, options.onRead] })) as never);
+  const next = await reader(document('v2') as never, context([value]));
+  releaseXbf(value as never);
+  value = null;
+  vi.mocked(loadXbfDocument).mockClear();
+  expect(queryObjects(Version)).toBe(0);
+  expect(next.document).toHaveProperty('version', 'v2');
 });
