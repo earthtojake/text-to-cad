@@ -94,6 +94,25 @@ class KeptTest(unittest.TestCase):
                                          "reused": {"memory": 2, "disk": 0}})
         self.assertSameAsAFilesStill(kept, self.stills()[:1])
 
+    def test_what_a_still_allocated_is_given_back_on_its_thread_and_the_next_still_is_the_same(self) -> None:
+        self.put(0)
+        kept = self.kept()
+        kept.update()
+        kept.draw(self.stills()[:1])
+        drawer = kept.drawer
+        self.assertIsNotNone(drawer)
+        kept.draw(self.stills()[1:2])
+        self.assertIs(kept.drawer, drawer, "the stills share one drawing thread until it is idle")
+        kept.idle()
+        self.assertIsNone(kept.drawer)
+        self.assertTrue(drawer._shutdown)
+        self.assertSameAsAFilesStill(kept, self.stills()[:2])
+        [(data, _report)] = kept.draw(self.stills()[:1], release=True)
+        self.assertIsNone(kept.drawer)
+        from cad.engine.render.stills import draw_each
+
+        self.assertEqual(data, draw_each(self.document, self.stills()[:1])[0][0])
+
     def test_a_fresh_holder_takes_the_parts_kept_on_disk(self) -> None:
         self.put(0)
         self.kept().update()
