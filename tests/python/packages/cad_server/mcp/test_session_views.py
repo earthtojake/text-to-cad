@@ -77,7 +77,7 @@ class SessionHoldTest(unittest.TestCase):
         # The session's views are served by the engine's one router, the browser page's, as the session's own caller;
         # and a session is no page: the engine lists none for it.
         (session,) = self.app.mcp().sessions.values()
-        self.assertIs(session.server.app, self.app.default_app())
+        self.assertIs(session.core.server.app, self.app.default_app())
         self.assertEqual(self.request("/api/home", {}, {"x-cad-viewer": "1"})[0], 400)  # the browser page's, refused
         self.assertEqual([row["kind"] for row in self.app.sessions()], ["viewer", "mcp"])
 

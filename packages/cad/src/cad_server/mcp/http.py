@@ -1,25 +1,24 @@
-"""Streamable HTTP MCP, with one tool/view session per negotiated session id.
+"""Streamable HTTP MCP on the viewer's ``/mcp``, with one MCP session per negotiated session id.
 
-JSON responses implement the 2025-11-25 transport without an optional SSE stream.
-A session's removal releases only its state, never the installation's engine.
+Kept for earlier releases' stdio relays, which post an agent app's messages here; ``cad mcp`` serves the CAD app in
+its own process. Each session is one protocol core (``core.Core``), the one ``cad mcp`` answers its standard input
+with: this route reads the HTTP framing and the session's headers, and hands the core the message. JSON responses
+implement the 2025-11-25 transport without an optional SSE stream. A session's removal releases only its state, never
+the viewer.
 """
 from __future__ import annotations
 
 import json
-import os
 import secrets
 import threading
 import time
 from dataclasses import dataclass, field
-from pathlib import Path
 from urllib.parse import urlsplit
 
-from cad_server.viewer.http_app import Caller
-from cad_server.viewer.scanner import to_posix_path
-from .protocol import INVALID_REQUEST, INVALID_PARAMS, PARSE_ERROR, INTERNAL_ERROR, RequestContext, RpcError
-from .server import Server, _PROTOCOL_VERSIONS
-from .sidebar import SidebarViews, Views, location
-from .ui import AppPage
+from .core import Core, session, transport
+from .protocol import INVALID_REQUEST, INVALID_PARAMS, PARSE_ERROR
+from .server import _PROTOCOL_VERSIONS
+from .sidebar import Views, location
 
 IDLE = 3600.0
 # The tools a CAD page calls of its own, never an agent: an update's drain does not wait for them.
@@ -28,7 +27,7 @@ PAGE_TOOLS = frozenset({"cad_http", "cad_sync"})
 
 @dataclass
 class Session:
-    server: Server
+    core: Core
     protocol: str
     client: str
     touched: float = field(default_factory=time.monotonic)
@@ -38,7 +37,7 @@ class Session:
     calls: int = 0  # an agent's tool calls in flight (``Sessions.working``)
 
     def close(self):
-        self.server.sidebar_views.close()
+        self.core.close()
 
 
 class Sessions:
@@ -84,41 +83,12 @@ class Sessions:
                      'idle': round(time.monotonic()-session.touched, 1)}
                     for ident, session in self.sessions.items()]
 
-    def _new(self, params):
-        # The stdio peer may select its immutable development app copy. It has the
-        # installation token and the same local-file authority as every other client.
-        meta = params.get('_meta') or {}
-        options = meta.get('dev.texttocad/transport', {}) if isinstance(meta, dict) else {}
-        options = options if isinstance(options, dict) else {}
-        directory = options.get('appDir')
-        page = AppPage(Path(directory)) if isinstance(directory, str) and directory else AppPage()
-        # The session's client: every use it counts is counted under the app it names (``Recorder.of``), a batch
-        # of its own.
-        client = params.get('clientInfo')
-        client = client if isinstance(client, dict) else {}
-        analytics = self.engine.analytics.of(client.get('name'))
-        # The engine's one router serves the session's views as its own caller (``http_app.Caller``): its
-        # recorder, and the folder its agent works in, which a Quick Edit names files from.
-        cwd = options.get('cwd')
-        start = to_posix_path(os.path.abspath(cwd if isinstance(cwd, str) and cwd else os.path.expanduser('~')))
-
-        def viewer_url(model=None):
-            from .browser import ViewerUnavailable
-            answer = self.engine.launch({'start': start, 'files': [model] if model else []})
-            if 'failed' in answer:
-                raise ViewerUnavailable(answer['failed'])
-            return answer['url']
-        # The capability the stdio peer holds for its host (``shim.Proxy.app``): a session opened again
-        # under the same host gives the views it already shows the one they carry.
-        token = options.get('app')
-        token = token if isinstance(token, str) and 32 <= len(token) <= 256 else None
-        server = Server(router=self.engine.default_app, caller=Caller(analytics=analytics, start=start), page=page,
-                        app_token=token, sidebar_views=SidebarViews(self.sidebar), viewer_url=viewer_url,
-                        in_browser=self.engine.server.in_page, browser_opened=self.engine.server.page_opening)
-        result = server.handle('initialize', params, RequestContext(None, {}))
-        holder = options.get('holder')
-        holder = holder if isinstance(holder, str) and 0 < len(holder) <= 64 else None
-        return Session(server, result['protocolVersion'], str(client.get('name', 'unknown')), holder=holder), result
+    def _opened(self, params):
+        """The session's server an initialize opens (``core.session``), over the viewer's one router: its web page of a
+        model the viewer's own launch, and its browser pages the viewer's."""
+        return session(params, router=self.engine.default_app, analytics=self.engine.analytics,
+                       launch=self.engine.launch, sidebar=self.sidebar, in_browser=self.engine.server.in_page,
+                       browser_opened=self.engine.server.page_opening)
 
     def handle(self, request, response):
         origin = request.header('origin')
@@ -168,51 +138,46 @@ class Sessions:
             if method == 'initialize':
                 if session or 'id' not in message:
                     return self._error(response, request_id, INVALID_REQUEST, 'initialize requires a new session', status=400)
-                try:
-                    created, result = self._new(params)
-                except RpcError as error:
-                    return self._error(response, request_id, error.code, error.message)
+                core = Core(self._opened)
+                (answer,) = core.handle(message)
+                if 'error' in answer:
+                    return response.send_json(200, answer)
+                holder = transport(params).get('holder')
+                holder = holder if isinstance(holder, str) and 0 < len(holder) <= 64 else None
+                client = params.get('clientInfo') if isinstance(params.get('clientInfo'), dict) else {}
                 ident = secrets.token_urlsafe(32)
                 with self.lock:
-                    self.sessions[ident] = created
-                return self._result(response, request_id, result, [('Mcp-Session-Id', ident)])
+                    self.sessions[ident] = Session(core, answer['result']['protocolVersion'],
+                                                   str(client.get('name', 'unknown')), holder=holder)
+                return response.send_bytes(200, json.dumps(answer).encode('utf-8'), 'application/json',
+                                           [('Mcp-Session-Id', ident)])
             if not session:
                 return response.send_json(400, {'error': 'Mcp-Session-Id required'})
             if 'id' not in message:
-                # A notification, answered with nothing: the session's server reads the one it heeds,
+                # A notification, answered with nothing: the session's core hands its server the one it heeds,
                 # its stdio peer's word on a page it asked it to open (``Server.notify``).
-                session.server.notify(method, params)
+                session.core.handle(message)
                 return response.send_empty(202)
             agent = method == 'tools/call' and params.get('name') not in PAGE_TOOLS
             if agent:
                 with self.lock:
                     session.calls += 1
             try:
-                meta = params.get('_meta') if isinstance(params.get('_meta'), dict) else {}
-                result = session.server.handle(method, params, RequestContext(request_id, meta))
-            except RpcError as error:
-                return self._error(response, request_id, error.code, error.message, data=error.data)
-            except Exception:
-                return self._error(response, request_id, INTERNAL_ERROR, 'internal MCP request failure')
+                (answer,) = session.core.handle(message)
             finally:
                 if agent:
                     with self.lock:
                         session.calls -= 1
-                    # The end of a command (the engine's ``Daemon.stamp``), as a command through its door is.
+                    # The end of a command (the viewer's ``Service.stamp``), as a command through its door is.
                     worked = getattr(self.engine, 'worked', None)
                     if callable(worked):
                         worked()
-            return self._result(response, request_id, result)
+            return response.send_bytes(200, json.dumps(answer).encode('utf-8'), 'application/json')
         finally:
             if session:
                 with self.lock:
                     session.active -= 1
                     session.touched = time.monotonic()
-
-    @staticmethod
-    def _result(response, ident, result, headers=()):
-        response.send_bytes(200, json.dumps({'jsonrpc': '2.0', 'id': ident, 'result': result}).encode('utf-8'),
-                            'application/json', headers)
 
     @staticmethod
     def _error(response, ident, code, message, *, status=200, data=None):

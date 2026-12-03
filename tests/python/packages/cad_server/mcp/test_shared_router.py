@@ -84,7 +84,7 @@ class SharedRouterTest(unittest.TestCase):
         (folders["page"] / "part.step").write_bytes(b"ISO-10303-21;\n")
         one, two = self.session("agent-one", folders["one"]), self.session("agent-two", folders["two"])
         self.app.launch({"start": str(folders["page"]), "files": [], "api_only": True})  # the page, launched in its own folder
-        sessions = {ident: held.server for ident, held in self.app.mcp().sessions.items()}
+        sessions = {ident: held.core.server for ident, held in self.app.mcp().sessions.items()}
         by_client = {server._app: server for server in sessions.values()}
         router = self.app.default_app()
         self.assertTrue(all(server.app is router for server in sessions.values()), "one router, every session's")
