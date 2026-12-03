@@ -361,15 +361,17 @@ def start_engine(top: str, env: dict[str, str]) -> str | None:
 
 def stop_engine(top: str, engine_dir: str) -> None:
     """Stop the viewer a file left running in its own engine directory, if it left one, and retire every
-    script's worker its builds left there (``workers.retire_all``)."""
+    script's worker its builds left there and every document's reader its reads left there
+    (``workers.retire_all``, ``readers.retire_all``)."""
     try:
         names = os.listdir(engine_dir)
     except FileNotFoundError:
         return
-    if os.path.isdir(os.path.join(engine_dir, "workers")):
-        env = {**os.environ, "CAD_ENGINE_DIR": engine_dir, "PYTHONPATH": _source_path(top)}
-        subprocess.run([sys.executable, "-P", "-c", "from cad.engine import workers; workers.retire_all()"],
-                       env=env, capture_output=True, text=True, timeout=ENGINE_STOP_SECONDS)
+    for folder, module in (("workers", "workers"), ("readers", "readers")):
+        if os.path.isdir(os.path.join(engine_dir, folder)):
+            env = {**os.environ, "CAD_ENGINE_DIR": engine_dir, "PYTHONPATH": _source_path(top)}
+            subprocess.run([sys.executable, "-P", "-c", f"from cad.engine import {module}; {module}.retire_all()"],
+                           env=env, capture_output=True, text=True, timeout=ENGINE_STOP_SECONDS)
     if not any(name.endswith((".door", ".port")) for name in names):
         return
     env = {**os.environ, "CAD_ENGINE_DIR": engine_dir, "PYTHONPATH": _source_path(top)}

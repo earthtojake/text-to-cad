@@ -47,10 +47,10 @@ while that server runs.
 
 ## A document's reader (tier 1)
 
-- **A still and an inspection of an `.xbf` or a STEP are read by that file's reader**: one process per document
+- **A still, an inspection and an export at the default mesh of an `.xbf` or a STEP are read by that file's reader**: one process per document
   file, which holds it between its versions, takes a new version by meshing only the parts that changed, and loads
   no kernel. A document named by its id is read from its file the same way; an id whose file is not found here is
-  refused in one line naming its `.xbf`. No command asks a build's worker for a still or an inspection any more. The
+  refused in one line naming its `.xbf`. No command asks a build's worker for a still, an inspection or an export any more. The
   answers are the same bytes as before.
 - **`cad status` lists the readers** (`readers   N of M`, a line each: its file, process, state, memory, idle
   time); with `--json`, `readers` and `readerCap`. `cad stop` (and `--workers`) stops them, and cad's update stops

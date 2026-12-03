@@ -37,6 +37,7 @@ VERBS: dict[str, list[str]] = {
     "snapshot": ["snapshot", "{xbf}", "{out}/still.png", "--json"],
     "inspect": ["inspect", "{xbf}", "--json"],
     "inspect-ref": ["inspect", "{xbf}", "{ref}", "--json"],
+    "export": ["export", "{xbf}", "{out}/model.glb", "--json"],
 }
 CASES = ("first", "repeat")
 
@@ -121,7 +122,7 @@ def main(argv: list[str] | None = None) -> int:
             if ref is None:
                 verbs.remove("inspect-ref")  # no part to name: give --ref
         for verb in verbs:  # each verb's first run, which starts what it keeps
-            _timed([part.format(xbf=xbf, out=out, ref=ref) for part in VERBS[verb]], env, model)
+            _timed([args.cad] + [part.format(xbf=xbf, out=out, ref=ref) for part in VERBS[verb]], env, model)
         for round_ in range(args.rounds):
             text = text.replace(old, new) if round_ % 2 == 0 else text.replace(new, old)
             script.write_text(text, encoding="utf-8")

@@ -182,8 +182,10 @@ that names no file is refused with the command that builds it again, `cad run <t
 and `x.py::fn` are refused as any other file that is no document is.
 
 Every build runs in its script's worker, or in its own process where none can run (**A script's worker**).
-`export`, `inspect`, `snapshot`, `dfm`, `fea` and `share` read the file in the command's own process (cad-occt),
-running what needs the kernel in a process of the installation's base, and need nothing running. `cad viewer`, `cad mcp`
+`snapshot`, `inspect` and `export` (at the default mesh) of an `.xbf` or a STEP ask the file's reader, one process per
+document file that the command starts where none runs (**The workers and the viewer**), else read it in the command's
+own process; `dfm`, `fea`, `share` and every other read are the command's own (cad-occt), running what needs the
+kernel in a process of the installation's base, and need nothing running. `cad viewer`, `cad mcp`
 and the kept `cad server start` start the viewer where none runs, detached: `cad mcp` never waits on it and says
 nothing where it cannot start. `cad run` starts none: it is headless. `cad status` and `cad stop` never start one, nor does an MCP host closing its
 session.

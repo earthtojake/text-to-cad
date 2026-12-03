@@ -5,7 +5,7 @@ A page of [the engine's documentation](../README.md). A name in bold in parenthe
 Kernel work runs in two places: a model script's own worker, which builds its models and keeps their memo warm
 between runs (**A script's worker**), and the command that asked, which exports a file or measures it in its own
 process. A document's file is read by its reader -- one process per `.xbf` or STEP, holding it between its versions,
-with no kernel -- for a still and an inspection (**The readers**, below). No process builds for another, and nothing
+with no kernel -- for a still, an inspection and an export at the default mesh (**The readers**, below). No process builds for another, and nothing
 runs a server for them: every process of cad finds the workers and the readers in one record on disk.
 
 **The record** (`cad.engine.record`, whose docstring is the mechanism) is a folder in the temporary folder, this
@@ -53,7 +53,8 @@ Parameters tab (**Parameters**). The viewer has no idle exit: it runs until `cad
 release's start replaces it (**Starting and updating**). Every 30 seconds it tends: it drains the telemetry the
 workers and commands left in the spool, ends previews nobody reads and checks for a newer release.
 
-**The readers.** Every still and every inspection of an `.xbf` or a STEP, by its path or by an id (an id is its
+**The readers.** Every still, every inspection and every export at the default mesh (to STEP, GLB, STL or 3MF) of an
+`.xbf` or a STEP, by its path or by an id (an id is its
 file first), is asked of that file's reader (`cad.engine.readers`, the caller's side; `cad.engine.reading`, the
 reader's): one process per document file, its key the digest of the file's canonical path, the Python it runs in
 and cad's release. It lives in the same record, under `readers/` (`record.READERS`): its own folder, the lock it
@@ -76,8 +77,9 @@ viewer.
 
 Where no reader can be had -- `CAD_READER=0`, a record folder refused, a start or a door that fails, a reader that
 goes before it answers twice, or a process that is itself a reader or a worker -- the command reads the file in its
-own process with the same component, the same bytes. No command asks a build's worker for a still or an
-inspection. What else is read of a kernel file outside a worker -- an export's, a check's, a page's -- is answered
+own process with the same component, the same bytes. No command asks a build's worker for a still, an inspection or
+an export. An export with a tolerance, an angle or a zero state, or to another format, and the checks (`cad dfm`,
+`--interference`, `--ranges`, `cad fea`) need the kernel, and run in a process of the kernel's environment. What else is read of a kernel file outside a worker -- an export's, a check's, a page's -- is answered
 by cad-occt in reader processes of a server's (`serve.Mesher`, and a STEP's reader with its helpers), each importing
 `cad_occt` and no kernel, in the base's environment (**Running a model**); the viewer starts one only to import a STEP
 a page opened. A damaged file can end any of these natively: the read is reported failed, and the next process
