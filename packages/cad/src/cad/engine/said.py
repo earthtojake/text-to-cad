@@ -244,14 +244,10 @@ def reported(reports: list[dict[str, Any]], wall: float, fresh: bool | None, as_
                 print(profiled(report["profile"]))
             if report.get("id"):
                 print(f"  id: {report['id']}")
-            if report.get("url"):
-                # Only a build the engine holds has a page to open: a daemon=False
-                # build's document went with its process.
-                print(f"  view: {report['url']}")
         if not report.get("ok"):
             failed = True
             print(report.get("error", ""), file=sys.stderr)
-    # The call's answer is read now, its page opened from its `view:` line: a pipe (an agent's shell)
+    # The call's answer is read now: a pipe (an agent's shell)
     # would hold it until the script exits, after whatever the script does next -- a self-check that
     # loads the CAD kernel here takes seconds.
     sys.stdout.flush()

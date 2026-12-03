@@ -1,5 +1,5 @@
-"""Open the running server's viewer page: the home, or each file named (no server running: its one line, which
-says to run ``cad server start``).
+"""Open the viewer's page: the home, or each file named. It starts the viewer where none runs (one that cannot start
+is said in one line).
 
 The page is the engine's one page. Each FILE (an on-disk CAD file, a relative one read from this folder, or a
 share's link, this computer's copy of it) is registered and printed as its page, ``/<id>``. A folder is opened as a
@@ -40,7 +40,7 @@ def unopened(name, start):
     """Why a launch's FILE ``name`` -- read from ``start`` when it is relative, as the engine reads it -- is no
     file the viewer opens, as ``(reason, words)`` (``cad_server._internal.cli_errors.REASONS``), or None for one
     it opens, or a folder (a project's): a model's script (``part.py``, ``part.py::fn``), whose run makes its
-    documents and prints each one's page, ``wrong_type``; a path that is not there, ``not_found``; a file of no
+    documents and prints each one's id, ``wrong_type``; a path that is not there, ``not_found``; a file of no
     type the viewer opens, ``wrong_type``. A document id is not a FILE here: the engine alone knows what it holds,
     and which folder is no project (``projects.Refused``) is the engine's to say too."""
     import shlex
@@ -51,7 +51,7 @@ def unopened(name, start):
     script = name.partition('::')[0]
     if script.lower().endswith('.py'):
         return 'wrong_type', (f"{name} is a model's script, not a CAD file: `cad run {shlex.quote(script)}` builds "
-                              "its models and prints each one's page")
+                              "its models and prints each one's id, and `cad viewer FILE.xbf` opens one")
     path = os.path.join(start, os.path.expanduser(name))
     if not os.path.exists(path):
         return 'not_found', f'no such file: {name}'

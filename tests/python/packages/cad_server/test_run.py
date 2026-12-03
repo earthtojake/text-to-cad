@@ -13,10 +13,10 @@ from __future__ import annotations
 import json
 import os
 import shutil
-import signal
 import sys
 import tempfile
 import textwrap
+import time
 import unittest
 from pathlib import Path
 
@@ -121,20 +121,9 @@ class ProjectFolderLastTest(unittest.TestCase):
         self.assertIn("under the library's own name 'cad'", done.stdout + done.stderr)
 
 
-# Put first on PYTHONPATH: the process a run starts the viewer by (``cad_server.cli.run._viewer``) writes its pid and
-# hangs before starting it; every other process goes on to the journal's own start-up.
-HANG = """import os, sys, time
-if "client.start()" in " ".join(getattr(sys, "orig_argv", sys.argv)):
-    with open(os.environ["HANG_PID"], "w") as handle:
-        handle.write(str(os.getpid()))
-    time.sleep(600)
-exec(compile(open({journal!r}).read(), {journal!r}, "exec"))
-"""
-
-
-class RunStartsTheViewerTest(unittest.TestCase):
+class RunIsHeadlessTest(unittest.TestCase):
     def setUp(self) -> None:
-        self.folder = Path(os.path.realpath(tempfile.mkdtemp(prefix="run-viewer-")))
+        self.folder = Path(os.path.realpath(tempfile.mkdtemp(prefix="run-headless-")))
         self.addCleanup(shutil.rmtree, self.folder, True)
         self.engine = Path(tempfile.mkdtemp(prefix="eng-", dir="/tmp" if os.name != "nt" else None)).resolve()
         self.addCleanup(shutil.rmtree, self.engine, True)
@@ -144,40 +133,68 @@ class RunStartsTheViewerTest(unittest.TestCase):
                                            "CAD_CACHE_DIR": str(self.folder / "cache")},
                                           self.addCleanup, started=False)
 
-    def cad(self, *args: str, env: dict[str, str] | None = None):
-        return viewer_service.run([sys.executable, "-m", "cad_server.cli", *args], cwd=self.folder,
-                                  env=env or self.env, timeout=120)
+    def cad(self, *args: str):
+        return viewer_service.run([sys.executable, "-m", "cad_server.cli", *args], cwd=self.folder, env=self.env,
+                                  timeout=120)
 
     def viewer(self) -> dict | None:
         done = self.cad("status", "--json")
         return json.loads(done.stdout)["viewer"] if done.returncode == 0 else None
 
-    def test_a_run_starts_the_viewer_where_none_runs(self) -> None:
+    def test_a_run_starts_no_viewer(self) -> None:
         self.assertIsNone(self.viewer())
         done = self.cad("run", "-c", "print('ran')")
         self.assertEqual((done.returncode, done.stdout), (0, "ran\n"), done.stderr)
         self.assertEqual([line for line in done.stderr.splitlines() if "making the environment" not in line], [])
-        await_(self.viewer, "the viewer a run started")
+        # A viewer a run started would be detached and slow: look until one shows or a short window has passed.
+        deadline = time.monotonic() + 5
+        await_(lambda: self.viewer() is not None or time.monotonic() > deadline, "a viewer, or the window's end")
+        self.assertIsNone(self.viewer(), "a run starts no viewer")
 
-    def test_a_run_does_not_wait_on_the_viewer_it_starts(self) -> None:
-        hang = self.folder / "hang"
-        hang.mkdir()
-        journal = viewer_service.SITE / "sitecustomize.py"
-        (hang / "sitecustomize.py").write_text(HANG.format(journal=str(journal)), encoding="utf-8")
-        pid = self.folder / "hang.pid"
-        env = {**self.env, "PYTHONPATH": os.pathsep.join((str(hang), self.env["PYTHONPATH"])), "HANG_PID": str(pid)}
-        done = self.cad("run", "-c", "print('ran')", env=env)
-        self.assertEqual((done.returncode, done.stdout), (0, "ran\n"), done.stderr)
-        self.assertEqual([line for line in done.stderr.splitlines() if "making the environment" not in line], [])
-        starter = int(await_(lambda: pid.is_file() and pid.read_text(encoding="utf-8"), "the viewer's start, hung"))
-        self.addCleanup(os.kill, starter, signal.SIGKILL if os.name != "nt" else signal.SIGTERM)
-        self.assertIsNone(self.viewer(), "the run ended while its viewer's start had not")
 
-    def test_a_run_where_no_viewer_can_start_says_nothing_and_succeeds(self) -> None:
-        env = {**self.env, "CAD_ENGINE_DIR": viewer_service.unwritable(self.folder)}
-        done = self.cad("run", "-c", "print('ran')", env=env)
-        self.assertEqual((done.returncode, done.stdout), (0, "ran\n"), done.stderr)
-        self.assertEqual([line for line in done.stderr.splitlines() if "making the environment" not in line], [])
+    def test_cad_viewer_starts_the_viewer_where_none_runs_and_gives_the_model_s_page(self) -> None:
+        (self.folder / "part.step").write_text("ISO-10303-21;", encoding="utf-8")
+        self.assertIsNone(self.viewer())
+        done = self.cad("viewer", "--json", "part.step")
+        self.assertEqual(done.returncode, 0, done.stderr)
+        launched = json.loads(done.stdout)
+        self.assertEqual(launched["action"], "started")
+        self.assertEqual([document["file"] for document in launched["documents"]], [str(self.folder / "part.step")])
+        self.assertTrue(launched["url"].startswith(f"{launched['apiUrl']}/{launched['documents'][0]['id']}"))
+        self.assertEqual((self.viewer() or {}).get("pid"), launched["pid"])
+
+
+    def test_cad_viewer_takes_the_id_a_run_printed_and_refuses_an_id_nothing_holds(self) -> None:
+        (self.folder / "box.py").write_text(textwrap.dedent("""
+            from cad import xbf
+
+
+            @xbf
+            def box():
+                import build123d as bd
+
+                return bd.Box(2, 1, 1)
+
+
+            if __name__ == "__main__":
+                box()
+            """), encoding="utf-8")
+        built = self.cad("run", "box.py")
+        self.assertEqual(built.returncode, 0, built.stderr)
+        ident = [line.split()[1] for line in built.stdout.splitlines() if line.strip().startswith("id: ")][-1]
+        self.assertIsNone(self.viewer(), "the run started no viewer")
+        done = self.cad("viewer", "--json", ident)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        launched = json.loads(done.stdout)
+        self.assertEqual(launched["action"], "started")
+        document = launched["documents"][0]
+        self.assertEqual((document["id"], document["file"]), (ident, str(self.folder / "box.xbf")))
+        self.assertTrue(document["url"].startswith(f"{launched['apiUrl']}/{ident}"))
+        missing = self.cad("viewer", "--json", "00000000-0000-4000-8000-000000000000")
+        self.assertNotEqual(missing.returncode, 0)
+        refused = json.loads(missing.stdout)
+        self.assertEqual((refused["ok"], refused["reason"]), (False, "not_found"))
+        self.assertIn("is held", refused["error"])
 
 
 if __name__ == "__main__":

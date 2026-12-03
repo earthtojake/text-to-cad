@@ -359,7 +359,7 @@ def linked(text: str | None, *, ref: bool = False) -> str | None:
     """``text`` -- a document's name, or with ``ref`` a ref's -- with the share's link it starts with in the name of
     this computer's copy of that share (``sharing.local``), a ``#<selector>`` after it kept; refused in one line where
     this computer has none (``not_found``, with the command that makes one). So with the link to a page of this
-    server, the ``view:`` of a run, its document's id (``_own_page``). Any other text, and None, as it is."""
+    server, the page ``cad viewer`` prints, its document's id (``_own_page``). Any other text, and None, as it is."""
     if text is None:
         return None
     if "://" not in str(text):  # no link of either kind: a name, as it is, with nothing of the sharing read
@@ -376,7 +376,7 @@ def linked(text: str | None, *, ref: bool = False) -> str | None:
 
 def _own_page(text: str) -> str:
     """``text`` as the id it names where it is a link to a page of THIS server -- ``http://127.0.0.1:<port>/<id>?token=...``,
-    the ``view:`` a run prints -- with a ``#<selector>`` kept; any other text, and any other link, as it is. The link's
+    the page ``cad viewer`` prints -- with a ``#<selector>`` kept; any other text, and any other link, as it is. The link's
     token is never read, kept or said: the id is what is taken, and the server says whether it holds a document by it.
     The server is asked its address only of a link of this computer's loopback with a document's id for its path, and
     never started for one: with none running, the link is no page of it."""

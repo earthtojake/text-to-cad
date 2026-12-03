@@ -221,8 +221,8 @@ class RunLineTest(unittest.TestCase):
         self.assertRegex(heard[0], r"^wrote .*sized\.xbf \(21\.5 KB\) in \d+\.\d\ds$")
 
     def test_a_run_s_report_is_flushed_as_it_is_said(self) -> None:
-        # Through a pipe stdout is block-buffered: the `view:` line would wait for whatever the script
-        # does after the call (a self-check loading the kernel), and the page with it.
+        # Through a pipe stdout is block-buffered: the `id:` line would wait for whatever the script
+        # does after the call (a self-check loading the kernel), and the id with it.
         import io
         from unittest import mock
 
@@ -236,10 +236,10 @@ class RunLineTest(unittest.TestCase):
 
         pipe = Pipe()
         report = {"ok": True, "model": "m.py::m", "memo": {"bodies_loaded": 1}, "timings": {}, "bodies": {},
-                  "cache": {"from": "memory"}, "id": "an-id", "url": "http://127.0.0.1:1/an-id"}
+                  "cache": {"from": "memory"}, "id": "an-id"}
         with mock.patch("sys.stdout", pipe):
             said.reported([report], 0.1, None, False)
-        self.assertTrue(pipe.flushed.endswith("  view: http://127.0.0.1:1/an-id\n"), pipe.flushed)
+        self.assertTrue(pipe.flushed.endswith("  id: an-id\n"), pipe.flushed)
 
     def test_a_stopped_run_names_unbuilt_models_only_where_its_code_calls_one_after(self) -> None:
         from types import SimpleNamespace

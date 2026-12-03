@@ -548,28 +548,8 @@ def main(argv: list[str] | None = None) -> int:
         from cad.engine import workers
 
         workers.prestart(plan.target, env.python, dict(os.environ))
-    _viewer()
     sys.stdout.flush()
     return _start(command)
-
-
-# The viewer's start, as ``cad server start`` starts it (``client.start``), in a process of its own: whatever fails
-# there -- a sandbox that refuses the spawn or the bind, an earlier viewer still stopping -- is its own, and silent.
-_VIEWER = "import contextlib\nfrom cad.engine import client\nwith contextlib.suppress(BaseException):\n    client.start()\n"
-
-
-def _viewer() -> None:
-    """The viewer service started where none runs (law 19), detached and never waited for: the run neither waits on
-    it nor fails for it, and says nothing where it cannot start."""
-    import subprocess
-
-    from cad.engine import places
-
-    try:
-        subprocess.Popen([sys.executable, "-P", "-c", _VIEWER], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                         stderr=subprocess.DEVNULL, **places.detached())
-    except (OSError, ValueError):
-        pass
 
 
 def _start(command: list[str]) -> int:

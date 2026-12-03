@@ -528,7 +528,7 @@ class CadApp:
             # empty base is load-bearing: os.path.join("", x) resolves against
             # the CURRENT WORKING DIRECTORY, which would silently turn the
             # viewer into a static server for wherever it was launched from.
-            # It says why, as ``cad viewer`` does: a build's ``view:`` link leads here in a
+            # It says why, as ``cad viewer`` does: a page link from ``cad viewer`` leads here in a
             # checkout whose client is not built, and a bare "Not found" named nothing to fix.
             response.send_plain(404, NOT_BUILT)
             return

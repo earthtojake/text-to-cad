@@ -203,7 +203,7 @@ class LauncherTest(unittest.TestCase):
         (self.root / 'notes.txt').write_text('x\n', encoding='utf-8')
         self.assertEqual(self.launch('model.py', ok=False, reason='wrong_type'),
                          "model.py is a model's script, not a CAD file: `cad run model.py` builds its models and prints "
-                         "each one's page")
+                         "each one's id, and `cad viewer FILE.xbf` opens one")
         self.assertIn('no CAD file at', self.launch('notes.txt', ok=False, reason='wrong_type'))
         self.assertEqual(self.launch('gone.step', ok=False, reason='not_found'), 'no such file: gone.step')
         self.assertIn('is held', self.launch('6f1c2a4e-1b2c-5d3e-8f4a-0123456789ab', ok=False, reason='not_found'))

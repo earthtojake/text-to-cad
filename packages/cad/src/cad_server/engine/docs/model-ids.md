@@ -25,8 +25,7 @@ A model's document is its `.xbf`, and its id is that file's (`ids.file_id` of it
 process without asking the engine (**Architecture**). Different scripts can use the same function name; in one
 folder each then gives its file a path or `name=`, as both would write `<name>.xbf` -- two models that write one
 file share its id, and the last build wins. Running the script again with changed code updates the same document
-and open viewers; `python parts.py` prints each model's `id:` and `view:` lines (`<engine>/<id>`), and `handle.url`
-is the page. No list of ids is saved: an id is found from its path (**An id's path**).
+and open viewers; `python parts.py` prints each model's `id:` line, and `cad viewer MODEL.xbf` prints its page (`<engine>/<id>`). No list of ids is saved: an id is found from its path (**An id's path**).
 
 `cad viewer bracket.xbf`, `cad snapshot bracket.xbf view.png`, `cad export bracket.xbf part.step`, and `cad
 inspect bracket.xbf 'face 1'` take its `.xbf`; `cad inspect 'bracket.xbf#face 1'` uses the same reference syntax.

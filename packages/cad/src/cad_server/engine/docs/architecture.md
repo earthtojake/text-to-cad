@@ -199,7 +199,7 @@ The token is made at the first engine's start and every start serves with it: th
 its own `state.ENGINE_SCHEMA`), and the token is the user's one file beside it, `engines/token`,
 which every release's engine serves with (`state.State.token`; both this user's alone, 0600), so a link
 outlives an update too. So a page link
--- the `cad viewer` output, a model's `view:` line, the CAD app's card -- works across `cad
+-- the `cad viewer` output, the CAD app's card -- works across `cad
 server stop`, a crash, a reboot and an update until the token is rotated, the session it left in a browser for 30 days past that
 browser's last use of it, on any port, and a page that lost its engine keeps asking the same address
 and reloads itself when the engine answers again. Whoever holds a live link or session reaches the

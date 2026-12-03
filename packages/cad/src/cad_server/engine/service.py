@@ -1,6 +1,6 @@
 """The viewer service: the computer's one server of pages, behind the record folder's one door, lock and port
-file (``places.engine_dir``), which ``cad viewer``, ``cad run``, ``cad mcp`` and the kept ``cad server start``
-start (``client.start``); its greeting names its release (``door.greeting``). It builds nothing and loads no
+file (``places.engine_dir``), which ``cad viewer``, ``cad mcp`` and the kept ``cad server start``
+start (``client.start``), and ``cad run`` does not; its greeting names its release (``door.greeting``). It builds nothing and loads no
 kernel: a script's models are built by the script's own worker (``cad.engine.workers``), and a command reads a
 document's file in its own process. What it knows of a model a live worker holds it reads from the record
 (``cad_server.engine.live``), and what it asks of one (its parameters, a preview at other values, what made an

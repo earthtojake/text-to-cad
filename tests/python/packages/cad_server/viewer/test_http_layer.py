@@ -537,7 +537,7 @@ class NoDistConfigured(unittest.TestCase):
         try:
             status, _, body = fixture.request("GET", "/")
             self.assertEqual(status, 404)
-            # A build's `view:` link leads here: the page says what is missing, and how to get it.
+            # A `cad viewer` link leads here: the page says what is missing, and how to get it.
             self.assertEqual(body, b"The viewer client is not built; build apps/web or install the cad wheel")
             status, _, _ = fixture.request("GET", "/api/server")
             self.assertEqual(status, 200)

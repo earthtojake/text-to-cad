@@ -235,7 +235,7 @@ class TheCommandTable(unittest.TestCase):
         # And the command that takes a file but is no verb's: the page it opens.
         code, out, err = _run(["viewer", "part.py"])
         self.assertEqual((code, out, err), (2, "", "cad viewer: part.py is a model's script, not a CAD file: `cad run "
-                                                   "part.py` builds its models and prints each one's page\n"))
+                                                   "part.py` builds its models and prints each one's id, and `cad viewer FILE.xbf` opens one\n"))
         from cad_server.cli.document_types import OPERATIONS, build_parser
         from cad_server.cli.verbs import build_parser as verb_parser
 
