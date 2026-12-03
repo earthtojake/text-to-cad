@@ -278,10 +278,8 @@ def _refusal(tool: str, missing: list[str], unknown: list[str], takes: str) -> s
 
 
 def _first_report(error: BaseException) -> bool:
-    """Whether a call's ``KernelProcessesUnavailable`` is reported as a crash: a pool that did not start, each
-    time (each call tried it); a kernel environment that could not be made, once per making that failed,
-    whether a call, a build the daemon answered or an export or a snapshot it started no worker for met it first
-    (``engine_telemetry.first_report``). A check's
+    """Whether a call's ``KernelProcessesUnavailable`` is reported as a crash: a kernel environment that could not
+    be made, once per making that failed, whichever met it first (``engine_telemetry.first_report``). A check's
     is told by type (``no_kernel``), never sent as a crash."""
     from cad_server._internal.engine_telemetry import first_report
 
@@ -578,9 +576,9 @@ class Server:
 
             if not isinstance(error, KernelProcessesUnavailable):
                 raise  # cadgen's own bug: ``handle`` reports it, and the host gets an internal error
-            # The machine refused the engine's kernel processes (no kernel environment, or a pool it would not
-            # start). The agent reads that and its cause as the tool's result; the call is counted as failed for
-            # it (``no_kernel``), and the failure reported once, with its frames and cause (``_first_report``).
+            # The machine refused the engine's kernel processes (no kernel environment). The agent reads that and
+            # its cause as the tool's result; the call is counted as failed for it (``no_kernel``), and the failure
+            # reported once, with its frames and cause (``_first_report``).
             reason = "no_kernel"
             if _first_report(error):
                 self.analytics.crashed(error, "tool", tool=name)

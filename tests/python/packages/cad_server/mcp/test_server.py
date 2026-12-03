@@ -713,24 +713,28 @@ class TabServerTest(_Session):
             self.launch("cad_open", {"source": str(step)})
             self.launch("cad_open", {"source": self.bracket})
 
-    def test_a_tool_that_meets_refused_kernel_processes_answers_with_their_cause_and_is_tried_again(self) -> None:
-        # Seen on Windows (0.8.0): the loader refused _multiprocessing.pyd, the pool could not be built and the tool
-        # was an opaque internal error. Whatever tool meets it, it is the call's error, in the loader's words.
-        from cad_server._internal import kernel_load_hint
+    def test_a_tool_that_meets_refused_kernel_processes_answers_with_their_cause_and_is_reported_once(self) -> None:
+        # Whatever tool meets a kernel environment that could not be made, it is the call's error, in the loader's
+        # words where Windows refused a native module, and the making's failure is reported once, however many
+        # calls are told it (``base.Making.claim``).
+        from cad_server._internal import base, kernel_load_hint
         from cad.engine import serve
 
         refused = "DLL load failed while importing _multiprocessing: An Application Control policy has blocked this file."
         built = []
 
-        def show(*_args, **_kwargs):  # a tool that starts kernel processes, refused afresh each call as the loader refuses
+        def show(*_args, **_kwargs):  # a tool that starts kernel processes, told the failed making each call
             built.append(True)
             error = ImportError(refused, name="_multiprocessing")
             raise serve.KernelProcessesUnavailable(
-                f"The CAD engine could not start its kernel processes ({type(error).__name__}: {error})", "import") from error
+                f"the server has no CAD kernel environment ({type(error).__name__}: {error})", "probe") from error
 
+        making = base.Making()
+        making.state = "failed"
         step = self.workspace / "parts" / "arm.step"
         step.write_bytes(b"\0")
         with mock.patch.object(type(self.server), "_tool_cad_show", show), \
+                mock.patch.object(base, "MAKING", making), \
                 mock.patch.object(self.server.analytics, "crashed") as crashed, \
                 mock.patch.object(self.server.analytics, "called") as called, \
                 mock.patch.object(kernel_load_hint, "sys", mock.Mock(platform="win32")):
@@ -742,13 +746,13 @@ class TabServerTest(_Session):
         self.assertIn("Windows refused to load _multiprocessing", text)
         self.assertIn("3077", text)
         self.assertTrue(second["isError"])
-        self.assertEqual(len(built), 2, "the second call builds the pool again, never replays the first failure")
+        self.assertEqual(len(built), 2)
         from cad_server import analytics
 
         self.assertEqual(called.call_args_list, [mock.call("cad_show", False, "no_kernel")] * 2)
-        self.assertEqual(crashed.call_count, 2)
+        self.assertEqual(crashed.call_count, 1)
         sent = analytics.signature(crashed.call_args.args[0], "tool", tool="cad_show")
-        self.assertEqual((sent["type"], sent["cause"]), ("cad.engine.serve.KernelProcessesUnavailable", "import"))
+        self.assertEqual((sent["type"], sent["cause"]), ("cad.engine.serve.KernelProcessesUnavailable", "probe"))
         self.assertTrue(analytics.valid_signature(sent))
         self.assertNotIn("Application Control", json.dumps(sent))
 
