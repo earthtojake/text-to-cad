@@ -145,10 +145,9 @@ _UNSET: Any = object()
 class Document:
     """A document's handle: what a model call returns, never a bare shape and never a report.
 
-    ``id`` and ``url`` (its page, where the engine serves it; None for a child inside the body that
-    builds it, which has no page yet), ``name``, ``shape`` and the verbs ``export(*paths)`` and
-    ``snapshot(out, **picture_options)``, which are ``export(handle, ...)`` and ``snapshot(handle,
-    ...)``. ``shape`` is the built result as a build123d compound tree -- every assembly a
+    ``id``, ``url`` (always None: a document has no page of its own; kept for code that reads it),
+    ``name``, ``shape`` and the verbs ``export(*paths)`` and ``snapshot(out, **picture_options)``, which are
+    ``export(handle, ...)`` and ``snapshot(handle, ...)``. ``shape`` is the built result as a build123d compound tree -- every assembly a
     ``Compound`` of its components, every part placed, named, coloured and given its material as the
     document has them -- read into this process from the document's ``.xbf`` (``_transferred``), and the
     kernel loaded, on its first access, never before. A child's handle, inside the body that
@@ -349,7 +348,6 @@ def hand_over(shape: Any, name: Any, *, animations: Any = None, frame: Any = Non
     saved = _beside(frame, out if out is not None else f"{name}.xbf")
     ident = file_id(saved)
     data = _handed_bytes(shape, name, animations)
-    url = None
     # Written here, as a build's .xbf is, only where it differs or is missing.
     from cad._engine.atomic_replace import put
 
@@ -357,13 +355,11 @@ def hand_over(shape: Any, name: Any, *, animations: Any = None, frame: Any = Non
     put(saved, lambda temporary: temporary.write_bytes(data), compare=True)
     _record_ids([{"ok": True, "id": ident, "source": {"xbf": str(saved)},
                   "delta": {"parts": {"now": _occurrences(saved)}}}])
-    report = {"ok": True, "model": name, "id": ident, "url": url,
+    report = {"ok": True, "model": name, "id": ident, "url": None,
               "source": {"script": scope, "name": name, "xbf": str(saved)}, "kind": "shape", "bytes": len(data)}
     if frame is not None and frame.f_globals.get("__name__") == "__main__":
         print(f"{name}: handed over ({len(data) / 1e6:.1f} MB)")
         print(f"  id: {ident}")
-        if report["url"]:
-            print(f"  view: {report['url']}")
         sys.stdout.flush()  # read now, as a model call's report is (``cli._reported``)
     return Document(name, Path(scope), report, Path.cwd(), shape=shape)
 
