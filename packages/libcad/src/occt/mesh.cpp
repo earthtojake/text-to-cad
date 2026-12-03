@@ -5,6 +5,7 @@
 #include <cmath>
 #include <cstring>
 #include <map>
+#include <mutex>
 #include <tuple>
 
 #include <BRepBndLib.hxx>
@@ -14,6 +15,7 @@
 #include <BRep_Tool.hxx>
 #include <Bnd_Box.hxx>
 #include <IMeshTools_Parameters.hxx>
+#include <OSD_ThreadPool.hxx>
 #include <Poly_PolygonOnTriangulation.hxx>
 #include <Poly_Triangulation.hxx>
 #include <TopExp.hxx>
@@ -98,6 +100,36 @@ void refuse_unbounded(const TopoDS_Shape& shape) {
     if (!std::isfinite(v) || box.IsOpen()) throw std::runtime_error("the part's geometry is damaged: its bounds are not finite");
 }
 
+#if !defined(__EMSCRIPTEN__) && !defined(__wasi__)
+// OCCT's pool of threads, held only while a part is being meshed: the first mesher in gives it its threads and the
+// last one out ends them. OCCT would keep them waiting for the process's whole life, and a process that exits with
+// them waiting never ends on Windows: the exit ends each thread where it waits, and the pool's destructor, run as
+// the library is unloaded, then signals a condition those threads will never answer. However a process ends (its
+// interpreter's exit, os._exit), it holds no such thread unless a part is being meshed at that moment.
+struct Pooled {
+  Pooled() {
+    std::lock_guard<std::mutex> held(lock());
+    if (users()++ == 0) OSD_ThreadPool::DefaultPool()->Init(-1);
+  }
+  ~Pooled() {
+    std::lock_guard<std::mutex> held(lock());
+    if (--users() == 0) OSD_ThreadPool::DefaultPool()->Init(1);
+  }
+  Pooled(const Pooled&) = delete;
+  Pooled& operator=(const Pooled&) = delete;
+
+ private:
+  static std::mutex& lock() {
+    static std::mutex* const one = new std::mutex;  // never destroyed: nothing of it runs as the library unloads
+    return *one;
+  }
+  static int& users() {
+    static int count = 0;
+    return count;
+  }
+};
+#endif
+
 // mesh._MESH_FLAGS: what the mesher says of the whole part (GetStatusFlags), which an unmeshed face's verdict begins
 // with: each flag's name, comma-joined, or "no status".
 static std::string mesh_status(int flags) {
@@ -131,6 +163,9 @@ std::string mesh_bytes(const std::string& data, std::set<int>* unmeshed, std::ma
   refuse_unbounded(shape);
   std::string status;
   CAD_TIMED(mesh_brepmesh, {
+#if !defined(__EMSCRIPTEN__) && !defined(__wasi__)
+    Pooled pooled;
+#endif
     BRepMesh_IncrementalMesh mesher(shape, parameters);
     status = mesh_status(mesher.GetStatusFlags());
   });
