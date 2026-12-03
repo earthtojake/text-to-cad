@@ -24,7 +24,7 @@ from cad.engine.door import Connection, answering, dial, dial_port
 from cad.engine.previous import version
 from cad.engine.said import COMMAND, SERVER
 
-__all__ = ["hold", "make_way", "request", "start", "sweep"]
+__all__ = ["make_way", "request", "start", "sweep"]
 
 # The module the server runs as: the daemon with its application host installed. Named, never imported: the
 # library's engine imports nothing of the server's (``start`` runs it in this process's own environment).
@@ -471,35 +471,6 @@ def wait_gone(timeout: float = 60.0, endpoint: places.Endpoint | None = None, *,
         if time.monotonic() >= deadline:
             return leave is not None and not answering
         time.sleep(0.05)
-
-
-def hold(*, start: bool = True, host: Callable[[], str | None] | None = None,
-         holder: str | None = None) -> Connection | None:
-    """A hold on the server (``Service.hold``): while the connection returned stays open, the engine does not stop
-    for idleness. Reading it waits until the engine goes (its end of file). With none running, ``NotRunning`` -- or
-    None, with ``start`` false (``connect``). ``host()``, asked once the engine answers, names the agent host the
-    holder serves (its ``status`` counts it); ``holder``, the name its MCP sessions are opened under, which end when
-    the hold does."""
-    connection = connect(start=start)
-    if connection is None:
-        return None
-    try:
-        message: dict[str, Any] = {"op": "hold"}
-        named = host() if host is not None else None
-        if named:
-            message["host"] = named
-        if holder:
-            message["holder"] = holder
-        if places.WINDOWS:
-            message = {"token": connection.token, **message}
-        connection.writer.write((json.dumps(message) + "\n").encode())
-        connection.writer.flush()
-        if json.loads(connection.reader.readline() or b"{}").get("ok") is not True:
-            raise ConnectionError("the engine server did not take the hold")
-    except BaseException:
-        connection.close()
-        raise
-    return connection
 
 
 def request(message: dict[str, Any], on_log: Callable[[dict[str, Any]], None] = lambda _m: None, *,

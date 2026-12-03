@@ -17,7 +17,6 @@ from pathlib import Path
 from unittest.mock import patch
 from urllib.parse import urlsplit
 
-from cad.engine import client
 from cad.engine.client import request
 from cad_mcp.serve import initialize_params
 from cad_server.mcp.browser import OPENED
@@ -218,7 +217,7 @@ class HttpSessionsTest(unittest.TestCase):
 
         before = len(mcp())
         holder = secrets.token_urlsafe(18)
-        hold = client.hold(holder=holder)
+        hold = viewer_service.hold(holder)
         self.relay(holder=holder)
         self.assertEqual(len(mcp()), before + 1)
         hold.close()

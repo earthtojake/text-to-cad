@@ -416,3 +416,26 @@ def reap(process: subprocess.Popen) -> None:
                 stream.close()
             except OSError:
                 pass
+
+
+def hold(holder: str) -> Any:
+    """A hold on the viewer as an earlier release's stdio relay took one (``{"op": "hold", "holder"}``, which the
+    door still answers): the connection returned keeps it until it is closed, and the relay's MCP sessions, opened
+    under ``holder``, end with it. This release's ``cad mcp`` holds nothing."""
+    from cad.engine import client, places
+
+    connection = client.connect(start=False)
+    if connection is None:
+        raise ConnectionError("no viewer runs to hold")
+    try:
+        message: dict[str, Any] = {"op": "hold", "holder": holder}
+        if places.WINDOWS:
+            message = {"token": connection.token, **message}
+        connection.writer.write((json.dumps(message) + "\n").encode())
+        connection.writer.flush()
+        if json.loads(connection.reader.readline() or b"{}").get("ok") is not True:
+            raise ConnectionError("the viewer did not take the hold")
+    except BaseException:
+        connection.close()
+        raise
+    return connection
