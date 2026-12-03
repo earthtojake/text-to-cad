@@ -739,8 +739,8 @@ class CadApp:
         ``{"auto_update": {"on"}}``, ``{"share": {"on"}}``, ``{"whats_new": {"seen"}}``,
         ``{"notices": {"dismissed"}}`` or several -- answered with the settings as they now are. It takes what ``GET``
         answers: the telemetry's read-only ``reason``, ``policy`` and ``saved`` and What's new's ``release`` ride along
-        and are ignored, a null telemetry (a server that keeps none), theme (none chosen) or ``auto_update`` (a cad that
-        does not update itself) changes nothing, and What's new's ``seen`` and the
+        and are ignored, a null telemetry (a server that keeps none), theme or theme mode (none chosen) or ``auto_update``
+        (a cad that does not update itself) changes nothing, and What's new's ``seen`` and the
         notices' ``dismissed`` are added to what is kept, never taken from it, so a page that puts back what it read, one
         value changed, changes that value."""
         from cad_server import background, grid, language, navigation, notices, sharing, theme, whats_new
@@ -760,10 +760,15 @@ class CadApp:
                 if type(value) is not dict or set(value) != {"on"} or not isinstance(value["on"], bool):
                     raise ValueError(f"a{'n' if name == 'auto_update' else ''} {name} change is {{\"on\": true or false}}")
                 switches[name] = value["on"]
+        # A theme put back as it was read, none chosen (``{"mode": null}``), changes nothing; any other is checked before
+        # anything is written.
+        chosen = payload.get("theme")
+        if chosen is not None and not (type(chosen) is dict and set(chosen) == {"mode"} and (chosen["mode"] is None or chosen["mode"] in theme.MODES)):
+            raise ValueError(f"a theme change is {{\"mode\": one of {', '.join(theme.MODES)}}}")
         if "auto_update" in switches and self._auto_update() is None:
             raise ApiError(409, "this cad does not update itself", "it is updated the way it was installed")
-        if payload.get("theme") is not None:
-            theme.change(payload["theme"])
+        if chosen is not None and chosen["mode"] is not None:
+            theme.change(chosen)
         if "auto_update" in switches:
             from cad_server._internal import auto_update
 
@@ -789,7 +794,7 @@ class CadApp:
                     or not set(telemetry) <= {"share", "reason", "policy", "saved"}:
                 raise ValueError("a telemetry change is {\"share\": true or false}")
             if self.analytics is None:
-                raise ApiError(409, "this server keeps no usage stats", "change it in the app menu of CAD's page in your browser")
+                raise ApiError(409, "this server keeps no usage stats", "change it in Settings on CAD's page in your browser")
             share = telemetry["share"]
         answer = self.settings(share)
         self.watcher.refresh()  # every page's stream says the settings as they are now
