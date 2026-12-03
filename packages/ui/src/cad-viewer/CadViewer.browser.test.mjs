@@ -51,7 +51,7 @@ const row = name => {
 const named = path => [...files.keys()].find(name => pathOf(name) === path) ?? null;
 // A file's document as the engine reads it (`GET /api/documents`): its one file, by its name, and where it is.
 const documentRead = name => ({ id: idOf(name), kind: 'stl', name, version: `v-${name}`, files: [{ name, size: files.get(name).bytes.length, version: `f-${name}` }],
-  exports: [], local: { path: pathOf(name), project: { id: PROJECT.id, name: PROJECT.name, root: ROOT, folder: '' }, producers: [], sourcePresent: false } });
+  exports: [], local: { path: pathOf(name), project: { id: PROJECT.id, name: PROJECT.name, root: ROOT, folder: '' } } });
 // What a stream is told now: each document it names, by its version or as gone, and the home's places by their revision.
 function tell(stream) {
   const say = (event, key, data) => {

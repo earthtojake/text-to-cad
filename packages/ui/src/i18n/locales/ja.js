@@ -219,7 +219,6 @@ export default {
   "file.browser": "ブラウザ",
   "file.fileExplorer": "エクスプローラー",
   "file.fileManager": "ファイルマネージャー",
-  "file.sourceMissing": "ソースは移動したか、見つかりません。",
   "file.kicadBoardTooNew": "{app} ではこの基板を開けません。新しいバージョンの KiCad で保存されています。",
   "file.kicadSchematicTooNew": "{app} ではこの回路図を開けません。新しいバージョンの KiCad で保存されています。",
   "file.defaultApp": "既定のアプリ",

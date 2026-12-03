@@ -224,7 +224,6 @@ export default {
   "file.browser": "Tarayıcı",
   "file.fileExplorer": "Dosya Gezgini",
   "file.fileManager": "Dosya yöneticisi",
-  "file.sourceMissing": "Kaynak taşınmış ya da artık yok.",
   "file.kicadBoardTooNew": "{app} bu kartı açamıyor: kart daha yeni bir KiCad ile kaydedilmiş.",
   "file.kicadSchematicTooNew": "{app} bu şemayı açamıyor: şema daha yeni bir KiCad ile kaydedilmiş.",
   "file.defaultApp": "Varsayılan uygulama",

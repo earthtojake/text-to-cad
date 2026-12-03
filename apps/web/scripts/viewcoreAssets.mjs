@@ -3,10 +3,9 @@
 // STEP and writes a STEP, an STL, a 3MF and a GLB -- and a manifest naming it, by a name holding its digest
 // (`cad-occt.<16 hex>.wasm`, so it is served as immutable) and its SHA-256, which the page reads (never from a cache)
 // before it reads a kernel document (`@cad/core`'s `createViewCoreAt`; the module's Worker is bundled with the page's
-// scripts). This copy is for what serves the build itself, with no Python: the share service, which deploys this
-// build, and the dev server. cad's server, and the CAD app through its tunnel, serve the same files at the same URLs
-// from the cad-occt package (`cad_server/viewer/view_core.py`), so cad's runtime leaves this folder out
-// (scripts/bundle/cadgen-runtime.sh). The module links Open CASCADE Technology, so its licence goes with it: the notice,
+// scripts). Whatever serves the build serves this folder as any other file of it: the share service, which deploys
+// this build, the dev server, and cad's viewer and the CAD app, from cad's runtime (scripts/bundle/cadgen-runtime.sh
+// keeps it). The module links Open CASCADE Technology, so its licence goes with it: the notice,
 // the GNU LGPL 2.1 and the Open CASCADE exception (packages/cad-occt/licenses, the files cad-occt's wheel carries too).
 //
 // A build with no module built is a build whose page opens no kernel document (it says so, in one line, where one is

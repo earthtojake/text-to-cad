@@ -19,51 +19,19 @@ const STL: ExportChoice = { format: 'stl', label: 'STL', extension: '.stl' };
 const THREEMF: ExportChoice = { format: 'threemf', label: '3MF', extension: '.3mf' };
 const GLB: ExportChoice = { format: 'glb', label: 'GLB', extension: '.glb' };
 const ANIMATED_GLB: ExportChoice = { ...GLB, animations: true };
-const DXF: ExportChoice = { format: 'dxf', label: 'DXF', extension: '.dxf' };
 const XBF: ExportChoice = { format: 'xbf', label: 'XBF', extension: '.xbf' };
 // An xbf's XBF is the file itself, as it is on disk: an xbf is not written from another.
 const ORIGINAL: ExportChoice = { format: 'original', label: 'XBF', extension: '.xbf' };
-// A KiCad board's, each written by KiCad (`cad export`'s `--as <format>`), named as the server names
-// the download: a folder of files (the Gerbers, the drill files, the two PDF pages) is one .zip.
-const BOARD: ExportChoice[] = [
-  { format: 'gerbers', label: 'Gerbers', extension: '-gerbers.zip' },
-  { format: 'drill', label: '', labelKey: 'export.format.drill', extension: '-drill.zip' },
-  { format: 'pos', label: '', labelKey: 'export.format.position', extension: '-pos.csv' },
-  { format: 'bom', label: 'BOM', extension: '-bom.csv' },
-  { format: 'step', label: 'STEP', extension: '.step' },
-  { format: 'glb', label: 'GLB', extension: '.glb' },
-  { format: 'odb', label: 'ODB++', extension: '-odb.zip' },
-  { format: 'ipc2581', label: 'IPC-2581', extension: '-ipc2581.xml', control: 'export_ipc' },
-  { format: 'pdf', label: 'PDF', extension: '-pdf.zip' },
-  { format: 'dxf', label: 'DXF', extension: '-outline.dxf' },
-];
-
-// A KiCad schematic's, each written by KiCad (`cad export`'s `--as <format>`): the PDF of every sheet,
-// an SVG a sheet (one .zip), KiCad's netlist and the BOM.
-const SCHEMATIC: ExportChoice[] = [
-  { format: 'pdf', label: 'PDF', extension: '.pdf' },
-  { format: 'svg', label: 'SVG', extension: '-svg.zip' },
-  { format: 'netlist', label: '', labelKey: 'export.format.netlist', extension: '.net' },
-  { format: 'bom', label: 'BOM', extension: '-bom.csv' },
-];
-
 /**
- * What the file on screen saves as, from its kind and what the view already holds, so the menu has
- * nothing to wait for: an engine document (a STEP, a model held by its id, a model's .xbf) as STEP, STL,
- * 3MF, GLB and XBF (a model's .xbf, however it is named: the file itself), and DXF where the view draws it flat (`planar`); a mesh file as the other two
- * mesh kinds; a KiCad board as each of KiCad's fabrication, assembly and 3D files; a KiCad schematic as
- * KiCad's PDF, SVGs, netlist and BOM. A format a document
- * cannot be written in is its job's to refuse, saying why. Any other file has none.
+ * What the file on screen saves as, from its kind alone, so the menu has nothing to wait for: a kernel document (a STEP,
+ * a model held by its id, a model's .xbf) as STEP, STL, 3MF, GLB and XBF (a model's .xbf, however it is named: the file
+ * itself), each written in the page by the view core; the document's own exports list which it makes (`formats`). A
+ * mesh file's conversions to the other mesh kinds are not offered yet (`@cad/core`'s `meshConversion`). Any other file
+ * has none here: `cad export` writes a drawing's DXF and a KiCad file's own exports.
  */
-export function exportChoices({ file, planar }: Pick<ExportView, 'file' | 'planar'>): ExportChoice[] {
-  const drawing = planar ? [DXF] : [];
-  if (/\.(?:step|stp)$/i.test(file)) return [STEP, STL, THREEMF, ANIMATED_GLB, ...drawing, XBF];
+export function exportChoices({ file }: Pick<ExportView, 'file' | 'planar'>): ExportChoice[] {
+  if (/\.(?:step|stp)$/i.test(file)) return [STEP, STL, THREEMF, ANIMATED_GLB, XBF];
   // A model held by its id is its `.xbf`: its XBF is the file itself.
-  if (isDocumentId(file) || /\.xbf$/i.test(file)) return [STEP, STL, THREEMF, ANIMATED_GLB, ...drawing, ORIGINAL];
-  if (/\.glb$/i.test(file)) return [STL, THREEMF];
-  if (/\.stl$/i.test(file)) return [THREEMF, GLB];
-  if (/\.3mf$/i.test(file)) return [STL, GLB];
-  if (/\.kicad_pcb$/i.test(file)) return BOARD;
-  if (/\.kicad_sch$/i.test(file)) return SCHEMATIC;
+  if (isDocumentId(file) || /\.xbf$/i.test(file)) return [STEP, STL, THREEMF, ANIMATED_GLB, ORIGINAL];
   return [];
 }

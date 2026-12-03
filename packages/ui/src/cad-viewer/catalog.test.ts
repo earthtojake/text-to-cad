@@ -5,7 +5,7 @@ const ID = '6f1c2a4e-1b2c-5d3e-8f4a-0123456789ab';
 // A document as an engine's read answers it, with what this computer knows of it.
 const read = (extra: Record<string, unknown> = {}) => ({ id: ID, kind: 'step', name: 'Probe.STEP', version: 'v1',
   files: [{ name: 'Probe.STEP', size: 128, version: 'f1' }], read: async () => new Uint8Array(),
-  local: { path: '/models/parts/Probe.STEP', project: null, producers: [], sourcePresent: false }, ...extra });
+  local: { path: '/models/parts/Probe.STEP', project: null }, ...extra });
 // A page's documents as the source opens them.
 function documentsOf(documents: Record<string, unknown>[]) {
   const missing = Object.assign(new Error('File does not exist: /models/gone.step'), { code: 'cad-file-missing' });
@@ -43,10 +43,6 @@ test('the source opens a document by the ref its view names it by, ONE read kept
   expect(Object.keys(source).sort()).toEqual(['id', 'stat']);
   // A share's document has no path on this computer: its file is the ref.
   expect((await createCadFileSource(documentsOf([read({ id: '/part.step', local: undefined })]) as never).stat('/part.step', options)).path).toBe('/part.step');
-  // A model whose script is gone: what acts on it is drawn disabled.
-  const scripted = (sourcePresent: boolean) => createCadFileSource(documentsOf([read({ local: { path: '/m/a.xbf', project: null,
-    producers: [{ tool: 'cad', script: '/m/a.py' }], sourcePresent } })]) as never).stat(ID, options);
-  expect(['sourceMissing' in await scripted(true), (await scripted(false)).sourceMissing]).toEqual([false, true]);
 });
 
 test('the file menu copies a file\'s absolute path, and reveals it only where the engine\'s computer can', async () => {

@@ -125,8 +125,6 @@ export interface CadDocumentLocal {
   path: string;
   /** The project it is in, with the folder of it the document is in below its root (`""` at the root); null for none. */
   project: { id: string; name: string; root: string; folder: string } | null;
-  producers: { tool: string; release?: string; at?: number | null; script?: string | null; function?: string | null }[];
-  sourcePresent: boolean;
 }
 /**
  * A change of a watched document (`CadDocument.watch`): its files moved (`version`, the document's new version and

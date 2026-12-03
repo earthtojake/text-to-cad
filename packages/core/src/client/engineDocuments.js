@@ -1,8 +1,9 @@
 // A local engine's documents (`CadDocuments`), over its document routes (`GET /api/documents/<id>`, `?path=`; its
 // files at `GET /api/documents/<id>/file?name=`) with the fetch the host sends every request with (the CAD app's
 // goes through its tunnel). A document is its read: its id, kind, name, files and version, and what only a live engine
-// knows of it -- its build, its parameters while a worker holds its build (and the preview at other values), the
-// formats its Export offers (the engine's export jobs, asked at the version read), what this computer knows of it.
+// knows of it -- a file's import under way, its parameters while a live worker holds the model (and the preview at
+// other values), what this computer knows of it. Its exports are the page's own: each file written here, by the view
+// core, from the document's file (`viewcore.js`), whatever the engine is doing.
 // Its files' bytes go through the page's one memory of them (`fileCache.js`), by the document's id, the file's name
 // and its version, with the host's store behind it where it gives one. It changes, and says so, through the host's
 // events port (`CadEventsPort`: the web's stream, the CAD app's sync): `watch` hears its versions, its build and the
@@ -11,8 +12,9 @@
 import { requestViewerJson, serverErrorMessage, ViewerRequestError } from './request.js';
 import { normalizeViewerOrigin, viewerOriginUrl } from '../lib/origin.js';
 import { isDocumentId } from '../lib/cadRefs.js';
-import { createExportService } from './exports.js';
 import { createFileCache } from './fileCache.js';
+import { createViewCoreExports } from './viewcore.js';
+import { xbfStem } from '../lib/xbf/xbfDocument.js';
 
 /** The engine's document routes. */
 export const DOCUMENTS = '/api/documents';
@@ -71,12 +73,10 @@ function buildOf(value) {
  * @returns {import('./types.js').CadDocuments & { cache: ReturnType<typeof createFileCache> }}
  */
 export function createEngineDocuments({ origin = '', fetch: fetchImpl = globalThis.fetch, events = null, store = null, given = null,
-  cache = createFileCache({ store }) } = {}) {
+  cache = createFileCache({ store }), viewCore = null } = {}) {
   origin = normalizeViewerOrigin(origin);
   const at = path => viewerOriginUrl(origin, path);
   const page = pageToken();
-  // The jobs every document's exports run as (`/api/exports`): one session, one epoch.
-  const jobs = createExportService({ origin, fetch: fetchImpl });
 
   async function json(path, { signal, method = 'GET', body, operation = 'engine-document' } = {}) {
     return requestViewerJson(at(path), { method, signal, cache: 'no-store', ...(body === undefined ? {} : { headers: JSON_POST, body: JSON.stringify(body) }) },
@@ -193,33 +193,40 @@ export function createEngineDocuments({ origin = '', fetch: fetchImpl = globalTh
     const version = text(read.version);
     const build = buildOf(read.build);
     const rows = Array.isArray(read.parameters) ? read.parameters.filter(row => typeof row?.name === 'string') : null;
-    const formats = Array.isArray(read.exports) ? read.exports.filter(format => typeof format === 'string') : [];
+    const kind = text(read.kind);
+    const name = text(read.name) || files[0].name;
     const local = record(read.local);
+    const readFile = (file, { signal, onProgress } = {}) => {
+      if (!versions.has(file)) return Promise.reject(Object.assign(new Error(`${file} is no file of this document.`), { code: DOCUMENT_MISSING, status: 404 }));
+      // A preview's files are never told to the host's store: they are this page's alone, and go with the preview.
+      return cache.read(id, file, versions.get(file), () => fetchFile(id, file, versions.get(file), { signal, onProgress }),
+        { signal, size: files.find(each => each.name === file).size, persist: !isPreview });
+    };
+    const exports = isPreview ? null : pageExports(kind, name, files[0].name, readFile);
     return Object.freeze({
-      id, kind: text(read.kind), name: text(read.name) || files[0].name, files: Object.freeze(files), version,
-      read(name, { signal, onProgress } = {}) {
-        if (!versions.has(name)) return Promise.reject(Object.assign(new Error(`${name} is no file of this document.`), { code: DOCUMENT_MISSING, status: 404 }));
-        // A preview's files are never told to the host's store: they are this page's alone, and go with the preview.
-        return cache.read(id, name, versions.get(name), () => fetchFile(id, name, versions.get(name), { signal, onProgress }),
-          { signal, size: files.find(file => file.name === name).size, persist: !isPreview });
-      },
+      id, kind, name, files: Object.freeze(files), version,
+      read: readFile,
       ...(events && !isPreview ? { watch: watchOf(id, version) } : {}),
       ...(record(read.facts) ? { facts: read.facts } : {}),
       ...(build ? { build } : {}),
       ...(rows && !isPreview ? { parameters: Object.freeze({ rows, preview: (values, options) => preview(id, values, options) }) } : {}),
-      ...(formats.length && !isPreview ? { exports: Object.freeze({
-        ...jobs, formats: Object.freeze(formats),
-        // An export of this document at the version on screen: refused (409) where its files are not that version now.
-        create: (request, signal) => jobs.create(request, signal, `${DOCUMENTS}/${encodeURIComponent(id)}/exports`),
-        // Its job's state as the engine says it, each change (the first, its state now), where the host hears events.
-        ...(events ? { follow: (job, onJob, onRefused) => events.subscribe({ exports: [job] }, ({ event, data } = {}) => {
-          if (event === 'export' && data?.id === job) onJob(data);
-          else if (event === 'refused' && (data?.kind === 'watch' || (data?.kind === 'export' && data.name === job))) onRefused?.(text(data.error));
-        }) } : {}),
-      }) } : {}),
-      ...(local ? { local: Object.freeze({ path: text(local.path), project: record(local.project),
-        producers: Array.isArray(local.producers) ? local.producers : [], sourcePresent: local.sourcePresent === true }) } : {}),
+      ...(exports ? { exports } : {}),
+      ...(local ? { local: Object.freeze({ path: text(local.path), project: record(local.project) }) } : {}),
     });
+  }
+
+  /**
+   * A document's exports, written in the page: a kernel document's (an `.xbf`, a STEP) by the view core from its own
+   * file (`createViewCoreExports`: STEP, STL, 3MF, GLB, and an `.xbf`'s own file), a mesh file's by `meshConversion`;
+   * none for any other kind.
+   */
+  function pageExports(kind, name, file, readFile) {
+    if (kind === 'xbf' || kind === 'step') {
+      if (!viewCore) return null;
+      return createViewCoreExports({ viewCore, stem: xbfStem(name), format: kind,
+        read: ({ signal } = {}) => readFile(file, { signal }).then(bytes => ({ bytes })) });
+    }
+    return meshConversion(kind, name, file, readFile);
   }
 
   // ONE read kept for the next open of its document (`keep`): the open that found a document (a view's file, by its id,
@@ -263,4 +270,14 @@ export function createEngineDocuments({ origin = '', fetch: fetchImpl = globalTh
       return document;
     },
   };
+}
+
+/**
+ * Where a mesh file's exports to the other mesh kinds will be made (a GLB, an STL, a 3MF, each to the other two), by a
+ * mesh-to-mesh converter in the page. None is offered yet: null, so the viewer's Export lists nothing for a mesh file.
+ * @param {string} _kind @param {string} _name @param {string} _file @param {Function} _readFile
+ * @returns {null}
+ */
+export function meshConversion(_kind, _name, _file, _readFile) {
+  return null;
 }

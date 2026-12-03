@@ -1,6 +1,6 @@
 export { createCadClient, isMissingFileError } from "./client.js";
 export { createViewCoreAt, VIEW_CORE_PATH } from "../lib/xbf/viewCore.js";
-export { createEngineDocuments, DOCUMENT_MISSING, DOCUMENT_MOVED, DOCUMENTS, READ_TIMEOUT_MS } from "./engineDocuments.js";
+export { createEngineDocuments, DOCUMENT_MISSING, DOCUMENT_MOVED, DOCUMENTS, meshConversion, READ_TIMEOUT_MS } from "./engineDocuments.js";
 export { createEventStream, ENGINE_EVENTS, STREAM_RETRY_MS } from "./eventStream.js";
 export { createFileCache, FILE_CACHE_BYTES } from "./fileCache.js";
 export { createWorkspace } from "./workspace.js";

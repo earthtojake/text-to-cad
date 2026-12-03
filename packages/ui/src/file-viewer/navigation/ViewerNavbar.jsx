@@ -137,10 +137,9 @@ const DISABLED_ROW_CLASS = "data-[disabled]:pointer-events-none data-[disabled]:
  * Next in project (`neighbours`, each disabled at its end, their keys `[` and `]` at the right), and for a document in
  * none, Import its folder as a project (`onImportFolder`: the desktop's chooser, starting at its folder, so the person
  * picks the level). Each only where the host can do it, and no ⋯ where
- * it can do none. While the source was moved or deleted, what opens it is drawn disabled with the reason: Open in
- * itself where nothing in it can open, else each such entry.
+ * it can do none.
  */
-function FileMenu({ platform, capabilities, sourceMissing = false, apps = null, onAction, items: hostItems = null, onImportFolder = null, beside = null, neighbours = null, search = null }) {
+function FileMenu({ platform, capabilities, apps = null, onAction, items: hostItems = null, onImportFolder = null, beside = null, neighbours = null, search = null }) {
   const { t } = useI18n();
   const usage = useControlUsage();
   const [open, setOpen] = useState(false);
@@ -148,7 +147,7 @@ function FileMenu({ platform, capabilities, sourceMissing = false, apps = null, 
   const copy = capabilities.has("copy-path");
   // A link to the page needs no source: always there where the host can make one.
   const copyLink = capabilities.has("copy-link");
-  const openIn = openInMenu(platform, capabilities, t, { sourceMissing, files });
+  const openIn = openInMenu(platform, capabilities, t, { files });
   if (!copy && !copyLink && !openIn.length && !hostItems && !onImportFolder && !beside && !neighbours && !search) return null;
   // A touch screen has no keys to hint at.
   const keys = !prefersCoarsePointer();
@@ -184,7 +183,7 @@ function FileMenu({ platform, capabilities, sourceMissing = false, apps = null, 
           <DropdownMenuItem data-project-next="" disabled={!neighbours.next} onSelect={() => neighbours.next?.()}>
             {t("project.next")}{keys ? <DropdownMenuShortcut>]</DropdownMenuShortcut> : null}</DropdownMenuItem>
         </> : null}
-        {onImportFolder ? <DropdownMenuItem data-import-folder="" disabled={sourceMissing} onSelect={() => { usage.used("file_import_folder"); onImportFolder(); }}>
+        {onImportFolder ? <DropdownMenuItem data-import-folder="" onSelect={() => { usage.used("file_import_folder"); onImportFolder(); }}>
           {t("project.importFolder")}</DropdownMenuItem> : null}
       </> : null}
     </DropdownMenuContent>
@@ -316,7 +315,7 @@ function PanelToggleButton({ toggle }) {
  * @param {string} [props.name] The document's name where its path does not give it (a model's).
  * @param {{ name: string, href?: string | null, onOpen(): void } | null} [props.project] The project the document is in: its
  *   name before the document's, which goes to the home at that project (a link where `href` gives its page's address).
- * @param {{ platform: import("./entry-menu.js").Platform, capabilities: ReadonlySet<import("./entry-menu.js").EntryAction>, sourceMissing?: boolean,
+ * @param {{ platform: import("./entry-menu.js").Platform, capabilities: ReadonlySet<import("./entry-menu.js").EntryAction>,
  *   apps?: (options: { signal: AbortSignal }) => Promise<import("./entry-menu.js").OpenInFiles | null>,
  *   onAction(action: import("./entry-menu.js").EntryAction | "app", app?: { target: string, app: string }): void, items?: import("react").ReactNode,
  *   onImportFolder?: (() => void) | null, beside?: { label: string, onSelect(): void } | null,

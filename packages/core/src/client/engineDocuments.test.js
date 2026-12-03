@@ -3,13 +3,13 @@
 // stand-in engine (a fetch) and a stand-in events port.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createEngineDocuments, DOCUMENT_MISSING, DOCUMENT_MOVED, READ_TIMEOUT_MS } from './engineDocuments.js';
+import { createEngineDocuments, DOCUMENT_MISSING, DOCUMENT_MOVED, meshConversion, READ_TIMEOUT_MS } from './engineDocuments.js';
 import { createFileCache } from './fileCache.js';
 
 const ID = '6f1c2a4e-1b2c-5d3e-8f4a-0123456789ab';
 const READ = Object.freeze({ id: ID, kind: 'xbf', name: 'bracket.xbf', version: 'doc-1',
   files: [{ name: 'bracket.xbf', size: 3, version: 'f-1' }], exports: ['step', 'stl', 'original'],
-  local: { path: '/m/bracket.xbf', project: null, producers: [], sourcePresent: false } });
+  local: { path: '/m/bracket.xbf', project: null } });
 
 /** An engine at `http://one.test`: each request noted, each answered by `answer(url, options)`. */
 function engine(answer) {
@@ -43,7 +43,7 @@ test('a document is opened by one read, by its id or its absolute path, and is i
     assert.deepEqual([document.id, document.kind, document.name, document.version], [ID, 'xbf', 'bracket.xbf', 'doc-1']);
     assert.deepEqual(document.files, [{ name: 'bracket.xbf', size: 3, version: 'f-1' }]);
     assert.deepEqual(document.build, { state: 'idle', progress: null, failure: null });
-    assert.deepEqual([...document.exports.formats], ['step', 'stl', 'original']);
+    assert.equal(document.exports, undefined, 'no view core given: the page writes no export');
     assert.equal(document.local.path, '/m/bracket.xbf');
     assert.equal(document.parameters, undefined, 'no live worker holds its build: no rows, no preview');
     assert.equal(document.watch, undefined, 'no events port: nothing is heard');
@@ -179,34 +179,31 @@ test("a model's preview is one guarded POST of the values and the page's token, 
   assert.equal(asked.length, sent);
 });
 
-test("a document's exports are the engine's jobs, each made at its own route at the version on screen", async () => {
+test("a document's exports are the page's own: a kernel document's written by the view core from its file, a mesh file's none yet", async () => {
   const { asked, fetch } = engine((address) => {
-    if (address.pathname === '/api/exports') return Response.json({ epoch: 'e1' });
-    if (address.pathname.endsWith('/exports')) return Response.json({ id: 'job', state: 'queued', sequence: 1 }, { status: 202 });
+    if (address.pathname.endsWith('/file')) return new Response(new Uint8Array([1, 2, 3]), { headers: { 'x-cad-version': 'f-1' } });
+    if (address.pathname === '/api/documents/mesh') {
+      return Response.json({ ...READ, id: 'mesh', kind: 'glb', name: 'bracket.glb', files: [{ name: 'bracket.glb', size: 3, version: 'g-1' }] });
+    }
     return Response.json(READ);
   });
-  const document = await createEngineDocuments({ origin: 'http://one.test', fetch }).open(ID);
-  const epoch = await document.exports.epoch();
-  const request = { requestId: 'r1', epoch, source: { doc: document.id, revision: document.version }, format: 'step' };
-  await document.exports.create(request);
-  assert.deepEqual(asked.at(-1), ['POST', `/api/documents/${ID}/exports`, request, '1']);
-  assert.equal(document.exports.fileUrl('job'), 'http://one.test/api/exports/job/file');
-  assert.equal(document.exports.follow, undefined, 'no events port: its jobs are asked of their status route');
-  // With one, a job's state is heard as the engine says it, by its own id.
-  const events = port();
-  const followed = await createEngineDocuments({ origin: 'http://one.test', fetch, events }).open(ID);
-  const heard = [];
-  const stop = followed.exports.follow('job', job => heard.push(job.state));
-  assert.deepEqual([...events.subscriptions][0].watched, { exports: ['job'] });
-  events.say('export', { id: 'other', state: 'ready' });
-  events.say('export', { id: 'job', state: 'running' });
-  stop();
-  assert.deepEqual([heard, events.subscriptions.size], [['running'], 0]);
-  const refused = [];
-  followed.exports.follow('gone-job', () => {}, error => refused.push(error));
-  events.say('refused', { kind: 'export', name: 'job', error: 'not this one' });
-  events.say('refused', { kind: 'export', name: 'gone-job', error: 'no export gone-job' });
-  assert.deepEqual(refused, ['no export gone-job']);
+  const written = [];
+  const viewCore = () => ({ async open(bytes, options) {
+    written.push([[...bytes], options.format, options.stem]);
+    return { async exportBytes(format) { return new TextEncoder().encode(format); }, release() {} };
+  } });
+  const documents = createEngineDocuments({ origin: 'http://one.test', fetch, viewCore });
+  const document = await documents.open(ID);
+  assert.deepEqual([...document.exports.formats], ['step', 'stl', 'threemf', 'glb', 'xbf', 'original']);
+  assert.equal(await document.exports.epoch(), 'page', 'no engine restarts under it');
+  const job = await document.exports.create({ requestId: 'r1', epoch: 'page', source: { doc: ID, revision: 'doc-1' }, format: 'step' });
+  assert.deepEqual([job.state, job.filename], ['ready', 'export.step']);
+  assert.deepEqual(written, [[[1, 2, 3], 'xbf', 'bracket']]);
+  assert.ok(!asked.some(([method, path]) => method === 'POST' || path.includes('/exports')), 'no export is asked of the engine');
+  document.exports.dispose();
+  // A mesh file's conversions are not offered yet (`meshConversion`).
+  assert.equal((await documents.open('mesh')).exports, undefined);
+  assert.equal(meshConversion('glb', 'bracket.glb', 'bracket.glb', async () => new Uint8Array()), null);
 });
 
 test('a read its host holds already (a launch carried it) is taken by the first open of its document, the engine not asked', async () => {

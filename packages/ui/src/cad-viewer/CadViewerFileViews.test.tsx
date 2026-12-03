@@ -55,7 +55,7 @@ const settle = () => act(async () => {});
 function documentsClient() {
   return { documents: { open: vi.fn(async (ref: string) => ({ id: ref, kind: 'step', name: `${ref.slice(3)}.step`, version: 'v1',
     files: [{ name: `${ref.slice(3)}.step`, size: 1, version: 'v1' }], read: async () => new Uint8Array(),
-    local: { path: `/models/${ref.slice(3)}.step`, project: null, producers: [], sourcePresent: false } })) }, events: null, viewCore: () => null, dispose() {} };
+    local: { path: `/models/${ref.slice(3)}.step`, project: null } })) }, events: null, viewCore: () => null, dispose() {} };
 }
 const host = { clipboard: { writeText: async () => {}, writeImage: async () => {} }, promptContext: unavailablePromptContext, environment: { colorScheme: 'light' as const } };
 

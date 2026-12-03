@@ -20,10 +20,10 @@ const A = '6f1c2a4e-1b2c-5d3e-8f4a-00000000000a';
 const B = '6f1c2a4e-1b2c-5d3e-8f4a-00000000000b';
 const RECENTS = { view: 'recents' as const };
 /** A document as an engine's read answers it: its file (its version another than the document's), its project, and what watching it hears (`say`). */
-function documentOf(id: string, path: string, project: object | null = null, { version = 'v1', script = null as string | null, present = true } = {}) {
+function documentOf(id: string, path: string, project: object | null = null, { version = 'v1' } = {}) {
   const listeners = new Set<(change: object) => void>();
   return { id, kind: 'step', name: path.split('/').pop()!, version, files: [{ name: path.split('/').pop()!, size: 4, version: `file-${version}` }], read: async () => new Uint8Array(),
-    local: { path, project, producers: script ? [{ tool: 'cad', script }] : [], sourcePresent: present },
+    local: { path, project },
     watch(onChange: (change: object) => void) { listeners.add(onChange); return () => { listeners.delete(onChange); }; },
     say(change: object) { for (const listener of [...listeners]) listener(change); } };
 }

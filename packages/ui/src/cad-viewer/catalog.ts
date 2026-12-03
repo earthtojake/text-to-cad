@@ -32,8 +32,7 @@ export function joinPath(folder: string, name: string): string {
 /**
  * The files a view reads: a document, opened by the ref the view names it by -- ONE read, which the view's renderer
  * takes as its own first open (`keep`) -- told to `opened` as it is, and described for the file viewer: its file (its
- * path on this computer where the backend knows one, else the ref), its name, its own file's size, its version. A
- * model whose script is gone is `sourceMissing`: its menu draws what acts on the script disabled.
+ * path on this computer where the backend knows one, else the ref), its name, its own file's size, its version.
  */
 export function createCadFileSource(documents: CadDocuments, { id = 'local', opened }: { id?: string; opened?(ref: string, document: CadDocument): void } = {}): FileSource {
   return {
@@ -43,10 +42,8 @@ export function createCadFileSource(documents: CadDocuments, { id = 'local', ope
       signal.throwIfAborted();
       opened?.(ref, document);
       const path = document.local?.path ? normalizePath(document.local.path) : ref;
-      const scripted = Boolean(document.local?.producers.some(producer => producer.script));
       return { path, name: document.name, kind: 'file', size: document.files[0]?.size ?? 0,
-        extension: document.name.split('.').pop()?.toLowerCase() || '', mediaType: 'cad', revision: document.version,
-        ...(scripted && document.local && !document.local.sourcePresent ? { sourceMissing: true } : {}) };
+        extension: document.name.split('.').pop()?.toLowerCase() || '', mediaType: 'cad', revision: document.version };
     },
   };
 }

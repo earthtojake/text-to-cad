@@ -16,17 +16,17 @@ export const ENTRY_ACTIONS: readonly EntryAction[];
 export function entryMenu(platform: Platform, capabilities: ReadonlySet<EntryAction>, t?: (key: string) => string): EntryMenuItem[];
 export function revealLabel(platform: Platform, t?: (key: string) => string): string;
 /** Open in's groups, in order; the drawing parts them with separators. */
-export type OpenInGroup = "places" | "source" | "exports" | "default";
+export type OpenInGroup = "places" | "source" | "default";
 /** One place Open in opens the document in; an app's (`action: "app"`) names the file (`target`) and the app (`app`, or `"default"`). */
 export type OpenInEntry = { action: EntryAction | "app"; label: string; enabled: boolean; reason?: string; group: OpenInGroup; target?: string; app?: string };
 /**
  * The navbar's Open in: Browser and the file manager by its name (Finder, File Explorer, File manager), each where the
  * host can do it; then, from the host's answer (`files`), the source's apps, each present export's apps as "App (file)",
- * and Default app. What opens the source is disabled, with its reason, while it was moved or deleted; an app that
+ * and Default app. An app that
  * refuses its file (`refuses`: a KiCad older than the file's format) is disabled, saying so.
  */
 export function openInMenu(platform: Platform, capabilities: ReadonlySet<EntryAction>, t?: (key: string, params?: Record<string, unknown>) => string,
-  state?: { sourceMissing?: boolean; files?: import("../types.js").OpenInFiles | null }): OpenInEntry[];
+  state?: { files?: import("../types.js").OpenInFiles | null }): OpenInEntry[];
 export function fileManagerName(platform: Platform, t?: (key: string) => string): string;
 /**
  * Open in's entries for a file that is no document: the apps the host lists for it (`files`' one target), Default app
@@ -90,7 +90,7 @@ export const ViewerNavbar: ComponentType<{
    * where `capabilities` has it, then `items` (the host's own: the viewer's Export submenu), then Import its folder as
    * a project where `onImportFolder` is given. None where it would be empty.
    */
-  fileMenu?: { platform: Platform; capabilities: ReadonlySet<EntryAction>; sourceMissing?: boolean;
+  fileMenu?: { platform: Platform; capabilities: ReadonlySet<EntryAction>;
     /** The host's apps for the document's files, asked each time the menu opens. */
     apps?: (options: { signal: AbortSignal }) => Promise<import("../types.js").OpenInFiles | null>;
     onAction: (action: EntryAction | "app", app?: { target: string; app: string }) => void; items?: ReactNode;

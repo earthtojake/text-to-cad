@@ -1,7 +1,7 @@
-// A kernel document's exports where no engine stands behind the page (a share's): the `ExportService` the viewer's
+// A kernel document's exports, every page's (a share's, a local file's, the viewer's): the `ExportService` the viewer's
 // Export asks, each file written in the page by the view core (`lib/xbf/viewCore.js`) as `cad export` writes it -- a
 // STEP, an STL, a 3MF or a GLB of the whole document (`vc_step`, `vc_stl`, `vc_3mf`, `vc_glb`) -- or the `.xbf`
-// itself. An engine's page exports by the engine's jobs (`exports.js`), the same code `cad export` runs.
+// itself.
 
 import { xbfDigest } from '../lib/xbf/xbfDocument.js';
 import { ExportRequestError } from './exports.js';

@@ -687,7 +687,7 @@ it('has no file menu on a document with no file of its own, which its name names
   expect(within(await screen.findByRole('menu')).getAllByRole('menuitem').map(item => item.textContent)).not.toContain('Import its folder as a project…');
 });
 
-it('puts Open in › Browser and the host\'s own items (Export) in the file menu; a model\'s Copy path and file manager act on its script, disabled with the reason where it is gone', async () => {
+it('puts Open in › Browser and the host\'s own items (Export) in the file menu; a model\'s Copy path and file manager act on the file it names', async () => {
   // No hover: jsdom lays nothing out, so a pointer leaving a submenu's trigger for its items closes it.
   const user = userEvent.setup({ skipHover: true });
   const id = '6f1c2a4e-1b2c-5d3e-8f4a-0123456789ab';
@@ -697,9 +697,9 @@ it('puts Open in › Browser and the host\'s own items (Export) in the file menu
   const exportMenu = <DropdownMenuSub><DropdownMenuSubTrigger>Export</DropdownMenuSubTrigger><DropdownMenuSubContent aria-label="Export">
     <DropdownMenuItem data-export-format="step" onSelect={() => exported('step')}>STEP</DropdownMenuItem>
   </DropdownMenuSubContent></DropdownMenuSub>;
-  const modelHost = (script?: string, { missing = false, actions = perform as Record<string, unknown> } = {}) => ({ ...host, fileActions: { platform: 'darwin', perform: actions }, files: { id: 'one',
+  const modelHost = (script?: string, { actions = perform as Record<string, unknown> } = {}) => ({ ...host, fileActions: { platform: 'darwin', perform: actions }, files: { id: 'one',
     stat: async (path: string) => ({ path, name: 'bracket', navigationPath: null, ...(script ? { sourceFile: script } : {}),
-      ...(missing ? { sourceMissing: true } : {}), kind: 'file' as const, extension: 'xbf', size: 0 }) } });
+      kind: 'file' as const, extension: 'xbf', size: 0 }) } });
   const top = () => screen.getAllByRole('menuitem').map(item => item.textContent);
   const openIn = () => within(screen.getByRole('menu', { name: 'Open in' })).getAllByRole('menuitem').map(item => item.textContent);
   // A model whose script the engine names: the same menu a file has, on its script.
@@ -728,44 +728,6 @@ it('puts Open in › Browser and the host\'s own items (Export) in the file menu
   await user.click(screen.getByRole('menuitem', { name: 'Open in' }));
   for (const menu of screen.getAllByRole('menu')) expect(menu.className.split(/\s+/).filter(name => /^w-/.test(name))).toEqual([]);
   cleanup();
-  // A model whose script was moved or deleted, where nothing in Open in can open (the web viewer's: no
-  // Browser): Copy path stays (where it was), and Open in is drawn disabled, its hint saying why.
-  const web = { 'copy-path': perform['copy-path'], 'copy-link': perform['copy-link'], reveal: perform.reveal };
-  render(<FileViewer file={id} host={modelHost('/m/parts.py', { missing: true, actions: web }) as any} renderers={[renderer]} state={{}} onStateChange={() => {}} fileMenuItems={exportMenu} />);
-  await screen.findByText('shown');
-  await user.click(screen.getByRole('button', { name: 'File actions' }));
-  expect(top()).toEqual(['Copy path', 'Copy link', 'Open in', 'Export']);
-  const openInRow = screen.getByRole('menuitem', { name: 'Open in' });
-  expect([openInRow.getAttribute('aria-disabled'), openInRow.closest('[data-disabled-reason]')]).toEqual(['true', expect.anything()]);
-  await user.hover(openInRow.closest('[data-disabled-reason]')!);
-  expect((await screen.findByRole('tooltip')).textContent).toBe('The source was moved, or is gone.');
-  expect(screen.queryByRole('menu', { name: 'Open in' })).toBeNull();
-  await user.click(screen.getByRole('menuitem', { name: 'Copy path' }));
-  expect(perform['copy-path']).toHaveBeenLastCalledWith({ path: '/m/parts.py', kind: 'file', id });
-  // Copy link needs no source: enabled, and it names the document itself, never its script.
-  await user.click(screen.getByRole('button', { name: 'File actions' }));
-  expect(screen.getByRole('menuitem', { name: 'Copy link' }).getAttribute('aria-disabled')).toBeNull();
-  await user.click(screen.getByRole('menuitem', { name: 'Copy link' }));
-  expect(perform['copy-link']).toHaveBeenLastCalledWith({ path: id, kind: 'file', id });
-  cleanup();
-  // The card's: Browser needs no source, so Open in and Browser stay enabled and Finder is disabled, saying why.
-  render(<FileViewer file={id} host={modelHost('/m/parts.py', { missing: true }) as any} renderers={[renderer]} state={{}} onStateChange={() => {}} />);
-  await screen.findByText('shown');
-  await user.click(screen.getByRole('button', { name: 'File actions' }));
-  expect(screen.getByRole('menuitem', { name: 'Open in' }).getAttribute('aria-disabled')).toBeNull();
-  await user.click(screen.getByRole('menuitem', { name: 'Open in' }));
-  expect(openIn()).toEqual(['Browser', 'Finder']);
-  const finder = screen.getByRole('menuitem', { name: 'Finder' });
-  expect([screen.getByRole('menuitem', { name: 'Browser' }).getAttribute('aria-disabled'), finder.getAttribute('aria-disabled')]).toEqual([null, 'true']);
-  // The pointer straight onto its row's wrapper: jsdom lays nothing out, so a pointer crossing from
-  // Open in to its submenu would close it (a browser's pointer grace keeps it open).
-  fireEvent.pointerMove(finder.closest('[data-disabled-reason]')!, { pointerType: 'mouse' });
-  expect((await screen.findByRole('tooltip')).textContent).toBe('The source was moved, or is gone.');
-  const reveals = perform.reveal.mock.calls.length;
-  await user.click(screen.getByRole('menuitem', { name: 'Browser' }));
-  expect(perform.browser).toHaveBeenLastCalledWith({ path: id, kind: 'file', id });
-  expect(perform.reveal).toHaveBeenCalledTimes(reveals);
-  cleanup();
   // A model whose script is not named: Open in › Browser and Export alone.
   render(<FileViewer file={id} host={modelHost() as any} renderers={[renderer]} state={{}} onStateChange={() => {}} fileMenuItems={exportMenu} />);
   await screen.findByText('shown');
@@ -785,13 +747,12 @@ it('puts Open in › Browser and the host\'s own items (Export) in the file menu
   expect(perform.browser).toHaveBeenLastCalledWith({ path: FILE, kind: 'file', id: FILE });
 });
 
-// The contract's example (`GET /api/local/open-in`): a model with its script and a STEP its last build wrote.
+// The contract's example (`GET /api/local/open-in`): a model's own file, its `.xbf`.
 const OPEN_IN = { fileManager: 'finder', targets: [
-  { target: 'source', kind: 'script', name: 'bracket.py', present: true, apps: [{ id: 'vscode', name: 'Visual Studio Code' }, { id: 'cursor', name: 'Cursor' }] },
-  { target: 'export:step', kind: 'step', name: 'bracket.step', present: true, apps: [{ id: 'freecad', name: 'FreeCAD' }, { id: 'bambu', name: 'Bambu Studio' }] },
+  { target: 'source', kind: 'xbf', name: 'bracket.xbf', present: true, apps: [{ id: 'vscode', name: 'Visual Studio Code' }, { id: 'cursor', name: 'Cursor' }] },
 ] };
 
-it('Open in adds the apps the host has for the document\'s files as the menu opens: the source\'s, each export\'s, then Default app, a separator between groups', async () => {
+it('Open in adds the apps the host has for the document\'s file as the menu opens, then Default app, a separator between groups', async () => {
   const user = userEvent.setup({ skipHover: true });
   const id = '6f1c2a4e-1b2c-5d3e-8f4a-0123456789ab';
   // The submenu as drawn: its rows' names, a separator as a rule.
@@ -818,30 +779,27 @@ it('Open in adds the apps the host has for the document\'s files as the menu ope
   expect(apps).toHaveBeenCalledWith({ path: id, kind: 'file', id }, { signal: expect.any(AbortSignal) });
   expect(drawn()).toEqual(['Finder']);
   await act(async () => answer(OPEN_IN));
-  expect(drawn()).toEqual(['Finder', '—', 'Visual Studio Code', 'Cursor', '—', 'FreeCAD (bracket.step)', 'Bambu Studio (bracket.step)', '—', 'Default app']);
+  expect(drawn()).toEqual(['Finder', '—', 'Visual Studio Code', 'Cursor', '—', 'Default app']);
   await user.click(screen.getByRole('menuitem', { name: 'Cursor' }));
   expect(openApp).toHaveBeenLastCalledWith({ path: id, kind: 'file', id }, 'source', 'cursor');
   // Asked again at each opening: the answer may have changed.
   await openMenu();
   expect(apps).toHaveBeenCalledTimes(2);
   await act(async () => answer(OPEN_IN));
-  await user.click(screen.getByRole('menuitem', { name: 'FreeCAD (bracket.step)' }));
-  expect(openApp).toHaveBeenLastCalledWith({ path: id, kind: 'file', id }, 'export:step', 'freecad');
+  await user.click(screen.getByRole('menuitem', { name: 'Visual Studio Code' }));
+  expect(openApp).toHaveBeenLastCalledWith({ path: id, kind: 'file', id }, 'source', 'vscode');
   await openMenu();
   await act(async () => answer(OPEN_IN));
   await user.click(screen.getByRole('menuitem', { name: 'Default app' }));
   expect(openApp).toHaveBeenLastCalledWith({ path: id, kind: 'file', id }, 'source', 'default');
   cleanup();
 
-  // The card's: Browser first. A source moved or deleted: Finder, its apps and Default app disabled,
-  // saying why; the export on disk still opens, and one whose file is gone is left out.
-  view({ perform: { ...perform, browser: vi.fn() } }, id, { navigationPath: null, sourceFile: '/m/bracket.py', sourceMissing: true });
+  // The card's: Browser first.
+  view({ perform: { ...perform, browser: vi.fn() } }, id, { navigationPath: null, sourceFile: '/m/bracket.xbf' });
   await screen.findByText('shown');
   await openMenu();
-  await act(async () => answer({ ...OPEN_IN, targets: [{ ...OPEN_IN.targets[0], present: false }, OPEN_IN.targets[1],
-    { target: 'export:stl', kind: 'stl', name: 'bracket.stl', present: false, apps: [{ id: 'bambu', name: 'Bambu Studio' }] }] }));
-  expect(drawn()).toEqual(['Browser', 'Finder (disabled)', '—', 'Visual Studio Code (disabled)', 'Cursor (disabled)', '—',
-    'FreeCAD (bracket.step)', 'Bambu Studio (bracket.step)', '—', 'Default app (disabled)']);
+  await act(async () => answer(OPEN_IN));
+  expect(drawn()).toEqual(['Browser', 'Finder', '—', 'Visual Studio Code', 'Cursor', '—', 'Default app']);
   cleanup();
 
   // A STEP file: its own apps; with none detected, Finder and Default app alone.

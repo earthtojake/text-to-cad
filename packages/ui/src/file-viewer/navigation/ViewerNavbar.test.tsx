@@ -86,11 +86,11 @@ it("ends a document's ⋯ in Import its folder as a project where the host can, 
   expect(onImportFolder).toHaveBeenCalledTimes(1);
   view.unmount();
   expect(reports.flat()).toEqual([{ control: 'file_import_folder', count: 1, seconds: 0 }]);
-  // A ⋯ with it alone, and with no separator; a source gone draws it disabled.
-  render(<ViewerNavbar file={FILE} fileMenu={fileMenu({ capabilities: new Set(), onImportFolder, sourceMissing: true })} />);
+  // A ⋯ with it alone, and with no separator.
+  render(<ViewerNavbar file={FILE} fileMenu={fileMenu({ capabilities: new Set(), onImportFolder })} />);
   const alone = await openMenu();
   expect(within(alone).queryByRole('separator')).toBeNull();
-  expect(within(alone).getByRole('menuitem', { name: 'Import its folder as a project…' }).getAttribute('data-disabled')).toBe('');
+  expect(within(alone).getByRole('menuitem', { name: 'Import its folder as a project…' }).getAttribute('data-disabled')).toBeNull();
 });
 
 it("puts Open in new tab with the places it opens in, and Previous and Next in project last, their keys at the right, each disabled at its end, counted by the host's own", async () => {

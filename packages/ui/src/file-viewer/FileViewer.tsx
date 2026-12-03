@@ -304,7 +304,6 @@ export function FileViewer({ file, name, filePath = null, host, renderers, state
   const openApp = host.fileActions?.openApp;
   const onDisk = navigationPath ?? shown?.file.sourceFile ?? null;
   // A source moved or deleted keeps Copy path (where it was) and draws what opens it disabled.
-  const sourceMissing = Boolean(shown?.file.sourceMissing);
   const openBeside = host.navigation.openBeside;
   const fileMenu = useMemo(() => {
     const capabilities = new Set((Object.keys(perform ?? {}) as EntryAction[])
@@ -325,7 +324,7 @@ export function FileViewer({ file, name, filePath = null, host, renderers, state
     // Search documents, the way to any other document, with its key: every document where the host has the search.
     const search = onSearch ? { onSelect: onSearch, shortcut: searchShortcut(appearance.platform) } : null;
     return path && (capabilities.size || fileMenuItems || importFolder || besideOf || neighbours || search) ? {
-      platform: host.fileActions?.platform ?? "linux", capabilities, sourceMissing, items: fileMenuItems, apps, onImportFolder: importFolder,
+      platform: host.fileActions?.platform ?? "linux", capabilities, items: fileMenuItems, apps, onImportFolder: importFolder,
       beside: besideOf, neighbours, search,
       onAction: (action: EntryAction | "app", app?: { target: string; app: string }) => {
         const done = action === "app" ? (app ? openApp?.(document, app.target, app.app) : undefined)
@@ -333,7 +332,7 @@ export function FileViewer({ file, name, filePath = null, host, renderers, state
         void Promise.resolve(done).catch(error => onError?.(error));
       },
     } : null;
-  }, [path, onDisk, sourceMissing, perform, appsOf, openApp, host.fileActions?.platform, fileMenuItems, onError, project, onImportFolder, openBeside, neighbours, usage, t, onSearch, appearance.platform]);
+  }, [path, onDisk, perform, appsOf, openApp, host.fileActions?.platform, fileMenuItems, onError, project, onImportFolder, openBeside, neighbours, usage, t, onSearch, appearance.platform]);
   // The app's menu: the host's links and the person's settings. Where the host has a home they are the panel's foot's
   // (`PanelFoot.jsx`, fed through `AppMenuContext`: the bottom of the sidebar, on the home and over a document), and
   // the navbar's logo is the way home, a link where the host gives the home an address; where it has none (a view
