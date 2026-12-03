@@ -424,7 +424,7 @@ Read the failing job, not the run: `CI` names the jobs that failed, and each job
   `scripts/test/test-viewer-browser.sh --out <dir>`, on your machine.
 - **It passes on a re-run.** A flake (rule 4). Classify it first: a real bug, a retired behaviour or a
   platform problem. Then fix the mechanism: wait on the event that says the thing happened, not on a
-  clock; give the test a server and folders of its own; assert a condition, not an elapsed time. A
+  clock; give the test a viewer and folders of its own; assert a condition, not an elapsed time. A
   negative assertion behind a sleep ("it did not exit") is worse than none, because a slow runner only
   ever makes it pass. Where a deterministic unit test already pins the property, delete the racy
   end-to-end copy.
@@ -470,8 +470,8 @@ is approved as a trade-off, not found later deep in a description. A change that
 performance mechanism first lists what it made faster.
 
 The numbers come from one batch, measured once every change that moves them is in the branch: on one
-machine with nothing else building, `main` and the branch side by side on the same models, each on a
-server of its own (`CAD_ENGINE_DIR`), cold and warm. They are timed by hand: each build's own line
+machine with nothing else building, `main` and the branch side by side on the same models, each with an
+engine folder of its own (`CAD_ENGINE_DIR`), cold and warm. They are timed by hand: each build's own line
 says its seconds, the bodies it ran and replayed and its memo's hits and misses. Nothing measured is
 committed.
 

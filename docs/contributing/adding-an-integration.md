@@ -109,8 +109,8 @@ write code for that tool: OCP is a dependency of `build123d`, not an integration
       document type does for a verb is the type's operation, never here: an operation lives in one place
       (law 26).
 - [ ] **Our code**, in `packages/cad/src/cad/<name>/` for the library's side (helpers that take the
-      tool's objects; producers in `_producers.py`, gathered in `cad.registry._producers`), and in the
-      server for a program the server runs. It imports only its own extra's dependencies and
+      tool's objects; producers in `_producers.py`, gathered in `cad.registry._producers`), and in
+      `cad_server` for a program the `cad` command runs. It imports only its own extra's dependencies and
       re-exports nothing of the tool. `tests/python/packages/cad_server/test_core_imports.py` holds
       the package to the registry: add the name to `cad._INTEGRATIONS`
       (`packages/cad/src/cad/__init__.py`) and the modules the extra brings to the test's
