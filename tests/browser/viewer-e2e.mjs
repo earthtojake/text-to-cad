@@ -673,7 +673,7 @@ async function localDxfGate() {
         const local = held.find((name) => url.pathname === `/local/${name}`);
         if (local) return send("application/octet-stream", fs.readFileSync(path.join(root, ...local.split("/"))));
         // The module's web host, as the page's build bundles it beside the page.
-        const host = /^\/libcad\/hosts\/web\/(viewcore|worker)\.js$/.exec(url.pathname);
+        const host = /^\/libcad\/hosts\/web\/(libcad|worker)\.js$/.exec(url.pathname);
         if (host) return send("text/javascript", fs.readFileSync(path.join(hosts, `${host[1]}.js`)));
         // And what its Worker imports from the core's sources (the mesh conversion), at the path its import names.
         if (/^\/core\/src\/lib\/xbf\/\w+\.js$/.test(url.pathname)) return send("text/javascript", fs.readFileSync(path.join(REPO, "packages", url.pathname)));
