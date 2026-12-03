@@ -106,9 +106,11 @@ class Dispatch(unittest.TestCase):
                 self.assertEqual(calls, expected)
 
     def test_help_leaves_the_state_folder_as_it_was(self):
-        """Help, at any depth and by any of its three spellings, writes nothing -- no notice, no settings --
-        and says nothing but the help; an answer in JSON says no notice either. A person's run (the last) is
-        told, so the notice is live here and the state folder is where it would land."""
+        """Help, at any depth and by any of its three spellings, writes nothing -- no notice, no settings, not the
+        hourly check's claim -- and says nothing but the help; an answer in JSON says and writes no notice either.
+        A person's run (the last) is told, so the notice is live here and the state folder is where it would land.
+        A command that is not help starts the hourly check, which claims its hour in the state folder and reads
+        PyPI; its own tests hold it, so it is turned off for the runs after help's."""
         import os
         import tempfile
 
@@ -129,12 +131,18 @@ class Dispatch(unittest.TestCase):
                 return subprocess.run([sys.executable, "-m", "cad_server.cli", *argv], cwd=folder, env=env,
                                       capture_output=True, text=True, encoding="utf-8", timeout=120)
 
+            def held(*argv):
+                done = run(*argv)
+                self.assertEqual((done.returncode, done.stderr), (0, ""))
+                self.assertFalse(os.path.exists(state), os.listdir(state) if os.path.exists(state) else None)
+
             for argv in (["doctor", "--help"], ["help", "doctor"], ["inspect", "-h"], ["export", "--help"],
-                         ["help", "export"], ["status", "--json"]):
+                         ["help", "export"]):
                 with self.subTest(argv=argv):
-                    done = run(*argv)
-                    self.assertEqual((done.returncode, done.stderr), (0, ""))
-                    self.assertFalse(os.path.exists(state), os.listdir(state) if os.path.exists(state) else None)
+                    held(*argv)
+            env["CAD_UPDATE_CHECK"] = "0"
+            with self.subTest(argv=["status", "--json"]):
+                held("status", "--json")
             done = run("cache", "dir")
             self.assertEqual(done.returncode, 0, done.stderr)
             self.assertIn("cad now sends usage stats", done.stderr)
