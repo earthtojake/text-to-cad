@@ -1,6 +1,6 @@
 """What the DXF engine writes is what the Viewer and the CLI can draw.
 
-Two halves of one product: the engine's DXF export (``cad.engine.export.dxf``)
+Two halves of one product: the engine's DXF export (``cad._engine.export.dxf``)
 writes drawings through build123d's ``ExportDXF``, and the view core (libcad's
 ``cad_open_dxf`` and ``cad_drawing``, the module's drawing the native library's byte for byte)
 is what the Viewer's DXF pane draws them by, in the page, from the file's bytes. An entity
@@ -38,7 +38,7 @@ EXPECTED_LAYERS = ("CUT", "CUT_HOLES", "ENGRAVE")
 def _emitted_document():
     import build123d as bd
 
-    from cad.engine.export.dxf import _emit
+    from cad._engine.export.dxf import _emit
 
     with bd.BuildSketch() as blank:
         bd.Rectangle(60, 40)

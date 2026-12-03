@@ -101,7 +101,7 @@ class CadOcct(unittest.TestCase):
             cls.files = {(model, format): (Path(given) / f"{model}.{format}").read_bytes()
                          for model in MODELS for format in ("xbf", "step")}
             return
-        env = {**os.environ, "CAD_ENGINE_DIR": str(cls.work / "cad/engine"), "CAD_STATE_DIR": str(cls.work / "cad/state"),
+        env = {**os.environ, "CAD_ENGINE_DIR": str(cls.work / "cad/_engine"), "CAD_STATE_DIR": str(cls.work / "cad/state"),
                "CAD_CACHE_DIR": str(cls.work / "cad/cache"), "CAD_UPDATE_CHECK": "0"}
 
         def run(*args):
@@ -227,7 +227,7 @@ class CadOcct(unittest.TestCase):
 
     def test_a_step_s_xbf_is_the_bytes_cad_export_writes(self):
         self.needs_cad()
-        from cad.engine.previous import version
+        from cad._engine.previous import version
 
         for model in MODELS:
             with self.subTest(model=model), self.open(model, "step") as doc:
@@ -238,8 +238,8 @@ class CadOcct(unittest.TestCase):
         .xbf is cad's in meaning. Its placements are the file's own, where cad's Python works each out again from its
         parent's inverse: they differ from its in the last bits only."""
         self.needs_cad()
-        from cad.engine import document
-        from cad.engine.previous import version
+        from cad._engine import document
+        from cad._engine.previous import version
 
         for roots in (1, 2):
             step = self.work / f"foreign-{roots}.step"

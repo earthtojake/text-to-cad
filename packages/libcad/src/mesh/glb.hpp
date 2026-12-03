@@ -1,5 +1,5 @@
 // mesh/glb.hpp: the GLB writer's parts (glb.cpp: the file, its meshes and materials; glb_motion.cpp: its tree, its
-// motions and animations), and the arithmetic they share with cad's engine (cad/engine/arithmetic.py, which writes
+// motions and animations), and the arithmetic they share with cad's engine (cad/_engine/arithmetic.py, which writes
 // the same GLB): every product a multiply and every sum an add, in index order (a[0]*b[0] + a[1]*b[1] + ...), each
 // rounded on its own, never fused, so the two give the same bytes on every computer (the build's contraction off:
 // scripts/flags.sh). numpy's BLAS and LAPACK, which the engine no longer calls for these, sum in whatever order and
@@ -33,7 +33,7 @@ Value& setdefault(Value& object_, const std::string& key, Value value);
 bool pop(Value& object_, const std::string& key, Value* out);
 bool truthy(const Value* v);
 
-// --- the engine's arithmetic (cad/engine/arithmetic.py) ----------------------------------------------------------
+// --- the engine's arithmetic (cad/_engine/arithmetic.py) ----------------------------------------------------------
 
 using Mat4 = std::array<double, 16>;  // row-major: m[row * 4 + column]
 

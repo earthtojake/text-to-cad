@@ -124,7 +124,7 @@ def _say(line: str) -> None:
 def _name() -> str:
     """The release this process is: the one it is told it runs as (a development version), else its own."""
     import cad_server
-    from cad.engine import places
+    from cad._state import places
 
     return os.environ.get(places.INSTALLATION_ENV) or cad_server.__version__
 
@@ -198,7 +198,7 @@ def engine_update() -> int:
 def ours() -> bool:
     """Whether text-to-cad's own setup (0.8 to 0.11.11) ever put our plugin in this computer's agent apps: its
     receipt or its plugin folder in the state folder, or in 0.10.0's on Windows (see the module)."""
-    from cad.engine import places
+    from cad._state import places
 
     return any(folder is not None and ((folder / "install-receipt.json").is_file() or (folder / "plugin").is_dir())
                for folder in (places.state_dir(), places.appdata_state_dir()))
@@ -228,7 +228,7 @@ def _alone() -> bool:
     """Whether the updater that runs this ``--engine-update`` cannot switch the computer to this release: 0.10.0 on
     Windows, whose state -- the records its switch starts a server by -- is in the local application data
     (``places.appdata_state_dir``). Told by where its folder for this release is: its ``releases`` there."""
-    from cad.engine import places
+    from cad._state import places
 
     folder = places.appdata_state_dir()
     if folder is None:
@@ -239,7 +239,7 @@ def _alone() -> bool:
 
 def _take_over(name: str, came: str | None) -> int:
     """``--engine-update`` for 0.10.0 on Windows (see the module): its exit status."""
-    from cad.engine import places
+    from cad._state import places
     from cad_server._internal import arrival, install_script, installations
 
     if not stop_appdata(_say):
@@ -264,7 +264,7 @@ def _adopt(name: str) -> None:
     its own stop, its data moved into this release's state folder (``places.adopt_earlier``, which skips a name the
     folder has already: so before the install command writes there) and the records pointed at this release in both
     state folders. Where 0.10.0's server does not stop, nothing moves. Never a failure of the command."""
-    from cad.engine import places
+    from cad._state import places
     from cad_server._internal import installations
 
     if not stop_appdata(_say):
@@ -282,7 +282,7 @@ def _serve(name: str) -> None:
     and with the token it took in, so a page 0.10.0 served finds it there. Never a failed run. Its environment is this
     process's without what only this run goes by (``install_script.environment``), computed before ``os.environ`` is
     replaced: from an empty one, Windows' Python could not open a socket, and the server never started."""
-    from cad.engine import client
+    from cad._engine import client
     from cad_server._internal import install_script
 
     saved = dict(os.environ)
@@ -349,7 +349,8 @@ def _appdata_serving() -> str | None:
     ``status`` says (``prefix``); None where none answers."""
     import threading
 
-    from cad.engine import client, places
+    from cad._engine import client
+    from cad._state import places
 
     folder = places.appdata_engine_dir()
     if folder is None and places.WINDOWS and os.environ.get("CAD_ENGINE_DIR"):
@@ -380,7 +381,7 @@ def _appdata_serving() -> str | None:
 def _appdata_ours():
     """0.10.0's state folder on Windows as a ``Folder`` where its ``installations/current`` names a release after
     0.10 (one ``_take_over`` pointed it at), else None."""
-    from cad.engine import places
+    from cad._state import places
     from cad_server._internal import installations
     from cad_server.engine.state import Folder
 
@@ -395,7 +396,7 @@ def _point(version: str, found: tuple[str, str, str] | None, *, take_over: bool 
     """``installations/<version>.json`` naming ``found`` (console script, python, environment) and ``current`` naming
     it, in the state folder and in 0.10.0's where ours (``_appdata_ours``), or by a take-over. ``OSError``,
     ``ValueError``."""
-    from cad.engine import places
+    from cad._state import places
     from cad_server._internal import installations
     from cad_server.engine.state import Folder
 
@@ -440,7 +441,7 @@ def move(name: str, told: Callable[[str], None]) -> bool:
     it holds (``auto_update.installed``), handed over to by cad's update worker run by that environment's own
     interpreter (``auto_update.helper_command``): it finds the release there already, drains this server and starts
     its own. Never older: a global cad older than this release stays where it is, and this server runs on."""
-    from cad.engine.places import detached, state_dir
+    from cad._state.places import detached, state_dir
     from cad_server._internal import auto_update
 
     environment = auto_update.installed_tool()
@@ -471,7 +472,7 @@ def move(name: str, told: Callable[[str], None]) -> bool:
 def _start(command: list[str], **options) -> None:
     """The worker started, on Windows outside any app package (``places.outside_package``; a seam for a test, which
     records it instead)."""
-    from cad.engine.places import outside_package
+    from cad._state.places import outside_package
 
     outside_package(command, **options)
 
@@ -479,7 +480,7 @@ def _start(command: list[str], **options) -> None:
 def _brought() -> bool:
     """Whether this process runs from a folder a shipped updater made: ``releases`` in the state folder, or in
     0.10.0's on Windows. Never a project's Python, a checkout or uv's cache."""
-    from cad.engine import places
+    from cad._state import places
 
     here = os.path.normcase(os.path.realpath(sys.prefix))
     for folder in (places.state_dir(), places.appdata_state_dir()):
@@ -533,7 +534,7 @@ def once(told: Callable[[str], None]) -> subprocess.Popen | None:
     takes this release as up to date, the switch being on with no record of its own). The command's process,
     where it started; else None. Never raises."""
     try:
-        from cad.engine.places import detached, state_dir
+        from cad._state.places import detached, state_dir
         from cad_server._internal import auto_update, install_script
         from cad_server.settings import update_section
 

@@ -5,7 +5,7 @@ Viewer's server --, and the CAD kernel (OCP, build123d and the rest) is its ``bu
 installation of the core runs no model itself: the server makes one environment per release, the base, and every
 process that loads the kernel starts from it -- the program ``cad run`` runs, its worker, and the engine's own
 kernel processes (the standby, the documents worker, the meshing and reading pools, the checks processes:
-``kernel``, which the engine is handed as ``cad.engine.places.KERNEL``). The engine's standby stands once it
+``kernel``, which the engine is handed as ``cad._state.places.KERNEL``). The engine's standby stands once it
 exists (``Making.made``), never before.
 
 - **What it is**: ``cad[build123d]`` at the server's release -- or the source tree, or the wheel, it was
@@ -66,7 +66,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable
 
-from cad.engine import places
+from cad._state import places
 
 __all__ = ["BASE", "EXTRA", "FIND_LINKS_ENV", "MAKING", "PASSING", "RETRY", "RETRY_SECONDS", "Environment",
            "Installation", "MARKER", "Making", "Recipe", "Refused", "Remembered", "SCHEMA", "TOLD", "complete", "ensure",
@@ -185,7 +185,7 @@ def _own() -> Installation:
     """This environment's installation, read once a process."""
     import cad
     import cad_server
-    from cad.engine.previous import version
+    from cad._engine.previous import version
 
     package = Path(cad_server.__file__).resolve().parent
     prefix = os.path.abspath(sys.prefix)
@@ -314,7 +314,7 @@ def others() -> list[tuple[Path, str]]:
     """The environments in ``folder`` made for another release than this one (``release_of``: the base and ``cad
     run``'s alike), each with what it is in words: what ``cad cache prune`` removes of them, and what the store's
     tidying removes by itself (``tidy``). Never this release's, whatever set of integrations it holds."""
-    from cad.engine.previous import version
+    from cad._engine.previous import version
 
     try:
         found = sorted(Path(entry.path) for entry in os.scandir(folder()) if entry.is_dir(follow_symlinks=False))
@@ -384,7 +384,7 @@ def ensure(installation: Installation | None = None, *, make: bool = True,
 
 def kernel(make: bool = True) -> dict[str, Any] | None:
     """The environment the engine's kernel processes run in, as the engine is handed it
-    (``cad.engine.places.KERNEL``): the base's Python, its folder, its import path and whether it is this
+    (``cad._state.places.KERNEL``): the base's Python, its folder, its import path and whether it is this
     installation's own; None when it is not made and ``make`` is false. With ``make``, one not made is made
     now, on first need, by the engine's one making (``MAKING``: its state in ``status``, every asker waiting
     on the same making, each line of it said to the request this need came from, ``TOLD``), unless that making
@@ -803,7 +803,7 @@ def _install(install: list[str], folder: Path, recipe: Recipe,
 
 def _probe(env: Path) -> tuple[list[str], str]:
     """The import path the environment's Python starts with -- what a process of the engine's pools,
-    started in it, imports from (``cad.engine.serve``'s spawn pools take it from the marker) -- and that
+    started in it, imports from (``cad._engine.serve``'s spawn pools take it from the marker) -- and that
     Python's version (``3.14.6``)."""
     code = "import json, platform, sys; print(json.dumps([sys.path, platform.python_version()]))"
     try:

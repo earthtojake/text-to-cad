@@ -1014,8 +1014,8 @@ class TypeSideTest(unittest.TestCase):
 
     def test_a_check_through_the_step_reads_refs_that_resolve(self) -> None:
         from cad import step
-        from cad.engine import refs
-        from cad.engine.document import Loaded
+        from cad._engine import refs
+        from cad._engine.document import Loaded
 
         part = bent([("line", 40), ("bend", 90, 0.5), ("line", 30)], 2.0, 50, "bracket")
         part = part - bd.Pos(38, 25, 1) * bd.Cylinder(0.6, 10)

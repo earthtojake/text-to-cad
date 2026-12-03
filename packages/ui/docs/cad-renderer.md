@@ -801,7 +801,7 @@ and Explode used puts it at rest, nothing set aside.
 
 What an engine document's selection copies -- an `.xbf`'s, a STEP's alike; a chip, Copy Reference,
 Copy Prompt -- is the engine's canonical ref of each thing, the file's path first, the ref `cad inspect` answers and
-`select` labels its shapes with (`cad.engine.refs`): a part or subassembly by its label where that
+`select` labels its shapes with (`cad._engine.refs`): a part or subassembly by its label where that
 names it alone in the document, else by its occurrence path, each segment its label numbered among the
 siblings sharing it (`/work/XBF/kit.xbf#kit/hand/finger.2`); an element by its name, else its kind and
 number, under it (`…#palm/f:palm.body.3`, `…#kit/hand/finger.2/face 7`); a label a plain segment

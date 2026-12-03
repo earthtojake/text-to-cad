@@ -64,7 +64,7 @@ class SummaryTest(unittest.TestCase):
                               timeout=600)
 
     def test_a_hinge_with_one_joint_and_one_sequence_is_summarised_before_its_closure(self) -> None:
-        from cad.engine import build as engine_build
+        from cad._engine import build as engine_build
 
         (self.folder / "hinge.py").write_text(textwrap.dedent(HINGE), encoding="utf-8")
         [report] = engine_build.build(self.folder / "hinge.py", ["hinge"], cwd=self.folder)
@@ -88,7 +88,7 @@ class SummaryTest(unittest.TestCase):
         # A script asks the same of the handle its model call returns, as every verb takes one: each
         # material's density and parts, no solid transferred to it.
         (self.folder / "ask.py").write_text(
-            "import json\nfrom cad import xbf\nfrom cad.engine import api\nfrom hinge import hinge\n"
+            "import json\nfrom cad import xbf\nfrom cad._engine import api\nfrom hinge import hinge\n"
             "print(json.dumps(xbf.inspect(hinge(), query='structure')['summary']['materials']))\n", encoding="utf-8")
         asked = self.run_("ask.py")
         self.assertEqual(asked.returncode, 0, asked.stderr)
@@ -136,7 +136,7 @@ class SummaryTest(unittest.TestCase):
         self.assertEqual((summary["parts"], summary["volume"], summary["mass"]),
                          ({"occurrences": 2, "distinct": 2, "root": "hinge"}, 144000.0, 0.324))
         # How far the measurement is, counted to every part as each is measured.
-        probe = ("import json, sys\nfrom cad.engine import api\nframes = []\n"
+        probe = ("import json, sys\nfrom cad._engine import api\nframes = []\n"
                  "api.inspect(sys.argv[1], query='summary', progress=frames.append)\nprint(json.dumps(frames))\n")
         measuring = self.run_("-c", probe, str(xbf))
         self.assertEqual(measuring.returncode, 0, measuring.stderr)
@@ -181,7 +181,7 @@ class CouplingsTest(unittest.TestCase):
                                                 "  no material: 5 parts: arm/c, arm/d, arm/e and 2 more"])
 
     def test_each_coupling_is_its_name_kind_joints_and_ratio_in_data_and_text(self) -> None:
-        from cad.engine.api import couplings_of
+        from cad._engine.api import couplings_of
         from cad_server.engine.cli import summary_text
 
         found = couplings_of(self.KINEMATICS)
@@ -206,8 +206,8 @@ class SummaryTextTest(unittest.TestCase):
         from bd_materials.core import RangeMaterial
         from threejs_materials import PbrProperties
 
-        from cad.engine import document
-        from cad.engine.api import _summary
+        from cad._engine import document
+        from cad._engine.api import _summary
         from cad_server.engine.cli import summary_text
 
         material = FinishedMaterial(RangeMaterial(name="Imported paint", density=None),
@@ -229,7 +229,7 @@ class SummaryTextTest(unittest.TestCase):
                 self.assertEqual(summary["untextured"], [])
 
     def test_a_part_whose_texture_maps_are_not_drawn_is_listed(self) -> None:
-        from cad.engine.api import _summary
+        from cad._engine.api import _summary
         from cad_server.engine.cli import summary_text
 
         structure = {"name": "box", "prototypes": [{"key": "k", "name": "lid",
@@ -246,12 +246,12 @@ class SummaryTextTest(unittest.TestCase):
         # kernel measures it as its size, and the summary names the part that is inside out.
         import build123d as bd
 
-        from cad.engine.api import _summary
+        from cad._engine.api import _summary
         import json
 
         import cad._libcad
 
-        from cad.engine.mesh import shape_bytes
+        from cad._engine.mesh import shape_bytes
 
         def measured(data: bytes) -> dict:  # a part's measures as the server asks them, of libcad
             with cad._libcad.open_shape(data) as part:
@@ -328,7 +328,7 @@ WEIGHED = """
 import build123d as bd
 from bd_materials import metals
 from cad.build123d import mass, point_mass
-from cad.engine import model
+from cad._engine import model
 
 
 @model("XBF/robot.xbf")
@@ -361,9 +361,9 @@ class DeclaredMassTest(unittest.TestCase):
         self.addCleanup(cache.stop)
 
     def summarised(self, grams: float) -> tuple[dict, dict, dict, Path]:
-        from cad.engine import build as engine_build
-        from cad.engine import document
-        from cad.engine.api import _summary
+        from cad._engine import build as engine_build
+        from cad._engine import document
+        from cad._engine.api import _summary
 
         script = self.folder / "robot.py"
         script.write_text(textwrap.dedent(WEIGHED.format(grams=grams)), encoding="utf-8")
@@ -379,8 +379,8 @@ class DeclaredMassTest(unittest.TestCase):
         return summary, structure, volumes, path
 
     def test_a_declared_mass_and_point_masses_weigh_as_the_robot_description_weighs_them(self) -> None:
-        from cad.engine.describe import describe
-        from cad.engine.export import Source
+        from cad._engine.describe import describe
+        from cad._engine.export import Source
         from cad_server.engine.cli import summary_text
 
         summary, structure, volumes, path = self.summarised(120)
@@ -410,8 +410,8 @@ class DeclaredMassTest(unittest.TestCase):
         self.assertIn("  point mass motor on robot/arm/servo: 30 g", lines)
         self.assertIn("  scaled to a declared mass: robot/arm/link, robot/arm/servo", lines)
         # A ref weighs its own parts the same way, every part measured for the scale.
-        from cad.engine import refs
-        from cad.engine.said import weighed
+        from cad._engine import refs
+        from cad._engine.said import weighed
 
         arm = weighed(structure, refs.resolve_structure(structure, "arm", path)[0], volumes)
         self.assertAlmostEqual(arm["mass"], 0.120, places=9)
@@ -431,7 +431,7 @@ class DeclaredMassTest(unittest.TestCase):
 
 
 def _number(value: float) -> str:
-    from cad.engine.said import number
+    from cad._engine.said import number
 
     return number(value)
 

@@ -25,9 +25,9 @@ import threading
 from pathlib import Path
 from typing import Any, Callable
 
-from cad.engine.atomic_replace import replace_atomic
+from cad._engine.atomic_replace import replace_atomic
 # A file's version, the one token of its state (``ids.stamp``), which every reader of a file's state says.
-from cad.engine.ids import stamp
+from cad._engine.ids import stamp
 
 __all__ = ["ENGINES", "ENGINE_FIELDS", "ENGINE_SCHEMA", "Folder", "State", "TOKEN", "current", "file_version", "lock", "stamp"]
 
@@ -68,7 +68,7 @@ def lock(key: str) -> threading.RLock:
 def current() -> "State":
     """The engine's own in the state folder (``places.state_dir``), where it is now (``CAD_STATE_DIR`` is read
     each time)."""
-    from cad.engine.places import state_dir
+    from cad._state.places import state_dir
 
     return State(state_dir())
 

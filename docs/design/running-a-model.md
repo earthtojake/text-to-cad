@@ -155,7 +155,7 @@ the scan could not see, imported by name at run time -- is said as Python says i
 naming the extra (`cad._internal.program`, `integrations.missing`): `kicode comes with cad's kicad
 integration: add `cad[kicad]` to the script's header`; nothing runs again.
 
-**A script's worker** (`cad.engine.workers`, `cad.engine.worker`'s `--serve`). A model called outside a
+**A script's worker** (`cad._engine.workers`, `cad._engine.worker`'s `--serve`). A model called outside a
 build -- `python model.py`, `cad run model.py`, `Model.build()` -- is built by its script's worker: one
 process per script, per Python and per release, started by the script's own Python the first time and joined
 by every run after it, so a second run finds the kernel loaded and the memo warm. Its key
@@ -167,8 +167,8 @@ its worker as in its run, and the worker takes each run's environment as its own
 (`worker.adopt`).
 
 Its record is a folder of the record folder (`places.engine_dir`, in the temporary folder):
-`workers/<key>/` holds its lock (alive while held: `cad.engine.record`), its door (a FIFO pair on POSIX, a
-loopback port with a token of its own on Windows: `cad.engine.door`), `record.json` (written once: its pid,
+`workers/<key>/` holds its lock (alive while held: `cad._engine.record`), its door (a FIFO pair on POSIX, a
+loopback port with a token of its own on Windows: `cad._engine.door`), `record.json` (written once: its pid,
 script, Python, release), `state.json` (written as it goes: `state` -- `starting`, `idle`, `building`,
 `previewing`, `retiring` --, `lastUsed`, `rssMb`, `kernelLoaded`, a build's last `progress`, the last
 `outcome`, `queued`, its `documents`, the parameters each records and `overMemory`), the leases of those that
@@ -178,7 +178,7 @@ recently used idle worker nobody watches is asked to retire), then the process, 
 the script, its door awaited ten seconds at most. Its door opens before it loads the kernel, which loads on a
 thread of its own; the first build waits for it.
 
-What it answers, one frame each way (`cad.engine.frames`):
+What it answers, one frame each way (`cad._engine.frames`):
 
 | Request | Answer |
 |---|---|
@@ -206,14 +206,14 @@ once, on stderr: `cad: built in this process, with no worker (CAD_WORKER=0): eac
 A sandbox that lets the worker write the temporary folder alone, where the cache folder is refused (macOS's,
 under Library), gets its cache, bytecode with it, in the record's own folder (`<record>/cache`), said once to
 the first build. A worker sends nothing: what it counts for telemetry waits as files in `<record>/facts/`
-(`cad.engine.facts`), none where the run's environment turns telemetry off.
+(`cad._engine.facts`), none where the run's environment turns telemetry off.
 
 `cad run` starts the script's worker by the environment's Python as the program starts, never waiting for it
 (`workers.prestart`), so the program's first model call finds the kernel loading or loaded. A document's
 `.shape` is read in the calling process from its `.xbf`; a function with file decorators alone, which writes
 none, is built there to hand its shape over. `cad.save(shape, ...)` writes its `.xbf` in the calling process.
 
-What the two meet by is **the worker contract** (`cad.engine.contract.CONTRACT`), which the library
+What the two meet by is **the worker contract** (`cad._engine.contract.CONTRACT`), which the library
 and the server both state: the worker protocol's number (`PROTOCOL`, bumped by any release that
 changes what a worker and the server say to each other), the document format the worker writes
 (`previous.FORMAT`) and the CAD kernel it builds with, OCP's major.minor as the library pins it

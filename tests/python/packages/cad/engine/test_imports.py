@@ -15,15 +15,15 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from cad.engine import build as engine_build
-from cad.engine import said
-from cad.engine import document
+from cad._engine import build as engine_build
+from cad._engine import said
+from cad._engine import document
 from tests.python.support import engine_restart
 
 KIT = """
 import build123d as bd
 from cad.build123d import mechanism_state
-from cad.engine import paint, step, model
+from cad._engine import paint, step, model
 from bd_materials import metals
 
 
@@ -53,7 +53,7 @@ def hinge():
 USE = """
 from pathlib import Path
 
-from cad.engine import read_step, read_xbf, model
+from cad._engine import read_step, read_xbf, model
 
 HERE = Path(__file__).resolve().parent
 
@@ -85,7 +85,7 @@ def hinge_copy():
 class ImportTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
-        from cad.engine import api
+        from cad._engine import api
 
         cls.folder = Path(tempfile.mkdtemp(prefix="engine-imports-")).resolve()
         (cls.folder / "kit.py").write_text(textwrap.dedent(KIT), encoding="utf-8")
@@ -127,8 +127,8 @@ class ImportTest(unittest.TestCase):
         self.assertTrue(copy["prototypes"][0]["faceColors"], "the painted face")
 
     def test_a_build_parses_its_steps_in_one_reader_that_exits_with_it(self) -> None:
-        from cad.engine import reader
-        from cad.engine.kernel import memo
+        from cad._engine import reader
+        from cad._engine.kernel import memo
 
         memo.clear()
         started = []
@@ -168,7 +168,7 @@ from OCP.BRepTools import BRepTools
 from OCP.gp import gp_Pnt
 from OCP.Poly import Poly_Triangle, Poly_Triangulation
 from OCP.TopoDS import TopoDS_Face, TopoDS_Shape
-from cad.engine import model, read_mesh
+from cad._engine import model, read_mesh
 
 HERE = Path(__file__).resolve().parent
 
@@ -223,7 +223,7 @@ SIZED = """
 from pathlib import Path
 
 import build123d as bd
-from cad.engine import model
+from cad._engine import model
 
 HERE = Path(__file__).resolve().parent
 
@@ -279,7 +279,7 @@ class ReadsTest(unittest.TestCase):
         return tuple(round(b - a, 3) for a, b in ((low.X(), high.X()), (low.Y(), high.Y()), (low.Z(), high.Z())))
 
     def test_read_mesh_parses_with_the_one_stl_reader_and_names_an_ascii_solid(self) -> None:
-        from cad.engine.reader import _read_mesh
+        from cad._engine.reader import _read_mesh
 
         ascii_stl = self.folder / "tile.stl"
         ascii_stl.write_text("solid tile plate\nfacet normal 0 0 1\nouter loop\nvertex 0 0 0\nvertex 1 0 0\n"
@@ -291,7 +291,7 @@ class ReadsTest(unittest.TestCase):
             _read_mesh(str(ascii_stl))
 
     def test_read_mesh_is_data_keyed_by_the_file_s_bytes(self) -> None:
-        from cad.engine import previous, read_mesh
+        from cad._engine import previous, read_mesh
 
         mesh = read_mesh(self.stl)
         self.assertEqual((mesh.vertices.shape, mesh.triangles.shape, mesh.name), ((8, 3), (12, 3), "pcb"))
@@ -320,7 +320,7 @@ class ReadsTest(unittest.TestCase):
     def test_build123d_s_importers_are_inputs_by_their_bytes_and_keep_their_bodies(self) -> None:
         import build123d as bd
 
-        from cad.engine import previous
+        from cad._engine import previous
 
         for name, path in (("by_import_stl", "scans/pcb.stl"), ("by_import_step", "part.step")):
             report = self.built(name)
@@ -342,7 +342,7 @@ class ReadsTest(unittest.TestCase):
         self.assertEqual(self.built("by_import_brep")["bodies"], {"reads.py::by_import_brep": "loaded"})
 
     def test_a_file_read_past_the_engine_is_an_input_by_its_bytes_and_its_body_never_retained(self) -> None:
-        from cad.engine import previous
+        from cad._engine import previous
 
         for name, call, path in (("by_occt", "OCCT's BRepTools.Read_s", "part.brep"),):
             for status in ("run", "loaded"):

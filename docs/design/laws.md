@@ -139,7 +139,7 @@ renumbers the list and every citation in the same change.
    file itself) and where the service keeps its files, bytecode and the environments it
    installs, every one regenerable; never a copy of a model's `.xbf`) and the record folder in the temporary
    folder (each worker's and the renderer's door, lock and state, and the viewer's). The code stays the only source of truth: a document is what its last run made,
-   and nothing reruns (the server's **Folders**; `cad.engine.places`).
+   and nothing reruns (the server's **Folders**; `cad._state.places`).
 3. **Three sides, by where the code runs.** *The package.* The library (`cad`: what a model imports
    and what runs in a worker) imports nothing of the server's or the transport's, so a model runs where
    only it is installed. The server (`cad_server`: the viewer service, the commands, telemetry)
@@ -224,7 +224,7 @@ renumbers the list and every citation in the same change.
       release must. The earlier spelling keeps working for at least one minor release and warns once per
       name per process (`CadDeprecationWarning`), naming the new spelling at the line that spelled the
       old. An alias is kept out of every `__all__` and every document but the migration guide; a test
-      pins the table (`cad._internal.aliases`). Its removal is the breaking change. A name whose work leaves
+      pins the table (`cad._compat.aliases`). Its removal is the breaking change. A name whose work leaves
       the product keeps no such release, for nothing is left in cad to answer it: it raises `ImportError` in
       one line saying so and what does the work now (`cad.kicad.route`; `cad.kicad_pcb.read`, KiPy inside
       the edit), and the migration guide names it among those that end without one.

@@ -28,7 +28,7 @@ OK, FAILED = "ok", "failed"
 
 
 def _path() -> Path:
-    from cad.engine import places
+    from cad._state import places
 
     return places.state_dir() / RECORD
 
@@ -46,7 +46,7 @@ def came_from(name: str) -> str | None:
     """The release a setup of release ``name`` arrives from, read before it changes anything: the one
     ``installations/current`` names where that is another, else the one 0.10.0's own records name on Windows
     (``places.appdata_state_dir``), else None."""
-    from cad.engine import places
+    from cad._state import places
     from cad_server._internal import installations
     from cad_server.engine.state import Folder
 

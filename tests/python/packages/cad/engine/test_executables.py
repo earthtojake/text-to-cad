@@ -13,7 +13,8 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from cad.engine import client, executables, places
+from cad._engine import client, executables
+from cad._state import places
 
 
 @unittest.skipIf(os.name == "nt", "a POSIX PATH and executable bits")
@@ -58,7 +59,7 @@ class DaemonWorkingFolderTest(unittest.TestCase):
         self.assertIsNone(places.folder_refusal(engine))
 
     def test_an_idle_worker_stands_in_the_engine_s_folder_and_never_one_others_can_write(self) -> None:
-        from cad.engine import worker
+        from cad._engine import worker
 
         engine = Path(tempfile.mkdtemp(prefix="eng-")).resolve()
         self.addCleanup(shutil.rmtree, engine, True)

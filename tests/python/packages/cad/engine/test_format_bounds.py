@@ -26,8 +26,8 @@ from tests.python.support.paths import add_sources
 
 SRC = add_sources()  # the three packages' sources, as PYTHONPATH names them
 
-from cad.engine import document  # noqa: E402
-from cad.engine.formats import FormatError, glb, threemf  # noqa: E402
+from cad._engine import document  # noqa: E402
+from cad._engine.formats import FormatError, glb, threemf  # noqa: E402
 import cad._libcad  # noqa: E402
 
 
@@ -71,8 +71,8 @@ class DxfExpansionTest(FolderTest):
     bound is the core's (1,000,000 entities placed), said as the still's refusal of the file, in one line."""
 
     def drawn(self, path: Path):
-        from cad.engine import serve
-        from cad.engine.render.drawing import flattened
+        from cad._engine import serve
+        from cad._engine.render.drawing import flattened
 
         payload, _files = serve._read_drawing(str(path))
         return flattened(json.loads(payload))
@@ -331,7 +331,7 @@ def external_step(folder: Path) -> Path:
 
 class StepReferenceTest(FolderTest):
     def test_a_step_that_names_another_file_is_refused_by_both_readers(self) -> None:
-        from cad.engine import reader
+        from cad._engine import reader
 
         path = external_step(self.folder)
         [named] = [entry for entry in self.folder.iterdir() if entry.name.startswith("named")]
@@ -378,7 +378,7 @@ if __name__ == "__main__":
 _READ_EACH = """
 import sys
 from pathlib import Path
-from cad.engine import document
+from cad._engine import document
 
 for path in sys.argv[1:]:
     for read in (lambda: document.Loaded(Path(path)), lambda: document.read_bytes(Path(path).read_bytes(), path)):

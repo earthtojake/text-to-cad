@@ -15,11 +15,11 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from cad.engine import build as engine_build
-from cad.engine import document
-from cad.engine.kernel import memo
-from cad.engine.kernel.trace import folded_atoms
-from cad.engine.refs import ELEMENT_NAME
+from cad._engine import build as engine_build
+from cad._engine import document
+from cad._engine.kernel import memo
+from cad._engine.kernel.trace import folded_atoms
+from cad._engine.refs import ELEMENT_NAME
 from tests.python.support.paths import SOURCE_PATH
 
 # The viewer's ref grammar's shared cases (read, never imported: the engine stands alone).
@@ -27,7 +27,7 @@ PARITY = Path(__file__).resolve().parents[5] / "packages/core/src/lib/cadRefs.pa
 
 BLOCK = """
 import build123d as bd
-from cad.engine import model
+from cad._engine import model
 
 
 def peg(z):
@@ -47,7 +47,7 @@ def block():
 
 PAIR = """
 import build123d as bd
-from cad.engine import model
+from cad._engine import model
 
 
 @model("XBF/pair.xbf")
@@ -65,7 +65,7 @@ def pair():
 # A reassignment chain, a helper returning what it makes unassigned among its steps.
 CHAIN = """
 import build123d as bd
-from cad.engine import model
+from cad._engine import model
 
 
 def _bore(radius, x):
@@ -85,7 +85,7 @@ def chain():
 BAKED = """
 import build123d as bd
 from build123d.topology.shape_core import downcast
-from cad.engine import model
+from cad._engine import model
 
 OFFSET = {offset}
 
@@ -126,7 +126,7 @@ def baked():
 # writes, a sibling's included.
 SOURCE = """
 import build123d as bd
-from cad.engine import step, model
+from cad._engine import step, model
 
 
 @model("XBF/source.xbf")
@@ -144,7 +144,7 @@ IMPORTS = """
 from pathlib import Path
 
 import build123d as bd
-from cad.engine import read_step, model
+from cad._engine import read_step, model
 
 HERE = Path(__file__).parent
 
@@ -256,7 +256,7 @@ class AssignedNamesTest(NamingCase):
         # is named in the child, as when it is built alone.
         child = """
 import build123d as bd
-from cad.engine import model
+from cad._engine import model
 
 
 @model("XBF/peg.xbf")
@@ -295,7 +295,7 @@ def stand():
         with mock.patch.dict(os.environ, {"CAD_ENGINE_BODIES": "0"}):
             after = self.derivations(self.names("# moved\n\n\n" + BLOCK, insert="", relief="relief"))
         self.assertEqual(before, after)
-        from cad.engine import previous
+        from cad._engine import previous
 
         raw = (self.folder / "XBF/block.xbf").read_bytes()
         self.assertNotIn(b"block.py", raw.replace(previous.scan(self.folder / "XBF/block.xbf")[1].encode(), b""))
@@ -365,7 +365,7 @@ class RawMakerTest(NamingCase):
 PLACED = """
 import build123d as bd
 from build123d.topology.shape_core import downcast
-from cad.engine import model
+from cad._engine import model
 
 
 @model("XBF/placed.xbf")
@@ -409,7 +409,7 @@ class PlacedPartsTest(NamingCase):
         self.assert_named_from_their_own_features([self.names(PLACED, name="placed", part=part) for part in range(3)])
 
     def test_a_placement_that_copies_an_assembly_s_parts_never_names_them_its_own(self) -> None:
-        from cad.engine.kernel import history as kernel_history
+        from cad._engine.kernel import history as kernel_history
 
         composed = kernel_history.compose
 
@@ -506,7 +506,7 @@ class VertexNamesTest(NamingCase):
 # PYTHONHASHSEED sets, stands in for the heap, which orders a boolean's or a text's pieces.
 SHUFFLED = """
 import build123d as bd
-from cad.engine import model
+from cad._engine import model
 
 SPOTS = sorted([(0, 0), (3, 0), (6, 1), (9, 0), (12, 2)], key=lambda spot: hash(str(spot)))
 

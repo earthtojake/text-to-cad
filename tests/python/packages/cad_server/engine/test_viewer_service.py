@@ -30,7 +30,8 @@ class ConnectTest(unittest.TestCase):
         import warnings
         from unittest import mock
 
-        from cad.engine import client, places
+        from cad._engine import client
+        from cad._state import places
 
         engine = tempfile.mkdtemp(prefix="eng-")
         self.addCleanup(shutil.rmtree, engine, True)
@@ -49,7 +50,7 @@ class ConnectTest(unittest.TestCase):
         false). A ``cad`` command (``RELEASE``) is refused a server of another release, in one line naming both and
         the ways on; every other process -- a person's own Python, a client of 0.10.0 to 0.11.11 -- reaches
         whichever runs, its builds held to the worker contract alone."""
-        from cad.engine import client
+        from cad._engine import client
 
         def answering(release: str | None) -> tuple:
             connection = mock.Mock(release=release)
@@ -101,7 +102,7 @@ class SandboxTest(unittest.TestCase):
         import socket
         from unittest import mock
 
-        from cad.engine import client
+        from cad._engine import client
 
         class Refused(socket.socket):  # the sandbox: Seatbelt refuses the bind
             def bind(self, address):
@@ -124,7 +125,7 @@ class SandboxTest(unittest.TestCase):
         start`` there starts the server, and every later command finds it."""
         from unittest import mock
 
-        from cad.engine import api, client
+        from cad._engine import api, client
 
         self.addCleanup(api.stop)  # before the folder goes: this test's engine, where ``setUp`` names it
         with mock.patch.dict(os.environ, self.SANDBOX):
@@ -137,7 +138,8 @@ class SandboxTest(unittest.TestCase):
         import errno
         from unittest import mock
 
-        from cad.engine import client, places
+        from cad._engine import client
+        from cad._state import places
         from cad_server.engine import service
 
         bytecode = sys.dont_write_bytecode
@@ -182,7 +184,8 @@ class EngineFolderTest(unittest.TestCase):
     def test_a_folder_others_can_write_or_another_user_owns_is_refused_by_client_and_daemon(self) -> None:
         from unittest import mock
 
-        from cad.engine import client, places
+        from cad._engine import client
+        from cad._state import places
 
         with mock.patch.dict(os.environ, {"CAD_ENGINE_DIR": str(self.engine)}):
             self.assertIsNone(places.folder_refusal(places.engine_dir()))
@@ -216,7 +219,7 @@ class EngineFolderTest(unittest.TestCase):
         from unittest import mock
 
         from cad_server.engine import cli
-        from cad.engine import places
+        from cad._state import places
 
         with mock.patch.dict(os.environ, {"CAD_ENGINE_DIR": str(self.engine)}):
             os.mkfifo(places.door_path(), 0o600)  # a dead daemon's door: status sweeps it, taking the lock
@@ -235,7 +238,8 @@ class EngineFolderTest(unittest.TestCase):
         import io
         from unittest import mock
 
-        from cad.engine import client, places
+        from cad._engine import client
+        from cad._state import places
         from cad_server.engine import cli
 
         # A sandbox that binds the engine's folder read-only (Codex's on Linux) says EROFS, not EACCES: the system's
@@ -281,7 +285,7 @@ class DefaultEngineFolderTest(unittest.TestCase):
     def folder(self, **env: str) -> Path:
         from unittest import mock
 
-        from cad.engine import places
+        from cad._state import places
 
         cleared = {key: value for key, value in os.environ.items()
                    if key not in ("CAD_ENGINE_DIR", "XDG_RUNTIME_DIR", "TMPDIR")}
@@ -307,7 +311,7 @@ class DefaultEngineFolderTest(unittest.TestCase):
 
     @unittest.skipUnless(sys.platform == "darwin", "macOS names its per-user temporary folder")
     def test_macos_without_tmpdir_finds_the_folder_a_login_session_names(self) -> None:
-        from cad.engine import places
+        from cad._state import places
 
         system = places._darwin_temp()
         self.assertTrue(system and system.startswith("/var/folders/"), system)
@@ -316,7 +320,7 @@ class DefaultEngineFolderTest(unittest.TestCase):
 
     @unittest.skipUnless(sys.platform == "darwin", "macOS names its per-user temporary folder")
     def test_macos_keeps_the_system_folder_when_a_sandbox_sets_its_own_tmpdir(self) -> None:
-        from cad.engine import places
+        from cad._state import places
 
         self.system = places._darwin_temp()
         self.assertEqual(self.folder(TMPDIR=str(self.private("sandbox"))),
@@ -373,11 +377,11 @@ class WindowsTokenFirstTest(unittest.TestCase):
         return handled, engine.token
 
     def test_a_hello_with_the_token_is_greeted_in_its_protocol_and_served_and_one_without_is_refused(self) -> None:
-        from cad.engine import door
+        from cad._engine import door
 
         token = "ab" * 16
         request = b'{"token": "' + token.encode() + b'", "op": "status"}\n'
-        from cad.engine.previous import version
+        from cad._engine.previous import version
 
         greeting = door.greeting(1, version())  # the server's release, which a reader of 0.11.11 and earlier skips
         for hello in (door.hello(token), token.encode() + b" 9 later\n"):
@@ -401,7 +405,8 @@ class WindowsTokenFirstTest(unittest.TestCase):
         # client polling for it then is not refused by the system, and one refused throughout is.
         from unittest import mock
 
-        from cad.engine import client, door, places
+        from cad._engine import client, door
+        from cad._state import places
 
         port_file = Path(tempfile.mkdtemp(prefix="eng-port-")) / "x.port"
         self.addCleanup(shutil.rmtree, port_file.parent, True)
@@ -419,7 +424,8 @@ class WindowsTokenFirstTest(unittest.TestCase):
         # ``api.stop``'s wait said the system denied the engine). A living engine's is still denied.
         from unittest import mock
 
-        from cad.engine import client, places
+        from cad._engine import client
+        from cad._state import places
 
         folder = Path(tempfile.mkdtemp(prefix="eng-port-"))
         self.addCleanup(shutil.rmtree, folder, True)
@@ -437,7 +443,8 @@ class WindowsTokenFirstTest(unittest.TestCase):
         import threading
         from unittest import mock
 
-        from cad.engine import client, door, places
+        from cad._engine import client, door
+        from cad._state import places
 
         token = "ab" * 16
         port_file = Path(tempfile.mkdtemp(prefix="eng-port-")) / "x.port"
@@ -470,7 +477,8 @@ class WindowsTokenFirstTest(unittest.TestCase):
         import types
         from unittest import mock
 
-        from cad.engine import client, door, places
+        from cad._engine import client, door
+        from cad._state import places
         from cad_server.engine import service
 
         token = "ab" * 16
@@ -514,7 +522,8 @@ class WindowsTokenFirstTest(unittest.TestCase):
         import types
         from unittest import mock
 
-        from cad.engine import client, places
+        from cad._engine import client
+        from cad._state import places
         from cad_server.engine import service
 
         token = "ab" * 16
@@ -640,7 +649,7 @@ class ServiceEnvironmentTest(unittest.TestCase):
 
     def test_an_interpreter_with_no_console_script_registers_with_one_beside_its_record(self) -> None:
         # A test's interpreter that reads the packages from PYTHONPATH: never left unregistered.
-        from cad.engine import places
+        from cad._state import places
 
         state, bare = (Path(tempfile.mkdtemp(prefix=prefix)) for prefix in ("state-", "bare-env-"))
         for folder in (state, bare):
@@ -655,7 +664,7 @@ class ServiceEnvironmentTest(unittest.TestCase):
         from unittest import mock
 
         from cad_server import analytics
-        from cad.engine import client
+        from cad._engine import client
 
         self.assertEqual(set(client._PER_PROCESS_TELEMETRY), set(analytics.ENVIRONMENT),
                          "the engine's copy of the per-process switches must match cad_server.analytics")
@@ -691,7 +700,7 @@ class SweepTest(unittest.TestCase):
     def test_a_dead_server_s_door_and_lock_are_removed_and_said(self) -> None:
         from unittest import mock
 
-        from cad.engine import places
+        from cad._state import places
 
         with mock.patch.dict(os.environ, {"CAD_ENGINE_DIR": str(self.state)}):
             path, lock = places.door_path(), places.lock_path()
@@ -714,7 +723,7 @@ class SweepTest(unittest.TestCase):
         it, under ``--json``); ``cad status`` that none runs (exit 0), ``cad stop`` that nothing ran (exit 0). ``cad
         server start``, kept for earlier releases, starts it and exits 0; ``cad server stop`` and ``cad server
         status``, kept too, run ``cad stop`` and ``cad status`` and name them on stderr."""
-        from cad.engine.client import NOT_RUNNING
+        from cad._engine.client import NOT_RUNNING
 
         own = Path(tempfile.mkdtemp(prefix="own-"))
         self.addCleanup(shutil.rmtree, own, True)
@@ -752,7 +761,8 @@ class SweepTest(unittest.TestCase):
         gone is it gone, by the wait's end, though the lock is held still -- by its last moments, or by a server
         another start began, which takes the lock before its door opens. A stop's wait, which leaves nothing running,
         waits for the lock too."""
-        from cad.engine import client, places
+        from cad._engine import client
+        from cad._state import places
 
         gone = places.Endpoint(self.state / "x.door", self.state / "x.lock")  # no door: nothing answers there
         held = places.lock(gone.lock)  # as a server holds it while it starts, its door not open yet
@@ -766,8 +776,8 @@ class SweepTest(unittest.TestCase):
         """A server of another release refuses a ``cad`` command in one line, never a person's own Python;
         ``cad server start`` stops it at once and starts its own, which keeps the release it started as and the one
         before (``started``). Starts at the same moment end with one server."""
-        from cad.engine import client
-        from cad.engine.previous import version
+        from cad._engine import client
+        from cad._engine.previous import version
         from cad_server._internal import started
 
         own = Path(tempfile.mkdtemp(prefix="own-"))
@@ -783,7 +793,7 @@ class SweepTest(unittest.TestCase):
                 self.assertLess(time.monotonic(), deadline, "the older server's door answered")
                 time.sleep(0.05)
             found.close()
-        theirs = viewer_service.run([sys.executable, "-c", "from cad.engine.client import request; "
+        theirs = viewer_service.run([sys.executable, "-c", "from cad._engine.client import request; "
                                     "print(request({'op': 'pid'})['pid'])"], env=self.env)
         self.assertEqual(theirs.stdout.split(), [str(older.pid)], "a person's own Python reaches it")
         starts = [subprocess.Popen([sys.executable, "-m", "cad_server.cli", "server", "start"], env=self.env,
@@ -794,7 +804,7 @@ class SweepTest(unittest.TestCase):
         self.assertLessEqual(said, {f"started the cad server (cad {version()})\n",
                                     f"the cad server (cad {version()}) is already running\n"})
         self.assertEqual(older.wait(timeout=60), 0, "the older server stopped")
-        answer = viewer_service.run([sys.executable, "-c", "from cad.engine.client import request; "
+        answer = viewer_service.run([sys.executable, "-c", "from cad._engine.client import request; "
                                     "print(request({'op': 'pid'})['pid'])"], env=self.env)
         deadline = time.monotonic() + 30
         while (alive := [pid for role, pid in viewer_service._processes(self.env)
@@ -810,7 +820,7 @@ class TendTest(unittest.TestCase):
     def test_every_server_reads_the_version_feed_and_looks_after_the_hand_over_as_it_tends_itself(self) -> None:
         # The hourly check is started from each tending (``update_check.begin``, which starts it only where it is
         # due), in a process of its own: the tending itself begins no update.
-        from cad.engine.previous import version
+        from cad._engine.previous import version
         from cad_server._internal import auto_update, update_check
         from cad_server.engine import service
 
@@ -915,7 +925,7 @@ class OwnFilesTest(unittest.TestCase):
         self.addCleanup(patch.stop)
 
     def started(self) -> subprocess.Popen:
-        from cad.engine import client
+        from cad._engine import client
 
         server = subprocess.Popen([sys.executable, "-m", "cad_server.engine.service"], env=self.env,
                                   stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -932,7 +942,8 @@ class OwnFilesTest(unittest.TestCase):
         return sorted(path.name for path in self.state.iterdir() if path.name != "clients")
 
     def test_an_engine_removes_its_files_as_it_stops_and_leaves_what_is_not_its_own(self) -> None:
-        from cad.engine import client, places
+        from cad._engine import client
+        from cad._state import places
 
         ours = places.NAME
         places.failure_path().write_text('{"reason": "an earlier start"}', encoding="utf-8")
@@ -952,7 +963,7 @@ class OwnFilesTest(unittest.TestCase):
     def test_a_lock_whose_file_is_removed_as_it_is_taken_takes_the_file_its_name_names(self) -> None:
         import builtins
 
-        from cad.engine import places
+        from cad._state import places
 
         path = self.state / "aaaaaaaaaaaa.lock"
         path.write_text("", encoding="utf-8")
@@ -978,8 +989,8 @@ class OwnFilesTest(unittest.TestCase):
         # not refused by the system, one refused throughout is, and elsewhere a refusal is the system's at once.
         import builtins
 
-        from cad.engine import places
-        from cad.engine.atomic_replace import RETRY_DELAYS_SECONDS
+        from cad._state import places
+        from cad._engine.atomic_replace import RETRY_DELAYS_SECONDS
 
         path = Path(tempfile.mkdtemp(prefix="eng-lock-")) / "x.lock"
         self.addCleanup(shutil.rmtree, path.parent, True)
@@ -1014,7 +1025,8 @@ class StateDirSpellingTest(unittest.TestCase):
     def test_a_server_started_under_a_dotted_spelling_is_found_and_stopped_under_the_plain_one(self) -> None:
         from unittest import mock
 
-        from cad.engine import client, places
+        from cad._engine import client
+        from cad._state import places
 
         state = Path(tempfile.mkdtemp(prefix="eng-", dir="/tmp" if os.name != "nt" else None)).resolve()
         self.addCleanup(shutil.rmtree, state, True)
@@ -1026,7 +1038,7 @@ class StateDirSpellingTest(unittest.TestCase):
         dotted_env = viewer_service.watched({**env, "CAD_ENGINE_DIR": dotted}, self.addCleanup)
         plain_env = viewer_service.watched({**env, "CAD_ENGINE_DIR": plain}, self.addCleanup)
         self.addCleanup(viewer_service.run, [sys.executable, "-m", "cad_server.engine", "stop"], env=plain_env)
-        probe = "from cad.engine.client import request; print(request({'op': 'status'})['pid'])"
+        probe = "from cad._engine.client import request; print(request({'op': 'status'})['pid'])"
         started = viewer_service.run([sys.executable, "-c", probe], env=dotted_env)
         self.assertEqual(started.returncode, 0, started.stderr)
         with mock.patch.dict(os.environ, {"CAD_ENGINE_DIR": plain}):
@@ -1044,7 +1056,7 @@ class InstallationTest(unittest.TestCase):
     def test_every_name_of_the_installation_s_interpreter_reaches_one_engine(self) -> None:
         from unittest import mock
 
-        from cad.engine import places
+        from cad._state import places
 
         folder = os.path.dirname(sys.executable)
         names = [os.path.join(folder, name) for name in ("python", "python3", f"python3.{sys.version_info[1]}")]
@@ -1056,7 +1068,7 @@ class InstallationTest(unittest.TestCase):
 
     def test_a_relative_and_an_absolute_launch_reach_one_engine(self) -> None:
         # `../../.venv/bin/python model.py` from a model folder, and the absolute path.
-        probe = "from cad.engine import places; print(places.address())"
+        probe = "from cad._state import places; print(places.address())"
         env = {**os.environ, "PYTHONPATH": str(SRC)}
         with tempfile.TemporaryDirectory() as folder:
             folder = os.path.realpath(folder)
@@ -1086,7 +1098,7 @@ class ListenTest(unittest.TestCase):
         taken.listen()
         port = taken.getsockname()[1]
         for engine, request in ((service.Service(), {"port": port}), (service.Service(port=port), {})):
-            with mock.patch("cad.engine.serve.Mesher") as mesher, mock.patch.object(service, "HTTP_FACTORY", listener), \
+            with mock.patch("cad._engine.serve.Mesher") as mesher, mock.patch.object(service, "HTTP_FACTORY", listener), \
                     mock.patch.object(service, "_answers", return_value=False), mock.patch.object(service, "_note"):
                 # The listen tried (no probe answered first): the server it made fails its bind.
                 with self.assertRaisesRegex(service.PortHeld,

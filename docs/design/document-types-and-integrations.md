@@ -22,14 +22,14 @@ protocols': `3mf` for `threemf` in a document's `kind` and in the analytics sche
 
 **A type's object.** Each `cad/<type>/__init__.py` ends by binding its module to `DocumentType`
 (`cad._internal.document_type.bind`), the module class of every type (`XbfType` for `cad.xbf`, whose
-`__call__` is the engine's `model` itself): `__call__` is the decorator (`cad.engine.model`'s, for a type
+`__call__` is the engine's `model` itself): `__call__` is the decorator (`cad._engine.model`'s, for a type
 with one), and `read` the type's reader. What a type does for the verbs (`cad.export`, `cad.snapshot`,
 `cad.inspect`, `cad.dfm`, `cad.fea`: `cad._internal.verbs`) is its operations: for `export`, `snapshot` and
 `inspect` the engine's functions (`api`) behind a check that the source is the type's (`refuse_other`: no file of
 another type; for `xbf`, a handle, an id or the `.xbf` a model is saved as, and no other file; for a file's type,
 no handle or id), so `xbf` is a model held or saved, one type in every layer, and `.xbf` names it
 (`by_extension(".xbf")`); given that file they read it as the file it is (`is_file`). `cad.xbf.read` is the reader
-of that file (`cad.engine.model.read_xbf`). `model`, the earlier id of that document, is an alias of `xbf`
+of that file (`cad._engine.model.read_xbf`). `model`, the earlier id of that document, is an alias of `xbf`
 in the registry (`ALIASES`: `DOCUMENT_TYPES["model"]` is `xbf`'s, listed nowhere), and `cad.model` a module
 alias of `cad.xbf` (below); a mesh's `export` takes no `tolerance` or `angle`.
 `dfm` is the manufacturing check's (below), `validate` the type's own function (`cad.<type>._check`), and KiCad's
@@ -37,8 +37,8 @@ alias of `cad.xbf` (below); a mesh's `export` takes no `tolerance` or `angle`.
 (`cad.<type>.<operation>`) is the verb's earlier spelling: an alias that warns once
 and runs what the verb runs for a source of that type (`verbs.per_type`), as a decorator given a shape warns naming
 `cad.save` or `cad.export`. Each attribute is resolved on first use and kept, so `cad.step.read
-is cad.engine.model.read_step` and `import cad` loads no kernel. The earlier spellings resolve through
-`cad._internal.aliases`: names through `lookup` (a module's `__getattr__`), modules through a
+is cad._engine.model.read_step` and `import cad` loads no kernel. The earlier spellings resolve through
+`cad._compat.aliases`: names through `lookup` (a module's `__getattr__`), modules through a
 meta-path finder that hands out the new module under the old name (and runs it, for `python -m`), each
 warning once per process from the lookup, at the caller's line (`skip_file_prefixes` skips the
 library's and the import system's frames). Importing `cadgen`, or any module under it, warns the same way, from
@@ -157,7 +157,7 @@ system says no memory, the time limit alone), so a kernel call that never return
 holds the read end of a pipe the caller keeps open and leaves when that closes. A check whose file was rewritten
 under every read of it raises an `api.EngineError` whose `reason` is `superseded`.
 
-**The kept results** ([checks.py](../../packages/cad/src/cad/engine/checks.py), `checks.Disk`): each clean result -- never a
+**The kept results** ([checks.py](../../packages/cad/src/cad/_engine/checks.py), `checks.Disk`): each clean result -- never a
 document that did not read, a refused check or a family not measured -- is written to the cache folder under its
 document id (`<cache>/documents/<id>/checks/`, so deleting a document removes its results with it) by the file's
 bytes' digest and the check (type, process, resolved options, candidates, the options given with no process, the

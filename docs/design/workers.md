@@ -7,7 +7,7 @@ between runs (**A script's worker**), and the command that asked, which reads a 
 draws its still in its own process (**The viewer and the snapshot**). No process builds for another, and nothing
 runs a server for them: every process of cad finds the workers in one record on disk.
 
-**The record** (`cad.engine.record`, whose docstring is the mechanism) is a folder in the temporary folder, this
+**The record** (`cad._engine.record`, whose docstring is the mechanism) is a folder in the temporary folder, this
 user's alone (`places.engine_dir`; `CAD_ENGINE_DIR` moves it). Each live worker has a folder of its own under
 `workers/`: a lock it holds for its whole life (alive while held, never judged by a signal), its door, what it is
 (`record.json`, written once), what it does now (`state.json`, written by it alone: its state, its memory, when it
@@ -66,7 +66,7 @@ project folder. On Windows each worker has a console of its own and no window (`
 group of its own (`places.detached`). Workers start with Python's fault handler on, so a native fault writes its
 stack to the worker's log, whose last lines a build that lost its worker says.
 
-Telemetry counts each build where it ran: the worker or the caller writes a line to the spool (`cad.engine.facts`),
+Telemetry counts each build where it ran: the worker or the caller writes a line to the spool (`cad._engine.facts`),
 never to the network, for the person who asked (`DO_NOT_TRACK`, `CAD_TELEMETRY`, then the settings), and the
 viewer, or the next command, hands the spool to a sender. A worker that dies keeps no line of the build it was
 running.

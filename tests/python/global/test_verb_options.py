@@ -2,7 +2,7 @@
 
 `export` takes a document and one destination, the kind it is (`--as`, agreeing with the destination's suffix), an
 STL's, a 3MF's or a GLB's mesh tolerance and angle, and a robot description's zero state: the parser `cad export` runs of a document and the Python signatures (`cad.export`,
-the engine's `cad.engine.api.export`, `Document.export`). `snapshot` takes the picture's options, the same on the verb and on a document's handle.
+the engine's `cad._engine.api.export`, `Document.export`). `snapshot` takes the picture's options, the same on the verb and on a document's handle.
 The verbs moved from the decorated function (`Model`) to the handle deliberately: the function is the
 declaration and its id; the document a call returns is what a verb reads. Nothing here needs the CAD kernel.
 """
@@ -20,15 +20,15 @@ from tests.python.support.paths import add_repo_path
 add_repo_path("packages/cad/src")
 
 import cad  # noqa: E402
-import cad.engine.api  # noqa: E402
+import cad._engine.api  # noqa: E402
 from cad_server.cli.document_types import build_parser as _build_parser  # noqa: E402
 
 
 def build_parser():
     """``cad export``'s parser of a model's ``.xbf``: the engine's export verb, which every document's export takes."""
     return _build_parser("xbf", "export")
-from cad.engine.api import Document  # noqa: E402
-from cad.engine.model import Model  # noqa: E402
+from cad._engine.api import Document  # noqa: E402
+from cad._engine.model import Model  # noqa: E402
 
 
 class ExportTakesADocumentAndDestinations(unittest.TestCase):
@@ -59,7 +59,7 @@ class ExportTakesADocumentAndDestinations(unittest.TestCase):
             cad.export("a.xbf", ["a.step", "a.glb"])
 
     def test_the_engine_s_function_takes_a_source_destinations_and_its_seams(self) -> None:
-        parameters = inspect.signature(cad.engine.api.export).parameters.values()
+        parameters = inspect.signature(cad._engine.api.export).parameters.values()
         self.assertEqual([(p.name, p.kind, p.default) for p in parameters], [
             ("source", inspect.Parameter.POSITIONAL_OR_KEYWORD, inspect.Parameter.empty),
             ("destinations", inspect.Parameter.VAR_POSITIONAL, inspect.Parameter.empty),
@@ -69,7 +69,7 @@ class ExportTakesADocumentAndDestinations(unittest.TestCase):
             ("log", inspect.Parameter.KEYWORD_ONLY, None),
             ("daemon", inspect.Parameter.KEYWORD_ONLY, True),
             ("progress", inspect.Parameter.KEYWORD_ONLY, None),
-        ], "cad.engine.api.export is (source, *destinations, tolerance=None, angle=None, zero=None, log=None, "
+        ], "cad._engine.api.export is (source, *destinations, tolerance=None, angle=None, zero=None, log=None, "
            "daemon=True, progress=None)")
 
     def test_a_handle_exports_its_document_to_destinations(self) -> None:
@@ -91,12 +91,12 @@ class SnapshotTakesThePicture(unittest.TestCase):
 
     def test_snapshot_refuses_browser_options_before_opening_a_source(self) -> None:
         from cad_server.engine.cli import parser_for
-        from cad.engine.snapshot import SnapshotRefused, job_pictures
+        from cad._engine.snapshot import SnapshotRefused, job_pictures
 
         for option, value in (("animation", "swing"), ("fps", 30)):
             with self.subTest(option=option):
                 with self.assertRaisesRegex(TypeError, "unexpected keyword argument"):
-                    cad.engine.api.snapshot("missing.xbf", "picture.png", **{option: value})
+                    cad._engine.api.snapshot("missing.xbf", "picture.png", **{option: value})
                 with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as refused:
                     parser_for("snapshot").parse_args(["missing.xbf", "picture.png", f"--{option}"])
                 self.assertEqual(refused.exception.code, 2)
@@ -104,7 +104,7 @@ class SnapshotTakesThePicture(unittest.TestCase):
                     job_pictures({"input": "missing.xbf", option: value, "outputs": ["picture.png"]})
 
     def test_a_handle_s_snapshot_takes_the_verb_s_picture_options_by_name(self) -> None:
-        verb = inspect.signature(cad.engine.api.snapshot).parameters
+        verb = inspect.signature(cad._engine.api.snapshot).parameters
         parameters = list(inspect.signature(Document.snapshot).parameters.values())
         self.assertEqual([(p.name, p.kind) for p in parameters[:2]], [
             ("self", inspect.Parameter.POSITIONAL_OR_KEYWORD), ("out", inspect.Parameter.POSITIONAL_OR_KEYWORD)])
@@ -114,7 +114,7 @@ class SnapshotTakesThePicture(unittest.TestCase):
         self.assertEqual(set(verb) - {"source", "out", "job", "folder", "progress"}, set(self.PICTURE),
                          "the verb takes no option Document.snapshot leaves out but its job, the job's pictures' "
                          "folder and its progress seam")
-        self.assertEqual(inspect.signature(cad.engine.api.inspect).parameters["progress"].default, None,
+        self.assertEqual(inspect.signature(cad._engine.api.inspect).parameters["progress"].default, None,
                          "inspect's progress is a seam about where the measurement is")
 
 

@@ -68,7 +68,7 @@ tier 3). STEP, GLB and the other translations carry none.
 
 **Held while the worker lives.** The build's report carries the rows with their spans and digests
 (`report["parameters"]`). A script's own worker (**A script's worker**), which builds every model a run calls, keeps the rows itself
-(`cad.engine.previewing.Book`): it takes them out of each report before it answers, with the document's
+(`cad._engine.previewing.Book`): it takes them out of each report before it answers, with the document's
 generation (kept by a build of the same revision, a closure's key and the rows it recorded) and where its last
 run ran, and answers them while it lives, `{"op": "parameters", "document"}`; its `state.json` says how many
 each document records. It answers `{"op": "preview", "document", "values"}` as steps 1 to 5 below do, in the

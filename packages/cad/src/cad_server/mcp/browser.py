@@ -15,7 +15,7 @@ from __future__ import annotations
 
 import os
 
-from cad.engine.client import request
+from cad._engine.client import request
 
 # A text host's cad_show result: ``{"url", "said", "failed"}``, the page the stdio peer opens, the
 # sentence of the result that says it opened, and the one it says in its place where the open

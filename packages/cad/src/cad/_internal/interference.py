@@ -2,7 +2,7 @@
 ``cad.step.interference``): which parts of a document share volume.
 
 The caller measures it from the file, in a process of the kernel's environment it holds to a check's limits
-(``cad.engine.api.check``, by
+(``cad._engine.api.check``, by
 ``cad.build123d._interference``, whose docstring is the mechanism): every pair of parts whose boxes meet, as
 built and at each pose asked -- ruled out where the two parts' meshes show air between them, else measured
 exactly on the parts' own solids, and each answer kept by the two geometries, so the next check measures only
@@ -147,7 +147,7 @@ def _runs(row: dict[str, Any], names: list[str], values: list[float]) -> list[li
 
 def _label(source: Any) -> Path:
     """What a result names its document by: a file's path, else a model's document id."""
-    from cad.engine.ids import is_id
+    from cad._engine.ids import is_id
 
     if isinstance(source, (str, os.PathLike)) and not is_id(os.fspath(source)):
         return Path(os.fspath(source)).expanduser().resolve()
@@ -240,7 +240,7 @@ def interference_for(document_type: str) -> Any:
     def interference(source: Any, *, poses: Any = (), sweep: dict[str, tuple[float, float]] | None = None,
                      step: float | None = None, fits: Any = (), min_volume: float | None = None) -> Any:
         from cad._internal.document_type import refuse_other
-        from cad.engine import api
+        from cad._engine import api
 
         of = refuse_other(document_type, source)
         resolved = options(poses=poses, sweep=sweep, step=step, fits=fits, min_volume=min_volume)
@@ -282,5 +282,5 @@ of its values the row holds over, in the sweep's order: ``[[15, 30]]``, the firs
 finding saying them, ``elbow 15 to 30``). An option the document does not
 answer -- a pose it has no state or sequence for, a fit that names nothing -- is refused by name (a
 ``ValueError``); a document that does not read is ``not_checked`` by its reason; a check that did not complete
-raises as ``cad.engine.api.check`` says."""
+raises as ``cad._engine.api.check`` says."""
     return interference

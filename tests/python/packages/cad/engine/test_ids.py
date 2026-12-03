@@ -22,13 +22,13 @@ from tests.python.support.paths import add_sources
 
 SRC = add_sources()  # the three packages' sources, as PYTHONPATH names them
 
-from cad.engine.addresses import document_id  # noqa: E402
-from cad.engine import model as declaring  # noqa: E402
-from cad.engine.ids import NAMESPACE, canonical, derived_id, file_id, is_id  # noqa: E402
+from cad._engine.addresses import document_id  # noqa: E402
+from cad._engine import model as declaring  # noqa: E402
+from cad._engine.ids import NAMESPACE, canonical, derived_id, file_id, is_id  # noqa: E402
 from tests.python.support.ids import model_id  # noqa: E402
 
 SCRIPT = """
-from cad.engine import model
+from cad._engine import model
 
 @model
 def part():
@@ -74,7 +74,7 @@ class IdsTest(unittest.TestCase):
         import importlib.util
 
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(f"from cad.engine import model, step\n{decorator}\ndef {function}():\n    return None\n",
+        path.write_text(f"from cad._engine import model, step\n{decorator}\ndef {function}():\n    return None\n",
                         encoding="utf-8")
         spec = importlib.util.spec_from_file_location(f"ids_{path.parent.name}_{path.stem}", path)
         module = importlib.util.module_from_spec(spec)
@@ -155,7 +155,7 @@ class IdsTest(unittest.TestCase):
     def test_a_path_that_holds_a_hash_is_one_file_and_a_ref_follows_the_file(self) -> None:
         # ``FILE#REF``: a file's path may hold a '#' itself (a folder named project#1), and every command once cut
         # it there ("project#1/part.step is not a step file"). The file is the longest part that is one.
-        from cad.engine.addresses import parts, split
+        from cad._engine.addresses import parts, split
 
         part = self.folder / "project#1" / "bracket#2.step"
         part.parent.mkdir()
@@ -190,7 +190,7 @@ class StampTest(unittest.TestCase):
     def test_a_change_time_moves_the_token_but_on_windows_where_one_file_answers_two(self) -> None:
         from unittest import mock
 
-        from cad.engine import ids
+        from cad._engine import ids
 
         created, changed = self.state(ctime=1_600_000_000_000_000_000), self.state()
         with mock.patch.object(ids, "WINDOWS", False):
@@ -208,7 +208,7 @@ class StampTest(unittest.TestCase):
 
 class ServedByIdTest(unittest.TestCase):
     def setUp(self) -> None:
-        from cad.engine.serve import Server
+        from cad._engine.serve import Server
         from tests.python.support.http_listener import listener
 
         self.folder = Path(tempfile.mkdtemp(prefix="engine-ids-"))

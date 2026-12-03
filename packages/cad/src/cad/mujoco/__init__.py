@@ -12,7 +12,7 @@ repeats it. ``cad run mujoco-studio --model FILE`` shows the person a model in S
 
 What it does for every document: ``spec`` makes one a ``mujoco.MjSpec`` (``_spec``): a model call's
 handle, a build123d shape, a STEP or an xbf described as a robot and written as the engine's MJCF
-export writes it (``cad.engine.export.mjcf``), for a scene to attach; an MJCF path read as it is.
+export writes it (``cad._engine.export.mjcf``), for a scene to attach; an MJCF path read as it is.
 
 What it does for a MuJoCo function -- a plain function that makes a robot's spec with ``spec``, makes the
 simulator's choices on it in MuJoCo's own API and returns it: ``parts`` lists the spec's parts by label path,
@@ -84,7 +84,7 @@ def collisions(spec, part):
 
 def fit(spec, part, kind):
     """Replace the collision of the part ``part`` names in ``spec`` with the primitive ``kind`` (``box``, ``sphere``,
-    ``cylinder``, ``capsule``) the kernel fits to its exact solid (``cad.engine.describe.fit``); refused on a spec
+    ``cylinder``, ``capsule``) the kernel fits to its exact solid (``cad._engine.describe.fit``); refused on a spec
     read from an MJCF (no solids) and for a part read from a mesh. Its collision geoms."""
     from cad.mujoco._parts import fit as _fit
 
@@ -112,6 +112,6 @@ def save(spec, path):
 
 
 def __getattr__(name: str):
-    from cad._internal.aliases import lookup
+    from cad._compat.aliases import lookup
 
     return lookup(__name__, name)

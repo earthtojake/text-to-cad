@@ -3,7 +3,7 @@
 # build of them can drift from another.
 #
 # Floating-point contraction is off. The core writes GLBs, STLs and a structure that cad's engine writes too, byte for
-# byte (cad/engine/arithmetic.py; src/mesh/glb.hpp), and both spell their arithmetic as plain multiplies and adds in index
+# byte (cad/_engine/arithmetic.py; src/mesh/glb.hpp), and both spell their arithmetic as plain multiplies and adds in index
 # order. A compiler left to its default fuses a*b + c into one fused multiply-add wherever the target has one (GCC:
 # -ffp-contract=fast; Clang, Apple's included: on), and fused multiply-add is baseline on arm64, so a macOS arm64 or
 # Linux aarch64 library would round once where the engine rounds twice. No -ffast-math, -Ofast or other option that

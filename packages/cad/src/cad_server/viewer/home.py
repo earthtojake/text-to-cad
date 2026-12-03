@@ -51,7 +51,7 @@ import stat
 import time
 from typing import Any, NamedTuple
 
-from cad.engine.ids import file_id, is_id, stamp
+from cad._engine.ids import file_id, is_id, stamp
 from cad_server.engine.library import LIBRARY, reaching
 
 from . import walker

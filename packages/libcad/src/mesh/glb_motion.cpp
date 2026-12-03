@@ -136,7 +136,7 @@ Tree build_tree(const Assembly& doc, const std::map<int, int>& drawn) {
   return tree;
 }
 
-// --- the engine's linear algebra on 4x4s (cad/engine/arithmetic.py) ---------------------------------------------
+// --- the engine's linear algebra on 4x4s (cad/_engine/arithmetic.py) ---------------------------------------------
 
 // arithmetic.inverse: a left-looking (Crout) LU with partial pivoting, each entry less its dot product with those
 // above, a column below its pivot scaled by the pivot's reciprocal; then X solved a column at a time, forward through L

@@ -22,17 +22,17 @@ from typing import Any
 
 import numpy as np
 
-from cad.engine import build as engine_build
-from cad.engine.arithmetic import inverse, matmul, norm
-from cad.engine import document, mechanism
-from cad.engine.export.keys import KEY_DEGREES, KEY_MM
+from cad._engine import build as engine_build
+from cad._engine.arithmetic import inverse, matmul, norm
+from cad._engine import document, mechanism
+from cad._engine.export.keys import KEY_DEGREES, KEY_MM
 from tests.python.support import engine_restart
 
 ARM = """
 import math
 import build123d as bd
 from cad.build123d import configuration_sequence, mechanism_state
-from cad.engine import model
+from cad._engine import model
 
 
 @model("XBF/arm.xbf")
@@ -61,7 +61,7 @@ def arm():
 
 class _Folder(unittest.TestCase):
     def setUp(self) -> None:
-        from cad.engine.kernel import memo
+        from cad._engine.kernel import memo
 
         self.folder = Path(tempfile.mkdtemp(prefix="engine-motion-")).resolve()
         self.addCleanup(shutil.rmtree, self.folder, ignore_errors=True)
@@ -81,7 +81,7 @@ class _Folder(unittest.TestCase):
 
     def cold(self, **values) -> bytes:
         """The arm built by a process that never built it: its bytes."""
-        from cad.engine.kernel import memo
+        from cad._engine.kernel import memo
 
         memo.clear()
         engine_build._WRITTEN.clear()
@@ -231,7 +231,7 @@ class DocumentTest(_Folder):
         self.assertNotIn("far", document.Loaded(self.xbf).mechanism.motions)
 
     def test_a_step_carries_no_motion(self) -> None:
-        from cad.engine.export import translate
+        from cad._engine.export import translate
 
         self.arm()
         whole = self.folder / "whole.step"
@@ -253,7 +253,7 @@ def table(t):
 HINGE = """
 import build123d as bd
 from cad.build123d import configuration_sequence
-from cad.engine import model
+from cad._engine import model
 import moves
 
 
@@ -279,7 +279,7 @@ class MotionReadsTest(unittest.TestCase):
     def setUp(self) -> None:
         from unittest import mock
 
-        from cad.engine.kernel import memo
+        from cad._engine.kernel import memo
 
         self.folder = Path(tempfile.mkdtemp(prefix="engine-motion-reads-")).resolve()
         self.addCleanup(shutil.rmtree, self.folder, ignore_errors=True)
@@ -386,7 +386,7 @@ class HarvestKeptTest(unittest.TestCase):
     def setUp(self) -> None:
         from unittest import mock
 
-        from cad.engine.kernel import memo
+        from cad._engine.kernel import memo
 
         self.folder = Path(tempfile.mkdtemp(prefix="engine-harvest-kept-")).resolve()
         self.addCleanup(shutil.rmtree, self.folder, ignore_errors=True)
@@ -549,7 +549,7 @@ def deviations(glb: Path, structure: dict, rate: int = 240) -> dict[str, tuple[i
 
 class GlbTest(_Folder):
     def test_a_glb_bakes_every_motion_into_a_clip_within_the_tolerance_of_forward_kinematics(self) -> None:
-        from cad.engine.export import translate
+        from cad._engine.export import translate
 
         self.arm()
         out = self.folder / "arm.glb"
@@ -600,7 +600,7 @@ class GlbTest(_Folder):
         worked out link by link and placement by placement."""
         from unittest import mock
 
-        from cad.engine.export import Source, motion
+        from cad._engine.export import Source, motion
 
         self.arm()
         view = Source.read(self.xbf).view()
@@ -643,8 +643,8 @@ class GlbTest(_Folder):
         import inspect
         from unittest import mock
 
-        from cad.engine.export import animation, glb, keys, motion, stl, translate
-        from cad.engine.export import mesh as placing
+        from cad._engine.export import animation, glb, keys, motion, stl, translate
+        from cad._engine.export import mesh as placing
 
         self.arm()
         out = self.folder / "arm.glb"
@@ -670,7 +670,7 @@ class GlbTest(_Folder):
                                      f"np.{node.attr} at line {node.lineno}: engine/arithmetic.py's own")
 
     def test_a_glb_keeps_its_clips_and_the_other_exports_ignore_motions(self) -> None:
-        from cad.engine.export import translate
+        from cad._engine.export import translate
 
         self.arm()
         moved = self.folder / "moved.glb"
@@ -691,8 +691,8 @@ class GlbTest(_Folder):
     def test_neither_export_nor_glb_takes_an_animation_argument(self) -> None:
         import inspect
 
-        from cad.engine import api
-        from cad.engine.export import translate
+        from cad._engine import api
+        from cad._engine.export import translate
 
         for function in (translate, api.export, api.Document.export):
             self.assertNotIn("animate", inspect.signature(function).parameters, function)

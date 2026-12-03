@@ -17,7 +17,7 @@ the build the engine holds while the file is the one that build wrote, and from 
 process wrote it, or no worker holds the build): its inspection then says the file's state and closure, lists its
 parameters read-only and names no ``made_by``. Any other file is refused by name (``arm.step`` is
 ``cad.step``'s). Its script declares its parameters with it at a module's top level, ``WALL =
-xbf.param("wall", 2.0, min=1, max=5)`` (``cad.engine.parameters.param``, the standard library alone); a value
+xbf.param("wall", 2.0, min=1, max=5)`` (``cad._engine.parameters.param``, the standard library alone); a value
 changes in the script, by an edit and a run.
 Everything loads on first use: ``import cad.xbf`` imports no CAD kernel (``cad._internal.document_type``).
 """

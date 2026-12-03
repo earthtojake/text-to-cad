@@ -60,7 +60,7 @@ from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import NamedTuple
 
-from cad.engine import executables
+from cad._engine import executables
 
 __all__ = ["APPS", "BLENDER_SCRIPT", "DEFAULT", "DETECTED", "FILES", "KINDS", "REFRESH_SECONDS", "Detected", "KiCad",
            "NEVER_OPENED", "apps_for", "defaults", "detect", "file_manager", "kicad_label", "kicad_reads", "kind_of",

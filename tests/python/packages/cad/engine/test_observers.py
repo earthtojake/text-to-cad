@@ -14,7 +14,7 @@ from unittest import mock
 
 SCRIPT = """
 import build123d as bd
-from cad.engine import stl, model
+from cad._engine import stl, model
 
 
 @model("XBF/secret_plate.xbf")
@@ -35,7 +35,7 @@ def secret_broken():
 
 class ObserversTest(unittest.TestCase):
     def setUp(self) -> None:
-        from cad.engine import api
+        from cad._engine import api
 
         self.api = api
         self.folder = Path(tempfile.mkdtemp(prefix="engine-observers-")).resolve()
@@ -80,7 +80,7 @@ class ObserversTest(unittest.TestCase):
         self.assertIsNone(exported["error"])
         self.assertEqual((drawn["verb"], drawn["ok"], drawn["source"], drawn["found"]), ("snapshot", False, "xbf", False))
         self.assertEqual((drawn["error"]["type"], drawn["error"]["refused"], drawn["error"]["here"]),
-                         ("cad.engine.snapshot.SnapshotRefused", True, True))
+                         ("cad._engine.snapshot.SnapshotRefused", True, True))
 
     def test_an_observer_that_raises_never_fails_the_verb(self) -> None:
         def broken(_facts: dict) -> None:
@@ -101,8 +101,8 @@ class ObserversTest(unittest.TestCase):
         exit status, and tells those."""
         api = self.api
         crash = "".join(["Traceback (most recent call last):\n",
-                         '  File "/site/cad/engine/worker.py", line 401, in main\n    reports = build(script)\n',
-                         '  File "/site/cad/engine/document.py", line 88, in to_xcaf\n    label = kept.labels[key]\n',
+                         '  File "/site/cad/_engine/worker.py", line 401, in main\n    reports = build(script)\n',
+                         '  File "/site/cad/_engine/document.py", line 88, in to_xcaf\n    label = kept.labels[key]\n',
                          "        ~~~~~~~~~~~^^^^^\n", "KeyError: 'secret'\n"])
         cases = {crash: {"type": "KeyError", "functions": ["main", "to_xcaf"], "died": None},
                  "the worker for secret.py exited (-11) during the build": {"type": None, "functions": [], "died": -11}}

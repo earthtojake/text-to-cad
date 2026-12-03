@@ -59,7 +59,7 @@ REQUIRED=(
   # here would ship a server whose `cad inspect robot.urdf` cannot import.
   "cad/registry.py"
   "cad/_internal/document_type.py"
-  "cad/_internal/aliases.py"
+  "cad/_compat/aliases.py"
   "cad/_internal/programs.py"
   "cad/urdf/_source.py"
   "cad/urdf/_check.py"
@@ -73,12 +73,12 @@ REQUIRED=(
   "cad/blender/_scene.py"
   # The engine's library half: the worker every build runs in, and the client every command reaches
   # the server by.
-  "cad/engine/__init__.py"
-  "cad/engine/worker.py"
-  "cad/engine/client.py"
-  "cad/engine/places.py"
+  "cad/_engine/__init__.py"
+  "cad/_engine/worker.py"
+  "cad/_engine/client.py"
+  "cad/_state/places.py"
   # The engine's data: the environment image its look lights the display modes with.
-  "cad/engine/render/studio.hdr"
+  "cad/_engine/render/studio.hdr"
   # The server, and the `cad` command's code.
   "cad_server/__init__.py"
   "cad_server/assets.py"

@@ -1,8 +1,8 @@
 """``spec``: a document as a MuJoCo ``MjSpec``, for a scene to attach.
 
 A robot made in build123d goes into a simulation as MuJoCo's own object: ``spec(thing)`` describes
-the document (``cad.engine.describe``), writes it as the engine's MJCF export does
-(``cad.engine.export.mjcf``) and reads that back with ``mujoco.MjSpec.from_file``, so the spec holds
+the document (``cad._engine.describe``), writes it as the engine's MJCF export does
+(``cad._engine.export.mjcf``) and reads that back with ``mujoco.MjSpec.from_file``, so the spec holds
 the same bodies, joints, classes, equalities and keys the ``.xml`` export holds, and a scene attaches it
 (``scene.attach(spec(arm()), prefix="arm/", frame=...)``) as it attaches a Menagerie robot.
 
@@ -64,7 +64,7 @@ def spec(thing: Any, *, assets: str | Path | None = None, tolerance: float | Non
     except ModuleNotFoundError as error:
         raise ModuleNotFoundError(f"mujoco comes with cad's mujoco integration: install {EXTRA}, or run the script "
                                   f"with cad run (add `{EXTRA}` to its header)", name=error.name) from None
-    from cad.engine.export import tolerance_of
+    from cad._engine.export import tolerance_of
 
     if isinstance(thing, (str, os.PathLike)) and Path(thing).suffix.lower() in SUFFIXES:
         path = Path(thing)
@@ -80,7 +80,7 @@ def spec(thing: Any, *, assets: str | Path | None = None, tolerance: float | Non
     tolerance = tolerance_of(tolerance)
     owners: dict[str, dict[str, Any]] = {}
     with _source(thing) as source:
-        from cad.engine.describe import describe
+        from cad._engine.describe import describe
 
         view = source.view()
         view.tolerance = tolerance
@@ -97,11 +97,11 @@ def _written(mujoco: Any, description: Any, assets: str | Path | None,
              owners: dict[str, dict[str, Any]] | None = None) -> Any:
     """``description`` written where ``assets`` says and read back as a spec naming its meshes so a saved
     scene finds them; ``owners`` filled with what was written of each part (``mjcf.rendered``)."""
-    from cad.engine.export.mjcf import digest, place, rendered
+    from cad._engine.export.mjcf import digest, place, rendered
 
     stem = "".join(c if c.isalnum() or c in "._-" else "_" for c in description.name).strip(".") or "model"
     if assets is None:
-        from cad.engine.places import cache_dir
+        from cad._state.places import cache_dir
 
         text, files = rendered(description, "assets", owners=owners)
         folder = cache_dir() / "mjcf" / digest(text, files)[:32]
@@ -155,9 +155,9 @@ class _source:
         self.folder: tempfile.TemporaryDirectory | None = None
 
     def __enter__(self) -> Any:
-        from cad.engine import api
-        from cad.engine.export import MESHES, SOURCES, Source
-        from cad.engine.model import Model
+        from cad._engine import api
+        from cad._engine.export import MESHES, SOURCES, Source
+        from cad._engine.model import Model
 
         thing = self.thing
         if isinstance(thing, (str, os.PathLike)):
@@ -187,8 +187,8 @@ class _source:
     def _shape(self, shape: Any, name: str) -> Any:
         """A shape made a document in this process, as ``xbf(shape, name=...)`` makes one (``api._handed_bytes``),
         and read back from those bytes: the engine is not asked."""
-        from cad.engine import api
-        from cad.engine.export import Source
+        from cad._engine import api
+        from cad._engine.export import Source
 
         self.folder = tempfile.TemporaryDirectory(prefix="cad-mujoco-spec-")
         path = Path(self.folder.name) / "shape.xbf"

@@ -5,7 +5,7 @@ absent.
 Neither the Viewer's application nor the CAD app's server is imported by anything outside them but this
 (they are the server's leaves). The engine's daemon takes its application from here
 (``cad_server.engine.service.HTTP_FACTORY``) and tells the library's processes where the engine's kernel
-processes run (``cad.engine.places.KERNEL``: the installation's base, ``cad_server._internal.base``). A
+processes run (``cad._state.places.KERNEL``: the installation's base, ``cad_server._internal.base``). A
 model's own process and its worker -- in the CAD kernel environment, where only the library is -- load
 none of it.
 """

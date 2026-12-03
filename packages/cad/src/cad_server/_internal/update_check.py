@@ -40,7 +40,7 @@ def begin(*, start: Callable[[list[str]], Any] | None = None) -> bool:
 
         if os.environ.get(WORKER_ENV) is not None or not updates.due() or not updates.checking():
             return False
-        from cad.engine.client import _sandboxed
+        from cad._engine.client import _sandboxed
 
         if _sandboxed() or not updates.claim():
             return False
@@ -54,7 +54,7 @@ def _start(command: list[str]) -> None:
     """``command`` started detached, with no window, out of the starter's job and outside any Windows app package
     (``places.outside_package``), its streams the null device, in the environment cad's update runs in
     (``auto_update.environ``)."""
-    from cad.engine.places import detached, outside_package, state_dir
+    from cad._state.places import detached, outside_package, state_dir
     from cad_server._internal.auto_update import environ
 
     folder = state_dir()

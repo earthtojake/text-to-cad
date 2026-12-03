@@ -10,8 +10,8 @@ import textwrap
 import unittest
 from pathlib import Path
 
-from cad.engine import build as engine_build
-from cad.engine import said
+from cad._engine import build as engine_build
+from cad._engine import said
 
 SCRIPT = """
 import build123d as bd

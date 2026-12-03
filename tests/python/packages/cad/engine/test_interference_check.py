@@ -25,13 +25,13 @@ add_sources()
 
 from cad._internal import interference as asked
 from cad.build123d import _interference
-from cad.engine import build as engine_build
-from cad.engine import document
+from cad._engine import build as engine_build
+from cad._engine import document
 
 ARM = """
 import build123d as bd
 from cad.build123d import configuration_sequence, mechanism_state
-from cad.engine import model
+from cad._engine import model
 
 
 @model("XBF/arm.xbf")
@@ -63,7 +63,7 @@ def arm():
 
 CASE = """
 import build123d as bd
-from cad.engine import model
+from cad._engine import model
 
 
 @model("XBF/case.xbf")
@@ -94,7 +94,7 @@ def _built(folder: Path, name: str, source: str) -> tuple[dict, list]:
 class MeasureTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
-        from cad.engine.kernel import memo
+        from cad._engine.kernel import memo
 
         cls.folder = Path(tempfile.mkdtemp(prefix="engine-interference-")).resolve()
         cls.addClassCleanup(shutil.rmtree, cls.folder, ignore_errors=True)

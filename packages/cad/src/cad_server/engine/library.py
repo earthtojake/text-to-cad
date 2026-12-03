@@ -61,7 +61,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable
 
-from cad.engine.ids import canonical, derived_id, file_id, is_id
+from cad._engine.ids import canonical, derived_id, file_id, is_id
 from cad_server._internal import file_lock
 from cad_server.engine.state import Folder, file_version, lock
 
@@ -166,7 +166,7 @@ class Library:
 
     def __init__(self, state: Folder | Path | str | None = None, cache: Path | str | None = None,
                  clock: Callable[[], float] = time.time) -> None:
-        from cad.engine.places import state_dir
+        from cad._state.places import state_dir
 
         self.state = state if isinstance(state, Folder) else Folder(state or state_dir())
         self._cache = cache
@@ -343,7 +343,7 @@ class Library:
             self.update(merge)
             for name in _EARLIER:
                 self.state.remove(name)
-            from cad.engine.places import cache_dir
+            from cad._state.places import cache_dir
 
             cache = Folder(self._cache or cache_dir())
             for name in cache.names(DOCUMENTS):
@@ -379,7 +379,7 @@ class Notes:
     """The notes of the cache folder ``cache`` (``places.cache_dir`` by default): see the module."""
 
     def __init__(self, cache: Folder | Path | str | None = None) -> None:
-        from cad.engine.places import cache_dir
+        from cad._state.places import cache_dir
 
         self.cache = cache if isinstance(cache, Folder) else Folder(cache or cache_dir())
 

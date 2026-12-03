@@ -38,7 +38,7 @@ HELD_SECONDS = 10.0
 TIMEOUT_SECONDS = 300.0
 STACK_LINES = 30  # a thread's innermost frames: where it waits
 # The version a test's interpreter is registered as (``register``): a name no release takes, which
-# ``cad.engine.places.registered`` passes over, so the engine and its workers go by the release
+# ``cad._state.places.registered`` passes over, so the engine and its workers go by the release
 # declared beside the code, as they would with no record; and What's new
 # (``cad_server.whats_new``) too, so a test's fresh device is a new person's, shown no notes.
 TEST_INSTALLATION = "0.0.0+test"
@@ -116,7 +116,7 @@ def start(env: dict[str, str] | None = None, cleanup: Callable[..., Any] | None 
     stopped by ``cleanup``; nothing where one runs there already (the runner's, or one a test started)."""
     from unittest import mock
 
-    from cad.engine import client
+    from cad._engine import client
     from tests.python.support.paths import SOURCE_PATH
 
     given = dict(os.environ if env is None else env)
@@ -126,7 +126,7 @@ def start(env: dict[str, str] | None = None, cleanup: Callable[..., Any] | None 
     if found is not None:
         found.close()
         return  # one runs there already
-    code = "from cad.engine import client\nif client.request({'op': 'pid'}, start=False) is None:\n    client.start()"
+    code = "from cad._engine import client\nif client.request({'op': 'pid'}, start=False) is None:\n    client.start()"
     path = os.pathsep.join(item for item in (SOURCE_PATH, given.get("PYTHONPATH", "")) if item)
     done = subprocess.run([sys.executable, "-P", "-c", code], env={**given, "PYTHONPATH": path}, capture_output=True,
                           text=True, timeout=TIMEOUT_SECONDS)
@@ -142,7 +142,7 @@ def _stop_engine(engine: str) -> None:
         return
     from unittest import mock
 
-    from cad.engine import api
+    from cad._engine import api
 
     with mock.patch.dict(os.environ, {"CAD_ENGINE_DIR": engine}):
         api.stop()
@@ -350,7 +350,7 @@ def engine_pid(env: dict[str, str]) -> int | None:
     """The pid of the engine ``env`` names, or None when none answers."""
     from unittest import mock
 
-    from cad.engine.client import request
+    from cad._engine.client import request
 
     with mock.patch.dict(os.environ, env, clear=True):
         answer = request({"op": "pid"}, start=False)

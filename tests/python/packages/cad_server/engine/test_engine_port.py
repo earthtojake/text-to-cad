@@ -108,7 +108,7 @@ class EnginePortTest(unittest.TestCase):
 
     def answering(self, *expected: Path) -> None:
         """Await the engines whose doors answer in the test's engine folder being ``expected``."""
-        from cad.engine import client
+        from cad._engine import client
 
         deadline = time.monotonic() + 30
         while {door for door in (self.root / "engine").glob("*.port" if os.name == "nt" else "*.door")
@@ -118,7 +118,7 @@ class EnginePortTest(unittest.TestCase):
 
     def ours(self) -> Path:
         """The engine's door in the test's engine folder (on Windows, its port file)."""
-        from cad.engine import places
+        from cad._state import places
 
         with mock.patch.dict(os.environ, {"CAD_ENGINE_DIR": self.env["CAD_ENGINE_DIR"]}):
             return places.address()
@@ -126,7 +126,8 @@ class EnginePortTest(unittest.TestCase):
     def server(self, *args: str, **extra: str) -> subprocess.Popen:
         """``cad server ARGS`` in the background -- the server run in this process (``start --foreground``, or
         ``--rotate-token`` where none runs) --, once its door answers; ``extra``: its environment."""
-        from cad.engine import client, places
+        from cad._engine import client
+        from cad._state import places
 
         env = {**self.env, **extra}
         process = subprocess.Popen([sys.executable, "-m", "cad_server.cli", "server", *args], env=env,
@@ -186,7 +187,7 @@ class EnginePortTest(unittest.TestCase):
         return server, where
 
     def remembered(self) -> int | None:
-        from cad.engine import places
+        from cad._state import places
         from cad_server.engine import state
 
         return state.State(self.root / "state").engine(places.NAME).get("port")
@@ -219,7 +220,7 @@ class EnginePortTest(unittest.TestCase):
         own = free_port()
         begun = self.cad("server", "start", CAD_ENGINE_PORT=str(own))
         self.assertEqual(begun.returncode, 0, begun.stderr)
-        before = viewer_service.run([sys.executable, "-c", "from cad.engine import client; "
+        before = viewer_service.run([sys.executable, "-c", "from cad._engine import client; "
                                     "print(client.request({'op': 'pid'})['pid'])"], env=self.env)
         self.assertEqual(before.returncode, 0, before.stderr)
         port = held_port(self)
@@ -227,7 +228,7 @@ class EnginePortTest(unittest.TestCase):
                                  env=self.env, cwd=self.root)
         self.assertEqual(done.returncode, 1, done.stdout)
         self.assertRegex(json.loads(done.stdout)["error"], rf"^port {port} is held by .+: stop it, or pass another --port$")
-        after = viewer_service.run([sys.executable, "-c", "from cad.engine import client; "
+        after = viewer_service.run([sys.executable, "-c", "from cad._engine import client; "
                                    "print((client.request({'op': 'pid'}, start=False) or {}).get('pid'))"], env=self.env)
         self.assertEqual(after.stdout.strip(), before.stdout.strip(), "the same engine answers")
         self.assertEqual(self.launch()["port"], own, "and serves the next page on its own port")
@@ -248,7 +249,7 @@ class EnginePortTest(unittest.TestCase):
         self.answering()
 
     def test_a_start_beside_a_running_server_of_its_release_does_nothing(self) -> None:
-        from cad.engine.previous import version
+        from cad._engine.previous import version
 
         running = self.launch(CAD_ENGINE_PORT=str(free_port()))
         asked = free_port()
@@ -283,7 +284,7 @@ class EnginePortTest(unittest.TestCase):
         self.assertNotIn(f"{default} is in use", again.stderr + self.cli("status", **extra).stdout)
 
     def test_the_installation_port_returns_to_a_free_default_and_rolls_from_a_held_remembered_one(self) -> None:
-        from cad.engine import places
+        from cad._state import places
         from cad_server.engine import state
 
         default, remembered = held_port(self), free_port()
@@ -475,7 +476,7 @@ class BuildBoundNoticeTest(unittest.TestCase):
         after the lines the command printed before the request, not ahead of them in the pipe."""
         import io
 
-        from cad.engine import client
+        from cad._engine import client
 
         class Pipe(io.RawIOBase):
             def __init__(self) -> None:
@@ -534,14 +535,14 @@ class PagesNoteTest(unittest.TestCase):
         patch = mock.patch.dict(os.environ, {"CAD_ENGINE_DIR": str(self.root)})
         patch.start()
         self.addCleanup(patch.stop)
-        from cad.engine import places
+        from cad._state import places
 
         self.note = places.pages_path()
 
     def swept(self, answer: Any, ops: tuple[str, ...] = ("status", "stop")) -> None:
         """``client.sweep(stop=True)`` of a server, of any release, whose ``status`` is ``answer``: what it was asked
         (``ops``)."""
-        from cad.engine import client
+        from cad._engine import client
 
         connection = types.SimpleNamespace(close=lambda: None, release="0.11.10")
         asked: list[dict] = []
@@ -569,7 +570,7 @@ class PagesNoteTest(unittest.TestCase):
         self.assertIsNone(service.resumed())
 
     def test_a_server_serving_no_pages_or_saying_nothing_leaves_no_note(self) -> None:
-        from cad.engine import client
+        from cad._engine import client
         from cad_server.engine import service
 
         for answer in ({"ok": True, "serving": None}, {"failed": "unknown request 'status'"}, None,
@@ -616,7 +617,7 @@ class MirroredPortFileTest(unittest.TestCase):
         own.parent.mkdir()
         own.write_text("3245 tok\n", encoding="utf-8")
         with mock.patch.object(service, "port_path", return_value=own), \
-                mock.patch("cad.engine.places.appdata_engine_dir", return_value=old):
+                mock.patch("cad._state.places.appdata_engine_dir", return_value=old):
             service._mirror(3245, "tok")
             self.assertEqual((old / "engine.port").read_text(encoding="utf-8"), "3245 tok\n")
             service._unmirror()
@@ -626,7 +627,7 @@ class MirroredPortFileTest(unittest.TestCase):
                 service._mirror(3245, "tok")
                 service._unmirror()
             self.assertEqual((old / "engine.port").read_text(encoding="utf-8"), "3999 theirs\n", "a 0.10 engine's own")
-        with mock.patch("cad.engine.places.appdata_engine_dir", return_value=None):
+        with mock.patch("cad._state.places.appdata_engine_dir", return_value=None):
             service._mirror(3245, "tok")  # elsewhere: nothing
 
 if __name__ == "__main__":

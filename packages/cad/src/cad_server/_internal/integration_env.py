@@ -14,7 +14,7 @@ Python runs the library's runner of one operation (``cad._internal.operation``),
 stdin and answering it on stdout; what the operation says beside goes to stderr as it comes.
 
 A process that needs an integration its environment lacks -- a MuJoCo function's decomposition of a part's
-collision, the coacd integration's (``cad.engine.hulls``, for ``cad.mujoco.decompose``) -- makes the same environment
+collision, the coacd integration's (``cad._engine.hulls``, for ``cad.mujoco.decompose``) -- makes the same environment
 the same way (``made``) and runs the integration's code there in a process of its own.
 
 An installation whose own environment carries the integration (one installed with its extra; a
@@ -112,7 +112,7 @@ def environment(integration: Integrations, told: Callable[[str], None]) -> str:
 
 def made(integration: Integrations, told: Callable[[str], None]) -> str:
     """The Python of the environment that holds ``integration``, for a process that lacks it (a command's,
-    ``cad.engine.hulls``'s for ``cad.mujoco.decompose``, the viewer's ``{"op": "integration"}``): this process's own
+    ``cad._engine.hulls``'s for ``cad.mujoco.decompose``, the viewer's ``{"op": "integration"}``): this process's own
     where it carries it, else the one this process's one making of it made -- the one under way followed, or one
     started (``extras.making``) -- each of its lines said to ``told``. ``Failed`` in one line: an integration the registry does not name, or uv's words."""
     import sys
@@ -165,7 +165,7 @@ def _main(argv: list[str]) -> int:
     """``python -m cad_server._internal.integration_env INTEGRATION``: the Python of ``INTEGRATION``'s environment
     on stdout, made first where it is not (``made``), each line of its making on stderr; a failure in one line on
     stderr, exit 1. For a library process that needs one and imports nothing of this package's
-    (``cad.engine.hulls``)."""
+    (``cad._engine.hulls``)."""
     import sys
 
     try:

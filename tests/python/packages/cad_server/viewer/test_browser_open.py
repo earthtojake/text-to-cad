@@ -96,7 +96,7 @@ class BrowserOpenTest(unittest.TestCase):
         given = []
         answer = {'url': URL, 'documents': []}
         # The server it asks for first, then its page: a server's stand-in answers both.
-        with mock.patch('cad.engine.client.connect'), mock.patch('cad.engine.client.request', return_value=answer), \
+        with mock.patch('cad._engine.client.connect'), mock.patch('cad._engine.client.request', return_value=answer), \
                 mock.patch.object(viewer_main, 'resolve_dist_dir', return_value='/dist'), \
                 mock.patch.object(viewer_main.webbrowser, 'open', side_effect=lambda target: given.append(target) or True), \
                 mock.patch('builtins.print'):
@@ -110,7 +110,7 @@ class BrowserOpenTest(unittest.TestCase):
         answer = {'url': project, 'home': 'http://127.0.0.1:4321/?token=secret-token', 'documents': [],
                   'projects': [{'id': 'abc', 'url': project}]}
         opened, printed = [], []
-        with mock.patch('cad.engine.client.connect'), mock.patch('cad.engine.client.request', return_value=answer), \
+        with mock.patch('cad._engine.client.connect'), mock.patch('cad._engine.client.request', return_value=answer), \
                 mock.patch.object(viewer_main, 'resolve_dist_dir', return_value='/dist'), \
                 mock.patch.object(viewer_main, '_files_opened'), \
                 mock.patch.object(browser_open, 'open_page', side_effect=lambda url, opener: opened.append(url)), \

@@ -150,7 +150,7 @@ def _target(target: str) -> tuple[str, str]:
     document type."""
     import shlex
 
-    from cad.engine.ids import canonical, is_id
+    from cad._engine.ids import canonical, is_id
     from cad.registry import type_of
     from cad_server._internal.cli_errors import Failure
     from cad_server.engine.cli import linked
@@ -184,7 +184,7 @@ def _located(ident: str) -> str:
     """The file the engine names by the document id ``ident``: a model's ``.xbf`` (the one a live worker's row names,
     else the file the id is of), any other file's path (``inspect``'s ``build`` query, which builds nothing); the
     engine's refusal where the id names nothing."""
-    from cad.engine import api
+    from cad._engine import api
     from cad_server._internal.cli_errors import classify
 
     try:
@@ -253,10 +253,10 @@ SOURCE = ("Its source goes too, for anyone with the link to read, build and edit
 
 def _made(xbf: str) -> float:
     """When the model whose ``.xbf`` is at ``xbf`` was last made here: the file's time, or, where a live worker
-    holds the model and its last run is later, that run's (``cad.engine.api.LIVE``'s ``builtAt``): a run that takes
+    holds the model and its last run is later, that run's (``cad._engine.api.LIVE``'s ``builtAt``): a run that takes
     the ``.xbf`` whole, its key the model's, writes nothing."""
-    from cad.engine import api
-    from cad.engine.ids import canonical, file_id
+    from cad._engine import api
+    from cad._engine.ids import canonical, file_id
 
     made = os.stat(xbf).st_mtime
     model = api._live(file_id(xbf))
@@ -276,7 +276,7 @@ def _sources(path: str, kind: str, with_source: bool) -> tuple[Any, Any, list[st
     from cad_server._internal.cli_errors import Failure
 
     if kind == "xbf":
-        from cad.engine.document import refuse_unwhole
+        from cad._engine.document import refuse_unwhole
 
         try:
             refuse_unwhole(path)  # from its header and its last bytes: no kernel reads it
@@ -298,7 +298,7 @@ def _sources(path: str, kind: str, with_source: bool) -> tuple[Any, Any, list[st
 
 
 def _share(target: str, *, yes: bool, with_source: bool, as_json: bool, prog: str, words: list[str]) -> int:
-    from cad.engine.ids import file_id
+    from cad._engine.ids import file_id
     from cad_server import sharing
     from cad_server._internal.api import share_url
     from cad_server._internal.cli_errors import Failure
@@ -441,7 +441,7 @@ def _notes(sources: Any, source: Any, edited: list[str], path: str, *, listed: b
     """What the share's files are, and are not, a line each: the files' root and their paths under it, the files left
     out, by why (``_files``); its source and what of it was left out (``_source``); of a model whose code was modified
     after it was last made (``edited``), that the share holds its last run, and the run that makes it again."""
-    from cad.engine import previous
+    from cad._engine import previous
     from cad_server.cli.import_ import _command
 
     lines = _files(sources) + (_source(source) if source is not None and not listed else [])
@@ -614,7 +614,7 @@ def _switch(word: str, as_json: bool) -> int:
 
 
 def _delete(what: str, *, yes: bool, as_json: bool, prog: str, words: list[str]) -> int:
-    from cad.engine.ids import canonical, is_id
+    from cad._engine.ids import canonical, is_id
     from cad_server import sharing
     from cad_server._internal.api import share_url
     from cad_server._internal.cli_errors import Failure

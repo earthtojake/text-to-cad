@@ -28,8 +28,8 @@ from pathlib import Path
 
 def served(loaded, path: Path) -> dict:
     """The structure as the core answers it (libcad.h's cad_structure): the engine's, in the core's order."""
-    from cad.engine.mesh_format import TESSELLATION
-    from cad.engine.serve import _closed
+    from cad._engine.mesh_format import TESSELLATION
+    from cad._engine.serve import _closed
 
     structure = _closed(loaded.structure(), path)
     found = {"name": structure["name"], "units": structure["units"], "tessellation": TESSELLATION}
@@ -42,8 +42,8 @@ def document(path: Path) -> tuple:
     """An .xbf read as the engine's reader process read it in Python (serve._read_document, before libcad): its
     structure (document.Loaded.structure()), its version (the file's state), each part's shape bytes by key, and each
     key's name."""
-    from cad.engine.document import Loaded
-    from cad.engine.mesh import shape_bytes
+    from cad._engine.document import Loaded
+    from cad._engine.mesh import shape_bytes
 
     loaded = Loaded(path)
     return (loaded.structure(), loaded.version, {p.key: shape_bytes(p.shape, read=True) for p in loaded.prototypes},
@@ -58,8 +58,8 @@ def foreign(path: Path, digest: str) -> dict:
     from OCP.collections import Sequence_TDF_Label
     from OCP.XCAFDoc import XCAFDoc_DocumentTool
 
-    from cad.engine.document import Loaded
-    from cad.engine.mesh import shape_bytes
+    from cad._engine.document import Loaded
+    from cad._engine.mesh import shape_bytes
 
     loaded = Loaded(path)
     keys = {p.key: f"step-{digest[:20]}-{p.entry}" for p in loaded.prototypes}
@@ -79,8 +79,8 @@ def foreign(path: Path, digest: str) -> dict:
 def step_read(path: Path) -> tuple[dict, list[tuple[int, str, bytes]]]:
     """A STEP as the engine serves it (``foreign``): its structure as the core answers it, and each prototype's
     index, key and shape bytes."""
-    from cad.engine.mesh_format import TESSELLATION
-    from cad.engine.serve import _digest
+    from cad._engine.mesh_format import TESSELLATION
+    from cad._engine.serve import _digest
 
     read = foreign(path, _digest(path))
     structure = dict(read["structure"])
@@ -95,9 +95,9 @@ PART_FILES = ("shape.bin", "mesh.xbm", "unmeshed.json", "elements.json", "groups
 
 
 def dump(path: Path, out: Path) -> dict:
-    from cad.engine.document import Loaded
+    from cad._engine.document import Loaded
     from facts import Topology  # the engine's facts as its Python measured them (bench/facts.py)
-    from cad.engine.mesh import mesh_shape, shape_bytes
+    from cad._engine.mesh import mesh_shape, shape_bytes
 
     timing = {}
     t = time.perf_counter()

@@ -99,9 +99,9 @@ class PythonTestRunnerIsolation(unittest.TestCase):
                 mock.patch.object(runner.sys, "stderr", io.StringIO()):
             runner.run_files(["leaves.py"], str(REPO_ROOT), 1, False)
         (start_argv, start_env), (_file_argv, file_env), (stop_argv, stop_env) = calls
-        self.assertEqual(start_argv[1:], ["-P", "-c", "from cad.engine import client; client.start()"])
+        self.assertEqual(start_argv[1:], ["-P", "-c", "from cad._engine import client; client.start()"])
         self.assertEqual(start_env["CAD_ENGINE_DIR"], file_env["CAD_ENGINE_DIR"])
-        self.assertEqual(stop_argv[1:], ["-P", "-c", "from cad.engine import api; api.stop()"])
+        self.assertEqual(stop_argv[1:], ["-P", "-c", "from cad._engine import api; api.stop()"])
         self.assertEqual(stop_env["CAD_ENGINE_DIR"], file_env["CAD_ENGINE_DIR"])
 
     def test_a_failed_child_still_stops_its_daemon(self):
@@ -148,7 +148,7 @@ class DefaultEngineGuard(unittest.TestCase):
         code, said, stopped = self.run_with([False, True])  # none before the run, one after the file
         self.assertEqual(code, 1)
         self.assertIn("/default/cad-engine/engine.door, after leaves.py", said)
-        self.assertEqual(stopped, [("from cad.engine import api; api.stop()", {"CAD_ENGINE_DIR": "/default/cad-engine"})])
+        self.assertEqual(stopped, [("from cad._engine import api; api.stop()", {"CAD_ENGINE_DIR": "/default/cad-engine"})])
 
     def test_the_developer_s_own_engine_running_there_before_the_run_is_left_alone(self):
         code, said, stopped = self.run_with([True])

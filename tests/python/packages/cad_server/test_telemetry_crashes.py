@@ -145,7 +145,7 @@ class SignatureTest(unittest.TestCase):
 
         import build123d as bd
 
-        from cad.engine.colors import linear
+        from cad._engine.colors import linear
 
         missing = _caught(_user_calls(lambda: bd.Boxx))
         self.assertIsInstance(missing, AttributeError)
@@ -186,7 +186,7 @@ class SignatureTest(unittest.TestCase):
         file_of, here = analytics._file_of, os.path.realpath(__file__)
         self.addCleanup(sys.setrecursionlimit, sys.getrecursionlimit())
         sys.setrecursionlimit(200)  # a short stack: each frame's file is looked up on disk
-        with mock.patch.object(analytics, "_file_of", lambda path: "cad/engine/model.py"
+        with mock.patch.object(analytics, "_file_of", lambda path: "cad/_engine/model.py"
                                if os.path.realpath(path) == here else file_of(path)):
             theirs, mine = _caught(model), _caught(_user_calls(ours, "/work/model.py"))
             sys.setrecursionlimit(1000)
@@ -195,7 +195,7 @@ class SignatureTest(unittest.TestCase):
                     self.assertIsNone(analytics.signature(theirs, where, bugs_only=bugs_only), "theirs is in the cycle")
                     found = analytics.signature(mine, where, bugs_only=bugs_only)
                     self.assertEqual((found["type"], {frame["file"] for frame in found["frames"]}),
-                                     ("RecursionError", {"cad/engine/model.py"}), "the person's call is far outside it")
+                                     ("RecursionError", {"cad/_engine/model.py"}), "the person's call is far outside it")
 
     def test_a_write_to_the_commands_own_output_that_failed_is_never_a_crash_and_any_other_oserror_is(self) -> None:
         # Windows says a pipe its reader closed, or a console gone, is EINVAL, a plain OSError: on stdout (a result)
@@ -460,7 +460,7 @@ class ServerCrashTest(_Recording):
         import io
         import subprocess
 
-        from cad.engine import places
+        from cad._state import places
         from cad_server._internal import base
 
         core = self.tmp / "core"

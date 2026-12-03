@@ -76,7 +76,7 @@ class VerbsTest(unittest.TestCase):
         assert built.returncode == 0, built.stderr
         cls.box, cls.bad = [line.split()[1] for line in built.stdout.splitlines() if line.strip().startswith("id:")]
         with mock.patch.dict(os.environ, {"CAD_ENGINE_DIR": str(engine)}):  # a page opened on it, by the viewer
-            from cad.engine.client import request
+            from cad._engine.client import request
 
             cls.views = [request({"op": "serve", "path": cls.box})["url"]]
         assert cls.run_("-m", "cad_server.engine", "inspect", cls.bad).returncode == 0

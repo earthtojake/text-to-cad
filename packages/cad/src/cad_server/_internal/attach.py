@@ -1,6 +1,6 @@
 """What the server attaches to the library's engine, as a module of it is imported and never sooner: the
 engine imports nothing of the server's (its law 3), and a server process that uses no engine imports none
-of it -- ``import cad_server.cli`` loads no ``cad.engine`` module (``engine_telemetry``'s law).
+of it -- ``import cad_server.cli`` loads no ``cad._engine`` module (``engine_telemetry``'s law).
 
 ``when(name, then)`` calls ``then`` with the module ``name`` once it has run: now, where it is imported
 already, else as it is -- by a ``sys.meta_path`` finder for those modules alone (``_Attach``), which finds
@@ -8,7 +8,7 @@ them where Python finds them, by the path finder (asked itself, never the rest o
 two finders hand one lookup back and forth), and runs each one's own loader, then what is attached to it
 (``_Then``) -- a reload's too. Every other import passes it by at one lookup. What the server attaches: the
 engine telemetry's observer to the engine's verbs (``engine_telemetry.install``), and a ``cad`` command's release
-to the client it reaches the server by (``cad_server.cli``: ``cad.engine.client.RELEASE``).
+to the client it reaches the server by (``cad_server.cli``: ``cad._engine.client.RELEASE``).
 """
 
 from __future__ import annotations

@@ -42,7 +42,7 @@ class DeadVersionsStayDeadTest(unittest.TestCase):
             for path in source.rglob("*.py")
             if magic.search(path.read_text(encoding="utf-8"))
         )
-        self.assertEqual(["cad/engine/export/glb.py"], declarations)
+        self.assertEqual(["cad/_engine/export/glb.py"], declarations)
 
 
 if __name__ == "__main__":

@@ -151,7 +151,7 @@ class ViewerAnalyticsTest(unittest.TestCase):
     def test_a_models_page_is_counted_apart_from_an_xbf_file_once_a_day(self) -> None:
         # A model whose build a live worker holds and an actual XBF file are counted separately, each once a day, and
         # never as builds.
-        from cad.engine.ids import file_id
+        from cad._engine.ids import file_id
 
         saved = self.root / "cube.xbf"
         saved.write_bytes(b"its document")

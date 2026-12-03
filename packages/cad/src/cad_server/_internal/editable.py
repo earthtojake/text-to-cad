@@ -84,7 +84,7 @@ def development() -> bool:
             return _DEVELOPMENT.fullmatch(told) is not None
         if _source_tree():
             return True
-        from cad.engine.places import installation
+        from cad._state.places import installation
 
         return _DEVELOPMENT.fullmatch(installation() or "") is not None
     except Exception:  # noqa: BLE001 - a fact for a report and a default, never a reason to fail

@@ -117,7 +117,7 @@ write code for that tool: OCP is a dependency of `build123d`, not an integration
       `EXTRA_MODULES`; it also holds `distributions`, `python` and `platforms` to the extra's
       requirements and markers. Code of an engine process whose environment lacks the extra runs in a
       process of its own, in the environment the engine makes for it (`coacd`'s decomposer,
-      `cad.engine.hulls`).
+      `cad._engine.hulls`).
 - [ ] **Producer registration.** Each producer is `(type, matcher, writer, integration)`, with what it
       accepts and which parts of the type's content it provides; it regenerates a file from what a
       model returns. A tool that changes a native file in place is no producer but the type's edit

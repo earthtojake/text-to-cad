@@ -80,7 +80,7 @@ class NoKernelInTheServer(unittest.TestCase):
         modules = [f"cad_server.viewer.{path.stem}" for path in _python_sources() if path.stem != "__main__"]
         script = (
             "import importlib, sys\n"
-            f"for name in {modules + ['cad.engine.client']!r}:\n"
+            f"for name in {modules + ['cad._engine.client']!r}:\n"
             "    importlib.import_module(name)\n"
             "loaded = sorted(m for m in sys.modules if m.split('.')[0] in "
             f"{sorted(KERNEL_ROOTS)!r})\n"
@@ -96,8 +96,8 @@ class NoKernelInTheServer(unittest.TestCase):
         # A kernel-bearing call has no home in the viewer at all: a document is the engine's to
         # read (``documents.py`` uses its document server). A call site here would be a place for the kernel
         # to leak into the server process.
-        entry_points = ("cad.engine.build", "cad.engine.document", "cad.engine.serve",
-                        "cad.engine.reader")
+        entry_points = ("cad._engine.build", "cad._engine.document", "cad._engine.serve",
+                        "cad._engine.reader")
         callers = []
         for path in _python_sources():
             tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))

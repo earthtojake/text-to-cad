@@ -1,4 +1,4 @@
-"""cad: CAD models as Python, built by its engine (``cad.engine``) into documents and the files they
+"""cad: CAD models as Python, built by its engine (``cad._engine``) into documents and the files they
 declare.
 
 The root holds ``__version__``, ``CadDeprecationWarning``, the verbs and the document types. The verbs are what
@@ -32,7 +32,7 @@ from functools import cache as _cache
 from typing import TYPE_CHECKING as _TYPE_CHECKING
 
 # When this library's code began to load in this process: what measures a manufacturing check here
-# (``cad.engine._measuring.measuring``, taken when one is first asked) says a code edited since as no other's.
+# (``cad._engine._measuring.measuring``, taken when one is first asked) says a code edited since as no other's.
 _LOADED_NS = _time.time_ns()
 del _time
 
@@ -62,7 +62,7 @@ _install_font_guard()
 del _install_font_guard
 
 # The library installs nothing of the server's: what the engine's verbs did is told to the functions in
-# cad.engine.api.observers, which the server's commands fill (``cad_server._internal.engine_telemetry``),
+# cad._engine.api.observers, which the server's commands fill (``cad_server._internal.engine_telemetry``),
 # and a process the server did not start -- a model's own, in the CAD kernel environment -- counts nothing.
 
 # The document types (``cad.registry``), each a subpackage that is a ``DocumentType``. ``cad.model``, the earlier
@@ -82,8 +82,8 @@ __all__ = [
     *_TYPES,
 ]
 
-from cad._internal.aliases import CadDeprecationWarning
-from cad._internal.aliases import install as _install_aliases
+from cad._compat.aliases import CadDeprecationWarning
+from cad._compat.aliases import install as _install_aliases
 
 _install_aliases()
 del _install_aliases
@@ -102,7 +102,7 @@ def __getattr__(name: str):
         return importlib.import_module(f"{__name__}.{name}")
     if name == "__version__":
         return _resolve_version()
-    from cad._internal.aliases import lookup
+    from cad._compat.aliases import lookup
 
     return lookup(__name__, name)
 

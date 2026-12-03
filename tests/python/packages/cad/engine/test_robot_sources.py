@@ -1,5 +1,5 @@
-"""A URDF is read once, in the engine (``cad.engine.urdf_source``, the one articulation of
-``cad.engine.robot_model``), and the stills (``cad.engine.formats.robot``: ``cad snapshot``'s) are a view of that
+"""A URDF is read once, in the engine (``cad._engine.urdf_source``, the one articulation of
+``cad._engine.robot_model``), and the stills (``cad._engine.formats.robot``: ``cad snapshot``'s) are a view of that
 read: every link frame at rest, and every joint -- its type, its links, its anchor, its axis, its range -- is the
 engine's. (The viewer's page resolves a robot itself, held to the engine's record by its own fixtures.)
 
@@ -15,8 +15,8 @@ from pathlib import Path
 
 import numpy as np
 
-from cad.engine import urdf_source
-from cad.engine.formats.robot import read_robot
+from cad._engine import urdf_source
+from cad._engine.formats.robot import read_robot
 
 # A turret, an arm on a tilted shoulder, a slide on it with a mimic twin, a tool fixed to the slide, and
 # a link mesh: rpy origins all the way down, an axis that is no unit vector.

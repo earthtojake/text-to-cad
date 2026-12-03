@@ -42,9 +42,9 @@ SERVER_PACKAGE, APP_PACKAGE = "cad_server", "cad_mcp"
 KERNEL = ("OCP", "build123d", "bd_materials", "threejs_materials", "matplotlib", "shapely", "lib3mf", "scipy",
           "sklearn", "IPython")
 # What a model's process and a worker import first: none of them may bring a module of the server's.
-MODEL_ENTRY_POINTS = ("cadgen", "cad", "cad.engine", "cad.engine.api", "cad.engine.model", "cad.engine.build",
-                      "cad.engine.worker", "cad.engine.client", "cad.engine.serve", "cad.engine.reader",
-                      "cad.engine.render.service", "cad.engine.snapshot", "cad.build123d", "cad.registry",
+MODEL_ENTRY_POINTS = ("cadgen", "cad", "cad._engine", "cad._engine.api", "cad._engine.model", "cad._engine.build",
+                      "cad._engine.worker", "cad._engine.client", "cad._engine.serve", "cad._engine.reader",
+                      "cad._engine.render.service", "cad._engine.snapshot", "cad.build123d", "cad.registry",
                       "cad.step", "cad.xbf",
                       "cad.build123d._geometry", "cad.build123d._flatten", "cad.eng_drawing", "cad.urdf",
                       "cad.srdf")
@@ -167,7 +167,7 @@ MARKED = {"macOS arm64": "(sys_platform == 'darwin' and platform_machine == 'arm
 # The library's required dependencies, as modules, which any of its code may import.
 REQUIRED = {"numpy"}
 # The library's packages that are neither an integration nor a document type: the engine and the internals.
-INFRASTRUCTURE = {"engine", "_internal", "_libcad"}
+INFRASTRUCTURE = {"_engine", "_internal", "_libcad", "_state", "_compat"}
 # Its top-level modules: the registry, the shared result types, and @eng_drawing (open: a future pdf type).
 MODULES = {"registry", "results", "eng_drawing"}
 

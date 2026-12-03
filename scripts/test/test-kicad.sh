@@ -22,7 +22,7 @@ CAD_TEST_KICODE_PYTHON="$(
   CAD_CACHE_DIR="$scratch/cache" CAD_STATE_DIR="$scratch/state" CAD_ENGINE_DIR="$scratch/engine" \
     PYTHONPATH="$(IFS=:; echo "${PACKAGE_SOURCES[*]}")${PYTHONPATH:+:$PYTHONPATH}" "$PYTHON_BIN" -c \
     "import sys
-from cad.engine import api, client
+from cad._engine import api, client
 from cad_server._internal import integration_env
 try:  # the server that makes it: this checkout's, started in those folders, as cad server start starts one
     client.start()

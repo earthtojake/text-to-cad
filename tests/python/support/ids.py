@@ -10,7 +10,7 @@ from tests.python.support.paths import add_sources
 
 add_sources()
 
-from cad.engine.ids import canonical, file_id  # noqa: E402
+from cad._engine.ids import canonical, file_id  # noqa: E402
 
 
 def model_id(script: str | os.PathLike, function: str, name: str | None = None,

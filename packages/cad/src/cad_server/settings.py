@@ -43,7 +43,7 @@ FILE = "settings.json"
 
 def settings_path() -> Path:
     """``settings.json`` in the state folder (``places.state_dir``)."""
-    from cad.engine.places import state_dir
+    from cad._state.places import state_dir
 
     return state_dir() / FILE
 

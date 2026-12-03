@@ -141,7 +141,7 @@ def checking() -> bool:
 
 def _cache() -> Path:
     """The feed's cache, in the state folder (``places.state_dir``)."""
-    from cad.engine.places import state_dir
+    from cad._state.places import state_dir
 
     return state_dir() / FILE
 

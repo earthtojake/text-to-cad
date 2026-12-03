@@ -15,7 +15,7 @@ import unittest
 from pathlib import Path
 from typing import Any
 
-from cad.engine.refs import RefError, Selector, parse, resolve_structure
+from cad._engine.refs import RefError, Selector, parse, resolve_structure
 
 # The viewer's fixture (read, never imported: the engine stands alone).
 PARITY = Path(__file__).resolve().parents[5] / "packages/core/src/lib/cadRefs.parity.json"

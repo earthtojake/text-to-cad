@@ -1,6 +1,6 @@
 """The library's earlier spellings: each the SAME object as its new path, saying so once.
 
-The table is pinned here whole (``cad._internal.aliases``): an alias added or dropped is a change to
+The table is pinned here whole (``cad._compat.aliases``): an alias added or dropped is a change to
 the library's public imports, made on purpose. Each warns with ``CadDeprecationWarning``, a
 ``FutureWarning`` so Python shows it by default, once per name per process, naming the new path at
 the line of the program that spelled the old one -- which is what the person or agent who ran a
@@ -22,7 +22,7 @@ from tests.python.support.paths import add_repo_path
 add_repo_path("packages/cad/src")
 
 import cad  # noqa: E402
-from cad._internal import aliases  # noqa: E402
+from cad._compat import aliases  # noqa: E402
 
 NAMES = {
     "cad": {"read_step": "cad.step.read", "read_xbf": "cad.xbf.read", "read_mesh": "cad.stl.read",
@@ -39,7 +39,7 @@ MODULES = {
     "cad.xml_common": "cad._internal.xml_common", "cad.check_fonts": "cad._internal.check_fonts",
     "cad.urdf_source": "cad.urdf._source",
     "cad.srdf_source": "cad.srdf._source", "cad.srdf_validation": "cad.srdf._validation",
-    "cad.model": "cad.xbf",
+    "cad.model": "cad.xbf", "cad.engine.places": "cad._state.places",
 }
 # An integration's function a verb does now: what it runs, and the verb its warning names.
 VERBS = {"cad.build123d": {"dfm": ("cad.build123d._dfm_check.dfm", "cad.dfm")}}
@@ -87,7 +87,7 @@ class TheAliases(unittest.TestCase):
                               f"{script}:5: CadDeprecationWarning: cad.ap242 is deprecated; use cad.build123d"], lines)
 
     def test_what_another_process_said_is_not_said_again_and_a_file_in_the_working_folder_is_named_relative(self) -> None:
-        # A worker importing a script its program imported already ignores what that import says (cad.engine.build),
+        # A worker importing a script its program imported already ignores what that import says (cad._engine.build),
         # and each counts as said: once a run. What is said names the file relative to the working folder.
         with tempfile.TemporaryDirectory() as folder:
             script = Path(folder) / "arm.py"

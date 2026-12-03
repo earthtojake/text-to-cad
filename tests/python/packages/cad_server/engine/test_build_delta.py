@@ -17,7 +17,7 @@ import textwrap
 import unittest
 from pathlib import Path
 
-from cad.engine.kernel.bounds import box_limits
+from cad._engine.kernel.bounds import box_limits
 from tests.python.support import viewer_service
 from tests.python.support.paths import add_sources
 
@@ -61,7 +61,7 @@ class BoundsTest(unittest.TestCase):
     """The facts walk in this process, on trees ``document.collect`` makes of build123d results."""
 
     def bounds(self, result) -> list:
-        from cad.engine import delta, document
+        from cad._engine import delta, document
 
         tree = document.collect(result, "model")
         for part in tree.parts:
@@ -77,7 +77,7 @@ class BoundsTest(unittest.TestCase):
         from OCP.BRepBndLib import BRepBndLib
         from OCP.gp import gp_Pnt
 
-        from cad.engine.delta import _shown
+        from cad._engine.delta import _shown
 
         low, high = [float("inf")] * 3, [float("-inf")] * 3
         for shape, location in placed:
@@ -139,7 +139,7 @@ class BoundsTest(unittest.TestCase):
         from OCP.GeomConvert import GeomConvert
         from OCP.gp import gp_Ax3
 
-        from cad.engine import delta
+        from cad._engine import delta
 
         surface = GeomConvert.SurfaceToBSplineSurface_s(
             Geom_RectangularTrimmedSurface(Geom_CylindricalSurface(gp_Ax3(), 10.0), 0.0, 2 * math.pi, 0.0, 20.0))
@@ -213,7 +213,7 @@ class RunLineTest(unittest.TestCase):
     def test_a_declared_file_written_by_a_run_is_sized_as_export_sizes_it(self) -> None:
         from types import SimpleNamespace
 
-        from cad.engine import build
+        from cad._engine import build
 
         heard: list[str] = []
         target = SimpleNamespace(kind="xbf", path=Path(tempfile.gettempdir()) / "sized.xbf")
@@ -226,7 +226,7 @@ class RunLineTest(unittest.TestCase):
         import io
         from unittest import mock
 
-        from cad.engine import said
+        from cad._engine import said
 
         class Pipe(io.StringIO):
             flushed = ""
@@ -244,7 +244,7 @@ class RunLineTest(unittest.TestCase):
     def test_a_stopped_run_names_unbuilt_models_only_where_its_code_calls_one_after(self) -> None:
         from types import SimpleNamespace
 
-        from cad.engine import model as engine_model
+        from cad._engine import model as engine_model
 
         folder = Path(tempfile.mkdtemp(prefix="engine-after-"))
         self.addCleanup(shutil.rmtree, folder, True)
@@ -256,7 +256,7 @@ class RunLineTest(unittest.TestCase):
         self.assertFalse(engine_model._calls_after(frame(2)), "only a print after the last model")
 
     def test_one_miss_and_one_hit_are_singular(self) -> None:
-        from cad.engine import said
+        from cad._engine import said
 
         report = {"ok": True, "model": "m.py::m", "memo": {"misses": 1, "hits": 1}, "bodies": {"m": "run"},
                   "timings": {}}
@@ -286,7 +286,7 @@ class RunLineTest(unittest.TestCase):
                                                           "3 bodies loaded, nothing ran")
 
     def test_a_build_that_waited_for_its_scripts_running_one_says_what_it_did_with_it(self) -> None:
-        from cad.engine import said
+        from cad._engine import said
 
         waited = {"script": "turbine.py", "ago": 21, "seconds": 206}
         took = {"ok": True, "model": "turbine.py::turbine", "memo": {"bodies_loaded": 1}, "timings": {},

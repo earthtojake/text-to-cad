@@ -1,7 +1,7 @@
 """Exact geometry for the manufacturing checks: a document's parts, their faces and edges, read and measured
 on the B-rep (OCP), never on a mesh.
 
-**The parts.** A STEP or an xbf is read by the engine's own loader (``cad.engine.document.Loaded``), so a
+**The parts.** A STEP or an xbf is read by the engine's own loader (``cad._engine.document.Loaded``), so a
 part, its faces and their ordinals are the ones ``cad inspect`` names: a finding's location is a ref
 in its grammar (``plate/face 7``; ``bracket/face 3`` in a document of one part, under its name), which
 ``cad inspect DOC REF`` resolves to the very face. A check the engine runs is measured in one of its
@@ -240,7 +240,7 @@ class _Standing:
 def _loaded(loaded: Any, copy: bool = False) -> Document:
     import build123d as bd
 
-    from cad.engine import refs
+    from cad._engine import refs
 
     structure = loaded.structure()
     root = refs.structure_tree(structure)
@@ -265,7 +265,7 @@ def read(document_type: str, source: Any) -> Document:
     """The parts of a STEP or an xbf read in this process (a path), as the engine's loader reads it --
     a check's path where no engine can be reached; a check through the engine reads the document the
     engine holds instead (``of_source``). ``Unmeasured`` for one that does not read."""
-    from cad.engine.document import Loaded
+    from cad._engine.document import Loaded
 
     path = Path(os.fspath(source)).expanduser().resolve()
     try:
@@ -291,7 +291,7 @@ def parts_of(shape: Any, name: str | None = None) -> Document:
     for each way they stand, the rest counted (``_Standing``)."""
     import build123d as bd
 
-    from cad.engine import refs
+    from cad._engine import refs
 
     leaves: list[tuple[Any, Any]] = []
 

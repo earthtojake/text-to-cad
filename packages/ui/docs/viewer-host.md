@@ -7,7 +7,7 @@ persistent storage or page navigation. DOM, canvas, workers and layout remain
 shared. Missing optional methods mean an operation is unsupported.
 
 A view shows a file by its absolute path, or a document the engine holds by its id alone (a
-model's: a lower-case UUID, `cad.engine.ids`). A file's metadata may carry `navigationPath`,
+model's: a lower-case UUID, `cad._engine.ids`). A file's metadata may carry `navigationPath`,
 the on-disk file to act on; null says the document has no file of its own (a
 model's), and then `sourceFile`, where given, is the file it is built from (a model's script, its
 document's `local.producers`): its file menu's Copy path and file manager act on that; with neither,

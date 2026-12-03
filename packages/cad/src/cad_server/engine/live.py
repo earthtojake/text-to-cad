@@ -1,5 +1,5 @@
 """The models live workers hold, as the viewer reads them: from the record every worker keeps
-(``cad.engine.record``), never from a build of its own. The viewer loads no kernel and builds nothing.
+(``cad._engine.record``), never from a build of its own. The viewer loads no kernel and builds nothing.
 
 A script's worker writes, in its ``state.json``, each model document its last runs built (``documents``: the
 document's id, its ``.xbf`` and the state its build left it in, its name and its generation) and how its last build
@@ -26,7 +26,7 @@ import time
 from collections import OrderedDict
 from typing import Any
 
-from cad.engine import record
+from cad._engine import record
 
 __all__ = ["LIVE", "LiveModels", "PREVIEW_IDLE", "Previews"]
 
@@ -122,7 +122,7 @@ class LiveModels:
     def ask(self, ident: str, message: dict[str, Any]) -> tuple[dict[str, Any], bytes] | None:
         """``message`` asked of the live worker that holds document ``ident``: its answer and the bytes after it;
         None where none holds it, or the one that did is gone before it answered."""
-        from cad.engine import workers
+        from cad._engine import workers
 
         found = self.holding(ident)
         if found is None:
@@ -218,7 +218,7 @@ def know_built(library: Any, notes: Any) -> None:
     file is there and the library knows it by no entry yet, and its part occurrences noted (``notes``) where the
     build counted them of the file as it still is: a run's model is listed, Part or Assembly, without the file ever
     being read, and a later run of the same model writes nothing."""
-    from cad.engine import record
+    from cad._engine import record
     from cad_server.engine.state import file_version
 
     try:
@@ -237,7 +237,7 @@ def know_built(library: Any, notes: Any) -> None:
 def _written(row: dict[str, Any]) -> bool:
     """Whether the ``.xbf`` a worker's row names is the file its build wrote: the same state (``ids.stamp``), or no
     file there at all (a model document whose file went is still its worker's)."""
-    from cad.engine.ids import stamp
+    from cad._engine.ids import stamp
 
     try:
         return stamp(os.stat(row["xbf"])) == row.get("version")
@@ -289,8 +289,8 @@ class Previews:
         "preview": {"id", "version", "basis", "values", "seconds", "memo"}}``; ``{"id", "preview": null}`` where the
         values are the document's; ``{"id", "superseded": true}`` where a newer request took its place.
         ``ParameterRefused`` as the worker refuses it, ``no_worker`` where none holds the document."""
-        from cad.engine.parameters import ParameterRefused
-        from cad.engine.previewing import last_line
+        from cad._engine.parameters import ParameterRefused
+        from cad._engine.previewing import last_line
 
         if not isinstance(values, dict) or not all(isinstance(name, str) for name in values):
             raise ValueError('a preview is {"values": {name: number, ...}, "page": token}')

@@ -12,7 +12,7 @@ FILE = "started.json"
 
 def read() -> dict[str, Any]:
     """The record, ``{"release", "before"}``; ``{}`` where there is none."""
-    from cad.engine.places import state_dir
+    from cad._state.places import state_dir
 
     try:
         found = json.loads((state_dir() / FILE).read_text(encoding="utf-8"))
@@ -25,7 +25,7 @@ def note(release: str) -> None:
     """``release`` written as the one the server last started as, where the record names another, which it keeps
     as ``before``. Never a reason a server does not start: a state folder it cannot write is left as it is."""
     from cad._internal.atomic_replace import write_bytes_atomic
-    from cad.engine.places import state_dir
+    from cad._state.places import state_dir
 
     found = read().get("release")
     if found == release:

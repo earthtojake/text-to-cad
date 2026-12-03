@@ -12,8 +12,8 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from cad.engine.api import build_script, stop
-from cad.engine.profiling import describe
+from cad._engine.api import build_script, stop
+from cad._engine.profiling import describe
 
 
 class ProfilingTest(unittest.TestCase):
@@ -36,7 +36,7 @@ class ProfilingTest(unittest.TestCase):
     def stop_everything() -> None:
         import time
 
-        from cad.engine import record, workers
+        from cad._engine import record, workers
 
         stop()
         workers.retire_all()
@@ -143,7 +143,7 @@ class QuietTest(unittest.TestCase):
         import threading
         import time
 
-        from cad.engine.profiling import Profile, quiet
+        from cad._engine.profiling import Profile, quiet
 
         recording = [False]
         ran: list[bool] = []

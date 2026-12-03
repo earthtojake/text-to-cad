@@ -23,7 +23,7 @@ class ParityTest(unittest.TestCase):
         import build123d as bd
         import cad._libcad
 
-        from cad.engine import api
+        from cad._engine import api
 
         if cad._libcad.unavailable():
             raise unittest.SkipTest(f"libcad does not load here: {cad._libcad.unavailable()}")
@@ -42,7 +42,7 @@ class ParityTest(unittest.TestCase):
     def _written(self, source: Path, kind: str) -> tuple[bytes, bytes]:
         """``source`` exported to ``kind`` by libcad (``_by_occt``) and by the kernel's writers
         (``worker._export``)."""
-        from cad.engine import api, worker
+        from cad._engine import api, worker
 
         stem = source.suffix[1:]
         occt, kernel = self.folder / f"occt-{stem}.{kind}", self.folder / f"kernel-{stem}.{kind}"
@@ -61,7 +61,7 @@ class ParityTest(unittest.TestCase):
                     self.assertEqual(occt, kernel, f"{source.name} to {kind}: libcad's bytes and the kernel's")
 
     def test_an_export_libcad_does_not_write_is_the_kernel_s(self) -> None:
-        from cad.engine import api
+        from cad._engine import api
 
         for extra in ({"tolerance": 0.5}, {"draw": True}):
             with self.subTest(extra=extra):

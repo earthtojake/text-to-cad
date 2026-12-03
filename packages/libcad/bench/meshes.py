@@ -25,13 +25,22 @@ from typing import Any
 
 import numpy as np
 
-from cad.engine.arithmetic import matmul, norm
-from cad.engine.document import material_color, material_from_json
-from cad.engine.export.mesh import DEFAULT_COLOR
-from cad.engine.formats.gltf import (_COMPRESSED, _Z_UP, GltfError, _accessor, _buffers, _chunks, _local, _triangles,
-                                     material_of)
-from cad.engine.ids import stamp
-from cad.engine.mesh_format import Mesh
+from cad._engine.arithmetic import matmul, norm
+from cad._engine.document import material_color, material_from_json
+from cad._engine.export.mesh import DEFAULT_COLOR
+from cad._engine.formats.gltf import (
+    _COMPRESSED,
+    _Z_UP,
+    GltfError,
+    _accessor,
+    _buffers,
+    _chunks,
+    _local,
+    _triangles,
+    material_of,
+)
+from cad._engine.ids import stamp
+from cad._engine.mesh_format import Mesh
 
 __all__ = ["convert", "read"]
 
@@ -75,8 +84,8 @@ def _prototype(index: int, name: str, mesh: Mesh, color: Any, face_colors: dict[
 
 
 def _stl(path: Path) -> tuple[list[tuple], list[tuple], dict[str, Any]]:
-    from cad.engine.formats.stl import read_stl
-    from cad.engine.reader import _welded
+    from cad._engine.formats.stl import read_stl
+    from cad._engine.reader import _welded
 
     points, triangles = _welded(read_stl(path))
     part = (path.stem, mesh_of(points, triangles), None, {}, None, {})
@@ -84,8 +93,8 @@ def _stl(path: Path) -> tuple[list[tuple], list[tuple], dict[str, Any]]:
 
 
 def _threemf(path: Path) -> tuple[list[tuple], list[tuple], dict[str, Any]]:
-    from cad.engine.formats.meshes import build_of, painted
-    from cad.engine.formats.threemf import read_3mf
+    from cad._engine.formats.meshes import build_of, painted
+    from cad._engine.formats.threemf import read_3mf
 
     model = read_3mf(path)
     parts = []
@@ -101,7 +110,7 @@ def _look_color(value: dict | None) -> tuple:
     """A look's linear RGBA: its material JSON's PBR colour (sRGB) back to linear, its opacity (1
     where it has none) -- without ``bd_materials``, for a mesh file read where it is not installed,
     the colour straight from the JSON the round trip above would rebuild."""
-    from cad.engine.colors import srgb_to_linear
+    from cad._engine.colors import srgb_to_linear
 
     try:
         return material_color(material_from_json(value))
@@ -218,7 +227,7 @@ def _read(path: Path, gltf: dict[str, Any], buffers: list[bytes]) -> Read:
 
     # A node listed by several parents (or one parent several times) is placed once for each, so
     # a small file can name an exponential tree: bounded as a document's assembly is.
-    from cad.engine.document import MAX_ASSEMBLY_DEPTH, MAX_OCCURRENCES
+    from cad._engine.document import MAX_ASSEMBLY_DEPTH, MAX_OCCURRENCES
 
     visited = 0
 
@@ -292,9 +301,9 @@ def read(path: Any) -> Any:
     """The mesh file at ``path`` (``.stl``, ``.3mf``, ``.glb``) as an ``export.Source`` (see the
     module docstring). A file that does not read as its suffix says, or holds no triangle, is
     refused by name (``ExportRefused``)."""
-    from cad.engine.export import ExportRefused, Source
-    from cad.engine.formats.stl import StlError
-    from cad.engine.formats.threemf import ThreeMfError
+    from cad._engine.export import ExportRefused, Source
+    from cad._engine.formats.stl import StlError
+    from cad._engine.formats.threemf import ThreeMfError
 
     path = Path(path)
     kind = _KINDS[path.suffix.lower()]
@@ -323,8 +332,8 @@ def shaded(mesh: Any) -> Any:
     its range of triangles."""
     if mesh.normals is not None:
         return mesh
-    from cad.engine.formats.buffer import CREASED_MAX, _unit_normals, creased_normals
-    from cad.engine.mesh_format import Mesh
+    from cad._engine.formats.buffer import CREASED_MAX, _unit_normals, creased_normals
+    from cad._engine.mesh_format import Mesh
 
     corners = np.asarray(mesh.positions, np.float64)[np.asarray(mesh.indices, np.int64)].reshape(-1, 3, 3)
     normals = creased_normals(corners) if len(corners) <= CREASED_MAX else np.repeat(_unit_normals(corners), 3, axis=0)
@@ -337,7 +346,7 @@ def shaded(mesh: Any) -> Any:
 def convert(source: Any, destination: Any) -> int:
     """The mesh file at ``source`` written as ``destination``'s kind (its suffix), as ``cad export`` wrote it; the
     file's size. Refused (``ExportRefused``) as that export refused it."""
-    from cad.engine.export import ExportRefused, refused, translate
+    from cad._engine.export import ExportRefused, refused, translate
 
     why = refused(source, destination)
     if why:

@@ -24,17 +24,17 @@ from unittest import mock
 
 import numpy as np
 
-from cad.engine import build as engine_build
-from cad.engine import hulls
-from cad.engine.describe import describe
-from cad.engine.export import Source
-from cad.engine.export import mjcf
+from cad._engine import build as engine_build
+from cad._engine import hulls
+from cad._engine.describe import describe
+from cad._engine.export import Source
+from cad._engine.export import mjcf
 
 # An L-shaped bracket (two 40 x 10 x 10 mm arms meeting at the origin) turning about Z on a block that sits in its
 # inner corner, 5 mm clear of both arms.
 BRACKET = """
 import build123d as bd
-from cad.engine import model
+from cad._engine import model
 
 
 @model("XBF/bracket.xbf")
@@ -107,7 +107,7 @@ class DecomposeTest(_Folder):
 
         path = self.build()
         made = spec(path)
-        with mock.patch("cad.engine.hulls._decompose", stand_in):
+        with mock.patch("cad._engine.hulls._decompose", stand_in):
             geoms = decompose(made, "bracket/bracket")
         self.assertEqual([geom.name for geom in geoms], ["bracket_hull0", "bracket_hull1"])
         self.assertEqual([geom.meshname for geom in geoms], ["bracket_hull0", "bracket_hull1"])
@@ -116,14 +116,14 @@ class DecomposeTest(_Folder):
         self.assertEqual(made.compile().nmesh, 4)
         # At most 16 hulls by default; a second spec of the document finds them in the cache and cuts nothing.
         self.assertEqual(self.calls, [[{"maxHulls": 16}]])
-        with mock.patch("cad.engine.hulls._decompose", stand_in):
+        with mock.patch("cad._engine.hulls._decompose", stand_in):
             decompose(spec(path), "bracket")
         self.assertEqual(self.calls, [[{"maxHulls": 16}]], "the second decomposition found the hulls kept")
         # Read from an MJCF, the part is the mesh its collision uses, read from its file in metres.
         out = self.folder / "robot" / "bracket.xml"
         mjcf.write_description(describe(Source.read(path).view()), out)
         read = spec(out)
-        with mock.patch("cad.engine.hulls._decompose", stand_in):
+        with mock.patch("cad._engine.hulls._decompose", stand_in):
             geoms = decompose(read, "bracket", max_hulls=2, threshold=0.1)
         self.assertEqual(self.calls[-1], [{"maxHulls": 2, "threshold": 0.1}])
         np.testing.assert_allclose(cut[-1].min(axis=0), [0, 0, 0], atol=1e-6)

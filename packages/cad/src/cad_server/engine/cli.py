@@ -35,7 +35,7 @@ import sys
 from pathlib import Path
 from typing import Any, Callable
 
-from cad.engine import said as _said
+from cad._engine import said as _said
 from cad_server._internal.cli_errors import Failure
 
 __all__ = ["VERBS", "Failed", "answered", "build_parser", "linked", "main", "parser_for", "run",
@@ -99,7 +99,7 @@ def _export_arguments(export: argparse.ArgumentParser, document_type: str | None
     export.add_argument("--as", dest="as_", choices=tuple(MODEL_KINDS), metavar="KIND",
                         help="the kind DST is (step, glb, stl, 3mf, dxf, xbf, mjcf, urdf): DST says it, and the two "
                              "must agree")
-    from cad.engine.export import MAX_ANGLE, MIN_ANGLE, MIN_TOLERANCE
+    from cad._engine.export import MAX_ANGLE, MIN_ANGLE, MIN_TOLERANCE
 
     export.add_argument("--tolerance", type=float, metavar="MM",
                         help=f"mesh a .glb, an .stl or a .3mf to within this absolute tolerance, in mm (at least "
@@ -144,7 +144,7 @@ def _inspect_arguments(parser: argparse.ArgumentParser, document_type: str | Non
                              "REF's answer is JSON)")
     parser.add_argument("document", help=_source_help(
         document_type, "an .xbf or a STEP; a GLB says its nodes, meshes and animations") + _LINKED)
-    parser.add_argument("ref", nargs="?", help="[FILE#][OWNER/]ELEMENT or [FILE#]OWNER (cad.engine.refs; FILE a "
+    parser.add_argument("ref", nargs="?", help="[FILE#][OWNER/]ELEMENT or [FILE#]OWNER (cad._engine.refs; FILE a "
                                                "share's link too): OWNER a "
                                                "part's or an assembly's label, or its occurrence path (hand/finger.2); "
                                                "ELEMENT an element name (f:..., e:..., v:...) or face N (edge, vertex). "
@@ -190,7 +190,7 @@ def _unquoted(prog: str) -> Callable[[list[str]], None]:
 
 
 def _snapshot_arguments(parser: argparse.ArgumentParser, document_type: str | None = None) -> argparse.ArgumentParser:
-    from cad.engine import snapshot
+    from cad._engine import snapshot
 
     if hasattr(parser, "screens"):
         parser.screens.append(_unquoted(parser.prog))
@@ -254,7 +254,7 @@ def _snapshot_arguments(parser: argparse.ArgumentParser, document_type: str | No
 def _snapshot(args: argparse.Namespace, prog: str = "cad snapshot") -> int:
     """``cad snapshot``: the verb run from its parsed flags (``snapshot.snapshot`` through ``api.snapshot``); a
     failure raised as ``Failed``, which the command says (``answered``)."""
-    from cad.engine import snapshot
+    from cad._engine import snapshot
 
     _standard_input(args)
     args.document = linked(args.document)
@@ -267,7 +267,7 @@ def _snapshot(args: argparse.Namespace, prog: str = "cad snapshot") -> int:
         raise Failed("the following arguments are required: SRC, OUT.png (or --job PACKET)", 2, "usage")
     if snapshot.by_id(args.document):
         return _snapshot_held(args, prog)
-    from cad.engine import api
+    from cad._engine import api
 
     try:
         # The verb as a function (``api.snapshot``), which checks the flags as ``snapshot`` does.
@@ -293,7 +293,7 @@ def _snapshot(args: argparse.Namespace, prog: str = "cad snapshot") -> int:
 def _snapshot_held(args: argparse.Namespace, prog: str) -> int:
     """``cad snapshot ID OUT.png``: the document the engine holds of that id, drawn from the
     memory of the worker holding it (``api.snapshot``); nothing is built."""
-    from cad.engine import api, snapshot
+    from cad._engine import api, snapshot
 
     try:
         drawn = api.snapshot(args.document, args.out, display=args.display, camera=args.camera, grid=args.grid,
@@ -321,7 +321,7 @@ def _snapshot_job(args: argparse.Namespace, prog: str) -> int:
     is this computer's copy of it (``_linked_inputs``), where no SRC is drawn in their place."""
     import time
 
-    from cad.engine import api, snapshot
+    from cad._engine import api, snapshot
 
     if args.out is not None:
         raise Failed(f"--job writes the pictures its outputs name, so it takes no OUT ({args.out}); --out DIR is the "
@@ -382,7 +382,7 @@ def _own_page(text: str) -> str:
     never started for one: with none running, the link is no page of it."""
     from urllib.parse import urlsplit
 
-    from cad.engine.ids import is_id
+    from cad._engine.ids import is_id
 
     head, hashed, selector = text.strip().partition("#")
     try:
@@ -394,7 +394,7 @@ def _own_page(text: str) -> str:
     if parts.scheme not in ("http", "https") or parts.hostname not in ("127.0.0.1", "localhost", "::1") or port is None \
             or not is_id(ident):
         return text
-    from cad.engine.client import request
+    from cad._engine.client import request
 
     try:
         answer = request({"op": "http"}, start=False)
@@ -526,13 +526,13 @@ def answered(runner: Callable[[argparse.Namespace, str], int], args: argparse.Na
 
 
 def found_here() -> None:
-    """What the library's verbs (``cad.engine.api``) ask of this command, set as it starts: where a document id's
+    """What the library's verbs (``cad._engine.api``) ask of this command, set as it starts: where a document id's
     file is (``api.LOCATE``: the library's files, every one a page opened, then where a build said it wrote one), what a
 live worker holds of a model (``api.LIVE``, from the workers' record) and the Python of the
     kernel's environment for a process whose own holds none (``api.KERNEL``: the installation's base, made here on
     first need, each line of its making said on stderr); and the part count of an xbf an export wrote
     (``api.WROTE``)."""
-    from cad.engine import api
+    from cad._engine import api
 
     def located(ident: str) -> str | None:
         from cad_server.engine.library import Library
@@ -574,12 +574,12 @@ def told_state(source: Any, doing: str) -> None:
     """A model document read by its id, said once on stderr once a verb has read it, when its last
     run failed, so the previous good build is read: from what a live worker holds of it
     (``api.LIVE``). The verb goes on: a notice, never a refusal, and nothing reruns."""
-    from cad.engine.ids import is_id
+    from cad._engine.ids import is_id
 
     ident = os.fspath(source).partition("#")[0]
     if not is_id(ident):
         return
-    from cad.engine import api
+    from cad._engine import api
 
     model = api._live(ident)
     words = state_notice(model, doing) if isinstance(model, dict) else None
@@ -603,9 +603,9 @@ def _export(args: argparse.Namespace, prog: str) -> int:
     to its destination (``api.export`` refuses any other source); with ``--json``, what was written
     as one JSON object."""
     from cad._internal.verbs import one_file
-    from cad.engine import api
-    from cad.engine.addresses import key
-    from cad.engine.export import ExportRefused
+    from cad._engine import api
+    from cad._engine.addresses import key
+    from cad._engine.export import ExportRefused
 
     try:
         for destination in args.destinations:
@@ -629,7 +629,7 @@ def _export(args: argparse.Namespace, prog: str) -> int:
 
 
 def _serve(args: argparse.Namespace, prog: str) -> int:
-    from cad.engine import api
+    from cad._engine import api
 
     try:
         print(api.serve(args.document, args.port).url)
@@ -653,8 +653,8 @@ def inspect_main(argv: list[str] | None = None, prog: str = "cad inspect") -> in
 
 
 def _inspect(args: argparse.Namespace, prog: str) -> int:
-    from cad.engine import api
-    from cad.engine.addresses import parts
+    from cad._engine import api
+    from cad._engine.addresses import parts
 
     # A share's link, as DOC or as a ref's FILE: this computer's copy of it, a selector after it the same there.
     args.document, args.ref = linked(args.document), linked(args.ref, ref=True)
@@ -699,7 +699,7 @@ def _rebuild(closure: dict, path: Path) -> None:
     the ``.xbf``'s own folder where none is), each judged by its path's text first, and only a
     regular file; a path the record names outside it is said, never touched: a record can name any
     path, a device or a file of the person's among them."""
-    from cad.engine import previous
+    from cad._engine import previous
     from cad_server import sharing
 
     if path.suffix.lower() != ".xbf":
@@ -756,7 +756,7 @@ def _parts(paths: list[str]) -> str:
     return f"{len(paths)} parts: {', '.join(paths[:shown])} and {len(paths) - shown} more"
 
 
-# Why a parameter cannot be previewed at another value, in a line's words (``cad.engine.parameters.REASONS``).
+# Why a parameter cannot be previewed at another value, in a line's words (``cad._engine.parameters.REASONS``).
 _NOT_WRITABLE = {"no_worker": "read-only until its script runs again",
                  "shared": "read-only: declared in another file",
                  "expression": "read-only: no plain number of its own in the code"}
@@ -840,7 +840,7 @@ def summary_text(summary: dict[str, Any]) -> str:
         if declared.get("scaled"):
             lines.append(f"  scaled to a declared mass: {_parts(declared['scaled'])}")
     if summary.get("untextured"):  # texture maps on a mesh with no UVs: drawn as the scalar look
-        from cad.engine.document import untextured_maps
+        from cad._engine.document import untextured_maps
 
         lines.append("textures    not drawn yet: these parts wear their material's scalar look")
         lines.extend(f"  {row['part']}: {untextured_maps(row['materials'])}" for row in summary["untextured"])
@@ -905,11 +905,11 @@ def _status(args: argparse.Namespace, _prog: str) -> int:
     script's worker the record lists (``engine.live.LiveModels.models``: its script, state, memory, how long since
     it was used, whether a page watches it). Read from the record and the viewer's door; nothing is started, and
     nothing running is a line, never a failure."""
-    from cad.engine import record
-    from cad.engine.client import request, sweep
+    from cad._engine import record
+    from cad._engine.client import request, sweep
     from cad_server.engine.live import LiveModels
 
-    from cad.engine import places
+    from cad._state import places
 
     _told_swept(sweep(stop=False))
     if places.workers_dir().is_dir():  # a record to read: its dead entries removed first; none, nothing made
@@ -937,8 +937,8 @@ def _told_swept(swept: dict[str, list[str]]) -> None:
 def _stop(args: argparse.Namespace, prog: str) -> int:
     """``cad stop``: every script's worker asked to retire (it finishes what it is doing, then exits), and the
     viewer stopped, whatever release runs it; ``--workers``, the workers alone."""
-    from cad.engine import workers
-    from cad.engine.client import sweep
+    from cad._engine import workers
+    from cad._engine.client import sweep
 
     retired = workers.retire_all()
     swept: dict[str, list[str]] = {"stopped": [], "removed": []}
@@ -1039,7 +1039,7 @@ def status_text(viewer: dict[str, Any] | None, workers: list[dict[str, Any]], ca
         doing = str(worker.get("state") or "")
         frame = worker.get("progress")
         if doing == "building" and frame:
-            from cad.engine.progress import describe
+            from cad._engine.progress import describe
 
             doing = f"building {describe(frame)}"
         lines.append(f"  {name:<{width}}  {str(worker.get('pid')):>6}  {doing}  {_gb(worker.get('rssMb')):>7}  "

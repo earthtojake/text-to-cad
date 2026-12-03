@@ -1,5 +1,5 @@
 """The engine's one router for a test (``http_app.CadApp``), the one way a test builds it: the class the engine's own
-``EngineApp.default_app`` builds, over an engine's server held in this process (``cad.engine.serve.Server``, its
+``EngineApp.default_app`` builds, over an engine's server held in this process (``cad._engine.serve.Server``, its
 meshing inline and no daemon behind it, so it builds nothing, previews nothing and updates nothing), whose files are
 the ones the test names.
 
@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from cad.engine.serve import Server
+from cad._engine.serve import Server
 from cad_server.viewer.http_app import CadApp
 
 

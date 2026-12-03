@@ -84,7 +84,7 @@ def main(argv: Sequence[str] | None = None, *, prog: str = DEFAULT_PROG) -> int:
         from cad_server.cli import auto_update as switch
 
         return switch.switch(args.action, prog=f"{prog} auto")
-    from cad.engine import client
+    from cad._engine import client
     from cad_server._internal import auto_update
     from cad_server._internal.cli_errors import Failure, classify, write
 
@@ -200,7 +200,7 @@ def step(attempt: dict[str, Any], was: str, told_of: set[str], *, server: bool) 
 
 def log_line() -> str:
     """``; its log: <the worker's log>`` where there is one, else nothing."""
-    from cad.engine.places import state_dir
+    from cad._state.places import state_dir
     from cad_server._internal import auto_update
 
     log = state_dir() / auto_update.LOG

@@ -180,7 +180,7 @@ def deadline() -> float | None:
 
 
 def _folder() -> Path:
-    from cad.engine.places import state_dir
+    from cad._state.places import state_dir
 
     return state_dir()
 
@@ -483,7 +483,7 @@ def _begin(told, *, now: float | None = None) -> tuple[subprocess.Popen | None, 
     folder's lock is held (``now``, a test's clock, in its place), as ``auto_update._claim`` reads it: read before, a
     server that waited for the lock would find the run another began later than its own now, which ``_stale`` takes
     for a clock set back, and begin a second."""
-    from cad.engine.places import detached
+    from cad._state.places import detached
     from cad_server._internal import auto_update
 
     version = _version()

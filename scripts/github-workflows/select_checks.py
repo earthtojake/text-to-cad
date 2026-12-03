@@ -209,7 +209,7 @@ RULES: tuple[Rule, ...] = (
     Rule(("packages/libcad/**",), PACKAGE_CONSUMERS | select(flags=["libcad"])),
     Rule(("packages/cad/src/cad/_libcad/**",), select(flags=["libcad"])),  # its loader, which cad carries
     Rule(("packages/libcad/licenses/**",), select(flags=["web_client"])),  # the viewer's asset script ships them
-    Rule(tuple(f"packages/cad/src/cad/engine/{path}" for path in (
+    Rule(tuple(f"packages/cad/src/cad/_engine/{path}" for path in (
         "mesh.py", "mesh_format.py", "document.py", "mechanism.py", "kernel/bounds.py", "export/**",
         "step_style.py")),
         select(flags=["libcad"])),
@@ -258,7 +258,7 @@ RULES: tuple[Rule, ...] = (
         "cli/update.py", "cli/server.py", "_internal/cli_errors.py")),
         select(flags=["installer"])),
     # ...and the client, which waits for the next release's server while the update switches.
-    Rule(("packages/cad/src/cad/engine/client.py",), select(flags=["installer"])),
+    Rule(("packages/cad/src/cad/_engine/client.py",), select(flags=["installer"])),
     # The one-line installer: the docs site serves copies of install.sh, install.ps1 and install.py. Its own
     # tests (tests/python/global/test_install_script.py) are a light contract: static runs them on every change.
     Rule(("scripts/install/install.sh", "scripts/install/install.ps1", "scripts/install/install.py"),

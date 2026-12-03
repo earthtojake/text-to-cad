@@ -6,8 +6,8 @@ in ``cad.registry``. A
 producer's matcher reads the returned value's type names and modules alone -- ``build123d``'s
 ``Shape`` anywhere in its class's ancestry -- so asking which producer takes a value imports no
 kernel. The writer is the engine code the file comes from: the XCAF document the engine makes of
-the shape (``cad.engine.document``), and each other file a translation of it
-(``cad.engine.export.translate``).
+the shape (``cad._engine.document``), and each other file a translation of it
+(``cad._engine.export.translate``).
 """
 
 from __future__ import annotations
@@ -46,11 +46,11 @@ _ACCEPTS = "a build123d Shape a model returns"
 # A STEP is placements only: the mechanism and its configuration sequences stay in the engine's document.
 _STEP = ("geometry", "assembly", "names", "colours", "materials", "element names")
 _DOCUMENT = (*_STEP, "mechanism", "configuration sequences")
-_TRANSLATE = "cad.engine.export.translate"
+_TRANSLATE = "cad._engine.export.translate"
 
 PRODUCERS: tuple[Producer, ...] = (
     # The engine's own document, held in its memory and saved as its .xbf: what every model makes.
-    Producer("xbf", "build123d", _ACCEPTS, is_shape, "cad.engine.document",
+    Producer("xbf", "build123d", _ACCEPTS, is_shape, "cad._engine.document",
              (*_DOCUMENT, "animations", "build closure")),
     Producer("step", "build123d", _ACCEPTS, is_shape, _TRANSLATE, _STEP),
     Producer("glb", "build123d", _ACCEPTS, is_shape, _TRANSLATE,

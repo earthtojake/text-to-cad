@@ -22,11 +22,11 @@ Molding's and a sheet's plane geometry are numpy alone too (`cad/_internal/moldi
 `cad/_internal/sheet_plane.py`), measured with by the build123d integration alone.
 
 **Where exact geometry is measured.** By its caller, from the file: the caller resolves the options
-(`manufacturing.options`) and asks `cad.engine.api.check`, which measures a STEP's or an xbf's file -- a model's,
+(`manufacturing.options`) and asks `cad._engine.api.check`, which measures a STEP's or an xbf's file -- a model's,
 its `.xbf` -- in a process of its own, held to a check's limits (below), the caller's Python where it holds the
 kernel, else the kernel's environment's (for the `cad` command, the installation's base), and answers the report,
 which the caller finishes into its result (`manufacturing.finish`). The same check of the same bytes is answered
-from the result kept on disk (`cad.engine.checks.Disk`), in any process, measuring nothing.
+from the result kept on disk (`cad._engine.checks.Disk`), in any process, measuring nothing.
 
 Each part is measured on a copy that shares nothing with the document read (`_dfm_brep.of_source`), its result
 equal to the same document's read from its file. Each clean result is kept on disk by the file's bytes' digest
@@ -1099,7 +1099,7 @@ a nested one too (16 deep at most; an entity on layer 0 of a block takes the ref
 whatever its sides' lengths: a circle, a closed spline, a full ellipse, a closed polyline. The other pieces
 are chained end to end: ends drawn at one point (within 0.0001 mm) are one, and only ends left dangling by
 that are joined across a gap of up to 0.01 mm -- so a side, a stub or a fillet shorter than the join is a
-side, never an open contour. A layer's intent is its name's (`cad.engine.export.dxf.layer_intent`, by whole
+side, never an open contour. A layer's intent is its name's (`cad._engine.export.dxf.layer_intent`, by whole
 tokens) and its layer table's: a flat pattern export's bend-extent lines (Inventor's `IV_TANGENT`, a
 `BEND_EXTENT` layer) and its marks (`IV_ARC_CENTERS`, `IV_TOOL_CENTER`, `IV_FEATURE_PROFILES`) are reference,
 neither cut nor a bend's centre line. A line, an arc or a circle is read where it

@@ -48,8 +48,8 @@ def engine_one(path: Path, cache: Path | None = None) -> dict:
     sys.path.insert(0, str(HERE.parent / "bench"))
     import reference
     from facts import Topology  # the engine's facts as its Python measured them, the reference (bench/facts.py)
-    from cad.engine.document import Loaded
-    from cad.engine.mesh import shape_bytes
+    from cad._engine.document import Loaded
+    from cad._engine.mesh import shape_bytes
 
     if path.suffix.lower() in (".step", ".stp"):
         found, parts = reference.step_read(path)

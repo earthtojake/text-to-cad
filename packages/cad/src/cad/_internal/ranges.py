@@ -107,9 +107,9 @@ def ranges_for(document_type: str) -> Any:
 
         of = refuse_other(document_type, source)
         try:
-            from cad.engine.describe import describe
-            from cad.engine.export import Source
-            from cad.engine.ranges import sweep, unknown
+            from cad._engine.describe import describe
+            from cad._engine.export import Source
+            from cad._engine.ranges import sweep, unknown
         except ModuleNotFoundError as error:
             _missing(error)
             raise
@@ -201,7 +201,7 @@ NEAR_SAID = 3
 
 
 def _words(found: Any) -> str:
-    from cad.engine.ranges import closing, volume
+    from cad._engine.ranges import closing, volume
 
     def end(name: str, value: float | None, own: float | None, contact: Any, clash: Any) -> str:
         if contact is None:
@@ -268,7 +268,7 @@ class _readable:
 
         if is_file(self.source):
             return Path(self.source).expanduser(), None
-        from cad.engine.api import export
+        from cad._engine.api import export
 
         ident = getattr(self.source, "id", None) or str(self.source)
         self.folder = tempfile.TemporaryDirectory(prefix="cad-ranges-")

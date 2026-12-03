@@ -149,7 +149,7 @@ mujoco = [
 # library loaded with ctypes, numpy its one dependency, MIT; about 1.5-3.5 MB. Bounded to the 1.0 line: the hulls
 # are a function of CoACD's release (the decomposer's cache key names the line) and its ctypes entry point's
 # arguments are positional. Where an environment lacks it, the engine makes this extra's environment on first need
-# for the decomposer (cad.engine.hulls). CoACD publishes abi3 wheels for macOS arm64, Linux x86_64 and aarch64
+# for the decomposer (cad._engine.hulls). CoACD publishes abi3 wheels for macOS arm64, Linux x86_64 and aarch64
 # (manylinux: glibc) and Windows x86_64 alone, and no sdist, so the extra installs it only there: anywhere else (an
 # Intel Mac, Windows on ARM) it installs nothing, and a musl Linux, which no marker tells apart, cannot install it;
 # there a decomposition the cache does not hold is refused, naming the extra and the platform.
@@ -202,8 +202,8 @@ include = ["cad", "cad.*", "cadgen", "cad_server", "cad_server.*", "cad_mcp", "c
 [tool.setuptools.package-data]
 cad = ["py.typed", "*.pyi"]
 # The engine's look lights the regular display modes with this environment image, which the
-# engine serves to the viewer and the OCCT stills read (cad.engine.render.look).
-"cad.engine.render" = ["studio.hdr"]
+# engine serves to the viewer and the OCCT stills read (cad._engine.render.look).
+"cad._engine.render" = ["studio.hdr"]
 # _runtime holds what the server serves that is not Python: the viewer's built client that
 # `cad viewer` serves and the CAD app page its MCP endpoint serves. It is data, not a subpackage (no
 # __init__), and it is found at call time by cad_server.assets. Verified by

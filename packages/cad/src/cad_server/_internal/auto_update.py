@@ -70,7 +70,7 @@ doctor`` and the viewer's update button (``button``) show, with the worker's log
 folder's lock: the claim, the worker's beat, ``dismiss``, ``report``. While the
 worker switches releases (``switching``, the phase it keeps once nothing is in use) a ``cad`` command that finds no
 server waits for the next
-(``cad.engine.client.SWITCHING``), and a server of the release being left starts none in its place (``leaving``). A
+(``cad._engine.client.SWITCHING``), and a server of the release being left starts none in its place (``leaving``). A
 worker silent for ``LOST_SECONDS`` is taken for lost; should it wake, it writes no outcome over another attempt's
 record.
 
@@ -171,7 +171,7 @@ def choose(known: Any, version: str) -> str | None:
 
 
 def _data() -> Path:
-    from cad.engine.places import state_dir
+    from cad._state.places import state_dir
 
     return state_dir()
 
@@ -840,7 +840,7 @@ def _start(wanted: str | None, *, automatic: bool, start: bool,
     worker starts from that very release (``from_cache``), told what the record names (``helper_command``), outside
     any Windows app package (``places.outside_package``). ``waiting``: the process that waits on the attempt
     (``spared``)."""
-    from cad.engine.places import detached, outside_package
+    from cad._state.places import detached, outside_package
 
     found = global_install()
     if found is None or blocked(found) is not None:
@@ -973,7 +973,7 @@ def believed(found: dict[str, Any], now: float) -> bool:
 def switching(now: float | None = None) -> bool:
     """Whether an update is between two servers now: the attempt underway (``underway``) has stopped the server, or
     is about to, and is upgrading cad and starting the next, or repairing it (its ``phase``, ``switching``). A ``cad``
-    command that finds no server then waits for the one the update starts (``cad.engine.client.SWITCHING``). Never
+    command that finds no server then waits for the one the update starts (``cad._engine.client.SWITCHING``). Never
     raises."""
     try:
         found = underway(now)
@@ -996,7 +996,7 @@ def leaving(now: float | None = None) -> bool:
     ``LEAVING_SECONDS``. The server the update stopped is gone or going, and the next to start is the next release's:
     a server of this release started in between (a ``cad server start`` at that moment) would run from files uv is
     replacing, and hold them on Windows. So it starts none (``cad_server.engine.service.main``), and its starter
-    launches none meanwhile and waits for the server that answers (``cad.engine.client.LEAVING``): the worker starts
+    launches none meanwhile and waits for the server that answers (``cad._engine.client.LEAVING``): the worker starts
     the next release's, or, where that does not run, the one of whatever release its repair leaves. Never for the
     worker's own commands (``WORKER_ENV``): it checks the release before by starting its server where its repair goes
     back to it. Never raises."""

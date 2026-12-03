@@ -65,7 +65,7 @@ MIRRORS: dict[str, tuple[str, str]] = {
     **{f"inspect {document_type} --ranges": (f"cad.{document_type}", "ranges") for document_type in ("xbf", "step")},
 }
 
-# The engine snapshot's options (``cad.engine.snapshot``): ``out_folder`` is ``--out DIR``, a job's folder.
+# The engine snapshot's options (``cad._engine.snapshot``): ``out_folder`` is ``--out DIR``, a job's folder.
 SNAPSHOT = frozenset({"document", "out", "job", "out_folder", "display", "grid", "preview", "camera", "width",
                       "height", "size_profile", "pose", "annotation", "measurements", "json"})
 
@@ -217,12 +217,12 @@ class Manifest(unittest.TestCase):
                         "sdf", "sdf validate", "sdf snapshot", "xbf export", "step export", "urdf validate",
                         "kicad_pcb drc", "kicad_sch erc", "model export", "orcaslicer presets"):
             self.assertNotIn(command, _commands())
-        for module in ("cad_server.cli.build", "cad.engine.shape_input", "cad_server.cli.step_build", "cad_server.cli.step_snapshot", "cad_server.cli.stl_build",
+        for module in ("cad_server.cli.build", "cad._engine.shape_input", "cad_server.cli.step_build", "cad_server.cli.step_snapshot", "cad_server.cli.stl_build",
                        "cad_server.cli.where", "cad_server.cli.store", "cad_server.cli.daemon", "cad_server.cli.daemon_status", "cadgen.store", "cadgen.daemon",
                        "cad_server.cli.install", "cad_server.cli.mcp", "cad_server.cli.inspect", "cad_server.cli.urdf_validate",
                        "cad_server.cli.sdf_validate", "cad_server.cli.srdf_validate", "cad_server.kicad.schematic",
-                       "cad_server.cli.mjcf", "cad.mjcf", "cad.engine.mjcf_source", "cad_server.cli.retired",
-                       "cad_server._internal.leftovers", "cad_server.cli.sdf", "cad.sdf", "cad.engine.sdf_source",
+                       "cad_server.cli.mjcf", "cad.mjcf", "cad._engine.mjcf_source", "cad_server.cli.retired",
+                       "cad_server._internal.leftovers", "cad_server.cli.sdf", "cad.sdf", "cad._engine.sdf_source",
                        "cad_server.cli.xbf", "cad_server.cli.step", "cad_server.cli.urdf", "cad_server.cli.model",
                        "cad_server.cli.serve",
                        "cad_server.cli.orcaslicer"):
@@ -316,7 +316,7 @@ class Manifest(unittest.TestCase):
                     cli.main(list(argv))
                 self.assertEqual(caught.exception.code, 2)
                 self.assertIn("unrecognized arguments: --no-daemon", err.getvalue())
-        from cad.engine import api
+        from cad._engine import api
 
         for verb in (api.export, api.snapshot):
             self.assertIn("daemon", inspect.signature(verb).parameters)

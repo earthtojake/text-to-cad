@@ -3,7 +3,7 @@
 A page of [the engine's documentation](README.md). A name in bold in parentheses, such as (**Kinematics**), is another page or a named paragraph of one: the index says which.
 
 A client reaches the viewer on POSIX through named pipes in the engine's folder, never a socket
-(the library's `cad.engine.door`): agents run commands in sandboxes that refuse every socket, local ones too
+(the library's `cad._engine.door`): agents run commands in sandboxes that refuse every socket, local ones too
 (macOS Seatbelt, deny by default, answers `EPERM` to a Unix socket's connect and to a loopback
 port's bind), while they let a command make and open files in its temporary folder, where the
 engine's folder is, FIFOs among them. Windows keeps its loopback port and port file, the token
@@ -71,7 +71,7 @@ engine; its connections' pipes are in the `clients/` folder beside them. The 0.1
   carries the HTTP token to that owner (`{"op": "http"}`), and the HTTP side's token, cookie and
   app-capability rules are as they were.
 
-**An entry's door.** A worker is reached the same way, through its folder in the record (`cad.engine.record`,
+**An entry's door.** A worker is reached the same way, through its folder in the record (`cad._engine.record`,
 in the same folder): `workers/<key>/` (`places.workers_dir`). One pair does it on every system: `door.open_at(folder,
 serve, release=...)` answers there, each connection in a thread of its own, and `door.dial_at(folder)` reaches it,
 or says None at once where nothing answers. On POSIX it is the FIFO door above, `door` in the folder with its

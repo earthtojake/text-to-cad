@@ -16,7 +16,7 @@ where the exception is the caller's mistake rather than the work's (``REASONS``:
 as its own call would (exit 2), not as a failure. Anything else the operation says goes to stderr, untouched.
 
 One more job is the library's own: ``{"job": "export", "order"}``, an export a process with no kernel asks of the
-kernel's environment (``cad.engine.api._by_kernel``), run by the kernel's writers here (``worker._export``). Its
+kernel's environment (``cad._engine.api._by_kernel``), run by the kernel's writers here (``worker._export``). Its
 lines on stdout are JSON, each as it comes: ``{"log"}`` a line of the export's log, ``{"frame"}`` a progress
 frame (``progress.py``), and last ``{"done"}``, what was written, or ``{"failed"}``, its words, with the type a
 refusal was raised as (``worker.refusal``: ``kind``) and a failure's (``type``), as ``api._failed`` reads them.
@@ -36,10 +36,10 @@ __all__ = ["REASONS", "main"]
 #: says each by (``cad_server._internal.cli_errors.REASONS``): told by name, nothing of the engine imported.
 REASONS: dict[tuple[str, str], str] = {
     ("cad._internal.refused", "ArgumentRefused"): "invalid_argument",
-    ("cad.engine.serve", "NotHeld"): "not_found",
-    ("cad.engine.snapshot", "NoSuchFile"): "not_found",
-    ("cad.engine.document", "NoXbf"): "invalid_argument",
-    ("cad.engine.document", "DocumentCompatibilityError"): "invalid_argument",
+    ("cad._engine.serve", "NotHeld"): "not_found",
+    ("cad._engine.snapshot", "NoSuchFile"): "not_found",
+    ("cad._engine.document", "NoXbf"): "invalid_argument",
+    ("cad._engine.document", "DocumentCompatibilityError"): "invalid_argument",
 }
 
 
@@ -100,10 +100,10 @@ def _export(order: dict[str, Any]) -> int:
             answers.write(text + "\n")
             answers.flush()
 
-    from cad.engine import progress as progressing
-    from cad.engine.build import BuildError
-    from cad.engine.export import ExportIncomplete
-    from cad.engine.worker import _export as export, job_progress, refusal
+    from cad._engine import progress as progressing
+    from cad._engine.build import BuildError
+    from cad._engine.export import ExportIncomplete
+    from cad._engine.worker import _export as export, job_progress, refusal
 
     try:
         with progressing.building(job_progress(lambda frame: said({"frame": frame}), order)):

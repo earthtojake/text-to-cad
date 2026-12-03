@@ -30,7 +30,7 @@ from tests.python.support.ids import model_id  # noqa: E402
 SCRIPT = """
 import pathlib
 import build123d as bd
-from cad.engine import model
+from cad._engine import model
 
 pathlib.Path(__file__).with_suffix(".ran").write_text("ran", encoding="utf-8")
 WIDTH = {width}
@@ -49,7 +49,7 @@ if __name__ == "__main__":
 SAID = """
 import sys
 import build123d as bd
-from cad.engine import model
+from cad._engine import model
 
 WIDTH = {width}
 
@@ -92,7 +92,7 @@ def shown(origin: str, ident: str, token: str) -> tuple[int, dict]:
     -- or the refusal."""
     from urllib.parse import quote
 
-    from cad.engine import document
+    from cad._engine import document
 
     def ask(path: str):
         return urllib.request.urlopen(urllib.request.Request(  # noqa: S310 - the engine's own server
@@ -117,7 +117,7 @@ class StoreCase(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls) -> None:
-        from cad.engine import places
+        from cad._state import places
 
         cls.root = Path(os.path.realpath(tempfile.mkdtemp(prefix="engine-store-")))
         cls.addClassCleanup(shutil.rmtree, cls.root, True)
@@ -170,7 +170,7 @@ class StoreCase(unittest.TestCase):
         return model_id(self.project / f"{name}.py", name)
 
     def ask(self, message: dict) -> dict:
-        from cad.engine.client import request
+        from cad._engine.client import request
 
         with mock.patch.dict(os.environ, {"CAD_ENGINE_DIR": str(self.engine)}):
             return request(message, start=False) or {}

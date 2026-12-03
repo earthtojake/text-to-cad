@@ -108,7 +108,7 @@ class GateOrderTest(unittest.TestCase):
     def test_a_documents_page_load_starts_nothing_in_the_engine(self) -> None:
         # A page reads its document's bytes itself, a STEP's as an .xbf's: loading it starts no kernel process (a
         # model built in an environment of its own leaves the CAD kernel's unmade, which a page never waits on).
-        from cad.engine import serve
+        from cad._engine import serve
 
         app, server = self.engine()
         ident = "31eaed41-89d6-5b23-ada5-2f249f1ebb9d"

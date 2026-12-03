@@ -50,7 +50,7 @@ def _order(release: str) -> tuple[int, int]:
 
 
 def running() -> str | None:
-    """The minor of the release this installation runs as (``cad.engine.places.installation``: a
+    """The minor of the release this installation runs as (``cad._state.places.installation``: a
     development install's own name, else its release's)."""
     from cad_server.analytics import installation_version
 
@@ -80,7 +80,7 @@ def _installed() -> list[str]:
 def _release(version: Any) -> str | None:
     """The release an installation on record is of, by its minor: a release's version
     (``installations.RELEASE``) or a development build of one (``<release>-dev.<time>``), as
-    ``cad.engine.places.registered`` reads a record. None for any other name, such as a test's own
+    ``cad._state.places.registered`` reads a record. None for any other name, such as a test's own
     installation (``0.0.0+test``), which is no release's."""
     from cad_server._internal.installations import RELEASE
 

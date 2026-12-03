@@ -1,7 +1,7 @@
 """The installation's HTTP application: document routes and the one viewer page.
 
 One engine serves one page, at its origin. Every document is addressed by path, ``/<id>``
-(``cad.engine.ids``): a model's id, or a file's once a launcher or the page registers it. The
+(``cad._engine.ids``): a model's id, or a file's once a launcher or the page registers it. The
 home is ``/``: the projects a person opened (``projects.py``) and the standalone documents. A
 launch's folder (``launch``'s ``start``) resolves only the relative files and folders it names. There
 are no page sessions and no per-launch folders.
@@ -243,7 +243,7 @@ class EngineApp:
     @classmethod
     def folder(cls, name, start):
         """Whether a launch's ``name`` is a folder (not an id)."""
-        from cad.engine.ids import is_id
+        from cad._engine.ids import is_id
 
         return not is_id(name) and os.path.isdir(cls.named(name, start))
 
@@ -262,7 +262,7 @@ class EngineApp:
         (its id derived from it), an id taken as the engine holds it. ``Unopened`` (a ``ValueError``) for
         another: an id the engine does not hold, or a FILE the viewer does not open (``main.unopened``, the
         rule the launcher refuses one by before it asks)."""
-        from cad.engine.ids import is_id
+        from cad._engine.ids import is_id
 
         from .main import Unopened, unopened
 

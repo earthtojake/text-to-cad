@@ -23,7 +23,7 @@ from tests.python.support.paths import add_repo_path
 
 add_repo_path("packages/cad/src")
 
-from cad.engine.previous import version  # noqa: E402
+from cad._engine.previous import version  # noqa: E402
 from cad_server._internal import base, installations, releases  # noqa: E402
 from cad_server.cli import cache  # noqa: E402
 
@@ -127,7 +127,7 @@ class CacheTest(unittest.TestCase):
         self.assertEqual(_run("clean")[1], "nothing removed\n", "clean is the cache's alone")
 
     def test_clean_is_refused_while_a_server_runs_and_removes_all_of_the_cache_after(self) -> None:
-        from cad.engine import client
+        from cad._engine import client
 
         env, other = self.environment("mine0000", version()), self.environment("theirs00", OTHER)
         (base.folder() / "mine0000.lock").write_text("", encoding="utf-8")
@@ -154,7 +154,7 @@ class CacheTest(unittest.TestCase):
     def note(self, name: str, *, gone: bool = False) -> Path:
         """A file of the work folder, its note written as the engine writes one (``library.Notes``, which names the
         file), and the file then deleted where ``gone``: its folder of the cache."""
-        from cad.engine.ids import file_id
+        from cad._engine.ids import file_id
         from cad_server.engine.library import Notes
 
         path = self.root / "work" / name
@@ -214,7 +214,8 @@ class CacheTest(unittest.TestCase):
         does)."""
         import numpy as np
 
-        from cad.engine import hulls, places
+        from cad._engine import hulls
+        from cad._state import places
 
         old, read, new = (self.cache / "hulls" / (letter * 64 + ".npz") for letter in "abc")
         old.parent.mkdir(parents=True)

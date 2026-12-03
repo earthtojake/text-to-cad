@@ -18,8 +18,8 @@ import unittest
 from pathlib import Path
 from typing import Any
 
-from cad.engine import build as engine_build
-from cad.engine import document, previous
+from cad._engine import build as engine_build
+from cad._engine import document, previous
 from tests.python.support import engine_restart
 
 KIT = """
@@ -27,7 +27,7 @@ import json
 from pathlib import Path
 
 import build123d as bd
-from cad.engine import read_step, model
+from cad._engine import read_step, model
 
 HERE = Path(__file__).resolve().parent
 # A set of strings: its order is another in every process.
@@ -63,7 +63,7 @@ class PreviousTest(unittest.TestCase):
     def setUp(self) -> None:
         import build123d as bd
 
-        from cad.engine.kernel import memo
+        from cad._engine.kernel import memo
 
         self.folder = Path(tempfile.mkdtemp(prefix="engine-previous-")).resolve()
         self.addCleanup(shutil.rmtree, self.folder, ignore_errors=True)
@@ -196,7 +196,7 @@ class PreviousTest(unittest.TestCase):
         self.assertEqual((self.xbf.read_bytes(), self.xbf.stat().st_mtime_ns), (first, written))
 
     def test_warm_no_ops_keep_the_memo_an_edit_replays(self) -> None:
-        from cad.engine.kernel import memo
+        from cad._engine.kernel import memo
 
         self.cold()
         for _ in range(memo.RUNS_KEPT + 2):
@@ -418,7 +418,7 @@ import json
 from pathlib import Path
 
 import build123d as bd
-from cad.engine import model
+from cad._engine import model
 
 import dims
 
@@ -442,7 +442,7 @@ class ClosureTest(unittest.TestCase):
     names when it differs; the code it was built from, packaged and built again."""
 
     def setUp(self) -> None:
-        from cad.engine.kernel import memo
+        from cad._engine.kernel import memo
 
         self.folder = Path(tempfile.mkdtemp(prefix="engine-closure-")).resolve()
         self.addCleanup(shutil.rmtree, self.folder, ignore_errors=True)
@@ -472,7 +472,7 @@ class ClosureTest(unittest.TestCase):
         return report
 
     def test_the_closure_round_trips_every_field(self) -> None:
-        from cad.engine import api
+        from cad._engine import api
 
         self.plate()
         record = previous.of(self.xbf)
@@ -678,7 +678,7 @@ import json
 from pathlib import Path
 
 import build123d as bd
-from cad.engine import model, read_step
+from cad._engine import model, read_step
 
 import dims
 
@@ -718,7 +718,7 @@ class WarmModelTest(unittest.TestCase):
     def setUp(self) -> None:
         import build123d as bd
 
-        from cad.engine.kernel import memo
+        from cad._engine.kernel import memo
 
         self.folder = Path(tempfile.mkdtemp(prefix="engine-warm-")).resolve()
         self.addCleanup(shutil.rmtree, self.folder, ignore_errors=True)
@@ -733,7 +733,7 @@ class WarmModelTest(unittest.TestCase):
         memo.install()
 
     def restart(self) -> None:
-        from cad.engine.kernel import memo
+        from cad._engine.kernel import memo
 
         memo.clear()
         engine_build._WRITTEN.clear()
@@ -811,7 +811,7 @@ ENVIRONED = """
 import os
 
 import build123d as bd
-from cad.engine import model
+from cad._engine import model
 
 WIDTH = float(os.environ.get("ENGINE_TEST_WIDTH", "10"))
 
@@ -827,7 +827,7 @@ class LoadTest(unittest.TestCase):
     what the load read stands: its files, and the environment it ran in."""
 
     def setUp(self) -> None:
-        from cad.engine.kernel import memo
+        from cad._engine.kernel import memo
 
         self.folder = Path(tempfile.mkdtemp(prefix="engine-load-")).resolve()
         self.addCleanup(shutil.rmtree, self.folder, ignore_errors=True)
@@ -838,7 +838,7 @@ class LoadTest(unittest.TestCase):
         memo.install()
 
     def restart(self) -> None:
-        from cad.engine.kernel import memo
+        from cad._engine.kernel import memo
 
         memo.clear()
         engine_build._WRITTEN.clear()

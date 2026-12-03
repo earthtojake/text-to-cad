@@ -21,9 +21,9 @@ from pathlib import Path
 
 import numpy as np
 
-from cad.engine import api
-from cad.engine.export import MAX_ANGLE, ExportRefused, translate
-from cad.engine.mesh_format import ANGULAR
+from cad._engine import api
+from cad._engine.export import MAX_ANGLE, ExportRefused, translate
+from cad._engine.mesh_format import ANGULAR
 
 # The issue's own part: a 85 mm tube, 47 segments round at the engine's tolerance, its facets 0.095 mm deep.
 SCRIPT = """
@@ -136,7 +136,7 @@ class ExportToleranceTest(unittest.TestCase):
                       zipfile.ZipFile(threemf_file).read("3D/3dmodel.model").decode())
 
     def test_a_face_left_without_triangles_is_named_at_an_angle_too(self) -> None:
-        from cad.engine import mesh
+        from cad._engine import mesh
 
         real, lines = mesh.mesh_shape, []
 

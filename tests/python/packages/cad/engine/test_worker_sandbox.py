@@ -17,7 +17,7 @@ from tests.python.packages.cad.engine.test_worker_channel import WorkerCase
 # Loaded by every Python a test starts with its folder on ``PYTHONPATH``: the refusal a sandbox makes, at the
 # boundary it makes it.
 REFUSED_BIND = """\
-    from cad.engine import door
+    from cad._engine import door
 
 
     def refused(*_args, **_kwargs):
@@ -49,7 +49,7 @@ class SandboxTest(WorkerCase):
         return {"PYTHONPATH": os.pathsep.join(filter(None, [str(folder), os.environ.get("PYTHONPATH", "")]))}
 
     def built(self, script: Path, **env: str):
-        from cad.engine import api
+        from cad._engine import api
 
         said = io.StringIO()
         with mock.patch.dict(os.environ, env), redirect_stderr(said):
@@ -76,7 +76,7 @@ class SandboxTest(WorkerCase):
         self.assertNotIn("cad: built in this process", said)
 
     def test_a_cache_folder_the_worker_may_not_write_moves_its_cache_into_the_record_and_says_so(self) -> None:
-        from cad.engine import record
+        from cad._engine import record
 
         blocked = self.root / "not-a-folder"
         blocked.write_text("", encoding="utf-8")

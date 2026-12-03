@@ -10,7 +10,7 @@ and a location; ``--json`` the ``cad.results.CheckResult``). A type's own option
 A B-rep type's ``interference`` (``xbf``, ``step``; ``cad inspect FILE --interference``) is the check that no two parts
 of the document share volume: ``cad inspect arm.xbf --interference --pose open --fit pin base``. This command
 measures it from the file, in a process of the kernel's environment that it holds to a check's limits
-(``cad._internal.interference``, ``cad.engine.api.check``); its own environment holds no kernel.
+(``cad._internal.interference``, ``cad._engine.api.check``); its own environment holds no kernel.
 
 A 3D type's ``dfm`` (``xbf``, ``step``, ``stl``, ``threemf``, ``glb``) is the manufacturing
 check, and a DXF's the check of a sheet's cut file: ``cad dfm part.step --process molding --pull -z``,
@@ -171,7 +171,7 @@ def pull_value(argv: list[str]) -> list[str]:
 NOT_CHECKED = 3
 # What a check's failure is not checked for, by the type that raised it, where it carries no ``reason`` of
 # its own (an ``EngineError`` that gives one says it).
-_UNCHECKED = (("cad.engine.api", "Stopped", "engine_stopped"), ("cad.engine.api", "EngineError", "engine_failed"))
+_UNCHECKED = (("cad._engine.api", "Stopped", "engine_stopped"), ("cad._engine.api", "EngineError", "engine_failed"))
 
 
 def _mistake(failure: Any, *, prog: str, as_json: bool) -> int:
@@ -257,7 +257,7 @@ def _dfm(document_type: str) -> Callable[[list[str], str], int]:
     """``cad dfm FILE``: the library's manufacturing check (``cad.dfm``), its ``--process`` the
     type's -- cnc, sheet, molding or printing for a B-rep, printing for a mesh, sheet for a DXF.
     A B-rep's (a model, an xbf, a STEP) is measured from its file in a process of the kernel's environment, the
-    result kept for the same bytes (``cad.engine.api.check``). A DXF's and a mesh's run here when this
+    result kept for the same bytes (``cad._engine.api.check``). A DXF's and a mesh's run here when this
     environment holds the type's integration
     (build123d for a B-rep and a DXF, trimesh for a mesh), else in the environment that holds it
     (``cad_server._internal.integration_env``), its options refused here first, before one is made. An xbf or a model given no ``--process`` is checked for the one
@@ -344,7 +344,7 @@ def _interference_parser(document_type: str, prog: str) -> argparse.ArgumentPars
 
 def _interference(document_type: str) -> Callable[[list[str], str], int]:
     """``cad inspect FILE --interference``: the library's interference check (``cad.inspect(source,
-    interference=True)``), measured from the file in a process of the kernel's environment (``cad.engine.api.check``);
+    interference=True)``), measured from the file in a process of the kernel's environment (``cad._engine.api.check``);
     this command's own environment holds no kernel. Its ``--fit`` takes two values a time, which no signature derives a flag for, so its parser is an
     adapter's; its exit status is a check's (``_verdict``): 0 clear, 1 parts share volume,
     3 none found but a pair unmeasured, 2 an option refused by name."""
@@ -361,7 +361,7 @@ def _interference(document_type: str) -> Callable[[list[str], str], int]:
             import importlib
 
             from cad._internal.refused import ArgumentRefused
-            from cad.engine import snapshot
+            from cad._engine import snapshot
 
             # A pose as the command line writes one, read as snapshot's --pose is (a name, NAME@SECONDS, or JSON).
             try:
@@ -459,11 +459,11 @@ def _checked_elsewhere(document_type: str, target: tuple[str, str], integration:
 def _named(source: Any) -> str:
     """A source as the library's runner in another environment takes it (``integration_env.call``): a file's
     path made absolute, as this folder reads it, and a document id its file's path where this command finds it
-    (``cad.engine.api.LOCATE``), else as it is."""
-    from cad.engine.ids import is_id
+    (``cad._engine.api.LOCATE``), else as it is."""
+    from cad._engine.ids import is_id
 
     if is_id(str(source)):
-        from cad.engine import api
+        from cad._engine import api
         from cad_server.engine.cli import found_here
 
         found_here()
@@ -868,8 +868,8 @@ def _refuse_other_type(document_type: str, operation: str, source: str) -> None:
     of another type or of no type, a model's document id given to a file's type, a file given to ``xbf`` but its
     ``.xbf``; and a file of the type's that is not there (``not_found``), whichever the type. The verbs give each
     runner a source of its own type (``cad_server.cli.verbs``): this holds the runners to it."""
-    from cad.engine.addresses import parts
-    from cad.engine.ids import is_id
+    from cad._engine.addresses import parts
+    from cad._engine.ids import is_id
     from cad_server._internal.cli_errors import Failure
 
     given = parts(source)[0]  # a FILE#REF's file, a path that holds a '#' itself (project#1/part.step) whole

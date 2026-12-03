@@ -5,7 +5,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from cad.engine.serve import Server
+from cad._engine.serve import Server
 
 
 class BrowserPageTest(unittest.TestCase):

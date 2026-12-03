@@ -20,7 +20,7 @@ CODEX_APP = {"host": "codex app-server", "renders": True}
 class SessionHoldTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
-        from cad.engine.serve import Server
+        from cad._engine.serve import Server
         from cad_server._internal.engine_host import http_factory
 
         cls.tmp = Path(tempfile.mkdtemp())

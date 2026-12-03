@@ -19,7 +19,7 @@ from tests.python.support.paths import add_sources
 
 add_sources()
 
-from cad.engine.ids import derived_id, file_id  # noqa: E402
+from cad._engine.ids import derived_id, file_id  # noqa: E402
 from cad_server import analytics, background, grid, language, navigation, notices, sharing, theme, whats_new  # noqa: E402
 from cad_server._internal import auto_update  # noqa: E402
 from cad_server.engine import library as library_module  # noqa: E402

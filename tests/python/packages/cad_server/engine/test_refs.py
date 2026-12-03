@@ -15,7 +15,7 @@ import time
 import unittest
 from pathlib import Path
 
-from cad.engine import build as engine_build
+from cad._engine import build as engine_build
 from tests.python.support import viewer_service
 from tests.python.support.paths import add_sources
 
@@ -23,7 +23,7 @@ SRC = add_sources()  # the three packages' sources, as PYTHONPATH names them
 
 HAND = """
 import build123d as bd
-from cad.engine import model
+from cad._engine import model
 
 
 @model("XBF/hand.xbf")
@@ -46,7 +46,7 @@ class _Folder(unittest.TestCase):
 
     def restart(self) -> None:
         """What a new worker holds: nothing."""
-        from cad.engine.kernel import memo
+        from cad._engine.kernel import memo
 
         memo.clear()
         engine_build._WRITTEN.clear()
@@ -76,7 +76,7 @@ class ReadAndPlaceTest(_Folder):
         an unchanged one is replayed, and reads nothing.)"""
         writer = """
             import build123d as bd
-            from cad.engine import step, model
+            from cad._engine import step, model
 
 
             @model("XBF/plate.xbf")
@@ -87,7 +87,7 @@ class ReadAndPlaceTest(_Folder):
         reads = """
             from pathlib import Path
             import build123d as bd
-            from cad.engine import read_step, read_xbf, step, model
+            from cad._engine import read_step, read_xbf, step, model
 
             HERE = Path(__file__).resolve().parent
             {plate}
@@ -115,7 +115,7 @@ class ReadAndPlaceTest(_Folder):
     def test_a_child_model_s_second_placement_measures_as_its_first(self) -> None:
         reports = self.build("pegs.py", """
             import build123d as bd
-            from cad.engine import model
+            from cad._engine import model
 
 
             @model("XBF/peg.xbf")
@@ -187,7 +187,7 @@ class WhereTest(unittest.TestCase):
                 "sys.argv = ['cadgen', 'inspect', 'XBF/hand.xbf', 'hand/finger.2/face 1']\n"
                 "try:\n    runpy.run_module('cad_server.cli', run_name='__main__')\n"
                 "except SystemExit as stop:\n    assert not stop.code, stop.code\n"
-                "print(sorted(name for name in sys.modules if name.startswith('OCP.') or name == 'cad.engine.kernel.trace'),"
+                "print(sorted(name for name in sys.modules if name.startswith('OCP.') or name == 'cad._engine.kernel.trace'),"
                 " file=sys.stderr)\n")
         done = viewer_service.run([sys.executable, "-c", code], cwd=self.folder, env=self.env)
         self.assertEqual(done.returncode, 0, done.stderr)
@@ -209,7 +209,7 @@ if __name__ == "__main__":
 
 class NearestTest(unittest.TestCase):
     def test_an_unknown_owner_is_answered_with_each_near_occurrence_once_in_the_tree_s_order(self) -> None:
-        from cad.engine import refs
+        from cad._engine import refs
 
         children = [{"name": "plate", "prototype": 0}] + [{"name": f"standoff_{i}", "prototype": 1} for i in range(4)]
         root = refs.structure_tree({"tree": {"name": "kit", "children": children}})
@@ -230,7 +230,7 @@ class SharedNameAndGlobTest(unittest.TestCase):
             {"name": "skin_front", "prototype": 0, "instance": 4}]}}
 
     def test_a_name_an_assembly_and_a_part_inside_it_share_is_the_assembly(self) -> None:
-        from cad.engine import refs
+        from cad._engine import refs
 
         def owner(ref: str) -> list[str]:
             return [hit.ref for hit in refs.resolve_structure(self.STRUCTURE, ref)]
@@ -246,7 +246,7 @@ class SharedNameAndGlobTest(unittest.TestCase):
             owner("stem/face 1")
 
     def test_hidden_and_isolated_take_globs_over_labels_segments_and_paths(self) -> None:
-        from cad.engine.snapshot import SnapshotRefused, hidden_instances
+        from cad._engine.snapshot import SnapshotRefused, hidden_instances
 
         def hidden(**display) -> list[int]:
             return sorted(hidden_instances(self.STRUCTURE, display, "bot"))

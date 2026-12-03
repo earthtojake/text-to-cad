@@ -67,7 +67,7 @@ def _package_of(path: Path) -> Path:
 
 def _verb(dotted: str) -> str | None:
     """The verb a call of the library's name ``dotted`` is (``cad.dfm``: ``dfm``), or None."""
-    from cad._internal.aliases import current
+    from cad._compat.aliases import current
     from cad.registry import VERBS
 
     parts = current(dotted).split(".")

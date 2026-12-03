@@ -30,7 +30,7 @@ class NativeFiles(unittest.TestCase):
             root = Path(folder)
             board = root / "board.kicad_pcb"
             board.write_text(BOARD, encoding="utf-8")
-            from cad.engine.api import export
+            from cad._engine.api import export
             import build123d as bd
             def drc(path):
                 return kicode.call(self, "drc", path)

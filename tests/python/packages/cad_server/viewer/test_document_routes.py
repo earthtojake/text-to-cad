@@ -25,7 +25,7 @@ from tests.python.support.kicad_schematic import write_schematic
 
 from cad_server.viewer import handler as handler_module
 from tests.python.support.router import router
-from cad.engine.ids import stamp
+from cad._engine.ids import stamp
 
 SECRET = b"TOP-SECRET-BYTES"
 URDF = """<?xml version="1.0"?>

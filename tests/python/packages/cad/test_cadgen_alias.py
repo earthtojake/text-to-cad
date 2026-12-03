@@ -3,7 +3,7 @@
 Every top-level name of ``cadgen`` is ``cad``'s own, and every module ``cadgen.<x>`` is the module object
 ``cad.<x>``: imported once, under its own name, and handed out as it is -- never a second copy whose
 classes and memo would be strangers to the first. It is deprecated, and importing it says so once per
-process, as any alias of the library does (``cad._internal.aliases.warn``).
+process, as any alias of the library does (``cad._compat.aliases.warn``).
 
 Run in a fresh interpreter each: this one has imported ``cad`` already, and the alias must hold whichever
 name a process imports first.
@@ -42,11 +42,11 @@ class AliasTest(unittest.TestCase):
             import cad, cad.build123d
             from cadgen.step import read
             from cadgen.engine.model import Model
-            import cad.step, cad.engine.model
+            import cad.step, cad._engine.model
             print(json.dumps({
                 "build123d": cadgen.build123d is cad.build123d,
                 "step": sys.modules["cadgen.step"] is cad.step and read is cad.step.read,
-                "model": sys.modules["cadgen.engine.model"] is cad.engine.model and Model is cad.engine.model.Model,
+                "model": sys.modules["cadgen.engine.model"] is cad._engine.model and Model is cad._engine.model.Model,
                 "named": [cad.build123d.__name__, Model.__module__],
                 "copies": sorted({module.__file__ for name, module in sys.modules.items()
                                   if name.startswith("cadgen.") and getattr(module, "__file__", None)}
@@ -55,7 +55,7 @@ class AliasTest(unittest.TestCase):
             }))
         """)
         self.assertEqual(found, {"build123d": True, "step": True, "model": True,
-                                 "named": ["cad.build123d", "cad.engine.model"],
+                                 "named": ["cad.build123d", "cad._engine.model"],
                                  "copies": []})
 
     def test_every_top_level_name_is_the_library_s(self) -> None:
@@ -114,11 +114,11 @@ class WarningTest(unittest.TestCase):
     def test_it_is_an_error_where_the_warning_is_as_any_alias_s_is(self) -> None:
         done = self.run_script("import cadgen\n", "-W", "error::cad.CadDeprecationWarning")
         self.assertEqual(done.returncode, 1, done.stderr)
-        self.assertEqual(done.stderr.splitlines()[-1], f"cad._internal.aliases.CadDeprecationWarning: {SAID}")
+        self.assertEqual(done.stderr.splitlines()[-1], f"cad._compat.aliases.CadDeprecationWarning: {SAID}")
 
     def test_the_library_says_nothing_of_it_and_does_not_load_it(self) -> None:
         found = subprocess.run([sys.executable, "-W", "error", "-c",
-                                "import sys, cad, cad.engine.api, cad.engine.build, cad.step, cad.build123d\n"
+                                "import sys, cad, cad._engine.api, cad._engine.build, cad.step, cad.build123d\n"
                                 "print('cadgen' in sys.modules)\n"], capture_output=True, text=True,
                                env={**os.environ, "PYTHONPATH": SOURCE_PATH}, timeout=120)
         self.assertEqual((found.returncode, found.stdout.strip()), (0, "False"), found.stderr)

@@ -21,8 +21,8 @@ from pathlib import Path
 
 import numpy as np
 
-from cad.engine import api, export
-from cad.engine.export import ExportRefused, Source, translate
+from cad._engine import api, export
+from cad._engine.export import ExportRefused, Source, translate
 
 from tests.python.support.paths import add_sources
 
@@ -252,7 +252,7 @@ class WhatIsRefused(MeshExportTestCase):
         with self.assertRaisesRegex(ExportRefused, "no STEP export is made from one"):
             api.export(cube, self.folder / "cube.glb", self.folder / "cube.step", daemon=False)
         self.assertFalse((self.folder / "cube.glb").exists())
-        from cad.engine.worker import _export
+        from cad._engine.worker import _export
 
         with self.assertRaisesRegex(ExportRefused, "no STEP export is made from one"):
             _export({"source": {"path": str(cube)}, "destinations": [str(self.folder / "cube.3mf"),
@@ -326,7 +326,7 @@ class ItStaysOffTheKernel(unittest.TestCase):
         threemf(folder / "kit.3mf")
         code = ("import sys\n"
                 "from pathlib import Path\n"
-                "from cad.engine.api import export\n"
+                "from cad._engine.api import export\n"
                 f"folder = Path({str(folder)!r})\n"
                 "for source, targets in (('cube.stl', ('a.3mf', 'a.glb')), ('parts.glb', ('b.stl', 'b.3mf')),\n"
                 "                        ('kit.3mf', ('c.stl', 'c.glb'))):\n"

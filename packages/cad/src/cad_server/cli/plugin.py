@@ -116,9 +116,9 @@ def main(argv: Sequence[str] | None = None, *, prog: str = DEFAULT_PROG) -> int:
 # version).
 _USES = ("cad_server.plugin.run", "cad_server._internal.plugin_catch_up", "cad_server._internal.auto_update",
          "cad_server._internal.file_lock", "cad_server._internal.cli_errors",
-         "cad_server.settings", "cad.engine.places", "cad._internal.atomic_replace", "cad_server.analytics",
+         "cad_server.settings", "cad._state.places", "cad._internal.atomic_replace", "cad_server.analytics",
          "cad_server._internal.telemetry_send", "cad_server._internal.editable", "cad_server._internal.engine_host",
-         "cad_server._internal.apps", "cad_server._internal.api", "cad.engine.previous")
+         "cad_server._internal.apps", "cad_server._internal.api", "cad._engine.previous")
 
 
 def _load() -> None:

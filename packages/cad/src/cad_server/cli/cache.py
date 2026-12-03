@@ -92,7 +92,7 @@ def build_parser(prog: str = DEFAULT_PROG):
 
 def folder() -> Path:
     """cad's cache folder."""
-    from cad.engine.places import cache_dir
+    from cad._state.places import cache_dir
 
     return cache_dir()
 
@@ -131,7 +131,7 @@ def _unused(found: list[tuple[Path, str, str]], kept: list[tuple[Path, str, str]
 def _noted(found: Path) -> str | None:
     """The file whose folder of the cache ``found`` is, as its note names it (``library.Notes``); None where its note
     names none (one an earlier build wrote), names another folder's file, or does not read, or there is no note."""
-    from cad.engine.ids import file_id
+    from cad._engine.ids import file_id
     from cad_server.engine.library import NOTE, SCHEMA
 
     try:
@@ -162,7 +162,7 @@ def documents(now: float | None = None) -> list[tuple[Path, str, str]]:
     """The documents' folders ``prune`` removes, each with what it is and its kind: one whose file, as its note names
     it, is gone (``gone``); one whose note names no file, or that has none, nothing in it written for ``UNUSED_DAYS``
     (``unused``). A folder whose file is there stays, whatever its age."""
-    from cad.engine.ids import is_id
+    from cad._engine.ids import is_id
     from cad_server.engine.library import DOCUMENTS
 
     now = time.time() if now is None else now
@@ -363,7 +363,7 @@ def _remove(going: list[tuple[Path, str, str]], kept: list[tuple[Path, str, str]
 
 def _clean() -> int:
     """All of the cache, and what ``prune`` removes, where no server runs (``client.connect``)."""
-    from cad.engine import client
+    from cad._engine import client
     from cad_server._internal import base, releases
 
     try:

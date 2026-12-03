@@ -65,7 +65,7 @@ class StoreKeepingTest(store_fixtures.StoreCase):
         from OCP.Standard import Standard_GUID
         from OCP.TDataStd import TDataStd_AsciiString
         from OCP.TCollection import TCollection_AsciiString
-        from cad.engine import document
+        from cad._engine import document
 
         doc = document.read_bytes((FIXTURES / "xbf8_materials.xbf").read_bytes())
         TDataStd_AsciiString.Set_s(doc.Main(), Standard_GUID(document.WRITER_GUID),

@@ -91,7 +91,7 @@ class CoreAndBaseTest(unittest.TestCase):
                                         cls.addClassCleanup, started=False)
         cls.cadgen = str(cls.core / ("Scripts/cad.exe" if os.name == "nt" else "bin/cad"))
         # The core's server in place of the file's, which this interpreter's start started.
-        from cad.engine import api
+        from cad._engine import api
 
         api.stop()
         subprocess.run([cls.cadgen, "server", "start"], env=cls.env, check=True, capture_output=True)

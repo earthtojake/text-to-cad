@@ -17,8 +17,8 @@ from pathlib import Path
 from unittest.mock import patch
 from urllib.parse import urlsplit
 
-from cad.engine import client
-from cad.engine.client import request
+from cad._engine import client
+from cad._engine.client import request
 from cad_mcp.serve import initialize_params
 from cad_server.mcp.browser import OPENED
 from tests.python.support import viewer_service
@@ -78,7 +78,7 @@ class HttpSessionsTest(unittest.TestCase):
         class's folder, which cannot be removed while one does. One left is killed and fails the class.
         On POSIX the folder goes whatever stands in it, and the engines this process started are its
         unreaped children, which look alive: nothing is awaited there (``viewer_service.await_exit``)."""
-        from cad.engine.api import stop
+        from cad._engine.api import stop
 
         stop()
         left = viewer_service.survivors(cls.env) if os.name == 'nt' else []

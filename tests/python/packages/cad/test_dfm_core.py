@@ -519,8 +519,8 @@ class RefsTest(unittest.TestCase):
         return kit
 
     def test_refs_resolve_to_their_faces(self) -> None:
-        from cad.engine import refs
-        from cad.engine.document import Loaded
+        from cad._engine import refs
+        from cad._engine.document import Loaded
 
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "kit.step"
@@ -550,8 +550,8 @@ class RefsTest(unittest.TestCase):
         import re
 
         from cad.build123d import _dfm_check
-        from cad.engine import refs
-        from cad.engine.document import Loaded
+        from cad._engine import refs
+        from cad._engine.document import Loaded
 
         plate = bd.Box(60, 40, 10)
         for k in range(3):
@@ -1770,7 +1770,7 @@ class PythonCallTest(unittest.TestCase):
         import cad
         import cad.build123d as cb
         from cad._internal.refused import ArgumentRefused
-        from cad.engine import api
+        from cad._engine import api
 
         block = bd.Box(40, 30, 15)
         block.label = "block"

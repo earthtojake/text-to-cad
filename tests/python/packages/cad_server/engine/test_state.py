@@ -15,7 +15,7 @@ from tests.python.support.paths import add_sources
 
 SRC = add_sources()  # the three packages' sources, as PYTHONPATH names them
 
-from cad.engine.model import Model  # noqa: E402
+from cad._engine.model import Model  # noqa: E402
 
 
 class StateTest(unittest.TestCase):
@@ -44,7 +44,7 @@ class StoreTest(unittest.TestCase):
     def test_a_saved_file_points_and_a_function_in_no_file_is_refused_with_the_shape_form(self) -> None:
         folder = Path(os.path.realpath(tempfile.mkdtemp(prefix="store-")))
         self.addCleanup(shutil.rmtree, folder, True)
-        source = "from cad.engine import model\n\n@model\ndef cell():\n    return None\n"
+        source = "from cad._engine import model\n\n@model\ndef cell():\n    return None\n"
         saved = folder / "cell.py"
         saved.write_text(source, encoding="utf-8")
         self.assertEqual(self.define(source, str(saved)).name, "cell")
@@ -68,15 +68,15 @@ class StoreTest(unittest.TestCase):
         for stack, files in (("@step('cell.step')\n@model", ["cell.xbf", "cell.step"]),
                              ("@glb('a.glb')\n@model\n@stl('a.stl')", ["cell.xbf", "a.glb", "a.stl"])):
             with self.subTest(stack=stack):
-                made = self.define(f"from cad.engine import model, step, glb, stl\n\n{stack}\ndef cell():\n"
+                made = self.define(f"from cad._engine import model, step, glb, stl\n\n{stack}\ndef cell():\n"
                                    "    return None\n", str(saved))
                 self.assertEqual([path.name for _kind, path in made.targets()], files)
         # Its own .xbf twice, bare or given: nothing says which is the model's.
         for stack in ("@model\n@model('XBF/cell.xbf')", "@model('XBF/cell.xbf')\n@model", "@model('a.xbf')\n@model('b.xbf')"):
             with self.subTest(stack=stack), self.assertRaisesRegex(
                     TypeError, r"^model 'cell' declares its \.xbf twice: keep one @xbf$"):
-                self.define(f"from cad.engine import model\n\n{stack}\ndef cell():\n    return None\n", str(saved))
-        both = self.define("from cad.engine import model, step\n\n@model('XBF/cell.xbf')\n@step('cell.step')\n"
+                self.define(f"from cad._engine import model\n\n{stack}\ndef cell():\n    return None\n", str(saved))
+        both = self.define("from cad._engine import model, step\n\n@model('XBF/cell.xbf')\n@step('cell.step')\n"
                            "def cell():\n    return None\n", str(saved))
         self.assertEqual([kind for kind, _path in both.targets()], ["xbf", "step"], "file decorators stack")
 

@@ -27,19 +27,19 @@ class SnapshotIdFileTest(unittest.TestCase):
         import build123d as bd
 
         import cad
-        from cad.engine import api
+        from cad._engine import api
 
         saved = cad.save(bd.Box(10, 20, 30), self.folder / "box.xbf")
         files = {saved.id: str(self.folder / "box.xbf")}
         out = self.folder / "box.png"
         with mock.patch.object(api, "LOCATE", files.get), \
-                mock.patch("cad.engine.client.connect", side_effect=ConnectionError("no server here")):
+                mock.patch("cad._engine.client.connect", side_effect=ConnectionError("no server here")):
             drawn = api.snapshot(saved.id, out, width=160, height=120)
         self.assertEqual((drawn.report["document"], drawn.width, drawn.height), (saved.id, 160, 120))
         self.assertGreater(out.stat().st_size, 0)
 
     def test_an_id_whose_file_is_not_found_is_not_drawn_from_a_file(self) -> None:
-        from cad.engine import api, snapshot
+        from cad._engine import api, snapshot
 
         with mock.patch.object(api, "LOCATE", lambda _ident: None):
             self.assertIsNone(snapshot._id_file(Path("01234567-89ab-5def-8123-456789abcdef")))

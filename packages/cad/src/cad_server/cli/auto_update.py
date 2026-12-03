@@ -69,7 +69,7 @@ def _by_the_server(op: str, on: bool, **more: str | bool) -> bool | None:
     write cad's state folder (an agent app's) changes it with no permission asked. The switch as
     it kept it; None where no server answers, or one too old to know the request: then the command writes it itself.
     ``OSError`` in the server's words where it could not keep it."""
-    from cad.engine import client
+    from cad._engine import client
 
     try:
         answer = client.request({"op": op, "on": on, **more}, start=False, timeout=STATUS_SECONDS)

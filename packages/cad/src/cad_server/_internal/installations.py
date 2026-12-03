@@ -25,11 +25,11 @@ import sys
 import time
 from pathlib import Path
 
-from cad.engine.places import VERSION, alive, installation_record
+from cad._state.places import VERSION, alive, installation_record
 
 DIR_ENV = "CAD_LAUNCHER_DIR"
 NAME_ENV = "CAD_INSTALLATION_VERSION"
-FOLDER = "installations"  # ``cad.engine.places.INSTALLATIONS``, which clients read
+FOLDER = "installations"  # ``cad._state.places.INSTALLATIONS``, which clients read
 WINDOWS = os.name == "nt"
 # The ``cad`` command's file on Windows (0.11.x's; 0.10.x wrote ``cad.cmd``).
 EXE = "cad.exe"
@@ -88,9 +88,9 @@ def lasting(path: str) -> str:
 
 
 def state():
-    """The user's state folder (``cad.engine.places.state_dir``), as its ``Folder``."""
+    """The user's state folder (``cad._state.places.state_dir``), as its ``Folder``."""
     from cad_server.engine.state import Folder
-    from cad.engine.places import state_dir
+    from cad._state.places import state_dir
 
     return Folder(state_dir())
 
@@ -150,8 +150,8 @@ def register(version: str, found: tuple[str, str, str] | None = None, folder=Non
 
 def _forget_read() -> None:
     """The records changed in this process: the version its environment is registered as
-    (``cad.engine.places.registered``, read once per process) is read again."""
-    from cad.engine import places
+    (``cad._state.places.registered``, read once per process) is read again."""
+    from cad._state import places
 
     places._registered.cache_clear()
 
@@ -185,10 +185,10 @@ EARLIER_CONSOLE = "cadgen"
 
 def appdata() -> list[dict]:
     """0.10.0's installations on Windows, each by its record in the state folder it kept in the local
-    application data (``cad.engine.places.appdata_state_dir``), as ``earlier`` reads 0.8's. Read to stop 0.10.0's
+    application data (``cad._state.places.appdata_state_dir``), as ``earlier`` reads 0.8's. Read to stop 0.10.0's
     servers by their own stop command (``cad_server.cli.setup.stop_appdata``) and for its releases' What's new
     (``whats_new``)."""
-    from cad.engine.places import appdata_state_dir
+    from cad._state.places import appdata_state_dir
 
     folder = appdata_state_dir()
     return earlier(folder, console="cad") if folder is not None else []
@@ -197,11 +197,11 @@ def appdata() -> list[dict]:
 def earlier(folder: Path | None = None, console: str = EARLIER_CONSOLE) -> list[dict]:
     """0.8's installations, each by its record where 0.8 left it: ``installations/<version>.json`` in 0.8's
     state folder (``folder``; by default where what 0.8 left is looked for,
-    ``cad.engine.places.earlier_state_dir``), its ``version``, ``python``, console script
+    ``cad._state.places.earlier_state_dir``), its ``version``, ``python``, console script
     (``EARLIER_CONSOLE``) and environment (``prefix``), with its file (``path``). Read only to tell what 0.8 and
     0.10.0 left: 0.10.0's servers to stop by their own stop command (``cli.setup.stop_appdata``), and their
     releases' What's new (``whats_new``)."""
-    from cad.engine.places import earlier_state_dir
+    from cad._state.places import earlier_state_dir
 
     where = Path(folder or earlier_state_dir()) / FOLDER
     try:

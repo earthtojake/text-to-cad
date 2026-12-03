@@ -15,8 +15,8 @@ from typing import Any
 from OCP.BRep import BRep_Tool
 from OCP.TopoDS import TopoDS
 
-from cad.engine.kernel.bounds import box_limits, optimal_box
-from cad.engine.mesh import BOUNDARY, CLASS_NAMES, TANGENT, _unique_faces, check, edge_class, read_shape, shape_bytes
+from cad._engine.kernel.bounds import box_limits, optimal_box
+from cad._engine.mesh import BOUNDARY, CLASS_NAMES, TANGENT, _unique_faces, check, edge_class, read_shape, shape_bytes
 
 __all__ = ["Topology", "measured"]
 

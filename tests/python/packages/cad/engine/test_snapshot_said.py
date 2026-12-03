@@ -10,14 +10,14 @@ from contextlib import redirect_stderr
 from pathlib import Path
 from unittest import mock
 
-from cad.engine import snapshot
+from cad._engine import snapshot
 
 ID = "0f8fad5b-d9cb-469f-a165-70867728950e"
 
 
 class DocumentId(unittest.TestCase):
     def test_an_id_whose_file_is_not_found_is_refused_in_one_line_naming_the_xbf(self) -> None:
-        from cad.engine import api
+        from cad._engine import api
 
         with tempfile.TemporaryDirectory(prefix="snapshot-id-") as folder, \
                 mock.patch.object(api, "LOCATE", lambda _ident: None):

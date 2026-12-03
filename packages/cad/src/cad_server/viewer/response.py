@@ -63,7 +63,7 @@ def file_etag(stat_result: os.stat_result) -> str:
     """A strong ``etag`` of a file's bytes as ``stat_result`` finds them: its version (``ids.stamp``: its inode,
     size, time and change time), quoted. A file replaced (a new inode) or rewritten in place (a new change time, which
     no program sets) names other bytes, even where its time and size were kept (``cp -p``, ``rsync -t``)."""
-    from cad.engine.ids import stamp
+    from cad._engine.ids import stamp
 
     return f'"{stamp(stat_result)}"'
 

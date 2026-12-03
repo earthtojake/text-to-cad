@@ -20,13 +20,13 @@ import urllib.request
 from tests.python.support import viewer_service, store_fixtures
 from tests.python.support.store_fixtures import get
 
-from cad.engine.ids import derived_id, file_id
+from cad._engine.ids import derived_id, file_id
 
 # A function declaring a STEP and no xbf, whose body says on stderr that it ran.
 STEPPED = """
 import sys
 import build123d as bd
-from cad.engine import step
+from cad._engine import step
 
 
 @step("plate.step")

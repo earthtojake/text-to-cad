@@ -13,11 +13,11 @@ import sys
 import unittest
 
 import cad
-import cad.engine.model
+import cad._engine.model
 
 HEAVY = ("OCP", "build123d")
 
-# The engine's own surface (``cad.engine``), which the library's namespaces are made of.
+# The engine's own surface (``cad._engine``), which the library's namespaces are made of.
 ENGINE = ("model", "xbf", "step", "glb", "stl", "threemf", "dxf", "memo", "paint",
           "read_step", "read_xbf", "read_mesh")
 # The root: the version, the deprecation's class, and the document types as the library spells them (``xbf``:
@@ -47,23 +47,23 @@ class RootExports(unittest.TestCase):
     def test_the_root_is_exactly_its_declared_names(self):
         """A model imports ``xbf`` and the document types from ``cad`` itself: each type one object,
         its decorator, its reader and its operations (``cad._internal.document_type``)."""
-        import cad.engine
+        import cad._engine
         from cad._internal.document_type import DocumentType
-        from cad.engine import api
+        from cad._engine import api
 
         self.assertEqual(sorted(ROOT), sorted(cad.__all__))
-        self.assertEqual(sorted(cad.engine.__all__), sorted(ENGINE))
+        self.assertEqual(sorted(cad._engine.__all__), sorted(ENGINE))
         # ``xbf`` is a type held by the engine: its decorator is the engine's model, its operations a model's.
         self.assertEqual(cad.xbf.__call__.__doc__.split(":")[0],
                          '``@xbf``, ``@xbf(name=...)`` or ``@xbf("XBF/arm.xbf")``')
         for name in ("Material", "materials"):
-            self.assertFalse(hasattr(cad.engine, name), f"materials come from bd_materials: {name}")
+            self.assertFalse(hasattr(cad._engine, name), f"materials come from bd_materials: {name}")
         for name in TYPES:
             with self.subTest(name=name):
                 self.assertIsInstance(getattr(cad, name), DocumentType)
-        self.assertIs(cad.step.read, cad.engine.model.read_step)
-        self.assertIs(cad.xbf.read, cad.engine.read_xbf)
-        self.assertIs(cad.stl.read, cad.engine.read_mesh)
+        self.assertIs(cad.step.read, cad._engine.model.read_step)
+        self.assertIs(cad.xbf.read, cad._engine.read_xbf)
+        self.assertIs(cad.stl.read, cad._engine.read_mesh)
         self.assertIs(cad.urdf.validate, cad.urdf.__dict__["validate"])
         # An operation's docstring ends with its verb's, without the indentation Python strips by itself only from 3.13.
         import inspect
@@ -95,7 +95,7 @@ class RootExports(unittest.TestCase):
         from unittest import mock
 
         from cad._internal.document_type import refuse_other
-        from cad.engine import api
+        from cad._engine import api
 
         ident = "0b4c5f1e-1a2b-4c3d-8e9f-0123456789ab"
         self.assertEqual([refuse_other("xbf", source) for source in (ident, "share/arm.xbf", "ARM.XBF", None)],
@@ -114,9 +114,9 @@ class RootExports(unittest.TestCase):
                          [("share/arm.xbf", "xbf"), (ident, "xbf")])
 
     def test_model_read_reads_the_file_a_model_is_saved_as_and_refuses_any_other_by_name(self):
-        """``xbf.read`` is the engine's one reader of an ``.xbf`` (``cad.engine.read_xbf``), the kernel's
+        """``xbf.read`` is the engine's one reader of an ``.xbf`` (``cad._engine.read_xbf``), the kernel's
         memo and all; a file of another kind is refused with the reader that takes it."""
-        self.assertIs(cad.xbf.read, cad.engine.read_xbf)
+        self.assertIs(cad.xbf.read, cad._engine.read_xbf)
         self.assertIn("read", dir(cad.xbf))
         for path, said in (("vendor/motor.step", "xbf.read reads an .xbf, not motor.step: read a STEP with step.read"),
                            ("scan.STL", "xbf.read reads an .xbf, not scan.STL: read an STL with stl.read"),
@@ -154,7 +154,7 @@ class RootExports(unittest.TestCase):
         input); no ``snapshot_job``, and any other call refused as Python refuses one."""
         import inspect
 
-        from cad.engine import api
+        from cad._engine import api
 
         parameters = inspect.signature(api.snapshot).parameters
         self.assertEqual(list(parameters)[:3], ["source", "out", "job"])
@@ -170,7 +170,7 @@ class RootExports(unittest.TestCase):
         import importlib
 
         from cad.build123d import _dfm_check, _dfm_sheet, _geometry, _leaves
-        from cad.engine import declarations, mechanism, model
+        from cad._engine import declarations, mechanism, model
 
         defined = {"mechanism_state": model, "configuration_sequence": model, "animation": model, "memo": model,
                    "paint": model, "gear_pair": mechanism, "rack_and_pinion_pair": mechanism,
@@ -224,7 +224,7 @@ class RootExports(unittest.TestCase):
         import inspect
 
         positional, keyword = inspect.Parameter.POSITIONAL_ONLY, inspect.Parameter.KEYWORD_ONLY
-        for declare in (cad.engine.model.model, cad.xbf.__call__):
+        for declare in (cad._engine.model.model, cad.xbf.__call__):
             parameters = inspect.signature(declare).parameters
             self.assertEqual([(name, p.kind) for name, p in parameters.items() if name != "self"], [
                 ("target", positional), ("file", positional), ("out", keyword), ("name", keyword),
@@ -237,7 +237,7 @@ class RootExports(unittest.TestCase):
         for kind in ("step", "glb", "stl", "threemf", "dxf"):
             with self.subTest(kind=kind):
                 tolerant = ["tolerance", "angle"] if kind in ("glb", "stl", "threemf") else []
-                self.assertEqual(list(inspect.signature(getattr(cad.engine, kind)).parameters),
+                self.assertEqual(list(inspect.signature(getattr(cad._engine, kind)).parameters),
                                  ["target", "file", "out", "name", *tolerant])
                 # The type's decorator passes a GLB's, an STL's or a 3MF's mesh tolerance and angle to the engine's;
                 # any other type's engine decorator refuses them, as Python refuses an unknown keyword.

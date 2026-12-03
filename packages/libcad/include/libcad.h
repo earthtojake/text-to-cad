@@ -4,7 +4,7 @@
  * own rules: built
  * into one WebAssembly module (wasm32, standalone: it imports WASI alone) and into one native
  * shared library (scripts/library.sh) that exports these functions alone. The rules are cad's Python, the reference:
- * packages/cad/src/cad/engine/mesh.py (shape bytes, meshing, the XBM2 buffer), mesh_format.py (the buffer's layout),
+ * packages/cad/src/cad/_engine/mesh.py (shape bytes, meshing, the XBM2 buffer), mesh_format.py (the buffer's layout),
  * document.py (reading an .xbf: parts, keys, names, placements), kernel/bounds.py (boxes), and, of what cad's server
  * now asks the native library in its pools' processes, the Python it replaced, kept in bench/ (reference.py's reads,
  * facts.py's element facts, groups and measures). It runs in a page (a Worker) and in cad's server.
@@ -131,7 +131,7 @@ CAD_API uint8_t *cad_elements(int32_t doc, int32_t part, uint32_t *out_len);
 /* A part measured as a whole, JSON: mesh.measured(bytes). */
 CAD_API uint8_t *cad_measure(int32_t doc, int32_t part, uint32_t *out_len);
 
-/* Exports: a file of the whole document, as `cad export FILE.xbf OUT` writes it (cad/engine/export). */
+/* Exports: a file of the whole document, as `cad export FILE.xbf OUT` writes it (cad/_engine/export). */
 
 /* The document's STEP (AP242), export/step.py's bytes: names, colours, materials and element names; a pinned time
  * stamp, so the same document writes the same bytes. */
@@ -203,7 +203,7 @@ CAD_API uint8_t *cad_convert_mesh(const uint8_t *data, uint32_t size, const char
  * Who draws a string sets it in its font at its cap height and stretches it along its baseline to its `width`, so
  * the layout made here holds in any face. Strokes are hairlines (a DXF's lineweights are not drawn); fills go under
  * strings and strokes. Numbers are rounded: coordinates to 4 decimals, a transform's a to d to 6, a whole number
- * written whole, no -0. Schema 4 is schema 3 (cad.engine.drawing_payload's) with "skipped" added and the text
+ * written whole, no -0. Schema 4 is schema 3 (cad._engine.drawing_payload's) with "skipped" added and the text
  * metrics the core's; a later field is added, never changed. */
 CAD_API uint8_t *cad_drawing(int32_t doc, uint32_t *out_len);
 

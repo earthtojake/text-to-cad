@@ -8,7 +8,7 @@ decorator, and briefly from a ``cadgen dxf build`` engine path. The re-run also
 had a Windows hazard of its own (issue #245: ``os.execv`` does not quote, so an
 interpreter path containing a space arrived as two arguments).
 
-That whole apparatus is deleted. The engine's DXF export (``cad.engine.export.dxf``)
+That whole apparatus is deleted. The engine's DXF export (``cad._engine.export.dxf``)
 makes DXF bytes a function of the drawing's geometry — layers sorted by name, edges
 sorted by geometric content, ezdxf's volatile provenance pinned, and its CLASSES
 registry (the actual seed-sensitive part) sorted — so the seed cannot reach the file.
@@ -40,12 +40,12 @@ SERVER = REPO_ROOT / "packages/cad/src/cad_server"
 # viewer, the viewer service, the worker and the worker's build.
 ENTRY_POINT_SOURCES = [
     SERVER / "cli/__init__.py",
-    LIBRARY / "engine/model.py",
+    LIBRARY / "_engine/model.py",
     SERVER / "engine/cli.py",
-    LIBRARY / "engine/client.py",
+    LIBRARY / "_engine/client.py",
     SERVER / "engine/service.py",
-    LIBRARY / "engine/worker.py",
-    LIBRARY / "engine/build.py",
+    LIBRARY / "_engine/worker.py",
+    LIBRARY / "_engine/build.py",
 ]
 
 
@@ -83,7 +83,7 @@ class NoHashSeedReExecTest(unittest.TestCase):
             [],
             offenders,
             "an entry point pins PYTHONHASHSEED again. DXF byte-determinism is "
-            "engineered in cad.engine.export.dxf; a seed re-exec would double "
+            "engineered in cad._engine.export.dxf; a seed re-exec would double "
             "every cold drawing build to hide an ordering bug instead of fixing it.",
         )
 

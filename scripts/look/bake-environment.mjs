@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Bake the shared reflection environment: the viewer's neutral studio (core's
 // `createStudioEnvironmentScene` at its defaults, the one an authored finish reflected) as a
-// Radiance HDR equirectangular image, which the engine ships (`cad/engine/render/studio.hdr`,
+// Radiance HDR equirectangular image, which the engine ships (`cad/_engine/render/studio.hdr`,
 // served at `GET /api/look/environment`) and both renderers light an engine document's regular
 // modes with: the viewer through PMREM, the OCCT prototype through its cube map.
 //
@@ -22,7 +22,7 @@ import { acceleratedRaycast, computeBoundsTree } from "three-mesh-bvh";
 import { createStudioEnvironmentScene } from "../../packages/core/src/common/environmentMap.js";
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
-const OUT = process.argv[2] || path.join(REPO, "packages/cad/src/cad/engine/render/studio.hdr");
+const OUT = process.argv[2] || path.join(REPO, "packages/cad/src/cad/_engine/render/studio.hdr");
 const WIDTH = 512;
 const HEIGHT = 256;
 const SAMPLES = 3;

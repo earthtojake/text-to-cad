@@ -39,7 +39,7 @@ class BuiltIdFoundAloneTest(WorkerCase):
         self.assertIn("workers   0 of ", shown.stdout)
 
     def test_snapshot_and_inspect_by_id_read_the_built_file_with_nothing_running(self) -> None:
-        from cad.engine import api, record, workers
+        from cad._engine import api, record, workers
 
         script = self.script("plate", textwrap.dedent(PLATE))
         report = api.build_script(script, progress=False)

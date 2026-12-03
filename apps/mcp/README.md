@@ -550,7 +550,7 @@ host-specific timing rule. Host-specific capability corrections live in `cad_mcp
 launches `cad mcp`.
 
 The viewer keeps an authenticated Streamable HTTP route at `/mcp` for earlier releases' stdio relays, answered by
-the same core, a core per session. Its door (`cad.engine.door`: a named pipe on POSIX, a localhost port and token file
+the same core, a core per session. Its door (`cad._engine.door`: a named pipe on POSIX, a localhost port and token file
 on Windows) supplies the endpoint and token; a relay sends Bearer authentication. Initialize creates an opaque
 `Mcp-Session-Id`, which accompanies subsequent POSTs and DELETE. Requests negotiate a supported MCP protocol
 revision. JSON replies need no SSE stream, so GET returns 405. Missing sessions return 400; expired sessions 404, and

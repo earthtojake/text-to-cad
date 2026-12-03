@@ -404,7 +404,7 @@ checkout's sources: the docs site's command and library references (`apps/docs/s
 table of document types (`packages/core/src/lib/documentTypes.generated.js`) and copy of the engine's look
 (`packages/core/src/lib/xbf/look.generated.js`), each by its source's own module
 (`python -m cad_server._internal.cli_reference --docs`, `cad._internal.reference --docs`, `cad.registry --docs`,
-`cad.registry --js`, `cad.engine.render.look`'s `as_js`), in the Python the test runners take. `--check` writes
+`cad.registry --js`, `cad._engine.render.look`'s `as_js`), in the Python the test runners take. `--check` writes
 nothing and names each stale file (exit 1). Run by hand after changing a command, a public name of the library, the
 registry or the look, which the tests that hold each file to its source ask for; tested by
 `tests/python/global/test_regenerate.py`.
@@ -421,7 +421,7 @@ Run by hand when the brand changes; ordinary builds use the committed files. See
 [the brand recipe](brand/README.md).
 
 `look/` — `bake-environment.mjs` bakes the engine's look's reflection environment
-(`packages/cad/src/cad/engine/render/studio.hdr`, committed): core's neutral
+(`packages/cad/src/cad/_engine/render/studio.hdr`, committed): core's neutral
 studio scene ray-cast into a small equirectangular Radiance image, which the viewer
 and the OCCT prototype both light an engine document's regular modes with. Run by
 hand when the studio or the look changes.

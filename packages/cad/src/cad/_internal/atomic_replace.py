@@ -2,7 +2,7 @@
 
 The settings, the model library, the channel record, the telemetry spool and batches, a Quick
 Edit packet: each is written to a temp file and renamed into place, so a reader never sees a
-half-written payload. (The engine keeps its own copy of this rule, ``cad.engine.atomic_replace``:
+half-written payload. (The engine keeps its own copy of this rule, ``cad._engine.atomic_replace``:
 it imports nothing of cadgen.) On a Windows SMB share that rename is not reliably atomic-and-instant:
 the redirector can still hold the handle Python just closed, and the rename loses with
 ``WinError 32`` (ERROR_SHARING_VIOLATION, "file is being used by another process") -- issue #241,

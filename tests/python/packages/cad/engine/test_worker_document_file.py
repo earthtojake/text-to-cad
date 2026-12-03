@@ -24,7 +24,7 @@ PLATE = """\
 class WorkerDocumentFileTest(WorkerCase):
     def test_a_document_a_worker_built_is_exported_inspected_and_checked_from_its_file(self) -> None:
         import cad
-        from cad.engine import api
+        from cad._engine import api
 
         script = self.script("plate", textwrap.dedent(PLATE.format(x=10)))
         report = api.build_script(script, progress=False)
@@ -63,7 +63,7 @@ class WorkerDocumentFileTest(WorkerCase):
         import build123d as bd
 
         import cad
-        from cad.engine import api
+        from cad._engine import api
 
         path = self.root / "crate.xbf"
         saved = cad.save(bd.Box(5, 6, 7), path)

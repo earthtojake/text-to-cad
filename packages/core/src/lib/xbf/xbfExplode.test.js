@@ -9,7 +9,7 @@
 // the box the scene measures, so the carriers stand where they stood over the real meshes. It holds
 // too the layout's nested branch, which an xbf scene does not reach (it hands the layout no
 // hierarchy), over a set of records with one. cad's stills port the layout to Python
-// (`cad/engine/render/explode.py`) and are held to this same file
+// (`cad/_engine/render/explode.py`) and are held to this same file
 // (`tests/python/packages/cad/engine/test_render_explode.py`), so the two explode alike: a
 // deliberate change to the layout changes the fixture's offsets, and the port follows it.
 import assert from "node:assert/strict";

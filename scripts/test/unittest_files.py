@@ -257,7 +257,7 @@ def run_in_process(files: list[str], top: str, verbose: bool, hang_seconds: floa
     )
     result = runner.run(suite)
     # A build a test runs in its own process forgets every first-party module, the test's among them
-    # (``cad.engine.build.load_script``), and unittest then skips that module's cleanups -- the server
+    # (``cad._engine.build.load_script``), and unittest then skips that module's cleanups -- the server
     # ``viewer_service.isolate`` started among them: they run as the file ends.
     unittest.doModuleCleanups()
     return 0 if result.wasSuccessful() else 1
@@ -311,7 +311,7 @@ def uses_viewer(path: str) -> bool:
 def start_engine(top: str, env: dict[str, str]) -> str | None:
     """A viewer started in a file's engine directory, with the file's environment (``client.start``): None, or
     why it did not start."""
-    started = subprocess.run([sys.executable, "-P", "-c", "from cad.engine import client; client.start()"],
+    started = subprocess.run([sys.executable, "-P", "-c", "from cad._engine import client; client.start()"],
                              env={**env, "PYTHONPATH": _source_path(top)}, capture_output=True, text=True,
                              timeout=ENGINE_STOP_SECONDS)
     return f"the test viewer did not start: {started.stdout}{started.stderr}" if started.returncode else None
@@ -326,12 +326,12 @@ def stop_engine(top: str, engine_dir: str) -> None:
         return
     if os.path.isdir(os.path.join(engine_dir, "workers")):
         env = {**os.environ, "CAD_ENGINE_DIR": engine_dir, "PYTHONPATH": _source_path(top)}
-        subprocess.run([sys.executable, "-P", "-c", "from cad.engine import workers; workers.retire_all()"],
+        subprocess.run([sys.executable, "-P", "-c", "from cad._engine import workers; workers.retire_all()"],
                        env=env, capture_output=True, text=True, timeout=ENGINE_STOP_SECONDS)
     if not any(name.endswith((".door", ".port")) for name in names):
         return
     env = {**os.environ, "CAD_ENGINE_DIR": engine_dir, "PYTHONPATH": _source_path(top)}
-    stopped = subprocess.run([sys.executable, "-P", "-c", "from cad.engine import api; api.stop()"],
+    stopped = subprocess.run([sys.executable, "-P", "-c", "from cad._engine import api; api.stop()"],
                              env=env, capture_output=True, text=True, timeout=ENGINE_STOP_SECONDS)
     if stopped.returncode:
         raise RuntimeError(f"the test viewer in {engine_dir} did not stop: {stopped.stdout}{stopped.stderr}")
@@ -348,7 +348,7 @@ def _engine_python(top: str, code: str, **env: str) -> subprocess.CompletedProce
 def default_engine_door(top: str) -> str | None:
     """Where the device's engine has its door when nothing names its folder
     (``places.default_engine_dir``): the developer's own engine's place. None where it cannot be said."""
-    found = _engine_python(top, "import os; from cad.engine import places; "
+    found = _engine_python(top, "import os; from cad._state import places; "
                                 "print(os.path.join(places.default_engine_dir(), places.NAME + "
                                 "('.port' if os.name == 'nt' else '.door')))")
     return (found.stdout.strip() or None) if found.returncode == 0 else None
@@ -358,22 +358,22 @@ def engine_answers(top: str, door: str) -> bool:
     """Whether an engine answers at ``door``'s folder (its file alone may be a dead engine's)."""
     if not os.path.exists(door):
         return False
-    found = _engine_python(top, "from cad.engine.client import request; "
+    found = _engine_python(top, "from cad._engine.client import request; "
                                 "print('yes' if request({'op': 'pid'}, start=False) else 'no')",
                            CAD_ENGINE_DIR=os.path.dirname(door))
     return found.stdout.strip() == "yes"
 
 
 # Where the developer keeps what their own cad registers, which no test may write (every file has
-# folders of its own): the state folder (``cad.engine.places.state_dir``, every version's data within)
+# folders of its own): the state folder (``cad._state.places.state_dir``, every version's data within)
 # and the ``cad`` command (``cad_server._internal.installations.proxy_path``), as this run's
 # environment names them and as the platform does where nothing names them; and the name this run's engines give their records
 # there (``places.NAME``: one engine a device, so one record).
 _PERSON_PLACES = (
     "import json, os\n"
     "from cad_server._internal.installations import proxy_path\n"
-    "from cad.engine import places as engine\n"
-    "from cad.engine.places import state_dir\n"
+    "from cad._state import places as engine\n"
+    "from cad._state.places import state_dir\n"
     "places = [(str(state_dir()), proxy_path())]\n"
     "os.environ.pop('CAD_STATE_DIR', None)\n"
     "os.environ.pop('CAD_LAUNCHER_DIR', None)\n"
@@ -638,7 +638,7 @@ def run_files(files: list[str], top: str, jobs: int, verbose: bool, print_weight
                 if door is not None and not developers and engine_answers(top, door):
                     beside = running_now()
                     leaked.append(f"{door}, after {path} (running beside it: {beside})")
-                    _engine_python(top, "from cad.engine import api; api.stop()", CAD_ENGINE_DIR=os.path.dirname(door))
+                    _engine_python(top, "from cad._engine import api; api.stop()", CAD_ENGINE_DIR=os.path.dirname(door))
                 for where, test in _OUTSIDE.findall(output):
                     seen_in.setdefault(where, []).append(f"{test} ({path})")
                 output = _OUTSIDE.sub("", output)

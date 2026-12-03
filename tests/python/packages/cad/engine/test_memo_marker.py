@@ -15,9 +15,9 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from cad.engine import build as engine_build
-from cad.engine import document
-from cad.engine.kernel import memo
+from cad._engine import build as engine_build
+from cad._engine import document
+from cad._engine.kernel import memo
 
 SHARED = """
 WIDTH = {width}
@@ -28,7 +28,7 @@ import os
 from pathlib import Path
 
 import build123d as bd
-from cad.engine import memo
+from cad._engine import memo
 from shared import WIDTH
 
 HERE = Path(__file__).resolve().parent
@@ -86,7 +86,7 @@ def jitter():
 
 ROOT = """
 import build123d as bd
-from cad.engine import model
+from cad._engine import model
 from parts import faces, jitter, offset, plate, tagged, through
 
 HOLE = {hole}
@@ -223,7 +223,7 @@ class MemoTest(MemoCase):
         self.assertEqual(self.calls(), ["tagged", "faces", "through"], "a file tagged reads changed")
 
     def test_a_method_is_refused_at_decoration(self) -> None:
-        from cad.engine import memo as marker
+        from cad._engine import memo as marker
 
         with self.assertRaisesRegex(TypeError, "a method is not markable"):
             class Kit:  # noqa: F841 - refused before the class exists
@@ -282,8 +282,8 @@ class MemoTest(MemoCase):
         import contextlib
         import io
 
-        from cad.engine import api
-        from cad.engine.model import model
+        from cad._engine import api
+        from cad._engine.model import model
 
         self.build()
         self.write("size.bin", "xx")
@@ -293,7 +293,7 @@ class MemoTest(MemoCase):
         os.chdir(self.folder)
         self.addCleanup(os.chdir, here)
         # A model calling the model: a verifying build of it runs the called model's bodies again too.
-        self.write("caller.py", "from cad.engine import model\nfrom root import root\n\n\n"
+        self.write("caller.py", "from cad._engine import model\nfrom root import root\n\n\n"
                                 "@model(\"XBF/caller.xbf\")\ndef caller():\n    return root().shape\n")
         with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
             report = api.build_script(self.folder / "caller.py", ["caller"], verify=True, daemon=False)
@@ -322,7 +322,7 @@ class MemoTest(MemoCase):
             def __exit__(self, *_exc):
                 pass
 
-        with mock.patch("cad.engine.workers.reach", lambda *_args, **_kwargs: Worker()), \
+        with mock.patch("cad._engine.workers.reach", lambda *_args, **_kwargs: Worker()), \
                 contextlib.redirect_stdout(io.StringIO()):
             probe.build(verify=True)
             probe.build()
@@ -355,7 +355,7 @@ from pathlib import Path
 
 import build123d as bd
 from OCP.BRepPrimAPI import BRepPrimAPI_MakeBox
-from cad.engine import memo, model
+from cad._engine import memo, model
 
 HERE = Path(__file__).resolve().parent
 HOLE = {hole}
@@ -416,7 +416,7 @@ class MemoNativeTest(MemoCase):
 
 class MemoNamesTest(MemoCase):
     def stage(self, marker: str, spare: float = 1.0) -> None:
-        imports = "from cad.engine import memo, model" if marker else "from cad.engine import model"
+        imports = "from cad._engine import memo, model" if marker else "from cad._engine import model"
         self.write("staged.py", STAGES.format(import_line=imports, marker=marker, spare=spare))
 
     def names(self) -> dict:
@@ -449,7 +449,7 @@ class MemoNamesTest(MemoCase):
 
     def measured(self, names: dict) -> list:
         """What `cad inspect` measures of each named face of stage two, by its ref."""
-        from cad.engine import api
+        from cad._engine import api
 
         xbf = self.folder / "XBF" / "staged.xbf"
         found = []

@@ -121,7 +121,7 @@ scripts/bundle/bundle.sh     # the viewer and CAD app pages the server serves (n
 Run a server of your own, never one you did not start, with these set in every command:
 
 ```bash
-export CAD_ENGINE_DIR=$PWD/tmp/cad/engine CAD_STATE_DIR=$PWD/tmp/cad/state \
+export CAD_ENGINE_DIR=$PWD/tmp/cad/_engine CAD_STATE_DIR=$PWD/tmp/cad/state \
        CAD_CACHE_DIR=$PWD/tmp/cad/cache CAD_UPDATE_CHECK=0
 ```
 

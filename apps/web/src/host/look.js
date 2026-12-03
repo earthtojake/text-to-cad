@@ -6,7 +6,7 @@
  */
 import { serverErrorMessage } from "@cad/core/client";
 
-const LOOK_ENVIRONMENT = new URL("../../../../packages/cad/src/cad/engine/render/studio.hdr", import.meta.url);
+const LOOK_ENVIRONMENT = new URL("../../../../packages/cad/src/cad/_engine/render/studio.hdr", import.meta.url);
 
 /**
  * The bytes of the look's environment image, this page's own copy (`LOOK_ENVIRONMENT`), read from its origin as its

@@ -1,6 +1,6 @@
 """The library's engine stands alone: it imports nothing of the packages but itself, the document type
 registry (``cad.registry``, with the producers it gathers: which producer makes a model's files of what
-its body returned) and the table of earlier spellings (``cad._internal.aliases``), and a build loads nothing of them beyond what importing the library itself loads. The engine's modules the server runs
+its body returned) and the table of earlier spellings (``cad._compat.aliases``), and a build loads nothing of them beyond what importing the library itself loads. The engine's modules the server runs
 -- the daemon, the registry, the live models' book, the document cache and the verbs as commands --
 are the server's (``cad_server.engine``, ``test_core_imports``), which takes its application and
 telemetry from its own composition root."""
@@ -19,7 +19,7 @@ from pathlib import Path
 
 from tests.python.support.paths import LIBRARY, SOURCE_PATH
 
-ENGINE = LIBRARY / "src" / "cad" / "engine"
+ENGINE = LIBRARY / "src" / "cad" / "_engine"
 # The packages' import names: the library (its earlier name, an alias of it, among them), the server
 # and the shim.
 OURS = {"cad", "cadgen", "cad_server", "cad_mcp"}
@@ -42,16 +42,16 @@ def library_files() -> list[Path]:
 
 
 # The library's modules the engine reads beside itself: the registry and the producers it gathers, and the table of
-# the library's earlier spellings (the standard library alone), which the engine's own (``cad.engine.xbf``) answer
+# the library's earlier spellings (the standard library alone), which the engine's own (``cad._engine.xbf``) answer
 # through, as every module's do.
 REGISTRY = {"cad.registry", "cad.build123d", "cad.build123d._producers", "cad.kicad", "cad.kicad._producers",
-            "cad._internal.aliases"}
+            "cad._compat.aliases", "cad._state", "cad._state.places"}  # and its folders (places), the engine's before
 
 
 def ours_beyond_the_engine(name: str) -> bool:
     """Whether the module ``name`` is the packages' own and not the library's engine or its registry."""
     return name.split(".")[0] in OURS and name not in REGISTRY and not (
-        name == "cad.engine" or name.startswith("cad.engine."))
+        name == "cad._engine" or name.startswith("cad._engine."))
 
 
 class StandaloneTest(unittest.TestCase):
@@ -102,7 +102,7 @@ class StandaloneTest(unittest.TestCase):
             script = Path(folder) / "part.py"
             script.write_text(textwrap.dedent("""
                 import build123d as bd
-                from cad.engine import model, step, stl
+                from cad._engine import model, step, stl
 
                 @model("XBF/part.xbf")
                 @step("part.step")
@@ -116,8 +116,8 @@ class StandaloneTest(unittest.TestCase):
                 ours = {sorted(OURS)!r}
                 baseline = {{name for name in sys.modules if name.split(".")[0] in ours}}
                 from pathlib import Path
-                from cad.engine.build import build
-                from cad.engine import document, serve, mesh
+                from cad._engine.build import build
+                from cad._engine import document, serve, mesh
                 reports = build(Path({str(script)!r}))
                 document.load(Path({folder!r}) / "XBF/part.xbf").structure()
                 loaded = {{name for name in sys.modules if name.split(".")[0] in ours}} - baseline

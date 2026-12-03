@@ -57,7 +57,7 @@ def _emitted(path: Path) -> None:
     """A drawing cad's DXF export writes: every converter build123d's ExportDXF has (as the viewer's test of it)."""
     import build123d as bd
 
-    from cad.engine.export.dxf import _emit
+    from cad._engine.export.dxf import _emit
 
     with bd.BuildSketch() as blank:
         bd.Rectangle(60, 40)

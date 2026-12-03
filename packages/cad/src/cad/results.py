@@ -449,6 +449,6 @@ class _ValidationResult(CheckResult):
 
 
 def __getattr__(name: str):
-    from cad._internal.aliases import lookup
+    from cad._compat.aliases import lookup
 
     return lookup(__name__, name)

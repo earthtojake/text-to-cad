@@ -22,15 +22,15 @@ from unittest import mock
 
 import numpy as np
 
-from cad.engine import build as engine_build
-from cad.engine import mesh, serve
-from cad.engine.ids import stamp
-from cad.engine.serve import FACT, FACT_BYTES, MESH, Server
+from cad._engine import build as engine_build
+from cad._engine import mesh, serve
+from cad._engine.ids import stamp
+from cad._engine.serve import FACT, FACT_BYTES, MESH, Server
 from tests.python.support.http_listener import listener
 
 MODEL = """
 import build123d as bd
-from cad.engine import model
+from cad._engine import model
 
 SIZE = {size}
 
@@ -138,7 +138,7 @@ class ServeTest(unittest.TestCase):
 
 SHELF = """
 import build123d as bd
-from cad.engine import paint, step, model
+from cad._engine import paint, step, model
 
 SIZE = {size}
 
@@ -184,7 +184,7 @@ class DeclaredFileTest(unittest.TestCase):
         return reports
 
     def test_the_structure_made_from_the_tree_is_the_files(self) -> None:
-        from cad.engine import document
+        from cad._engine import document
 
         self.build(4)
         made = document.tree_structure(document.saved(self.path), self.path)
@@ -196,7 +196,7 @@ class DeclaredFileTest(unittest.TestCase):
     def test_a_declared_xbf_served_as_a_file_follows_its_bytes_and_consults_no_model(self) -> None:
         from unittest import mock
 
-        from cad.engine import document
+        from cad._engine import document
 
         self.build(4)
         server = Server(mesh_mode="inline")
@@ -242,7 +242,7 @@ class ServedStepTest(unittest.TestCase):
         self.addCleanup(self.server.stop)
 
     def test_a_step_is_read_by_a_reader_process_and_held_by_its_bytes(self) -> None:
-        from cad.engine import document
+        from cad._engine import document
 
         ident = self.server.add(self.step)
         served = self.server.document(ident)
@@ -272,8 +272,8 @@ class ServedStepTest(unittest.TestCase):
         self.assertNotEqual(rewritten.structure["read"]["process"], served.structure["read"]["process"])
 
     def test_a_steps_import_says_its_stages_while_it_runs_and_nothing_once_it_is_in(self) -> None:
-        from cad.engine import serve
-        from cad.engine.addresses import document_id
+        from cad._engine import serve
+        from cad._engine.addresses import document_id
 
         ident = document_id(self.step)
         heard: list[dict] = []
@@ -384,7 +384,7 @@ class NamedKeyTest(unittest.TestCase):
     def save(self, name: str, result, key: str | None = None) -> tuple[Path, list[str]]:
         """``result`` saved as ``name``.xbf, its parts keyed as a build keys them, or all
         named ``key``; with the keys its parts' geometry makes."""
-        from cad.engine import document
+        from cad._engine import document
 
         tree = document.collect(result, name)
         made = []
@@ -399,7 +399,7 @@ class NamedKeyTest(unittest.TestCase):
     def test_a_file_cannot_lend_its_part_another_parts_key(self) -> None:
         import build123d as bd
 
-        from cad.engine import document
+        from cad._engine import document
 
         own = bd.Box(10, 10, 10)
         spokes = bd.Compound([bd.Pos(7 * at, 0, 0) * bd.Rot(0, 0, 13 * at) * bd.Cylinder(2, 6) for at in range(4)])
@@ -466,7 +466,7 @@ class InspectionReadTest(unittest.TestCase):
             assert method == "measured", method
             return kernel(data)
 
-        mock.patch("cad.engine.serve._topology_fact", measured).start()
+        mock.patch("cad._engine.serve._topology_fact", measured).start()
         self.addCleanup(mock.patch.stopall)
 
     def read(self, route: str):
@@ -663,7 +663,7 @@ class PoolLetGoTest(unittest.TestCase):
         3.12's thread died of it there (``TypeError``, CPython's gh-132969)."""
         import sys
 
-        with mock.patch("cad.engine.places.kernel", return_value={"own": True, "python": sys.executable, "path": []}):
+        with mock.patch("cad._state.places.kernel", return_value={"own": True, "python": sys.executable, "path": []}):
             pool = serve._process_pool(1, max_tasks_per_child=1)
         pool.shutdown(wait=False)
         self.assertIsNone(pool._adjust_process_count())  # what the manager thread calls as a worker leaves
@@ -719,7 +719,7 @@ class MeshCacheTest(unittest.TestCase):
         server.mesher.submit.assert_called_once_with(b"shape", None)
 
     def test_the_least_recently_used_buffer_goes_past_the_cap(self) -> None:
-        from cad.engine.serve import MeshCache
+        from cad._engine.serve import MeshCache
 
         cache = MeshCache(cap=30)
         cache.put("a", b"x" * 10, {3: "valid"})

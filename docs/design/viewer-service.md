@@ -412,7 +412,7 @@ sandbox cannot start a server, it says so and updates nothing.
 
 ## Folders
 
-The data folder (the state folder, `cad.engine.places.state_dir`) is `cad` in the platform's place for state (`~/Library/Application Support/cad` on macOS,
+The data folder (the state folder, `cad._state.places.state_dir`) is `cad` in the platform's place for state (`~/Library/Application Support/cad` on macOS,
 `~/.local/state/cad` on Linux and Windows) or the folder `CAD_STATE_DIR` names: settings, the library
 (`library.json`, which this user alone may read, as it holds the keys of their shares: the project folders, and the
 files a person opened, starred, built, shared or imported, a shared file's entry with each share of it and an

@@ -65,7 +65,7 @@ MOST_TRAPS_DXF=0 MOST_HANGS_DXF=0
 SAMPLES=(gusset_plate flywheel_disk keyed_shaft_hub pulley_wheel hinged_box_showcase radial_engine_cylinder)
 
 WORK=$(mktemp -d "${TMPDIR:-/tmp}/libcad-parity-XXXXXX")
-export CAD_ENGINE_DIR="$WORK/cad/engine" CAD_STATE_DIR="$WORK/cad/state" CAD_CACHE_DIR="$WORK/cad/cache"
+export CAD_ENGINE_DIR="$WORK/cad/_engine" CAD_STATE_DIR="$WORK/cad/state" CAD_CACHE_DIR="$WORK/cad/cache"
 export CAD_UPDATE_CHECK=0 PYTHONPATH="$REPO_ROOT/${PACKAGE_SOURCES[0]}${PYTHONPATH:+:$PYTHONPATH}"
 cad() { "$PYTHON_BIN" -m cad_server.cli "$@"; }
 stop() {
@@ -135,7 +135,7 @@ node "$CORE/tools/dump.mjs" --wasm "$MODULE" --exports "$WORK/module-step" "${st
 echo "==> the native build against the engine, byte for byte"
 "$PYTHON_BIN" "$CORE/tools/compare.py" --exact "$WORK/engine" "$WORK/native"
 "$PYTHON_BIN" "$CORE/tools/compare.py" --exact "$WORK/engine-step" "$WORK/native-step"
-# The engine's answers are its own arithmetic, never its BLAS kernel's (cad/engine/arithmetic.py), so they are the same
+# The engine's answers are its own arithmetic, never its BLAS kernel's (cad/_engine/arithmetic.py), so they are the same
 # bytes again on others than the runner's CPU picks: OpenBLAS's AVX2 one (Haswell: its sums and LAPACK in another order
 # than AVX-512's) and its SSE3 one (Prescott: no fused multiply-add at all). Each one's exports in one process, the
 # kernel loaded once.
@@ -146,7 +146,7 @@ for kernel in Haswell Prescott; do
   OPENBLAS_CORETYPE=$kernel "$PYTHON_BIN" "$CORE/bench/reference.py" "$other-step" "${steps[@]}"
   OPENBLAS_CORETYPE=$kernel "$PYTHON_BIN" -c '
 import pathlib, sys
-from cad.engine.api import export
+from cad._engine.api import export
 for name in sys.argv[2:]:
     path = pathlib.Path(name)
     out = pathlib.Path(sys.argv[1] + ("-step" if path.suffix == ".step" else "")) / path.stem
@@ -236,7 +236,7 @@ for name in sys.argv[3:]:
 ' "$NATIVE" "$WORK/meshes-native" "$WORK"/meshes/*
 diff -r "$WORK/meshes-module" "$WORK/meshes-native"
 echo "==> a STEP's .xbf: the native build's are cad export's bytes, the module's read back as the native build's reads"
-RELEASE=$("$PYTHON_BIN" -c 'from cad.engine.previous import version; print(version())')
+RELEASE=$("$PYTHON_BIN" -c 'from cad._engine.previous import version; print(version())')
 mkdir -p "$WORK/xbf-cad" "$WORK/xbf-native"
 for file in "${steps[@]}"; do cad export "$file" "$WORK/xbf-cad/$(basename "${file%.*}").xbf"; done
 node "$CORE/tools/xbfs.mjs" --wasm "$MODULE" --release "$RELEASE" --out "$WORK/xbf-module" "${steps[@]}"

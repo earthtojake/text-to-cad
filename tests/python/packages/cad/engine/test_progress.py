@@ -23,7 +23,7 @@ from tests.python.support.paths import add_sources
 
 SRC = add_sources()  # the three packages' sources, as PYTHONPATH names them
 
-from cad.engine import progress  # noqa: E402
+from cad._engine import progress  # noqa: E402
 
 
 def await_(condition, what: str, seconds: float = 120.0):
@@ -111,13 +111,13 @@ class BodiesTest(unittest.TestCase):
         self.assertEqual(reports[2]["progress"]["job"], "a.py::b", "no frame of its own: the build's last")
 
     def test_a_build_names_each_memo_call_and_child_model_its_body_runs(self) -> None:
-        from cad.engine import api
+        from cad._engine import api
 
         folder = Path(tempfile.mkdtemp(prefix="engine-bodies-")).resolve()
         self.addCleanup(shutil.rmtree, folder, ignore_errors=True)
         (folder / "hand.py").write_text(textwrap.dedent("""
             import build123d as bd
-            from cad.engine import memo, model
+            from cad._engine import memo, model
 
             @memo
             def finger(at):
@@ -148,13 +148,13 @@ class StagesTest(unittest.TestCase):
     its document and each file it writes, a child's files after its target's."""
 
     def test_a_build_says_each_stage_of_each_model_it_writes(self) -> None:
-        from cad.engine import api
+        from cad._engine import api
 
         folder = Path(tempfile.mkdtemp(prefix="engine-stages-")).resolve()
         self.addCleanup(shutil.rmtree, folder, ignore_errors=True)
         (folder / "kit.py").write_text(textwrap.dedent("""
             import build123d as bd
-            from cad.engine import step, model
+            from cad._engine import step, model
 
             @model("XBF/peg.xbf")
             def peg():
@@ -242,7 +242,7 @@ class EventTest(unittest.TestCase):
         self.assertLessEqual(len(sent), 4)
 
     def test_the_summary_s_measurement_is_counted_a_part_at_a_time(self) -> None:
-        from cad.engine import api
+        from cad._engine import api
 
         structure = {"name": "kit", "prototypes": [{"key": "a", "name": "box"}, {"key": "b", "name": "peg"}],
                      "instances": [], "kinematics": {}}
@@ -266,7 +266,7 @@ class EventTest(unittest.TestCase):
                           ("inspect-measure", "measure", "kit", "peg", 2, 2)])
 
     def test_structure_requests_no_measurements_and_emits_no_measurement_progress(self) -> None:
-        from cad.engine import api
+        from cad._engine import api
 
         read = mock.Mock(side_effect=AssertionError("structure requested measurements"))
         frames: list[dict] = []
@@ -328,7 +328,7 @@ class BarTest(unittest.TestCase):
 SLOW = """
 import pathlib, time
 import build123d as bd
-from cad.engine import memo, model
+from cad._engine import memo, model
 
 FOLDER = pathlib.Path(__file__).parent
 
@@ -470,7 +470,7 @@ class WorkerProgressTest(unittest.TestCase):
         probe = textwrap.dedent("""
             import json, os
             from pathlib import Path
-            from cad.engine import api
+            from cad._engine import api
             frames = []
             report = api.build_script(Path("slow.py").resolve(), progress=frames.append)
             print(json.dumps({"ok": report.ok, "frames": frames}))

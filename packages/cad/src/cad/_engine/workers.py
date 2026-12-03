@@ -1,0 +1,346 @@
+"""A script's worker, from the caller's side: reached through the record (``cad._engine.record``), started when
+none is alive, and asked over its door (``cad._engine.door``) in frames (``cad._engine.frames``).
+
+A worker is one process per script, per Python and per release: its key (``key``) is the digest of the script's
+canonical path, the interpreter (``sys.executable`` resolved), its environment (``sys.prefix``), the variables that
+change how that interpreter starts (``places.RESTARTS``) and the library's release. Another interpreter, another
+environment or another release meets another worker; an unused one exits by itself (``worker.IDLE_SECONDS``).
+
+``reach(script)`` sweeps the dead entries, dials the key's entry and, where nothing answers, starts one: an
+admission first (``record.admit``: room under the count cap, the least recently used idle worker nobody watches
+asked to retire), then the process, detached so that it outlives the script and the command that ran it
+(``spawn``: ``places.detached`` and, inside a Windows app package, ``places.outside_package``), and its door
+awaited, ``START_SECONDS`` at most. A worker that loses the race for its entry to another started at the same
+moment exits at once, and the caller is answered by the one that won. ``reach`` answers None, and keeps why in
+``last_reason``, where no worker can be had: ``CAD_WORKER=0``, no script file, a record folder the system refuses
+or another user's, a start or a door that fails (a sandbox that refuses the bind among them). The caller then
+builds in its own process (``api._built``).
+
+``prestart(script, python)`` is ``cad run``'s: the same start, by the environment's own interpreter, not awaited,
+so the worker loads the kernel while the program starts.
+
+The requests and their answers are the worker's (``worker.serve``): a request is one frame, and its answer is
+frames, a ``log`` or a ``progress`` while it works, then one ``done`` or ``failed``. A connection that ends
+before the answer is the worker gone (``WorkerLost``): over its memory ceiling, or exited, with the last lines it
+printed.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import os
+import subprocess
+import sys
+import threading
+import time
+from pathlib import Path
+from typing import Any, Callable
+
+from cad._engine import frames, record
+from cad._state import places
+from cad._engine.door import Connection, dial_at
+from cad._engine.worker import OTHER_ENV, RETIRING
+
+__all__ = ["OPT_OUT", "OTHER_ENV", "RETIRING", "START_SECONDS", "Worker", "WorkerLost", "key", "last_reason",
+           "prestart", "reach", "retire", "retire_all", "spawn"]
+
+# ``CAD_WORKER=0`` builds every model in its caller's own process, with no worker.
+OPT_OUT = "CAD_WORKER"
+# How long a start waits for the worker it started to answer at its door: its door opens before it loads the
+# kernel, so this is an interpreter's start and the library's import.
+START_SECONDS = 10.0
+# How long a dial waits for a greeting, once the hello is taken: a live worker greets on a thread of its own.
+GREETING_SECONDS = 5.0
+# The module a worker runs as.
+MODULE = "cad._engine.worker"
+# How many of the last lines a lost worker printed its loss says.
+TAIL_LINES = 5
+
+# Why the last ``reach`` of this process found no worker; None when it found or started one.
+last_reason: str | None = None
+
+
+class WorkerLost(ConnectionError):
+    """A worker gone before it answered: ``reason`` is ``over_memory`` (it passed its memory ceiling,
+    ``CAD_ENGINE_WORKER_CEILING_MB``) or ``exited``; the words say which, with the last lines it printed."""
+
+    def __init__(self, words: str, reason: str) -> None:
+        super().__init__(words)
+        self.reason = reason
+
+
+def key(script: str | os.PathLike) -> str:
+    """The key of ``script``'s worker in this Python (the module's docstring): 16 hexadecimal characters."""
+    from cad._engine.client import environment
+    from cad._engine.ids import canonical
+    from cad._engine.previous import version
+
+    environ = environment()  # a relative PYTHONPATH as this process resolves it
+    restarts = [f"{name}={environ.get(name, '')}" for name in sorted(places.RESTARTS)]
+    material = "\0".join([canonical(script), os.path.realpath(sys.executable), sys.prefix, *restarts, version()])
+    return hashlib.sha256(material.encode("utf-8", "surrogatepass")).hexdigest()[:16]
+
+
+class Worker:
+    """A live worker reached at its door: its ``key``, ``pid`` and ``release``, and the connection a request goes
+    over (one at a time)."""
+
+    def __init__(self, item: record.Entry, connection: Connection) -> None:
+        self.entry = item
+        self.key = item.key
+        self.connection = connection
+        self.release = connection.release
+        found = item.record() or {}
+        self.pid = found.get("pid") if isinstance(found.get("pid"), int) else None
+
+    def request(self, message: dict[str, Any], on_log: Callable[[dict[str, Any]], None] = lambda _frame: None,
+                payload: bytes = b"") -> tuple[dict[str, Any], bytes]:
+        """``message`` asked (``payload`` after it), every frame before the answer given to ``on_log`` (a ``log``
+        or a ``progress``), and the answer returned with the bytes after it. ``WorkerLost`` when the worker goes
+        first. Nothing is asked twice."""
+        try:
+            frames.write(self.connection.writer, message, payload)
+            while True:
+                found = frames.read(self.connection.reader)
+                if found is None:
+                    break
+                answer, data = found
+                if "done" in answer or "failed" in answer:
+                    return answer, data
+                on_log(answer)
+        except (OSError, EOFError, ValueError):
+            pass
+        self.close()
+        raise lost(self.entry)
+
+    def close(self) -> None:
+        self.connection.close()
+
+    def __enter__(self) -> "Worker":
+        return self
+
+    def __exit__(self, *_exc: Any) -> None:
+        self.close()
+
+
+def lost(item: record.Entry) -> WorkerLost:
+    """Why the worker of ``item`` went before it answered: its state's ``overMemory``, else its exit, with the last
+    lines of its ``stderr.log`` (or the crash log a sweep kept of it)."""
+    state = item.state() or {}
+    if state.get("overMemory"):
+        return WorkerLost("the worker passed its memory ceiling (CAD_ENGINE_WORKER_CEILING_MB) during the build "
+                          "and was stopped: the model needs less memory, or a higher ceiling", "over_memory")
+    tail = _tail(item)
+    return WorkerLost("the worker exited during the build" + (":\n" + "\n".join(tail) if tail else ""), "exited")
+
+
+def _tail(item: record.Entry) -> list[str]:
+    for path in (item.folder / record.STDERR, item.folder.with_name(f"{item.key}.crash.log")):
+        try:
+            with open(path, "rb") as handle:
+                handle.seek(0, os.SEEK_END)
+                handle.seek(max(0, handle.tell() - 16384))
+                lines = handle.read().decode("utf-8", "replace").splitlines()
+        except OSError:
+            continue
+        return [line for line in lines if line.strip()][-TAIL_LINES:]
+    return []
+
+
+def _none(reason: str) -> None:
+    global last_reason
+    last_reason = reason
+    return None
+
+
+def _dial(item: record.Entry) -> Worker | None:
+    try:
+        connection = dial_at(item.folder, timeout=GREETING_SECONDS)
+    except OSError:
+        return None
+    return None if connection is None else Worker(item, connection)
+
+
+def _record_folder() -> str | None:
+    """Why the record cannot hold a worker here, or None: its folder made and this user's alone."""
+    try:
+        folder = places.make_engine_dir()
+    except OSError as error:
+        return f"the record folder {places.engine_dir()} is refused: {error.strerror or error}"
+    return places.folder_refusal(folder)
+
+
+def reach(script: str | os.PathLike, *, start: bool = True) -> Worker | None:
+    """``script``'s worker: the one alive, else one started (``start``) and awaited; None where none can be had,
+    why kept in ``last_reason`` (the module's docstring)."""
+    global last_reason
+    last_reason = None
+    if os.environ.get(OPT_OUT, "").strip() == "0":
+        return _none(f"{OPT_OUT}=0")
+    script = Path(script)
+    if not script.is_file():
+        return _none("no script file")
+    refusal = _record_folder()
+    if refusal is not None:
+        return _none(refusal)
+    item = record.entry(key(script))
+    try:
+        record.sweep()
+    except OSError as error:
+        return _none(f"the record folder is refused: {error.strerror or error}")
+    found = _dial(item)
+    if found is not None or not start:
+        return found
+    try:
+        process = _start(script, item)
+    except OSError as error:
+        return _none(f"no worker could start: {error.strerror or error}")
+    deadline = time.monotonic() + START_SECONDS
+    while time.monotonic() < deadline:
+        found = _dial(item)
+        if found is not None:
+            return found
+        # Its exit, which the thread that collects it records (``spawn``); ``poll`` alone where none does.
+        code = process.returncode if isinstance(process, subprocess.Popen) else process.poll()
+        if code:  # it failed at its start; 0 is one that lost its entry to another start, which answers
+            tail = _tail(item)
+            return _none(f"the worker exited ({code}) as it started" + (f": {tail[-1]}" if tail else ""))
+        time.sleep(0.02)
+    return _none(f"the worker did not answer within {START_SECONDS:g} s")
+
+
+def _start(script: Path, item: record.Entry) -> Any:
+    """``item``'s worker admitted and started for ``script``: the worker an admission asks to retire told so first
+    (``retire``), never waited for."""
+    admitted = record.admit(item.key)
+    if admitted.retire is not None:
+        retire(admitted.retire)
+    return spawn(script, item)
+
+
+def retire(item: record.Entry) -> bool:
+    """The worker of ``item`` asked to retire: it answers, then exits once its queue is done. Whether it was
+    asked: False where nothing answers there."""
+    found = _dial(item)
+    if found is None:
+        return False
+    with found:
+        try:
+            found.request({"op": "retire"})
+        except WorkerLost:
+            pass
+    return True
+
+
+def retire_all() -> list[str]:
+    """Every live worker in the record asked to retire (``retire``): the keys of those that answered."""
+    asked = []
+    for item in record.entries():
+        if retire(item):
+            asked.append(item.key)
+    return asked
+
+
+def child_environment() -> dict[str, str]:
+    """The environment a process this library starts in its own Python runs in: this process's
+    (``client.environment``, a relative ``PYTHONPATH`` made absolute), the library's folder first on its
+    ``PYTHONPATH`` where this environment would not find it -- a source tree --, and its bytecode kept as the
+    library keeps it (``places.bytecode``)."""
+    from cad._engine.client import environment
+
+    env = environment()
+    root, path = places.engine_root(), env.get("PYTHONPATH", "")
+    inside = os.path.normcase(os.path.realpath(sys.prefix)).rstrip(os.sep) + os.sep
+    if not os.path.normcase(os.path.realpath(root)).startswith(inside) and root not in path.split(os.pathsep):
+        env["PYTHONPATH"] = os.pathsep.join(item for item in (root, path) if item)
+    places.bytecode(env)
+    return env
+
+
+def own_cache() -> Path | None:
+    """The record's own cache folder (``<record>/cache``, this user's alone) where the cache folder
+    (``places.cache_dir``) refuses a write -- a sandbox that lets a process write the temporary folder alone,
+    macOS's for one, where the cache folder is under Library --, made; None where the cache folder takes one."""
+    import tempfile
+
+    try:
+        folder = places.cache_dir()
+        folder.mkdir(parents=True, exist_ok=True)
+        with tempfile.NamedTemporaryFile(dir=folder, prefix=".probe-"):
+            pass
+        return None
+    except OSError:
+        pass
+    fallback = places.engine_dir() / "cache"
+    try:
+        fallback.mkdir(parents=True, exist_ok=True, mode=0o700)
+    except OSError:
+        return None
+    return fallback
+
+
+def spawn(script: str | os.PathLike, item: record.Entry) -> Any:
+    """``script``'s worker started for the admitted entry ``item`` (its folder made), detached: by this process's
+    own Python, standing in the entry's folder, its standard input the null device and its output that folder's
+    ``stderr.log`` until it takes them over itself, in a session (on Windows a process group) of its own, out of
+    the starter's job where it allows it."""
+    env = child_environment()
+    fallback = own_cache() if env.get("PYTHONDONTWRITEBYTECODE") else None
+    if fallback is not None:
+        # The cache folder refused (a sandbox's): the worker's bytecode in the record's, as its other cache is.
+        folder = fallback / places.PYCACHE / places.bytecode_tag()
+        try:
+            folder.mkdir(parents=True, exist_ok=True, mode=0o700)
+            env["PYTHONPYCACHEPREFIX"] = str(folder)
+            env.pop("PYTHONDONTWRITEBYTECODE", None)
+        except OSError:
+            pass
+    log = open(item.folder / record.STDERR, "ab")  # noqa: SIM115 - handed to the child, closed here after
+    try:
+        process = places.outside_package(
+            [sys.executable, "-P", "-m", MODULE, "--serve", item.key, str(script)], stdin=subprocess.DEVNULL,
+            stdout=log, stderr=log, env=env, cwd=str(item.folder), **places.detached(breakaway=True))
+    finally:
+        log.close()
+    if isinstance(process, subprocess.Popen):
+        # Its exit collected whenever it comes, while this process lives: a caller that lives long (a viewer, a
+        # test) keeps no exited worker as a zombie.
+        threading.Thread(target=process.wait, name="cad-worker-exit", daemon=True).start()
+    return process
+
+
+def prestart(script: str | os.PathLike, python: str, env: dict[str, str] | None = None) -> None:
+    """``script``'s worker started by the interpreter ``python`` (an environment's, ``cad run``'s), in ``env``
+    (this process's by default): a short process of that Python's that starts it as ``reach`` would, and none
+    of it waited for. Nothing is said where it cannot start: the program's own first build then starts one."""
+    try:
+        subprocess.Popen([python, "-P", "-m", __name__, "--start", os.path.abspath(script)],
+                         stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                         env=env, **places.detached())
+    except OSError:
+        pass
+
+
+def main(argv: list[str]) -> int:
+    """``python -P -m cad._engine.workers --start SCRIPT``: ``prestart``'s process."""
+    if len(argv) != 2 or argv[0] != "--start":
+        print("usage: python -P -m cad._engine.workers --start SCRIPT", file=sys.stderr)
+        return 2
+    script = Path(argv[1])
+    if os.environ.get(OPT_OUT, "").strip() == "0" or not script.is_file() or _record_folder() is not None:
+        return 0
+    item = record.entry(key(script))
+    try:
+        record.sweep()
+        found = _dial(item)
+        if found is not None:
+            found.close()
+            return 0
+        _start(script, item)
+    except OSError:
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

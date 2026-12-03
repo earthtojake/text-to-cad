@@ -1,13 +1,13 @@
 """The engine's verbs, and the model builds the workers ran, counted for telemetry (``cad_server/analytics.py``).
 
 The engine counts nothing and imports nothing of cad (its law 3). After each build, export and
-snapshot it calls the functions in ``cad.engine.api.observers`` with a plain dict of what the verb
+snapshot it calls the functions in ``cad._engine.api.observers`` with a plain dict of what the verb
 did (``api._facts``). ``observe`` is the server's: appended by the server's commands (``install``: the
 ``cad`` command, the engine's own) the moment the engine's verbs are imported, never sooner, so a
 process that does not use the engine imports none of it; with it, what the library counts itself (a
 drawing, ``cad._internal.counts``) is told to the server's telemetry. A process no command of the
 server's runs -- a model's own, in the CAD kernel environment, where only the library is -- counts
-nothing. So this module is a drain of the facts the library's processes leave in the record (``cad.engine.facts``):
+nothing. So this module is a drain of the facts the library's processes leave in the record (``cad._engine.facts``):
 a model build's, which its worker keeps as it answers, or, where the worker died under the build and kept none, which
 the process that saw it die keeps (``api._died``). The viewer service, as it tends itself, and the next ``cad``
 command, as it starts, count each once (``drain_facts``), never the observer, which would count it a second time in a
@@ -63,10 +63,10 @@ def _types():
 command: str | None = None
 # Commands that serve others and count their own work: a verb one asks for is a view's, not a build.
 SERVERS = frozenset({"viewer", "mcp", "server"})
-API = "cad.engine.api"
+API = "cad._engine.api"
 # An engine kind as telemetry names it (``analytics.KINDS``): models are distinct from file formats.
 # A document type's id to its analytics spelling (``cad.registry``'s ``wire``), and a live model's; a file a
-# verb read or wrote as an .xbf (``cad.engine.api``'s ``xbf``, the export's kind) keeps the schemas' own word for
+# verb read or wrote as an .xbf (``cad._engine.api``'s ``xbf``, the export's kind) keeps the schemas' own word for
 # that format, ``xbf``, as ``analytics.FILE_KINDS`` does.
 KINDS = {**{entry.id: entry.wire for entry in _types().values()}, "model": "model", "xbf": "xbf"}
 MESHES = frozenset(entry.id for entry in _types().values() if entry.view == "mesh")
@@ -111,7 +111,7 @@ def _attach(module: Any) -> None:
 
 
 def observe(facts: dict[str, Any]) -> None:
-    """Count what one engine verb did (``cad.engine.api.observers``): kept in the spool, and the sender
+    """Count what one engine verb did (``cad._engine.api.observers``): kept in the spool, and the sender
     started when the spool has waited a window. Never raises."""
     try:
         import os
@@ -259,13 +259,13 @@ def _snapshot_failure(facts: dict[str, Any], error: dict[str, Any] | None, outco
 
 
 def drain_facts(path: Any = None) -> int:
-    """The facts the library's processes kept in the record (``cad.engine.facts``: a script's worker keeps one per
+    """The facts the library's processes kept in the record (``cad._engine.facts``: a script's worker keeps one per
     build, holding no network, and the process that saw a worker die under a build keeps that build's), each counted for the person it was kept for, by the switches it carries and that
     person's settings (``analytics.refused``), kept in the spool, and its file removed; the sender started when the
     spool has waited a window. A file that is no fact is removed uncounted. How many were counted. Never raises."""
     try:
-        from cad.engine import facts as kept
-        from cad.engine.record import read_json
+        from cad._engine import facts as kept
+        from cad._engine.record import read_json
         from cad_server import analytics
 
         folder = kept.folder()

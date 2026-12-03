@@ -89,7 +89,8 @@ class RegistryTests(Fixture):
         still wins, and a record of another release (an upgrade in place since) is not this code's."""
         import sys
 
-        from cad.engine import places, previous
+        from cad._state import places
+        from cad._engine import previous
 
         release = previous.version()
         dev = f"{release}-dev.20261025032333"

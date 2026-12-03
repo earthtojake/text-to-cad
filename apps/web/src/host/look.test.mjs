@@ -17,7 +17,7 @@ test("the look's environment image is the page's own file, the engine's studio, 
   assert.deepEqual(new Uint8Array(await lookEnvironment({ fetch: found.fetch, signal: controller.signal })), new Uint8Array([7, 8]));
   const [asked] = found.asked;
   // The engine's own image, as the page's build takes it in: the one file, never a copy of it.
-  const studio = fileURLToPath(new URL("../../../../packages/cad/src/cad/engine/render/studio.hdr", import.meta.url));
+  const studio = fileURLToPath(new URL("../../../../packages/cad/src/cad/_engine/render/studio.hdr", import.meta.url));
   assert.equal(fileURLToPath(asked.url), studio);
   assert.ok(readFileSync(studio).subarray(0, 10).toString("latin1").startsWith("#?RADIANCE"));
   // An engine's page reads it as it reads its scripts, by the session cookie its origin holds, sent nowhere else.

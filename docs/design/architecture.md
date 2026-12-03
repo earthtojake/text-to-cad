@@ -34,7 +34,7 @@ core, on Windows 61 at most: the standard library refuses a larger pool there. A
 is tried again by the next request; a failed making of the environment is remembered until something could change it (**Running a
 model**).
 
-Every document has one id (law 6), a lower-case UUID string (the library's `cad.engine.ids`), by one formula
+Every document has one id (law 6), a lower-case UUID string (the library's `cad._engine.ids`), by one formula
 (`derived_id`: uuid5 of a scope's canonical path, `::` and a name): a file's is its canonical path and no name
 (`file_id`), and a model's document is its `.xbf`, so its id is that file's -- at `@xbf`'s path, else
 `<name>.xbf` beside its script (`Model.xbf`, `Model.id`) -- worked out in the script's own process as in the
@@ -96,10 +96,10 @@ the engine takes it back and forgets the port it rolled to: `back on the default
 made on 3246 no longer work` -- the one time a link changes. Who holds a port is named as the
 system says it (`service.port_holder`: `lsof` on macOS, `/proc` on Linux, `netstat` on Windows), or
 `another process` where it does not say, and another cad server, by its command line (another
-engine folder's, 0.8's), `another cad-server (<name>, pid N)` (the words the code prints, `cad.engine.said.SERVER`).
+engine folder's, 0.8's), `another cad-server (<name>, pid N)` (the words the code prints, `cad._engine.said.SERVER`).
 
 **Starting and updating.** One server a device, in one engine folder, whatever release runs it: the layout of 0.11.11
-and earlier, kept as it was, with one state folder and one cache folder (`cad.engine.places`). Only `cad viewer`
+and earlier, kept as it was, with one state folder and one cache folder (`cad._state.places`). Only `cad viewer`
 starts it and waits for it (`cad server start` is the earlier spelling, kept): a newer release's start replaces an
 older release's server, an older one joins a newer server that runs (`client.start`). `cad mcp` and `cad run` start it
 too, detached and never waited for. A `cad mcp` that is not the global `cad` installed on the computer (Codex's plugin

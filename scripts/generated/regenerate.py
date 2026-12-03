@@ -13,7 +13,7 @@ this checkout's packages (`packages/cad/src`), never an installed cad:
 | `apps/docs/src/lib/docs/library-reference.generated.json` | `python -m cad._internal.reference --docs` | `test_library_reference.py` |
 | `apps/docs/src/lib/docs/registry.generated.json` | `python -m cad.registry --docs` | `test_registry.py` |
 | `packages/core/src/lib/documentTypes.generated.js` | `python -m cad.registry --js` | `test_registry.py` |
-| `packages/core/src/lib/xbf/look.generated.js` | `cad.engine.render.look.as_js()` | `test_look.py` |
+| `packages/core/src/lib/xbf/look.generated.js` | `cad._engine.render.look.as_js()` | `test_look.py` |
 
     scripts/generated/regenerate.py           # each file whose text its source makes otherwise now, written
     scripts/generated/regenerate.py --check   # nothing written: exit 1 naming each stale file
@@ -40,7 +40,7 @@ GENERATED = (
     ("apps/docs/src/lib/docs/library-reference.generated.json", "cad._internal.reference", "as_docs_json"),
     ("apps/docs/src/lib/docs/registry.generated.json", "cad.registry", "as_docs_json"),
     ("packages/core/src/lib/documentTypes.generated.js", "cad.registry", "as_js"),
-    ("packages/core/src/lib/xbf/look.generated.js", "cad.engine.render.look", "as_js"),
+    ("packages/core/src/lib/xbf/look.generated.js", "cad._engine.render.look", "as_js"),
 )
 # Run in the child: the module's function, its text written to stdout as UTF-8, untranslated.
 _MAKE = ("import importlib, sys; "

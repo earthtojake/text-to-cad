@@ -14,15 +14,15 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from cad.engine import build as engine_build
-from cad.engine import document
+from cad._engine import build as engine_build
+from cad._engine import document
 from bd_materials import metals
-from cad.engine.colors import linear
-from cad.engine.model import SUFFIXES, Model, step, stl, model
+from cad._engine.colors import linear
+from cad._engine.model import SUFFIXES, Model, step, stl, model
 
 MODEL = """
 import build123d as bd
-from cad.engine import model, step, paint
+from cad._engine import model, step, paint
 
 WIDTH = {width}
 
@@ -174,7 +174,7 @@ class DecoratorTest(unittest.TestCase):
             return None
 
         self.assertEqual(part.targets(), other.targets())
-        import cad.engine.model as declaring
+        import cad._engine.model as declaring
 
         self.assertFalse(hasattr(declaring, "collisions"))
 
@@ -320,7 +320,7 @@ class BuildTest(EngineCase):
 
         self.write(text="""
             import build123d as bd
-            from cad.engine import model
+            from cad._engine import model
 
 
             @model
@@ -352,7 +352,7 @@ class BuildTest(EngineCase):
             from pathlib import Path
 
             import build123d as bd
-            from cad.engine import model, read_step
+            from cad._engine import model, read_step
 
             BOUGHT = Path(__file__).parent / "bought.step"
 
@@ -414,7 +414,7 @@ class BuildTest(EngineCase):
         # author wrote them; the run checks nothing of it.
         (self.folder / "other.py").write_text(textwrap.dedent("""
             import build123d as bd
-            from cad.engine import model
+            from cad._engine import model
 
 
             @model
@@ -423,7 +423,7 @@ class BuildTest(EngineCase):
         """), encoding="utf-8")
         self.write(text="""
 import build123d as bd
-from cad.engine import model
+from cad._engine import model
 import other
 
 
@@ -438,7 +438,7 @@ def part():
 
 DEFAULTS = """
 import build123d as bd
-from cad.engine import model, step, stl
+from cad._engine import model, step, stl
 
 
 @model
@@ -466,7 +466,7 @@ def arm():
 
 BRACKET = """
 import build123d as bd
-from cad.engine import stl, model
+from cad._engine import stl, model
 
 
 @model("XBF/bracket.xbf")
@@ -477,7 +477,7 @@ def bracket():
 
 RIG = """
 import build123d as bd
-from cad.engine import stl, model
+from cad._engine import stl, model
 from bracket import bracket
 
 
@@ -534,7 +534,7 @@ class ChildFilesTest(EngineCase):
         self.assertTrue(failed["child_models"]["bracket.py::bracket"]["files"][str(self.folder / "bracket.stl")]["written"])
 
     def test_a_child_s_files_are_its_own_build_s_and_a_taken_parent_writes_its_own_alone(self) -> None:
-        from cad.engine import api
+        from cad._engine import api
         from tests.python.support import engine_restart
 
         self.rig("rig")
@@ -563,7 +563,7 @@ class ChildFilesTest(EngineCase):
 
 KIT = """
 import build123d as bd
-from cad.engine import paint, step, model
+from cad._engine import paint, step, model
 from bd_materials import FinishedMaterial, metals
 
 LEFT = {left}
@@ -620,7 +620,7 @@ class PatchTest(EngineCase):
     BASE = dict(left=10, right=6, pin="metals.mild_steel(metals.MildSteel.G1018_COLD_DRAWN)", top="0.1, 0.9, 0.1", pins=2)
 
     def setUp(self) -> None:
-        from cad.engine.kernel import memo
+        from cad._engine.kernel import memo
 
         super().setUp()
         self.script = self.folder / "kit.py"
@@ -640,7 +640,7 @@ class PatchTest(EngineCase):
 
     def cold(self, **values) -> bytes:
         """The kit built by a process that never built it: its bytes."""
-        from cad.engine.kernel import memo
+        from cad._engine.kernel import memo
 
         memo.clear()
         engine_build._WRITTEN.clear()
@@ -718,7 +718,7 @@ class PatchTest(EngineCase):
 
 BLOCK = """
 import build123d as bd
-from cad.engine import model
+from cad._engine import model
 
 
 @model("XBF/block.xbf")
@@ -729,7 +729,7 @@ def block():
 COLD = """
 import sys
 from pathlib import Path
-from cad.engine import build
+from cad._engine import build
 folder = Path(sys.argv[1])
 reports = build.build(folder / "block.py", ["block"], cwd=folder)
 sys.exit(0 if all(report["ok"] for report in reports) else 1)

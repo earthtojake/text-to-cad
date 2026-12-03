@@ -1515,7 +1515,7 @@ def eng_drawing(func: Callable[..., Any] | None = None, *, out: str | Path | Non
             sheets = list(result) if isinstance(result, (list, tuple)) else [result]
             if not sheets or not all(isinstance(s, Sheet) for s in sheets):
                 raise TypeError(f"@eng_drawing {fn.__name__} must return a Sheet or a list of Sheets")
-            from cad.engine.export.dxf import raise_on_error_findings, validate_drawing_document
+            from cad._engine.export.dxf import raise_on_error_findings, validate_drawing_document
 
             target = target_spec if target_spec.is_absolute() else (script.parent / target_spec).resolve()
             docs = []

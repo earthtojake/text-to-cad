@@ -11,9 +11,9 @@ import textwrap
 import unittest
 from pathlib import Path
 
-from cad.engine import build as engine_build
-from cad.engine import document
-from cad.engine.colors import Linear, color, linear, linear_to_srgb, srgb_to_linear
+from cad._engine import build as engine_build
+from cad._engine import document
+from cad._engine.colors import Linear, color, linear, linear_to_srgb, srgb_to_linear
 
 # One step of an 8-bit sRGB channel: the tolerance the two routes are held to.
 STEP = 1 / 255
@@ -75,7 +75,7 @@ class MaterialColorTest(unittest.TestCase):
 
 TWO_ROUTES = """
 import build123d as bd
-from cad.engine import paint, model
+from cad._engine import paint, model
 
 ORANGE, BLUE = "#e68019", "#2469ac"
 

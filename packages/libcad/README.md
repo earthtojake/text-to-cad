@@ -17,7 +17,7 @@ Status: a prototype on a branch. The viewer reads kernel documents through the m
 below): an install holds one copy of it, this package's, and the `cad` wheel none. cad requires `libcad`, pinned to
 exactly this `VERSION`, and its server answers what it reads of an `.xbf` or a STEP through `cad._libcad`: a document's
 structure and parts, a part's mesh and unmeshed faces, an element's facts and a part's measures, each in a process of
-its pools that imports `cad._libcad` and no kernel (`packages/cad/src/cad/engine/serve.py`'s `_read_document`,
+its pools that imports `cad._libcad` and no kernel (`packages/cad/src/cad/_engine/serve.py`'s `_read_document`,
 `_read_foreign`, `_meshed`, `_topology_fact`, `_measured`). In development it is installed from the tree (a `uv`
 workspace member), and finds the library `scripts/library.sh` built into `dist/`; without one, its first read is
 refused in one line naming that script. An install with no library to read with -- that checkout, a platform whose
@@ -64,7 +64,7 @@ every check, every integration (KiCad, MuJoCo, FEA, DFM), the exports `cad expor
 it draws, from where, in what light: `cad_render` draws it); a model's worker reads and meshes with
 the kernel it holds.
 
-The rules are cad's: `packages/cad/src/cad/engine/mesh.py`, `mesh_format.py`, `document.py`, `mechanism.py` (read and
+The rules are cad's: `packages/cad/src/cad/_engine/mesh.py`, `mesh_format.py`, `document.py`, `mechanism.py` (read and
 block), `kernel/bounds.py`, `step_style.py`, `export/tree.py` and the writers in `export/` are the reference; of what
 the server no longer computes in Python, the engine's reads as its Python made them (`bench/reference.py`'s `document`
 and `foreign`) and a part's facts (`bench/facts.py`, once `mesh.Topology`) are kept here as the reference, and cad's
@@ -109,7 +109,7 @@ Measured on the fixtures' STEPs and a large robot's (249 parts, 363 instances, 2
 - The core built natively (`tools/native.sh`, on the kernel cad's wheel carries) answers the engine byte for byte:
   the structure, every part's shape bytes, mesh, table, groups and measure, and the STEP's four exports. The two
   compute what they share in one plain order, each product and sum rounded on its own in index order (`src/mesh/glb.hpp`;
-  the engine's `cad/engine/arithmetic.py`, which calls no BLAS), and every build compiles the core with
+  the engine's `cad/_engine/arithmetic.py`, which calls no BLAS), and every build compiles the core with
   floating-point contraction off (`scripts/flags.sh`), so the bytes are the same on any CPU: the parity holds the
   engine's answers again on another BLAS kernel.
 - The module's structure is the engine's exactly, keys and placements too, and its element tables have the

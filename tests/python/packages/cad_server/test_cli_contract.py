@@ -77,8 +77,8 @@ class TheReasons(unittest.TestCase):
         class NotHeld(ValueError):
             pass
 
-        NotHeld.__module__ = "cad.engine.serve"
-        from cad.engine.client import NOT_RUNNING, NotRunning, OtherRelease
+        NotHeld.__module__ = "cad._engine.serve"
+        from cad._engine.client import NOT_RUNNING, NotRunning, OtherRelease
 
         cases = {ConnectionError("no engine"): ("engine_unavailable", 1), NotHeld("not held"): ("not_found", 2),
                  KeyboardInterrupt(): ("canceled", 130), RuntimeError("boom"): ("failed", 1),
@@ -241,7 +241,7 @@ class MissingInputs(unittest.TestCase):
     operation's own file is: exit 2, ``not_found``, said before anything runs or renders."""
 
     def test_a_file_an_option_names_that_is_not_there(self) -> None:
-        from cad.engine.snapshot import NoSuchFile, SnapshotRefused
+        from cad._engine.snapshot import NoSuchFile, SnapshotRefused
 
         refused = NoSuchFile("--job gone.json: no such file")
         self.assertIsInstance(refused, SnapshotRefused)  # still the snapshot's refusal for its callers

@@ -600,7 +600,7 @@ class Cantilever(unittest.TestCase):
 
     def test_a_model_is_studied_from_an_xbf_of_it_and_named_by_its_document_id(self):
         import cad
-        from cad.engine import api
+        from cad._engine import api
 
         model = "0f0e0d0c-0b0a-4908-8706-050403020100"
         with tempfile.TemporaryDirectory() as tmp:
@@ -687,7 +687,7 @@ class Pictures(unittest.TestCase):
         self.assertLess(red[2], 60)
 
     def test_no_renderer_writes_the_rest_and_says_so(self):
-        from cad.engine import api
+        from cad._engine import api
 
         out = self.directory / "undrawn"
         with mock.patch.object(api, "snapshot", side_effect=RuntimeError("libcad is not installed here")):
@@ -1326,14 +1326,14 @@ class ModelMaterial(unittest.TestCase):
     def setUpClass(cls):
         import textwrap
 
-        from cad.engine import build as engine_build
+        from cad._engine import build as engine_build
 
         cls.directory = class_directory(cls)
         script = cls.directory / "bar.py"
         script.write_text(textwrap.dedent('''
             import build123d as bd
             from bd_materials import metals
-            from cad.engine import model
+            from cad._engine import model
 
 
             @model("XBF/bar.xbf")

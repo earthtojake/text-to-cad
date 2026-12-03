@@ -30,7 +30,7 @@ from unittest import mock
 from urllib.parse import quote
 
 from cad_server.viewer.response import file_etag
-from cad.engine.ids import file_id, stamp
+from cad._engine.ids import file_id, stamp
 from tests.python.support import viewer_service
 from tests.python.support.paths import add_sources
 
@@ -45,7 +45,7 @@ def opened(path: Path) -> os.stat_result:
 
 MODEL = """
 import build123d as bd
-from cad.engine import step, model
+from cad._engine import step, model
 from bd_materials import metals
 
 
@@ -129,7 +129,7 @@ class XbfRouteTest(unittest.TestCase):
         cls.document = cls.base / "XBF" / "block.xbf"
         cls.step = cls.base / "pair.step"
         assert cls.step.is_file(), done.stdout + done.stderr
-        from cad.engine.client import request
+        from cad._engine.client import request
         launched = request({"op": "viewer", "api_only": True, "start": str(cls.base)})
         assert launched and "failed" not in launched, launched
         cls.port, cls.token = launched["port"], launched["token"]
@@ -154,7 +154,7 @@ class XbfRouteTest(unittest.TestCase):
 import http.client, json, sys
 from urllib.parse import quote
 from cad_server._internal.engine_host import http_factory
-from cad.engine.serve import Server
+from cad._engine.serve import Server
 server = Server(isolated=True, mesh_mode='inline', http_factory=http_factory)
 server.start()
 try:
@@ -229,7 +229,7 @@ finally:
     def held(self, path: Path) -> bool:
         """Whether this process's reader of documents holds a read of the file at ``path`` (``api._reader``): the
         viewer reads none."""
-        from cad.engine import api
+        from cad._engine import api
 
         return bool(api._READER) and api._READER[0].holds(file_id(path))  # noqa: SLF001 - the reader IS the subject
 
@@ -295,7 +295,7 @@ finally:
         for gone in ("mesh", "pose"):
             self.assertEqual(self.post(f"{api}/{gone}", {})[0], 404)
         # The look's environment image, where the look's record names it; the record itself is the page's own.
-        from cad.engine.render.look import LOOK
+        from cad._engine.render.look import LOOK
 
         status, _, image = self.request(LOOK.json()["environment"]["url"])
         self.assertEqual((status, image[:10]), (200, b"#?RADIANCE"))
@@ -308,7 +308,7 @@ finally:
 
     def read_here(self, path: Path) -> tuple[int, dict]:
         """A command's own read of the file at ``path``, as `cad inspect` reads it in its process (``api._reader``)."""
-        from cad.engine import api
+        from cad._engine import api
 
         reader = api._reader()  # noqa: SLF001 - the reader IS the subject
         status, body = reader.read(f"/api/doc/{reader.add(path)}", None, fresh=True)
@@ -642,7 +642,7 @@ finally:
     # --- helpers ---------------------------------------------------------------------------
 
     def daemon_pid(self) -> int:
-        from cad.engine.client import request
+        from cad._engine.client import request
 
         return int((request({"op": "status"}, start=False) or {}).get("pid") or 0)
 

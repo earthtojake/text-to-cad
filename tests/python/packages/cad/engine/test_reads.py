@@ -23,9 +23,9 @@ import textwrap
 import unittest
 from pathlib import Path
 
-from cad.engine import build as engine_build
-from cad.engine import serve
-from cad.engine.mesh import mesh_shape, shape_bytes
+from cad._engine import build as engine_build
+from cad._engine import serve
+from cad._engine.mesh import mesh_shape, shape_bytes
 
 REPO = Path(__file__).resolve().parents[5]
 sys.path.insert(0, str(REPO / "packages" / "libcad" / "bench"))
@@ -38,7 +38,7 @@ from bd_materials import metals, plastics
 
 from cad import xbf
 from cad.build123d import body, frame, mass, paint, point_mass
-from cad.engine import step
+from cad._engine import step
 
 WALL = xbf.param("wall", 2.0, min=1, max=5)
 HOLES = xbf.param("holes", 4, min=2, max=8)
@@ -70,7 +70,7 @@ import build123d as bd
 
 from cad import xbf
 from cad.build123d import configuration_sequence, mechanism_state
-from cad.engine import step
+from cad._engine import step
 
 REACH = xbf.param("reach", 120.0, min=60, max=200, unit="mm")
 ELBOW = ((40, 0, 20), (0, -1, 0))
@@ -127,7 +127,7 @@ def rewritten(source: Path, target: Path, writer: str | None) -> Path:
     from OCP.TCollection import TCollection_AsciiString
     from OCP.TDataStd import TDataStd_AsciiString
 
-    from cad.engine import document
+    from cad._engine import document
 
     doc = document.read_bytes(source.read_bytes())
     if writer is None:
@@ -153,7 +153,7 @@ def one_key(source: Path, target: Path) -> Path:
     from OCP.TDataStd import TDataStd_AsciiString
     from OCP.TDF import TDF_ChildIterator
 
-    from cad.engine import document
+    from cad._engine import document
 
     doc = document.read_bytes(source.read_bytes())
     keyed, found = [], TDF_ChildIterator(doc.Main(), True)
@@ -175,7 +175,7 @@ def claimed(source: Path, target: Path, claim: str) -> Path:
     from OCP.TDataStd import TDataStd_AsciiString
     from OCP.TDF import TDF_ChildIterator
 
-    from cad.engine import document
+    from cad._engine import document
 
     doc = document.read_bytes(source.read_bytes())
     found = TDF_ChildIterator(doc.Main(), True)
@@ -316,7 +316,7 @@ class Reads(unittest.TestCase):
                                  compact(serve._closed(want, path)["closure"]))
 
     def test_a_document_of_another_format_is_refused_as_the_engine_refuses_it(self) -> None:
-        from cad.engine.document import DocumentCompatibilityError
+        from cad._engine.document import DocumentCompatibilityError
 
         said = {}
         for path in self.others:
@@ -338,7 +338,7 @@ class Reads(unittest.TestCase):
     def test_a_writer_record_reaches_a_refusal_by_its_grammar_alone(self) -> None:
         # Both readers refuse each in the same one line, bounded, with no control character and nothing of the record
         # past its grammar; a record of the current format reads, whatever else it holds.
-        from cad.engine.document import DocumentCompatibilityError
+        from cad._engine.document import DocumentCompatibilityError
 
         said = {}
         for name, path in self.crafted.items():
@@ -518,7 +518,7 @@ class Reads(unittest.TestCase):
         # part's), and answers each file's mesh, measure and faces from those bytes: never another file's.
         import hashlib
 
-        from cad.engine.serve import Server
+        from cad._engine.serve import Server
 
         self.assertIn("swapped.xbf", SWAPPED)
         self.assertIn("[knob, plate]", SWAPPED)
@@ -550,7 +550,7 @@ class Reads(unittest.TestCase):
         # of both (``document._checked_keys``), and the server meshes and measures each such key once.
         import hashlib
 
-        from cad.engine.serve import Server
+        from cad._engine.serve import Server
 
         path = self.build("apart", APART)
         server = Server(mesh_mode="inline")
@@ -644,8 +644,8 @@ class Reads(unittest.TestCase):
         loaded = pool.submit(eval, "sorted(__import__('sys').modules)").result()
         self.assertIn("cad._libcad", loaded)
         self.assertEqual([name for name in loaded if name.split(".")[0] in ("OCP", "build123d", "numpy")], [])
-        self.assertNotIn("cad.engine.document", loaded)
-        self.assertNotIn("cad.engine.mesh", loaded)
+        self.assertNotIn("cad._engine.document", loaded)
+        self.assertNotIn("cad._engine.mesh", loaded)
 
 
 if __name__ == "__main__":

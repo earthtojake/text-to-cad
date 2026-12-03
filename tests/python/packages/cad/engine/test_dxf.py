@@ -19,11 +19,11 @@ from pathlib import Path
 
 import ezdxf
 
-from cad.engine import api
-from cad.engine import build as engine_build
-from cad.engine.export import ExportRefused, translate
-from cad.engine.export import dxf as engine_dxf
-from cad.engine.model import dxf
+from cad._engine import api
+from cad._engine import build as engine_build
+from cad._engine.export import ExportRefused, translate
+from cad._engine.export import dxf as engine_dxf
+from cad._engine.model import dxf
 
 from tests.python.support.paths import add_sources
 
@@ -31,7 +31,7 @@ SRC = add_sources()  # the three packages' sources, as PYTHONPATH names them
 
 DRAWINGS = """
 import build123d as bd
-from cad.engine import dxf, model
+from cad._engine import dxf, model
 
 HOLE = {hole}
 
@@ -78,7 +78,7 @@ def backward():
 
 REFUSED = """
 import build123d as bd
-from cad.engine import dxf, model
+from cad._engine import dxf, model
 
 
 @model("XBF/solid.xbf")
@@ -113,7 +113,7 @@ def slashed():
 
 BRACKET = """
 import build123d as bd
-from cad.engine import model
+from cad._engine import model
 
 
 @model("XBF/bracket.xbf")
@@ -123,7 +123,7 @@ def bracket():
 
 FLAT = """
 import build123d as bd
-from cad.engine import dxf
+from cad._engine import dxf
 
 from bracket import bracket
 

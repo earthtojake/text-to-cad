@@ -19,7 +19,7 @@ from pathlib import Path
 from unittest import mock
 from urllib.parse import urlsplit
 
-from cad.engine.client import request
+from cad._engine.client import request
 from cad_mcp.serve import initialize_params
 from tests.python.support import viewer_service
 

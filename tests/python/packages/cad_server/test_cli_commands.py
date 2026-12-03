@@ -204,7 +204,7 @@ class TheCommandTable(unittest.TestCase):
                                           ".step, .stp, .glb, .urdf or .srdf (cad mujoco check takes .xml and .mjcf)\n"))
 
     def test_a_file_whose_path_holds_a_hash_is_its_type_s(self) -> None:
-        """A folder or a file named with a '#' (project#1) is the file whole, as ``cad.engine.addresses.parts``
+        """A folder or a file named with a '#' (project#1) is the file whole, as ``cad._engine.addresses.parts``
         reads a ``FILE#REF``: every operation takes it, where each once refused it as no file of its type."""
         from cad_server.cli.document_types import _refuse_other_type
         from cad_server.cli.verbs import resolve
@@ -293,7 +293,7 @@ class TheCommandTable(unittest.TestCase):
         ``--as`` names the kind DST's suffix says, or is refused naming both -- before the engine is asked."""
         from unittest import mock
 
-        from cad.engine import api
+        from cad._engine import api
 
         with tempfile.TemporaryDirectory() as folder, \
                 mock.patch.object(api, "export", side_effect=AssertionError("ran")):
@@ -611,8 +611,8 @@ class KicadViews(unittest.TestCase):
     def test_a_still_or_a_reading_of_a_board_or_a_schematic_names_what_does_it_now(self) -> None:
         from unittest import mock
 
-        with mock.patch("cad.engine.api.snapshot", side_effect=AssertionError("ran")), \
-                mock.patch("cad.engine.api.inspect", side_effect=AssertionError("ran")):
+        with mock.patch("cad._engine.api.snapshot", side_effect=AssertionError("ran")), \
+                mock.patch("cad._engine.api.inspect", side_effect=AssertionError("ran")):
             for (verb, name), (did, now) in self.NOW.items():
                 kind = name.rpartition(".")[2]
                 noun = "a board" if kind == "kicad_pcb" else "a schematic"

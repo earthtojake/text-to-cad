@@ -1,4 +1,4 @@
-"""A script's worker over its door (``cad.engine.worker --serve``, ``cad.engine.workers``), against a real worker
+"""A script's worker over its door (``cad._engine.worker --serve``, ``cad._engine.workers``), against a real worker
 process: a build and its relayed prints, one line of builds in the order asked, a preview and a ``where`` answered
 while a build runs, ``retire``, the exit of an idle worker nobody watches, the memory ceiling, a crash, the line a
 build with no worker says, and a build of another environment refused. Every test's record is a folder of its own,
@@ -111,14 +111,14 @@ class WorkerCase(unittest.TestCase):
         patched.start()
         self.addCleanup(patched.stop)
         self.addCleanup(self.none_left)
-        from cad.engine import api, workers
+        from cad._engine import api, workers
 
         workers.last_reason = None
         api._ALONE["pid"] = None  # a test's own build alone says its line
 
     def none_left(self) -> None:
         """Every worker in the record asked to retire and awaited gone; one that stays is killed and fails."""
-        from cad.engine import record, workers
+        from cad._engine import record, workers
 
         with mock.patch.dict(os.environ, {"CAD_ENGINE_DIR": str(self.record)}):
             workers.retire_all()
@@ -143,7 +143,7 @@ class WorkerCase(unittest.TestCase):
         return {"op": "build", "key": worker.key, "script": str(script), "cwd": str(script.parent), **more}
 
     def reached(self, script: Path, **env: str):
-        from cad.engine import workers
+        from cad._engine import workers
 
         with mock.patch.dict(os.environ, env):
             worker = workers.reach(script)
@@ -154,7 +154,7 @@ class WorkerCase(unittest.TestCase):
 
 class BuildTest(WorkerCase):
     def test_a_build_goes_to_the_script_s_worker_which_relays_its_prints_and_keeps_its_documents(self) -> None:
-        from cad.engine import api, record
+        from cad._engine import api, record
 
         script = self.script("box")
         said: list[str] = []
@@ -181,7 +181,7 @@ class BuildTest(WorkerCase):
         self.assertEqual(answer.get("code"), "other_env", answer)
 
     def test_builds_run_one_at_a_time_in_the_order_asked_and_a_preview_or_where_is_answered_meanwhile(self) -> None:
-        from cad.engine import record
+        from cad._engine import record
 
         script = self.script("gated", GATED)
         first, second, asker = self.reached(script), self.reached(script), self.reached(script)
@@ -218,7 +218,7 @@ class BuildTest(WorkerCase):
         self.assertEqual([answers["first"]["worker"]["fresh"], answers["second"]["worker"]["fresh"]], [True, False])
 
     def test_retire_is_answered_and_the_worker_goes_leaving_nothing(self) -> None:
-        from cad.engine import record
+        from cad._engine import record
 
         script = self.script("retired")
         worker = self.reached(script)
@@ -230,7 +230,7 @@ class BuildTest(WorkerCase):
 
 class LeaveTest(WorkerCase):
     def test_an_idle_worker_nobody_watches_exits_and_a_watched_one_stays(self) -> None:
-        from cad.engine import record, worker as serving
+        from cad._engine import record, worker as serving
 
         self.assertEqual(serving.IDLE_SECONDS, 20 * 60.0)
         with mock.patch.dict(os.environ, {serving.IDLE_VARIABLE: "7"}):
@@ -253,7 +253,7 @@ class LeaveTest(WorkerCase):
         awaited(lambda: not record.entries() and not alive(worker.pid), what="the idle worker gone")
 
     def test_a_build_past_the_memory_ceiling_stops_the_worker_and_says_so(self) -> None:
-        from cad.engine import record, workers
+        from cad._engine import record, workers
 
         script = self.script("gated", GATED)
         worker = self.reached(script, CAD_ENGINE_WORKER_CEILING_MB="1")
@@ -265,7 +265,7 @@ class LeaveTest(WorkerCase):
         record.sweep()
 
     def test_a_worker_that_crashes_under_a_build_is_said_with_its_last_lines(self) -> None:
-        from cad.engine import api, record
+        from cad._engine import api, record
 
         script = self.script("crash", CRASH)
         with self.assertRaises(api.EngineError) as lost:
@@ -289,12 +289,12 @@ class AloneTest(WorkerCase):
         self.assertEqual(lines, ["cad: built in this process, with no worker (CAD_WORKER=0): each run loads the "
                                  "script again"])
         self.assertEqual(ran.stdout.count("hello from alone"), 1, ran.stdout)  # the second call is taken warm
-        from cad.engine import record
+        from cad._engine import record
 
         self.assertEqual(record.entries(), [])
 
     def test_a_refusing_record_folder_builds_here_and_never_errs_about_a_server(self) -> None:
-        from cad.engine import api
+        from cad._engine import api
 
         blocked = self.root / "a-file"
         blocked.write_text("", encoding="utf-8")

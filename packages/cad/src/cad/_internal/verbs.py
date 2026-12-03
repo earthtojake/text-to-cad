@@ -11,7 +11,7 @@ types that have it, before anything runs. ``cad.inspect`` is a robot description
 
 The document types' operations (``cad.xbf.export``, ``cad.step.dfm``, ``cad.urdf.validate``, ...) are aliases of
 these (``per_type``): the same work, for a source of that type alone, each saying once that it is deprecated and
-which verb does it now (``cad._internal.aliases.spelled``: the one switch). Each keeps its type's signature and
+which verb does it now (``cad._compat.aliases.spelled``: the one switch). Each keeps its type's signature and
 words, which the ``cad`` command's parsers are made from. KiCad's own checks are the kicad integration's,
 ``cad.kicad.drc`` and ``cad.kicad.erc``; ``cad.kicad_pcb.drc`` and ``cad.kicad_sch.erc`` are their aliases, built
 here too.
@@ -52,9 +52,9 @@ _MADE: dict[tuple[str, str], Callable[..., Any]] = {}
 
 def _held(source: Any) -> bool:
     """Whether ``source`` is a model the engine holds by its handle: the handle a model's call returns
-    (``cad.engine.api.Document``) or a model itself (``cad.engine.model.Model``), told without importing either."""
+    (``cad._engine.api.Document``) or a model itself (``cad._engine.model.Model``), told without importing either."""
     kind = type(source)
-    return (kind.__module__, kind.__name__) in (("cad.engine.api", "Document"), ("cad.engine.model", "Model"))
+    return (kind.__module__, kind.__name__) in (("cad._engine.api", "Document"), ("cad._engine.model", "Model"))
 
 
 def _named(source: Any) -> str:
@@ -100,8 +100,8 @@ def source_type(source: Any, verb: str) -> str | None:
     a model's document id or handle ``xbf``; None for anything else -- a shape, which ``export`` alone takes. A
     model's script, and a file of no type, are refused by name (``ValueError``)."""
     if isinstance(source, (str, os.PathLike)):
-        from cad.engine.addresses import parts
-        from cad.engine.ids import is_id
+        from cad._engine.addresses import parts
+        from cad._engine.ids import is_id
         from cad.registry import type_of
 
         text = os.fspath(source)
@@ -202,7 +202,7 @@ def per_type(document_type: str, name: str) -> Callable[..., Any]:
     """``cad.<document_type>.<name>``: the alias of the verb that does it now (``aliases.OPERATION_VERBS``) -- its
     type's operation (``operation``), with its signature and words, saying once a process that it is deprecated
     where a program calls it (``aliases.spelled``)."""
-    from cad._internal.aliases import ASSIGNED, OPERATION_VERBS, spelled
+    from cad._compat.aliases import ASSIGNED, OPERATION_VERBS, spelled
 
     done = operation(document_type, name)
     old, new = f"cad.{document_type}.{name}", OPERATION_VERBS[name]
@@ -217,11 +217,11 @@ def per_type(document_type: str, name: str) -> Callable[..., Any]:
 
 
 def _engine(document_type: str, name: str) -> Callable[..., Any]:
-    """The engine's operation of that name (``cad.engine.api``), which takes any source, for a source of this type
+    """The engine's operation of that name (``cad._engine.api``), which takes any source, for a source of this type
     alone (``refuse_other``). An export of a mesh to the other mesh kinds takes no ``tolerance``, ``angle`` or
     ``zero``: only a document is meshed or described as a robot."""
     from cad._internal.document_type import refuse_other
-    from cad.engine import api
+    from cad._engine import api
     from cad.registry import DOCUMENT_TYPES
 
     entry = DOCUMENT_TYPES[document_type]
@@ -306,7 +306,7 @@ def _kicad_check(document_type: str, name: str) -> Callable[..., Any]:
     (``cad.kicad.drc``, ``cad.kicad.erc``), for a file of this type alone."""
     import importlib
 
-    from cad._internal.aliases import ASSIGNED
+    from cad._compat.aliases import ASSIGNED
 
     module, attribute = FORMER[document_type][name]
     check = getattr(importlib.import_module(module), attribute)
@@ -346,7 +346,7 @@ def export(source: Any, dst: Any = None, as_: str | None = None, *, tolerance: f
     ``dxf``, ``xbf``, ``mjcf``, ``urdf``; a KiCad file's KiCad kinds), the two must agree. ``tolerance`` (mm) and
     ``angle`` (degrees) mesh a document's or a shape's ``.glb``, ``.stl`` or ``.3mf`` finer; ``zero`` takes a
     document's MJCF or URDF at a mechanism state. The engine's own options (``log``, ``progress``, ``daemon``) pass
-    on to it. Returns what was written: a document's or a mesh's rows (``cad.engine.api.Written``), a KiCad file's
+    on to it. Returns what was written: a document's or a mesh's rows (``cad._engine.api.Written``), a KiCad file's
     ``ExportResult``, a shape's file's path. A source with no destination, a destination that fits none, a kind it
     does not agree with, and an option the source does not take are refused by name before anything is written.
     """
@@ -391,7 +391,7 @@ def one_file(dst: Any, as_: str | None = None, *, kinds: dict[str, str] | None =
         return
     if as_ not in MODEL_KINDS:
         raise ArgumentRefused(f"{flag}{as_}: the export is one of {', '.join(MODEL_KINDS)}")
-    from cad.engine.export import KINDS, LABELS
+    from cad._engine.export import KINDS, LABELS
 
     if kinds is None:
         kinds = {suffix: kind.name for kind in KINDS.values() for suffix in kind.suffixes}
@@ -417,7 +417,7 @@ def _kicad_export(document_type: str, source: Any, dst: Any, as_: str | None) ->
 def _shape(shape: Any, destination: Any, *, tolerance: float | None, angle: float | None, frame: Any) -> Any:
     """``cad.export(shape, DST)``: a file of a shape, written now (``api.write_shape``, as ``step(shape, path)``
     wrote one); its model's ``.xbf`` is ``save``'s."""
-    from cad.engine import api
+    from cad._engine import api
 
     if not isinstance(destination, (str, os.PathLike)) or not os.fspath(destination):
         raise TypeError("cad.export(shape, destination) takes the file's path")
@@ -452,7 +452,7 @@ def save(shape: Any, path: Any = None, *, animations: Any = None) -> Any:
     if isinstance(shape, (str, os.PathLike)) or _held(shape):
         raise TypeError(f"cad.save takes a shape a program holds, not {_named(shape)}: a model's document is its .xbf "
                         "already, and cad.export(source, 'copy.xbf') writes a copy")
-    from cad.engine import api
+    from cad._engine import api
 
     return api.hand_over(shape, None, animations=animations, frame=sys._getframe(1), out=path)
 
@@ -494,13 +494,13 @@ def snapshot(source: Any = None, out: Any = None, *, job: Any = None, folder: An
     or schematic is refused, naming KiCad's own plot of it (``cad.registry.INSTEAD``). ``job`` draws every picture a Quick
     Edit packet or a job names instead, each that names no path into ``folder``, ``source`` then drawn in place of
     each job's input. ``display``, ``camera``, ``grid``, ``preview``, ``pose``, ``width``, ``height``,
-    ``size_profile``, ``annotation`` and ``measurements`` are the viewer's, as ``cad.engine.api.snapshot`` takes
+    ``size_profile``, ``annotation`` and ``measurements`` are the viewer's, as ``cad._engine.api.snapshot`` takes
     them; its own options (``progress``, ``daemon``) pass on. A ``Drawn``, or a list of them for a job."""
     given = {"job": job, "folder": folder, "display": display, "camera": camera, "grid": grid, "preview": preview,
              "pose": pose, "width": width, "height": height, "size_profile": size_profile, "annotation": annotation,
              "measurements": measurements, **options}
     if source is None:
-        from cad.engine import api
+        from cad._engine import api
 
         return api.snapshot(None, out, **given)
     document_type, _ = _typed(source, "snapshot")

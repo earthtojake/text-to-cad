@@ -22,7 +22,7 @@ from pathlib import Path
 from unittest import mock
 from urllib.parse import quote
 
-from cad.engine.ids import file_id, stamp
+from cad._engine.ids import file_id, stamp
 from cad_server.engine import library as library_module
 from cad_server.viewer import document_files
 from cad_server.viewer import home as home_module

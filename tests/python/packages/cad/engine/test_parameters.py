@@ -1,4 +1,4 @@
-"""A model's parameters, the library's half (``cad.engine.parameters``), the standard library alone: a
+"""A model's parameters, the library's half (``cad._engine.parameters``), the standard library alone: a
 declaration checked, a load's declarations recorded with where each default is spelled, the rows a model
 has (own, shared, expression), the page's view of them, and what a preview checks."""
 
@@ -17,8 +17,8 @@ from tests.python.support.paths import add_sources
 add_sources()
 
 from cad import xbf  # noqa: E402
-from cad.engine import parameters  # noqa: E402
-from cad.engine.parameters import ParameterRefused  # noqa: E402
+from cad._engine import parameters  # noqa: E402
+from cad._engine.parameters import ParameterRefused  # noqa: E402
 
 SCRIPT = """\
 # -- é: a byte beyond ASCII before the numbers, so a column is a byte, not a character
@@ -80,7 +80,7 @@ class RecordingTest(unittest.TestCase):
         return declared
 
     def rows(self) -> list[dict]:
-        from cad.engine.ids import canonical
+        from cad._engine.ids import canonical
 
         return parameters.rows(self.load(), canonical(str(self.script)))
 

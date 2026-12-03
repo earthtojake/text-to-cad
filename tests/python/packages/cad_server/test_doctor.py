@@ -26,7 +26,7 @@ from tests.python.support.paths import add_repo_path
 
 add_repo_path("packages/cad/src")
 
-from cad.engine.previous import version  # noqa: E402
+from cad._engine.previous import version  # noqa: E402
 from cad_server.cli import doctor  # noqa: E402
 
 
@@ -61,7 +61,7 @@ class DoctorTests(unittest.TestCase):
         return sorted(path.relative_to(self.root).as_posix() for path in self.root.rglob("*"))
 
     def test_the_report_writes_nothing_and_starts_nothing_and_check_is_the_same_report(self) -> None:
-        from cad.engine import client
+        from cad._engine import client
 
         with mock.patch.object(client, "request", wraps=client.request) as asked:
             code, out, err = _run([])
@@ -117,7 +117,7 @@ class DoctorTests(unittest.TestCase):
         self.assertEqual(self.tree(), before, "said, never removed")
 
     def test_the_server_is_said_with_its_release_and_never_started(self) -> None:
-        from cad.engine import client
+        from cad._engine import client
 
         answer = {"pid": 4242, "workers": [{"script": "a.py"}], "standby": {"pid": 4343}, "cap": 10, "version": version()}
         with mock.patch.object(client, "request", return_value=answer) as asked:
@@ -296,7 +296,7 @@ class PrivateFolderTests(unittest.TestCase):
         return [doctor.COPY_LINE.format(path=self.copy), doctor.LEFTOVER_LINE.format(path=self.leftover)]
 
     def start(self) -> tuple[int, str, str]:
-        from cad.engine import client
+        from cad._engine import client
         from cad_server.cli import server
 
         out, err = io.StringIO(), io.StringIO()

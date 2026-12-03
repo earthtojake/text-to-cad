@@ -76,7 +76,7 @@ def lines(now: float | None = None, path: Path | None = None) -> list[str]:
             return []
         now = time.time() if now is None else now
         if path is None:
-            from cad.engine.places import state_dir
+            from cad._state.places import state_dir
 
             path = state_dir() / FILE
         try:

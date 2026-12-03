@@ -26,7 +26,7 @@ SCHEMA = "cad release/1"
 
 def root() -> Path:
     """The releases' folder: ``releases`` in the state folder."""
-    from cad.engine.places import state_dir
+    from cad._state.places import state_dir
 
     return Path(state_dir()) / FOLDER
 
@@ -46,7 +46,7 @@ def past() -> tuple[list[tuple[Path, str]], list[tuple[Path, str]]]:
     """The release folders in ``root`` (no link), by name, parted: those nothing starts any more, each with what it
     is in words, and the one ``installations/current`` names, which the clients of 0.11.11 and earlier still start,
     with why it stays. ``(going, kept)``; whether a process runs from one is ``base.unused``'s to say."""
-    from cad.engine.places import current
+    from cad._state.places import current
 
     try:
         found = sorted(Path(entry.path) for entry in os.scandir(root()) if entry.is_dir(follow_symlinks=False))

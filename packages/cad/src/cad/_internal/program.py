@@ -5,7 +5,7 @@ search path, where Python puts it first.
 So a project's module that bears the library's name -- a ``cad.py`` beside a model -- never stands in for
 the library, and the program's own modules still import by their names. ``-P`` keeps the working folder
 off the path from the interpreter's start. The server's ``run`` verb runs every program so, and the
-engine's worker seats a model's folder the same way (``cad.engine.model.seat``).
+engine's worker seats a model's folder the same way (``cad._engine.model.seat``).
 
 A program written for cadgen 0.7 stops at its first import of a name 0.8 took out of ``cadgen``
 (``build123d``, ``revolute``, ``read_scene``, ...): the failure is said as Python says it, then one line

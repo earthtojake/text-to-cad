@@ -1,6 +1,6 @@
 """The model spellings of ``cad.xbf``: ``cad.model`` (``from cad import model``, ``import cad.model``), ``@model``,
 ``model(shape, ...)``, ``model.param``, ``model.read`` and every ``cad.model.<operation>``, and ``cad.read_xbf``. Each
-is an alias of the xbf spelling through the library's one table (``cad._internal.aliases``, pinned by ``test_aliases``):
+is an alias of the xbf spelling through the library's one table (``cad._compat.aliases``, pinned by ``test_aliases``):
 the same object, so the same behaviour and the same results, saying once per process that it is deprecated and what to
 use. These are the tests a removal of the spellings deletes with them.
 """
@@ -18,8 +18,8 @@ import warnings
 from pathlib import Path
 
 import cad
-import cad.engine
-import cad.engine.model
+import cad._engine
+import cad._engine.model
 
 # One model, declared by either spelling: its .xbf beside the script, in a folder of its own.
 ARM = """
@@ -98,7 +98,7 @@ class TheModelDecoratorBuildsTheSameDocument(unittest.TestCase):
         """A script that says ``@xbf(path)`` and the same script saying ``@model(path)`` are one model: the
         same id, the same file at the path relative to the script, byte for byte (the closure in it too), and a
         run of one after the other is a run that changed nothing, which leaves the file as it is."""
-        from cad.engine import build as engine_build
+        from cad._engine import build as engine_build
 
         folder = Path(tempfile.mkdtemp(prefix="older-model-")).resolve()
         self.addCleanup(shutil.rmtree, folder, True)

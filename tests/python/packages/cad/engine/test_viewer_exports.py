@@ -4,9 +4,9 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from cad.engine import build as building
-from cad.engine.export import Source, ExportRefused
-from cad.engine.worker import _export
+from cad._engine import build as building
+from cad._engine.export import Source, ExportRefused
+from cad._engine.worker import _export
 
 
 class ViewerExportsTest(unittest.TestCase):
@@ -46,7 +46,7 @@ class ViewerExportsTest(unittest.TestCase):
             # An xbf of an xbf is a copy of its document (`cad export a.xbf b.xbf`), read back as the same one.
             _export({**request, "destinations": [str(root / "again.xbf")]}, lambda _: None)
             self.assertEqual(Source.read(root / "again.xbf").structure["prototypes"], source.structure["prototypes"])
-            from cad.engine import document
+            from cad._engine import document
 
             closure = document.Loaded(root / "plate.xbf").closure
             self.assertTrue(closure)

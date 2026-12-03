@@ -1,5 +1,5 @@
 """``cad server``: the spelling earlier plugins, libraries and updaters call, kept. ``cad server start`` starts the
-viewer service where it is not running (``cad.engine.client.start``: detached; with ``--foreground`` in this
+viewer service where it is not running (``cad._engine.client.start``: detached; with ``--foreground`` in this
 process), exits 0 and says in one line that builds need no server now; ``cad server stop`` and ``cad server status``
 run ``cad stop`` and ``cad status``, with their options and exit codes, and say the current spelling in one line on
 stderr: earlier releases' installers and updaters call them. ``--rotate-token`` replaces the page token, asking first (``cad_server._internal.consent``).
@@ -73,7 +73,7 @@ def _start(args: argparse.Namespace, prog: str) -> int:
     stdout and that builds need no server on stderr; with ``--foreground``, or ``cad server --rotate-token``, run here
     until it stops, once room is made for it (``client.make_way``). ``--rotate-token`` first; bare ``cad server``
     refused in one line."""
-    from cad.engine import client
+    from cad._engine import client
     from cad_server.engine.cli import Failed
 
     if args.command is None and not args.rotate_token:  # bare ``cad server``: an earlier spelling, run no more

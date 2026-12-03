@@ -9,7 +9,7 @@ names.
 caller's mistake, naming what fits it); ``place`` then puts what KiCad wrote into a folder of its own where the
 destination says (``Plan``): its one file at the file named, its files into the folder (made when missing), or
 zipped into the ``.zip``. Each file is made beside its place first and renamed over it, as the engine writes one
-(``cad.engine.atomic_replace``): a failed write leaves the file there as it was, and the files of a folder are all
+(``cad._engine.atomic_replace``): a failed write leaves the file there as it was, and the files of a folder are all
 made before the first is moved into place. An ODB++ into a ``.zip`` is KiCad's own compressed ODB++, into a folder
 its uncompressed tree. A board's PDF is two files, a drawing of each side: kicad-cli draws one side a run (the back
 mirrored), and its pages of one file are a layer each, so it goes into a folder or a ``.zip``.
@@ -154,7 +154,7 @@ def place(plan: Plan, written: Any, folder: Path | str) -> list[Path]:
 
 
 def _placed(plan: Plan, files: list[Path], folder: Path) -> list[Path]:
-    from cad.engine.atomic_replace import put, replace_atomic, staging
+    from cad._engine.atomic_replace import put, replace_atomic, staging
 
     dst = plan.dst
     if plan.form == "folder":

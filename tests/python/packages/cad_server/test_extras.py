@@ -170,7 +170,7 @@ class NamingTest(unittest.TestCase):
                                            "or a local path or wheel", "base": True}])
 
     def test_the_engine_makes_an_integration_s_environment_for_a_process_of_its_own_that_lacks_it(self) -> None:
-        """``{"op": "integration"}`` (a worker's decomposition, ``cad.engine.hulls``): the engine's making of the
+        """``{"op": "integration"}`` (a worker's decomposition, ``cad._engine.hulls``): the engine's making of the
         environment ``cad[coacd]`` names followed, its lines log frames, then its Python; an integration the
         registry does not name, or a making that failed, refused in one line."""
         from cad_server._internal import integration_env

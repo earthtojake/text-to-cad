@@ -18,7 +18,7 @@ from tests.python.support.paths import add_sources
 
 SRC = add_sources()  # the three packages' sources, as PYTHONPATH names them
 
-from cad.engine import serve  # noqa: E402
+from cad._engine import serve  # noqa: E402
 
 
 class FakePool:

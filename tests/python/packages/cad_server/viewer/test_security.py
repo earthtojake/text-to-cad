@@ -24,7 +24,7 @@ from urllib.parse import quote
 
 
 from cad_server.viewer import handler as handler_module
-from cad.engine.ids import file_id
+from cad._engine.ids import file_id
 from tests.python.support.router import router
 
 SECRET = "TOP-SECRET-BYTES"

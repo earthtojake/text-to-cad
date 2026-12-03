@@ -85,14 +85,14 @@ def for_module(name: str) -> str | None:
 def for_name(name: str) -> str | None:
     """The integration a program that uses the library's name ``name`` needs in its own process, worked out
     from where each is declared: an earlier spelling read as the name it is now (the alias table,
-    ``cad._internal.aliases.current``: ``cad.read_step`` is ``cad.step.read``, ``cad.ap242`` is
+    ``cad._compat.aliases.current``: ``cad.read_step`` is ``cad.step.read``, ``cad.ap242`` is
     ``cad.build123d``); then an integration's namespace (``cad.build123d``, ``cad.kicad._session``: the
     registry's), a document type's reader (``cad.step.read``: its ``reader_integration``), its edit
     (``cad.kicad_pcb.edit``: the edit's integration, kicad) and a type's operation that runs in the caller
     (``cad.step.dfm``: build123d, ``cad.stl.dfm``: trimesh; never one the engine runs, as ``cad.step.export``), and a
     verb's where every type it takes needs one alike (``cad.fea``: calculix; ``for_verb``, which a call's source decides
     otherwise). None for any other name: a type itself (``cad.step``), the model contract."""
-    from cad._internal.aliases import current
+    from cad._compat.aliases import current
     from cad.registry import DOCUMENT_TYPES, INTEGRATIONS as REGISTERED, VERBS
 
     parts = current(name).split(".")
@@ -173,7 +173,7 @@ def needs(name: str) -> tuple[str, ...]:
     ``cad.step.solve`` is calculix's, with the kernel that reads the part and netgen that meshes it). A tool's own
     module or namespace (``cad_ccx``, ``cad.calculix``) is its integration alone. Sorted; none for a name that
     needs none."""
-    from cad._internal.aliases import current
+    from cad._compat.aliases import current
     from cad.registry import DOCUMENT_TYPES, VERBS
 
     key = for_module(name)

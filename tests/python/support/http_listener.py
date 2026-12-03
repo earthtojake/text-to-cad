@@ -1,4 +1,4 @@
-"""A plain HTTP listener over a ``cad.engine.serve.Server``, for tests that read one over HTTP.
+"""A plain HTTP listener over a ``cad._engine.serve.Server``, for tests that read one over HTTP.
 
 The library's server binds nothing of its own (the daemon's listener is the engine's one);
 a test passes this as its ``http_factory`` to read the server's routes at ``server.url``."""

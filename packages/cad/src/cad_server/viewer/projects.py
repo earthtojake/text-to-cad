@@ -31,7 +31,7 @@ import threading
 import time
 from typing import Any, Callable
 
-from cad.engine.ids import canonical, derived_id, file_id
+from cad._engine.ids import canonical, derived_id, file_id
 
 from .backend import absolute_path
 from .scanner import to_posix_path

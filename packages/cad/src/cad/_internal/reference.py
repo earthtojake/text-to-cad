@@ -348,7 +348,7 @@ def _type_members(entry: Any) -> list[dict[str, Any]]:
     """A document type's names: its decorator, its reader, its operations, its edit, then whatever else its
     package's ``__all__`` declares."""
     import cad
-    from cad.engine import model as engine_model
+    from cad._engine import model as engine_model
 
     owner = getattr(cad, entry.id)
     members: list[dict[str, Any]] = []

@@ -1,6 +1,6 @@
-"""The worker contract the library and the server both state (``cad.engine.contract``): an order names the
+"""The worker contract the library and the server both state (``cad._engine.contract``): an order names the
 Python it comes from; a contract that is not the server's is refused in one line naming which side to
-update and to what release. A run's builds are its script's worker's, of its own release (``cad.engine.workers``):
+update and to what release. A run's builds are its script's worker's, of its own release (``cad._engine.workers``):
 no build of another release is said."""
 
 from __future__ import annotations
@@ -13,7 +13,8 @@ from unittest import mock
 
 from tests.python.support.paths import LIBRARY
 
-from cad.engine import contract, places
+from cad._engine import contract
+from cad._state import places
 
 OURS = {"protocol": 2, "format": "xbf/9", "kernel": "OCP 8.0"}
 
@@ -25,7 +26,7 @@ def named(release: str, protocol: int) -> dict:
 
 class ContractTest(unittest.TestCase):
     def test_the_contract_is_the_worker_protocol_the_document_format_and_the_pinned_kernel(self) -> None:
-        from cad.engine.previous import FORMAT
+        from cad._engine.previous import FORMAT
 
         self.assertEqual(contract.CONTRACT, {"protocol": contract.PROTOCOL, "format": FORMAT,
                                              "kernel": f"OCP {contract.KERNEL}"})

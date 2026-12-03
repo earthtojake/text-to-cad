@@ -1,4 +1,4 @@
-"""The state folder an earlier release kept, adopted (``cad.engine.places.adopt``, ``adopt_earlier``).
+"""The state folder an earlier release kept, adopted (``cad._state.places.adopt``, ``adopt_earlier``).
 
 0.10 names its state folder ``cad`` where 0.8's was ``cadgen``: what this release keeps of the earlier one
 -- the person's settings, the documents' records and Recents, and setup's receipt -- moves into its own, each
@@ -21,7 +21,8 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from cad.engine import handoff, places
+from cad._engine import handoff
+from cad._state import places
 
 EVERYTHING = ["settings.json", "documents", "recents", "install-receipt.json"]
 
@@ -217,7 +218,7 @@ class WindowsTest(Folders):
 
 class OutsidePackageTest(unittest.TestCase):
     """On Windows, from inside an app package, the server and cad's update start outside it (``places.outside_package``):
-    Task Scheduler starts a go-between (``cad.engine.handoff``) that starts them; elsewhere, and where that hand-off
+    Task Scheduler starts a go-between (``cad._engine.handoff``) that starts them; elsewhere, and where that hand-off
     cannot be made, ``subprocess.Popen`` as before. ``schtasks`` and kernel32 are stand-ins here; the go-between is the
     real one, its start of the command a stand-in."""
 
@@ -243,7 +244,7 @@ class OutsidePackageTest(unittest.TestCase):
         """``detached(breakaway=True)``: out of the job of the app that ran cad (an app closing it ends what is in it);
         a job that allows no breakaway refuses the start (access denied), and the command starts in it. A start
         refused with no breakaway asked raises as Popen does; the go-between is never handed the flag, which it asks
-        for itself and drops where refused (``cad.engine.handoff``)."""
+        for itself and drops where refused (``cad._engine.handoff``)."""
         away, group = places.CREATE_BREAKAWAY_FROM_JOB, 0x08000200
         with mock.patch.object(places, "packaged", return_value=False), \
                 mock.patch.object(places.subprocess, "Popen", side_effect=[PermissionError(5, "denied"), "started"]) as popen:
@@ -283,7 +284,7 @@ class OutsidePackageTest(unittest.TestCase):
             with self.subTest(failure=failure), mock.patch.object(places, "packaged", return_value=True), \
                     mock.patch.object(places, "_hand_off", side_effect=failure), \
                     mock.patch.object(places.subprocess, "Popen", return_value="started") as popen, \
-                    self.assertLogs("cad.engine.places", "WARNING") as logged:
+                    self.assertLogs("cad._state.places", "WARNING") as logged:
                 self.assertEqual(places.outside_package(["C:/env/python.exe", "-m", "x"], creationflags=8), "started")
                 popen.assert_called_once_with(["C:/env/python.exe", "-m", "x"], creationflags=8)
                 self.assertEqual(len(logged.output), 1)
@@ -322,7 +323,7 @@ class OutsidePackageTest(unittest.TestCase):
 
     def test_the_go_between_runs_isolated_from_the_module_file(self) -> None:
         command = places._between(Path("state/handoff/x.json"))
-        self.assertEqual(command[1:], ["-I", str(Path(places.__file__).with_name("handoff.py")),
+        self.assertEqual(command[1:], ["-I", str(Path(places.__file__).parents[1] / "_engine" / "handoff.py"),
                                        str(Path("state/handoff/x.json"))])
         self.assertTrue(Path(command[2]).is_file())
 
@@ -456,7 +457,7 @@ class Schtasks:
             self.request = Path(line.split()[-1])
             self.text = self.request.read_text(encoding="utf-8")
             self.told, self.mode = json.loads(self.text), self.request.stat().st_mode & 0o777
-            self.test.assertEqual(line.split()[:2], ["-I", str(Path(places.__file__).with_name("handoff.py"))])
+            self.test.assertEqual(line.split()[:2], ["-I", str(Path(places.__file__).parents[1] / "_engine" / "handoff.py")])
         if arguments[0] == "/Run" and self.between:
             def go() -> None:
                 self.between_code = handoff.main([str(self.request)])

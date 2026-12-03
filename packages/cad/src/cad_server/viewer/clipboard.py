@@ -6,7 +6,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-from cad.engine import executables
+from cad._engine import executables
 
 MAX_PNG_BYTES = 20 * 1024 * 1024
 

@@ -276,7 +276,7 @@ class HandleTest(unittest.TestCase):
         return json.loads(done.stdout.rsplit("RESULT ", 1)[1])
 
     def ask(self, message: dict) -> dict:
-        from cad.engine.client import request
+        from cad._engine.client import request
 
         with mock.patch.dict(os.environ, {"CAD_ENGINE_DIR": str(self.engine)}):
             return request(message, start=False) or {}
@@ -320,7 +320,7 @@ class HandleTest(unittest.TestCase):
                          "taken from its .xbf too, the function form writes the handle form's bytes")
 
     def test_a_shape_handed_over_is_its_xbf_served_exported_and_never_rebuilt(self) -> None:
-        from cad.engine.ids import file_id
+        from cad._engine.ids import file_id
 
         project = self.project("handed", {"hand.py": HANDED})
         found = self.run_python("hand.py", cwd=project)
@@ -334,7 +334,7 @@ class HandleTest(unittest.TestCase):
                          ["lift"], "the animations passed are baked into its GLB")
         self.assertTrue((project / "crate.step").is_file())
         # A model always writes its .xbf: handed over from a script, <name>.xbf beside it, its document.
-        from cad.engine import document
+        from cad._engine import document
 
         self.assertEqual(sorted(path.name for path in project.glob("*.xbf")), ["crate.xbf", "tag.xbf"])
         self.assertEqual(document.Loaded(project / "crate.xbf").structure()["name"], "crate")

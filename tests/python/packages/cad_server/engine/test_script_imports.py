@@ -22,8 +22,8 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from cad.engine import build as engine_build
-from cad.engine import previous, read_xbf
+from cad._engine import build as engine_build
+from cad._engine import previous, read_xbf
 from tests.python.support import viewer_service
 from tests.python.support.paths import add_sources
 
@@ -31,7 +31,7 @@ SRC = add_sources()  # the three packages' sources, as PYTHONPATH names them
 
 MODEL = """
 import build123d as bd
-from cad.engine import model
+from cad._engine import model
 
 import helper                       # beside the script, by its own name
 import proj.common.dims as dims     # the package, by its name
@@ -98,7 +98,7 @@ class PackageScriptTest(unittest.TestCase):
         # process, and the closure keys them by their paths.
         write(self.root, {"craft/lib/empennage.py": "SPAN = 4\n", "craft/f14.py": """
             import build123d as bd
-            from cad.engine import model
+            from cad._engine import model
 
             from lib import empennage
 
@@ -122,7 +122,7 @@ class PackageScriptTest(unittest.TestCase):
         # In the package's tree, but its own folder holds no __init__.py.
         write(self.root, {"proj/tools/holes.py": "RADIUS = 1\n", "proj/tools/plate.py": """
             import build123d as bd
-            from cad.engine import model
+            from cad._engine import model
 
             import holes
 
@@ -161,7 +161,7 @@ class PackageScriptTest(unittest.TestCase):
         # A loose script is compiled from its source too.
         write(self.root, {"proj/tools/plate.py": """
             import build123d as bd
-            from cad.engine import model
+            from cad._engine import model
 
 
             @model("XBF/plate.xbf")
@@ -215,7 +215,7 @@ class PackageScriptTest(unittest.TestCase):
 
 class SourceFinderTest(unittest.TestCase):
     def test_source_hash_and_same_run_guard_detect_restored_timestamps(self) -> None:
-        from cad.engine import sources
+        from cad._engine import sources
 
         with tempfile.TemporaryDirectory() as folder:
             source = Path(folder) / "helper.py"
@@ -231,7 +231,7 @@ class SourceFinderTest(unittest.TestCase):
 
     def test_source_resolution_handles_namespaces_and_editable_packages_without_execution(self) -> None:
         import zipfile
-        from cad.engine import sources
+        from cad._engine import sources
 
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder).resolve()
@@ -390,7 +390,7 @@ class LibraryRootsTest(unittest.TestCase):
         root = Path(tempfile.mkdtemp(prefix="engine-roots-")).resolve()
         self.addCleanup(shutil.rmtree, root, True)
         write(root, {"lent/lib/python3/site-packages/borrowed.py": "", "model/own.py": ""})
-        probe = ("import sys; from cad.engine.kernel.trace import first_party_file; "
+        probe = ("import sys; from cad._engine.kernel.trace import first_party_file; "
                  "print(first_party_file(sys.argv[1]), first_party_file(sys.argv[2]))")
         lent = root / "lent" / "lib" / "python3" / "site-packages"
         done = subprocess.run([sys.executable, "-c", probe, str(lent / "borrowed.py"), str(root / "model" / "own.py")],
@@ -409,7 +409,7 @@ class LibraryRootsTest(unittest.TestCase):
         write(root, {"lent/lib/python3/site-packages/lib/cmake/netgen/NetgenConfig.cmake": "",
                      "lent/lib/python3/site-packages/shared/vendored.py": "",
                      "model/lib/empennage.py": "", "model/shared/dims.py": ""})
-        probe = ("import importlib; from cad.engine.build import _first_party_namespace; "
+        probe = ("import importlib; from cad._engine.build import _first_party_namespace; "
                  "print(*(_first_party_namespace(importlib.import_module(name)) for name in ('lib', 'shared')))")
         done = subprocess.run([sys.executable, "-c", probe],
                               env={**os.environ, "PYTHONPATH": os.pathsep.join([str(SRC), str(root / "model"), str(lent)])},
@@ -421,7 +421,7 @@ class LibraryRootsTest(unittest.TestCase):
         # The worker runs the project's Python, so its prefix is the project's venv: a venv at proj
         # with the project in proj/work (or `python -m venv .`) holds the model's own code. Only the
         # venv's library folders are library code; a script that does lie in one is said.
-        from cad.engine.kernel import trace
+        from cad._engine.kernel import trace
 
         root = Path(tempfile.mkdtemp(prefix="engine-venv-project-")).resolve()
         self.addCleanup(shutil.rmtree, root, True)

@@ -75,7 +75,7 @@ def open_page(url: str, *, opener: Callable[[str], bool] = webbrowser.open) -> P
     """Open ``url`` in the browser through an owner-only redirect file; the file's path, or
     ``CannotOpen`` when no browser can be opened here (the file is removed at once when one did
     not)."""
-    from cad.engine import places
+    from cad._state import places
 
     refusal = display_refusal()
     if refusal is not None:

@@ -1,5 +1,5 @@
 // A robot description's mesh reference and the file it names in the files the page holds: the engine's
-// `cad.engine.mesh_uri` (and `cad.urdf._source`'s `classify_mesh_uri`) over a file set instead of a computer's
+// `cad._engine.mesh_uri` (and `cad.urdf._source`'s `classify_mesh_uri`) over a file set instead of a computer's
 // folders. A file of the set is named by its path in it, `/`-separated (`urdf/arm.urdf`, `meshes/base.stl`, or an
 // absolute `/opt/arm/base.stl` where the set holds one by that name); a relative reference is beside its
 // description, `..` collapsed (one that climbs out of the set names no file of it). As on a computer that is not

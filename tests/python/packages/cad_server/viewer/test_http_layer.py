@@ -25,7 +25,7 @@ from unittest import mock
 from urllib.parse import quote
 
 import cad_server
-from cad.engine.ids import stamp
+from cad._engine.ids import stamp
 from cad_server._internal.picker import FilePicker, PickerFailed
 from cad_server.viewer import handler as handler_module
 from cad_server.viewer import reveal

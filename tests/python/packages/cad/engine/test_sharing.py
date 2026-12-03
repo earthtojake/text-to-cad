@@ -16,9 +16,9 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from cad.engine import build as engine_build
-from cad.engine import document
-from cad.engine.kernel import memo
+from cad._engine import build as engine_build
+from cad._engine import document
+from cad._engine.kernel import memo
 
 
 def _nodes(shape):
@@ -250,7 +250,7 @@ MODEL = """
 from pathlib import Path
 
 import build123d as bd
-from cad.engine import paint, read_step, model
+from cad._engine import paint, read_step, model
 from bd_materials import FinishedMaterial
 from bd_materials.core import RangeMaterial
 from threejs_materials import PbrProperties

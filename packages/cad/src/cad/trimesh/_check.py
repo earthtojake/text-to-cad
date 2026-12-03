@@ -30,7 +30,7 @@ _MESHES = (".3mf", ".glb")
 
 def _mesh_file(path: Path, folder: Path) -> Path:
     """The STL the check measures: the source's own, else one the library writes of it in ``folder``."""
-    from cad.engine.api import export
+    from cad._engine.api import export
 
     if path.suffix.lower() == ".stl":
         return path

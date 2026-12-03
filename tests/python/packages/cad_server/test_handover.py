@@ -21,7 +21,7 @@ from pathlib import Path
 from unittest import mock
 
 import cad_server
-from cad.engine import places
+from cad._state import places
 from cad_server import analytics, updates
 from cad_server._internal import arrival, install_script, installations, plugin_catch_up, telemetry_send
 from tests.python.packages.cad_server import test_arrival

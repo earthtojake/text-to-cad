@@ -12,7 +12,7 @@ result path adds no dependency the solver did not already need.
 ``result.vtu`` is VTK's unstructured grid, binary: the volume's linear tetrahedra with the displacement vector and von
 Mises at each node (and each element's part, for an assembly), which meshio, PyVista and ParaView read as they are.
 
-The pictures are the engine's stills of the GLB (``cad.engine.api.snapshot``), one per field, each with a colour bar
+The pictures are the engine's stills of the GLB (``cad._engine.api.snapshot``), one per field, each with a colour bar
 under it giving the field, its units and its range (:func:`draw_pictures`).
 """
 
@@ -260,7 +260,7 @@ def write_glb(path: Path, *, positions: "np.ndarray", displacement: "np.ndarray"
     binary = b"".join(blobs)
     total = 12 + 8 + len(header) + 8 + len(binary)
     path.parent.mkdir(parents=True, exist_ok=True)
-    from cad.engine.export.glb import BIN_CHUNK, JSON_CHUNK, MAGIC, VERSION
+    from cad._engine.export.glb import BIN_CHUNK, JSON_CHUNK, MAGIC, VERSION
 
     with open(path, "wb") as handle:
         handle.write(struct.pack("<III", MAGIC, VERSION, total))
@@ -322,7 +322,7 @@ def draw_pictures(folder: Path, *, glb: Path, stress_png: str, displacement_png:
     import numpy as np
 
     try:
-        from cad.engine.api import snapshot
+        from cad._engine.api import snapshot
 
         moved = folder / "displacement.glb"
         magnitude = np.linalg.norm(np.asarray(surface["displacement"]), axis=1)

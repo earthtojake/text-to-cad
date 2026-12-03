@@ -2,7 +2,7 @@
 // files they name, read from the robot's document (an engine's, a share's, files in hand: `loadRobot.js`'s
 // `loadRobotDocument`) into the payload the page plays and draws: the articulation
 // (`common/articulation.js`), the visuals and the facts as written. It is the engine's former viewer payload ported
-// (over `cad.engine.urdf_source` and `cad.engine.robot_model`, which still read a description for the command line's
+// (over `cad._engine.urdf_source` and `cad._engine.robot_model`, which still read a description for the command line's
 // stills and inspection), the same reads in the same order of operations, and it refuses what the engine refuses (its
 // validators' findings, `urdfValidation.js` and `srdfValidation.js`, and what the page cannot draw), in the engine's
 // words where they name nothing only the engine has. The robot fixtures hold it to the engine's record

@@ -121,7 +121,7 @@ def environment(*, report: Path | None) -> dict[str, str]:
     as and a ``cad run``'s marks, with the person's own PATH (none of an environment that comes and goes,
     ``installations.lasting``), uv's installer told to leave shell profiles alone, cad's mark (``BY_CAD_ENV``), and the
     report's file named. The install command has no modes: an earlier build's update mode is never passed on."""
-    from cad.engine.places import INSTALLATION_ENV
+    from cad._state.places import INSTALLATION_ENV
     from cad_server._internal.installations import lasting
 
     # ``CAD_RUN_WITH``: a mark the ``cad run`` of 0.11.17 and earlier sets, which an install started under one drops.
@@ -139,7 +139,7 @@ def environment(*, report: Path | None) -> dict[str, str]:
 
 
 def _folder() -> Path:
-    from cad.engine import places
+    from cad._state import places
 
     return places.state_dir()
 
@@ -330,7 +330,7 @@ class Carrier:
               mono: float) -> None:
         """An attempt begun (see the module): recorded, then the command started; one that cannot start is failed
         (``other``) at once."""
-        from cad.engine.places import detached
+        from cad._state.places import detached
 
         self.tried = mono
         record.update(attempts=_count(record.get("attempts")) + 1, last=wall,

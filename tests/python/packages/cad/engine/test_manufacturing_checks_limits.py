@@ -31,7 +31,7 @@ def _box(case: unittest.TestCase) -> Path:
 class LimitsTest(unittest.TestCase):
     def test_a_check_over_its_memory_or_its_time_is_stopped_and_says_which(self) -> None:
         import cad
-        from cad.engine.worker import resident_of
+        from cad._engine.worker import resident_of
 
         step = _box(self)
         for setting, value, reason, words in (

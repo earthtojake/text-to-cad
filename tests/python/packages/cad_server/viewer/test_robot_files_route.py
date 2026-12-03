@@ -27,7 +27,7 @@ from urllib.parse import quote
 
 from cad_server.viewer import handler as handler_module
 from tests.python.support.router import router
-from cad.engine.ids import stamp
+from cad._engine.ids import stamp
 
 ARM_URDF = """<?xml version="1.0"?>
 <robot name="arm">

@@ -37,9 +37,9 @@ from unittest import mock
 
 import numpy as np
 
-from cad.engine import formats
-from cad.engine.formats.buffer import buffer, feature_edges
-from cad.engine.snapshot import SnapshotRefused, Still, parse_display, snapshot
+from cad._engine import formats
+from cad._engine.formats.buffer import buffer, feature_edges
+from cad._engine.snapshot import SnapshotRefused, Still, parse_display, snapshot
 from tests.python.support import viewer_service
 from tests.python.support.paths import SOURCE_PATH
 
@@ -491,7 +491,7 @@ class BufferTest(unittest.TestCase):
     def test_many_corners_in_one_cell_fall_back_to_flat_normals(self) -> None:
         """A mesh whose corners pile into one hash cell must not make the crease pass allocate the
         square of the group size; past the pair budget it draws flat (per-face) normals instead."""
-        from cad.engine.formats.buffer import CREASE_PAIRS_MAX, _unit_normals, creased_normals
+        from cad._engine.formats.buffer import CREASE_PAIRS_MAX, _unit_normals, creased_normals
 
         clustered = np.random.default_rng(0).uniform(1e-4, 9e-3, (1200, 3, 3))  # all corners in one 1e-2 cell
         group = len(clustered) * 3
@@ -521,8 +521,8 @@ class GlbWholeFromItselfTest(unittest.TestCase):
     """The OCCT GLB reader refuses a file that names a buffer or image outside itself."""
 
     def test_an_embedded_buffer_passes_and_an_external_uri_is_refused(self) -> None:
-        from cad.engine.formats import FormatError
-        from cad.engine.formats.glb import _whole_from_itself
+        from cad._engine.formats import FormatError
+        from cad._engine.formats.glb import _whole_from_itself
 
         _whole_from_itself(Path("m.glb"), {"buffers": [{"byteLength": 36}]})  # embedded BIN chunk: no uri
         _whole_from_itself(Path("m.glb"), {"buffers": [{"uri": "data:application/octet-stream;base64,AAAA"}]})
@@ -542,7 +542,7 @@ class MeshFileTest(FixtureTest):
         self.assertEqual(binary.structure["kind"], "stl")
         self.assertEqual(binary.buffers.keys().__len__(), 1)
         self.assertEqual([p["color"] for p in binary.structure["prototypes"]], [None])
-        from cad.engine.mesh import Mesh
+        from cad._engine.mesh import Mesh
 
         first, second = (Mesh.from_bytes(next(iter(found.buffers.values()))) for found in (binary, text))
         np.testing.assert_allclose(first.positions, second.positions, atol=1e-5)  # a binary STL's floats are 32-bit
@@ -566,7 +566,7 @@ class MeshFileTest(FixtureTest):
         self.assertEqual([tuple(m[:3, 3]) for m in matrices], [(0, 0, 0), (-20, 5, 5), (20, 5, 5)], "centimetres")
         self.assertEqual([instance["palette"] for instance in structure["instances"]], [0, 1, 2])
         self.assertEqual(structure["tree"]["children"][1]["name"], "Object 2")
-        from cad.engine.mesh import Mesh
+        from cad._engine.mesh import Mesh
 
         mesh = Mesh.from_bytes(found.buffers[plate["key"]])
         self.assertAlmostEqual(float(np.ptp(mesh.positions[:, 0])), 60.0, places=4)
@@ -579,8 +579,8 @@ class MeshFileTest(FixtureTest):
         from collections import Counter
         from types import SimpleNamespace
 
-        from cad.engine.export import Placed, View, threemf
-        from cad.engine.mesh_format import Mesh
+        from cad._engine.export import Placed, View, threemf
+        from cad._engine.mesh_format import Mesh
 
         corners = [(x, y, z) for x in (0, 20) for y in (0, 20) for z in (0, 20)]
         quads = [(0, 1, 3, 2), (4, 6, 7, 5), (0, 4, 5, 1), (2, 3, 7, 6), (0, 2, 6, 4), (1, 5, 7, 3)]
@@ -630,7 +630,7 @@ class MaterialWithoutBdMaterialsTest(FixtureTest):
         self.assertEqual(found.structure, reference.structure)
 
     def test_a_material_reads_the_same_with_and_without_bd_materials(self) -> None:
-        from cad.engine.formats.gltf import material_of
+        from cad._engine.formats.gltf import material_of
 
         for entry in ({"name": "3MF display properties", "alphaMode": "OPAQUE",
                        "pbrMetallicRoughness": {"baseColorFactor": (0.5333333333333333, 0.6, 0.6666666666666666, 1.0),
@@ -683,7 +683,7 @@ class GlbTest(FixtureTest):
         # glTF's y up and metres as z up and millimetres: the box 40 mm, its centre 25 mm along glTF z (-y).
         matrix = np.array(structure["instances"][0]["matrix"]).reshape(4, 4).T
         self.assertTrue(np.allclose(matrix[:3, :3] @ matrix[:3, :3].T, np.eye(3), atol=1e-9), "a rigid placement")
-        from cad.engine.mesh import Mesh
+        from cad._engine.mesh import Mesh
 
         positions = Mesh.from_bytes(found.buffers[box["key"]]).positions @ matrix[:3, :3].T + matrix[:3, 3]
         np.testing.assert_allclose(np.ptp(positions, 0).max(), 40 * math.sqrt(2), atol=1e-3)
@@ -694,7 +694,7 @@ class GlbTest(FixtureTest):
         millimetres already (``millimetresPerSceneUnit`` 1, though ``clip.at`` is in the file's metres): the
         viewer's front view of the rig, its half height the preset's, replayed through ``--job`` is the
         preset ``front``'s picture."""
-        from cad.engine.snapshot import draw_pictures, job_pictures
+        from cad._engine.snapshot import draw_pictures, job_pictures
 
         path = write_glb(self.folder / "rig.glb")
         # From the front the rig is the plate's 120 x 80 mm footprint turned 45 degrees -- 100 sqrt(2) mm across
@@ -716,7 +716,7 @@ class GlbTest(FixtureTest):
 
 class RobotTest(FixtureTest):
     def test_the_forward_kinematics_are_the_viewer_s(self) -> None:
-        from cad.engine.formats.robot import read_urdf
+        from cad._engine.formats.robot import read_urdf
 
         path = self.folder / "kinematics.urdf"
         path.write_text(KINEMATICS, encoding="utf-8")
@@ -750,7 +750,7 @@ class RobotTest(FixtureTest):
     def test_an_srdf_s_urdf_visual_the_stills_cannot_draw_is_refused_in_the_urdf_s_words(self) -> None:
         # An SRDF draws its paired URDF's visuals, so a visual is refused as a URDF's: a mesh by its filename,
         # and a shape no URDF reader draws (a capsule) by the shapes the stills do draw.
-        from cad.engine.formats.robot import RobotError
+        from cad._engine.formats.robot import RobotError
 
         for geometry, said in (("<mesh/>", "link 'base' visual 1 is a <mesh> with no filename$"),
                                ('<capsule radius="0.1" length="0.5"/>',
@@ -768,7 +768,7 @@ class RobotTest(FixtureTest):
     def test_a_robot_job_leaves_out_the_visuals_its_view_hid(self) -> None:
         """A robot's view says what it hid as the viewer's visual ids (``selection.hide``: ``arm:v1``); each
         instance carries its visual's id, so a job drawn with the arm hidden is the robot without its arm."""
-        from cad.engine.snapshot import draw_pictures, hidden_instances, job_pictures
+        from cad._engine.snapshot import draw_pictures, hidden_instances, job_pictures
 
         base = '<link name="base"><visual><geometry><box size="0.2 0.2 0.05"/></geometry></visual></link>'
         arm = ('<link name="arm"><visual><origin xyz="0 0 0.15"/><geometry><box size="0.04 0.04 0.3"/></geometry></visual>'
@@ -795,7 +795,7 @@ class RobotTest(FixtureTest):
         """``display.clip.at`` is in the robot's metres, as the viewer reads it, though the stills draw the
         robot in millimetres: a plane at mid-height keeps the lower half of the robot, from ``--display`` and
         from a Quick Edit packet's view replayed through ``--job`` alike."""
-        from cad.engine.snapshot import draw_pictures, job_pictures
+        from cad._engine.snapshot import draw_pictures, job_pictures
 
         path = self.folder / "arm.urdf"
         path.write_text(ARM, encoding="utf-8")
@@ -834,7 +834,7 @@ class RobotTest(FixtureTest):
         the shoulder to the arm's top is drawn between those two heights, beside the arm."""
         from PIL import Image
 
-        from cad.engine.snapshot import draw_pictures, job_pictures
+        from cad._engine.snapshot import draw_pictures, job_pictures
 
         path = self.folder / "arm.urdf"
         path.write_text(ARM, encoding="utf-8")
@@ -872,7 +872,7 @@ class RobotTest(FixtureTest):
     def test_a_package_mesh_is_found_in_the_package_the_description_is_in(self) -> None:
         """``package://NAME/...`` (#611): the package's folder is the nearest above the description named
         NAME, or holding a ``package.xml`` that names it; no such folder, or a path out of it, is refused."""
-        from cad.engine.formats.robot import RobotError
+        from cad._engine.formats.robot import RobotError
 
         def described(package: Path, uri: str) -> Path:
             path = package / "urdf" / "arm.urdf"
@@ -902,7 +902,7 @@ class RobotTest(FixtureTest):
 
     def test_a_mesh_named_by_its_absolute_path_or_a_file_uri_is_that_file(self) -> None:
         """On Windows these spell the mesh ``C:\\...``, ``C:/...`` and ``file:///C:/...``: a drive letter is not
-        a URI scheme, and a file URI's path loses the slash before its drive (``cad.engine.mesh_uri``)."""
+        a URI scheme, and a file URI's path loses the slash before its drive (``cad._engine.mesh_uri``)."""
         (self.folder / "absolute").mkdir()
         mesh = write_stl(self.folder / "absolute" / "base.stl", box_soup((40, 20, 10))).resolve()
         spellings = (str(mesh), mesh.as_posix(), mesh.as_uri(), mesh.as_uri().replace("file://", "file://localhost", 1))
@@ -922,8 +922,8 @@ class DxfTest(FixtureTest):
         """A still's DXF is what libcad reads of it, read in a reader process of a server's (here, of this test's own)
         and flattened for OCCT and the painter: each pen's strokes, its fills, its strings and its points, and what it
         holds and does not draw said as a warning."""
-        from cad.engine.render.drawing import flattened
-        from cad.engine.serve import Server
+        from cad._engine.render.drawing import flattened
+        from cad._engine.serve import Server
 
         path = self.folder / "plate.dxf"
         path.write_text(DXF.replace("0\nENDSEC\n0\nEOF", "0\nPOINT\n8\nCUT\n10\n1\n20\n1\n0\n3DSOLID\n8\nCUT\n"
@@ -951,8 +951,8 @@ class DxfTest(FixtureTest):
         np.testing.assert_allclose(tab[0][1], (57, 38), atol=1e-9)  # the block's line turned 90 degrees at (60, 32)
 
     def test_a_file_that_is_no_dxf_is_refused_in_one_line(self) -> None:
-        from cad.engine.formats import FormatError
-        from cad.engine.serve import _read_drawing
+        from cad._engine.formats import FormatError
+        from cad._engine.serve import _read_drawing
 
         path = self.folder / "empty.dxf"
         path.write_text("0\nSECTION\n2\nHEADER\n0\nENDSEC\n0\nEOF\n", encoding="ascii")
@@ -985,7 +985,7 @@ class UnitTest(FixtureTest):
                                  "kinematics.urdf": (1000.0, 1000.0)})
 
     def test_a_camera_s_lengths_are_read_in_the_viewer_s_scene_coordinates(self) -> None:
-        from cad.engine.render.occt import camera_in_millimetres
+        from cad._engine.render.occt import camera_in_millimetres
 
         camera = {"position": [0, -1, 0.13], "target": [0, 0, 0.13], "up": [0, 0, 1], "orthographicHalfHeight": 0.16,
                   "zoom": 1.5, "name": "view 1"}
@@ -998,7 +998,7 @@ class UnitTest(FixtureTest):
     def test_the_clip_s_plane_stands_at_its_at_in_the_file_s_unit(self) -> None:
         from types import SimpleNamespace
 
-        from cad.engine.render.clip import cut
+        from cad._engine.render.clip import cut
 
         bounds = (np.zeros(3), np.array([200.0, 200.0, 260.0]))  # a 0.26 m robot, drawn in millimetres
         robot = SimpleNamespace(millimetres_per_unit=1000.0, rest_bounds=lambda: bounds)
@@ -1024,7 +1024,7 @@ class PictureTest(FixtureTest):
         (folder / "plate.dxf").write_text(DXF, encoding="ascii")
 
     def draw(self, path: Path, **fields) -> tuple[bytes, dict]:
-        from cad.engine.render.stills import draw_each
+        from cad._engine.render.stills import draw_each
 
         [drawn] = draw_each(path, [Still(**{"size": SIZE, **fields})])
         return drawn
@@ -1054,8 +1054,8 @@ class PictureTest(FixtureTest):
         """A drawing's Quick Edit view is the window on screen as a plan view: ``--job`` draws that window
         with the ink on the sheet and Measure's dimensions over it, ``--camera authored`` the view the ink
         was last drawn in, the same picture; a camera that is no plan view is refused by name."""
-        from cad.engine.serve import _read_drawing
-        from cad.engine.snapshot import draw_pictures, job_pictures
+        from cad._engine.serve import _read_drawing
+        from cad._engine.snapshot import draw_pictures, job_pictures
 
         path = self.folder / "plate.dxf"
         x0, y0, x1, y1 = json.loads(_read_drawing(str(path))[0])["bounds"]

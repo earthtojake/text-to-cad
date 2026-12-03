@@ -131,7 +131,7 @@ class _readable:
 
         if is_file(self.source):
             return Path(self.source), None
-        from cad.engine.api import export
+        from cad._engine.api import export
 
         ident = getattr(self.source, "id", None) or getattr(self.source, "name", None) or str(self.source)
         self.folder = tempfile.TemporaryDirectory(prefix="cad-solve-")

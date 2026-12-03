@@ -166,7 +166,7 @@ class ChoosingTest(unittest.TestCase):
             extras.python_line(["blender", "other", "build123d"])
 
     def test_its_settings_folders_are_private_unless_the_caller_set_them(self) -> None:
-        from cad.engine.places import cache_dir
+        from cad._state.places import cache_dir
         from cad_server.cli import run
 
         homes = run._homes(("blender", "build123d"), {"BLENDER_USER_SCRIPTS": "/mine", "PATH": "/bin"})

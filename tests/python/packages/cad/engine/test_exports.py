@@ -23,15 +23,15 @@ from xml.etree import ElementTree
 
 import numpy as np
 
-from cad.engine import api, document, export, mesh
+from cad._engine import api, document, export, mesh
 from bd_materials import metals
-from cad.engine import build as engine_build
-from cad.engine.export import ExportRefused, Source, translate
+from cad._engine import build as engine_build
+from cad._engine.export import ExportRefused, Source, translate
 
 BOARD = """
 import build123d as bd
 from cad.build123d import mechanism_state
-from cad.engine import glb, paint, step, stl, threemf, model
+from cad._engine import glb, paint, step, stl, threemf, model
 from bd_materials import metals
 
 
@@ -75,7 +75,7 @@ def board():
 # seventh: a colour presentation per styled shape, which OCCT's writer keeps in a map.
 KIT = """
 import build123d as bd
-from cad.engine import paint, model
+from cad._engine import paint, model
 from bd_materials import metals
 
 
@@ -101,7 +101,7 @@ def kit():
 EXPORT = """
 import sys
 from pathlib import Path
-from cad.engine.export import translate
+from cad._engine.export import translate
 translate(Path(sys.argv[1]), None, Path(sys.argv[2]))
 """
 # Three hinges of one base and one lid, each placed apart, each lid on a joint of its own: a
@@ -109,7 +109,7 @@ translate(Path(sys.argv[1]), None, Path(sys.argv[2]))
 HINGES = """
 import build123d as bd
 from cad.build123d import mechanism_state, posed
-from cad.engine import model
+from cad._engine import model
 
 PLATE = bd.Box(10, 10, 2)
 PLATE.color = bd.Color(0.2, 0.3, 0.9)
@@ -147,7 +147,7 @@ def hinges_open():
 # the body and not what it makes.
 ROWS = """
 import build123d as bd
-from cad.engine import step, model
+from cad._engine import step, model
 
 
 @model("XBF/rows.xbf")
@@ -396,7 +396,7 @@ class ExportTest(unittest.TestCase):
                          sorted(next(p for p in self.loaded.prototypes if p.name == "plate").face_names.values()))
 
     def test_every_mesh_comes_from_the_one_cache(self) -> None:
-        from cad.engine.serve import MESHES
+        from cad._engine.serve import MESHES
 
         keys = {p.key for p in self.loaded.prototypes}
         self.assertTrue(keys <= set(MESHES.keys()), "the build's exports left their meshes in the process's cache")
@@ -410,7 +410,7 @@ TWO = """
 import build123d as bd
 from bd_materials import metals
 from cad.build123d import free, mechanism_state
-from cad.engine import model
+from cad._engine import model
 
 
 @model("XBF/two.xbf")
@@ -525,7 +525,7 @@ class BuildFilesTest(unittest.TestCase):
     def test_a_read_only_folder_takes_its_unchanged_files_and_refuses_a_change_in_one_line(self) -> None:
         text = """
             import build123d as bd
-            from cad.engine import step, model
+            from cad._engine import step, model
 
 
             @model("out/plate.xbf")
@@ -562,11 +562,11 @@ class BuildFilesTest(unittest.TestCase):
         """A declared file is an export of its model, never a tie to it: ``cad export
         <declared>.xbf out.step`` reads the file as a file document, though the worker that built the
         model holds its document -- the same STEP, no model consulted."""
-        from cad.engine import worker
+        from cad._engine import worker
 
         script = self.write("plate.py", """
             import build123d as bd
-            from cad.engine import model
+            from cad._engine import model
 
 
             @model("out/plate.xbf")
@@ -588,7 +588,7 @@ class BuildFilesTest(unittest.TestCase):
     def test_a_derived_decorator_alone_writes_its_own_file_alone(self) -> None:
         script = self.write("solo.py", """
             import build123d as bd
-            from cad.engine import step
+            from cad._engine import step
 
 
             @step("solo.step")
@@ -603,9 +603,9 @@ class BuildFilesTest(unittest.TestCase):
                          [("solo.step", "step", True)])
 
     def test_a_decorator_takes_out_alone_and_a_file_shows_the_joints_pose(self) -> None:
-        import cad.engine
-        from cad.engine import model
-        from cad.engine.model import glb, step
+        import cad._engine
+        from cad._engine import model
+        from cad._engine.model import glb, step
 
         with self.assertRaisesRegex(TypeError, "unexpected keyword argument.*material"):
             step("a.step", material="steel")
@@ -616,7 +616,7 @@ class BuildFilesTest(unittest.TestCase):
         with self.assertRaisesRegex(TypeError, "unexpected keyword argument.*animate"):
             glb("a.glb", animate={"flap": (0, 90)})
         self.assertFalse(hasattr(model, "snapshot"), "a picture is the snapshot verb's, never a declaration")
-        self.assertNotIn("snapshot", cad.engine.__all__)
+        self.assertNotIn("snapshot", cad._engine.__all__)
         # As built is where the joints connect the parts: lid at 30 degrees in every file.
         script = self.write("hinged.py", BOARD.format(lift=6).replace("connect_to(lid.joints[\"mount\"], angle=0)",
                                                                       "connect_to(lid.joints[\"mount\"], angle=30)"))
@@ -660,7 +660,7 @@ class StepTest(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.folder, ignore_errors=True)
 
     def write(self, result, name: str) -> Path:
-        from cad.engine.export.step import write_document
+        from cad._engine.export.step import write_document
 
         path = self.folder / f"{name}.step"
         tree = result if isinstance(result, document.Tree) else document.collect(result, name)
@@ -682,7 +682,7 @@ class StepTest(unittest.TestCase):
         from dataclasses import replace
         import build123d as bd
         from bd_materials import FinishedMaterial
-        from cad.engine import paint
+        from cad._engine import paint
 
         physical = replace(metals.aluminum().material, name="identical name")
         smooth = FinishedMaterial(physical, pbr=metals.aluminum().pbr.override(roughness=0.1))
@@ -706,7 +706,7 @@ class StepTest(unittest.TestCase):
         self.assertAlmostEqual(next(iter(painted.face_materials.values())).pbr.values.roughness, 0.7, places=4)
 
     def test_detached_step_styles_are_pruned_without_removing_shared_records(self) -> None:
-        from cad.engine.export.step import _prune_unused_styles
+        from cad._engine.export.step import _prune_unused_styles
 
         source = (b"DATA;\n#1 = ADVANCED_FACE('',(),#2,.T.);\n"
                   b"#10 = MECHANICAL_DESIGN_GEOMETRIC_PRESENTATION_REPRESENTATION('',(#11),#2);\n"
@@ -751,7 +751,7 @@ class StepTest(unittest.TestCase):
         import build123d as bd
         from bd_materials import FinishedMaterial
         from OCP.XCAFDoc import XCAFDoc_DocumentTool
-        from cad.engine.export.step import write_document
+        from cad._engine.export.step import write_document
 
         physical = replace(metals.aluminum().material, name="compound metal")
         smooth = FinishedMaterial(physical, pbr=metals.aluminum().pbr.override(roughness=.1))
@@ -823,7 +823,7 @@ class StepTest(unittest.TestCase):
         import subprocess
         import sys
 
-        from cad.engine.export.step import WRITTEN_STAMP
+        from cad._engine.export.step import WRITTEN_STAMP
 
         (self.folder / "kit.py").write_text(textwrap.dedent(KIT), encoding="utf-8")
         (report,) = engine_build.build(self.folder / "kit.py", ["kit"], cwd=self.folder)
@@ -850,7 +850,7 @@ class StepTest(unittest.TestCase):
     def test_the_presentations_are_settled_in_the_file_whatever_order_the_writer_left(self) -> None:
         # Two writes of one document whose presentations came out in either order, numbered
         # either way: the file's tail is renumbered where it stands, and what is quoted is text.
-        from cad.engine.export.step import _settle
+        from cad._engine.export.step import _settle
 
         head = ("ISO-10303-21;\nHEADER;\nENDSEC;\nDATA;\n#1 = SHAPE_REPRESENTATION('',(#2,#3),#4);\n"
                 "#2 = MANIFOLD_SOLID_BREP('a',#9);\n#3 = MANIFOLD_SOLID_BREP('b',#9);\n#4 = ( REPRESENTATION_CONTEXT\n"
@@ -889,7 +889,7 @@ class StepTest(unittest.TestCase):
         import subprocess
         import sys
 
-        from cad.engine import mechanism
+        from cad._engine import mechanism
 
         (self.folder / "hinges.py").write_text(textwrap.dedent(HINGES), encoding="utf-8")
         (report,) = engine_build.build(self.folder / "hinges.py", ["hinges_open"], cwd=self.folder)

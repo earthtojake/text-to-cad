@@ -377,7 +377,7 @@ class SourceTest(unittest.TestCase):
     # --- no reader of a record touches what lies outside ------------------------------------------------------------
 
     def test_no_reader_of_a_record_opens_a_path_outside_its_folder_nor_waits_on_one_inside(self) -> None:
-        from cad.engine import previous
+        from cad._engine import previous
         from cad_server import sharing
         from cad_server.engine import cli
 
@@ -425,7 +425,7 @@ class SourceTest(unittest.TestCase):
         self.assertIn("  outside     /dev/zero", [line.split("  (")[0] for line in lines])
 
     def test_the_run_an_import_and_inspect_print_is_quoted_for_the_shell(self) -> None:
-        from cad.engine import previous
+        from cad._engine import previous
 
         folder = _write(self.base / "a folder", {"my plate.py": ""})
         found = previous.recipe(self.record(folder, "my plate.py"), folder)
@@ -434,7 +434,7 @@ class SourceTest(unittest.TestCase):
 
 
 def previous_of(xbf: Path) -> dict[str, Any]:
-    from cad.engine import previous
+    from cad._engine import previous
 
     return previous.of(xbf)
 

@@ -95,7 +95,7 @@ exits, each batch under an id of its own and stamped with the time it was made:
 
 A command sends nothing itself. What it counts -- a build, a snapshot, a drawing, a crash -- is kept beside
 the settings for the next process that sends (``spool``): only while sharing is on, under the answer in
-force, capped, and deleted by a no. The engine's verbs (``cad.engine.api``: a ``cad export`` or
+force, capped, and deleted by a no. The engine's verbs (``cad._engine.api``: a ``cad export`` or
 ``snapshot``, ``cadgen.export()``) are counted into it by cadgen's observer of them, and each model build the
 daemon answers (a ``python model.py``, a ``Model.build()``) by the daemon, under its asker's environment
 (``cad_server._internal.engine_telemetry``). Whichever process takes it sends it as a batch of its own,
@@ -326,10 +326,10 @@ def _installed_from() -> str | None:
 
 
 def installation_version() -> str:
-    """The version this installation runs as (``cad.engine.places.installation``): the one it is registered
+    """The version this installation runs as (``cad._state.places.installation``): the one it is registered
     as -- a development install's ``<version>-dev.<time>`` -- else its release's (``cad_server.__version__``)."""
     try:
-        from cad.engine.places import installation
+        from cad._state.places import installation
 
         return installation()
     except Exception:  # noqa: BLE001 - a version is only reported: nothing fails for want of one
@@ -427,7 +427,7 @@ FAILURES = frozenset({"no_path", "relative_path", "no_file", "not_cad", "no_view
 # started; ``FAILED_TYPES``).
 # cadgen's: the kernel failed under cadgen's own code, writing or meshing what the model made (``export_error``),
 # a mistake in cadgen's code (``bug``, reported as an ``exception`` too), or the CAD server running is of a release
-# before an option the library asked of it (``outdated``, schema 10's, ``cad.engine.api.Outdated``, told by its
+# before an option the library asked of it (``outdated``, schema 10's, ``cad._engine.api.Outdated``, told by its
 # class; earlier schemas counted it as ``export_error``). ``other``: none of these.
 BUILD_FAILURES = frozenset({"model_error", "kernel_error", "refused", "script_error", "arguments",
                             "missing_module", "missing_file", "io_error", "timeout", "memory", "no_kernel",
@@ -455,14 +455,14 @@ SNAPSHOT_FAILURES = frozenset({"bad_request", "no_file", "input_error", "browser
 # The failures that say why by their type alone, wherever they were raised: the library's and the server's, as the
 # engine answers them (``frames.failed_type``) or a traceback names them. A word a vocabulary lacks (``no_gl`` for a
 # build) is no reason of its.
-FAILED_TYPES = {"cad.engine.serve.KernelProcessesUnavailable": "no_kernel",
+FAILED_TYPES = {"cad._engine.serve.KernelProcessesUnavailable": "no_kernel",
                 "cad_server.engine.supervisor.Gone": "no_kernel",
-                "cad.engine.api.Outdated": "outdated"}
+                "cad._engine.api.Outdated": "outdated"}
 # Why the engine could start no kernel process (``KernelProcessesUnavailable``'s ``cause``, schema 10's, on its
 # ``exception``), a word chosen where the failure was classified, never read from its message: the process pool's
 # own modules did not import -- on Windows, most often the loader refusing ``_multiprocessing.pyd`` -- (``import``),
-# Python refused the pool otherwise (``pool``, both ``cad.engine.serve._process_pool``), the pool's processes died
-# as it started them, in a new pool too (``broken``, ``cad.engine.serve.Mesher.processes``), or the kernel
+# Python refused the pool otherwise (``pool``, both ``cad._engine.serve._process_pool``), the pool's processes died
+# as it started them, in a new pool too (``broken``, ``cad._engine.serve.Mesher.processes``), or the kernel
 # environment could not be made
 # (``cad_server._internal.base``): uv could not reach the network (``network``), the system denied a file -- a
 # sandbox's (``denied``) --, uv was killed (``killed``), uv could not make the environment on the installation's
@@ -471,10 +471,10 @@ FAILED_TYPES = {"cad.engine.serve.KernelProcessesUnavailable": "no_kernel",
 # made environment's Python did not run (``probe``); ``other``: none of these.
 KERNEL_CAUSES = frozenset({"pool", "import", "broken", "network", "denied", "killed", "python", "resolve", "install", "files", "uv",
                            "probe", "other"})
-KERNEL_UNAVAILABLE = "cad.engine.serve.KernelProcessesUnavailable"
+KERNEL_UNAVAILABLE = "cad._engine.serve.KernelProcessesUnavailable"
 # The causes of a pool that did not start (``KERNEL_CAUSES``): tried again by each request, and reported each time.
 POOL_CAUSES = frozenset({"pool", "import", "broken"})
-# Which part of a snapshot's request a refusal (``bad_request``) named (``cad.engine.snapshot.SnapshotRefused.part``,
+# Which part of a snapshot's request a refusal (``bad_request``) named (``cad._engine.snapshot.SnapshotRefused.part``,
 # where the library refused it): its source, its picture's path (``out``), the display -- its mode, Explode, Clip, the
 # grid, what it hides and isolates -- the camera, the pose, the size, the annotation, the measurements, a board's
 # references, a job; ``other`` where the refusal named none; ``none`` for a failure that was no refusal. A word,
@@ -676,12 +676,12 @@ _RAISED = re.compile(r"(?:^|:)\s*raise\b")
 # there, it can never be a mistake in cadgen's code -- never because it is frequent -- and in the same change the
 # receiver drops it from the releases already out (``NEVER_OURS`` in the API's ``noise.mjs``), so it stops costing
 # anything at once.
-_THEIR_CYCLE = frozenset({"cad/engine/model.py"})
+_THEIR_CYCLE = frozenset({"cad/_engine/model.py"})
 # cadgen's wrappers of build123d's calls (the memo's and the history's): a frame of one that called on into
 # another library passes the model's call on, so it is no code of cadgen's deciding whose the error is -- a
 # ``TypeError`` build123d raised for what a model gave it is the model's. An error raised in one itself is
 # cadgen's, as any other of its frames.
-_PASSING = frozenset({"cad/engine/kernel/memo.py", "cad/engine/kernel/history.py"})
+_PASSING = frozenset({"cad/_engine/kernel/memo.py", "cad/_engine/kernel/history.py"})
 # The packages whose code is ours, each frame of theirs named by the package: ``cad/<path>``, ``cad_server/<path>``.
 OUR_PACKAGES = ("cad", "cad_server")
 
@@ -1328,7 +1328,7 @@ def _told_frames(found: Mapping[str, Any]) -> list[tuple[str, str, int]]:
 def told_signature(found: Mapping[str, Any], where: str, *, handled: bool = True) -> dict[str, Any] | None:
     """``signature(error, where, bugs_only=True)`` of an error that another part of cadgen saw and told as facts
     rather than raised here: its type by name (a built-in's, or ``module.Name``) and its frames, each a file as
-    Python had it, a function and a line -- the engine's verbs tell a worker's error so (``cad.engine.api``).
+    Python had it, a function and a line -- the engine's verbs tell a worker's error so (``cad._engine.api``).
     A mistake in cadgen's own code, named as ``signature`` names one, or ``None``. Never raises."""
     try:
         kind = _builtin(found.get("type"))

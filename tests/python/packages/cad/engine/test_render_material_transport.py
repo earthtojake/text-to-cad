@@ -18,15 +18,15 @@ class MaterialTransportTest(unittest.TestCase):
     """Each imported material reaches the renderer's face draw."""
 
     def test_same_color_different_finishes_survive_each_snapshot_source(self) -> None:
-        from cad.engine import export, formats
-        from cad.engine.render.core import CoreScene
+        from cad._engine import export, formats
+        from cad._engine.render.core import CoreScene
 
         folder = Path(tempfile.mkdtemp(prefix="render-material-"))
         self.addCleanup(shutil.rmtree, folder, ignore_errors=True)
         source = """
 import build123d as bd
 from bd_materials import FinishedMaterial, metals
-from cad.engine import model, paint
+from cad._engine import model, paint
 from threejs_materials import PbrProperties
 
 @model("XBF/sample.xbf")
@@ -64,12 +64,12 @@ def sample():
                     self.assertAlmostEqual(got, want, delta=.002, msg=suffix)
 
     def test_material_only_face_uses_inherited_color_and_invalidates_cache(self) -> None:
-        from cad.engine.formats.buffer import buffer
-        from cad.engine.formats.gltf import material_of
-        from cad.engine.render import finish
-        from cad.engine.render.core import CoreScene, part_meshes
-        from cad.engine.render.service import _paints
-        from cad.engine.render.shapes import FaceGroup
+        from cad._engine.formats.buffer import buffer
+        from cad._engine.formats.gltf import material_of
+        from cad._engine.render import finish
+        from cad._engine.render.core import CoreScene, part_meshes
+        from cad._engine.render.service import _paints
+        from cad._engine.render.shapes import FaceGroup
 
         material = material_of({"pbrMetallicRoughness": {"metallicFactor": 1., "roughnessFactor": .2}})
         prototype = {"key": "pane", "color": [.2, .3, .4, .6], "faceMaterials": {"1": material}}

@@ -2,7 +2,7 @@
 
 The file is read as a cutter reads it: its units (``_units``: the ones it declares, ``$INSUNITS``, or the
 ones given, ``--units``; never assumed -- a file that declares none, as every R12 file, is not measured until
-they are given), each layer's intent by its name and its layer table (``cad.engine.export.dxf.layer_intent``:
+they are given), each layer's intent by its name and its layer table (``cad._engine.export.dxf.layer_intent``:
 cut, bend, engrave or reference), and the one drawing check every export runs that bears on a cut
 (``validate_drawing_document``'s zero-length entities), whose findings are kept.
 
@@ -672,7 +672,7 @@ def _flanges(line: _Piece, outline: plane.Loop, others: list[_Piece]) -> list[di
 
 
 def _layer_intents(document: Any) -> tuple[dict[str, str], Any]:
-    from cad.engine.export.dxf import layer_intent, layer_table_intents
+    from cad._engine.export.dxf import layer_intent, layer_table_intents
 
     declared = layer_table_intents(document)
     return declared, lambda layer: declared.get(layer) or layer_intent(layer)
@@ -757,7 +757,7 @@ def measure(document_type: str, source: Any, process: str, options: dict[str, An
     import ezdxf
 
     from cad.build123d._dfm_sheet import _one_a_place_first, _outline_features
-    from cad.engine.export.dxf import document_is_drawing, validate_drawing_document
+    from cad._engine.export.dxf import document_is_drawing, validate_drawing_document
 
     path = Path(str(source)).expanduser().resolve()
     try:

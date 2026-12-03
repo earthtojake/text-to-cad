@@ -94,7 +94,7 @@ def platform_of(system: str, machine: str) -> str:
 @dataclass(frozen=True)
 class Operation:
     """One operation a type implements: what it does, the integration it needs (None: our own code alone), and
-    whether a program that calls it needs none of its own (``engine``: ``cad.engine.api``'s verbs, which read the
+    whether a program that calls it needs none of its own (``engine``: ``cad._engine.api``'s verbs, which read the
     file with libcad and run what needs the kernel in a process of the kernel's environment); else it runs in
     the calling process, with that integration."""
 
@@ -201,7 +201,7 @@ class Producer:
     """Code that makes ``document_type`` from a value ``matcher`` accepts: the integration it belongs to,
     the values it takes (``accepts``, in words), the code that writes the file (``writer``), and the parts
     of the type's content it provides. A producer regenerates its file from code: the type's decorator is
-    the engine's (``cad.engine.model``), the function a model, and its result is checked against the matchers
+    the engine's (``cad._engine.model``), the function a model, and its result is checked against the matchers
     when it is built."""
 
     document_type: str

@@ -1,7 +1,7 @@
 // dxf_payload.cpp: the walk of a drawing's modelspace, and the payload's JSON (include/libcad.h, cad_drawing;
 // schema 4). Every entity is drawn by its kind; one whose codes do not read is skipped and counted by its kind, what
 // it had drawn taken back; what no reader here draws is counted by its kind, never dropped in silence. Numbers are
-// cad.engine.drawing_payload's: coordinates to 4 decimals, a text transform's linear part to 6, a whole number
+// cad._engine.drawing_payload's: coordinates to 4 decimals, a text transform's linear part to 6, a whole number
 // written whole, no negative zero, compact UTF-8 JSON.
 #include <algorithm>
 #include <cctype>

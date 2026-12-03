@@ -1,4 +1,4 @@
-// GENERATED from the engine's look of the regular display modes (cad.engine.render.look): do not edit.
+// GENERATED from the engine's look of the regular display modes (cad._engine.render.look): do not edit.
 // scripts/generated/regenerate.py makes it again; tests/python/packages/cad/engine/test_look.py fails
 // when this file and the look differ.
 export const ENGINE_LOOK = Object.freeze({

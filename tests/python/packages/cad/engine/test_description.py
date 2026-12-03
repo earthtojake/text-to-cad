@@ -32,17 +32,17 @@ from typing import Any
 
 import numpy as np
 
-from cad.engine import build as engine_build
-from cad.engine import document, mechanism
-from cad.engine.describe import describe
-from cad.engine.description import DescriptionError
-from cad.engine.export import Source
+from cad._engine import build as engine_build
+from cad._engine import document, mechanism
+from cad._engine.describe import describe
+from cad._engine.description import DescriptionError
+from cad._engine.export import Source
 
 HINGE = """
 import build123d as bd
 from bd_materials import metals
 from cad.build123d import frame, mechanism_state
-from cad.engine import model
+from cad._engine import model
 
 
 @model("XBF/hinge.xbf")
@@ -67,7 +67,7 @@ def hinge():
 BACKWARDS = """
 import build123d as bd
 from cad.build123d import mechanism_state
-from cad.engine import model
+from cad._engine import model
 
 
 @model("XBF/backwards.xbf")
@@ -88,7 +88,7 @@ def backwards():
 LIFT = """
 import build123d as bd
 from cad.build123d import mechanism_state
-from cad.engine import model
+from cad._engine import model
 
 
 @model("XBF/lift.xbf")
@@ -119,7 +119,7 @@ def lift():
 FINGER = """
 import build123d as bd
 from cad.build123d import gear_pair, mechanism_state
-from cad.engine import model
+from cad._engine import model
 
 CURL = {"knuckle": 90, "middle": 100, "tip": 70}
 
@@ -146,7 +146,7 @@ def finger():
 PAIR = """
 import build123d as bd
 from bd_materials import metals
-from cad.engine import model
+from cad._engine import model
 
 
 @model("XBF/pair.xbf")
@@ -162,7 +162,7 @@ def pair():
 # Two revolute joints on one axis between the same two parts: a loop.
 LOOP = """
 import build123d as bd
-from cad.engine import model
+from cad._engine import model
 
 
 @model("XBF/loop.xbf")
@@ -188,7 +188,7 @@ import math
 import build123d as bd
 from bd_materials import metals
 from cad.build123d import mechanism_state
-from cad.engine import model
+from cad._engine import model
 
 A, B, C, D = (0, 0), (15, 26), (55, 50), (80, 0)  # mm, in the XZ plane
 
@@ -228,7 +228,7 @@ def four_bar():
 # rod slides in, the slide paired last by label, so the loop closes at a slide.
 CYLINDER = """
 import build123d as bd
-from cad.engine import model
+from cad._engine import model
 
 
 @model("XBF/cylinder.xbf")
@@ -256,7 +256,7 @@ def cylinder():
 GRIPPER = """
 import build123d as bd
 from cad.build123d import mechanism_state, rack_and_pinion_pair
-from cad.engine import model
+from cad._engine import model
 
 
 @model("XBF/gripper.xbf")
@@ -283,7 +283,7 @@ import build123d as bd
 from bd_materials import FinishedMaterial
 from bd_materials.core import RangeMaterial
 from threejs_materials import PbrProperties
-from cad.engine import model
+from cad._engine import model
 
 
 @model("XBF/foam.xbf")
@@ -435,7 +435,7 @@ class HingeTest(_Folder):
 
 class DeclarationsTest(_Folder):
     def test_the_declarations_are_the_machine_s_seven(self) -> None:
-        from cad.engine import declarations
+        from cad._engine import declarations
 
         self.assertEqual(declarations.__all__, ["body", "frame", "free", "limits", "link", "mass", "point_mass"])
 
@@ -480,7 +480,7 @@ class DeclarationsTest(_Folder):
         import build123d as bd
 
         from cad.build123d import frame
-        from cad.engine.describe import fit
+        from cad._engine.describe import fit
 
         # A 100 x 60 x 20 mm box: each primitive centred on it, a box its extents, a sphere its half diagonal, a
         # cylinder and a capsule along its longest side.
@@ -507,7 +507,7 @@ class DeclarationsTest(_Folder):
     def test_a_disc_of_any_height_is_a_cylinder_about_its_own_axis_and_a_drilled_plate_is_not(self) -> None:
         import build123d as bd
 
-        from cad.engine.describe import fit
+        from cad._engine.describe import fit
 
         # A disc's rim is a round face as wide as the disc: however thin, its cylinder is about its own axis, its
         # radius the disc's (a quarter of the surface in round faces was the rule, which a disc under a third of its
@@ -534,7 +534,7 @@ BODIES = """
 import build123d as bd
 from bd_materials import metals
 from cad.build123d import body, limits
-from cad.engine import model
+from cad._engine import model
 
 
 @model("XBF/bodies.xbf")
@@ -622,7 +622,7 @@ LINKED = """
 import build123d as bd
 from bd_materials import metals
 from cad.build123d import limits
-from cad.engine import model
+from cad._engine import model
 
 
 @model("XBF/linked.xbf")
@@ -663,7 +663,7 @@ MASSES = """
 import build123d as bd
 from bd_materials import metals
 from cad.build123d import mass, point_mass
-from cad.engine import model
+from cad._engine import model
 
 
 @model("XBF/masses.xbf")
@@ -771,7 +771,7 @@ class MassTest(_Folder):
 TURNED = """
 import build123d as bd
 from bd_materials import metals
-from cad.engine import model
+from cad._engine import model
 
 
 @model("XBF/turned.xbf")
@@ -799,7 +799,7 @@ class InertiaRotationTest(_Folder):
 
         import mujoco
 
-        from cad.engine.export import mjcf, urdf
+        from cad._engine.export import mjcf, urdf
 
         description, _structure = self.described("turned", TURNED)
         anchor, slab = _turn((0, 0, 1), 90), _turn((1, 2, 3), 40)
@@ -838,7 +838,7 @@ class InertiaRotationTest(_Folder):
 MOVED = """
 import build123d as bd
 from cad.build123d import body, frame, free, link, mass
-from cad.engine import model
+from cad._engine import model
 
 
 @model("XBF/moved.xbf")
@@ -911,7 +911,7 @@ class LoopTest(_Folder):
         self.assertIn("mechanism state 'swung' moves joint 'a', which is in a loop and has no pose without a solver: "
                       "the description leaves the state out", description.warnings)
         # A joint stop sweep moves one joint alone, which no joint of a loop does.
-        from cad.engine.ranges import sweep
+        from cad._engine.ranges import sweep
 
         self.assertEqual({stops.joint: (stops.swept, stops.why) for stops in sweep(description)}, {
             name: (False, "it is in the loop through d, c, b, a, which moves as a whole: no joint of it moves alone")
@@ -953,7 +953,7 @@ TWO = """
 import build123d as bd
 from bd_materials import metals
 from cad.build123d import free, link, mechanism_state
-from cad.engine import model
+from cad._engine import model
 
 
 @model("XBF/two.xbf")
@@ -1002,7 +1002,7 @@ class BaseAndZeroTest(_Folder):
                          {"plate": "base_link", "upper": None, "fore": None})
 
     def test_a_free_base_is_framed_at_its_centre_of_mass_and_a_key_says_it_there(self) -> None:
-        from cad.engine.export.mjcf import _qpos
+        from cad._engine.export.mjcf import _qpos
 
         # The plate drawn from the model's origin, its centre of mass at (50, 30, 10) mm: the base's frame stands
         # there, its axes the model's, and every part where it was drawn.
@@ -1036,8 +1036,8 @@ class BaseAndZeroTest(_Folder):
                                                       "'upper' by joint 'elbow'"):
             self.described("two", TWO.format(declare="free(fore)", root="pass"))
         with self.assertRaisesRegex(DescriptionError, "link 'pair' holds parts declared to be link 'a' and link 'b'"):
-            self.described("pair", PAIR.replace("from cad.engine import model", "from cad.build123d import link\n"
-                                                "from cad.engine import model").replace(
+            self.described("pair", PAIR.replace("from cad._engine import model", "from cad.build123d import link\n"
+                                                "from cad._engine import model").replace(
                 '    return bd.Compound(children=[left, right], label="pair")',
                 '    link(left, "a"); link(right, "b")\n'
                 '    return bd.Compound(children=[bd.Compound(children=[left, right], label="pair")], label="top")'))

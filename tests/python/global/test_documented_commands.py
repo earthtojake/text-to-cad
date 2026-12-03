@@ -170,7 +170,7 @@ class DocumentedExportOptions(unittest.TestCase):
         return forms
 
     def test_every_documented_export_option_suits_its_destinations(self):
-        from cad.engine.export import ExportRefused, angle_of, tolerance_of, zero_of
+        from cad._engine.export import ExportRefused, angle_of, tolerance_of, zero_of
 
         optioned = [form for form in self._export_forms()
                     if any(getattr(form[2], option, None) is not None for option in ("tolerance", "angle", "zero"))]

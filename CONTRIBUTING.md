@@ -113,7 +113,7 @@ the server is already running. So give every command its own engine, state and c
 `tmp/` (gitignored), and keep its server from looking for a newer release:
 
 ```bash
-export CAD_ENGINE_DIR=$PWD/tmp/cad/engine CAD_STATE_DIR=$PWD/tmp/cad/state \
+export CAD_ENGINE_DIR=$PWD/tmp/cad/_engine CAD_STATE_DIR=$PWD/tmp/cad/state \
        CAD_CACHE_DIR=$PWD/tmp/cad/cache CAD_UPDATE_CHECK=0
 uv run cad server start
 uv run python models/examples/src/l_bracket.py    # builds on this worktree's server, prints its id and page

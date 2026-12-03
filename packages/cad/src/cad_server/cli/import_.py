@@ -255,7 +255,7 @@ def _local(record: dict[str, Any], given: str | None, *, as_json: bool) -> int:
 
 def _command(verb: str, path: str) -> str:
     """``cad <verb> PATH``, as a person pastes it into this platform's shell."""
-    from cad.engine.said import COMMAND
+    from cad._engine.said import COMMAND
 
     return f"{COMMAND} {verb} {subprocess.list2cmdline([path]) if os.name == 'nt' else shlex.quote(path)}"
 

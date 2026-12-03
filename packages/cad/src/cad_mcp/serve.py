@@ -78,7 +78,7 @@ def initialize_params(params: Any, launcher: Any = None, holder: str | None = No
 
 # The viewer's start in a process of its own, as ``cad server start`` starts it (``client.start``): whatever fails
 # there -- a sandbox that refuses it, an earlier viewer still stopping -- is its own, and silent.
-_VIEWER = "import contextlib\nfrom cad.engine import client\nwith contextlib.suppress(BaseException):\n    client.start()\n"
+_VIEWER = "import contextlib\nfrom cad._engine import client\nwith contextlib.suppress(BaseException):\n    client.start()\n"
 
 
 def installed_tool():
@@ -136,7 +136,7 @@ def viewer_command() -> tuple[list[str], dict[str, str]]:
 def start_viewer() -> None:
     """The viewer service started where none runs, detached and never waited for (``viewer_command``): this process
     neither waits on it nor fails for it, and says nothing where it cannot start."""
-    from cad.engine import places
+    from cad._state import places
 
     try:
         if door_open():
@@ -185,7 +185,7 @@ class Starting:
 
 def door_open() -> bool:
     """Whether a viewer service answers at its door now. Starts nothing."""
-    from cad.engine import client
+    from cad._engine import client
 
     try:
         running = client._connect()
@@ -200,7 +200,7 @@ def door_open() -> bool:
 def ask_viewer(message: dict[str, Any]) -> dict[str, Any] | None:
     """The viewer service's answer to ``message`` through its door, whatever its release; None where none runs, or
     it did not answer in ``ASK_SECONDS``. Starts nothing."""
-    from cad.engine import client
+    from cad._engine import client
 
     try:
         answer = client.request(message, start=False, timeout=ASK_SECONDS)
@@ -222,8 +222,8 @@ class App:
     serves (``launch``, ``in_browser``, ``browser_opened``)."""
 
     def __init__(self, starting: Starting | None = None) -> None:
-        from cad.engine import places
-        from cad.engine.serve import MESHES, Server, memory_budget
+        from cad._state import places
+        from cad._engine.serve import MESHES, Server, memory_budget
         from cad_server._internal.engine_host import kernel
         from cad_server.analytics import Recorder
         from cad_server.engine.live import LiveModels, served
@@ -281,7 +281,7 @@ class App:
     def launch(self, options: dict[str, Any]) -> dict[str, Any]:
         """The web viewer's page of a launch's files (``EngineApp.launch``'s answer), asked of the viewer service, or
         ``{"failed"}`` in one line where none runs."""
-        from cad.engine.client import NOT_RUNNING
+        from cad._engine.client import NOT_RUNNING
 
         answer = self._viewer({"op": "viewer", **options})
         return answer if answer is not None else {"failed": NOT_RUNNING}
@@ -291,7 +291,7 @@ class App:
         the page admits (``engine_app.link_of``); refused where no viewer runs."""
         from cad_server.viewer.engine_app import link_of
         from cad_server.viewer.http_app import ApiError
-        from cad.engine.client import START
+        from cad._engine.client import START
 
         answer = self._viewer({"op": "http"})
         token = answer.get("token") if isinstance(answer, dict) else None

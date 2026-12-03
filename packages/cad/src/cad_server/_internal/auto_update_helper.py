@@ -98,7 +98,8 @@ import tomllib
 import traceback
 from pathlib import Path
 
-from cad.engine import client, places
+from cad._engine import client
+from cad._state import places
 from cad_server._internal import auto_update, file_lock, tool_install
 
 WINDOWS = os.name == "nt"

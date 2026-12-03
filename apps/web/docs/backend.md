@@ -10,7 +10,7 @@ invoke the installed distribution.
 The HTTP layer uses Python's standard library and the distribution's Python floor.
 It never imports the CAD kernel at module scope. Viewing renders existing files;
 model source changes never trigger a rebuild. A STEP and an `.xbf` are documents
-the engine serves (`cad.engine`, its daemon): the viewer asks the
+the engine serves (`cad._engine`, its daemon): the viewer asks the
 engine to serve one; the page reads its routes directly, and the engine
 reads, meshes and measures it in processes of its own.
 

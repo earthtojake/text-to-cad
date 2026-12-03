@@ -35,7 +35,7 @@ import sys
 import time
 from pathlib import Path
 
-from cad.engine.ids import canonical, is_id
+from cad._engine.ids import canonical, is_id
 
 from .backend import absolute_path
 from .content_types import content_type_for_path, content_type_for_static_asset, extension_of
@@ -252,7 +252,7 @@ _DOCUMENT_HINT = ("a document's routes are GET /api/documents/<id>, GET .../file
 HEARTBEAT_SECONDS = 15.0
 _STREAM_LOOK = 0.5
 # The status a refused preview of a model's parameters is answered with, by its ``code``
-# (``cad.engine.parameters.CODES``): 400 for a request that names what the model has not or gives a value it
+# (``cad._engine.parameters.CODES``): 400 for a request that names what the model has not or gives a value it
 # does not take -- the same request fails again --; 409 for one the model's state refuses now -- no live worker
 # that recorded where its parameters are, one the code does not spell as a number, a script changed since its
 # run, a build of it running, a build at those values that failed.
@@ -320,8 +320,8 @@ class CadApp:
     nothing else can be waiting behind this.
 
     One app serves every file on this machine, by absolute path (``backend``), over the engine's server (``server``:
-    ``cad.engine.serve.Server``, which knows each file by id and holds what the engine read of it). The page names
-    each document it shows by id, ``/<id>`` (``cad.engine.ids``): a file's once it is registered here (``remember``:
+    ``cad._engine.serve.Server``, which knows each file by id and holds what the engine read of it). The page names
+    each document it shows by id, ``/<id>`` (``cad._engine.ids``): a file's once it is registered here (``remember``:
     by a launcher, a read by path, a project's folder). ``start`` is the folder of the most recent launch (the
     working folder by default): what its relative files were read from; it bounds nothing. Nothing here browses the
     disk: a page reads the files it is named and lists the folders of the projects a person opened (``projects.py``).
@@ -695,9 +695,9 @@ class CadApp:
 
     def _look_environment(self, response) -> None:
         """``GET /api/look/environment``: the image of the environment the regular display modes' look draws in
-        (``cad.engine.render.look``), at the address the look's record names. A page of the viewer holds its own copy;
+        (``cad._engine.render.look``), at the address the look's record names. A page of the viewer holds its own copy;
         the parity page, which draws the engine's documents headless, reads it here."""
-        from cad.engine.render.look import LOOK
+        from cad._engine.render.look import LOOK
 
         response.send_bytes(200, LOOK.environment_path.read_bytes(), "image/vnd.radiance", RAW_FILE_HEADERS)
 
@@ -903,7 +903,7 @@ class CadApp:
         live = self.server.parameters(ident, None)
         if not isinstance(live, dict):
             return None
-        from cad.engine.parameters import served
+        from cad._engine.parameters import served
 
         rows = live.get("rows")
         return {"parameters": served(rows, live=live) if isinstance(rows, list) else None}
@@ -1244,7 +1244,7 @@ class CadApp:
         ``{"error", "hint"}`` with its ``code`` (``PARAMETER_STATUS`` says each one's status), the parameter's
         ``reason`` for ``not_writable``, and a failed build's whole words (``detail``); a document the engine
         does not hold is a 404."""
-        from cad.engine.parameters import ParameterRefused
+        from cad._engine.parameters import ParameterRefused
 
         try:
             answer = asked()

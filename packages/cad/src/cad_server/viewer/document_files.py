@@ -146,7 +146,7 @@ def glb_beside(path: str) -> list[str]:
     the GLB's own folder or below it, its real path too (a link out of the folder names nothing), never through a
     ``..``, and never by a name with a ``\\`` or a ``:`` (a drive's, a share's, a stream's), which a URI does not
     spell and Windows would read as a path of its own. None of a GLB that does not read."""
-    from cad.engine.export.glb import JSON_CHUNK, MAGIC
+    from cad._engine.export.glb import JSON_CHUNK, MAGIC
 
     try:
         with open(path, "rb") as handle:

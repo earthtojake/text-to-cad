@@ -659,7 +659,7 @@ def paired_urdf(path: str) -> Path | None:
     is its page's to say."""
     import xml.etree.ElementTree as ET
 
-    from cad.engine.robot_model import local_name
+    from cad._engine.robot_model import local_name
     from cad.srdf._validation import find_paired_urdf
 
     name = None
@@ -679,7 +679,7 @@ def mesh_references(urdf: Path) -> list[str]:
     read: its page says why."""
     import xml.etree.ElementTree as ET
 
-    from cad.engine.robot_model import local_name
+    from cad._engine.robot_model import local_name
 
     try:
         root = ET.parse(urdf).getroot()
@@ -694,7 +694,7 @@ def _described(path: str, kind: str, paired: Path | None = None) -> list[str]:
     its visuals and its collisions resolved as the engine resolves one (``urdf_source.mesh_file``); an SRDF's URDF,
     the one it plans for (``paired``, ``paired_urdf``), and that one's. None of an SRDF that pairs with no URDF, which
     no share holds (``document``)."""
-    from cad.engine import urdf_source
+    from cad._engine import urdf_source
 
     found: list[str] = []
     urdf = Path(path)
@@ -723,7 +723,7 @@ def robot_facts(file: str, kind: str, name: Callable[[str], str | None]) -> tupl
     these."""
     from urllib.parse import unquote, urlparse
 
-    from cad.engine import mesh_uri
+    from cad._engine import mesh_uri
 
     urdf = paired_urdf(file) if kind == "srdf" else Path(file)
     facts: dict[str, Any] = {"urdf": name(os.path.normpath(os.path.abspath(urdf))) if kind == "srdf" and urdf else None,
@@ -783,7 +783,7 @@ def document(sources: Sources) -> dict[str, Any]:
     if sources.kind not in ROBOT:
         return found
     if sources.kind == "srdf" and paired_urdf(sources.file) is None:
-        from cad.engine import urdf_source
+        from cad._engine import urdf_source
 
         try:
             urdf_source.read_srdf(Path(sources.file))
@@ -799,7 +799,7 @@ def as_named(reference: str, base: Path) -> str | None:
     as the file it reaches (``_judged``). None where the reference names no place this way."""
     from urllib.parse import unquote, urlparse
 
-    from cad.engine import mesh_uri
+    from cad._engine import mesh_uri
 
     if mesh_uri.scheme(reference) == "package":
         parsed = urlparse(reference)
@@ -1110,7 +1110,7 @@ def file_sources(path: str, kind: str, *, home: str | None = None, projects: lis
 
 def _build_record(xbf: str | os.PathLike[str]) -> dict[str, Any] | None:
     """The build record the ``.xbf`` at ``xbf`` holds (``previous.of``), or None where it holds none that reads."""
-    from cad.engine import previous
+    from cad._engine import previous
 
     try:
         found = previous.of(Path(xbf))
@@ -1124,7 +1124,7 @@ def _source_root(xbf: str, record: dict[str, Any], *, home: str | None = None,
     """``source_root``'s root, the script the record names (absolute, as ``previous.recorded_path`` places it, or None)
     and why it does not choose the root (None where it does): ``gone``, ``changed`` (not the bytes the record holds),
     ``outside`` (only a folder never allowed holds it with the ``.xbf``, or a path no reader takes)."""
-    from cad.engine import previous
+    from cad._engine import previous
 
     told = record.get("source") if isinstance(record.get("source"), dict) else {}
     if told.get("kind") != "script":
@@ -1204,7 +1204,7 @@ def source_files(sources: Sources, *, home: str | None = None,
     handed over, a file another program wrote). A source with no file and a reason (``withheld``) where the record is
     of an earlier release, which holds no bytes to check a file by, where its script lies outside any folder a source
     is judged in, or where a file of git's that decides what the project skips cannot be read: none of it goes then."""
-    from cad.engine import previous
+    from cad._engine import previous
     from cad_server.ignored import Rules, Unreadable
 
     if sources.kind != "xbf" or not sources.file:
@@ -1301,7 +1301,7 @@ def edited(xbf: str, built: float, *, home: str | None = None, projects: list[st
     and its modules as the build record the file holds names them, of those inside its project (``source_root``, else
     the ``.xbf``'s own folder; judged by their paths' text first, ``previous.recipe``), each by its path here, of those
     still on the disk. Its share holds the model as that run made it, never the edit. None where it holds no record."""
-    from cad.engine import previous
+    from cad._engine import previous
 
     record = _build_record(xbf)
     if record is None:
@@ -1943,7 +1943,7 @@ def recorded_source(folder: Path | str, document: str) -> dict[str, Any] | None:
     it holds none), and ``outside``, each path it names that leaves the folder (an absolute path, a drive, a UNC host
     among them), as the record spells it. None for a document with no build record of a script, or whose script lies
     outside the folder."""
-    from cad.engine import previous
+    from cad._engine import previous
 
     top = os.path.abspath(folder)
     xbf = Path(top, *document.split("/"))
@@ -1972,7 +1972,7 @@ def checked_source(folder: Path | str, top: str, document: str, kind: str,
     not is said (``differs``: ``missing``, a file in the folder the share does not hold; ``outside``, a path that leaves
     it, never read). The record (``recorded_source``) and ``differs``; None where the share holds no source and the
     document no record of a script."""
-    from cad.engine import previous
+    from cad._engine import previous
 
     named = recorded_source(folder, document) if kind == "xbf" else None
     held = set(source)
@@ -2103,7 +2103,7 @@ def _library() -> Any:
 
 
 def library_path() -> Path:
-    from cad.engine.places import state_dir
+    from cad._state.places import state_dir
     from cad_server.engine.library import LIBRARY
 
     return state_dir() / LIBRARY
@@ -2172,7 +2172,7 @@ def record_of(share: Share, document: dict[str, Any], answer: dict[str, Any]) ->
 
 def _record(row: Any) -> bool:
     """Whether ``row`` is a share's record (``record_of``): what the server keeps for a command, and nothing else."""
-    from cad.engine.ids import is_id
+    from cad._engine.ids import is_id
 
     if not isinstance(row, dict):
         return False
@@ -2212,8 +2212,8 @@ def folder_of(document: str) -> Path:
     """A shared file's folder in cad's cache, the one the cache keeps of that file, ``documents/<id>`` (the engine's
     **The store**; its note and picture are beside what a share keeps there): ``ValueError`` for anything but a
     document's id, so no other folder is ever named."""
-    from cad.engine.ids import is_id
-    from cad.engine.places import cache_dir
+    from cad._engine.ids import is_id
+    from cad._state.places import cache_dir
     from cad_server.engine.library import DOCUMENTS
 
     if not is_id(document):
@@ -2254,8 +2254,8 @@ def _clear(folder: Path) -> None:
 def _sweep(live: set[str], spared: str | None) -> None:
     """What a share keeps in each file's folder of the cache that no live record names (``live``: their files' ids)
     removed, but ``spared``'s: a share deleted, expired or never committed."""
-    from cad.engine.ids import is_id
-    from cad.engine.places import cache_dir
+    from cad._engine.ids import is_id
+    from cad._state.places import cache_dir
     from cad_server.engine.library import DOCUMENTS
 
     try:
@@ -2312,7 +2312,7 @@ def _forget(ident: str) -> Callable[[dict[str, Any]], None]:
 def _import(row: dict[str, Any]) -> Callable[[dict[str, Any]], None]:
     """The library changed to keep an import's ``row`` (``import_record``'s): its file's entry, made where it had
     none, holds the link it came from, which no other entry holds then: a link names the latest import of it."""
-    from cad.engine.ids import canonical, file_id
+    from cad._engine.ids import canonical, file_id
 
     path = canonical(row["path"])
     origin, ident, _none = parse_link(row["link"]) or ("", "", None)  # a view link: ``_imported`` holds it so
@@ -2396,7 +2396,7 @@ def answer(request: dict[str, Any]) -> dict[str, Any]:
 def keep(**asked: Any) -> dict[str, Any]:
     """``change`` made by the running server where one answers that knows it, else in this process -- a sandboxed
     shell's command asks the server, as ``cad update auto`` does. ``OSError`` in either's words where it could not."""
-    from cad.engine import client
+    from cad._engine import client
 
     try:
         found = client.request({"op": "share", **asked}, start=False, timeout=10.0)

@@ -589,7 +589,7 @@ class TabServerTest(_Session):
         self.assertEqual(self.call("cad_sync", {"view": "v1", "surface": "tab"})["structuredContent"], {"requests": []})
 
     def test_a_view_reads_the_home_through_its_tunnel_and_hears_each_change_on_its_sync(self) -> None:
-        from cad.engine.ids import file_id
+        from cad._engine.ids import file_id
 
         status, home = self.http("GET", "/api/home?place=recents")
         self.assertEqual((status, home["rows"]), (200, []))
@@ -632,7 +632,7 @@ class TabServerTest(_Session):
         self.assertEqual((home["page"], home["model"], home["surface"]), ("home", None, "sidebar"))
         # The home's read of Recents rides beside it, as the page reads it anywhere (`GET /api/home?place=recents`): a
         # file's row with its document's id, by which its card reads its picture.
-        from cad.engine.ids import file_id
+        from cad._engine.ids import file_id
 
         seeded = result["_meta"]["dev.texttocad/home"]
         self.assertEqual([(row["id"], row["kind"]) for row in seeded["rows"]], [(file_id(self.bracket), "stl")])
@@ -704,7 +704,7 @@ class TabServerTest(_Session):
         # A view reads its document's bytes itself, a STEP's as a model's or a mesh's: its launch starts nothing in the
         # engine, so it neither waits for the kernel environment to be made nor fails where the machine cannot start
         # a kernel process. What reads a STEP with the kernel (an inspection, a snapshot, an export) starts its own.
-        from cad.engine import serve
+        from cad._engine import serve
 
         step = self.workspace / "parts" / "arm.step"
         step.write_bytes(b"\0")
@@ -716,7 +716,7 @@ class TabServerTest(_Session):
         # Seen on Windows (0.8.0): the loader refused _multiprocessing.pyd, the pool could not be built and the tool
         # was an opaque internal error. Whatever tool meets it, it is the call's error, in the loader's words.
         from cad_server._internal import kernel_load_hint
-        from cad.engine import serve
+        from cad._engine import serve
 
         refused = "DLL load failed while importing _multiprocessing: An Application Control policy has blocked this file."
         built = []
@@ -749,7 +749,7 @@ class TabServerTest(_Session):
         self.assertEqual(called.call_args_list, [mock.call("cad_show", False, "no_kernel")] * 2)
         self.assertEqual(crashed.call_count, 2)
         sent = analytics.signature(crashed.call_args.args[0], "tool", tool="cad_show")
-        self.assertEqual((sent["type"], sent["cause"]), ("cad.engine.serve.KernelProcessesUnavailable", "import"))
+        self.assertEqual((sent["type"], sent["cause"]), ("cad._engine.serve.KernelProcessesUnavailable", "import"))
         self.assertTrue(analytics.valid_signature(sent))
         self.assertNotIn("Application Control", json.dumps(sent))
 

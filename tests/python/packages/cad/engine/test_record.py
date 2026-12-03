@@ -1,4 +1,4 @@
-"""The record (``cad.engine.record``): its atomic files, liveness by a held lock and the sweep of the dead, the
+"""The record (``cad._engine.record``): its atomic files, liveness by a held lock and the sweep of the dead, the
 count rule's admission (in one process, and two processes admitting at once), the memory rule's order, leases
 by their age, and the id -> path list. Every record is a temporary folder of the test's own
 (``CAD_ENGINE_DIR``, its state and cache folders beside it)."""
@@ -16,8 +16,9 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from cad.engine import places, record
-from cad.engine.record import Entry, Seen
+from cad._state import places
+from cad._engine import record
+from cad._engine.record import Entry, Seen
 
 
 class RecordCase(unittest.TestCase):
@@ -136,7 +137,7 @@ class Count(RecordCase):
     def test_two_processes_admitting_at_once_retire_one_worker_and_count_each_other(self) -> None:
         held = self.worker("0" * 16, last_used=1)
         code = ("import json, sys\n"
-                "from cad.engine import record\n"
+                "from cad._engine import record\n"
                 "sys.stdout.write('ready\\n'); sys.stdout.flush()\n"
                 "sys.stdin.readline()\n"
                 "admitted = record.admit(sys.argv[1], cap=1)\n"

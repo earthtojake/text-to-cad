@@ -38,7 +38,7 @@ UNHELD = frozenset({"mcp", "update", "server", "setup"})
 
 def path() -> Path:
     """The lock's file: ``FILE`` in the record folder (``places.engine_dir``)."""
-    from cad.engine.places import engine_dir
+    from cad._state.places import engine_dir
 
     return engine_dir() / FILE
 
@@ -47,7 +47,7 @@ def _open(lock: Path, *, make: bool) -> int:
     """The lock's file opened: made where it is not (``make``), else read only where it cannot be written, which a
     shared lock needs no more than. ``OSError`` where it cannot be opened."""
     if make:
-        from cad.engine.places import folder_refusal, make_engine_dir
+        from cad._state.places import folder_refusal, make_engine_dir
 
         make_engine_dir()
         refusal = folder_refusal(lock.parent)

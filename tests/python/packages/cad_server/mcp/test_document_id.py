@@ -11,8 +11,8 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from cad.engine import record
-from cad.engine.ids import file_id
+from cad._engine import record
+from cad._engine.ids import file_id
 from cad_mcp.serve import initialize_params
 from cad_server.mcp.protocol import RequestContext
 from cad_server.mcp.ui import AppPage
@@ -65,13 +65,13 @@ class ShowByIdTest(unittest.TestCase):
         self.assertEqual((event["type"], event["launch"]["model"]), ("show", str(self.xbf)))
 
     def test_with_no_viewer_running(self) -> None:
-        from cad.engine import client
+        from cad._engine import client
 
         self.assertIsNone(client.request({"op": "pid"}, start=False))
         self.shows_its_xbf()
 
     def test_with_a_viewer_running(self) -> None:
-        from cad.engine import client
+        from cad._engine import client
 
         viewer_service.start(self.env, self.addCleanup)
         self.assertIsNotNone(client.request({"op": "pid"}, start=False))

@@ -574,7 +574,7 @@ class Server:
             reason = failure.reason
             return _text(str(failure), {"refused": failure.refused} if failure.refused else None, error=True)
         except Exception as error:
-            from cad.engine.serve import KernelProcessesUnavailable
+            from cad._engine.serve import KernelProcessesUnavailable
 
             if not isinstance(error, KernelProcessesUnavailable):
                 raise  # cad's own bug: ``handle`` reports it, and the host gets an internal error
@@ -650,7 +650,7 @@ class Server:
         its first request is for the document's bytes; None where it does not read (the view reads it itself, and
         says why it cannot). It names a local path, a model's producers and parameters: the page's alone, never in
         what an agent's tool answers the model (``_DOCUMENT_META``)."""
-        from cad.engine.ids import is_id
+        from cad._engine.ids import is_id
 
         try:
             app = self.app
@@ -718,7 +718,7 @@ class Server:
         if not isinstance(value, str) or not value.strip():
             raise ToolFailed('Name the model in "source": a CAD file\'s absolute path (a model\'s .xbf, which running '
                              "its script writes).", "no_path")
-        from cad.engine.ids import is_id
+        from cad._engine.ids import is_id
 
         if is_id(value):
             app = self.app
@@ -743,7 +743,7 @@ class Server:
 
     def _tool_cad_tab(self, arguments, context):
         current = next((view.model for view in self.views.live(context.meta.get("threadId")) if view.model), None) or self._model
-        from cad.engine.ids import is_id
+        from cad._engine.ids import is_id
 
         if current is not None and not is_id(current) and not os.path.isfile(current):
             current = None

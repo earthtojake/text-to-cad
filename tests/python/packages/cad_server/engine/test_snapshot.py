@@ -18,9 +18,17 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
-from cad.engine import build as engine_build
-from cad.engine.serve import Server
-from cad.engine.snapshot import (SnapshotRefused, authored, parse_annotation, parse_camera, parse_display, parse_measurements, snapshot)
+from cad._engine import build as engine_build
+from cad._engine.serve import Server
+from cad._engine.snapshot import (
+    SnapshotRefused,
+    authored,
+    parse_annotation,
+    parse_camera,
+    parse_display,
+    parse_measurements,
+    snapshot,
+)
 from tests.python.support.http_listener import listener
 from tests.python.support.paths import add_sources
 
@@ -28,7 +36,7 @@ SRC = add_sources()  # the three packages' sources, as PYTHONPATH names them
 
 MODEL = """
 import build123d as bd
-from cad.engine import paint, model
+from cad._engine import paint, model
 
 
 @model("XBF/stand.xbf")
@@ -167,7 +175,7 @@ class SnapshotTest(unittest.TestCase):
         is refused before anything renders, saying what is taken -- never a cut drawn where nobody asked
         (an unknown ``position``), a view other than the one named (an unknown preset), or Python's own
         words (``substring not found``, ``'list' object has no attribute 'strip'``)."""
-        from cad.engine.snapshot import options
+        from cad._engine.snapshot import options
 
         viewer = {"enabled": True, "axis": "y", "at": 12.5, "invert": True, "partColors": False}
         self.assertEqual(parse_display(json.dumps({"clip": viewer}), grid=False)["clip"], viewer)
@@ -214,7 +222,7 @@ class SnapshotTest(unittest.TestCase):
     def test_what_a_model_does_not_offer_is_refused_by_the_model_s_own_name(self) -> None:
         # A refusal names the document by its own name: a function declared by its STEP alone, which writes no .xbf,
         # by its name; never by the stand-in made from OUT (they once said "review.xbf places 1 part").
-        from cad.engine import api
+        from cad._engine import api
 
         folder = Path(tempfile.mkdtemp(prefix="engine-named-")).resolve()
         self.addCleanup(shutil.rmtree, folder, ignore_errors=True)
@@ -231,7 +239,7 @@ class SnapshotTest(unittest.TestCase):
     def test_a_snapshot_draws_a_whole_document_and_says_how_to_draw_a_part_alone(self) -> None:
         # A source naming something inside a document (a ref, as inspect takes one) is refused before anything
         # runs, saying what to give and how to draw one part; it once said "is neither a document nor a file".
-        from cad.engine import api
+        from cad._engine import api
 
         for source, said in (("0dc50a92-a21f-5895-a245-ebdeb5352f3b#bracket/face 7",
                               "a snapshot draws a whole document, so its source names no #bracket/face 7: give "
@@ -246,7 +254,7 @@ class SnapshotTest(unittest.TestCase):
         self.assertFalse((self.folder / "whole.png").exists())
 
     def test_a_snapshot_says_its_stages_as_it_reaches_them_and_a_job_s_pictures_are_counted(self) -> None:
-        from cad.engine import snapshot as drawing
+        from cad._engine import snapshot as drawing
 
         folder = Path(tempfile.mkdtemp(prefix="engine-stages-")).resolve()
         self.addCleanup(shutil.rmtree, folder, ignore_errors=True)
@@ -275,8 +283,8 @@ class SnapshotTest(unittest.TestCase):
     def test_a_failed_render_keeps_every_earlier_picture_and_a_job_moves_its_pictures_in_together(self) -> None:
         from unittest import mock
 
-        from cad.engine import snapshot as drawing
-        from cad.engine.render import stills
+        from cad._engine import snapshot as drawing
+        from cad._engine.render import stills
 
         folder = Path(tempfile.mkdtemp(prefix="engine-kept-")).resolve()
         self.addCleanup(shutil.rmtree, folder, ignore_errors=True)
@@ -311,8 +319,8 @@ class SnapshotTest(unittest.TestCase):
     def test_an_out_that_is_a_folder_is_given_the_source_s_stem_and_the_time(self) -> None:
         import re
 
-        from cad.engine import api
-        from cad.engine.snapshot import picture_path
+        from cad._engine import api
+        from cad._engine.snapshot import picture_path
 
         folder = Path(tempfile.mkdtemp(prefix="engine-out-folder-")).resolve()
         self.addCleanup(shutil.rmtree, folder, ignore_errors=True)
@@ -522,7 +530,7 @@ class SnapshotTest(unittest.TestCase):
 
     def test_a_job_is_checked_before_anything_renders(self) -> None:
         from cad_server.engine import cli
-        from cad.engine.snapshot import job_pictures
+        from cad._engine.snapshot import job_pictures
 
         folder = Path(tempfile.mkdtemp(prefix="engine-job-refused-")).resolve()
         self.addCleanup(shutil.rmtree, folder, ignore_errors=True)
@@ -639,7 +647,7 @@ class SnapshotTest(unittest.TestCase):
         has, view-<n> for the n-th job's with no label; its marks shortened -- no id, opacity, closed or triangles, an
         area's points its outline alone, what each was drawn over its refs -- and an earlier packet's whole ones, with
         their output paths, read alike."""
-        from cad.engine.snapshot import job_pictures
+        from cad._engine.snapshot import job_pictures
 
         folder = Path(tempfile.mkdtemp(prefix="engine-named-")).resolve()
         self.addCleanup(shutil.rmtree, folder, ignore_errors=True)
@@ -725,8 +733,8 @@ class SnapshotTest(unittest.TestCase):
         """The document's GLB, STL and 3MF, read by their readers and drawn in software, frame as the
         document does through a worker's export source: the same parts where the document has
         them (the STL one part of all)."""
-        from cad.engine import worker
-        from cad.engine.export import translate
+        from cad._engine import worker
+        from cad._engine.export import translate
 
         for suffix, parts in ((".glb", 2), (".stl", 1), (".3mf", 2)):
             mesh = self.folder / f"stand{suffix}"
@@ -743,7 +751,7 @@ class SnapshotTest(unittest.TestCase):
             snapshot(self.folder / "stand.glb", self.folder / "posed.png", pose="raised", daemon=False)
 
     def test_a_model_is_drawn_from_its_worker_and_the_picture_is_the_snapshot_s_one_file(self) -> None:
-        from cad.engine import api
+        from cad._engine import api
 
         folder = Path(tempfile.mkdtemp(prefix="engine-drawn-")).resolve()
         self.addCleanup(shutil.rmtree, folder, ignore_errors=True)
@@ -761,8 +769,8 @@ class SnapshotTest(unittest.TestCase):
                          ["stand.glb", "stand.png", "stand.py"])
 
     def test_a_model_taken_from_its_file_is_drawn_from_that_file(self) -> None:
-        from cad.engine import api
-        from cad.engine.kernel import memo
+        from cad._engine import api
+        from cad._engine.kernel import memo
 
         folder = Path(tempfile.mkdtemp(prefix="engine-taken-")).resolve()
         self.addCleanup(shutil.rmtree, folder, ignore_errors=True)

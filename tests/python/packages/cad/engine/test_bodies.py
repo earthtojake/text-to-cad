@@ -16,9 +16,9 @@ from unittest import mock
 
 import build123d as bd
 
-from cad.engine import build as engine_build
-from cad.engine import document
-from cad.engine.kernel import memo
+from cad._engine import build as engine_build
+from cad._engine import document
+from cad._engine.kernel import memo
 
 SHARED = """
 WIDTH = {width}
@@ -26,7 +26,7 @@ WIDTH = {width}
 
 LEFT = """
 import build123d as bd
-from cad.engine import model
+from cad._engine import model
 from shared import WIDTH
 
 
@@ -40,7 +40,7 @@ def left():
 
 RIGHT = """
 import build123d as bd
-from cad.engine import model
+from cad._engine import model
 from shared import WIDTH
 
 
@@ -53,7 +53,7 @@ BOUGHT = """
 from pathlib import Path
 
 import build123d as bd
-from cad.engine import model, read_step
+from cad._engine import model, read_step
 
 
 @model("XBF/bought.xbf")
@@ -63,7 +63,7 @@ def bought():
 
 ROOT = """
 import build123d as bd
-from cad.engine import model
+from cad._engine import model
 from left import left
 from right import right
 from bought import bought
@@ -247,7 +247,7 @@ def holed(width):
 """
 
 BRACKET = """
-from cad.engine import model
+from cad._engine import model
 from dimensions import WIDTH
 from helpers import holed
 
@@ -259,7 +259,7 @@ def bracket():
 
 SPACER = """
 import build123d as bd
-from cad.engine import model
+from cad._engine import model
 import dimensions
 
 
@@ -270,7 +270,7 @@ def spacer():
 
 PROBE = """
 import build123d as bd
-from cad.engine import model
+from cad._engine import model
 import dimensions
 
 WHICH = "HEI" + "GHT"
@@ -283,7 +283,7 @@ def probe():
 
 ASSEMBLY = """
 import build123d as bd
-from cad.engine import model
+from cad._engine import model
 from bracket import bracket
 from spacer import spacer
 
@@ -382,7 +382,7 @@ import os
 from pathlib import Path
 
 import build123d as bd
-from cad.engine import model
+from cad._engine import model
 
 HERE = Path(__file__).parent
 GAP = {gap}
@@ -429,7 +429,7 @@ import build123d as bd
 from build123d.topology.shape_core import downcast
 from OCP.BRepPrimAPI import BRepPrimAPI_MakeCylinder
 from OCP.gp import gp_Ax2, gp_Dir, gp_Pnt
-from cad.engine import model
+from cad._engine import model
 
 
 @model("XBF/raw.xbf")
@@ -456,7 +456,7 @@ class UncachedTest(BodiesCase):
 # empty shape as the boolean's own operand.
 SUMMED = """
 import build123d as bd
-from cad.engine import model
+from cad._engine import model
 
 
 @model

@@ -26,8 +26,8 @@ from pathlib import Path
 from unittest import mock
 
 import cad_server
-from cad.engine import client
-from cad.engine.previous import version
+from cad._engine import client
+from cad._engine.previous import version
 from cad_server import updates
 from cad_server._internal import auto_update, auto_update_helper as helper, update_check
 from cad_server.cli import auto_update as command, plugin as plugin_command
@@ -57,7 +57,7 @@ def compiled():
 
 
 from cad_server._internal import auto_update
-from cad.engine import client
+from cad._engine import client
 
 which = sys.argv[1]
 if which == "check":
@@ -368,7 +368,7 @@ class PluginSwitchTest(Case):
     def test_an_attempt_past_its_time_is_stopped_with_everything_it_started(self) -> None:
         """BRIDGE-ONLY. How the server stops an attempt of the hosted install command it began
         (``install_script._stop``): the command and what it started gone."""
-        from cad.engine.places import detached
+        from cad._state.places import detached
         from cad_server._internal import install_script
 
         pids = self.tmp / "pids"
@@ -1183,7 +1183,7 @@ class HelperCommandTest(Case):
         """uv builds the newest release's environment first (``build``), the record then names the release it built,
         and the worker runs from that very release; started by ``places.outside_package``. Where what uv finds is no
         newer than this release, the attempt ends ``current`` and nothing starts."""
-        from cad.engine import places
+        from cad._state import places
 
         with mock.patch.object(places, "outside_package") as started, \
                 mock.patch.object(auto_update, "build", return_value=("0.4.2", 0, "cad 0.4.2\n")) as building:
@@ -4141,7 +4141,7 @@ class NoticeTest(Case):
         line = "cad: cad 0.2.0 is out and this is 0.1.0: `cad update` updates it"
         cache = Path(os.environ.get("CAD_CACHE_DIR") or self.tmp / "cache")
         with self.feed("0.2.0", {"0": "0.2.0"}), mock.patch.dict(os.environ, {"CAD_CACHE_DIR": str(cache)}):
-            from cad.engine.places import installation
+            from cad._state.places import installation
 
             code, out, err = self.run_cad("--version")
             self.assertEqual((code, out), (0, f"cad {installation()}\n"))

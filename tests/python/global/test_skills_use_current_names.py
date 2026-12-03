@@ -3,7 +3,7 @@ spellings, among them a document type's operations (``xbf.export(...)``, ``kicad
 ``cad.export``, ``cad.kicad.drc``), a file type's call given a shape (``xbf(shape, ...)``: ``cad.save``) and an
 integration's function a verb does now (``cad.build123d.dfm(shape)``: ``cad.dfm``).
 
-An alias (``cad._internal.aliases``) is kept out of every document but the migration guide, and an agent
+An alias (``cad._compat.aliases``) is kept out of every document but the migration guide, and an agent
 reads the skills each session, so they cut over hard (law 14). The table is read from its source with
 ``ast``, nothing imported: an alias added to it is held out of every skill the moment it is added.
 """
@@ -17,7 +17,7 @@ import unittest
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
-ALIASES = REPO_ROOT / "packages/cad/src/cad/_internal/aliases.py"
+ALIASES = REPO_ROOT / "packages/cad/src/cad/_compat/aliases.py"
 SKILLS = REPO_ROOT / "skills"
 # The types' operations under their own names, and the file types whose call given a shape writes it: each an
 # earlier spelling of a verb's, which warns.
@@ -85,7 +85,7 @@ class SkillsUseCurrentNamesTest(unittest.TestCase):
                     if pattern.search(line):
                         found.append(f"{path.relative_to(REPO_ROOT)}:{number}: {old}")
         self.assertEqual([], found, "a skill names an alias of an earlier spelling: use the name it has now "
-                                    "(cad._internal.aliases says which); only the migration guide names aliases")
+                                    "(cad._compat.aliases says which); only the migration guide names aliases")
 
     def test_no_skill_or_document_spells_a_type_s_operation_or_a_shape_s_call(self) -> None:
         found = []

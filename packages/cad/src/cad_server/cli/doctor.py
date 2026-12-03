@@ -76,7 +76,7 @@ def build_parser(prog: str = "cad doctor"):
 def main(argv: list[str] | None = None, prog: str = "cad doctor") -> int:
     args = build_parser(prog).parse_args(argv)
 
-    from cad.engine.previous import version
+    from cad._engine.previous import version
 
     checks = _report()
     status = 1 if any(found["status"] == FAILED for found in checks) else 0
@@ -104,7 +104,7 @@ def _check(name: str, status: str, detail: str, more: list[str] | None = None) -
 def _report() -> list[dict]:
     """Each check, in order. One that cannot be read is said (``unknown``), never a reason the report fails."""
     import cad_server
-    from cad.engine.places import state_dir
+    from cad._state.places import state_dir
 
     def read(name: str, how) -> dict:
         try:
@@ -263,7 +263,7 @@ def _attempt() -> tuple:
     import time
 
     import cad_server
-    from cad.engine.places import state_dir
+    from cad._state.places import state_dir
 
     auto = _auto()
     last = auto.last()
@@ -364,8 +364,9 @@ def _cache() -> tuple[str, str]:
 
 def _server() -> tuple[str, str]:
     """Whether the viewer runs, asked and never started: its process, its release, and the live workers."""
-    from cad.engine import client, places, record
-    from cad.engine.previous import version
+    from cad._engine import client, record
+    from cad._state import places
+    from cad._engine.previous import version
     from cad_server.engine.live import LiveModels
 
     where = places.address()
@@ -419,7 +420,7 @@ def _reader() -> tuple[str, str]:
     never here (``serve.no_native_reader``'s ``load``). An install without one (the wheel of the page's module alone, a
     checkout before its build, a library that does not load here or speaks another ABI) is a warning, said in the
     words each read it refuses says."""
-    from cad.engine.serve import no_native_reader
+    from cad._engine.serve import no_native_reader
 
     lacking = no_native_reader(load=True)
     if lacking is not None:

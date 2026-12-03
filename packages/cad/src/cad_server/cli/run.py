@@ -22,7 +22,7 @@ cad adds two things:
   runs the
   program with that environment's Python, in the caller's folder and environment, with the program's own
   folder last on its module search path, not first (the library's ``cad._internal.program``): a project's
-  ``cad.py`` never stands in for the library. A script's worker (``cad.engine.workers``) is started by that
+  ``cad.py`` never stands in for the library. A script's worker (``cad._engine.workers``) is started by that
   Python as the program starts, never waited for, so its first model call finds the kernel loading or loaded.
   A COMMAND is the environment's own, never one on PATH; one an
   integration declares runs through the library's module for it (``cad.kicad._command``), in that
@@ -452,7 +452,7 @@ def _homes(names: tuple[str, ...], environ: dict[str, str]) -> dict[str, str]:
     that builds its models, start with them."""
     import tempfile
 
-    from cad.engine.places import cache_dir
+    from cad._state.places import cache_dir
     from cad.registry import INTEGRATIONS as REGISTERED
 
     found: dict[str, str] = {}
@@ -544,8 +544,8 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     if plan.kind == "script":
         # The script's worker started by the environment's Python while the program starts, never waited for: its
-        # first model call finds it loading the kernel, or loaded (``cad.engine.workers.prestart``).
-        from cad.engine import workers
+        # first model call finds it loading the kernel, or loaded (``cad._engine.workers.prestart``).
+        from cad._engine import workers
 
         workers.prestart(plan.target, env.python, dict(os.environ))
     sys.stdout.flush()

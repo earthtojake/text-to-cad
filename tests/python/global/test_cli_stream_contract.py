@@ -28,7 +28,7 @@ REPO = Path(repo_path("."))
 # The fixtures are the test's own: a box part and a rectangle drawing written into a
 # temporary project, so the run reads nothing under models/ and leaves nothing there.
 PART_SOURCE = """\
-from cad.engine import step
+from cad._engine import step
 import build123d as bd
 
 
@@ -41,7 +41,7 @@ if __name__ == "__main__":
 """
 
 DRAWING_SOURCE = """\
-from cad.engine import dxf
+from cad._engine import dxf
 import build123d as bd
 
 
@@ -78,7 +78,7 @@ def setUpModule() -> None:
 
 def tearDownModule() -> None:
     if ENGINE:
-        subprocess.run([sys.executable, "-P", "-c", "from cad.engine import api; api.stop()"],
+        subprocess.run([sys.executable, "-P", "-c", "from cad._engine import api; api.stop()"],
                        env=_env(), capture_output=True, check=False, timeout=120)
         viewer_service.survivors(_env())  # its workers gone too, before their folder is
     if _PROJECT is not None:

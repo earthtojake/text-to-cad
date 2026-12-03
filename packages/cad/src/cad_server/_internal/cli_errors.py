@@ -83,14 +83,14 @@ def _is(error: BaseException, module: str, name: str) -> bool:
 
 def classify(error: BaseException) -> Failure:
     """The failure an exception is, by its class: a ``Failure`` as it is; an interrupt ``canceled``; no
-    server running (``cad.engine.client.NotRunning``) ``not_running``, and one of another release
+    server running (``cad._engine.client.NotRunning``) ``not_running``, and one of another release
     (``OtherRelease``) ``other_release``, each with the command that starts this release's (``next``) -- but a
     newer server that cad's own update started while this command ran (``auto_update.installed`` names its release) is
     said so,
     and that running the command again is the way on (``_updated``); the
     engine out of reach otherwise (``ConnectionError``) ``engine_unavailable``; a document the engine does not
-    hold (``cad.engine.serve.NotHeld``), and a file a snapshot's flag names that is not there
-    (``cad.engine.snapshot.NoSuchFile``: ``--annotation notes.json``), ``not_found``; an argument the library
+    hold (``cad._engine.serve.NotHeld``), and a file a snapshot's flag names that is not there
+    (``cad._engine.snapshot.NoSuchFile``: ``--annotation notes.json``), ``not_found``; an argument the library
     refused by name (``cad._internal.refused.ArgumentRefused``) ``invalid_argument``; anything else
     ``failed``."""
     if isinstance(error, Failure):
@@ -98,15 +98,15 @@ def classify(error: BaseException) -> Failure:
     if isinstance(error, KeyboardInterrupt):
         return Failure("canceled", "canceled")
     for name, reason in (("NotRunning", "not_running"), ("OtherRelease", "other_release")):
-        if name == "OtherRelease" and _is(error, "cad.engine.client", name) and _updated(error):
+        if name == "OtherRelease" and _is(error, "cad._engine.client", name) and _updated(error):
             return Failure(f"cad updated itself to {error.theirs} while this command ran: run it again", reason)
-        if _is(error, "cad.engine.client", name):
-            from cad.engine.client import START
+        if _is(error, "cad._engine.client", name):
+            from cad._engine.client import START
 
             return Failure(failure_text(error), reason, next=(START,))
     if isinstance(error, ConnectionError):
         return Failure(failure_text(error), "engine_unavailable")
-    if _is(error, "cad.engine.serve", "NotHeld") or _is(error, "cad.engine.snapshot", "NoSuchFile"):
+    if _is(error, "cad._engine.serve", "NotHeld") or _is(error, "cad._engine.snapshot", "NoSuchFile"):
         return Failure(failure_text(error), "not_found")
     if _is(error, "cad._internal.refused", "ArgumentRefused"):
         return Failure(failure_text(error), "invalid_argument")
@@ -117,7 +117,7 @@ def _updated(error: BaseException) -> bool:
     """Whether the server an ``OtherRelease`` met is newer than the command and is what this environment runs now
     (``auto_update.installed``): cad's own update switched releases while the command, of the release before, ran."""
     try:
-        from cad.engine.client import newer
+        from cad._engine.client import newer
         from cad_server._internal import auto_update
 
         theirs = getattr(error, "theirs", None)

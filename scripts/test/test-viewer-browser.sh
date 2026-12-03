@@ -110,7 +110,7 @@ fi
 cat > "$project/assembly_fixture.py" <<'ASSEMBLY'
 from pathlib import Path
 
-from cad.engine import read_step, step
+from cad._engine import read_step, step
 import build123d as bd
 
 HERE = Path(__file__).resolve().parent
@@ -131,7 +131,7 @@ ASSEMBLY
 # A STEP model the camera gate saves a rebuilt revision over. Built from
 # primitives, so it imports nothing.
 cat > "$project/hinge.py" <<'HINGE'
-from cad.engine import step
+from cad._engine import step
 import build123d as bd
 
 
@@ -181,7 +181,7 @@ fi
 # (through this test's own engine daemon). Its script goes once it is built, as the hinge's does.
 cat > "$project/smoke_xbf.py" <<'XBF'
 import build123d as bd
-from cad.engine import xbf
+from cad._engine import xbf
 
 
 @xbf("smoke.xbf")
@@ -386,7 +386,7 @@ if ! (cd "$project/.params" && "$PYTHON" bar.py) >"$log" 2>&1 || [ ! -f "$projec
   sed 's/^/    /' "$log" >&2
   exit 1
 fi
-bar_id="$("$PYTHON" -c 'import sys; from cad.engine.ids import file_id; print(file_id(sys.argv[1]))' "$project/.params/bar.xbf")"
+bar_id="$("$PYTHON" -c 'import sys; from cad._engine.ids import file_id; print(file_id(sys.argv[1]))' "$project/.params/bar.xbf")"
 
 # The failures gate's own copy of the engine document, which it writes again (a later version) while it is open.
 mkdir -p "$project/.fail" && cp "$project/smoke.xbf" "$project/.fail/late.xbf"
@@ -427,7 +427,7 @@ fi
 
 # The share fixture's model by its document id, its .xbf's: the prompt gate copies a Quick Edit of it from the
 # engine's page, and the share gate compares the shared page's with it.
-plate_id="$("$PYTHON" -c 'import sys; from cad.engine.ids import file_id; print(file_id(sys.argv[1]))' \
+plate_id="$("$PYTHON" -c 'import sys; from cad._engine.ids import file_id; print(file_id(sys.argv[1]))' \
   "$project/.share/plate.xbf")"
 
 # A KiCad board and schematic, the KiCad suite's test files, in a dot-directory a project's page skips: the board's

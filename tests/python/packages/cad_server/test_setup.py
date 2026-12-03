@@ -24,7 +24,8 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from cad.engine import client, places
+from cad._engine import client
+from cad._state import places
 from cad_server._internal import arrival, auto_update, install_script, installations, tool_install
 from cad_server.cli import setup
 from cad_server.engine.state import Folder

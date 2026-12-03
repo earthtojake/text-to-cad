@@ -13,8 +13,8 @@ from pathlib import Path
 
 import numpy as np
 
-from cad.engine.render.finish import cube_faces, decode_hdr, sample
-from cad.engine.render.look import LOOK, as_js
+from cad._engine.render.finish import cube_faces, decode_hdr, sample
+from cad._engine.render.look import LOOK, as_js
 from tests.python.support.event_stream import EngineFixture
 
 GENERATED = Path(__file__).resolve().parents[5] / "packages" / "core" / "src" / "lib" / "xbf" / "look.generated.js"

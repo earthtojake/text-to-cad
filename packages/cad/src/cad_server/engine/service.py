@@ -1,7 +1,7 @@
 """The viewer service: the computer's one server of pages, behind the record folder's one door, lock and port
 file (``places.engine_dir``), which ``cad viewer``, ``cad mcp`` and the kept ``cad server start``
 start (``client.start``), and ``cad run`` does not; its greeting names its release (``door.greeting``). It builds nothing and loads no
-kernel: a script's models are built by the script's own worker (``cad.engine.workers``), and a command reads a
+kernel: a script's models are built by the script's own worker (``cad._engine.workers``), and a command reads a
 document's file in its own process. What it knows of a model a live worker holds it reads from the record
 (``cad_server.engine.live``), and what it asks of one (its parameters, a preview at other values, what made an
 element) it asks of that worker at its door.
@@ -36,14 +36,26 @@ import time
 from pathlib import Path
 from typing import Any, Callable
 
-from cad.engine.atomic_replace import replace_atomic
-from cad.engine.previous import version
-from cad.engine import places as _places
-from cad.engine.door import DOOR_PROTOCOL
-from cad.engine.frames import failed_type
-from cad.engine.ids import is_id
-from cad.engine.places import (NAME, WINDOWS, bytecode, door_path, engine_dir, failure_path, installation,
-                               lock, lock_path, names, pages_path, port_path)
+from cad._engine.atomic_replace import replace_atomic
+from cad._engine.previous import version
+from cad._state import places as _places
+from cad._engine.door import DOOR_PROTOCOL
+from cad._engine.frames import failed_type
+from cad._engine.ids import is_id
+from cad._state.places import (
+    NAME,
+    WINDOWS,
+    bytecode,
+    door_path,
+    engine_dir,
+    failure_path,
+    installation,
+    lock,
+    lock_path,
+    names,
+    pages_path,
+    port_path,
+)
 
 __all__ = ["DEFAULT_PORT", "EARLIER", "PortHeld", "Service", "let_go", "main", "port_holder"]
 
@@ -187,7 +199,7 @@ def _held(error: OSError) -> bool:
 def _answers(host: str, port: int) -> bool:
     """Whether something already listens at ``port`` where a client of ``host`` reaches it: a
     listener on every interface lets a loopback bind through on macOS, and would take its traffic."""
-    from cad.engine.serve import reachable_host
+    from cad._engine.serve import reachable_host
 
     try:
         socket.create_connection((reachable_host(host).strip("[]"), port), timeout=0.5).close()
@@ -438,7 +450,7 @@ def rotate_token(told: Callable[[str], None] = lambda _line: None) -> str:
     failure), and the server running is told to take it now (``{"op": "token"}``, ``Service.retoken``); one that
     cannot be told -- a server of 0.11.11 or earlier, which reads its token only as it starts -- is said through
     ``told``. The new token."""
-    from cad.engine.client import request
+    from cad._engine.client import request
     from cad_server.engine import state
 
     token = secrets.token_urlsafe(32)
@@ -511,7 +523,7 @@ class Service:
         self.port_notice = ""  # a start that moved the port: the line it says, once (``bind``)
         self.unsaid = ""
         self.refusal: PortHeld | None = None  # its named port held by another process: it stops (``serve``)
-        from cad.engine.serve import Pressure
+        from cad._engine.serve import Pressure
 
         # The system's memory-pressure signal, under which the server trims what it holds; as
         # ``CAD_ENGINE_PRESSURE`` says, where it is set (``Pressure.from_environment``).
@@ -656,7 +668,7 @@ class Service:
         return self.live.where(ident, key, kind, ordinal)
 
     def _made(self, port: int, token: str, host: str) -> Any:
-        from cad.engine.serve import MESHES, Server, memory_budget
+        from cad._engine.serve import MESHES, Server, memory_budget
 
         return Server(port=port, touch=self.touch, provenance=self.provenance, cache=MESHES, isolated=True, host=host,
                       http_factory=HTTP_FACTORY, budget=memory_budget(), token=token)
@@ -752,7 +764,7 @@ class Service:
                 return
         else:
             self.listeners.remove(listener)
-        from cad.engine.serve import reachable_host
+        from cad._engine.serve import reachable_host
 
         self.listeners.append(server.http)
         server.http, server.port = listener, port
@@ -787,7 +799,7 @@ class Service:
         """The file a ``serve`` request names: a path, or a document id the viewer finds a file for (``locate``:
         a live worker's ``.xbf``, a build's, the library's, a project's). ``serve.NotHeld`` for an id that names
         none."""
-        from cad.engine.serve import NotHeld
+        from cad._engine.serve import NotHeld
 
         if not is_id(named):
             return Path(named)
@@ -808,7 +820,7 @@ class Service:
             try:
                 ident = server.add(self._located(named))
             except Exception as error:  # noqa: BLE001
-                from cad.engine.serve import NotHeld
+                from cad._engine.serve import NotHeld
 
                 send({"failed": str(error), **failed_type(error)} if isinstance(error, NotHeld) else
                      {"failed": f"cannot serve {named}: {error}"})
@@ -1011,7 +1023,7 @@ class Service:
         if self.door is not None:
             self.door.sweep()
         try:
-            from cad.engine import record
+            from cad._engine import record
 
             record.sweep()
         except OSError:
@@ -1132,7 +1144,7 @@ def _admitted(service: Service, connection: socket.socket, stream: Any) -> int |
     and ``AUTH_SECONDS`` at most, before a request is read or parsed. The protocol; None: refused."""
     import hmac
 
-    from cad.engine import door
+    from cad._engine import door
 
     if not service.token:
         return None
@@ -1197,7 +1209,7 @@ def _serve(service: Service, reader: Any, writer: Any, protocol: int = DOOR_PROT
 def _serve_door(service: Service, ident: str, protocol: int) -> None:
     """A connection through the door (POSIX): the hello's pair answered (``door.answer``) in the
     protocol the hello spoke, the greeting naming this server's release."""
-    from cad.engine import door
+    from cad._engine import door
 
     def serve(reader: Any, writer: Any) -> None:
         try:
@@ -1279,7 +1291,7 @@ def let_go(held: Any, *, failed: bool = False) -> None:
 
 def _mirrored() -> Path | None:
     """The port file 0.10.0's clients read on Windows (``places.appdata_engine_dir``), else None."""
-    from cad.engine.places import appdata_engine_dir
+    from cad._state.places import appdata_engine_dir
 
     folder = appdata_engine_dir()
     return folder / f"{NAME}.port" if folder is not None else None
@@ -1379,7 +1391,7 @@ def _leaving() -> bool:
 def _say_no_native_reader() -> None:
     """An install with no native reader of kernel files said once, on the server's start (``serve.no_native_reader``,
     its library loaded in a fresh interpreter): nothing where it has one."""
-    from cad.engine.serve import no_native_reader
+    from cad._engine.serve import no_native_reader
 
     try:
         lacking = no_native_reader(load=True)
@@ -1401,7 +1413,7 @@ def main(argv: list[str] | None = None, *, port: int | None = None, foreground: 
     while cad's own update switches away from this release (``_leaving``): the next server is the update's to start.
     Its start never becomes an update: cad's own update begins from the hourly check (``update_check``), which this
     service starts as it starts and tends, and restarts it once no page is in view."""
-    from cad.engine.serve import Pressure
+    from cad._engine.serve import Pressure
 
     if argv:
         from cad_server._internal.cli_parser import parser
@@ -1509,7 +1521,7 @@ def main(argv: list[str] | None = None, *, port: int | None = None, foreground: 
             listener.settimeout(0.5)
             _accept(service, listener)
         else:
-            from cad.engine.door import Door
+            from cad._engine.door import Door
 
             try:
                 service.door = Door(door_path(), lambda ident, protocol: _serve_door(service, ident, protocol))

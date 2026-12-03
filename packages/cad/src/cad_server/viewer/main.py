@@ -75,7 +75,7 @@ def _files_opened(parsed):
     """The check of a launch's FILEs before the engine is asked (``unopened``), each read from this folder; a share's
     link is this computer's copy of it from then on, and refused where it has none (``engine.cli.linked``); a
     relative one where that folder has been deleted is not there (``not_found``), said so."""
-    from cad.engine.ids import is_id
+    from cad._engine.ids import is_id
     from cad_server._internal.cli_errors import Failure
     from cad_server.engine.cli import linked
 
@@ -119,7 +119,7 @@ def parse_args(argv=None, *, prog=DEFAULT_PROG):
 
 
 def main(argv=None, *, prog=DEFAULT_PROG):
-    from cad.engine.client import request, start
+    from cad._engine.client import request, start
     options = parse_args(argv, prog=prog)
     options['start'] = _here()  # None: the engine's launch starts the explorer at home
     # The viewer first: started where none runs (``client.start``); one that cannot start (a sandbox's) is the one

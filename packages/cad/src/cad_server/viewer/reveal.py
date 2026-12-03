@@ -4,7 +4,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from cad.engine import executables
+from cad._engine import executables
 
 from .backend import absolute_path
 

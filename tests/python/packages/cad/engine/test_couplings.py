@@ -23,15 +23,15 @@ from typing import Any
 
 import numpy as np
 
-from cad.engine import build as engine_build
-from cad.engine import document, mechanism
+from cad._engine import build as engine_build
+from cad._engine import document, mechanism
 
 # The spec's finger: four bones along +X, a knuckle across each joint between two, straight as
 # built, and one control curling all three knuckles.
 FINGER = """
 import build123d as bd
 from cad.build123d import configuration_sequence, gear_pair, mechanism_state, rack_and_pinion_pair, screw_pair
-from cad.engine import model
+from cad._engine import model
 
 CURL = {{"index_mcp_flexion": 90, "index_pip": 100, "index_dip": 70}}  # degrees at a full curl
 BONES = {{"base": 30, "proximal": 40, "middle": 25, "distal": 20}}  # lengths along +X
@@ -66,7 +66,7 @@ BARE = FINGER.format(coupling="return finger", extra="")
 HYPERCAR = """
 import build123d as bd
 from cad.build123d import gear_pair, mechanism_state, screw_pair
-from cad.engine import model
+from cad._engine import model
 
 SWEEP = {"left": -70, "right": 70}  # each door's turn when open, degrees
 TRAVEL = 40  # and its travel along the hinge, mm
@@ -96,7 +96,7 @@ def hypercar():
 TRAIN = """
 import build123d as bd
 from cad.build123d import configuration_sequence, gear_pair, mechanism_state
-from cad.engine import model
+from cad._engine import model
 
 RATIOS = {{"sun": 1.0, "idler": -2.0, "ring": 0.5}}
 
@@ -125,7 +125,7 @@ def train():
 HAND = """
 import build123d as bd
 from cad.build123d import gear_pair, mechanism_state
-from cad.engine import model
+from cad._engine import model
 
 
 def finger(name):
@@ -200,7 +200,7 @@ def _couplers(loaded: document.Loaded) -> dict[str, list[tuple]]:
 GRIPPER = """
 import build123d as bd
 from cad.build123d import mechanism_state, rack_and_pinion_pair
-from cad.engine import model
+from cad._engine import model
 
 
 @model("XBF/gripper.xbf")
@@ -224,7 +224,7 @@ def gripper():
 # The finger posed by a model of its own: a posed file is a function, never an export's option.
 POSED = """
 from cad.build123d import posed
-from cad.engine import model
+from cad._engine import model
 from index_finger import index_finger
 
 
@@ -236,7 +236,7 @@ def posed_finger():
 
 class _Folder(unittest.TestCase):
     def setUp(self) -> None:
-        from cad.engine.kernel import memo
+        from cad._engine.kernel import memo
 
         self.folder = Path(tempfile.mkdtemp(prefix="engine-couplings-")).resolve()
         self.addCleanup(shutil.rmtree, self.folder, ignore_errors=True)
@@ -256,7 +256,7 @@ class _Folder(unittest.TestCase):
 
     def cold(self, name: str, source: str) -> bytes:
         """The model built by a process that never built it: its xbf's bytes."""
-        from cad.engine.kernel import memo
+        from cad._engine.kernel import memo
 
         memo.clear()
         engine_build._WRITTEN.clear()
@@ -403,7 +403,7 @@ class FingerTest(_Folder):
             self.assertFalse(out.exists(), pose)
 
     def test_a_snapshot_draws_a_coupling_as_its_joints_set_by_hand(self) -> None:
-        from cad.engine.snapshot import SnapshotRefused, snapshot
+        from cad._engine.snapshot import SnapshotRefused, snapshot
 
         self.finger()
         previous = os.environ.get("CAD_ENGINE_MESH")
@@ -519,7 +519,7 @@ class ConstraintTest(_Folder):
         self.assertEqual(mechanism.resolve(kinematics, "quarter")[0]["ring"], (45.0,))
         timeline = mechanism.Timeline(kinematics, "run")
         self.assertEqual(timeline.values(1.0), quarter)
-        from cad.engine.export import translate
+        from cad._engine.export import translate
 
         glb = self.folder / "train.glb"
         translate(self.folder / "XBF/train.xbf", None, glb)

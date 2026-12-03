@@ -2,7 +2,7 @@
 test_manufacturing_checks_*.py``): the models its tests build, the check as it was measured before the
 engine measured it (``_today``), a check run in a thread (``Checking``), and the seam an engine's
 checks wait at (``held_engine``). Each test file isolates itself (``viewer_service.isolate``): what
-these reach through ``cad.engine.api`` is that file's engine.
+these reach through ``cad._engine.api`` is that file's engine.
 
 Importing this puts the packages' sources on ``sys.path``."""
 
@@ -89,7 +89,7 @@ MEASURES = {"code": "c0de", "libraries": {"build123d": "0.13.0", "OCP": "8.0.1",
 
 
 def _counts() -> dict[str, int]:
-    from cad.engine import api
+    from cad._engine import api
 
     return api.status()["checks"]
 
@@ -114,7 +114,7 @@ import sys
 
 def _seam():
     hold = os.environ.get("CAD_TEST_CHECK_HOLD")
-    if not hold or "cad.engine.worker" not in " ".join(getattr(sys, "orig_argv", sys.argv)):
+    if not hold or "cad._engine.worker" not in " ".join(getattr(sys, "orig_argv", sys.argv)):
         return
     import time
 
@@ -148,7 +148,7 @@ def held_engine(case: unittest.TestCase, env: dict[str, str] | None = None) -> t
     """An engine of the test's own whose checks wait at the seam (``SEAM``), started in ``env`` beside it: the
     environment it was started in, which a command of the test's runs in, and the file a check waits for.
     Stopped at the test's end, any check still waiting let go first, and the file's own started again."""
-    from cad.engine import api
+    from cad._engine import api
 
     api.stop()
     case.addCleanup(viewer_service.start)

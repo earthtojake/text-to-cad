@@ -19,7 +19,7 @@ from unittest import mock
 
 import numpy as np
 
-from cad.engine.snapshot import SnapshotRefused, Still, parse_display
+from cad._engine.snapshot import SnapshotRefused, Still, parse_display
 from tests.python.support.render_stills import BENCH, SIZE, build, drawn, mismatch, pixels, served, shapes
 
 
@@ -57,7 +57,7 @@ class HeldTest(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls) -> None:
-        from cad.engine.render.service import Held
+        from cad._engine.render.service import Held
 
         cls.folder = Path(tempfile.mkdtemp(prefix="engine-render-")).resolve()
         cls.document = build(cls.folder, BENCH, "bench")
@@ -103,7 +103,7 @@ class HeldTest(unittest.TestCase):
         with self.assertRaisesRegex(SnapshotRefused, "leave nothing of"):
             covered({"isolated": []})
         # A Quick Edit packet carries what the viewer hid and isolated; --display reads the same.
-        from cad.engine.snapshot import packet_visibility
+        from cad._engine.snapshot import packet_visibility
 
         packet = {"annotation": {"marks": []}, "views": [], "hidden": ["block"], "isolated": ["bench"]}
         self.assertEqual(packet_visibility(packet), {"hidden": ["block"], "isolated": ["bench"]})
@@ -200,7 +200,7 @@ class HeldTest(unittest.TestCase):
         """X-ray draws the look's colour-only model (``look.py``) by the renderer's Phong shading: a part's
         material is its colour alone, so the fixture with its materials taken away draws the same;
         and the next mode is drawn under the look's own PBR rig again, as if X-ray never was."""
-        from cad.engine.render.service import Held
+        from cad._engine.render.service import Held
 
         solid = pixels(self.draw(**ROWS["solid"])[0])
         xray = pixels(self.draw(**ROWS["xray"])[0])
@@ -265,7 +265,7 @@ class HeldTest(unittest.TestCase):
         """Preview's floor is under the model wherever it was authored (the viewer's default
         placement, Lowest point): the bench's block reaches 15 below Z=0, and the floor is there,
         not at the document's origin; a pose that moves the lowest point moves the floor with it."""
-        from cad.engine.render.explode import placed_box
+        from cad._engine.render.explode import placed_box
 
         def lowest(scene) -> float:
             return min(placed_box(scene.boxes[i["prototype"]], scene.placement(n))[0][2]
@@ -296,7 +296,7 @@ class HeldTest(unittest.TestCase):
         """three's NeutralToneMapping, laid over the renderer's frame: the sheen a dielectric adds taken
         off a dark colour, a middle one kept, a bright one eased under 1. Laid over the model's pixels
         alone, so the studio's floor and backdrop (drawn in the viewer's finished colours) stay as drawn."""
-        from cad.engine.render.occt import neutral
+        from cad._engine.render.occt import neutral
 
         mapped = neutral(np.array([[0.02, 0.02, 0.02], [0.5, 0.5, 0.5], [1.0, 1.0, 1.0], [4.0, 4.0, 4.0]]))
         np.testing.assert_allclose(mapped[:, 0], [6.25 * 0.02 ** 2, 0.46, 1 - 0.24 ** 2 / 0.44, 1 - 0.24 ** 2 / 3.44],
@@ -316,7 +316,7 @@ class HeldTest(unittest.TestCase):
         """A version replaced: its scenes let go of whole between pictures and made again, and
         Preview's environment lights the new scene as it lit the last (a scene collected while
         another drew took that one's environment map with it)."""
-        from cad.engine.render.service import Held
+        from cad._engine.render.service import Held
 
         held = Held(self.document)
         self.addCleanup(held.close)
@@ -333,7 +333,7 @@ class HeldTest(unittest.TestCase):
             old = dict(held.scenes)
 
     def test_a_new_version_keeps_the_shapes_it_shares_and_makes_its_scene_at_once(self) -> None:
-        from cad.engine.render.service import Held
+        from cad._engine.render.service import Held
 
         held = Held(self.document)
         self.addCleanup(held.close)
@@ -356,7 +356,7 @@ class GridPaperTest(unittest.TestCase):
     """The viewer's grid rule (core's stageGrid.js): the round step and the cells of a model at rest."""
 
     def test_the_step_is_the_round_number_nearest_on_a_log_scale(self) -> None:
-        from cad.engine.render.grid import round_step
+        from cad._engine.render.grid import round_step
 
         for target, expected in ((1.0, (1.0, 1)), (1.4, (1.0, 1)), (1.5, (2.0, 2)), (3.0, (2.0, 2)), (3.3, (5.0, 5)),
                                  (7.0, (5.0, 5)), (7.2, (10.0, 1)), (0.031, (0.02, 2)), (450.0, (500.0, 5))):
@@ -365,7 +365,7 @@ class GridPaperTest(unittest.TestCase):
             self.assertEqual(digit, expected[1], target)
 
     def test_the_paper_of_a_model_at_rest(self) -> None:
-        from cad.engine.render.grid import paper
+        from cad._engine.render.grid import paper
 
         sheet = paper((0, 0, 0), (100, 60, 30))  # its diagonal 120.4: framing 125.2, a step near 6.26
         self.assertAlmostEqual(sheet.framing, float(np.linalg.norm((100, 60, 30))) * 1.04)
@@ -386,8 +386,8 @@ class SeeThroughTest(unittest.TestCase):
     def test_a_pane_resting_on_a_box_is_one_colour_through_its_top(self) -> None:
         import build123d as bd
 
-        from cad.engine.mesh import mesh_shape
-        from cad.engine.render.core import CoreScene as Scene
+        from cad._engine.mesh import mesh_shape
+        from cad._engine.render.core import CoreScene as Scene
 
         base, pane = mesh_shape(bd.Box(30, 30, 10).wrapped), mesh_shape(bd.Box(20, 20, 4).wrapped)
         identity = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]
@@ -410,7 +410,7 @@ class SeeThroughTest(unittest.TestCase):
 
 PILLAR = """
 import build123d as bd
-from cad.engine import model
+from cad._engine import model
 
 
 @model("XBF/pillar.xbf")
@@ -423,8 +423,8 @@ class PreviewShadowTest(unittest.TestCase):
     """Preview's floor shadow where its key light puts it: a pillar seen from above casts it away from the key."""
 
     def test_a_pillar_s_shadow_falls_on_the_floor_away_from_the_key_light(self) -> None:
-        from cad.engine.render.occt import KEY_DIRECTION
-        from cad.engine.render.service import Held
+        from cad._engine.render.occt import KEY_DIRECTION
+        from cad._engine.render.service import Held
 
         folder = Path(tempfile.mkdtemp(prefix="engine-shadow-")).resolve()
         self.addCleanup(shutil.rmtree, folder, ignore_errors=True)

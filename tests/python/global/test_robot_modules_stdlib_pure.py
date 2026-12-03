@@ -41,12 +41,12 @@ FAMILY = [
         "urdf/_check.py",
         "srdf/_check.py",
         "_internal/document_type.py",
-        "_internal/aliases.py",
+        "_compat/aliases.py",
         "registry.py",
         "_internal/validation_door.py",
-        "engine/mesh_uri.py",  # what every reader of a mesh reference resolves it with
-        "engine/urdf_source.py",  # the URDF (and SRDF) reader: the stills' and the payload's, stdlib only
-        "engine/robot_model.py",  # the one articulation the readers make
+        "_engine/mesh_uri.py",  # what every reader of a mesh reference resolves it with
+        "_engine/urdf_source.py",  # the URDF (and SRDF) reader: the stills' and the payload's, stdlib only
+        "_engine/robot_model.py",  # the one articulation the readers make
     )
 ]
 
@@ -59,18 +59,18 @@ ALLOWED_CADGEN = {
     "cad.urdf._source",
     "cad.srdf._source",
     "cad.srdf._validation",
-    "cad.engine.urdf_source",  # the URDF reader, in the engine
-    "cad.engine.robot_model",  # the articulation every reader of a robot makes
+    "cad._engine.urdf_source",  # the URDF reader, in the engine
+    "cad._engine.robot_model",  # the articulation every reader of a robot makes
     # MuJoCo's compile (the mujoco integration's): imported in the function that compiles, never by a
     # read, and itself imports mujoco only inside that function.
     "cad.mujoco._compile",
     "cad_server.cli",  # shared CLI plumbing, itself lazy
     "cad.results",  # the typed line protocol: dataclasses and pathlib only
-    "cad.engine.said",  # the words a run's lines are said in: json, os, re and sys only
+    "cad._engine.said",  # the words a run's lines are said in: json, os, re and sys only
     "cad.registry",  # the document types and integrations: stdlib only
     "cad._internal.document_type",  # cad.<type> as one object, every name loaded on first use
-    "cad.engine.ids",  # what a document id is: re and os alone
-    "cad.engine.addresses",  # a FILE#REF's file and ref, and a document's key: os, pathlib and cad.engine.ids alone
+    "cad._engine.ids",  # what a document id is: re and os alone
+    "cad._engine.addresses",  # a FILE#REF's file and ref, and a document's key: os, pathlib and cad._engine.ids alone
     # A 3D type's manufacturing check (no robot type's): its signature and options, stdlib only; trimesh
     # is imported in the function that measures.
     "cad._internal.manufacturing",
@@ -81,21 +81,21 @@ ALLOWED_CADGEN = {
     # and CalculiX are imported in the function that studies.
     "cad._internal.fea.operation",
     # A mechanism's joint stops (no robot type's): its signature and options, stdlib only; the kernel and the sweep
-    # (``cad.engine.ranges``, numpy) are imported in the function that sweeps.
+    # (``cad._engine.ranges``, numpy) are imported in the function that sweeps.
     "cad._internal.ranges",
-    "cad._internal.aliases",  # the earlier spellings: stdlib only
+    "cad._compat.aliases",  # the earlier spellings: stdlib only
     # The verbs (``cad.inspect`` of a robot description among them): what each type does for each, stdlib only at
     # import; each operation imported in the function that runs it.
     "cad._internal.verbs",
     # A model's parameters (no robot type's): ``cad.xbf.param``, loaded on first use, and what a Save
     # checks and writes, stdlib only.
-    "cad.engine.parameters",
+    "cad._engine.parameters",
     "cad._internal.refused",  # an argument refused by name (the command's exit 2): one ValueError, stdlib only
     # Reached only when a decorator or an engine operation is called (``cad.step.export``,
     # ``cad snapshot robot.urdf``), never by a check: imported in the function that dispatches to it.
-    "cad.engine",
-    "cad.engine.api",
-    "cad.engine.model",
+    "cad._engine",
+    "cad._engine.api",
+    "cad._engine.model",
     "cad_server.engine.cli",
     # The producers the registry gathers: matchers that read type names, stdlib only.
     "cad.build123d._producers",
@@ -105,8 +105,8 @@ ALLOWED_CADGEN = {
     "cad_server._internal.cli_from_function",  # argparse over a signature, stdlib only
     # A mesh reference's scheme and local file, read the same way by the engine's stills
     # (which may import nothing of the library outside the engine): stdlib only.
-    "cad.engine.mesh_uri",
-    "cad.engine.bounded",  # a file's text in one bounded line, as a refusal says it: re alone
+    "cad._engine.mesh_uri",
+    "cad._engine.bounded",  # a file's text in one bounded line, as a refusal says it: re alone
 }
 
 # What importing the family must not drag in. `cad inspect robot.urdf` runs on machines with
@@ -121,7 +121,7 @@ def _imports(path: Path) -> set[str]:
         if isinstance(node, ast.Import):
             found.update(alias.name for alias in node.names)
         elif isinstance(node, ast.ImportFrom) and node.module and node.level == 0:
-            # `from cad.engine import mesh_uri` imports the submodule, not the package's surface.
+            # `from cad._engine import mesh_uri` imports the submodule, not the package's surface.
             submodules = {f"{node.module}.{alias.name}" for alias in node.names}
             found.update(submodules if submodules <= ALLOWED_CADGEN else {node.module})
     return found

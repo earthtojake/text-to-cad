@@ -24,7 +24,7 @@ from tests.python.support.paths import add_repo_path
 add_repo_path("packages/cad/src")
 
 from cad_server._internal import base  # noqa: E402
-from cad.engine import places  # noqa: E402
+from cad._state import places  # noqa: E402
 from cad_server.cli import run  # noqa: E402
 
 RELEASE = "9.9.9"
@@ -236,7 +236,7 @@ class BaseTest(unittest.TestCase):
         # A first build, view or export says nothing of its own while the kernel is fetched: the server says each
         # line of the making to the request that waits on it (``base.TOLD``, set for each request it serves), and
         # the client says it as it comes, whichever command it is (``client._exchange``).
-        from cad.engine import client
+        from cad._engine import client
         from cad_server.engine import service
 
         class Served:
@@ -408,12 +408,12 @@ class RunTest(unittest.TestCase):
 
 
 class SpawnTest(unittest.TestCase):
-    """The engine's spawn pools in the base (``cad.engine.serve._spawn_in``): on Windows their processes
+    """The engine's spawn pools in the base (``cad._engine.serve._spawn_in``): on Windows their processes
     run the base by its real interpreter, which its ``pyvenv.cfg`` names, never through the venv's
     launcher (the pool's handles would go to the launcher)."""
 
     def test_the_real_interpreter_behind_a_virtual_environment(self) -> None:
-        from cad.engine import serve
+        from cad._engine import serve
 
         with tempfile.TemporaryDirectory(prefix="cadgen-venv-") as scratch:
             root = Path(scratch)
@@ -448,11 +448,11 @@ class SpawnTest(unittest.TestCase):
             if hasattr(subprocess, "STARTF_FORCEOFFFEEDBACK"):  # Windows on 3.13 or newer: as before 3.13
                 stack.callback(setattr, subprocess, "STARTF_FORCEOFFFEEDBACK", subprocess.STARTF_FORCEOFFFEEDBACK)
                 del subprocess.STARTF_FORCEOFFFEEDBACK
-            sys.modules.pop("cad.engine.windows_spawn", None)
-            stack.callback(sys.modules.pop, "cad.engine.windows_spawn", None)
-            # Imported afresh, by its name: `from cad.engine import windows_spawn` would hand back the module an
+            sys.modules.pop("cad._engine.windows_spawn", None)
+            stack.callback(sys.modules.pop, "cad._engine.windows_spawn", None)
+            # Imported afresh, by its name: `from cad._engine import windows_spawn` would hand back the module an
             # earlier test left as the package's attribute.
-            windows_spawn = importlib.import_module("cad.engine.windows_spawn")
+            windows_spawn = importlib.import_module("cad._engine.windows_spawn")
 
             self.assertEqual(windows_spawn.STARTF_FORCEOFFFEEDBACK, 0x80)
 
@@ -478,15 +478,15 @@ class SpawnTest(unittest.TestCase):
         with mock.patch.dict(sys.modules, stood_in), \
                 mock.patch.object(subprocess, "STARTUPINFO", lambda **flags: flags, create=True), \
                 mock.patch.object(subprocess, "STARTF_FORCEOFFFEEDBACK", 0x80, create=True):
-            sys.modules.pop("cad.engine.windows_spawn", None)
-            from cad.engine import windows_spawn
+            sys.modules.pop("cad._engine.windows_spawn", None)
+            from cad._engine import windows_spawn
 
             try:
                 context = windows_spawn.context(venv, real)
                 # The process object goes to the child pickled: its class is one the child imports.
                 started = context.Process._Popen(context.Process(target=print))
             finally:
-                sys.modules.pop("cad.engine.windows_spawn", None)
+                sys.modules.pop("cad._engine.windows_spawn", None)
         [(executable, line, _process, _thread, inherit, _flags, env, _folder, _startup)] = created
         self.assertEqual((executable, inherit, env["__PYVENV_LAUNCHER__"]), (real, False, venv))
         self.assertTrue(line.startswith(f'"{real}" '), line)

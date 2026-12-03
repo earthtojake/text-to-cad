@@ -592,7 +592,7 @@ class ChangesRunWhatCanBreak(unittest.TestCase):
         self.assertEqual(selected["packages_tests"], test)
         self.assertEqual(jobs_for(test), jobs_on("packages"))
         self.assertEqual(json.loads(selected["linux_shards"]), ["1/1"])  # one job, not a suite's shards
-        self.assertEqual(route(f"{PACKAGES}/cad/engine/formats_golden/stl.png")["packages_tests"], PACKAGES)
+        self.assertEqual(route(f"{PACKAGES}/cad/_engine/formats_golden/stl.png")["packages_tests"], PACKAGES)
         heavy = f"{POLICY}/{sorted(selector.HEAVY_POLICY)[0]}"
         self.assertEqual((route(heavy)["skills_policy"], jobs_for(heavy)), (heavy, jobs_on("skills")))
         self.assertEqual(jobs_for(f"{POLICY}/test_ci_workspace_selection.py"), set())  # light: static's
@@ -672,7 +672,7 @@ class ChangesRunWhatCanBreak(unittest.TestCase):
                 "cli/plugin.py", "_internal/plugin_catch_up.py", "plugin/apps.py", "plugin/run.py",
                 # ...and what a command says while the update switches releases.
                 "cli/update.py", "cli/server.py", "_internal/cli_errors.py")},
-            "packages/cad/src/cad/engine/client.py": packages | jobs_on("installer"),
+            "packages/cad/src/cad/_engine/client.py": packages | jobs_on("installer"),
             # cad requires libcad: what runs the packages, and libcad's own job. Its suite is that job's alone.
             "packages/cad/src/cad/_libcad/__init__.py": packages | jobs_on("libcad"),
             "packages/libcad/src/occt/abi.cpp": packages | jobs_on("libcad"),

@@ -22,13 +22,23 @@ from pathlib import Path
 import numpy as np
 
 from cad import urdf
-from cad.engine import api, document, mechanism
-from cad.engine.description import (Closure, Collision, Description, Geometry, Inertial, Joint, Link, Mesh, Pose,
-                                    Visual)
-from cad.engine.export import ExportRefused, ExportWarning, kind_of, refused
-from cad.engine.export import mjcf
-from cad.engine.export.urdf import write_description
-from cad.engine.formats.robot import read_robot, read_urdf
+from cad._engine import api, document, mechanism
+from cad._engine.description import (
+    Closure,
+    Collision,
+    Description,
+    Geometry,
+    Inertial,
+    Joint,
+    Link,
+    Mesh,
+    Pose,
+    Visual,
+)
+from cad._engine.export import ExportRefused, ExportWarning, kind_of, refused
+from cad._engine.export import mjcf
+from cad._engine.export.urdf import write_description
+from cad._engine.formats.robot import read_robot, read_urdf
 
 
 def _frame(x: float = 0, y: float = 0, z: float = 0, about: str | None = None, angle: float = 0.0) -> np.ndarray:
@@ -179,7 +189,7 @@ TWO = """
 import build123d as bd
 from bd_materials import metals
 from cad.build123d import free, mechanism_state
-from cad.engine import model
+from cad._engine import model
 
 
 @model("XBF/two.xbf")
@@ -376,7 +386,7 @@ class HandBuiltTest(_Folder):
 HINGE = """
 import build123d as bd
 from cad.build123d import mechanism_state
-from cad.engine import model
+from cad._engine import model
 
 
 @model("XBF/hinge.xbf")
@@ -400,7 +410,7 @@ def hinge():
 TURNED = """
 import build123d as bd
 from bd_materials import metals
-from cad.engine import model
+from cad._engine import model
 
 
 @model("XBF/turned.xbf")
@@ -423,7 +433,7 @@ PLAIN = """
 import build123d as bd
 from bd_materials import metals
 from cad.build123d import frame, limits, mass
-from cad.engine import model
+from cad._engine import model
 
 
 @model("XBF/plain.xbf")
@@ -447,7 +457,7 @@ class EngineTest(_Folder):
     def test_a_plain_mjcf_and_urdf_hold_each_part_s_mesh_as_its_collision_and_no_joint_dynamics(self) -> None:
         import xml.etree.ElementTree as ElementTree
 
-        from cad.engine.description import COLLIDES
+        from cad._engine.description import COLLIDES
 
         (self.folder / "plain.py").write_text(textwrap.dedent(PLAIN), encoding="utf-8")
         api.build_script(self.folder / "plain.py", daemon=False)

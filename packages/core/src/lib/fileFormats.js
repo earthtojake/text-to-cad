@@ -19,7 +19,7 @@ export const RENDER_FORMAT = Object.freeze({
   DXF: TYPES.dxf.wire,
   URDF: TYPES.urdf.wire,
   SRDF: TYPES.srdf.wire,
-  // The engine's own document, a model's (`cad.engine`), held by the engine or its `.xbf` opened from disk:
+  // The engine's own document, a model's (`cad._engine`), held by the engine or its `.xbf` opened from disk:
   // served by the engine, drawn by its own renderer.
   XBF: TYPES.xbf.wire,
   KICAD_PCB: TYPES.kicad_pcb.wire,

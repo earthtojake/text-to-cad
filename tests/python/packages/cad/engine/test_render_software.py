@@ -19,7 +19,7 @@ from unittest import mock
 
 import numpy as np
 
-from cad.engine.snapshot import Still
+from cad._engine.snapshot import Still
 from tests.python.support.render_stills import BENCH, SIZE, build, drawn, mismatch, pixels
 
 GOLDEN = Path(__file__).resolve().parent / "render_golden"
@@ -48,13 +48,13 @@ class SoftwareStillTest(unittest.TestCase):
         self.addCleanup(patch.stop)
 
     def kept(self) -> list[Path]:
-        from cad.engine.render.stills import folder_of
+        from cad._engine.render.stills import folder_of
 
         found = folder_of(self.document)
         return sorted(found.glob("*.still")) if found.is_dir() else []
 
     def test_the_material_fixture_draws_as_its_golden_pictures(self) -> None:
-        from cad.engine.render.stills import draw_each
+        from cad._engine.render.stills import draw_each
 
         from tests.python.packages.cad.engine.test_render import ROWS
 
@@ -67,7 +67,7 @@ class SoftwareStillTest(unittest.TestCase):
         self.assertEqual(answers[0][1]["timings"]["cache"], "made")
 
     def test_a_file_unchanged_is_read_back_and_one_changed_is_read_again(self) -> None:
-        from cad.engine.render.stills import KEEP, read_document
+        from cad._engine.render.stills import KEEP, read_document
 
         structure, buffers, timings = read_document(self.document)
         self.assertEqual(timings["cache"], "made")
@@ -92,9 +92,9 @@ class SoftwareStillTest(unittest.TestCase):
         self.assertNotIn(first, self.kept(), "the version used longest ago goes first")
 
     def test_a_cache_folder_that_refuses_writes_keeps_them_in_the_user_s_temporary_folder(self) -> None:
-        from cad.engine.places import spare_cache_dir
-        from cad.engine.render import core
-        from cad.engine.render.stills import draw_each, folder_of, read_document
+        from cad._state.places import spare_cache_dir
+        from cad._engine.render import core
+        from cad._engine.render.stills import draw_each, folder_of, read_document
 
         # A cache folder a sandbox lets the command read but not write: read-only, and (since the superuser writes
         # through a mode) its folders' places taken by files, so every write under it fails.
@@ -120,7 +120,7 @@ class SoftwareStillTest(unittest.TestCase):
         self.assertEqual(sorted(path.name for path in cache.iterdir()), ["documents", "stills"], "nothing written")
 
     def test_two_reads_at_once_each_keep_a_whole_file(self) -> None:
-        from cad.engine.render.stills import _keep, _load, read_document
+        from cad._engine.render.stills import _keep, _load, read_document
 
         start = threading.Barrier(2)
 
@@ -147,7 +147,7 @@ class SoftwareStillTest(unittest.TestCase):
         self.assertEqual(os.listdir(kept.parent), [kept.name])
 
     def test_a_kept_file_cut_short_is_read_again(self) -> None:
-        from cad.engine.render.stills import read_document
+        from cad._engine.render.stills import read_document
 
         read_document(self.document)
         [kept] = self.kept()
@@ -156,9 +156,9 @@ class SoftwareStillTest(unittest.TestCase):
         self.assertEqual(timings["cache"], "made")
 
     def test_the_look_s_light_is_kept_for_the_next_process_and_draws_the_same(self) -> None:
-        from cad.engine.places import cache_dir
-        from cad.engine.render import core
-        from cad.engine.render.stills import draw_each
+        from cad._state.places import cache_dir
+        from cad._engine.render import core
+        from cad._engine.render.stills import draw_each
 
         stills = [Still(size=SIZE, display={"mode": "solid"})]
 
@@ -181,7 +181,7 @@ class SoftwareStillTest(unittest.TestCase):
             self.assertIsNotNone(core._kept_light())
 
     def test_a_part_s_mesh_is_the_same_bytes_meshed_on_threads(self) -> None:
-        from cad.engine.render.stills import read_document
+        from cad._engine.render.stills import read_document
 
         from tests.python.support.render_stills import served
 
@@ -193,8 +193,8 @@ class SoftwareStillTest(unittest.TestCase):
         self.assertEqual([p["key"] for p in structure["prototypes"]], [p["key"] for p in served_structure["prototypes"]])
 
     def test_what_it_does_not_draw_is_said_before_anything_is_drawn(self) -> None:
-        from cad.engine.render.stills import draw_each
-        from cad.engine.snapshot import SnapshotRefused
+        from cad._engine.render.stills import draw_each
+        from cad._engine.snapshot import SnapshotRefused
 
         drawing = self.folder / "plan.dxf"
         drawing.write_text("0\nEOF\n", encoding="utf-8")
@@ -205,7 +205,7 @@ class SoftwareStillTest(unittest.TestCase):
         with self.assertRaisesRegex(SnapshotRefused, r"^a still is drawn at most 67108864 pixels \(8192x8192\); "
                                                      r"16384x16384 at renderScale 1 is drawn at 16384x16384: lower"):
             draw_each(self.document, [Still({"mode": "solid"}, size=(16384, 16384))])
-        from cad.engine.snapshot import job_pictures
+        from cad._engine.snapshot import job_pictures
 
         job = {"input": str(self.document), "output": {"renderScale": 1.5},
                "outputs": [{"path": str(self.folder / "large.png"), "width": 8000, "height": 6000}]}
@@ -224,7 +224,7 @@ class SoftwareFormatsTest(unittest.TestCase):
     `PictureTest`, its goldens); a GLB's base colour texture drawn in the lit looks, Preview's among them."""
 
     def test_each_kind_draws_as_its_golden(self) -> None:
-        from cad.engine.render.stills import draw_each
+        from cad._engine.render.stills import draw_each
 
         from tests.python.packages.cad.engine.test_formats import (DXF, GOLDEN as FORMATS, KINEMATICS, box_soup,
                                                                    cylinder_soup, write_3mf, write_glb, write_stl)
@@ -271,11 +271,11 @@ class SoftwareCapTest(unittest.TestCase):
     def test_the_cap_is_flat_in_the_part_s_colour_and_hides_what_is_inside(self) -> None:
         import build123d as bd
 
-        from cad.engine.mesh import mesh_shape
-        from cad.engine.render.clip import CAP
-        from cad.engine.render.core import CoreScene
-        from cad.engine.render.grid import hex_colour, to_linear, to_srgb
-        from cad.engine.render.look import LOOK
+        from cad._engine.mesh import mesh_shape
+        from cad._engine.render.clip import CAP
+        from cad._engine.render.core import CoreScene
+        from cad._engine.render.grid import hex_colour, to_linear, to_srgb
+        from cad._engine.render.look import LOOK
 
         outer, inner = mesh_shape(bd.Box(20, 20, 20).wrapped), mesh_shape(bd.Box(6, 6, 6).wrapped)
         identity = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]
@@ -320,7 +320,7 @@ class EncodeTest(unittest.TestCase):
 
         from PIL import Image
 
-        from cad.engine.render import png
+        from cad._engine.render import png
 
         rng = np.random.default_rng(7)
         for shape in ((1200, 1600, 3), (300, 401, 4), (9, 7, 3)):

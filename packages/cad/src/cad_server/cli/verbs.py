@@ -168,8 +168,8 @@ def _mode(verb: str, argv: list[str]) -> str | None:
 def _type_of(verb: str, source: str) -> str:
     """The document type of ``source`` as ``cad <verb>`` reads it, by its suffix (a model's document id an
     ``xbf``'s): a model's script, and a file of no type, refused by name (``wrong_type``)."""
-    from cad.engine.addresses import parts
-    from cad.engine.ids import is_id
+    from cad._engine.addresses import parts
+    from cad._engine.ids import is_id
     from cad.registry import INTEGRATIONS, by_extension
     from cad_server._internal.cli_errors import Failure
 

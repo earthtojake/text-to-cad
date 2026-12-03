@@ -27,7 +27,7 @@ def leaves(tree: Any, *, paths: bool = False) -> list[Any]:
     well as by its name."""
     import build123d as bd
 
-    from cad.engine.model import _instance
+    from cad._engine.model import _instance
 
     found: list[Any] = []
     pending = [(tree, bd.Location(), ())]

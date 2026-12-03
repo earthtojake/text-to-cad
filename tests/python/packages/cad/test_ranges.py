@@ -31,7 +31,7 @@ from cad._internal.refused import ArgumentRefused
 
 RIG = """
 import build123d as bd
-from cad.engine import model
+from cad._engine import model
 
 
 @model("XBF/rig.xbf")
@@ -64,7 +64,7 @@ NEAR = """
 import math
 
 import build123d as bd
-from cad.engine import model
+from cad._engine import model
 
 
 @model("XBF/near.xbf")
@@ -95,7 +95,7 @@ def near():
 # deepens its overlap, which stops it; lifted, it leaves the rail.
 OVERLAP = """
 import build123d as bd
-from cad.engine import model
+from cad._engine import model
 
 
 @model("XBF/overlap.xbf")
@@ -130,7 +130,7 @@ MOTOR = """
 import math
 
 import build123d as bd
-from cad.engine import model
+from cad._engine import model
 
 
 @model("XBF/motor.xbf")
@@ -164,7 +164,7 @@ def motor():
 # comes down flat onto the base at 90 degrees.
 HINGE = """
 import build123d as bd
-from cad.engine import model
+from cad._engine import model
 
 
 @model("XBF/hinge.xbf")
@@ -185,7 +185,7 @@ def hinge():
 # nothing. The floor stops it, about 15 degrees down one way and 195 the other.
 CLEVIS = """
 import build123d as bd
-from cad.engine import model
+from cad._engine import model
 
 
 @model("XBF/clevis.xbf")
@@ -212,7 +212,7 @@ def clevis():
 # face, 1 to 4 mm from the axis, lands on the wall at a half turn too.
 LID = """
 import build123d as bd
-from cad.engine import model
+from cad._engine import model
 
 
 def box(lift):
@@ -242,7 +242,7 @@ def raised():
 # it lies on the wall's. Turned the other way it goes into its stop at once.
 DOOR = """
 import build123d as bd
-from cad.engine import model
+from cad._engine import model
 
 
 @model("XBF/door.xbf")
@@ -266,7 +266,7 @@ def door():
 # contact grown is far from an axis.
 FLAP = """
 import build123d as bd
-from cad.engine import model
+from cad._engine import model
 
 
 @model("XBF/flap.xbf")
@@ -286,7 +286,7 @@ def flap():
 # the other (the solids overlap from 56 and 236). A stop where 0.3 mm is 8 degrees of turning.
 TAB = """
 import build123d as bd
-from cad.engine import model
+from cad._engine import model
 
 
 @model("XBF/tab.xbf")
@@ -313,7 +313,7 @@ class Ranges(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.folder, ignore_errors=True)
 
     def rig(self) -> Path:
-        from cad.engine import build as engine_build
+        from cad._engine import build as engine_build
 
         script = self.folder / "rig.py"
         script.write_text(textwrap.dedent(RIG), encoding="utf-8")
@@ -360,7 +360,7 @@ class Ranges(unittest.TestCase):
 
     def test_a_smaller_clearance_never_narrows_a_range(self) -> None:
         from cad._internal import ranges as options
-        from cad.engine import ranges as engine
+        from cad._engine import ranges as engine
 
         self.assertEqual(options.RESOLUTION, engine.RESOLUTION, "the refusal and the sweep's samples agree")
         document = self.rig()
@@ -381,7 +381,7 @@ class Ranges(unittest.TestCase):
         self.assertGreater(found[0.3]["slide"][1], found[2.0]["slide"][1])
 
     def test_a_pair_near_as_built_stops_only_where_its_gap_closes(self) -> None:
-        from cad.engine import build as engine_build
+        from cad._engine import build as engine_build
 
         script = self.folder / "near.py"
         script.write_text(textwrap.dedent(NEAR), encoding="utf-8")
@@ -406,7 +406,7 @@ class Ranges(unittest.TestCase):
         self.assertIn("near as built: Upper_arm v9/SOLID (Upper_arm v9) and plate (base) 0.", line)
 
     def test_a_pair_drawn_overlapping_stops_only_where_its_overlap_deepens(self) -> None:
-        from cad.engine import build as engine_build
+        from cad._engine import build as engine_build
 
         script = self.folder / "overlap.py"
         script.write_text(textwrap.dedent(OVERLAP), encoding="utf-8")
@@ -444,7 +444,7 @@ class Ranges(unittest.TestCase):
                                     math.inf if wide["upper"] is None else wide["upper"], name)
 
     def test_a_plate_on_an_output_drawn_with_its_motor_turns_on_it_to_the_real_stop(self) -> None:
-        from cad.engine import build as engine_build
+        from cad._engine import build as engine_build
 
         script = self.folder / "motor.py"
         script.write_text(textwrap.dedent(MOTOR), encoding="utf-8")
@@ -466,7 +466,7 @@ class Ranges(unittest.TestCase):
         self.assertIn("turns on: plate (plate) on motor (base), touching as built on a surface about its axis", line)
 
     def test_a_part_resting_on_its_parent_stops_where_it_is_pushed_into_it(self) -> None:
-        from cad.engine import build as engine_build
+        from cad._engine import build as engine_build
 
         script = self.folder / "hinge.py"
         script.write_text(textwrap.dedent(HINGE), encoding="utf-8")
@@ -481,7 +481,7 @@ class Ranges(unittest.TestCase):
         self.assertTrue(70.0 <= elbow["upper"] < 90.0, elbow)
 
     def test_a_link_turning_in_its_clevis_is_stopped_by_neither_its_pin_nor_the_cheeks(self) -> None:
-        from cad.engine import build as engine_build
+        from cad._engine import build as engine_build
 
         script = self.folder / "clevis.py"
         script.write_text(textwrap.dedent(CLEVIS), encoding="utf-8")
@@ -496,7 +496,7 @@ class Ranges(unittest.TestCase):
         self.assertEqual([], pivot["overlapping"])
 
     def test_a_lid_hinged_on_its_edge_stops_where_it_folds_back_onto_its_box(self) -> None:
-        from cad.engine import build as engine_build
+        from cad._engine import build as engine_build
 
         script = self.folder / "lid.py"
         script.write_text(textwrap.dedent(LID), encoding="utf-8")
@@ -516,7 +516,7 @@ class Ranges(unittest.TestCase):
                 self.assertTrue(-1.0 <= hinge["lower"] <= 0.0, hinge)
 
     def test_a_door_on_a_vertical_hinge_stops_where_it_folds_back_onto_its_wall(self) -> None:
-        from cad.engine import build as engine_build
+        from cad._engine import build as engine_build
 
         script = self.folder / "door.py"
         script.write_text(textwrap.dedent(DOOR), encoding="utf-8")
@@ -529,7 +529,7 @@ class Ranges(unittest.TestCase):
         self.assertTrue(174.0 <= hinge["upper"] < 180.0, hinge)
 
     def test_a_flap_3_mm_wide_stops_short_of_folding_back_onto_its_base(self) -> None:
-        from cad.engine import build as engine_build
+        from cad._engine import build as engine_build
 
         script = self.folder / "flap.py"
         script.write_text(textwrap.dedent(FLAP), encoding="utf-8")
@@ -543,7 +543,7 @@ class Ranges(unittest.TestCase):
         self.assertTrue(174.0 <= hinge["upper"] < 180.0, hinge)
 
     def test_a_tab_near_its_axis_still_stops_at_its_block(self) -> None:
-        from cad.engine import build as engine_build
+        from cad._engine import build as engine_build
 
         script = self.folder / "tab.py"
         script.write_text(textwrap.dedent(TAB), encoding="utf-8")
@@ -561,7 +561,7 @@ class Ranges(unittest.TestCase):
 
         document = self.rig()
         said = io.StringIO()
-        with mock.patch("cad.engine.ranges.LONG", 0.0), contextlib.redirect_stderr(said):
+        with mock.patch("cad._engine.ranges.LONG", 0.0), contextlib.redirect_stderr(said):
             result = cad.inspect(document, ranges=True)
         lines = result.human_lines()
         self.assertEqual([line.split() for line in lines[:3]],
@@ -577,7 +577,7 @@ class Ranges(unittest.TestCase):
         # A sweep running long says each joint as it starts, though each is short, and each joint it said as it ends:
         # none goes unsaid, and none said starting goes unsaid ending.
         said = io.StringIO()
-        with mock.patch("cad.engine.ranges.LONG", 1e9), mock.patch("cad.engine.ranges.QUIET", 0.0), \
+        with mock.patch("cad._engine.ranges.LONG", 1e9), mock.patch("cad._engine.ranges.QUIET", 0.0), \
                 contextlib.redirect_stderr(said):
             cad.inspect(document, ranges=True)
         heard = said.getvalue().splitlines()
@@ -591,8 +591,8 @@ class Ranges(unittest.TestCase):
             return max(0.0, next(calls) - 6.0) * 3600.0
 
         said = io.StringIO()
-        with mock.patch("cad.engine.ranges.LONG", 100.0), mock.patch("cad.engine.ranges.QUIET", 1e9), \
-                mock.patch("cad.engine.ranges.time.perf_counter", clock), contextlib.redirect_stderr(said):
+        with mock.patch("cad._engine.ranges.LONG", 100.0), mock.patch("cad._engine.ranges.QUIET", 1e9), \
+                mock.patch("cad._engine.ranges.time.perf_counter", clock), contextlib.redirect_stderr(said):
             cad.inspect(document, ranges=True, joint=("elbow",))
         heard = said.getvalue().splitlines()
         self.assertTrue(heard[0].startswith("ranges: sweeping elbow (1 of 1): up to about ") and
@@ -602,7 +602,7 @@ class Ranges(unittest.TestCase):
         # Verbose, each step is said as it starts, the reading and the sampling before any joint: a fine sweep's
         # minutes of sampling are not minutes of silence.
         said = io.StringIO()
-        with mock.patch("cad.engine.ranges.LONG", 1e9), contextlib.redirect_stderr(said):
+        with mock.patch("cad._engine.ranges.LONG", 1e9), contextlib.redirect_stderr(said):
             cad.inspect(document, ranges=True, verbose=True)
         heard = [line.split(":")[1].strip().split(" ")[0] for line in said.getvalue().splitlines()]
         self.assertEqual(["reading", "sampling", "sweeping", "elbow", "sweeping", "slide"], heard, said.getvalue())

@@ -24,14 +24,14 @@ from pathlib import Path
 
 import numpy as np
 
-from cad.engine import build as engine_build
-from cad.engine import document, mechanism
-from cad.engine.serve import Server
+from cad._engine import build as engine_build
+from cad._engine import document, mechanism
+from cad._engine.serve import Server
 
 HINGE = """
 import build123d as bd
 from cad.build123d import mechanism_state
-from cad.engine import step, model
+from cad._engine import step, model
 
 
 @model("XBF/hinge.xbf")
@@ -55,7 +55,7 @@ CONNECT = 'base.joints["elbow"].connect_to(arm.joints["mount"], angle=30)'
 CHAIN = """
 import build123d as bd
 from cad.build123d import mechanism_state
-from cad.engine import model
+from cad._engine import model
 
 
 @model("XBF/lift.xbf")
@@ -87,7 +87,7 @@ def lift():
 CAR = """
 import build123d as bd
 from cad.build123d import mechanism_state
-from cad.engine import model
+from cad._engine import model
 
 
 @model("XBF/car.xbf")
@@ -107,7 +107,7 @@ def car():
 # A base built 300 mm out and a rotor on its joint's axis, given in world coordinates ({axis}).
 ROTOR = """
 import build123d as bd
-from cad.engine import model
+from cad._engine import model
 
 
 @model("XBF/rotor.xbf")
@@ -127,7 +127,7 @@ def rotor():
 # crosses the tube's far end, 162 mm from the servo; in the forearm's own, it lands by the origin.
 WRIST = """
 import build123d as bd
-from cad.engine import model
+from cad._engine import model
 
 
 @model("XBF/forearm.xbf")
@@ -194,7 +194,7 @@ def _sampled(path: Path, pose: Any) -> list:
 # A posed file is a model of its own: the hinge at a state, never an export's option.
 POSED = """
 from cad.build123d import posed
-from cad.engine import step, model
+from cad._engine import step, model
 from hinge import hinge
 
 
@@ -311,7 +311,7 @@ class HingeTest(_Folder):
         self.assertFalse((self.folder / "XBF/hinge.xbf").exists())
 
     def test_a_snapshot_draws_a_pose_and_refuses_a_bad_one_before_it_renders(self) -> None:
-        from cad.engine.snapshot import SnapshotRefused, snapshot
+        from cad._engine.snapshot import SnapshotRefused, snapshot
 
         self.hinge()
         previous = os.environ.get("CAD_ENGINE_MESH")
@@ -335,7 +335,7 @@ class HingeTest(_Folder):
     def test_a_document_is_posed_by_its_mechanism_and_a_bad_pose_is_refused(self) -> None:
         # What a snapshot at a pose draws (``mechanism.posed_structure``, of the structure the engine serves its
         # own reads): the instances where the mechanism places them, and a pose that names a joint wrong refused.
-        from cad.engine.mechanism import KinematicsError, posed_structure
+        from cad._engine.mechanism import KinematicsError, posed_structure
 
         self.hinge()
         server = Server(mesh_mode="inline")
@@ -363,7 +363,7 @@ class RangeTest(_Folder):
         before = xbf.read_bytes()
         report = self.build("car", CAR.format(turned=32), ok=False)
         self.assertEqual(report["error"].splitlines()[-1],
-                         "cad.engine.mechanism.KinematicsError: mechanism state 'turned_left' of car puts joint "
+                         "cad._engine.mechanism.KinematicsError: mechanism state 'turned_left' of car puts joint "
                          "'steer' at 32 deg, outside its range -30 to 30")
         self.assertEqual(xbf.read_bytes(), before, "the refused build leaves the file the build before wrote")
         # Past a bound by less than the six digits a value shows: every digit.
@@ -373,7 +373,7 @@ class RangeTest(_Folder):
         self.assertEqual(document.Loaded(xbf).mechanism.configurations, {"turned_left": {"steer": (-30.0,)}})
 
     def test_a_pose_outside_its_joint_s_range_keeps_its_refusal(self) -> None:
-        from cad.engine.snapshot import SnapshotRefused, snapshot
+        from cad._engine.snapshot import SnapshotRefused, snapshot
 
         self.build("car", CAR.format(turned=30))
         path = self.folder / "XBF/car.xbf"
@@ -410,7 +410,7 @@ class JointMemoTest(_Folder):
         # A joint unconnected keys too.
         lone = """
             import build123d as bd
-            from cad.engine import model
+            from cad._engine import model
 
             @model("XBF/lone.xbf")
             def lone():
@@ -436,7 +436,7 @@ class JointMemoTest(_Folder):
     def test_each_placement_of_a_child_holds_its_own_joints(self) -> None:
         self.build("pegs", """
             import build123d as bd
-            from cad.engine import model
+            from cad._engine import model
 
             SEEN = {}
 
@@ -467,7 +467,7 @@ class JointMemoTest(_Folder):
 
 NESTED = """
 import build123d as bd
-from cad.engine import model
+from cad._engine import model
 
 
 @model("XBF/nested.xbf")
@@ -497,7 +497,7 @@ SPARE = """spare = bd.Pos(0, 0, -40) * bd.Box(5, 5, 5)
 
 MOUNTED = """
 import build123d as bd
-from cad.engine import model
+from cad._engine import model
 
 
 @model("XBF/mounted.xbf")
@@ -548,7 +548,7 @@ class NestedTest(_Folder):
         # ``posed`` moves the sub-assembly and the plate inside it once, as the sampler does.
         self.build("mounted_up", """
 from cad.build123d import posed
-from cad.engine import model
+from cad._engine import model
 from mounted import mounted
 
 
@@ -583,7 +583,7 @@ def mounted_up():
 
 PIVOT = """
 import build123d as bd
-from cad.engine import model
+from cad._engine import model
 
 
 @model("XBF/bike.xbf")
@@ -613,7 +613,7 @@ SHOCK = """shock = bd.Pos(100, 0, -10) * bd.Box(10, 10, 30)
 
 TURNED = """
 import build123d as bd
-from cad.engine import model
+from cad._engine import model
 
 
 @model("XBF/bike.xbf")
@@ -635,7 +635,7 @@ def bike():
 # RigidJoint on a Plane of the axis takes its X from the world's Z, the hinge's frame from the link's own.
 ZERO = """
 import build123d as bd
-from cad.engine import model
+from cad._engine import model
 
 
 @model("XBF/elbow.xbf")
@@ -657,7 +657,7 @@ def elbow():
 # an arm connected twice: each a placement build123d's joints make, which the zero check leaves alone.
 PLACED = """
 import build123d as bd
-from cad.engine import model
+from cad._engine import model
 
 
 @model("XBF/placed.xbf")
@@ -810,7 +810,7 @@ import math
 
 import build123d as bd
 from cad.build123d import configuration_sequence, gear_pair, mechanism_state, rack_and_pinion_pair, screw_pair
-from cad.engine import model
+from cad._engine import model
 
 
 @model("XBF/bench.xbf")

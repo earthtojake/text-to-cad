@@ -11,8 +11,8 @@ from typing import Any
 
 def restart() -> None:
     """A worker gone and a fresh one in its place: nothing held."""
-    from cad.engine import build
-    from cad.engine.kernel import memo
+    from cad._engine import build
+    from cad._engine.kernel import memo
 
     memo.clear()
     build._WRITTEN.clear()
@@ -23,6 +23,6 @@ def restart() -> None:
 def build(script: Path | str, functions: list[str] | None = None, **options: Any) -> list[dict]:
     """The engine's build of ``script`` in this process (``take=True``): what a fresh worker takes, it takes from a
     model's ``.xbf``."""
-    from cad.engine import build as engine_build
+    from cad._engine import build as engine_build
 
     return engine_build.build(Path(script), functions, take=True, **options)

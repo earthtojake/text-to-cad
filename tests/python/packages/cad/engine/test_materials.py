@@ -19,9 +19,9 @@ from bd_materials.processes import Process, fdm, machined
 from threejs_materials import PbrProperties
 from PIL import Image
 
-from cad.engine import build as engine_build
-from cad.engine import document, export, paint, reader
-from cad.engine.colors import linear
+from cad._engine import build as engine_build
+from cad._engine import document, export, paint, reader
+from cad._engine.colors import linear
 
 FULL = FinishedMaterial(metals.aluminum().material, pbr=PbrProperties.create(
     "Full", color="#80a0c0", opacity=0.8, metalness=0.3, roughness=0.6, ior=1.45,
@@ -65,8 +65,8 @@ def threemf_alphas(looks):
     triangle each, through the writer itself (``export/threemf.py``)."""
     import numpy as np
     from types import SimpleNamespace
-    from cad.engine.export import Placed, View, threemf
-    from cad.engine.mesh_format import Mesh
+    from cad._engine.export import Placed, View, threemf
+    from cad._engine.mesh_format import Mesh
 
     empty = np.zeros((0, 4), np.uint32)
     triangle = Mesh(np.array([[0, 0, 0], [1, 0, 0], [0, 1, 0]], np.float32), None, np.arange(3, dtype=np.uint32),
@@ -272,7 +272,7 @@ class MaterialsTest(unittest.TestCase):
         name = material.material.name
         self.assertEqual(prototypes["board"]["untextured"], {name: ["color"]})
         self.assertNotIn("untextured", prototypes["plain"])
-        from cad.engine.render.finish import finish
+        from cad._engine.render.finish import finish
 
         drawn = finish(document.material_color(material), encoded)
         self.assertEqual((drawn["metallic"], drawn["ior"]), (0.3, 1.45), "the still: its scalar look")
@@ -293,7 +293,7 @@ class MaterialsTest(unittest.TestCase):
                          [0.3, 0.6], "the GLB: its scalar factors")
 
     def test_a_glb_writes_a_transmissive_look_opaque_unless_its_opacity_fades_it(self):
-        from cad.engine.export.glb import _material
+        from cad._engine.export.glb import _material
 
         def written(rgba, material):
             entry = _material(rgba, document.material_json(material), 2.0)
@@ -307,7 +307,7 @@ class MaterialsTest(unittest.TestCase):
         self.assertEqual(written((0.5, 0.5, 0.5, 0.4), metals.brass()), ("BLEND", 0.4), "no transmission: the colour's own")
 
     def test_a_transmissive_material_at_alpha_1_previews_as_build123d_infers_and_a_lower_alpha_is_its_own(self):
-        from cad.engine.formats.gltf import preview_alpha
+        from cad._engine.formats.gltf import preview_alpha
 
         self.assertEqual([preview_alpha(1.0, 0.6), preview_alpha(1.0, 1.0), preview_alpha(0.5, 0.6), preview_alpha(1.0, 0.0)],
                          [0.58, 0.3, 0.5, 1.0])
@@ -318,9 +318,9 @@ class MaterialsTest(unittest.TestCase):
     def test_the_viewer_previews_a_transmissive_look_as_the_engine_does_case_for_case(self):
         """``@cad/core``'s ``previewOpacity.js`` is the viewer's copy of the one fade; its
         ``previewOpacity.parity.json`` is asserted there and here, so the two cannot drift."""
-        from cad.engine.export.glb import _alpha
-        from cad.engine.formats.gltf import preview_alpha
-        from cad.engine.render.finish import finish
+        from cad._engine.export.glb import _alpha
+        from cad._engine.formats.gltf import preview_alpha
+        from cad._engine.render.finish import finish
         from tests.python.support.paths import repo_path
 
         cases = json.loads(repo_path("packages", "core", "src", "lib", "render", "previewOpacity.parity.json")
@@ -432,7 +432,7 @@ class MaterialsTest(unittest.TestCase):
 
     def test_a_still_draws_a_clear_lens_at_its_preview_and_a_faded_one_at_its_own_fade(self):
         from cad.build123d import materials
-        from cad.engine.render.finish import finish
+        from cad._engine.render.finish import finish
 
         def still(look, rgba=None):
             return finish(rgba if rgba is not None else document.material_color(look),
@@ -449,8 +449,8 @@ class MaterialsTest(unittest.TestCase):
         self.assertAlmostEqual(still(metals.brass(), (0.5, 0.5, 0.5, 0.4)), 0.4, places=6, msg="no transmission")
 
     def test_a_glb_s_transmissive_part_reads_as_the_xbf_s_in_a_still_and_a_3mf(self):
-        from cad.engine import formats
-        from cad.engine.render.finish import finish
+        from cad._engine import formats
+        from cad._engine.render.finish import finish
 
         script = self.folder / "pane.py"
         script.write_text(textwrap.dedent('''
@@ -522,7 +522,7 @@ class MaterialsTest(unittest.TestCase):
         from OCP.Standard import Standard_GUID
         from OCP.TCollection import TCollection_AsciiString
         from OCP.TDataStd import TDataStd_AsciiString
-        from cad.engine import previous
+        from cad._engine import previous
 
         shape = bd.Box(1, 2, 3)
         shape.material = copy.deepcopy(FULL)

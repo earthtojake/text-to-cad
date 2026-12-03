@@ -22,7 +22,7 @@ import subprocess
 import sys
 import threading
 
-from cad.engine import executables
+from cad._engine import executables
 
 TIMEOUT_SECONDS = 600
 

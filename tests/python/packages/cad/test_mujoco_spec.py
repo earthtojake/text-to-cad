@@ -19,8 +19,8 @@ from unittest import mock
 import mujoco
 import numpy as np
 
-from cad.engine import api
-from cad.engine.model import model as declared
+from cad._engine import api
+from cad._engine.model import model as declared
 from cad.mujoco import spec
 
 # A base and an arm on an elbow about +Y through (40, 0, 20) mm, connected at 30 degrees, raised by a
@@ -28,7 +28,7 @@ from cad.mujoco import spec
 HINGE = """
 import build123d as bd
 from cad.build123d import mechanism_state
-from cad.engine import step, model
+from cad._engine import step, model
 
 
 @model("XBF/hinge.xbf")
@@ -52,7 +52,7 @@ import json
 from pathlib import Path
 
 import build123d as bd
-from cad.engine import model
+from cad._engine import model
 from cad.mujoco import spec
 
 

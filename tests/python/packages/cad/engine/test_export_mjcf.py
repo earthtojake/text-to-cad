@@ -22,13 +22,23 @@ from pathlib import Path
 import mujoco
 import numpy as np
 
-from cad.engine import api, document, mechanism
-from cad.engine.description import (Closure, Collision, Description, Geometry, Inertial, Joint, Link, Mesh, Pose,
-                                    Visual)
-from cad.engine.export import ExportRefused, ExportWarning, kind_of, refused
-from cad.engine.describe import describe
-from cad.engine.export import Source
-from cad.engine.export.mjcf import rendered, write_description
+from cad._engine import api, document, mechanism
+from cad._engine.description import (
+    Closure,
+    Collision,
+    Description,
+    Geometry,
+    Inertial,
+    Joint,
+    Link,
+    Mesh,
+    Pose,
+    Visual,
+)
+from cad._engine.export import ExportRefused, ExportWarning, kind_of, refused
+from cad._engine.describe import describe
+from cad._engine.export import Source
+from cad._engine.export.mjcf import rendered, write_description
 from cad.mujoco import spec
 
 
@@ -129,7 +139,7 @@ TWO = """
 import build123d as bd
 from bd_materials import metals
 from cad.build123d import free, mechanism_state
-from cad.engine import model
+from cad._engine import model
 
 
 @model("XBF/two.xbf")
@@ -206,7 +216,7 @@ class HandBuiltTest(_Folder):
     def test_an_export_again_removes_the_meshes_it_wrote_before_and_names_no_more_and_nothing_else(self) -> None:
         from dataclasses import replace
 
-        from cad.engine.export import ExportWarning
+        from cad._engine.export import ExportWarning
 
         path = self.folder / "arm.xml"
         write_description(arm(), path)
@@ -290,9 +300,9 @@ class ContactTest(_Folder):
         self.assertGreater(data.ncon, 0)
 
     def test_the_summary_counts_the_contact_excludes_the_file_holds_and_says_each_part_collides_as_its_mesh(self) -> None:
-        from cad.engine.description import COLLIDES
-        from cad.engine.export.contact import touching
-        from cad.engine.said import robot
+        from cad._engine.description import COLLIDES
+        from cad._engine.export.contact import touching
+        from cad._engine.said import robot
 
         rig = jointed()
         summary = rig.summary("mjcf", touching=touching(rig))
@@ -305,7 +315,7 @@ class ContactTest(_Folder):
         self.assertEqual(robot(rig.summary("urdf"))[-1], "    each part collides as its mesh")
 
     def test_the_contact_rule_measures_convex_shapes_exactly(self) -> None:
-        from cad.engine.export.contact import TOUCH, _distance, _shape
+        from cad._engine.export.contact import TOUCH, _distance, _shape
 
         def placed(kind: str, x: float, size: tuple[float, ...], turned: float = 0.0) -> object:
             return _shape(Description("d", [], []), Geometry(kind, np.eye(4), size=size),
@@ -330,7 +340,7 @@ def _rotation_z(angle: float) -> np.ndarray:
 HINGE = """
 import build123d as bd
 from cad.build123d import mechanism_state
-from cad.engine import model
+from cad._engine import model
 
 
 @model("XBF/hinge.xbf")
@@ -356,7 +366,7 @@ import math
 
 import build123d as bd
 from bd_materials import metals
-from cad.engine import model
+from cad._engine import model
 
 A, B, C, D = (0, 0), (15, 26), (55, 50), (80, 0)  # mm, in the XZ plane
 
@@ -396,7 +406,7 @@ GRIPPER = """
 import build123d as bd
 from bd_materials import metals
 from cad.build123d import mechanism_state, rack_and_pinion_pair
-from cad.engine import model
+from cad._engine import model
 
 
 @model("XBF/gripper.xbf")
@@ -424,7 +434,7 @@ def gripper():
 # build123d's setter gives its colour too.
 VENDOR = """
 import build123d as bd
-from cad.engine import paint, step
+from cad._engine import paint, step
 
 
 @step("vendor.step")
@@ -458,7 +468,7 @@ def painted():
 # tessellation folds by 16 to 45 degrees from triangle to triangle all along it.
 WIRE = """
 import build123d as bd
-from cad.engine import paint, model
+from cad._engine import paint, model
 
 
 @model("XBF/wire.xbf")
@@ -477,7 +487,7 @@ def wire():
 
 class MaterialNameTest(unittest.TestCase):
     def test_a_material_in_a_second_colour_is_named_for_the_colour_not_numbered(self) -> None:
-        from cad.engine.export.mjcf import _Names, material_name
+        from cad._engine.export.mjcf import _Names, material_name
 
         names = _Names()
         white, grey = (0.965, 0.965, 0.953, 1.0), (0.627, 0.627, 0.627, 1.0)
@@ -536,7 +546,7 @@ class EngineTest(_Folder):
     def test_a_part_whose_faces_are_painted_is_drawn_a_geom_per_look_as_the_viewer_draws_it(self) -> None:
         import xml.etree.ElementTree as ET
 
-        from cad.engine.export.mesh import groups, meshes
+        from cad._engine.export.mesh import groups, meshes
 
         (self.folder / "vendor.py").write_text(textwrap.dedent(VENDOR), encoding="utf-8")
         api.build_script(self.folder / "vendor.py", daemon=False)
@@ -576,7 +586,7 @@ class EngineTest(_Folder):
     def test_a_painted_wire_is_its_paint_in_mujoco_and_in_the_still(self) -> None:
         from PIL import Image
 
-        from cad.engine.snapshot import snapshot
+        from cad._engine.snapshot import snapshot
 
         xbf = self.built("wire", WIRE)
         out = self.folder / "robot" / "wire.xml"

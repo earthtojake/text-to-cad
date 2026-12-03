@@ -271,7 +271,7 @@ class CheckTest(unittest.TestCase):
         (self.state / updates.FILE).write_text(json.dumps({} if at is None else {"checked": at}), encoding="utf-8")
 
     def begin(self, sandboxed: bool = False) -> bool:
-        with mock.patch("cad.engine.client._sandboxed", return_value=sandboxed):
+        with mock.patch("cad._engine.client._sandboxed", return_value=sandboxed):
             return update_check.begin(start=self.started.append)
 
     def test_an_hour_old_check_starts_one_and_a_second_within_the_hour_starts_none(self) -> None:
@@ -308,7 +308,7 @@ from unittest import mock
 from cad_server._internal import update_check
 print("ready", flush=True)
 sys.stdin.readline()
-with mock.patch("cad.engine.client._sandboxed", return_value=False):
+with mock.patch("cad._engine.client._sandboxed", return_value=False):
     print("started" if update_check.begin(start=lambda command: None) else "none", flush=True)
 """
         processes = [Process(code, dict(os.environ)) for _ in range(8)]
@@ -364,7 +364,7 @@ class PagesTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
         cls.given = viewer_service.isolate(cls.addClassCleanup)
-        from cad.engine import client
+        from cad._engine import client
 
         cls.http = client.request({"op": "http"})
 

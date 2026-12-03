@@ -9,7 +9,7 @@ import os
 import unittest
 from unittest import mock
 
-from cad.engine.kernel import memo
+from cad._engine.kernel import memo
 
 
 def _delta(before: dict, after: dict) -> dict:
@@ -95,7 +95,7 @@ class HitTest(MemoCase):
         import build123d as bd
         from bd_materials import metals
 
-        from cad.engine import paint
+        from cad._engine import paint
 
         shape = bd.Box(2, 3, 4)
         shape.material = metals.aluminum()
@@ -125,7 +125,7 @@ class BooleanTest(MemoCase):
         from OCP.TopoDS import TopoDS
         from OCP.collections import IndexedDataMap_TopoDS_Shape_List_TopoDS_Shape_TopTools_ShapeMapHasher, IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher
 
-        from cad.engine.kernel.history import listed
+        from cad._engine.kernel.history import listed
 
         def edges(shape):
             found = IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher()
@@ -598,7 +598,7 @@ class ConfigurationTest(MemoCase):
     def test_an_operation_on_a_configured_assembly_is_keyed_by_its_configurations(self) -> None:
         import build123d as bd
 
-        from cad.engine import mechanism
+        from cad._engine import mechanism
 
         self.assertEqual(memo.CONFIGURATIONS, mechanism.CONFIGURATIONS)
 
@@ -651,7 +651,7 @@ class OwnFieldTest(MemoCase):
         import build123d as bd
         from bd_materials import metals
 
-        from cad.engine import mechanism
+        from cad._engine import mechanism
 
         block = bd.Box(1, 2, 3)
         block.label, block.color, block.material = "block", bd.Color("red"), metals.aluminum()
@@ -692,7 +692,7 @@ class FileTest(MemoCase):
 
         import build123d as bd
 
-        from cad.engine.model import read_step
+        from cad._engine.model import read_step
 
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "box.step"

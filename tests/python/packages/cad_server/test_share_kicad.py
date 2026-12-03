@@ -151,7 +151,7 @@ class KiCadShare(unittest.TestCase):
     def unplaced(self, found: dict[str, Any]) -> None:
         """The share, as a page reads it, names no place of this computer's: no folder of it, and not the id this
         computer names the file by (a digest of its path)."""
-        from cad.engine.ids import file_id
+        from cad._engine.ids import file_id
 
         files = share_service.files(self.origin, found["id"])
         local = file_id(found["document"]["path"])

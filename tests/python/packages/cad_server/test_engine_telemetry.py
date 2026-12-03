@@ -1,6 +1,6 @@
 """The engine counted (``cad_server/_internal/engine_telemetry.py``): the daemon counts each model build it
 answers -- kind ``model``, how it ended, a failure only where the system or the machine caused it, its workers'
-health, cad's own crashes -- for the person who asked it; the server's observer of ``cad.engine.api``, which its
+health, cad's own crashes -- for the person who asked it; the server's observer of ``cad._engine.api``, which its
 commands append, counts each export and snapshot, never a build. Each is kept in the spool, and a command or the
 daemon starts the sender (``telemetry_send``, process ``cli``) when nothing has taken the spool for a window.
 Nothing is counted where the asker's environment says no, nor in a model's own process, which runs where only the
@@ -31,7 +31,7 @@ WORKER = {"fresh": None, "retired": False, "died": None}
 
 
 def facts(verb: str = "build", ok: bool = True, **extra) -> dict:
-    """What ``cad.engine.api`` tells its observers of one verb (``api._facts``)."""
+    """What ``cad._engine.api`` tells its observers of one verb (``api._facts``)."""
     return {"verb": verb, "ok": ok, "seconds": 0.5, "program": False, "models": [], "worker": dict(WORKER),
             "error": None, **extra}
 
@@ -80,7 +80,7 @@ class EngineTelemetryTest(unittest.TestCase):
         self.assertEqual(reason({**model, "type": "RuntimeError", "engine": True}), "export_error")  # a file it wrote
         self.assertEqual(reason(error(None, engine=True, refused=True)), "refused")
         # A mistake in cad's own code, as its worker answered it: a bug, and a crash named cad's way.
-        from cad.engine import api
+        from cad._engine import api
 
         lines, start = inspect.getsourcelines(api._heard)
         line = start + next(at for at, text in enumerate(lines) if "getattr(" in text)
@@ -88,7 +88,7 @@ class EngineTelemetryTest(unittest.TestCase):
         self.assertEqual(reason(bug), "bug")
         crash = {"where": "build", "type": "KeyError", "handled": True,
                  "frames": [{"file": "<user>", "function": "<user>", "line": 0},
-                            {"file": "cad/engine/api.py", "function": "_heard", "line": line}]}
+                            {"file": "cad/_engine/api.py", "function": "_heard", "line": line}]}
         self.assertEqual(engine_telemetry.counts(facts(ok=False, error=bug), "script")["crashes"], [crash])
         # Raised here, it is the command's to report (``cad_server.cli``): only a script's process reports it itself.
         with mock.patch.object(engine_telemetry, "command", "xbf"):
@@ -141,7 +141,7 @@ class EngineTelemetryTest(unittest.TestCase):
         self.assertEqual(posed["features"], ["kinematics"])
         # Every kind the stills draw is counted by its name, from the facts the verb tells (``api._facts``):
         # drawings and robot descriptions as documents and meshes are.
-        from cad.engine import api
+        from cad._engine import api
 
         for suffix, kind in ((".xbf", "xbf"), (".step", "step"), (".3mf", "3mf"), (".dxf", "dxf"), (".urdf", "urdf"),
                              (".srdf", "srdf")):
@@ -153,7 +153,7 @@ class EngineTelemetryTest(unittest.TestCase):
             snapshot = facts("snapshot", ok=False, **{"source": "xbf", "found": True, "pose": False, **extra}, error=failure)
             return engine_telemetry.counts(snapshot, "command")["snapshots"][0]["reason"]
 
-        refused = error("cad.engine.snapshot.SnapshotRefused", engine=True, refused=True, here=True)
+        refused = error("cad._engine.snapshot.SnapshotRefused", engine=True, refused=True, here=True)
         self.assertEqual(why(refused), "bad_request")
         self.assertEqual(why(refused, found=False), "no_file")
         self.assertEqual(why(error(), models=[{"ok": False, "cached": False, "children": 0, "parts": 0, "files": []}]),
@@ -163,8 +163,8 @@ class EngineTelemetryTest(unittest.TestCase):
         self.assertEqual(why(error("RuntimeError", engine=True, here=True)), "render_error")
 
     def test_snapshot_sources_and_failures_keep_model_and_file_kinds_through_the_spool(self) -> None:
-        from cad.engine import api
-        from cad.engine.snapshot import SnapshotRefused
+        from cad._engine import api
+        from cad._engine.snapshot import SnapshotRefused
 
         ident = "c9b8b08f-8634-5011-a447-55648e01d810"
         file = self.tmp / "private.xbf"
@@ -194,8 +194,8 @@ class EngineTelemetryTest(unittest.TestCase):
     def test_a_kicad_file_s_refused_snapshot_counts_nothing(self) -> None:
         # cad drew a board and a schematic until 0.12; a still asked of one now (a board's Quick Edit packet, the
         # library's api.snapshot) is refused, naming KiCad's own plot: no snapshot of a kind that failed.
-        from cad.engine import api
-        from cad.engine.snapshot import SnapshotRefused
+        from cad._engine import api
+        from cad._engine.snapshot import SnapshotRefused
 
         for name in ("board.kicad_pcb", "design.kicad_sch"):
             with self.subTest(name):
@@ -206,9 +206,9 @@ class EngineTelemetryTest(unittest.TestCase):
                     self.assertEqual(engine_telemetry.counts(told, "command"), {})
 
     def test_a_refused_snapshot_is_counted_by_the_part_of_its_request_it_refused_never_the_value(self) -> None:
-        from cad.engine import api, worker
-        from cad.engine.mechanism import KinematicsError
-        from cad.engine.snapshot import SnapshotRefused, parse_camera, parse_display, parse_size
+        from cad._engine import api, worker
+        from cad._engine.mechanism import KinematicsError
+        from cad._engine.snapshot import SnapshotRefused, parse_camera, parse_display, parse_size
 
         def refused(call) -> BaseException:
             try:
@@ -260,9 +260,9 @@ class EngineTelemetryTest(unittest.TestCase):
         # The engine that could not start the kernel process the work runs in, a file the worker could not write:
         # failures the worker answers in words alone, with the type they failed with beside them
         # (``frames.failed_type``). Each is what it is; only a type that is a refusal is one.
-        from cad.engine import api, frames
-        from cad.engine.build import BuildError
-        from cad.engine.serve import KernelProcessesUnavailable
+        from cad._engine import api, frames
+        from cad._engine.build import BuildError
+        from cad._engine.serve import KernelProcessesUnavailable
 
         source = (self.tmp / "secret.xbf", self.tmp / "out.png")
         (self.tmp / "secret.xbf").touch()
@@ -291,7 +291,7 @@ class EngineTelemetryTest(unittest.TestCase):
     def test_an_older_server_or_no_daemon_is_no_refusal_by_its_class(self) -> None:
         # Untyped engine errors that are the system's state, not the request: told by their class, whatever
         # their words; one of no class that says so is a refusal, as ever.
-        from cad.engine import api
+        from cad._engine import api
 
         destinations = (self.tmp / "secret.step", self.tmp / "secret.dxf")
         cases = [(api.Outdated("the CAD server running meshed secret.stl at its own tolerance"), False, "outdated"),
@@ -346,9 +346,9 @@ class EngineTelemetryTest(unittest.TestCase):
                          {"builds": [{"kind": "model", "via": "script", "outcome": "ok", "seconds": 0.5, "cached": False}]})
 
     def test_a_build_a_worker_kept_is_counted_for_its_asker_by_the_viewer(self) -> None:
-        """A script's worker keeps each build's facts in the record (``cad.engine.facts``), holding no network; the
+        """A script's worker keeps each build's facts in the record (``cad._engine.facts``), holding no network; the
         viewer counts each for the person it was kept for (``drain_facts``) and removes its file."""
-        from cad.engine import facts as kept
+        from cad._engine import facts as kept
 
         engine = self.tmp / "engine"
         engine.mkdir()
@@ -368,8 +368,8 @@ class EngineTelemetryTest(unittest.TestCase):
     def test_the_next_command_counts_a_build_whose_worker_died_once(self) -> None:
         """The process that saw a worker die under a build keeps that build's facts (``api._died``), the worker having
         kept none; a ``cad`` command counts them as it starts, once, and its file is removed."""
-        from cad.engine import api
-        from cad.engine import facts as kept
+        from cad._engine import api
+        from cad._engine import facts as kept
         from cad_server import cli
 
         engine = self.tmp / "engine"
@@ -480,7 +480,7 @@ class ThroughTheViewerTest(unittest.TestCase):
                 import os
                 import signal
                 import build123d as bd
-                from cad.engine import stl, model
+                from cad._engine import stl, model
 
                 @model("XBF/{name}.xbf")
                 @stl("{name}.stl")
@@ -542,12 +542,12 @@ class ThroughTheViewerTest(unittest.TestCase):
     def test_a_telemetry_batch_holds_no_id_and_no_path(self) -> None:
         """Verbs by document id -- a pointer model's and a shape's handed over, one refused, one whose body
         raised -- count kinds, outcomes and times: no id, script or state folder reaches the spool or the batch."""
-        from cad.engine.ids import canonical
+        from cad._engine.ids import canonical
         from tests.python.support.ids import model_id
 
         (self.folder / "part.py").write_text(textwrap.dedent("""
             import build123d as bd
-            from cad.engine import model
+            from cad._engine import model
 
 
             @model
@@ -596,10 +596,10 @@ class ThroughTheViewerTest(unittest.TestCase):
                 self.assertNotIn(secret, text, f"the {where} holds {secret}")
 
     def test_a_command_observes_the_engine_once_its_verbs_are_imported_and_never_sooner(self) -> None:
-        done = self.run_in("-c", "import sys, cad_server.cli; print(any(name.startswith('cad.engine') for name in sys.modules)); "
-                                 "from cad.engine import api; print([o.__module__ for o in api.observers])")
+        done = self.run_in("-c", "import sys, cad_server.cli; print(any(name.startswith('cad._engine') for name in sys.modules)); "
+                                 "from cad._engine import api; print([o.__module__ for o in api.observers])")
         self.assertEqual(done.stdout.split("\n")[:2], ["False", "['cad_server._internal.engine_telemetry']"], done.stderr)
-        model = self.run_in("-c", "import cad; from cad.engine import api; print(api.observers)")
+        model = self.run_in("-c", "import cad; from cad._engine import api; print(api.observers)")
         self.assertEqual(model.stdout.split("\n")[0], "[]", "a model's own process has no observer")
 
 

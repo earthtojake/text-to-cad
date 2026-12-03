@@ -31,7 +31,7 @@ class Fixture:
 
     def __init__(self, case: unittest.TestCase, text: str) -> None:
         from cad._internal import manufacturing
-        from cad.engine import api
+        from cad._engine import api
 
         self.case = case
         self.folder = Path(os.path.realpath(tempfile.mkdtemp(prefix="engine-dfm-")))
@@ -54,8 +54,8 @@ class Fixture:
         self.ids = self.build(text)
 
     def build(self, text: str | None = None) -> list[str]:
-        from cad.engine import build as engine_build
-        from cad.engine.ids import file_id
+        from cad._engine import build as engine_build
+        from cad._engine.ids import file_id
 
         if text is not None:
             self.script.write_text(textwrap.dedent(text), encoding="utf-8")
@@ -71,7 +71,7 @@ class Fixture:
 
 def _restarted() -> None:
     """This process's store of kept results forgotten, as a new process starts with none: what it reads is on disk."""
-    from cad.engine import checks
+    from cad._engine import checks
 
     checks._DISK.clear()
 
@@ -84,7 +84,7 @@ class SameResultTest(unittest.TestCase):
         import build123d as bd
 
         import cad
-        from cad.engine import api
+        from cad._engine import api
 
         fixture = Fixture(self, MODELS)
         for ident in fixture.ids:
@@ -123,7 +123,7 @@ class SameResultTest(unittest.TestCase):
         those on disk, alike."""
         import cad
         from cad._internal import manufacturing
-        from cad.engine import api
+        from cad._engine import api
 
         fixture = Fixture(self, DECLARED)
         (block,) = fixture.ids
@@ -153,7 +153,7 @@ class KeptResultTest(unittest.TestCase):
 
     def test_rewritten_printer_settings_change_the_check_key(self) -> None:
         from cad._internal import manufacturing
-        from cad.engine import api, checks
+        from cad._engine import api, checks
 
         unmeasured = {"unmeasured": {"code": "c", "message": "m"}}
         with tempfile.TemporaryDirectory() as folder, mock.patch.object(api, "check", return_value=unmeasured) as check:
@@ -221,7 +221,7 @@ class KeptResultTest(unittest.TestCase):
         import build123d as bd
 
         import cad
-        from cad.engine.checks import clean
+        from cad._engine.checks import clean
 
         fixture = Fixture(self, MODELS)
         step = fixture.folder / "part.step"
@@ -276,7 +276,7 @@ class KeptResultTest(unittest.TestCase):
         self.assertEqual(fixture.measured, before + 3, "other bytes, another build")
 
     def test_the_disk_store_holds_one_version_and_its_bounds_and_drops_what_does_not_read(self) -> None:
-        from cad.engine.checks import Disk
+        from cad._engine.checks import Disk
         from cad_server.engine.state import Folder
 
         folder = Folder(tempfile.mkdtemp(prefix="engine-dfm-disk-"))
@@ -304,7 +304,7 @@ class KeptResultTest(unittest.TestCase):
         """The half-written files a stopped engine left are swept as the folder is listed; a result gone since (its
         folder wiped) leaves the index as it is asked for; and a folder that takes no write keeps nothing, with
         nothing remembered of it."""
-        from cad.engine.checks import Disk
+        from cad._engine.checks import Disk
         from cad_server.engine.state import Folder
 
         root = Path(tempfile.mkdtemp(prefix="engine-dfm-wiped-"))
@@ -344,8 +344,8 @@ class KeptResultTest(unittest.TestCase):
         """A result is kept under its check, its release and its library's code -- another code is another
         check -- with what measured it beside it, served to a caller its measurer measures for: never one of
         another library's version, always one with no kernel, which names no library."""
-        from cad.engine.checks import Disk, key
-        from cad.engine.contract import measures_for
+        from cad._engine.checks import Disk, key
+        from cad._engine.contract import measures_for
         from cad_server.engine.state import Folder
 
         other = {**MEASURES, "code": "other"}
@@ -368,7 +368,7 @@ class KeptResultTest(unittest.TestCase):
         self.assertEqual((result, measures_for(bare, by), measures_for(newer, by)), ({"x": 1}, True, False))
 
     def test_what_measures_is_the_code_as_it_loaded_and_the_b_rep_checks_libraries(self) -> None:
-        """Taken when a check is first asked, never as ``cad.engine`` is imported, of every source file -- a
+        """Taken when a check is first asked, never as ``cad._engine`` is imported, of every source file -- a
         ``.py``, or the ``.pyc`` an install of bytecode alone has in its place, never ``__pycache__`` -- read again
         only once one's size or time changes; a code edited since the library loaded is no other process's. The
         libraries a B-rep check measures with, each read from the path's listings (two of one name in a folder:
@@ -377,9 +377,9 @@ class KeptResultTest(unittest.TestCase):
         import importlib.util
 
         import cad
-        from cad.engine import _measuring, contract
+        from cad._engine import _measuring, contract
 
-        imported = subprocess.run([sys.executable, "-c", "import sys, cad.engine; print('cad.engine._measuring' in "
+        imported = subprocess.run([sys.executable, "-c", "import sys, cad._engine; print('cad._engine._measuring' in "
                                    "sys.modules)"], env={**os.environ, "PYTHONPATH": str(SRC)}, capture_output=True,
                                   text=True, check=True)
         self.assertEqual(imported.stdout.strip(), "False", "nothing of it loads, nor is taken, on import")

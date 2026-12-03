@@ -94,7 +94,7 @@ compatibility each keeps. This table says which slot a change in each tier takes
   need an edit: the migration guide says what changed.
 - **Tier 2 changes in two steps, and only the second breaks.** The rename keeps its alias, with a warning,
   for at least one minor release: the non-breaking slot, and no guide, since its warning names the new spelling and
-  `cad._internal.aliases` pins the table. It is listed in a migration guide when a breaking release
+  `cad._compat.aliases` pins the table. It is listed in a migration guide when a breaking release
   next writes one, at the latest the release that removes it, where it must be. The removal takes the
   breaking slot.
 - **In tier 4 the number is the protocol's, not the release's.** A new one makes the release

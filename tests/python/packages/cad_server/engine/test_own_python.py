@@ -21,7 +21,7 @@ from tests.python.support.paths import LIBRARY, add_sources
 
 add_sources()
 
-from cad.engine import client, contract  # noqa: E402
+from cad._engine import client, contract  # noqa: E402
 
 # The script: its own package imported as its module loads -- in the worker too, which loads the
 # script afresh -- and the kernel in the body alone, so the script's own process never loads it.

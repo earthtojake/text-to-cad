@@ -91,7 +91,7 @@ class Dispatch(unittest.TestCase):
         # `doctor` is a report: it writes nothing, as help does not; an answer in JSON says no notice.
         from unittest import mock
 
-        from cad.engine import places
+        from cad._state import places
 
         for argv, expected in ((["doctor"], []), (["export", "a.step", "a.glb"], ["tell"]), (["doctor", "--help"], []),
                                (["export", "-h"], []), (["help", "doctor"], []), (["export", "--help"], []),
@@ -202,7 +202,7 @@ class Dispatch(unittest.TestCase):
         self.assertTrue(err.startswith("cad: 'cad orcaslicer' is no command now: OrcaSlicer's own command line"), err)
         # Bare `cad server`, which ran the server in its own process, runs nothing: the server's command asks the same
         # table, and starts, stops and rotates nothing.
-        from cad.engine import client
+        from cad._engine import client
 
         with mock.patch.object(client, "make_way", side_effect=AssertionError("ran")), \
                 mock.patch.object(client, "start", side_effect=AssertionError("ran")):

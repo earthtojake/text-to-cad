@@ -15,9 +15,9 @@ from pathlib import Path
 
 import numpy as np
 
-from cad.engine import build as engine_build
-from cad.engine import mesh
-from cad.engine.serve import Server
+from cad._engine import build as engine_build
+from cad._engine import mesh
+from cad._engine.serve import Server
 from tests.python.support.http_listener import listener
 
 
@@ -171,7 +171,7 @@ class MeshContractTest(unittest.TestCase):
 
 TURNED = """
 import build123d as bd
-from cad.engine import model
+from cad._engine import model
 
 
 @model("XBF/turned.xbf")
@@ -186,7 +186,7 @@ class OneKeyOneMeshTest(unittest.TestCase):
         that never ran the build holds -- give the same bytes, so the same mesh. The part's
         sub-shape locations move by a last bit at every read of its bytes: its raw bytes
         live and read back differ, and so did its meshes."""
-        from cad.engine import document
+        from cad._engine import document
 
         folder = Path(tempfile.mkdtemp(prefix="engine-mesh-")).resolve()
         self.addCleanup(shutil.rmtree, folder, ignore_errors=True)
@@ -203,7 +203,7 @@ class OneKeyOneMeshTest(unittest.TestCase):
 
 MODEL = """
 import build123d as bd
-from cad.engine import model
+from cad._engine import model
 
 
 @model("XBF/plate.xbf")
@@ -289,7 +289,7 @@ class FactsTest(unittest.TestCase):
 
 SOLIDS = """
 import build123d as bd
-from cad.engine import model
+from cad._engine import model
 
 
 @model("XBF/solids.xbf")

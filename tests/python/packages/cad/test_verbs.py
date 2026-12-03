@@ -2,7 +2,7 @@
 the earlier spellings they replace: each type's operations (``cad.xbf.export``, ``cad.stl.dfm``,
 ``cad.kicad_pcb.drc``, ...) and the file types' callable forms (``xbf(shape, path)``, ``step(shape, path)``), which
 answer as their verbs do and say once that they are deprecated, naming the verb -- where a program calls them, never
-where the library or the server calls its own (``cad._internal.aliases.spelled``, the one switch).
+where the library or the server calls its own (``cad._compat.aliases.spelled``, the one switch).
 
 Nothing here builds or needs the CAD kernel: the engine's verbs and the writers are stood in for where a call
 would reach them.
@@ -19,9 +19,10 @@ from pathlib import Path
 from unittest import mock
 
 import cad
-from cad._internal import aliases, verbs
+from cad._compat import aliases
+from cad._internal import verbs
 from cad._internal.refused import ArgumentRefused
-from cad.engine import api
+from cad._engine import api
 
 
 def _fresh(document_type: str, name: str) -> None:

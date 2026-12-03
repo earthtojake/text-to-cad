@@ -50,7 +50,7 @@ def location() -> Path:
     """Where the sidebar's views are kept: ``mcp/sidebar.json`` in the engine's folder (``places.engine_dir``), the
     folder every process of this user's finds and a sandboxed one can write. Nothing here is kept past the views'
     own lifetime, so nothing of it is the state folder's."""
-    from cad.engine.places import engine_dir
+    from cad._state.places import engine_dir
 
     return engine_dir() / "mcp" / FILE
 

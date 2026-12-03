@@ -174,7 +174,7 @@ class LauncherTest(unittest.TestCase):
         self.assertIn('already serves', self.launch('--port', str(first['port']+1), ok=False))
 
     def test_a_file_launched_lands_on_its_id_and_old_links_land_home(self):
-        from cad.engine.ids import file_id
+        from cad._engine.ids import file_id
 
         part = self.root / 'part.stl'
         part.write_text('solid x\nendsolid x\n', encoding='utf-8')

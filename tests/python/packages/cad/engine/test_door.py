@@ -1,4 +1,4 @@
-"""The engine's door (``cad.engine.door``): a hello's and a greeting's framing and protocol number, a
+"""The engine's door (``cad._engine.door``): a hello's and a greeting's framing and protocol number, a
 connection over a pair of named pipes, the owner and type check on a pair, and the sweep of a killed
 client's pair."""
 
@@ -25,7 +25,7 @@ class DoorTest(unittest.TestCase):
         self.clients.mkdir(mode=0o700)
 
     def open_door(self, serve) -> Path:
-        from cad.engine import door
+        from cad._engine import door
 
         path = self.folder / "x.door"
         opened = door.Door(path, lambda ident, protocol: door.answer(self.clients, ident, serve, protocol))
@@ -33,7 +33,7 @@ class DoorTest(unittest.TestCase):
         return path
 
     def test_a_hello_is_one_short_line_naming_an_id_and_its_protocol_and_0_8_s_bare_id_is_none(self) -> None:
-        from cad.engine import door
+        from cad._engine import door
 
         ident = "0123456789abcdef" * 2
         line = door.hello(ident)
@@ -51,7 +51,7 @@ class DoorTest(unittest.TestCase):
             self.assertIsNone(door.hello_protocol(other), other)
 
     def test_a_greeting_names_the_protocol_the_connection_speaks_and_0_8_s_bare_ok_is_none(self) -> None:
-        from cad.engine import door
+        from cad._engine import door
 
         self.assertEqual(door.greeting(1), b"ok 1\n")
         self.assertEqual(door.greeting(), b"ok 1\n")
@@ -69,7 +69,7 @@ class DoorTest(unittest.TestCase):
             self.assertIsNone(door.released(line), line)
 
     def test_the_daemon_greets_each_hello_in_the_protocol_it_spoke(self) -> None:
-        from cad.engine import door
+        from cad._engine import door
 
         path = self.open_door(lambda reader, writer: reader.readline())
         for protocol, greeting in ((1, b"ok 1\n"), (9, b"ok 1\n")):
@@ -89,7 +89,7 @@ class DoorTest(unittest.TestCase):
                 self.assertEqual(os.read(hold, 64), greeting, f"a protocol {protocol} hello")
 
     def test_a_client_refuses_a_greeting_it_does_not_speak_0_8_s_bare_ok_among_them(self) -> None:
-        from cad.engine import door
+        from cad._engine import door
 
         for greeting, protocol in ((b"ok 1\n", 1), (b"ok\n", None), (b"ok 2\n", None), (b"no\n", None)):
             def answer(ident: str, _protocol: int, greeting: bytes = greeting) -> None:
@@ -113,7 +113,7 @@ class DoorTest(unittest.TestCase):
             opened.close()
 
     def test_a_request_and_its_answers_cross_the_pair_and_either_side_leaving_is_the_other_s_end(self) -> None:
-        from cad.engine import door
+        from cad._engine import door
 
         served = threading.Event()
         seen: list[bytes] = []
@@ -146,7 +146,7 @@ class DoorTest(unittest.TestCase):
             self.assertEqual(connection.reader.read(), b"", "the daemon's side gone: end of file")
 
     def test_a_door_nobody_reads_answers_nothing_at_once(self) -> None:
-        from cad.engine import door
+        from cad._engine import door
 
         path = self.folder / "dead.door"
         os.mkfifo(path, 0o600)
@@ -158,7 +158,7 @@ class DoorTest(unittest.TestCase):
         self.assertFalse(door.answering(self.folder / "missing.door"))
 
     def test_a_daemon_that_dies_after_reading_the_hello_ends_the_client_s_wait(self) -> None:
-        from cad.engine import door
+        from cad._engine import door
 
         path = self.folder / "dying.door"
         os.mkfifo(path, 0o600)
@@ -182,7 +182,8 @@ class DoorTest(unittest.TestCase):
         self.assertEqual(list(self.clients.iterdir()), [])
 
     def test_a_client_says_its_own_hello_at_any_door_never_0_8_s_bare_one(self) -> None:
-        from cad.engine import client, door, places
+        from cad._engine import client, door
+        from cad._state import places
 
         heard: list[int] = []
 
@@ -201,7 +202,7 @@ class DoorTest(unittest.TestCase):
         self.assertEqual(heard, [door.DOOR_PROTOCOL] * 2)
 
     def test_a_clients_folder_opened_to_others_is_closed_again_and_connects(self) -> None:
-        from cad.engine import door
+        from cad._engine import door
 
         def serve(reader, writer) -> None:
             reader.readline()
@@ -219,7 +220,7 @@ class DoorTest(unittest.TestCase):
         self.assertEqual(self.clients.stat().st_mode & 0o777, 0o700)
 
     def test_a_pair_that_is_not_this_user_s_fifo_is_refused_and_never_served(self) -> None:
-        from cad.engine import door
+        from cad._engine import door
 
         served: list[int] = []
         ident = "ab" * 16
@@ -260,7 +261,7 @@ class DoorTest(unittest.TestCase):
 
 
     def test_a_pair_named_twice_is_answered_once(self) -> None:
-        from cad.engine import door
+        from cad._engine import door
 
         release = threading.Event()
         answered: list[int] = []
@@ -292,7 +293,7 @@ class DoorTest(unittest.TestCase):
         self.assertEqual(answered, [1])
 
     def test_the_sweep_takes_a_killed_client_s_old_pair_without_opening_it(self) -> None:
-        from cad.engine import door
+        from cad._engine import door
 
         old, young, held = "a" * 32, "b" * 32, "c" * 32
         for ident in (old, young, held):
@@ -318,7 +319,7 @@ class EntryDoor:
     loopback = False
 
     def setUp(self) -> None:
-        from cad.engine import door
+        from cad._engine import door
 
         self.folder = Path(tempfile.mkdtemp(prefix="entry-"))
         self.addCleanup(shutil.rmtree, self.folder, True)
@@ -328,7 +329,7 @@ class EntryDoor:
 
     def echo(self, reader, writer) -> None:
         """Each frame answered by a log frame and the frame back, its bytes included."""
-        from cad.engine import frames
+        from cad._engine import frames
 
         while (got := frames.read(reader)) is not None:
             message, payload = got
@@ -336,14 +337,14 @@ class EntryDoor:
             frames.write(writer, {"done": message}, payload)
 
     def opened(self, release: str | None = "0.12.0"):
-        from cad.engine import door
+        from cad._engine import door
 
         opening = door.open_at(self.folder, self.echo, release=release)
         self.addCleanup(opening.close)
         return opening
 
     def test_frames_cross_a_connection_and_the_greeting_names_the_release(self) -> None:
-        from cad.engine import door, frames
+        from cad._engine import door, frames
 
         opening = self.opened()
         self.assertEqual(opening.path, self.folder / ("port" if self.loopback else "door"))
@@ -355,7 +356,7 @@ class EntryDoor:
                                                               b"\x00bytes\n"))
 
     def test_connections_at_once_are_each_served(self) -> None:
-        from cad.engine import door, frames
+        from cad._engine import door, frames
 
         self.opened()
         connections = [door.dial_at(self.folder) for _ in range(3)]
@@ -368,7 +369,7 @@ class EntryDoor:
             self.assertEqual(frames.read(each.reader)[0], {"done": {"n": number}})
 
     def test_a_folder_with_no_door_or_one_closed_answers_nothing_at_once(self) -> None:
-        from cad.engine import door
+        from cad._engine import door
 
         self.assertIsNone(door.dial_at(self.folder, timeout=1))
         opening = self.opened()
@@ -388,7 +389,7 @@ class EntryDoorLoopbackTest(EntryDoor, unittest.TestCase):
     def test_a_connection_without_the_port_file_s_token_is_closed_before_it_is_served(self) -> None:
         import socket
 
-        from cad.engine import door
+        from cad._engine import door
 
         served: list[bytes] = []
         opening = door.open_at(self.folder, lambda reader, _writer: served.append(reader.read()), release="0.12.0")
@@ -407,7 +408,7 @@ class EntryDoorLoopbackTest(EntryDoor, unittest.TestCase):
         self.assertEqual(served, [])
 
     def test_a_bind_the_system_refuses_is_raised_so_the_caller_does_the_work_itself(self) -> None:
-        from cad.engine import door
+        from cad._engine import door
 
         with mock.patch.object(door.socket.socket, "bind", side_effect=PermissionError(1, "Operation not permitted")):
             with self.assertRaises(PermissionError):

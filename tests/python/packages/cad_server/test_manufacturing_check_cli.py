@@ -156,7 +156,7 @@ class ManufacturingCheckCommand(unittest.TestCase):
         error carries one, and a document the engine does not hold stays the command line's mistake."""
         from build123d import Box, export_step
 
-        from cad.engine import api, serve
+        from cad._engine import api, serve
 
         step = self.folder / "box.step"
         export_step(Box(20, 20, 15), str(step))
@@ -310,14 +310,14 @@ class ManufacturingCheckCommand(unittest.TestCase):
 
         from build123d import Box, export_step
 
-        from cad.engine import api
+        from cad._engine import api
         from cad_server._internal import base
 
         step = self.folder / "box.step"
         export_step(Box(20, 20, 15), str(step))
         elsewhere = self.folder / "copy.step"  # its own file: nothing kept of the first is its answer
         shutil.copyfile(step, elsewhere)
-        with mock.patch("cad.engine.client.connect", side_effect=AssertionError("asked another process")):
+        with mock.patch("cad._engine.client.connect", side_effect=AssertionError("asked another process")):
             code, here, _ = _run(str(step), "--process", "printing", "--json")
             self.assertEqual(code, 0, here)
             with mock.patch.object(api, "_carries_kernel", return_value=False), \
@@ -408,7 +408,7 @@ class ModelTest(unittest.TestCase):
 
     def test_a_model_given_no_process_is_checked_for_the_one_its_part_declares(self) -> None:
         """Reads the part's declared process back from the engine's document (the material's process survives
-        the xbf: ``cad.engine.document``). What the integration refuses once it has read the document -- an
+        the xbf: ``cad._engine.document``). What the integration refuses once it has read the document -- an
         option of another process -- and an id the engine does not hold are the command line's mistakes, exit 2,
         here and through the integration's environment alike."""
         import os

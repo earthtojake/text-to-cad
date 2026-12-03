@@ -44,7 +44,7 @@ class Kept:
 
 class LiveModelsTest(WorkerCase):
     def built(self) -> tuple[str, Path]:
-        from cad.engine import api
+        from cad._engine import api
 
         script = self.script("plate", textwrap.dedent(PLATE))
         report = api.build_script(script, progress=False)
@@ -54,7 +54,7 @@ class LiveModelsTest(WorkerCase):
         return built["id"], script.parent / "plate.xbf"
 
     def test_a_live_worker_s_document_is_its_file_its_state_and_its_parameters(self) -> None:
-        from cad.engine import record
+        from cad._engine import record
         from cad_server.engine.live import LiveModels
 
         ident, xbf = self.built()
@@ -85,8 +85,8 @@ class LiveModelsTest(WorkerCase):
         self.assertFalse(lease.exists())
 
     def test_a_preview_is_built_by_the_live_worker_and_none_is_asked_once_it_is_gone(self) -> None:
-        from cad.engine import api, record, workers
-        from cad.engine.parameters import ParameterRefused
+        from cad._engine import api, record, workers
+        from cad._engine.parameters import ParameterRefused
         from cad_server.engine.live import LiveModels, Previews
 
         ident, xbf = self.built()

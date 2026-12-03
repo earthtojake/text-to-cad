@@ -1,5 +1,5 @@
 """``cad run`` runs a program with its own folder LAST on the module search path (the library's
-``cad._internal.program``), and the engine's worker seats a model's folder so (``cad.engine.model.seat``):
+``cad._internal.program``), and the engine's worker seats a model's folder so (``cad._engine.model.seat``):
 a project's ``cad.py`` beside a model never stands in for the library, while the model's own modules
 still import by their names. A model script that would be imported under the library's name is refused,
 saying so, rather than replacing the library in the worker. A model that only reads a STEP, never importing

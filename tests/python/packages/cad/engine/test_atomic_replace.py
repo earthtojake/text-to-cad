@@ -10,7 +10,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from cad.engine import atomic_replace
+from cad._engine import atomic_replace
 
 
 def refusal(winerror: int) -> PermissionError:
@@ -141,8 +141,8 @@ class StagingTest(unittest.TestCase):
     def test_writers_never_write_through_or_move_a_link_left_at_a_predictable_name(self) -> None:
         import threading
 
-        from cad.engine import snapshot
-        from cad.engine.export import dxf
+        from cad._engine import snapshot
+        from cad._engine.export import dxf
 
         kept = self.folder / "kept.txt"
         kept.write_text("MARKER", encoding="utf-8")

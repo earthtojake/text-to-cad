@@ -28,7 +28,7 @@ import webbrowser
 from pathlib import Path
 from typing import Any, Callable
 
-from cad.engine import places
+from cad._state import places
 from cad_server.mcp.browser import OPEN, OPENED
 
 __all__ = ["OPEN", "OPENED", "deliver", "open_page", "transport_browser"]

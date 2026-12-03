@@ -573,7 +573,7 @@ class ShareTest(unittest.TestCase):
         _library(self.state, rows)
 
     def folder(self, target: str = "tetra.stl") -> Path:
-        from cad.engine.ids import file_id
+        from cad._engine.ids import file_id
         from cad_server import sharing
 
         return sharing.folder_of(file_id(self.base / target))
@@ -646,7 +646,7 @@ class ShareTest(unittest.TestCase):
                                  "delete": hashlib.sha256(record["delete"].encode()).hexdigest()})
         self.assertEqual(record["document"]["path"], str(self.base / "tetra.stl"))
         # Kept in the file's entry of the library, which holds the share's keys: this user's alone to read.
-        from cad.engine.ids import file_id
+        from cad._engine.ids import file_id
 
         library = json.loads((self.state / "library.json").read_text(encoding="utf-8"))
         self.assertEqual(library["files"][file_id(self.base / "tetra.stl")]["shares"],
@@ -753,7 +753,7 @@ class ShareTest(unittest.TestCase):
         self.assertEqual(found["edited"], [])
         self.assertEqual(found["document"]["path"], str(self.base / "tetra.stl"))
         # Named by its document's id, it is the same share, and the file itself goes.
-        from cad.engine.ids import file_id
+        from cad._engine.ids import file_id
 
         by_id = self.shared(target=file_id(self.base / "tetra.stl"))
         self.assertEqual((by_id["id"], by_id["again"], by_id["files"]["count"], by_id["sent"]["files"]),
@@ -813,7 +813,7 @@ class ShareTest(unittest.TestCase):
         # A ROS package in a checkout: its description in urdf/, its meshes in meshes/ beside it, one named by a path
         # out of urdf/ and one by package://. Both go, at their paths under the checkout;
         # imported elsewhere, the package keeps its folder's name, so both references find their files again.
-        from cad.engine import urdf_source
+        from cad._engine import urdf_source
 
         repo = self.base / "ros"
         package = _write(repo / "src" / "pkg", {"urdf/arm.urdf": ROS_URDF, "meshes/base.stl": STL,
@@ -912,7 +912,7 @@ class ShareTest(unittest.TestCase):
                     self.assertNotIn(source, data, path)
 
     def test_a_model_shared_with_no_source_is_its_xbf_alone_and_imports_back_as_that_file(self) -> None:
-        from cad.engine.ids import file_id
+        from cad._engine.ids import file_id
 
         workspace, project = self.project("workspace")
         ident = self.run_model(project)
@@ -1022,7 +1022,7 @@ class ShareTest(unittest.TestCase):
                          (found["id"], ["plate.xbf"], [], []))
 
     def test_a_model_shares_its_source_by_default_and_an_import_writes_it_to_build_again(self) -> None:
-        from cad.engine import previous
+        from cad._engine import previous
 
         workspace, project = self.project("sourced")
         _write(project, {"pyproject.toml": '[project]\nname = "plate"\nversion = "1"\n', ".gitignore": "*.log\n",
@@ -1109,7 +1109,7 @@ class ShareTest(unittest.TestCase):
         .xbf there at once with nothing run; a ref's selector the same in either. A link this computer has no copy of,
         its import's folder since gone too, is refused, as a ref's file, an inspect's document, a snapshot's source, an
         export's and a packet's input, in one line naming the import to make."""
-        from cad.engine.ids import file_id
+        from cad._engine.ids import file_id
         from cad_server.engine import cli
 
         workspace, project = self.project("linked")
@@ -1174,7 +1174,7 @@ class ShareTest(unittest.TestCase):
         self.assertEqual(record["id"], second["id"])
 
     def test_a_share_the_library_holds_without_its_keys_is_none_and_the_document_gets_a_new_share(self) -> None:
-        from cad.engine.ids import file_id
+        from cad._engine.ids import file_id
 
         ident = "0sHbv5_DYsmyh0xEOGyhAw"
         (self.state / "library.json").write_text(json.dumps({"schema": 1, "projects": {}, "files": {
@@ -1238,7 +1238,7 @@ class ShareTest(unittest.TestCase):
         self.assertEqual((by_view.returncode, json.loads(by_view.stdout)["deleted"]), (0, True))
         self.assertEqual(self.kept(), [])
         # By its document's id, the share of the file it is of.
-        from cad.engine.ids import file_id
+        from cad._engine.ids import file_id
 
         self.shared()
         by_id = self.cad("delete", file_id(self.base / "tetra.stl"), "--yes", "--json")
@@ -1319,7 +1319,7 @@ class ShareTest(unittest.TestCase):
         # where its files are, which names the share by its id's SHA-256. The engine's lock is the one file
         # passed over: the running engine holds its first byte locked, which Windows will not let another process
         # read, and it holds no byte of a share (``places.lock``).
-        from cad.engine import places
+        from cad._state import places
 
         locked = Path(self.given["CAD_ENGINE_DIR"]) / f"{places.NAME}.lock"
         self.shared()
@@ -1880,7 +1880,7 @@ class ImportTest(unittest.TestCase):
     def recorded(self, path: Path | str, *, service: str | None = None, expires: str = "2030-01-08T00:00:00Z") -> None:
         """This computer's share, as ``cad share`` keeps it in the library: of the file at ``path``, at ``service``
         (the share's own by default), expiring at ``expires``."""
-        from cad.engine.ids import file_id
+        from cad._engine.ids import file_id
 
         share = self.share
         service = service or share.service

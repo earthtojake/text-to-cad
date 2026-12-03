@@ -20,7 +20,7 @@ SIZE = (320, 240)
 BENCH = """
 import build123d as bd
 from cad.build123d import mechanism_state
-from cad.engine import paint, model
+from cad._engine import paint, model
 from bd_materials import FinishedMaterial, metals, plastics, glass
 from bd_materials.core import RangeMaterial
 from threejs_materials import PbrProperties
@@ -102,7 +102,7 @@ def shapes(structure: dict) -> int:
 
 
 def build(folder: Path, source: str, name: str) -> Path:
-    from cad.engine import build as engine_build
+    from cad._engine import build as engine_build
 
     script = folder / f"{name}.py"
     script.write_text(textwrap.dedent(source), encoding="utf-8")
@@ -113,7 +113,7 @@ def build(folder: Path, source: str, name: str) -> Path:
 
 def served(document: Path) -> tuple[dict, dict[str, bytes]]:
     """The document as the engine serves it, and every part's buffer, meshed in this process."""
-    from cad.engine.serve import Server
+    from cad._engine.serve import Server
 
     server = Server(mesh_mode="inline")
     try:

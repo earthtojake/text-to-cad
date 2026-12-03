@@ -337,7 +337,7 @@ std::optional<Mechanism> read(const TDF_Label& main, const std::map<std::string,
 
 // --- mechanism.block ---
 
-// The dot of two 3-vectors, as cad's engine takes it (cad/engine/arithmetic.py: in index order, never fused), and the
+// The dot of two 3-vectors, as cad's engine takes it (cad/_engine/arithmetic.py: in index order, never fused), and the
 // norm, the square root of it.
 double dot3(const double a[3], const double b[3]) { return (a[0] * b[0] + a[1] * b[1]) + a[2] * b[2]; }
 

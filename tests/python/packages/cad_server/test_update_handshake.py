@@ -137,7 +137,7 @@ def surface() -> dict:
     """The handshake as this source tree has it."""
     from cad_server._internal import installations, releases
     from cad_server.cli import setup as setup_cli
-    from cad.engine import client
+    from cad._engine import client
     from cad_server.engine import service, state as engine_state
     from cad_server.viewer.engine_app import EngineApp
 

@@ -14,7 +14,7 @@ A spelling the command had (``cad xbf export``, ``cad urdf validate``, ``cad kic
 ``cad export BOARD DIR --to KIND``) runs nothing: it is answered in one line with the spelling it has now, exit 2
 (``_hint``, one table: ``_RENAMED``, ``_BARE``, ``_OPERATIONS_NOW`` and ``_KICAD_EXPORT``).
 
-A command that reaches the server holds it to its own release (``cad.engine.client.RELEASE``): one of another
+A command that reaches the server holds it to its own release (``cad._engine.client.RELEASE``): one of another
 release is refused in one line, but one that finds none, or an older one, while cad's own update switches releases
 waits for the next (``client.SWITCHING``). The server's own commands are not held to it (``_ANY_RELEASE``). Every
 command's client launches no server while cad's own update switches away from its release (``client.LEAVING``).
@@ -356,7 +356,7 @@ def _main(argv: list[str], *, whole: bool = False) -> int:
     if argv[0] in {"-V", "--version"}:
         # The version this is, as doctor's header says it: a development build's name (0.8.0-dev.<stamp>), else
         # the release's (``places.installation``).
-        from cad.engine.places import installation
+        from cad._state.places import installation
 
         sys.stdout.write(f"cad {installation()}\n")
         return 0
@@ -395,9 +395,9 @@ def _command(command: str, entry: tuple[str, str], rest: list[str], helping: boo
         _tell()
     from cad_server._internal.attach import when
 
-    when("cad.engine.client", _stand_by)  # as the client is imported, if it is: a command imports no more
+    when("cad._engine.client", _stand_by)  # as the client is imported, if it is: a command imports no more
     if command not in _ANY_RELEASE:
-        when("cad.engine.client", _hold_to_release)
+        when("cad._engine.client", _hold_to_release)
     behind = told and command not in _UNSAID_BEHIND
     try:
         code = _run(command, entry[0], rest)
@@ -449,7 +449,7 @@ def _in_use(command: str, whole: bool):
 
 def _stand_by(client) -> None:
     """This command's client launches no server while cad's own update switches away from this release
-    (``cad.engine.client.LEAVING``: ``auto_update.leaving``): the next server is the update's to start. Every
+    (``cad._engine.client.LEAVING``: ``auto_update.leaving``): the next server is the update's to start. Every
     command's, the server's own too (``cad server start``, ``cad mcp``), which are the ones that start one."""
     from cad_server._internal.auto_update import leaving
 
@@ -457,9 +457,9 @@ def _stand_by(client) -> None:
 
 
 def _hold_to_release(client) -> None:
-    """This command's client holds the server it reaches to this release (``cad.engine.client.RELEASE``), and waits
+    """This command's client holds the server it reaches to this release (``cad._engine.client.RELEASE``), and waits
     for the next where cad's own update is switching releases (``client.SWITCHING``: ``auto_update.switching``)."""
-    from cad.engine.previous import version
+    from cad._engine.previous import version
     from cad_server._internal.auto_update import switching
 
     client.RELEASE = version()
@@ -507,7 +507,7 @@ def _report(error: Exception) -> None:
     report(error, "command", handled=False)
 
 
-# Commands that reach a server of any release (``cad.engine.client.RELEASE``): the server's own -- which start this
+# Commands that reach a server of any release (``cad._engine.client.RELEASE``): the server's own -- which start this
 # release's in place of another's, stop whichever runs, and say which runs --, `mcp`, which serves the CAD app at its own
 # release and starts a viewer of whatever release (``cad_mcp.serve.viewer_command``), those that only ask whether one runs, and which (`doctor`, `cache`), and
 # `update auto` and `plugin`, whose switches are the person's, kept for every release, which any server that knows how
@@ -621,7 +621,7 @@ def _drain() -> None:
     -- counted now, by the person's settings (``engine_telemetry.drain_facts``), where any wait: a command reads one
     folder, imports nothing more where it is empty, and never fails for it."""
     try:
-        from cad.engine import facts
+        from cad._engine import facts
 
         if not any(name.endswith(".json") for name in os.listdir(facts.folder())):
             return

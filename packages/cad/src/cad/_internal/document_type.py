@@ -14,14 +14,14 @@ What is done to a document is a verb's, the library's and the command's alike: `
 type's operations under its own name (``cad.step.export``, ``cad.stl.dfm``, ``cad.urdf.validate``,
 ``cad.kicad_pcb.drc``) are their earlier spellings, aliases of the verbs (``verbs.per_type``), as is a file
 type's call given a shape (``step(shape, "crate.step")`` is ``cad.export``'s, ``xbf(shape, "crate.xbf")``
-``cad.save``'s): each answers as before and says once that it is deprecated (``cad._internal.aliases``).
+``cad.save``'s): each answers as before and says once that it is deprecated (``cad._compat.aliases``).
 
 Everything loads on first use: ``import cad`` imports no CAD kernel. A source of another type is
 refused by name before anything runs: a file of another type (``cad.stl.export("part.glb", ...)``: that's
 a glb's), a model's handle or document id given to a file's type (that's ``cad.xbf``'s), and a file
 given to ``cad.xbf`` but the one a model is saved as, its ``.xbf``: ``cad.xbf`` is a document the engine
 holds or that file, and its operations run on the file as the file it is. ``cad.model``, its earlier spelling,
-is an alias of ``cad.xbf`` (``cad._internal.aliases``).
+is an alias of ``cad.xbf`` (``cad._compat.aliases``).
 """
 
 from __future__ import annotations
@@ -36,8 +36,8 @@ __all__ = ["DocumentType", "XbfType", "bind", "is_file", "refuse_other"]
 
 # A type's reader: the function that reads a file of it into a model. ``xbf``'s reads the .xbf a model is
 # saved as.
-_READERS = {"step": "cad.engine.model.read_step", "xbf": "cad.engine.model.read_xbf",
-            "stl": "cad.engine.reader.read_mesh"}
+_READERS = {"step": "cad._engine.model.read_step", "xbf": "cad._engine.model.read_xbf",
+            "stl": "cad._engine.reader.read_mesh"}
 
 
 class DocumentType(types.ModuleType):
@@ -55,16 +55,16 @@ class DocumentType(types.ModuleType):
         """``@<type>("out.<ext>", name=...)`` (or ``@<type>(out="out.<ext>")``, the decorator's 0.10 signature):
         declare the file a model writes, of this type, and nothing else; with no path (``@<type>``, ``@<type>()``),
         ``<name>.<ext>`` beside the script, the model's ``name=`` or its function's. Given a shape first
-        (``<type>(shape, "out.<ext>")``), write that file of it now (``cad.engine.api.write_shape``)."""
+        (``<type>(shape, "out.<ext>")``), write that file of it now (``cad._engine.api.write_shape``)."""
         entry = self.entry
         if not entry.decorator:
             how = (f"; a file of it is changed in place with `with cad.{entry.id}.edit(path) as {entry.edit.noun}:`"
                    if entry.edit is not None else "")
             raise TypeError(f"cad.{entry.id} has no decorator: a {entry.title} is authored, not made by a model{how}")
-        from cad.engine import model
+        from cad._engine import model
 
         if model._given(target, file, out)[2] is not None:
-            from cad._internal.aliases import spelled
+            from cad._compat.aliases import spelled
 
             spelled(f"cad.{entry.id}(shape, ...)", f"cad.export(shape, 'part{entry.suffix}')")
 
@@ -89,7 +89,7 @@ class DocumentType(types.ModuleType):
             return value
         if name.startswith("__"):
             raise AttributeError(name)
-        from cad._internal.aliases import lookup
+        from cad._compat.aliases import lookup
 
         try:
             return lookup(self.__name__, name)
@@ -128,8 +128,8 @@ def refuse_other(document_type: str, source: Any) -> str:
     entry = DOCUMENT_TYPES[document_type]
     if isinstance(source, (str, os.PathLike)):
         text = os.fspath(source)
-        from cad.engine.addresses import parts
-        from cad.engine.ids import is_id
+        from cad._engine.addresses import parts
+        from cad._engine.ids import is_id
 
         named = parts(text)[0]  # a FILE#REF's file, a path that holds a '#' itself whole
         if is_id(named):
@@ -156,8 +156,8 @@ def is_file(source: Any) -> bool:
     its document id): a model's operation given its ``.xbf`` reads the file as the file it is."""
     if not isinstance(source, (str, os.PathLike)):
         return False
-    from cad.engine.addresses import parts
-    from cad.engine.ids import is_id
+    from cad._engine.addresses import parts
+    from cad._engine.ids import is_id
 
     return not is_id(parts(os.fspath(source))[0])
 
@@ -171,15 +171,15 @@ def _what(source: Any) -> str:
 class XbfType(DocumentType):
     """``cad.xbf``: the document type of the ``.xbf`` a model is saved as, which the engine also holds by its id. Its
     decorator is the engine's model declaration itself, and its script declares its parameters with it (``xbf.param``,
-    ``cad.engine.parameters.param``: the standard library alone, so ``import cad`` stays kernel-free). ``cad.model``,
-    its earlier spelling, is a module alias of it (``cad._internal.aliases``)."""
+    ``cad._engine.parameters.param``: the standard library alone, so ``import cad`` stays kernel-free). ``cad.model``,
+    its earlier spelling, is a module alias of it (``cad._compat.aliases``)."""
 
     _declarations = ("param",)
 
     def __getattr__(self, name: str) -> Any:
         if name == "param":
             # The function itself, never a wrapper: it reads the frame that calls it (a module's top level).
-            from cad.engine.parameters import param
+            from cad._engine.parameters import param
 
             self.__dict__[name] = param
             return param
@@ -189,12 +189,12 @@ class XbfType(DocumentType):
                  name: str | None = None, animations: Any = None) -> Any:
         """``@xbf``, ``@xbf(name=...)`` or ``@xbf("XBF/arm.xbf")``: declare a model and the ``.xbf`` each
         run saves it as, at its path relative to the script, else ``<name>.xbf`` beside it
-        (``cad.engine.model.model``). A shape a program holds is saved as a model by ``cad.save(shape,
+        (``cad._engine.model.model``). A shape a program holds is saved as a model by ``cad.save(shape,
         "plate.xbf")``."""
-        from cad.engine import model
+        from cad._engine import model
 
         if model._given(target, file, out)[2] is not None:
-            from cad._internal.aliases import spelled
+            from cad._compat.aliases import spelled
 
             spelled("cad.xbf(shape, ...)", "cad.save(shape, 'part.xbf')")
         return model.model(target, file, out=out, name=name, animations=animations)
