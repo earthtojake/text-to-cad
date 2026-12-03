@@ -56,7 +56,10 @@ class ViewerSettingsTest(unittest.TestCase):
     def test_the_theme_is_none_until_chosen_then_kept_for_every_view(self) -> None:
         self.assertEqual(self.request("GET")[1]["theme"], {"mode": None})
         self.assertEqual(self.request("PUT", {"theme": {"mode": "sepia"}})[0], 400)
-        self.assertEqual(self.request("PUT", {"theme": {"mode": None}})[0], 400)
+        self.assertEqual(self.request("PUT", {"theme": {"mode": "dark", "colour": 1}})[0], 400)
+        # None chosen, put back as it was read: nothing changes, and nothing is written.
+        self.assertEqual(self.request("PUT", {"theme": {"mode": None}})[1]["theme"], {"mode": None})
+        self.assertNotIn("theme", self.kept())
         status, answer = self.request("PUT", {"theme": {"mode": "dark"}})
         self.assertEqual((status, answer["theme"]), (200, {"mode": "dark"}))
         self.assertEqual(self.kept()["theme"], {"mode": "dark"})
