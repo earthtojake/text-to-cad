@@ -148,6 +148,7 @@ class Reading:
         is written under ``self.lock``, held while the folder goes: a write in flight lands first and is removed
         with it, and one after finds no folder (``set`` passes over that), so nothing is left either way."""
         self.retire()
+        record.let_go_of_output()
         with self.serial, self.lock:
             self.held.let_go()
 

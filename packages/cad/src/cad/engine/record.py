@@ -115,6 +115,22 @@ def _members(kind: str) -> Path:
     raise ValueError(f"the record keeps workers and readers, not {kind!r}")
 
 
+
+def let_go_of_output() -> None:
+    """A member leaving lets go of its folder's ``stderr.log``, which its standard output and error are from its start
+    (``workers``' spawn): on Windows, where no file a process holds open is removed, they are the null device from
+    here, or its folder would stay when its entry is let go, counted as starting for a while. Elsewhere nothing."""
+    if os.name != "nt":
+        return
+    try:
+        null = os.open(os.devnull, os.O_WRONLY)
+        os.dup2(null, 1)
+        os.dup2(null, 2)
+        os.close(null)
+    except OSError:
+        pass
+
+
 def entry(key: str, kind: str = WORKERS) -> Entry:
     """The entry of ``kind`` named ``key``; ``ValueError`` for a key that is no folder's name."""
     if not _NAME.fullmatch(key):
