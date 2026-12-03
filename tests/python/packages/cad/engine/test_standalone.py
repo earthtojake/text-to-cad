@@ -31,9 +31,10 @@ LIBRARIES = {"OCP", "build123d", "bd_materials", "threejs_materials", "numpy", "
 # export writes and checks a drawing with (the viewer's DXF pane draws in the page, by cad-occt's module); and
 # cad-occt, a required dependency, whose library the server's pools read kernel files and a still's DXF through
 # (``serve.py``'s jobs, in those processes alone), a file's still is read, meshed and drawn by in software
-# (``render/stills.py``, ``render/core.py``), and a verb's default STEP, STL, 3MF and GLB are written by (``api.py``).
+# (``render/stills.py``, ``render/core.py``), a verb's default STEP, STL, 3MF and GLB are written by (``api.py``), and
+# a mesh file is written as another by (``export/__init__.py``).
 BESIDES = {"export/dxf.py": {"ezdxf"}, "serve.py": {"cad_occt"}, "render/stills.py": {"cad_occt"},
-           "render/core.py": {"cad_occt"}, "api.py": {"cad_occt"}}
+           "render/core.py": {"cad_occt"}, "api.py": {"cad_occt"}, "export/__init__.py": {"cad_occt"}}
 
 
 def library_files() -> list[Path]:
