@@ -332,6 +332,9 @@ class CadApp:
     # The link for the engine's page (``GET /api/local/link``): the page's own address
     # (``EngineApp.default_app``) and a CAD app card's Copy link (``mcp/http.py``). None: no link here.
     issue_link = None
+    # Whether the web viewer's update button is offered (``engine_facts``): never by the router ``cad mcp`` serves the
+    # CAD app with, whose release is the agent app's plugin's.
+    updates = True
 
     def __init__(self, server, *, host: str, port: int, dist_dir: str = "", start: str | None = None,
                  identity: str | None = None):
@@ -1066,13 +1069,19 @@ class CadApp:
         route (``POST /api/local/update``) say them: this start of it (``instance``: a page that sees another one is
         served by an engine that restarted), the code and client it runs (``identityToken``), its ``release`` (a page
         that followed an update reloads once it is another), what the update button shows (``update``:
-        ``auto_update.button``, null where cad cannot update itself) and the project's notices for this cad, each a
-        card until the person dismisses it (``notices``: ``notices.for_viewer``, ``[{id, text, url?}]``)."""
+        ``auto_update.button``, null where cad cannot update itself, and always for the CAD app -- an MCP session's
+        request, or a router that serves the CAD app alone (``updates``) --, whose release follows the agent app's
+        plugin) and the project's notices for this cad, each a card until the person dismisses it (``notices``:
+        ``notices.for_viewer``, ``[{id, text, url?}]``)."""
         from cad_server import notices
-        from cad_server._internal import auto_update
 
+        update = None
+        if self.updates and _CALLER.get() is None:
+            from cad_server._internal import auto_update
+
+            update = auto_update.button()
         return {"instance": INSTANCE, "identityToken": self.identity_token, "release": _release(),
-                "update": auto_update.button(), "notices": notices.for_viewer()}
+                "update": update, "notices": notices.for_viewer()}
 
     def home_read(self, place, q: str = "") -> dict:
         """``GET /api/home?place=<place>[&q=<words>]``: the place's read (``home.read``, which the watcher's ``home``

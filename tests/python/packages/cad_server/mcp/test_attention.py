@@ -1,8 +1,8 @@
-"""What cad needs, told to the agent in the MCP channel (``cad_server.mcp.server.attention``): a global install behind
-the newest release of its major whose update failed, cannot begin, is turned off or has not happened for days, and
-each of the project's notices that applies; one line each, in the words the ``cad`` command says them, in the
-initialize answer's instructions and once a session on the first result of a tool the agent calls. Nothing where all
-is well. No test reaches the network: the feed is handed in."""
+"""What cad needs, told to the agent in the MCP channel (``cad_server.mcp.server.attention``): each of the project's
+notices that applies, one line each, in the words the ``cad`` command says them, in the initialize answer's
+instructions and once a session on the first result of a tool the agent calls. Never a line about updating, however
+far behind cad is and whatever its updates did: the CAD app's release is the agent app's plugin's. Nothing where all is
+well. No test reaches the network: the feed is handed in."""
 
 from __future__ import annotations
 
@@ -25,7 +25,6 @@ from tests.python.support.mcp_session import session
 RECEIPT = '[tool]\nrequirements = [{ name = "cad" }]\nentrypoints = [{ name = "cad" }]\n'
 NOTICE = {"id": "install-moved", "below": "0.2.0", "text": "cad now installs another way: run the install command again.",
           "url": "https://texttocad.dev/docs/install"}
-BEHIND = "cad 0.2.0 is out and this is 0.1.0: `cad update` updates it"
 T0 = 1_000_000.0
 
 
@@ -55,51 +54,26 @@ class Case(unittest.TestCase):
 
 
 class AttentionTest(Case):
-    def test_nothing_where_all_is_well(self) -> None:
+    def test_never_an_update_line_however_cad_stands(self) -> None:
         self.known = {"latest": "0.1.0", "lines": {"0": "0.1.0"}}
-        self.assertEqual(mcp.attention(T0), [], "current")
+        self.assertEqual(mcp.attention(), [], "current")
         self.known = {"latest": "0.2.0", "lines": {"0": "0.2.0"}}
-        self.assertEqual(mcp.attention(T0), [], "a release out today: the update comes by itself")
+        self.assertEqual(mcp.attention(), [], "behind")
         self.failed()
-        with mock.patch.object(updates, "checking", return_value=False):
-            self.assertEqual(mcp.attention(T0), [], "the check turned off for this process")
-        with mock.patch.object(auto_update, "underway", return_value={"at": T0}):
-            self.assertEqual(mcp.attention(T0), [], "an update underway")
-        (self.tool / "uv-receipt.toml").unlink()
-        self.assertEqual(mcp.attention(T0), [], "no global install: it never updates itself")
-        with mock.patch.object(updates, "feed", side_effect=RuntimeError("x")):
-            self.assertEqual(mcp.attention(T0), [], "never raises")
-
-    def test_behind_for_days_the_stayed_behind_line_every_session(self) -> None:
-        self.assertEqual(mcp.attention(T0), [], "first seen behind: noted")
-        later = T0 + 3 * auto_update.DAY
-        self.assertEqual(mcp.attention(later), [BEHIND])
-        self.assertEqual(mcp.attention(later + 60), [BEHIND], "each session, though the command line said it today")
-
-    def test_a_failed_or_blocked_update_at_once_with_its_advice(self) -> None:
-        self.failed()
-        self.assertEqual(mcp.attention(T0), [
-            "this cad is 0.1.0 and has not been able to update itself to 0.2.0 (the disk is full): free room on the "
-            "disk, then cad tries again by itself; `cad update` tries now"])
-        (self.state / auto_update.RECORD).unlink()
-        with mock.patch.object(auto_update, "pinned", return_value=True):
-            self.assertEqual(mcp.attention(T0), [
-                f"this cad is 0.1.0 and cannot update itself to 0.2.0 ({auto_update.in_words('pinned')}): to have cad "
-                "update itself again, install it unpinned: `uv tool install --force cad`"])
-        self.failed("packaged")
-        self.assertIn("run `cad update` in a terminal", mcp.attention(T0)[0], "refused inside an app package")
-
-    def test_automatic_updates_off_the_agent_asks_first(self) -> None:
+        self.assertEqual(mcp.attention(), [], "its last update failed")
         auto_update.change(False)
-        self.assertEqual(mcp.attention(T0), [
-            "cad 0.2.0 is out and this is 0.1.0, and automatic updates are off (`cad update auto`): ask the user before "
-            "running `cad update`"])
+        self.assertEqual(mcp.attention(), [], "automatic updates off")
+        with mock.patch.object(updates, "feed", side_effect=RuntimeError("x")):
+            self.assertEqual(mcp.attention(), [], "never raises")
 
     def test_each_notice_that_applies_as_the_viewer_gets_it(self) -> None:
         self.known = {"latest": "0.1.0", "lines": {"0": "0.1.0"}, "notices": [NOTICE]}
         said = [f"{NOTICE['text']} ({NOTICE['url']})"]
-        self.assertEqual(mcp.attention(T0), said)
-        self.assertEqual(mcp.attention(T0), said, "every session: no daily record is read or written")
+        self.assertEqual(mcp.attention(), said)
+        self.assertEqual(mcp.attention(), said, "every session: no daily record is read or written")
+        self.known = {"latest": "0.2.0", "lines": {"0": "0.2.0"}, "notices": [NOTICE]}
+        self.failed()
+        self.assertEqual(mcp.attention(), said, "behind, and its update failed: the notice alone")
 
 
 class ChannelTest(Case):
@@ -122,6 +96,7 @@ class ChannelTest(Case):
         return [part["text"] for part in result["content"]]
 
     def test_said_in_the_instructions_and_once_on_the_agent_s_first_call(self) -> None:
+        self.known = {"latest": "0.2.0", "lines": {"0": "0.2.0"}, "notices": [NOTICE]}
         self.failed()
         server = self.server()
         block = "cad needs attention:\n- " + mcp.attention()[0]
@@ -132,7 +107,8 @@ class ChannelTest(Case):
             self.assertEqual(self.call(self.server(), "cad_view"), ["seen", block], "a new session: again")
 
     def test_nothing_where_all_is_well(self) -> None:
-        self.known = {"latest": "0.1.0", "lines": {"0": "0.1.0"}}
+        self.known = {"latest": "0.2.0", "lines": {"0": "0.2.0"}}
+        self.failed()
         server = self.server()
         self.assertEqual(self.greet(server)["instructions"], mcp.INSTRUCTIONS)
         with mock.patch.object(mcp.Server, "_tool_cad_view", lambda *_: mcp._text("seen")):

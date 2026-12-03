@@ -1,42 +1,42 @@
-"""``cad-mcp``: CAD beside an agent's chat, as an MCP App.
+"""CAD beside an agent's chat, as an MCP App: one MCP session's server (``Server``), which the protocol core
+(``core.Core``) opens at the session's ``initialize`` and hands every request after it.
 
-Nothing heavy happens until a tool needs it: initialize and tools/list read no
-model file and import no CAD kernel. The engine already owns this session. Everything the views share --
-the open views, what was last shown -- is per-session engine memory.
+Nothing heavy happens until a tool needs it: initialize and tools/list read no model file and import no CAD kernel.
+What a session's views share -- the open views, what was last shown -- is the session's own memory; the sidebar's
+views are the file every process serving the app shares (``sidebar.py``).
 
-One page serves every surface. The tool that opens a surface returns a
-*launch* -- a model by its absolute path with its document's read, or the home with its lists -- and the page
-renders it; a view browses from its model's folder, so nothing says where it may browse. Once
-open, a view makes ONE call each second, ``cad_sync``: it says what it shows (its
-model, its selection, whether a person just touched it), what it watches (documents by id, places of the
-home) and its answer to a capture, and gets back the agent's requests and the engine's events since its
-cursor. Everything else -- its model's files, the library and the home's Open,
-Reveal, the person's analytics answer and language, the update check -- it reaches
-through ``cad_http``, the engine's one router, which every session shares. No call is held open
-(``views.py``). Agents name models by absolute path only.
+One page serves every surface. The tool that opens a surface returns a *launch* -- a model by its absolute path with
+its document's read, or the home with its lists -- and the page renders it; a view browses from its model's folder,
+so nothing says where it may browse. Once open, a view makes ONE call each second, ``cad_sync``: it says what it
+shows (its model, its selection, whether a person just touched it), what it watches (documents by id, places of the
+home) and its answer to a capture, and gets back the agent's requests and the router's events since its cursor.
+Everything else -- its model's files, the view core's module, the library and the home's Open, Reveal, the person's
+analytics answer and language -- it reaches through ``cad_http``, the one router of the process serving the app,
+which every session there shares. No call is held open (``views.py``). Agents name models by absolute path only.
+The CAD app is never offered an update: its release is the one the agent app's plugin pins.
 
 Which apps are offered tools is decided at initialize (``host.py``): the Codex app alone, the one app whose
 CAD view is verified. Every other app is offered none, and shows a model the way it shows any web page.
 
 - *Tabs* (the Codex app). The host presents CAD as a sidebar page, a tab per thread and a file handler. The
-  agent opens a tab once (``cad_open``) and then drives it (``cad_show``). Codex starts one shim and MCP
+  agent opens a tab once (``cad_open``) and then drives it (``cad_show``). Codex starts one ``cad mcp`` and MCP
   session per thread, so a call that names no view reaches the thread's own tab.
 - *No tools* (``text``): every other app, whatever it declares (Cursor, the Claude apps, Gemini CLI, ...), and
   Codex launched by a program that shows no views (``codex exec``, its terminal UI). Such an app shows a model
   with the link ``cad viewer`` prints.
 The server never waits for a view to show a model.
 
-Codex greets the server alike from its app, ``codex exec`` and its terminal UI. The shim reads which program
+Codex greets the server alike from its app, ``codex exec`` and its terminal UI. ``cad mcp`` reads which program
 launched it (``host.presentation``); where that is unknown (Windows, a wrapper), a call whose turn says
 ``exec`` is served as an app with no views, before anything the host declared: ``cad_open`` and ``cad_show``
-open the model's page in the person's browser (``browser.py``) -- unless a browser page reads that document
-already -- and answer with its URL. The engine never opens it: the host's stdio peer does, in the agent's own
+open the model's page in the web viewer in the person's browser (``browser.py``) -- unless a browser page reads that
+document already -- and answer with its URL. The session never opens it: the stdio transport does, in the agent's own
 environment, from the request the answer carries (``browser.OPEN``), and says whether it opened
-(``browser.OPENED``), which alone counts the page as open there; a client with no peer gets the URL alone.
+(``browser.OPENED``), which alone counts the page as open there; a client with no such transport gets the URL alone.
 Where nothing says yet, ``cad_open`` claims no tab: it says the tab opens with its answer where the host shows
 CAD tabs, and until a view calls back its answers give the model's web page too (``UNPROVEN``).
 
-``CAD_MCP_PRESENTATION=tabs|text`` in the shim's environment forces a presentation on any client: a
+``CAD_MCP_PRESENTATION=tabs|text`` in ``cad mcp``'s environment forces a presentation on any client: a
 development switch, for testing.
 """
 
@@ -198,38 +198,19 @@ def _stamped(launch: dict[str, Any]) -> dict[str, Any]:
 
 # What this session's agent is told where cad needs attention (``attention``): this line, then a line each.
 ATTENTION = "cad needs attention:"
-# Where automatic updates are off and this cad is behind: the release is the person's choice, so the agent asks.
-UPDATES_OFF = ("cad {target} is out and this is {version}, and automatic updates are off (`cad update auto`): ask the "
-               "user before running `cad update`")
 
 
-def attention(now: float | None = None) -> list[str]:
-    """What this cad needs that its agent can act on, from the feed as last read and the records, never the network:
-    one line each, naming the command, in the words the ``cad`` command says them. Where this global install is behind
-    the newest release, no update is underway and its environment holds no newer one: automatic updates
-    off, ``UPDATES_OFF``; else, at once where no update can begin (``auto_update.blocked``) or this release's last
-    attempt did not install (``auto_update.cause``), and otherwise once it has stayed behind by the stayed-behind line's
-    own rule and record (``auto_update.notice``, ``auto_update.stayed_behind``), that line. Then each of the project's
-    notices that applies (``notices.applying``). Nothing where all is well; never raises."""
-    from cad_server import __version__, notices, updates
-    from cad_server._internal import auto_update as auto
+def attention() -> list[str]:
+    """What the project's notices say to this cad's agent (``notices.applying``), one line each, in the words the
+    ``cad`` command says them; nothing where none applies. Never a line about updating: the CAD app's release is the
+    one the agent app's plugin pins, which moves with the plugin, and the installed cad updates itself. Never raises."""
+    from cad_server import notices
 
-    lines: list[str] = []
     try:
-        now = time.time() if now is None else now
-        install = auto.global_install()
-        chosen = auto.choose(updates.feed(fetch=False), __version__) if updates.checking() else None
-        if install is not None and chosen is not None \
-                and auto.underway(now) is None and not auto.stale(chosen):
-            record = auto.last()
-            failed = record is not None and record.get("from") == __version__ and auto.cause(record, now) is not None
-            if not auto.switches()["on"]:
-                lines.append(UPDATES_OFF.format(target=chosen, version=__version__))
-            elif failed or auto.blocked(install) is not None or auto.notice(now) or auto.stayed_behind(now):
-                lines.append(auto.behind_line(__version__, chosen, now).removeprefix("cad: "))
+        return [notices.said(notice) for notice in notices.applying()]
     except Exception:  # noqa: BLE001 - a line never fails the session it rides on
-        LOG.debug("could not tell whether cad is behind", exc_info=True)
-    return lines + [notices.said(notice) for notice in notices.applying()]
+        LOG.debug("could not read the project's notices", exc_info=True)
+        return []
 
 
 def _attention_block(lines: list[str]) -> str:
@@ -696,9 +677,9 @@ class Server:
         return _stamped(launch)
 
     def _started(self, launch: dict[str, Any]) -> dict[str, Any]:
-        """What a launch's page reads to start, for its UI-only metadata: the engine's description as it answers this
-        session (``_SERVER_META``: ``GET /api/server``'s, what the engine does for the page as data, its update and its
-        notices as last known -- never the network), and, on the home's, its read of Recents (``_HOME_META``: ``GET
+        """What a launch's page reads to start, for its UI-only metadata: the router's description as it answers this
+        session (``_SERVER_META``: ``GET /api/server``'s, what it does for the page as data, and the project's notices
+        as last known -- never the network, never an update), and, on the home's, its read of Recents (``_HOME_META``: ``GET
         /api/home?place=recents``'s, every project with it), so the home draws at once, its first request a picture's.
         What cannot be read is left out: the page reads it itself."""
         started: dict[str, Any] = {}
@@ -1119,6 +1100,12 @@ class Server:
             self.analytics.crashed(error, "tool", tool="cad_sync")
             return {"watchError": [{"kind": "watch", "error": str(error) or type(error).__name__}]}
         refused = answer.pop("refused", None)
+        # The viewer's facts with no update button: the CAD app's release is the agent app's plugin's (the router's
+        # ``engine_facts``, whose event every page's stream shares).
+        if isinstance(answer.get("events"), list):
+            answer["events"] = [{**event, "data": {**event["data"], "update": None}}
+                                if event.get("event") == "engine" and isinstance(event.get("data"), dict) else event
+                                for event in answer["events"]]
         return {**answer, "watchError": refused} if refused else answer
 
     def _tool_cad_http(self, arguments, context):
