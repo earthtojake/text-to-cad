@@ -1777,8 +1777,8 @@ def stop() -> bool:
 #               files (the kinds it wrote or kept)}
 #     worker    the warm worker's part: {fresh (started for it -- an export's or a snapshot's, the one it ran
 #               in, never a model's it called first; None when no answer said), retired (over
-#               its memory cap after it), died (its exit status, when it died under the work, True where none is known;
-#               else None)}
+#               its memory cap after it), died (True when it died under the work, else
+#               None)}
 #     error     why it failed, or None: {type (the error's class, ``module.Name`` or a builtin's name; None
 #               when no error says), frames ([{file, line, function}], innermost last), engine (raised in
 #               the engine's own code, or its worker's), refused (the engine refused the request by name),
@@ -1801,7 +1801,6 @@ _SUFFIXES = {".xbf": "xbf", ".step": "step", ".stp": "step", ".glb": "glb", ".st
              ".kicad_sch": "kicad_sch"}
 _FRAME = re.compile(r'  File "(?P<file>[^"]+)", line (?P<line>\d+), in (?P<function>\S.*)')
 _TYPE = re.compile(r"(?P<type>[A-Za-z_][A-Za-z0-9_.]*)(?::|$)")
-_DIED = re.compile(r"exited \((?P<status>-?\d+)\) during the build")  # the daemon's word (``services.WORKER``)
 _TRACEBACK = "Traceback (most recent call last):"
 # The engine's refusals, by module and name: a verb that raised one has imported its module already.
 _REFUSALS = (("cad._engine.build", "BuildError"), ("cad._engine.export", "ExportRefused"),
@@ -1925,11 +1924,9 @@ def _error(error: BaseException | None, reports: list[dict[str, Any]], worker: d
         from cad._engine.client import WORKER_STDERR
 
         text = str(error).partition(WORKER_STDERR)[0]
-        died = _DIED.search(text)
-        if (died or getattr(error, "lost", False)) and not error.raised:
-            # Its exit status where the words name one (an earlier release's); a worker this process saw go, not its
-            # child, tells none (``workers.WorkerLost``): True.
-            worker["died"] = int(died["status"]) if died else True
+        if getattr(error, "lost", False) and not error.raised:
+            # A worker this process saw go, not its child, tells no exit status (``workers.WorkerLost``): True.
+            worker["died"] = True
             return {"type": None, "frames": [], **told}
         if _TRACEBACK in text:
             return {**_read(text), **told}
