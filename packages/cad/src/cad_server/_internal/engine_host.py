@@ -4,7 +4,7 @@ absent.
 
 Neither the Viewer's application nor the CAD app's server is imported by anything outside them but this
 (they are the server's leaves). The engine's daemon takes its application from here
-(``cad_server.engine.daemon.HTTP_FACTORY``) and tells the library's processes where the engine's kernel
+(``cad_server.engine.service.HTTP_FACTORY``) and tells the library's processes where the engine's kernel
 processes run (``cad.engine.places.KERNEL``: the installation's base, ``cad_server._internal.base``). A
 model's own process and its worker -- in the CAD kernel environment, where only the library is -- load
 none of it.
@@ -39,7 +39,7 @@ def http_factory(server, host, port):
 
 
 def listen_also(server, host, port):
-    """Another listener of the engine's one HTTP application (``daemon.Daemon._take_port``): the application of the
+    """Another listener of the engine's one HTTP application (``service.Service._take_port``): the application of the
     server's own listener, its page token and its sessions, bound on ``port`` and serving in a thread of its own.
     ``OSError`` where the port cannot be bound."""
     import threading

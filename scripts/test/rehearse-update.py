@@ -2373,7 +2373,7 @@ def publish_all(source: Path | None, out: Path) -> None:
         shutil.copytree(source / "cad-occt", base / "cad-occt", dirs_exist_ok=True)  # the cad-occt wheel cad requires
     for version in (NEW, NEXT, AFTER, HIGH):
         rc.publish(base, version, out)
-    rc.publish(base, BROKEN, out, replace={"cad_server/engine/daemon.py": BROKEN_DAEMON})
+    rc.publish(base, BROKEN, out, replace={"cad_server/engine/service.py": BROKEN_DAEMON})
     rc.publish(base, NOSTART, out, replace={"cad_server/_internal/engine_daemon.py": BROKEN_DAEMON})
     rc.publish(base, UNBUILDABLE, out, requires=[MISSING])
 

@@ -24,7 +24,7 @@ from .projects import Projects, locate
 
 
 # The page's credentials all come from the user's one token (``engines/token``, read at the start:
-# ``cad_server.engine.daemon.bind``), which only the user's own clients present, as a Bearer header: the
+# ``cad_server.engine.service.bind``), which only the user's own clients present, as a Bearer header: the
 # door hands it to them. Every URL a launch prints or opens carries a link instead,
 # ``?token=<expires>.<mac>``, good until the token is rotated, as a Jupyter server's URL token lasts until
 # it is revoked: its expiry is one fixed instant (``LINK_EXPIRES``), so the link of one token is the same
@@ -110,7 +110,7 @@ def bounce_page(location):
 class EngineApp:
     def __init__(self, server, host, *, session_factory=None):
         self.server, self.host = server, host
-        # The installation's page token, the same at every start (``daemon.bind``), else one of its own.
+        # The installation's page token, the same at every start (``service.bind``), else one of its own.
         self.token = getattr(server, 'token', None) or secrets.token_urlsafe(32)
         self.cookie = 'cad-' + _mac(self.token, 'cookie')[:12]
         self.lock = threading.RLock()
@@ -121,8 +121,8 @@ class EngineApp:
         self._paged = False
         self._mcp = None
         self.session_factory = session_factory
-        # Told as an agent's tool call ends (``mcp.http.Sessions``): the engine's daemon stamps the end of a command
-        # (``daemon.Daemon.stamp``). Nothing for an app of its own.
+        # Told as an agent's tool call ends (``mcp.http.Sessions``): the viewer service stamps the end of a command
+        # (``service.Service.stamp``). Nothing for an app of its own.
         self.worked = lambda: None
         from cad_server import __version__
         from cad_server.analytics import Recorder
@@ -171,7 +171,7 @@ class EngineApp:
         self.viewer_analytics.close()
 
     def hold_ended(self, holder):
-        """An MCP server's hold on the engine gone (``Daemon.hold``): the sessions it opened end."""
+        """An MCP server's hold on the engine gone (``Service.hold``): the sessions it opened end."""
         with self.lock:
             mcp = self._mcp
         if mcp is not None:
@@ -181,7 +181,7 @@ class EngineApp:
         return {'ok': True, 'url': self.server.url, 'port': self.server.port, 'token': self.token}
 
     def retoken(self, token):
-        """The user's page token replaced (``cad server --rotate-token``, ``daemon.Daemon.retoken``): taken at once,
+        """The user's page token replaced (``cad server --rotate-token``, ``service.Service.retoken``): taken at once,
         by every listener of this application. A link or a browser session the one before signed is refused from now
         on, and the session's cookie is another's name."""
         with self.lock:

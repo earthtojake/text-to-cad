@@ -203,10 +203,13 @@ class Projects:
 
 def locate(ident: str, server, library, projects: Projects) -> str | None:
     """The path of the file of id ``ident``, with no record of it: the one ``server`` knows it by (every file
-    it was named since it started: ``file_of``), else the library's, else the one a project's folder holds
-    (``Projects.seek``) -- the first that is a file now, which ``server`` knows from then on (``remember``).
-    None: the id names nothing."""
-    for look in (lambda: server.file_of(ident), lambda: library.path_of(ident), lambda: projects.seek(ident)):
+    it was named since it started: ``file_of``), else the library's, else a model's that a live worker holds or a
+    build recorded (``live.LiveModels.file_of``), else the one a project's folder holds (``Projects.seek``) -- the
+    first that is a file now, which ``server`` knows from then on (``remember``). None: the id names nothing."""
+    from cad_server.engine.live import LIVE
+
+    for look in (lambda: server.file_of(ident), lambda: library.path_of(ident), lambda: LIVE.file_of(ident),
+                 lambda: projects.seek(ident)):
         path = look()
         if path is not None and os.path.isfile(path):
             return server.file_of(server.remember(path))

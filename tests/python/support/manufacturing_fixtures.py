@@ -1,7 +1,7 @@
 """Shared fixtures for the manufacturing checks suite (``tests/python/packages/cad_server/engine/
 test_manufacturing_checks_*.py``): the models its tests build, the check as it was measured before the
 engine measured it (``_today``), a check run in a thread (``Checking``), and the seam an engine's
-checks wait at (``held_engine``). Each test file isolates itself (``engine_daemon.isolate``): what
+checks wait at (``held_engine``). Each test file isolates itself (``viewer_service.isolate``): what
 these reach through ``cad.engine.api`` is that file's engine.
 
 Importing this puts the packages' sources on ``sys.path``."""
@@ -21,7 +21,7 @@ import unittest
 from pathlib import Path
 from typing import Any
 
-from tests.python.support import engine_daemon
+from tests.python.support import viewer_service
 from tests.python.support.paths import add_sources
 
 SRC = add_sources()  # the three packages' sources, as PYTHONPATH names them
@@ -151,7 +151,7 @@ def held_engine(case: unittest.TestCase, env: dict[str, str] | None = None) -> t
     from cad.engine import api
 
     api.stop()
-    case.addCleanup(engine_daemon.start)
+    case.addCleanup(viewer_service.start)
     case.addCleanup(api.stop)
     folder = Path(os.path.realpath(tempfile.mkdtemp(prefix="engine-dfm-seam-")))
     case.addCleanup(shutil.rmtree, folder, True)
@@ -159,11 +159,11 @@ def held_engine(case: unittest.TestCase, env: dict[str, str] | None = None) -> t
     case.addCleanup(lambda: hold.write_text("", encoding="utf-8"))  # whatever happens, no check waits on
     (folder / "site").mkdir()
     (folder / "site" / "sitecustomize.py").write_text(
-        f"SECONDS = {JOIN_SECONDS}\nJOURNAL = {str(engine_daemon.SITE / 'sitecustomize.py')!r}\n{SEAM}", encoding="utf-8")
-    found = engine_daemon.watched({**os.environ, "PYTHONPATH": str(SRC), "CAD_TEST_CHECK_HOLD": str(hold),
+        f"SECONDS = {JOIN_SECONDS}\nJOURNAL = {str(viewer_service.SITE / 'sitecustomize.py')!r}\n{SEAM}", encoding="utf-8")
+    found = viewer_service.watched({**os.environ, "PYTHONPATH": str(SRC), "CAD_TEST_CHECK_HOLD": str(hold),
                                    **(env or {})}, case.addCleanup, started=False)
     found["PYTHONPATH"] = os.pathsep.join((str(folder / "site"), found["PYTHONPATH"]))
-    engine_daemon.start(found)
+    viewer_service.start(found)
     return found, hold
 
 
@@ -200,13 +200,13 @@ class Fixture:
         self.folder = Path(os.path.realpath(tempfile.mkdtemp(prefix="engine-dfm-")))
         case.addCleanup(shutil.rmtree, self.folder, True)
         self.script = self.folder / "parts.py"
-        self.env = engine_daemon.watched({**os.environ, "PYTHONPATH": str(SRC), **(env or {})}, case.addCleanup)
+        self.env = viewer_service.watched({**os.environ, "PYTHONPATH": str(SRC), **(env or {})}, case.addCleanup)
         self.ids = self.build(text)
 
     def build(self, text: str | None = None) -> list[str]:
         if text is not None:
             self.script.write_text(textwrap.dedent(text), encoding="utf-8")
-        built = engine_daemon.run([sys.executable, str(self.script)], cwd=self.folder, env=self.env)
+        built = viewer_service.run([sys.executable, str(self.script)], cwd=self.folder, env=self.env)
         self.case.assertEqual(built.returncode, 0, built.stderr)
         self.said = built.stderr
         ids = [word for word in built.stdout.split() if len(word) == 36 and word.count("-") == 4]

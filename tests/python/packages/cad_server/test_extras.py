@@ -24,7 +24,7 @@ import zipfile
 from pathlib import Path
 from unittest import mock
 
-from tests.python.support import engine_daemon, uv_cache
+from tests.python.support import viewer_service, uv_cache
 from tests.python.support.paths import add_sources
 
 add_sources()
@@ -158,11 +158,11 @@ class NamingTest(unittest.TestCase):
         self.assertEqual(extras.fingerprint(str(folder / "gone")), "missing")
 
     def test_the_engine_hands_uv_no_option_of_its_own_as_a_requirement(self) -> None:
-        from cad_server.engine.daemon import Daemon
+        from cad_server.engine.service import Service
 
         with self.assertRaisesRegex(extras.Refused, "^--index-url=https://x is no requirement"):
             extras.making(["pandas", "--index-url=https://x"])
-        engine = Daemon(cap=1)
+        engine = Service()
         self.addCleanup(engine.shutdown)
         sent: list = []
         engine.base({"op": "base", "key": "k", "with": ["--index-url=https://x"]}, sent.append)
@@ -174,7 +174,7 @@ class NamingTest(unittest.TestCase):
         environment ``cad[coacd]`` names followed, its lines log frames, then its Python; an integration the
         registry does not name, or a making that failed, refused in one line."""
         from cad_server._internal import integration_env
-        from cad_server.engine.daemon import Daemon
+        from cad_server.engine.service import Service
 
         made: list = []
 
@@ -187,19 +187,19 @@ class NamingTest(unittest.TestCase):
         with mock.patch.object(integration_env, "carries", return_value=False), \
                 mock.patch.object(extras, "making", lambda spec: (sent.append(spec.integrations), Making())[1]), \
                 mock.patch.object(extras, "ensure", return_value=base.Environment("/env/bin/python", "/env", False)):
-            Daemon.integration({"op": "integration", "integration": "coacd"}, sent.append)
+            Service.integration({"op": "integration", "integration": "coacd"}, sent.append)
             self.assertEqual(sent, [("coacd",), {"log": "making the coacd integration's environment, once"},
                                     {"ok": True, "python": "/env/bin/python"}])
             sent.clear()
             made.append("uv cannot reach the network")
-            Daemon.integration({"op": "integration", "integration": "coacd"}, sent.append)
+            Service.integration({"op": "integration", "integration": "coacd"}, sent.append)
             self.assertEqual(sent[-1], {"failed": "uv cannot reach the network"})
             sent.clear()
-            Daemon.integration({"op": "integration", "integration": "nonsense"}, sent.append)
+            Service.integration({"op": "integration", "integration": "nonsense"}, sent.append)
             self.assertRegex(sent[0]["failed"], r"^no integration 'nonsense': one of .*coacd")
         with mock.patch.object(integration_env, "carries", return_value=True):
             sent.clear()
-            Daemon.integration({"op": "integration", "integration": "coacd"}, sent.append)
+            Service.integration({"op": "integration", "integration": "coacd"}, sent.append)
             self.assertEqual(sent, [{"ok": True, "python": sys.executable}], "one that carries it is its own")
 
     def test_an_environment_says_in_plain_words_what_it_holds(self) -> None:
@@ -643,16 +643,16 @@ class RunWithTest(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls) -> None:
-        engine_daemon.isolate(cls.addClassCleanup, started=False)  # its server is the one offline, below
+        viewer_service.isolate(cls.addClassCleanup, started=False)  # its server is the one offline, below
         cls.project = Path(tempfile.mkdtemp(prefix="run-with-")).resolve()
         cls.addClassCleanup(shutil.rmtree, cls.project, True)
         uv_cache.warm(cls.project)
         cls.wheel = _wheel(cls.project)
-        cls.env = engine_daemon.watched({**os.environ, "UV_OFFLINE": "1", "CAD_ENGINE_MESH": "inline"},
+        cls.env = viewer_service.watched({**os.environ, "UV_OFFLINE": "1", "CAD_ENGINE_MESH": "inline"},
                                         cls.addClassCleanup)
 
     def run_(self, *args: str, cwd: Path | None = None) -> subprocess.CompletedProcess:
-        return engine_daemon.run([sys.executable, "-m", "cad_server.cli", "run", *args], env=self.env,
+        return viewer_service.run([sys.executable, "-m", "cad_server.cli", "run", *args], env=self.env,
                                  cwd=cwd or self.project)
 
     def test_a_project_s_lock_is_installed_exactly_and_its_uv_configuration_is_read(self) -> None:

@@ -373,8 +373,7 @@ def _clean() -> int:
         return 1
     if running is not None:
         running.close()
-        sys.stderr.write("cad cache clean: the cad server is running, from cad's cache: run `cad server stop` "
-                         "first\n")
+        sys.stderr.write("cad cache clean: the cad viewer is running, from cad's cache: run `cad stop` first\n")
         return 1
     root, envs = folder(), base.folder()
     found = [(env, f"an environment of cad {base.release_of(env) or 'no release it names'}", "environments")

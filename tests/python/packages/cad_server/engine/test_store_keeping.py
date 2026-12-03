@@ -12,7 +12,7 @@ import unittest
 import urllib.error
 from pathlib import Path
 
-from tests.python.support import engine_daemon, store_fixtures
+from tests.python.support import store_fixtures
 from tests.python.support.store_fixtures import await_
 
 # The saved-format fixtures, the library's tests' (an old release's document).
@@ -20,6 +20,16 @@ FIXTURES = Path(__file__).resolve().parents[2] / "cad" / "engine" / "fixtures"
 
 
 class StoreKeepingTest(store_fixtures.StoreCase):
+    def live_workers(self) -> list[dict]:
+        """The live workers, as the workers' record lists them (``engine.live``)."""
+        import os
+        from unittest import mock
+
+        from cad_server.engine.live import LiveModels
+
+        with mock.patch.dict(os.environ, {"CAD_ENGINE_DIR": str(self.engine)}):
+            return LiveModels().models()
+
     def legacy_xbf(self, data: bytes) -> str:
         """Historical bytes as a model's .xbf the library knows, with its source gone: its id."""
         ident = self.write("cube")
@@ -77,9 +87,7 @@ class StoreKeepingTest(store_fixtures.StoreCase):
         idents = [self.write(name) for name in ("first", "second", "third")]
         for name in ("first", "second", "third"):
             self.run_script(name)
-        await_(lambda: self.ask({"op": "status"})["workers"] == [] and self.ask({"op": "status"})["models"] == [],
-               "every worker retired: each document its .xbf")
-        self.assertEqual([self.ask({"op": "state", "id": ident})["state"] for ident in idents], ["held"] * 3)
+        await_(lambda: self.live_workers() == [], "every worker retired: each document its .xbf")
         for ident in idents:
             status, structure = self.page(ident)
             self.assertEqual(status, 200, structure)

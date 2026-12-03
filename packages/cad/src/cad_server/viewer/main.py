@@ -119,13 +119,13 @@ def parse_args(argv=None, *, prog=DEFAULT_PROG):
 
 
 def main(argv=None, *, prog=DEFAULT_PROG):
-    from cad.engine.client import connect, request
+    from cad.engine.client import request, start
     options = parse_args(argv, prog=prog)
     options['start'] = _here()  # None: the engine's launch starts the explorer at home
-    # The server first, as every command that needs one asks: none running, or one of another release, is the
-    # one line said, whether or not this computer has the viewer's client built.
+    # The viewer first: started where none runs (``client.start``); one that cannot start (a sandbox's) is the one
+    # line said, whether or not this computer has the viewer's client built.
     try:
-        connect().close()
+        start()  # this release's viewer: joined where it runs, another release's made way for (``make_way``)
     except OSError as error:
         return _failed(options, prog, error)
     if not options['api_only']:

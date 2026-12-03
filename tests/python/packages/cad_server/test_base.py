@@ -237,7 +237,7 @@ class BaseTest(unittest.TestCase):
         # line of the making to the request that waits on it (``base.TOLD``, set for each request it serves), and
         # the client says it as it comes, whichever command it is (``client._exchange``).
         from cad.engine import client
-        from cad_server.engine import daemon
+        from cad_server.engine import service
 
         class Served:
             unsaid, refusal, token = "", None, None
@@ -251,8 +251,8 @@ class BaseTest(unittest.TestCase):
                 pass
 
         answered = io.BytesIO()
-        with self.kernel(base.Making(), Fake()), mock.patch.object(daemon, "WINDOWS", False):
-            daemon._serve(Served(), io.BytesIO(b'{"op": "build"}\n'), answered)
+        with self.kernel(base.Making(), Fake()), mock.patch.object(service, "WINDOWS", False):
+            service._serve(Served(), io.BytesIO(b'{"op": "build"}\n'), answered)
         env = base.where(self.installation)
         line = f"making the CAD kernel environment, once: cad[build123d] {RELEASE} on Python 3.14.2, in {env}"
         frames = [json.loads(frame) for frame in answered.getvalue().splitlines()]

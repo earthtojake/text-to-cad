@@ -31,7 +31,7 @@ from urllib.parse import quote
 
 from cad_server.viewer.response import file_etag
 from cad.engine.ids import file_id, stamp
-from tests.python.support import engine_daemon
+from tests.python.support import viewer_service
 from tests.python.support.paths import add_sources
 
 SRC = add_sources()  # the three packages' sources, as PYTHONPATH names them
@@ -122,9 +122,9 @@ class XbfRouteTest(unittest.TestCase):
         # The daemon this test starts is its own: its own socket folder, one part meshed at a time.
         os.environ.update({"CAD_ENGINE_DIR": str(cls.state), "CAD_ENGINE_MESH": "inline"})
         (cls.base / "models.py").write_text(textwrap.dedent(MODEL), encoding="utf-8")
-        env = cls.env = engine_daemon.watched({**os.environ, "PYTHONPATH": str(SRC)}, cls.addClassCleanup)
+        env = cls.env = viewer_service.watched({**os.environ, "PYTHONPATH": str(SRC)}, cls.addClassCleanup)
         # Built as a script runs: through this test's own engine daemon.
-        done = engine_daemon.run([sys.executable, "models.py"], cwd=cls.base, env=env)
+        done = viewer_service.run([sys.executable, "models.py"], cwd=cls.base, env=env)
         assert done.returncode == 0, done.stderr
         cls.document = cls.base / "XBF" / "block.xbf"
         cls.step = cls.base / "pair.step"
@@ -227,11 +227,11 @@ finally:
         return self.request(f"/api/documents/{read['id']}/file?name={quote(read['files'][0]['name'])}", headers)
 
     def held(self, path: Path) -> bool:
-        """Whether the engine holds a read of the file at ``path`` (``cad server status``'s documents)."""
-        from cad.engine.client import request
+        """Whether this process's reader of documents holds a read of the file at ``path`` (``api._reader``): the
+        viewer reads none."""
+        from cad.engine import api
 
-        serving = (request({"op": "status"}, start=False) or {}).get("serving") or {}
-        return any(row["id"] == file_id(path) and row["state"] == "held" for row in serving.get("documents") or [])
+        return bool(api._READER) and api._READER[0].holds(file_id(path))  # noqa: SLF001 - the reader IS the subject
 
     def rows(self, place: str = "recents") -> dict:
         """The rows of a place of the home, by name; the CAD files' alone (a folder lists every file)."""
@@ -245,14 +245,13 @@ finally:
         return project["project"]["id"]
 
     def test_an_xbf_is_read_as_its_file_and_a_models_own_says_its_live_build(self) -> None:
-        # A copy of a model's .xbf is a file of its own: no live build, so no build, no parameters and no producer; it
-        # exports itself as its original.
+        # A copy of a model's .xbf is a file of its own: no live worker holds it, so no parameters; it exports itself
+        # as its original.
         copied = self.base / "copied" / "block.xbf"
         copied.parent.mkdir(exist_ok=True)
         shutil.copyfile(self.document, copied)
         copy = self.read(copied)
-        self.assertEqual((copy["kind"], copy["name"], copy["local"]["producers"], copy["exports"][-1]),
-                         ("xbf", "block.xbf", [], "original"))
+        self.assertEqual((copy["kind"], copy["name"], copy["exports"][-1]), ("xbf", "block.xbf", "original"))
         self.assertFalse({"build", "parameters"} & set(copy))
         api = f"/api/documents/{copy['id']}"
         # Its bytes, the file's, named by its version (a range is the tunnel's: over HTTP the whole body answers, as
@@ -264,7 +263,7 @@ finally:
         status, part_headers, part = self.request(f"{api}/file?name=block.xbf", {"Range": "bytes=0-99"})
         self.assertEqual((status, part, part_headers["etag"]), (200, data, headers["etag"]))
         # A model's own .xbf is the model, read by its id or its path: its kind and its version its file's (no
-        # generation), and, because a live worker holds its build, its build, its parameters and who made it.
+        # generation), and, because a live worker holds its build, its parameters (a build is a STEP's import alone).
         status, by_id = self.get(f"/api/documents/{file_id(self.document)}")
         self.assertEqual(status, 200, by_id)
         self.assertEqual(self.read(self.document), by_id)
@@ -273,10 +272,7 @@ finally:
                          {"kind": "xbf", "name": "block.xbf", "exports": ["step", "stl", "threemf", "glb", "dxf", "original"],
                           "files": [{"name": "block.xbf", "size": found.st_size,
                                      "version": stamp(found)}]})
-        self.assertEqual((by_id["build"]["state"], by_id["parameters"]), ("idle", []))
-        [producer] = by_id["local"]["producers"]
-        self.assertEqual((producer["tool"], producer["script"], producer["function"], by_id["local"]["sourcePresent"]),
-                         ("cad", (self.base / "models.py").as_posix(), "block", True))
+        self.assertEqual(("build" in by_id, by_id["parameters"]), (False, []))
         status, headers, data = self.request(f"/api/documents/{by_id['id']}/file?name=block.xbf")
         self.assertEqual((status, data, headers["x-cad-version"], headers["etag"]),
                          (200, self.document.read_bytes(), by_id["files"][0]["version"], file_etag(found)))
@@ -311,13 +307,18 @@ finally:
         # Read again, the same document.
         self.assertEqual(self.read(copied), copy)
 
-    def inspected(self, ident: str) -> dict:
-        """The engine's own read of document ``ident``, as `cad inspect` asks it through the door."""
-        from cad.engine.client import request
+    def read_here(self, path: Path) -> tuple[int, dict]:
+        """A command's own read of the file at ``path``, as `cad inspect` reads it in its process (``api._reader``)."""
+        from cad.engine import api
 
-        read = request({"op": "read", "route": f"/api/doc/{ident}", "fresh": True})
-        self.assertEqual(read["status"], 200, read)
-        return json.loads(read["body"])
+        reader = api._reader()  # noqa: SLF001 - the reader IS the subject
+        status, body = reader.read(f"/api/doc/{reader.add(path)}", None, fresh=True)
+        return status, json.loads(body)
+
+    def inspected(self, path: Path) -> dict:
+        status, read = self.read_here(path)
+        self.assertEqual(status, 200, read)
+        return read
 
     def test_a_step_is_read_by_the_engine_with_its_names_colours_and_materials(self) -> None:
         served = self.read(self.step)
@@ -327,7 +328,7 @@ finally:
         stat = self.step.stat()
         self.assertEqual((status, data, headers["x-cad-version"], headers["content-type"]),
                          (200, self.step.read_bytes(), stamp(stat), "application/step"))
-        structure = self.inspected(served["id"])
+        structure = self.inspected(self.step)
         by_name = {prototype["name"]: prototype for prototype in structure["prototypes"]}
         self.assertEqual(set(by_name), {"plate", "peg"})
         # The plate's Color(0.8, 0.1, 0.1), sRGB, held linear.
@@ -357,7 +358,7 @@ finally:
         loose.write_text(unnamed, encoding="utf-8")
         served = self.read(loose)
         self.assertEqual(served["name"], "two loose.parts.step")
-        tree = self.inspected(served["id"])["tree"]
+        tree = self.inspected(loose)["tree"]
         self.assertEqual((tree["name"], [child["name"] for child in tree["children"]]),
                          ("two loose.parts", ["two loose.parts1", "two loose.parts2"]))
         # A model's, its .xbf's name.
@@ -373,11 +374,11 @@ finally:
         stat = copy.stat()
         first = stamp(stat)
         self.assertEqual((status, headers["x-cad-version"], data), (200, first, copy.read_bytes()))
-        read = self.inspected(served["id"])["read"]
+        read = self.inspected(copy)["read"]
         self.assertTrue(self.held(copy), "read by the engine's own read of it")
         # Read again: the same document, the same read.
         self.assertEqual(self.read(copy), served)
-        self.assertEqual(self.inspected(served["id"])["read"], read)
+        self.assertEqual(self.inspected(copy)["read"], read)
         # Touched: a new version of the same bytes, parsed by nothing -- the read is held by the bytes.
         later = time.time_ns() + 5_000_000_000
         os.utime(copy, ns=(later, later))
@@ -385,7 +386,7 @@ finally:
         self.assertNotEqual(touched["files"][0]["version"], first)
         status, headers, again = self.file(touched)
         self.assertEqual((status, headers["x-cad-version"], again), (200, touched["files"][0]["version"], data))
-        self.assertEqual(self.inspected(served["id"])["read"], read, "the same bytes are not parsed again")
+        self.assertEqual(self.inspected(copy)["read"], read, "the same bytes are not parsed again")
 
     def test_a_row_says_how_many_parts_its_document_holds_once_the_engine_knows(self) -> None:
         # A model's, from its build: one part, and a pair of two.
@@ -394,12 +395,12 @@ finally:
         # An xbf the engine wrote -- a model's own; an export, a file of its own -- counted from the document it wrote
         # it from: never read for it, and no page has opened it.
         (self.base / "trio.py").write_text(textwrap.dedent(TRIO), encoding="utf-8")
-        done = engine_daemon.run([sys.executable, "trio.py"], cwd=self.base, env=self.env)
+        done = viewer_service.run([sys.executable, "trio.py"], cwd=self.base, env=self.env)
         self.assertEqual(done.returncode, 0, done.stderr)
         trio = self.rows()["trio.xbf"]["id"]
         exported = self.base / "out" / "trio.xbf"
         exported.parent.mkdir()
-        done = engine_daemon.run([sys.executable, "-m", "cad_server.cli", "export", trio, str(exported)],
+        done = viewer_service.run([sys.executable, "-m", "cad_server.cli", "export", trio, str(exported)],
                                  cwd=self.base, env=self.env)
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
         for folder, name, parts in ((self.base / "XBF", "pair.xbf", 2), (exported.parent, "trio.xbf", 3)):
@@ -456,7 +457,7 @@ finally:
         folder.mkdir()
         (folder / "arm.py").write_text(textwrap.dedent(ARM), encoding="utf-8")
         (folder / "hub.py").write_text(textwrap.dedent(HUB), encoding="utf-8")
-        run = lambda *words: engine_daemon.run([sys.executable, *words], cwd=folder, env=self.env)  # noqa: E731
+        run = lambda *words: viewer_service.run([sys.executable, *words], cwd=folder, env=self.env)  # noqa: E731
         for script in ("arm.py", "hub.py"):
             done = run(script)
             self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
@@ -620,13 +621,11 @@ finally:
         self.assertEqual(self.get(f"/api/documents/{stl['id']}/structure")[0], 404)
         # A file the engine cannot read: its page reads the bytes and says so; the engine's own read of it refuses it
         # in its words.
-        from cad.engine.client import request
-
         garbage = self.read(self.base / "garbage.step")
         self.assertEqual(self.file(garbage)[::2], (200, b"not a step file\n"))
-        read = request({"op": "read", "route": f"/api/doc/{garbage['id']}", "fresh": True})
-        self.assertEqual(read["status"], 400, read)
-        self.assertIn("garbage.step", json.loads(read["body"])["error"])
+        status, read = self.read_here(self.base / "garbage.step")
+        self.assertEqual(status, 400, read)
+        self.assertIn("garbage.step", read["error"])
 
     def test_a_step_the_engine_may_not_read_says_so_and_is_read_once_it_may(self) -> None:
         held = self.base / "held.step"
@@ -662,10 +661,10 @@ finally:
 
 def setUpModule() -> None:
     # The registry and cache of every engine this module starts are its own, never the developer's
-    # (``engine_daemon.isolate``); each test still names its own engine folder.
-    from tests.python.support import engine_daemon
+    # (``viewer_service.isolate``); each test still names its own engine folder.
+    from tests.python.support import viewer_service
 
-    engine_daemon.isolate(unittest.addModuleCleanup)
+    viewer_service.isolate(unittest.addModuleCleanup)
 
 
 if __name__ == "__main__":

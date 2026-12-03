@@ -66,7 +66,7 @@ def past() -> tuple[list[tuple[Path, str]], list[tuple[Path, str]]]:
 def tidy() -> list[Path]:
     """The release folders nothing starts any more (``past``) removed by themselves, as ``cad cache prune`` removes
     them (``base.unused``: never one a process runs from), quietly, then ``root`` itself once it is empty: what a
-    server does once, as it starts (``cad_server.engine.daemon.Daemon.caught_up``, never while cad's update is
+    server does once, as it starts (``cad_server.engine.service.Service.caught_up``, never while cad's update is
     underway). Never by a server that itself runs from a release folder -- this release as an updater of 0.11.11
     or earlier brought it, before the computer moves to the global cad (``cad_server.cli.setup``): that updater may
     yet go back to the release before. One that cannot be removed stays, for the next tidying. The removed; never

@@ -1,7 +1,7 @@
 """The Python test runner (``scripts/test/unittest_files.py``): each file in an interpreter of its
-own, with an engine directory of its own and a server started there before it runs (``cad server start``'s
-own start: a command starts none), and a daemon the file left there stopped after it; a test that writes
-where the developer's own cadgen keeps its state fails the run, by name."""
+own, with an engine directory of its own, a viewer started there before it runs only where the file uses the
+viewer fixture (``cad viewer``'s own start: a command starts none), and a viewer the file left there stopped
+after it; a test that writes where the developer's own cadgen keeps its state fails the run, by name."""
 
 from __future__ import annotations
 
@@ -23,6 +23,7 @@ add_repo_path("packages/cad/src")
 spec = importlib.util.spec_from_file_location("isolated_unittest_runner", REPO_ROOT / "scripts/test/unittest_files.py")
 runner = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(runner)
+uses_viewer = runner.uses_viewer  # the runner's own, which the tests below stand in for
 
 
 def _stand_in(calls: list, *, child_error: Exception | None = None, leaves_a_daemon: bool = False):
@@ -51,6 +52,22 @@ class PythonTestRunnerIsolation(unittest.TestCase):
             patched = mock.patch.object(runner, name, return_value=value)
             patched.start()
             self.addCleanup(patched.stop)
+        # The stand-in files below: all but ``second.py`` use the viewer fixture (``uses_viewer``, read below).
+        patched = mock.patch.object(runner, "uses_viewer", side_effect=lambda path: Path(path).name != "second.py")
+        patched.start()
+        self.addCleanup(patched.stop)
+
+    def test_a_viewer_is_started_only_for_a_file_that_uses_the_viewer_fixture(self):
+        with tempfile.TemporaryDirectory() as folder:
+            texts = {"named.py": "from tests.python.support import viewer_service\n",
+                     "among.py": "from tests.python.support import paths, viewer_service\n",
+                     "dotted.py": "import tests.python.support.viewer_service as service\n",
+                     "plain.py": "from tests.python.support.paths import add_sources\n# a viewer_service mentioned\n"}
+            for name, text in texts.items():
+                Path(folder, name).write_text(text, encoding="utf-8")
+            uses = {name: uses_viewer(str(Path(folder, name))) for name in texts}
+        self.assertEqual(uses, {"named.py": True, "among.py": True, "dotted.py": True, "plain.py": False})
+        self.assertFalse(uses_viewer(str(Path(folder, "gone.py"))), "a file not there uses nothing")
 
     def test_each_file_has_an_engine_directory_of_its_own_never_the_developers(self):
         calls = []
@@ -59,11 +76,13 @@ class PythonTestRunnerIsolation(unittest.TestCase):
                 mock.patch.object(runner.sys, "stderr", io.StringIO()):
             runner.run_files(["first.py", "second.py"], str(REPO_ROOT), 2, False)
             self.assertEqual(os.environ["CAD_ENGINE_DIR"], "developer-engine")
-        self.assertEqual(len(calls), 4, "a server started for each file before it ran; none left, so none stopped")
-        started = sorted(env["CAD_ENGINE_DIR"] for argv, env in calls if argv[-1].endswith("client.start()"))
+        self.assertEqual(len(calls), 3, "a viewer started for the file that uses one, before it ran; none left, so "
+                                        "none stopped")
+        started = [env["CAD_ENGINE_DIR"] for argv, env in calls if argv[-1].endswith("client.start()")]
         calls = [(argv, env) for argv, env in calls if argv[1:3] != ["-P", "-c"]]
         engines = [env["CAD_ENGINE_DIR"] for _argv, env in calls]
-        self.assertEqual(started, sorted(engines), "each file's server in its own engine directory")
+        first = next(env["CAD_ENGINE_DIR"] for argv, env in calls if "first.py" in argv)
+        self.assertEqual(started, [first], "the viewer in its file's own engine directory")
         self.assertNotIn("developer-engine", engines)
         self.assertNotEqual(engines[0], engines[1])
         self.assertEqual(Path(engines[0]).parent, Path(engines[1]).parent)
@@ -252,17 +271,17 @@ class WindowsProcessExit(unittest.TestCase):
 
     def native(self):
         from types import SimpleNamespace
-        from tests.python.support import engine_daemon
+        from tests.python.support import viewer_service
 
         api = mock.Mock(WAIT_OBJECT_0=0, WAIT_TIMEOUT=258)
         api.OpenProcess.return_value = 0x100000001  # a HANDLE must not be narrowed to ctypes' default int
         module = mock.patch.dict("sys.modules", {"_winapi": api})
-        platform = mock.patch.object(engine_daemon, "os", SimpleNamespace(name="nt"))
+        platform = mock.patch.object(viewer_service, "os", SimpleNamespace(name="nt"))
         module.start()
         platform.start()
         self.addCleanup(module.stop)
         self.addCleanup(platform.stop)
-        return engine_daemon, api
+        return viewer_service, api
 
     def test_cleanup_waits_for_the_native_signal_and_a_timeout_is_not_exit(self):
         helper, api = self.native()
@@ -302,7 +321,7 @@ class WindowsProcessExit(unittest.TestCase):
 
 class HangGuard(unittest.TestCase):
     def test_a_live_caller_can_prepare_its_input_before_starting_a_daemon(self):
-        from tests.python.support import engine_daemon
+        from tests.python.support import viewer_service
 
         process = mock.Mock(stdout=io.BytesIO(b"built\n"), stderr=io.BytesIO(), returncode=0)
         process.poll.side_effect = [None, 0]
@@ -317,20 +336,20 @@ class HangGuard(unittest.TestCase):
 
         # Simulate a cold import taking longer than the retired 30-second startup
         # heuristic, without delaying the test. The command has not asked for a server.
-        with mock.patch.object(engine_daemon.threading, "Thread", side_effect=reader), \
-                mock.patch.object(engine_daemon.time, "monotonic", side_effect=[0, 35, 60]), \
-                mock.patch.object(engine_daemon.time, "sleep"):
-            self.assertEqual(engine_daemon.communicate(process, {}), ("built\n", ""))
+        with mock.patch.object(viewer_service.threading, "Thread", side_effect=reader), \
+                mock.patch.object(viewer_service.time, "monotonic", side_effect=[0, 35, 60]), \
+                mock.patch.object(viewer_service.time, "sleep"):
+            self.assertEqual(viewer_service.communicate(process, {}), ("built\n", ""))
         process.kill.assert_not_called()
 
         # The overall command timeout still bounds a caller that never finishes.
         process = mock.Mock(stdout=io.BytesIO(), stderr=io.BytesIO())
         process.poll.return_value = None
-        with mock.patch.object(engine_daemon.threading, "Thread", side_effect=reader), \
-                mock.patch.object(engine_daemon.time, "monotonic", side_effect=[0, 301]), \
-                mock.patch.object(engine_daemon, "report", return_value="journal"):
+        with mock.patch.object(viewer_service.threading, "Thread", side_effect=reader), \
+                mock.patch.object(viewer_service.time, "monotonic", side_effect=[0, 301]), \
+                mock.patch.object(viewer_service, "report", return_value="journal"):
             with self.assertRaisesRegex(AssertionError, "did not finish in 300 s"):
-                engine_daemon.communicate(process, {})
+                viewer_service.communicate(process, {})
         process.kill.assert_called_once()
 
     def test_a_failed_command_prints_the_stacks_of_the_processes_that_died(self):
@@ -338,7 +357,7 @@ class HangGuard(unittest.TestCase):
         # the failed command's output carries it now. One that fails on its own says nothing more.
         import sys
 
-        from tests.python.support import engine_daemon
+        from tests.python.support import viewer_service
 
         stub = ("import os, sys\n"
                 "path = os.path.join(os.environ['CAD_TEST_JOURNAL'], f'process-{os.getpid()}.stacks.txt')\n"
@@ -346,11 +365,11 @@ class HangGuard(unittest.TestCase):
                 "    handle.write('Fatal Python error: Segmentation fault\\n  File \"stub.py\", line 7 in load\\n')\n"
                 "sys.exit(1)\n")
         cleanups: list = []
-        env = engine_daemon.watched(dict(os.environ), lambda *call: cleanups.append(call), started=False)
+        env = viewer_service.watched(dict(os.environ), lambda *call: cleanups.append(call), started=False)
         try:
             for script, said in ((stub, True), ("import sys; sys.exit(2)", False)):
                 with self.subTest(said=said), mock.patch.object(sys, "stderr", io.StringIO()) as err:
-                    done = engine_daemon.run([sys.executable, "-c", script], env=env)
+                    done = viewer_service.run([sys.executable, "-c", script], env=env)
                     self.assertNotEqual(done.returncode, 0)
                     printed = err.getvalue()
                     if said:
@@ -359,7 +378,7 @@ class HangGuard(unittest.TestCase):
                         self.assertIn('File "stub.py", line 7 in load', printed)
                     else:
                         self.assertNotIn("engine journal stacks", printed, "a refusal leaves no stacks to say")
-                for path in Path(env[engine_daemon.JOURNAL]).glob("*.stacks.txt"):
+                for path in Path(env[viewer_service.JOURNAL]).glob("*.stacks.txt"):
                     path.unlink()
         finally:
             for function, *args in cleanups:
@@ -368,15 +387,15 @@ class HangGuard(unittest.TestCase):
     def test_the_journal_names_the_distribution_s_daemon_a_daemon(self):
         import sys
 
-        from tests.python.support import engine_daemon
+        from tests.python.support import viewer_service
 
         cleanups: list = []
-        env = engine_daemon.watched(dict(os.environ), lambda *call: cleanups.append(call), started=False)
+        env = viewer_service.watched(dict(os.environ), lambda *call: cleanups.append(call), started=False)
         try:
             # Its argv names the module as the distribution starts it; it imports nothing of it.
-            done = engine_daemon.run([sys.executable, "-c", "import sys", "cad_server._internal.engine_daemon"], env=env)
+            done = viewer_service.run([sys.executable, "-c", "import sys", "cad_server._internal.engine_daemon"], env=env)
             self.assertEqual(done.returncode, 0, done.stderr)
-            self.assertEqual([role for role, _pid in engine_daemon._processes(env)], ["daemon"])
+            self.assertEqual([role for role, _pid in viewer_service._processes(env)], ["viewer"])
         finally:
             for function, *args in cleanups:
                 function(*args)
@@ -417,10 +436,10 @@ class HangGuard(unittest.TestCase):
 
 def setUpModule() -> None:
     # The registry and cache of every engine this module starts are its own, never the developer's
-    # (``engine_daemon.isolate``); each test still names its own engine folder.
-    from tests.python.support import engine_daemon
+    # (``viewer_service.isolate``); each test still names its own engine folder.
+    from tests.python.support import viewer_service
 
-    engine_daemon.isolate(unittest.addModuleCleanup)
+    viewer_service.isolate(unittest.addModuleCleanup)
 
 
 if __name__ == "__main__":

@@ -89,7 +89,7 @@ class TheReasons(unittest.TestCase):
             with self.subTest(error=type(error).__name__):
                 found = classify(error)
                 self.assertEqual((found.reason, found.status), (reason, status))
-                self.assertEqual(found.next, ("cad server start",) if isinstance(error, (NotRunning, OtherRelease)) else ())
+                self.assertEqual(found.next, ("cad viewer",) if isinstance(error, (NotRunning, OtherRelease)) else ())
 
     def test_the_document_carries_what_a_person_must_do(self) -> None:
         self.assertEqual(document(Failure("asked", "usage", next=["cad server status --json"], user_action=True)),

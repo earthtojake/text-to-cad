@@ -342,7 +342,7 @@ def unused(found: list[tuple[Path, str]], kept: list[tuple[Path, str]]):
 def tidy() -> list[Path]:
     """The environments of other releases (``others``) removed by themselves, as ``cad cache prune`` removes them
     (``unused``: never one a process runs from), quietly: what the store's tidying does beside the store
-    (``cad_server.engine.daemon.Daemon.caught_up``, never while cad's update is underway). One that cannot be
+    (``cad_server.engine.service.Service.caught_up``, never while cad's update is underway). One that cannot be
     removed stays, for the next tidying. The removed; never raises."""
     removed = []
     try:
@@ -556,7 +556,7 @@ class Making:
 # The engine's making of its base (``Making``): one a process.
 MAKING = Making()
 # Where a making's lines go when a kernel process's start waits on it (``kernel``): to the request that start is
-# for, which the server sets for each request it serves (``cad_server.engine.daemon``: a ``log`` frame of the
+# for, which the server sets for each request it serves (``cad_server.engine.service``: a ``log`` frame of the
 # ``making`` stream, which every client says as it comes); else nowhere.
 TOLD: contextvars.ContextVar[Callable[[str], None]] = contextvars.ContextVar("cad_making_told",
                                                                              default=lambda _line: None)

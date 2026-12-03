@@ -19,7 +19,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from tests.python.support import engine_daemon
+from tests.python.support import viewer_service
 from tests.python.support.paths import add_sources
 
 add_sources()
@@ -36,7 +36,7 @@ BUILT = "macOS arm64, Linux x86-64, Windows x86-64 and Windows arm64"
 
 class ChoosingTest(unittest.TestCase):
     def setUp(self) -> None:
-        engine_daemon.isolate(self.addCleanup)
+        viewer_service.isolate(self.addCleanup)
         self.folder = Path(tempfile.mkdtemp(prefix="blender-choose-")).resolve()
         self.addCleanup(shutil.rmtree, self.folder, True)
         here = os.getcwd()
@@ -177,7 +177,7 @@ class ChoosingTest(unittest.TestCase):
             self.assertEqual(homes[variable], str(cache_dir() / "homes" / "blender" / folder))
             self.assertTrue(Path(homes[variable]).is_dir())
         self.assertEqual(run._homes(("build123d", "trimesh"), {}), {}, "a tool with no settings of its own")
-        with mock.patch.dict(os.environ, {"CAD_CACHE_DIR": engine_daemon.unwritable(self.folder)}), \
+        with mock.patch.dict(os.environ, {"CAD_CACHE_DIR": viewer_service.unwritable(self.folder)}), \
                 mock.patch("tempfile.gettempdir", return_value=str(self.folder / "tmp")):
             sandboxed = run._homes(("blender",), {})
         self.assertEqual(Path(sandboxed["BLENDER_USER_CONFIG"]).parent, self.folder / "tmp" / "cad-homes-blender",

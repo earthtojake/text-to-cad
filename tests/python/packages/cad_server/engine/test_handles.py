@@ -22,7 +22,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from tests.python.support import engine_daemon
+from tests.python.support import viewer_service
 from tests.python.support.paths import add_sources
 
 SRC = add_sources()  # the three packages' sources, as PYTHONPATH names them
@@ -248,7 +248,7 @@ class HandleTest(unittest.TestCase):
         cls.state, cls.cache = cls.folder / "state", cls.folder / "cache"
         cls.addClassCleanup(shutil.rmtree, cls.folder, True)
         cls.addClassCleanup(shutil.rmtree, cls.engine, True)
-        cls.env = engine_daemon.watched({**os.environ, "PYTHONPATH": str(SRC), "CAD_ENGINE_DIR": str(cls.engine),
+        cls.env = viewer_service.watched({**os.environ, "PYTHONPATH": str(SRC), "CAD_ENGINE_DIR": str(cls.engine),
                                          "CAD_STATE_DIR": str(cls.state), "CAD_CACHE_DIR": str(cls.cache),
                                          "CAD_ENGINE_MESH": "inline"},
                                         cls.addClassCleanup)
@@ -256,12 +256,12 @@ class HandleTest(unittest.TestCase):
 
     @classmethod
     def cli(cls, *args: str):
-        return engine_daemon.run([sys.executable, "-m", "cad_server.engine", *args], cwd=cls.folder, env=cls.env)
+        return viewer_service.run([sys.executable, "-m", "cad_server.engine", *args], cwd=cls.folder, env=cls.env)
 
     def restart(self) -> None:
         """The class's engine stopped, and started again (``cad server start``'s): its documents from its cache."""
         self.assertEqual(self.cli("stop").returncode, 0)
-        engine_daemon.start(self.env)
+        viewer_service.start(self.env)
 
     def project(self, name: str, files: dict[str, str]) -> Path:
         folder = self.folder / name
@@ -271,7 +271,7 @@ class HandleTest(unittest.TestCase):
         return folder
 
     def run_python(self, *args: str, cwd: Path, input: str | None = None) -> dict:
-        done = engine_daemon.run([sys.executable, *args], cwd=cwd, env=self.env, input=input)
+        done = viewer_service.run([sys.executable, *args], cwd=cwd, env=self.env, input=input)
         self.assertEqual(done.returncode, 0, done.stderr)
         return json.loads(done.stdout.rsplit("RESULT ", 1)[1])
 
@@ -286,7 +286,7 @@ class HandleTest(unittest.TestCase):
         found = self.run_python("caller.py", cwd=project)
         ident = model_id(project / "parts.py", "base", xbf="XBF/base.xbf")
         self.assertEqual((found["type"], found["id"], found["name"]), ("Document", ident, "base"))
-        self.assertTrue(found["url"].split("?")[0].endswith(f"/{ident}"), found["url"])
+        self.assertIsNone(found["url"], "a build reports its document's id and files, and no page")
         self.assertEqual((found["kernel_before"], found["kernel_after"]), (False, True),
                          "the shape is transferred, and the kernel loaded, on its first access alone")
         self.assertAlmostEqual(found["volume"], 20 * 20 * 3 + 2 * 3.141592653589793 * 2 ** 2 * 10, places=3)
@@ -294,7 +294,9 @@ class HandleTest(unittest.TestCase):
         self.assertTrue(found["again"], "transferred once")
         self.assertEqual((project / "out/a.step").read_bytes(), (project / "out/b.step").read_bytes(),
                          "handle.export is export(handle)")
-        self.assertEqual(_served(found["url"], ident)["name"], "base", "its page serves it")
+        served = self.cli("serve", ident)  # the viewer finds it by the id its build recorded
+        self.assertEqual(served.returncode, 0, served.stderr)
+        self.assertEqual(_served(served.stdout.strip(), ident)["name"], "base", "its page serves it")
 
     def test_a_model_exported_by_its_function_is_built_as_its_call_is_never_cold(self) -> None:
         """``export(model, path)`` is the model's call, then its handle's export: eight in one program
@@ -325,7 +327,9 @@ class HandleTest(unittest.TestCase):
         ident = file_id(project / "crate.xbf")
         self.assertEqual((found["id"], found["tag"], found["same"]), (ident, file_id(project / "tag.xbf"), True),
                          "a shape's id is its .xbf's")
-        self.assertEqual(_served(found["url"], ident)["name"], "crate", "its page serves it")
+        served = self.cli("serve", ident)  # the viewer finds it by the id its save recorded
+        self.assertEqual(served.returncode, 0, served.stderr)
+        self.assertEqual(_served(served.stdout.strip(), ident)["name"], "crate", "its page serves it")
         self.assertEqual([clip["name"] for clip in _glb_json(project / "crate.glb").get("animations") or []],
                          ["lift"], "the animations passed are baked into its GLB")
         self.assertTrue((project / "crate.step").is_file())
@@ -341,7 +345,7 @@ class HandleTest(unittest.TestCase):
         self.assertEqual(sorted(document.Loaded(project / "loose" / "crate.step").structure()["name"]
                                 for _ in (0,)), ["crate"])
         # Its .xbf is a file the library knows, as a model's a run built: one row, with its parts' occurrences, counted
-        # from the structure handed over: the crate and its lid; the tag is one part.
+        # from the structure handed over (said with its id): the crate and its lid; the tag is one part.
         from types import SimpleNamespace
 
         from cad_server.engine.library import Library, Notes
@@ -350,7 +354,8 @@ class HandleTest(unittest.TestCase):
 
         library = Library(self.state, self.cache)
         home = SimpleNamespace(library=library, notes=Notes(self.cache), projects=Projects(library))
-        rows = {row["id"]: row for row in read(home, "recents").answer["rows"]}
+        with mock.patch.dict(os.environ, {"CAD_ENGINE_DIR": str(self.engine)}):  # where its save said its id
+            rows = {row["id"]: row for row in read(home, "recents").answer["rows"]}
         self.assertEqual((rows[ident]["path"], rows[ident]["name"], rows[ident]["kind"], rows[ident]["parts"],
                           rows[found["tag"]]["parts"]), ((project / "crate.xbf").as_posix(), "crate.xbf", "xbf", 2, 1))
         # From a REPL: its .xbf in the working folder.
@@ -368,7 +373,7 @@ class HandleTest(unittest.TestCase):
         # With its .xbf gone, its id names nothing.
         self.assertEqual(self.cli("stop").returncode, 0)
         (project / "crate.xbf").unlink()
-        engine_daemon.start(self.env)
+        viewer_service.start(self.env)
         refused = self.cli("export", ident, str(project / "gone.stl"))
         self.assertEqual(refused.returncode, 2, refused.stderr)
         self.assertIn(f"no document {ident} is held", refused.stderr)
@@ -426,7 +431,7 @@ class HandleTest(unittest.TestCase):
                 print("RESULT " + json.dumps(round(plate().shape.bounding_box().size.X, 6)))
         """), encoding="utf-8")
         env = {**self.env, "PYTHONPATH": os.pathsep.join(("src", str(SRC)))}
-        done = engine_daemon.run([sys.executable, "src/sub/model.py"], cwd=project, env=env)
+        done = viewer_service.run([sys.executable, "src/sub/model.py"], cwd=project, env=env)
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertEqual(json.loads(done.stdout.rsplit("RESULT ", 1)[1]), 7.0)
 
@@ -439,58 +444,12 @@ class HandleTest(unittest.TestCase):
             handle.export("out/a.step", "out/a.stl")
             cad.export(handle, "out/a.step")
         """})
-        done = engine_daemon.run([sys.executable, "exports.py"], cwd=project, env=self.env)
+        done = viewer_service.run([sys.executable, "exports.py"], cwd=project, env=self.env)
         self.assertEqual(done.returncode, 0, done.stderr)
         said = [line for line in done.stdout.splitlines() if line.startswith(("wrote ", "unchanged "))]
         self.assertEqual([line.split(" (")[0] for line in said],
                          ["wrote out/a.step", "wrote out/a.stl", "unchanged out/a.step"], done.stdout)
         self.assertRegex(said[0], r"^wrote out/a\.step \(\d+(\.\d)? [KM]?B\) in \d+\.\d\ds$")
-
-
-UNREACHED = """
-import sys
-
-import build123d as bd
-from cad import xbf
-
-
-@xbf
-def peg():
-    return bd.Cylinder(2, 10)
-
-
-if __name__ == "__main__":
-    if sys.argv[1:] == ["catch"]:
-        try:
-            peg()
-        except ConnectionError:
-            print("caught")
-    else:
-        peg()
-"""
-
-
-class UnreachedEngineTest(unittest.TestCase):
-    def test_a_model_call_no_engine_serves_ends_in_one_line_on_stderr(self) -> None:
-        """``python model.py`` and ``cad run model.py`` with no server running, a sandboxed shell's among them:
-        the client's one line on stderr, as a ``cad`` verb says it, status 1, no traceback; a program that
-        catches the error hears nothing."""
-        folder = Path(os.path.realpath(tempfile.mkdtemp(prefix="unreached-")))
-        self.addCleanup(shutil.rmtree, folder, True)
-        engine = folder / "engine"
-        engine.mkdir(mode=0o700)
-        (folder / "peg.py").write_text(UNREACHED, encoding="utf-8")
-        from cad.engine.client import NOT_RUNNING
-
-        env = {**os.environ, "PYTHONPATH": str(SRC), "CAD_ENGINE_DIR": str(engine),
-               "CAD_STATE_DIR": str(folder / "state"), "CAD_CACHE_DIR": str(folder / "cache"),
-               "CODEX_SANDBOX": "seatbelt", "CODEX_SANDBOX_NETWORK_DISABLED": "1"}
-        for command in ([sys.executable, "peg.py"], [sys.executable, "-m", "cad_server.cli", "run", "peg.py"]):
-            done = engine_daemon.run(command, cwd=folder, env=env)
-            self.assertEqual((done.returncode, done.stdout, done.stderr), (1, "", f"cad: {NOT_RUNNING}\n"), command)
-        caught = engine_daemon.run([sys.executable, "peg.py", "catch"], cwd=folder, env=env)
-        self.assertEqual((caught.returncode, caught.stdout, caught.stderr), (0, "caught\n", ""))
-        self.assertEqual(sorted(path.name for path in engine.iterdir()), [], "no engine started")
 
 
 if __name__ == "__main__":

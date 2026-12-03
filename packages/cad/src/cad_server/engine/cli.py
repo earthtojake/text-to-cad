@@ -124,10 +124,11 @@ def _serve_arguments(serve: argparse.ArgumentParser) -> None:
 
 
 def _status_arguments(status: argparse.ArgumentParser) -> None:
-    status.add_argument("--json", action="store_true", help="the server's answer as JSON")
+    status.add_argument("--json", action="store_true", help="the viewer's and the workers' state as JSON")
 
 
 def _stop_arguments(stop: argparse.ArgumentParser) -> None:
+    stop.add_argument("--workers", action="store_true", help="stop the workers alone, and leave the viewer running")
     stop.add_argument("--json", action="store_true", help="what was stopped as JSON")
 
 
@@ -526,7 +527,8 @@ def answered(runner: Callable[[argparse.Namespace, str], int], args: argparse.Na
 
 def found_here() -> None:
     """What the library's verbs (``cad.engine.api``) ask of this command, set as it starts: where a document id's
-    file is (``api.LOCATE``: the library's files, every one a page opened or a build wrote) and the Python of the
+    file is (``api.LOCATE``: the library's files, every one a page opened, then where a build said it wrote one), what a
+live worker holds of a model (``api.LIVE``, from the workers' record) and the Python of the
     kernel's environment for a process whose own holds none (``api.KERNEL``: the installation's base, made here on
     first need, each line of its making said on stderr); and the part count of an xbf an export wrote
     (``api.WROTE``)."""
@@ -534,8 +536,23 @@ def found_here() -> None:
 
     def located(ident: str) -> str | None:
         from cad_server.engine.library import Library
+        from cad_server.engine.live import LiveModels
 
-        return Library().path_of(ident)
+        library = Library()
+        found = library.path_of(ident)
+        if found is None:
+            found = LiveModels().file_of(ident)  # a live worker's, else where a build said its id
+            if found is not None:
+                try:
+                    library.know(found)
+                except OSError:
+                    pass
+        return found
+
+    def live(ident: str) -> dict[str, Any] | None:
+        from cad_server.engine.live import LiveModels
+
+        return LiveModels().model(ident)
 
     def kernel() -> str:
         from cad_server._internal import base
@@ -550,7 +567,7 @@ def found_here() -> None:
 
             Notes().count(row["path"], row["parts"])
 
-    api.LOCATE, api.KERNEL, api.WROTE = located, kernel, wrote
+    api.LOCATE, api.LIVE, api.KERNEL, api.WROTE = located, live, kernel, wrote
 
 
 def told_state(source: Any, doing: str) -> None:
@@ -884,44 +901,62 @@ def plain(text: str) -> str:
 
 
 def _status(args: argparse.Namespace, _prog: str) -> int:
-    from cad.engine.client import NOT_RUNNING, request, sweep
+    """``cad status``: what runs -- the viewer (its page's address, process, release, how long it has run) and each
+    script's worker the record lists (``engine.live.LiveModels.models``: its script, state, memory, how long since
+    it was used, whether a page watches it). Read from the record and the viewer's door; nothing is started, and
+    nothing running is a line, never a failure."""
+    from cad.engine import record
+    from cad.engine.client import request, sweep
+    from cad_server.engine.live import LiveModels
 
-    swept = sweep(stop=False)
-    _told_swept(swept)
-    answer = request({"op": "status"}, start=False)
-    if answer is None:
-        print("null" if args.json else NOT_RUNNING)
-        return 0
+    from cad.engine import places
+
+    _told_swept(sweep(stop=False))
+    if places.workers_dir().is_dir():  # a record to read: its dead entries removed first; none, nothing made
+        try:
+            record.sweep()
+        except OSError:
+            pass
+    viewer = request({"op": "status"}, start=False)
+    if isinstance(viewer, dict) and not viewer.get("ok", True):
+        viewer = None
+    workers = LiveModels().models()
     if args.json:
-        print(json.dumps(answer, indent=2))
+        print(json.dumps({"viewer": viewer, "workers": workers, "cap": record.worker_cap()}, indent=2))
     else:
-        print(status_text(answer))
+        print(status_text(viewer, workers, record.worker_cap()))
     return 0
 
 
 def _told_swept(swept: dict[str, list[str]]) -> None:
-    """The stale engine files a sweep removed, on stderr (stdout is the answer's)."""
+    """The stale files a sweep removed, on stderr (stdout is the answer's)."""
     for path in swept["removed"]:
         print(f"removed stale engine file {path}", file=sys.stderr)
 
 
 def _stop(args: argparse.Namespace, prog: str) -> int:
+    """``cad stop``: every script's worker asked to retire (it finishes what it is doing, then exits), and the
+    viewer stopped, whatever release runs it; ``--workers``, the workers alone."""
+    from cad.engine import workers
     from cad.engine.client import sweep
 
-    # The server, whatever release runs it; stopped means gone, until `cad server start` starts one.
-    try:
-        swept = sweep(stop=True)
-    except ConnectionError as error:
-        raise Failed(str(error)) from None
-    _told_swept(swept)
+    retired = workers.retire_all()
+    swept: dict[str, list[str]] = {"stopped": [], "removed": []}
+    if not args.workers:
+        try:
+            swept = sweep(stop=True)
+        except ConnectionError as error:
+            raise Failed(str(error)) from None
+        _told_swept(swept)
     if args.json:
-        print(json.dumps({"ok": True, "stopped": swept["stopped"]}, indent=2))
+        print(json.dumps({"ok": True, "stopped": swept["stopped"], "workers": retired}, indent=2))
         return 0
-    if not swept["stopped"]:
-        print("the cad server is not running")
-    # A line per server stopped, for a person or an agent; JSON only under ``--json``.
     for address in swept["stopped"]:
-        print(f"stopped the cad server at {address}")
+        print(f"stopped the viewer at {address}")
+    if retired:
+        print(f"asked {len(retired)} worker{'' if len(retired) == 1 else 's'} to stop")
+    if not swept["stopped"] and not retired:
+        print("nothing was running")
     return 0
 
 
@@ -962,117 +997,53 @@ def _port(serving: dict[str, Any]) -> str:
                    "handed": "the port pages were on before this server started"}.get(source, f"not the default {default}") + ")"
 
 
-def workers_text(answer: dict[str, Any]) -> str:
-    """The workers against their count cap, as ``cad server status`` (and ``cad doctor``) says them:
-    the standby holds a slot of the cap, counted with the workers, never one of them."""
-    counted = len(answer.get("workers") or []) + (1 if answer.get("standby") else 0)
-    return f"workers {counted}/{answer.get('cap')}" + (" with the standby" if answer.get("standby") else "")
+def workers_text(workers: list[dict[str, Any]], cap: Any) -> str:
+    """The live workers against their count cap, as ``cad status`` (and ``cad doctor``) says them."""
+    return f"workers   {len(workers)} of {cap}"
 
 
-def status_text(answer: dict[str, Any]) -> str:
-    """``cad server status``: the server and its pool's rules -- its workers against their count cap,
-    their memory against its cap -- a line per worker -- busy or idle, its script, process, builds
-    and memory after its last build, where a busy one's build is (its last progress frame), how long
-    it has been busy or idle, and the Python it runs where that is its script's own, not the server's --
-    the standby's line (its process and memory: no script), the making of
-    the CAD kernel environment while the engine makes it, the builds waiting for a worker, the last
-    retirements, what it serves and holds under its memory budget,
-    and each model document a worker holds, with its state."""
-    import time
-
-    workers = answer.get("workers") or []
-    standby = answer.get("standby")
-    cap = answer.get("rssCapMb")
-    resident = answer.get("rssMb")
-    memory = (f"RSS {_gb(resident)} of {_gb(cap)}" if resident is not None else f"RSS cap {_gb(cap)}") if cap \
-        else "no RSS cap"
+def status_text(viewer: dict[str, Any] | None, workers: list[dict[str, Any]], cap: Any) -> str:
+    """``cad status``'s lines: the viewer -- where it serves, its process and release, how long it has run, the apps
+    that hold it -- or that none runs; then the workers against their cap and a line per worker: its script, its
+    state (a build's last progress frame where it builds), its memory, how long since it was used and whether a page
+    watches it."""
     from cad_server._internal.launch import COMMAND
 
-    version = answer.get("installation") or answer.get("version")  # the installation's: two are told apart
-    lines = [" · ".join([f"engine server {answer.get('pid')}" + (f" ({COMMAND} {version})" if version else "")
-                         + f", up {_span(answer.get('up'))}", workers_text(answer),
-                         *([f"held by {answer['holders']} app server{'' if answer['holders'] == 1 else 's'}"]
-                           if answer.get("holders") else []),
-                         memory])]
-    names = [Path(str(worker["script"])).name for worker in workers]
+    lines = []
+    if viewer:
+        serving = viewer.get("serving") or {}
+        version = viewer.get("installation") or viewer.get("version")
+        lines.append("  ".join(["viewer", serving.get("url") or "(no page served yet)", f"pid {viewer.get('pid')}",
+                                *([f"{COMMAND} {version}"] if version else []), f"up {_span(viewer.get('up'))}",
+                                *([f"held by {viewer['holders']} app server{'' if viewer['holders'] == 1 else 's'}"]
+                                  if viewer.get("holders") else [])]))
+        if serving:
+            lines.append(f"  port {serving.get('port')}{_port(serving)}")
+            lines.extend(f"  {said}" for said in (serving.get("portNotice") or "").splitlines())
+        made = viewer.get("base") or {}
+        if made.get("state") == "making":
+            lines.append(f"  base   making the CAD kernel environment · {made.get('line') or ''} · "
+                         f"{_span(made.get('seconds'))}")
+        elif made.get("state") == "failed":
+            lines.append(f"  base   the CAD kernel environment was not made: {made.get('error')}")
+        if viewer.get("library"):
+            from cad_server.engine.library import said
+
+            lines.append(said(viewer["library"]))
+    else:
+        lines.append("viewer    not running (`cad viewer` starts it)")
+    lines.append(workers_text(workers, cap))
+    names = [Path(str(worker.get("script"))).name for worker in workers]
     width = max((len(name) for name in names), default=0)
     for worker, name in zip(workers, names):
-        builds = f"{worker.get('builds', 0)} build{'' if worker.get('builds') == 1 else 's'}"
-        doing = _span(worker.get("seconds"))
+        doing = str(worker.get("state") or "")
         frame = worker.get("progress")
-        if worker.get("busy") and frame:
+        if doing == "building" and frame:
             from cad.engine.progress import describe
 
-            # Where its request is: ``building tom.py::tom · Building geometry · 3/7 stages · 41s`` (an
-            # export's or a snapshot's frame says its kind the same way: ``exporting``, ``drawing``).
-            verb = {"export": "exporting", "snapshot": "drawing"}.get(str(frame.get("kind")), "building")
-            doing = f"{verb} {frame.get('job')} · {describe(frame)} · {doing}"
-        # A worker in the Python its script was run with, not the server's own: that Python.
-        python = f" · {worker['python']}" if worker.get("python") else ""
-        lines.append(f"  {'busy' if worker.get('busy') else 'idle'}  {name:<{width}}  {str(worker.get('pid')):>6}  "
-                     f"{builds:>10}  {_gb(worker.get('rssMb')):>7}  {doing}{python}")
-    if standby:
-        # The kernel loaded and no script: the next new script's worker.
-        lines.append(f"  standby  {'':<{width}}  {str(standby.get('pid') or ''):>6}  {'':>10}  "
-                     f"{_gb(standby.get('rssMb')):>7}  "
-                     + ("starting" if standby.get("starting") else f"kernel loaded · {_span(standby.get('seconds'))}"))
-    made = answer.get("base") or {}
-    if made.get("state") == "making":
-        # The engine making its kernel environment (``base.Making``): the standby, and the builds, wait for it.
-        lines.append(f"  base     making the CAD kernel environment · {made.get('line') or ''} · {_span(made.get('seconds'))}")
-    elif made.get("state") == "failed":
-        lines.append(f"  base     the CAD kernel environment was not made: {made.get('error')}")
-    if answer.get("waiting"):
-        waiting = answer["waiting"]
-        lines.append(f"  waiting  {waiting} build{'' if waiting == 1 else 's'}, first come first served")
-    checks = answer.get("checks") or {}
-    for row in checks.get("running") or []:
-        # A manufacturing check under way: what, of which document, where, for how long, and whether anyone waits.
-        named = Path(str(row["file"])).name if row.get("file") else str(row.get("document"))
-        where = "waiting for its process" if row.get("waiting") else f"in {row.get('where')}"
-        lines.append(f"  check    {row.get('process') or 'its declared process'} of {named} {where} · "
-                     f"{_span(row.get('seconds'))}" + ("" if row.get("attached", True) else " · its caller gone"))
-    if checks.get("pool", {}).get("note"):
-        lines.append(f"  checks   {checks['pool']['note']}")
-    retired = answer.get("retired") or []
-    if retired:
-        now = time.time()
-        # A worker's retirement names its script; an earlier release's row, by its document, its document's renderer.
-        lines.append("retired: " + " · ".join(
-            (f"{Path(str(row['script'])).name}" if "script" in row else "the checks process" if "process" in row
-             else f"{Path(str(row.get('document'))).name}'s renderer")
-            + f" ({row['reason']}) {_span(now - row['at'])} ago" for row in retired))
-    serving = answer.get("serving")
-    if serving:
-        # What the server has loaded because a page or a command opened it -- an inspected document
-        # read again after its build to measure its new parts among them (``serve.Server.measure_later``)
-        # -- not the documents the engine holds, which the ``documents:`` lines list; an evicted file's
-        # row left out.
-        opened = sum(1 for row in serving.get("documents") or [] if row.get("state", "held") == "held")
-        memory = serving.get("memory") or {}
-        held = (memory.get("documents") or 0) + (memory.get("meshes") or 0) + (memory.get("facts") or 0)
-        also = [port for port in serving.get("also") or [] if isinstance(port, int)]
-        lines.append(f"serving {serving['url']}{_port(serving)}"
-                     + (f", and on port{'s' if len(also) > 1 else ''} {', '.join(map(str, also))} too" if also else "")
-                     + f": {opened} document{'' if opened == 1 else 's'} opened by a page or a command"
-                     + (f" · {_gb(held / 2**20)} of {_gb(memory['budget'] / 2**20)} held" if memory.get("budget") else ""))
-        # What this engine's start said: a move of its port.
-        lines.extend(f"  {said}" for said in (serving.get("portNotice") or "").splitlines())
-    if answer.get("library"):
-        # What this engine's start carried of an earlier release's records (``library.Library.migrate``).
-        from cad_server.engine.library import said
-
-        lines.append(said(answer["library"]))
-    models = answer.get("models") or []
-    if models:
-        # Each model document a worker holds, and its state.
-        width = max(len(str(row.get("name"))) for row in models)
-        lines.append("documents:")
-        for row in models:
-            line = f"  {row.get('state', ''):<8}  {str(row.get('name')):<{width}}  {row.get('id')}"
-            if row.get("state") == "failed":
-                line += "  serving its previous good build"
-            lines.append(line)
+            doing = f"building {describe(frame)}"
+        lines.append(f"  {name:<{width}}  {str(worker.get('pid')):>6}  {doing}  {_gb(worker.get('rssMb')):>7}  "
+                     f"idle {_span(worker.get('idle'))}" + ("  watched" if worker.get("watched") else ""))
     return "\n".join(lines)
 
 
@@ -1089,9 +1060,9 @@ VERBS: dict[str, tuple[str, Callable[..., Any], Callable[[argparse.Namespace, st
                 "sequences, animations, parameters and declared files -- then its build closure (its source, modules, inputs "
                 "and key); or what one thing a ref names is and what made it. Nothing is built or meshed",
                 _inspect_arguments, _inspect),
-    "status": ("the cad server's workers, what each is building, and its served documents", _status_arguments,
+    "status": ("what runs: the viewer, and each script's worker with what it is doing", _status_arguments,
                _status),
-    "stop": ("stop the cad server", _stop_arguments, _stop),
+    "stop": ("stop every script's worker and the viewer", _stop_arguments, _stop),
 }
 
 

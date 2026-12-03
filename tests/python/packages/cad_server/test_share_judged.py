@@ -25,7 +25,7 @@ from typing import Any
 from unittest import mock
 
 from tests.python.packages.cad_server.test_share import (NO_PROXY, STL, URDF, Service, _sha, _write, _zipped)
-from tests.python.support import engine_daemon
+from tests.python.support import viewer_service
 from tests.python.support.paths import SOURCE_PATH, add_sources
 
 add_sources()
@@ -247,7 +247,7 @@ class ImportTest(Linked):
                                    "CAD_CACHE_DIR": str(self.base / "cache"),
                                    **NO_PROXY},
                               stdin=subprocess.DEVNULL, capture_output=True, text=True, encoding="utf-8",
-                              timeout=engine_daemon.TIMEOUT_SECONDS)
+                              timeout=viewer_service.TIMEOUT_SECONDS)
 
     def entries(self, zipped: bytes, document: str) -> tuple[str, str | None, list[str]]:
         from cad_server import sharing

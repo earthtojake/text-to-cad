@@ -161,7 +161,7 @@ class AStream(unittest.TestCase):
 """)
         self.sibling_moves(urdf, mesh)
 
-    def test_a_build_is_build_events_and_its_document_is_watched_while_the_stream_is_open(self) -> None:
+    def test_an_import_is_build_events_and_its_document_is_watched_while_the_stream_is_open(self) -> None:
         _path, read = self.fixture.document("part.xbf", b"XBF")
         ident, engine = read["id"], self.fixture.engine
         stream = self.fixture.events(docs=[ident])
@@ -170,11 +170,11 @@ class AStream(unittest.TestCase):
         # Law 18: a document a page's stream names is watched, and shown in a page, while the stream is open.
         self.assertIn(ident, engine.watched())
         self.assertTrue(engine.in_page(ident))
-        engine.building({"kind": "build", "stage": "Building part"}, [ident])
+        engine.importing(ident, {"kind": "import", "stage": "Reading part"})
         _name, building = stream.until(lambda name, data: name == "build")
-        self.assertEqual(building, {"id": ident, "state": "building", "progress": {"kind": "build", "stage": "Building part"},
+        self.assertEqual(building, {"id": ident, "state": "building", "progress": {"kind": "import", "stage": "Reading part"},
                                     "failure": None})
-        engine.built({ident: {"error": "it broke"}})
+        engine.importing(ident, None, {"error": "it broke"})
         failed = stream.until(lambda name, data: name == "build")[1]
         self.assertEqual((failed["state"], failed["failure"]), ("failed", {"error": "it broke"}))
         # A stream opened now starts with the failed build, the current state.
@@ -414,7 +414,7 @@ class AStreamsFirstState(unittest.TestCase):
         self.addCleanup(stream.close)
         self.assertEqual(stream.until(lambda name, data: name == "document")[1], {"id": read["id"], "gone": True})
 
-    def test_a_build_told_while_the_watcher_looks_is_said_at_once(self) -> None:
+    def test_an_import_told_while_the_watcher_looks_is_said_at_once(self) -> None:
         _path, read = self.fixture.document("part.xbf", b"XBF")
         ident, engine = read["id"], self.fixture.engine
         stream = self.fixture.events(docs=[ident])
@@ -432,7 +432,7 @@ class AStreamsFirstState(unittest.TestCase):
             self.fixture.app.watcher.looked_at = float("-inf")  # its next look states its paths: it is held there
             self.fixture.app.watcher.poke()
             self.assertTrue(looking.wait(PATIENCE))
-            engine.building({"kind": "build", "stage": "Building part"}, [ident])  # told while it looks
+            engine.importing(ident, {"kind": "import", "stage": "Reading part"})  # told while it looks
             go.set()
             self.assertEqual(stream.until(lambda name, data: name == "build")[1]["state"], "building")
 

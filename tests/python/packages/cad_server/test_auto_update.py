@@ -61,14 +61,14 @@ from cad.engine import client
 
 which = sys.argv[1]
 if which == "daemon":
-    from cad_server.engine import daemon
+    from cad_server.engine import service
 
     def restart(**_options):
         compiled()
         return {"release": "9.9.9"}
 
     with mock.patch.object(auto_update, "restart", restart), mock.patch.object(auto_update, "leaving", lambda *_: True):
-        code = daemon.main([])
+        code = service.main([])
 else:
     import cad_server.cli as cli
     from cad_server.cli import update
@@ -405,11 +405,11 @@ class ServerSwitchesTest(Case):
     updates on is judged here, for the cad the command runs from."""
 
     def test_the_server_keeps_the_switches_and_the_global_install_rule_is_this_command_s(self) -> None:
-        from tests.python.support import engine_daemon
+        from tests.python.support import viewer_service
 
         env = {**os.environ, "PATH": os.environ.get("PATH", ""), "CAD_UPDATE_CHECK": "0",
                "CAD_CACHE_DIR": str(self.tmp / "cache")}
-        engine_daemon.start(env, self.addCleanup)
+        viewer_service.start(env, self.addCleanup)
         refused = PermissionError(1, "Operation not permitted", "settings.lock")
         with mock.patch.object(auto_update, "change", side_effect=refused), \
                 mock.patch.object(auto_update, "change_plugin", side_effect=refused):
@@ -444,7 +444,7 @@ class ServerSwitchesTest(Case):
         self.assertFalse(auto_update.switches()["on"], "the server's failure is said, never written over here")
 
     def test_the_server_refuses_what_is_no_switch(self) -> None:
-        from cad_server.engine.daemon import switch_auto_update, switch_plugin
+        from cad_server.engine.service import switch_auto_update, switch_plugin
 
         self.assertIn("failed", switch_auto_update({"op": "auto_update", "on": "yes"}))
         self.assertIn("failed", switch_plugin({"op": "plugin_auto_update"}))
@@ -2306,8 +2306,8 @@ class JoinTest(unittest.TestCase):
             with self.assertRaises(ConnectionError) as refused:
                 client.start()
         self.assertEqual(str(refused.exception), client.STOPPING)
-        self.assertEqual(client.STOPPING, "the cad server of an earlier release was told to stop and is still "
-                                          "stopping: run `cad server start` again in a few seconds")
+        self.assertEqual(client.STOPPING, "the cad viewer of an earlier release was told to stop and is still "
+                                          "stopping: run `cad viewer` again in a few seconds")
         self.assertNotIn("door", client.STOPPING)
         self.assertEqual((waited.call_args.args[0], client.STOP_SECONDS), (20.0, 20.0))
         # `cad server stop`, and cad's update, which wait longer and by their own words, still hear sweep's.
@@ -2370,7 +2370,7 @@ class JoinTest(unittest.TestCase):
         with mock.patch.object(client, "RELEASE", "0.2.0"), answering("0.3.0"), \
                 self.assertRaises(client.OtherRelease) as said:
             client.connect()
-        self.assertEqual(str(said.exception), "cad here is 0.2.0; the running server is 0.3.0: install cad 0.3.0")
+        self.assertEqual(str(said.exception), "cad here is 0.2.0; the running viewer is 0.3.0: install cad 0.3.0")
 
 
 class FailedStartTest(Case):
@@ -2386,7 +2386,7 @@ class FailedStartTest(Case):
         self.assertEqual(code, 1)
         trigger.assert_called_once_with("0.2.0", waiting=None)
         self.assertEqual(feed.call_args.kwargs, {"fetch": True}, "the feed read where it is due: no server reads it")
-        self.assertEqual(err.getvalue().splitlines(), ["cad: updating cad to 0.2.0, then starting its server",
+        self.assertEqual(err.getvalue().splitlines(), ["cad: updating cad to 0.2.0, then starting its viewer",
                                                        "cad server start: the engine server did not start"])
         err = io.StringIO()
         with self.feed("1.0.0"), \
@@ -2396,7 +2396,7 @@ class FailedStartTest(Case):
             server.main(["start"])
         trigger.assert_called_once_with("1.0.0", waiting=None)
         self.assertEqual(err.getvalue().splitlines()[0],
-                         "cad: updating cad to the newest release, then starting its server",
+                         "cad: updating cad to the newest release, then starting its viewer",
                          "an attempt whose record names no release yet")
 
 class AskedTest(Case):
@@ -2577,21 +2577,21 @@ class StartTest(Case):
         return json.loads(self.popen.call_args.args[0][-1])
 
     def test_the_server_s_start_is_the_update_unless_it_is_the_person_s_own_or_updates_are_off(self) -> None:
-        from cad_server.engine import daemon
+        from cad_server.engine import service
 
         err = io.StringIO()
-        with mock.patch.object(daemon, "lock", return_value=None) as lock, redirect_stderr(err):
-            self.assertEqual(daemon.main([], foreground=True), 0, "a person's own server: started as it is")
-            self.assertEqual(daemon.main(["--port", "4321"]), 0, "a port named: the person's, started as it is")
+        with mock.patch.object(service, "lock", return_value=None) as lock, redirect_stderr(err):
+            self.assertEqual(service.main([], foreground=True), 0, "a person's own server: started as it is")
+            self.assertEqual(service.main(["--port", "4321"]), 0, "a port named: the person's, started as it is")
             auto_update.change(False)
-            self.assertEqual(daemon.main([]), 0)
+            self.assertEqual(service.main([]), 0)
             auto_update.change(True)
         self.assertEqual((lock.call_count, auto_update.last(), self.popen.call_count), (3, None, 0))
         # The command that started this server (``client._spawn``'s ``--starter``) waits for the next one: the update
         # is told to leave it running, whoever the daemon's parent is (inside a Windows app package, Task Scheduler).
-        with mock.patch.object(daemon, "lock", side_effect=AssertionError("no lock is taken")), redirect_stderr(err), \
+        with mock.patch.object(service, "lock", side_effect=AssertionError("no lock is taken")), redirect_stderr(err), \
                 mock.patch.object(auto_update, "spared", wraps=auto_update.spared) as spared:
-            self.assertEqual(daemon.main(["--starter", "4242"]), 0,
+            self.assertEqual(service.main(["--starter", "4242"]), 0,
                              "it stands aside: the update's worker starts the next server")
         spared.assert_called_once_with(4242)
         begun = auto_update.last()
@@ -2601,8 +2601,8 @@ class StartTest(Case):
         told = self.told()
         self.assertEqual((told["target"], told["start"], told["asked"]), ("0.2.0", True, False))
         self.assertTrue(auto_update.switching() and auto_update.leaving(), "a start meanwhile stands aside")
-        with mock.patch.object(daemon, "lock", side_effect=AssertionError("no lock is taken")):
-            self.assertEqual(daemon.main([]), 0, "a start again meanwhile stands aside too, and begins none")
+        with mock.patch.object(service, "lock", side_effect=AssertionError("no lock is taken")):
+            self.assertEqual(service.main([]), 0, "a start again meanwhile stands aside too, and begins none")
         self.assertEqual((auto_update.last(), self.popen.call_count), (begun, 1))
 
     def test_a_release_that_keeps_failing_at_each_start_is_tried_by_the_schedule_alone(self) -> None:
@@ -2618,9 +2618,9 @@ class StartTest(Case):
 
     def test_a_tending_reads_the_feed_and_begins_no_update(self) -> None:
         self.assertFalse(hasattr(auto_update, "tend"), "no update in the background")
-        from cad_server.engine import daemon
+        from cad_server.engine import service
 
-        source = Path(daemon.__file__).read_text(encoding="utf-8")
+        source = Path(service.__file__).read_text(encoding="utf-8")
         tending = source.split("    def tend(self) -> None:", 1)[1].split("\n    def ", 1)[0]
         self.assertIn("updates.refresh()", tending)
         self.assertNotIn("auto_update.restart(", tending)
@@ -2631,7 +2631,7 @@ class StartTest(Case):
         it is still underway then, at the first tending after it has ended. Never on a timer."""
         import threading
 
-        from cad_server.engine.daemon import Daemon
+        from cad_server.engine.service import Service
 
         def server():
             return types.SimpleNamespace(draining=False, stopping=threading.Event(), tidied=False,
@@ -2642,18 +2642,18 @@ class StartTest(Case):
                 mock.patch("cad_server._internal.base.tidy"), mock.patch("cad_server._internal.releases.tidy"), \
                 mock.patch.object(auto_update, "underway", side_effect=lambda: underway[0]):
             first = server()
-            Daemon.caught_up(first, starting=True)
+            Service.caught_up(first, starting=True)
             for _tending in range(5):
-                Daemon.caught_up(first)
+                Service.caught_up(first)
             self.assertEqual(tidy.call_count, 1, "at the start, and never again however long it runs")
             second = server()
             underway[0] = {"outcome": "underway"}
-            Daemon.caught_up(second, starting=True)
-            Daemon.caught_up(second)
+            Service.caught_up(second, starting=True)
+            Service.caught_up(second)
             self.assertEqual(tidy.call_count, 1, "never while an update is underway")
             underway[0] = None
-            Daemon.caught_up(second)
-            Daemon.caught_up(second)
+            Service.caught_up(second)
+            Service.caught_up(second)
             self.assertEqual(tidy.call_count, 2, "at the first tending after it ended, once")
 
     def test_the_tidying_removes_on_windows_each_command_an_update_moved_aside(self) -> None:
@@ -2678,16 +2678,16 @@ class StartTest(Case):
 
 
 class ServerUpdateTest(Case):
-    """The server's part of ``cad update`` (``Daemon.update``): the update begun at once, whatever is in flight; an
+    """The server's part of ``cad update`` (``Service.update``): the update begun at once, whatever is in flight; an
     attempt underway joined; what the command asks while it waits."""
 
     def test_begun_at_once_whatever_is_in_flight_and_an_attempt_underway_joined(self) -> None:
         """A typed update begins at once: its switch stops this server at once, whatever is in
         flight (the worker's ``stop``)."""
-        from cad_server.engine.daemon import Daemon
+        from cad_server.engine.service import Service
 
         fake = types.SimpleNamespace(working=lambda: True)
-        ask = lambda request: Daemon.update(fake, request)  # noqa: E731
+        ask = lambda request: Service.update(fake, request)  # noqa: E731
         # ``"major": true``: what a ``cad update --major`` of 0.11.12 to 0.11.18 sends, which nothing reads.
         for newest, major in (("0.2.0", False), (None, False), ("0.2.0", True)):
             judged = {"ok": True, "updating": newest, "from": "0.1.0"}
@@ -2715,12 +2715,12 @@ class ServerUpdateTest(Case):
             self.assertEqual(ask({"op": "update"}), {"ok": True, "newest": "0.1.0"})
 
     def test_a_real_server_answers_it_and_one_that_is_no_global_install_refuses(self) -> None:
-        from tests.python.support import engine_daemon
+        from tests.python.support import viewer_service
         from cad_server.cli import update as typed
 
         env = {**os.environ, "PATH": os.environ.get("PATH", ""), "CAD_UPDATE_CHECK": "0",
                "CAD_CACHE_DIR": str(self.tmp / "cache")}
-        engine_daemon.start(env, self.addCleanup)
+        viewer_service.start(env, self.addCleanup)
         out, err = io.StringIO(), io.StringIO()
         with redirect_stdout(out), redirect_stderr(err):
             code = typed.main([])
@@ -3603,7 +3603,7 @@ class PluginCatchUpTest(Case):
         is ending (``FAILED_ENV``), as it did for 0.11.12 and 0.11.13, which read it the same way: ending badly, the
         switch is on and ``for`` stays as it was, so the server runs the command again for this release; ending well,
         or typed by a person, ``for`` is this release. By the command itself and by the server alike."""
-        from cad_server.engine.daemon import switch_plugin
+        from cad_server.engine.service import switch_plugin
 
         self.catch_up.noted("0.0.9")  # an earlier run ended well, for 0.0.9
         for by_the_server in (False, True):
@@ -3651,7 +3651,7 @@ class PluginCatchUpTest(Case):
         self.assertFalse((self.state / self.catch_up.RECORD).exists())
 
     def test_turning_it_on_takes_the_command_as_up_to_date_for_the_cad_that_asked(self) -> None:
-        from cad_server.engine.daemon import switch_plugin
+        from cad_server.engine.service import switch_plugin
 
         auto_update.change_plugin(True, "0.3.0")
         self.assertEqual(self.catch_up.read()["for"], "0.3.0")
@@ -3669,15 +3669,15 @@ class PluginCatchUpTest(Case):
     def test_the_server_catches_up_then_counts_at_its_start_and_never_while_it_stops(self) -> None:
         import threading
 
-        from cad_server.engine.daemon import Daemon
+        from cad_server.engine.service import Service
 
         calls: list[str] = []
         stand_in = types.SimpleNamespace(draining=False, stopping=threading.Event(), tidied=float("-inf"),
                                          catching=types.SimpleNamespace(tend=lambda told: calls.append("catch up")))
         with mock.patch.object(auto_update, "report", side_effect=lambda: calls.append("count")):
-            Daemon.caught_up(stand_in)
+            Service.caught_up(stand_in)
             stand_in.stopping.set()
-            Daemon.caught_up(stand_in)
+            Service.caught_up(stand_in)
         self.assertEqual(calls, ["catch up", "count"])
 
 
@@ -4157,7 +4157,7 @@ class SwitchingTest(Case):
     def test_a_server_of_the_release_being_left_starts_none_while_the_update_switches(self) -> None:
         """``leaving``: between the server the update stopped and the next release's, a start of the release being
         left would take the next one's place, and be taken for the server the update waits to see gone."""
-        from cad_server.engine import daemon
+        from cad_server.engine import service
 
         self.assertFalse(auto_update.leaving(), "no record")
         self.keep(phase="building")
@@ -4179,18 +4179,18 @@ class SwitchingTest(Case):
         # The server's start: none while leaving, and nothing taken; as ever otherwise.
         self.keep(phase="switching")
         err = io.StringIO()
-        with mock.patch.object(daemon, "lock", side_effect=AssertionError("no lock is taken")), redirect_stderr(err):
-            self.assertEqual(daemon.main([]), 0, "left at once, as where another daemon is up")
+        with mock.patch.object(service, "lock", side_effect=AssertionError("no lock is taken")), redirect_stderr(err):
+            self.assertEqual(service.main([]), 0, "left at once, as where another daemon is up")
             self.assertEqual(err.getvalue(), "", "detached: nothing said")
-            self.assertEqual(daemon.main([], foreground=True), 0)
+            self.assertEqual(service.main([], foreground=True), 0)
         self.assertIn("cad is updating itself", err.getvalue())
         self.keep(phase="building")  # an earlier release's step before its switch
-        with mock.patch.object(daemon, "lock", return_value=None) as lock:  # another daemon holds it: left as ever
-            self.assertEqual(daemon.main([]), 0)
+        with mock.patch.object(service, "lock", return_value=None) as lock:  # another daemon holds it: left as ever
+            self.assertEqual(service.main([]), 0)
         lock.assert_called_once()
         with mock.patch.object(auto_update, "leaving", side_effect=RuntimeError("unreadable")), \
-                mock.patch.object(daemon, "lock", return_value=None) as lock:
-            self.assertEqual(daemon.main([]), 0, "what cannot be told is no reason not to start")
+                mock.patch.object(service, "lock", return_value=None) as lock:
+            self.assertEqual(service.main([]), 0, "what cannot be told is no reason not to start")
         lock.assert_called_once()
 
     def test_the_cad_command_sets_the_hook_where_it_holds_its_release(self) -> None:
@@ -4409,7 +4409,7 @@ class TheServerStopsTest(unittest.TestCase):
     (``{"op": "stop", "drain": true}``), which a server of this release still honours: a real server goes."""
 
     def test_a_real_server_stops_at_once_or_drains_as_asked_and_goes(self) -> None:
-        from tests.python.support import engine_daemon
+        from tests.python.support import viewer_service
 
         for drain in (False, True):
             with self.subTest(drain=drain):
@@ -4420,7 +4420,7 @@ class TheServerStopsTest(unittest.TestCase):
                 env = {**os.environ, "CAD_UPDATE_CHECK": "0", "CAD_STATE_DIR": str(tmp / "state"),
                        "CAD_CACHE_DIR": str(tmp / "cache"), "CAD_ENGINE_DIR": str(engine)}
                 with mock.patch.dict(os.environ, env):
-                    engine_daemon.start(env, self.addCleanup)
+                    viewer_service.start(env, self.addCleanup)
                     found = client._connect()
                     self.assertIsNotNone(found)
                     if drain:
@@ -4446,7 +4446,7 @@ def _gone(pid: int, within: float = 30.0) -> bool:
     POSIX, gone or a zombie (its parent, stopped with it, no longer reaps it: in a container nothing may reap an
     orphan). No program is needed where it is not there (``_state``)."""
     if os.name == "nt":
-        from tests.python.support.engine_daemon import _windows_exited
+        from tests.python.support.viewer_service import _windows_exited
 
         return _windows_exited(pid, int(within * 1000))
     deadline = time.monotonic() + within

@@ -13,7 +13,7 @@ import textwrap
 import unittest
 from pathlib import Path
 
-from tests.python.support import engine_daemon
+from tests.python.support import viewer_service
 from tests.python.support.paths import add_sources
 
 SRC = add_sources()
@@ -55,14 +55,14 @@ class CommandTest(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.folder, True)
         engine = Path(tempfile.mkdtemp(prefix="eng-", dir="/tmp" if os.name != "nt" else None)).resolve()
         self.addCleanup(shutil.rmtree, engine, True)
-        self.env = engine_daemon.watched({**os.environ, "PYTHONPATH": str(SRC), "CAD_ENGINE_DIR": str(engine),
+        self.env = viewer_service.watched({**os.environ, "PYTHONPATH": str(SRC), "CAD_ENGINE_DIR": str(engine),
                                           "CAD_STATE_DIR": str(self.folder / "state"),
                                           "CAD_CACHE_DIR": str(self.folder / "cache"),
                                           "CAD_ENGINE_MESH": "inline"}, self.addCleanup)
         self.addCleanup(self.run_, "-m", "cad_server.engine", "stop")
 
     def run_(self, *args: str):
-        return engine_daemon.run([sys.executable, *args], cwd=self.folder, env=self.env)
+        return viewer_service.run([sys.executable, *args], cwd=self.folder, env=self.env)
 
     def check(self, *args: str):
         return self.run_("-m", "cad_server.cli", "inspect", self.ident, "--interference", *args)
@@ -144,7 +144,7 @@ class CommandTest(unittest.TestCase):
 
 
 def setUpModule() -> None:
-    engine_daemon.isolate(unittest.addModuleCleanup)
+    viewer_service.isolate(unittest.addModuleCleanup)
 
 
 if __name__ == "__main__":

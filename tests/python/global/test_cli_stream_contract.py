@@ -20,7 +20,7 @@ import sys
 import unittest
 from pathlib import Path
 
-from tests.python.support import engine_daemon
+from tests.python.support import viewer_service
 from tests.python.support.paths import SOURCE_PATH, repo_path
 
 REPO = Path(repo_path("."))
@@ -72,15 +72,15 @@ def setUpModule() -> None:
     # The builds below run on an engine daemon of this module's own, never the developer's: its state
     # folder registers this interpreter as the installation whose engine the builds start.
     ENGINE = str(root / "engine")
-    WATCHED.update(engine_daemon.watched({"CAD_STATE_DIR": str(root / "state")}, unittest.addModuleCleanup))
-    engine_daemon.start(_env())
+    WATCHED.update(viewer_service.watched({"CAD_STATE_DIR": str(root / "state")}, unittest.addModuleCleanup))
+    viewer_service.start(_env())
 
 
 def tearDownModule() -> None:
     if ENGINE:
         subprocess.run([sys.executable, "-P", "-c", "from cad.engine import api; api.stop()"],
                        env=_env(), capture_output=True, check=False, timeout=120)
-        engine_daemon.survivors(_env())  # its workers gone too, before their folder is
+        viewer_service.survivors(_env())  # its workers gone too, before their folder is
     if _PROJECT is not None:
         _PROJECT.cleanup()
 
@@ -91,7 +91,7 @@ def _env() -> dict[str, str]:
     # worktree, that is another branch's).
     env = dict(os.environ)
     env["PYTHONPATH"] = os.pathsep.join([SOURCE_PATH, *filter(None, [WATCHED.get("PYTHONPATH"), env.get("PYTHONPATH")])])
-    env[engine_daemon.JOURNAL] = WATCHED.get(engine_daemon.JOURNAL, "")
+    env[viewer_service.JOURNAL] = WATCHED.get(viewer_service.JOURNAL, "")
     env["CAD_ENGINE_DIR"] = ENGINE
     # Its library and its cache too: what the builds record never reaches the developer's.
     env["CAD_STATE_DIR"] = str(Path(ENGINE).parent / "state")

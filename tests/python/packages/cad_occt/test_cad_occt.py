@@ -72,7 +72,7 @@ class CadOcct(unittest.TestCase):
                 cls.files[model, "xbf"] = (cls.work / f"{model}.xbf").read_bytes()
                 cls.files[model, "step"] = (cls.work / f"{model}.step").read_bytes()
         finally:
-            subprocess.run([sys.executable, "-m", "cad_server.cli", "server", "stop"], cwd=cls.work, env=env,
+            subprocess.run([sys.executable, "-m", "cad_server.cli", "stop"], cwd=cls.work, env=env,
                            capture_output=True)
 
     @classmethod

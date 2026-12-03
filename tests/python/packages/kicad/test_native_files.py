@@ -7,7 +7,7 @@ import tempfile
 import unittest
 
 from tests.python.support import kicode
-from tests.python.support.engine_daemon import isolate
+from tests.python.support.viewer_service import isolate
 
 # Stable KiCad 9 syntax, a 40 x 30 mm board, 1.6 mm total stack including copper/mask at (10,20), one off-centre 2 mm hole.
 BOARD = '''(kicad_pcb (version 20241229) (generator "pcbnew")

@@ -16,7 +16,7 @@ import unittest
 from pathlib import Path
 
 from cad.engine import build as engine_build
-from tests.python.support import engine_daemon
+from tests.python.support import viewer_service
 from tests.python.support.paths import add_sources
 
 SRC = add_sources()  # the three packages' sources, as PYTHONPATH names them
@@ -140,7 +140,7 @@ class WhereTest(unittest.TestCase):
     def setUpClass(cls) -> None:
         cls.folder = Path(tempfile.mkdtemp(prefix="engine-where-")).resolve()
         cls.state = Path(tempfile.mkdtemp(prefix="eng-", dir="/tmp" if os.name != "nt" else None)).resolve()
-        cls.env = engine_daemon.watched({**os.environ, "PYTHONPATH": str(SRC), "CAD_ENGINE_DIR": str(cls.state),
+        cls.env = viewer_service.watched({**os.environ, "PYTHONPATH": str(SRC), "CAD_ENGINE_DIR": str(cls.state),
                                          "CAD_ENGINE_MESH": "inline"}, cls.addClassCleanup)
         (cls.folder / "hand.py").write_text(textwrap.dedent(HAND), encoding="utf-8")
         (report,) = engine_build.build(cls.folder / "hand.py", cwd=cls.folder)
@@ -154,7 +154,7 @@ class WhereTest(unittest.TestCase):
         shutil.rmtree(cls.state, ignore_errors=True)
 
     def where(self, ref: str) -> subprocess.CompletedProcess:
-        return engine_daemon.run([sys.executable, "-m", "cad_server.cli", "inspect", "XBF/hand.xbf", ref], cwd=self.folder,
+        return viewer_service.run([sys.executable, "-m", "cad_server.cli", "inspect", "XBF/hand.xbf", ref], cwd=self.folder,
                                  env=self.env)
 
     def test_where_takes_an_occurrence_path(self) -> None:
@@ -189,7 +189,7 @@ class WhereTest(unittest.TestCase):
                 "except SystemExit as stop:\n    assert not stop.code, stop.code\n"
                 "print(sorted(name for name in sys.modules if name.startswith('OCP.') or name == 'cad.engine.kernel.trace'),"
                 " file=sys.stderr)\n")
-        done = engine_daemon.run([sys.executable, "-c", code], cwd=self.folder, env=self.env)
+        done = viewer_service.run([sys.executable, "-c", code], cwd=self.folder, env=self.env)
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertEqual(json.loads(done.stdout)["path"], "hand/finger.2")
         self.assertEqual(done.stderr.strip().splitlines()[-1], "[]", "no kernel module was loaded")
@@ -197,10 +197,10 @@ class WhereTest(unittest.TestCase):
 
 def setUpModule() -> None:
     # The registry and cache of every engine this module starts are its own, never the developer's
-    # (``engine_daemon.isolate``); each test still names its own engine folder.
-    from tests.python.support import engine_daemon
+    # (``viewer_service.isolate``); each test still names its own engine folder.
+    from tests.python.support import viewer_service
 
-    engine_daemon.isolate(unittest.addModuleCleanup)
+    viewer_service.isolate(unittest.addModuleCleanup)
 
 
 if __name__ == "__main__":

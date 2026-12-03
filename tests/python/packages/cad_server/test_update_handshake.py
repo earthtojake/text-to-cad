@@ -52,7 +52,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
 
-from tests.python.support import engine_daemon
+from tests.python.support import viewer_service
 from tests.python.support.paths import add_repo_path
 
 add_repo_path("packages/cad/src")
@@ -138,7 +138,7 @@ def surface() -> dict:
     from cad_server._internal import installations, releases
     from cad_server.cli import setup as setup_cli
     from cad.engine import client
-    from cad_server.engine import daemon, state as engine_state
+    from cad_server.engine import service, state as engine_state
     from cad_server.viewer.engine_app import EngineApp
 
     # A server started by this release (``client.start``): its Python, these arguments, as the helper starts one.
@@ -156,14 +156,11 @@ def surface() -> dict:
         started = started[:at] + started[at + 2:]
 
     # The engine's answers the helper reads.
-    engine = daemon.Daemon(cap=1)
-    try:
-        status: list[dict] = []
-        engine.handle({"op": "status"}, status.append)
-        stopped: list[dict] = []
-        engine.handle({"op": "stop", "drain": True}, stopped.append)
-    finally:
-        engine.supervisor.stop()
+    engine = service.Service()
+    status: list[dict] = []
+    engine.handle({"op": "status"}, status.append)
+    stopped: list[dict] = []
+    engine.handle({"op": "stop", "drain": True}, stopped.append)
     endpoint = EngineApp.endpoint(SimpleNamespace(server=SimpleNamespace(url="URL", port=1), token="TOKEN"))
 
     # What A writes and B reads.
@@ -252,20 +249,20 @@ class UpdateHandshakeTest(unittest.TestCase):
         """``python -P -m cad_server._internal.engine_daemon`` with nothing after it, as the helpers of 0.10.0 to
         0.11.11 start a release's engine: the daemon takes it, and the starter this release's own client names is
         optional beside it."""
-        from cad_server.engine import daemon
+        from cad_server.engine import service
 
         golden = json.loads(GOLDEN.read_text(encoding="utf-8"))["daemon"]
         self.assertEqual(golden["arguments"], ["-P", "-m", golden["module"]], "the bare line, frozen")
         for argv in ([], ["--starter", "4242"]):
-            with self.subTest(argv=argv), mock.patch.object(daemon, "_restarted", return_value=None) as restarted, \
-                    mock.patch.object(daemon, "_leaving", return_value=False), \
-                    mock.patch.object(daemon, "lock", return_value=None):  # another daemon is up: it leaves, 0
-                self.assertEqual(daemon.main(argv), 0)
+            with self.subTest(argv=argv), mock.patch.object(service, "_restarted", return_value=None) as restarted, \
+                    mock.patch.object(service, "_leaving", return_value=False), \
+                    mock.patch.object(service, "lock", return_value=None):  # another daemon is up: it leaves, 0
+                self.assertEqual(service.main(argv), 0)
             restarted.assert_called_once_with(4242 if argv else None)
 
 
 def setUpModule() -> None:
-    engine_daemon.isolate(unittest.addModuleCleanup)
+    viewer_service.isolate(unittest.addModuleCleanup)
 
 
 if __name__ == "__main__":

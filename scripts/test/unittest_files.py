@@ -20,13 +20,12 @@ CI job exists to run it whole, where a test that skips is a job that passed havi
 nothing.
 
 Each FILE runs in its own interpreter, ``--jobs`` at a time (default one), with an engine
-directory of its own (``CAD_ENGINE_DIR``) and a server started there before it runs (``start_engine``, as
-``cad server start`` starts one: nothing else does): a build it asks for without naming one runs on
-that file's server alone, never on a developer's own, and the server running there is stopped once it
-ends (``stop_engine``). Its ``CAD_CACHE_DIR``,
+directory of its own (``CAD_ENGINE_DIR``), its builds' workers recorded there alone, never beside a developer's
+own; a file that uses the viewer fixture (``uses_viewer``) has a viewer started there before it runs
+(``start_engine``, as ``cad viewer`` starts one), and whatever runs there is stopped once it ends (``stop_engine``). Its ``CAD_CACHE_DIR``,
 ``CAD_STATE_DIR``, ``CAD_LAUNCHER_DIR`` and uv's ``UV_TOOL_DIR`` (no tool in it) are folders of its own, the state
 folder holding nothing but
-this run's interpreter registered as its current installation (``engine_daemon.register``: the
+this run's interpreter registered as its current installation (``viewer_service.register``: the
 installation whose engine a client starts, where with none it starts none), so
 nothing a test starts reaches a developer's cadgen 0.7 store, their library, their
 installations or their ``cadgen`` command; a record or a library's entry that this run's cadgen writes in the
@@ -91,11 +90,11 @@ HEARTBEAT_SECONDS = 60
 # on after a failing suite (test-python.sh --keep-going) stops at this one, where the next suite
 # would likely hang too and each would wait out its guard.
 HUNG_EXIT = 3
-# A file's engine daemon goes when the file ends (``stop_engine``): an engine never stops on a
-# timer, so one a killed run leaves behind runs until it is stopped (``cad server stop`` with its
-# folder) or its folder is removed (an engine whose door is gone stops).
+# A file's viewer goes when the file ends (``stop_engine``): a viewer never stops on a
+# timer, so one a killed run leaves behind runs until it is stopped (``cad stop`` with its
+# folder) or its folder is removed (a viewer whose door is gone stops).
 
-# Stopping a file's daemon waits for its workers to exit.
+# Stopping a file's viewer waits for the workers to exit.
 ENGINE_STOP_SECONDS = 120
 
 
@@ -259,7 +258,7 @@ def run_in_process(files: list[str], top: str, verbose: bool, hang_seconds: floa
     result = runner.run(suite)
     # A build a test runs in its own process forgets every first-party module, the test's among them
     # (``cad.engine.build.load_script``), and unittest then skips that module's cleanups -- the server
-    # ``engine_daemon.isolate`` started among them: they run as the file ends.
+    # ``viewer_service.isolate`` started among them: they run as the file ends.
     unittest.doModuleCleanups()
     return 0 if result.wasSuccessful() else 1
 
@@ -296,17 +295,30 @@ def _source_path(top: str) -> str:
                                          os.environ.get("PYTHONPATH", "")]))
 
 
+# What a test file names to have a viewer started for it (``tests/python/support/viewer_service.py``).
+VIEWER_FIXTURE = re.compile(r"\bsupport(?:\.viewer_service\b| import [^\n]*\bviewer_service\b)")
+
+
+def uses_viewer(path: str) -> bool:
+    """Whether the test file at ``path`` uses the viewer fixture, and so has a viewer started for it."""
+    try:
+        with open(path, encoding="utf-8") as file:
+            return VIEWER_FIXTURE.search(file.read()) is not None
+    except OSError:
+        return False
+
+
 def start_engine(top: str, env: dict[str, str]) -> str | None:
-    """A server started in a file's engine directory, with the file's environment (``client.start``): None, or
+    """A viewer started in a file's engine directory, with the file's environment (``client.start``): None, or
     why it did not start."""
     started = subprocess.run([sys.executable, "-P", "-c", "from cad.engine import client; client.start()"],
                              env={**env, "PYTHONPATH": _source_path(top)}, capture_output=True, text=True,
                              timeout=ENGINE_STOP_SECONDS)
-    return f"the test engine daemon did not start: {started.stdout}{started.stderr}" if started.returncode else None
+    return f"the test viewer did not start: {started.stdout}{started.stderr}" if started.returncode else None
 
 
 def stop_engine(top: str, engine_dir: str) -> None:
-    """Stop the engine daemon a file left running in its own engine directory, if it left one, and retire every
+    """Stop the viewer a file left running in its own engine directory, if it left one, and retire every
     script's worker its builds left there (``workers.retire_all``)."""
     try:
         names = os.listdir(engine_dir)
@@ -322,7 +334,7 @@ def stop_engine(top: str, engine_dir: str) -> None:
     stopped = subprocess.run([sys.executable, "-P", "-c", "from cad.engine import api; api.stop()"],
                              env=env, capture_output=True, text=True, timeout=ENGINE_STOP_SECONDS)
     if stopped.returncode:
-        raise RuntimeError(f"the test engine daemon in {engine_dir} did not stop: {stopped.stdout}{stopped.stderr}")
+        raise RuntimeError(f"the test viewer in {engine_dir} did not stop: {stopped.stdout}{stopped.stderr}")
 
 
 def _engine_python(top: str, code: str, **env: str) -> subprocess.CompletedProcess:
@@ -423,7 +435,7 @@ def _run_one_file(path: str, top: str, verbose: bool, env: dict[str, str],
     it hung, how (else None)."""
     started = time.perf_counter()
     try:
-        failed = start_engine(top, env)
+        failed = start_engine(top, env) if uses_viewer(path) else None
         if failed is not None:
             return path, 1, f"{path}: {failed}\n", time.perf_counter() - started, None
         return _run_file(path, top, verbose, env, started, places,
@@ -593,9 +605,8 @@ def run_files(files: list[str], top: str, jobs: int, verbose: bool, print_weight
         with lock:
             return ", ".join(sorted(running)) or "none"
 
-    from tests.python.support.engine_daemon import register
+    from tests.python.support.viewer_service import register
 
-    os.environ.pop("CAD_SEAM_S1", None)  # seam S1: the server's suites' own, set as each imports its support
     stop = threading.Event()
     beating = threading.Thread(target=_heartbeat, args=(running, lock, stop, top), name="heartbeat", daemon=True)
     beating.start()

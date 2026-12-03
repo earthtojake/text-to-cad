@@ -35,15 +35,15 @@ LIBRARY = REPO_ROOT / "packages/cad/src/cad"
 SERVER = REPO_ROOT / "packages/cad/src/cad_server"
 
 # Named explicitly rather than globbed: a glob over the packages would sweep in modules
-# that legitimately spawn other programs. These are the places a build starts -- the
-# front door, a model script asking the daemon, the engine's commands, its client
-# starting the daemon, the daemon spawning a worker, the worker's build.
+# that legitimately spawn other programs. These are the places a build or the viewer starts -- the
+# front door, a model script reaching its worker, the commands, the client starting the
+# viewer, the viewer service, the worker and the worker's build.
 ENTRY_POINT_SOURCES = [
     SERVER / "cli/__init__.py",
     LIBRARY / "engine/model.py",
     SERVER / "engine/cli.py",
     LIBRARY / "engine/client.py",
-    SERVER / "engine/daemon.py",
+    SERVER / "engine/service.py",
     LIBRARY / "engine/worker.py",
     LIBRARY / "engine/build.py",
 ]

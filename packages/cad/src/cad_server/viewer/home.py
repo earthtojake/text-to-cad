@@ -202,7 +202,10 @@ def _activity(listed: dict[str, Any]) -> float:
 def read(app, place: str, words: str = "") -> Read:
     """What the home's read of ``place`` answers now (the module), from ``app``'s library, notes and projects; with
     ``words``, a search of its documents. ``ValueError`` for a place that is none, or a search of the projects."""
+    from cad_server.engine.live import know_built
+
     what, project, parts = parse_place(place)
+    know_built(app.library, app.notes)  # what the runs since built, listed as any file the library knows
     words = " ".join(str(words or "").split())
     if words and what == "projects":
         raise ValueError("a search is of a place's documents: recents, starred or a project's folder")

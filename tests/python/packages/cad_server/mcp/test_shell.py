@@ -19,13 +19,10 @@ from tests.python.support.paths import add_repo_path
 
 add_repo_path("packages/cad/src")
 
-import cad_occt  # noqa: E402
 import cad_server  # noqa: E402
 from cad_server.mcp import ui  # noqa: E402
 from cad_server.mcp.tunnel import ViewerTunnel  # noqa: E402
-from cad_server.viewer import view_core  # noqa: E402
 from tests.python.support.mcp_session import caller, router  # noqa: E402
-from tests.python.support.view_core import modules_folder, served_from  # noqa: E402
 
 
 class ShellTest(unittest.TestCase):
@@ -62,15 +59,19 @@ class ShellTest(unittest.TestCase):
 
 
     def test_the_view_core_reaches_the_card_through_its_call_a_range_at_a_time(self) -> None:
-        # cad-occt's module, longer than one reply carries; the viewer's build's copy (a checkout's) is never served.
+        # The view core of the viewer's build (its ``cad-occt/``), its module longer than one reply carries.
         module = bytes(range(256)) * (5 * 1024 * 1024 // 256 + 3)  # repetitive: it compresses, as a module does
-        folder = modules_folder(Path(self.page) / "cad-occt-modules", module)
         build = Path(self.page) / "viewer"
-        (build / "cad-occt").mkdir(parents=True)
+        folder = build / "cad-occt"
+        folder.mkdir(parents=True)
         (build / "index.html").write_text("<!doctype html>", encoding="utf-8")
-        (build / "cad-occt" / "manifest.json").write_bytes(b'{"module":{"wasm":"cad-occt.wasm"}}')
         name = f"cad-occt.{hashlib.sha256(module).hexdigest()[:16]}.wasm"
-        with mock.patch.dict(os.environ, {"CAD_VIEWER_DIST": str(build)}), served_from(folder)[0], served_from(folder)[1]:
+        (folder / name).write_bytes(module)
+        (folder / "manifest.json").write_text(json.dumps({"module": {"wasm": name, "sha256": hashlib.sha256(module).hexdigest(),
+                                                                     "bytes": len(module)}}), encoding="utf-8")
+        for text in ("NOTICE.txt", "LICENSE_LGPL_21.txt", "OCCT_LGPL_EXCEPTION.txt"):
+            (folder / text).write_text(f"{text}\n", encoding="utf-8")
+        with mock.patch.dict(os.environ, {"CAD_VIEWER_DIST": str(build)}):
             tunnel = self.tunnel()
             manifest = tunnel.serve(method="GET", url="http://cad.invalid/cad-occt/manifest.json",
                                     headers={"Range": f"bytes=0-{tunnel_max() - 1}"}, body=b"")
@@ -105,13 +106,13 @@ class ShellTest(unittest.TestCase):
                 self.assertEqual(answer["status"], 404, refused)
             self.assertEqual(tunnel.serve(method="POST", url=f"http://cad.invalid/cad-occt/{name}", headers={}, body=b"")["status"], 405)
 
-    def test_without_a_module_the_card_s_view_core_is_refused_in_one_line(self) -> None:
-        line = "cad-occt's page module is not built in /tree: its scripts/core.sh builds it into dist/"
-        with mock.patch.object(cad_occt, "modules", side_effect=cad_occt.Refused(line)), \
-                mock.patch.object(view_core, "_held", None):
+    def test_without_a_module_the_card_s_view_core_is_not_found(self) -> None:
+        build = Path(self.page) / "bare"
+        build.mkdir()
+        (build / "index.html").write_text("<!doctype html>", encoding="utf-8")
+        with mock.patch.dict(os.environ, {"CAD_VIEWER_DIST": str(build)}):
             answer = self.tunnel().serve(method="GET", url="http://cad.invalid/cad-occt/manifest.json", headers={}, body=b"")
-        self.assertEqual((answer["status"], answer["headers"]["content-type"], base64.b64decode(answer["body"]).decode()),
-                         (404, "text/plain; charset=utf-8", line))
+        self.assertEqual(answer["status"], 404)
 
 
 def tunnel_max() -> int:

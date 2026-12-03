@@ -106,6 +106,9 @@ ADAPTERS: dict[str, frozenset[str]] = {
        for document_type in ("xbf", "step", "glb")},
     # The server's commands (start, stop, status), and the page token replaced, asking first.
     "server": frozenset({"command", "start", "stop", "status", "port", "rotate_token", "yes"}),
+    # What runs, read and never started, and stopping it: the viewer's and the workers' lines, no function's.
+    "status": frozenset({"json"}),
+    "stop": frozenset({"workers", "json"}),
     # This version installed on this computer (and the hidden flag the updaters of 0.10.0 to 0.11.11 run).
     "setup": frozenset({"engine_update"}),
     # cad's cache: where it is, what this release cannot use removed, all of it removed.
@@ -208,7 +211,7 @@ class Manifest(unittest.TestCase):
         # A retired command has no entry and no module: it gets the answer of any unknown command, or, for a spelling
         # the skills of 0.11 used, the one line naming the spelling it has now (``test_cli``).
         for command in ("build", "step build", "step compile", "stl build", "3mf build", "3mf snapshot", "glb build",
-                        "store", "daemon", "daemon status", "where", "install", "serve", "status", "stop",
+                        "store", "daemon", "daemon status", "where", "install", "serve",
                         "urdf check", "sdf check", "srdf check", "stl check", "xbf check", "kicad_pcb check",
                         "kicad_sch check", "pcb drc", "mjcf validate", "mjcf snapshot", "mjcf", "uninstall",
                         "sdf", "sdf validate", "sdf snapshot", "xbf export", "step export", "urdf validate",
@@ -221,7 +224,7 @@ class Manifest(unittest.TestCase):
                        "cad_server.cli.mjcf", "cad.mjcf", "cad.engine.mjcf_source", "cad_server.cli.retired",
                        "cad_server._internal.leftovers", "cad_server.cli.sdf", "cad.sdf", "cad.engine.sdf_source",
                        "cad_server.cli.xbf", "cad_server.cli.step", "cad_server.cli.urdf", "cad_server.cli.model",
-                       "cad_server.cli.serve", "cad_server.cli.status", "cad_server.cli.stop",
+                       "cad_server.cli.serve",
                        "cad_server.cli.orcaslicer"):
             with self.subTest(module=module), self.assertRaises(ModuleNotFoundError), warnings.catch_warnings():
                 warnings.simplefilter("ignore", FutureWarning)  # cadgen's deprecation, not this test's subject

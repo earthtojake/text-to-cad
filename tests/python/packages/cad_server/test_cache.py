@@ -138,8 +138,8 @@ class CacheTest(unittest.TestCase):
         before = sorted(self.root.rglob("*"))
         server = mock.Mock()
         with mock.patch.object(client, "connect", return_value=server):
-            self.assertEqual(_run("clean"), (1, "", "cad cache clean: the cad server is running, from cad's cache: run "
-                                                    "`cad server stop` first\n"))
+            self.assertEqual(_run("clean"), (1, "", "cad cache clean: the cad viewer is running, from cad's cache: run "
+                                                    "`cad stop` first\n"))
         server.close.assert_called_once_with()
         self.assertEqual(sorted(self.root.rglob("*")), before, "nothing removed")
         code, out, err = _run("clean")
@@ -320,7 +320,7 @@ class CacheTest(unittest.TestCase):
         self.assertEqual(said, (1, f"kept {theirs}: {why}\nnothing removed\n", ""), "the text says the same")
 
     def test_the_server_s_tidying_removes_other_releases_environments_by_itself_as_prune_does(self) -> None:
-        """Once for each server, as it starts (``Daemon.caught_up``), quietly: an environment of another release goes;
+        """Once for each server, as it starts (``Service.caught_up``), quietly: an environment of another release goes;
         one a process runs from stays, for the next start; this release's stay, whatever integrations they hold, and
         one with no release named. Where the update that started the server is still underway as it starts, nothing
         goes then: the tidying is done at the first tending after it has ended. Never on a timer after that, and
@@ -329,10 +329,10 @@ class CacheTest(unittest.TestCase):
         import types
 
         from cad_server._internal import auto_update
-        from cad_server.engine import daemon
-        from cad_server.engine.daemon import Daemon
+        from cad_server.engine import service
+        from cad_server.engine.service import Service
 
-        self.assertFalse(hasattr(daemon, "TIDY_SECONDS"), "no timer")
+        self.assertFalse(hasattr(service, "TIDY_SECONDS"), "no timer")
         mine, integrations = self.environment("mine0000", version()), self.environment("mine0001", version())
         theirs, held = self.environment("theirs00", OTHER), self.environment("theirs01", "0.11.8")
         unmarked = self.environment("unmarked", None)
@@ -350,26 +350,26 @@ class CacheTest(unittest.TestCase):
                 mock.patch.object(releases, "running", side_effect=lambda path, **_: Path(path) in busy), \
                 redirect_stdout(out), redirect_stderr(err):
             first = server()
-            Daemon.caught_up(first, starting=True)
+            Service.caught_up(first, starting=True)
             self.assertFalse(theirs.exists(), "another release's environment, gone at the start")
             self.assertTrue(all(path.exists() for path in (mine, integrations, unmarked, held)))
             busy.clear()
             later = self.environment("theirs02", OTHER)
             for _tending in range(3):
-                Daemon.caught_up(first)
+                Service.caught_up(first)
             self.assertTrue(held.exists() and later.exists(), "nothing after the start, however long the server runs")
             self.assertEqual(aside.call_count, 1)
             # The next server: an update started it and is still underway as it starts.
             second = server()
             underway[0] = {"outcome": "underway"}
-            Daemon.caught_up(second, starting=True)
-            Daemon.caught_up(second)
+            Service.caught_up(second, starting=True)
+            Service.caught_up(second)
             self.assertTrue(held.exists() and later.exists(), "nothing while the update is underway")
             underway[0] = None
-            Daemon.caught_up(second)
+            Service.caught_up(second)
             self.assertFalse(held.exists() or later.exists(), "at the first tending after it ended")
             self.assertEqual(aside.call_count, 2)
-            Daemon.caught_up(second)
+            Service.caught_up(second)
             self.assertEqual(aside.call_count, 2, "once for each server")
         self.assertTrue(all(path.exists() for path in (mine, integrations, unmarked)), "this release's stay")
         self.assertEqual((out.getvalue(), err.getvalue()), ("", ""), "quiet")

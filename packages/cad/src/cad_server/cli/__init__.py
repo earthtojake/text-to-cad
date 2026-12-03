@@ -57,11 +57,14 @@ _COMMANDS: dict[str, tuple[str, str]] = {
     "snapshot": ("cad_server.cli.snapshot", "draw a file as the viewer does, into a PNG"),
     "dfm": ("cad_server.cli.dfm", "check that a part can be made, by CNC, sheet metal, molding or 3D printing"),
     "fea": ("cad_server.cli.fea", "a linear static stress study of a part or a bonded assembly"),
-    # A page of the running server's; the launcher exits.
-    "viewer": ("cad_server.cli.viewer", "open a viewer page on the running cad server"),
-    # The server, and the CAD app an agent app's plugin starts: the server started as `cad server start` starts it,
-    # then MCP on stdio.
-    "server": ("cad_server.cli.server", "the cad server: start, stop, status"),
+    # A page of the viewer's, which it starts where it is not running; the launcher exits.
+    "viewer": ("cad_server.cli.viewer", "open a viewer page, starting the viewer where it is not running"),
+    # What runs (the viewer and each script's worker), and stopping it.
+    "status": ("cad_server.cli.status", "what runs: the viewer, and each script's worker"),
+    "stop": ("cad_server.cli.stop", "stop every script's worker and the viewer"),
+    # Kept for earlier plugins and updaters: `cad server start` starts the viewer; the CAD app an agent app's plugin
+    # starts, then MCP on stdio.
+    "server": ("cad_server.cli.server", "kept for earlier releases: `cad server start` starts the viewer"),
     "mcp": ("cad_mcp.shim", "serve the CAD app to the agent app that starts it, over MCP on stdin and stdout"),
     # Generic / services
     "run": ("cad_server.cli.run", "run a script (or -m, -c) as uv run does, cad pinned at this device's release "
@@ -102,13 +105,14 @@ INTEGRATION_COMMANDS: dict[str, str] = {name: f"cad_server.cli.{name}" for name,
                                         if entry.operations and not entry.deprecated}
 
 # The commands the command had and has no more, each with the one that does it now: answered in one line, nothing
-# run (``_hint``). `status` and `stop`, the skill text of 0.11.0 to 0.11.11's.
-_RENAMED: dict[str, str] = {"status": "cad server status", "stop": "cad server stop"}
+# run (``_hint``). None now: `cad server stop` and `cad server status` answer their one line themselves
+# (``cad_server.cli.server``), as a form of a command kept.
+_RENAMED: dict[str, str] = {}
 # A command's bare form that ran something and runs nothing now, with what does it now and the words that make a
 # command line no bare form: bare `cad server` (and `cad server --port N`), the server run in this process, which
 # releases 0.10.0 to 0.11.11 told a person to run outside an agent's sandbox (``cad_server.cli.server`` asks it).
 _BARE: dict[str, tuple[str, frozenset[str]]] = {
-    "server": ("cad server start", frozenset({"start", "stop", "status", "--rotate-token", "-h", "--help"}))}
+    "server": ("cad viewer", frozenset({"start", "stop", "status", "--rotate-token", "-h", "--help"}))}
 # The commands the command had and has none in the place of (the migration guide): answered as any unknown command is,
 # with no command named, for none is what they did (``_unknown``).
 _REMOVED = frozenset({"serve", "delete"})
@@ -222,9 +226,10 @@ def _hint(argv: list[str]) -> str | None:
     if word == "export" and any(token == "--to" or token.startswith("--to=") for token in argv[1:]):
         return f"'cad export FILE DIR --to KIND' is '{_KICAD_EXPORT}' now; 'cad export --help' says its options"
     if word in _BARE and not _BARE[word][1] & set(argv[1:]):
-        return f"'cad {word}' alone is '{_BARE[word][0]}' now; 'cad {word} --help' says its forms"
+        return (f"'cad {word}' is gone: the viewer is '{_BARE[word][0]}', what runs 'cad status', and 'cad stop' "
+                "stops it")
     if word in _RENAMED:
-        return f"'cad {word}' is '{_RENAMED[word]}' now; 'cad {_RENAMED[word].split()[1]} --help' says its options"
+        return f"'cad {word}' is '{_RENAMED[word]}' now; '{_RENAMED[word]} --help' says its options"
     if word in DOCUMENT_TYPES or word in ALIASES:
         operation = argv[1] if len(argv) > 1 else ""
         now = _OPERATIONS_NOW.get(operation)

@@ -4,10 +4,10 @@ set -euo pipefail
 # Build the server's non-Python runtime INTO ITS PACKAGE (packages/cad/src/cad_server/_runtime).
 #
 # The server ships two things it does not write in Python: the viewer's built client
-# (`cad viewer` serves it) and the one-file CAD app an agent host renders (`cad-mcp`
-# serves it). Not the view core beside the viewer's page (`cad-occt/` in the viewer's build:
-# its WebAssembly module, manifest and licence texts, which the share service's deploy copies):
-# the server serves the module cad-occt's wheel carries, so the viewer's stage leaves it out. (The headless page of the viewer's scene
+# (`cad viewer` serves it), with the view core beside its page (`cad-occt/` in the viewer's build:
+# its WebAssembly module, manifest and licence texts, apps/web/scripts/viewcoreAssets.mjs), served
+# as any other file of the page, and the one-file CAD app an agent host renders (`cad-mcp`
+# serves it). (The headless page of the viewer's scene
 # is not one of them: the engine's snapshots are drawn in software, so lib/snapshot_runtime.sh builds that
 # page into tmp/ when asked, never into the wheel.)
 # The server resolves them inside its distribution, so there is one copy and one builder of
@@ -42,7 +42,7 @@ VIEWER_PACKAGE_MANAGER="${CAD_VIEWER_PACKAGE_MANAGER:-}"
 # failure this catches before a wheel carries the hole to a user. Each page ships beside it the
 # third-party notice its build wrote of the packages it inlines (THIRD_PARTY_LICENSES.txt,
 # @cad/core/third-party-licenses): shipping them in a wheel is redistribution.
-VIEWER_OUTPUTS=(index.html THIRD_PARTY_LICENSES.txt)
+VIEWER_OUTPUTS=(index.html THIRD_PARTY_LICENSES.txt cad-occt/manifest.json)
 MCP_OUTPUTS=(shell.html app.js THIRD_PARTY_LICENSES.txt)
 
 MODE="write"
@@ -167,8 +167,7 @@ build_viewer_client() {
   require_command "$package_manager"
   # A plain production build: no sourcemaps. They were 17 MB of a 22 MB runtime for a
   # debugging session that happens in this repo, not inside an installed wheel. The
-  # rsync below also excludes *.map, so a dist built WITH maps still bundles clean, and
-  # the build's view core (/cad-occt/), which the server serves from cad-occt (above).
+  # rsync below also excludes *.map, so a dist built WITH maps still bundles clean.
   case "$package_manager" in
     pnpm) CI=true pnpm --dir "$VIEWER_APP_DIR" run build ;;
     npm)  npm --prefix "$VIEWER_APP_DIR" run build ;;
@@ -184,7 +183,7 @@ build_viewer_client() {
   fi
   rm -rf "$target"
   mkdir -p "$target"
-  rsync -a --delete --exclude "*.map" --exclude "/cad-occt/" "$VIEWER_APP_DIR/dist/" "$target/"
+  rsync -a --delete --exclude "*.map" "$VIEWER_APP_DIR/dist/" "$target/"
 }
 
 # --- the CAD app an agent host renders ------------------------------------------------
@@ -260,11 +259,6 @@ if [ "$MODE" = "check" ]; then
   }
   if [ "$STAGE_VIEWER" -eq 1 ]; then
     check_stage_outputs viewer "${VIEWER_OUTPUTS[@]}"
-    # The server's view core is cad-occt's: a module here would be a second copy in the wheel.
-    if [ -e "$RUNTIME_DIR/viewer/cad-occt" ]; then
-      echo "packages/cad/src/cad_server/_runtime/viewer/cad-occt is there: the viewer's stage ships no view core" >&2
-      missing=1
-    fi
   fi
   if [ "$STAGE_MCP" -eq 1 ]; then
     check_stage_outputs mcp "${MCP_OUTPUTS[@]}"

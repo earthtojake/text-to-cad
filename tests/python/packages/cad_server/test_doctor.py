@@ -40,6 +40,9 @@ def _run(argv: list[str]) -> tuple[int, str, str]:
 REFUSED = "ImportError: DLL load failed while importing OCP: Access is denied."
 
 
+# What ``cad server start`` says on stderr of what it started.
+STARTED = "cad: builds no longer need a server; this started the viewer (`cad viewer` opens a page)\n"
+
 class DoctorTests(unittest.TestCase):
     def setUp(self) -> None:
         patcher = mock.patch.object(doctor, "_probe_kernel", return_value=(doctor.KERNEL_OK, "/site/OCP.pyd"))
@@ -71,7 +74,7 @@ class DoctorTests(unittest.TestCase):
         self.assertEqual([line.split()[0] for line in out.splitlines()[1:5]], ["python", "install", "data", "cache"])
         self.assertIn(f"  data     {self.root / 'state'}\n", out)
         self.assertIn(f"  cache    {self.root / 'cache'}: nothing for `cad cache prune` to remove\n", out)
-        self.assertRegex(out, r"  server   not running \(.+\): run `cad server start`\n"
+        self.assertRegex(out, r"  server   not running \(.+\): run `cad viewer`\n"
                               r"  update   this cad is not a global install, so it never updates "
                               r"itself; plugin update auto off\n  newest   PyPI has not been read on this "
                               r"computer yet\n  uv       .+\n  attempt  none\n"
@@ -118,15 +121,15 @@ class DoctorTests(unittest.TestCase):
 
         answer = {"pid": 4242, "workers": [{"script": "a.py"}], "standby": {"pid": 4343}, "cap": 10, "version": version()}
         with mock.patch.object(client, "request", return_value=answer) as asked:
-            self.assertRegex(_run([])[1], rf"  server   running, pid 4242, cad {version()}, workers 2/10 with the standby "
+            self.assertRegex(_run([])[1], rf"  server   running, pid 4242, cad {version()}, \d+ of \d+ workers "
                                           r"\(.+\)\n")
         self.assertEqual(asked.call_args.kwargs, {"start": False, "timeout": doctor.STATUS_SECONDS})
         with mock.patch.object(client, "request", return_value={**answer, "version": "0.11.9"}):
             code, said, _err = _run(["--json"])
         server = next(check for check in json.loads(said)["checks"] if check["name"] == "server")
         self.assertEqual((code, server["status"]), (0, "warning"))
-        self.assertIn(", cad 0.11.9, workers 2/10", server["detail"])
-        self.assertTrue(server["detail"].endswith(f": not this release; `cad server start` runs {version()}'s"))
+        self.assertRegex(server["detail"], r", cad 0\.11\.9, \d+ of \d+ workers")
+        self.assertTrue(server["detail"].endswith(f": not this release; `cad viewer` runs {version()}'s"))
         with mock.patch.object(client, "request", side_effect=client.Unanswered("the cad server did not answer within 10 s")):
             self.assertIn("  server   unknown (Unanswered: the cad server did not answer within 10 s)\n", _run([])[1])
 
@@ -313,7 +316,7 @@ class PrivateFolderTests(unittest.TestCase):
                                    "deleting it from inside that app does not work.")
         code, out, err = self.start()
         self.assertEqual((code, out), (0, "the cad server is running\n"))
-        self.assertEqual(sorted(err.splitlines()), [f"cad: {copy}", f"cad: {leftover}"])
+        self.assertEqual(sorted(err.splitlines()), sorted([f"cad: {copy}", f"cad: {leftover}", STARTED.rstrip()]))
         code, out, _err = _run([])
         self.assertEqual(code, 0, "worth a look, never a failure")
         self.assertIn(f"  private  {copy}\n", out)
@@ -332,11 +335,11 @@ class PrivateFolderTests(unittest.TestCase):
 
     def test_nothing_is_said_off_windows_or_where_there_is_no_folder(self) -> None:
         with mock.patch.object(doctor, "WINDOWS", False):
-            self.assertEqual(self.start(), (0, "the cad server is running\n", ""))
+            self.assertEqual(self.start(), (0, "the cad server is running\n", STARTED))
             self.assertNotIn("\n  private  ", _run([])[1])
         shutil.rmtree(self.copy)
         shutil.rmtree(self.leftover)
-        self.assertEqual(self.start(), (0, "the cad server is running\n", ""))
+        self.assertEqual(self.start(), (0, "the cad server is running\n", STARTED))
         self.assertNotIn("\n  private  ", _run([])[1])
 
     def test_a_broken_localappdata_never_fails_a_start(self) -> None:
@@ -344,12 +347,12 @@ class PrivateFolderTests(unittest.TestCase):
         file.write_text("", encoding="utf-8")
         for value in ("", str(file), str(self.root / "gone"), "\\\\?\\nowhere"):
             with mock.patch.dict("os.environ", {"LOCALAPPDATA": value}):
-                self.assertEqual(self.start(), (0, "the cad server is running\n", ""), value)
+                self.assertEqual(self.start(), (0, "the cad server is running\n", STARTED), value)
         with mock.patch.dict("os.environ"):
             del os.environ["LOCALAPPDATA"]
-            self.assertEqual(self.start(), (0, "the cad server is running\n", ""))
+            self.assertEqual(self.start(), (0, "the cad server is running\n", STARTED))
         with mock.patch.object(Path, "glob", side_effect=OSError("refused")):
-            self.assertEqual(self.start(), (0, "the cad server is running\n", ""))
+            self.assertEqual(self.start(), (0, "the cad server is running\n", STARTED))
 
 
 class KernelProbeTest(unittest.TestCase):

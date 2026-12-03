@@ -531,7 +531,7 @@ def _begin(told, *, now: float | None = None) -> tuple[subprocess.Popen | None, 
 
 
 class Catcher:
-    """The server's side (``daemon.Daemon``): the run it began last, held while it runs, so it begins no second, and
+    """The server's side (``service.Service``): the run it began last, held while it runs, so it begins no second, and
     kept as failed, with its exit status, where it exited without saying how it ended. It only asks whether the run
     has exited: what ends a run past its deadline is the run's own command (``HardStop``), whichever server began it.
 

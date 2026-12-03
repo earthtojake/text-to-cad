@@ -363,17 +363,18 @@ def _cache() -> tuple[str, str]:
 
 
 def _server() -> tuple[str, str]:
-    """Whether the server runs, asked and never started: its process, its release and its workers."""
-    from cad.engine import client, places
+    """Whether the viewer runs, asked and never started: its process, its release, and the live workers."""
+    from cad.engine import client, places, record
     from cad.engine.previous import version
-    from cad_server.engine.cli import workers_text
+    from cad_server.engine.live import LiveModels
 
     where = places.address()
     answer = client.request({"op": "status"}, start=False, timeout=STATUS_SECONDS)
     if not isinstance(answer, dict):
         return INFO, f"not running ({where}): run `{client.START}`"
     release = answer.get("version")
-    said = f"running, pid {answer.get('pid')}, cad {release or 'of 0.11.11 or earlier'}, {workers_text(answer)} ({where})"
+    workers = f"{len(LiveModels().models())} of {record.worker_cap()} workers"
+    said = f"running, pid {answer.get('pid')}, cad {release or 'of 0.11.11 or earlier'}, {workers} ({where})"
     if release != version():
         return WARNING, f"{said}: not this release; `{client.START}` runs {version()}'s"
     return OK, said

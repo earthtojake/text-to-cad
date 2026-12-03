@@ -1,8 +1,6 @@
-"""Open in's routes: ``GET /api/local/open-in?id=`` lists a document's files -- the script of a model whose build a
-live worker holds and the files its last build wrote, a file's own path -- with the apps found here for each, and
-``POST /api/local/open`` opens one of them in one of those apps. The apps are a fake table and the opener a
-recorder: no test starts an app or looks for one; the live worker is the engine's record of the model, put in its
-server's hands as the daemon puts one."""
+"""Open in's routes: ``GET /api/local/open-in?id=`` lists a document's file -- a model's its ``.xbf``, any other
+file its own path -- with the apps found here for it, and ``POST /api/local/open`` opens it in one of those apps.
+The apps are a fake table and the opener a recorder: no test starts an app or looks for one."""
 from __future__ import annotations
 
 import base64
@@ -40,21 +38,13 @@ class OpenInRoutesTest(unittest.TestCase):
         self.fixture = ServerFixture()
         self.addCleanup(self.fixture.close)
         root = Path(self.fixture.root)
-        self.script = root / "bracket.py"
-        self.script.write_text("", encoding="utf-8")
         self.xbf, self.step, self.stl = root / "XBF" / "bracket.xbf", root / "bracket.step", root / "bracket.stl"
         self.xbf.parent.mkdir()
         self.xbf.write_bytes(b"x")
         self.step.write_bytes(b"ISO-10303-21;")
-        # The model, its document its .xbf, whose build a live worker holds (as the daemon registers one).
-        server = self.fixture.app.server
+        self.stl.write_bytes(b"solid bracket")
+        # The model, its document its .xbf.
         self.model_id = self.fixture.app.remember(self.xbf)
-        server.register_model(self.model_id, "bracket", lambda: ({}, {}), 1)
-        server.model_held = lambda ident: self.model if ident == self.model_id else None
-        # The engine's record of the model: its script and the files its last build wrote (the
-        # STL since deleted, a second STEP the first one's kind already names).
-        self.model = {"source": {"name": "bracket", "script": str(self.script)}, "version": "v1", "builtAt": 1.0,
-                      "state": "held", "files": [str(self.xbf), str(self.step), str(self.stl), str(root / "b.stp")]}
         self.opener = mock.Mock()
         self.found = dict(FOUND)
         for patch in (mock.patch.object(apps.DETECTED, "found", side_effect=lambda: dict(self.found)),
@@ -71,33 +61,21 @@ class OpenInRoutesTest(unittest.TestCase):
                                                body=json.dumps(payload).encode())
         return status, json.loads(body) if body else None
 
-    def step_file(self) -> str:
-        status, _, body = self.fixture.request("GET", f"/api/documents?path={quote(str(self.step))}")
+    def opened(self, path: Path) -> str:
+        status, _, body = self.fixture.request("GET", f"/api/documents?path={quote(str(path))}")
         self.assertEqual(status, 200)
         return json.loads(body)["id"]
 
-    def test_a_models_targets_are_its_script_and_the_files_its_last_build_wrote(self) -> None:
+    def step_file(self) -> str:
+        return self.opened(self.step)
+
+    def test_a_models_target_is_its_xbf_alone(self) -> None:
+        # A model's script and the files its build wrote are no targets: its document is its .xbf.
         status, answer = self.get(self.model_id)
         self.assertEqual(status, 200)
         self.assertEqual(answer, {"targets": [
-            {"target": "source", "kind": "script", "name": "bracket.py", "present": True,
-             "apps": [entry("vscode"), entry("cursor")], "default": False},  # code: an editor's, never the handler's
-            {"target": "export:xbf", "kind": "xbf", "name": "bracket.xbf", "present": True, "apps": []},
-            {"target": "export:step", "kind": "step", "name": "bracket.step", "present": True,
-             "apps": [entry("freecad"), entry("bambu")]},
-            {"target": "export:stl", "kind": "stl", "name": "bracket.stl", "present": False,
-             "apps": [entry("bambu"), entry("freecad"), entry("blender")]},
+            {"target": "source", "kind": "xbf", "name": "bracket.xbf", "present": True, "apps": []},
         ], "fileManager": apps.file_manager()})
-
-    def test_a_model_without_its_script_says_so_and_one_never_built_here_has_its_script_alone(self) -> None:
-        self.script.unlink()
-        [source, *_] = self.get(self.model_id)[1]["targets"]
-        self.assertEqual((source["name"], source["present"]), ("bracket.py", False))
-        # A model taken up from the engine's cache, no build of it written this run, and no script named.
-        self.model = {"source": {"name": "bracket"}, "version": "v1", "state": "held"}
-        self.assertEqual(self.get(self.model_id)[1]["targets"], [{"target": "source", "kind": "script", "name": "",
-                                                          "present": False, "apps": [entry("vscode"), entry("cursor")],
-                                                          "default": False}])
 
     def test_a_files_target_is_the_file_itself(self) -> None:
         ident = self.step_file()
@@ -117,9 +95,8 @@ class OpenInRoutesTest(unittest.TestCase):
 
     def test_open_starts_the_found_app_on_the_known_path(self) -> None:
         step = self.step_file()
-        for payload, expected in (({"id": self.model_id, "target": "export:step", "app": "freecad"}, (str(self.step), FOUND["freecad"])),
-                                  ({"id": self.model_id, "target": "source", "app": "cursor"}, (str(self.script), FOUND["cursor"])),
-                                  ({"id": self.model_id, "target": "export:step", "app": "default"}, (str(self.step), None)),
+        for payload, expected in (({"id": step, "target": "source", "app": "freecad"}, (str(self.step), FOUND["freecad"])),
+                                  ({"id": step, "target": "source", "app": "default"}, (str(self.step), None)),
                                   ({"id": step, "target": "source", "app": "bambu"},
                                    (os.path.normpath(self.fixture.app.file_of(step)), FOUND["bambu"]))):
             with self.subTest(payload=payload):
@@ -127,25 +104,27 @@ class OpenInRoutesTest(unittest.TestCase):
                 self.assertEqual(self.post(payload), (204, None))
                 self.opener.assert_called_once_with(*expected, app_id=payload["app"])
 
-    def test_a_glb_the_build_wrote_opens_in_blender_by_its_id(self) -> None:
+    def test_a_glb_opens_in_blender_by_its_id(self) -> None:
         # The opener is told the app's id: Blender is started with its import script, not on the file.
         glb = Path(self.fixture.root) / "bracket.glb"
         glb.write_bytes(b"glTF")
-        self.model["files"].append(str(glb))
-        [target] = [item for item in self.get(self.model_id)[1]["targets"] if item["target"] == "export:glb"]
+        ident = self.opened(glb)
+        [target] = self.get(ident)[1]["targets"]
         self.assertEqual((target["kind"], target["apps"]), ("glb", [entry("blender")]))
-        self.assertEqual(self.post({"id": self.model_id, "target": "export:glb", "app": "blender"}), (204, None))
-        self.opener.assert_called_once_with(str(glb), FOUND["blender"], app_id="blender")
+        self.assertEqual(self.post({"id": ident, "target": "source", "app": "blender"}), (204, None))
+        self.opener.assert_called_once_with(os.path.normpath(self.fixture.app.file_of(ident)), FOUND["blender"],
+                                            app_id="blender")
 
     def test_solidworks_is_offered_for_a_step_alone_and_opens_it(self) -> None:
         # SolidWorks imports a STEP a person saves as a part: cad writes no SLDPRT.
         self.found["solidworks"] = "C:/Program Files/SOLIDWORKS Corp/SOLIDWORKS/SLDWORKS.exe"
-        targets = {item["target"]: item["apps"] for item in self.get(self.model_id)[1]["targets"]}
-        self.assertEqual(targets["export:step"], [entry("solidworks"), entry("freecad"), entry("bambu")])
-        self.assertNotIn(entry("solidworks"), targets["export:stl"])
-        self.assertEqual(self.post({"id": self.model_id, "target": "export:step", "app": "solidworks"}), (204, None))
-        self.opener.assert_called_once_with(str(self.step), self.found["solidworks"], app_id="solidworks")
-        self.assertEqual(self.post({"id": self.model_id, "target": "export:stl", "app": "solidworks"})[0], 400)
+        step, stl = self.step_file(), self.opened(self.stl)
+        self.assertEqual(self.get(step)[1]["targets"][0]["apps"], [entry("solidworks"), entry("freecad"), entry("bambu")])
+        self.assertNotIn(entry("solidworks"), self.get(stl)[1]["targets"][0]["apps"])
+        self.assertEqual(self.post({"id": step, "target": "source", "app": "solidworks"}), (204, None))
+        self.opener.assert_called_once_with(os.path.normpath(self.fixture.app.file_of(step)), self.found["solidworks"],
+                                            app_id="solidworks")
+        self.assertEqual(self.post({"id": stl, "target": "source", "app": "solidworks"})[0], 400)
 
     def kicad_file(self, name: str, stamp: int) -> str:
         """A KiCad file of the format ``stamp``, as a document: its id."""
@@ -227,43 +206,42 @@ class OpenInRoutesTest(unittest.TestCase):
 
     def test_open_refuses_what_the_server_does_not_know(self) -> None:
         step = self.step_file()
-        for payload in ({"id": self.model_id, "target": "export:step", "app": "orca"},        # not found here
-                        {"id": self.model_id, "target": "export:step", "app": "vscode"},      # found, not for STEP
-                        {"id": self.model_id, "target": "export:3mf", "app": "bambu"},        # no such file written
-                        {"id": self.model_id, "target": str(self.step), "app": "freecad"},    # a path is no target
-                        {"id": step, "target": "export:step", "app": "freecad"},      # a file has its source alone
-                        {"id": self.model_id, "target": "source", "app": "/bin/sh"},
-                        {"id": self.model_id, "target": "source", "app": "default"},          # a script's handler may run it
-                        {"id": self.model_id, "target": "export:step", "app": "default", "path": "/etc/passwd"},
-                        {"id": self.model_id, "target": "source"}):
+        for payload in ({"id": step, "target": "source", "app": "orca"},            # not found here
+                        {"id": step, "target": "source", "app": "vscode"},          # found, not for STEP
+                        {"id": step, "target": "export:step", "app": "freecad"},    # a file has its source alone
+                        {"id": self.model_id, "target": "export:step", "app": "freecad"},  # and a model its .xbf
+                        {"id": step, "target": str(self.step), "app": "freecad"},   # a path is no target
+                        {"id": step, "target": "source", "app": "/bin/sh"},
+                        {"id": step, "target": "source", "app": "default", "path": "/etc/passwd"},
+                        {"id": step, "target": "source"}):
             with self.subTest(payload=payload):
                 status, answer = self.post(payload)
                 self.assertEqual(status, 400)
                 self.assertEqual(set(answer), {"error", "hint"})
         # The file of a target it has, gone.
-        self.assertEqual(self.post({"id": self.model_id, "target": "export:stl", "app": "bambu"})[0], 404)
-        self.script.unlink()
-        self.assertEqual(self.post({"id": self.model_id, "target": "source", "app": "cursor"})[0], 404)
+        stl = self.opened(self.stl)
+        self.stl.unlink()
+        self.assertEqual(self.post({"id": stl, "target": "source", "app": "bambu"})[0], 404)
         self.opener.assert_not_called()
 
     def test_a_linux_without_xdg_open_offers_no_default_handler_and_one_that_cannot_start_is_a_400(self) -> None:
+        step = self.step_file()
         del self.found[apps.DEFAULT]
         with mock.patch.object(apps.DETECTED, "_platform", "linux"):
-            self.assertEqual({target["target"]: target.get("default", True) for target in self.get(self.model_id)[1]["targets"]},
-                             {"source": False, "export:xbf": False, "export:step": False, "export:stl": False})
-            status, answer = self.post({"id": self.model_id, "target": "export:step", "app": "default"})
+            self.assertEqual([target.get("default", True) for target in self.get(step)[1]["targets"]], [False])
+            status, answer = self.post({"id": step, "target": "source", "app": "default"})
             self.assertEqual((status, answer), (400, {"error": "this computer has no default app to start: xdg-open is not installed",
                                                       "hint": "open it in an app Open in lists for it, or from the file manager"}))
         self.opener.assert_not_called()
         # An app found that cannot be started now (gone since the look, say) is the person's computer's, not a fault.
         self.opener.side_effect = FileNotFoundError("xdg-open is not installed")
         self.found[apps.DEFAULT] = "/usr/bin/xdg-open"
-        self.assertEqual(self.post({"id": self.model_id, "target": "export:step", "app": "default"}), (400, {
+        self.assertEqual(self.post({"id": step, "target": "source", "app": "default"}), (400, {
             "error": "the app could not be started: xdg-open is not installed",
             "hint": "open the file from the file manager instead"}))
 
     def test_open_needs_the_write_header_and_only_posts(self) -> None:
-        payload = {"id": self.model_id, "target": "source", "app": "vscode"}
+        payload = {"id": self.step_file(), "target": "source", "app": "freecad"}
         self.assertEqual(self.post(payload, headers={"Content-Type": "application/json"})[0], 403)
         self.assertEqual(self.fixture.request("GET", "/api/local/open")[0], 405)
         self.assertEqual(self.fixture.request("POST", "/api/local/open-in", headers=WRITE, body=b"{}")[0], 405)
@@ -275,10 +253,11 @@ class OpenInRoutesTest(unittest.TestCase):
         reply = tunnel.serve(method="GET", url=f"http://cad.invalid/api/local/open-in?id={self.model_id}", headers={}, body=b"")
         self.assertEqual(reply["status"], 200)
         self.assertEqual(json.loads(base64.b64decode(reply["body"])), self.get(self.model_id)[1])
-        body = json.dumps({"id": self.model_id, "target": "export:step", "app": "bambu"}).encode()
+        step = self.step_file()
+        body = json.dumps({"id": step, "target": "source", "app": "bambu"}).encode()
         reply = tunnel.serve(method="POST", url="http://cad.invalid/api/local/open", headers=WRITE, body=body)
         self.assertEqual(reply["status"], 204)
-        self.opener.assert_called_once_with(str(self.step), FOUND["bambu"], app_id="bambu")
+        self.opener.assert_called_once_with(os.path.normpath(self.fixture.app.file_of(step)), FOUND["bambu"], app_id="bambu")
 
 
 class OpenInCredentialsTest(unittest.TestCase):

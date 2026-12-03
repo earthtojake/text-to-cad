@@ -37,7 +37,7 @@ import textwrap
 import unittest
 from pathlib import Path
 
-from tests.python.support import engine_daemon
+from tests.python.support import viewer_service
 from tests.python.support.paths import REPO_ROOT, add_sources
 
 add_sources()
@@ -462,10 +462,10 @@ class LoadTest(unittest.TestCase):
             extras.supported(("blender",), base.Installation.here().arch)
         except extras.Refused as refused:
             raise unittest.SkipTest(str(refused)) from None
-        engine_daemon.isolate(cls.addClassCleanup, started=False)  # its server is the one below, meshing inline
+        viewer_service.isolate(cls.addClassCleanup, started=False)  # its server is the one below, meshing inline
         cls.project = Path(tempfile.mkdtemp(prefix="blender-load-")).resolve()
         cls.addClassCleanup(shutil.rmtree, cls.project, True)
-        cls.env = engine_daemon.watched({**os.environ, "CAD_ENGINE_MESH": "inline"}, cls.addClassCleanup)
+        cls.env = viewer_service.watched({**os.environ, "CAD_ENGINE_MESH": "inline"}, cls.addClassCleanup)
         (cls.project / "model.py").write_text(MODEL, encoding="utf-8")
         built = cls.cad("run", "model.py")
         ids = re.findall(r"^\s*id: (\S+)$", built.stdout, re.M)
@@ -487,7 +487,7 @@ class LoadTest(unittest.TestCase):
 
     @classmethod
     def cad(cls, *args: str):
-        return engine_daemon.run([sys.executable, "-m", "cad_server.cli", *args], env=cls.env, cwd=cls.project,
+        return viewer_service.run([sys.executable, "-m", "cad_server.cli", *args], env=cls.env, cwd=cls.project,
                                  timeout=TIMEOUT)
 
     @staticmethod

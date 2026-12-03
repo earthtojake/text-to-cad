@@ -63,7 +63,7 @@ from pathlib import Path
 from typing import Any
 from unittest import mock
 
-from tests.python.support import engine_daemon
+from tests.python.support import viewer_service
 from tests.python.support.paths import SOURCE_PATH, add_sources
 
 add_sources()
@@ -525,7 +525,7 @@ class ShareTest(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls) -> None:
-        cls.given = engine_daemon.isolate(cls.addClassCleanup)  # an engine, a state and a cache of this file's own
+        cls.given = viewer_service.isolate(cls.addClassCleanup)  # an engine, a state and a cache of this file's own
         cls.base = Path(os.path.realpath(tempfile.mkdtemp(prefix="share-")))
         cls.addClassCleanup(shutil.rmtree, cls.base, True)
         cls.service = Service()
@@ -555,7 +555,7 @@ class ShareTest(unittest.TestCase):
         return [sys.executable, "-m", "cad_server.cli", "share", *args]
 
     def cad(self, *args: str, cwd: Path | None = None, **more: str) -> Any:
-        return engine_daemon.run(self.command(*args), env=self.env(**more), cwd=cwd or self.base)
+        return viewer_service.run(self.command(*args), env=self.env(**more), cwd=cwd or self.base)
 
     def shared(self, *args: str, target: str = "tetra.stl", cwd: Path | None = None, **more: str) -> dict[str, Any]:
         done = self.cad(target, "--yes", "--json", *args, cwd=cwd, **more)
@@ -594,7 +594,7 @@ class ShareTest(unittest.TestCase):
         other = Path(tempfile.mkdtemp(prefix="elsewhere-", dir=self.base)) if elsewhere else None
         more = {"CAD_STATE_DIR": str(other / "state"), "CAD_CACHE_DIR": str(other / "cache"),
                 "CAD_ENGINE_DIR": str(other / "engine")} if other else {}
-        return engine_daemon.run([sys.executable, "-m", "cad_server.cli", "import", *args], env=self.env(**more),
+        return viewer_service.run([sys.executable, "-m", "cad_server.cli", "import", *args], env=self.env(**more),
                                  cwd=cwd)
 
     # --- agreeing, and the setting -------------------------------------------------------------------------------
@@ -843,19 +843,19 @@ class ShareTest(unittest.TestCase):
 
     def run_model(self, project: Path) -> str:
         """``cad run plate.py`` in ``project``, against this file's engine: the id it printed, its ``.xbf``'s."""
-        done = engine_daemon.run([sys.executable, "-m", "cad_server.cli", "run", "plate.py"], env=self.env(),
+        done = viewer_service.run([sys.executable, "-m", "cad_server.cli", "run", "plate.py"], env=self.env(),
                                  cwd=project)
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
         return re.search(r"id: ([0-9a-f-]{36})", done.stdout).group(1)
 
     def restart(self) -> None:
-        """The engine stopped and started again, as ``cad server stop`` and ``start`` do: no worker holds a model, and
-        each is its ``.xbf``."""
-        pid = engine_daemon.engine_pid(dict(os.environ))
-        stopped = engine_daemon.run([sys.executable, "-m", "cad_server.cli", "server", "stop"], env=self.env())
+        """The viewer and the workers stopped and the viewer started again, as ``cad stop`` and ``cad viewer`` do: no
+        worker holds a model, and each is its ``.xbf``."""
+        pid = viewer_service.engine_pid(dict(os.environ))
+        stopped = viewer_service.run([sys.executable, "-m", "cad_server.cli", "stop"], env=self.env())
         self.assertEqual(stopped.returncode, 0, stopped.stdout + stopped.stderr)
-        engine_daemon.await_exit(pid)
-        engine_daemon.start()
+        viewer_service.await_exit(pid)
+        viewer_service.start()
 
     def project(self, name: str) -> tuple[Path, Path]:
         """A workspace of the stock the plate reads, and in it the plate's project, a checkout's root: both paths."""
@@ -911,7 +911,6 @@ class ShareTest(unittest.TestCase):
                 for source in code:
                     self.assertNotIn(source, data, path)
 
-    @unittest.skip("a model's last run is told by its worker's record (api.LIVE), which no command reads yet")
     def test_a_model_shared_with_no_source_is_its_xbf_alone_and_imports_back_as_that_file(self) -> None:
         from cad.engine.ids import file_id
 
@@ -1118,7 +1117,7 @@ class ShareTest(unittest.TestCase):
         link = self.shared(target="plate.xbf", cwd=project)["view"]
 
         def cad(*args: str, given: str | None = None) -> Any:
-            return engine_daemon.run([sys.executable, "-m", "cad_server.cli", *args, "--json"], env=self.env(),
+            return viewer_service.run([sys.executable, "-m", "cad_server.cli", *args, "--json"], env=self.env(),
                                      cwd=workspace, input=given)
 
         shared = cad("inspect", f"{link}#plate")
@@ -1876,7 +1875,7 @@ class ImportTest(unittest.TestCase):
                                    "CAD_STATE_DIR": str(self.state), "CAD_ENGINE_DIR": str(self.base / "engine"),
                                    **NO_PROXY, **more},
                               stdin=subprocess.DEVNULL, capture_output=True, text=True, encoding="utf-8",
-                              timeout=engine_daemon.TIMEOUT_SECONDS)
+                              timeout=viewer_service.TIMEOUT_SECONDS)
 
     def recorded(self, path: Path | str, *, service: str | None = None, expires: str = "2030-01-08T00:00:00Z") -> None:
         """This computer's share, as ``cad share`` keeps it in the library: of the file at ``path``, at ``service``

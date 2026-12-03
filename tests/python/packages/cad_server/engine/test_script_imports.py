@@ -24,7 +24,7 @@ from unittest import mock
 
 from cad.engine import build as engine_build
 from cad.engine import previous, read_xbf
-from tests.python.support import engine_daemon
+from tests.python.support import viewer_service
 from tests.python.support.paths import add_sources
 
 SRC = add_sources()  # the three packages' sources, as PYTHONPATH names them
@@ -348,7 +348,7 @@ class PackageScriptRunTest(unittest.TestCase):
     def setUp(self) -> None:
         self.root = Path(tempfile.mkdtemp(prefix="engine-package-run-")).resolve()
         self.state = Path(tempfile.mkdtemp(prefix="eng-", dir="/tmp" if os.name != "nt" else None)).resolve()
-        self.env = engine_daemon.watched({**os.environ, "PYTHONPATH": str(SRC), "CAD_ENGINE_DIR": str(self.state),
+        self.env = viewer_service.watched({**os.environ, "PYTHONPATH": str(SRC), "CAD_ENGINE_DIR": str(self.state),
                                           "CAD_ENGINE_MESH": "inline"}, self.addCleanup)
         self.addCleanup(self._stop)
 
@@ -361,7 +361,7 @@ class PackageScriptRunTest(unittest.TestCase):
         shutil.rmtree(self.state, ignore_errors=True)
 
     def python(self, *args: str) -> subprocess.CompletedProcess:
-        return engine_daemon.run([sys.executable, *args], cwd=self.root, env=self.env)
+        return viewer_service.run([sys.executable, *args], cwd=self.root, env=self.env)
 
     def run_script(self) -> str:
         done = self.python("proj/parts/model.py")
@@ -481,10 +481,10 @@ class LibraryRootsTest(unittest.TestCase):
 
 def setUpModule() -> None:
     # The registry and cache of every engine this module starts are its own, never the developer's
-    # (``engine_daemon.isolate``); each test still names its own engine folder.
-    from tests.python.support import engine_daemon
+    # (``viewer_service.isolate``); each test still names its own engine folder.
+    from tests.python.support import viewer_service
 
-    engine_daemon.isolate(unittest.addModuleCleanup)
+    viewer_service.isolate(unittest.addModuleCleanup)
 
 
 if __name__ == "__main__":

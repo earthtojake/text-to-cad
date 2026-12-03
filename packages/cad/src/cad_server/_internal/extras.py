@@ -1036,7 +1036,7 @@ def _collect(folder: Path, made: Path, spec: Spec, inputs: dict[str, Any]) -> li
 
 
 class Making(base.Making):
-    """The environment of one spec made in the engine's background, for whoever asks (``Daemon.base``'s
+    """The environment of one spec made in the engine's background, for whoever asks (``Service.base``'s
     ``spec``): ``base.Making``'s, of that environment."""
 
     def __init__(self, spec: Spec) -> None:

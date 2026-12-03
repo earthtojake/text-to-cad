@@ -24,7 +24,7 @@ import trimesh
 from cad_server._internal import integration_env
 from cad_server.cli.document_types import pull_value
 from cad_server.cli.verbs import dispatch
-from tests.python.support import engine_daemon
+from tests.python.support import viewer_service
 from tests.python.support.paths import add_sources
 
 SRC = add_sources()  # the three packages' sources, as PYTHONPATH names them
@@ -57,7 +57,7 @@ DECLARED = POCKETED.replace("    part.label = \"plate\"\n", """    from bd_mater
 
 def setUpModule() -> None:
     # An engine, a state and a cache folder of this file's own, run directly too: never the device's.
-    engine_daemon.isolate(unittest.addModuleCleanup)
+    viewer_service.isolate(unittest.addModuleCleanup)
 
 
 def _run(*argv: str) -> tuple[int, str, str]:
@@ -381,7 +381,7 @@ class ModelTest(unittest.TestCase):
         with tempfile.TemporaryDirectory(prefix="cad-dfm-model-") as folder:
             script = Path(folder) / "plate.py"
             script.write_text(POCKETED, encoding="utf-8")
-            built = engine_daemon.run([sys.executable, str(script)], cwd=folder,
+            built = viewer_service.run([sys.executable, str(script)], cwd=folder,
                                       env={**os.environ, "PYTHONPATH": str(SRC)})
             self.assertEqual(built.returncode, 0, built.stderr)
             ident = built.stdout.strip().splitlines()[-1]
@@ -416,7 +416,7 @@ class ModelTest(unittest.TestCase):
         with tempfile.TemporaryDirectory(prefix="cad-dfm-declared-") as folder:
             script = Path(folder) / "plate.py"
             script.write_text(DECLARED, encoding="utf-8")
-            built = engine_daemon.run([sys.executable, str(script)], cwd=folder,
+            built = viewer_service.run([sys.executable, str(script)], cwd=folder,
                                       env={**os.environ, "PYTHONPATH": str(SRC)})
             self.assertEqual(built.returncode, 0, built.stderr)
             ident = built.stdout.strip().splitlines()[-1]

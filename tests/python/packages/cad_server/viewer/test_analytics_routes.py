@@ -156,7 +156,13 @@ class ViewerAnalyticsTest(unittest.TestCase):
         saved = self.root / "cube.xbf"
         saved.write_bytes(b"its document")
         ident, gone = self.app.remember(saved), file_id(self.root / "gone.xbf")  # its .xbf, as a run's page knows it
-        self.app.server.register_model(ident, "cube", lambda: ({}, {}), 1)  # as the daemon registers a live one
+        from unittest import mock
+
+        from cad_server.engine.live import LIVE
+
+        held = mock.patch.object(LIVE, "holds", side_effect=lambda asked: asked == ident)  # a live worker holds it
+        held.start()
+        self.addCleanup(held.stop)
         self.request("PUT", "/api/settings", {"telemetry": {"share": True}})
         for _ in range(2):  # shown, then again: a reload, the home's card
             self.assertEqual(self.request("POST", "/api/home", {"action": "opened", "id": ident})[0], 200)

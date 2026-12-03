@@ -18,7 +18,7 @@ import unittest
 from pathlib import Path
 
 from cad.engine.kernel.bounds import box_limits
-from tests.python.support import engine_daemon
+from tests.python.support import viewer_service
 from tests.python.support.paths import add_sources
 
 SRC = add_sources()  # the three packages' sources, as PYTHONPATH names them
@@ -168,16 +168,16 @@ class DeltaTest(unittest.TestCase):
         cls.addClassCleanup(shutil.rmtree, cls.folder, True)
         engine = Path(tempfile.mkdtemp(prefix="eng-", dir="/tmp" if os.name != "nt" else None)).resolve()
         cls.addClassCleanup(shutil.rmtree, engine, True)
-        cls.env = engine_daemon.watched({**os.environ, "PYTHONPATH": str(SRC), "CAD_ENGINE_DIR": str(engine),
+        cls.env = viewer_service.watched({**os.environ, "PYTHONPATH": str(SRC), "CAD_ENGINE_DIR": str(engine),
                                          "CAD_STATE_DIR": str(cls.folder / "state"),
-                                         "CAD_CACHE_DIR": engine_daemon.unwritable(cls.folder),
+                                         "CAD_CACHE_DIR": viewer_service.unwritable(cls.folder),
                                          "CAD_ENGINE_MESH": "inline"},
                                         cls.addClassCleanup)
         cls.addClassCleanup(cls.run_, "-m", "cad_server.engine", "stop")
 
     @classmethod
     def run_(cls, *args: str):
-        return engine_daemon.run([sys.executable, *args], cwd=cls.folder, env=cls.env)
+        return viewer_service.run([sys.executable, *args], cwd=cls.folder, env=cls.env)
 
     def built(self, count: int, *args: str, fail: bool = False, hole: float = 0, color: str | None = None):
         (self.folder / "row.py").write_text(textwrap.dedent(SCRIPT.format(count=count, fail=fail, hole=hole, color=color)),

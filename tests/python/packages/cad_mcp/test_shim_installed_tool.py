@@ -20,7 +20,7 @@ from cad.engine import api, client
 from cad.engine.previous import version
 from cad_mcp import shim
 from cad_server._internal import auto_update
-from tests.python.support import engine_daemon, machine
+from tests.python.support import viewer_service, machine
 
 # A release older than this tree's, which no index holds.
 OLDER = f"0.10.{9000 + os.getpid() % 800}"
@@ -93,7 +93,7 @@ class InstalledToolTest(unittest.TestCase):
         held.close()
 
     def test_a_newer_server_already_running_is_joined_never_replaced(self) -> None:
-        engine_daemon.start({**os.environ})  # this tree's server, newer than the installed cad
+        viewer_service.start({**os.environ})  # this tree's server, newer than the installed cad
         before = self.status()
         self.assertEqual(before["version"], version())
         said = shim.start_server()

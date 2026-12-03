@@ -44,7 +44,7 @@ Where an update is due and none can begin (``blocked``: no uv), the check counts
 talking to it can put an update off for ever, and no update runs in the background: a person's ask (``cad update``,
 and the viewer's button, ``button``, which is ``cad update``'s), and the server's start, where the check finds an
 update due by the feed as last read, never a network wait (``restart``: the start becomes the update,
-``cad_server.engine.daemon.main``, never for ``--foreground`` or ``--port``), and ``cad server start`` where the start
+``cad_server.engine.service.main``, never for ``--foreground`` or ``--port``), and ``cad server start`` where the start
 failed, the feed read first where an hour has passed (``after_failed_start``): a release whose server cannot start
 still updates. The server's tending only reads the feed (``updates.refresh``). A server never restarted, whose person
 never asks, stays on the release it runs, the button showing the update and ``notice`` and ``cad doctor`` saying so.
@@ -887,7 +887,7 @@ def _keep(path: Path, record: dict[str, Any]) -> None:
 
 
 def restart(*, fetch: bool = False, waiting: int | None = None) -> dict[str, Any] | None:
-    """As the server starts (the start becomes the update, ``cad_server.engine.daemon.main``; ``after_failed_start``):
+    """As the server starts (the start becomes the update, ``cad_server.engine.service.main``; ``after_failed_start``):
     the automatic update begun where it is due (``due``: by PyPI as last read, ``fetch`` read first where an hour
     has passed), under ``_BEGIN``. ``waiting``: the command whose start this is, which waits for the next server and
     the switch leaves running (``spared``). The attempt begun (its record), or None. Never raises."""
@@ -910,8 +910,8 @@ def after_failed_start() -> str | None:
 
 # --- an update asked for: ``cad update`` ------------------------------------------------------------------------------
 
-NOT_THE_TOOL = ("the cad server running is not a global install of cad: run `cad server stop`, then `cad server "
-                "start`, then `cad update` again")
+NOT_THE_TOOL = ("the cad viewer running is not a global install of cad: run `cad stop`, then `cad viewer`, then "
+                "`cad update` again")
 CHECK_OFF = ("this cad server does not look for updates (CAD_UPDATE_CHECK=0, CI, or a development build), so it does "
              "not update cad")
 
@@ -994,7 +994,7 @@ def leaving(now: float | None = None) -> bool:
     is in its ``switching`` phase, it began from this release (its ``from``), and its worker beat in the last
     ``LEAVING_SECONDS``. The server the update stopped is gone or going, and the next to start is the next release's:
     a server of this release started in between (a ``cad server start`` at that moment) would run from files uv is
-    replacing, and hold them on Windows. So it starts none (``cad_server.engine.daemon.main``), and its starter
+    replacing, and hold them on Windows. So it starts none (``cad_server.engine.service.main``), and its starter
     launches none meanwhile and waits for the server that answers (``cad.engine.client.LEAVING``): the worker starts
     the next release's, or, where that does not run, the one of whatever release its repair leaves. Never for the
     worker's own commands (``WORKER_ENV``): it checks the release before by starting its server where its repair goes

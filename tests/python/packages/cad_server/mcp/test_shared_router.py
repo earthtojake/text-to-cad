@@ -143,9 +143,9 @@ class SharedRouterTest(unittest.TestCase):
 
 def setUpModule() -> None:
     # The registry and cache of the engine this module starts are its own, never the developer's.
-    from tests.python.support import engine_daemon
+    from tests.python.support import viewer_service
 
-    engine_daemon.isolate(unittest.addModuleCleanup)
+    viewer_service.isolate(unittest.addModuleCleanup)
 
 
 if __name__ == "__main__":

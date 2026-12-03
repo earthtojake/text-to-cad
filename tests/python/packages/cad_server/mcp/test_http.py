@@ -18,7 +18,7 @@ from cad_server.mcp.browser import OPENED
 from cad_mcp.protocol import RpcError
 from cad_server.mcp.protocol import RequestContext
 from cad_mcp.shim import Proxy, call
-from tests.python.support import engine_daemon
+from tests.python.support import viewer_service
 # A release's process: a checkout is a development build, never told of a release and sending nothing by default,
 # unless it is told the version it runs as (``cad_server/_internal/editable.py``).
 RELEASE = __import__("cad_server").__version__
@@ -54,7 +54,7 @@ class HttpSessionsTest(unittest.TestCase):
         cls.engine_browser = cls.browser('engine', 0)
         # An engine that is told of releases (``cad_server.updates``), the feed never read: a release's, as the
         # version it runs as is named to it (a checkout is a development build otherwise).
-        cls.env = engine_daemon.watched({**os.environ, 'CAD_ENGINE_DIR': str(cls.root / 'engine'),
+        cls.env = viewer_service.watched({**os.environ, 'CAD_ENGINE_DIR': str(cls.root / 'engine'),
                    'CAD_STATE_DIR': str(cls.root / 'state'), 'CAD_ENGINE_MESH': 'inline',
                    'CAD_VIEWER_DIST': str(cls.page), 'BROWSER': cls.engine_browser, 'CI': '',
                    'CAD_UPDATE_CHECK': '0', 'CAD_INSTALLATION_VERSION': RELEASE}, cls.addClassCleanup)
@@ -74,11 +74,11 @@ class HttpSessionsTest(unittest.TestCase):
         inherit its folder stand in the parent of the engine's folder (``client._working_folder``), this
         class's folder, which cannot be removed while one does. One left is killed and fails the class.
         On POSIX the folder goes whatever stands in it, and the engines this process started are its
-        unreaped children, which look alive: nothing is awaited there (``engine_daemon.await_exit``)."""
+        unreaped children, which look alive: nothing is awaited there (``viewer_service.await_exit``)."""
         from cad.engine.api import stop
 
         stop()
-        left = engine_daemon.survivors(cls.env) if os.name == 'nt' else []
+        left = viewer_service.survivors(cls.env) if os.name == 'nt' else []
         if left:
             raise AssertionError(f'no engine process of this class survives it: {left}')
 
@@ -384,7 +384,7 @@ if __name__ == '__main__':
 
 def setUpModule() -> None:
     # The registry and cache of every engine this module starts are its own, never the developer's
-    # (``engine_daemon.isolate``); each test still names its own engine folder.
-    from tests.python.support import engine_daemon
+    # (``viewer_service.isolate``); each test still names its own engine folder.
+    from tests.python.support import viewer_service
 
-    engine_daemon.isolate(unittest.addModuleCleanup)
+    viewer_service.isolate(unittest.addModuleCleanup)

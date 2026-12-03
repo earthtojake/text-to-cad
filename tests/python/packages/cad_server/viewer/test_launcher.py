@@ -15,7 +15,7 @@ from pathlib import Path
 from urllib.parse import quote, urlsplit
 
 from cad_server.viewer.engine_app import LINK_EXPIRED_PAGE, TOKEN_NEEDED_PAGE, sign
-from tests.python.support import engine_daemon
+from tests.python.support import viewer_service
 
 
 class LinkLifetimeTest(unittest.TestCase):
@@ -34,7 +34,6 @@ class LinkLifetimeTest(unittest.TestCase):
         self.assertIsNone(engine_app.standing('r' * 43, 'link', link))
 
     def test_a_token_s_link_is_one_text_at_any_time_and_another_token_s_another(self):
-        from types import SimpleNamespace
         from unittest import mock
 
         from cad_server.viewer import engine_app
@@ -51,11 +50,6 @@ class LinkLifetimeTest(unittest.TestCase):
         self.assertEqual(app.fresh_link()['expires'], engine_app.LINK_EXPIRES)
         # Not sooner than a link signed the old way, now plus a hundred years.
         self.assertGreater(engine_app.LINK_EXPIRES, time.time() + 100 * 365 * 86400)
-        # The view line a build prints carries it too, the same text at each build.
-        from cad_server.engine.models import Models
-
-        server = SimpleNamespace(url='http://127.0.0.1:1', http=SimpleNamespace(app=app))
-        self.assertEqual(Models.url(server, 'abc'), f'http://127.0.0.1:1/abc?token={made[0]}')
         # Another token, and the token rotated: another text, which the first token refuses.
         other = engine_app.link_of('r' * 43)
         self.assertNotEqual(other, made[0])
@@ -78,16 +72,16 @@ class LauncherTest(unittest.TestCase):
         (self.dist / 'index.html').write_text('<html>viewer</html>', encoding='utf-8')
         (self.dist / 'assets').mkdir()
         (self.dist / 'assets' / 'app.js').write_text('export {}', encoding='utf-8')
-        self.env = engine_daemon.watched({**os.environ, 'CAD_ENGINE_DIR': str(self.root / 'engine'),
+        self.env = viewer_service.watched({**os.environ, 'CAD_ENGINE_DIR': str(self.root / 'engine'),
                    'CAD_STATE_DIR': str(self.root / 'state'), 'CAD_ENGINE_MESH': 'inline'}, self.addCleanup)
         self.addCleanup(self.stop_engine)
 
     def stop_engine(self):
-        pid = engine_daemon.engine_pid(self.env)
+        pid = viewer_service.engine_pid(self.env)
         done = subprocess.run([sys.executable, '-m', 'cad_server.engine', 'stop'],
                               env=self.env, capture_output=True, text=True, timeout=90)
         self.assertEqual(done.returncode, 0, done.stderr)
-        self.assertTrue(engine_daemon.await_exit(pid), "the stopped engine leaves the test's folder")
+        self.assertTrue(viewer_service.await_exit(pid), "the stopped engine leaves the test's folder")
 
 
     def launch(self, *args, cwd=None, ok=True, reason='failed'):
@@ -371,7 +365,7 @@ if __name__ == '__main__':
 
 def setUpModule() -> None:
     # The registry and cache of every engine this module starts are its own, never the developer's
-    # (``engine_daemon.isolate``); each test still names its own engine folder.
-    from tests.python.support import engine_daemon
+    # (``viewer_service.isolate``); each test still names its own engine folder.
+    from tests.python.support import viewer_service
 
-    engine_daemon.isolate(unittest.addModuleCleanup)
+    viewer_service.isolate(unittest.addModuleCleanup)

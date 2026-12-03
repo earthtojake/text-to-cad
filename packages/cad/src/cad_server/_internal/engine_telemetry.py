@@ -1,4 +1,4 @@
-"""The engine's verbs, and the model builds its daemon answers, counted for telemetry (``cad_server/analytics.py``).
+"""The engine's verbs, and the model builds the workers ran, counted for telemetry (``cad_server/analytics.py``).
 
 The engine counts nothing and imports nothing of cadgen (its law 3). After each build, export and
 snapshot it calls the functions in ``cad.engine.api.observers`` with a plain dict of what the verb
@@ -7,14 +7,14 @@ did (``api._facts``). ``observe`` is the server's: appended by the server's comm
 process that does not use the engine imports none of it; with it, what the library counts itself (a
 drawing, ``cad._internal.counts``) is told to the server's telemetry. A process no command of the
 server's runs -- a model's own, in the CAD kernel environment, where only the library is -- counts
-nothing. So a model build is counted where it is answered, by the daemon (``answered``), and never by the
-observer, which would count it a second time in a Python caller that imports the server; a build in the
-caller's own process (``daemon=False``, a debugging path no daemon sees) is counted nowhere. It counts these
+nothing. So a model build is counted from the fact its worker keeps in the record (``cad.engine.facts``), which the
+viewer service sends (``drain_facts``), and never by the observer, which would count it a second time in a Python
+caller that imports the server; a build in the caller's own process (``daemon=False``) is counted nowhere. It counts these
 events (``analytics.EVENTS``):
 
-- a ``build`` of kind ``model`` (the daemon's): ``python model.py``, or a Python caller's ``Model.build()``,
+- a ``build`` of kind ``model`` (a worker's): ``python model.py``, or a Python caller's ``Model.build()``,
   is ``script`` (no command builds one now; ``command`` is still a value ``analytics.VIAS`` reads, which
-  releases before 0.8 sent). Every build the daemon answered is in its ``count``; it failed only for the
+  releases before 0.8 sent). Every build a worker answered is in its ``count``; it failed only for the
   system's reasons (``analytics.SYSTEM_FAILURES``: one the person's script caused counts in ``count`` alone);
   ``crashed``: its worker died under it; whether its documents were their xbfs taken whole (``cached``:
   every model's ``cache.used``), how long it took, and why it failed (``build_failure``,
@@ -32,21 +32,21 @@ events (``analytics.EVENTS``):
   failed for (``analytics.told_signature``, where ``build``); one raised here, when no ``cadgen``
   command runs this process to report it (where ``command``, as the command's own report says it); a
   worker that died, its exit status (``analytics.died``); and the kernel environment a build, an
-  export or a snapshot found could not be made, once per making that failed (``first_report``,
-  ``unavailable``).
+  export or a snapshot found could not be made, once per making that failed (``first_report``).
 
 What a verb or a build counted is kept in the spool beside the settings (``analytics.spool``), as a command's
 counts are: the CAD app's or the viewer's next send takes it (as a ``cli`` batch of its own, naming no app) or,
-with nothing taking it for a window, the sender a command starts (``telemetry_send``), or the daemon, which
-looks each time it tends itself (``daemon.Daemon.tend``), so a person who only ever runs ``python model.py``
+with nothing taking it for a window, the sender a command starts (``telemetry_send``), or the viewer service, which
+looks each time it tends itself (``service.Service.tend``), so a person who only ever runs ``python model.py``
 has its builds sent too. Nothing is counted where the environment turns telemetry off (``analytics.refused``,
-read first: this process's, or for a build the daemon answered its asker's, ``request["env"]``), in an engine
+read first: this process's, or for a build a worker ran the switches its fact carries), in an engine
 worker (what a build asks for is that build's), or for a server's own work (``cad viewer``, ``cad-mcp``: each
 counts what it serves). Never raises.
 """
 
 from __future__ import annotations
 
+import os
 import sys
 from typing import Any
 
@@ -119,7 +119,7 @@ def observe(facts: dict[str, Any]) -> None:
         from cad_server import analytics
 
         if analytics.refused() or facts.get("verb") == "build":
-            return  # a build is the daemon's to count, where it is answered (``answered``)
+            return  # a build is counted by the process that ran it, from the record (``drain_facts``)
         via = _via(facts)
         if via is not None and analytics.spool(counts(facts, via)):
             from cad_server._internal import telemetry_send
@@ -179,7 +179,7 @@ def counts(facts: dict[str, Any], via: str) -> dict[str, Any]:
     if verb == "snapshot" and facts.get("pose"):
         features.append("kinematics")
     # A worker started is told by the answer of the request it was started for, so counted once: a build's, by the
-    # daemon, with the build; an export's or a snapshot's, here, with the verb (never the worker of a model it called
+    # worker's fact, with the build; an export's or a snapshot's, here, with the verb (never the worker of a model it called
     # first, which is that build's: ``api._called``).
     health = {name: 1 for name, happened in (("workers", worker.get("fresh") is True),
                                              ("crashes", worker.get("died") is not None),
@@ -253,86 +253,53 @@ def _snapshot_failure(facts: dict[str, Any], error: dict[str, Any] | None, outco
     return "render_error"
 
 
-# --- the model builds the daemon answers ----------------------------------------------------------------
+# --- the model builds the workers counted -----------------------------------------------------------------
 
 
-def answered(answer: dict[str, Any], seconds: float, env: Any, *, fresh: bool | None = None, died: Any = None,
-             unavailable: BaseException | None = None, path: Any = None) -> bool:
-    """One model build the daemon answered (``cad_server.engine.daemon``'s ``build``), counted for the person who
-    asked it: ``answer`` as it was sent, ``seconds`` the daemon's time on it, ``env`` the asker's environment
-    (``request["env"]``: a no there, or no environment told, counts nothing; else the settings decide, as a
-    command's count would), ``fresh`` whether its worker was started for it, ``died`` the exit status of one that
-    died under it (``True`` where none is known), ``unavailable`` the error of a kernel environment that could not
-    be made (its crash reported once per failed making, ``first_report``). Kept in the spool, said to come from the
-    app the asker's environment names (``analytics.source``), and the sender
-    started when the spool has waited a window: a local write, after the answer, never the network. Whether it
-    was kept. Never raises."""
+def drain_facts(path: Any = None) -> int:
+    """The facts the library's processes kept in the record (``cad.engine.facts``: a script's worker keeps one per
+    build, holding no network), each counted for the person it was kept for, by the switches it carries and that
+    person's settings (``analytics.refused``), kept in the spool, and its file removed; the sender started when the
+    spool has waited a window. A file that is no fact is removed uncounted. How many were counted. Never raises."""
     try:
+        from cad.engine import facts as kept
+        from cad.engine.record import read_json
         from cad_server import analytics
 
-        if not isinstance(env, dict) or analytics.refused(env):
-            return False
-        found = model_build(_answered_facts(answer, seconds, fresh, died))
-        if unavailable is not None and first_report(unavailable):
-            crash = analytics.signature(unavailable, "build")
-            if crash is not None:
-                found.setdefault("crashes", []).append(crash)
-        if not analytics.spool(found, path=path, env=env):
-            return False
-        from cad_server._internal import telemetry_send
+        folder = kept.folder()
+        try:
+            names = sorted(name for name in os.listdir(folder) if name.endswith(".json"))
+        except OSError:
+            return 0
+        counted = 0
+        for name in names:
+            file = folder / name
+            fact = read_json(file)
+            try:
+                file.unlink()
+            except OSError:
+                continue  # another viewer took it first
+            if not isinstance(fact, dict) or fact.get("kind") != "build" or not isinstance(fact.get("facts"), dict):
+                continue
+            env = fact.get("switches") if isinstance(fact.get("switches"), dict) else {}
+            if analytics.refused(env):
+                continue
+            if analytics.spool(model_build(fact["facts"]), path=path, env=env):
+                counted += 1
+        if counted:
+            from cad_server._internal import telemetry_send
 
-        telemetry_send.start_if_due(path)
-        return True
-    except Exception:  # noqa: BLE001 - telemetry never fails the build it counts
+            telemetry_send.start_if_due(path)
+        return counted
+    except Exception:  # noqa: BLE001 - telemetry never fails the viewer that sends it
         import logging
 
-        logging.getLogger("cad_server.analytics").debug("could not count a build", exc_info=True)
-        return False
-
-
-def unavailable(error: BaseException, env: Any, *, path: Any = None) -> bool:
-    """The kernel environment that could not be made (``KernelProcessesUnavailable``), met by an export or a
-    snapshot the daemon could start no worker for (``cad_server.engine.daemon``'s ``_call``): its crash, with its
-    cause, reported as a build's is (``answered``), once per making that failed (``first_report``) -- the command
-    that asked counts the failure (``no_kernel``), but its answer carries the type alone, never the cause. By the
-    consent of the person who asked (``env``, ``request["env"]``: a no there, or none told, reports nothing).
-    Whether it was kept. Never raises."""
-    try:
-        from cad_server import analytics
-
-        if not isinstance(env, dict) or analytics.refused(env) or not first_report(error):
-            return False
-        crash = analytics.signature(error, "build")
-        if crash is None or not analytics.spool({"crashes": [crash]}, path=path, env=env):
-            return False
-        from cad_server._internal import telemetry_send
-
-        telemetry_send.start_if_due(path)
-        return True
-    except Exception:  # noqa: BLE001 - telemetry never fails the request it counts
-        import logging
-
-        logging.getLogger("cad_server.analytics").debug("could not report a kernel environment", exc_info=True)
-        return False
-
-
-def _answered_facts(answer: dict[str, Any], seconds: float, fresh: bool | None, died: Any) -> dict[str, Any]:
-    """The facts of a build the daemon answered, as its caller's library would tell them of the same answer
-    (``api._facts``, its error as ``api._failed`` raises it there)."""
-    from cad.engine import api
-
-    done = answer.get("done")
-    reports = [report for report in done if isinstance(report, dict)] if isinstance(done, list) else []
-    error = api._failed(answer) if "failed" in answer else None
-    result = None if error is not None else api.Report(reports, round(seconds, 4), fresh)
-    found = api._facts("build", (), {}, {"worker": {"fresh": fresh}}, result, error, seconds)
-    if died is not None:
-        found["worker"]["died"] = died
-    return found
+        logging.getLogger("cad_server.analytics").debug("could not count the workers' builds", exc_info=True)
+        return 0
 
 
 def model_build(facts: dict[str, Any]) -> dict[str, Any]:
-    """What one model build the daemon answered counts (``counts``, ``script``): a failure the person's script
+    """What one model build a worker answered counts (``counts``, ``script``): a failure the person's script
     caused -- any reason outside ``analytics.SYSTEM_FAILURES`` -- in ``count`` alone (kept as ``ok``, the outcome
     that adds to nothing else), never ``failed``, a reason or a crash; a build's features are not counted."""
     from cad_server import analytics
@@ -340,13 +307,13 @@ def model_build(facts: dict[str, Any]) -> dict[str, Any]:
     found = counts(facts, "script")
     found.pop("features", None)
     build = found["builds"][0]
-    # A worker's report of an interrupt is the model's own (``cancelled``): the daemon's builds go on whoever leaves.
+    # A worker's report of an interrupt is the model's own (``cancelled``): a worker's builds go on whoever leaves.
     if build["outcome"] in ("failed", "cancelled") and build.get("reason") not in analytics.SYSTEM_FAILURES:
         found["builds"] = [{"kind": "model", "via": "script", "outcome": "ok", "seconds": build["seconds"],
                             "cached": False}]
         found.pop("crashes", None)
     elif "crashes" in found:
-        # A worker's answer or its death: never one raised in the daemon, which no command runs.
+        # A worker's answer or its death: never one raised in a process no command runs.
         found["crashes"] = [crash for crash in found["crashes"] if crash.get("where") == "build"]
     return {name: value for name, value in found.items() if value}
 
@@ -354,8 +321,8 @@ def model_build(facts: dict[str, Any]) -> dict[str, Any]:
 def first_report(error: BaseException) -> bool:
     """Whether the engine's ``KernelProcessesUnavailable`` is reported as a crash now: a pool that did not start
     (``analytics.POOL_CAUSES``), each time (each request tried it); a kernel environment that could not be made, once per making that failed
-    (``base.Making.claim``), whichever meets it first -- a CAD tool's call (``mcp.server``), a build the daemon
-    answered (``answered``) or an export or a snapshot it could start no worker for (``unavailable``) -- however
+    (``base.Making.claim``), whichever meets it first -- a CAD tool's call (``mcp.server``), an export or a
+    snapshot -- however
     many are told it afterwards without making it again."""
     from cad_server.analytics import POOL_CAUSES
 

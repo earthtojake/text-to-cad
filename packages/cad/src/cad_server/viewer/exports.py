@@ -1,7 +1,7 @@
 """The engine's in-memory export jobs, one set for its one router, and explicitly requested temporary downloads.
 
-No native save dialog: the destination is chosen on the browser's computer. Kernel
-work goes through the engine worker. Disconnecting a request never cancels a job. Nothing is
+No native save dialog: the destination is chosen on the browser's computer. A file is read and
+written in this process, as ``cad export`` does (``api.export``). Disconnecting a request never cancels a job. Nothing is
 inspected before a job: the page offers the formats a file's kind writes, and a job the engine
 cannot write fails, saying why.
 
@@ -231,14 +231,17 @@ class ExportJobs(Jobs):
     def _worker(self, spec, target, progress):
         if kicad_kinds(spec) is not None:
             return self._kicad(spec, target, progress)
-        from cad.engine.client import request
+        source, _expected, _name = self._source(spec)
+        if spec.get("format") == "original":  # the document's own .xbf, as it is
+            shutil.copyfile(source["path"], target)
+            return {"written": [str(target)], "warnings": []}
+        from cad.engine import api
 
-        source, expected, _name = self._source(spec)
-        answer = request({"op": "export", "source": source, "expected": expected, "destinations": [str(target)],
-                          "original": spec.get("format") == "original"}, on_progress=progress)
-        if not answer or "failed" in answer:
-            raise ExportError((answer or {}).get("failed", "The export worker disconnected."))
-        return answer["done"]
+        try:  # read and written in this process, as ``cad export`` writes it (``api.export``)
+            api.export(source["path"], str(target), progress=progress)
+        except Exception as error:  # noqa: BLE001 - the export's failure is the job's, said in its words
+            raise ExportError(str(error)) from None
+        return {"written": [str(target)], "warnings": []}
 
     def _kicad(self, spec, target, progress):
         """KiCad's ``spec["format"]`` of the board or the schematic, run where kicode is (``integration_env``),

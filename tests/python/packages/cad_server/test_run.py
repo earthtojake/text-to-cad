@@ -17,7 +17,7 @@ import textwrap
 import unittest
 from pathlib import Path
 
-from tests.python.support import engine_daemon
+from tests.python.support import viewer_service
 from tests.python.support.paths import add_sources
 
 SRC = add_sources()  # the three packages' sources, as PYTHONPATH names them
@@ -57,12 +57,12 @@ class ProjectFolderLastTest(unittest.TestCase):
         cls.addClassCleanup(shutil.rmtree, cls.folder, True)
         engine = Path(tempfile.mkdtemp(prefix="eng-", dir="/tmp" if os.name != "nt" else None)).resolve()
         cls.addClassCleanup(shutil.rmtree, engine, True)
-        cls.env = engine_daemon.watched({**os.environ, "PYTHONPATH": SRC, "CAD_ENGINE_DIR": str(engine),
+        cls.env = viewer_service.watched({**os.environ, "PYTHONPATH": SRC, "CAD_ENGINE_DIR": str(engine),
                                          "CAD_STATE_DIR": str(cls.folder / "state"),
                                          "CAD_CACHE_DIR": str(cls.folder / "cache"),
                                          "CAD_ENGINE_MESH": "inline"},
                                         cls.addClassCleanup)
-        cls.addClassCleanup(engine_daemon.run, [sys.executable, "-m", "cad_server.engine", "stop"], env=cls.env)
+        cls.addClassCleanup(viewer_service.run, [sys.executable, "-m", "cad_server.engine", "stop"], env=cls.env)
         cls.project = cls.folder / "project"
         cls.project.mkdir()
         (cls.project / "cad.py").write_text(SHADOW, encoding="utf-8")
@@ -72,7 +72,7 @@ class ProjectFolderLastTest(unittest.TestCase):
 
     @classmethod
     def run_(cls, *args: str):
-        return engine_daemon.run([sys.executable, "-m", "cad_server.cli", "run", *args], cwd=cls.project, env=cls.env)
+        return viewer_service.run([sys.executable, "-m", "cad_server.cli", "run", *args], cwd=cls.project, env=cls.env)
 
     def test_a_model_beside_a_cad_py_builds_on_the_library_and_imports_its_own_modules(self) -> None:
         done = self.run_("model.py")
@@ -92,7 +92,7 @@ class ProjectFolderLastTest(unittest.TestCase):
     def test_a_model_that_only_reads_a_step_builds_and_an_alias_says_so_once(self) -> None:
         reads = self.folder / "reads"
         reads.mkdir()
-        made = engine_daemon.run([sys.executable, "-c", "import build123d as bd; bd.export_step(bd.Box(2, 3, 4), "
+        made = viewer_service.run([sys.executable, "-c", "import build123d as bd; bd.export_step(bd.Box(2, 3, 4), "
                                   "'part.step')"], cwd=reads, env=self.env)
         self.assertEqual(made.returncode, 0, made.stderr)
         for name, text in READS.items():
@@ -101,7 +101,7 @@ class ProjectFolderLastTest(unittest.TestCase):
                            ("old.py", ["old.py:2: CadDeprecationWarning: cad.read_step is deprecated; use cad.step.read"]),
                            ("earlier.py", ["earlier.py:2: CadDeprecationWarning: cadgen is deprecated; use cad"])):
             with self.subTest(script=name):
-                done = engine_daemon.run([sys.executable, "-m", "cad_server.cli", "run", name], cwd=reads, env=self.env)
+                done = viewer_service.run([sys.executable, "-m", "cad_server.cli", "run", name], cwd=reads, env=self.env)
                 self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
                 self.assertIn("parts 1", done.stdout, done.stderr)
                 self.assertEqual([line for line in done.stderr.splitlines() if "CadDeprecationWarning" in line], said,
@@ -112,7 +112,7 @@ class ProjectFolderLastTest(unittest.TestCase):
         named.mkdir()
         (named / "cad.py").write_text(textwrap.dedent(MODEL.replace("import parts\n", "").replace("parts.SIZE", "2")),
                                       encoding="utf-8")
-        done = engine_daemon.run([sys.executable, "-m", "cad_server.cli", "run", "cad.py"], cwd=named, env=self.env)
+        done = viewer_service.run([sys.executable, "-m", "cad_server.cli", "run", "cad.py"], cwd=named, env=self.env)
         self.assertNotEqual(done.returncode, 0)
         self.assertIn("under the library's own name 'cad'", done.stdout + done.stderr)
 

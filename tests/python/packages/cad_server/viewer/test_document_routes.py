@@ -133,8 +133,7 @@ class AFileDocument(DocumentRoutesTestCase):
                 self.assertEqual(read["files"], [{"name": name, "size": len(data),
                                                   "version": stamp(found)}])
                 self.assertEqual(set(read), {"id", "kind", "name", "version", "files", "exports", "local"})
-                self.assertEqual(read["local"], {"path": path.as_posix(), "project": None, "producers": [],
-                                                 "sourcePresent": False})
+                self.assertEqual(read["local"], {"path": path.as_posix(), "project": None})
                 self.assert_sends(read, lambda listed: self.root / listed)
 
     def test_a_files_version_is_one_token_whichever_way_its_state_is_asked(self) -> None:

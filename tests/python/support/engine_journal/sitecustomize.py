@@ -1,9 +1,9 @@
 """Every Python process a watched test command starts records itself in the test's journal.
 
-``tests.python.support.engine_daemon`` puts this folder first on ``PYTHONPATH`` and names a
-journal folder in ``CAD_TEST_JOURNAL``; the command, the engine daemon it starts and the
-daemon's workers all inherit both, so each one, at its start, writes ``<role>-<pid>.txt``
-there: when it started, when it listened (a daemon that made its door, or on Windows listened on
+``tests.python.support.viewer_service`` puts this folder first on ``PYTHONPATH`` and names a
+journal folder in ``CAD_TEST_JOURNAL``; the command, the viewer it starts and the
+scripts' workers all inherit both, so each one, at its start, writes ``<role>-<pid>.txt``
+there: when it started, when it listened (a viewer that made its door, or on Windows listened on
 its port), when it left and with what, an uncaught error's traceback, and every thread's stack
 each ``DUMP_SECONDS`` it is alive -- where a process that hangs is waiting -- and, in the same
 ``<role>-<pid>.stacks.txt``, the stack of a process that dies in native code. The test reads the
@@ -34,9 +34,9 @@ def _record() -> None:
     if not folder or not os.path.isdir(folder):
         return
     argv = " ".join(getattr(sys, "orig_argv", sys.argv))
-    # Each by its module; the distribution starts the daemon as ``cad_server._internal.engine_daemon``
-    # (``engine_host``), its engine's own entry point being ``cad_server.engine.daemon``.
-    roles = {"cad_server.engine.daemon": "daemon", "cad_server._internal.engine_daemon": "daemon",
+    # Each by its module; the distribution starts the viewer as ``cad_server._internal.engine_daemon``
+    # (``engine_host``), its own entry point being ``cad_server.engine.service``.
+    roles = {"cad_server.engine.service": "viewer", "cad_server._internal.engine_daemon": "viewer",
              "cad.engine.worker": "worker", "cad.engine.reader": "reader"}
     role = next((role for module, role in roles.items() if module in argv), "process")
     path = os.path.join(folder, f"{role}-{os.getpid()}.txt")
@@ -71,7 +71,7 @@ def _record() -> None:
 
         def door(path: object, *args: object, **kwargs: object) -> None:
             mkfifo(path, *args, **kwargs)  # type: ignore[arg-type]
-            if str(path).endswith(".door"):  # a POSIX daemon listens on its door, a named pipe
+            if str(path).endswith(".door"):  # a POSIX viewer listens on its door, a named pipe
                 write(f"listening {path}")
 
         os.mkfifo = door  # type: ignore[assignment]

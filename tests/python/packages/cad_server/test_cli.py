@@ -130,7 +130,7 @@ class Dispatch(unittest.TestCase):
                                       capture_output=True, text=True, encoding="utf-8", timeout=120)
 
             for argv in (["doctor", "--help"], ["help", "doctor"], ["inspect", "-h"], ["export", "--help"],
-                         ["help", "export"], ["server", "status", "--json"]):
+                         ["help", "export"], ["status", "--json"]):
                 with self.subTest(argv=argv):
                     done = run(*argv)
                     self.assertEqual((done.returncode, done.stderr), (0, ""))
@@ -140,22 +140,17 @@ class Dispatch(unittest.TestCase):
             self.assertIn("cad now sends usage stats", done.stderr)
             self.assertTrue(os.path.isfile(os.path.join(state, "settings.json")))
 
-    def test_status_names_the_engine_s_installation(self):
+    def test_status_names_the_viewer_s_installation_and_each_worker(self):
         from cad_server.engine.cli import status_text
 
-        text = status_text({"pid": 7, "up": 5, "workers": [], "installation": "0.8.0-dev.20261025032350"})
-        self.assertTrue(text.startswith("engine server 7 (cad 0.8.0-dev.20261025032350), up "), text)
-
-    def test_status_says_a_worker_s_retirement_by_its_script_and_a_render_process_s_by_its_document(self):
-        import time
-
-        from cad_server.engine.cli import status_text
-
-        now = time.time()
-        text = status_text({"pid": 7, "up": 5, "workers": [], "retired": [
-            {"document": "/w/part.xbf", "pid": 9, "requests": 3, "reason": "RSS", "at": now},
-            {"script": "/w/tube.py", "pid": 8, "builds": 2, "reason": "LRU", "at": now}]})
-        self.assertRegex(text, r"retired: part\.xbf's renderer \(RSS\) \d+s ago · tube\.py \(LRU\) \d+s ago")
+        text = status_text({"pid": 7, "up": 5, "installation": "0.8.0-dev.20261025032350"},
+                           [{"script": "/w/tube.py", "pid": 8, "state": "idle", "rssMb": 512, "idle": 3, "watched": True}], 4)
+        lines = text.splitlines()
+        self.assertTrue(lines[0].startswith("viewer  (no page served yet)  pid 7  cad 0.8.0-dev.20261025032350  up "),
+                        text)
+        self.assertEqual(lines[1], "workers   1 of 4")
+        self.assertRegex(lines[2], r"^  tube\.py +8 +idle .*watched$")
+        self.assertTrue(status_text(None, [], 4).startswith("viewer    not running"))
 
     def test_unknown_command_exits_two_and_names_it_on_stderr(self):
         # Named, with where the commands are listed: never the whole usage.
@@ -186,8 +181,6 @@ class Dispatch(unittest.TestCase):
             ("kicad_pcb", "drc", "b.kicad_pcb"): "'cad kicad_pcb drc' is 'cad kicad drc BOARD' now; 'cad kicad drc --help' says its options",
             ("kicad_sch", "erc", "s.kicad_sch"): "'cad kicad_sch erc' is 'cad kicad erc SCHEMATIC' now; 'cad kicad erc --help' says its options",
             ("kicad_pcb", "export", "b.kicad_pcb", "--to", "step", "-o", "out"): "'cad kicad_pcb export' is 'cad export FILE DST --as KIND' now; 'cad export --help' says its options",
-            ("status",): "'cad status' is 'cad server status' now; 'cad server --help' says its options",
-            ("stop",): "'cad stop' is 'cad server stop' now; 'cad server --help' says its options",
             ("step",): "'cad step' is no command now: a verb takes the file, its type by its suffix (cad export, cad inspect, cad snapshot, cad dfm, cad fea); 'cad --help' lists them",
         }
         for argv, line in cases.items():
@@ -207,8 +200,8 @@ class Dispatch(unittest.TestCase):
                 mock.patch.object(client, "start", side_effect=AssertionError("ran")):
             for argv in (["server"], ["server", "--port", "4000"]):
                 with self.subTest(argv=argv):
-                    self.assertEqual(self._run(argv), (2, "", "cad server: 'cad server' alone is 'cad server start' "
-                                                              "now; 'cad server --help' says its forms\n"))
+                    self.assertEqual(self._run(argv), (2, "", "cad server: 'cad server' is gone: the viewer is 'cad viewer', "
+                                                              "what runs 'cad status', and 'cad stop' stops it\n"))
 
     def test_subcommand_argv_is_forwarded_untouched(self):
         """The dispatcher must not consume or reorder a subcommand's own flags."""

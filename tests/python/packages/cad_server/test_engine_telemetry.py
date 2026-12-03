@@ -23,7 +23,7 @@ from unittest import mock
 
 from cad_server import analytics
 from cad_server._internal import engine_telemetry, telemetry_send
-from tests.python.support import engine_daemon
+from tests.python.support import viewer_service
 from tests.python.support.paths import add_sources
 
 SRC = add_sources()  # the three packages' sources, as PYTHONPATH names them
@@ -258,13 +258,11 @@ class EngineTelemetryTest(unittest.TestCase):
 
     def test_a_failure_the_engine_answers_in_words_is_counted_by_its_type_never_as_a_refusal(self) -> None:
         # The engine that could not start the kernel process the work runs in, a file the worker could not write:
-        # failures the daemon or the worker answers in words alone, with the type they failed with beside them
+        # failures the worker answers in words alone, with the type they failed with beside them
         # (``frames.failed_type``). Each is what it is; only a type that is a refusal is one.
         from cad.engine import api, frames
         from cad.engine.build import BuildError
         from cad.engine.serve import KernelProcessesUnavailable
-        from cad_server.engine.daemon import _unstarted
-        from cad_server.engine.supervisor import Gone
 
         source = (self.tmp / "secret.xbf", self.tmp / "out.png")
         (self.tmp / "secret.xbf").touch()
@@ -277,10 +275,8 @@ class EngineTelemetryTest(unittest.TestCase):
                     engine_telemetry.counts(build, "command")["builds"][0]["reason"])
 
         unavailable = KernelProcessesUnavailable("the server has no CAD kernel environment: secret")
-        unstarted = Gone("the worker for secret.py did not start", unready=True)
         cases = [
             ({"failed": str(unavailable), **frames.failed_type(unavailable)}, ("no_kernel", "no_kernel")),
-            ({"failed": str(unstarted), **_unstarted(unstarted)}, ("no_kernel", "no_kernel")),
             ({"failed": "secret.png: permission denied", **frames.failed_type(PermissionError())}, ("render_error", "io_error")),
             ({"failed": "no secret.step", **frames.failed_type(FileNotFoundError())}, ("no_file", "missing_file")),
             ({"failed": "@xbf returned no shape", **frames.failed_type(BuildError("x"))}, ("bad_request", "refused")),
@@ -289,8 +285,6 @@ class EngineTelemetryTest(unittest.TestCase):
         for answer, reasons in cases:
             with self.subTest(answer=answer):
                 self.assertEqual(counted(answer), reasons)
-        # One that died under the work says so in its words (its exit status): no type to count it by.
-        self.assertEqual(_unstarted(Gone("the worker for secret.py exited (-9) during the build", during=True)), {})
         self.assertLessEqual({"no_kernel", "no_gl"}, analytics.SNAPSHOT_FAILURES)
         self.assertIn("no_kernel", analytics.BUILD_FAILURES)
 
@@ -331,58 +325,7 @@ class EngineTelemetryTest(unittest.TestCase):
         engine_telemetry.observe(exported)
         self.assertEqual(self.spooled(), [], "a no deletes what waits, and keeps nothing more")
 
-    def test_an_export_or_a_snapshot_counts_the_worker_started_for_it_and_never_the_build_s(self) -> None:
-        """``health``'s ``workers`` beside its ``crashes``: a worker an export or a snapshot started is told by that
-        verb's own answer (the daemon's ``_call``) and counted with the verb, as a build's is with the build; the
-        worker of a model the verb called first is that build's, which the daemon counts (``api._called``)."""
-        from cad.engine import api
-        from cad_server.engine import daemon
-
-        engine = daemon.Daemon(cap=1)
-        source = self.tmp / "secret.xbf"
-        source.touch()
-
-        class Worker:
-            pid, requests = 7, 0
-            environment: dict = {}
-
-            def request(self, *_args, **_kwargs) -> dict:
-                self.requests += 1
-                return {"done": {"files": [], "reports": []}}
-
-        worker, sent = Worker(), []
-        with mock.patch.object(engine, "lease", return_value=worker), mock.patch.object(engine, "release"), \
-                mock.patch.object(engine, "_built"):
-            for _ in range(2):
-                engine.handle({"op": "export", "source": {"path": str(source)}, "destinations": [],
-                               "cwd": str(self.tmp), "env": {}}, sent.append)
-        self.assertEqual([answer.get("worker") for answer in sent], [{"pid": 7, "fresh": True},
-                                                                     {"pid": 7, "fresh": False}])
-        for verb in ("export", "snapshot"):
-            with self.subTest(verb=verb):
-                started = facts(verb, source="xbf", worker={**WORKER, "fresh": True},
-                                **({"outputs": [{"kind": "step", "seconds": 0.5}]} if verb == "export" else {}))
-                self.assertEqual(engine_telemetry.counts(started, "command")["health"], {"workers": 1})
-                died = {**started, "ok": False, "worker": {**WORKER, "fresh": True, "died": -11}}
-                self.assertEqual(engine_telemetry.counts(died, "command")["health"], {"workers": 1, "crashes": 1})
-
-        from cad.engine.model import Model
-
-        model = mock.MagicMock(spec=Model)
-
-        def built():
-            api._heard("worker", {"pid": 7, "fresh": True})  # the build's answer, counted by the daemon
-            return "the document"
-
-        model.side_effect = built
-        api._HEARD.facts = heard = {}
-        try:
-            self.assertEqual(api._called(model, True), "the document")
-        finally:
-            api._HEARD.facts = None
-        self.assertNotIn("worker", heard, "the build's worker, never the verb's")
-
-    def test_the_daemon_fails_a_model_build_for_the_system_s_reasons_alone(self) -> None:
+    def test_a_model_build_fails_for_the_system_s_reasons_alone(self) -> None:
         # The owner's rule: telemetry tracks CAD (or the machine) failing, never a script that raises or asks the
         # kernel for what it refuses. Pinned here, word by word.
         self.assertEqual(analytics.SYSTEM_FAILURES, {"bug", "no_kernel", "export_error", "outdated", "memory", "io_error"})
@@ -402,181 +345,25 @@ class EngineTelemetryTest(unittest.TestCase):
         self.assertEqual(engine_telemetry.model_build(assembly),
                          {"builds": [{"kind": "model", "via": "script", "outcome": "ok", "seconds": 0.5, "cached": False}]})
 
-    def test_a_build_the_daemon_answered_is_counted_for_its_asker_as_it_ended(self) -> None:
-        from cad.engine import api
+    def test_a_build_a_worker_kept_is_counted_for_its_asker_by_the_viewer(self) -> None:
+        """A script's worker keeps each build's facts in the record (``cad.engine.facts``), holding no network; the
+        viewer counts each for the person it was kept for (``drain_facts``) and removes its file."""
+        from cad.engine import facts as kept
 
-        def report(ok: bool = True, **extra) -> dict:
-            return {"ok": ok, "model": "secret_model", "id": "c9b8b08f-8634-5011-a447-55648e01d810",
-                    "cache": {"used": False}, **extra}
-
-        model = [{"file": str(self.model), "line": 3, "function": "secret_model"}]
-        lines, start = inspect.getsourcelines(api._heard)
-        ours = {"file": api.__file__, "line": start + next(at for at, text in enumerate(lines) if "getattr(" in text),
-                "function": "_heard"}
-        written = ('Traceback (most recent call last):\n  File "/x/cad/engine/document.py", line 9, in write\n'
-                   "PermissionError: [Errno 13] Permission denied: '/secret/plate.stl'")
-        cases = [  # (the answer, fresh, died) -> its build row, and what else the window carries
-            (({"done": [report()]}, True, None),
-             {"outcome": "ok", "cached": False}, {"health": {"workers": 1}}),
-            (({"done": [report(cache={"used": True})]}, False, None), {"outcome": "ok", "cached": True}, {}),
-            # The person's: their code raised, the kernel refused their fillet. ``count`` alone.
-            (({"done": [report(False, raised={"type": "ValueError", "frames": model})]}, False, None),
-             {"outcome": "ok", "cached": False}, {}),
-            (({"done": [report(False, raised={"type": "OCP.Standard.Standard_Failure", "frames": model})]}, False, None),
-             {"outcome": "ok", "cached": False}, {}),
-            # The system's: a mistake in our code a worker answered with, a file the engine could not write.
-            (({"done": [report(False, raised={"type": "KeyError", "frames": [*model, ours]})]}, False, None),
-             {"outcome": "failed", "cached": False, "reason": "bug"},
-             {"crashes": [{"where": "build", "type": "KeyError", "handled": True,
-                           "frames": [{"file": "<user>", "function": "<user>", "line": 0},
-                                      {"file": "cad/engine/api.py", "function": "_heard", "line": ours["line"]}]}]}),
-            (({"done": [report(False, trace=written)]}, False, None),
-             {"outcome": "failed", "cached": False, "reason": "io_error"}, {}),
-            # A worker that died under it: its exit status.
-            (({"failed": "the worker for secret_model.py exited (-11) during the build"}, True, -11),
-             {"outcome": "crashed", "cached": False}, {"health": {"workers": 1, "crashes": 1},
-                                                       "crashes": [analytics.died(-11)]}),
-            # One the engine stopped past the ceiling on one process: out of memory, the machine's; no crash.
-            (({"failed": "the worker for secret_model.py exited (-9) during the build: the engine stopped it at "
-                         "9.0 GiB of memory, over the 8.0 GiB one process may hold", "type": "MemoryError"}, False, None),
-             {"outcome": "failed", "cached": False, "reason": "memory"}, {}),
-        ]
-        for (answer, fresh, died), build, extra in cases:
-            with self.subTest(build=build, extra=extra):
-                self.assertTrue(engine_telemetry.answered(answer, 0.5, {}, fresh=fresh, died=died))
-                [counted] = self.spooled()
-                self.assertEqual(counted, {"builds": [{"kind": "model", "via": "script", "seconds": 0.5, **build}],
-                                           **extra})
-                self.settings.with_name(analytics.SPOOL).unlink()
-        # Consent follows the person who asked: their environment, never the daemon's own.
-        for env in ({"DO_NOT_TRACK": "1"}, {"CAD_TELEMETRY": "0"}, None):
-            self.assertFalse(engine_telemetry.answered({"done": [report()]}, 0.5, env))
-        self.assertEqual(self.spooled(), [])
-        with mock.patch.dict(os.environ, {"DO_NOT_TRACK": "1"}):  # whoever started the daemon said no; the asker did not
-            self.assertTrue(engine_telemetry.answered({"done": [report()]}, 0.5, {}))
-        self.assertEqual(len(self.spooled()), 1)
-
-    def test_the_daemon_counts_a_build_with_no_kernel_and_reports_a_failed_making_once(self) -> None:
-        # Builds that met a kernel environment that could not be made: each a system failure (``no_kernel``), the
-        # crash reported once per making that failed, by the claim a CAD tool's call shares (``first_report``).
-        from cad.engine.serve import KernelProcessesUnavailable
-        from cad_server._internal import base
-        from cad_server.engine import daemon
-
-        class Making:
-            claims = [True, False]
-
-            def claim(self) -> bool:
-                return self.claims.pop(0)
-
-        engine = daemon.Daemon(cap=1)
-        script = self.tmp / "secret_model.py"
-        script.write_text("", encoding="utf-8")
-
-        def lease(*_args, **_kwargs):
-            try:
-                raise RuntimeError("uv could not resolve secret")
-            except RuntimeError as error:
-                raise KernelProcessesUnavailable("the server has no CAD kernel environment: secret", "resolve") from error
-
-        sent: list[dict] = []
-        with mock.patch.object(base, "MAKING", Making()), mock.patch.object(engine, "lease", lease), \
-                mock.patch.object(engine, "caller", return_value=(None, None)):
-            for _ in range(2):
-                engine.handle({"op": "build", "script": str(script), "cwd": str(self.tmp), "env": {}}, sent.append)
-        self.assertEqual([answer["type"] for answer in sent], ["cad.engine.serve.KernelProcessesUnavailable"] * 2)
-        first, second = self.spooled()
-        for counted in (first, second):
-            [build] = counted["builds"]
-            self.assertEqual((build["outcome"], build["reason"]), ("failed", "no_kernel"))
-        [crash] = first["crashes"]
-        self.assertEqual((crash["where"], crash["type"], crash["cause"]),
-                         ("build", "cad.engine.serve.KernelProcessesUnavailable", "resolve"))
-        self.assertNotIn("crashes", second, "once per making that failed")
-        self.assertNotIn("secret", json.dumps([first, second]))
-
-    def test_the_daemon_reports_a_failed_making_an_export_or_a_snapshot_met_first_once(self) -> None:
-        # An export or a snapshot that met a kernel environment that could not be made: the command that asked counts
-        # it (``no_kernel``), but its answer carries the type alone, so the crash and its cause are the daemon's to
-        # report, once per making that failed, by the same claim a build and a CAD tool's call share.
-        from cad.engine.serve import KernelProcessesUnavailable
-        from cad_server._internal import base
-        from cad_server.engine import daemon
-
-        class Making:
-            claims = [True, False]
-
-            def claim(self) -> bool:
-                return self.claims.pop(0)
-
-        engine = daemon.Daemon(cap=1)
-        source = self.tmp / "secret.xbf"
-        source.touch()
-
-        def lease(*_args, **_kwargs):
-            try:
-                raise RuntimeError("uv could not resolve secret")
-            except RuntimeError as error:
-                raise KernelProcessesUnavailable("the server has no CAD kernel environment: secret", "resolve") from error
-
-        sent: list[dict] = []
-        with mock.patch.object(base, "MAKING", Making()), mock.patch.object(engine, "lease", lease):
-            for draw in (None, {"out": str(self.tmp / "secret.png")}):  # an export, then a snapshot
-                engine.handle({"op": "export", "source": {"path": str(source)}, "destinations": [],
-                               "cwd": str(self.tmp), "env": {}, "draw": draw}, sent.append)
-            engine.handle({"op": "export", "source": {"path": str(source)}, "destinations": [], "cwd": str(self.tmp),
-                           "env": {"DO_NOT_TRACK": "1"}}, sent.append)
-        self.assertEqual([answer["type"] for answer in sent], ["cad.engine.serve.KernelProcessesUnavailable"] * 3)
-        [counted] = self.spooled()
-        [crash] = counted["crashes"]
-        self.assertEqual((crash["where"], crash["type"], crash["cause"]),
-                         ("build", "cad.engine.serve.KernelProcessesUnavailable", "resolve"))
-        self.assertEqual(set(counted), {"crashes"}, "the export itself is the command's to count")
-        self.assertEqual(Making.claims, [], "the second met the claim taken; the third, no consent, never asked")
-        self.assertNotIn("secret", json.dumps(counted))
-
-    def test_an_inspection_of_a_step_meets_a_refused_reader_where_a_page_s_open_starts_nothing(self) -> None:
-        # A STEP is read with the kernel by the engine's own reads alone (``cad inspect``'s serve, a snapshot, an
-        # export): one whose reader the system refuses is that request's answer -- its one line with the loader's
-        # blocker named, and its type -- reported once per making by the daemon, as an export's is. A page's read of
-        # the same STEP reads nothing of it, so it starts no process and fails on none.
-        from cad.engine import serve
-        from cad_server._internal import kernel_load_hint
-        from cad_server.engine import daemon
-        from tests.python.support.router import router
-
-        refused = "DLL load failed while importing _multiprocessing: An Application Control policy has blocked this file."
-        built = []
-
-        def pool(*_args, **_kwargs):
-            built.append(True)
-            raise ImportError(refused, name="_multiprocessing")
-
-        KERNEL = "cad.engine.serve.KernelProcessesUnavailable"
-        step = self.tmp / "secret.step"
-        step.write_text("ISO-10303-21;\nEND-ISO-10303-21;\n", encoding="utf-8")
-        engine = daemon.Daemon(cap=1)
-        own = serve.Server(isolated=True)
-        self.addCleanup(own.stop)
-        sent: list[dict] = []
-        with mock.patch.object(serve.concurrent.futures, "ProcessPoolExecutor", pool), \
-                mock.patch.object(engine, "serve", return_value=own), \
-                mock.patch.object(kernel_load_hint, "sys", mock.Mock(platform="win32")):
-            read = router(server=own).read_document(path=str(step))
-            self.assertEqual((read["kind"], read["files"][0]["name"]), ("step", "secret.step"))
-            self.assertEqual(built, [], "a page's read starts no kernel process")
-            for _ in range(2):
-                engine.handle({"op": "serve", "path": str(step), "env": {}}, sent.append)
-        self.assertEqual([answer.get("type") for answer in sent], [KERNEL] * 2)
-        self.assertIn(f"ImportError: {refused}", sent[0]["failed"])
-        self.assertIn("Windows refused to load _multiprocessing", sent[0]["failed"])
-        self.assertEqual(len(built), 2, "each read tries the reader again")
-        # A refused pool is reported each time, as each read tried it (``engine_telemetry.first_report``): its own
-        # modules did not import, the cause ``import``.
-        counted = self.spooled()
-        self.assertEqual([[(crash["type"], crash["cause"]) for crash in line["crashes"]] for line in counted],
-                         [[(KERNEL, "import")]] * 2)
-        self.assertNotIn("Application Control", json.dumps(counted))
+        engine = self.tmp / "engine"
+        engine.mkdir()
+        with mock.patch.dict(os.environ, {"CAD_ENGINE_DIR": str(engine)}):
+            fresh = facts(models=[{"ok": True, "cached": False}], worker={**WORKER, "fresh": True})
+            self.assertIsNotNone(kept.spool("build", env={}, facts=fresh))
+            self.assertIsNotNone(kept.spool("build", env={}, facts=facts(models=[{"ok": True, "cached": True}])))
+            # Kept for a person whose environment says no: never kept, whoever started the viewer.
+            self.assertIsNone(kept.spool("build", env={"DO_NOT_TRACK": "1"}, facts=fresh))
+            (kept.folder() / "torn.json").write_text("{", encoding="utf-8")  # no fact: removed uncounted
+            self.assertEqual(engine_telemetry.drain_facts(), 2)
+            self.assertEqual(list(kept.folder().iterdir()), [], "each fact's file is removed once read")
+            self.assertEqual(engine_telemetry.drain_facts(), 0)
+        builds = [row for counts in self.spooled() for row in counts.get("builds", [])]
+        self.assertEqual([(row["outcome"], row["cached"]) for row in builds], [("ok", False), ("ok", True)])
 
     def test_a_command_starts_the_sender_once_the_spool_has_waited_a_window(self) -> None:
         self.assertTrue(analytics.spool({"builds": [{"kind": "xbf", "via": "script", "outcome": "ok", "seconds": 1.0}]},
@@ -614,10 +401,10 @@ class EngineTelemetryTest(unittest.TestCase):
                          ("cli", 13, "xbf"))
 
 
-class ThroughTheDaemonTest(unittest.TestCase):
-    """``python model.py`` and a ``cadgen`` command through the engine's own daemon: a build counted by the
-    daemon that answered it, a command in its own process, who asked and its worker's part; the model's own
-    process counting nothing."""
+class ThroughTheViewerTest(unittest.TestCase):
+    """``python model.py`` and a ``cad`` command with the viewer running: a build counted by the viewer from the facts
+    its worker kept, a command in its own process, who asked and its worker's part; the model's own process counting
+    nothing."""
 
     def setUp(self) -> None:
         # One folder of the test's own holds the models, the engine's door, its state and its cache.
@@ -625,28 +412,30 @@ class ThroughTheDaemonTest(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.root, True)
         self.folder, self.state = self.root / "models", self.root / "state"
         self.folder.mkdir()
-        self.env = engine_daemon.watched({**os.environ, "PYTHONPATH": str(SRC), "CAD_STATE_DIR": str(self.state),
+        self.env = viewer_service.watched({**os.environ, "PYTHONPATH": str(SRC), "CAD_STATE_DIR": str(self.state),
                                           "CAD_ENGINE_DIR": str(self.root / "engine"),
                                           "CAD_CACHE_DIR": str(self.root / "cache"),
                                           "CAD_ENGINE_MESH": "inline", "DO_NOT_TRACK": "", "CAD_TELEMETRY": "",
+                                          # The viewer counts what the workers kept as it tends itself: each second.
+                                          "CAD_ENGINE_TEND_SECONDS": "1",
                                           "CAD_API_URL": "http://127.0.0.1:9"},  # nothing answers there
                                          self.addCleanup)
         self.addCleanup(self._stop)
         analytics.choose(True, by="cli", path=self.state / "settings.json")
 
     def _stop(self) -> None:
-        """The test's engine stopped, and every process it started -- the daemon, its workers, its
-        checks processes -- gone before its folder is removed; one left is killed and fails the test."""
-        stopped = self.run_in("-m", "cad_server.engine", "stop")
-        left = engine_daemon.survivors(self.env)
+        """The test's viewer and workers stopped, every process it started gone before its folder is removed; one
+        left is killed and fails the test."""
+        stopped = self.run_in("-m", "cad_server.cli", "stop")
+        left = viewer_service.survivors(self.env)
         self.assertEqual(stopped.returncode, 0, stopped.stderr)
         self.assertEqual(left, [], "no engine process of this test's survives it")
 
     def run_in(self, *args: str, **env: str) -> subprocess.CompletedProcess:
-        return engine_daemon.run([sys.executable, *args], cwd=self.folder, env={**self.env, **env})
+        return viewer_service.run([sys.executable, *args], cwd=self.folder, env={**self.env, **env})
 
     def spooled(self, lines: int) -> list[dict]:
-        """The spool once it holds ``lines`` lines: the daemon keeps a build's count after its answer is sent."""
+        """The spool once it holds ``lines`` lines: the viewer counts a build once its worker kept its facts."""
         from tests.python.support.store_fixtures import await_
 
         spool = self.state / analytics.SPOOL
@@ -660,7 +449,7 @@ class ThroughTheDaemonTest(unittest.TestCase):
         self.assertEqual(len(counted), lines, counted)
         return counted
 
-    def test_the_daemon_counts_the_builds_it_answers_and_a_model_s_own_process_counts_nothing(self) -> None:
+    def test_the_viewer_counts_the_builds_the_workers_kept_and_a_model_s_own_process_counts_nothing(self) -> None:
         for name, body in (("quiet", "return bd.Box(1, 1, 1)"), ("raises", "raise ValueError('secret')"),
                            ("dies", "os._exit(3)"),
                            ("plate", "base, peg = bd.Box(10, 10, 2), bd.Pos(20, 0, 0) * bd.Cylinder(2, 4)\n"
@@ -679,7 +468,7 @@ class ThroughTheDaemonTest(unittest.TestCase):
                 if __name__ == "__main__":
                     {name}()
             """).replace("{body}", body), encoding="utf-8")
-        # Asked by a person whose environment says no: nothing, whatever started the daemon.
+        # Asked by a person whose environment says no: nothing, whatever started the viewer.
         self.assertEqual(self.run_in("quiet.py", DO_NOT_TRACK="1").returncode, 0)
         script = self.run_in("plate.py")
         self.assertEqual(script.returncode, 0, script.stderr)
@@ -688,38 +477,40 @@ class ThroughTheDaemonTest(unittest.TestCase):
         command = self.run_in("-m", "cad_server.cli", "export", "XBF/plate.xbf", "plate.step")
         self.assertEqual(command.returncode, 0, command.stderr)
         self.assertEqual(self.run_in("raises.py").returncode, 1)  # the person's script: count alone
-        self.assertEqual(self.run_in("dies.py").returncode, 1)  # its worker died under it: crashed
-        # A Python caller that imports the server, its observer attached: the daemon counts its build, once.
+        # Its worker died under it: it kept no facts, and the program that asked counts nothing (a model's own process).
+        self.assertEqual(self.run_in("dies.py").returncode, 1)
+        # A Python caller that imports the server, its observer attached: its worker's facts count its build, once.
         caller = self.run_in("-c", "import cad_server, plate; print(plate.plate.build().ok)")
         self.assertEqual(caller.stdout.split(), ["True"], caller.stderr)
-        counted = self.spooled(6)
-        builds = [(row["kind"], row["via"], row["outcome"], row["cached"]) for counts in counted
-                  for row in counts.get("builds", [])]
-        self.assertEqual(builds, [("model", "script", "ok", False), ("model", "script", "ok", True),
-                                  ("step", "command", "ok", False), ("model", "script", "ok", False),
-                                  ("model", "script", "crashed", False), ("model", "script", "ok", True)])
-        self.assertEqual([counts.get("health") for counts in counted],
-                         [{"workers": 1}, None, None, {"workers": 1}, {"workers": 1, "crashes": 1}, None])
-        [died] = counted[4]["crashes"]
-        self.assertEqual(died, analytics.died(3), "its exit status")
+        counted = self.spooled(5)
+        # The command counts as it ends; the viewer what the workers kept, as it tends itself: in no fixed order.
+        builds = sorted((row["kind"], row["via"], row["outcome"], row["cached"]) for counts in counted
+                        for row in counts.get("builds", []))
+        self.assertEqual(builds, sorted([("model", "script", "ok", False), ("model", "script", "ok", True),
+                                         ("step", "command", "ok", False), ("model", "script", "ok", False),
+                                         ("model", "script", "ok", True)]))
+        self.assertEqual(sorted(json.dumps(counts.get("health")) for counts in counted),
+                         sorted(json.dumps(health) for health in ({"workers": 1}, None, None, {"workers": 1}, None)))
         self.assertNotIn("features", json.dumps(counted), "a build's features are usage: not counted")
         # The window, sent as the process ``cli``: no failure of the person's, no reason, no exception but the death.
         # The engine stopped first: its CAD app's recorders are senders too, each sending what processes kept a moment
         # after it starts (``Recorder.send_kept``, ``analytics.KEPT_SECONDS``): it takes the kept file aside and puts
         # back what the receiver did not take, so a read of that file beside it may find none.
-        stopped = self.run_in("-m", "cad_server.engine", "stop")
+        stopped = self.run_in("-m", "cad_server.cli", "stop")
         self.assertEqual(stopped.returncode, 0, stopped.stderr)
         env = {**self.env, "CAD_API_URL": "http://127.0.0.1:9"}
         sent = subprocess.run([sys.executable, "-P", "-m", "cad_server._internal.telemetry_send"], env=env,
                               capture_output=True, text=True, timeout=120)
         self.assertEqual(sent.returncode, 0, sent.stderr)
-        [kept] = [json.loads(line) for line in (self.state / analytics.KEPT).read_text(encoding="utf-8").splitlines()]
-        events = kept["batch"]["events"]
-        [model] = [event for event in events if event["name"] == "build" and event["kind"] == "model"]
-        self.assertEqual({key: model[key] for key in ("via", "count", "failed", "crashed", "cancelled", "cached")},
-                         {"via": "script", "count": 5, "failed": 0, "crashed": 1, "cancelled": 0, "cached": 2})
-        self.assertEqual([event["name"] for event in events if event["name"] in ("build_failure", "exception")],
-                         ["exception"])
+        # Each window kept as its own batch, the viewer's sender among them: their events together.
+        kept = [json.loads(line) for line in (self.state / analytics.KEPT).read_text(encoding="utf-8").splitlines()]
+        events = [event for batch in kept for event in batch["batch"]["events"]]
+        models = [event for event in events if event["name"] == "build" and event["kind"] == "model"]
+        self.assertEqual({event["via"] for event in models}, {"script"})
+        self.assertEqual({key: sum(event[key] for event in models) for key in ("count", "failed", "crashed", "cancelled",
+                                                                               "cached")},
+                         {"count": 4, "failed": 0, "crashed": 0, "cancelled": 0, "cached": 2})
+        self.assertEqual([event["name"] for event in events if event["name"] in ("build_failure", "exception")], [])
         self.assertNotIn("secret", json.dumps(kept))
 
     def test_a_telemetry_batch_holds_no_id_and_no_path(self) -> None:
@@ -765,7 +556,7 @@ class ThroughTheDaemonTest(unittest.TestCase):
         # What the sender sends: the spool taken into a batch, kept beside the settings when nothing answers. The
         # engine stopped first, as in the test above: a recorder of its takes the kept file aside while it sends
         # (``Recorder.send_kept``), so a read of that file beside a live engine may find none.
-        stopped = self.run_in("-m", "cad_server.engine", "stop")
+        stopped = self.run_in("-m", "cad_server.cli", "stop")
         self.assertEqual(stopped.returncode, 0, stopped.stderr)
         env = {**self.env, "CAD_API_URL": "http://127.0.0.1:9"}
         sent = subprocess.run([sys.executable, "-P", "-m", "cad_server._internal.telemetry_send"], env=env,
@@ -788,10 +579,10 @@ class ThroughTheDaemonTest(unittest.TestCase):
 
 def setUpModule() -> None:
     # The registry and cache of every engine this module starts are its own, never the developer's
-    # (``engine_daemon.isolate``); each test still names its own engine folder.
-    from tests.python.support import engine_daemon
+    # (``viewer_service.isolate``); each test still names its own engine folder.
+    from tests.python.support import viewer_service
 
-    engine_daemon.isolate(unittest.addModuleCleanup)
+    viewer_service.isolate(unittest.addModuleCleanup)
 
 
 if __name__ == "__main__":

@@ -46,7 +46,6 @@ from .kinds import EXPORTS, XBF, file_kind
 from .projects import Projects, Refused, locate, public
 from .response import VERSION_HEADER
 from cad_server.engine.state import stamp
-from . import view_core
 
 __all__ = [
     "ApiError",
@@ -95,6 +94,11 @@ _HOME_ACTIONS = {"star": (), "unstar": (), "opened": (), "picture": ("png", "ver
 
 _CAD_EXTENSIONS = ", ".join(sorted(VIEWER_EXTENSIONS))
 _LOOPBACK_NAMES = frozenset({"127.0.0.1", "localhost", "::1"})
+
+
+# The page's view core beside it, a file of its build (``cad-occt/``): its module, named by its content.
+_VIEW_CORE_MODULE = re.compile(r"/cad-occt/cad-occt\.[0-9a-f]{16}\.wasm")
+VIEW_CORE_IMMUTABLE = "public, max-age=31536000, immutable"
 
 
 def _release() -> str:
@@ -546,9 +550,12 @@ class CadApp:
         if not (file_path == self.dist_dir or file_path.startswith(self.dist_dir + os.sep)):
             response.send_plain(403, "Forbidden")
             return
-        if self._serve_file(response, file_path, content_type_for_static_asset(file_path)):
+        # The view core's module is named by its content (``cad-occt/cad-occt.<16 hex>.wasm``), so the browser keeps
+        # it, and the code it compiled from it, for good; its manifest, which names it, is read afresh.
+        kept = VIEW_CORE_IMMUTABLE if _VIEW_CORE_MODULE.fullmatch(request_path) else "no-store"
+        if self._serve_file(response, file_path, content_type_for_static_asset(file_path), cache_control=kept):
             return
-        if request_path.startswith("/assets/"):
+        if request_path.startswith(("/assets/", "/cad-occt/")):
             response.send_plain(404, "Not found")
             return
         if "/" in pathname[1:]:
@@ -615,12 +622,6 @@ class CadApp:
                 response.send_bytes(200, code, "text/javascript; charset=utf-8")
             return
         if method == "GET":
-            if pathname.startswith(view_core.ROUTE):
-                # The page's view core, beside it: cad-occt's module and its texts, never a copy in the page's build
-                # (``view_core``). Its module is named by its content, so the browser keeps it, and the code it
-                # compiled from it, for good.
-                view_core.answer(response, pathname[len(view_core.ROUTE):], immutable=True)
-                return
             self._serve_dist(request, response)
             return
         # A page answers GET alone: anything else at a page's path is no route, never the SPA.
@@ -774,8 +775,11 @@ class CadApp:
     # --- documents ------------------------------------------------------------
 
     def _named(self, ident) -> str | None:
-        """The file document ``ident`` was, there or not: the one this app was named for it, else its library entry's."""
-        return self.file_of(ident) or (self.library.read()["files"].get(ident) or {}).get("path") or None
+        """The file document ``ident`` was, there or not: the one this app was named for it, else its library entry's,
+        else the one a live worker or a build said of it (``live.LIVE``)."""
+        from cad_server.engine.live import LIVE
+
+        return self.file_of(ident) or (self.library.read()["files"].get(ident) or {}).get("path") or LIVE.named(ident)
 
     def _export_jobs(self, request, response, rest) -> None:
         """``/api/exports``: the session's epoch (``GET``), a job's state (``GET <job>``) and its
@@ -832,10 +836,10 @@ class CadApp:
         """``GET /api/documents/<id>``, or ``?path=`` a CAD file's absolute path: the document, as every page reads it
         first, and known by its id from then on. One answer for every type (``docs/wire-format.md``): its ``id``,
         ``kind``, ``name`` (its file's), ``version`` (its files' together) and ``files`` (``document_files``), its
-        type's ``facts`` where it has any (a robot's), its ``build`` where the engine has one (a model whose build a
-        live worker holds, a build under way or failed), its ``parameters`` where a live worker holds its build (what a
-        preview builds at, each with whether a preview may set it), the formats it ``exports``, and what this computer knows of it (``local``: its ``path``,
-        the ``project`` it is in, its ``producers``, whether their source is there, ``sourcePresent``)."""
+        type's ``facts`` where it has any (a robot's), its ``build`` while a file's import is under way, its
+        ``parameters`` where a live worker holds the model (what a preview builds at, each with whether a preview may
+        set it), the formats it ``exports``, and what this computer knows of it (``local``: its ``path`` and the
+        ``project`` it is in)."""
         from .document_files import entries
 
         given = None
@@ -858,54 +862,33 @@ class CadApp:
         if found.facts:
             answer["facts"] = found.facts
         live = self._live_model(ident)
-        build = self._build_of(ident, live is not None)
+        build = self._build_of(ident)
         if build is not None:
             answer["build"] = build
         if live is not None and live["parameters"] is not None:
             answer["parameters"] = live["parameters"]
         answer["exports"] = list(EXPORTS[kind])
-        source = (live or {}).get("source") or {}
-        script = source.get("script")
-        answer["local"] = {
-            "path": to_posix_path(target),
-            "project": self._project_of(self._reached(given, ident), canonical(target)),
-            "producers": [{"tool": "cad", "release": _release(), "at": source.get("builtAt"),
-                           "script": to_posix_path(script) if script else None, "function": source.get("name")}]
-            if live is not None else [],
-            "sourcePresent": _is_file(script)}
+        answer["local"] = {"path": to_posix_path(target),
+                           "project": self._project_of(self._reached(given, ident), canonical(target))}
         return answer
 
-    def _model(self, ident) -> dict | None:
-        """The record of the model whose build a live worker holds and whose ``.xbf`` is document ``ident``'s file now
-        (the daemon's ``models.Models.held``, which lets go of one another process wrote since), registered with the
-        engine's server (its loader); None for every other file."""
-        if ident not in self.server.model_loaders:
-            return None
-        row = self.server.model_held(ident)
-        return row if row and ident in self.server.model_loaders else None
-
     def _live_model(self, ident) -> dict | None:
-        """What the engine knows of document ``ident`` while a live worker holds the build that wrote its file
-        (``_model``): ``{"source": {"script", "name", "builtAt"}, "parameters": [...] or None}``, the parameters that
-        worker recorded, which a preview builds at, each with whether a preview may set it (``parameters.served``);
-        None for every other file."""
-        row = self._model(ident)
-        if row is None:
+        """What the live worker that holds model document ``ident`` recorded of its parameters (``engine.live``, the
+        workers' record): ``{"parameters": [...] or None}``, which a preview builds at, each with whether a preview may
+        set it (``parameters.served``); None where no live worker holds it, and so no Parameters tab."""
+        live = self.server.parameters(ident, None)
+        if not isinstance(live, dict):
             return None
         from cad.engine.parameters import served
 
-        live = self.server.parameters(ident, None)
-        rows = live.get("rows") if isinstance(live, dict) else None
-        source = row.get("source") or {}
-        return {"source": {"script": source.get("script"), "name": source.get("name"), "builtAt": row.get("builtAt")},
-                "parameters": served(rows, live=live) if isinstance(rows, list) else None}
+        rows = live.get("rows")
+        return {"parameters": served(rows, live=live) if isinstance(rows, list) else None}
 
-    def _build_of(self, ident, live: bool) -> dict | None:
-        """Document ``ident``'s build as the engine has it (``serve.Server.build_of``): ``{"state": "idle" |
-        "building" | "failed", "progress": its last frame, "failure": what failed}``, for a model a live worker holds
-        and for any document the engine has seen a build or an import of; None for any other."""
+    def _build_of(self, ident) -> dict | None:
+        """A file's import under way (``serve.Server.build_of``: a STEP read into its document): ``{"state":
+        "building" | "failed" | "idle", "progress": its last frame, "failure": what failed}``; None for any other."""
         build = self.server.build_of(ident)
-        if build is None or (not live and not build["progress"]):
+        if build is None or not build["progress"]:
             return None
         return {"state": "building" if build["building"] else "failed" if build["failed"] else "idle",
                 "progress": build["building"], "failure": build["failed"]}
@@ -1229,7 +1212,9 @@ class CadApp:
         else:
             self.library.opened(path, reached=self._reached_by.get(ident))
             if self.analytics is not None:
-                if ident in self.server.model_loaders:  # a model whose build a live worker holds
+                from cad_server.engine.live import LIVE
+
+                if LIVE.holds(ident):  # a model a live worker holds
                     self.analytics.opened_document(ident)
                 else:
                     self.analytics.opened(path)
@@ -1354,10 +1339,8 @@ class CadApp:
     # Open in: a document's files, each in an app this computer has (``cad_server._internal.apps``).
 
     def _open_targets(self, ident) -> list[dict]:
-        """The files of document ``ident`` Open in offers, each ``{target, kind, path}``: its ``source`` -- the script
-        of a model whose build a live worker holds (kind ``script``), else the file's own path, by its kind
-        (``kinds.file_kind``: an ``.xbf`` is an ``xbf``) -- then, for such a model, one ``export:<kind>`` for each
-        kind of file its last build wrote, as the engine holds the build (its record's ``files``). A file a project's
+        """The file of document ``ident`` Open in offers, ``{target, kind, path}``: its ``source``, the document's own
+        file, by its kind (``kinds.file_kind``: an ``.xbf`` is an ``xbf``). A file a project's
         folder listed that is no document is its one target, its kind its extension's (``apps.kind_of``). The paths
         are the server's own: a request only ever names one of these. 404 for an id neither names."""
         if ident in self._listed:
@@ -1365,16 +1348,7 @@ class CadApp:
 
             return [{"target": "source", "kind": kind_of(self._listed[ident]), "path": self._listed[ident]}]
         path, kind = self._document_path(ident)
-        model = self._model(ident)
-        if model is None:
-            return [{"target": "source", "kind": kind, "path": to_posix_path(path)}]
-        script = (model.get("source") or {}).get("script")
-        targets = [{"target": "source", "kind": "script", "path": to_posix_path(script) if script else None}]
-        for written in model.get("files") or ():
-            kind = file_kind(written)
-            if kind is not None and all(target["kind"] != kind for target in targets[1:]):
-                targets.append({"target": f"export:{kind}", "kind": kind, "path": str(written)})
-        return targets
+        return [{"target": "source", "kind": kind, "path": to_posix_path(path)}]
 
     def open_in(self, ident) -> dict:
         """``GET /api/local/open-in?id=<id>``: the document's files, or the one file a folder listed
@@ -1572,7 +1546,7 @@ class CadApp:
 
     def _update(self, request) -> tuple[int, dict]:
         """``POST /api/local/update``: the update button. ``{}``: a person's update of cad, as ``cad update`` asks it of
-        the engine (``Daemon.update``: PyPI asked now, the attempt underway joined, else begun at once, never past this
+        the engine (``Service.update``: PyPI asked now, the attempt underway joined, else begun at once, never past this
         cad's major; ``asked`` in its record, so it spends none of the automatic tries), answered ``202`` with the
         engine's facts as they are now (``engine_facts``: what the ``engine`` event and ``GET /api/server`` say).
         ``{"dismiss": at}``: the failure of the attempt begun at ``at`` put away (``auto_update.dismiss``), answered

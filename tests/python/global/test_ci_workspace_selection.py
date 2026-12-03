@@ -667,7 +667,7 @@ class ChangesRunWhatCanBreak(unittest.TestCase):
             **{f"packages/cad/src/cad_server/{path}": packages | jobs_on("installer") for path in (
                 "cli/setup.py", "cli/auto_update.py", "_internal/install_script.py", "_internal/arrival.py",
                 "_internal/auto_update.py", "_internal/auto_update_helper.py", "_internal/installations.py",
-                "engine/daemon.py",
+                "engine/service.py",
                 # ...and what the install command hands the apps to: `cad plugin install`, its table and its run.
                 "cli/plugin.py", "_internal/plugin_catch_up.py", "plugin/apps.py", "plugin/run.py",
                 # ...and what a command says while the update switches releases.

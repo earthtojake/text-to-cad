@@ -2,7 +2,7 @@
 
 A command the skills used is replaced, not kept (AGENTS.md): its old spelling runs nothing and answers in one line with
 the new one (``cad_server.cli._hint``: ``cad xbf export`` is ``cad export SRC DST``, ``cad urdf validate`` is ``cad
-inspect FILE``, ``cad status`` is ``cad server status``). A document that still teaches the old one sends its reader to
+inspect FILE``). A document that still teaches the old one sends its reader to
 that refusal, and an agent copies what it reads. So every tracked text file is read for a mention of ``cad`` and the
 words after it, and the command's own table judges each: whatever it answers with a hint is an earlier spelling, and a
 spelling added to the table is held out of every document the moment it is added. So is a command removed with nothing
@@ -55,13 +55,9 @@ ALLOWED: dict[str, frozenset[str] | None] = {
     "tests/python/packages/cad_server/test_cli_commands.py": frozenset({"cad orcaslicer", "cad export",
                                                                          "cad kicad_pcb snapshot",
                                                                          "cad kicad_sch inspect"}),
-    "tests/python/packages/cad_server/engine/test_daemon_server.py": frozenset({"cad status"}),
     "tests/python/packages/cad_server/engine/test_engine_port.py": frozenset({"cad server"}),
+    "tests/python/packages/cad_server/engine/test_viewer_service.py": frozenset({"cad server"}),
     "packages/cad/src/cad_server/cli/server.py": frozenset({"cad server"}),
-    # The bridge from releases 0.10.0 to 0.11.11, which runs an earlier release's own commands.
-    "packages/cad/src/cad_server/cli/setup.py": frozenset({"cad stop"}),
-    "tests/python/packages/cad_server/test_setup.py": frozenset({"cad stop"}),
-    "docs/contributing/decisions.md": frozenset({"cad status", "cad stop"}),
     # The refusal of an .xbf of cad's earlier format, which names the command of release 0.11, the last that read it,
     # that converts one (document.unsupported), and the page and the test that say so.
     "packages/cad/src/cad/engine/document.py": frozenset({"cad xbf export"}),
@@ -70,12 +66,10 @@ ALLOWED: dict[str, frozenset[str] | None] = {
     # The pages that say what an earlier spelling answers.
     "packages/cad/README.md": frozenset({"cad orcaslicer"}),
     "packages/cad/src/cad_server/README.md": frozenset(
-        {"cad xbf export", "cad <type> <operation>", "cad model <operation>", "cad status", "cad stop",
-         "cad orcaslicer"}),
+        {"cad xbf export", "cad <type> <operation>", "cad model <operation>", "cad orcaslicer"}),
     "packages/cad/src/cad_server/engine/docs/cli.md": frozenset(
         {"cad xbf export", "cad model ...", "cad step solve", "cad urdf validate", "cad kicad_pcb drc",
-         "cad kicad_pcb export", "cad kicad_pcb snapshot", "cad kicad_pcb inspect", "cad status", "cad stop",
-         "cad orcaslicer"}),
+         "cad kicad_pcb export", "cad kicad_pcb snapshot", "cad kicad_pcb inspect", "cad orcaslicer"}),
     "packages/cad/src/cad_server/engine/docs/document-types-and-integrations.md": frozenset(
         {"cad <type> <operation>", "cad model ...", "cad orcaslicer"}),
     # This test's own examples.
@@ -226,15 +220,16 @@ class DocumentsUseCurrentCommands(unittest.TestCase):
 
         for text in ("`cad xbf export a.xbf a.step`", "``cad step\n    inspect DOC REF``",
                      "(cad <type> export, exports.py)", "`cad\n  model snapshot` draws",
-                     "# `cad kicad_pcb\n#  snapshot`", "`cad dxf` has no", "`cad status`", "``cad stop``",
-                     '"cad status --json"', "`cad server --port N`", "`cad orcaslicer`", "`cad serve DOC`",
+                     "# `cad kicad_pcb\n#  snapshot`", "`cad dxf` has no",
+                     "`cad server --port N`", "`cad orcaslicer`", "`cad serve DOC`",
                      "`cad delete`", "`cad help step export`", '"$COMMAND_PATH" xbf export a.xbf a.step \\\n  >log',
-                     'fail "$COMMAND step dfm --process $process"', "& $cad status", '"${CAD}" stop',
+                     'fail "$COMMAND step dfm --process $process"',
                      '"$VENV/bin/cad" kicad_pcb drc b.kicad_pcb', '& "$tool\\cad.exe" serve a.xbf'):
             with self.subTest(text=text):
                 self.assertTrue(held(text))
         for text in ("`cad export a.xbf a.step`", "`cad inspect FILE --interference`", "`cad kicad drc BOARD`",
-                     "`cad mujoco check`", "`cad kicad`", "`cad server`", "`cad server start --port 0`",
+                     "`cad mujoco check`", "`cad kicad`", "`cad server`", "`cad status`", "``cad stop``",
+                     '"cad status --json"', "& $cad status", '"${CAD}" stop', "`cad server start --port 0`",
                      "`cad server --rotate-token --port 3245 --yes`", "`cad viewer arm.xbf`", "`cad help kicad drc`",
                      "`cad <verb> --help`", "`cad --version`", "`cad[build123d]`", "``cad.export``",
                      "uv run cad export a.xbf a.stl", "the cad server is running", "its cad step ended 0",
@@ -248,15 +243,15 @@ class DocumentsUseCurrentCommands(unittest.TestCase):
         def held(source: str) -> list[str]:
             return [spelling(argv) for _line, argv in runs(source) if earlier(argv, True)]
 
-        for source, named in (('run([cls.cadgen, "stop"], env=env)', "cad stop"),
-                              ('run([CAD, "xbf", "export", str(a), "a.step"])', "cad xbf export"),
+        for source, named in (('run([CAD, "xbf", "export", str(a), "a.step"])', "cad xbf export"),
                               ('self.run_("-c", "from cad_server.cli import main; raise SystemExit(main())",\n'
                                '          "xbf", "inspect", str(xbf), *options)', "cad xbf inspect"),
-                              ('[sys.executable, "-m", "cad_server.cli", "status", "--json"]', "cad status"),
                               ('(str(venv / "bin" / "cad"), "/opt/bin/cad", "step", "dfm", part)', "cad step dfm")):
             with self.subTest(source=source):
                 self.assertEqual([named], held(source))
-        for source in ('run([cls.cadgen, "server", "stop"], env=env)', 'run([CAD, "export", str(a), "a.step"])',
+        for source in ('run([cls.cadgen, "server", "stop"], env=env)', 'run([cls.cadgen, "stop"], env=env)',
+                       '[sys.executable, "-m", "cad_server.cli", "status", "--json"]',
+                       'run([CAD, "export", str(a), "a.step"])',
                        '[sys.executable, "-m", "cad_server.cli", *argv]', 'self.cad("status", "--json")',
                        '[sys.executable, "-m", "cad_server.engine", "stop"]', '_build_parser("xbf", "export")',
                        '(["xbf", "export", "a.xbf", "a.step", "--json"], "usage")', '[git, "status"]'):

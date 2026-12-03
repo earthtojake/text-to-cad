@@ -1,6 +1,5 @@
-"""What the engine's verbs say of what they read, on tiny models in an engine of the test's own: a
-document whose last run failed is said once on stderr by every verb that reads it, and by ``status``
-in a word, and the verbs go on; one whose code changed since is read as its last run, with nothing
+"""What the verbs say of what they read, on tiny models in a record folder of the test's own: a
+document whose code changed since is read as its last run, with nothing
 said, since when to run the code again is the agent's call; a failed run's traceback
 is printed once; a STEP holds no closure because the format carries none; a part ref answers where
 the part stands; and a mesh file answers what it holds, or what to do."""
@@ -9,6 +8,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import struct
 import subprocess
@@ -16,9 +16,10 @@ import sys
 import tempfile
 import textwrap
 import unittest
+from unittest import mock
 from pathlib import Path
 
-from tests.python.support import engine_daemon
+from tests.python.support import viewer_service
 from tests.python.support.paths import add_sources
 
 SRC = add_sources()  # the three packages' sources, as PYTHONPATH names them
@@ -63,7 +64,7 @@ class VerbsTest(unittest.TestCase):
         cls.addClassCleanup(shutil.rmtree, cls.folder, True)
         engine = Path(tempfile.mkdtemp(prefix="eng-", dir="/tmp" if os.name != "nt" else None)).resolve()
         cls.addClassCleanup(shutil.rmtree, engine, True)
-        cls.env = engine_daemon.watched({**os.environ, "PYTHONPATH": str(SRC), "CAD_ENGINE_DIR": str(engine),
+        cls.env = viewer_service.watched({**os.environ, "PYTHONPATH": str(SRC), "CAD_ENGINE_DIR": str(engine),
                                          "CAD_STATE_DIR": str(cls.folder / "state"),
                                          "CAD_CACHE_DIR": str(cls.folder / "cache"),
                                          "CAD_ENGINE_MESH": "inline"},
@@ -74,7 +75,10 @@ class VerbsTest(unittest.TestCase):
         built = cls.run_("parts.py")
         assert built.returncode == 0, built.stderr
         cls.box, cls.bad = [line.split()[1] for line in built.stdout.splitlines() if line.strip().startswith("id:")]
-        cls.views = [line.split()[1] for line in built.stdout.splitlines() if line.strip().startswith("view:")]
+        with mock.patch.dict(os.environ, {"CAD_ENGINE_DIR": str(engine)}):  # a page opened on it, by the viewer
+            from cad.engine.client import request
+
+            cls.views = [request({"op": "serve", "path": cls.box})["url"]]
         assert cls.run_("-m", "cad_server.engine", "inspect", cls.bad).returncode == 0
         script.write_text(textwrap.dedent(SCRIPT.format(fail=True)), encoding="utf-8")
         cls.failed = cls.run_("parts.py")
@@ -84,13 +88,15 @@ class VerbsTest(unittest.TestCase):
 
     @classmethod
     def run_(cls, *args: str):
-        return engine_daemon.run([sys.executable, *args], cwd=cls.folder, env=cls.env)
+        return viewer_service.run([sys.executable, *args], cwd=cls.folder, env=cls.env)
 
     def cli(self, *args: str):
         return self.run_("-m", "cad_server.engine", *args)
 
-    def status_line(self, ident: str) -> str:
-        return next(line for line in self.cli("status").stdout.splitlines() if ident in line)
+    def state_line(self, ident: str) -> str:
+        """What ``cad inspect`` says the document is now, its times as ``N``."""
+        line = next(line for line in self.cli("inspect", ident).stdout.splitlines() if line.startswith("state "))
+        return re.sub(r"\d+", "N", line)
 
     def said(self, ident: str, ref: str, words: str | None) -> None:
         """Every verb reading ``ident`` succeeds and says ``words`` (its verb's -ing form in place of
@@ -108,21 +114,21 @@ class VerbsTest(unittest.TestCase):
 
     def test_a_document_whose_code_changed_is_read_as_its_last_run_with_nothing_said(self) -> None:
         self.said(self.box, "box/link", None)
-        self.assertRegex(self.status_line(self.box), rf"^  live +box +{self.box}$")
+        self.assertEqual(self.state_line(self.box), "state       live, built Ns ago")
 
-    @unittest.skip("a model's last run is told by a live worker's record (api.LIVE), which no command sets yet")
+    @unittest.skip("a live worker records how its last build ended, not each model's")
     def test_a_document_whose_last_run_failed_is_said_to_be_its_previous_good_build(self) -> None:
         self.said(self.bad, "bad", f"the last run of bad failed; {{doing}} its previous good build; "
                                    f"fix {self.script} and run it again")
-        self.assertTrue(self.status_line(self.bad).endswith("serving its previous good build"))
+        self.assertIn("failed", self.state_line(self.bad))
 
     def test_a_failed_run_prints_the_models_frames_once_then_the_line_naming_it(self) -> None:
         self.assertEqual(self.failed.returncode, 1)
         lines = self.failed.stderr.splitlines()
         self.assertEqual(lines[0], "Traceback (the model's frames):")
-        # Its previous good build is still served, and the program stopped there: the line after says so.
+        # The program stopped there: the line after says so.
         self.assertEqual(lines[-3:], ["AssertionError: blade count must be positive",
-                                      "failed parts.py::bad; serving its previous good build",
+                                      "failed parts.py::bad",
                                       "the run stopped at bad"])  # its last call: nothing after it goes unbuilt
         self.assertEqual(self.failed.stderr.count("Traceback"), 1, self.failed.stderr)
 
@@ -130,12 +136,12 @@ class VerbsTest(unittest.TestCase):
         """A snapshot refused before it draws -- a pose the document cannot take -- is the
         request's refusal, never its document's build failure: status, export and inspect say
         what they said before, and nothing says the last run failed."""
-        before = self.status_line(self.box)
+        before = self.state_line(self.box)
         self.assertNotIn("failed", before)
         refused = self.cli("snapshot", self.box, str(self.folder / "posed.png"), "--pose", '{"ja": 45}')
         self.assertEqual(refused.returncode, 2, refused.stderr)
         self.assertIn("no joints to pose", refused.stderr)
-        self.assertEqual(self.status_line(self.box), before)
+        self.assertEqual(self.state_line(self.box), before)
         for verb, args in (("export", [str(self.folder / "after.stl")]), ("inspect", [])):
             done = self.cli(verb, self.box, *args)
             self.assertEqual(done.returncode, 0, done.stderr)
@@ -159,7 +165,7 @@ class VerbsTest(unittest.TestCase):
                 self.assertRegex(done.stdout, r"\(64x48, solid\) in ", done.stdout)
 
     def test_the_page_link_a_run_prints_names_its_document_and_no_other_link_does(self) -> None:
-        """The ``view:`` of a run -- this server's page of a document, its token in the query -- is the document's id
+        """A page's link -- the viewer's page of a document, its token in the query -- is the document's id
         wherever a verb takes a document, a generated parser's (``dfm``) too; a link to another address, to a page of
         this server that is no document's, and one of a document it holds none of, are refused in one line, none of
         them saying the token."""

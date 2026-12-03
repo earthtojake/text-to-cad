@@ -951,7 +951,7 @@
   },
   {
    "command": "cad server",
-   "summary": "the cad server: start, stop, status",
+   "summary": "kept for earlier releases: `cad server start` starts the viewer",
    "usage": "cad server [--rotate-token] [--yes] {start,stop,status} ...",
    "description": 94,
    "arguments": [
@@ -982,7 +982,7 @@
   },
   {
    "command": "cad server start",
-   "summary": "start the cad server where it is not running",
+   "summary": "start the viewer where it is not running",
    "usage": "cad server start [--port PORT] [--foreground]",
    "description": 97,
    "options": [
@@ -1003,27 +1003,25 @@
   },
   {
    "command": "cad server stop",
-   "summary": "stop the cad server",
-   "usage": "cad server stop [--json]",
-   "options": [
+   "summary": "now `cad stop`",
+   "usage": "cad server stop [rest ...]",
+   "arguments": [
     {
-     "flags": [
-      "--json"
-     ],
-     "help": 100
+     "name": "rest",
+     "optional": true,
+     "repeatable": true
     }
    ]
   },
   {
    "command": "cad server status",
-   "summary": "the cad server's workers, what each is building, and its served documents",
-   "usage": "cad server status [--json]",
-   "options": [
+   "summary": "now `cad status`",
+   "usage": "cad server status [rest ...]",
+   "arguments": [
     {
-     "flags": [
-      "--json"
-     ],
-     "help": 101
+     "name": "rest",
+     "optional": true,
+     "repeatable": true
     }
    ]
   },
@@ -1031,15 +1029,15 @@
    "command": "cad share",
    "summary": "share a file (a model by its .xbf) by a link anyone can open for 7 days: status, on, off, delete",
    "usage": "cad share FILE [--yes] [--no-source] [--json]\ncad share status|on|off [--json]\ncad share delete FILE|LINK [--yes] [--json]",
-   "description": 102,
+   "description": 100,
    "arguments": [
     {
      "name": "FILE",
-     "help": 103
+     "help": 101
     },
     {
      "name": "FILE|LINK",
-     "help": 104,
+     "help": 102,
      "optional": true
     }
    ],
@@ -1049,13 +1047,13 @@
       "-y",
       "--yes"
      ],
-     "help": 105
+     "help": 103
     },
     {
      "flags": [
       "--no-source"
      ],
-     "help": 106
+     "help": 104
     },
     {
      "flags": [
@@ -1066,10 +1064,43 @@
    ]
   },
   {
+   "command": "cad status",
+   "summary": "what runs: the viewer, and each script's worker",
+   "usage": "cad status [--json]",
+   "description": 105,
+   "options": [
+    {
+     "flags": [
+      "--json"
+     ],
+     "help": 106
+    }
+   ]
+  },
+  {
+   "command": "cad stop",
+   "summary": "stop every script's worker and the viewer",
+   "usage": "cad stop [--workers] [--json]",
+   "options": [
+    {
+     "flags": [
+      "--workers"
+     ],
+     "help": 107
+    },
+    {
+     "flags": [
+      "--json"
+     ],
+     "help": 108
+    }
+   ]
+  },
+  {
    "command": "cad telemetry",
    "summary": "show or change the usage stats and crash reports CAD sends: status, on, off",
    "usage": "cad telemetry [{status,on,off}]",
-   "description": 107,
+   "description": 109,
    "arguments": [
     {
      "name": "{status,on,off}",
@@ -1086,7 +1117,7 @@
    "command": "cad update",
    "summary": "update cad now to the newest release; `update auto`: whether it does so itself",
    "usage": "cad update\ncad update auto [{status,on,off}]",
-   "description": 108,
+   "description": 110,
    "arguments": [
     {
      "name": "{auto} ...",
@@ -1100,7 +1131,7 @@
    "command": "cad update auto",
    "summary": "show or change whether cad updates itself: status, on, off",
    "usage": "cad update auto [{status,on,off}]",
-   "description": 109,
+   "description": 111,
    "arguments": [
     {
      "name": "{status,on,off}",
@@ -1115,13 +1146,13 @@
   },
   {
    "command": "cad viewer",
-   "summary": "open a viewer page on the running cad server",
+   "summary": "open a viewer page, starting the viewer where it is not running",
    "usage": "cad viewer [--host HOST] [--port PORT] [--json] [--no-open] [--dist DIST] [--api-only] [FILE ...]",
-   "description": 110,
+   "description": 112,
    "arguments": [
     {
      "name": "FILE",
-     "help": 111,
+     "help": 113,
      "optional": true,
      "repeatable": true
     }
@@ -1132,39 +1163,39 @@
       "--host"
      ],
      "metavar": "HOST",
-     "help": 112
+     "help": 114
     },
     {
      "flags": [
       "--port"
      ],
      "metavar": "PORT",
-     "help": 113
+     "help": 115
     },
     {
      "flags": [
       "--json"
      ],
-     "help": 114
+     "help": 116
     },
     {
      "flags": [
       "--no-open"
      ],
-     "help": 115
+     "help": 117
     },
     {
      "flags": [
       "--dist"
      ],
      "metavar": "DIST",
-     "help": 116
+     "help": 118
     },
     {
      "flags": [
       "--api-only"
      ],
-     "help": 117
+     "help": 119
     }
    ]
   }
@@ -1264,19 +1295,21 @@
   "Install the plugin in every agent app found on this computer, each with that app's own command, or update it where it is installed; then remove the older copies of it there. One line is printed per app. It exits 1 where every app it found failed.",
   "Show or change whether cad runs `cad plugin install` once each time it is newer than the release the plugin is up to date for, however it was updated, so the plugin stays as new as cad. Off by default; the install command turns it on.",
   "Run a program as `uv run` does, with cad pinned at this device's release: a script's `# /// script` header names its own packages, and cad's integrations are worked out from its imports (a header naming `cad[...]` decides them); a command an integration declares (`kicad-cli`) gets that integration and runs headless. A script that imports bpy gets the blender integration, on Python 3.13, the one its tool is built for. The environment is made once, by the device's engine, and used again. uv run's options are taken as uv takes them.",
-  "The cad server, which builds, keeps and serves your documents: start it, stop it, or say what it runs.",
+  "Kept for earlier releases: `cad server start` starts the viewer. Builds need no server: `cad status` says what runs, `cad stop` stops it.",
   "replace the page token: every link and browser session made before stops working, in the server running too; asked first",
   "with --rotate-token, replace the token without asking; where nobody can be asked (an agent, a pipe, --json) the command does nothing without it",
-  "Start the cad server, detached, where it is not running: one of an older release is replaced (stopped first, its work cut short), and one of a newer release is joined, left running. Pages open on the server replaced are served on the same port by the one that starts.",
-  "the HTTP port the server takes, refused when another process holds it (else CAD_ENGINE_PORT, else 3245 or the port it rolled to); 0 takes any free port",
+  "Start the viewer, detached, where it is not running: one of an older release is replaced, and one of a newer release is joined, left running. Pages open on the viewer replaced are served on the same port by the one that starts.",
+  "the HTTP port the viewer takes, refused when another process holds it (else CAD_ENGINE_PORT, else 3245 or the port it rolled to); 0 takes any free port",
   "run it in this process, its log on this terminal, until it is stopped",
-  "what was stopped as JSON",
-  "the server's answer as JSON",
   "Share a file: anyone with its link opens it in the hosted viewer and downloads it, with no sign-in, until 7 days after its last share. FILE is a CAD file the viewer opens; a model is shared by its .xbf. What goes is the file and the assets its viewing reads: a model's .xbf; a robot description's mesh files; a KiCad board's or schematic's project file, local libraries, 3D models and sheets. Beside a model's .xbf goes its source, which anyone with the link can download to build and edit it: the files its build record names (its script, modules, the files its build read, its dependency files) inside its project, each only where its bytes are the ones the record holds, less what the project's own rules skip (.gitignore, git's excludes, export-ignore, another repository inside it) and hidden files; --no-source leaves it out, and it says each file of it before anything is uploaded. The hosted viewer reads those files as the viewer does (a board in 2D; its 3D is a GLB of its own: `cad export BOARD board.glb`, then share that). Never an installed library, nor a file outside its project (the folder the viewer has as a project, or its checkout; never the home folder), which it names as it leaves it out; it says the folder its files go from and each one's path there. A link goes only to such a file inside the project, and is otherwise left out and said; which of its files go is judged by their names and kinds, never their contents, and a source file is read only to check that its bytes are the ones the build record holds. A model edited since its last run goes as that run made it, said: run it again, then share. Sharing it again keeps the link and sends only what changed. The first share on a computer needs the person's yes (--yes). `status` says whether sharing is on and lists this computer's live shares; `on` and `off` turn it on and off; `delete` removes a share.",
   "a CAD file the viewer opens (a model's .xbf); or status, on, off or delete",
   "after delete: the file this computer shared, or a share's delete link",
   "share: the person agreed to sharing, kept for this computer; the first share on a computer never asks, and without it is refused, saying what goes; delete: delete without asking, which a terminal asks and nothing else (an agent, a pipe, --json) runs without it",
   "share the document's files alone: not the source that made it (a model's script, modules, the files its build read and its dependency files), which goes by default",
+  "what runs: the viewer, and each script's worker with what it is doing",
+  "the viewer's and the workers' state as JSON",
+  "stop the workers alone, and leave the viewer running",
+  "what was stopped as JSON",
   "Show or change the usage stats and crash reports cad sends from CAD's apps (the CAD app in an agent app, and the viewer) and its build daemon. By default, once a cad command has said so: a random install id, versions, the OS and agent app, counts of CAD tool calls, view activity, which of the viewer's tools and settings are used (never a value or a name), files shown by format, builds and snapshots, how they ended and how long they took, and where cad's own code failed (never a message). `off` sends nothing. Never file names, paths, contents or prompts.",
   "cad installs every newer release by itself. `cad update` updates cad now to the newest release, even with automatic updates off: cad asks PyPI, and uv, which installed it, upgrades cad in place. A cad server that was running restarts on it at once, stopping what is in flight; with none running, none is started. By itself, cad updates as the server next starts once a newer release is out. `cad update auto` shows or changes whether cad updates itself.",
   "Show or change whether cad updates itself to the newest release: once one is out, cad updates as its server next starts; the viewer's update button and `cad update` update it now. On by default, for a global install (`uv tool install cad`).",

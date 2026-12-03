@@ -1,0 +1,124 @@
+"""The models the viewer shows live, read from the record a real script's worker keeps (``engine.live``): a
+document a live worker lists is that worker's -- its file, its state and its parameters asked of it, a look at
+other values built by it, a page's watch a lease on it -- and once the worker is gone the same id is its file
+alone, with nothing to ask and no parameters to show."""
+
+from __future__ import annotations
+
+import tempfile
+import textwrap
+import unittest
+from pathlib import Path
+
+from tests.python.packages.cad.engine.test_worker_channel import WorkerCase, awaited
+
+PLATE = """\
+    import build123d as bd
+    from cad import model, xbf
+
+    WIDTH = xbf.param("width", 10.0)
+
+
+    @model("plate.xbf")
+    def plate():
+        return bd.Box(WIDTH, 20, 4)
+"""
+
+
+class Kept:
+    """What ``Previews`` hands the page's server: each preview's bytes under its own id."""
+
+    def __init__(self) -> None:
+        self.held: dict[str, bytes] = {}
+
+    def keep_preview(self, ident: str, _version: str, xbf: bytes) -> None:
+        self.held[ident] = xbf
+
+    def drop_previews(self, idents) -> None:
+        for ident in idents:
+            self.held.pop(ident, None)
+
+    def preview_read(self, _ident: str) -> float:
+        return 0.0
+
+
+class LiveModelsTest(WorkerCase):
+    def built(self) -> tuple[str, Path]:
+        from cad.engine import api
+
+        script = self.script("plate", textwrap.dedent(PLATE))
+        report = api.build_script(script, progress=False)
+        self.assertTrue(report.ok, report.models)
+        self.assertIsNotNone(report.fresh, "built in the script's worker")
+        [built] = report.models
+        return built["id"], script.parent / "plate.xbf"
+
+    def test_a_live_worker_s_document_is_its_file_its_state_and_its_parameters(self) -> None:
+        from cad.engine import record
+        from cad_server.engine.live import LiveModels
+
+        ident, xbf = self.built()
+        live = LiveModels(holder="viewer-test")
+        self.addCleanup(live.stop)
+        self.assertTrue(live.holds(ident))
+        self.assertEqual(live.file_of(ident), str(xbf))
+        model = live.model(ident)
+        self.assertEqual((model["id"], model["state"], model["source"]["name"], model["source"]["xbf"]),
+                         (ident, "live", "plate", str(xbf)))
+        self.assertIsInstance(model["builtAt"], (int, float))
+        [worker] = live.models()
+        self.assertEqual((worker["documents"], worker["state"], worker["watched"]), ([ident], "idle", False))
+        self.assertEqual(Path(worker["script"]).name, "plate.py")
+
+        rows = live.parameters(ident)
+        self.assertEqual([(row["name"], row["value"]) for row in rows["rows"]], [("width", 10.0)])
+
+        # A page's watch is a lease on the worker that holds the document, let go with the last watch.
+        live.watch(ident)
+        live.watch(ident)
+        [seen] = record.alive()
+        lease = seen.entry.folder / record.WATCH / "viewer-test.lease"
+        self.assertTrue(lease.is_file() and seen.watched)
+        live.unwatch(ident)
+        self.assertTrue(lease.is_file(), "another page still watches it")
+        live.unwatch(ident)
+        self.assertFalse(lease.exists())
+
+    def test_a_preview_is_built_by_the_live_worker_and_none_is_asked_once_it_is_gone(self) -> None:
+        from cad.engine import api, record, workers
+        from cad.engine.parameters import ParameterRefused
+        from cad_server.engine.live import LiveModels, Previews
+
+        ident, xbf = self.built()
+        live = LiveModels(holder="viewer-test")
+        kept = Kept()
+        previews = Previews(kept, live)
+
+        answer = previews.preview(ident, {"width": 30}, "page-1")
+        shown = answer["preview"]
+        self.assertEqual((answer["id"], shown["values"], shown["id"]), (ident, {"width": 30.0}, f"{ident}~preview-{shown['version']}"))
+        self.assertEqual(list(kept.held), [shown["id"]])
+        with tempfile.TemporaryDirectory() as folder:
+            looked = Path(folder) / "look.xbf"
+            looked.write_bytes(kept.held[shown["id"]])
+            self.assertEqual(api.inspect(looked, query="summary", progress=False)["summary"]["bounds"]["size"],
+                             [30.0, 20.0, 4.0])
+        self.assertEqual(api.inspect(xbf, query="summary", progress=False)["summary"]["bounds"]["size"],
+                         [10.0, 20.0, 4.0], "the document's own file is as its run wrote it")
+        self.assertEqual(previews.preview(ident, {"width": 10}, "page-1"), {"id": ident, "preview": None})
+        self.assertEqual(kept.held, {}, "the document's own values drop the page's previews")
+        with self.assertRaises(ParameterRefused) as refused:
+            previews.preview(ident, {"depth": 3}, "page-1")
+        self.assertEqual(refused.exception.code, "unknown_parameter")
+
+        workers.retire_all()
+        awaited(lambda: not record.sweep() and not record.entries(), 30.0, "the worker gone")
+        self.assertEqual((live.holds(ident), live.model(ident), live.parameters(ident)), (False, None, None))
+        self.assertEqual(live.file_of(ident), str(xbf), "its file, where its build said it is")
+        with self.assertRaises(ParameterRefused) as refused:
+            previews.preview(ident, {"width": 30}, "page-1")
+        self.assertEqual(refused.exception.code, "no_worker")
+
+
+if __name__ == "__main__":
+    unittest.main()

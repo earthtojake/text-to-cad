@@ -44,9 +44,7 @@
      "kind": "stl",
      "local": {
       "path": "<tmp>/project/parts/bracket.stl",
-      "producers": [],
-      "project": null,
-      "sourcePresent": false
+      "project": null
      },
      "name": "bracket.stl",
      "version": "<version>"
@@ -150,9 +148,7 @@
      "kind": "stl",
      "local": {
       "path": "<tmp>/project/parts/bracket.stl",
-      "producers": [],
-      "project": null,
-      "sourcePresent": false
+      "project": null
      },
      "name": "bracket.stl",
      "version": "<version>"
@@ -231,9 +227,7 @@
      "kind": "stl",
      "local": {
       "path": "<tmp>/project/parts/bracket.stl",
-      "producers": [],
-      "project": null,
-      "sourcePresent": false
+      "project": null
      },
      "name": "bracket.stl",
      "version": "<version>"

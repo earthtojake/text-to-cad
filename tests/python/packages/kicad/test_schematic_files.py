@@ -16,7 +16,7 @@ from pathlib import Path
 from unittest import mock
 
 from tests.python.support import kicode
-from tests.python.support.engine_daemon import isolate
+from tests.python.support.viewer_service import isolate
 from tests.python.support.kicad_reader import netlist_nets as kicad_nets, plot
 from tests.python.support.kicad_schematic import at, write_bus_schematic, write_schematic, write_symbol_libraries
 

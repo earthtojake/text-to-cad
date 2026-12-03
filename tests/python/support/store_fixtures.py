@@ -20,7 +20,7 @@ import urllib.request
 from pathlib import Path
 from unittest import mock
 
-from tests.python.support import engine_daemon
+from tests.python.support import viewer_service
 from tests.python.support.paths import add_sources
 
 SRC = add_sources()  # the three packages' sources, as PYTHONPATH names them
@@ -133,10 +133,10 @@ class StoreCase(unittest.TestCase):
         # The class engine keeps its bytecode where the engine does (the first test reads it there),
         # whatever folder a test run shares.
         given = {name: value for name, value in os.environ.items() if name != "PYTHONPYCACHEPREFIX"}
-        env = engine_daemon.watched({**given, "PYTHONPATH": str(SRC), "CAD_ENGINE_DIR": str(engine),
+        env = viewer_service.watched({**given, "PYTHONPATH": str(SRC), "CAD_ENGINE_DIR": str(engine),
                                      "CAD_STATE_DIR": str(state), "CAD_CACHE_DIR": str(cache),
                                      "CAD_ENGINE_MESH": "inline", **extra}, cleanup)
-        cleanup(lambda: engine_daemon.run([sys.executable, "-m", "cad_server.engine", "stop"], env=dict(env)))
+        cleanup(lambda: viewer_service.run([sys.executable, "-m", "cad_server.engine", "stop"], env=dict(env)))
         return env
 
     def setUp(self) -> None:
@@ -154,14 +154,14 @@ class StoreCase(unittest.TestCase):
         self.engine = Path(self.env["CAD_ENGINE_DIR"])
 
     def cli(self, *args: str, env: dict | None = None):
-        return engine_daemon.run([sys.executable, "-m", "cad_server.engine", *args], cwd=self.project, env=env or self.env)
+        return viewer_service.run([sys.executable, "-m", "cad_server.engine", *args], cwd=self.project, env=env or self.env)
 
     def start(self) -> None:
         """The test's engine started again after a stop: a restart, as ``cad server start`` starts one."""
-        engine_daemon.start(self.env)
+        viewer_service.start(self.env)
 
     def run_script(self, name: str):
-        done = engine_daemon.run([sys.executable, f"{name}.py"], cwd=self.project, env=self.env)
+        done = viewer_service.run([sys.executable, f"{name}.py"], cwd=self.project, env=self.env)
         self.assertEqual(done.returncode, 0, done.stderr)
         return done
 
@@ -192,8 +192,8 @@ class StoreCase(unittest.TestCase):
 
     def page(self, ident: str) -> tuple[int, dict]:
         """What a page shows of document ``ident``: read from its bytes, as a page reads them (``shown``)."""
-        serving = self.ask({"op": "status"})["serving"]
-        return shown(serving["url"], ident, self.ask({"op": "http"}).get("token", ""))
+        served = self.ask({"op": "http"})
+        return shown(served["url"], ident, served.get("token", ""))
 
     def ran(self, name: str) -> bool:
         return (self.project / f"{name}.ran").exists()

@@ -22,7 +22,7 @@ from pathlib import Path
 from typing import Any
 from unittest import mock
 
-from tests.python.support import engine_daemon
+from tests.python.support import viewer_service
 from tests.python.support.paths import add_sources
 
 SRC = add_sources()  # the three packages' sources, as PYTHONPATH names them
@@ -72,7 +72,7 @@ class EnginePortTest(unittest.TestCase):
         environment = {key: value for key, value in os.environ.items() if key != "CAD_ENGINE_PORT"}
         # The test's own default port (``daemon.default_port``): nothing here touches the machine's 3245.
         self.default = free_port()
-        self.env = engine_daemon.watched({**environment, "PYTHONPATH": str(SRC),
+        self.env = viewer_service.watched({**environment, "PYTHONPATH": str(SRC),
                                           "CAD_ENGINE_DEFAULT_PORT": str(self.default),
                                           "CAD_ENGINE_DIR": str(self.root / "engine"),
                                           "CAD_STATE_DIR": str(self.root / "state"),
@@ -82,11 +82,11 @@ class EnginePortTest(unittest.TestCase):
         self.addCleanup(self.stop)
 
     def cli(self, *args: str, python: str = sys.executable, **extra: str) -> subprocess.CompletedProcess:
-        return engine_daemon.run([python, "-m", "cad_server.engine", *args], env={**self.env, **extra})
+        return viewer_service.run([python, "-m", "cad_server.engine", *args], env={**self.env, **extra})
 
     def cad(self, *args: str, **extra: str) -> subprocess.CompletedProcess:
         """The ``cad`` command; ``extra``: its environment."""
-        return engine_daemon.run([sys.executable, "-m", "cad_server.cli", *args], env={**self.env, **extra})
+        return viewer_service.run([sys.executable, "-m", "cad_server.cli", *args], env={**self.env, **extra})
 
     def stop(self, python: str = sys.executable) -> None:
         done = self.cli("stop", python=python)
@@ -97,7 +97,7 @@ class EnginePortTest(unittest.TestCase):
         where none runs (or the one running): its page."""
         begun = self.cad("server", "start", **extra)
         self.assertEqual(begun.returncode, 0, begun.stderr)
-        return engine_daemon.run([python, "-m", "cad_server.viewer", "--api-only", "--json"],
+        return viewer_service.run([python, "-m", "cad_server.viewer", "--api-only", "--json"],
                                  env={**self.env, **extra}, cwd=self.root)
 
     def launch(self, python: str = sys.executable, **extra: str) -> dict:
@@ -131,7 +131,7 @@ class EnginePortTest(unittest.TestCase):
         env = {**self.env, **extra}
         process = subprocess.Popen([sys.executable, "-m", "cad_server.cli", "server", *args], env=env,
                                    stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        self.addCleanup(engine_daemon.reap, process)
+        self.addCleanup(viewer_service.reap, process)
         with mock.patch.dict(os.environ, {"CAD_ENGINE_DIR": env["CAD_ENGINE_DIR"]}):
             deadline = time.monotonic() + 60
             while (found := client._connect(places.address())) is None:
@@ -174,14 +174,14 @@ class EnginePortTest(unittest.TestCase):
     def bound(self, default: int, **extra: str) -> tuple[Listener, dict]:
         """``daemon.bind`` in this process, nothing named, its default ``default``: its listener
         (closed at the end) and where its port came from. ``extra``: this process's environment."""
-        from cad_server.engine import daemon
+        from cad_server.engine import service
 
         environment = {key: value for key, value in os.environ.items() if key != "CAD_ENGINE_PORT"}
         with mock.patch.dict(os.environ, {**environment, "CAD_ENGINE_DIR": self.env["CAD_ENGINE_DIR"],
                                           "CAD_STATE_DIR": str(self.root / "state"),
                                           "CAD_ENGINE_DEFAULT_PORT": str(default), **extra},
                              clear=True):
-            server, where = daemon.bind("127.0.0.1", None, Listener)
+            server, where = service.bind("127.0.0.1", None, Listener)
         self.addCleanup(server.socket.close)
         return server, where
 
@@ -192,13 +192,13 @@ class EnginePortTest(unittest.TestCase):
         return state.State(self.root / "state").engine(places.NAME).get("port")
 
     def test_the_default_port_is_3245_and_taken_when_free(self) -> None:
-        from cad_server.engine import daemon
+        from cad_server.engine import service
 
-        self.assertEqual(daemon.DEFAULT_PORT, 3245)
+        self.assertEqual(service.DEFAULT_PORT, 3245)
         with mock.patch.dict(os.environ, {"CAD_ENGINE_DEFAULT_PORT": ""}):
-            self.assertEqual(daemon.default_port(), 3245)
+            self.assertEqual(service.default_port(), 3245)
         self.assertEqual(self.launch()["port"], self.default)  # the test's stand-in for 3245, free
-        self.assertIn(f"serving http://127.0.0.1:{self.default} (the default port)", self.cli("status").stdout)
+        self.assertIn(f"\n  port {self.default} (the default port)\n", self.cli("status").stdout)
 
     def test_a_port_another_program_holds_is_refused_by_name_and_leaves_no_engine(self) -> None:
         port = held_port(self)
@@ -219,15 +219,15 @@ class EnginePortTest(unittest.TestCase):
         own = free_port()
         begun = self.cad("server", "start", CAD_ENGINE_PORT=str(own))
         self.assertEqual(begun.returncode, 0, begun.stderr)
-        before = engine_daemon.run([sys.executable, "-c", "from cad.engine import client; "
+        before = viewer_service.run([sys.executable, "-c", "from cad.engine import client; "
                                     "print(client.request({'op': 'pid'})['pid'])"], env=self.env)
         self.assertEqual(before.returncode, 0, before.stderr)
         port = held_port(self)
-        done = engine_daemon.run([sys.executable, "-m", "cad_server.viewer", "--api-only", "--json", "--port", str(port)],
+        done = viewer_service.run([sys.executable, "-m", "cad_server.viewer", "--api-only", "--json", "--port", str(port)],
                                  env=self.env, cwd=self.root)
         self.assertEqual(done.returncode, 1, done.stdout)
         self.assertRegex(json.loads(done.stdout)["error"], rf"^port {port} is held by .+: stop it, or pass another --port$")
-        after = engine_daemon.run([sys.executable, "-c", "from cad.engine import client; "
+        after = viewer_service.run([sys.executable, "-c", "from cad.engine import client; "
                                    "print((client.request({'op': 'pid'}, start=False) or {}).get('pid'))"], env=self.env)
         self.assertEqual(after.stdout.strip(), before.stdout.strip(), "the same engine answers")
         self.assertEqual(self.launch()["port"], own, "and serves the next page on its own port")
@@ -240,11 +240,11 @@ class EnginePortTest(unittest.TestCase):
         self.assertRegex(done.stderr.strip().splitlines()[-1],
                          rf"^cad: port {port} is held by .+: stop it, or pass another --port$")
         self.answering()
-        # Bare ``cad server``, which ran it here once, runs nothing: it names the start that does.
+        # Bare ``cad server``, which ran it here once, runs nothing: it names what does each of its parts now.
         bare = self.cad("server", "--port", str(port))
         self.assertEqual((bare.returncode, bare.stdout), (2, ""), bare.stderr)
-        self.assertEqual(bare.stderr, "cad server: 'cad server' alone is 'cad server start' now; 'cad server --help' "
-                                      "says its forms\n")
+        self.assertEqual(bare.stderr, "cad server: 'cad server' is gone: the viewer is 'cad viewer', what runs "
+                                      "'cad status', and 'cad stop' stops it\n")
         self.answering()
 
     def test_a_start_beside_a_running_server_of_its_release_does_nothing(self) -> None:
@@ -274,7 +274,7 @@ class EnginePortTest(unittest.TestCase):
         self.assertRegex(done.stderr, rf"(?m)^cad: {said}$")
         self.assertEqual(self.record()["port"], port)
         status = self.cli("status", **extra).stdout
-        self.assertRegex(status, rf"serving http://127\.0\.0\.1:{port} \(rolled from {default} because .+ holds it\)")
+        self.assertRegex(status, rf"\n  port {port} \(rolled from {default} because .+ holds it\)\n")
         self.assertRegex(status, rf"(?m)^  {said}$")
         self.stop()
         again = self.started(**extra)  # the remembered port: the same links, nothing said
@@ -363,7 +363,7 @@ class EnginePortTest(unittest.TestCase):
         status, _, body = self.ask(first["port"], "/api/server", Authorization=f"Bearer {first['token']}")
         self.assertEqual(status, 200, body)
         self.assertNotEqual(json.loads(body)["instance"], before["instance"], "the next server's")
-        self.assertIn(f"serving http://127.0.0.1:{first['port']} (the default port)", self.cli("status").stdout)
+        self.assertIn(f"\n  port {first['port']} (the default port)\n", self.cli("status").stdout)
         self.assertFalse((self.root / "engine" / "engine.pages").exists(), "the note taken")
         self.stop()
         holder = socket.socket()  # the port taken by another program before the next server starts
@@ -373,7 +373,7 @@ class EnginePortTest(unittest.TestCase):
         holder.listen(1)
         begun = self.cad("server", "start")
         self.assertEqual(begun.returncode, 0, begun.stderr)
-        self.assertNotIn("serving http", self.cli("status").stdout, "it runs as one with no pages before")
+        self.assertIn("(no page served yet)", self.cli("status").stdout, "it runs as one with no pages before")
         self.assertNotEqual(self.launch()["port"], first["port"], "and binds as any start does when asked")
 
     def test_a_named_port_wins_and_rotate_token_replaces_the_token(self) -> None:
@@ -439,7 +439,7 @@ class BuildBoundNoticeTest(unittest.TestCase):
         import io
         from unittest import mock
 
-        from cad_server.engine import daemon
+        from cad_server.engine import service
 
         said = "the engine serves on port 3246 and keeps it for its links: 3245 is in use by another process"
 
@@ -450,7 +450,7 @@ class BuildBoundNoticeTest(unittest.TestCase):
                 send({"log": "building"})
                 send({"ok": True})
 
-            def ended(self, request: dict) -> None:  # the quiet hour's stamp (``Daemon.ended``)
+            def ended(self, request: dict) -> None:  # the quiet hour's stamp (``Service.ended``)
                 pass
 
         # Both transports' rule: on Windows a request carries the engine's token, as a client puts
@@ -461,10 +461,10 @@ class BuildBoundNoticeTest(unittest.TestCase):
             def asked(op: str) -> list[dict]:
                 out = io.BytesIO()
                 line = json.dumps({"token": engine.token, "op": op}) + "\n"
-                daemon._serve(engine, io.BytesIO(line.encode()), out)
+                service._serve(engine, io.BytesIO(line.encode()), out)
                 return [json.loads(line) for line in out.getvalue().splitlines()]
 
-            with self.subTest(windows=windows), mock.patch.object(daemon, "WINDOWS", windows):
+            with self.subTest(windows=windows), mock.patch.object(service, "WINDOWS", windows):
                 self.assertEqual(asked("status"), [{"log": "building"}, {"ok": True}])
                 self.assertEqual(asked("build"), [{"log": "building"}, {"ok": True, "notice": said}])
                 self.assertEqual(asked("build"), [{"log": "building"}, {"ok": True}])
@@ -506,7 +506,7 @@ class PortHolderTest(unittest.TestCase):
         """``netstat`` and ``tasklist`` write in the console's OEM code page (cp950 on a zh-TW
         Windows), which UTF-8 under ``PYTHONUTF8=1`` cannot decode; a read that died leaves no
         output, and the holder is then unknown, never an error that ends ``cad setup`` (#758)."""
-        from cad_server.engine import daemon
+        from cad_server.engine import service
 
         said = {"netstat": "\u5354\u5b9a   \u672c\u6a5f\u4f4d\u5740\n  TCP    127.0.0.1:3245   0.0.0.0:0   LISTENING   4321\n",
                 "tasklist": '"python.exe","4321","Console","1","52,000 K"\n'}
@@ -516,12 +516,12 @@ class PortHolderTest(unittest.TestCase):
             asked.append(options)
             return subprocess.CompletedProcess(argv, 0, stdout=said[argv[0]])
 
-        with mock.patch.object(daemon, "WINDOWS", True), mock.patch("sys.platform", "win32"), \
-                mock.patch.object(daemon.subprocess, "run", run):
-            self.assertEqual(daemon.port_holder(3245), (4321, "python.exe", None))
+        with mock.patch.object(service, "WINDOWS", True), mock.patch("sys.platform", "win32"), \
+                mock.patch.object(service.subprocess, "run", run):
+            self.assertEqual(service.port_holder(3245), (4321, "python.exe", None))
             self.assertTrue(all(o["encoding"] == "oem" and o["errors"] == "replace" for o in asked))
             said["netstat"] = None
-            self.assertEqual(daemon.port_holder(3245), (None, None, None))
+            self.assertEqual(service.port_holder(3245), (None, None, None))
 
 
 
@@ -560,17 +560,17 @@ class PagesNoteTest(unittest.TestCase):
         self.assertIs(asked[0].get("internal") or ops == ("stop",), True, "as no command")
 
     def test_a_stop_notes_where_the_server_served_pages_and_the_next_server_takes_it(self) -> None:
-        from cad_server.engine import daemon
+        from cad_server.engine import service
 
         self.swept({"ok": True, "serving": {"url": "http://127.0.0.1:3247", "port": 3247}})
         self.assertEqual(json.loads(self.note.read_text(encoding="utf-8")), {"port": 3247})
-        self.assertEqual(daemon.resumed(), 3247)
+        self.assertEqual(service.resumed(), 3247)
         self.assertFalse(self.note.exists(), "taken by the server that starts")
-        self.assertIsNone(daemon.resumed())
+        self.assertIsNone(service.resumed())
 
     def test_a_server_serving_no_pages_or_saying_nothing_leaves_no_note(self) -> None:
         from cad.engine import client
-        from cad_server.engine import daemon
+        from cad_server.engine import service
 
         for answer in ({"ok": True, "serving": None}, {"failed": "unknown request 'status'"}, None,
                        {"ok": True, "serving": {"port": True}}):
@@ -582,24 +582,24 @@ class PagesNoteTest(unittest.TestCase):
         self.assertFalse(self.note.exists())
         for kept in ("not json", '{"port": 70000}', '["port"]'):
             self.note.write_text(kept, encoding="utf-8")
-            self.assertIsNone(daemon.resumed())
+            self.assertIsNone(service.resumed())
             self.assertFalse(self.note.exists(), "removed all the same")
 
     def test_a_port_another_program_took_leaves_the_server_unbound_and_its_log_says_why(self) -> None:
-        from cad_server.engine import daemon
+        from cad_server.engine import service
 
-        held = daemon.PortHeld("port 3247 is held by another process: stop it, or pass another --port", "another")
+        held = service.PortHeld("port 3247 is held by another process: stop it, or pass another --port", "another")
         engine = types.SimpleNamespace(serve=mock.Mock(side_effect=held), port_source="")
         err = io.StringIO()
         with mock.patch.object(sys, "stderr", err):
-            self.assertFalse(daemon.Daemon.resume(engine, 3247))
+            self.assertFalse(service.Service.resume(engine, 3247))
         engine.serve.assert_called_once_with({"port": 3247})
         self.assertEqual(err.getvalue(), "cad: pages were on port 3247 before this server started, and are not served "
                                          "there again: port 3247 is held by another process: stop it, or pass another "
                                          "--port\n")
         self.assertEqual(engine.port_source, "")
         engine.serve = mock.Mock(return_value=object())
-        self.assertTrue(daemon.Daemon.resume(engine, 3247))
+        self.assertTrue(service.Service.resume(engine, 3247))
         self.assertEqual(engine.port_source, "handed")
 
 
@@ -608,26 +608,26 @@ class MirroredPortFileTest(unittest.TestCase):
         """0.10.0's clients look for the engine in the temporary folder (``places.appdata_engine_dir``): for
         one release the engine's port file is written there too, never over a 0.10.0 engine's that answers,
         and removed with its own (#759)."""
-        from cad_server.engine import daemon
+        from cad_server.engine import service
 
         root = Path(tempfile.mkdtemp(prefix="mirror-"))
         self.addCleanup(shutil.rmtree, root, True)
         own, old = root / "engine" / "engine.port", root / "temp" / "cad-engine"
         own.parent.mkdir()
         own.write_text("3245 tok\n", encoding="utf-8")
-        with mock.patch.object(daemon, "port_path", return_value=own), \
+        with mock.patch.object(service, "port_path", return_value=own), \
                 mock.patch("cad.engine.places.appdata_engine_dir", return_value=old):
-            daemon._mirror(3245, "tok")
+            service._mirror(3245, "tok")
             self.assertEqual((old / "engine.port").read_text(encoding="utf-8"), "3245 tok\n")
-            daemon._unmirror()
+            service._unmirror()
             self.assertFalse((old / "engine.port").exists())
             (old / "engine.port").write_text("3999 theirs\n", encoding="utf-8")
-            with mock.patch.object(daemon, "_answers", return_value=True):
-                daemon._mirror(3245, "tok")
-                daemon._unmirror()
+            with mock.patch.object(service, "_answers", return_value=True):
+                service._mirror(3245, "tok")
+                service._unmirror()
             self.assertEqual((old / "engine.port").read_text(encoding="utf-8"), "3999 theirs\n", "a 0.10 engine's own")
         with mock.patch("cad.engine.places.appdata_engine_dir", return_value=None):
-            daemon._mirror(3245, "tok")  # elsewhere: nothing
+            service._mirror(3245, "tok")  # elsewhere: nothing
 
 if __name__ == "__main__":
     unittest.main()

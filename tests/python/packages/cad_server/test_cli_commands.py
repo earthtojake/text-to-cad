@@ -36,7 +36,7 @@ TYPES = {
     "kicad_sch": ("export",),
 }
 COMMANDS = ("export", "inspect", "snapshot", "dfm", "fea", "viewer", "server", "mcp", "run", "requirement", "doctor",
-            "cache", "setup", "share", "import", "telemetry", "update", "plugin")
+            "cache", "setup", "share", "import", "telemetry", "update", "plugin", "status", "stop")
 # Run, never listed by `cad --help`: the bridge's (0.10.0 to 0.11.11's updaters run `cad setup`), and the command
 # for programs rather than people (`requirement`, whose output a program reads).
 UNLISTED = ("setup", "requirement")

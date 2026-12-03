@@ -17,7 +17,7 @@ import unittest
 import urllib.error
 import urllib.request
 
-from tests.python.support import engine_daemon, store_fixtures
+from tests.python.support import viewer_service, store_fixtures
 from tests.python.support.store_fixtures import get
 
 from cad.engine.ids import derived_id, file_id
@@ -54,26 +54,43 @@ class XbfStoreTest(store_fixtures.StoreCase):
         self.assertIn("its .xbf holds the model's key, 1 body loaded, nothing ran", done.stdout)
         self.assertNotIn("the body ran", done.stderr)
 
-    def version(self, stdout: str) -> str:
-        """The version a page reads of the document a run printed (its `view:` page's: its read's)."""
-        import urllib.parse
-        import urllib.request
+    def version(self, ident: str) -> str:
+        """The version a page reads of document ``ident`` (its read's)."""
+        served = self.ask({"op": "http"})
+        status, read = get(f"{served['url']}/api/documents/{ident}", served["token"])
+        self.assertEqual(status, 200, read)
+        return read["version"]
 
-        view = urllib.parse.urlsplit(next(line.split()[1] for line in stdout.splitlines() if line.strip().startswith("view:")))
-        link = urllib.parse.parse_qs(view.query)["token"][0]
-        request = urllib.request.Request(f"{view.scheme}://{view.netloc}/api/documents{view.path}",
-                                         headers={"Authorization": f"Bearer {link}"})
-        with urllib.request.urlopen(request, timeout=30) as answer:
-            return json.loads(answer.read())["version"]
+    def state_of(self, ident: str) -> str | None:
+        """What document ``ident`` is now, read from the workers' record (``engine.live``): None where its file is
+        not there, whatever holds it; else ``live`` where a live worker holds it, else ``file``."""
+        from unittest import mock
+
+        from cad_server.engine.live import LiveModels
+
+        with mock.patch.dict(os.environ, {"CAD_ENGINE_DIR": str(self.engine)}):
+            live = LiveModels()
+            found = live.file_of(ident)
+            if found is None or not os.path.isfile(found):
+                return None
+            return "live" if live.holds(ident) else "file"
+
+    def listed(self) -> None:
+        """The viewer's Recents read, as a page's home reads it: what the runs built is listed from then on."""
+        served = self.ask({"op": "http"})
+        status, read = get(f"{served['url']}/api/home?place=recents", served["token"])
+        self.assertEqual(status, 200, read)
 
     def test_a_build_adds_its_xbf_to_the_library_and_writes_no_record_and_no_copy(self) -> None:
         ident = self.write("cube")
         self.assertEqual(ident, file_id(self.xbf("cube")), "a model's id is its .xbf's")
         done = self.run_script("cube")
         self.assertIn(f"id: {ident}", done.stdout)
+        self.listed()
         entry = self.entry(ident)
         self.assertEqual((set(entry), entry["path"]), ({"path", "created"}, str(self.xbf("cube"))))
         self.run_script("cube")
+        self.listed()
         self.assertEqual(self.entry(ident), entry, "known once: a later run writes nothing")
         self.assertFalse((self.state / "documents").exists(), "no record of a document")
         self.assertEqual(self.copies(), [], "the store is the file: no copy in the cache folder")
@@ -108,7 +125,7 @@ class XbfStoreTest(store_fixtures.StoreCase):
         status, structure = self.page(ident)
         self.assertEqual(status, 200, structure)
         self.assertEqual(structure["closure"]["source"]["function"], "cube")
-        self.assertEqual(self.ask({"op": "state", "id": ident}), {"ok": True, "state": "held"})
+        self.assertEqual(self.state_of(ident), "file")
         # An unchanged run is taken from the file's own key, and writes nothing.
         before = (self.xbf("cube").read_bytes(), self.xbf("cube").stat().st_mtime_ns, self.entry(ident))
         self.assert_taken()
@@ -139,8 +156,7 @@ class XbfStoreTest(store_fixtures.StoreCase):
         self.assertEqual(self.cli("stop").returncode, 0)
         self.start()
         self.xbf("cube").unlink()
-        self.assertEqual(self.ask({"op": "state", "id": ident}),
-                         {"ok": True, "state": None, "error": f"no document {ident} is held"})
+        self.assertIsNone(self.state_of(ident))
         self.assertIn("the body ran", self.run_script("cube").stderr)
         self.assertTrue(self.xbf("cube").is_file())
 
@@ -154,7 +170,7 @@ class XbfStoreTest(store_fixtures.StoreCase):
         work.mkdir(parents=True)
         dropped = work / "dropped.xbf"
         shutil.copyfile(self.xbf("cube"), dropped)  # a file another program drops in a project: nobody opens it
-        launched = engine_daemon.run([sys.executable, "-m", "cad_server.viewer", "--json", "--api-only",
+        launched = viewer_service.run([sys.executable, "-m", "cad_server.viewer", "--json", "--api-only",
                                       str(work.parent)], cwd=self.project, env=self.env)
         self.assertEqual(launched.returncode, 0, launched.stderr)
         self.assertEqual(self.cli("stop").returncode, 0)
@@ -192,7 +208,7 @@ class XbfStoreTest(store_fixtures.StoreCase):
     def test_a_live_model_whose_xbf_is_gone_names_nothing_until_its_script_runs_again(self) -> None:
         ident = self.write("cube")
         self.run_script("cube")
-        self.assertEqual(self.ask({"op": "state", "id": ident}), {"ok": True, "state": "live"})
+        self.assertEqual(self.state_of(ident), "live")
         served = self.ask({"op": "http"})
 
         def answer(method: str, route: str, body: dict | None = None) -> tuple[int, dict]:
@@ -221,24 +237,24 @@ class XbfStoreTest(store_fixtures.StoreCase):
                                                 "hint": "open the file from where it is now"}))
         refused = self.cli("inspect", ident)
         self.assertEqual((refused.returncode, missing in refused.stderr), (2, True))
-        self.assertEqual(self.ask({"op": "state", "id": ident}), {"ok": True, "state": None, "error": missing})
-        self.assertNotIn(ident, [row["id"] for row in self.ask({"op": "status"}).get("models") or []])
+        self.assertIsNone(self.state_of(ident))
         # Its script's next run writes the file again, and the document is back.
         self.run_script("cube")
         self.assertTrue(self.xbf("cube").is_file())
-        self.assertEqual(self.ask({"op": "state", "id": ident}), {"ok": True, "state": "live"})
+        self.assertEqual(self.state_of(ident), "live")
         self.assertEqual(answer("GET", f"/api/documents/{ident}")[0], 200)
         self.assertEqual(self.page(ident)[0], 200)
         self.assertEqual(answer("POST", "/api/home", {"action": "opened", "id": ident})[0], 200)
         self.assertEqual(self.cli("inspect", ident).returncode, 0)
 
-    @unittest.skip("a model's live state is told by its worker's record (api.LIVE), which no command reads yet")
+    @unittest.skip("a live worker's record names the .xbf it wrote, not that file's version: another process's "
+                   "rewrite of it still reads as the worker's")
     def test_a_live_model_whose_xbf_another_process_rewrote_is_that_file_until_its_script_runs_again(self) -> None:
         ident = self.write("cube")
-        ran = self.run_script("cube")
+        self.run_script("cube")
         self.write("wide", width=7.0)
         self.run_script("wide")
-        version = self.version(ran.stdout)
+        version = self.version(ident)
 
         def inspected(*options: str, source: str = str(self.xbf("cube"))) -> dict:
             done = self.cli("inspect", source, *options, "--json")
@@ -257,9 +273,9 @@ class XbfStoreTest(store_fixtures.StoreCase):
         # Another model's .xbf copied over it in place, as git, a sync folder or cp writes it: the file is the
         # document at once, for every verb, by its path and by its id, and a page on it follows to the file.
         shutil.copyfile(self.xbf("wide"), self.xbf("cube"))
-        self.assertNotEqual(self.version(ran.stdout), version)
+        self.assertNotEqual(self.version(ident), version)
         self.assertEqual(answered(), ("file", [7.0, 2.0, 1.0], [7.0, 2.0, 1.0]))
-        self.assertEqual(self.ask({"op": "state", "id": ident}), {"ok": True, "state": "held"})
+        self.assertEqual(self.state_of(ident), "file")
         self.assertEqual(self.page(ident)[1]["prototypes"][0]["key"], inspected("wide/face 1")["key"])
         # Its script's next run writes the file again, and holds it.
         self.run_script("cube")
@@ -286,18 +302,18 @@ class XbfStoreTest(store_fixtures.StoreCase):
 
     def test_two_unchanged_runs_leave_one_version_and_the_page_idle(self) -> None:
         # A document is what its last run made: nothing ran, nothing changed, so a page has nothing to fetch.
-        self.said()
+        ident = self.said()
         self.assertIn("the body ran", self.run_script("cube").stderr)
         first = self.run_script("cube")
         self.assertIn("nothing ran", first.stdout)
-        version = self.version(first.stdout)
+        version = self.version(ident)
         second = self.run_script("cube")
         self.assertIn("nothing ran", second.stdout)
-        self.assertEqual(self.version(second.stdout), version, "nothing written: a watching page hears nothing")
+        self.assertEqual(self.version(ident), version, "nothing written: a watching page hears nothing")
         self.said(width=5.0)
         edited = self.run_script("cube")
         self.assertIn("the body ran", edited.stderr)
-        self.assertNotEqual(self.version(edited.stdout), version, "an edit is a new version")
+        self.assertNotEqual(self.version(ident), version, "an edit is a new version")
 
     def test_failed_revisions_before_a_restart_leave_the_xbf_to_take(self) -> None:
         self.said()
@@ -305,7 +321,7 @@ class XbfStoreTest(store_fixtures.StoreCase):
         for broken in ("    return bd.Box(WIDTH, 2, 1", "    assert WIDTH < 0, 'too wide'\n    return bd.Box(WIDTH, 2, 1)",
                        "    return bd.fillet(bd.Box(WIDTH, 2, 1).edges(), radius=50)"):
             self.said(broken)
-            failed = engine_daemon.run([sys.executable, "cube.py"], cwd=self.project, env=self.env)
+            failed = viewer_service.run([sys.executable, "cube.py"], cwd=self.project, env=self.env)
             self.assertNotEqual(failed.returncode, 0, broken)
         self.said()
         self.run_script("cube")
@@ -316,14 +332,13 @@ class XbfStoreTest(store_fixtures.StoreCase):
     def test_a_step_alone_writes_its_file_alone_says_so_and_builds_again_after_a_restart(self) -> None:
         (self.project / "plate.py").write_text(textwrap.dedent(STEPPED.format(width=4)), encoding="utf-8")
         declared = self.project / "plate.step"
-        warning = ("warning: plate saves no .xbf (no @xbf): once the CAD server restarts, its next run builds it again "
+        warning = ("warning: plate saves no .xbf (no @xbf): once its worker is gone, its next run builds it again "
                    "from scratch; add @xbf to save it")
         done = self.run_script("plate")
         self.assertIn("the body ran", done.stderr)
         self.assertIn(warning, done.stdout)
         ident = file_id(declared)
         self.assertIn(f"id: {ident}", done.stdout, "its id is its file's")
-        self.assertIn(f"/{ident}?", done.stdout, "its page is its file's")
         self.assertEqual(sorted(path.name for path in self.project.iterdir()), ["plate.py", "plate.step"], "no .xbf")
         self.assertIsNone(self.entry(ident), "no document: nothing of it in the library")
         # Warm: taken from the worker's memory, nothing ran, and said again.

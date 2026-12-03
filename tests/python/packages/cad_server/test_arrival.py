@@ -20,7 +20,7 @@ from unittest import mock
 
 from cad_server import analytics
 from cad_server._internal import file_lock, telemetry_send
-from tests.python.support import engine_daemon
+from tests.python.support import viewer_service
 from tests.python.support.store_fixtures import await_
 from tests.python.support.paths import add_sources
 
@@ -294,7 +294,7 @@ class WithNoServerTest(unittest.TestCase):
         sender = int(done.stdout.split()[0])
         self.addCleanup(self.gone, sender)
         await_(lambda: self.received, "the batch at the stand-in receiver")
-        await_(lambda: not engine_daemon._alive(sender), "the sender to exit once it sent")
+        await_(lambda: not viewer_service._alive(sender), "the sender to exit once it sent")
         [batch] = self.received
         self.assertEqual((batch["schema"], batch["process"], batch["version"]), (13, "cli", RELEASE))
         self.assertEqual(batch["events"], [{"name": "arrival", "step": "setup", "route": "updater", "from": "0.11.10",
@@ -305,9 +305,9 @@ class WithNoServerTest(unittest.TestCase):
     def gone(self, pid: int) -> None:
         """The sender this test started, gone: awaited, and stopped where it is not."""
         deadline = time.monotonic() + 60
-        while engine_daemon._alive(pid) and time.monotonic() < deadline:
+        while viewer_service._alive(pid) and time.monotonic() < deadline:
             time.sleep(0.05)
-        if engine_daemon._alive(pid):
+        if viewer_service._alive(pid):
             import signal
 
             os.kill(pid, signal.SIGTERM)

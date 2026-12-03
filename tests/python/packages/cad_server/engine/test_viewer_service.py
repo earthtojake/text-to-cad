@@ -1,9 +1,6 @@
-"""The engine server: its folder holds its door and lock, and one others could take is refused; it is
-started by ``cad server start`` alone (``client.start``), where one can be, standing a worker by, a command
-finding none saying so in one line, and it
-never stops on a timer, only when told or its door is gone, removing its own files; and what it serves
-through the daemon -- a document's page, its exports and snapshots -- with its meshing processes started
-only for a page."""
+"""The viewer service: its folder holds its door and lock, and one others could take is refused; it is
+started by ``cad viewer`` (``client.start``), where one can be, a command finding none saying so in one line, and
+it never stops on a timer, only when told or its door is gone, removing its own files."""
 
 from __future__ import annotations
 
@@ -11,53 +8,19 @@ import json
 import os
 import re
 import shutil
-import stat
 import subprocess
 import sys
 import tempfile
-import textwrap
 import time
 import unittest
-import urllib.request
 from pathlib import Path
 from unittest import mock
 
-from tests.python.support import daemon_fixtures, engine_daemon
-from tests.python.support.daemon_fixtures import MODEL, SRC, get_json
+from tests.python.support import viewer_service
 from tests.python.support.http_listener import listener
+from tests.python.support.paths import add_sources
 
-PLUG = """
-import build123d as bd
-from cad.engine import stl
-
-
-@stl("plug.stl")
-def plug():
-    return bd.Box(2, 2, 2) - bd.Cylinder(0.5, 3)
-
-if __name__ == "__main__":
-    plug()
-"""
-
-
-PAIR = """
-import build123d as bd
-from cad.engine import model
-
-SIZE = {size}
-
-
-@model("XBF/pair.xbf")
-def pair():
-    block = bd.Box(SIZE, 4, 2)
-    block.label = "block"
-    peg = bd.Pos(20, 0, 0) * bd.Cylinder(2, 5)
-    peg.label = "peg"
-    return bd.Compound(children=[block, peg], label="pair")
-
-if __name__ == "__main__":
-    pair()
-"""
+SRC = add_sources()
 
 
 class ConnectTest(unittest.TestCase):
@@ -96,13 +59,12 @@ class ConnectTest(unittest.TestCase):
                 mock.patch.object(client, "_spawn", side_effect=AssertionError("a server was started")):
             with self.assertRaises(client.NotRunning) as said:
                 client.request({"op": "status"})
-            self.assertEqual(str(said.exception), "the cad server is not running: run `cad server start`")
+            self.assertEqual(str(said.exception), "the cad viewer is not running: run `cad viewer`")
             self.assertIsNone(client.request({"op": "status"}, start=False))
-        for release, words in (("0.11.11", "the running server is 0.11.11: install cad 0.11.11, or run `cad server "
-                                            "start` to run 0.11.12's server"),
-                               ("0.11.13", "the running server is 0.11.13: install cad 0.11.13"),
-                               (None, "the running server is an earlier release's: run `cad server start` to run "
-                                      "0.11.12's server")):
+        for release, words in (("0.11.11", "the running viewer is 0.11.11: install cad 0.11.11, or run `cad viewer` "
+                                            "to run 0.11.12's"),
+                               ("0.11.13", "the running viewer is 0.11.13: install cad 0.11.13"),
+                               (None, "the running viewer is an earlier release's: run `cad viewer` to run 0.11.12's")):
             patch, connection = answering(release)
             with patch, mock.patch.object(client, "RELEASE", "0.11.12"), self.assertRaises(client.OtherRelease) as said:
                 client.connect()
@@ -176,14 +138,14 @@ class SandboxTest(unittest.TestCase):
         from unittest import mock
 
         from cad.engine import client, places
-        from cad_server.engine import daemon
+        from cad_server.engine import service
 
         bytecode = sys.dont_write_bytecode
         self.addCleanup(setattr, sys, "dont_write_bytecode", bytecode)
-        with mock.patch.object(daemon, "_can_listen", side_effect=PermissionError(errno.EPERM, "Operation not permitted")), \
-                mock.patch.object(daemon, "_bind", side_effect=PermissionError(errno.EPERM, "Operation not permitted")), \
+        with mock.patch.object(service, "_can_listen", side_effect=PermissionError(errno.EPERM, "Operation not permitted")), \
+                mock.patch.object(service, "_bind", side_effect=PermissionError(errno.EPERM, "Operation not permitted")), \
                 mock.patch("sys.stderr"):
-            self.assertEqual(daemon.main(), 1)
+            self.assertEqual(service.main(), 1)
         note = json.loads(places.failure_path().read_text(encoding="utf-8"))
         self.assertTrue(note["denied"])
         held = places.lock()
@@ -201,7 +163,7 @@ class SandboxTest(unittest.TestCase):
 
         with mock.patch.object(client, "_spawn", lambda _port: Exited(note)):
             with self.assertRaisesRegex(ConnectionError, "^" + re.escape(client.SANDBOXED)
-                                        + r" \(the engine server cannot listen on a local port: Operation not permitted\)$"):
+                                        + r" \(the viewer cannot listen on a local port: Operation not permitted\)$"):
                 client.start()
         with mock.patch.object(client, "_spawn", lambda _port: Exited({"reason": "it broke", "denied": False})):
             with self.assertRaisesRegex(ConnectionError, r"^the engine server did not start: it broke$"):
@@ -388,15 +350,15 @@ class WindowsTokenFirstTest(unittest.TestCase):
         import types
         from unittest import mock
 
-        from cad_server.engine import daemon
+        from cad_server.engine import service
 
         handled = []
         engine = types.SimpleNamespace(token="ab" * 16, refusal=None, unsaid="", ended=lambda request: None,
                                        handle=lambda request, send: handled.append(request) or send({"ok": True}))
         server_side, client_side = socket.socketpair()
         self.addCleanup(client_side.close)
-        with mock.patch.object(daemon, "WINDOWS", True):
-            done = threading.Thread(target=daemon._serve_connection, args=(engine, server_side))
+        with mock.patch.object(service, "WINDOWS", True):
+            done = threading.Thread(target=service._serve_connection, args=(engine, server_side))
             done.start()
             try:
                 client_side.sendall(payload)
@@ -509,7 +471,7 @@ class WindowsTokenFirstTest(unittest.TestCase):
         from unittest import mock
 
         from cad.engine import client, door, places
-        from cad_server.engine import daemon
+        from cad_server.engine import service
 
         token = "ab" * 16
         folder = Path(tempfile.mkdtemp(prefix="eng-port-"))
@@ -519,7 +481,7 @@ class WindowsTokenFirstTest(unittest.TestCase):
         engine = types.SimpleNamespace(token=token, refusal=None, unsaid="", ended=lambda request: None,
                                        handle=lambda request, send: send({"ok": True}))
         spoken: list[int] = []
-        serving = daemon._serve
+        serving = service._serve
 
         def serve(*args, **kwargs) -> None:
             spoken.append(args[3] if len(args) > 3 else kwargs.get("protocol"))
@@ -527,15 +489,15 @@ class WindowsTokenFirstTest(unittest.TestCase):
 
         def accept() -> None:
             connection, _address = listener.accept()
-            daemon._serve_connection(engine, connection)
+            service._serve_connection(engine, connection)
 
         for name in (places.NAME, "0123456789ab"):  # 0.8's port files were named for their installation
             port_file = folder / f"{name}.port"
             port_file.write_text(f"{listener.getsockname()[1]} {token}\n", encoding="utf-8")
             accepting = threading.Thread(target=accept)
             accepting.start()
-            with mock.patch.object(places, "WINDOWS", True), mock.patch.object(daemon, "WINDOWS", True), \
-                    mock.patch.object(daemon, "_serve", serve):
+            with mock.patch.object(places, "WINDOWS", True), mock.patch.object(service, "WINDOWS", True), \
+                    mock.patch.object(service, "_serve", serve):
                 connection = client._connect(port_file)
                 self.assertIsNotNone(connection, name)
                 self.assertEqual(connection.protocol, door.DOOR_PROTOCOL, name)
@@ -553,7 +515,7 @@ class WindowsTokenFirstTest(unittest.TestCase):
         from unittest import mock
 
         from cad.engine import client, places
-        from cad_server.engine import daemon
+        from cad_server.engine import service
 
         token = "ab" * 16
         folder = Path(tempfile.mkdtemp(prefix="eng-port-"))
@@ -564,9 +526,9 @@ class WindowsTokenFirstTest(unittest.TestCase):
                                        handle=lambda request, send: send({"ok": True}))
         port_file = folder / f"{places.NAME}.port"
         port_file.write_text(f"{listener.getsockname()[1]} {token}\n", encoding="utf-8")
-        accepting = threading.Thread(target=lambda: daemon._serve_connection(engine, listener.accept()[0]))
+        accepting = threading.Thread(target=lambda: service._serve_connection(engine, listener.accept()[0]))
         accepting.start()
-        with mock.patch.object(places, "WINDOWS", True), mock.patch.object(daemon, "WINDOWS", True), \
+        with mock.patch.object(places, "WINDOWS", True), mock.patch.object(service, "WINDOWS", True), \
                 mock.patch.object(places, "port_path", return_value=port_file):
             connection = client._connect()
             self.assertIsNotNone(connection)
@@ -576,39 +538,31 @@ class WindowsTokenFirstTest(unittest.TestCase):
 
 
 class NoTimerTest(unittest.TestCase):
-    """The engine never stops on a timer, nor retires a worker on one: memory alone does, and only
-    ``stop`` stops it."""
+    """The viewer never stops on a timer: only ``stop`` stops it, or its door gone."""
 
-    def test_a_day_idle_unheld_keeps_the_idle_worker_and_only_stop_stops_the_engine(self) -> None:
-        import types
+    def test_a_day_idle_unheld_stays_and_only_stop_stops_it(self) -> None:
         from unittest import mock
 
-        from cad_server.engine import daemon
+        from cad_server.engine import service
 
-        engine = daemon.Daemon(cap=1)
-        stopped: list[str] = []
-        engine.supervisor.launch = lambda service, key, label, environment, cwd, standby: types.SimpleNamespace(
-            service=service, key=key, label=label, environment=environment, pid=1, leased=False, retired=False,
-            rss=100.0, used=time.monotonic(), alive=lambda: True, stop=lambda: stopped.append("worker"))
-        worker = engine.lease("/w/block.py", {})
-        engine.release(worker)
-        with mock.patch("time.monotonic", return_value=worker.used + 24 * 3600):
-            engine.tend()  # no holder, nothing to do, a day on
-        self.assertEqual((stopped, engine.supervisor.processes("worker")), ([], [worker]), "its idle worker stays")
-        self.assertFalse(engine.stopping.is_set(), "the engine stays")
+        engine = service.Service()
+        self.addCleanup(engine.live.stop)
+        with mock.patch("time.monotonic", return_value=time.monotonic() + 24 * 3600):
+            engine.tend()  # no holder, no page, nothing to do, a day on
+        self.assertFalse(engine.stopping.is_set(), "the viewer stays")
         sent: list[dict] = []
         engine.handle({"op": "stop"}, sent.append)
         self.assertEqual(sent, [{"ok": True}])
         self.assertTrue(engine.stopping.is_set())
 
     def test_an_engine_whose_door_is_gone_stops_and_one_whose_door_stands_stays(self) -> None:
-        from cad_server.engine import daemon
+        from cad_server.engine import service
 
         folder = Path(tempfile.mkdtemp(prefix="door-"))
         self.addCleanup(shutil.rmtree, folder, True)
         door = folder / "engine.door"
         door.write_bytes(b"")
-        engine = daemon.Daemon(cap=1)
+        engine = service.Service()
         engine.reached_by(door)
         with mock.patch("time.monotonic", return_value=time.monotonic() + 24 * 3600):
             engine.tend()
@@ -618,30 +572,30 @@ class NoTimerTest(unittest.TestCase):
         self.assertTrue(engine.stopping.is_set())
 
     def test_it_tends_every_half_minute_unless_a_test_s_computer_says_otherwise(self) -> None:
-        from cad_server.engine import daemon
+        from cad_server.engine import service
 
         with mock.patch.dict(os.environ):
-            os.environ.pop(daemon.TEND_ENV, None)
-            self.assertEqual(daemon.tend_seconds(), daemon.TEND_SECONDS)
-            self.assertEqual(daemon.TEND_SECONDS, 30.0)
+            os.environ.pop(service.TEND_ENV, None)
+            self.assertEqual(service.tend_seconds(), service.TEND_SECONDS)
+            self.assertEqual(service.TEND_SECONDS, 30.0)
             for given, seconds in (("2", 2.0), ("0", 1.0), ("soon", 30.0)):
-                os.environ[daemon.TEND_ENV] = given
-                self.assertEqual(daemon.tend_seconds(), seconds, given)
+                os.environ[service.TEND_ENV] = given
+                self.assertEqual(service.tend_seconds(), seconds, given)
 
     def test_the_plugin_first_catches_up_a_minute_after_the_start_or_two_tendings_on_a_test_s_computer(self) -> None:
         """The install command that updated cad restarted the server and goes on to the plugin in that minute
         (``plugin_catch_up.START_SECONDS``); a test's computer, tending faster, waits as many of its tendings."""
         from cad_server._internal import plugin_catch_up
-        from cad_server.engine import daemon
+        from cad_server.engine import service
 
         with mock.patch.dict(os.environ):
-            os.environ.pop(daemon.TEND_ENV, None)
-            self.assertEqual(daemon.catch_up_seconds(), plugin_catch_up.START_SECONDS)
+            os.environ.pop(service.TEND_ENV, None)
+            self.assertEqual(service.catch_up_seconds(), plugin_catch_up.START_SECONDS)
             self.assertEqual(plugin_catch_up.START_SECONDS, 60.0)
-            engine = daemon.Daemon(cap=1)
+            engine = service.Service()
             self.assertEqual((engine.catching.started, engine.catching.wait), (engine.began, 60.0))
-            os.environ[daemon.TEND_ENV] = "2"
-            self.assertEqual(daemon.catch_up_seconds(), 4.0)
+            os.environ[service.TEND_ENV] = "2"
+            self.assertEqual(service.catch_up_seconds(), 4.0)
 
 
 class BusyTest(unittest.TestCase):
@@ -651,10 +605,9 @@ class BusyTest(unittest.TestCase):
     def test_a_launch_binding_its_server_is_busy_until_it_is_answered(self) -> None:
         import threading
 
-        from cad_server.engine import daemon
+        from cad_server.engine import service
 
-        engine = daemon.Daemon(cap=1)
-        self.addCleanup(engine.supervisor.stop)
+        engine = service.Service()
         binding, release = threading.Event(), threading.Event()
 
         def bind(*_args, **_kwargs):
@@ -670,7 +623,7 @@ class BusyTest(unittest.TestCase):
             except ValueError as error:  # the connection says it (``_serve``)
                 answered.append(str(error))
 
-        with mock.patch.object(daemon, "bind", bind):
+        with mock.patch.object(service, "bind", bind):
             asking = threading.Thread(target=launch)
             asking.start()
             self.assertTrue(binding.wait(30))
@@ -681,121 +634,7 @@ class BusyTest(unittest.TestCase):
         self.assertEqual(engine.status()["busy"], 0)
 
 
-class StandbyStartTest(unittest.TestCase):
-    def test_the_daemon_s_start_stands_one_by_in_its_starter_s_environment(self) -> None:
-        from unittest import mock
-
-        from cad_server.engine import daemon
-        from cad.engine import places
-
-        engine = daemon.Daemon()
-        self.addCleanup(engine.supervisor.stop)
-        asked: list[dict] = []
-        root = places.engine_root()
-        with mock.patch.object(engine.supervisor, "stand", side_effect=lambda *args: asked.append(args)), \
-                mock.patch.dict(os.environ, {"PYTHONPATH": os.pathsep.join((root, "/mine")),
-                                             "CAD_ENGINE_STANDBY": "1"}):
-            engine.stand()
-        self.assertTrue(engine.supervisor.standbys["worker"].enabled)
-        self.assertEqual([service for service, _environment in asked], ["worker"])
-        self.assertEqual(asked[0][1]["PYTHONPATH"], "/mine", "without the engine's folder its starter put first")
-
-    def core(self):
-        """An installation whose own environment has no kernel (the plugin's server alone), its cache a
-        scratch folder, and a fake making gated by the event returned."""
-        import contextlib
-        import dataclasses
-        import io
-        import threading
-
-        from cad_server._internal import base
-
-        scratch = Path(tempfile.mkdtemp(prefix="engine-base-"))
-        self.addCleanup(shutil.rmtree, scratch, True)
-        core = dataclasses.replace(base._own(), kernel=False)
-        go = threading.Event()
-
-        def make(env, recipe, told, *, finish, marker, done):
-            told(recipe.making)
-            go.wait(30)
-            base.interpreter(env).parent.mkdir(parents=True)
-            base.interpreter(env).write_text("", encoding="utf-8")
-            written = {"schema": base.SCHEMA, "key": env.name, "path": []}
-            (env / marker).write_text(json.dumps(written), encoding="utf-8")
-            return written
-
-        stack = contextlib.ExitStack()
-        self.addCleanup(stack.close)
-        stack.enter_context(mock.patch.dict(os.environ, {"CAD_CACHE_DIR": str(scratch), "CAD_ENGINE_STANDBY": "1"}))
-        stack.enter_context(mock.patch.object(base, "MAKING", base.Making()))
-        made = stack.enter_context(mock.patch.object(base, "make", side_effect=make))
-        stack.enter_context(mock.patch.object(base.Installation, "here", return_value=core))
-        stack.enter_context(contextlib.redirect_stderr(io.StringIO()))
-        return core, go, made
-
-    def test_an_engine_with_no_base_makes_none_and_stands_no_standby_until_its_first_need_made_it(self) -> None:
-        # The plugin's server alone, as a host's CAD app installs it: its engine's start makes nothing, and no
-        # standby stands; the first kernel process's start makes the base, and the standby stands once it is made.
-        import threading
-
-        from cad_server._internal import base
-        from cad_server.engine import daemon
-
-        core, go, made = self.core()
-        engine = daemon.Daemon()
-        self.addCleanup(engine.supervisor.stop)
-        stood: list[bool] = []  # whether the base was there each time a standby was asked to stand
-        with mock.patch.object(engine.supervisor, "stand",
-                               side_effect=lambda _service, _env: stood.append(base.complete(base.where(core)) is not None)):
-            engine.stand()
-            self.assertEqual((engine.status()["base"], stood), (None, []), "nothing made, and no standby, at the start")
-            made.assert_not_called()
-            found: list = []
-            asking = threading.Thread(target=lambda: found.append(daemon._places.kernel(make=True)), daemon=True)
-            asking.start()
-            deadline = time.monotonic() + 30
-            while (engine.status()["base"] or {}).get("state") != "making" and time.monotonic() < deadline:
-                time.sleep(0.01)
-            self.assertEqual((engine.status()["base"]["state"], found, stood), ("making", [], []),
-                             "the kernel process's start waits on the making; no standby meanwhile")
-            go.set()
-            asking.join(30)
-            deadline = time.monotonic() + 30
-            while not stood and time.monotonic() < deadline:
-                time.sleep(0.01)
-        self.assertEqual(found[0]["python"], str(base.interpreter(base.where(core))))
-        made.assert_called_once()
-        self.assertEqual(stood, [True], "the standby, once the base is made")
-
-    def test_an_engine_whose_base_is_made_stands_its_standby_at_its_start(self) -> None:
-        from cad_server._internal import base
-        from cad_server.engine import daemon
-
-        core, go, _made = self.core()
-        go.set()
-        base.ensure(core, told=lambda _line: None)  # made already, by an earlier engine
-        engine = daemon.Daemon()
-        self.addCleanup(engine.supervisor.stop)
-        with mock.patch.object(engine.supervisor, "stand") as stand:
-            engine.stand()
-        self.assertEqual([call.args[0] for call in stand.call_args_list], ["worker"])
-
-    def test_with_the_switch_off_none_stands_by_and_none_replaces_one(self) -> None:
-        from unittest import mock
-
-        from cad_server.engine import daemon
-
-        engine = daemon.Daemon()
-        self.addCleanup(engine.supervisor.stop)
-        with mock.patch.object(engine.supervisor, "stand") as stand, \
-                mock.patch.dict(os.environ, {"CAD_ENGINE_STANDBY": "0"}):
-            engine.stand()
-        stand.assert_not_called()
-        self.assertFalse(engine.supervisor.standbys["worker"].enabled,
-                         "no standby to start after an adoption or a fresh worker either")
-
-
-class DaemonEnvironmentTest(unittest.TestCase):
+class ServiceEnvironmentTest(unittest.TestCase):
     """The daemon serves every later client, so the start that starts it does not hand it a
     per-process telemetry switch: those are the person's saved choice's to decide."""
 
@@ -806,7 +645,7 @@ class DaemonEnvironmentTest(unittest.TestCase):
         state, bare = (Path(tempfile.mkdtemp(prefix=prefix)) for prefix in ("state-", "bare-env-"))
         for folder in (state, bare):
             self.addCleanup(shutil.rmtree, folder, True)
-        self.assertTrue(engine_daemon.register(state, sys.executable, str(bare)))
+        self.assertTrue(viewer_service.register(state, sys.executable, str(bare)))
         current = places.current(state)
         self.assertEqual((current["python"], current["prefix"]), (sys.executable, str(bare)))
         self.assertEqual(Path(current["cad"]).parent, state / "installations", "its console script, beside it")
@@ -834,51 +673,6 @@ class DaemonEnvironmentTest(unittest.TestCase):
         self.assertNotIn("DO_NOT_TRACK", captured)
         self.assertNotIn("CAD_TELEMETRY", captured)
 
-    def test_the_daemon_and_its_workers_cache_bytecode_in_the_engine_s_folder_alone(self) -> None:
-        from cad.engine import client, places
-        from cad_server.engine.services import WORKER
-        from cad_server.engine.supervisor import Process
-
-        cache = Path(tempfile.mkdtemp(prefix="engine-bytecode-")).resolve()
-        self.addCleanup(shutil.rmtree, cache, True)
-
-        def started(given: dict[str, str]) -> dict[str, dict[str, str]]:
-            """The environment a daemon is started with from a caller's ``given``, and the one that
-            daemon starts a worker with for a run in ``given``."""
-            found: dict[str, dict] = {}
-
-            class Captured(Exception):
-                pass
-
-            def popen(argv, **kwargs):
-                found["worker" if argv[-1].endswith("worker") else "daemon"] = kwargs["env"]
-                raise Captured
-
-            with mock.patch.object(subprocess, "Popen", popen):
-                with mock.patch.dict(os.environ, given):
-                    if "PYTHONPYCACHEPREFIX" not in given:
-                        os.environ.pop("PYTHONPYCACHEPREFIX", None)
-                    with self.assertRaises(Captured):
-                        client._spawn(None)
-                with mock.patch.dict(os.environ, found["daemon"], clear=True), self.assertRaises(Captured):
-                    script = str(cache / "model.py")
-                    Process.start(WORKER, script, script, dict(given))  # in the daemon, for a run in ``given``
-            return found
-
-        ours = str(cache / places.PYCACHE / places.bytecode_tag())
-        found = started({"CAD_CACHE_DIR": str(cache), "PYTHONDONTWRITEBYTECODE": "1"})
-        for process in ("daemon", "worker"):
-            self.assertEqual(found[process].get("PYTHONPYCACHEPREFIX"), ours, process)
-            self.assertNotIn("PYTHONDONTWRITEBYTECODE", found[process], f"a caller's switch is not the {process}'s")
-        if os.name != "nt":  # a folder's mode bits are POSIX's; Windows' per-user temporary folder is the user's
-            self.assertEqual(stat.S_IMODE(os.stat(ours).st_mode) & 0o077, 0, "this user's alone")
-        given = started({"CAD_CACHE_DIR": str(cache), "PYTHONPYCACHEPREFIX": str(cache / "theirs")})
-        self.assertEqual(given["daemon"]["PYTHONPYCACHEPREFIX"], str(cache / "theirs"), "a prefix given is honoured")
-        if os.name != "nt":
-            os.chmod(ours, 0o777)
-            self.assertEqual(started({"CAD_CACHE_DIR": str(cache)})["daemon"].get("PYTHONDONTWRITEBYTECODE"), "1",
-                             "a folder others can write to is none of the engine's")
-
 
 class SweepTest(unittest.TestCase):
     """``cad server stop`` stops the engine of its engine folder, and ``stop`` and ``status`` take away the
@@ -887,11 +681,11 @@ class SweepTest(unittest.TestCase):
     def setUp(self) -> None:
         self.state = Path(tempfile.mkdtemp(prefix="eng-", dir="/tmp" if os.name != "nt" else None)).resolve()
         self.addCleanup(shutil.rmtree, self.state, True)
-        self.env = engine_daemon.watched({**os.environ, "PYTHONPATH": str(SRC), "CAD_ENGINE_DIR": str(self.state)},
+        self.env = viewer_service.watched({**os.environ, "PYTHONPATH": str(SRC), "CAD_ENGINE_DIR": str(self.state)},
                                          self.addCleanup, started=False)
 
     def cli(self, *args: str) -> subprocess.CompletedProcess:
-        return engine_daemon.run([sys.executable, "-m", "cad_server.engine", *args], env=self.env)
+        return viewer_service.run([sys.executable, "-m", "cad_server.engine", *args], env=self.env)
 
     @unittest.skipIf(os.name == "nt", "a door is a POSIX daemon's")
     def test_a_dead_server_s_door_and_lock_are_removed_and_said(self) -> None:
@@ -905,52 +699,45 @@ class SweepTest(unittest.TestCase):
         lock.write_text("", encoding="utf-8")
         done = self.cli("status")
         self.assertEqual(done.returncode, 0, done.stderr)
-        self.assertEqual(done.stdout.strip(), "the cad server is not running: run `cad server start`")
+        self.assertEqual(done.stdout.strip(), "viewer    not running (`cad viewer` starts it)\nworkers   0 of "
+                         + done.stdout.strip().rpartition(" of ")[2])
         self.assertIn(f"removed stale engine file {path}", done.stderr)
         self.assertIn(f"removed stale engine file {lock}", done.stderr)
         self.assertEqual(list(self.state.iterdir()), [])
         os.mkfifo(path, 0o600)
         done = self.cli("stop")
-        self.assertEqual((done.returncode, done.stdout), (0, "the cad server is not running\n"), done.stderr)
+        self.assertEqual((done.returncode, done.stdout), (0, "nothing was running\n"), done.stderr)
         self.assertEqual(done.stderr, f"removed stale engine file {path}\n", "a swept file a line on stderr")
 
-    def test_a_command_finds_no_server_until_cad_server_start_starts_one(self) -> None:
-        """No command but ``cad server start`` starts a server: one that needs it says so in one line (exit 1;
-        ``not_running``, and the command that starts it, under ``--json``), ``status`` that none runs (exit 0),
-        ``stop`` that none ran (exit 0). A start says what it did: a second does nothing."""
+    def test_a_command_finds_no_viewer_until_one_starts_it_and_the_earlier_spellings_answer_in_a_line(self) -> None:
+        """A command that needs the viewer says so in one line (exit 1; ``not_running``, and the command that starts
+        it, under ``--json``); ``cad status`` that none runs (exit 0), ``cad stop`` that nothing ran (exit 0). ``cad
+        server start``, kept for earlier releases, starts it and exits 0; ``cad server stop`` and ``cad server
+        status`` answer in one line (exit 2), running nothing."""
         from cad.engine.client import NOT_RUNNING
-        from cad.engine.previous import version
 
         own = Path(tempfile.mkdtemp(prefix="own-"))
         self.addCleanup(shutil.rmtree, own, True)
         self.env.update(CAD_STATE_DIR=str(own / "state"), CAD_CACHE_DIR=str(own / "cache"), DO_NOT_TRACK="1")
 
         def cad(*args: str) -> tuple[int, str, str]:
-            done = engine_daemon.run([sys.executable, "-m", "cad_server.cli", *args], env=self.env)
+            done = viewer_service.run([sys.executable, "-m", "cad_server.cli", *args], env=self.env)
             return done.returncode, done.stdout, done.stderr
 
-        unknown = "00000000-0000-5000-8000-000000000000"
-        self.assertEqual(cad("server", "status"), (0, f"{NOT_RUNNING}\n", ""))
-        # The short form, the skill text of 0.10.0 to 0.11.11's, runs nothing: it names the command that does it.
-        self.assertEqual(cad("status"), (2, "", "cad: 'cad status' is 'cad server status' now; 'cad server --help' says "
-                                                "its options\n"))
-        self.assertEqual(cad("server", "status", "--json")[:2], (0, "null\n"))
-        self.assertEqual(cad("viewer", unknown), (1, "", f"cad viewer: {NOT_RUNNING}\n"))
-        # A client build of its own: a checkout's apps/web is built on one computer and not on another (CI).
-        (own / "dist").mkdir()
-        (own / "dist" / "index.html").write_text("<!doctype html>\n", encoding="utf-8")
-        code, out, _err = cad("viewer", unknown, "--json", "--dist", str(own / "dist"))
-        self.assertEqual((code, json.loads(out)), (1, {"ok": False, "error": NOT_RUNNING, "reason": "not_running",
-                                                       "next": ["cad server start"]}))
-        self.assertEqual(list(self.state.iterdir()), [], "nothing started a server")
-        said = f"the cad server (cad {version()})"
-        self.assertEqual(cad("server", "start"), (0, f"started {said}\n", ""))
-        self.assertEqual(cad("server", "start"), (0, f"{said} is already running\n", ""))
-        self.assertEqual(cad("inspect", unknown)[0], 2, "the server answers: a document it does not hold")
-        self.assertEqual(cad("server", "stop")[0], 0)
-        self.assertEqual(cad("server", "stop"), (0, "the cad server is not running\n", ""))
-        self.assertEqual(cad("stop")[0], 2, "the short form runs nothing")
-        self.assertEqual(cad("server", "status"), (0, f"{NOT_RUNNING}\n", ""))
+        code, out, _err = cad("status")
+        self.assertEqual((code, out.splitlines()[0]), (0, "viewer    not running (`cad viewer` starts it)"))
+        self.assertEqual(json.loads(cad("status", "--json")[1])["viewer"], None)
+        for form in ("stop", "status"):
+            self.assertEqual(cad("server", form), (2, "", f"cad server {form}: 'cad server {form}' is 'cad {form}' now; "
+                                                          f"'cad {form} --help' says its options\n"))
+        self.assertEqual(NOT_RUNNING, "the cad viewer is not running: run `cad viewer`")
+        self.assertEqual(list(self.state.iterdir()), [], "nothing started a viewer")
+        code, out, err = cad("server", "start")
+        self.assertEqual(code, 0, err)
+        self.assertIn("cad: builds no longer need a server; this started the viewer", err)
+        self.assertEqual(cad("server", "start")[0], 0)
+        self.assertEqual(cad("stop")[0], 0)
+        self.assertEqual(cad("stop"), (0, "nothing was running\n", ""))
 
     def test_a_start_s_wait_takes_a_door_gone_for_the_server_gone_whoever_holds_the_lock(self) -> None:
         """What a start waits for once it told an older server to stop (``client.wait_gone`` with ``leave``): its door
@@ -978,22 +765,17 @@ class SweepTest(unittest.TestCase):
         own = Path(tempfile.mkdtemp(prefix="own-"))
         self.addCleanup(shutil.rmtree, own, True)
         self.env.update(CAD_STATE_DIR=str(own / "state"), CAD_CACHE_DIR=str(own / "cache"), DO_NOT_TRACK="1")
-        older = subprocess.Popen([sys.executable, "-c", "from cad_server.engine import daemon; daemon.version = lambda: "
-                                  "'0.0.1'; raise SystemExit(daemon.main([]))"], env=self.env, stdin=subprocess.DEVNULL,
+        older = subprocess.Popen([sys.executable, "-c", "from cad_server.engine import service; service.version = lambda: "
+                                  "'0.0.1'; raise SystemExit(service.main([]))"], env=self.env, stdin=subprocess.DEVNULL,
                                  stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        self.addCleanup(engine_daemon.reap, older)
+        self.addCleanup(viewer_service.reap, older)
         with mock.patch.dict(os.environ, {"CAD_ENGINE_DIR": str(self.state)}):
             deadline = time.monotonic() + 60
             while (found := client._connect()) is None:
                 self.assertLess(time.monotonic(), deadline, "the older server's door answered")
                 time.sleep(0.05)
             found.close()
-        refused = engine_daemon.run([sys.executable, "-m", "cad_server.cli", "viewer", "00000000-0000-5000-8000-000000000000"],
-                                    env=self.env)
-        self.assertEqual((refused.returncode, refused.stderr),
-                         (1, f"cad viewer: cad here is {version()}; the running server is 0.0.1: install cad 0.0.1, or run "
-                             f"`cad server start` to run {version()}'s server\n"))
-        theirs = engine_daemon.run([sys.executable, "-c", "from cad.engine.client import request; "
+        theirs = viewer_service.run([sys.executable, "-c", "from cad.engine.client import request; "
                                     "print(request({'op': 'pid'})['pid'])"], env=self.env)
         self.assertEqual(theirs.stdout.split(), [str(older.pid)], "a person's own Python reaches it")
         starts = [subprocess.Popen([sys.executable, "-m", "cad_server.cli", "server", "start"], env=self.env,
@@ -1004,16 +786,16 @@ class SweepTest(unittest.TestCase):
         self.assertLessEqual(said, {f"started the cad server (cad {version()})\n",
                                     f"the cad server (cad {version()}) is already running\n"})
         self.assertEqual(older.wait(timeout=60), 0, "the older server stopped")
-        answer = engine_daemon.run([sys.executable, "-c", "from cad.engine.client import request; "
+        answer = viewer_service.run([sys.executable, "-c", "from cad.engine.client import request; "
                                     "print(request({'op': 'pid'})['pid'])"], env=self.env)
         deadline = time.monotonic() + 30
-        while (alive := [pid for role, pid in engine_daemon._processes(self.env)
-                         if role == "daemon" and engine_daemon._alive(pid)]) != [int(answer.stdout)]:
+        while (alive := [pid for role, pid in viewer_service._processes(self.env)
+                         if role == "viewer" and viewer_service._alive(pid)]) != [int(answer.stdout)]:
             self.assertLess(time.monotonic(), deadline, f"one server alone, {answer.stdout.strip()}: {alive}")
             time.sleep(0.05)
         with mock.patch.dict(os.environ, {"CAD_STATE_DIR": self.env["CAD_STATE_DIR"]}):
             self.assertEqual(started.read(), {"release": version(), "before": "0.0.1"})
-        engine_daemon.run([sys.executable, "-m", "cad_server.cli", "server", "stop"], env=self.env)
+        viewer_service.run([sys.executable, "-m", "cad_server.cli", "stop"], env=self.env)
 
 
 class TendTest(unittest.TestCase):
@@ -1023,14 +805,14 @@ class TendTest(unittest.TestCase):
         from cad.engine.previous import version
         from cad_server import updates
         from cad_server._internal import auto_update
-        from cad_server.engine import daemon
+        from cad_server.engine import service
 
         engine = mock.Mock(address=None, door=None, draining=False, worked=5.0, began=5.0, last=5.0)
         engine.stopping.is_set.return_value = False
         engine.working.return_value = False
-        with mock.patch.object(updates, "refresh") as refresh, mock.patch.object(daemon, "_send_counts"), \
+        with mock.patch.object(updates, "refresh") as refresh, mock.patch.object(service, "_send_counts"), \
                 mock.patch.object(auto_update, "restart") as restart, mock.patch.object(auto_update, "trigger") as trigger:
-            daemon.Daemon.tend(engine)
+            service.Service.tend(engine)
         refresh.assert_called_once_with()
         restart.assert_not_called(), trigger.assert_not_called()
         self.assertEqual(engine.handover.tend.call_args.args[0], version(), "the bridge's, named by this release")
@@ -1043,7 +825,7 @@ class TendTest(unittest.TestCase):
         moment (``setup.QUIET_SECONDS``)."""
         from cad_server import updates
         from cad_server.cli import setup
-        from cad_server.engine import daemon
+        from cad_server.engine import service
 
         now = time.monotonic()
         for working, worked in ((True, now - 3600.0), (False, now - 1.0), (True, now)):
@@ -1052,8 +834,8 @@ class TendTest(unittest.TestCase):
                                    last=now)
                 engine.stopping.is_set.return_value = False
                 engine.working.return_value = working
-                with mock.patch.object(updates, "refresh") as refresh, mock.patch.object(daemon, "_send_counts"):
-                    daemon.Daemon.tend(engine)
+                with mock.patch.object(updates, "refresh") as refresh, mock.patch.object(service, "_send_counts"):
+                    service.Service.tend(engine)
                 refresh.assert_called_once_with()
                 engine.caught_up.assert_called_once_with()
                 engine.handover.tend.assert_called_once()
@@ -1062,18 +844,18 @@ class TendTest(unittest.TestCase):
                            began=now - 7200.0, last=now)
         engine.stopping.is_set.return_value = False
         engine.working.return_value = False
-        with mock.patch.object(updates, "refresh"), mock.patch.object(daemon, "_send_counts"):
-            daemon.Daemon.tend(engine)
+        with mock.patch.object(updates, "refresh"), mock.patch.object(service, "_send_counts"):
+            service.Service.tend(engine)
         self.assertIs(engine.bridge.tend.call_args.kwargs["quiet"], True, "a page's asking since is no command")
 
     def test_a_server_that_stops_looks_after_nothing_of_the_update(self) -> None:
         from cad_server import updates
-        from cad_server.engine import daemon
+        from cad_server.engine import service
 
         engine = mock.Mock(address=None, door=None, draining=True)
         engine.stopping.is_set.return_value = False
-        with mock.patch.object(updates, "refresh") as refresh, mock.patch.object(daemon, "_send_counts"):
-            daemon.Daemon.tend(engine)
+        with mock.patch.object(updates, "refresh") as refresh, mock.patch.object(service, "_send_counts"):
+            service.Service.tend(engine)
         self.assertEqual((refresh.call_count, engine.caught_up.call_count), (0, 0))
 
 
@@ -1085,7 +867,7 @@ class DrainTest(unittest.TestCase):
         import threading
         import types
 
-        from cad_server.engine.daemon import Daemon
+        from cad_server.engine.service import Service
 
         busy, looked, asked = threading.Event(), threading.Event(), [0]
         busy.set()
@@ -1100,7 +882,7 @@ class DrainTest(unittest.TestCase):
         engine = types.SimpleNamespace(busy_lock=threading.Lock(), draining=False, stopping=threading.Event(),
                                        working=working, door=mock.Mock(), listener=None, checks=mock.Mock())
         engine.door.close.side_effect = lambda: done.append("door")
-        Daemon.drain(engine, then=lambda: done.append("then"))
+        Service.drain(engine, then=lambda: done.append("then"))
         self.assertTrue(engine.draining)
         self.assertTrue(looked.wait(10), "it looks again and again while a build is in flight")
         self.assertEqual((engine.stopping.is_set(), done), (False, []), "a build in flight: not stopped")
@@ -1118,7 +900,7 @@ class OwnFilesTest(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.state, True)
         own = Path(tempfile.mkdtemp(prefix="own-"))
         self.addCleanup(shutil.rmtree, own, True)
-        self.env = engine_daemon.watched({**os.environ, "PYTHONPATH": str(SRC), "CAD_ENGINE_DIR": str(self.state),
+        self.env = viewer_service.watched({**os.environ, "PYTHONPATH": str(SRC), "CAD_ENGINE_DIR": str(self.state),
                                           "CAD_STATE_DIR": str(own / "state"), "CAD_CACHE_DIR": str(own / "cache"),
                                           "CAD_ENGINE_STANDBY": "0"}, self.addCleanup, started=False)
         patch = mock.patch.dict(os.environ, {"CAD_ENGINE_DIR": str(self.state)})
@@ -1128,7 +910,7 @@ class OwnFilesTest(unittest.TestCase):
     def started(self) -> subprocess.Popen:
         from cad.engine import client
 
-        server = subprocess.Popen([sys.executable, "-m", "cad_server.engine.daemon"], env=self.env,
+        server = subprocess.Popen([sys.executable, "-m", "cad_server.engine.service"], env=self.env,
                                   stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         self.addCleanup(lambda: server.poll() is None and server.kill())
         deadline = time.monotonic() + 60
@@ -1234,19 +1016,19 @@ class StateDirSpellingTest(unittest.TestCase):
         dotted = f"{state / 'sub'}{os.sep}..{os.sep}{engine}{os.sep}"  # a `..` and a trailing separator
         plain = str(state / engine)
         env = {**os.environ, "PYTHONPATH": str(SRC)}
-        dotted_env = engine_daemon.watched({**env, "CAD_ENGINE_DIR": dotted}, self.addCleanup)
-        plain_env = engine_daemon.watched({**env, "CAD_ENGINE_DIR": plain}, self.addCleanup)
-        self.addCleanup(engine_daemon.run, [sys.executable, "-m", "cad_server.engine", "stop"], env=plain_env)
+        dotted_env = viewer_service.watched({**env, "CAD_ENGINE_DIR": dotted}, self.addCleanup)
+        plain_env = viewer_service.watched({**env, "CAD_ENGINE_DIR": plain}, self.addCleanup)
+        self.addCleanup(viewer_service.run, [sys.executable, "-m", "cad_server.engine", "stop"], env=plain_env)
         probe = "from cad.engine.client import request; print(request({'op': 'status'})['pid'])"
-        started = engine_daemon.run([sys.executable, "-c", probe], env=dotted_env)
+        started = viewer_service.run([sys.executable, "-c", probe], env=dotted_env)
         self.assertEqual(started.returncode, 0, started.stderr)
         with mock.patch.dict(os.environ, {"CAD_ENGINE_DIR": plain}):
             found = client.request({"op": "status"}, start=False)
             address = places.address()
         self.assertIsNotNone(found, "the plain spelling reaches the server the dotted one started")
         self.assertEqual(str(found["pid"]), started.stdout.split()[-1])
-        done = engine_daemon.run([sys.executable, "-m", "cad_server.engine", "stop"], env=plain_env)
-        self.assertEqual((done.returncode, done.stdout), (0, f"stopped the cad server at {address}\n"), done.stderr)
+        done = viewer_service.run([sys.executable, "-m", "cad_server.engine", "stop"], env=plain_env)
+        self.assertEqual((done.returncode, done.stdout), (0, f"stopped the viewer at {address}\n"), done.stderr)
         with mock.patch.dict(os.environ, {"CAD_ENGINE_DIR": dotted}):
             self.assertIsNone(client.request({"op": "status"}, start=False), "stopped under either spelling")
 
@@ -1283,37 +1065,24 @@ class InstallationTest(unittest.TestCase):
         self.assertNotIn("", found, "the probe said no door")
 
 
-class PoolExitTest(unittest.TestCase):
-    def test_a_pool_process_exits_when_its_engine_dies_without_cleaning_up(self) -> None:
-        probe = ("import os; from cad.engine.serve import Mesher; mesher = Mesher('processes', workers=1); "
-                 "print(mesher.processes().submit(os.getpid).result(), flush=True); os._exit(0)")
-        done = engine_daemon.run([sys.executable, "-c", probe], env={**os.environ, "PYTHONPATH": str(SRC)})
-        self.assertEqual(done.returncode, 0, done.stderr)
-        orphan = int(done.stdout.split()[-1])
-        deadline = time.monotonic() + 30
-        while engine_daemon._alive(orphan):
-            self.assertLess(time.monotonic(), deadline, "the pool process outlived the process that started it")
-            time.sleep(0.05)
-
-
 class ListenTest(unittest.TestCase):
     def test_a_taken_port_is_refused_by_name_and_leaves_no_pool_or_recorder_behind(self) -> None:
         import socket
         from unittest import mock
 
         from cad_server._internal import engine_host
-        from cad_server.engine import daemon
+        from cad_server.engine import service
 
         taken = socket.socket()
         self.addCleanup(taken.close)
         taken.bind(("127.0.0.1", 0))
         taken.listen()
         port = taken.getsockname()[1]
-        for engine, request in ((daemon.Daemon(), {"port": port}), (daemon.Daemon(port=port), {})):
-            with mock.patch("cad.engine.serve.Mesher") as mesher, mock.patch.object(daemon, "HTTP_FACTORY", listener), \
-                    mock.patch.object(daemon, "_answers", return_value=False), mock.patch.object(daemon, "_note"):
+        for engine, request in ((service.Service(), {"port": port}), (service.Service(port=port), {})):
+            with mock.patch("cad.engine.serve.Mesher") as mesher, mock.patch.object(service, "HTTP_FACTORY", listener), \
+                    mock.patch.object(service, "_answers", return_value=False), mock.patch.object(service, "_note"):
                 # The listen tried (no probe answered first): the server it made fails its bind.
-                with self.assertRaisesRegex(daemon.PortHeld,
+                with self.assertRaisesRegex(service.PortHeld,
                                             f"^port {port} is held by .+: stop it, or pass another --port$"):
                     engine.serve(request)
             mesher.return_value.stop.assert_called_once_with()
@@ -1325,200 +1094,6 @@ class ListenTest(unittest.TestCase):
         with mock.patch("cad_server.viewer.engine_app.EngineApp") as app, self.assertRaises(OSError):
             engine_host.http_factory(mock.Mock(), "127.0.0.1", port)
         app.return_value.close.assert_called_once_with()
-
-
-class DaemonServerTest(daemon_fixtures.DaemonCase):
-    """What the server serves of a build through the daemon, and its own start and stop."""
-
-    def test_a_snapshot_of_a_job_draws_a_memory_model_without_an_intermediate_document(self) -> None:
-        address = self._bare()
-        self.built("bracket")
-        packet = {"input": address, "jobs": [{"outputs": [
-            {"path": str(self.folder / "bracket.png"), "width": 200, "height": 150}]}]}
-        drawn = self.cli("snapshot", "--job", json.dumps(packet))
-        self.assertEqual(drawn.returncode, 0, drawn.stderr)
-        from PIL import Image
-
-        with Image.open(self.folder / "bracket.png") as picture:
-            self.assertEqual(picture.size, (200, 150))
-        # The picture beside the model's own .xbf, which its build wrote: nothing written for the snapshot.
-        self.assertEqual(sorted(path.name for path in self.folder.iterdir()), ["bracket.png", "bracket.py", "bracket.xbf"])
-
-    def test_a_served_xbf_is_its_model_and_follows_its_runs(self) -> None:
-        """A model's .xbf opened by its path is the model, live while its worker holds the build: the page's id is the
-        model's, a run that changes it moves the page's version (its file's), and its bytes are the build's."""
-        self.script = self.folder / "pair.py"
-        self.script.write_text(textwrap.dedent(PAIR.format(size=10)), encoding="utf-8")
-        self.assertEqual(self.run_script("pair.py").returncode, 0)
-        served = self.cli("serve", "XBF/pair.xbf")
-        self.assertEqual(served.returncode, 0, served.stderr)
-        from urllib.parse import urlsplit, parse_qs
-        url = urlsplit(served.stdout.strip())
-        base, query = f"{url.scheme}://{url.netloc}", parse_qs(url.query)
-        ident, token = url.path.strip("/"), query["token"][0]
-
-        def shown() -> tuple[str, dict]:
-            """The version and the parts' keys by name a page reads in the document's bytes (its read's file)."""
-            from cad.engine import document
-
-            name = get_json(f"{base}/api/documents/{ident}", token)["files"][0]["name"]
-            request = urllib.request.Request(f"{base}/api/documents/{ident}/file?name={name}",
-                                             headers={"Authorization": "Bearer " + token})
-            with urllib.request.urlopen(request, timeout=120) as response:
-                data, version = response.read(), response.headers["x-cad-version"]
-            loaded = document.Loaded(Path("pair.xbf"), document.read_bytes(data))
-            return version, {p.name: p.key for p in loaded.prototypes}
-
-        version, before = shown()
-        self.assertEqual(version, get_json(f"{base}/api/documents/{ident}", token)["files"][0]["version"])
-        self.script.write_text(textwrap.dedent(PAIR.format(size=12)), encoding="utf-8")
-        ran = self.run_script("pair.py")
-        self.assertEqual(ran.returncode, 0, ran.stderr)
-        from cad.engine.ids import file_id
-
-        self.assertEqual(ident, file_id(self.folder / "XBF/pair.xbf"), "the model's id, its .xbf's")
-        now, after = shown()
-        self.assertNotEqual(now, version, "its bytes are the run's, of another version")
-        self.assertEqual(now, get_json(f"{base}/api/documents/{ident}", token)["files"][0]["version"])
-        self.assertNotEqual(after["block"], before["block"])
-        self.assertEqual(after["peg"], before["peg"])
-
-    def test_the_viewer_hears_the_build_before_a_derived_file_is_written(self) -> None:
-        # An STL writer held until the test lets it go, put in place in the worker by the model's own module.
-        gate = self.folder / "gate"
-        gate.touch()  # the first build writes at once
-        slow = textwrap.dedent("""
-            import os, time
-            from cad.engine import export
-
-            if not getattr(export, "slow", False):
-                class Slow(type(export.KINDS["stl"])):
-                    def write(self, view, path):
-                        while not os.path.exists(GATE_PATH):
-                            time.sleep(0.01)
-                        super().write(view, path)
-
-                given = export.KINDS["stl"]
-                export.KINDS["stl"] = Slow(given.name, given.suffixes, given.writer, given.atomic)
-                export.slow = True
-        """).replace("GATE_PATH", repr(str(gate))) + textwrap.dedent(PAIR).replace('@model("XBF/pair.xbf")', '@model("XBF/pair.xbf")\n@stl("pair.stl")').replace(
-            "import model", "import model, stl")
-        self.script = self.folder / "pair.py"
-        self.script.write_text(slow.format(size=10), encoding="utf-8")
-        self.assertEqual(self.run_script("pair.py").returncode, 0)
-        served = self.cli("serve", "XBF/pair.xbf")
-        from urllib.parse import urlsplit, parse_qs
-        url = urlsplit(served.stdout.strip())
-        base, query = f"{url.scheme}://{url.netloc}", parse_qs(url.query)
-        ident, token = url.path.strip("/"), query["token"][0]
-        from tests.python.support.event_stream import Events
-
-        stream = Events(url.port, f"/api/events?doc={ident}", headers={"Authorization": f"Bearer {token}"})
-        self.addCleanup(stream.close)
-        idle = stream.until(lambda name, data: name == "document")[1]["version"]
-        stl = self.folder / "pair.stl"
-        written = stl.stat().st_mtime_ns
-        self.script.write_text(slow.format(size=12), encoding="utf-8")
-        gate.unlink()
-        self.addCleanup(gate.touch)  # however the test ends, the writer is let go before the build is waited on
-        building = subprocess.Popen([sys.executable, "pair.py"], cwd=self.folder, env=self.env,
-                                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        self.addCleanup(building.wait)
-        # Its .xbf's page is the model's: its stream says the build as it goes, the STL held.
-        stream.until(lambda name, data: name == "build" and (data.get("progress") or {}).get("stage") == "write"
-                     and data["progress"].get("detail") == "pair.stl", patience=300)
-        self.assertEqual(stl.stat().st_mtime_ns, written, "the page heard the build before the STL was written")
-        gate.touch()
-        self.assertEqual(building.wait(timeout=300), 0)
-        self.assertNotEqual(stl.stat().st_mtime_ns, written)
-        self.assertNotEqual(get_json(f"{base}/api/documents/{ident}", token)["version"], idle)
-
-    def test_exports_and_a_model_s_document_through_the_daemon(self) -> None:
-        self.script = self.folder / "pair.py"
-        self.script.write_text(textwrap.dedent(PAIR.format(size=10)), encoding="utf-8")
-        self.assertEqual(self.run_script("pair.py").returncode, 0)
-        done = self.cli("export", "XBF/pair.xbf", "pair.glb", "pair.step")
-        self.assertEqual(done.returncode, 0, done.stderr)
-        workers = json.loads(self.cli("status", "--json").stdout)["workers"]
-        self.assertEqual(([Path(row["script"]).name for row in self.mine(workers)],
-                          [row["script"] for row in workers if row["script"] == "documents"]), (["pair.py"], []),
-                         "an export of an .xbf by its path reads the file in the command: no worker started for it")
-        done = self.cli("export", "pair.step", "back.xbf")
-        self.assertEqual(done.returncode, 0, done.stderr)
-        self.assertTrue((self.folder / "back.xbf").is_file())
-        self.assertEqual(self.cli("export", "pair.glb", "x.step").returncode, 2, "a mesh is no source")
-        self.assertEqual(self.cli("export", "pair.py::pair", "x.step").returncode, 2, "a script is no source")
-        (self.folder / "plug.py").write_text(textwrap.dedent(PLUG), encoding="utf-8")
-        built = self.run_script("plug.py")
-        self.assertEqual(built.returncode, 0, built.stderr)
-        self.assertTrue((self.folder / "plug.stl").is_file())
-        # From Python: the model's document and shape, asked of the worker that holds them.
-        probe = textwrap.dedent("""
-            import json, plug
-            report = plug.plug.build().models[0]
-            handle = plug.plug()
-            print(json.dumps({"bodies": report["bodies"], "name": handle.shape.label,
-                              "volume": round(handle.shape.volume, 3)}))
-        """)
-        done = engine_daemon.run([sys.executable, "-c", probe], cwd=self.folder, env=self.env)
-        self.assertEqual(done.returncode, 0, done.stderr)
-        found = json.loads(done.stdout.strip().splitlines()[-1])
-        self.assertEqual(found["bodies"], {"plug.py::plug": "loaded"}, "the script's warm worker, by its key")
-        self.assertEqual(found["name"], "plug")
-        self.assertAlmostEqual(found["volume"], 8 - 3.14159265 * 0.25 * 2, places=2)
-
-    def test_a_build_with_no_page_starts_no_meshing_process(self) -> None:
-        """``python model.py`` serves its document, so the daemon starts its server; the meshing
-        pool waits for a page, a view or a mesh: the daemon's only child is the worker (with no
-        standby, ``CAD_ENGINE_STANDBY=0``)."""
-        self.own()
-        env = {name: value for name, value in self.env.items() if name != "CAD_ENGINE_MESH"}
-        env["CAD_ENGINE_STANDBY"] = "0"
-        self.stopped(self.state, self.env)
-        engine_daemon.start(env)  # the server reads its environment as it starts
-        self.script.write_text(textwrap.dedent(MODEL.format(size=3)), encoding="utf-8")
-        done = self.run_script("block.py", env=env)
-        self.assertEqual(done.returncode, 0, done.stderr)
-        self.assertIn("  view: http://127.0.0.1:", done.stdout, "the build registered its page")
-        status = json.loads(self.cli("status", "--json", env=env).stdout)
-        children = []
-        for path in Path(env[engine_daemon.JOURNAL]).glob("*-*.txt"):
-            role, _, pid = path.stem.partition("-")
-            first = path.read_text(encoding="utf-8").split("\n", 1)[0]
-            if pid.isdigit() and f"parent={status['pid']} " in first and engine_daemon._alive(int(pid)):
-                children.append((role, int(pid)))
-        self.assertEqual(children, [("worker", status["workers"][0]["pid"])])
-        self.assertIsNone(status["standby"])
-
-    def test_warming_starts_the_server_before_any_document(self) -> None:
-        """What the viewer asks at its launch (``{"op": "warm"}``): the daemon, its server and the
-        processes a first document waits on, started with no document served; asked again, nothing more."""
-        self.own()
-        probe = ("import json; from cad.engine.client import request; "
-                 "print(json.dumps([request({'op': 'warm'}), request({'op': 'warm'}), request({'op': 'status'})]))")
-        done = engine_daemon.run([sys.executable, "-c", probe], cwd=self.folder, env=self.env)
-        self.assertEqual(done.returncode, 0, done.stderr)
-        first, again, status = json.loads(done.stdout.strip().splitlines()[-1])
-        self.assertEqual((first, again), ({"ok": True}, {"ok": True}))
-        self.assertTrue(status["serving"]["url"].startswith("http://127.0.0.1:"))
-        self.assertEqual(status["serving"]["documents"], [])
-
-    @unittest.skipIf(os.name == "nt", "a terminate signal is POSIX's")
-    def test_a_terminated_daemon_stops_as_stop_does(self) -> None:
-        import signal
-
-        self.own()
-
-        probe = ("import json; from cad.engine.client import request; request({'op': 'warm'}); "
-                 "print(request({'op': 'status'})['pid'])")
-        done = engine_daemon.run([sys.executable, "-c", probe], cwd=self.folder, env=self.env)
-        self.assertEqual(done.returncode, 0, done.stderr)
-        pid = int(done.stdout.split()[-1])
-        os.kill(pid, signal.SIGTERM)
-        deadline = time.monotonic() + 30
-        while engine_daemon._alive(pid) or any(self.state.glob("*.door")):
-            self.assertLess(time.monotonic(), deadline, "the daemon shut down and removed its door")
-            time.sleep(0.05)
 
 
 if __name__ == "__main__":

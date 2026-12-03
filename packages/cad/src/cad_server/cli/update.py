@@ -1,5 +1,5 @@
 """``cad update`` -- cad, and only cad, updated now to the newest release, by the server that runs
-(``{"op": "update"}``, ``Daemon.update``): it asks PyPI for the newest release that is not yanked
+(``{"op": "update"}``, ``Service.update``): it asks PyPI for the newest release that is not yanked
 and, where it is newer, begins cad's own update at once (``cad_server._internal.auto_update``: ``asked``, ``begin``),
 even with automatic updates off; where nothing is newer, it says so. What is installed is the newest release the
 person's uv takes, a new major version too. Where PyPI cannot be reached, the update runs all the same, and says what
@@ -53,8 +53,8 @@ NOT_A_TOOL = ("refused: this cad is not a global install, so it does not update 
 AGAIN = "cad: the update could not finish in place, so cad is being installed again"
 REPAIRING = ("the update of cad {was} could not finish in place, so cad is being installed again: run `cad --version` "
              "in a few minutes to see where it ended{log}")
-OLD_SERVER = ("the cad server running cannot update cad: run `cad server stop`, then `cad server start`, then "
-              "`cad update` again")
+OLD_SERVER = ("the cad viewer running cannot update cad: run `cad stop`, then `cad viewer`, then `cad update` "
+              "again")
 
 
 def build_parser(prog: str = DEFAULT_PROG) -> argparse.ArgumentParser:
@@ -114,7 +114,7 @@ def main(argv: Sequence[str] | None = None, *, prog: str = DEFAULT_PROG) -> int:
 
 def here(auto_update: Any) -> dict[str, Any]:
     """The update judged and begun in this process, where no server runs: the server's answer to ``{"op": "update"}``
-    in shape (``Daemon.update``), ``since`` the attempt's own ``at``. The helper is told to start no server."""
+    in shape (``Service.update``), ``since`` the attempt's own ``at``. The helper is told to start no server."""
     judged = auto_update.asked()
     if "updating" not in judged:
         return judged

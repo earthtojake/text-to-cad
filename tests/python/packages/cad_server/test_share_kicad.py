@@ -29,7 +29,7 @@ from pathlib import Path
 from typing import Any
 from unittest import mock
 
-from tests.python.support import engine_daemon, share_service
+from tests.python.support import viewer_service, share_service
 from tests.python.support.kicad_board import BOARD, MODELS, write_board
 from tests.python.support.kicad_schematic import write_schematic, write_symbol_libraries
 from tests.python.support.paths import SOURCE_PATH, add_sources
@@ -66,7 +66,7 @@ class KiCadShare(unittest.TestCase):
     def setUpClass(cls) -> None:
         from build123d import Box, export_step
 
-        cls.given = engine_daemon.isolate(cls.addClassCleanup)
+        cls.given = viewer_service.isolate(cls.addClassCleanup)
         cls.base = Path(os.path.realpath(tempfile.mkdtemp(prefix="share-kicad-")))
         cls.addClassCleanup(shutil.rmtree, cls.base, True)
         cls.origin = share_service.start(cls.addClassCleanup)
@@ -118,7 +118,7 @@ class KiCadShare(unittest.TestCase):
                 "CAD_UPDATE_CHECK": "0", **NO_PROXY, **more}
 
     def shared(self, target: str, cwd: Path) -> dict[str, Any]:
-        done = engine_daemon.run([sys.executable, "-m", "cad_server.cli", "share", target, "--yes", "--json"],
+        done = viewer_service.run([sys.executable, "-m", "cad_server.cli", "share", target, "--yes", "--json"],
                                  env=self.env(), cwd=cwd)
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
         return json.loads(done.stdout)
@@ -128,7 +128,7 @@ class KiCadShare(unittest.TestCase):
         said, and the folder it wrote."""
         other = Path(tempfile.mkdtemp(prefix="elsewhere-", dir=self.base))
         folder = other / "imported"
-        done = engine_daemon.run([sys.executable, "-m", "cad_server.cli", "import", link, str(folder), "--json"],
+        done = viewer_service.run([sys.executable, "-m", "cad_server.cli", "import", link, str(folder), "--json"],
                                  env=self.env(CAD_STATE_DIR=str(other / "state"), CAD_CACHE_DIR=str(other / "cache"),
                                               CAD_ENGINE_DIR=str(other / "engine")), cwd=other)
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)

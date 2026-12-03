@@ -1,11 +1,11 @@
-"""Running a command that reaches the engine daemon so that, when it does not finish, the test
+"""Running a command that reaches the viewer service so that, when it does not finish, the test
 says why.
 
-A command starts no server (``cad server start`` alone does, ``client.start``): the runner starts one
-for each test file (``scripts/test/unittest_files.py``), and ``start`` one for a test's own engine folder.
-``watched(env, cleanup)`` adds a journal to a test's environment, and starts a server there with it:
-every Python process the test runs and the server starts -- the command, the daemon, the daemon's
-workers -- records itself there (``engine_journal/sitecustomize.py``). ``run``/``communicate`` stand in for
+A command starts no viewer (``cad viewer`` does, ``client.start``): the runner starts one for each test file
+that imports this module (``scripts/test/unittest_files.py``), and ``start`` one for a test's own engine folder.
+``watched(env, cleanup)`` adds a journal to a test's environment, and starts a viewer there with it:
+every Python process the test runs and starts -- the command, the viewer, the scripts' workers -- records itself
+there (``engine_journal/sitecustomize.py``). ``run``/``communicate`` stand in for
 ``subprocess.run``/``Popen.communicate`` with a timeout, and fail early, with the journal,
 the state folder and the command's output in the message, when:
 
@@ -13,9 +13,9 @@ the state folder and the command's output in the message, when:
   holds the command's stdout or stderr, so a plain ``communicate`` would wait for that one;
 - the timeout passes.
 
-The message counts the daemons started and says whether the first one ever listened.
+The message counts the viewers started and says whether the first one ever listened.
 A live caller may still be importing the kernel or building its input shape before it
-asks for a daemon; absence of a daemon is not evidence that the command has hung."""
+asks for a viewer; absence of a viewer is not evidence that the command has hung."""
 
 from __future__ import annotations
 
@@ -31,10 +31,6 @@ import threading
 import time
 from pathlib import Path
 from typing import Any, Callable, Sequence
-
-# seam S1: a suite of the server's builds a run's models through it, as before a script had a worker of its own
-# (``api.SEAM_S1``), so its pages and verbs see what the run built; the children it runs inherit it.
-os.environ["CAD_SEAM_S1"] = "1"
 
 SITE = Path(__file__).resolve().parent / "engine_journal"
 JOURNAL = "CAD_TEST_JOURNAL"
@@ -236,7 +232,7 @@ def communicate(process: subprocess.Popen, env: dict[str, str],
 
 
 def stacks(env: dict[str, str]) -> str:
-    """The stacks the journal holds of every process that died and of each daemon (its own as it
+    """The stacks the journal holds of every process that died and of each viewer (its own as it
     stood): a native fault's (``faulthandler.enable``) and the last periodic dump. Empty when none
     wrote any -- a command that exits failing on its own (a refusal) leaves none."""
     folder = env.get(JOURNAL)
@@ -247,7 +243,7 @@ def stacks(env: dict[str, str]) -> str:
             text = path.read_text(encoding="utf-8", errors="replace").strip()
         except OSError:
             continue
-        if text and (role == "daemon" or not _alive(pid)):
+        if text and (role == "viewer" or not _alive(pid)):
             lines.append(f"--- {role} {pid} ({'alive' if _alive(pid) else 'gone'}): its stacks")
             lines.extend(text.splitlines()[-200:])
     return "\n".join(lines)
@@ -332,7 +328,7 @@ def await_exit(pid: int | None, within: float = 30.0) -> bool:
 
 
 def survivors(env: dict[str, str], within: float = 60.0) -> list[tuple[str, int]]:
-    """Every process the journal of ``env`` names -- the engine daemon, its workers, readers and
+    """Every process the journal of ``env`` names -- the viewer, the workers, readers and
     checks processes, the commands -- awaited gone for up to ``within`` s once the engine was asked
     to stop; those still alive then are killed, so a failing test leaves none behind. The ones it
     found alive, as ``(role, pid)``: a test asserts there are none."""
@@ -362,7 +358,7 @@ def engine_pid(env: dict[str, str]) -> int | None:
 
 
 def report(env: dict[str, str], started: float, read: dict[str, list[bytes]]) -> str:
-    """The daemons started and whether the first listened, every journal entry and stack dump,
+    """The viewers started and whether the first listened, every journal entry and stack dump,
     the state folder, and the command's output so far."""
     zero = time.time() - (time.monotonic() - started)
     lines = []
@@ -374,10 +370,10 @@ def report(env: dict[str, str], started: float, read: dict[str, list[bytes]]) ->
             entries.append((role, pid, text.splitlines()))
     first = lambda item: float(item[2][0].split(" ", 1)[0]) if item[2] else 0.0  # noqa: E731
     entries.sort(key=first)
-    daemons = [entry for entry in entries if entry[0] == "daemon"]
-    listened = [entry for entry in daemons if any(" listening" in line for line in entry[2])]
-    lines.append(f"daemons started: {len(daemons)}; listened: {len(listened)}; first listened: "
-                 + ("none started" if not daemons else "yes" if daemons[0] in listened else "no"))
+    viewers = [entry for entry in entries if entry[0] == "viewer"]
+    listened = [entry for entry in viewers if any(" listening" in line for line in entry[2])]
+    lines.append(f"viewers started: {len(viewers)}; listened: {len(listened)}; first listened: "
+                 + ("none started" if not viewers else "yes" if viewers[0] in listened else "no"))
     for role, pid, text in entries:
         lines.append(f"--- {role} {pid} ({'alive' if _alive(pid) else 'gone'})")
         for line in text:
