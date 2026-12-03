@@ -234,6 +234,9 @@ class ImportTest(Linked):
         self.here = self.base / "here"
         self.here.mkdir()
         self.ident = "B" * 22
+        # cad's own folders, apart: a command holds its lock in the record folder, which is no stage of an import.
+        self.cad = Path(tempfile.mkdtemp(prefix="share-judged-cad-"))
+        self.addCleanup(shutil.rmtree, self.cad, True)
 
     def import_(self, zipped: bytes, *args: str, document: str = "") -> Any:
         self.service.zips[self.ident] = zipped
@@ -242,9 +245,9 @@ class ImportTest(Linked):
                                *args, "--json"], cwd=self.here,
                               env={**os.environ, "PYTHONPATH": SOURCE_PATH, "CAD_SHARE_URL": self.service.url,
                                    "CAD_TELEMETRY": "0", "CAD_UPDATE_CHECK": "0", "PYTHONIOENCODING": "utf-8",
-                                   "CAD_STATE_DIR": str(self.base / "state"),
-                                   "CAD_ENGINE_DIR": str(self.base / "engine"),
-                                   "CAD_CACHE_DIR": str(self.base / "cache"),
+                                   "CAD_STATE_DIR": str(self.cad / "state"),
+                                   "CAD_ENGINE_DIR": str(self.cad / "engine"),
+                                   "CAD_CACHE_DIR": str(self.cad / "cache"),
                                    **NO_PROXY},
                               stdin=subprocess.DEVNULL, capture_output=True, text=True, encoding="utf-8",
                               timeout=viewer_service.TIMEOUT_SECONDS)
