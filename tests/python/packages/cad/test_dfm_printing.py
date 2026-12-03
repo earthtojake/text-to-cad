@@ -18,6 +18,7 @@ import tempfile
 import unittest
 import zipfile
 from pathlib import Path
+from unittest import mock
 
 import build123d as bd
 import numpy as np
@@ -1139,6 +1140,124 @@ class PrinterFileTest(unittest.TestCase):
         self.assertEqual(spelled["printer"], os.path.abspath(path.name), "an unresolved option sent on")
         with self.assertRaisesRegex(ValueError, "--printer is text, not 3"):
             manufacturing.options("stl", "printing", {"printer": 3})
+
+
+class DefaultPrinterTest(unittest.TestCase):
+    """``CAD_PRINTER``: the printer a check takes where none is given, read by the command that asks for it."""
+
+    SETTINGS = PrinterFileTest.SETTINGS
+    setUp = PrinterFileTest.setUp
+    threemf = PrinterFileTest.threemf
+    preset = PrinterFileTest.preset
+
+    @staticmethod
+    def named(path):
+        return mock.patch.dict(os.environ, {"CAD_PRINTER": str(path)})
+
+    @staticmethod
+    def options(process: str = "printing", **given):
+        return manufacturing.options("stl", process, given,
+                                     printer_snapshot=manufacturing.default_printer("stl", process, given))
+
+    def test_the_default_gives_the_volume_and_the_nozzle_and_names_itself_the_source(self) -> None:
+        path = self.threemf(self.SETTINGS)
+        with self.named(path):
+            resolved = self.options()
+            self.assertEqual((resolved["build_volume"], resolved["nozzle"]), ("256x256x250", 0.4))
+            origin = f"printer Test X1 0.4 nozzle (CAD_PRINTER: {path}, bed bounding box)"
+            self.assertEqual(rules.machine_volume(resolved)["origin"], origin)
+            result = check(bd.Box(500, 20, 10, align=A), "bar")
+            self.assertEqual(result.measurements["build_volume"]["volume_origin"], origin)
+            self.assertIn("printing.build_volume", codes(result))
+            self.assertFalse(result.ok)
+            self.assertTrue(check(bd.Box(240, 20, 10, align=A), "bar").ok)
+
+    def test_a_printer_a_build_volume_and_a_nozzle_given_win(self) -> None:
+        default, other = self.threemf(self.SETTINGS), self.threemf({**self.SETTINGS, "printable_height": "100",
+                                                                    "nozzle_diameter": ["0.6"],
+                                                                    "printer_settings_id": "Other"}, "other.3mf")
+        with self.named(default):
+            resolved = self.options(printer=other)
+            self.assertEqual((resolved["build_volume"], resolved["nozzle"]), ("256x256x100", 0.6))
+            self.assertEqual(rules.machine_volume(resolved)["origin"], f"printer Other ({other}, bed bounding box)")
+            resolved = self.options(build_volume="100x100x100", nozzle=0.25)
+            self.assertEqual((resolved["build_volume"], resolved["nozzle"], resolved["printer"]["supplied"]),
+                             ("100x100x100", 0.25, []))
+            self.assertTrue(check(bd.Box(150, 20, 10, align=A), "bar", build_volume="300x300x300").ok)
+
+    def test_unset_or_empty_is_the_assumed_volume(self) -> None:
+        for environment in ({}, {"CAD_PRINTER": ""}):
+            with self.subTest(environment=environment), mock.patch.dict(os.environ, environment):
+                if not environment:
+                    os.environ.pop("CAD_PRINTER", None)
+                resolved = self.options()
+                self.assertTrue(rules.machine_volume(resolved)["origin"].startswith("assumed"))
+                self.assertIsNone(resolved["printer"])
+
+    def test_an_unreadable_default_is_refused_naming_it_never_a_quiet_200_mm(self) -> None:
+        plain = self.root / "plain.3mf"
+        with zipfile.ZipFile(plain, "w") as archive:
+            archive.writestr("3D/3dmodel.model", "<model/>")
+        for path in (self.root / "gone.3mf", plain):
+            with self.subTest(path=path.name), self.named(path):
+                for refused in (lambda: self.options(), lambda: check(bd.Box(10, 10, 10), "box")):
+                    with self.assertRaisesRegex(ValueError, rf"^CAD_PRINTER {re.escape(str(path))} ") as raised:
+                        refused()
+                    self.assertNotIn("--printer", str(raised.exception))
+
+    def test_a_technology_that_is_not_fdm_ignores_it(self) -> None:
+        with self.named(self.root / "gone.3mf"):
+            for technology in ("sla", "sls"):
+                with self.subTest(technology=technology):
+                    resolved = self.options(technology=technology)
+                    self.assertTrue(rules.machine_volume(resolved)["origin"].startswith("assumed"))
+                    self.assertTrue(check(bd.Box(10, 10, 10), "box", technology=technology).ok)
+        with self.named(self.threemf(self.SETTINGS)):
+            snapshot = manufacturing.default_printer("stl", "printing", {})
+            resolved = manufacturing.options("stl", "printing", {"technology": "sla"}, printer_snapshot=snapshot)
+            self.assertIsNone(resolved["printer"])
+            self.assertTrue(rules.machine_volume(resolved)["origin"].startswith("assumed"))
+
+    def test_a_check_of_another_process_reads_nothing(self) -> None:
+        with self.named(self.root / "gone.3mf"):
+            self.assertIsNone(manufacturing.default_printer("step", "cnc", {}))
+            self.assertIsNone(manufacturing.default_printer("dxf", None, {}))
+            self.assertIsNone(manufacturing.default_printer("stl", "printing", {"printer": "x.3mf"}))
+            resolved = manufacturing.options("step", "cnc", {"axes": 3, "material": "aluminum"})
+            self.assertNotIn("printer", resolved)
+            self.assertTrue(check(bd.Box(10, 10, 10), "box", technology="sla").ok)
+
+    def test_the_declared_process_decides_whether_the_default_applies(self) -> None:
+        from bd_materials import metals, plastics
+        from bd_materials.processes import fdm, machined, vat
+
+        with self.named(self.threemf(self.SETTINGS)):
+            snapshot = manufacturing.default_printer("model", None, {})
+            _, resolved, _ = manufacturing.declared("step", [("a", plastics.pla(process=fdm()))], {},
+                                                    printer_snapshot=snapshot)
+            self.assertEqual((resolved["build_volume"], resolved["printer"]["named_by"]), ("256x256x250", "CAD_PRINTER"))
+            _, resolved, _ = manufacturing.declared("step", [("a", plastics.pla(process=fdm()))], {"technology": "sla"},
+                                                    printer_snapshot=snapshot)
+            self.assertIsNone(resolved["printer"])
+            _, resolved, _ = manufacturing.declared("step", [("a", metals.aluminum(process=machined()))], {},
+                                                    printer_snapshot=snapshot)
+            self.assertNotIn("printer", resolved)
+            _, resolved, _ = manufacturing.declared("step", [("a", plastics.pla(process=vat()))], {},
+                                                    printer_snapshot=snapshot)
+            self.assertIsNone(resolved["printer"])
+            part = bd.Box(500, 20, 10, align=A)
+            part.label, part.material = "bar", plastics.pla(process=fdm())
+            result = cad.build123d.dfm(part)
+            self.assertIn("CAD_PRINTER", result.measurements["build_volume"]["volume_origin"])
+            self.assertIn("printing.build_volume", codes(result))
+
+    def test_a_check_of_a_file_reads_it_through_the_command(self) -> None:
+        mesh = self.root / "bar.stl"
+        self.assertTrue(bd.export_stl(bd.Box(500, 20, 10, align=A), str(mesh)))
+        with self.named(self.threemf(self.SETTINGS)):
+            result = cad.stl.dfm(mesh)
+        self.assertIn("CAD_PRINTER", result.measurements["build_volume"]["volume_origin"])
+        self.assertIn("printing.build_volume", codes(result))
 
 
 class SeamTest(unittest.TestCase):

@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import json
 import math
+import os
 import zipfile
 from pathlib import Path
 from typing import Any
@@ -473,7 +474,8 @@ def machine_volume(resolved: dict[str, Any]) -> dict[str, Any]:
         if isinstance(printer, dict) and "build_volume" in printer["supplied"]:
             radius = printer.get("bed_radius_mm")
             boundary = "bed bounding box" if radius is None else f"round bed, diameter {round(2 * radius, 2):g} mm"
-            machine["origin"] = f"printer {printer['name']} ({printer['file']}, {boundary})"
+            file = printer["file"] if "named_by" not in printer else f"{printer['named_by']}: {printer['file']}"
+            machine["origin"] = f"printer {printer['name']} ({file}, {boundary})"
             if radius is not None:
                 machine["bed_radius_mm"] = radius
         return machine
@@ -519,14 +521,15 @@ def validate(resolved: dict[str, Any], document_type: str) -> None:
 PROJECT_SETTINGS = "Metadata/project_settings.config"
 
 
-def printer_settings(path: str | Path) -> dict[str, Any]:
-    """What ``--printer`` names of a printer, read once: ``name``, ``file``, ``volume_mm`` (the bed polygon's
-    bounding box by ``printable_height``), ``bed_radius_mm`` for a circle, and ``nozzle`` (the first extruder's, or None where the file gives
-    none). The file is a 3MF a slicer saved (OrcaSlicer, Bambu Studio: ``PROJECT_SETTINGS``) or a JSON of a
-    printer's complete settings (an exported machine preset, or the project settings themselves).
-    ``ArgumentRefused`` naming the file for one that is none of these or lacks the bed or the height."""
+def printer_settings(path: str | Path, named_by: str = "--printer") -> dict[str, Any]:
+    """What ``--printer`` (or ``named_by``, ``DEFAULT_PRINTER``) names of a printer, read once: ``name``, ``file``,
+    ``named_by``, ``volume_mm`` (the bed polygon's bounding box by ``printable_height``), ``bed_radius_mm`` for a
+    circle, and ``nozzle`` (the first extruder's, or None where the file gives none). The file is a 3MF a slicer
+    saved (OrcaSlicer, Bambu Studio: ``PROJECT_SETTINGS``) or a JSON of a printer's complete settings (an exported
+    machine preset, or the project settings themselves). ``ArgumentRefused`` naming ``named_by`` and the file for
+    one that is none of these or lacks the bed or the height."""
     file = Path(path)
-    settings = _printer_file(file)
+    settings = _printer_file(file, named_by)
     missing = [key for key in ("printable_area", "printable_height") if settings.get(key) in (None, "", [])]
     if missing:
         inherits = settings.get("inherits")
@@ -534,7 +537,7 @@ def printer_settings(path: str | Path) -> dict[str, Any]:
                "the slicer saved (it holds them whole), or --build-volume and --nozzle"
                if inherits else f"holds no {', '.join(missing)}: give a 3MF the slicer saved, or a complete machine "
                                 "preset")
-        raise ArgumentRefused(f"--printer {file} {why}")
+        raise ArgumentRefused(f"{named_by} {file} {why}")
     try:
         points = [tuple(float(part) for part in point.strip().lower().split("x"))
                   for point in _listed(settings["printable_area"])]
@@ -542,26 +545,40 @@ def printer_settings(path: str | Path) -> dict[str, Any]:
         if not points or any(len(point) != 2 for point in points):
             raise ValueError("a point is XxY")
     except ValueError:
-        raise ArgumentRefused(f"--printer {file}: printable_area is points written 0x0, 256x0, ... and "
+        raise ArgumentRefused(f"{named_by} {file}: printable_area is points written 0x0, 256x0, ... and "
                               f"printable_height a number, not {settings['printable_area']!r} and "
                               f"{settings['printable_height']!r}") from None
     xs, ys = [point[0] for point in points], [point[1] for point in points]
     volume = (max(xs) - min(xs), max(ys) - min(ys), height)
     if not all(value > 0 for value in volume):
-        raise ArgumentRefused(f"--printer {file}: its bed and height make a volume of "
+        raise ArgumentRefused(f"{named_by} {file}: its bed and height make a volume of "
                               f"{' x '.join(f'{value:g}' for value in volume)} mm, not three lengths above 0")
     nozzles = _listed(settings.get("nozzle_diameter"))
     try:
         nozzle = float(nozzles[0]) if nozzles else None
     except ValueError:
-        raise ArgumentRefused(f"--printer {file}: nozzle_diameter is a length in millimetres, not "
+        raise ArgumentRefused(f"{named_by} {file}: nozzle_diameter is a length in millimetres, not "
                               f"{settings['nozzle_diameter']!r}") from None
     name = next((str(settings[key]) for key in ("printer_settings_id", "name") if settings.get(key)), file.name)
-    printer: dict[str, Any] = {"name": name, "file": str(file), "volume_mm": list(volume), "nozzle": nozzle}
+    printer: dict[str, Any] = {"name": name, "file": str(file), "volume_mm": list(volume), "nozzle": nozzle,
+                               "named_by": named_by}
     radius = _round_bed_radius(points)
     if radius is not None:
         printer.update(bed_radius_mm=radius, volume_mm=[2 * radius, 2 * radius, height])
     return printer
+
+
+#: The environment variable naming the printer a check takes where none is given (``--printer``'s file).
+DEFAULT_PRINTER = "CAD_PRINTER"
+
+
+def default_printer() -> dict[str, Any] | None:
+    """The printer ``CAD_PRINTER`` names, read once by the caller, or None where it is unset or empty.
+    ``ArgumentRefused`` naming ``CAD_PRINTER`` and the file where it is not a readable printer's settings."""
+    named = os.environ.get(DEFAULT_PRINTER)
+    if not named:
+        return None
+    return printer_settings(os.path.abspath(named), named_by=DEFAULT_PRINTER)
 
 
 def _round_bed_radius(points: list[tuple[float, ...]]) -> float | None:
@@ -600,14 +617,14 @@ def _round_bed_radius(points: list[tuple[float, ...]]) -> float | None:
     return radius
 
 
-def _printer_file(file: Path) -> dict[str, Any]:
+def _printer_file(file: Path, named_by: str) -> dict[str, Any]:
     if not file.is_file():
-        raise ArgumentRefused(f"--printer {file} is not a file: give a 3MF a slicer saved or a machine preset JSON")
+        raise ArgumentRefused(f"{named_by} {file} is not a file: give a 3MF a slicer saved or a machine preset JSON")
     try:
         if zipfile.is_zipfile(file):
             with zipfile.ZipFile(file) as archive:
                 if PROJECT_SETTINGS not in archive.namelist():
-                    raise ArgumentRefused(f"--printer {file} holds no {PROJECT_SETTINGS}: give a 3MF a slicer saved "
+                    raise ArgumentRefused(f"{named_by} {file} holds no {PROJECT_SETTINGS}: give a 3MF a slicer saved "
                                           "(OrcaSlicer, Bambu Studio), not one made another way")
                 text = archive.read(PROJECT_SETTINGS)
         else:
@@ -616,10 +633,10 @@ def _printer_file(file: Path) -> dict[str, Any]:
     except ArgumentRefused:
         raise
     except (OSError, ValueError, zipfile.BadZipFile) as error:
-        raise ArgumentRefused(f"--printer {file} is neither a 3MF a slicer saved nor a JSON of printer settings "
+        raise ArgumentRefused(f"{named_by} {file} is neither a 3MF a slicer saved nor a JSON of printer settings "
                               f"({type(error).__name__}: {error})") from None
     if not isinstance(settings, dict):
-        raise ArgumentRefused(f"--printer {file} is JSON but not an object of settings")
+        raise ArgumentRefused(f"{named_by} {file} is JSON but not an object of settings")
     return settings
 
 
@@ -643,6 +660,8 @@ def apply_printer(resolved: dict[str, Any], printer: dict[str, Any]) -> None:
         resolved["nozzle"] = printer["nozzle"]
         supplied.append("nozzle")
     resolved["printer"] = {"name": printer["name"], "file": printer["file"], "supplied": supplied}
+    if printer.get("named_by", "--printer") != "--printer":
+        resolved["printer"]["named_by"] = printer["named_by"]
     if "build_volume" in supplied and "bed_radius_mm" in printer:
         resolved["printer"]["bed_radius_mm"] = printer["bed_radius_mm"]
 

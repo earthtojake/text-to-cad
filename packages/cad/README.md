@@ -695,7 +695,9 @@ document): an option refused by name, a file of another type or not there, a doc
 - **3D printing** (`--technology fdm|sls|sla|mjf|pbf`, `--build-volume`, `--layer-height`, `--nozzle`, `--printer`):
   walls supported and not, gaps, holes, pins, embossed and engraved detail, overhangs, bridges and
   cantilevers, clearances between parts, trapped volumes and their escape holes, build-volume fit, bed
-  contact and warping, stair-stepping, support; `--candidates` ranks orientations.
+  contact and warping, stair-stepping, support; `--candidates` ranks orientations. `CAD_PRINTER` names a
+  `--printer` file taken where none is given: the flags win, one that cannot be read is an error, and
+  another technology than FDM ignores it.
 
 **Facts, then verdicts.** A STEP, an xbf or a model's document is measured exactly on its B-rep (the
 `build123d` integration), each finding at a face ref that `cad xbf inspect DOC REF` resolves
