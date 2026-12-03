@@ -111,7 +111,8 @@ function SettingsCard({ menu, outward }) {
         <div ref={listRef} role="tablist" aria-orientation={mobile ? "horizontal" : "vertical"} aria-label={t("settings.sections")} onKeyDown={onListKey}
           className={cn("flex", mobile ? "flex-row flex-wrap gap-1" : "flex-col gap-0.5")}>
           {groups.map((group, index) => <div key={index} role="presentation" className={cn("flex", mobile ? "flex-row flex-wrap items-center gap-1" : "flex-col gap-0.5")}>
-            {index ? <div role="presentation" className={mobile ? "mx-1 h-4 w-px shrink-0 bg-border" : "mx-2 my-1.5 h-px bg-border"} /> : null}
+            {/* A phone's row wraps, where a rule between groups would stand at a line's start: it has none. */}
+            {index && !mobile ? <div role="presentation" className="mx-2 my-1.5 h-px bg-border" /> : null}
             {group.map(section => {
               const selected = !searching && section.id === shown?.id;
               return <button key={section.id} type="button" role="tab" id={tabId(section.id)} aria-selected={selected} aria-controls={paneId}
