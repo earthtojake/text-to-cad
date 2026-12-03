@@ -1,7 +1,8 @@
 """``cad server``: the spelling earlier plugins, libraries and updaters call, kept. ``cad server start`` starts the
 viewer service where it is not running (``cad.engine.client.start``: detached; with ``--foreground`` in this
 process), exits 0 and says in one line that builds need no server now; ``cad server stop`` and ``cad server status``
-answer in one line with ``cad stop`` and ``cad status``, exit 2. ``--rotate-token`` replaces the page token, asking first (``cad_server._internal.consent``).
+run ``cad stop`` and ``cad status``, with their options and exit codes, and say the current spelling in one line on
+stderr: earlier releases' installers and updaters call them. ``--rotate-token`` replaces the page token, asking first (``cad_server._internal.consent``).
 
 Bare ``cad server`` (and ``cad server --port N``), which ran the server in this process and which releases 0.10.0 to
 0.11.11 told a person to run outside an agent's sandbox, runs nothing: it is answered in one line. ``cad server
@@ -51,7 +52,7 @@ def build_parser(prog: str = DEFAULT_PROG) -> argparse.ArgumentParser:
     start.add_argument("--foreground", action="store_true",
                        help="run it in this process, its log on this terminal, until it is stopped")
     for verb in ("stop", "status"):
-        # ``cad stop`` and ``cad status`` now: answered in one line, whatever follows.
+        # ``cad stop`` and ``cad status`` now, run with what follows.
         commands.add_parser(verb, help=f"now `cad {verb}`", add_help=False).add_argument("rest", nargs="*")
     return parser
 
@@ -61,10 +62,11 @@ def main(argv: Sequence[str] | None = None, *, prog: str = DEFAULT_PROG) -> int:
 
     given = list(sys.argv[1:] if argv is None else argv)
     if given[:1] in (["stop"], ["status"]):
-        from cad_server._internal.cli_errors import Failure, wants_json, write
+        from cad_server.engine.cli import run
 
-        return write(Failure(f"'cad server {given[0]}' is 'cad {given[0]}' now; 'cad {given[0]} --help' says its options",
-                             "usage"), prog=f"{prog} {given[0]}", as_json=wants_json(given))
+        verb = given[0]
+        print(f"cad: 'cad server {verb}' is 'cad {verb}' now; this ran it", file=sys.stderr, flush=True)
+        return run(verb, given[1:], f"{prog} {verb}")
     args = build_parser(prog).parse_args(given)
     return answered(_start, args, f"{prog} start" if args.command else prog)
 

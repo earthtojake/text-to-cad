@@ -709,11 +709,11 @@ class SweepTest(unittest.TestCase):
         self.assertEqual((done.returncode, done.stdout), (0, "nothing was running\n"), done.stderr)
         self.assertEqual(done.stderr, f"removed stale engine file {path}\n", "a swept file a line on stderr")
 
-    def test_a_command_finds_no_viewer_until_one_starts_it_and_the_earlier_spellings_answer_in_a_line(self) -> None:
+    def test_a_command_finds_no_viewer_until_one_starts_it_and_the_earlier_spellings_still_run(self) -> None:
         """A command that needs the viewer says so in one line (exit 1; ``not_running``, and the command that starts
         it, under ``--json``); ``cad status`` that none runs (exit 0), ``cad stop`` that nothing ran (exit 0). ``cad
         server start``, kept for earlier releases, starts it and exits 0; ``cad server stop`` and ``cad server
-        status`` answer in one line (exit 2), running nothing."""
+        status``, kept too, run ``cad stop`` and ``cad status`` and name them on stderr."""
         from cad.engine.client import NOT_RUNNING
 
         own = Path(tempfile.mkdtemp(prefix="own-"))
@@ -728,8 +728,9 @@ class SweepTest(unittest.TestCase):
         self.assertEqual((code, out.splitlines()[0]), (0, "viewer    not running (`cad viewer` starts it)"))
         self.assertEqual(json.loads(cad("status", "--json")[1])["viewer"], None)
         for form in ("stop", "status"):
-            self.assertEqual(cad("server", form), (2, "", f"cad server {form}: 'cad server {form}' is 'cad {form}' now; "
-                                                          f"'cad {form} --help' says its options\n"))
+            code, out, err = cad("server", form)
+            self.assertEqual((code, out, err), (0, cad(form)[1], f"cad: 'cad server {form}' is 'cad {form}' now; this ran it\n"))
+        self.assertEqual(json.loads(cad("server", "status", "--json")[1]), json.loads(cad("status", "--json")[1]))
         self.assertEqual(NOT_RUNNING, "the cad viewer is not running: run `cad viewer`")
         self.assertEqual(list(self.state.iterdir()), [], "nothing started a viewer")
         code, out, err = cad("server", "start")
@@ -738,6 +739,10 @@ class SweepTest(unittest.TestCase):
         self.assertEqual(cad("server", "start")[0], 0)
         self.assertEqual(cad("stop")[0], 0)
         self.assertEqual(cad("stop"), (0, "nothing was running\n", ""))
+        cad("server", "start")
+        code, out, err = cad("server", "stop")
+        self.assertEqual((code, err), (0, "cad: 'cad server stop' is 'cad stop' now; this ran it\n"))
+        self.assertEqual(cad("status")[1].splitlines()[0], "viewer    not running (`cad viewer` starts it)")
 
     def test_a_start_s_wait_takes_a_door_gone_for_the_server_gone_whoever_holds_the_lock(self) -> None:
         """What a start waits for once it told an older server to stop (``client.wait_gone`` with ``leave``): its door

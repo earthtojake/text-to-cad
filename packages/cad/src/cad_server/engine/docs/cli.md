@@ -166,8 +166,8 @@ runner, `cad_server.cli.document_types`), each verb's its own module (`python -m
 `python -m cad_server.engine VERB ...` takes the engine's verbs, its own entry.
 
 A spelling the command had runs nothing (law 14's first tier): `cad xbf export a.xbf a.step`, `cad model ...`,
-`cad step solve`, `cad urdf validate`, `cad kicad_pcb drc`, `cad kicad_pcb export`, `cad server stop`, `cad server
-status`, bare `cad server` and `cad orcaslicer` are each answered in one line with the spelling the command has now, exit 2
+`cad step solve`, `cad urdf validate`, `cad kicad_pcb drc`, `cad kicad_pcb export`, bare `cad server` and
+`cad orcaslicer` are each answered in one line with the spelling the command has now, exit 2
 (`usage`): `'cad xbf export' is 'cad export SRC DST' now; 'cad export --help' says its options`; `cad kicad_pcb
 snapshot` and `cad kicad_pcb inspect` with what does it now, KiCad's own plot and summary and KiPy
 (`cad.registry.INSTEAD`). One table holds them (`cad_server.cli._hint`:

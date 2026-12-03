@@ -103,7 +103,7 @@ cad_server/
 - **What runs**: `cad status` says whether the viewer runs, its release, and each script's worker and what it
   builds, read from the record and starting nothing; `cad stop` stops the viewer and asks every worker to retire.
   `cad server start` is the earlier spelling of the viewer's start, kept (`--foreground` runs it in this process);
-  `cad server stop` and `cad server status` answer in one line with `cad stop` and `cad status`; `cad server
+  `cad server stop` and `cad server status` run `cad stop` and `cad status` and name them in a line on stderr; `cad server
   --rotate-token` replaces the page token. No command needs the viewer but `cad viewer`. On Windows, `cad server
   start` names any uv folder in an app's private copy of AppData, and says to delete it in File Explorer (a delete
   from inside that app does not reach it).
@@ -222,7 +222,7 @@ installer, an earlier release's updater, an agent app's launch -- is removed bef
 A command or an option the skills used is replaced, not kept: its old spelling runs nothing and answers in one
 line with the spelling the command has now, exit 2 (`usage`), from one table (`cli/__init__.py`'s `_hint`):
 `cad xbf export a.xbf a.step` and every other `cad <type> <operation>`, `cad model <operation>` (the skill text
-of releases up to 0.12), `cad server stop` and `cad server status`, bare `cad server` and `cad orcaslicer`: `'cad xbf export' is 'cad export SRC DST' now; 'cad export --help' says its
+of releases up to 0.12), bare `cad server` and `cad orcaslicer`: `'cad xbf export' is 'cad export SRC DST' now; 'cad export --help' says its
 options`.
 
 On Windows, what a command writes to a pipe or a file is UTF-8, and so is what the program `cad run` runs
