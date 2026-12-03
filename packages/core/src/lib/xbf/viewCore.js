@@ -334,7 +334,8 @@ export function createViewCore({ load, workers: most = defaultViewCoreWorkers(),
       clearTimeout(waiting.timer);
       if (data.ok) waiting.resolve(data);
       else waiting.reject(Object.assign(new Error(data.error), { fault: data.fault === true, memory: data.memory === true, gone: data.gone === true,
-        malformed: data.malformed === true, budget: data.budget === true, unavailable: data.unavailable === true }));
+        malformed: data.malformed === true, budget: data.budget === true, unavailable: data.unavailable === true,
+        refused: data.refused === true }));
     };
     worker.onerror = (event) => {
       event?.preventDefault?.();
@@ -692,7 +693,9 @@ export function createViewCore({ load, workers: most = defaultViewCoreWorkers(),
     async unavailable() { try { await module(); return null; } catch (error) { return error; } },
     /**
      * Open a document by its bytes (kept while a reader holds it: each Worker reads its own copy): an `.xbf`, with
-     * `format: "step"` a STEP, with `format: "dxf"` a DXF (which answers its drawing alone). `digest` is their SHA-256
+     * `format: "step"` a STEP, with `format: "dxf"` a DXF (which answers its drawing alone), with `format` "stl",
+     * "3mf" or "glb" a mesh file (held as it is: it answers `exportBytes` alone, as another mesh kind, `stem` its file's
+     * name). `digest` is their SHA-256
      * (the reader has it); `stem` names the
      * document where its file does not. One whose least need (`leastOpenMemory`) passes the budget is
      * refused before it is read; the module refuses the rest past the budget as it reads (`out of budget:`).
@@ -755,7 +758,9 @@ export function createViewCore({ load, workers: most = defaultViewCoreWorkers(),
         },
         fact: (part, kind, ordinal) => first("fact")({ part, kind: KIND[kind], ordinal: Number(ordinal) }),
         groups: part => first("groups")({ part }),
-        exportBytes: format => first("exportBytes")({ format }),
+        /** The document as a file (`format`: step, stl, threemf, glb; xbf for a STEP's, its writer record naming
+         * `release`; a mesh file's as another mesh kind), as the core wrote it. */
+        exportBytes: (format, release) => first("exportBytes")({ format, ...(release ? { release } : {}) }),
         /** A DXF's drawing (`vc_drawing`, schema 4): its JSON's bytes, as the core wrote them. */
         drawingBytes: () => first("drawingBytes")(),
         release() { if (!released) { released = true; release(entry); } },

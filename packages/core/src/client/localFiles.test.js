@@ -74,7 +74,8 @@ test('a mesh file opens with its bytes as its source, a GLB with the files it na
   const document = await client.documents.open('/plate.STL');
   assert.deepEqual([document.kind, document.files], ['stl', [{ name: 'meshes/plate.STL', size: stl.byteLength, version: await xbfDigest(stl) }]]);
   assert.deepEqual(await document.read('meshes/plate.STL'), stl);
-  assert.equal(client.document.exports, undefined, 'no kernel document, no exports of the page\'s');
+  // Its exports: the other two mesh kinds, converted from its file by the page's core, read under its whole name.
+  assert.deepEqual([...client.document.exports.formats], ['threemf', 'glb']);
   client.dispose();
 
   const buffer = Uint8Array.of(1, 2, 3, 4);
@@ -152,7 +153,7 @@ test('a STEP in hand opens from a Blob or a read of its bytes, its kind its suff
     assert.deepEqual([...await document.read('Bracket.STP')], [...bytes]);
     // Lent: the same bytes to every reader of them.
     assert.equal(await document.read('Bracket.STP'), await document.read('Bracket.STP'));
-    assert.deepEqual([...document.exports.formats], ['step', 'stl', 'threemf', 'glb']);
+    assert.deepEqual([...document.exports.formats], ['step', 'stl', 'threemf', 'glb', 'xbf']);
     client.dispose();
   }
   await assert.rejects(openLocalDocument({ path: 'notes.txt', files: { 'notes.txt': encode('x') } }), /no document this page opens by itself/);

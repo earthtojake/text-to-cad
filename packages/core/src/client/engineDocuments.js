@@ -217,7 +217,8 @@ export function createEngineDocuments({ origin = '', fetch: fetchImpl = globalTh
 
   /**
    * A document's exports, written in the page: a kernel document's (an `.xbf`, a STEP) by the view core from its own
-   * file (`createViewCoreExports`: STEP, STL, 3MF, GLB, and an `.xbf`'s own file), a mesh file's by `meshConversion`;
+   * file (`createViewCoreExports`: STEP, STL, 3MF, GLB, a STEP's `.xbf` and an `.xbf`'s own file), a mesh file's by
+   * `meshConversion` (the other two mesh kinds);
    * none for any other kind.
    */
   function pageExports(kind, name, file, readFile) {
@@ -226,7 +227,7 @@ export function createEngineDocuments({ origin = '', fetch: fetchImpl = globalTh
       return createViewCoreExports({ viewCore, stem: xbfStem(name), format: kind,
         read: ({ signal } = {}) => readFile(file, { signal }).then(bytes => ({ bytes })) });
     }
-    return meshConversion(kind, name, file, readFile);
+    return meshConversion(kind, name, file, readFile, viewCore);
   }
 
   // ONE read kept for the next open of its document (`keep`): the open that found a document (a view's file, by its id,
@@ -273,11 +274,15 @@ export function createEngineDocuments({ origin = '', fetch: fetchImpl = globalTh
 }
 
 /**
- * Where a mesh file's exports to the other mesh kinds will be made (a GLB, an STL, a 3MF, each to the other two), by a
- * mesh-to-mesh converter in the page. None is offered yet: null, so the viewer's Export lists nothing for a mesh file.
- * @param {string} _kind @param {string} _name @param {string} _file @param {Function} _readFile
- * @returns {null}
+ * A mesh file's exports to the other mesh kinds (an STL, a 3MF or a GLB, each as the other two), written in the page
+ * by the view core's mesh conversion (`vc_convert_mesh`, `lib/xbf/meshConversion.js`'s `convertMesh`), as `cad export
+ * part.stl part.3mf` writes them; null for any other kind, or where the page has no view core.
+ * @param {string} kind the document's kind (`stl`, `3mf`, `glb`) @param {string} _name the document's name
+ * @param {string} file its file's name, which a refusal says @param {Function} readFile its file's bytes
+ * @param {(() => ReturnType<typeof import('../lib/xbf/viewCore.js').createViewCore>) | null | undefined} viewCore
  */
-export function meshConversion(_kind, _name, _file, _readFile) {
-  return null;
+export function meshConversion(kind, _name, file, readFile, viewCore) {
+  if (!viewCore || !['stl', '3mf', 'glb'].includes(kind)) return null;
+  return createViewCoreExports({ viewCore, stem: file, format: kind,
+    read: ({ signal } = {}) => readFile(file, { signal }).then(bytes => ({ bytes })) });
 }

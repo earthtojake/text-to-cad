@@ -179,10 +179,12 @@ test("a model's preview is one guarded POST of the values and the page's token, 
   assert.equal(asked.length, sent);
 });
 
-test("a document's exports are the page's own: a kernel document's written by the view core from its file, a mesh file's none yet", async () => {
+test("a document's exports are the page's own: a kernel document's written by the view core from its file, a mesh file's the other mesh kinds", async () => {
   const { asked, fetch } = engine((address) => {
-    if (address.pathname.endsWith('/file')) return new Response(new Uint8Array([1, 2, 3]), { headers: { 'x-cad-version': 'f-1' } });
-    if (address.pathname === '/api/documents/mesh') {
+    if (address.pathname.endsWith('/file')) {
+      return new Response(new Uint8Array([1, 2, 3]), { headers: { 'x-cad-version': address.search.includes('glb') ? 'g-1' : 'f-1' } });
+    }
+    if (address.search === '?path=mesh') {
       return Response.json({ ...READ, id: 'mesh', kind: 'glb', name: 'bracket.glb', files: [{ name: 'bracket.glb', size: 3, version: 'g-1' }] });
     }
     return Response.json(READ);
@@ -190,7 +192,7 @@ test("a document's exports are the page's own: a kernel document's written by th
   const written = [];
   const viewCore = () => ({ async open(bytes, options) {
     written.push([[...bytes], options.format, options.stem]);
-    return { async exportBytes(format) { return new TextEncoder().encode(format); }, release() {} };
+    return { async exportBytes(format, release) { written.push(['export', format, release]); return new TextEncoder().encode(format); }, release() {} };
   } });
   const documents = createEngineDocuments({ origin: 'http://one.test', fetch, viewCore });
   const document = await documents.open(ID);
@@ -198,12 +200,64 @@ test("a document's exports are the page's own: a kernel document's written by th
   assert.equal(await document.exports.epoch(), 'page', 'no engine restarts under it');
   const job = await document.exports.create({ requestId: 'r1', epoch: 'page', source: { doc: ID, revision: 'doc-1' }, format: 'step' });
   assert.deepEqual([job.state, job.filename], ['ready', 'export.step']);
-  assert.deepEqual(written, [[[1, 2, 3], 'xbf', 'bracket']]);
+  assert.deepEqual(written, [[[1, 2, 3], 'xbf', 'bracket'], ['export', 'step', undefined]]);
   assert.ok(!asked.some(([method, path]) => method === 'POST' || path.includes('/exports')), 'no export is asked of the engine');
   document.exports.dispose();
-  // A mesh file's conversions are not offered yet (`meshConversion`).
-  assert.equal((await documents.open('mesh')).exports, undefined);
-  assert.equal(meshConversion('glb', 'bracket.glb', 'bracket.glb', async () => new Uint8Array()), null);
+  // A mesh file's: the other two mesh kinds, each converted from its file by the core, read under its whole name.
+  written.length = 0;
+  const mesh = await documents.open('mesh');
+  assert.deepEqual([...mesh.exports.formats], ['stl', 'threemf']);
+  const converted = await mesh.exports.create({ requestId: 'r2', epoch: 'page', source: { doc: 'mesh', revision: 'g-1' }, format: 'threemf' });
+  assert.deepEqual([converted.state, converted.filename, converted.bytes], ['ready', 'export.3mf', 'threemf'.length]);
+  assert.deepEqual(written, [[[1, 2, 3], 'glb', 'bracket.glb'], ['export', 'threemf', undefined]]);
+  await assert.rejects(mesh.exports.create({ requestId: 'r3', epoch: 'page', source: { doc: 'mesh', revision: 'g-1' }, format: 'glb' }),
+    error => error.status === 400 && /writes no glb/.test(error.message), 'a mesh file is not written as its own kind');
+  mesh.exports.dispose();
+  // None for another kind, nor with no view core to write them.
+  assert.equal(meshConversion('dxf', 'plan.dxf', 'plan.dxf', async () => new Uint8Array(), viewCore), null);
+  assert.equal(meshConversion('glb', 'bracket.glb', 'bracket.glb', async () => new Uint8Array(), null), null);
+  assert.equal((await createEngineDocuments({ origin: 'http://one.test', fetch }).open('mesh')).exports, undefined);
+});
+
+test("a mesh file the core refuses to convert is the export's answer, in the core's line, not asked again", async () => {
+  const { fetch } = engine((address) => {
+    if (address.pathname.endsWith('/file')) return new Response(new Uint8Array([1, 2, 3]), { headers: { 'x-cad-version': 'g-1' } });
+    return Response.json({ ...READ, id: 'mesh', kind: 'stl', name: 'empty.stl', files: [{ name: 'empty.stl', size: 3, version: 'g-1' }] });
+  });
+  const viewCore = () => ({ async open() {
+    return { async exportBytes() { throw Object.assign(new Error('empty.stl holds no triangles'), { refused: true }); }, release() {} };
+  } });
+  const mesh = await createEngineDocuments({ origin: 'http://one.test', fetch, viewCore }).open('mesh');
+  const refused = await mesh.exports.create({ requestId: 'r', epoch: 'page', source: { doc: 'mesh', revision: 'g-1' }, format: 'glb' })
+    .catch(error => error);
+  assert.deepEqual([refused.name, refused.status, refused.message], ['ExportRequestError', 422, 'empty.stl holds no triangles']);
+});
+
+test("a STEP's XBF is written by the core from its file, an .xbf's is its file as it is", async () => {
+  const { fetch } = engine((address) => {
+    if (address.pathname.endsWith('/file')) {
+      return new Response(new Uint8Array([4, 5]), { headers: { 'x-cad-version': address.search.includes('step') ? 's-1' : 'f-1' } });
+    }
+    if (address.search === '?path=step') {
+      return Response.json({ ...READ, id: 'step', kind: 'step', name: 'Bracket.step', files: [{ name: 'Bracket.step', size: 2, version: 's-1' }] });
+    }
+    return Response.json({ ...READ, files: [{ name: 'bracket.xbf', size: 2, version: 'f-1' }] });
+  });
+  const written = [];
+  const viewCore = () => ({ async open(bytes, options) {
+    written.push([options.format, options.stem]);
+    return { async exportBytes(format) { written.push(['export', format]); return Uint8Array.of(9, 9, 9); }, release() {} };
+  } });
+  const documents = createEngineDocuments({ origin: 'http://one.test', fetch, viewCore });
+  const step = await documents.open('step');
+  assert.deepEqual([...step.exports.formats], ['step', 'stl', 'threemf', 'glb', 'xbf']);
+  const job = await step.exports.create({ requestId: 'r', epoch: 'page', source: { doc: 'step', revision: 's-1' }, format: 'xbf' });
+  assert.deepEqual([job.filename, job.bytes], ['export.xbf', 3]);
+  assert.deepEqual(written, [['step', 'Bracket'], ['export', 'xbf']]);
+  written.length = 0;
+  const own = await documents.open(ID);
+  const copied = await own.exports.create({ requestId: 'r2', epoch: 'page', source: { doc: ID, revision: 'doc-1' }, format: 'xbf' });
+  assert.deepEqual([copied.filename, copied.bytes, written], ['export.xbf', 2, []], "an .xbf's XBF is its own file: no core asked");
 });
 
 test('a read its host holds already (a launch carried it) is taken by the first open of its document, the engine not asked', async () => {

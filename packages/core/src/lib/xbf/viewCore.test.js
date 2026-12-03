@@ -52,13 +52,14 @@ function fakeWorkers({ abi = VIEW_CORE_ABI, behave = () => null, delayMs = 1, ta
         if (this.doc === null) return reply({ ok: false, error: "no document is open in this worker", gone: true });
         if (how === "trap") { this.doc = null; return reply({ ok: false, error: "unreachable", fault: true }); }
         if (how === "refuse") return reply({ ok: false, error: "the core refuses it" });
+        if (how === "refuseMesh") return reply({ ok: false, error: `${message.format}: holds no triangles`, refused: true });
         if (how === "budgetTrap") { this.doc = null; return reply({ ok: false, error: "RuntimeError: unreachable", fault: true, budget: true }); }
         if (how === "budget") return reply({ ok: false, error: "vc_open_xbf: out of budget: the document needs 900 MB, its budget is 512 MB", budget: true });
         if (how === "malformed") return reply({ ok: false, error: "its answer to fact is not JSON (Unexpected token 'N')", malformed: true });
         if (op === "mesh") return reply({ ok: true, result: encode(`${this.doc}#${message.part}`), ms: 2 });
         if (op === "structureBytes") return reply({ ok: true, result: encode(JSON.stringify({ name: this.doc })) });
         if (op === "fact") return reply({ ok: true, result: { kind: message.kind, ordinal: message.ordinal, of: this.doc } });
-        if (op === "exportBytes") return reply({ ok: true, result: encode(`${this.doc}.${message.format}`) });
+        if (op === "exportBytes") return reply({ ok: true, result: encode(`${this.doc}.${message.format}${message.release ? `@${message.release}` : ""}`) });
         if (op === "drawingBytes") return reply({ ok: true, result: encode(JSON.stringify({ schemaVersion: 4, of: this.doc })) });
         return reply({ ok: false, error: `unknown op ${op}` });
       });
@@ -477,6 +478,22 @@ test("a reader that gives up while the document is read (Stop, the view closed) 
   await assert.rejects(opening, error => error.name === "AbortError");
   assert.equal(workers[0].ended, true, "its Worker ended at once");
   assert.equal(view.documents, 0);
+  view.dispose();
+});
+
+test("a mesh file's conversion the core refuses is that export's refusal, flagged as one: the file stays; a STEP's .xbf names its release", async () => {
+  const { createWorker, log } = fakeWorkers({ behave: message => (message.op === "exportBytes" && message.format === "glb" ? "refuseMesh" : null) });
+  const view = core({ workers: 1, createWorker });
+  const mesh = await view.open(encode("M"), { digest: "m", stem: "plate.stl", format: "stl" });
+  await assert.rejects(mesh.exportBytes("glb"), error => error.refused === true && error.message === "glb: holds no triangles" && !error.code);
+  assert.equal(text(await mesh.exportBytes("threemf")), "M.threemf", "the file stays: another kind is written");
+  mesh.release();
+  const step = await view.open(encode("S"), { digest: "s", stem: "bracket", format: "step" });
+  assert.equal(text(await step.exportBytes("xbf", "0.12.0")), "S.xbf@0.12.0");
+  assert.equal(text(await step.exportBytes("stl")), "S.stl", "no release is sent with another export");
+  step.release();
+  assert.deepEqual(opens(log), ["M", "S"]);
+  assert.equal(view.stats.failed, 0);
   view.dispose();
 });
 

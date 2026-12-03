@@ -21,7 +21,8 @@
 // document's own file first, and `read`, a file's bytes by its path, lent (the set's own, shared by every reader:
 // never written or transferred), each read from the set once. Nothing changes after (no `watch`, no
 // `build`): its version is its own file's of a kernel document, else a digest of its files' paths and versions. A
-// kernel document's exports are made in the page by the view core (`viewcore.js`); its parameters are the file's own,
+// kernel document's exports, and a mesh file's as the other mesh kinds, are made in the page by the view core
+// (`viewcore.js`); a kernel document's parameters are the file's own,
 // read only, which its reader reads from it (no `parameters`: nothing here can build a preview). The viewer's CAD
 // service over it (`openLocalDocument`) is that one document's `documents`, from those files alone.
 
@@ -210,8 +211,10 @@ export async function openFilesDocument({ path, files, read, list, kind, id, ver
   // the name every reader of it reads it under).
   let ownCore = null;
   const coreOf = viewCore || (() => ownCore || (ownCore = createViewCoreAt()));
-  const exports = EXPORTED.includes(found) ? createViewCoreExports({ viewCore: coreOf,
-    read: ({ signal: asked } = {}) => readFile(documentPath, { signal: asked }).then(bytes => ({ bytes })), stem: xbfStem(name), format: found }) : null;
+  // A mesh file's, the other two mesh kinds, converted from it, read under its whole name (what the core's refusal says).
+  const exports = EXPORTED.includes(found) || MESH_KINDS.includes(found) ? createViewCoreExports({ viewCore: coreOf,
+    read: ({ signal: asked } = {}) => readFile(documentPath, { signal: asked }).then(bytes => ({ bytes })),
+    stem: MESH_KINDS.includes(found) ? name : xbfStem(name), format: found }) : null;
   return {
     id: id || `${version.slice(0, 8)}-${version.slice(8, 12)}-${version.slice(12, 16)}-${version.slice(16, 20)}-${version.slice(20, 32)}`,
     kind: found, name, file: documentPath, version, files: listed,
