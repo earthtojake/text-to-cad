@@ -93,6 +93,9 @@ if [ -n "$WHEEL" ]; then
   VENV_PYTHON="$WORK/venv/bin/python"
   [ -x "$VENV_PYTHON" ] || VENV_PYTHON="$WORK/venv/Scripts/python.exe"
   env -u PYTHONPATH "$VENV_PYTHON" -m pip install --quiet --no-index --disable-pip-version-check "$WHEEL"
+  # The wheel carries libcad's built files alone, into cad/_libcad/; the loader there is cad's, put beside them as
+  # installing cad puts it (tools/loader.py: this tree's).
+  env -u PYTHONPATH "$VENV_PYTHON" "$CORE/tools/loader.py"
   (cd "$WORK" && env -u PYTHONPATH "$VENV_PYTHON" -I -c '
 import json, sys, cad._libcad
 with cad._libcad.open(open(sys.argv[1], "rb").read()) as doc:
@@ -100,9 +103,17 @@ with cad._libcad.open(open(sys.argv[1], "rb").read()) as doc:
 print(f"libcad {cad._libcad.__version__} (OCCT {cad._libcad.OCCT_VERSION}) answers {sys.argv[1]}: {parts} parts")
 ' "${files[0]}")
   LIBRARY=$(env -u PYTHONPATH "$VENV_PYTHON" -I -c 'import cad._libcad; print(cad._libcad.library())')
-  SITE=$(env -u PYTHONPATH "$VENV_PYTHON" -I -c 'import cad._libcad, pathlib; print(pathlib.Path(cad._libcad.__file__).parent.parent)')
+  INSTALLED=$(env -u PYTHONPATH "$VENV_PYTHON" -I -c 'import cad._libcad, pathlib; print(pathlib.Path(cad._libcad.__file__).parent)')
   echo "==> libcad's unit tests, on the library it installed"
-  PYTHONPATH="$SITE:$PYTHONPATH" "$PYTHON_BIN" -m unittest -v tests/python/packages/libcad/test_libcad.py
+  # This checkout's cad with the installed cad/_libcad/ in place of its own, as cad and libcad installed together are.
+  OVERLAY="$WORK/installed"
+  mkdir -p "$OVERLAY/cad"
+  for entry in "$REPO_ROOT/${PACKAGE_SOURCES[0]}"/*; do [ "$(basename "$entry")" = cad ] || ln -s "$entry" "$OVERLAY/"; done
+  for entry in "$REPO_ROOT/${PACKAGE_SOURCES[0]}"/cad/*; do
+    [ "$(basename "$entry")" = _libcad ] || ln -s "$entry" "$OVERLAY/cad/"
+  done
+  cp -R "$INSTALLED" "$OVERLAY/cad/_libcad"
+  PYTHONPATH="$OVERLAY:$PYTHONPATH" "$PYTHON_BIN" -m unittest -v tests/python/packages/libcad/test_libcad.py
 fi
 
 echo "==> the engine's answers"
