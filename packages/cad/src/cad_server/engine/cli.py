@@ -17,8 +17,7 @@ script is never a source: no verb imports or builds one. Wherever a verb takes a
 input, a ref's FILE -- a share's link names this computer's copy of it (``linked``: ``sharing.local``).
 
 The ``cad`` command runs each verb by its name (``parser_for``, ``run``); the engine's own entry,
-``python -m cad_server.engine VERB ...``, takes the same verbs as subcommands (``main``), and ``serve``, a
-document served over HTTP and its URL printed. A verb's failure
+``python -m cad_server.engine VERB ...``, takes the same verbs as subcommands (``main``). A verb's failure
 is said once where its command ends (``answered``), by the ``cad`` command's one failure contract
 (``cad_server._internal.cli_errors``): its class sets the exit status with ``--json`` and without -- 2 for
 a request refused by name before anything ran, 1 for one that failed --, and under ``--json`` it is
@@ -116,11 +115,6 @@ def _export_arguments(export: argparse.ArgumentParser, document_type: str | None
                              "without it)")
     export.add_argument("--json", action="store_true",
                         help="print what was written as JSON, a robot description's with what it holds (robot)")
-
-
-def _serve_arguments(serve: argparse.ArgumentParser) -> None:
-    serve.add_argument("document", help="an .xbf, a STEP, or any file the viewer opens")
-    serve.add_argument("--port", type=int, default=0)
 
 
 def _status_arguments(status: argparse.ArgumentParser) -> None:
@@ -448,7 +442,7 @@ def build_parser(prog: str = "python -m cad_server.engine") -> argparse.Argument
     """The engine's own command: its verbs as subcommands, each with its options."""
     from cad_server._internal.cli_parser import parser as command_parser
 
-    parser = command_parser(prog, description="Export, draw and serve the engine's documents.")
+    parser = command_parser(prog, description="Export, draw and inspect the engine's documents.")
     verbs = parser.add_subparsers(dest="verb", required=True)
     for verb, (help_text, arguments, _runner) in VERBS.items():
         arguments(verbs.add_parser(verb, help=help_text, description=help_text))
@@ -626,18 +620,6 @@ def _export(args: argparse.Namespace, prog: str) -> int:
                                     for row in written]}))
         return 0
     _said.written(written, args.destinations)
-    return 0
-
-
-def _serve(args: argparse.Namespace, prog: str) -> int:
-    from cad.engine import api
-
-    try:
-        print(api.serve(args.document, args.port).url)
-    except ValueError as error:
-        raise _refusal(error) from None
-    except api.EngineError as error:
-        raise Failed(str(error)) from None
     return 0
 
 
@@ -1074,7 +1056,6 @@ VERBS: dict[str, tuple[str, Callable[..., Any], Callable[[argparse.Namespace, st
                _export_arguments, _export),
     "snapshot": ("draw a document or a file the viewer opens as the viewer does, into a PNG", _snapshot_arguments,
                  _snapshot),
-    "serve": ("serve a document over HTTP and print its URL", _serve_arguments, _serve),
     "inspect": ("what a document holds -- its state, parts, bounds, volume, materials, joints, couplings, states, "
                 "sequences, animations, parameters and declared files -- then its build closure (its source, modules, inputs "
                 "and key); or what one thing a ref names is and what made it. Nothing is built or meshed",

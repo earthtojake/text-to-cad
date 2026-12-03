@@ -281,6 +281,13 @@ class HandleTest(unittest.TestCase):
         with mock.patch.dict(os.environ, {"CAD_ENGINE_DIR": str(self.engine)}):
             return request(message, start=False) or {}
 
+    def serve(self, ident: str) -> str:
+        """The page the viewer serves document ``ident`` at, asked at its door as ``cad viewer`` asks."""
+        viewer_service.start(self.env)
+        answer = self.ask({"op": "serve", "path": ident})
+        self.assertTrue(answer.get("ok"), answer)
+        return answer["url"]
+
     def test_a_call_returns_a_handle_whose_shape_loads_on_first_access_and_a_child_s_composes(self) -> None:
         project = self.project("parts", {"parts.py": PARTS, "caller.py": CALLER})
         found = self.run_python("caller.py", cwd=project)
@@ -294,9 +301,8 @@ class HandleTest(unittest.TestCase):
         self.assertTrue(found["again"], "transferred once")
         self.assertEqual((project / "out/a.step").read_bytes(), (project / "out/b.step").read_bytes(),
                          "handle.export is export(handle)")
-        served = self.cli("serve", ident)  # the viewer finds it by the id its build recorded
-        self.assertEqual(served.returncode, 0, served.stderr)
-        self.assertEqual(_served(served.stdout.strip(), ident)["name"], "base", "its page serves it")
+        # The viewer finds it by the id its build recorded.
+        self.assertEqual(_served(self.serve(ident), ident)["name"], "base", "its page serves it")
 
     def test_a_model_exported_by_its_function_is_built_as_its_call_is_never_cold(self) -> None:
         """``export(model, path)`` is the model's call, then its handle's export: eight in one program
@@ -327,9 +333,8 @@ class HandleTest(unittest.TestCase):
         ident = file_id(project / "crate.xbf")
         self.assertEqual((found["id"], found["tag"], found["same"]), (ident, file_id(project / "tag.xbf"), True),
                          "a shape's id is its .xbf's")
-        served = self.cli("serve", ident)  # the viewer finds it by the id its save recorded
-        self.assertEqual(served.returncode, 0, served.stderr)
-        self.assertEqual(_served(served.stdout.strip(), ident)["name"], "crate", "its page serves it")
+        # The viewer finds it by the id its save recorded.
+        self.assertEqual(_served(self.serve(ident), ident)["name"], "crate", "its page serves it")
         self.assertEqual([clip["name"] for clip in _glb_json(project / "crate.glb").get("animations") or []],
                          ["lift"], "the animations passed are baked into its GLB")
         self.assertTrue((project / "crate.step").is_file())
