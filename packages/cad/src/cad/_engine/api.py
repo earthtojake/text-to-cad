@@ -1504,14 +1504,14 @@ def _inspected(source: Any, ref: str | None, query: str | None, progress: Callab
     routed = [True]
 
     def get(what: str, counted: Callable[[int, int, str], None] | None = None, **asked: Any) -> Any:
-        # What libcad reads and measures of the file (``reading.inspect``). ``counted``: a read of the parts'
+        # What libcad reads and measures of the file (``holding.inspect``). ``counted``: a read of the parts'
         # facts hears each part's as it is measured.
         request = {"what": what, "version": version, **asked}
         found = _inspected_by_reader(file, request, counted) if routed[0] else None
         if found is not None:
             return found[0]
         routed[0] = False
-        from cad._engine.reading import inspect as inspecting
+        from cad._engine.holding import inspect as inspecting
 
         try:
             return inspecting(_held_here(file), request, counted)
@@ -1570,7 +1570,7 @@ def _inspected(source: Any, ref: str | None, query: str | None, progress: Callab
 
 def _inspected_by_reader(file: Path, request: dict[str, Any],
                          counted: Callable[[int, int, str], None] | None) -> tuple[Any] | None:
-    """What an inspection reads of the document at ``file`` (``reading.inspect``'s ``request``) asked of its reader
+    """What an inspection reads of the document at ``file`` (``holding.inspect``'s ``request``) asked of its reader
     (``readers.ask``, its ``inspect``), ``counted`` told each part's facts as the reader measures them: the answer,
     alone in a tuple. None where no reader can be had: the caller reads it itself. What the reader refuses is refused
     as a ref that names nothing is (``refs.RefError``)."""

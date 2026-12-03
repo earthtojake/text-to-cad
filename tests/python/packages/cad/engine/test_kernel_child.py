@@ -1,4 +1,4 @@
-"""A document reader's kernel process (`engine/kernel_child.py`, `reading._kernel`): a document's kernel work -- a
+"""A document reader's kernel process (`engine/kernel_child.py`, `holding._kernel`): a document's kernel work -- a
 manufacturing check, an interference check, the joint stops, an export by the kernel's writers -- asked of its reader,
 which starts one process in the kernel's environment on the first such request and keeps it: a second check of the same
 version starts none and reads nothing, a new version is read once. It is kept past the stills' release and goes at its

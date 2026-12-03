@@ -215,7 +215,7 @@ def export(path: Path, destinations: list[Path]) -> list[tuple[bytes, dict[str, 
 def kernel(path: Path, job: dict[str, Any], python: str, limits: dict[str, Any],
            told: Callable[[dict[str, Any]], None] = lambda _line: None) -> dict[str, Any] | None:
     """``job`` -- a check of the file, an operation of its type, an export by the kernel's writers -- run by the
-    kernel process of the document's reader (``reading._kernel``, ``kernel_child``: in ``python``, the kernel's
+    kernel process of the document's reader (``holding._kernel``, ``kernel_child``: in ``python``, the kernel's
     environment, held to ``limits``), each of its log lines and frames given to ``told``: its answer (``done`` or
     ``failed``, or ``stopped`` with its reason), with ``started`` the kernel processes started for it and ``pid`` the
     one that answered. None where no

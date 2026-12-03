@@ -17,7 +17,7 @@ one that exits with no answer, ``process_lost``. The next job starts another.
 
 **Memory** is what it costs: the kernel loaded and one document read, about half a gigabyte for a small model (more
 for a large one, the document's shapes with it). The reader ends it ``reading.KERNEL_IDLE_SECONDS`` after its last
-job (its own idle, where that is shorter; the renderer's light goes after ``RELEASE_SECONDS``), when it goes, and
+job (its own idle, where that is shorter; the renderer's light goes after ``holding.RELEASE_SECONDS``), when it goes, and
 first under the memory rule (``record.shed_order`` counts a reader's process's memory apart, and a reader gives it
 back before any reader is retired).
 

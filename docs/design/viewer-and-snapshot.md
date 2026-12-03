@@ -181,7 +181,7 @@ performs DRC, ERC and the exports, each fetching kicode on its first need.
 
 **A document's reader.** Every read of an `.xbf` or a STEP -- a still, an inspection, an export at the default mesh --
 is asked of that file's
-reader (`_engine/readers.py`, `_engine/reading.py`): one process per document file, keyed by the file's canonical path,
+reader (`_engine/readers.py`, `_engine/reading.py`; the reads it answers, `_engine/holding.py`): one process per document file, keyed by the file's canonical path,
 the Python it runs in and cad's release, kept in the record beside the scripts' workers
 (`<runtime folder>/readers/`, **Workers**) and reached as a worker is, through its door. It runs cad's own code in the Python of
 the installation the asking process belongs to, never a script's environment, and loads no kernel: libcad alone.

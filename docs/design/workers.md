@@ -57,7 +57,7 @@ workers and commands left in the spool, ends previews nobody reads and checks fo
 **The readers.** Every still, every inspection and every export at the default mesh (to STEP, GLB, STL or 3MF) of an
 `.xbf` or a STEP, by its path or by an id (an id is its
 file first), is asked of that file's reader (`cad._engine.readers`, the caller's side; `cad._engine.reading`, the
-reader's): one process per document file, its key the digest of the file's canonical path, the Python it runs in
+reader's; `cad._engine.holding`, the reads it answers of the document it holds): one process per document file, its key the digest of the file's canonical path, the Python it runs in
 and cad's release. It lives in the same record, under `readers/` (`record.READERS`): its own folder, the lock it
 holds for its life, its door, `record.json` and `state.json` (its file, its state, its memory, its file's version and
 parts, its requests), started, dialled, admitted under a cap and retired as a worker is. It runs cad's own code in
