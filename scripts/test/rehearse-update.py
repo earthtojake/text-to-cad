@@ -249,13 +249,13 @@ INSTALL_PS1 = REPO_ROOT / "scripts" / "install" / "install.ps1"
 INSTALL_PY = REPO_ROOT / "scripts" / "install" / "install.py"
 # A server started as a page link starts it, by a Python of the release (its own client), and what it says: its token
 # and port.
-START = "import json\nfrom cad._engine import client\nprint(json.dumps(client.request({'op': 'http'})))"
+START = "import json\ntry:\n    from cad._engine import client\nexcept ImportError:  # an earlier release: cad.engine\n    from cad.engine import client\nprint(json.dumps(client.request({'op': 'http'})))"
 # Asked as no command (``internal``): a rehearsal's look never counts as work, which would keep a server from the quiet
 # moment the bridge's hand-over waits for.
 # Whether the shipped release's server answers its own client, asked by that client: "None" once it is gone.
-OLD_STATUS = ("from cad._engine import client\ntry:\n    gone = client.request({'op': 'status'}, start=False) is None\n"
+OLD_STATUS = ("try:\n    from cad._engine import client\nexcept ImportError:  # an earlier release: cad.engine\n    from cad.engine import client\ntry:\n    gone = client.request({'op': 'status'}, start=False) is None\n"
               "except ConnectionError:\n    gone = True\nprint(gone)")
-ASK = ("import json, sys\nfrom cad._engine import client\n"
+ASK = ("import json, sys\ntry:\n    from cad._engine import client\nexcept ImportError:  # an earlier release: cad.engine\n    from cad.engine import client\n"
        "print(json.dumps(client.request({'op': sys.argv[1], 'internal': True}, start=False)))")
 
 
@@ -624,7 +624,7 @@ class Box:
         """The shipped release's server, as an hour passes while it runs: stopped by its own client and awaited until
         its door is gone, the feed's stamp set back, and started again as a page link starts it (the same port and
         token, which it keeps)."""
-        self.run([python, "-c", "from cad._engine import client\nclient.request({'op': 'stop'}, start=False)"],
+        self.run([python, "-c", "try:\n    from cad._engine import client\nexcept ImportError:  # an earlier release: cad.engine\n    from cad.engine import client\nclient.request({'op': 'stop'}, start=False)"],
                  check=False, timeout=60)
         self.until(lambda: self.run([python, "-c", OLD_STATUS], check=False, timeout=60).stdout.strip() == "True",
                    "the shipped release's server gone")
@@ -640,7 +640,7 @@ class Box:
             self.run([self.cad(), "server", "stop"], check=False, timeout=120)
         for python in self.pythons:
             if python.exists():
-                self.run([python, "-c", "from cad._engine import client\nclient.request({'op': 'stop'}, start=False)"],
+                self.run([python, "-c", "try:\n    from cad._engine import client\nexcept ImportError:  # an earlier release: cad.engine\n    from cad.engine import client\nclient.request({'op': 'stop'}, start=False)"],
                          check=False, timeout=60)
         deadline = time.monotonic() + rc.GONE_SECONDS
         left = self.computer.processes()
@@ -1077,7 +1077,10 @@ def nothing_begun(box: Box, why: str, *, at: object = None) -> None:
 # (``Watch``): a first line once it looks, then a line for each look, the release or null.
 WATCH = """import json, os, sys, threading, time
 sys.path.insert(0, sys.argv[1])
-from cad._engine import client
+try:
+    from cad._engine import client
+except ImportError:  # an earlier release: cad.engine
+    from cad.engine import client
 def end():
     sys.stdin.read()
     os._exit(0)

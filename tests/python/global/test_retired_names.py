@@ -22,7 +22,7 @@ RETIRED: dict[str, tuple[str, tuple[str, ...]]] = {
     "cadgen in scripts, selectors and test names": (r"cadgen-runtime|--select[ =]cadgen|test_cadgen_python_floor", ()),
     "cad_server": (r"(?<![\w])cad_server(?![\w])", ("",)),
     "cad_mcp": (r"(?<![\w])cad_mcp(?![\w])", ("",)),
-    "cad.engine": (r"(?<![\w.])(?<!packages/)cad[./]engine(?![\w])", ("apps/api/", "docs/migrations/", "models/", "skills/", "packages/cad/src/cad/_compat/aliases.py", "tests/python/packages/cad/test_aliases.py", "tests/python/packages/cad/test_engine_spelling.py")),
+    "cad.engine": (r"(?<![\w.])(?<!packages/)cad[./]engine(?![\w])", ("apps/api/", "docs/migrations/", "models/", "skills/", "packages/cad/src/cad/_compat/aliases.py", "tests/python/packages/cad/test_aliases.py", "tests/python/packages/cad/test_engine_spelling.py", "scripts/test/rehearse-update.py")),
     "cad_occt": (r"(?<![\w])cad_occt(?![\w])", ()),
     "cad-occt": (r"(?<![\w-])cad-occt(?![\w])", ()),
     "viewcore": (r"(?<![\w])(?:viewcore|viewCore|view_core)(?:Assets)?(?:\.test)?\.(?:m?js|h|cpp|py)", ()),
