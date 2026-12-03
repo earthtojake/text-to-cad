@@ -138,11 +138,10 @@ def _export(holding: Holding, name: str, request: dict[str, Any], _payload: byte
         send({"progress": {"stage": stage, **where}})
 
     from cad._engine.export import kind_of
-    from cad._engine.ids import stamp
 
     kept = holding.kept[name]
     destinations = [Path(target) for target in request.get("destinations") or []]
-    state = stamp(kept.path.stat())
+    state = kept.state()
     asked = [(state, kind_of(target), target.name) for target in destinations]
     last = holding.exports.get(name) or {}
     if all(each in last for each in asked):

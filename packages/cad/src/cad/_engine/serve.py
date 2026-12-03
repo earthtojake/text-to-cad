@@ -496,17 +496,22 @@ def reachable_host(host: str) -> str:
     return f"[{host}]" if ":" in host else host
 
 
-def _closed(structure: dict[str, Any], path: Path) -> dict[str, Any]:
+def _closed(structure: dict[str, Any], path: Path, data: bytes | None = None) -> dict[str, Any]:
     """An ``.xbf``'s structure with the build closure its file holds (``previous.scan``: its head alone), as a model's
-    document served by its worker carries it: a model's ``.xbf`` no worker holds says what built it."""
+    document served by its worker carries it: a model's ``.xbf`` no worker holds says what built it. ``data``: the
+    document's bytes where they are in memory (the file's as read, or a document's given from memory), their head
+    read in place of the file's."""
     if path.suffix.lower() != ".xbf" or structure.get("closure") is not None:
         return structure
     from cad._engine import previous
 
-    try:
-        _writer, closure = previous.scan(path)
-    except OSError:
-        return structure
+    if data is not None:
+        _writer, closure = previous._head(data[:previous._HEAD_BYTES])
+    else:
+        try:
+            _writer, closure = previous.scan(path)
+        except OSError:
+            return structure
     return {**structure, "closure": json.loads(closure) if closure else None}
 
 

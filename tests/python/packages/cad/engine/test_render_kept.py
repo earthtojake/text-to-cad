@@ -1,7 +1,8 @@
 """A document held in memory for reading (`engine/render/kept.py`): a version of the file meshes only the parts whose
 geometry keys are new, a file in the state held reads nothing, the parts kept on disk let a fresh holder mesh nothing
 it meshed before, every still drawn from it is the same bytes as a file's still drawn in the process that asks
-(`stills.draw_each`), and an inspection's reads mesh nothing and measure each part once by its geometry."""
+(`stills.draw_each`), an inspection's reads mesh nothing and measure each part once by its geometry, and a document
+given from memory (`Kept.take`) is drawn, measured and exported as the file its bytes are written to, no file read."""
 
 from __future__ import annotations
 
@@ -259,6 +260,56 @@ class KeptTest(unittest.TestCase):
             with self.assertRaises(KeyError):
                 kept.measured([block, "nope"])
             meshing.assert_not_called()
+
+    def test_a_document_taken_from_memory_draws_measures_and_exports_as_its_file_does(self) -> None:
+        # What the process that made a document gives its holder: the bytes an ``.xbf`` holds of it, and the state
+        # they are held as. Every read of it is the read of the file those bytes are written to, with no file there
+        # to open; and the next one taken meshes its new part alone.
+        from cad._engine.ids import stamp
+        from cad._engine.render.kept import Kept, Parts
+        from cad._engine.render.stills import draw_each
+        from cad._engine.serve import MeshCache
+
+        def exported(found) -> list:
+            return [(data, row["kind"], row["told"]) for data, row in found[0]]
+
+        def read(kept) -> dict:
+            structure = kept.inspected()
+            return {"structure": structure, "measured": kept.measured(), "summary": kept.summary(),
+                    "exported": exported(kept.export(targets))}
+
+        targets = [self.work / "out" / name for name in ("two.glb", "two.stl", "two.3mf", "two.step")]
+        stills = self.stills()
+        taken = Kept(self.document, parts=Parts(self.work / "taken"), meshes=MeshCache(), open_document=True)
+        files, given = [], []
+        for version in (0, 1):
+            self.put(version)
+            given.append((self.document.read_bytes(), stamp(self.document.stat())))
+            theirs = self.kept(open_document=True)
+            peg = theirs.inspected()["prototypes"][1]["key"]
+            files.append({**read(theirs), "fact": theirs.fact(peg, "face", 1), "peg": peg,
+                          "stills": draw_each(self.document, stills)})
+        os.remove(self.document)  # nothing to open: what is read from now on is what was given
+        for version, (data, state) in enumerate(given):
+            with self.subTest(version=version):
+                self.assertEqual(taken.take(data, state)["changed"], True)
+                self.assertEqual((taken.version, taken.state()), (state, state))
+                found = taken.update()
+                self.assertEqual((found["parts"], found["meshed"], found["reused"]),
+                                 (2, 2 - version, {"memory": version, "disk": 0}), "the part whose key is new alone")
+                self.assertEqual(taken.read(), {"changed": False}, "a look at it reads nothing")
+                drawn = taken.draw(stills)
+                self.assertEqual([png for png, _report in drawn], [png for png, _report in files[version]["stills"]])
+                for (_png, report), (_their_png, their_report) in zip(drawn, files[version]["stills"]):
+                    self.assertEqual({key: value for key, value in report.items() if key != "timings"},
+                                     {key: value for key, value in their_report.items() if key != "timings"})
+                self.assertEqual(read(taken), {key: files[version][key] for key in ("structure", "measured",
+                                                                                   "summary", "exported")})
+        self.assertEqual(taken.take(*given[1]), {"changed": False, "readMs": mock.ANY}, "the bytes it holds")
+        # What made an element is the file's record to say, of a document given from memory too.
+        self.put(1)
+        self.assertEqual(taken.fact(files[1]["peg"], "face", 1), files[1]["fact"])
+        self.assertEqual(taken.version, given[1][1], "the file there again changes nothing of what was given")
 
     def test_a_step_changed_is_meshed_whole(self) -> None:
         from cad._engine.api import export

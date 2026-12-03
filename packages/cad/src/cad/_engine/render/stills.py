@@ -75,7 +75,9 @@ def read_shapes(where: Path, data: bytes, digest: str, state: tuple[str, int]) -
 
 def open_shapes(where: Path, data: bytes, digest: str, state: tuple[str, int]) -> tuple[dict[str, Any], dict[str, bytes], Any]:
     """``read_shapes``, with the document libcad read left open (``cad._libcad.Document``, the caller's to close): what
-    an export writes from without reading the file again."""
+    an export writes from without reading the file again. Read from ``data`` alone, an ``.xbf``'s build closure with
+    it (its head's): no file is opened, so ``data`` may be a document's bytes given from memory (``Kept.take``),
+    ``where`` naming it."""
     import cad._libcad
 
     from cad._engine import serve
@@ -96,7 +98,7 @@ def open_shapes(where: Path, data: bytes, digest: str, state: tuple[str, int]) -
         raise _refused(f"{where.name}: libcad keyed its parts by another file's bytes")
     structure = serve._as_loaded(found, where, state)
     if not step:
-        structure = serve._closed(structure, where)
+        structure = serve._closed(structure, where, data)
     return structure, shapes, doc
 
 
