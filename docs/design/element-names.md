@@ -1,6 +1,6 @@
 # Element names
 
-A page of [the engine's documentation](README.md). A name in bold in parentheses, such as (**Kinematics**), is another page or a named paragraph of one: the index says which.
+A page of [the design documentation](README.md). A name in bold in parentheses, such as (**Kinematics**), is another page or a named paragraph of one: the index says which.
 
 Every face, edge and vertex of a part is named as FreeCAD's topological naming names
 it: by the feature history that made it, so it keeps its name unless that history

@@ -1,6 +1,6 @@
 # Kinematics
 
-A page of [the engine's documentation](README.md). A name in bold in parentheses, such as (**Kinematics**), is another page or a named paragraph of one: the index says which.
+A page of [the design documentation](README.md). A name in bold in parentheses, such as (**Kinematics**), is another page or a named paragraph of one: the index says which.
 
 At document time the engine harvests every joint on every part of the result and pairs them
 two ways: by `connect_to` where the author used it, and, for every joint `connect_to` did not

@@ -546,7 +546,7 @@ class RunOrderTest(unittest.TestCase):
         def named(seed: str) -> dict:
             # A cold build in a process of its own: no daemon, no memo carried over.
             env = {**os.environ, "PYTHONPATH": SOURCE_PATH, "PYTHONHASHSEED": seed,
-                   "CAD_ENGINE_DIR": str(folder / "engine")}
+                   "CAD_RUNTIME_DIR": str(folder / "engine")}
             done = subprocess.run([sys.executable, "-B", "-c", "import grid; grid.grid.build(daemon=False)"],
                                   cwd=folder, env=env, capture_output=True, text=True, timeout=300)
             self.assertEqual(done.returncode, 0, done.stdout + done.stderr)

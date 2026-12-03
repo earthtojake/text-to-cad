@@ -24,7 +24,7 @@ class ProfilingTest(unittest.TestCase):
         cls.root = Path(temporary.name).resolve()
         state = tempfile.TemporaryDirectory(prefix="eng-", dir="/tmp" if os.name != "nt" else None)
         cls.addClassCleanup(state.cleanup)
-        cls.enterClassContext(mock.patch.dict(os.environ, {"CAD_ENGINE_DIR": state.name}))
+        cls.enterClassContext(mock.patch.dict(os.environ, {"CAD_RUNTIME_DIR": state.name}))
         # A script's worker holds its lock in the engine folder until it goes, and Windows removes no open file:
         # this class's own viewer and workers are stopped, and the workers awaited gone, before any folder goes.
         cls.addClassCleanup(cls.stop_everything)

@@ -51,12 +51,12 @@ ALLOWED: dict[str, frozenset[str] | None] = {
     "docs/migrations/": None,
     # The table that answers each, and its tests.
     "packages/cad/src/cad/_cli/__init__.py": None,
-    "tests/python/packages/cad_server/test_cli.py": None,
-    "tests/python/packages/cad_server/test_cli_commands.py": frozenset({"cad orcaslicer", "cad export",
+    "tests/python/packages/cad/cli/test_cli.py": None,
+    "tests/python/packages/cad/cli/test_cli_commands.py": frozenset({"cad orcaslicer", "cad export",
                                                                          "cad kicad_pcb snapshot",
                                                                          "cad kicad_sch inspect"}),
-    "tests/python/packages/cad_server/engine/test_engine_port.py": frozenset({"cad server"}),
-    "tests/python/packages/cad_server/engine/test_viewer_service.py": frozenset({"cad server"}),
+    "tests/python/packages/cad/viewer/test_engine_port.py": frozenset({"cad server"}),
+    "tests/python/packages/cad/viewer/test_viewer_service.py": frozenset({"cad server"}),
     "packages/cad/src/cad/_cli/server.py": frozenset({"cad server"}),
     # The refusal of an .xbf of cad's earlier format, which names the command of release 0.11, the last that read it,
     # that converts one (document.unsupported), and the page and the test that say so.

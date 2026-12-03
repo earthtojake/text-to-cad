@@ -1483,13 +1483,13 @@ class StatesTest(unittest.TestCase):
                 with mock.patch.object(manufacturing, "WATCH_SECONDS", 0.01), mock.patch.dict(os.environ, environment):
                     return manufacturing.measure("stl", path, "printing", resolved, False)
 
-            late = checked(CAD_ENGINE_CHECK_SECONDS="1e-9")
+            late = checked(CAD_CHECK_SECONDS="1e-9")
             self.assertEqual((late.ok, late.status, late.reason), (False, "not_checked", "over_time"))
             self.assertIn("over a check's time limit of 1e-09 s", late.findings[0].message)
-            self.assertIn("CAD_ENGINE_CHECK_SECONDS", late.findings[0].message)
-            large = checked(CAD_ENGINE_CHECK_RSS_MB="1e-3")
+            self.assertIn("CAD_CHECK_SECONDS", late.findings[0].message)
+            large = checked(CAD_CHECK_RSS_MB="1e-3")
             self.assertEqual((large.status, large.reason), ("not_checked", "over_memory"))
-            self.assertIn("CAD_ENGINE_CHECK_RSS_MB", large.findings[0].message)
+            self.assertIn("CAD_CHECK_RSS_MB", large.findings[0].message)
             with mock.patch.object(manufacturing, "_CHILD", "raise SystemExit(7)"):
                 lost = checked()
             self.assertEqual((lost.status, lost.reason), ("not_checked", "process_lost"))
@@ -1500,7 +1500,7 @@ class StatesTest(unittest.TestCase):
             self.assertEqual((raised.status, raised.reason), ("not_checked", "error"))
             self.assertIn("ZeroDivisionError: division by zero (raised in ", raised.findings[0].message)
             self.assertEqual(len(raised.findings[0].message.splitlines()), 1)
-            measured = checked(CAD_ENGINE_CHECK_SECONDS="0", CAD_ENGINE_CHECK_RSS_MB="0")  # no limit
+            measured = checked(CAD_CHECK_SECONDS="0", CAD_CHECK_RSS_MB="0")  # no limit
             here = _check.measure("stl", path, "printing", resolved, False)
             self.assertEqual((measured.status, measured.measurements["mesh"]), ("ok", here["mesh"]))
 

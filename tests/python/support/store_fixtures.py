@@ -1,4 +1,4 @@
-"""Shared fixtures for the engine's store suite (``tests/python/packages/cad_server/engine/test_xbf_store.py``,
+"""Shared fixtures for the engine's store suite (``tests/python/packages/cad/viewer/test_xbf_store.py``,
 ``test_store_keeping.py``): the models its tests build, and ``StoreCase``, the class engine each file's tests run
 through, with a state and a cache folder of its own. A model's store is its ``.xbf``; the cache folder holds no copy
 of it (``copies``).
@@ -133,7 +133,7 @@ class StoreCase(unittest.TestCase):
         # The class engine keeps its bytecode where the engine does (the first test reads it there),
         # whatever folder a test run shares.
         given = {name: value for name, value in os.environ.items() if name != "PYTHONPYCACHEPREFIX"}
-        env = viewer_service.watched({**given, "PYTHONPATH": str(SRC), "CAD_ENGINE_DIR": str(engine),
+        env = viewer_service.watched({**given, "PYTHONPATH": str(SRC), "CAD_RUNTIME_DIR": str(engine),
                                      "CAD_STATE_DIR": str(state), "CAD_CACHE_DIR": str(cache), **extra}, cleanup)
         cleanup(lambda: viewer_service.run([sys.executable, "-m", "cad._cli.engine_verbs", "stop"], env=dict(env)))
         return env
@@ -143,14 +143,14 @@ class StoreCase(unittest.TestCase):
         self.project = self.folder / "project"
         self.project.mkdir()
         (self.state, self.cache), self.env = self.shared, self.engine_env
-        self.engine = Path(self.env["CAD_ENGINE_DIR"])
+        self.engine = Path(self.env["CAD_RUNTIME_DIR"])
         self.start()  # the class's engine, which a test before may have left stopped
 
     def use(self, state: Path, cache: Path, **extra: str) -> None:
         """The engine the test talks to from now on: one of its own, on ``state`` and ``cache``."""
         self.state, self.cache = state, cache
         self.env = self.environment(state, cache, self.addCleanup, PYTHONPYCACHEPREFIX=self.bytecode, **extra)
-        self.engine = Path(self.env["CAD_ENGINE_DIR"])
+        self.engine = Path(self.env["CAD_RUNTIME_DIR"])
 
     def cli(self, *args: str, env: dict | None = None):
         return viewer_service.run([sys.executable, "-m", "cad._cli.engine_verbs", *args], cwd=self.project, env=env or self.env)
@@ -171,7 +171,7 @@ class StoreCase(unittest.TestCase):
     def ask(self, message: dict) -> dict:
         from cad._engine.client import request
 
-        with mock.patch.dict(os.environ, {"CAD_ENGINE_DIR": str(self.engine)}):
+        with mock.patch.dict(os.environ, {"CAD_RUNTIME_DIR": str(self.engine)}):
             return request(message, start=False) or {}
 
     def entry(self, ident: str) -> dict | None:

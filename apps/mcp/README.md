@@ -51,8 +51,8 @@ so its capability would have to ride elsewhere.
   each thread, and *Open with CAD* for a model file. The sidebar and every tab are the
   whole viewer under its navbar: the logo first, which goes home (a
   button: a page in an app's frame has no address), then the panel's toggle; Back and Forward; the project's name
-  where the file is in one, then the file name; the ⋯, the file menu: Copy path, Copy link (the engine's own page of
-  the document, `<engine origin>/<id>?token=<link>`, the origin from the launch's page and the link asked through the
+  where the file is in one, then the file name; the ⋯, the file menu: Copy path, Copy link (the viewer service's own page of
+  the document, `<viewer service origin>/<id>?token=<link>`, the origin from the launch's page and the link asked through the
   tunnel; never the tunnel's address), then Open in › Browser and Finder (File Explorer, File manager), a model's Copy
   path and Finder acting on its script (Finder disabled, with its reason, where the script was moved or deleted;
   Browser needs none), then the apps the server finds on this computer for the document's files, through the tunnel as
@@ -100,7 +100,7 @@ presentation on any client, to test the page's tabs outside Codex, or no tools.
 **What a connecting app declared** is in the server's log, one line per session at `initialize`
 (`cad._mcp`, INFO): `client <name> <version>: <tabs views | no tools>, <why> (extensions:
 <declared>; launcher: <host>)`, and `a view called back: <app> shows CAD views` at its first call back. The
-log is the engine's (`cad server start --foreground` in a terminal shows it; a started engine writes it to its log file).
+log is the viewer service's (`cad server start --foreground`, the kept spelling, shows it in a terminal; a started viewer writes it to its log file).
 
 No tool exports, inspects or draws a picture for the agent: those are the `cad` command's, which the
 agent runs in its shell (`cad export model.xbf model.step`, `cad inspect model.xbf`, `cad snapshot
@@ -197,16 +197,16 @@ list CAD twice in the Code tab.
   `.xbf`'s (a script is never a document), and
   nothing here branches on a surface's name but one: `surface: file` (below).
 - **A launch is enough to start.** It carries its `protocol` and the server's `version`; in a tool's result's
-  UI-only metadata, beside the capability, it carries the engine's description as it answers this session
-  (`_meta["dev.texttocad/server"]`, what `GET /api/server` answers: what the engine does for the page as data, its
+  UI-only metadata, beside the capability, it carries the viewer service's description as it answers this session
+  (`_meta["dev.texttocad/server"]`, what `GET /api/server` answers: what the viewer service does for the page as data, its
   `capabilities`, its platform, its folders, its update and its notices), a document's the document's read
   (`_meta["dev.texttocad/document"]`, what `GET /api/documents/<id>` answers, kept for the view's first open of that
   document: `host/launched.ts`, one read, the next launch's in its place, dropped by an open of another document and
   taken only within a read's timeout), so the page's first request is for its bytes and its step is the document's
   id, and the home's its read of Recents (`_meta["dev.texttocad/home"]`, what `GET /api/home?place=recents` answers,
   every project with it), so the page asks nothing before it draws. A launch that carried no description of the
-  engine has the page read it once (`GET /api/server`); one with no read of its document has the view ask the engine
-  for the document's id before it names its step (a file the engine has no document for is named by its path, so the
+  viewer service has the page read it once (`GET /api/server`); one with no read of its document has the view ask the viewer service
+  for the document's id before it names its step (a file the viewer service has no document for is named by its path, so the
   view says it is not there). They name the person's files, so they are the page's alone: never in the launch
   the model reads; in a show, only the sync carries the document's read. A launch from another build (a tab
   the host restored after another release was installed) says so: the page
@@ -261,7 +261,7 @@ list CAD twice in the Code tab.
   the page ignores a show that reaches it anyway.
 - **An agent reads the sidebar too, and shows beside its thread.** Each MCP session
   owns its conversation views. Sidebar views alone are shared across sessions, and across
-  the processes that serve the app, in one file, `mcp/sidebar.json` in the engine's folder, changed under a
+  the processes that serve the app, in one file, `mcp/sidebar.json` in the viewer service's folder, changed under a
   lock (`cad/_mcp/sidebar.py`). Selection, requests and capture replies cross sessions through it.
   `cad_show` targets the thread’s tab unless it names
   the sidebar’s view. A session closing removes its sidebar views; stale views expire
@@ -310,7 +310,7 @@ list CAD twice in the Code tab.
   test enforces it: `tests/python/global/test_host_neutral_packages.py`.
 - **The web client's data path, unchanged.** `createCadClient` gets a `fetch`
   that sends each request as a `cad_http` tool call against the placeholder
-  origin `http://cad.invalid`; the server hands it to the engine's one router, the
+  origin `http://cad.invalid`; the CAD app's process hands it to the viewer service's one router, the
   browser page's, as the session's own caller (its usage counts, its agent's folder): no session
   keeps a router, caches or export jobs of its own. Everything the page asks of the
   server travels this way, as the web page asks its own, every one under `/api`: its documents (`/api/documents/...`,
@@ -345,13 +345,13 @@ list CAD twice in the Code tab.
   read. The server refuses any reply still longer (502), and an agent's
   screenshot longer than that, rather than send it. 4 MiB loads as fast as 8 MiB
   did. A file is read a part at a time from the file; a body a route makes in memory (a preview's `.xbf`,
-  an engine read a route relays) is produced once: each later part names it
+  a viewer service read a route relays) is produced once: each later part names it
   (`if-range: <etag>`) and is cut from the body the first part kept, never by
   running the route again.
 - **The view core comes through the call too.** A model, an `.xbf`, a STEP and a drawing (a DXF) are read in the
   page by the view core, a WebAssembly module in Workers (`@cad/core`'s `lib/xbf/libcad.js`): its manifest and module are the
-  engine's (`GET /libcad/manifest.json`, then the module it names, `/libcad/libcad.<digest>.wasm`, and the
-  notice and licence texts beside it, which the engine serves from the libcad package, as the viewer's page has
+  viewer service's (`GET /libcad/manifest.json`, then the module it names, `/libcad/libcad.<digest>.wasm`, and the
+  notice and licence texts beside it, which the viewer service serves from the libcad package, as the viewer's page has
   them), read through `cad_http` a range at a time as any long body (the module is 13.6 MB, four parts), compiled in the page and handed to the Workers, which the build inlines as blob modules as it does every
   other. The document's file comes the same way (`GET /api/documents/<id>/file?name=`), and is kept in the
   frame's IndexedDB by its document, name and version, so it is sent once a version. The kernel needs two things of the host's frame
@@ -360,21 +360,21 @@ list CAD twice in the Code tab.
   specification's default policy (`default-src 'none'; script-src 'self' 'unsafe-inline'; …`) has neither, and a host
   that keeps it refuses the kernel: the page asks once, cheaply (an 8-byte module, a one-line Worker), before any of
   the module is fetched, and a model's view then shows its picture, says in one sentence that this app's frame does
-  not allow the 3D kernel to run, and offers Open in browser, where the engine's page has no such restriction.
+  not allow the 3D kernel to run, and offers Open in browser, where the viewer service's page has no such restriction.
   A drawing says the same of the CAD reader (the view core, which reads it), with the same Open in browser, and
   nothing of it is fetched either. Boards, schematics and mesh files need neither and draw as before. A Worker refused with WebAssembly
   allowed counts as refused: the kernel on the page's own thread would hold a large model's view still for
   seconds. The resource does not declare the proposed `_meta.ui.csp.wasmUnsafeEval`: no host is known to read
   it yet, and what Codex is served is pinned (`test_codex_contract`).
-- **A shell the host keeps; the app the engine runs.** The resource a host fetches,
+- **A shell the host keeps; the app the viewer service runs.** The resource a host fetches,
   and may keep as long as it likes, is a small shell (`dist/shell.html`: `src/shell.ts`,
-  `host/shell.ts`, built by `vite.shell.config.mjs`), named by the engine's release and
-  its build (`ui://cad/<release>/<build>/app.html`). It loads the app from the engine that
+  `host/shell.ts`, built by `vite.shell.config.mjs`), named by the viewer service's release and
+  its build (`ui://cad/<release>/<build>/app.html`). It loads the app from the viewer service that
   answers it (`GET /app`, `dist/app.js`), through `cad_http`; where the host refuses
   that call, or the server refuses the view's capability, it shows the app's own notice that this chat
   cannot connect (**A view says why it cannot work**, below), in words taken from `@cad/ui`'s
   dictionaries as it is built (`scripts/shell-words.mjs`), so it carries no dictionary of its own.
-  So a view a host kept runs the engine's release, and a new release needs no
+  So a view a host kept runs the viewer service's release, and a new release needs no
   new resource. The app is one module, with its styles, scripts and workers (as blobs)
   inside it, and the build fails if anything would be left outside the two: the host
   serves one resource and nothing beside it. Its scripts are still split where
@@ -396,7 +396,7 @@ list CAD twice in the Code tab.
   ([Naming the page](../../packages/ui/docs/viewer-ux.md#naming-the-page)):
   - **No channel.** A host can draw the page and carry none of its calls back (the Claude app's **Code tab**,
     observed 2026-10-25, answered every `tools/call` of a card with its own error, "IPC not available for MCP tool
-    call"). A call the host itself refuses (a JSON-RPC error: not a timeout, not the engine's answer) before any
+    call"). A call the host itself refuses (a JSON-RPC error: not a timeout, not the viewer service's answer) before any
     call came back means none: the view then shows one notice and nothing else, no home and no library: "This chat
     can't connect to CAD's engine. Open the model in your browser instead." (the home's says "Open CAD in your
     browser instead."), and **Open in browser**, the launch's `browser` page, through `ui/open-link` where the host
@@ -409,11 +409,11 @@ list CAD twice in the Code tab.
     (`hostInfo.name`, mapped in `host/hostName.ts`: Codex, Claude, Cursor, Gemini...; "this app" for
     one it cannot name): "The CAD plugin stopped responding in this
     thread. Quit and reopen Codex to restart it."
-  - **The engine refused or failed.** Its own one-line reason, where the viewer shows a
+  - **The viewer service refused or failed.** Its own one-line reason, where the viewer shows a
     request's failure. A call that got no reply fails in words of ours ("This chat cannot
     connect to CAD's engine.", "The CAD plugin did not answer in time.", "The
     CAD plugin could not be reached.").
-- **A launch carries its page.** Every launch a tool hands a tab carries, where the engine gives a page,
+- **A launch carries its page.** Every launch a tool hands a tab carries, where the viewer service gives a page,
   `browser` (the viewer's page of what it shows, the same link — a page URL's `?token=`, good until the token is
   rotated ([the web README](../web/README.md#launching)) — a Codex whose launcher is unknown gives the agent with
   each show until a view calls back, loopback only), so the view needs no call to read it
@@ -429,17 +429,17 @@ list CAD twice in the Code tab.
   that a person just touched it — its answer to a capture, and what it watches: the documents (by id)
   and places of the home its subscribers name (`sync.subscribe`; an export job, which the viewer never runs, is refused by name), with the cursor the last
   answer gave, which a subscriber coming or going lets go of, so whoever watches anew hears what each is now.
-  Back come the agent's requests for it (`requests`: `show`, `capture`) and the engine's events since that
+  Back come the agent's requests for it (`requests`: `show`, `capture`) and the viewer service's events since that
   cursor (`events`, the ones the browser page's event stream carries, the current state of each where the
   cursor was for something else; `cursor`), which the sync hands to each subscriber that watches what an event
   is of, each change once. A name
-  the engine refuses (`watchError`) is told once to the subscribers that named it (a `refused` event) and no
+  the viewer service refuses (`watchError`) is told once to the subscribers that named it (a `refused` event) and no
   longer sent; the rest go on. A capture's answer whose sync failed is sent again once, then as words saying it
   could not be sent, then let go: a host that refuses a long message never stops the sync. What it watches stays watched while it syncs, so a model's worker stays warm. The
   document on screen is one: its next versions come back on the sync, which the view reads; so is the home's place
-  on screen (its `revision`), which the home reads again only when it moves, and the engine's facts and the
+  on screen (its `revision`), which the home reads again only when it moves, and the viewer service's facts and the
   settings. A sync that brought the agent's requests, or with an answer to send, is followed by the next at once.
-  A document the engine is still reading answers `202` until it holds it, holding a call a quarter of a second at
+  A document the viewer service is still reading answers `202` until it holds it, holding a call a quarter of a second at
   most: nothing holds a call open, and nothing but the sync is asked on a timer.
 
 - **A capture is of the model asked about, once it is drawn.** An agent captures
@@ -467,14 +467,14 @@ dismissed in a view is dismissed in every view of both apps.
 ## Protocol migration
 
 Protocol 11 replaces protocol 10: a launch names no `recents`, `projects`, `pick`, `pickAny`, `reveal`, `cadUpdate` or
-`platform`; the engine's description rides in the result's `_meta["dev.texttocad/server"]` (what the page does is its
+`platform`; the viewer service's description rides in the result's `_meta["dev.texttocad/server"]` (what the page does is its
 `capabilities`, as data) and the home's first read in `_meta["dev.texttocad/home"]`; every request the page sends
 through `cad_http` is under `/api`, `POST /api/local/browser/open` the server's own among them. A page of an earlier
 build says CAD was updated.
 Protocol 10 replaced protocol 9: a launch that shows a document carries its read (`document`, from the result's
 `_meta["dev.texttocad/document"]`); `cad_sync` takes what the view watches as `watch: {documents, places, exports}`
 with the `cursor` its last answer gave, and its answer to a capture as `capture`, and answers the agent's requests as
-`requests`, the engine's events as `events` with the next `cursor`, and each refused name in `watchError`;
+`requests`, the viewer service's events as `events` with the next `cursor`, and each refused name in `watchError`;
 `cad_capture_reply` is removed, and `watch.file` and the catalog revision with it. A page of an
 earlier build says CAD was updated.
 `cad_http` is app-only, as the page's other tools are: agents no longer read or turn
@@ -500,12 +500,12 @@ values have no reader and cannot hide it. Settings files need no conversion.
 | `parts.ts` | a `cad_http` reply's body read whole, the one reader the tunnel and the shell share: a long body a range at a time, each later part naming the first's `etag` (`if-range`) and checked to be the next `206` part of that body, and a gzip'd one inflated; it imports nothing, so the shell's bundle stays small |
 | `tunnel.ts` | the `fetch` over `cad_http`, a long body read whole by `parts.ts`, and the CAD client over it (`App.tsx` makes one per view): the library, Open, Reveal and the person's settings among its requests |
 | `prompt.ts` | Quick Edit's chat: `chatReach`, what the host's chat takes, and the prompt port over it — Queue through `ui/update-model-context` (a text block titled `Quick edit · <file>`, its snapshot packet inline, kept until the host clears its model context), Send through `ui/message` — with references as absolute paths (Copy Prompt spells them as copied references are) |
-| `live.ts`, `sync.ts` | the mounted view's live controller (`@cad/ui/host`'s registry), and its sync (`cad_sync`), every second: its state for the agent and its answers to captures, the agent's requests (`show`, `capture`), and the engine's events of what its subscribers watch (`subscribe({documents, places, exports}, onEvent)`, each change once, and `refused` for a name the engine refused) |
+| `live.ts`, `sync.ts` | the mounted view's live controller (`@cad/ui/host`'s registry), and its sync (`cad_sync`), every second: its state for the agent and its answers to captures, the agent's requests (`show`, `capture`), and the viewer service's events of what its subscribers watch (`subscribe({documents, places, exports}, onEvent)`, each change once, and `refused` for a name the viewer service refused) |
 | `launched.ts` | the document read the view's latest launch carried, ONE, kept for the view's first open of its document (`take`) within a read's timeout, dropped by an open of another |
-| `crashes.ts` | the page's crashes, kept until the app's workspace takes them (`sendCrashesTo`), the page's one way to the engine |
+| `crashes.ts` | the page's crashes, kept until the app's workspace takes them (`sendCrashesTo`), the page's one way to the viewer service |
 | `theme.ts` | the document's appearance following the host's theme until the app is up (`followHostTheme`), then the app's alone: the person's Light or Dark holds through any change of the host's context |
 | `files.ts` | a document's files kept in the frame by version (`createDocumentFiles`: `read(id, name, version, {signal})`): kept bytes, else `GET /api/documents/<id>/file?name=` through `cad_http`, a part at a time, each part checked to be that version (its `etag`), and kept; in the store the view core's module is kept in (IndexedDB, one bound, the entries used longest ago going first), and nothing kept where the frame has none |
-| `shell.ts` | the shell a host keeps (`src/shell.ts` starts it): the engine's app read through `cad_http` (`APP_ROUTE`, `/app`), a long one a part at a time (`parts.ts`), and imported; what it hands the app (`__cadShell`: the bridge, the launch and the opening result, and `reload`, the engine's app loaded again in place after an update); where the call is refused, the no-channel notice (`unconnected`) |
+| `shell.ts` | the shell a host keeps (`src/shell.ts` starts it): the viewer service's app read through `cad_http` (`APP_ROUTE`, `/app`), a long one a part at a time (`parts.ts`), and imported; what it hands the app (`__cadShell`: the bridge, the launch and the opening result, and `reload`, the viewer service's app loaded again in place after an update); where the call is refused, the no-channel notice (`unconnected`) |
 | `release.ts` | an update's end in the view: the next release's app loaded in place of this one (`loadNextRelease`, through the shell's `reload`), and the note the app loaded reads to say it is updated (`followedUpdate`) |
 | `capability.ts` | the page's capability: the launch's result `_meta` |
 | `unreachable.js` | the can't-connect notice's words, which the app's notice (`Notice.tsx`) and the shell both say in one look (`src/notice.css`): the line by whether there is a page and a model, or a capability from before CAD restarted (`refusalOf`), the button, and the launch's page |
@@ -513,9 +513,9 @@ values have no reader and cannot hide it. Settings files need no conversion.
 
 `ModelView.tsx` is the page: the shared `CadViewer` (`@cad/ui/cad-viewer`,
 the one the web Viewer shows) showing the launch's model, with this host's ports — its
-tunnel, the documents and the engine's workspace over it (`host/tunnel.ts`: `createTunnelClient`,
+tunnel, the documents and the viewer service's workspace over it (`host/tunnel.ts`: `createTunnelClient`,
 `createTunnelWorkspace`, whose pictures are their bytes: a frame cannot load the tunnel's addresses), what every page
-with an engine does alike (the shared shell, `@cad/ui/shell`: the person's settings, cad's update, the file menu,
+with a viewer service does alike (the shared shell, `@cad/ui/shell`: the person's settings, cad's update, the file menu,
 usage, the folders a Quick Edit names this computer's files from), its chat, Settings' links (its Send feedback
 and an alert's Report Issue open a new issue), followed through `ui/open-link`, and its history, in memory
 (`createMemoryHistory`: every document and each place of the home the view went to, the agent's shows among them, a
@@ -536,7 +536,7 @@ the browser on an owner-only redirect file, so the token is on no command line (
 not follow a link to a loopback page, and Codex does not). Only where the server can open no
 browser (503: no display, a remote shell) does the
 view open the launch's page through `ui/open-link` where the host offers it, else as a plain
-link. A view whose launches carried no page (the engine gave none) has no Browser item; the home,
+link. A view whose launches carried no page (the viewer service gave none) has no Browser item; the home,
 which has no file, has no file menu. In a tab, Codex's composer floats over the page, and the
 home's list scrolls clear of it (`--cad-host-bottom-inset`). The view's corner (the cube, or a
 flat view's zoom) stands at the top-right in every host and presentation, the bottom row
@@ -576,11 +576,11 @@ built by `scripts/bundle/bundle.sh`.
 ## Live models
 
 A model is shown by its document's id, as the web Viewer shows it: the view reads the document
-the engine holds and never builds or imports a script, and no project lists one. It is in the
-library by the engine's record, which its run wrote, with its picture, and in the project its script is in, where
+the viewer service holds and never builds or imports a script, and no project lists one. It is in the
+library by the viewer service's record, which its run wrote, with its picture, and in the project its script is in, where
 there is one. Rebuilding the model updates the
 same view: its renderer follows the document's version, and the sync's events say its files changed.
 
 The stdio peer exits with its host session; it deletes only that MCP session.
 There is no viewer subprocess to clean up; the sidebar's views are a file (`mcp/sidebar.json`) whose entries expire.
-Restart the installation engine explicitly after editing its Python source.
+Restart the viewer (`cad stop`, then `cad viewer`) explicitly after editing its Python source.

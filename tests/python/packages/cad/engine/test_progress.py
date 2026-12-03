@@ -379,12 +379,12 @@ class WorkerProgressTest(unittest.TestCase):
     def setUp(self) -> None:
         self.folder = Path(tempfile.mkdtemp(prefix="engine-progress-")).resolve()
         self.state = Path(tempfile.mkdtemp(prefix="eng-", dir="/tmp" if os.name != "nt" else None)).resolve()
-        self.env = viewer_service.watched({**os.environ, "PYTHONPATH": str(SRC), "CAD_ENGINE_DIR": str(self.state),
+        self.env = viewer_service.watched({**os.environ, "PYTHONPATH": str(SRC), "CAD_RUNTIME_DIR": str(self.state),
                                           "CAD_STATE_DIR": str(self.state / "state"),
                                           "CAD_CACHE_DIR": str(self.state / "cache"),
                                           "CAD_LAUNCHER_DIR": str(self.state / "bin")}, self.addCleanup)
         # This process reads the test's record of workers (``busy``), never starting anything.
-        self.enterContext(mock.patch.dict(os.environ, {"CAD_ENGINE_DIR": str(self.state)}))
+        self.enterContext(mock.patch.dict(os.environ, {"CAD_RUNTIME_DIR": str(self.state)}))
         self.addCleanup(self._stop)
 
     def _stop(self) -> None:

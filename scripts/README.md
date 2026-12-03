@@ -31,7 +31,7 @@ where those files ship, so these scripts are what produces them.
   `check-builds.sh`, the pre-commit hook.
 - `pages.sh` — builds the two runtime stages: `--viewer` (vite build of
   `apps/web`) and `--mcp` (vite build of `apps/mcp`: `shell.html`, the shell a host keeps, and `app.js`,
-  the app it loads from the engine), first removing any entry under `_static` that no stage builds, and saying so.
+  the app it loads from the viewer service), first removing any entry under `_static` that no stage builds, and saying so.
   `--print-outputs` lists the directories a bundle always produces; `--check` builds them and asserts each stage's
   pages (the viewer's `index.html`, the CAD app's `shell.html` and `app.js`) and the
   `THIRD_PARTY_LICENSES.txt` its build writes
@@ -58,7 +58,7 @@ where those files ship, so these scripts are what produces them.
   jobs run one each.
 - `test-python.sh [--keep-going] [--select GROUP] [--print-weights] [PATH...]`
   — the package suites (the library's, the server's and the shim's), then every skill's suite. Each test FILE runs in
-  its own interpreter with an engine daemon of its own, `CAD_TEST_JOBS` at a
+  its own interpreter with a viewer service of its own, `CAD_TEST_JOBS` at a
   time (default: the core count; CI sets 4). `--keep-going` runs all suites and
   reports every failure. PATHs (repo-relative files or directories) narrow the
   run to the test files at or under them — CI passes what the change selected
@@ -73,13 +73,13 @@ where those files ship, so these scripts are what produces them.
     read when a run is slow.
 - `unittest_files.py` — the runner underneath, invoked by `common.sh`. Loads each
   test file under its full dotted path so an import failure names the file, and
-  runs the files `--jobs` at a time, each in its own interpreter with an engine
-  directory of its own (`CAD_ENGINE_DIR`), and stops the daemon a file left
+  runs the files `--jobs` at a time, each in its own interpreter with a runtime
+  folder of its own (`CAD_RUNTIME_DIR`), and stops the viewer service a file left
   there after it; run one test file through it too, rather than
   `python -m unittest`, which would build on your own daemon.
   Each file's state, cache and `cad` command folders are its own too
   (`CAD_STATE_DIR`, `CAD_CACHE_DIR`, `CAD_LAUNCHER_DIR`), and a document,
-  engine or installation record the run's server writes in your own state folder,
+  runtime or installation record the run's server writes in your own state folder,
   or your `cad` command written, fails the run, naming the test that was running
   (what another installation of yours writes there meanwhile is listed, and fails nothing).
   A file still running after 10 minutes is hung: it prints every thread's stack
@@ -91,21 +91,21 @@ where those files ship, so these scripts are what produces them.
 - `test-kicad.sh` — native board DRC, every export, a STEP/mesh round trip and the board's and
   schematic's edits (`kicad_pcb.edit`, `kicad_sch.edit`), through kicode's `kicad-cli` and KiPy in the environment of `cad[kicad]`, which it makes once
   as the server does (in `tmp/kicad-suite`, naming its Python to the tests, `CAD_TEST_KICODE_PYTHON`):
-  `tests/python/packages/kicad`, each file with private engine, state and cache folders. Called by
+  `tests/python/packages/kicad`, each file with private runtime, state and cache folders. Called by
   `test.yml`'s `kicad` job; no KiCad install, footprint library or browser is needed.
 - `test-blender.sh` — `cad.blender.load` in the environment `cad run` makes for a script that imports
   bpy (cad's blender integration: bpy 5.2.3 on Python 3.13, from PyPI the first time): one script that
   imports cad, build123d and bpy builds a part, loads the GLBs the checkout's `cad` exported and ones
   made by hand, plays the clips in both orders, and renders a Cycles and an EEVEE still. On CI a test
   that skips fails the run (`PYTHON_TEST_NO_SKIPS`). `tests/python/packages/blender`, each file with private
-  engine, state and cache folders. Called by `test.yml`'s `blender` job; on Linux it needs X11's
+  runtime, state and cache folders. Called by `test.yml`'s `blender` job; on Linux it needs X11's
   client libraries and OpenGL from the system.
 - `test-floor.sh` — the library's, the server's and the shim's suites on the oldest Python the packages declare
   (`requires-python`: 3.11, so pip, pipx or a plain `uv tool install` can put cad on an older system
   Python). Its Python is the development environment made on that line (`uv sync --python 3.11`, then
   `uv run scripts/test/test-floor.sh`), or a `PYTHON_BIN` of that line; another is refused in one line. A call that Python's standard library lacks parses there
   and fails only when it runs, so only running the suites holds the floor. Called by `test.yml`'s
-  `packages (Python 3.11 floor)` job, under Xvfb, on a full run: before a release ships, and nightly.
+  `packages (Python 3.11 floor)` job, on a full run: before a release ships, and nightly.
 - `test-libcad.sh MODULE.wasm NATIVE.so [WHEEL]` — libcad held to this checkout's engine on fixtures
   it builds: its module, the core on the engine's kernel and, given cad's wheel with the core in it, the wheel
   installed fresh, the core's unit tests (`tests/python/packages/libcad/`) and the library it carries (`packages/libcad/README.md` says how each is built).
@@ -128,7 +128,7 @@ where those files ship, so these scripts are what produces them.
   and texts asked of the installed server and the CAD app's tunnel. Called by `test.yml` and
   `release-publish.yml`.
 - `rehearse-update.py [ROUTE ...] [--old RELEASE]` — rehearses cad's updates on private computers (each its
-  own home, state, engine, cache and `cad` command folders), with real uv and real servers. `self`: cad, a uv
+  own home, state, runtime, cache and `cad` command folders), with real uv and real servers. `self`: cad, a uv
   tool, updating itself in place with the computer's own uv (`uv tool upgrade`, no pin written in uv's receipt):
   by the hourly check once PyPI names a newer release, waiting while a page is in view and while a command runs,
   by the viewer's button and by a typed `cad update` (PyPI out of reach too, with and without a server running),
@@ -174,25 +174,25 @@ where those files ship, so these scripts are what produces them.
   rehearsal writes this tree's wheels again as (this tree's major and minor, a patch of 9000 or more, so uv,
   offered them beside PyPI, installs them), and `real_computer.py publish` writes them.
 - `test-viewer-launch.sh` — launches `cad viewer` against the built client and
-  verifies reuse, the engine serving a tiny test-owned STEP and the bundled client
+  verifies reuse, the viewer service serving a tiny test-owned STEP and the bundled client
   drawing it. Called by `test.yml`'s `viewer-e2e` job.
 - `viewer-damaged-xbf.mjs` — a damaged copy of an engine document that the view core traps on as it opens it
   (seeded mutations, as `packages/libcad/tools/mutate.mjs` makes them), for the browser gates' failures gate.
 - `test-viewer-browser.sh` — creates tiny inputs and owns its temporary project,
-  engine daemon and viewer. Requires a bundled viewer and npm Playwright Chromium
+  viewer service and viewer. Requires a bundled viewer and npm Playwright Chromium
   (`npx --no-install playwright install chromium`). Runs the format and camera
-  gates and the prompt gate (a Quick Edit copied from the engine's page, its snapshot inline), then
-  stops the engine and runs the share gate (the model shared by its `.xbf` with `cad share --yes`, then
+  gates and the prompt gate (a Quick Edit copied from the viewer's page, its snapshot inline), then
+  stops the viewer service and runs the share gate (the model shared by its `.xbf` with `cad share --yes`, then
   shared again unchanged by its id and imported by `cad import`, against the share service's own Worker, run by
   `apps/share/serve.mjs`, which serves the bundled client too: the same link and no file sent again, the
   script that built it and its `.xbf` imported byte for byte as another computer would, viewed under the
-  service's content security policy with a face's facts and read-only parameters, a copied prompt the engine
+  service's content security policy with a face's facts and read-only parameters, a copied prompt the viewer service
   page's for the same model but for its address (the prompt gate copies that one, its snapshot inline), an
   unknown id said to be gone, deleted from its delete link; then a KiCad board and schematic shared the same way,
-  the board drawn as saved, the schematic's second sheet shown from the Hierarchy): exactly what `test.yml` runs. On the engine's page also: `names` (a document named as `cad inspect`
+  the board drawn as saved, the schematic's second sheet shown from the Hierarchy): exactly what `test.yml` runs. On the viewer's page also: `names` (a document named as `cad inspect`
   names it), `refs` (a face picked and copied resolves with `cad inspect FILE REF` to the same face), `params` (a
   parameter previewed and carried to a copied prompt, the script left as it was, its row writable throughout) and `failures` (too large for the device, a long read stopped, a trap on a pick, a real damaged
-  file, a later version that did not arrive, each with Retry); and, with no engine, `step-share` (a STEP and a
+  file, a later version that did not arrive, each with Retry); and, with no viewer service, `step-share` (a STEP and a
   dotted model shared: drawn, picked, exported in the page as `cad export` writes them).
   `--only NAME` selects a gate; `--out DIR` retains screenshots.
 - `check-dependencies.mjs`, `check-kit-boundaries.mjs`, `check-ui-strings.mjs` (each with its
@@ -249,7 +249,7 @@ where those files ship, so these scripts are what produces them.
 - `check-wheel-contents.sh [CAD_WHEEL...]` — builds the four wheels (cad's for this machine; given cad's wheels,
   a release's one a platform, it holds those instead) and asserts the aliases carry no package of
   their own and only `cad` at the release as their requirement; that the `cad` wheel carries the
-  modules of `cad`, `cad_server` and `cad_mcp`, the engine's page and environment image,
+  modules of `cad` and the forwarders of `cad_server`, the engine's page and environment image,
   the engine's README and its pages and `_static/{viewer,mcp}` with each page's third-party notice, and
   nothing else at the top of `_static`, and the runtime with bytes identical to the bundled
   source; that no engine test golden ships. The only gate on package data, which fails quietly. And that each

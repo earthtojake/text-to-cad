@@ -54,7 +54,7 @@ two it leaves out.
    | The subject | Level | Where the file goes | Job |
    | --- | --- | --- | --- |
    | A rule about the repository's own text, layout or wiring | policy test, standard library alone | `tests/python/global/test_*.py` | `static` |
-   | The library, the server or the transport | unit; the kernel where geometry is the subject | `tests/python/packages/cad`, `cad_server`, `cad_mcp` | `packages (Linux)`, `packages (Windows)` |
+   | The library, the server or the CAD app | unit; the kernel where geometry is the subject | `tests/python/packages/cad`, in the folder of the package it tests (`cli`, `viewer`, `mcp`, ...) | `packages (Linux)`, `packages (Windows)` |
    | A skill's pages against the code they document | unit | `tests/python/skills/<skill>/` | `skills`, or `static` (step 6) |
    | A tool run as a person has it installed | integration | `tests/python/packages/fea`, `kicad`, `blender` | `fea`, `kicad`, `blender` |
    | Shared JS logic, a React component | Node test or Vitest | beside the source, `*.test.*` | `js-core`, `js-ui (units)`, `js-web`, `js-mcp` |
@@ -78,9 +78,9 @@ two it leaves out.
    left. It fails the run, naming the test, when the run adds an entry to your own library, or writes a record
    or an installation record in your own state folder, or your `cad` command. A test that needs a viewer to
    itself (a cold start, a port) calls `viewer_service.isolate(unittest.addModuleCleanup)` in `setUpModule`,
-   or sets `CAD_ENGINE_DIR` with `CAD_STATE_DIR` and `CAD_CACHE_DIR` beside it, registers an installation
+   or sets `CAD_RUNTIME_DIR` with `CAD_STATE_DIR` and `CAD_CACHE_DIR` beside it, registers an installation
    there and starts the viewer (`register` and `start`, which `watched` also calls). A test that builds in a
-   real worker sets `CAD_ENGINE_DIR` to a folder of its own and retires its workers at its end
+   real worker sets `CAD_RUNTIME_DIR` to a folder of its own and retires its workers at its end
    (`WorkerCase` in `tests/python/packages/cad/engine/test_worker_channel.py`), so that the file run directly
    never builds in your own workers. Stop what a test starts and remove what it writes.
 
@@ -185,7 +185,7 @@ In the table, the packages are `packages/cad`, `packages/aliases` and `scripts/b
 | Tier | Job | Runs on a change to | What it runs |
 | --- | --- | --- | --- |
 | static | `static` | anything | The version check (on a pull request, [what merging it releases](releases.md#shipping-a-release)), the tracked tree's rules, the light contracts (every policy test not in the selector's `HEAVY_POLICY`, and the `render` and `sendcutsend` skill suites), the API's tests and the share service's |
-| unit | `packages (Linux I/2)` | the packages; a file under their suites | The library's, the server's (the engine's and the viewer backend's included) and the transport's suites under Xvfb, or the files of them the change selected |
+| unit | `packages (Linux I/2)` | the packages; a file under their suites | The library's, the engine's, the viewer service's and the CAD app's suites (no display: the stills are drawn in software), or the files of them the change selected |
 | unit | `skills` | the packages; `skills/fea`; a heavy policy test or skill suite | The policy tests and skill suites that load the CAD kernel or the built runtime |
 | unit | `js-core` | `packages/core`, which starts a full run; `apps/docs` (the dependency check walks it); the board's and the schematic's renderer fixtures and their writer | `@cad/core`'s units, the KiCad reader's goldens current (`scripts/generated/kicad-goldens.mjs --check`), the dependency and kit-boundary checks |
 | unit | `js-ui (units)`, `js-ui (browser)` | the UI | The checks, the type check, the Node tests and Vitest; the browser specs, one at a time because each renders WebGL in software |
@@ -253,7 +253,7 @@ its pull request. The tier holds:
   Windows, macOS and Linux, each on a private computer, with cad from this tree's wheel and the plugin
   from this tree's `latest` copy: an install, the script again, and a migration from the state
   0.11.10's installer left. It is the one test of what cad does in agent apps on Windows, where the
-  unit tests of its table of apps (`tests/python/packages/cad_server/plugin/`, stand-in programs) are
+  unit tests of its table of apps (`tests/python/packages/cad/plugin/`, stand-in programs) are
   skipped. It cannot test the desktop apps (they need a person) or GitHub's `latest`
   branch, which before a release is the last release's. About 10 minutes a system.
 - **The update rehearsal** (`scripts/test/rehearse-update.py`): the one test of the move every
@@ -278,8 +278,8 @@ its pull request. The tier holds:
 
 The last three start on one selector flag, `installer`: a change under `scripts/install`, to the
 three workflows, to the two scripts or `scripts/test/real_computer.py`, or to a server module the
-update rehearsal runs, among them what the install command hands the apps to (`cli/plugin.py`,
-`_internal/plugin_catch_up.py`, `plugin/`; the selector's rule lists them).
+update rehearsal runs, among them what the install command hands the apps to (`_cli/plugin.py`,
+`_update/plugin_catch_up.py`, `plugin/`; the selector's rule lists them).
 
 Both scripts run locally, with uv and the network: one route as
 `scripts/test/rehearse-update.py store-only`, and `scripts/test/real-install.py --wheels <dir>`
@@ -473,8 +473,8 @@ is approved as a trade-off, not found later deep in a description. A change that
 performance mechanism first lists what it made faster.
 
 The numbers come from one batch, measured once every change that moves them is in the branch: on one
-machine with nothing else building, `main` and the branch side by side on the same models, each with an
-engine folder of its own (`CAD_ENGINE_DIR`), cold and warm. They are timed by hand: each build's own line
+machine with nothing else building, `main` and the branch side by side on the same models, each with a
+runtime folder of its own (`CAD_RUNTIME_DIR`), cold and warm. They are timed by hand: each build's own line
 says its seconds, the bodies it ran and replayed and its memo's hits and misses. Nothing measured is
 committed.
 

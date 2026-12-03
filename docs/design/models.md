@@ -1,6 +1,6 @@
 # Models
 
-A page of [the engine's documentation](README.md). A name in bold in parentheses, such as (**Kinematics**), is another page or a named paragraph of one: the index says which.
+A page of [the design documentation](README.md). A name in bold in parentheses, such as (**Kinematics**), is another page or a named paragraph of one: the index says which.
 
 A model is a parameterless function that returns a build123d shape, declared by the files it
 declares: `@xbf`, the `.xbf` it is saved as, or a file decorator for any other, alone or combined, one
@@ -132,5 +132,5 @@ state, joint or coupling, or a value out of range, is refused by name as `--pose
 A folded arm's STEP is a model: `@step(out="arm_folded.step") def arm_folded(): return
 posed(arm(), "folded")`. `posed` takes the handle a model call returns, as every verb does: in a
 body it poses the child's shape; in a plain script, where `.shape` brings the parts out of the
-engine without their joints, it poses the document the engine holds (`posed_structure`) and
+engine without their joints, it poses the document the viewer service holds (`posed_structure`) and
 answers the tree `.shape` would, at that pose. Given such a `.shape`, it says to pass the handle.

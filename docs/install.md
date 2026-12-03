@@ -536,6 +536,38 @@ data folder. `cad cache prune` does the same now, and also clears cad's own entr
 (`uv cache clean cad`), where every release cad updated from stays unpacked, about 15 MB each; cad
 never touches uv's cache by itself.
 
+## An environment of your own
+
+The install command gives the computer one cad, which every agent app and terminal shares, with one viewer and
+one data folder. To work with a cad of your own beside it -- a release pinned for one project, a test, or a CI
+job -- install cad into an environment of its own and give it folders of its own, so its viewer, its library and
+its caches are apart from the computer's and from every other such environment:
+
+```bash
+uv venv .cad-env
+uv pip install --python .cad-env cad     # the newest release; pin another with cad==<release>
+export CAD_RUNTIME_DIR=$PWD/.cad/runtime CAD_STATE_DIR=$PWD/.cad/state CAD_CACHE_DIR=$PWD/.cad/cache
+export CAD_UPDATE_CHECK=0
+.cad-env/bin/cad doctor                # this cad, its folders, its kernel and the viewer
+.cad-env/bin/cad run model.py          # builds in a worker of this environment's cad
+.cad-env/bin/cad viewer --no-open      # starts this environment's viewer, prints its page
+.cad-env/bin/cad stop                  # stops its viewer and workers when you are done
+```
+
+On Windows, in PowerShell, set the same variables with `$env:CAD_RUNTIME_DIR = "$PWD\.cad\runtime"` and so on,
+and run `.cad-env\Scripts\cad.exe`.
+
+- The three folders are what keep it apart: the runtime folder (`CAD_RUNTIME_DIR`) holds the doors, locks and
+  records of its viewer and workers; the state folder (`CAD_STATE_DIR`) its settings, library and page token; the
+  cache folder (`CAD_CACHE_DIR`) its environments and what it derived of documents. Without them a second cad
+  reaches the computer's viewer and folders.
+- `CAD_UPDATE_CHECK=0` keeps it at the release you installed: it never looks for a newer one or updates itself.
+  In CI (where `CI` is set) it never looks either, and sends no usage stats or crash reports.
+- An export lasts only in its shell: set the variables in each step of a CI job, or in the same command as each
+  `cad` command where every command runs in a fresh shell.
+- Stop what it started (`cad stop`, with the same variables) before you remove its folders. A CI runner that is
+  thrown away after the job needs no stop.
+
 ## What it needs
 
 - One of the systems cad has a wheel for: Linux on x86_64 or aarch64 with glibc 2.28 or later (manylinux_2_28;

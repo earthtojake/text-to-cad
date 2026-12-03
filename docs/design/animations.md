@@ -1,6 +1,6 @@
 # Animations
 
-A page of [the engine's documentation](README.md). A name in bold in parentheses, such as (**Kinematics**), is another page or a named paragraph of one: the index says which.
+A page of [the design documentation](README.md). A name in bold in parentheses, such as (**Kinematics**), is another page or a named paragraph of one: the index says which.
 
 A **configuration sequence** (a motion) is the mechanism's and an **animation** is the GLB's. A
 sequence moves pair values over time (**Configuration sequences**): the document keeps it, every

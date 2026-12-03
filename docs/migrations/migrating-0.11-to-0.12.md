@@ -157,6 +157,11 @@ Each spelling of 0.11 still works, says once a process that it is deprecated and
 | `xbf.param(...)`, `xbf.read(path)` | the same on `model` |
 | `cad.xbf.read(path)` | `cad.read_xbf(path)` |
 
+The drawing checks a DXF export runs are `cad.dxf.check(path)` on any DXF on disk, whoever wrote it: its findings
+(each a `severity`, `code` and `message`), empty for a clean drawing. A script that called the engine's own
+`cad.engine.export.dxf.validate_dxf_file(path)` still runs, warned that `cad.engine` is private now (`cad._engine`);
+`cad.dxf.check` is the name to use.
+
 The decorators, `xbf.read` and `xbf.param` are as they were, and warn of nothing. A model's `.xbf` is written by
 every run that declares a model, at the decorator's path or, with none, `<name>.xbf` beside the script.
 
@@ -230,7 +235,7 @@ before its replacement ships: `cad setup --engine-update`, `cad plugin update` a
 
 - **Recents lists a model as its file** (`arm.xbf`), with the file's size and time, and a file that
   is gone is on no list.
-- **A KiCad board and a schematic are plotted in the page**, from the files of their project, on the engine's page,
+- **A KiCad board and a schematic are plotted in the page**, from the files of their project, on the viewer's page,
   the CAD app's and a share's alike: the view is drawn again when the `.kicad_pro` or any sheet is saved, and a Quick
   Edit of either carries no snapshot packet. A sheet outside the schematic's folder (`../common/power.kicad_sch`) is
   drawn as before where the viewer opens it (a KiCad sheet the hierarchy names); files opened in the page itself
@@ -264,7 +269,7 @@ updates itself in the background, once nothing of it is in use:
   the check only notes it, for the button and `cad update`.
 - **It waits for nothing to be in use, with no deadline.** No page of the viewer in view (a hidden tab, a closed one or
   one whose connection dropped is not), then no `cad` command running: every command holds a lock while it runs (a
-  file in the engine folder, `commands.lock`), and the update takes it for the switch. A command that starts during the
+  file in the runtime folder, `commands.lock`), and the update takes it for the switch. A command that starts during the
   switch waits for it, then runs on the new release (on Windows it is ended by the switch, as before). Build workers
   are not waited for, and not stopped. `cad run` holds the lock while it makes its environment, and on Windows for
   the program's whole run; on macOS and Linux the program it runs holds nothing.
@@ -280,11 +285,11 @@ The first update from 0.11 waits on no 0.11 command or page: 0.11 holds no lock 
 
 ## The HTTP API (tier 4)
 
-The engine's HTTP API is the release's own: the page, the CAD app and the engine ship together, and the API changes
+The viewer service's HTTP API is the release's own: the page, the CAD app and the viewer service ship together, and the API changes
 with them, unnumbered, under `/api` ([Wire format](../design/wire-format.md)).
 Every route under `/api/v1` is gone -- a 404 naming the API's routes -- but one: `GET /api/v1/server` answers
 `{"release", "instance", "identityToken"}` and nothing else, so a page of 0.11 open while cad updated sees the new
-release and reloads into its page. A program that read the engine's routes reads these instead:
+release and reloads into its page. A program that read the viewer service's routes reads these instead:
 
 | 0.11 | 0.12 |
 | --- | --- |
@@ -293,13 +298,13 @@ release and reloads into its page. A program that read the engine's routes reads
 | `PATCH /api/v1/documents` | `POST /api/home` with `{"action", "id"}`: `star`, `unstar` (0.11's `pin`, `unpin`), `opened`, `picture` (0.11's `thumbnail`, with the `version` it was read at) and `count`. `remove` is gone: nothing a page asks forgets a file that is there |
 | `POST /api/v1/documents`, `GET /api/v1/documents?path=`, `GET /api/v1/documents/<id>` | `GET /api/documents?path=<absolute path>`, `GET /api/documents/<id>`: a document's one read for every type -- its files, each with its size and version, its build, a model's parameters with whether a preview may set them, its `exports` and what this computer knows of it -- in place of the envelope. A 404 is `{"error", "hint", "path"?}` |
 | `/api/v1/documents/<kind>/<id>/source`, `.../project`, `.../source?name=`, a DXF's `drawing` | `GET /api/documents/<id>/file?name=`: each file its read lists, by that name, its version in `x-cad-version`. A KiCad board's files are the board and the `.kicad_pro` beside it, a schematic's every sheet and its root's project file, read and plotted by the page itself |
-| `GET /api/v1/documents/<id>/version?after=` | `GET /api/events?doc=<id>`: the document's `document` events as they change, beside the home's places, the engine's facts and the settings, on one stream a page |
+| `GET /api/v1/documents/<id>/version?after=` | `GET /api/events?doc=<id>`: the document's `document` events as they change, beside the home's places, the viewer service's facts and the settings, on one stream a page |
 | `GET /api/v1/documents/<id>/thumbnail` | `GET /api/documents/<id>/thumbnail` |
 | `POST /api/v1/documents/xbf/<id>/preview` | `POST /api/documents/<id>/preview`, answered with the preview's read; the preview's file is read by `file?name=` under its own id. 0.11's `POST /api/v1/documents/model/<id>/parameters` is gone with the Params tab's Save: no route writes a model's code |
 | `POST /api/v1/documents/<id>/exports`, `GET /api/v1/exports[/<job>[/file]]` | Gone: the page writes its exports itself, and the viewer runs no export job. An `export` the event stream is asked to watch is refused, by a `refused` event |
 | `POST /api/v1/projects`, `DELETE /api/v1/projects/<id>` | `POST /api/projects`, `DELETE /api/projects/<id>` |
 | `GET\|PUT /api/v1/settings` | `GET\|PUT /api/settings`, which gains `notices`, `{"dismissed": [<notice id>, ...]}`: the notices the person dismissed, added to by `PUT` and never taken from |
 | `/api/v1/local/reveal`, `clipboard`, `pick`, `activity`, `link`, `open-in`, `open` | The same under `/api/local`. Open in offers the operating system's own handler only for the kinds listed for it (text, PDF, images, other CAD tools' files, cad's own formats but KiCad's), never for code, a model's script included (`default: false`), and on Linux only where `xdg-open` is installed; `POST /api/local/open` refuses what is not offered, and an app that cannot be started, with 400 (it was 500). `folder` and `files` are gone |
-| `POST /api/v1/local/update` | `POST /api/local/update`, answered with the engine's facts as the `engine` event says them |
+| `POST /api/v1/local/update` | `POST /api/local/update`, answered with the viewer service's facts as the `engine` event says them |
 | `GET /api/v1/look/environment` | `GET /api/look/environment` |
 | Kind `model` and every kind's reads: a kernel document's `structure`, `parts/...`, `measure`, `kinematics`, `pose`, `mesh`; a board's and a schematic's `plot`, a board's `models` and `drc` | Gone. A model's document is its `.xbf`, kind `xbf`, whoever made it, exporting what an `.xbf` exports (its own bytes as `original`). The page reads a document's files and derives what it draws itself; a board's 3D with its parts' models is `cad export BOARD board.glb`, and KiCad's design rule check `cad kicad drc BOARD` |

@@ -1,6 +1,6 @@
 # References
 
-A page of [the engine's documentation](README.md). A name in bold in parentheses, such as (**Kinematics**), is another page or a named paragraph of one: the index says which.
+A page of [the design documentation](README.md). A name in bold in parentheses, such as (**Kinematics**), is another page or a named paragraph of one: the index says which.
 
 A ref names a part, an assembly or one element of a document in the engine's own names
 (`refs.py`), and it is resolved by name in the document as it is now -- the latest build. Nothing
@@ -34,13 +34,13 @@ itself that is a file, so a path that holds a `#` -- a folder named `project#1` 
 `addresses.parts`) is an absolute CAD file path, the last segments of the document's
 path, or a document's id (a model's, which `cad run SCRIPT.py` prints, or a file's), and must be the
 document resolved in: the same file, the same path's last segments, or the same id. A script is
-never a `FILE`: `<uuid>#face 1` names face 1 of the model whose id it is, read as the engine holds
+never a `FILE`: `<uuid>#face 1` names face 1 of the model whose id it is, read as the viewer service holds
 it. A canonical ref -- what `inspect` answers --
 spells the element by its name (its ordinal only where it has none) under its part's label where
 that label names one occurrence, else under the occurrence's path from the root; in a document of
 one part, under the document's name. It is also what the viewer copies of an `.xbf`'s selection,
 the file's path first (`/work/XBF/kit.xbf#kit/hand/finger.2/face 7`), or a model's id first for a
-model the engine holds: the viewer's parser and speller
+model the viewer service holds: the viewer's parser and speller
 of this grammar (`cadRefs` in the bundled runtime) are held to this module's, case for case, by a
 fixture both suites assert.
 

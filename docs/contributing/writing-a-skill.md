@@ -79,7 +79,7 @@ Name a skill for what the person is trying to get done, never for a file format,
 a tool.
 
 - **Not a document type.** Several skills write the same kind of file: the `cad` and `pcb` skills
-  both write STEP. A document type is the engine's
+  both write STEP. A document type is the library's
   ([Adding a document type](adding-a-document-type.md)); a skill teaches the work.
 - **Not an integration.** One skill can use several tools, and a tool can serve several skills. How
   a skill drives a tool is one of its references
@@ -218,7 +218,7 @@ for word, and tests keep the copies from drifting:
   install script, and no skill pre-approves a tool (`allowed-tools`). A new skill copies the block
   from one beside it.
   It changes only with a person's approval ([below](#what-changes-only-with-a-persons-approval)).
-- **Commands replaced, not kept** (`tests/python/packages/cad_server/test_cli.py` holds the table): a command
+- **Commands replaced, not kept** (`tests/python/packages/cad/cli/test_cli.py` holds the table): a command
   or an option the skills stop using answers in one line with the one that replaced it, from one table
   (`_hint`, in `packages/cad/src/cad/_cli/__init__.py`); a library spelling keeps working, with a
   warning, for at least one minor release. Say so in the pull request that replaces it.

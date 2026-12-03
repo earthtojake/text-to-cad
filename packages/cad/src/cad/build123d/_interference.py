@@ -74,7 +74,7 @@ __all__ = ["held", "measure"]
 _PLACES = 7
 # How long one pair may take before its process is stopped and it is reported unmeasured, and how long a
 # whole check may before the pairs not reached are; under the engine's own limit on any check
-# (``CAD_ENGINE_CHECK_SECONDS``), so that a long check answers with what it measured and goes on from there
+# (``CAD_CHECK_SECONDS``), so that a long check answers with what it measured and goes on from there
 # when asked again. No option of the check: a pair the kernel takes longer over is measured on its own
 # (``overlap_volume``).
 PAIR_SECONDS = 300.0

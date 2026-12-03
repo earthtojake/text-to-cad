@@ -610,7 +610,7 @@ jobs:
         run: |
           work="$RUNNER_TEMP/wheel-test"
           mkdir -p "$work"
-          export CAD_STATE_DIR="$work/state" CAD_CACHE_DIR="$work/cache" CAD_ENGINE_DIR="$work/engine" CAD_UPDATE_CHECK=0
+          export CAD_STATE_DIR="$work/state" CAD_CACHE_DIR="$work/cache" CAD_RUNTIME_DIR="$work/engine" CAD_UPDATE_CHECK=0
           python -m venv "$work/venv"
           bin="$work/venv/bin"
           [ -d "$bin" ] || bin="$work/venv/Scripts"

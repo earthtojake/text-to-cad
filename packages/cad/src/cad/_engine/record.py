@@ -310,9 +310,11 @@ def claim(key: str, kind: str = WORKERS) -> Held | None:
 
 
 def worker_cap() -> int:
-    """The live workers' cap: ``CAD_ENGINE_WORKERS``, else the computer's cores."""
+    """The live workers' cap: ``CAD_WORKERS``, else the computer's cores."""
+    from cad._compat import env
+
     try:
-        given = int(os.environ.get("CAD_ENGINE_WORKERS", "").strip() or 0)
+        given = int((env.get("CAD_WORKERS") or "").strip() or 0)
     except ValueError:
         given = 0
     return given if given > 0 else (os.cpu_count() or 1)

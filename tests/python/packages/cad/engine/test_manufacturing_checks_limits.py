@@ -36,8 +36,8 @@ class LimitsTest(unittest.TestCase):
 
         step = _box(self)
         for setting, value, reason, words in (
-                ("CAD_ENGINE_CHECK_RSS_MB", "1", "over_memory", "over a check's memory limit of 1 MB"),
-                ("CAD_ENGINE_CHECK_SECONDS", "0.01", "over_time", "over a check's time limit of 0.01 s")):
+                ("CAD_CHECK_RSS_MB", "1", "over_memory", "over a check's memory limit of 1 MB"),
+                ("CAD_CHECK_SECONDS", "0.01", "over_time", "over a check's time limit of 0.01 s")):
             with self.subTest(reason=reason):
                 if reason == "over_memory" and resident_of(os.getpid()) is None:
                     self.skipTest("this system does not say a process's memory from outside it")

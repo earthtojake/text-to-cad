@@ -590,8 +590,8 @@ def _watched(request: dict[str, Any], python: str | None = None) -> dict[str, An
     ``cad._engine.api.check`` asks it, ``cad._engine.checks.measure``'s), measured in a process of its own (``_child``:
     ``python``'s, this interpreter's by default; kept warm for this caller's next check, ``_Child``) that this one
     starts and holds to a check's limits from outside:
-    the limits (``cad._engine.worker.check_limits``: ``CAD_ENGINE_CHECK_SECONDS``,
-    ``CAD_ENGINE_CHECK_RSS_MB``, the same defaults), read each ``WATCH_SECONDS``, the time from the process's
+    the limits (``cad._engine.worker.check_limits``: ``CAD_CHECK_SECONDS``,
+    ``CAD_CHECK_RSS_MB``, the same defaults), read each ``WATCH_SECONDS``, the time from the process's
     start and its memory as the system counts it. From outside, because nothing inside can stop it: a kernel
     call holds the interpreter until it returns, and one that never returns would hold a watchdog there too.
     The process ends with its caller: it holds the read end of a pipe this one keeps open, on a descriptor of its

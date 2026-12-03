@@ -11,7 +11,7 @@ tracked there, through the code it holds to it (test_skill_ab_tasks.py: the A/B
 bench's seeds and the sample boards they edit).
 
 The runner gives every test file an engine daemon of its own; a test that spawns a
-build should still set CAD_ENGINE_DIR itself so a direct `python -m unittest`
+build should still set CAD_RUNTIME_DIR itself so a direct `python -m unittest`
 never builds on the developer's daemon (that is a convention, not something this
 guard can tell apart from a subprocess that merely runs Python). A test module that names
 an engine folder names its own state and cache folders too, or calls
@@ -87,13 +87,13 @@ class EnginesKeepTheirDocumentsToThemselves(unittest.TestCase):
         unkept = []
         for path in sorted((TESTS / "python").rglob("test_*.py")):
             text = path.read_text(encoding="utf-8")
-            if "CAD_ENGINE_DIR" not in text or "viewer_service.isolate(" in text:
+            if "CAD_RUNTIME_DIR" not in text or "viewer_service.isolate(" in text:
                 continue
             missing = [name for name in ("CAD_STATE_DIR", "CAD_CACHE_DIR") if name not in text]
             if missing:
                 unkept.append(f"{path.relative_to(REPO_ROOT).as_posix()}: no {' or '.join(missing)}")
         self.assertEqual(unkept, [], "a test module that starts an engine keeps its documents to itself: set "
-                                     "CAD_STATE_DIR and CAD_CACHE_DIR beside CAD_ENGINE_DIR, or call "
+                                     "CAD_STATE_DIR and CAD_CACHE_DIR beside CAD_RUNTIME_DIR, or call "
                                      "viewer_service.isolate(unittest.addModuleCleanup) in setUpModule")
 
 

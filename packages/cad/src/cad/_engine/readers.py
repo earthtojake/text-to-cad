@@ -96,7 +96,9 @@ def reach(path: str | os.PathLike, *, start: bool = True) -> Any:
     last_reason = None
     if os.environ.get(OPT_OUT, "").strip() == "0":
         return _none(f"{OPT_OUT}=0")
-    if os.environ.get("CAD_ENGINE_READER") == "1" or os.environ.get("CAD_ENGINE_WORKER") == "1":
+    from cad._compat import env as variables  # ``env`` is the reader's environment, below
+
+    if os.environ.get("CAD_ENGINE_READER") == "1" or variables.get("CAD_IN_WORKER") == "1":
         return _none("a reader or a worker reads in its own process")
     path = Path(path).resolve()
     if not path.is_file():

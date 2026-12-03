@@ -1,6 +1,6 @@
 # CLI
 
-A page of [the engine's documentation](README.md). A name in bold in parentheses, such as (**Kinematics**), is another page or a named paragraph of one: the index says which.
+A page of [the design documentation](README.md). A name in bold in parentheses, such as (**Kinematics**), is another page or a named paragraph of one: the index says which.
 
 ```
 cad run [uv run's options] SCRIPT.py | -m MODULE | -c CODE | COMMAND [ARGS...]
@@ -209,7 +209,7 @@ sets the exit status, the same with `--json` and without: 2 for the command line
 command or an option it does not take, an argument missing or out of range, a file of another type, an
 input that is not there, a destructive command where no one can be asked and no `--yes` -- which fails
 the same way until the call changes; 1 for a failure of the work (a build, a render, an export, a tool,
-the engine out of reach, a mistake of ours, a destructive command the person said no to); 130 for an interrupt
+the viewer service out of reach, a mistake of ours, a destructive command the person said no to); 130 for an interrupt
 (Ctrl-C). A command's `--json` prints
 its answer as one JSON object on stdout, and every failure as one JSON document there too, so a caller
 reading stdout always finds an answer, with nothing else on stdout and no traceback (`--verbose`, where
@@ -280,7 +280,7 @@ its packages first, from their root, which the search path holds after it. So it
 (`from .lib import WIDTH`, `from ..common import dims`) and the package by its name
 (`import proj.common.dims`) resolve, in a build, in the warm worker build after build, and
 under `python -m`; and `python proj/parts/model.py` takes its package the moment the script
-imports the engine (`model.as_package_module`), so a relative import written above that
+imports the library (`model.as_package_module`), so a relative import written above that
 import fails as Python's own does. A script in a folder with no `__init__.py` is the module
 its stem names. An edit to any module the script imports is read on the next build, which
 re-runs the bodies that reach it (**Body retention**). The script and every first-party module
@@ -324,9 +324,9 @@ it, and left uncaught it ends the program with status 1 without its traceback ag
 raises its `ConnectionError` or `EngineError` the
 same way: left uncaught, its one line on stderr (`cad: <why>`, as a `cad` verb says it) and
 status 1, no traceback; caught, nothing said. Builds run in the scripts' warm workers, at most one per core alive
-(**The workers and the viewer**). `CAD_ENGINE_DIR` moves its door and lock; the client and the server resolve it alike (`places.engine_dir`: a `..`, a symlink or a trailing slash names the same folder). On POSIX the folder must be the user's own and closed to writing by anyone else (`places.folder_refusal`): whoever owns or can write the folder could take the door's place, so a client refuses to connect or start there and a worker or the viewer refuses to lock there, saying why.
+(**The workers and the viewer**). `CAD_RUNTIME_DIR` moves its door and lock; the client and the viewer resolve it alike (`places.engine_dir`: a `..`, a symlink or a trailing slash names the same folder). On POSIX the folder must be the user's own and closed to writing by anyone else (`places.folder_refusal`): whoever owns or can write the folder could take the door's place, so a client refuses to connect or start there and a worker or the viewer refuses to lock there, saying why.
 A model's store is its `.xbf`, which has no size to set.
-`CAD_ENGINE_DEFAULT_PORT` stands in for 3245 as the default port (`service.default_port`): the
+`CAD_VIEWER_DEFAULT_PORT` stands in for 3245 as the default port (`service.default_port`): the
 tests' seam, so a suite holds or frees a default of its own and never touches the machine's 3245.
 `CAD_ENGINE_MEMO=0` turns memo hits off. A document's parts are meshed by its reader, on threads, by libcad
 (**The readers**).

@@ -235,7 +235,7 @@ the agents running them reach for them, and nothing shipped later can change wha
      starts on the way back to that release is let through. And both write the record under the
      state folder's lock, `settings.lock`.
    - **The moment nothing is in use** is told by the installed release and read by the newer
-     worker. Every `cad` command holds `commands.lock` in the record folder (`CAD_ENGINE_DIR`)
+     worker. Every `cad` command holds `commands.lock` in the record folder (`CAD_RUNTIME_DIR`)
      shared while it runs (`flock` on macOS and Linux, `LockFileEx` on its first byte on Windows),
      and the worker takes it exclusively for its switch; the running viewer's `status` answers
      `visible`, the browser pages' event streams open on it, which the worker waits to be 0. So every
@@ -255,7 +255,7 @@ the agents running them reach for them, and nothing shipped later can change wha
    that is all uv goes by.
 
    And `api.texttocad.dev/v1/notices` keeps answering `{"notices": [...]}`.
-   `tests/python/packages/cad_server/test_update_handshake.py` holds the lines, what this release
+   `tests/python/packages/cad/update/test_update_handshake.py` holds the lines, what this release
    sends in `told`, and the record against `update_handshake.json`, so a change to any of them is
    made on purpose. It lasts as long as the releases that update this way are to update by
    themselves. This is what lets everything else about the

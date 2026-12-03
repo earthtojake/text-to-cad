@@ -80,7 +80,7 @@ DIST="$WORK/dist"
 mkdir -p "$EMPTY" "$DIST"
 # The builds below run on the engine's daemon, as every build does: this run's own, in a private
 # folder, stopped on the way out.
-export CAD_ENGINE_DIR="$WORK/engine" CAD_CACHE_DIR="$WORK/no-0.7-store"
+export CAD_RUNTIME_DIR="$WORK/engine" CAD_CACHE_DIR="$WORK/no-0.7-store"
 cleanup() {
   # The server the venv's commands and the CAD app started, the uv tool's, and the old way's, if any.
   if [ -x "$VENV/bin/cad" ]; then
@@ -88,10 +88,10 @@ cleanup() {
       || echo "warning: this run's server did not stop" >&2
   fi
   if [ -x "$WORK/tool-bin/cad" ]; then
-    CAD_STATE_DIR="$WORK/tool-state" CAD_ENGINE_DIR="$WORK/tool-engine" "$WORK/tool-bin/cad" server stop >/dev/null 2>&1 || true
+    CAD_STATE_DIR="$WORK/tool-state" CAD_RUNTIME_DIR="$WORK/tool-engine" "$WORK/tool-bin/cad" server stop >/dev/null 2>&1 || true
   fi
   if [ -x "$WORK/bridge/bin/python" ]; then
-    CAD_STATE_DIR="$WORK/bridge-state" CAD_ENGINE_DIR="$WORK/bridge-engine" "$WORK/bridge/bin/python" -m cad._cli.engine_verbs stop >/dev/null 2>&1 || true
+    CAD_STATE_DIR="$WORK/bridge-state" CAD_RUNTIME_DIR="$WORK/bridge-engine" "$WORK/bridge/bin/python" -m cad._cli.engine_verbs stop >/dev/null 2>&1 || true
   fi
   rm -rf "$WORK"
 }
@@ -101,8 +101,8 @@ export CAD_STATE_DIR="$WORK/state"
 # No version feed and no telemetry: nothing here asks the network but for the wheels' dependencies. The servers'
 # pages on a free port of this run's, never the machine's 3245.
 export CAD_API_URL="http://127.0.0.1:9" CAD_UPDATE_CHECK=0 DO_NOT_TRACK=1 CAD_TELEMETRY=0
-CAD_ENGINE_DEFAULT_PORT="$("$PYTHON_BIN" -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])')"
-export CAD_ENGINE_DEFAULT_PORT
+CAD_VIEWER_DEFAULT_PORT="$("$PYTHON_BIN" -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])')"
+export CAD_VIEWER_DEFAULT_PORT
 unset CAD_INSTALLATION_VERSION CAD_VERSION
 # No uv tool cad, unless a step installs one: a cad that is not the uv tool hands its server to an installed one
 # (`cad mcp`), and a developer's own, in uv's real tool folder, is never this run's.
@@ -267,7 +267,7 @@ export UV_TOOL_DIR="$WORK/tools" UV_TOOL_BIN_DIR="$WORK/tool-bin" UV_PYTHON_INST
 grep -q 'name = "cad"' "$UV_TOOL_DIR/cad/uv-receipt.toml" || fail "the tool's receipt does not name cad"
 (
   cd "$EMPTY"
-  export CAD_STATE_DIR="$WORK/tool-state" CAD_ENGINE_DIR="$WORK/tool-engine"
+  export CAD_STATE_DIR="$WORK/tool-state" CAD_RUNTIME_DIR="$WORK/tool-engine"
   [ "$("$UV_TOOL_BIN_DIR/cad" --version | head -n 1)" = "cad $STAMP" ] || fail "the tool's cad --version"
   # On by default for a global install, before anything is written; then turned on, as one line each.
   [ "$("$UV_TOOL_BIN_DIR/cad" update auto status)" = "update auto: on" ] || fail "cad update auto status, by default"
@@ -298,7 +298,7 @@ step "A uv tool installed as cad-server: uv tool install cad-server gives the ca
     || fail "uv tool install cad-server"
   [ -x "$UV_TOOL_BIN_DIR/cad" ] || fail "uv tool install cad-server wrote no cad command in $UV_TOOL_BIN_DIR"
   cd "$EMPTY"
-  [ "$(CAD_STATE_DIR="$WORK/alias-state" CAD_ENGINE_DIR="$WORK/alias-engine" "$UV_TOOL_BIN_DIR/cad" --version | head -n 1)" = "cad $STAMP" ] \
+  [ "$(CAD_STATE_DIR="$WORK/alias-state" CAD_RUNTIME_DIR="$WORK/alias-engine" "$UV_TOOL_BIN_DIR/cad" --version | head -n 1)" = "cad $STAMP" ] \
     || fail "cad --version of the uv tool cad-server"
 ) || exit 1
 echo "   $WORK/alias-bin/cad: cad $STAMP"
@@ -331,18 +331,18 @@ PY
   >"$WORK/proxy.log" 2>&1) && fail "the proxy ran an installation where none is registered"
 expected="$("$BRIDGE/bin/python" -c 'from cad._compat.bridge.proxy import NONE_INSTALLED; print(NONE_INSTALLED)')"
 [ "$(cat "$WORK/proxy.log")" = "$expected" ] || { cat "$WORK/proxy.log" >&2; fail "python -m cad_server._internal.proxy"; }
-(cd "$EMPTY" && CAD_STATE_DIR="$WORK/bridge-state" CAD_ENGINE_DIR="$BRIDGE_ENGINE" exec "$BRIDGE/bin/python" -P -m cad_server._internal.engine_daemon \
+(cd "$EMPTY" && CAD_STATE_DIR="$WORK/bridge-state" CAD_RUNTIME_DIR="$BRIDGE_ENGINE" exec "$BRIDGE/bin/python" -P -m cad_server._internal.engine_daemon \
   >"$WORK/bridge-daemon.log" 2>&1) &
 answered=0
 for _ in $(seq 300); do
-  if CAD_STATE_DIR="$WORK/bridge-state" CAD_ENGINE_DIR="$BRIDGE_ENGINE" "$BRIDGE/bin/cad" server status --json 2>/dev/null | grep -q '"version"'; then
+  if CAD_STATE_DIR="$WORK/bridge-state" CAD_RUNTIME_DIR="$BRIDGE_ENGINE" "$BRIDGE/bin/cad" server status --json 2>/dev/null | grep -q '"version"'; then
     answered=1
     break
   fi
   kill -0 $! 2>/dev/null || break
   sleep 0.2
 done
-CAD_STATE_DIR="$WORK/bridge-state" CAD_ENGINE_DIR="$BRIDGE_ENGINE" "$BRIDGE/bin/cad" server stop >/dev/null 2>&1 || true
+CAD_STATE_DIR="$WORK/bridge-state" CAD_RUNTIME_DIR="$BRIDGE_ENGINE" "$BRIDGE/bin/cad" server stop >/dev/null 2>&1 || true
 [ "$answered" -eq 1 ] || { cat "$WORK/bridge-daemon.log" >&2; fail "python -P -m cad_server._internal.engine_daemon never answered"; }
 echo "   bin/cad, cad_server._internal.proxy and cad_server._internal.engine_daemon of cad $STAMP"
 
@@ -407,7 +407,7 @@ PY
 # viewer it starts is the tool's, stopped at once, in folders of its own.
 (
   export UV_TOOL_DIR="$TOOL_DIR" UV_TOOL_BIN_DIR="$WORK/tool-bin" CAD_STATE_DIR="$WORK/tool-state" \
-    CAD_ENGINE_DIR="$WORK/tool-engine"
+    CAD_RUNTIME_DIR="$WORK/tool-engine"
   status=0
   "$VENV/bin/python" "$WORK/host.py" "$VENV/bin/$SHIM_COMMAND" "$WORK" "$RELEASE" || status=$?
   "$WORK/tool-bin/cad" server stop >/dev/null 2>&1 || true

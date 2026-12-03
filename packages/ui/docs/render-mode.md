@@ -114,7 +114,7 @@ draws nothing more. A drag, a routine's frame or a setting starts the picture ag
 damped tail of an orbit, moving the model less than a quarter of a pixel, does not. So
 orbiting pays one draw and a few small passes a frame (about 1.5 ms more at 3024 × 1964 on
 an M1 Max) and a still view converges in about half a second. A snapshot is OCCT's, drawn in
-the engine (`engine/render/occt.py`), not through this frame. Software WebGL has no frame: one
+the engine (`_engine/render/occt.py`), not through this frame. Software WebGL has no frame: one
 draw, as before.
 
 Each interactive viewport keeps its renderer (a view of the page's one GPU device:
@@ -185,7 +185,7 @@ Render's defaults are the model area's cool greys (`viewSettings.js`'s `PREVIEW_
 reads as the same app as the view it replaces, not a second scheme: light, a pale blue-grey background (`#eef1f5`,
 a step over the light gradient's top) over a floor a step deeper (`#dde2e8`); dark, background and floor one dark
 blue-grey, the dark canvas (`#2c323d`), never black. The studio's lift and shading make it a backdrop rather than
-the model area's gradient. A snapshot's Preview draws the light studio's (`engine/render/occt.py`). Explicit
+the model area's gradient. A snapshot's Preview draws the light studio's (`_engine/render/occt.py`). Explicit
 background colors still override the mode default.
 Pose and animation passes publish current placed bounds before
 drawing, and so does the exploded view wherever it comes to rest (a slider move,

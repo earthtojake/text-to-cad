@@ -4,7 +4,7 @@ A **document type** is a file cad shows: one lowercase underscore id, the same i
 registry, the server, the viewer and the JavaScript, with a view (`document`, `mesh`, `drawing`,
 `robot`, `plot`), a place in the viewer and, where cad draws it, a snapshot. The words and the laws are the library's
 README ([`packages/cad/README.md`](../../packages/cad/README.md), **Definitions** and laws 22 to 29);
-how the registry, a type's object and its commands work is the engine's
+how the registry, a type's object and its commands work is the design page
 [Document types and integrations](../design/document-types-and-integrations.md).
 
 A file cad only writes or checks is no document type, however much cad does with it: give its tool's
@@ -35,13 +35,13 @@ guide records what the types so far needed, and is no template for the next.
       (`packages/cad/src/cad/__init__.py`). Put here only what takes paths, plain values or our own
       types (the signature rule, law 24): its reader, its check (`validate`, ...), its
       standard's own vocabulary. It imports no third-party library; a helper that takes a tool's
-      objects is that integration's. `tests/python/packages/cad_server/test_core_imports.py` holds
+      objects is that integration's. `tests/python/packages/cad/test_core_imports.py` holds
       both.
 - [ ] **Its operations.** Every operation it lists must run through the verb that runs it, as a
       function (`cad.export`, `cad.inspect`, ...: `cad.registry.VERBS`) and as a command (`cad export
       FILE ...`): the verbs read the type from the file's suffix and run what it does
       (`operation_for`), so a new type needs no command of its own. `export`, `snapshot` and `inspect`
-      of a file the engine reads are the engine's verbs; a check is the type's own function, named for
+      of a file cad reads are the engine's verbs; a check is the type's own function, named for
       what it checks (`validate`, which `cad inspect` runs of a robot description; a 3D type's `dfm` is
       the one manufacturing check every 3D type shares), answering `cad.results.CheckResult` (findings
       with a severity, a code and a location). A tool's own check of its files (KiCad's `drc` and
@@ -51,7 +51,7 @@ guide records what the types so far needed, and is no template for the next.
 - [ ] **Its command line.** Each operation's runner is made in `cad/_cli/document_types.py`
       (`OPERATIONS`): a check's options are generated from its function's signature, and one that needs
       a parser of its own gets one there. Pin the verbs' commands of the type in
-      `tests/python/packages/cad_server/test_cli_commands.py`.
+      `tests/python/packages/cad/cli/test_cli_commands.py`.
 - [ ] **The viewer.** A renderer for its view in `packages/ui/src/renderers/` (or an existing one's
       registration), listed in `cadRenderers` (`packages/ui/src/cad-viewer/OffscreenPicture.tsx`) and
       designed as [Designing its viewer](#designing-its-viewer) says; its icon
@@ -64,7 +64,7 @@ guide records what the types so far needed, and is no template for the next.
       suite; a kind of path no rule in `scripts/github-workflows/select_checks.py` names runs every
       job until it has one ([CI](testing.md#ci)).
 - [ ] **Docs to touch**: the library README's **Definitions** (the list of ids) and its shape of the
-      package, the engine's **CLI** page, the server README's **Commands**, the skill that teaches
+      package, the design pages' **CLI**, the viewer service's page's **Commands**, the skill that teaches
       the type, the README and the docs site's homepage (`apps/docs/src/lib/content.ts`) if they list
       formats, and `AGENTS.md` only if a repo-level rule changed.
 
@@ -147,7 +147,7 @@ runs KiCad's own command, `kicad-cli`. Where each item of the two checklists lan
    (`@cad/core`'s `lib/kicad`); cad reads none in Python.
 5. **The commands**: `cad kicad drc BOARD`, `cad export BOARD DST [--as
    gerbers|drill|pos|bom|step|glb|odb|ipc2581|pdf|dxf]` (DST a file by its suffix, a folder or a
-   `.zip`: `cad/kicad/_destination.py`), with a parser of its own in `cli/document_types.py`.
+   `.zip`: `cad/kicad/_destination.py`), with a parser of its own in `_cli/document_types.py`.
 6. **The external program and the edit**: `cad/kicad/_program.py` finds and runs `kicad-cli` through
    the library's one helper (`cad/_internal/programs.py`), and `cad/kicad/_session.py` is the edit;
    each module's docstring is its mechanism. Every rule that keeps a desktop app out holds and is

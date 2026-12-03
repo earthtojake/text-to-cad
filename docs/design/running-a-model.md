@@ -1,8 +1,8 @@
 # Running a model
 
-A page of [the engine's documentation](README.md). A name in bold in parentheses, such as (**Kinematics**), is another page or a named paragraph of one: the index says which.
+A page of [the design documentation](README.md). A name in bold in parentheses, such as (**Kinematics**), is another page or a named paragraph of one: the index says which.
 
-A model runs where the CAD kernel is. The server (`cad_server`, in the `cad` distribution: the viewer service, the `cad`
+A model runs where the CAD kernel is. The server (`cad`'s private packages `_viewer`, `_cli` and their kin: the viewer service, the `cad`
 command, and the numpy they read meshes with) depends on the library (`cad`) without its kernel, and the CAD kernel (OCP,
 build123d and the rest) is the library's `build123d` extra. The library's layer over it (the model
 API, `kernel/`'s memo, naming and determinism settings) is the build123d integration, named for its
@@ -11,8 +11,8 @@ distributions and the decorators that are it in one table (`cad._internal.integr
 cad the install command installs (a uv tool) runs no
 model itself: it makes environments with uv, and every process that loads the kernel starts from one.
 
-**The base** is the environment of the build123d integration alone: `cad[build123d]` at the engine's
-own release -- or the source tree, or the wheel, the installation was made from -- on the engine's own
+**The base** is the environment of the build123d integration alone: `cad[build123d]` at cad's
+own release -- or the source tree, or the wheel, the installation was made from -- on cad's own
 Python, made by uv at `base/<key>` in the cache folder (`base.folder`), its files hard links into uv's cache; uv is
 asked `--offline` first and goes to the network only for what its cache lacks, saying so first
 (`cad._envs.base`). One per installation, keyed by it (the version it runs as, its release
@@ -20,12 +20,12 @@ and source), the Python line it is made on and the architecture, so an update ha
 own, and so has a cad on another Python line. Its marker, `cad-env.json`, written last, makes it complete, so a later use reads the marker and
 resolves nothing; a lock beside it makes one process make it while another waits. A cutoff of the person's
 uv settings (`exclude-newer`, a cooldown on new uploads, in their uv.toml) keeps out no release of cad's own: the
-server line reads no uv.toml (`uvx --no-config`), and where uv says the cutoff left out the release the engine
+server line reads no uv.toml (`uvx --no-config`), and where uv says the cutoff left out the release cad
 runs, it is asked again with the cutoff lifted for cad alone (`--exclude-newer-package cad=false`, `base.LIFT`),
 every other package still under it; one it holds back of what cad needs is said with uv's hint. An installation
 whose own environment carries the kernel (installed with the extra, `pip install
 'cad[build123d]==<release>'`) is its own base, and none is made. **Nothing is made ahead of need**:
-not at install time, not by `cad doctor`, not after an update, and not at the engine's start (below).
+not at install time, not by `cad doctor`, not after an update, and not at the viewer service's start (below).
 
 **`cad run` is `uv run`, with cad pinned** (`cad._cli.run`). It takes `uv run`'s options and
 behaves as it does: a script's PEP 723 header (a `# /// script` block's `dependencies` and
@@ -33,7 +33,7 @@ behaves as it does: a script's PEP 723 header (a `# /// script` block's `depende
 `--with-requirements`, `-m MODULE`, `-c CODE`, `python ARGS` as `uv run python ARGS` takes it, a
 command of the environment's, `--python`, the indexes and find-links, `--project`, `--no-project`,
 `--directory`, `--env-file`. An option it does not read itself is handed, as given, to the uv the
-server ships (`uv pip install`, where the engine makes the environment), which judges it, so `cad
+server ships (`uv pip install`, where cad makes the environment), which judges it, so `cad
 run` never drifts from uv; those only the making reads (`--upgrade`, `--refresh`, `--offline`, the
 verbosity) key nothing. What it adds is two things:
 
@@ -77,7 +77,7 @@ A script with a header runs in an environment of its header's `dependencies`, an
 it is not read, as `uv run` reads none. Without one, inside a uv project -- a `pyproject.toml` with a
 `[project]` table, found from the working folder up as uv finds one, or named by `--project` --
 the project's dependencies are installed with it. Where the project has a `uv.lock`, exactly its
-locked set: the engine exports it with uv (`uv export --format requirements-txt --no-hashes`, the
+locked set: cad exports it with uv (`uv export --format requirements-txt --no-hashes`, the
 project's extras and groups as given), its path, git and other sources as uv writes them, and installs
 that beside cad's pin, cad's own line taken out -- `--frozen` takes the lock as it is, `--locked`
 refuses one out of date with its project in uv's words, and neither makes it current first, as `uv
@@ -88,12 +88,12 @@ run` does; a lock that pins cad to another release is refused in one line, as a 
 `--with-requirements` add on top in either case. Then uv's options; **uv's settings** as the caller's
 shell has them, an allowlist of the variables that say how uv resolves (`base.UV_SETTINGS`: its
 indexes and find-links, index strategy, keyring provider, TLS, pre-releases, HTTP timeout, build
-settings, its configuration file), which the making is run with in place of the engine's own (the
-settings the engine owns -- its cache, its link mode, where it installs Pythons -- stay its); the uv
+settings, its configuration file), which the making is run with in place of cad's own (the
+settings cad owns -- its cache, its link mode, where it installs Pythons -- stay its); the uv
 configuration of the run's folder, read as uv reads it, uv running in the project's folder (else the
 run's), so a project's `[tool.uv]` or `uv.toml` -- a private index -- is used (`extras.uv_config`);
 and the Python: `--python` as uv reads it (a version, a path, an implementation; uv may fetch a
-managed one), by default the engine's own. A run that differs from the base's only in how uv reaches
+managed one), by default cad's own. A run that differs from the base's only in how uv reaches
 an index (TLS, a timeout, a keyring) still runs in the base (`extras.HOW`). **After uv installs it**, the distributions
 it holds are read: one of an integration it was not given (`build123d`, `cadquery-ocp-novtk`,
 pulled in by a package that depends on it) adds that integration's extra, and uv resolves again,
@@ -116,7 +116,7 @@ marker, written last, names the installation, the requirements (`with`), the spe
 integrations, its Python's version and the local fingerprints (`local`); a lock makes one maker. A
 script run there is built by its worker in that Python, as every script is (**A script's worker** below). A
 header's `requires-python` the Python does not meet is refused
-in one line (read as PEP 440 reads it, `>=3.11.0rc1` too): before anything is made for the engine's
+in one line (read as PEP 440 reads it, `>=3.11.0rc1` too): before anything is made for cad's
 Python, once the environment is made for one `--python` named.
 
 **Its releases.** Environments are tied to their release, cad being pinned in each. Making one
@@ -125,16 +125,16 @@ release's and the one before's stay (`extras.kept`: the newest older one) -- and
 edit to its local packages superseded, but one a process runs from (`releases.running`: named on a
 process's command line, as written or by a link to it), which a later making removes
 (`extras._collect`). The environments of other sets stay, one per set a program named; `cad cache prune` removes those made for
-other releases and `cad cache clean` all of them (`cli/cache.py`); nothing else removes another release's. After an update,
+other releases and `cad cache clean` all of them (`_cli/cache.py`); nothing else removes another release's. After an update,
 a new release's environments are made as its runs ask for them, from uv's cache.
 
 **An integration built for one Python** (`extras.on`). The registry says what only a tool decides of its
 environment: the one Python line it is built for (`python`), its platforms and the folders its settings are
 read from (`homes`). Blender's bpy has builds for CPython 3.13 alone, so an environment with the blender
 integration -- a program that imports `bpy` or `cad.blender`, the scan finding either through local imports,
-a header or `--with` too -- is made on that line where the engine's own Python is another (`uv venv --python
+a header or `--with` too -- is made on that line where cad's own Python is another (`uv venv --python
 3.13 --managed-python`: a Python uv fetches into its own folder, never `uv python install`, which writes
-`~/.local/bin/python3.13`), and on the engine's own where it is that line already. Nothing else differs: cad
+`~/.local/bin/python3.13`), and on cad's own where it is that line already. Nothing else differs: cad
 is pinned in it with every integration the program uses (`cad[blender,build123d]==<release>`), it is keyed
 and removed by its release as any other, the program runs through the library's runner, and its script's
 worker builds its models in that Python. The tool's settings folders (`BLENDER_USER_CONFIG` and
@@ -193,9 +193,9 @@ answered at once, during a build too. A caller that goes is dropped: its build f
 What the model prints is said line by line to `stderr.log` (1 MiB, rotated once) and to the run that asked,
 which prints it as its own. **It goes** when asked (`retire`), when idle twenty minutes with no lease younger
 than 90 s watching it (`worker.IDLE_SECONDS`, `CAD_WORKER_IDLE_SECONDS`), when the memory rule puts it first
-(`record.shed_order`, every 2 s while idle: the workers' resident memory over `CAD_ENGINE_WORKER_RSS_MB`, half
+(`record.shed_order`, every 2 s while idle: the workers' resident memory over `CAD_WORKER_RSS_MB`, half
 of it under memory pressure, the least recently used unwatched first, never the last), and past the memory
-ceiling of one build (`CAD_ENGINE_WORKER_CEILING_MB`, read twice a second apart: its state says `overMemory`
+ceiling of one build (`CAD_WORKER_CEILING_MB`, read twice a second apart: its state says `overMemory`
 and it exits 70; the run says the worker passed its memory ceiling). A worker that exits under a build is said
 with the last lines it printed (`workers.WorkerLost`); a build is never asked twice.
 
@@ -226,7 +226,7 @@ moves the computer's cad. One contract of two releases is served. A script's bui
 its own release (**A script's worker**), so no build meets another release. A script in the base names no
 Python.
 
-Every other process of the engine's that loads the kernel runs the base's Python (`places.kernel`,
+Every other process of cad's that loads the kernel runs the base's Python (`places.kernel`,
 which the distribution makes as `places.KERNEL`): a model's worker but one in its script's own Python, the
 process of a command that exports or checks a file with the kernel. **It is made on
 first need**, for any cad of its release: a release just installed, or a base that was removed. The viewer starts and

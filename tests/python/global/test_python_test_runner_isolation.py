@@ -35,8 +35,8 @@ def _stand_in(calls: list, *, child_error: Exception | None = None, leaves_a_dae
         runners = argv[1:3] == ["-P", "-c"]  # the runner's own: a start or a stop
         if not runners:
             if leaves_a_daemon:
-                Path(env["CAD_ENGINE_DIR"]).mkdir(parents=True, exist_ok=True)
-                Path(env["CAD_ENGINE_DIR"], "0123456789ab.door").write_text("", encoding="utf-8")
+                Path(env["CAD_RUNTIME_DIR"]).mkdir(parents=True, exist_ok=True)
+                Path(env["CAD_RUNTIME_DIR"], "0123456789ab.door").write_text("", encoding="utf-8")
             if child_error is not None:
                 raise child_error
         return subprocess.CompletedProcess(argv, 0, "", "")
@@ -115,17 +115,17 @@ class PythonTestRunnerIsolation(unittest.TestCase):
 
     def test_each_file_has_an_engine_directory_of_its_own_never_the_developers(self):
         calls = []
-        with mock.patch.dict(os.environ, {"CAD_ENGINE_DIR": "developer-engine"}), \
+        with mock.patch.dict(os.environ, {"CAD_RUNTIME_DIR": "developer-engine"}), \
                 _running(calls), \
                 mock.patch.object(runner.sys, "stderr", io.StringIO()):
             runner.run_files(["first.py", "second.py"], str(REPO_ROOT), 2, False)
-            self.assertEqual(os.environ["CAD_ENGINE_DIR"], "developer-engine")
+            self.assertEqual(os.environ["CAD_RUNTIME_DIR"], "developer-engine")
         self.assertEqual(len(calls), 3, "a viewer started for the file that uses one, before it ran; none left, so "
                                         "none stopped")
-        started = [env["CAD_ENGINE_DIR"] for argv, env in calls if argv[-1].endswith("client.start()")]
+        started = [env["CAD_RUNTIME_DIR"] for argv, env in calls if argv[-1].endswith("client.start()")]
         calls = [(argv, env) for argv, env in calls if argv[1:3] != ["-P", "-c"]]
-        engines = [env["CAD_ENGINE_DIR"] for _argv, env in calls]
-        first = next(env["CAD_ENGINE_DIR"] for argv, env in calls if "first.py" in argv)
+        engines = [env["CAD_RUNTIME_DIR"] for _argv, env in calls]
+        first = next(env["CAD_RUNTIME_DIR"] for argv, env in calls if "first.py" in argv)
         self.assertEqual(started, [first], "the viewer in its file's own engine directory")
         self.assertNotIn("developer-engine", engines)
         self.assertNotEqual(engines[0], engines[1])
@@ -144,9 +144,9 @@ class PythonTestRunnerIsolation(unittest.TestCase):
             runner.run_files(["leaves.py"], str(REPO_ROOT), 1, False)
         (start_argv, start_env), (_file_argv, file_env), (stop_argv, stop_env) = calls
         self.assertEqual(start_argv[1:], ["-P", "-c", "from cad._engine import client; client.start()"])
-        self.assertEqual(start_env["CAD_ENGINE_DIR"], file_env["CAD_ENGINE_DIR"])
+        self.assertEqual(start_env["CAD_RUNTIME_DIR"], file_env["CAD_RUNTIME_DIR"])
         self.assertEqual(stop_argv[1:], ["-P", "-c", "from cad._engine import api; api.stop()"])
-        self.assertEqual(stop_env["CAD_ENGINE_DIR"], file_env["CAD_ENGINE_DIR"])
+        self.assertEqual(stop_env["CAD_RUNTIME_DIR"], file_env["CAD_RUNTIME_DIR"])
 
     def test_a_failed_child_still_stops_its_daemon(self):
         calls = []
@@ -156,8 +156,8 @@ class PythonTestRunnerIsolation(unittest.TestCase):
                 runner.run_files(["failed.py"], str(REPO_ROOT), 1, False)
         _start, (_file_argv, file_env), (stop_argv, stop_env) = calls
         self.assertIn("api.stop()", stop_argv[-1])
-        self.assertEqual(stop_env["CAD_ENGINE_DIR"], file_env["CAD_ENGINE_DIR"])
-        self.assertFalse(Path(file_env["CAD_ENGINE_DIR"]).exists())
+        self.assertEqual(stop_env["CAD_RUNTIME_DIR"], file_env["CAD_RUNTIME_DIR"])
+        self.assertFalse(Path(file_env["CAD_RUNTIME_DIR"]).exists())
 
     def test_even_one_file_at_one_job_runs_in_an_interpreter_of_its_own(self):
         ran = ("only.py", 0, "Ran 0 tests in 0.000s\n\nOK\n", 0.0, None)
@@ -166,7 +166,7 @@ class PythonTestRunnerIsolation(unittest.TestCase):
             self.assertEqual(runner.main(["--top", str(REPO_ROOT), "only.py"]), 0)
         (path, top, verbose, env), _kwargs = one.call_args
         self.assertEqual((path, top, verbose), ("only.py", os.path.realpath(REPO_ROOT), False))
-        self.assertIn("CAD_ENGINE_DIR", env)
+        self.assertIn("CAD_RUNTIME_DIR", env)
 
 
 class DefaultEngineGuard(unittest.TestCase):
@@ -191,7 +191,7 @@ class DefaultEngineGuard(unittest.TestCase):
         code, said, stopped = self.run_with([False, True])  # none before the run, one after the file
         self.assertEqual(code, 1)
         self.assertIn("/default/cad-engine/engine.door, after leaves.py", said)
-        self.assertEqual(stopped, [("from cad._engine import api; api.stop()", {"CAD_ENGINE_DIR": "/default/cad-engine"})])
+        self.assertEqual(stopped, [("from cad._engine import api; api.stop()", {"CAD_RUNTIME_DIR": "/default/cad-engine"})])
 
     def test_the_developer_s_own_engine_running_there_before_the_run_is_left_alone(self):
         code, said, stopped = self.run_with([True])

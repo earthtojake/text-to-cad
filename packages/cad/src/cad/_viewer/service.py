@@ -124,11 +124,11 @@ TEND_SECONDS = 30.0
 # would otherwise wait half a minute for each step the tending takes.
 TEND_ENV = "CAD_ENGINE_TEND_SECONDS"
 # The engine's HTTP port when nothing names one (0xCAD): ``--port`` on ``cad server start`` (or a
-# request's own), then ``CAD_ENGINE_PORT``, then the installation's remembered port, then this
+# request's own), then ``CAD_VIEWER_PORT``, then the installation's remembered port, then this
 # (``bind``). Held by another program, the engine rolls to the next free port and remembers it.
 DEFAULT_PORT = 3245
 # A test suite's own "default" (``default_port``), so no test binds or rolls from the machine's 3245.
-DEFAULT_PORT_ENV = "CAD_ENGINE_DEFAULT_PORT"
+DEFAULT_PORT_ENV = "CAD_VIEWER_DEFAULT_PORT"
 # How many ports past a held default (or remembered) one the engine tries before any free one.
 PORTS_TRIED = 64
 
@@ -150,23 +150,27 @@ def _note(said: str, denied: bool = False) -> None:
 
 
 def environment_port() -> int | None:
-    """``CAD_ENGINE_PORT`` as a port (0: any free one), or None when it names none."""
-    given = os.environ.get("CAD_ENGINE_PORT", "").strip()
+    """``CAD_VIEWER_PORT`` as a port (0: any free one), or None when it names none."""
+    from cad._compat import env
+
+    given = (env.get("CAD_VIEWER_PORT") or "").strip()
     if not given:
         return None
     try:
         port = int(given)
     except ValueError:
-        raise ValueError(f"CAD_ENGINE_PORT={given!r} is not a port") from None
+        raise ValueError(f"{env.named('CAD_VIEWER_PORT')}={given!r} is not a port") from None
     if not 0 <= port <= 65535:
-        raise ValueError(f"CAD_ENGINE_PORT={given!r} is not a port")
+        raise ValueError(f"{env.named('CAD_VIEWER_PORT')}={given!r} is not a port")
     return port
 
 
 def default_port() -> int:
-    """``DEFAULT_PORT``, or the port ``CAD_ENGINE_DEFAULT_PORT`` names (1-65535): a test's seam,
+    """``DEFAULT_PORT``, or the port ``CAD_VIEWER_DEFAULT_PORT`` names (1-65535): a test's seam,
     the default it holds or frees without touching the machine's 3245."""
-    given = os.environ.get(DEFAULT_PORT_ENV, "").strip()
+    from cad._compat import env
+
+    given = (env.get(DEFAULT_PORT_ENV) or "").strip()
     return int(given) if given.isdigit() and 0 < int(given) <= 65535 else DEFAULT_PORT
 
 
@@ -209,7 +213,7 @@ def _answers(host: str, port: int) -> bool:
 
 class PortHeld(ValueError):
     """The engine's port is another process's (``bind``): ``who`` holds it, in words. A port named
-    (``--port``, ``CAD_ENGINE_PORT``) is refused in one line that names the holder; the default
+    (``--port``, ``CAD_VIEWER_PORT``) is refused in one line that names the holder; the default
     or remembered one is rolled from."""
 
     def __init__(self, said: str, who: str) -> None:
@@ -220,7 +224,7 @@ class PortHeld(ValueError):
 def bind(host: str, asked: int | None, listen: Callable[[int, str], Any]) -> tuple[Any, dict[str, Any]]:
     """The engine's HTTP server, listening, and where its port came from. ``listen(port, token)``
     makes it. A port named -- ``asked`` (``--port``, or the switch's: the port the engine before it
-    served), else ``CAD_ENGINE_PORT`` -- is taken or refused by name (``PortHeld``). Else the
+    served), else ``CAD_VIEWER_PORT`` -- is taken or refused by name (``PortHeld``). Else the
     device's port: 3245 (``DEFAULT_PORT``) when it is free, else the port it remembers, else the one it
     rolls to (``_installation_port``). Another process on it -- another engine, 0.8's among them,
     whatever it is -- is asked nothing: a port named is refused, naming it, and the device's port is
@@ -228,7 +232,7 @@ def bind(host: str, asked: int | None, listen: Callable[[int, str], Any]) -> tup
     made by the first to start (``_new_token``); one there that cannot be read is refused by name, and
     nothing is served.
 
-    ``where``: ``source`` (``--port``, ``CAD_ENGINE_PORT``, ``default`` or ``rolled``), for a
+    ``where``: ``source`` (``--port``, ``CAD_VIEWER_PORT``, ``default`` or ``rolled``), for a
     rolled port ``because`` (who holds 3245), and ``notice``, the line this start says once: a move of
     its port (a roll, or the return to 3245)."""
     from cad._state import folder as state
@@ -240,6 +244,7 @@ def bind(host: str, asked: int | None, listen: Callable[[int, str], Any]) -> tup
     if asked is not None:
         server, where = _listen(host, asked, "--port", token, listen), {"source": "--port"}
     elif (named := environment_port()) is not None:
+        # Where the port came from, by the word every release's command knows (the answer's ``portSource``).
         server, where = _listen(host, named, "CAD_ENGINE_PORT", token, listen), {"source": "CAD_ENGINE_PORT"}
     else:
         server, where = _installation_port(host, remembered, token, listen)
@@ -337,7 +342,7 @@ def _listen(host: str, port: int, source: str, token: str, listen: Callable[[int
 def _holder(port: int, source: str) -> PortHeld:
     """``port`` refused, naming who holds it as the system names it (``_who``) and what to do about it.
     ``source``: where the port came from (``bind``), which says how to name another."""
-    other = "pass another --port" if source == "--port" else "start the server with another CAD_ENGINE_PORT"
+    other = "pass another --port" if source == "--port" else "start the viewer with another CAD_VIEWER_PORT"
     who = _who(port)
     return PortHeld(f"port {port} is held by {who}: stop it, or {other}", who)
 
@@ -681,7 +686,7 @@ class Service:
                     elif request.get("port"):
                         raise  # the request's own port (``cad viewer --port``): that request is refused
                     else:
-                        # A service whose own port is held (``--port``, ``CAD_ENGINE_PORT``) can never serve: it says
+                        # A service whose own port is held (``--port``, ``CAD_VIEWER_PORT``) can never serve: it says
                         # why and stops, once the request that found it has its answer (``_serve``).
                         self.refusal = refusal
                         _note(str(refusal))
@@ -1471,10 +1476,10 @@ def main(argv: list[str] | None = None, *, port: int | None = None, foreground: 
     # library loaded in a fresh interpreter (``no_native_reader``'s ``load``), beside the start, never delaying it.
     threading.Thread(target=_say_no_native_reader, name="cad-native-reader", daemon=True).start()
     pages = resumed()  # taken whatever this start does with it: the next start's is the next stop's
-    try:  # a port named comes first (``--port``, else ``CAD_ENGINE_PORT``): the pages' port where it is that one
+    try:  # a port named comes first (``--port``, else ``CAD_VIEWER_PORT``): the pages' port where it is that one
         named = port if port is not None else environment_port()
     except ValueError:
-        named = -1  # a CAD_ENGINE_PORT that names no port: refused as it binds, as before
+        named = -1  # a CAD_VIEWER_PORT that names no port: refused as it binds, as before
     served = pages is not None and named in (None, pages) and service.resume(pages)
     if foreground and not served:
         try:

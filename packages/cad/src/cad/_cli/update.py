@@ -221,7 +221,7 @@ def ended(attempt: dict[str, Any], was: str, running: str | None, said: Callable
         done = (f"cad {target} is the newest release" if target == was
                 else f"cad {was} updated to {target}")
         if str(attempt.get("started", "")).startswith("not started"):
-            return said(f"{done}, but the cad server did not start again: run `cad server start`")
+            return said(f"{done}, but the viewer did not start again: run `cad viewer`")
         print(done)
         return 0
     newest = "the newest release" if target == "latest" else target
@@ -231,12 +231,12 @@ def ended(attempt: dict[str, Any], was: str, running: str | None, said: Callable
         if word == "start_failed":  # the release before named: it is the one that runs
             why += f" (cad {was})"
             if attempt.get("restored") is False:
-                why, what = f"{why}, but its server did not start either", "`cad server start` starts it"
+                why, what = f"{why}, but its viewer did not start either", "`cad viewer` starts it"
         return said(f"could not update cad {was} to {newest}, as {why}: {what}{log_line()}")
     if running:
         serving = f"; cad {running} is running"
     else:
-        serving = "" if attempt.get("start") is False else "; no cad server is running: run `cad server start`"
+        serving = "" if attempt.get("start") is False else "; no viewer is running: run `cad viewer`"
     return said(f"could not update cad {was} to {newest}: {attempt.get('detail') or 'no reason given'}{serving}")
 
 

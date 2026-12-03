@@ -18,7 +18,7 @@ reads, meshes and measures it in processes of its own.
 
 The engine serves every CAD file by absolute path on port 3245, or the port this
 engine rolled to when another program held it (`cad server status` says which and why),
-or the one `--port N` or `CAD_ENGINE_PORT` names. Run the installed CLI from anywhere:
+or the one `--port N` or `CAD_VIEWER_PORT` names. Run the installed CLI from anywhere:
 
 ```bash
 cad viewer --host 127.0.0.1 --json
@@ -206,7 +206,7 @@ The service serves local bytes and JSON; its host-native actions are the ones ab
 clipboard, pick). It writes no export: the page writes each itself from the document's file
 ([the app README](../README.md#export)), and `cad export` writes the rest.
 
-Backend tests live in `tests/python/packages/cad_server/viewer` and are run by
+Backend tests live in `tests/python/packages/cad/viewer` and are run by
 `scripts/test/test-python.sh`. The web app's `npm run test` covers its JavaScript
 host only.
 
@@ -234,5 +234,5 @@ each by its path from the document's folder; it reads each (`GET /api/documents/
 document's next version on the event stream, which the page plots again. It has no Export in the page: `cad export`
 writes KiCad's files of it.
 
-`cad snapshot` draws a drawing in software in the engine (`engine/render/drawing.py`), as the pane draws it: from above,
+`cad snapshot` draws a drawing in software in the engine (`_engine/render/drawing.py`), as the pane draws it: from above,
 fitted, hairlines in their pens, on white paper (every snapshot is light).

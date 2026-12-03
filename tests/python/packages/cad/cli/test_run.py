@@ -1,0 +1,205 @@
+"""``cad run`` runs a program with its own folder LAST on the module search path (the library's
+``cad._internal.program``), and the engine's worker seats a model's folder so (``cad._engine.model.seat``):
+a project's ``cad.py`` beside a model never stands in for the library, while the model's own modules
+still import by their names. A model script that would be imported under the library's name is refused,
+saying so, rather than replacing the library in the worker. A model that only reads a STEP, never importing
+build123d itself, builds in either spelling of the read (the scan reads the reader's integration from the
+registry and an alias's from its table), and the 0.10 spelling says it is deprecated once a run, by the name the
+person ran. A run starts the viewer service where none runs, detached and never waited for: the run neither waits
+on it nor fails for it, and says nothing where it cannot start."""
+
+from __future__ import annotations
+
+import json
+import os
+import shutil
+import sys
+import tempfile
+import textwrap
+import time
+import unittest
+from pathlib import Path
+
+from tests.python.support import viewer_service
+from tests.python.support.store_fixtures import await_
+from tests.python.support.paths import add_sources
+
+SRC = add_sources()  # the three packages' sources, as PYTHONPATH names them
+
+# What a project's own module named as the library does when it is imported: says so, and fails.
+SHADOW = "raise SystemExit('the project imported its own cad.py')\n"
+MODEL = """
+import build123d as bd
+from cad import step
+
+import parts
+
+
+@step("box.step")
+def box():
+    return bd.Box(parts.SIZE, 1, 1)
+
+
+if __name__ == "__main__":
+    box()
+"""
+# A model that reads a STEP and imports nothing of build123d: 0.11's spelling, and 0.10's, an alias of it.
+READS = {
+    "new.py": "from pathlib import Path\nfrom cad import xbf, step\n\n\n@xbf\ndef holder():\n"
+              "    return step.read(Path(__file__).parent / 'part.step')\n\n\nif __name__ == '__main__':\n    holder()\n",
+    "old.py": "from pathlib import Path\nfrom cad import xbf, read_step\n\n\n@xbf\ndef holder2():\n"
+              "    return read_step(Path(__file__).parent / 'part.step')\n\n\nif __name__ == '__main__':\n    holder2()\n",
+    "earlier.py": "from pathlib import Path\nfrom cadgen import xbf, step\n\n\n@xbf\ndef holder3():\n"
+                  "    return step.read(Path(__file__).parent / 'part.step')\n\n\nif __name__ == '__main__':\n    holder3()\n",
+}
+
+
+class ProjectFolderLastTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.folder = Path(os.path.realpath(tempfile.mkdtemp(prefix="run-last-")))
+        cls.addClassCleanup(shutil.rmtree, cls.folder, True)
+        engine = Path(tempfile.mkdtemp(prefix="eng-", dir="/tmp" if os.name != "nt" else None)).resolve()
+        cls.addClassCleanup(shutil.rmtree, engine, True)
+        cls.env = viewer_service.watched({**os.environ, "PYTHONPATH": SRC, "CAD_RUNTIME_DIR": str(engine),
+                                         "CAD_STATE_DIR": str(cls.folder / "state"),
+                                         "CAD_CACHE_DIR": str(cls.folder / "cache")},
+                                        cls.addClassCleanup)
+        cls.addClassCleanup(viewer_service.run, [sys.executable, "-m", "cad._cli.engine_verbs", "stop"], env=cls.env)
+        cls.project = cls.folder / "project"
+        cls.project.mkdir()
+        (cls.project / "cad.py").write_text(SHADOW, encoding="utf-8")
+        (cls.project / "parts.py").write_text("SIZE = 3\n", encoding="utf-8")
+        (cls.project / "model.py").write_text(textwrap.dedent(MODEL), encoding="utf-8")
+        (cls.project / "where.py").write_text("import cad, parts\nprint('LIBRARY ' + cad.__file__)\n", encoding="utf-8")
+
+    @classmethod
+    def run_(cls, *args: str):
+        return viewer_service.run([sys.executable, "-m", "cad._cli", "run", *args], cwd=cls.project, env=cls.env)
+
+    def test_a_model_beside_a_cad_py_builds_on_the_library_and_imports_its_own_modules(self) -> None:
+        done = self.run_("model.py")
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assertNotIn("its own cad.py", done.stdout + done.stderr)
+        self.assertTrue((self.project / "box.step").is_file(), done.stdout + done.stderr)
+
+    def test_a_module_and_code_run_with_the_working_folder_last(self) -> None:
+        for args in (["-m", "where"], ["-c", "import runpy; runpy.run_path('where.py')"]):
+            with self.subTest(args=args[0]):
+                done = self.run_(*args)
+                self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+                library = Path(done.stdout.split("LIBRARY ", 1)[1].strip()).resolve()
+                self.assertNotEqual(library.parent, self.project)
+                self.assertEqual(library.name, "__init__.py")
+
+    def test_a_model_that_only_reads_a_step_builds_and_an_alias_says_so_once(self) -> None:
+        reads = self.folder / "reads"
+        reads.mkdir()
+        made = viewer_service.run([sys.executable, "-c", "import build123d as bd; bd.export_step(bd.Box(2, 3, 4), "
+                                  "'part.step')"], cwd=reads, env=self.env)
+        self.assertEqual(made.returncode, 0, made.stderr)
+        for name, text in READS.items():
+            (reads / name).write_text(text, encoding="utf-8")
+        for name, said in (("new.py", []),
+                           ("old.py", ["old.py:2: CadDeprecationWarning: cad.read_step is deprecated; use cad.step.read"]),
+                           ("earlier.py", ["earlier.py:2: CadDeprecationWarning: cadgen is deprecated; use cad"])):
+            with self.subTest(script=name):
+                done = viewer_service.run([sys.executable, "-m", "cad._cli", "run", name], cwd=reads, env=self.env)
+                self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+                self.assertIn("parts 1", done.stdout, done.stderr)
+                self.assertEqual([line for line in done.stderr.splitlines() if "CadDeprecationWarning" in line], said,
+                                 "the program's own process says it, by the name it was run by; its worker does not")
+
+    def test_a_model_script_named_as_the_library_is_refused(self) -> None:
+        named = self.folder / "named"
+        named.mkdir()
+        (named / "cad.py").write_text(textwrap.dedent(MODEL.replace("import parts\n", "").replace("parts.SIZE", "2")),
+                                      encoding="utf-8")
+        done = viewer_service.run([sys.executable, "-m", "cad._cli", "run", "cad.py"], cwd=named, env=self.env)
+        self.assertNotEqual(done.returncode, 0)
+        self.assertIn("under the library's own name 'cad'", done.stdout + done.stderr)
+
+
+class RunIsHeadlessTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self.folder = Path(os.path.realpath(tempfile.mkdtemp(prefix="run-headless-")))
+        self.addCleanup(shutil.rmtree, self.folder, True)
+        self.engine = Path(tempfile.mkdtemp(prefix="eng-", dir="/tmp" if os.name != "nt" else None)).resolve()
+        self.addCleanup(shutil.rmtree, self.engine, True)
+        self.addCleanup(viewer_service._stop_engine, str(self.engine))
+        # The viewer's page, a stand-in: a test run builds no web client, and `cad viewer` serves one.
+        page = Path(tempfile.mkdtemp(prefix="page-"))
+        self.addCleanup(shutil.rmtree, page, True)
+        (page / "index.html").write_text("<!doctype html><title>test page</title>", encoding="utf-8")
+        self.env = viewer_service.watched({**os.environ, "PYTHONPATH": SRC, "CAD_RUNTIME_DIR": str(self.engine),
+                                           "CAD_STATE_DIR": str(self.folder / "state"),
+                                           "CAD_CACHE_DIR": str(self.folder / "cache"),
+                                           "CAD_VIEWER_DIST": str(page)},
+                                          self.addCleanup, started=False)
+
+    def cad(self, *args: str):
+        return viewer_service.run([sys.executable, "-m", "cad._cli", *args], cwd=self.folder, env=self.env,
+                                  timeout=120)
+
+    def viewer(self) -> dict | None:
+        done = self.cad("status", "--json")
+        return json.loads(done.stdout)["viewer"] if done.returncode == 0 else None
+
+    def test_a_run_starts_no_viewer(self) -> None:
+        self.assertIsNone(self.viewer())
+        done = self.cad("run", "-c", "print('ran')")
+        self.assertEqual((done.returncode, done.stdout), (0, "ran\n"), done.stderr)
+        self.assertEqual([line for line in done.stderr.splitlines() if "making the environment" not in line], [])
+        # A viewer a run started would be detached and slow: look until one shows or a short window has passed.
+        deadline = time.monotonic() + 5
+        await_(lambda: self.viewer() is not None or time.monotonic() > deadline, "a viewer, or the window's end")
+        self.assertIsNone(self.viewer(), "a run starts no viewer")
+
+
+    def test_cad_viewer_starts_the_viewer_where_none_runs_and_gives_the_model_s_page(self) -> None:
+        (self.folder / "part.step").write_text("ISO-10303-21;", encoding="utf-8")
+        self.assertIsNone(self.viewer())
+        done = self.cad("viewer", "--json", "part.step")
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        launched = json.loads(done.stdout)
+        self.assertEqual(launched["action"], "started")
+        self.assertEqual([document["file"] for document in launched["documents"]], [str(self.folder / "part.step")])
+        self.assertTrue(launched["url"].startswith(f"{launched['apiUrl']}/{launched['documents'][0]['id']}"))
+        self.assertEqual((self.viewer() or {}).get("pid"), launched["pid"])
+
+
+    def test_cad_viewer_takes_the_id_a_run_printed_and_refuses_an_id_nothing_holds(self) -> None:
+        (self.folder / "box.py").write_text(textwrap.dedent("""
+            from cad import xbf
+
+
+            @xbf
+            def box():
+                import build123d as bd
+
+                return bd.Box(2, 1, 1)
+
+
+            if __name__ == "__main__":
+                box()
+            """), encoding="utf-8")
+        built = self.cad("run", "box.py")
+        self.assertEqual(built.returncode, 0, built.stderr)
+        ident = [line.split()[1] for line in built.stdout.splitlines() if line.strip().startswith("id: ")][-1]
+        self.assertIsNone(self.viewer(), "the run started no viewer")
+        done = self.cad("viewer", "--json", ident)
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        launched = json.loads(done.stdout)
+        self.assertEqual(launched["action"], "started")
+        document = launched["documents"][0]
+        self.assertEqual((document["id"], document["file"]), (ident, str(self.folder / "box.xbf")))
+        self.assertTrue(document["url"].startswith(f"{launched['apiUrl']}/{ident}"))
+        missing = self.cad("viewer", "--json", "00000000-0000-4000-8000-000000000000")
+        self.assertNotEqual(missing.returncode, 0, missing.stdout + missing.stderr)
+        refused = json.loads(missing.stdout)
+        self.assertEqual((refused["ok"], refused["reason"]), (False, "not_found"))
+        self.assertIn("is held", refused["error"])
+
+
+if __name__ == "__main__":
+    unittest.main()

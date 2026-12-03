@@ -100,7 +100,7 @@ def main(argv: list[str] | None = None) -> int:
     out = (args.out or REPO / "tmp" / "bench" / f"stills-{time.strftime('%Y%m%dT%H%M%S')}").resolve()
     out.mkdir(parents=True, exist_ok=True)
     env = {**os.environ, "CAD_CACHE_DIR": str(out / "cache"), "CAD_STATE_DIR": str(out / "state"),
-           "CAD_ENGINE_DIR": str(out / "engine"), "CAD_UPDATE_CHECK": "0",
+           "CAD_RUNTIME_DIR": str(out / "engine"), "CAD_UPDATE_CHECK": "0",
            "PYTHONPATH": os.pathsep.join(filter(None, [str(REPO / "packages" / "cad" / "src"),
                                                         os.environ.get("PYTHONPATH")]))}
     print(f"before: {_load()}", flush=True)

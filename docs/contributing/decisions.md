@@ -63,9 +63,9 @@ the MCP ids `dev.texttocad/*` and the URDF namespace keep their spelling: they c
 
 ## One cad per computer
 
-**Decision.** One package, `cad`, holds the library, the `cad` command and the server. A computer
-has one cad, installed globally with `uv tool install cad`, and one server, which it starts only
-when asked (`cad server start`, or the CAD app an agent app starts). The CAD app's line runs cad from
+**Decision.** One package, `cad`, holds the library, the `cad` command and the viewer service. A
+computer has one cad, installed globally with `uv tool install cad`, and one viewer service (the
+server), which starts only when asked (`cad viewer`, or the CAD app an agent app starts). The CAD app's line runs cad from
 uv's cache (`uvx ... cad@<VERSION> mcp`); where the computer has no global cad, that cad installs one
 and uses its server, so no server runs from the cache. Its data lives in one folder per user. No
 command a skill runs names a version. `cad-server`, `cad-mcp` and `cadgen` stay on PyPI as empty
@@ -584,7 +584,7 @@ Apps claim support they do not have, and their support changes between versions,
 what was checked in the real app rather than what an app declares.
 
 **What it costs.** Cursor loses its working card and shows a model in its browser instead. Where
-nothing has started the server, a command that needs it tells the agent to run `cad server start`; in
+nothing has started the viewer, a command that needs it tells the agent to run `cad viewer`; in
 an app that sandboxes the agent's shell, that needs one approval, for a server that listens on a
 loopback port (`127.0.0.1`, 3245 by default).
 
@@ -595,9 +595,8 @@ and its name to the server's rule (`cad/_mcp/host.py`), in one change.
 
 **Decision.** No manifest of ours declares a hook, and no skill declares `allowed-tools`
 (`tests/python/global/test_plugin_manifests.py`, `test_skill_requirements.py`). Nothing starts cad's
-server when a session opens: `cad server start` starts it, which a command that finds no server tells
-the agent to run (`the cad server is not running: run cad server start`), or `cad mcp`, Codex's
-server line. Every copy of the plugin, the one a person installs by hand and each listing's, carries
+viewer when a session opens: `cad viewer` starts it, which a command that finds none tells the agent
+to run (`the cad viewer is not running: run cad viewer`), or `cad mcp`, Codex's server line. Every copy of the plugin, the one a person installs by hand and each listing's, carries
 the same skills, byte for byte (`test_plugin_branch.py`).
 
 **Why.** The copy people install by hand should be the same skills a listing carries, and Claude's
@@ -608,7 +607,7 @@ loading the skill at all. Current Claude Code terminal sessions start in auto mo
 commands are not asked.
 
 **What it costs.** In Claude Code's manual permission mode each new `cad` command asks once, and the
-first command of a session may be told to start the server.
+first command of a session may be told to start the viewer.
 
 ## No Skills CLI route
 
@@ -626,7 +625,7 @@ alone.
 **Decision.** Inside a Windows packaged app (the Claude desktop app, Codex's Store app), Windows can
 keep what uv writes under AppData in a private copy only that app sees. We do not work around it for uv:
 where uv cannot set up Python there, `install.ps1` prints one line: run the install command once from
-PowerShell opened from the Start menu. `cad server start` and `cad doctor` name a uv folder in an
+PowerShell opened from the Start menu. `cad viewer` and `cad doctor` name a uv folder in an
 app's private copy, say why it matters, and say to delete it in File Explorer; cad never deletes it.
 cad's own server and update worker, started from inside such an app, are started outside it by Task
 Scheduler (`places.outside_package`): a task of the person's own, with no trigger and no password, that

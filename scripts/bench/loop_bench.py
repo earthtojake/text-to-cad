@@ -95,7 +95,7 @@ def main(argv: list[str] | None = None) -> int:
     xbf = script.with_suffix(".xbf")
     engine = Path(tempfile.mkdtemp(prefix="lb-", dir="/tmp" if os.name != "nt" else None))
     env = {**os.environ, "CAD_CACHE_DIR": str(out / "cache"), "CAD_STATE_DIR": str(out / "state"),
-           "CAD_ENGINE_DIR": str(engine), "CAD_UPDATE_CHECK": "0"}
+           "CAD_RUNTIME_DIR": str(engine), "CAD_UPDATE_CHECK": "0"}
     building = dict(env)  # the builds are this tree's: what is timed is the reads
     if args.src is not None:
         env["PYTHONPATH"] = os.pathsep.join([str((args.src / "packages" / "cad" / "src").resolve()),

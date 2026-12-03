@@ -142,8 +142,10 @@ def appdata_cache_dir() -> Path | None:
 def appdata_engine_dir() -> Path | None:
     """Where 0.10.0's clients look for the engine on Windows, ``cad-engine`` in the temporary folder: the
     engine writes its port file there too for one release (``cad._viewer.service``), so a CAD app's
-    server of 0.10.0 still running finds it; None elsewhere, or where ``CAD_ENGINE_DIR`` names the folder."""
-    return Path(tempfile.gettempdir()) / "cad-engine" if WINDOWS and not os.environ.get("CAD_ENGINE_DIR") else None
+    server of 0.10.0 still running finds it; None elsewhere, or where ``CAD_RUNTIME_DIR`` names the folder."""
+    from cad._compat import env
+
+    return Path(tempfile.gettempdir()) / "cad-engine" if WINDOWS and not env.get("CAD_RUNTIME_DIR") else None
 
 
 def _platform_state(names: tuple[str, str]) -> Path:
@@ -305,13 +307,15 @@ def _cache_dir(name: str, appdata: bool) -> Path:
 
 
 def engine_dir() -> Path:
-    """Where the engine's door and lock live: ``CAD_ENGINE_DIR``, else ``default_engine_dir`` -- the folder every
+    """Where the engine's door and lock live: ``CAD_RUNTIME_DIR``, else ``default_engine_dir`` -- the folder every
     release of cad finds, 0.11.11 and earlier among them. Resolved once, here, for the client and the server
     alike (``os.path.realpath``): a ``..``, a symlink or a trailing slash in either spelling names the same
     door, lock and port file. It stays in the temporary (runtime) folder, never under the state folder: a
     sandboxed client must make its pipes there (``door.CLIENTS``), and a sandbox lets it write the temporary
     folder alone."""
-    override = os.environ.get("CAD_ENGINE_DIR")
+    from cad._compat import env
+
+    override = env.get("CAD_RUNTIME_DIR")
     return Path(os.path.realpath(override if override else default_engine_dir()))
 
 
@@ -324,7 +328,7 @@ def make_engine_dir() -> Path:
 
 
 def default_engine_dir() -> str:
-    """The engine's folder when ``CAD_ENGINE_DIR`` names none, in a place no other user can make
+    """The engine's folder when ``CAD_RUNTIME_DIR`` names none, in a place no other user can make
     it first: ``$XDG_RUNTIME_DIR/cad-engine`` (Linux's per-session folder), else
     ``cad-engine`` in the user's temporary folder when it is this user's alone: on macOS the one
     the system names (``_darwin_temp``, ``/var/folders/...``), which a sandbox that sets its own
@@ -394,10 +398,10 @@ def folder_refusal(folder: Path) -> str | None:
         return f"the engine's folder {folder} is not a folder"
     if found.st_uid != os.getuid():
         return (f"the engine's folder {folder} belongs to another user (uid {found.st_uid}): "
-                "set CAD_ENGINE_DIR to a folder of your own")
+                "set CAD_RUNTIME_DIR to a folder of your own")
     if found.st_mode & 0o022:
         return (f"the engine's folder {folder} can be written by others (mode {stat.S_IMODE(found.st_mode):o}): "
-                "run chmod go-w on it, or set CAD_ENGINE_DIR to a folder of your own")
+                "run chmod go-w on it, or set CAD_RUNTIME_DIR to a folder of your own")
     return None
 
 

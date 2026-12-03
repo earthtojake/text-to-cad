@@ -53,7 +53,7 @@ its operations and what writes it.
 **PURPOSE** — the engine and its command surface: models built in a warm worker whose memo
 makes an edit cost what it changed, documents and their exports, kinematics and configuration sequences,
 materials, references to geometry, snapshots drawn in software; the viewer (`cad viewer [FILE]`: a
-launcher for the engine’s one page, every document at `/<id>`, every file read by its absolute path, a folder opened
+launcher for the viewer’s one page, every document at `/<id>`, every file read by its absolute path, a folder opened
 as a project); a file shared for anyone with its link to open and to download (`cad share`: the file with the assets its
 viewing reads, uploaded to the share service, which the hosted viewer reads as the viewer does, and of a model, unless
 `--no-source`, the source its build record names, which no page reads; `cad import`: a share's files and source
@@ -75,7 +75,7 @@ Its one required dependency is numpy, the meshes' arrays: what the server import
 document model, the protocol a client speaks, the build's words -- imports no CAD kernel. The
 kernel (OCP, build123d, bd_materials, threejs-materials, matplotlib, shapely) is its `build123d`
 extra, which cad installs, on first need, into the environment its kernel processes run in
-(the engine's **Running a model**). `cad run` runs a program as `uv run` does, in an environment cad
+(the design page **Running a model**). `cad run` runs a program as `uv run` does, in an environment cad
 makes for it: the library pinned at the installation's release with the integrations the program's
 imports use (worked out without running it, from the library's table of integrations,
 `cad._internal.integrations`; a script's header that names `cad[...]` chooses them), and the packages
@@ -90,7 +90,7 @@ build123d integration: a
 third-party technology and the application layer over it are an integration, named for the
 technology, and its extra carries the same name.
 
-**DEPENDED ON BY** — the server and the `cad` command (`cad_server`), in the same distribution, and
+**DEPENDED ON BY** — the server and the `cad` command (`cad._viewer`, `cad._cli` and their kin), in the same distribution, and
 through them every skill that runs `cad`; the empty aliases `cad-server`, `cad-mcp` and `cadgen`,
 which install it at the same release.
 The viewer is the server's: it serves `cad._viewer`’s client, HTTP application and
@@ -98,19 +98,19 @@ every STEP and `.xbf` a page opens on one authenticated listener, without a rela
 
 ## The rest of the package's documentation
 
-This file holds the laws. The engine's pages hold the mechanisms they constrain; where the two
-disagree, the engine's pages are right about what the code does.
+This file holds the laws. The design pages hold the mechanisms they constrain; where the two
+disagree, the design pages are right about what the code does.
 
 | Document | What it is for | Go there when |
 |---|---|---|
 | The server's README, `docs/design/viewer-service.md` | The server's shape, its commands, cad's own update and where it keeps things | changing a command, the server's folders or the update |
 | The CAD app's README, `docs/design/mcp.md` | What `cad mcp` does, serving the CAD app to an agent app | changing how an agent app reaches CAD |
-| The engine's README, `docs/design/README.md`, and the pages it indexes in `docs/` beside it | The engine, a page per mechanism: models, the workers and the viewer, the door, document lifetime, progress, the viewer and the snapshot, exports, kinematics, materials, imports, the mesh, the wire format, sharing, element names, references, the memo, the build closure and a model's parameters. Read the index, then the one page | changing anything a build, an export, a snapshot or a served document does |
+| The design pages' index, `docs/design/README.md` (its first table the words), and the pages it indexes beside it | A page per mechanism: models, the workers and the viewer, the door, document lifetime, progress, the viewer and the snapshot, exports, kinematics, materials, imports, the mesh, the wire format, sharing, element names, references, the memo, the build closure and a model's parameters. Read the index, then the one page | changing anything a build, an export, a snapshot or a served document does |
 
 ## The design laws
 
 A law is a rule the package keeps and the reason for it, in a few sentences. How each is carried out is
-a mechanism's business, and the mechanisms are in the engine's README and the server's; each law names
+a mechanism's business, and the mechanisms are in the design pages and the server's; each law names
 where. Where a law and the code disagree, one of them is wrong: fix it in the change that found it.
 
 The laws describe what was built, not a template for what comes next. When adding a feature, a document
@@ -126,7 +126,7 @@ renumbers the list and every citation in the same change.
 
 1. **An xbf carries its build closure as pointers and digests.** *Models.* Script and function,
    modules, data inputs, the toolchain and the key; never source, never lines on elements, never input
-   contents, nothing of git's. Names remain the per-element tie to code (the engine's **Build
+   contents, nothing of git's. Names remain the per-element tie to code (the design page **Build
    closure**).
 2. **Only requested files reach the disk.** *Every document.* The engine writes the files a model
    declares and its `.xbf` (law 10) and the exports a command or a person asks for, and nothing beside a model
@@ -141,11 +141,12 @@ renumbers the list and every citation in the same change.
    folder (each worker's and each reader's door, lock and state, and the viewer's). The code stays the only source of truth: a document is what its last run made,
    and nothing reruns (the server's **Folders**; `cad._state.places`).
 3. **Three sides, by where the code runs.** *The package.* The library (`cad`: what a model imports
-   and what runs in a worker) imports nothing of the server's or the transport's, so a model runs where
-   only it is installed. The server (`cad_server`: the viewer service, the commands, telemetry)
+   and what runs in a worker) imports nothing of the server's or the CAD app's, so a model runs where
+   only it is installed. The server (`cad._viewer`, `cad._cli`, `cad._telemetry` and their kin: the viewer
+   service, the commands, telemetry)
    imports the library's kernel-free modules and never the kernel or an integration's code that needs its
    extra (law 27).
-   The CAD app's process (`cad_mcp`) is the standard library, the library's kernel-free modules and the
+   The CAD app's process (`cad._mcp.stdio`) is the standard library, the library's kernel-free modules and the
    server's, and loads no kernel. The server reaches into the library, never the other way: its
    telemetry is an observer the engine calls with plain facts. Inside the server two things are known
    in one place each: the app that hosts cad, in its MCP adapter (`cad/_mcp/`); and the agent
@@ -168,11 +169,11 @@ renumbers the list and every citation in the same change.
 6. **One document per model, with one id: its `.xbf`'s.** *Every document.* A called model makes one document
    and returns its handle, never a bare shape. Every id is one formula over a path (`ids.file_id`): a file's, and
    so a model's and a handed-over shape's, whose document is its `.xbf`; the same in every process, worked out
-   without asking the engine. Two models that write one file share its id, and the last build wins. `@xbf` writes
+   without asking the viewer service. Two models that write one file share its id, and the last build wins. `@xbf` writes
    the model's `.xbf`, a file decorator its own file and nothing else, alone or combined, one kind once; a function
    with file decorators alone writes no `.xbf`, so it is no model document, and after a restart it is built from
    nothing. A document is its file: it lives while its file does, and one whose file is gone names nothing.
-   Neither its worker retiring nor memory ends it (the engine's **Document lifetime**).
+   Neither its worker retiring nor memory ends it (the design page **Document lifetime**).
 7. **Provenance is written in the document, never served live.** *Models.* What made an element (the
    feature, its operation, the function and file of its call) is written by the build in the `.xbf`
    beside the element's name, and any reader of the file answers it (`made_by`), with or without the
@@ -203,7 +204,7 @@ renumbers the list and every citation in the same change.
     standard cannot name: what it cannot say is dropped or refused by name, never patched with an
     attribute of our own. The authoring functions are named after the entities they write
     (`mechanism_state`, `configuration_sequence`, `gear_pair`, `rack_and_pinion_pair`, `screw_pair`);
-    a conformance test holds the subtree (the engine's **Kinematics**).
+    a conformance test holds the subtree (the design page **Kinematics**).
 13. **The distribution ships alone.** *The package.* An installed distribution is the whole world: its
     Python, what it bundles and its documents. It works with the repository it was built from gone, and
     its markdown reads that way, referring to nothing outside the distribution.
@@ -234,7 +235,7 @@ renumbers the list and every citation in the same change.
       reads what the previous shipped release wrote, writes the current form and migrates on first
       touch, once. Opening, viewing or exporting a document the previous release wrote never needs its
       source or a rebuild because cad was updated; a document of an older format is refused in one line,
-      saying what writes it anew (the engine's **Build closure**).
+      saying what writes it anew (the design page **Build closure**).
     - **Tier 4, protocols where two releases meet while both run**: the viewer service's door and the
       worker channel, the HTTP API, the CAD app's server and page, the version feed, the installation
       records, the analytics schemas. Each is numbered or frozen in a golden, so a break is never silent: a change
@@ -264,7 +265,7 @@ renumbers the list and every citation in the same change.
 18. **Connected means warm.** *Models.* A document a page watches keeps its worker, and no timer retires
     it; an unwatched worker exits after 20 idle minutes. Memory retires a watched one only when no other is
     left; the worker-count cap is exceeded rather than retire one. A worker outlives the script that started
-    it, and a page closing never stops one (the engine's **The workers and the viewer**, **A script's
+    it, and a page closing never stops one (the design page **The workers and the viewer**, **A script's
     worker**).
 19. **A worker per script, one viewer per computer; a tab selects a document at `/<id>`.** *Every
     document.* A script's library starts its worker or joins the one alive, and builds in its own process
@@ -274,7 +275,7 @@ renumbers the list and every citation in the same change.
     the command that asked, never in the viewer. A document's file (an `.xbf`, a STEP) is read for a still, an
     inspection or an export at the default mesh by its reader, one process per file and no kernel, else by the
     command that asked; never by a build's
-    worker. An id is found from its path alone (the engine's **Architecture**, **Starting and updating** and **The
+    worker. An id is found from its path alone (the design page **Architecture**, **Starting and updating** and **The
     workers and the viewer**).
 20. **Operations on documents are the verbs the CLI exposes; process control is the CLI's alone.**
     *Every document.* What is done to a document is a verb, one function of the library's root
@@ -368,8 +369,7 @@ renumbers the list and every citation in the same change.
     script keeps where each default is spelled in memory alone, never written. A value
     changes only in the code: an agent or a person edits it and runs the script. No command, library
     function or page writes parameters (law 20). A page's preview of other values is built in the same worker for that page alone and becomes nothing else: never a file, the
-    document or the cache, never what another page, an export or an agent reads (the
-    engine's **Parameters**).
+    document or the cache, never what another page, an export or an agent reads (the design page **Parameters**).
     *Pressure-test*: declare a parameter in a shared module, in a loop and as an expression: each is
     listed read-only and a preview refuses it; edit the script by hand and a preview refuses
     (`script_changed`) until the script runs again.
@@ -380,7 +380,7 @@ renumbers the list and every citation in the same change.
 `cad inspect` and `cad.inspect()` read existing files -- a model's document is its `.xbf` (`cad inspect arm.xbf`,
 `cad.inspect(handle)`) -- by the file's reader, one process per document file that holds it between its versions
 (else in their own process, the same answers), with no server and no build's worker; the command takes a
-share's link too, for this computer's copy of it (the engine's **Sharing**). They never execute source to obtain a
+share's link too, for this computer's copy of it (the design page **Sharing**). They never execute source to obtain a
 missing model or write its declared outputs. A model with no `.xbf` requires an explicit build. With no reference,
 `cad inspect` prints what the document holds -- its state, parts, bounds, volume (and a part
 inside out, a solid's faces pointing inward), materials,
@@ -450,13 +450,13 @@ src/cad/
                          #   (_interference), named material looks (materials: solder mask, ENIG,
                          #   anodized, ..., each a native bd_materials FinishedMaterial), and the
                          #   producers it registers (_producers)
-  engine/                # the engine's library half: models and the worker every build runs
+  _engine/               # the engine, the library's private code: models and the worker every build runs
                          #   in, each document file's reader, documents, exports, the mesh, references, the stills, the
                          #   client every command reaches the viewer by, and where things are
                          #   on this computer (places)
   coacd/                 # the coacd integration, CoACD's convex decomposition: the process of its own
                          #   that cuts a part's mesh into convex hulls for cad.mujoco.decompose
-                         #   (_decomposer), which the engine starts and keeps the hulls of (engine/hulls.py)
+                         #   (_decomposer), which the engine starts and keeps the hulls of (_engine/hulls.py)
   netgen/                # the netgen integration: the mesher, always in a process of its own
                          #   (_mesher: a BREP in, a mesh out, every face kept under its ref)
   blender/               # the blender integration, bpy: a GLB loaded into Blender's scene for a
@@ -480,7 +480,7 @@ src/cad/
                          #   molding_geometry; sheet_plane), the runner of one operation the server's
                          #   command hands an environment that holds its integration (operation),
                          #   the joint stops a type with a mechanism runs (ranges: its signature
-                         #   and options, stdlib only; the sweep is engine/ranges.py),
+                         #   and options, stdlib only; the sweep is _engine/ranges.py),
                          #   the earlier spellings (aliases), the
                          #   external programs our code runs, found and run headless (programs), the
                          #   runner `cad run` starts a program by (program: the program's
@@ -623,7 +623,7 @@ severity: a `not_checked` result carries an `error` finding too, the one whose c
 says why nothing was judged. The command exits 3 too for a check that did not run to its end --
 its document changed under every try of it, its environment gave no answer, it crashed -- where `--json` is the failure's document with `"status": "not_checked"` and a
 `reason`, and one line on stderr says `NOT CHECKED (<reason>)` and why; a library call raises those. Every check
-of a file runs in a process of its own its caller holds to a check's limits (`CAD_ENGINE_CHECK_SECONDS`, `CAD_ENGINE_CHECK_RSS_MB`): past one its result is `not_checked`,
+of a file runs in a process of its own its caller holds to a check's limits (`CAD_CHECK_SECONDS`, `CAD_CHECK_RSS_MB`): past one its result is `not_checked`,
 `over_time` or `over_memory`. Exit 2 stays the command line's mistake (`"status": "usage"` in its `--json`
 document): an option refused by name, a file of another type or not there, an id that names no document.
 
@@ -758,9 +758,9 @@ the folder:
 There is no document type for a result: the answer is the JSON, the pictures are for looking, the GLB
 opens in the viewer as any GLB does, and the VTU is for a program's own questions. An option of the
 other use is refused by name before anything is read. The study reads a file in its own process, as the
-engine reads one (`engine.document.load`), with no worker and no build, and resolves faces in the
-document's structure as `cad inspect` does (`engine.refs`); a model is written to an `.xbf` in a
-temporary folder first, by the engine that holds it, and its result names it by its document id. The
+engine reads one (`_engine.document.load`), with no worker and no build, and resolves faces in the
+document's structure as `cad inspect` does (`_engine.refs`); a model is written to an `.xbf` in a
+temporary folder first, by the worker that holds it, and its result names it by its document id. The
 folder's files are each replaced only once all are written, so a failed run leaves the previous results
 as they were. Its `ok` is every check's rule, an error blocks: a part that yields or misses a check is a
 correct result of a part unfit to use, so its results are written and the command exits 1, as is a study
@@ -787,8 +787,8 @@ them says so in one line.
 A document with a mechanism -- a model, an xbf, a STEP -- answers its joint stops: `cad.inspect(source,
 ranges=True)`, one to one with `cad inspect SRC --ranges`. It is a check (law 26): a `CheckResult` whose finding per joint (`joint_stops`, at the joint) says
 where it stops each way and which two parts meet past each, every number in `measurements["joints"]`. The document is read in the
-calling process, as a study reads one (a model's, its `.xbf`), described as a robot (`engine.describe`) and each joint swept alone against its parts' surfaces
-(`engine.ranges`: surfaces sampled to a fixed resolution and measured gap by gap, the other joints as
+calling process, as a study reads one (a model's, its `.xbf`), described as a robot (`_engine.describe`) and each joint swept alone against its parts' surfaces
+(`_engine.ranges`: surfaces sampled to a fixed resolution and measured gap by gap, the other joints as
 built): its stop is where its child link meets its parent link, and a clash with any other link before it is
 said beside; a larger clearance only narrows a range. Every part is tested against every other on its own
 surface: where a simulator stops a joint, with the collision shapes a MuJoCo function chose, is a question

@@ -1,4 +1,4 @@
-# cad_server
+# The viewer service and the `cad` command
 
 The CAD server and the `cad` command, part of the `cad` distribution: the viewer service, one per computer, that
 serves CAD documents to pages with no kernel of its own; the CAD app's MCP core, which `cad mcp` serves over
@@ -12,80 +12,74 @@ that release and the integrations its imports use; a tool's own command an integ
 (`cad run kicad-cli …`) gets that integration and runs headless; a script that imports `bpy` gets the
 blender integration, its environment made on Python 3.13, the one Blender is built for.
 
-The mechanisms its laws constrain are the engine's pages: [`engine/README.md`](README.md) is their index.
+The mechanisms its laws constrain are the design pages: [the index](README.md).
 
-## The shape of the package
+## The shape of the packages
+
+Each a private package of `cad`, beside the library's engine (`cad/_engine`):
 
 ```
-cad_server/
-  engine/                # the engine's server half: the viewer service (service), the library and the
-                         #   state folder's own (library, state), the verbs as commands (cli), and the
-                         #   engine's README and pages (docs/), the mechanisms the laws constrain
-  cli/                   # the `cad` command: a module per command and per verb (`cad <verb> FILE`:
+cad/
+  _cli/                  # the `cad` command: a module per command and per verb (`cad <verb> FILE`:
                          #   verbs, over what each document type does for it, document_types,
                          #   from the library's registry), each a shell over the function or
-                         #   parser that does the work; the one table of the spellings it had
-  viewer/                # the engine's HTTP application (engine_app), launcher (main), routes
-                         #   (http_app: /api, unnumbered, and the one hand-over an earlier release's page
-                         #   reads), the kinds of documents and what each exports (kinds), a
-                         #   document's files for every type (document_files), the one watcher behind
+                         #   parser that does the work; the engine's verbs as commands (engine_verbs);
+                         #   the one parser every command reads its options by (parser) and the one
+                         #   failure contract every command fails by (errors)
+  _viewer/               # the viewer service (service), its HTTP application (app), launcher (main),
+                         #   routes (http_app: /api, unnumbered, and the one hand-over an earlier
+                         #   release's page reads), the kinds of documents and what each exports (kinds),
+                         #   a document's files for every type (document_files), the one watcher behind
                          #   the pages' event streams (watcher), the home's one read of a place, its one
                          #   row and its revision (home), the one folder walker (walker), files by
                          #   absolute path (backend), what a file is to a page by its name (scanner), the
                          #   folders a person opened as projects (projects), a KiCad board's or
                          #   schematic's project files, which its page plots (kicad_project), a robot's
-                         #   files, which its page resolves (robot_files), and the models live workers
-                         #   hold, read from their record (live)
-  plugin/                # the plugin in the agent apps, and the one place that names an app, a plugin or
-                         #   a skill: the table of apps (apps), this computer and its files (computer),
-                         #   where the plugin comes from and what is ours (source), what a person's
-                         #   terminal is shown (terminal), and one run under its lock (run); reached
-                         #   only by `cad plugin`
-  mcp/                   # the CAD app's MCP: its JSON-RPC vocabulary (protocol), the core
+                         #   files, which its page resolves (robot_files), the models live workers hold,
+                         #   read from their record (live), the releases whose What's new the person has
+                         #   seen (whats_new), and where the bundled runtime is (assets)
+  _mcp/                  # the CAD app's MCP: its JSON-RPC vocabulary (protocol), the core
                          #   that answers a connection's messages with no transport (core),
                          #   the viewer's /mcp route for earlier releases' relays (http),
                          #   tools and launches (server), which apps are
                          #   offered tools and how (host: the Codex app alone), open views and the
                          #   agent's requests for them (views), sidebar views shared by
-                         #   every process serving the app, in a file (sidebar), the engine's one router reached in process as each session's
-                         #   caller (tunnel), the page (ui), and the viewer link for a call that
-                         #   shows no view (browser)
-  jobs.py                # the viewer exports' admission, progress, waiting and cancellation
-  analytics.py           # telemetry: usage counts and crash reports, on by default once
-                         #   a command has said so, never after a no
-  settings.py            # the person's settings: settings.json in the data folder
-  sharing.py             # `cad share`'s and `cad import`'s client of the share service: a share's names and links,
-                         #   a shared file's files (the file and its assets, by one closed list per kind) and a
-                         #   model's source (what its build record names, less its project's ignore rules:
-                         #   ignored.py), the cad-share/3 packs of the files a share lacks, the
-                         #   service's API (urllib, in the command's own process), a
-                         #   share's zip written into a folder, a share's link as the name of this computer's copy
-                         #   of it, and what is kept: the agreement, the setting, each share and import in its
-                         #   file's entry of the library, and what a share keeps in its file's folder of the cache
-  language.py            # the language the person chose for the CAD views
-  theme.py               # the CAD views' theme (Light, Dark or System) the person chose in Settings
-  background.py          # the model area's Background (Light, Dark or System) the person chose for the CAD views
-  navigation.py          # the control a 3D view's corner turns the camera with: the axis balls or the view cube
-  grid.py                # whether the person's 3D views show the floor grid
-  whats_new.py           # the releases whose What's new the person has seen
-  updates.py             # the hourly read of the version feed, and PyPI asked for `cad update`
-  notices.py             # the project's notices the feed carries: said after a command, in `cad doctor`
-                         #   and to the viewer (the engine's facts' `notices`)
-  assets.py              # where the bundled runtime is
-  _internal/             # the environments models run in (base, extras, scan), cad's own update
-                         #   (auto_update, auto_update_helper),
-                         #   the plugin kept as new as cad
-                         #   (plugin_catch_up), cad installed globally by a cad run
-                         #   from uv's cache (tool_install), the hosted install command as the bridge
-                         #   runs it (install_script), the viewer's entry (engine_daemon,
-                         #   engine_host), telemetry's sender, file locks, the one parser every command
-                         #   reads its options by (cli_parser) and the one failure contract every
-                         #   command fails by (cli_errors); and, kept apart for the bridge from
-                         #   0.10.0 to 0.11.11 and deleted with it, what reads that layout
-                         #   (installations, releases, proxy, arrival)
-  _static/              # BUILT: the viewer client and the CAD app page -- produced when
+                         #   every process serving the app, in a file (sidebar), the viewer service's one router
+                         #   reached in process as each session's caller (tunnel), the page (ui), the
+                         #   viewer link for a call that shows no view (browser); and the side an agent
+                         #   app starts, over stdio (stdio/: transport, which `cad mcp` runs)
+  _plugin/               # the plugin in the agent apps, and the one place that names an app, a plugin or
+                         #   a skill: the table of apps (apps), this computer and its files (computer),
+                         #   where the plugin comes from and what is ours (source), what a person's
+                         #   terminal is shown (terminal), and one run under its lock (run); reached
+                         #   only by `cad plugin`
+  _update/               # cad's own update (auto, and updater, which the release it updates to runs),
+                         #   the hourly read of the version feed and PyPI asked for `cad update`
+                         #   (check, newest), the project's notices the feed carries (notices), the
+                         #   plugin kept as new as cad (plugin_catch_up), cad installed globally by a cad
+                         #   run from uv's cache (tool_install), and a checkout's development build (editable)
+  _telemetry/            # usage counts and crash reports, on by default once a command has said so, never
+                         #   after a no: the observers the processes attach (observers, attach), the
+                         #   recorder and the sender (recorder, send)
+  _share/                # `cad share`'s and `cad import`'s client of the share service: a share's names and
+                         #   links, a shared file's files and a model's source (what its build record
+                         #   names, less its project's ignore rules: ignored), the cad-share/3 packs of the
+                         #   files a share lacks, the service's API (urllib, in the command's own process),
+                         #   and what is kept of each share and import (sharing)
+  _envs/                 # the environments models run in (base, extras, integration_env, scan)
+  _state/                # the state folder's own: the library of documents (library), the folder and its
+                         #   token (folder), where things are (places), the person's settings
+                         #   (settings.json: settings, language, theme, background, navigation, grid) and
+                         #   file locks (file_lock)
+  _compat/               # the one place earlier names live: the alias finders (aliases), the earlier
+                         #   variables' spellings (env), and, kept apart for the bridge from 0.10.0 to
+                         #   0.11.11 and deleted with it, what reads that layout (bridge/: installations,
+                         #   releases, proxy, arrival, setup, install_script)
+  _static/               # BUILT: the viewer client and the CAD app page -- produced when
                          #   the wheel is packaged, never committed, never edited; no view core,
                          #   which is libcad's
+cad_server/              # forwarders alone: the three modules earlier releases run by name
+                         #   (_internal: auto_update_helper, engine_daemon, proxy)
 ```
 
 ## Commands
@@ -100,10 +94,10 @@ cad_server/
   `cad fea FILE` (a stress study). A model is its `.xbf`, the file that is its document and whose id is the
   model's (`cad export arm.xbf arm.glb`). Each check's findings carry a severity, a code and a location
   (`--json`). `cad <verb> --help` gives every form, `cad <verb> FILE --help` that file's type's options, and a
-  file whose type lacks the verb is refused in one line naming the types that have it (`cli/verbs.py`, over
-  `cli/document_types.py`).
+  file whose type lacks the verb is refused in one line naming the types that have it (`_cli/verbs.py`, over
+  `_cli/document_types.py`).
 - **Integrations**, a tool's own operations on its files: `cad kicad drc BOARD`, `cad kicad erc SCHEMATIC`
-  (KiCad's own checks) and `cad mujoco check MODEL.xml` (`cli/integrations.py`).
+  (KiCad's own checks) and `cad mujoco check MODEL.xml` (`_cli/integrations.py`).
 - **What runs**: `cad status` says whether the viewer runs, its release, each script's worker and what it
   builds, and each document's reader, read from the record and starting nothing; `cad stop` stops the viewer and
   asks every worker and reader to retire.
@@ -115,10 +109,10 @@ cad_server/
 - **`cad mcp`**: the CAD app an agent app starts (Codex's plugin line), served over MCP on stdio by this
   process itself, at its own release, over a router of its own. As it begins it starts the viewer, detached and
   never waited for, and makes the base, on a thread of its own. Run from uv's cache on a computer with no global
-  cad, it installs one first (`_internal/tool_install.py`) and starts that cad's viewer
+  cad, it installs one first (`_update/tool_install.py`) and starts that cad's viewer
   ([its README](mcp.md)).
 - **`cad run`**: a program exactly as `uv run` runs it, with cad pinned at this release and the
-  integrations its imports use (`_internal/extras.py`, `_internal/scan.py`), in an environment the engine
+  integrations its imports use (`_envs/extras.py`, `_envs/scan.py`), in an environment the viewer service
   makes. It starts no viewer: a run is headless, and `cad viewer` starts it.
 - **`cad viewer [FILE|FOLDER ...]`** starts the viewer where none runs and opens its page: each file's, a folder as a
   project.
@@ -199,7 +193,7 @@ cad_server/
   sharing is on and agreed, and this computer's live shares; `off` refuses every share until `on`. **`cad share
   delete FILE|LINK`**: a share deleted, asked first. The agreement, the setting, a share in its file's entry of
   the library and the cache's folders are written by the server that runs, as every change of the library is, else
-  by the command (the engine's **Sharing**). **`cad import LINK [FOLDER]`**: a share's files downloaded by the command
+  by the command (the viewer service's **Sharing**). **`cad import LINK [FOLDER]`**: a share's files downloaded by the command
   itself into a folder, every entry kept inside it, a model's source beside its `.xbf` (only what its build record
   names, byte for byte, else the whole import refused; its sharer's code, which it says), and the file the share is of added to the library with the link it came from; it runs and
   builds nothing and makes no project, and prints the command that shows it and, of a model with its source, the
@@ -211,9 +205,9 @@ No command removes cad, and installing it is uv's (`uv tool install cad`, `uv to
 One command can install it with uv where a computer has none: `cad mcp` run from uv's cache, which
 runs that same `uv tool install`.
 A command that destroys asks first (`cad server --rotate-token`: a terminal's `(y/N)`, else `--yes`;
-`_internal/consent.py`).
+`_cli/consent.py`).
 
-Kept only for releases 0.10.0 to 0.11.11, and deleted with that bridge (`cli/setup.py`): `cad setup
+Kept only for releases 0.10.0 to 0.11.11, and deleted with that bridge (`_compat/bridge/setup.py`): `cad setup
 --engine-update`, which those releases' updater runs on the new release; and plain `cad setup`, which a `cad
 update` typed on those releases runs, the install command in install mode. On a computer whose apps got
 text-to-cad only from a store, the bridge moves cad alone, installs it with uv, and runs no install command.
@@ -226,7 +220,7 @@ nothing. Nothing another program calls -- an
 installer, an earlier release's updater, an agent app's launch -- is removed before its replacement ships.
 
 A command or an option the skills used is replaced, not kept: its old spelling runs nothing and answers in one
-line with the spelling the command has now, exit 2 (`usage`), from one table (`cli/__init__.py`'s `_hint`):
+line with the spelling the command has now, exit 2 (`usage`), from one table (`_cli/__init__.py`'s `_hint`):
 `cad xbf export a.xbf a.step` and every other `cad <type> <operation>`, `cad model <operation>` (the skill text
 of releases up to 0.12), bare `cad server` and `cad orcaslicer`: `'cad xbf export' is 'cad export SRC DST' now; 'cad export --help' says its
 options`.
@@ -238,7 +232,7 @@ PowerShell pipeline is still wrong there, and that is PowerShell's to set.
 
 ## cad's own update
 
-`_internal/auto_update.py` decides when, `_internal/auto_update_helper.py` carries it out. **The rule**: cad installs
+`_update/auto.py` decides when, `_update/updater.py` carries it out. **The rule**: cad installs
 by itself the newest release there is, a new major version too: it names no release and bounds none, so what the
 person's installer takes for `cad` is what is installed, never a release yanked on PyPI (which is how one is held
 back). Only a global install updates itself, one uv made (`uv tool install cad`): it is updated
@@ -253,7 +247,7 @@ cad==X`) is left alone (cause `pinned`). Two switches in the person's settings:
 whether the server runs `cad plugin install` once where cad is newer than the release the plugin is up to date for,
 off unless turned on (`cad plugin update auto`).
 
-**When** (`due`). The hourly check (`_internal/update_check.py`): any `cad` process outside a sandbox that finds the
+**When** (`due`). The hourly check (`_update/check.py`): any `cad` process outside a sandbox that finds the
 last check an hour old or more (`updates.due`) starts it in a process of its own, detached, and never waits on it --
 a command as it begins (`cli._main`, but help, `doctor`, `mcp`, `update` and `setup`), the viewer service as it starts
 and as it tends itself, which, staying up, repeats it hourly. The hour is taken in one step across processes, under
@@ -302,7 +296,7 @@ was. In order:
    Windows inside an app package: refused, cause `packaged`. Unless a person asked, it waits, however long, until no
    page of the viewer is in view (its `status`'s `visible`: the browser pages' event streams open on it, which a page
    closes while hidden; a dropped connection counts as closed; a viewer of a release that does not say counts as
-   none). Then it takes, exclusively, the lock every `cad` command holds shared while it runs (`_internal/in_use.py`,
+   none). Then it takes, exclusively, the lock every `cad` command holds shared while it runs (`_update/in_use.py`,
    `commands.lock` in the record folder), however long that takes, and holds it until the switch ends: a command that
    starts meanwhile waits for it, then, on macOS and Linux, runs again from its start, on the release installed.
    `cad run` holds it while it makes its environment; on Windows for its program's whole run (the program is its
@@ -342,15 +336,15 @@ each again by the feed's rules and drops one that fails; kept with the feed in `
 notices ignore the key). Where this cad reads the feed (`updates.checking`), whatever automatic updates are set to, a
 command says each that applies on stderr after its own output, at most once a day by its id (`notices.json` in the
 state folder, written before it is said), on the rules of the stayed-behind line; `cad doctor` lists each; and
-the engine's facts (`GET /api/server`'s `notices`, its `engine` event's) hand them to the viewer. With none, nothing says anything.
+the viewer service's facts (`GET /api/server`'s `notices`, its `engine` event's) hand them to the viewer. With none, nothing says anything.
 
-**In the MCP channel** (`mcp/server.py`'s `attention`), for an agent that never sees cad's stderr: the stayed-behind
+**In the MCP channel** (`_mcp/server.py`'s `attention`), for an agent that never sees cad's stderr: the stayed-behind
 line (at once where the update failed or cannot begin; where automatic updates are off, that the release is out and to
 ask before `cad update`) and each notice, under `cad needs attention:`, in the initialize answer's `instructions` and
 once a session on the first result of an agent's tool. From the feed as last read and the records; nothing when all is
 well.
 
-**The update button** (`auto_update.button`, the engine's facts' `update`: `GET /api/server`'s, its `engine` event's; `POST /api/local/update`).
+**The update button** (`auto_update.button`, the viewer service's facts' `update`: `GET /api/server`'s, its `engine` event's; `POST /api/local/update`).
 Where cad can update itself (a uv global install), whatever the switch says, the viewer and the CAD app show it while
 PyPI, as last read, names a newer release: one state, Update (a click updates in place and restarts), working
 while an attempt of this release is underway, or, where the last did not install what it was for and cad is still
@@ -360,7 +354,7 @@ refused where cad cannot update itself, saying why, and sits behind the credenti
 route that changes something. It shows nothing of an attempt from another release (the one that installed this
 cad), nor a failure to a server older than its environment (`stale`): a click only restarts the server on it.
 
-**The plugin catches up** (`_internal/plugin_catch_up.py`). Where `plugin.auto_update` is on and this cad is
+**The plugin catches up** (`_update/plugin_catch_up.py`). Where `plugin.auto_update` is on and this cad is
 newer than the release the plugin is up to date for, the server runs this cad's own `cad plugin install` once,
 detached, its output in `install-command.log` in the data folder, the run named by `CAD_PLUGIN_SERVER_RUN`. It
 has 15 minutes: each command it runs is given what is left of them and stopped with all it started, no app is
@@ -418,13 +412,13 @@ The data folder (the state folder, `cad._state.places.state_dir`) is `cad` in th
 (`library.json`, which this user alone may read, as it holds the keys of their shares: the project folders, and the
 files a person opened, starred, built, shared or imported, a shared file's entry with each share of it and an
 imported file's with the link it came from), the page token and port, the telemetry spool and the feed's last answer. The cache
-folder is `~/.cache/cad`, on Windows too, or the folder `CAD_CACHE_DIR` names: what the engine derived of a
+folder is `~/.cache/cad`, on Windows too, or the folder `CAD_CACHE_DIR` names: what the viewer service derived of a
 document (a file's count and picture, `documents/<id>/note.json`, which names the file; its kept checks;
 where a shared file's share keeps its files, `documents/<id>/stored.json`), the environments, bytecode, parts' hulls,
 the parts' meshes the stills keep and what the viewer's pages derived of the documents they showed (`parts/`, a
 folder a reader: `/api/derived`, [wire format](wire-format.md)) and the integrations' private homes, all made again on demand. A file's folder goes with its file, and the hulls are
 held to
-a size, the least recently used first, a read counting as a use (`cad cache prune`). A model's document is its `.xbf`, which the engine keeps no copy of. On Windows neither
+a size, the least recently used first, a read counting as a use (`cad cache prune`). A model's document is its `.xbf`, which the viewer service keeps no copy of. On Windows neither
 is in the local application data, which Windows virtualizes for every process an app package (the Claude
 desktop app) starts. A release reads what the release before wrote and migrates it on first touch, once
 (`cad._state.library`); nothing in the cache is converted.
@@ -440,13 +434,13 @@ detected (the MCP handshake's client name, else the markers an app sets in its s
 no, wherever it is said (`cad telemetry off`, the viewer's Settings), is kept in the settings and asks the
 receiver to delete what was sent under the install id.
 
-**A run of `cad plugin install` is counted as it ends** (`cli/plugin.py`'s `_count`,
+**A run of `cad plugin install` is counted as it ends** (`_cli/plugin.py`'s `_count`,
 `analytics.install`), where telemetry is on, as every count is. One `install` event: who began the run (a
 person, the hosted install command handing over, cad's server), how it ended (`ok`: well; `failed`: every app it
 found failed; `stopped`: its deadline stopped it before it was done; `busy`: another run was going and this one
 ran nothing), what its terminal showed of the logo and in which colours, its whole seconds, how many agent apps it
 found and how many of those failed: counts, never which apps. And one `install_failure` event for each app
-where the run failed, and for no other: the app by cad's own key for it in `plugin/apps.py`, why in one word
+where the run failed, and for no other: the app by cad's own key for it in `_plugin/apps.py`, why in one word
 chosen where it failed (`timeout`, `command`, `network`, `exception`, `other`), and its whole seconds. cad
 names an agent app only where its install failed, so which apps a computer has is never sent. Never a path, a
 version of an app's, a line an app printed or an error's message. Whether a run that ended ended well is read from its apps where they are counted,
@@ -460,13 +454,13 @@ command's is.
 
 ## HTTP
 
-The engine's HTTP API is `/api` (`viewer/http_app.py`; the routes are listed in the engine README's **Wire
+The viewer service's HTTP API is `/api` (`_viewer/http_app.py`; the routes are listed in the viewer service README's **Wire
 format**): the pages are at the root, and every route they call is under it. It has no version number: the page,
-the CAD app and the engine ship together, and the API changes with them. One route stays at an earlier release's
+the CAD app and the viewer service ship together, and the API changes with them. One route stays at an earlier release's
 address, `GET /api/v1/server` (the hand-over, **Wire format**): what a page of an earlier release, open while cad updated, reads
 to reload into this release's page (`release`, `instance`, `identityToken`, and nothing else).
 
 The viewer exposes `POST /api/local/clipboard` for explicit viewport PNG copies. It uses the same host
 and custom-header gates as other mutation routes, limits images to 20 MiB, and delegates native delivery
-to `viewer/clipboard.py`. It never reads the clipboard. Unsupported desktop clipboard environments return
+to `_viewer/clipboard.py`. It never reads the clipboard. Unsupported desktop clipboard environments return
 an error.

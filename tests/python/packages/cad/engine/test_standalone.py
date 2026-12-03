@@ -43,11 +43,12 @@ def library_files() -> list[Path]:
     return sorted(ENGINE.rglob("*.py"))
 
 
-# The library's modules the engine reads beside itself: the registry and the producers it gathers, and the table of
+# The library's modules the engine reads beside itself: the registry and the producers it gathers, the table of
 # the library's earlier spellings (the standard library alone), which the engine's own (``cad._engine.xbf``) answer
-# through, as every module's do.
+# through, as every module's do, and the table of the variables' earlier spellings (``cad._compat.env``, the
+# standard library alone), which the engine reads each variable by.
 REGISTRY = {"cad.registry", "cad.build123d", "cad.build123d._producers", "cad.kicad", "cad.kicad._producers",
-            "cad._compat.aliases", "cad._state", "cad._state.places"}  # and its folders (places), the engine's before
+            "cad._compat.aliases", "cad._compat", "cad._compat.env", "cad._state", "cad._state.places"}  # and its folders (places), the engine's before
 
 
 def ours_beyond_the_engine(name: str) -> bool:

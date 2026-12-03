@@ -1,6 +1,6 @@
 # Materials
 
-A page of [the engine's documentation](README.md). A name in bold in parentheses, such as (**Kinematics**), is another page or a named paragraph of one: the index says which.
+A page of [the design documentation](README.md). A name in bold in parentheses, such as (**Kinematics**), is another page or a named paragraph of one: the index says which.
 
 Materials are build123d's native `bd_materials.FinishedMaterial` objects. Import the
 catalogue and finishes from `bd_materials`; the library defines no material class and does not

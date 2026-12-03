@@ -317,7 +317,7 @@ class PluginRuns(AgentApps):
         self.addCleanup(offline.stop)
 
     def environ(self, **extra: str) -> dict:
-        return super().environ(**{"CAD_STATE_DIR": str(self.state), "CAD_ENGINE_DIR": str(self.engine), **extra})
+        return super().environ(**{"CAD_STATE_DIR": str(self.state), "CAD_RUNTIME_DIR": str(self.engine), **extra})
 
     @contextlib.contextmanager
     def on_this_computer(self, **extra: str):

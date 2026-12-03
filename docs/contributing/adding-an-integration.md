@@ -3,7 +3,7 @@
 An **integration** is our support for one third-party tool: an extra (`cad[<name>]`), our code for
 the tool, and a process kind. The words and the laws are the library's README
 ([`packages/cad/README.md`](../../packages/cad/README.md), **Definitions** and laws 22 to 29). How the
-registry, the commands and each integration's operations work is the engine's
+registry, the commands and each integration's operations work is the design page
 [Document types and integrations](../design/document-types-and-integrations.md),
 and how an extra reaches a person's computer its
 [Running a model](../design/running-a-model.md). This guide says
@@ -103,20 +103,20 @@ write code for that tool: OCP is a dependency of `build123d`, not an integration
       fully annotated and answers its operation's one result (a check's findings), named from the
       closed set (`cad.registry.INTEGRATION_OPERATIONS`), and its command
       `cad <name> <operation> [FILE]`, generated from the function (`cad/_cli/integrations.py`).
-      Its module, `cad/_cli/<name>.py`, is a copy of `cli/mujoco.py` with the name changed. Pin
+      Its module, `cad/_cli/<name>.py`, is a copy of `_cli/mujoco.py` with the name changed. Pin
       both in `tests/python/packages/cad/test_registry.py` and, under
-      `tests/python/packages/cad_server/`, `test_cli_commands.py` and `test_public_surface.py`. What a
+      `tests/python/packages/cad/cli/`, `test_cli_commands.py` and `test_public_surface.py`. What a
       document type does for a verb is the type's operation, never here: an operation lives in one place
       (law 26).
 - [ ] **Our code**, in `packages/cad/src/cad/<name>/` for the library's side (helpers that take the
       tool's objects; producers in `_producers.py`, gathered in `cad.registry._producers`), and in
-      `cad_server` for a program the `cad` command runs. It imports only its own extra's dependencies and
-      re-exports nothing of the tool. `tests/python/packages/cad_server/test_core_imports.py` holds
+      `cad/_cli` for a program the `cad` command runs. It imports only its own extra's dependencies and
+      re-exports nothing of the tool. `tests/python/packages/cad/test_core_imports.py` holds
       the package to the registry: add the name to `cad._INTEGRATIONS`
       (`packages/cad/src/cad/__init__.py`) and the modules the extra brings to the test's
       `EXTRA_MODULES`; it also holds `distributions`, `python` and `platforms` to the extra's
-      requirements and markers. Code of an engine process whose environment lacks the extra runs in a
-      process of its own, in the environment the engine makes for it (`coacd`'s decomposer,
+      requirements and markers. Code of a viewer service or worker process whose environment lacks the extra runs in a
+      process of its own, in the environment cad makes for it (`coacd`'s decomposer,
       `cad._engine.hulls`).
 - [ ] **Producer registration.** Each producer is `(type, matcher, writer, integration)`, with what it
       accepts and which parts of the type's content it provides; it regenerates a file from what a
@@ -155,7 +155,7 @@ write code for that tool: OCP is a dependency of `build123d`, not an integration
       selected in `scripts/github-workflows/select_checks.py`, and its pull request says what it costs
       ([Adding a CI job](testing.md#adding-a-ci-job)).
 - [ ] **Docs to touch**: the library README's **Definitions** (the list of names) and its shape of the
-      package, and the engine's Document types and integrations page for what the integration runs.
+      package, and the design pages' Document types and integrations for what the integration runs.
 - [ ] **Skill notes**: the skill that uses it says what the tool is and when it is fetched, after its
       setup block (the setup block itself is the shared text every skill carries word for word).
 - [ ] **The docs site's copy of the registry**: regenerate it with `scripts/generated/regenerate.py`, which

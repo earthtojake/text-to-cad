@@ -1,6 +1,6 @@
 # Sharing
 
-A page of [the engine's documentation](README.md). A name in bold in parentheses, such as (**Kinematics**), is another page or a named paragraph of one: the index says which.
+A page of [the design documentation](README.md). A name in bold in parentheses, such as (**Kinematics**), is another page or a named paragraph of one: the index says which.
 
 `cad share` puts a file on the web for anyone with its link to open in the hosted viewer, and to download, with no
 sign-in. A share is of one file, named by its canonical path, and is its document's files: the file itself and the
@@ -21,7 +21,7 @@ cad import https://cad.fun/<id> arm # its files and source written into ./arm, i
 ```
 
 FILE is turned into the file's canonical path (`ids.canonical`) before anything else: a path read from the folder
-the command runs in, a document id (which the command takes too) the file the engine names by it (`inspect`'s `build` query: a model's `.xbf`, a
+the command runs in, a document id (which the command takes too) the file the viewer service names by it (`inspect`'s `build` query: a model's `.xbf`, a
 file's own path), a share's link this computer's copy of it (**A share's link names this computer's copy**). A
 model's script is refused in one line that says to share the model's `.xbf`, which running the script writes
 (`wrong_type`, exit 2). The same file is the same share wherever it is named from; a file that moves is another
@@ -78,7 +78,7 @@ reads.
 no source, at its own name, from its folder. Its share is the model as its last run made it, which an import reads as
 any `.xbf` with nothing run, and which the hosted viewer reads in the page; its pack is any size: a file larger than a
 pack goes on into the next (**The packs**). A model whose script or a module was modified after it was last made --
-the `.xbf`'s time, or, where a live worker of the running engine holds the model and its last run is later, that run's
+the `.xbf`'s time, or, where a live worker of the running viewer service holds the model and its last run is later, that run's
 (a run that takes the `.xbf` whole, its key the model's, writes nothing) -- goes as that run made it, and of its source
 only the files as that run read them (each edited one is left out, `changed`), in one line naming those files and `cad
 run` of its script, which makes it again (`--json`'s `edited`). Nothing is refused for it.
@@ -136,8 +136,8 @@ uploaded is those bytes, checked again as they are packed, or nothing (`<path> c
 again`). A robot's page reads its files themselves, so a mesh its files leave out -- outside the project, named by a
 path that leaves it, a link out of it or to a file of another kind, a pipe -- is said once in the files' line and in
 the share's manifest (`leftOut`), and its page refuses the robot as it refuses one whose mesh is missing, naming the
-mesh and why it was left out. The robot's page on the engine reads
-every file the engine reads of it (**Wire format**: **A robot's files**): what a share holds is decided only as it is
+mesh and why it was left out. The robot's page on the viewer service reads
+every file the viewer service reads of it (**Wire format**: **A robot's files**): what a share holds is decided only as it is
 shared.
 A share's files are 4 GiB at most in all, what an import writes.
 
@@ -165,7 +165,7 @@ folder over one.
 Where the script is not there as recorded, or only such a folder holds it with the `.xbf`, the root is the `.xbf`'s own
 project (a checkout's root or a project over it, else its folder), and the script is left out as `gone`, `changed` or
 `outside`. The `.xbf` goes at its path under the root too, so the share is one tree, as the project lays it out. Only a model has a source:
-the engine knows what made a document only by an `.xbf`'s build record. A STEP, a mesh or a DXF a model declared names
+the viewer service knows what made a document only by an `.xbf`'s build record. A STEP, a mesh or a DXF a model declared names
 no model, a KiCad file or a robot description no program, and an `.xbf` whose record names no script (a shape handed
 over, a file another program wrote) none: each is shared as its files. A record of an earlier release, which holds no
 bytes to check a file by, sends no source, said: run the model again to share it.
@@ -241,10 +241,10 @@ date is a constant (`document.WRITTEN_DATE`). The agreement of a first share wit
 1. The command turns FILE into the file's path and gathers its files (**A share's files**), refusing an `.xbf` that
    is no document cad wrote (from its header and its last bytes: no kernel reads it) and an SRDF that pairs with no
    URDF; of a model, it reads the build record its `.xbf` holds for its source (**A model's source**) and for the code
-   modified since the model was made (the engine's `model_info`, for a live worker's last run), which it says.
+   modified since the model was made (the viewer service's `model_info`, for a live worker's last run), which it says.
 2. The command packs the files the share lacks and uploads the packs and then the share's manifest in its own
    process, never through the server or a worker, so an agent app's sandbox sees the connection and its network rules
-   apply. Nothing is asked of the engine to make it, and two shares of one file at once are two commits, which the
+   apply. Nothing is asked of the viewer service to make it, and two shares of one file at once are two commits, which the
    service orders (**The protocol**). Proxies are taken from the
    environment, as `urllib` takes them. A connection that cannot be made, or an answer that is not the service's (a
    proxy's refusal, with no JSON `error`), is said in one line: the network here does not reach the share service, and
@@ -338,14 +338,14 @@ the share, so that a shared page's prompt reads here as a local page's does:
 
 A selector after the link, `<link>#<selector>`, is the same in the copy as in the share: `cad inspect
 'https://cad.fun/<id>#head_shell/f:...'`. A link of another origin, or a files' link (`.zip`), is no document's name.
-Nothing of it goes through the engine's knowledge of a model: the library's entries are this computer's own.
+Nothing of it goes through the viewer service's knowledge of a model: the library's entries are this computer's own.
 
 ## What is kept
 
 The settings' `share` section: `{"agreed": "<ISO time>"}`, and `"on": false` once turned off.
 
 The library (`library.json` in the state folder, `cad._state.library`), which this user alone may read or write
-(0600 on POSIX), as it holds the shares' keys, and which the engine alone writes, as it writes every change of the
+(0600 on POSIX), as it holds the shares' keys, and which the viewer service alone writes, as it writes every change of the
 library (a command asks it to, and writes it itself only where none answers). A shared file is in it, its entry found
 by the file's canonical path, and its entry's `shares` holds, by each share service's origin, its share there:
 

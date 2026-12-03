@@ -55,8 +55,8 @@ and assets, so the app does not scan another package's source.
 
 - **One boundary**: the app imports shared packages through public exports.
   The root dependency checker prevents app-to-app and package-to-app imports.
-  The backend is not here: its code, its tests and its laws live with the server
-  (`cad_server`, in the `cad` distribution).
+  The backend is not here: its code, its tests and its laws live with the viewer service
+  (`cad._viewer`, in the `cad` distribution).
 - **Document boundary**: everything renders from the file. A model and an `.xbf` render from their `.xbf`, a
   STEP from its own bytes, each read through the viewer
   (`GET /api/documents?path=`, then `GET /api/documents/<id>/file?name=`, [docs/backend.md](docs/backend.md))
@@ -127,16 +127,16 @@ on-disk CAD file, or a share's link, this computer's copy of it) by its id, prin
 (`/<id>`, a line each; the home's, `/`, with none), opens the first in the browser, and exits. `--json` prints the launch
 record without opening a browser; `--no-open` prints only the URL. A FILE that is not there (`not_found`), or that is
 no CAD file -- a model's script among them, which `cad run` builds and prints the id of (`wrong_type`) -- is refused
-before the engine is asked, exit 2, as an id the engine does not hold is (`not_found`); under `--json` a failure is
+before the viewer service is asked, exit 2, as an id the viewer service does not hold is (`not_found`); under `--json` a failure is
 the `cad` command's one `{"ok": false, "error", "reason"}` document on stdout. There is no
-foreground viewer server and no `--detach` or `viewer stop`. `cad server stop` stops
-the engine and all its clients; never stop an engine you did not start.
+foreground viewer server and no `--detach` or `viewer stop`. `cad stop` stops
+the viewer service and every worker; never stop a viewer service you did not start.
 
-The engine binds loopback on 3245, or, when another program holds it, the next free
-port, which it keeps (`cad server status` says which and why). `--port N`
-pins its HTTP port and `--host ADDRESS` pins its bind address. If the running engine has a different
+The viewer service binds loopback on 3245, or, when another program holds it, the next free
+port, which it keeps (`cad status` says which and why). `--port N`
+pins its HTTP port and `--host ADDRESS` pins its bind address. If the running viewer service has a different
 port or address, the launch fails with that conflict; it never replaces a server
-or starts a second engine. A taken port that `--port` names fails, naming its holder. There are no page sessions: every launch
+or starts a second one. A taken port that `--port` names fails, naming its holder. There are no page sessions: every launch
 reuses the one page, and its folder replaces the last launch's as the one its relative files are read from.
 `--dist DIR` (or `CAD_VIEWER_DIST`) selects a built client.
 
@@ -162,15 +162,15 @@ say to ask your agent to open the model again and use the new link. A
 loaded page whose engine stops under it keeps what it shows: the file on screen stays, and everything the page does
 itself (orbit, picks, measuring, sections, Display) keeps working; the navbar says "Not live" until the stream is
 back, and only what needs the engine (another document opened, Reveal or Open in, Copy link, an export, a setting
-kept) says so, in one line beside the control used, when it is tried. One whose engine runs and refuses its token
+kept) says so, in one line beside the control used, when it is tried. One whose viewer service runs and refuses its token
 (after `cad server --rotate-token`) says over the page, in the person's language, that its link no longer works, and
 to ask the agent to open the model again and use the new link; it keeps asking, never reloads for the refusal, and
 heals once that link, opened beside it, has left the new cookie.
 
-A page closing never stops the engine, and no timer does: it runs until `cad server stop`, or
+A page closing never stops the viewer service, and no timer does: it runs until `cad stop`, or
 until cad's own update restarts it on a newer release: at a person's ask (the update button, `cad update`), or by
 itself once no page of it is in view and no `cad` command runs, never by how busy or idle it is. A page holds its
-event stream while it is shown and closes it while hidden, and the engine counts the streams open as the pages in
+event stream while it is shown and closes it while hidden, and the viewer service counts the streams open as the pages in
 view (`visible`): a page in view holds the restart off, a hidden, closed or dropped one does not.
 Code changes in a checkout require
 restarting an engine you own, then rerunning the launcher. Vite handles client HMR.
