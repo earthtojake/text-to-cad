@@ -646,7 +646,9 @@ class MaterialWithoutBdMaterialsTest(FixtureTest):
                 self.assertEqual(material_of(entry), reference)
 
     def test_a_glb_look_reads_its_colour_without_bd_materials(self) -> None:
-        from cad.engine.export.mesh_file import _look_color
+        # cad's Python reading of a GLB's looks, kept as cad-occt's reference (its bench/meshes.py).
+        sys.path.insert(0, str(Path(__file__).resolve().parents[5] / "packages" / "cad-occt" / "bench"))
+        from meshes import _look_color
 
         look = {"type": "RangeMaterial",
                 "material": {"name": "red", "density": None, "family": None, "transparent": False},

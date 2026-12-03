@@ -7,6 +7,10 @@ Parts sharing a key are computed once and their files copied. Sample inputs: `.x
 **reference.py** runs cad's own engine (native, one thread) and writes the reference outputs. With cad's environment:
 `.venv/bin/python packages/cad-occt/bench/reference.py OUT_DIR a.xbf b.xbf ...`
 
+**meshes.py** is cad's Python conversion of a mesh file into another (an STL, a 3MF, a GLB), as `cad export` wrote it
+before the core took it over (`vc_convert_mesh`): the reference `tests/python/packages/cad/engine/test_mesh_conversion.py`
+holds `cad_occt.convert` to, byte for byte. `.venv/bin/python packages/cad-occt/bench/meshes.py IN.stl OUT.3mf`
+
 The core's own answers in that layout: the native build's by `tools/smoke.py --native`, the module's under Node by
 `tools/dump.mjs` (a fresh instance per file, so memory and timing are per model).
 

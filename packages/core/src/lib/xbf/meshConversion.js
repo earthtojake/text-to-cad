@@ -12,7 +12,12 @@
 export const MESH_FORMATS = Object.freeze(["stl", "3mf", "glb"]);
 
 /** What the core refused, in its own line (vc_last_error). */
-export class MeshConversionError extends Error {}
+export class MeshConversionError extends Error {
+  constructor(message) {
+    super(message);
+    this.name = "MeshConversionError";
+  }
+}
 
 // The most bytes one call hands the core: its lengths are 32-bit.
 const MAX_GIVEN = 2 ** 32 - 1;
