@@ -38,14 +38,19 @@ export function xbfReader(core) {
     }
     const read = await loadXbfDocument(document, { core, previous: prior, signal, ...(live ? { live } : {}),
       onRead: ({ bytes }) => nearMemory(Boolean(core.nearBudget?.(bytes, document.kind === "step" ? "step" : "xbf"))),
-      onProgress: ({ phase, done, total }) => {
-        if (!prior && phase === "geometry") onProgress({ phase: "geometry", label: "Loading parts", done, total, determinate: true });
-      },
+      // A first read counts its parts; a later one says nothing of them. Made apart from `prior`, so that nothing the
+      // read hands on keeps the version before it.
+      onProgress: prior ? undefined : partsProgress(onProgress),
     });
     if (signal.aborted) { read.release(); throw signal.reason; }
     return { document: read, scene: createXbfScene(THREE, read) };
   };
 }
+
+/** A first read's progress as the page says it: its parts in and to come. */
+const partsProgress = onProgress => ({ phase, done, total }) => {
+  if (phase === "geometry") onProgress({ phase: "geometry", label: "Loading parts", done, total, determinate: true });
+};
 
 /** A kernel document's value let go: its scene first, then its document (parts a newer version kept stay held by it). */
 export const releaseXbf = ({ scene, document }) => { scene.dispose(); document.release(); };
