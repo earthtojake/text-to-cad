@@ -53,7 +53,9 @@ const rows = () => [...tab().querySelectorAll<HTMLElement>('[data-parameter]')].
 // Which controls are off: a field disabled, a slider's root marked so.
 const off = () => [...tab().querySelectorAll<HTMLElement>('[data-parameter]')].map(row => Boolean(row.querySelector('input:disabled, [data-slot="slider"][data-disabled]')));
 // A document's parameters whose previews are asked and never answered: the tab's controls are live.
-const waiting = () => ({ rows: [], preview: vi.fn(() => new Promise(() => {})) });
+// What the live worker says of each parameter (whether a preview may set it, why not, its file): the document's rows.
+const ROWS = structureOf().parameters.map(({ name, writable, reason, source }) => ({ name, writable, reason, source }));
+const waiting = () => ({ rows: ROWS, preview: vi.fn(() => new Promise(() => {})) });
 const valueField = (name: string) => within(tab()).getByLabelText(`${name} value`) as HTMLInputElement;
 const reset = () => within(tab()).getByRole('button', { name: 'Reset' }) as HTMLButtonElement;
 const status = () => tab().querySelector('[data-parameters-status]')!.textContent;
@@ -95,35 +97,35 @@ it('is a slider over a declared range, a number field without one, and one the c
   expect([foot.contains(reset()), Boolean(last.compareDocumentPosition(foot) & Node.DOCUMENT_POSITION_FOLLOWING), foot.classList.contains('sticky')]).toEqual([true, true, true]);
 });
 
-it('a model no worker holds, or a host that cannot preview, says why in the foot\'s status', () => {
-  const read = () => [off(), rows().map(row => row[3]), status(), statusReason()];
-  // No worker holds the script's run (`no_worker`: an `.xbf` read from its file, a model after a restart). Nothing in the
-  // tab can work: said once, as text, over Reset.
-  const unheld = { parameters: structureOf().parameters.map(parameter => ({ ...parameter, writable: false, reason: 'no_worker' })) };
-  const nameless = { parameters: unheld.parameters.map(parameter => ({ ...parameter, source: null })) };
-  const { rerender } = render(<Tab held={waiting()} document={modelDocument(nameless)} />);
-  expect(read()).toEqual([[true, true, true, true], [null, null, null, null], 'Run the script again to edit.', 'no_worker']);
-  // From one file (none named another): no heading at all.
-  expect(tab().querySelector('[data-parameters-file]')).toBeNull();
-  rerender(<Tab held={waiting()} document={modelDocument(unheld)} />);
-  expect(read()).toEqual([[true, true, true, true], [null, null, null, null], 'Run the script again to edit.', 'no_worker']);
-  // Locked, only the controls look it: the labels and the values keep their colours (no half strength on them), and
-  // the sliders and fields are at half strength with a not-allowed pointer.
-  const labels = [...tab().querySelectorAll<HTMLElement>('[data-parameter] [data-field-label]')];
-  expect(labels.length > 0 && labels.every(label => !label.className.includes('opacity-50') && label.className.includes('text-muted-foreground'))).toBe(true);
-  const values = [...tab().querySelectorAll<HTMLElement>('[data-parameter] [data-slider-field-value]')];
-  expect(values.length > 0 && values.every(value => !value.closest('[data-disabled]')!.className.split(' ').includes('data-[disabled]:opacity-50'))).toBe(true);
-  const tracks = [...tab().querySelectorAll<HTMLElement>('[data-parameter] [data-slider-field-track]')];
-  expect(tracks.length > 0 && tracks.every(track => track.hasAttribute('data-disabled') && track.className.includes('data-[disabled]:cursor-not-allowed'))).toBe(true);
-  const fields = [...tab().querySelectorAll<HTMLElement>('[data-parameter-control="number"] input')].map(input => input.closest<HTMLElement>('.rounded-md')!);
-  expect(fields.length > 0 && fields.every(field => field.className.includes('opacity-50') && field.className.includes('cursor-not-allowed'))).toBe(true);
-  // The message stands directly over Reset, in the foot.
-  expect(tab().querySelector('[data-parameters-foot] [data-parameters-status] + [data-parameters-buttons]')).not.toBeNull();
-  // A backend that cannot preview (no `parameters` on its document): every control off, a parameter's own reason on
-  // it, and the foot says why.
-  rerender(<Tab held={null} document={modelDocument(structureOf())} />);
-  expect(read()).toEqual([[true, true, true, true], [null, null, 'Calculated in the code.', 'Set in lib/spec.py.'], 'This view can’t preview.', 'unavailable']);
-  expect(tab().querySelector('[role=alert]')).toBeNull();
+it('the tab is there only while a live worker holds the model: none with no worker, and it goes when a preview finds the worker gone', async () => {
+  const counted = (held: any, document: any) => {
+    const seen: number[] = [];
+    function Probe({ held: given, document: shown }: { held: any, document: any }) {
+      const parameters = useXbfParameters({ parameters: given, document: shown });
+      seen.push(parameters.parameters.length);
+      return null;
+    }
+    return { seen, Probe, element: <Probe held={held} document={document} /> };
+  };
+  // No worker holds the script's run (an `.xbf` opened as a file, a model whose worker went, a page with no engine):
+  // the document's read carries no `parameters`, so there are none, and no tab, whatever the file records.
+  const none = counted(null, modelDocument(structureOf()));
+  render(none.element);
+  expect([none.seen.at(-1), xbfPanelSections({ parts: 1, posable: false, parameters: none.seen.at(-1)! })]).toEqual([0, ['model']]);
+  cleanup();
+  // A worker found: the rows it says, and the tab.
+  const { held, pending, answer } = previewClient();
+  const { rerender } = render(<Tab held={held} document={modelDocument(structureOf())} />);
+  expect(rows().map(row => row[0])).toEqual(['wall', 'holes', 'gap', 'pitch']);
+  // A preview that finds the worker gone (`no_worker`): the tab goes, with its drafts, until the document is read again
+  // with a worker's rows.
+  moveWall(1);
+  await waitFor(() => expect(pending).toHaveLength(1));
+  await answer(Object.assign(new Error('no worker holds bracket'), { code: 'no_worker', hint: 'run the script' }));
+  await waitFor(() => expect(document.querySelectorAll('[data-parameter]')).toHaveLength(0));
+  rerender(<Tab held={{ ...held }} document={modelDocument(structureOf())} />);
+  await waitFor(() => expect(document.querySelectorAll('[data-parameter]')).toHaveLength(4));
+  expect(valueField('wall').value).toBe('2.0');
 });
 
 it('edits are drafts, each a whole number for an integer, a value typed back to the document\'s no draft; Reset drops them', async () => {
@@ -168,7 +170,7 @@ function previewClient() {
     });
     return next;
   };
-  return { preview, held: { rows: [], preview }, pending, answer };
+  return { preview, held: { rows: ROWS, preview }, pending, answer };
 }
 const moveWall = (times: number, key = 'ArrowRight') => {
   for (let at = 0; at < times; at += 1) fireEvent.keyDown(within(tab()).getByRole('slider', { name: 'wall' }), { key });

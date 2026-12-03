@@ -350,7 +350,7 @@ bundled client's format and camera contracts through the real backend, with fres
 temporary fixtures and a private server/cache, then, with that engine stopped, the model
 `cad share` shared by its `.xbf`, then shared again unchanged by its id (the same link, no file sent again) and
 imported (its `.xbf` alone, byte for byte), opened from the share service's own Worker under its content security policy (the model on screen, a face's
-facts from its table, read-only parameters, its packs served immutable, no request for `/api/`; an unknown id
+facts from its table, no Parameters tab, its packs served immutable, no request for `/api/`; an unknown id
 gone; deleted, then gone; with no request off the origin and the secret in the DELETE's header alone); it runs
 exactly what CI runs (picking and kinematics run on every PR in the `packages/ui` browser specs).
 `--only format|camera|prompt|share` runs one gate, and `--out /tmp/viewer-review` retains

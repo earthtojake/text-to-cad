@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
-  changedParameters, formatParameterValue, parameterIsRanged, parameterStep, parameterValue, parametersPrompt, settledDrafts, xbfParameters
+  changedParameters, formatParameterValue, parameterIsRanged, parameterStep, parameterValue, parametersPrompt, settledDrafts, xbfLiveParameters, xbfParameters
 } from "./xbfParameters.js";
 
 // A structure's `parameters` as the engine serves them: two of the model's own, one of another module.
@@ -53,7 +53,7 @@ test("a new version of the document takes the drafts it now holds, and keeps the
   const rebuilt = xbfParameters({ parameters: structure.parameters.map(parameter => (parameter.name === "wall" ? { ...parameter, value: 2.5 } : parameter)) });
   assert.deepEqual(settledDrafts(rebuilt, drafts), { holes: 8 });
   // A parameter gone from the document, or no longer writable, keeps no draft.
-  const unheld = xbfParameters({ parameters: [{ ...structure.parameters[0], writable: false, reason: "no_worker" }] });
+  const unheld = xbfParameters({ parameters: [{ ...structure.parameters[0], writable: false, reason: "shared" }] });
   assert.deepEqual(settledDrafts(unheld, drafts), {});
 });
 
@@ -65,4 +65,16 @@ test("the values a person chose are one line of the prompt, the code's value bes
   assert.equal(parametersPrompt(parameters, {}), "");
   assert.equal(parametersPrompt(parameters, { wall: 3.5, holes: 8, pitch: 45 }),
     "Parameters chosen in the viewer: wall 2 -> 3.5 (bracket.py), holes 6 -> 8 (spec.py), pitch 30 -> 45 (spec.py); set these values in the code and run the script again");
+});
+
+test("a document shows parameters only with a live worker's rows: each as the worker says it; none with no worker", () => {
+  const recorded = { parameters: [{ name: "width", value: 40, kind: "float" }, { name: "holes", value: 2, kind: "int" }] };
+  const rows = [{ name: "width", writable: true, reason: null, source: "bracket.py" }, { name: "holes", writable: false, reason: "expression", source: null }];
+  assert.deepEqual(xbfLiveParameters(recorded, rows).map(({ name, writable, reason, source }) => [name, writable, reason, source]),
+    [["width", true, null, "bracket.py"], ["holes", false, "expression", null]]);
+  // No worker holds the build (no rows): no parameters at all, so no tab, whatever the file records.
+  assert.deepEqual(xbfLiveParameters(recorded, null), []);
+  assert.deepEqual(xbfLiveParameters(recorded, undefined), []);
+  // A parameter the worker does not name is not set here.
+  assert.deepEqual(xbfLiveParameters(recorded, rows.slice(0, 1)).map(({ writable }) => writable), [true, false]);
 });

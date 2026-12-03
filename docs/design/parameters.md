@@ -61,7 +61,7 @@ whose body reads no parameter of its script -- a sibling's `wall` -- has the sam
 not the same document, so it is a new generation, its pages fetch it again, its `.xbf` is written again and
 its rows are served at it, however the record changed (an edit and a run). Its `.xbf`, and an exported one, carries
 the same record (`Loaded.parameters`; an export writes the document's own, `export/tree.py`'s `tree_of`); opening
-that file shows them, read-only. It is an attribute of its
+that file in a page shows no Parameters tab, since no live worker holds it. It is an attribute of its
 own under a GUID of its own, which a reader that does not know it passes over, and a document without it reads
 as one with none: the format stays `xbf/9`, and documents earlier releases wrote read as they did (law 14,
 tier 3). STEP, GLB and the other translations carry none.

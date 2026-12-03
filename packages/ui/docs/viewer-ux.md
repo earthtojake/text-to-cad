@@ -770,7 +770,9 @@ mounting its rows as they scroll into view (`VirtualRows`).
 ### Parameters
 
 The engine document's Params tab (`XbfParametersSection.jsx`), after Model and before Joints, on a phone too, wherever
-the document declares parameters. It changes no design: as a pose of the Joints, it shows the model at other values,
+the document declares parameters and a live worker holds the model's build (its read's `parameters`). With no worker
+(an `.xbf` opened as a file, a model whose worker went, a page with no engine) there is no tab, never read-only rows;
+it comes when the page reads the document with a worker's rows, and goes when a preview finds the worker gone. It changes no design: as a pose of the Joints, it shows the model at other values,
 and the values chosen go to the agent, who sets them in the code.
 
 - **Edits are drafts.** While a draft differs, the view shows the model built at the drafts (a preview, for this page
@@ -784,9 +786,7 @@ and the values chosen go to the agent, who sets them in the code.
   the document again), which is off while nothing differs.
 - **The status** says why the tab cannot work, or why the preview on screen is not the drafts, else nothing; never a
   count of changed values.
-  - "Run the script again to edit." (the script's process has gone, or an .xbf opened as a file), "This view can't
-    preview." (a host with no engine: [viewer-host.md](viewer-host.md#a-host-with-no-engine)), "Script changed. Run it
-    again." (the file was edited by hand since it ran).
+  - "Script changed. Run it again." (the file was edited by hand since it ran).
   - "These values don't build.", and the like: one short line, never the engine's message, which can run to many lines.
   - A parameter that cannot be previewed is off and says why ("Set in lib/spec.py.", "Calculated in the code.").
 - **The preview** follows the slider on a fast model (one that answers within 250ms). A slower one is built only at the

@@ -808,11 +808,9 @@ export default {
   "parameters.error.script_changed": "Script changed. Run it again.",
   "parameters.error.build_failed": "These values don’t build.",
   "parameters.error.preview_failed": "Couldn’t show these values.",
-  "parameters.reason.no_worker": "Run the script again to edit.",
   "parameters.reason.shared": "Set in another file.",
   "parameters.reason.sharedIn": "Set in {source}.",
   "parameters.reason.expression": "Calculated in the code.",
-  "parameters.reason.unavailable": "This view can’t preview.",
   "parameters.reason.unknown": "Can’t be changed here.",
 
   // The alert cards the viewer writes itself, and its status lines.

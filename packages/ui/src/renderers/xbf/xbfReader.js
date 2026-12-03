@@ -19,8 +19,7 @@ export const openingProgress = file => {
  * an `.xbf`, a STEP, whatever its backend -- read in the page by the view core `core` (`loadXbfDocument`) and drawn as
  * one scene (`createXbfScene`, the builder a snapshot calls too). A new version is read with the one on screen as
  * `previous`, so only the parts the edit changed are meshed and every other keeps its buffer and the geometry built
- * over it. A preview is read with the document's parts and the preview's before it, and with the document's word on
- * its parameters (it has none of its own). Its value is `{ document, scene }`, released by `releaseXbf`.
+ * over it. A preview is read with the document's parts and the preview's before it. Its value is `{ document, scene }`, released by `releaseXbf`.
  * @param {import("@cad/core/lib/xbf/libcad.js").ViewCore} core
  * @returns {import("../workspace/document.js").DocumentReader<{ document: object, scene: object }>}
  */
@@ -28,15 +27,13 @@ export function xbfReader(core) {
   return async (document, { previous, signal, onProgress, nearMemory, preview = false }) => {
     const base = previous[0]?.document || null;
     let prior = base;
-    let live;
     if (preview && base) {
       // Every part the document or the preview on screen holds is kept: a value moved back finds its parts.
       const parts = new Map(base.parts);
       for (const { document: held } of previous.slice(1)) for (const [key, part] of held.parts) if (!parts.has(key)) parts.set(key, part);
       prior = { structure: base.structure, parts };
-      live = { parameters: base.structure.parameters || null };
     }
-    const read = await loadXbfDocument(document, { core, previous: prior, signal, ...(live ? { live } : {}),
+    const read = await loadXbfDocument(document, { core, previous: prior, signal,
       onRead: ({ bytes }) => nearMemory(Boolean(core.nearBudget?.(bytes, document.kind === "step" ? "step" : "xbf"))),
       // A first read counts its parts; a later one says nothing of them. Made apart from `prior`, so that nothing the
       // read hands on keeps the version before it.

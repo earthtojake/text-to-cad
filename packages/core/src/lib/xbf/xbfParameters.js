@@ -1,14 +1,16 @@
 // A model's declared parameters as a page reads and tries them: the `parameters` of the engine's
 // structure JSON (`xbfDocument.js`), each a named number its script declares -- its value as the
 // document was built, its kind (a whole number or a float), its range and step where declared, its
-// unit, and whether the engine can preview it at another value (`writable`, else `reason`). A page holds
+// unit -- with what the live worker that holds the model's build says of each (`xbfLiveParameters`: whether the
+// engine can preview it at another value, `writable`, else `reason`). A document no live worker holds has none
+// here: its page has no Parameters tab. A page holds
 // new values as drafts and shows the model at them as they move (its document's `parameters.preview`: the
 // engine builds it for that page alone and writes nothing). The drafts go to the agent in a prompt
 // (`parametersPrompt`), and the agent sets them in the code; the page reads the rebuilt document as it reads
 // any new version. Nothing here draws or fetches.
 
 /** Why a parameter cannot be previewed at another value, the engine's closed set (any other reads as read-only, unexplained). */
-export const PARAMETER_REASONS = Object.freeze(["no_worker", "shared", "expression"]);
+export const PARAMETER_REASONS = Object.freeze(["shared", "expression"]);
 /** Why a preview was refused, the engine's closed set of `code`s. */
 export const PARAMETER_REFUSALS = Object.freeze([
   "no_worker", "unknown_parameter", "not_writable", "not_a_number", "out_of_range", "script_changed", "busy", "build_failed"
@@ -61,6 +63,26 @@ export function xbfParameters(structure) {
     }));
   }
   return parameters.length ? Object.freeze(parameters) : NONE;
+}
+
+/**
+ * The parameters a page shows of a document: those its structure records, each with what the live worker that holds
+ * the model's build says of it (`rows`, the document's `parameters.rows`: whether a preview may set it, why not, the
+ * file that declares it). None where no live worker holds it (`rows` null: a model after its worker went, an `.xbf`
+ * opened as a file, a page with no engine), so there is no tab of them to show.
+ * @param {{ parameters?: unknown } | null | undefined} structure
+ * @param {readonly object[] | null | undefined} rows
+ * @returns {readonly XbfParameter[]}
+ */
+export function xbfLiveParameters(structure, rows) {
+  if (!Array.isArray(rows) || !Array.isArray(structure?.parameters)) return NONE;
+  const said = new Map(rows.filter(row => typeof row?.name === "string").map(row => [row.name, row]));
+  return xbfParameters({ parameters: structure.parameters.map((record) => {
+    const row = said.get(record?.name);
+    const writable = row?.writable === true;
+    return { ...record, writable, reason: writable ? null : (typeof row?.reason === "string" && row.reason) || "",
+      source: typeof row?.source === "string" && row.source ? row.source : null };
+  }) });
 }
 
 /** Whether a parameter has both ends of a range: what a slider needs. */

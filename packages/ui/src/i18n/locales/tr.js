@@ -802,11 +802,9 @@ export default {
   "parameters.error.script_changed": "Betik değişmiş. Yeniden çalıştırın.",
   "parameters.error.build_failed": "Bu değerlerle oluşturma yapılamıyor.",
   "parameters.error.preview_failed": "Bu değerler gösterilemedi.",
-  "parameters.reason.no_worker": "Düzenlemek için betiği yeniden çalıştırın.",
   "parameters.reason.shared": "Başka bir dosyada ayarlanmış.",
   "parameters.reason.sharedIn": "{source} içinde ayarlanmış.",
   "parameters.reason.expression": "Kod içinde hesaplanıyor.",
-  "parameters.reason.unavailable": "Bu görünüm önizleme yapamaz.",
   "parameters.reason.unknown": "Burada değiştirilemez.",
 
   // The alert cards the viewer writes itself, and its status lines.

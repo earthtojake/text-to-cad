@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   PARAMETER_REASONS, PARAMETER_REFUSALS, changedParameters, formatParameterValue, parameterIsRanged, parameterStep, parameterValue,
-  parametersPrompt, sameParameterValue, settledDrafts, xbfParameters
+  parametersPrompt, sameParameterValue, settledDrafts, xbfLiveParameters
 } from "@cad/core/lib/xbf/xbfParameters.js";
 import { documentKind } from "@cad/core/lib/fileFormats.js";
 import { Button } from "@cad/ui/primitives/button";
@@ -24,15 +24,16 @@ import { useControlUsage } from "../../usage/controls.js";
 // writes nothing, and the scene draws it in the document's place until Reset lets it go or a new version of
 // the document holds the values. Nothing here writes the script: the drafts go to the agent in a prompt (Quick
 // Edit's Params chip, `prompt`), and the agent sets them in the code, as a pose of the Joints goes with the
-// prompt's view. A parameter the engine cannot preview is its control, off, its hint saying why; where nothing
-// in the tab can work (a file's document, a script no worker holds, a script changed since it ran) the foot's
-// status says that, once.
+// prompt's view. The tab is there only while a live worker holds the model's build (its document's
+// `parameters`): a document no worker holds (an `.xbf` opened as a file, a model whose worker went, a page with no
+// engine) has none. A parameter the engine cannot preview is its control, off, its hint saying why; a script
+// changed since it ran is said once, in the foot's status.
 
 const NO_DRAFTS = Object.freeze({});
-const IDLE = Object.freeze({ drafts: NO_DRAFTS, error: null, locked: null });
-// The refusal that says no worker holds the model's run, so nothing can be previewed from here until its script
-// runs again: the tab's controls go off, and the foot says why, until the document's next version.
-const LOCKING = new Set(["no_worker"]);
+const IDLE = Object.freeze({ drafts: NO_DRAFTS, error: null, gone: null });
+// The refusal that says no worker holds the model's run any more: the tab goes, with its drafts and their preview,
+// until the document is read again with a worker's word on it.
+const GONE = "no_worker";
 // The refusal that says the script on disk is not the one that ran (changed by hand since): no preview can work
 // until it runs again, but nothing the person set is taken from them. The drafts stay on their controls and the
 // view keeps what it drew; nothing more is asked, and the foot says why, until the document's next version (the
@@ -52,9 +53,6 @@ const SETTLED_MS = 300;
 // How much the newest preview's time weighs in a model's running estimate (the rest, the estimate before it):
 // one slow first build is outweighed in two or three, and one stray answer does not swing the cadence.
 const ESTIMATE_WEIGHT = 0.5;
-// A reason that is the whole document's, not one parameter's: said once, over the list, in this order
-// (a script no worker holds before a view that cannot preview anyway).
-const DOCUMENT_REASONS = ["no_worker", "unavailable"];
 // A parameter's row: its name takes the room, and its value a column at the right, ending on the panel's line.
 const ROW_COLUMNS = "grid-cols-[minmax(0,1fr)_5.5rem]";
 const FOOT_MARKS = Object.freeze({ "data-parameters-foot": "" });
@@ -105,8 +103,8 @@ function failureOf(error) {
  * document, which the view reads in the document's place), the camera where it is. Drafts equal to the document (Reset, a new version that holds them) let
  * the preview go (`onPreview(null)`, and the engine is told). A model building already (`busy`) is asked again;
  * a preview refused is kept as the foot's reason (`error`) and the view keeps the last one that built. A refusal
- * that no worker holds the run (`no_worker`) locks the tab (`locked`): the drafts and their preview go, and
- * nothing is previewed until the document's next version. A refusal that the script changed since it ran
+ * that no worker holds the run (`no_worker`) takes the tab away (`parameters` none): the drafts and their preview
+ * go, until the document is read again with a worker's word on it (its `parameters`). A refusal that the script changed since it ran
  * (`script_changed`) is kept until that version too, but takes nothing back: the drafts stay where the person put
  * them, the view keeps what it drew, and nothing more is asked until then. `reset()` drops the drafts, and the
  * view draws the document again.
@@ -125,17 +123,19 @@ function failureOf(error) {
  * @param {{ parameters: import("@cad/core/client").CadDocumentParameters | null,
  *   document: { structure?: object, source?: { kind?: string, doc?: string } } | null,
  *   onPreview?: (preview: import("@cad/core/client").CadDocument | null) => void, onEdit?: (() => void) | null }} options
- *   `parameters`: the document's, where its backend holds its build (the rows and the preview); none: the values alone.
+ *   `parameters`: the document's, where a live worker holds its build (the rows and the preview); none: no parameters.
  */
 export function useXbfParameters({ parameters: held = null, document, onPreview = null, onEdit = null }) {
   const controls = useControlUsage();
   const structure = document?.structure || null;
-  const parameters = useMemo(() => xbfParameters(structure), [structure]);
-  // Only a model has a script to run at other values: the engine says so of every parameter of any other document.
-  const model = documentKind(document?.source?.kind) === "xbf" ? String(document.source.doc || "") : "";
-  // A backend that cannot make it (none holds the build, a share, files in hand) gives no preview: the values alone.
-  const editable = Boolean(model) && typeof held?.preview === "function";
   const [state, setState] = useState(IDLE);
+  // The parameters the structure records, as the live worker says them; none where no worker holds the build (no
+  // `parameters` on its document), or where it was found gone (`gone`: the document's rows the refusal was of).
+  const rows = held && state.gone !== held ? held.rows : null;
+  const parameters = useMemo(() => xbfLiveParameters(structure, rows), [structure, rows]);
+  // Only a model has a script to run at other values.
+  const model = documentKind(document?.source?.kind) === "xbf" ? String(document.source.doc || "") : "";
+  const editable = Boolean(model) && parameters.length > 0 && typeof held?.preview === "function";
   const live = useRef(null);
   live.current = { state, parameters, model, held, editable, onPreview, onEdit, controls };
   const mounted = useRef(true);
@@ -165,7 +165,7 @@ export function useXbfParameters({ parameters: held = null, document, onPreview 
   const ask = useCallback(async () => {
     const { state: now, parameters: declared, model: id, held: service, editable: able } = live.current;
     const flight = asked.current;
-    if (!able || now.locked) return;
+    if (!able) return;
     const values = changedParameters(declared, now.drafts);
     const text = JSON.stringify(values);
     // The drafts back at the document's values: the document is drawn at once, whatever is out; the engine is
@@ -222,10 +222,10 @@ export function useXbfParameters({ parameters: held = null, document, onPreview 
         again = false;
         const wait = busyWait(flight.busy++);
         flight.timer = setTimeout(() => { asked.current.timer = null; void askRef.current(); }, wait);
-      } else if (LOCKING.has(failure.code)) {
-        // The script can't be previewed from here until it runs again: so said in the foot, the controls off.
+      } else if (failure.code === GONE) {
+        // No worker holds the run any more: the tab goes.
         again = false;
-        if (round === asked.current.round && mounted.current) lockRef.current(failure);
+        if (round === asked.current.round && mounted.current) goneRef.current(service);
       } else {
         // Refused (the script changed since it ran, or these values do not build): the foot says why, and the last
         // preview that built stays on screen. The same values are not asked again; a changed script, none until it runs.
@@ -250,15 +250,15 @@ export function useXbfParameters({ parameters: held = null, document, onPreview 
     flight.settled = false;
     stopResting();
   }, []);
-  // A refusal that the script must run again first: the drafts and their preview go (none of them can be
-  // shown), the document is drawn, and the tab is locked until the document's next version.
-  const lock = useCallback(failure => {
+  // No worker holds the run of the rows `of`: the drafts and their preview go, the document is drawn, and the tab
+  // with them, until the document is read again with a worker's rows.
+  const workerGone = useCallback(of => {
     letGo();
     draw(null);
-    setState(now => ({ ...now, drafts: NO_DRAFTS, error: null, locked: failure }));
+    setState(now => ({ ...now, drafts: NO_DRAFTS, error: null, gone: of }));
   }, [letGo, draw]);
-  const lockRef = useRef(lock);
-  lockRef.current = lock;
+  const goneRef = useRef(workerGone);
+  goneRef.current = workerGone;
   // The drafts moved, or a refusal was cleared (the script run again): the model at them is asked for (or let go,
   // at the document's values).
   useEffect(() => { void askRef.current(); }, [state.drafts, state.error, parameters]);
@@ -271,14 +271,14 @@ export function useXbfParameters({ parameters: held = null, document, onPreview 
     setState(now => {
       const drafts = settledDrafts(parameters, now.drafts);
       const error = now.error?.code === CHANGED ? null : now.error;
-      return drafts === now.drafts && !now.locked && error === now.error ? now : { ...now, drafts, locked: null, error };
+      return drafts === now.drafts && error === now.error ? now : { ...now, drafts, error };
     });
   }, [parameters]);
 
   const changed = useMemo(() => changedParameters(parameters, state.drafts), [parameters, state.drafts]);
   const setDraft = useCallback((name, next) => {
     const parameter = live.current.parameters.find(item => item.name === name);
-    if (!parameter?.writable || live.current.state.locked) return;
+    if (!parameter?.writable) return;
     const value = parameterValue(parameter, next);
     if (value === null) return;
     // A person's edit of the model is a change of it as a motion's is of its pose: what moves it lets go first
@@ -297,7 +297,7 @@ export function useXbfParameters({ parameters: held = null, document, onPreview 
   const commit = useCallback((name, next) => {
     const parameter = live.current.parameters.find(item => item.name === name);
     const { state: now } = live.current;
-    if (!parameter?.writable || now.locked) return;
+    if (!parameter?.writable) return;
     const value = parameterValue(parameter, next);
     if (value === null) return;
     asked.current.settled = true;
@@ -350,9 +350,9 @@ export function useXbfParameters({ parameters: held = null, document, onPreview 
     }
   }), [present, reset, gone]);
 
-  return useMemo(() => ({ parameters, drafts: state.drafts, changed, dirty: changedKey !== "{}", error: state.error, locked: state.locked,
+  return useMemo(() => ({ parameters, drafts: state.drafts, changed, dirty: changedKey !== "{}", error: state.error,
     editable, setDraft, commit, reset, prompt }),
-  [parameters, state.drafts, state.error, state.locked, changed, changedKey, editable, setDraft, commit, reset, prompt]);
+  [parameters, state.drafts, state.error, changed, changedKey, editable, setDraft, commit, reset, prompt]);
 }
 
 /**
@@ -375,7 +375,7 @@ function Explained({ reason, description = "", children, className = "", ...prop
 export default function XbfParametersSection({ parameters: model }) {
   const { t } = useI18n();
   const controls = useControlUsage();
-  const { parameters, drafts, editable } = model;
+  const { parameters, drafts } = model;
   // The tab on screen is counted as a control that stays on (`parameters_tab`): how often, and for how long.
   const shownTab = useFlatPanel()?.shown !== false;
   useEffect(() => {
@@ -385,35 +385,27 @@ export default function XbfParametersSection({ parameters: model }) {
   }, [shownTab, controls]);
   // The panel's search covers its tree-like tabs alone, never Parameters: every parameter is shown.
   const shown = parameters;
-  // Why a parameter is not set here: the engine's reason, or this view's own (a host that cannot preview).
-  const reasonOf = parameter => (!parameter.writable ? parameter.reason || "unknown" : editable ? "" : "unavailable");
+  // Why a parameter is not set here: the engine's reason (declared elsewhere, computed), said on its control.
+  const reasonOf = parameter => (parameter.writable ? "" : parameter.reason || "unknown");
   const reasons = parameters.map(reasonOf);
-  // A reason that is the document's own (a model whose script no worker holds, a view that cannot preview), or a
-  // refusal that says the same: every control is off, and the foot says why. A parameter's own (declared
-  // elsewhere, computed) is said on its control.
-  const documentReason = DOCUMENT_REASONS.find(reason => reasons.includes(reason)) || "";
-  const locked = model.locked;
   const why = (parameter, reason) => (reason === "shared" ? (parameter.source ? t("parameters.reason.sharedIn", { source: parameter.source }) : t("parameters.reason.shared"))
-    : t(`parameters.reason.${[...PARAMETER_REASONS, "unavailable"].includes(reason) ? reason : "unknown"}`));
+    : t(`parameters.reason.${PARAMETER_REASONS.includes(reason) ? reason : "unknown"}`));
   const editableRows = reasons.some(reason => !reason);
   const error = model.error;
   // What the foot says, one short line, the tab's own (the engine's message is never in it: a build's can run to
-  // many lines): why nothing in the tab can work, where that is so (a script no worker holds, a view that cannot
-  // preview, a script changed since it ran); else why the preview on screen is not the drafts (they do not build,
-  // the preview failed).
-  const blockedBy = locked?.code === "no_worker" ? "no_worker" : documentReason || (error?.code === "script_changed" ? "script_changed" : "");
-  const status = blockedBy ? t(blockedBy === "script_changed" ? "parameters.error.script_changed" : `parameters.reason.${blockedBy}`)
+  // many lines): that nothing can be previewed until the script runs again, where it changed since it ran; else why
+  // the preview on screen is not the drafts (they do not build, the preview failed).
+  const blockedBy = error?.code === "script_changed" ? "script_changed" : "";
+  const status = blockedBy ? t("parameters.error.script_changed")
     : error ? t(error.code === "build_failed" ? "parameters.error.build_failed" : error.code ? `parameters.error.${error.code}` : "parameters.error.preview_failed")
     : "";
-  const frozen = Boolean(documentReason) || Boolean(locked);
 
   const row = (parameter) => {
     const reason = reasons[parameters.indexOf(parameter)];
     const name = parameter.name;
-    // A parameter of its own reason (declared elsewhere, computed) is off, its hint saying why; one the
-    // document's reason or a lock holds is off, the foot saying why.
-    const own = reason && !DOCUMENT_REASONS.includes(reason) ? why(parameter, reason) : "";
-    const off = Boolean(reason) || frozen;
+    // A parameter of its own reason (declared elsewhere, computed) is off, its hint saying why.
+    const own = reason ? why(parameter, reason) : "";
+    const off = Boolean(reason);
     const value = !reason && Object.hasOwn(drafts, name) ? drafts[name] : parameter.value;
     const text = formatParameterValue(parameter, value);
     const typed = draft => {
@@ -439,7 +431,7 @@ export default function XbfParametersSection({ parameters: model }) {
 
   // Reset, the section's foot, under the list; what the tab says (why it is off, why the preview is not the drafts)
   // directly over it, right-aligned on its right edge, one line or two (a narrow panel), read whole, never cut off.
-  const actions = (editableRows || documentReason) && shown.length ? <PanelActions footProps={FOOT_MARKS} className="flex-col items-end gap-1" data-parameters-actions="">
+  const actions = editableRows && shown.length ? <PanelActions footProps={FOOT_MARKS} className="flex-col items-end gap-1" data-parameters-actions="">
     <span role="status" className="line-clamp-2 max-w-full text-right leading-(--cad-leading-xs) text-muted-foreground empty:hidden" data-parameters-status=""
       data-parameters-status-reason={blockedBy || error?.code || undefined}>{status}</span>
     <div className="flex items-center justify-end gap-2" data-parameters-buttons="">

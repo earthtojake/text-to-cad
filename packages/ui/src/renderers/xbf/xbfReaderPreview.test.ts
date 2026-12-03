@@ -36,12 +36,11 @@ it('reads a new version with the one on screen as previous, and draws it as one 
   vi.mocked(loadXbfDocument).mockResolvedValueOnce(read('v2', ['plate']) as never);
   await reader(document('v2') as never, context([value]));
   expect(vi.mocked(loadXbfDocument).mock.calls[1][1]).toMatchObject({ previous: v1 });
-  expect(vi.mocked(loadXbfDocument).mock.calls[1][1]).not.toHaveProperty('live');
   releaseXbf(value as never);
   expect([(value.scene as any).dispose.mock.calls.length, v1.release.mock.calls.length]).toEqual([1, 1]);
 });
 
-it('reads a preview beside the document\'s parts and the preview\'s before it, with the document\'s word on its parameters', async () => {
+it('reads a preview beside the document\'s parts and the preview\'s before it', async () => {
   const core = { id: 'core' };
   const reader = xbfReader(core as never);
   const base = { document: read('v1', ['plate', 'rib']), scene: {} };
@@ -51,7 +50,6 @@ it('reads a preview beside the document\'s parts and the preview\'s before it, w
   const options = vi.mocked(loadXbfDocument).mock.calls[0][1] as any;
   expect([...options.previous.parts.keys()]).toEqual(['plate', 'rib', 'rib-2']);
   expect(options.previous.structure).toBe(base.document.structure);
-  expect(options.live).toEqual({ parameters: base.document.structure.parameters });
   expect(value.scene).toMatchObject({ of: 'p2' });
   expect(base.document.release).not.toHaveBeenCalled();
 });

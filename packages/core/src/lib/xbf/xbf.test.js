@@ -19,7 +19,7 @@ import { isKitScene } from "../viewer/sceneContract.js";
 import { SCENE_COLORS } from "../viewportTheme.js";
 import { applySceneRig, renderWithSceneRig, sceneRigFor } from "../viewer/sceneRig.js";
 import { createXbfCache } from "./xbfCache.js";
-import { loadXbfDocument, placeXbfFacts, xbfLiveOf, xbfLiveStructure } from "./xbfDocument.js";
+import { loadXbfDocument, placeXbfFacts } from "./xbfDocument.js";
 import { ENGINE_ENVIRONMENT, engine as served, fakeCore } from "./__fixtures__/served.js";
 import { VIEW_CORE_UNREADABLE } from "./libcad.js";
 import { ENGINE_LOOK } from "./look.generated.js";
@@ -229,19 +229,11 @@ test("a part whose buffer holds a non-finite number refuses the document and is 
   again.release();
 });
 
-test("what only the engine knows of a parameter comes with the version's answer; a document no engine stands behind has none writable", async () => {
+test("a document's structure keeps the parameters its file records as they are: what a live worker says of them is the page's to join", async () => {
   const structure = { ...STRUCTURE, parameters: [{ name: "width", value: 40, kind: "float" }, { name: "holes", value: 2, kind: "int" }] };
-  const live = [{ name: "width", writable: true, reason: null, source: "bracket.py" }, { name: "holes", writable: false, reason: "not_writable", source: null }];
-  const document = await read(engine({ structure, live }));
-  assert.deepEqual(document.structure.parameters.map(({ name, writable, reason, source }) => ({ name, writable, reason, source })), [
-    { name: "width", writable: true, reason: null, source: "bracket.py" },
-    { name: "holes", writable: false, reason: "not_writable", source: null }]);
+  const document = await read(engine({ structure, live: [{ name: "width", writable: true, reason: null, source: "bracket.py" }] }));
+  assert.deepEqual(document.structure.parameters, structure.parameters);
   document.release();
-  assert.deepEqual(xbfLiveStructure(structure, { parameters: null }, "7").parameters.map(({ writable, reason }) => [writable, reason]),
-    [[false, "no_worker"], [false, "no_worker"]], "an engine with no live worker of it");
-  assert.deepEqual(xbfLiveStructure(structure, null, "7").parameters.map(({ writable, reason }) => [writable, reason]),
-    [[false, "unavailable"], [false, "unavailable"]], "no engine at all: this page cannot preview");
-  assert.equal(xbfLiveStructure(structure, null, "7").version, "7");
 });
 
 test("the scene: a group per instance over one geometry per prototype, colours, paints and edges by class", async () => {
@@ -1014,27 +1006,6 @@ test("Select's Filter: every mix of Faces, Edges and Parts picks and boxes only 
   }
   scene.dispose();
   document.release();
-});
-
-test("a document's parameters are what its own read says: its backend's rows, none held (no worker), or no backend that can (unavailable)", async () => {
-  const structure = { ...STRUCTURE, parameters: [{ name: "width", value: 40, kind: "float" }] };
-  const live = [{ name: "width", writable: true, source: "plate.py" }];
-  const held = await read(engine({ structure, live }), { cache: null });
-  assert.deepEqual([held.structure.parameters[0].writable, held.structure.parameters[0].source], [true, "plate.py"]);
-  assert.deepEqual(xbfLiveOf(engine({ structure, live }).served), { parameters: live });
-  const unheld = await read(engine({ structure }), { cache: null });
-  assert.deepEqual([unheld.structure.parameters[0].writable, unheld.structure.parameters[0].reason], [false, "no_worker"],
-    "a document that changes, whose backend holds no build of it");
-  const { served: document, core } = engine({ structure });
-  const { watch, ...still } = document;
-  assert.equal(typeof watch, "function");
-  const shared = await loadXbfDocument(still, { core, cache: null });
-  assert.deepEqual([shared.structure.parameters[0].writable, shared.structure.parameters[0].reason], [false, "unavailable"],
-    "a document that never changes (a share's, files in hand): nothing behind it can preview");
-  // A preview is drawn with its document's word on each parameter (`live`), not its own (it has none).
-  const preview = await loadXbfDocument(still, { core, cache: null, live: { parameters: live } });
-  assert.equal(preview.structure.parameters[0].writable, true);
-  held.release(); unheld.release(); shared.release(); preview.release();
 });
 
 test("a fact the core gives as null is left null where its instance places the rest, never NaN", () => {

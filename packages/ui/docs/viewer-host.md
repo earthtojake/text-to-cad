@@ -301,7 +301,7 @@ over an engine (the display styles, Explode, Clip, Select and selection by name,
 joints, poses and motions, Draw and Preview). What needs an engine is left out where it is read, by the capability
 each already rests on, so a tool the document cannot use is absent, never drawn disabled:
 
-- **Parameters** are read only ("This view can't preview"): no engine stands behind the page, and the document has
+- **No Parameters tab**: no engine stands behind the page, so no live worker holds the model, and the document has
   no `parameters`.
 - **No next version**: the document has no `watch`, so the view reads it once and waits on nothing.
 - **Export is the page's own**: a kernel document makes its STEP, STL, 3MF, GLB and the file itself with
