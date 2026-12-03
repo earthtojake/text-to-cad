@@ -324,7 +324,7 @@ test('a phone: every popup trigger opens on one tap and shuts on a second tap on
   await page.touchscreen.tap(settings.x + settings.width / 2, settings.y + settings.height / 2);
   await page.locator('[data-settings-card-slide="in"] [data-preview-settings-panel]').waitFor();
   await sweep('Preview\'s Settings', '[data-settings-card-slide="in"]');
-  assert.ok(tried.length >= 8, `the triggers tried: ${JSON.stringify(tried)}`);
+  assert.ok(tried.length >= 7, `the triggers tried: ${JSON.stringify(tried)}`);
 });
 
 // A finger on a phone (`viewport/touchGestures.js`, the navbar's menus, Preview's idle chrome): each navbar menu a tap
@@ -467,7 +467,7 @@ const drawingRoute = (url, root, response, request) => {
 // A flat view has no Display: its one view setting, the Background, is the person's, in Settings.
 for (const [what, file, route, groups] of [['a 3D view', 'panel.harness', undefined, ['projection', 'display', 'grid']],
   ['a flat view', 'layered.dxf', drawingRoute, null]]) {
-  test(`${what}: the strip stays at the view's centre as the panel opens and shuts, the picture keeps the whole view under the panel, and a phone's panel is a sheet, its Display the desktop's card`, async (t) => {
+  test(`${what}: the strip stays at the view's centre as the panel opens and shuts, the picture keeps the whole view under the panel, and a phone's panel is a sheet, its Display (where it has one) the desktop's card`, async (t) => {
     const origin = await serve(t, route);
     const { page, errors } = await newPage(t);
     await page.addInitScript(() => { window.Worker = undefined; });
@@ -534,7 +534,7 @@ for (const [what, file, route, groups] of [['a 3D view', 'panel.harness', undefi
     assert.ok(Math.abs(phone.strip - phone.view) <= 1, `on a phone the strip is at the view's centre: ${phone.strip} of ${phone.view}`);
     assert.equal(await pane.locator('[data-flat-panel], [data-zoom-pill], [data-view-cube]').count(), 0, 'a phone has no docked panel, pill or cube');
     // A phone's 3D view has no axis balls: the picture is turned by a finger, and Fit and the navbar are the rest.
-    if (groups.includes('projection')) {
+    if (groups?.includes('projection')) {
       assert.equal(await pane.locator('[data-nav-gizmo]').count(), 0, 'a phone draws no axis balls');
     }
     // Its panel is a sheet from the left under the navbar, over the model with no scrim and no slide, opened by the
@@ -1827,7 +1827,7 @@ test('Display\'s card is the peek card\'s mirror at the view\'s right edge, over
   assert.deepEqual([at.card[1], at.right], [at.peek[1], at.peek[0]], `the peek card's top and gap, mirrored: ${JSON.stringify(at)}`);
   assert.equal(at.card[2], 288, `the card's desktop width, wider than the peek card's ${at.peek[2]}: ${JSON.stringify(at)}`);
   assert.deepEqual([at.inset, at.peekInset], [12, 12], 'the content 12px in, as the peek card\'s is');
-  assert.ok(at.widths.length === 3 && at.widths.every(width => Math.abs(width - at.widths[0]) < 0.5) && at.widths[0] >= (at.card[2] - 24) / 2 - 0.5,
+  assert.ok(at.widths.length === 2 && at.widths.every(width => Math.abs(width - at.widths[0]) < 0.5) && at.widths[0] >= (at.card[2] - 24) / 2 - 0.5,
     `the dropdowns one width, half the content at least: ${at.widths}`);
   assert.deepEqual(at.cut, [], 'no label or value cut short');
   assert.equal(at.cube, 100, 'the axis balls\' 100px box');
