@@ -264,8 +264,15 @@ class CacheTest(unittest.TestCase):
         hull.parent.mkdir(parents=True)
         hull.write_bytes(b"h" * 8192)
         disk = cache._disk(os.lstat(hull))
+        another = self.cache / "parts" / "another-reader"  # the parts another libcad meshed
+        (another / "ab").mkdir(parents=True)
+        (another / "ab" / "ab.part").write_bytes(b"m" * 4096)
+        stills = here / "stills"  # a whole-file read an earlier release kept for its stills
+        stills.mkdir()
+        (stills / "a.still").write_bytes(b"s" * 4096)
         with mock.patch.object(releases, "running", side_effect=lambda path, **_: Path(path) == running), \
                 mock.patch.object(cache, "HULL_BYTES", 0), \
+                mock.patch.object(cache, "_reader", return_value="this-reader"), \
                 mock.patch.object(auto_update, "tidy", side_effect=[[moved], []]), \
                 mock.patch.object(auto_update, "tidy_cache", side_effect=[auto_update.CLEANED, None]):
             code, out, err = _run("prune", "--json")
@@ -277,7 +284,7 @@ class CacheTest(unittest.TestCase):
         self.assertTrue(answer["ok"])
         self.assertEqual({kind: found["paths"] for kind, found in answer["removed"].items()}, {
             "environments": [str(theirs)], "releases": [str(old)], "gone": [str(gone)], "unused": [str(unused)],
-            "hulls": [str(hull)], "aside": [moved]})
+            "hulls": [str(hull)], "parts": [str(another), str(stills)], "aside": [moved]})
         self.assertEqual(answer["uv"], "cleaned", "what came of uv's cache")
         self.assertGreaterEqual(answer["removed"]["environments"]["freed"], 2 * 1024 * 1024)
         self.assertEqual(answer["removed"]["hulls"]["freed"], disk)
@@ -288,7 +295,7 @@ class CacheTest(unittest.TestCase):
                  "why": "the release 0.11.11 and earlier start (installations/current)"},
                 {"path": str(running), "kind": "releases", "why": "a process runs from it"}]
         self.assertEqual(answer["kept"], kept)
-        self.assertFalse(any(path.exists() for path in (theirs, old, gone, unused, hull)))
+        self.assertFalse(any(path.exists() for path in (theirs, old, gone, unused, hull, another, stills)))
         self.assertTrue(all(path.exists() for path in (mine, current, running, here)))
         self.assertEqual((again[0], again[2]), (0, ""))
         self.assertEqual(json.loads(again[1]), {

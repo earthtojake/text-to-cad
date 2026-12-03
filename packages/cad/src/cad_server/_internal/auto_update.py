@@ -10,7 +10,7 @@ back. Every update is forward only: none begins unless the newest release uv fin
 person or an earlier release wrote there still holds: it is uv's to keep). What cad adds is what makes that safe where processes run cad, which on Windows hold its files (the installer
 downloads and prepares the release before it changes the environment, so a download that fails leaves cad as it was):
 the moment nothing is in use waited for (no ``cad`` command running, no viewer page in view: ``quiet``), the viewer
-stopped, on Windows every other process of the environment stopped and its ``cad`` command moved aside, the upgrade, a check that the release runs, the release before again where it does not, and, where that leaves no cad
+and the documents' readers stopped, on Windows every other process of the environment stopped and its ``cad`` command moved aside, the upgrade, a check that the release runs, the release before again where it does not, and, where that leaves no cad
 that runs, the repair in one step: cad installed again whole, as the install command does. That work is the worker's (``auto_update_helper``), run from the release it updates to
 in uv's cache, never from the environment it replaces (``from_cache``): the newest release's code does the update.
 This module decides when it runs and keeps its record.
@@ -47,7 +47,8 @@ once at a person's ask (``cad update``, and the viewer's button, ``button``, whi
 update begun switches releases only when nothing is in use (``auto_update_helper.quiet``): no ``cad`` command running
 (the lock every command holds shared, ``in_use``), and, but at a person's ask, no viewer page in view (the viewer
 service's ``visible``). Its build workers are neither waited for nor stopped: they run from their scripts' own
-environments and end by themselves. With automatic updates off, the check still reads PyPI, so the button and
+environments and end by themselves. Its documents' readers run cad's own code from its environment, as the viewer
+does, and are stopped as it is (``auto_update_helper.stop_readers``). With automatic updates off, the check still reads PyPI, so the button and
 ``notice`` show a newer release, and only a person's ask updates.
 
 **The trigger** (``trigger``) begins the update in one step across processes (``_claim``, under the state folder's

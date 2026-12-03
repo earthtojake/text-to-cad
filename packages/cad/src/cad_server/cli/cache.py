@@ -3,9 +3,9 @@
 The cache is what cad makes again when it needs it, in its cache folder (``places.cache_dir``: ``CAD_CACHE_DIR``,
 else ``~/.cache/cad``): the CAD kernel environment and the environments ``cad run`` makes (``base/``, one per release
 and set of integrations, ``cad_server._internal.base``), the engine's bytecode, hulls, MJCF assets, integrations'
-homes, kept interference measurements and the software stills' light (``OWN``), and what the engine derived of each
-document (``documents/<id>/``: the file's note and picture, a KiCad board's kept exports, kept checks, a file's read
-for its stills, and where a shared file's share's files are).
+homes, kept interference measurements, the software stills' light and each part's mesh the stills read back by its
+geometry key (``OWN``: ``parts/``), and what the engine derived of each document (``documents/<id>/``: the file's note
+and picture, a KiCad board's kept exports, kept checks, and where a shared file's share's files are).
 The library and the settings in the state folder stay, and anything else in the folder, which may be another
 program's.
 
@@ -15,7 +15,10 @@ program's.
   ``releases.root``) but the one ``installations/current`` names, which those releases' server lines still start; a
   document's folder whose file is gone (its note names the file, ``library.Notes``), and one whose note names none (a
   note an earlier build wrote) or that has none, once nothing in it has been written for ``UNUSED_DAYS``
-  (``documents``); the parts' convex hulls, the least recently used first, past ``HULL_BYTES`` (``hulls``); and, where no update is underway (``_tidy``), on Windows each ``cad.exe`` cad's update moved aside in
+  (``documents``); the parts' convex hulls, the least recently used first, past ``HULL_BYTES`` (``hulls``); the parts'
+  meshes kept for the stills by another reader than this cad's (``parts/<reader>/``: another libcad, another
+  tessellation), the whole-file reads the stills of earlier releases kept (``documents/<id>/stills/``), and this
+  reader's parts, the least recently used first, past ``PARTS_BYTES`` (``parts``); and, where no update is underway (``_tidy``), on Windows each ``cad.exe`` cad's update moved aside in
   uv's bin folder and could not remove then, and cad's own entries in uv's cache (``uv cache clean cad``: each past
   release stays unpacked there; nothing of another package is touched).
 - ``clean``: all of the cache but the documents' folders (``OWN``), and what ``prune`` removes of it; refused while a
@@ -56,13 +59,18 @@ UNUSED_DAYS = 30
 #: Past it the hulls used longest ago (read or written: ``places.used``) go first, each made again by CoACD, in
 #: minutes, when it is next needed.
 HULL_BYTES = 2**30
+#: The most disk the parts' meshes the stills keep (``parts/``) may take: a gibibyte, the meshes of some tens of
+#: thousands of parts. Past it the parts used longest ago (read or written: ``places.used``) go first, each meshed
+#: again by libcad, in milliseconds, when a still next needs it.
+PARTS_BYTES = 2**30
 # What cad keeps in its cache folder, each made again on demand (the module): ``documents/`` is its documents', and stays.
-OWN = ("base", "pycache", "hulls", "mjcf", "homes", "interference", "stills")
+OWN = ("base", "pycache", "hulls", "mjcf", "homes", "interference", "stills", "parts")
 #: What ``prune`` removes, by kind, as its ``--json`` document names each: the environments made for another release,
 #: the release folders of 0.11.11 and earlier, a document's folder whose file is gone, one whose note names no file
-#: unwritten for ``UNUSED_DAYS``, the hulls past ``HULL_BYTES``, and on Windows each ``cad.exe`` cad's update moved aside (``_tidy``). What came of uv's cache is its own key, ``uv``: ``cleaned``, ``busy`` or ``linked``
+#: unwritten for ``UNUSED_DAYS``, the hulls past ``HULL_BYTES``, the parts' meshes of another reader and past
+#: ``PARTS_BYTES`` (and the whole-file reads earlier releases kept for their stills), and on Windows each ``cad.exe`` cad's update moved aside (``_tidy``). What came of uv's cache is its own key, ``uv``: ``cleaned``, ``busy`` or ``linked``
 #: (``auto_update.tidy_cache``), or null where nothing was asked of it or uv failed.
-KINDS = ("environments", "releases", "gone", "unused", "hulls", "aside")
+KINDS = ("environments", "releases", "gone", "unused", "hulls", "parts", "aside")
 
 
 def build_parser(prog: str = DEFAULT_PROG):
@@ -76,12 +84,13 @@ def build_parser(prog: str = DEFAULT_PROG):
         "prune", help="remove what no file and no release of cad needs",
         description="Remove what no file and no release of cad needs: environments made for other releases; the "
                     "release folders of 0.11.11 and earlier; the cache's folder of a file that is gone, and of a file "
-                    f"no note names once unused for {UNUSED_DAYS} days; and, past {size(HULL_BYTES)}, the parts' hulls "
-                    "used longest ago: about what the CAD kernel takes, each made again when next needed. Where no update is underway, also cad's own "
+                    f"no note names once unused for {UNUSED_DAYS} days; past {size(HULL_BYTES)}, the parts' hulls "
+                    "used longest ago: about what the CAD kernel takes, each made again when next needed; the parts' "
+                    f"meshes the stills keep of another reader, and past {size(PARTS_BYTES)} those used longest ago. Where no update is underway, also cad's own "
                     "releases in uv's cache (`uv cache clean cad`) and, on Windows, each cad.exe cad's update moved "
                     "aside. What is in use stays: an environment a process runs from.")
     prune.add_argument("--json", action="store_true",
-                       help="one JSON document: by kind (environments, releases, gone, unused, hulls, aside) the "
+                       help="one JSON document: by kind (environments, releases, gone, unused, hulls, parts, aside) the "
                             "paths removed and the bytes freed, the bytes freed in all, what came of uv's cache "
                             "(cleaned, busy, linked or null), and each path kept, of which kind, and why")
     commands.add_parser("clean", help="remove all of cad's cache; cad makes it again as it needs it",
@@ -214,6 +223,49 @@ def hulls() -> tuple[list[tuple[Path, int]], int]:
     return over, total
 
 
+def _reader() -> str | None:
+    """The folder this cad's reader keeps its parts' meshes in (``kept.Parts``), or None where libcad does not load
+    here (then no reader's folder is another's)."""
+    try:
+        from cad._engine.render.kept import Parts
+
+        return Parts(folder() / "parts").reader
+    except Exception:  # noqa: BLE001 - no reader here: every folder stays
+        return None
+
+
+def parts() -> tuple[list[tuple[Path, str, str]], list[tuple[Path, int]]]:
+    """What ``prune`` removes of the parts' meshes the stills keep (``kept.Parts``): each folder of another reader than
+    this cad's and each whole-file read an earlier release kept for its stills (``documents/<id>/stills``), as entries
+    of kind ``parts``; and this reader's parts used longest ago (the later of a part's last read and last write:
+    ``places.used``) past ``PARTS_BYTES``, each with the disk it takes, the least recently used first."""
+    from cad_server.engine.library import DOCUMENTS
+
+    going: list[tuple[Path, str, str]] = []
+    own = _reader()
+    if own is not None:
+        going += [(found, "the parts' meshes another libcad read and meshed", "parts")
+                  for found in _folders(folder() / "parts") if found.name != own]
+    going += [(kept / "stills", "the whole-file reads an earlier release kept for its stills", "parts")
+              for kept in _folders(folder() / DOCUMENTS) if (kept / "stills").is_dir()]
+    held: list[tuple[float, str, Path, int]] = []
+    if own is not None:
+        for parent, _folders_here, files in os.walk(folder() / "parts" / own):
+            for name in files:
+                if name.endswith(".part"):
+                    path = os.path.join(parent, name)
+                    with contextlib.suppress(OSError):
+                        found = os.lstat(path)
+                        held.append((max(found.st_atime, found.st_mtime), path, Path(path), _disk(found)))
+    over, left = [], sum(disk for _when, _name, _path, disk in held)
+    for _when, _name, path, disk in sorted(held):
+        if left <= PARTS_BYTES:
+            break
+        over.append((path, disk))
+        left -= disk
+    return going, over
+
+
 def _drop_hulls(going: list[tuple[Path, int]]) -> list[tuple[Path, int]]:
     """``going``'s hulls removed: each removed, with the disk it took."""
     removed: list[tuple[Path, int]] = []
@@ -295,7 +347,7 @@ def _tidy(say) -> tuple[list[Path], str | None]:
 
 def _remove(going: list[tuple[Path, str, str]], kept: list[tuple[Path, str, str]],
             over: list[tuple[Path, int]] | None = None, *, tidy: bool = False,
-            said: bool = True) -> tuple[int, dict[str, Any]]:
+            said: bool = True, parts_over: list[tuple[Path, int]] | None = None) -> tuple[int, dict[str, Any]]:
     """``going`` removed, each said, then ``over``'s hulls, said in one line, and ``kept`` said; ``tidy``: then what
     cad's update moved aside and cad's releases in uv's cache (``_tidy``); then what that freed. Its exit status, 1 where one could not be removed, and what
     it did as ``prune --json`` answers it: by kind (``KINDS``) the paths removed and the disk that freed, the disk
@@ -341,6 +393,14 @@ def _remove(going: list[tuple[Path, str, str]], kept: list[tuple[Path, str, str]
             last = time.strftime("%Y-%m-%d", time.localtime(max(when))) if when else "long ago"
             say(f"removed {len(dropped)} {'hull' if len(dropped) == 1 else 'hulls'} last used {last} or before "
                 f"({size(disk)}): the parts' hulls are held to {size(HULL_BYTES)}, the least recently used going first")
+    if parts_over:
+        dropped = _drop_hulls(parts_over)  # each a file, removed alike
+        if dropped:
+            disk = sum(taken for _path, taken in dropped)
+            removed["parts"] += [path for path, _taken in dropped]
+            space["parts"] += disk
+            say(f"removed {len(dropped)} part mesh{'' if len(dropped) == 1 else 'es'} ({size(disk)}): the parts' "
+                f"meshes the stills keep are held to {size(PARTS_BYTES)}, the least recently used going first")
     for path, why, _kind in kept:
         say(f"kept {path}: {why}")
     aside, came = _tidy(say) if tidy else ([], None)
@@ -404,7 +464,9 @@ def main(argv: Sequence[str] | None = None, *, prog: str = DEFAULT_PROG) -> int:
     if args.command == "prune":
         going, kept = prunable()
         gone = documents()
-        code, answer = _remove(going + gone, kept, hulls()[0], tidy=True, said=not args.json)
+        meshes, over = parts()
+        code, answer = _remove(going + gone + meshes, kept, hulls()[0], tidy=True, said=not args.json,
+                               parts_over=over)
         if args.json:
             _say(json.dumps(answer, separators=(",", ":")))
         return code

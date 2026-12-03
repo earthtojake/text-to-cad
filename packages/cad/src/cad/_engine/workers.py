@@ -41,7 +41,7 @@ from cad._state import places
 from cad._engine.door import Connection, dial_at
 from cad._engine.worker import OTHER_ENV, RETIRING
 
-__all__ = ["OPT_OUT", "OTHER_ENV", "RETIRING", "START_SECONDS", "Worker", "WorkerLost", "key", "last_reason",
+__all__ = ["OPT_OUT", "OTHER_ENV", "RETIRING", "START_SECONDS", "Worker", "WorkerLost", "awaited", "key", "last_reason",
            "prestart", "reach", "retire", "retire_all", "spawn"]
 
 # ``CAD_WORKER=0`` builds every model in its caller's own process, with no worker.
@@ -195,6 +195,12 @@ def reach(script: str | os.PathLike, *, start: bool = True) -> Worker | None:
         process = _start(script, item)
     except OSError as error:
         return _none(f"no worker could start: {error.strerror or error}")
+    return awaited(item, process)
+
+
+def awaited(item: record.Entry, process: Any, what: str = "worker") -> Worker | None:
+    """The member of ``item`` that ``process`` is, once it answers at its door, ``START_SECONDS`` at most; None,
+    why kept in ``last_reason``, where it exits first or does not answer (``what`` names it there)."""
     deadline = time.monotonic() + START_SECONDS
     while time.monotonic() < deadline:
         found = _dial(item)
@@ -204,9 +210,9 @@ def reach(script: str | os.PathLike, *, start: bool = True) -> Worker | None:
         code = process.returncode if isinstance(process, subprocess.Popen) else process.poll()
         if code:  # it failed at its start; 0 is one that lost its entry to another start, which answers
             tail = _tail(item)
-            return _none(f"the worker exited ({code}) as it started" + (f": {tail[-1]}" if tail else ""))
+            return _none(f"the {what} exited ({code}) as it started" + (f": {tail[-1]}" if tail else ""))
         time.sleep(0.02)
-    return _none(f"the worker did not answer within {START_SECONDS:g} s")
+    return _none(f"the {what} did not answer within {START_SECONDS:g} s")
 
 
 def _start(script: Path, item: record.Entry) -> Any:
@@ -232,10 +238,11 @@ def retire(item: record.Entry) -> bool:
     return True
 
 
-def retire_all() -> list[str]:
-    """Every live worker in the record asked to retire (``retire``): the keys of those that answered."""
+def retire_all(kind: str = record.WORKERS) -> list[str]:
+    """Every live member of ``kind`` in the record (its workers by default) asked to retire (``retire``): the keys of
+    those that answered."""
     asked = []
-    for item in record.entries():
+    for item in record.entries(kind):
         if retire(item):
             asked.append(item.key)
     return asked
@@ -279,12 +286,14 @@ def own_cache() -> Path | None:
     return fallback
 
 
-def spawn(script: str | os.PathLike, item: record.Entry) -> Any:
+def spawn(script: str | os.PathLike, item: record.Entry, *, module: str = MODULE, python: str | None = None,
+          env: dict[str, str] | None = None) -> Any:
     """``script``'s worker started for the admitted entry ``item`` (its folder made), detached: by this process's
     own Python, standing in the entry's folder, its standard input the null device and its output that folder's
     ``stderr.log`` until it takes them over itself, in a session (on Windows a process group) of its own, out of
-    the starter's job where it allows it."""
-    env = child_environment()
+    the starter's job where it allows it. ``module`` (``--serve KEY SCRIPT``), ``python`` and ``env`` start another
+    member the same way: a document's reader (``readers``), by the installation's Python, in its environment."""
+    env = child_environment() if env is None else env
     fallback = own_cache() if env.get("PYTHONDONTWRITEBYTECODE") else None
     if fallback is not None:
         # The cache folder refused (a sandbox's): the worker's bytecode in the record's, as its other cache is.
@@ -298,7 +307,7 @@ def spawn(script: str | os.PathLike, item: record.Entry) -> Any:
     log = open(item.folder / record.STDERR, "ab")  # noqa: SIM115 - handed to the child, closed here after
     try:
         process = places.outside_package(
-            [sys.executable, "-P", "-m", MODULE, "--serve", item.key, str(script)], stdin=subprocess.DEVNULL,
+            [python or sys.executable, "-P", "-m", module, "--serve", item.key, str(script)], stdin=subprocess.DEVNULL,
             stdout=log, stderr=log, env=env, cwd=str(item.folder), **places.detached(breakaway=True))
     finally:
         log.close()

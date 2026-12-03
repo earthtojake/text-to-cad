@@ -31,7 +31,9 @@ repairs it where it fails anyway. In order (``update``):
 
    a. Refused, nothing touched: on Windows inside an app package (``places.packaged``), cause ``packaged``; run from
       the environment it would replace, cause ``helper_start``.
-   b. The server that answers stopped at once, as ``cad server stop`` stops it (``stop``).
+   b. The server that answers stopped at once, as ``cad server stop`` stops it (``stop``), and every document's reader
+      asked to go and waited for (``stop_readers``): a reader runs cad's own code from the environment, as the server
+      does, and the next read starts one of the release that runs.
    c. On Windows, the installer's bin ``cad.exe`` (``tool_command``) moved aside, so a
       new ``cad`` fails at once rather than open the files being replaced, and the environment's own
       ``Scripts\\cad.exe`` beside it: a process spared that runs it (the starter, where something started the server
@@ -241,6 +243,25 @@ def stop(server, log):
                  "still there, and the next start replaces it"))
 
 
+def stop_readers(log):
+    """Every document's reader asked to retire (``readers.retire_all``, as ``cad stop`` asks), and waited for until
+    none is alive, ``STOP_SECONDS`` at most; that written to the log. Never raises."""
+    try:
+        from cad._engine import readers, record
+
+        asked = readers.retire_all()
+        deadline = time.monotonic() + STOP_SECONDS
+        while asked and record.alive(kind=record.READERS) and time.monotonic() < deadline:
+            time.sleep(0.1)
+        left = len(record.alive(kind=record.READERS)) if asked else 0
+    except Exception as error:  # noqa: BLE001 - the switch goes on: a reader left holds no file it replaces but its own
+        log.write(f"the documents' readers could not be stopped: {type(error).__name__}: {error}")
+        return
+    if asked:
+        log.write(f"{len(asked)} document reader{'' if len(asked) == 1 else 's'} stopped"
+                  + (f", {left} still there" if left else ""))
+
+
 def runs(told, run, wanted, server):
     """Whether release ``wanted`` runs now, by the environment's ``cad`` command: ``cad server start``, ending 0 with a
     server whose greeting names it (``server``); else ``cad --version`` saying it. ``(whether it does, what was
@@ -295,6 +316,7 @@ def _switch(told, run, log, system, mark, command):
     server = answering()
     if server is not None:
         stop(server, log)
+    stop_readers(log)
     wanted = server is not None or told.get("start") is True
     code, said, left = upgrade(told, run, installing(told), command, log, system)
     if WINDOWS and code != 0 and not left and classify(code, said) in ("in_use", "denied") \
@@ -461,6 +483,7 @@ def replace(told, run, held, log, mark=unmarked):
     mark(auto_update.SWITCHING, switched=time.time())
     if server is not None:
         stop(server, log)
+    stop_readers(log)
     ok, said = runs(told, run, held, True)
     return started(True, ok, said)
 

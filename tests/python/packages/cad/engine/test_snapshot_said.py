@@ -28,7 +28,7 @@ class DocumentId(unittest.TestCase):
             self.assertFalse(out.exists())
         said = str(refused.exception)
         self.assertEqual(said.splitlines(), [said])
-        self.assertRegex(said, rf"^{ID} is a document id no worker holds and whose file is not found here: "
+        self.assertRegex(said, rf"^{ID} is a document id whose file is not found here: "
                                r"name its \.xbf instead$")
         self.assertEqual(refused.exception.part, "source")
 
