@@ -196,11 +196,27 @@ def _read(where: Path, data: bytes, digest: str, version: str, state: tuple[str,
           timings: dict[str, Any]) -> tuple[dict[str, Any], dict[str, bytes]]:
     """``data``, the file at ``where``, read by libcad and each part meshed, on threads: the structure as the
     page reads it and each part's mesh by key. A file libcad refuses is refused in the engine's words."""
+    import cad._libcad  # noqa: F401 - loaded before the read is timed, as it always was
+
+    from cad._engine import serve  # noqa: F401
+
+    clock = time.perf_counter()
+    structure, shapes = read_shapes(where, data, digest, state)
+    timings["readMs"] = round((time.perf_counter() - clock) * 1000)
+    clock = time.perf_counter()
+    made = mesh_parts(where, shapes)
+    timings["meshMs"] = round((time.perf_counter() - clock) * 1000)
+    return meshed_structure(structure, made), {key: buffer for key, (buffer, _unmeshed) in made.items()}
+
+
+def read_shapes(where: Path, data: bytes, digest: str, state: tuple[str, int]) -> tuple[dict[str, Any], dict[str, bytes]]:
+    """``data``, the file at ``where`` (an ``.xbf``, or a STEP whose bytes' digest is ``digest``; ``state`` its
+    ``ids.stamp`` and size), read by libcad: its structure as the page reads it, before any part is meshed, and each
+    part's shape bytes by its key. A file libcad refuses is refused in the engine's words."""
     import cad._libcad
 
     from cad._engine import serve
 
-    clock = time.perf_counter()
     step = where.suffix.lower() != ".xbf"
     try:
         with cad._libcad.open(data, format="step" if step else "xbf", stem=where.stem) as doc:
@@ -213,20 +229,32 @@ def _read(where: Path, data: bytes, digest: str, version: str, state: tuple[str,
     structure = serve._as_loaded(found, where, state)
     if not step:
         structure = serve._closed(structure, where)
-    timings["readMs"] = round((time.perf_counter() - clock) * 1000)
-    clock = time.perf_counter()
+    return structure, shapes
+
+
+def mesh_parts(where: Path, shapes: dict[str, bytes]) -> dict[str, tuple[bytes, dict[str, str]]]:
+    """Each of ``shapes`` (a part's shape bytes, by key) meshed by libcad, at once on threads (each part's mesh the
+    same bytes alone or not): its mesh and the faces its mesher left without triangles, by key. A part libcad
+    refuses is refused in its words, the file at ``where`` named."""
+    import cad._libcad
 
     def meshed(shape: bytes) -> tuple[bytes, dict[str, str]]:
         with cad._libcad.open_shape(shape) as part:  # a part of its own: parts are meshed at once, a document's in turn
             return part.mesh(0), json.loads(part.unmeshed(0))
 
     keys = list(shapes)
+    if not keys:
+        return {}
     try:
         with concurrent.futures.ThreadPoolExecutor(max(1, min(len(keys), os.cpu_count() or 1))) as threads:
-            made = dict(zip(keys, threads.map(meshed, [shapes[key] for key in keys])))
+            return dict(zip(keys, threads.map(meshed, [shapes[key] for key in keys])))
     except cad._libcad.Refused as error:
         raise _refused(f"{where.name}: {error}") from None
-    timings["meshMs"] = round((time.perf_counter() - clock) * 1000)
+
+
+def meshed_structure(structure: dict[str, Any], made: dict[str, tuple[bytes, dict[str, str]]]) -> dict[str, Any]:
+    """``structure`` (``read_shapes``'s) with each part's faces its mesher left without triangles (``made``: each
+    part's mesh and those faces, by key), as a page reads it."""
     prototypes = []
     for prototype in structure["prototypes"]:
         unmeshed = {int(ordinal): said for ordinal, said in made[prototype["key"]][1].items()}
@@ -234,8 +262,7 @@ def _read(where: Path, data: bytes, digest: str, version: str, state: tuple[str,
             prototype = {**prototype, "unmeshed": sorted(unmeshed),
                          "unmeshedCheck": {str(ordinal): text for ordinal, text in sorted(unmeshed.items())}}
         prototypes.append(prototype)
-    structure = {**structure, "prototypes": prototypes}
-    return structure, {key: buffer for key, (buffer, _unmeshed) in made.items()}
+    return {**structure, "prototypes": prototypes}
 
 
 # --- the stills ------------------------------------------------------------------------------------------------

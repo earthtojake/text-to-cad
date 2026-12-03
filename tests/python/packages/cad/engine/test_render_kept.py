@@ -1,0 +1,155 @@
+"""A document held in memory for reading (`engine/render/kept.py`): a version of the file meshes only the parts whose
+geometry keys are new, a file in the state held reads nothing, the parts kept on disk let a fresh holder mesh nothing
+it meshed before, and every still drawn from it is the same bytes as a file's still drawn in the process that asks
+(`stills.draw_each`)."""
+
+from __future__ import annotations
+
+import os
+import shutil
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+from cad._engine.snapshot import Still
+from tests.python.support.render_stills import SIZE, build
+
+TWO = """
+import build123d as bd
+from cad._engine import model
+
+
+@model("XBF/two.xbf")
+def two():
+    block = bd.Box(30, 20, 10)
+    block.label = "block"
+    peg = bd.Pos(40, 0, 0) * bd.Cylinder(RADIUS, 20)
+    peg.label = "peg"
+    return bd.Compound(children=[block, peg], label="two")
+"""
+
+
+class KeptTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.folder = Path(tempfile.mkdtemp(prefix="kept-")).resolve()
+        cls.versions = []
+        for radius in (6, 8):
+            (cls.folder / f"r{radius}").mkdir()
+            built = build(cls.folder / f"r{radius}", TWO.replace("RADIUS", str(radius)), "two")
+            cls.versions.append(built)
+
+    @classmethod
+    def tearDownClass(cls) -> None:
+        shutil.rmtree(cls.folder, ignore_errors=True)
+
+    def setUp(self) -> None:
+        self.work = Path(tempfile.mkdtemp(prefix="work-", dir=self.folder))
+        patch = mock.patch.dict(os.environ, {"CAD_CACHE_DIR": str(self.work / "cache")})
+        patch.start()
+        self.addCleanup(patch.stop)
+        self.document = self.work / "two.xbf"
+
+    def put(self, version: int) -> None:
+        """Version ``version`` of the document written over its path, as a build writes it: another file moved over."""
+        staged = self.work / "staged.xbf"
+        shutil.copyfile(self.versions[version], staged)
+        os.replace(staged, self.document)
+
+    def stills(self) -> list[Still]:
+        return [Still(size=SIZE), Still(display={"mode": "parts"}, size=SIZE), Still(display={"mode": "wireframe"},
+                camera="top", size=SIZE), Still(size=SIZE)]
+
+    def assertSameAsAFilesStill(self, kept, stills: list[Still]) -> None:
+        from cad._engine.render.stills import draw_each
+
+        drawn, theirs = kept.draw(stills), draw_each(self.document, stills)
+        for index, ((data, report), (their_data, their_report)) in enumerate(zip(drawn, theirs)):
+            with self.subTest(still=index):
+                self.assertEqual(data, their_data)
+                self.assertEqual({key: value for key, value in report.items() if key != "timings"},
+                                 {key: value for key, value in their_report.items() if key != "timings"})
+
+    def kept(self, **given):
+        from cad._engine.render.kept import Kept, Parts
+        from cad._engine.serve import MeshCache
+
+        return Kept(self.document, parts=Parts(self.work / "parts"), meshes=MeshCache(), **given)
+
+    def test_a_new_version_meshes_only_its_new_parts_and_draws_as_a_file_does(self) -> None:
+        self.put(0)
+        kept = self.kept()
+        first = kept.update()
+        self.assertEqual((first["changed"], first["parts"], first["meshed"], first["reused"]),
+                         (True, 2, 2, {"memory": 0, "disk": 0}))
+        self.assertTrue({"readMs", "keyMs", "meshMs", "sceneMs"} <= set(first))
+        self.assertSameAsAFilesStill(kept, self.stills())
+        self.put(1)
+        second = kept.update()
+        self.assertEqual((second["meshed"], second["reused"], second["groups"]),
+                         (1, {"memory": 1, "disk": 0}, {"made": 1, "kept": 1}))
+        self.assertSameAsAFilesStill(kept, self.stills())
+        self.assertEqual(kept.update(), {"changed": False, "parts": 2, "meshed": 0,
+                                         "reused": {"memory": 2, "disk": 0}})
+        self.assertSameAsAFilesStill(kept, self.stills()[:1])
+
+    def test_a_fresh_holder_takes_the_parts_kept_on_disk(self) -> None:
+        self.put(0)
+        self.kept().update()
+        self.put(1)
+        fresh = self.kept()
+        found = fresh.update()
+        self.assertEqual((found["meshed"], found["reused"]), (1, {"memory": 0, "disk": 1}))
+        self.assertSameAsAFilesStill(fresh, self.stills()[:2])
+        again = self.kept().update()
+        self.assertEqual((again["meshed"], again["reused"]), (0, {"memory": 0, "disk": 2}))
+
+    def test_a_part_file_not_whole_or_of_another_key_is_no_mesh(self) -> None:
+        from cad._engine.render.kept import Parts
+
+        parts = Parts(self.work / "parts")
+        self.assertTrue(parts.put("a-key", b"mesh bytes", {"3": "no triangles"}))
+        self.assertEqual(parts.get("a-key"), (b"mesh bytes", {"3": "no triangles"}))
+        self.assertIsNone(parts.get("another-key"))
+        path, other = parts.path("a-key"), parts.path("other")
+        other.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(path, other)
+        self.assertIsNone(parts.get("other"))
+        path.write_bytes(path.read_bytes()[:-1])
+        self.assertIsNone(parts.get("a-key"))
+
+    def test_a_file_libcad_refuses_leaves_what_is_held(self) -> None:
+        from cad._engine.snapshot import SnapshotRefused
+
+        self.put(0)
+        kept = self.kept()
+        kept.update()
+        held = kept.version
+        self.document.write_bytes(b"no document")
+        with self.assertRaises(SnapshotRefused):
+            kept.update()
+        self.assertEqual(kept.version, held)
+
+    def test_a_step_changed_is_meshed_whole(self) -> None:
+        from cad._engine.api import export
+
+        steps = []
+        for version in (0, 1):
+            step = self.work / f"two-{version}.step"
+            export(self.versions[version], step, daemon=False, progress=False)
+            steps.append(step)
+        self.document = self.work / "two.step"
+        shutil.copyfile(steps[0], self.document)
+        kept = self.kept()
+        self.assertEqual(kept.update()["meshed"], 2)
+        self.assertSameAsAFilesStill(kept, self.stills()[:1])
+        staged = self.work / "staged.step"
+        shutil.copyfile(steps[1], staged)
+        os.replace(staged, self.document)
+        self.assertEqual(kept.update()["meshed"], 2)  # a STEP's keys are its bytes'
+        self.assertSameAsAFilesStill(kept, self.stills()[:1])
+
+
+if __name__ == "__main__":
+    unittest.main()
