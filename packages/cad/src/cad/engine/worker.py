@@ -1093,7 +1093,8 @@ class Serving:
                 os.close(null)
             except OSError:
                 pass
-        self.held.let_go()
+        with self.lock:  # no state write in flight while its folder goes (``Reading.leave``)
+            self.held.let_go()
 
 
 def watch_ceiling(busy: Callable[[], bool], stop: Callable[[float, float], None]) -> None:

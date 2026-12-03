@@ -144,9 +144,11 @@ class Reading:
         return goes(self, pressure, record.READERS)
 
     def leave(self) -> None:
-        """Gone: no request taken, the one it reads finished, and its entry let go (its folder removed)."""
+        """Gone: no request taken, the one it reads finished, and its entry let go (its folder removed). Its state
+        is written under ``self.lock``, held while the folder goes: a write in flight lands first and is removed
+        with it, and one after finds no folder (``set`` passes over that), so nothing is left either way."""
         self.retire()
-        with self.serial:
+        with self.serial, self.lock:
             self.held.let_go()
 
 
