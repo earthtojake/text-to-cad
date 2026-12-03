@@ -1,0 +1,191 @@
+"""A document held in memory for reading, with no kernel (cad-occt alone): one file -- an ``.xbf`` or a STEP -- as its
+read, each part's shape, each part's mesh by its geometry key, and the scene its stills are drawn from, kept between
+versions of the file.
+
+**A version** (``Kept.update``): the file at its path now, read by cad-occt (``stills.read_shapes``: its structure
+as a page reads it and each part's shape bytes, by key), unless it is in the state last read (``ids.stamp``), when
+nothing is read. A part's key names its geometry, so a part whose key it held already is not meshed again: its mesh is
+taken from memory (``meshes``: the process's one mesh cache, ``serve.MESHES``, unless another is given -- the
+kernel's mesher and cad-occt's make a part's mesh the same bytes, so whichever made it is the one), else from the parts kept on disk (``Parts``), and
+only the parts whose keys are new are meshed (``stills.mesh_parts``, at once on threads), then kept in both. The
+stills' ``Held`` takes the version (``Held.hold``): the face groups of every part it shares with the last are kept,
+the new ones made. A STEP's keys are made from its bytes' digest, so a STEP changed is meshed whole. Each update says
+what it did and how long each stage took (``read``, ``key``, ``mesh``, ``scene``).
+
+**A still** (``Kept.draw``) is drawn from what is held, by the same reader, the same mesher and the same renderer as
+a file's still in the process that asks (``stills.draw_each``): the same picture, byte for byte.
+
+**The parts on disk** (``Parts``): each part's mesh and the faces its mesher left without triangles, one file a part
+under the cache folder (``parts/<reader>/<two>/<digest of the key>.part``), its reader the digest of cad-occt's
+version, sources and library and the tessellation (``stills._reader``), so a mesh is read back only by the reader
+that would make it. Written whole beside its place and moved over it; a file not whole, or of another key, is no
+mesh. A process that starts with them meshes no part one before it meshed. Nothing removes them yet.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import struct
+import time
+from pathlib import Path
+from typing import Any
+
+__all__ = ["Kept", "Parts"]
+
+#: The part file's own format: a change to what it holds is another number, so no earlier one is read.
+FORMAT = 1
+MAGIC = b"CADPART\0"
+_HEAD = struct.Struct("<8sII")  # magic, FORMAT, the header's JSON length; the mesh follows
+
+
+class Parts:
+    """Each part's mesh kept on disk by its key (the module docstring), under ``root`` (the cache folder's
+    ``parts``), in the folder of this process's reader."""
+
+    def __init__(self, root: Path | None = None) -> None:
+        from cad.engine.places import cache_dir
+        from cad.engine.render.stills import _reader
+
+        reader = hashlib.blake2b(_reader(), digest_size=10).hexdigest()
+        self.folder = (Path(root) if root is not None else cache_dir() / "parts") / reader
+
+    def path(self, key: str) -> Path:
+        named = hashlib.blake2b(key.encode("utf-8"), digest_size=20).hexdigest()
+        return self.folder / named[:2] / f"{named}.part"
+
+    def get(self, key: str) -> tuple[bytes, dict[str, str]] | None:
+        """Part ``key``'s mesh and the faces its mesher left without triangles; None where none is kept whole."""
+        try:
+            data = self.path(key).read_bytes()
+        except OSError:
+            return None
+        try:
+            magic, form, length = _HEAD.unpack_from(data)
+            if magic != MAGIC or form != FORMAT:
+                return None
+            header = json.loads(data[_HEAD.size:_HEAD.size + length])
+            buffer = data[_HEAD.size + length:]
+            if header.get("key") != key or header.get("bytes") != len(buffer):
+                return None
+            return buffer, dict(header.get("unmeshed") or {})
+        except (struct.error, ValueError, TypeError, AttributeError):
+            return None
+
+    def put(self, key: str, buffer: bytes, unmeshed: dict[str, str]) -> bool:
+        """Part ``key``'s mesh kept, written whole beside its place and moved over it. False where it cannot be."""
+        from cad.engine.atomic_replace import replace_atomic, staging
+
+        path = self.path(key)
+        header = json.dumps({"key": key, "bytes": len(buffer), "unmeshed": unmeshed},
+                            separators=(",", ":")).encode("utf-8")
+        try:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            with staging(path) as temporary:
+                with open(temporary, "wb") as handle:
+                    handle.write(_HEAD.pack(MAGIC, FORMAT, len(header)))
+                    handle.write(header)
+                    handle.write(buffer)
+                replace_atomic(temporary, path)
+        except OSError:
+            return False
+        return True
+
+
+class Kept:
+    """The document at ``path`` held for reading (the module docstring): ``update`` takes the file's version now,
+    ``draw`` draws stills of it, ``close`` lets go of its scenes. ``parts``: the parts kept on disk (``Parts``),
+    or None for none; ``meshes``: the meshes in memory (a ``serve.MeshCache``; the process's own by default). Not for
+    two threads at once."""
+
+    def __init__(self, path: str | os.PathLike, *, parts: Parts | None = None, meshes: Any = None) -> None:
+        from cad.engine.render.service import Held
+        from cad.engine.serve import MESHES
+
+        self.path = Path(path).resolve()
+        self.parts = parts
+        self.meshes = MESHES if meshes is None else meshes
+        self.version: str | None = None
+        self.structure: dict[str, Any] | None = None  # as a page reads it, each part's unmeshed faces with it
+        self.shapes: dict[str, bytes] = {}  # each part's shape bytes, by key
+        self.held = Held(self.path)
+        self.warmed = False
+
+    def update(self) -> dict[str, Any]:
+        """The file's version now taken (the module docstring). What it did: ``changed`` (False: the file is in the
+        state held, and nothing was read), the distinct parts (``parts``), how many were ``meshed`` now and how many
+        ``reused`` (``memory``, ``disk``), the face groups the scene made and kept, and each stage's milliseconds
+        (``readMs``, ``keyMs``, ``meshMs``, ``sceneMs``). Refused as a file's still is (``snapshot.SnapshotRefused``)
+        where cad-occt cannot read it; what is held then stays as it was."""
+        from cad.engine.ids import stamp
+        from cad.engine.render.stills import _readable, mesh_parts, meshed_structure, read_shapes
+
+        _readable()
+        clock = time.perf_counter()
+        with open(self.path, "rb") as handle:
+            stat = os.fstat(handle.fileno())
+            version = stamp(stat)
+            if version == self.version:
+                return {"changed": False, "parts": len(self.shapes), "meshed": 0,
+                        "reused": {"memory": len(self.shapes), "disk": 0}}
+            data = handle.read()
+        step = self.path.suffix.lower() != ".xbf"
+        digest = hashlib.blake2b(data, digest_size=20).hexdigest() if step else ""
+        structure, shapes = read_shapes(self.path, data, digest, (version, stat.st_size))
+        read = time.perf_counter()
+        made: dict[str, tuple[bytes, dict[str, str]]] = {}
+        memory = disk = 0
+        new: dict[str, bytes] = {}
+        for key, shape in shapes.items():
+            buffer = self.meshes.get(key)
+            if buffer is not None:
+                made[key] = (buffer, dict(self.meshes.unmeshed(key) or {}))
+                memory += 1
+                continue
+            found = self.parts.get(key) if self.parts is not None else None
+            if found is not None:
+                made[key] = found
+                disk += 1
+                continue
+            new[key] = shape
+        keyed = time.perf_counter()
+        meshed = mesh_parts(self.path, new)
+        made.update(meshed)
+        for key, (buffer, unmeshed) in made.items():
+            self.meshes.put(key, buffer, unmeshed)
+        if self.parts is not None:
+            for key, (buffer, unmeshed) in meshed.items():
+                self.parts.put(key, buffer, unmeshed)
+        meshing = time.perf_counter()
+        structure = {**meshed_structure(structure, made), "path": str(self.path), "version": version}
+        held = self.held.hold(structure, {key: buffer for key, (buffer, _unmeshed) in made.items()})
+        done = time.perf_counter()
+        self.version, self.structure, self.shapes = version, structure, shapes
+        return {"changed": True, "parts": len(shapes), "meshed": len(meshed), "reused": {"memory": memory, "disk": disk},
+                "groups": {"made": held["made"], "kept": held["kept"]},
+                "readMs": _ms(clock, read), "keyMs": _ms(read, keyed), "meshMs": _ms(keyed, meshing),
+                "sceneMs": _ms(meshing, done)}
+
+    def draw(self, stills: list[Any]) -> list[tuple[bytes, dict[str, Any]]]:
+        """Each of ``stills`` (``snapshot.Still``) drawn from what is held (``update`` first): the PNG's bytes and
+        the report, as ``stills.draw_each`` draws them of the same file."""
+        from cad.engine.render.service import _drawn
+        from cad.engine.render.stills import _keep_light, _warm
+
+        if self.structure is None:
+            raise RuntimeError("nothing is held: update first")
+        if not self.warmed:
+            _warm(bool(stills and stills[0].preview))
+            self.warmed = True
+        drawn = _drawn(self.held, stills)
+        _keep_light()
+        return drawn
+
+    def close(self) -> None:
+        """The scenes let go (``Held.close``); the read and the meshes stay."""
+        self.held.close()
+
+
+def _ms(start: float, end: float) -> int:
+    return round((end - start) * 1000)

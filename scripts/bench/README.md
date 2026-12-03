@@ -1,6 +1,6 @@
 # Benchmarks
 
-Manual commands that measure the manufacturing checks and a still's whole command, and lay out the skills' A/B test. None of them runs in CI:
+Manual commands that measure the manufacturing checks, a still's whole command and a document held for reading, and lay out the skills' A/B test. None of them runs in CI:
 what they write goes under an ignored `tmp/` folder, never into the tree
 (`AGENTS.md`), and only their pure helpers and the A/B tasks are tested
 (`tests/python/global/test_bench_helpers.py`, `test_skill_ab_tasks.py`). Performance
@@ -40,6 +40,20 @@ each stage the picture's report times and of the command's start before the pict
 time less the report's `totalMs`); then each target (`TARGETS`: at most 0.55 s for any file unchanged, 1.2 s for
 an `.xbf` changed) met or not. Its cache, state and engine folders, its pictures and `rows.jsonl` are under `--out`
 (else `tmp/bench/stills-<time>`). Its table and verdicts are the pure helpers the global suite tests.
+
+## A document held for reading, across versions
+
+```sh
+.venv/bin/python scripts/bench/kept_bench.py before.xbf after.xbf --rounds 4
+```
+
+`kept_bench.py` times a document held in memory for reading (`cad.engine.render.kept`), in one long-lived process:
+two versions of one model's `.xbf` (built before and after a small edit) put over one path by turns, each taken by the
+holder -- what it read, meshed and reused, and its stages (`readMs`, `keyMs`, `meshMs`, `sceneMs`) -- and drawn twice,
+each still checked to be the same bytes as `stills.draw_each` draws of the file, whose own time is printed beside;
+then a fresh process taking the version on disk with the parts kept on disk warm, its start (`startMs`) with it. It
+prints the machine's load before and after. Its copies, cache folder and parts are under `--out` (else
+`tmp/bench/kept-<time>`).
 
 ## The skills, A/B
 

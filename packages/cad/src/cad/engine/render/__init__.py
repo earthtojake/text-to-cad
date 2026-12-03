@@ -6,6 +6,9 @@ DXF as a drawing. ``cad snapshot`` draws every kind through it; no OpenGL, no di
 - ``stills.py``: a file's stills, its read and mesh kept in the cache folder by the file's bytes.
 - ``service.py``: a document held and drawn (``Held``), and a build's document in this process's memory
   meshed and drawn (``draw_here_each``).
+- ``kept.py``: a file held in memory for reading between its versions (``Kept``): a new version meshes only the
+  parts whose geometry keys are new, each part's mesh kept on disk by its key too (``Parts``); its stills are a
+  file's still's bytes. No command draws through it yet.
 - ``core.py``: the scene as the renderer draws it (``CoreScene``), Preview's studio among it.
 - ``occt.py``: the scene's decisions -- the modes, the camera, clip, grid, overlays, Preview -- which
   ``core.py`` draws; ``look.py`` the regular display modes' look, and whose environment image the
