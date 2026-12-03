@@ -87,6 +87,30 @@ class ReadersTest(unittest.TestCase):
         self.assertEqual(again["pid"], reader["pid"], "the same reader")
         self.assertEqual(again["requests"], 2)
 
+    def test_a_reader_inspects_as_the_asking_process_does_each_version_of_its_file(self) -> None:
+        from cad.engine import api, readers
+
+        def inspected() -> list:
+            summary = api.inspect(self.document, query="summary", progress=False)
+            ref = api.inspect(self.document, "two/peg/face 1", progress=False)
+            return [summary, ref]
+
+        def here() -> list:
+            with mock.patch.dict(os.environ, {"CAD_READER": "0"}):
+                return inspected()
+
+        pids, areas = set(), []
+        for version in (0, 1):
+            self.put(version)
+            found = inspected()
+            self.assertIsNone(readers.last_reason)
+            [reader] = readers.listed()
+            pids.add(reader["pid"])
+            areas.append(found[1]["area"])
+            self.assertEqual(found, here())
+        self.assertEqual(len(pids), 1, "the one reader, across the file's versions")
+        self.assertNotEqual(areas[0], areas[1], "each version's peg")
+
     def test_where_no_reader_is_had_the_asking_process_draws_the_same(self) -> None:
         from cad.engine import readers
 
@@ -132,7 +156,14 @@ class ReadersTest(unittest.TestCase):
         self.assertEqual(len(readers.retire_all()), 1)
         self.stop()
         self.assertEqual(readers.listed(), [])
-        self.assertEqual([path.name for path in places.readers_dir().iterdir() if path.is_dir()], [])
+
+        def left() -> list[str]:
+            return [path.name for path in places.readers_dir().iterdir() if path.is_dir()]
+
+        deadline = time.monotonic() + 20  # its folder goes as its record does, file by file, then the lock
+        while left() and time.monotonic() < deadline:
+            time.sleep(0.05)
+        self.assertEqual(left(), [])
 
 
 if __name__ == "__main__":

@@ -12,10 +12,10 @@ its handle or its ``.xbf``: ``cad.export(source, "arm.glb", tolerance=None, angl
 ``"sheet"``, ``"molding"``, ``"printing"``), which checks it for manufacturing on its exact geometry, measured
 by the engine with the build123d integration (``cad._internal.manufacturing``), and ``cad.fea(source,
 study=..., out="results/")``, a stress study of it (``cad._internal.fea.operation``), which reads an ``.xbf``:
-the file given, or one the engine writes of a held model in a temporary folder. A model's ``.xbf`` answers from
-the build the engine holds while the file is the one that build wrote, and from the file otherwise (another
-process wrote it, or no worker holds the build): its inspection then says the file's state and closure, lists its
-parameters read-only and names no ``made_by``. Any other file is refused by name (``arm.step`` is
+the file given, or one the engine writes of a held model in a temporary folder. A model's ``.xbf``, or its
+handle, is snapshotted and inspected from its file, by the file's reader (one process per document file,
+``cad.engine.readers``), never by the worker that built it: its inspection says the file's state and closure,
+lists its parameters read-only and names no ``made_by``. Any other file is refused by name (``arm.step`` is
 ``cad.step``'s). Its script declares its parameters with it at a module's top level, ``WALL =
 xbf.param("wall", 2.0, min=1, max=5)`` (``cad.engine.parameters.param``, the standard library alone); a value
 changes in the script, by an edit and a run.
