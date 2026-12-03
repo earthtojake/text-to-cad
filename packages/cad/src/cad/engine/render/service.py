@@ -416,33 +416,38 @@ def _drawn(held: Any, stills: list[Any]) -> list[tuple[bytes, dict[str, Any]]]:
 
 
 def draw_here_each(document: Path, stills: list[Any], *, source: Any) -> list[tuple[bytes, dict[str, Any]]]:
-    """The stills of a build's document held in this process's memory (``source``, a job's pictures of it): served
-    from memory over the process's one mesh cache, every part meshed there, and drawn in software from what was held
-    (``stills.draw_held``). A mesh file a worker exports (``source.mesh``: triangles, no B-rep) is read by its reader,
-    as a file's still is (``stills.draw_each``). Where it is goes to this process's job (``progress.say``)."""
+    """The stills of a build's document held in this process's memory (``source``, a job's pictures of it): each
+    part's mesh taken from the process's one mesh cache, else meshed here by cad-occt (``stills.mesh_parts``, as a
+    reader meshes a file's parts), and drawn in software from what was held (``stills.draw_held``). A mesh file a
+    worker exports (``source.mesh``: triangles, no B-rep) is read by its reader, as a file's still is
+    (``stills.draw_each``). Where it is goes to this process's job (``progress.say``)."""
     from cad.engine.progress import say
-    from cad.engine.render.stills import draw_each, draw_held
-    from cad.engine.serve import MESHES, Server
+    from cad.engine.render.stills import draw_each, draw_held, mesh_parts, meshed_structure
+    from cad.engine.serve import MESHES
 
     if source.mesh is not None:
         return draw_each(document, stills)
     started = time.perf_counter()
     say("scene", detail=document.name)
-    server = Server(mesh_mode="inline", cache=MESHES)
-    try:
-        ident = server.put(document, source.structure,
-                           {p["key"]: source.shape_data(p["key"]) for p in source.structure["prototypes"]})
-        doc = server.document(ident)
-        served = time.perf_counter()
-        meshed = server.mesh_all(doc, None)
-        structure = server.structure(doc)
-        buffers = {p["key"]: server.cache.get(server.held_as(doc, p["key"])) for p in structure["prototypes"]}
-    finally:
-        server.stop()
+    shapes = {p["key"]: source.shape_data(p["key"]) for p in source.structure["prototypes"]}
+    made: dict[str, tuple[bytes, dict[str, str]]] = {}
+    for key in shapes:
+        buffer = MESHES.get(key)
+        if buffer is not None:
+            made[key] = (buffer, dict(MESHES.unmeshed(key) or {}))
+    served = time.perf_counter()
+    meshed = mesh_parts(document, {key: shape for key, shape in shapes.items() if key not in made})
+    for key, (buffer, unmeshed) in meshed.items():
+        MESHES.put(key, buffer, unmeshed)
+    made.update(meshed)
+    structure = meshed_structure(source.structure, made)
+    buffers = {key: buffer for key, (buffer, _unmeshed) in made.items()}
     stand_in = getattr(source, "path", None) is None  # a build's document, no file of it
-    timings = {"serveMs": round((served - started) * 1000), "meshMs": round((time.perf_counter() - served) * 1000)}
+    seconds = time.perf_counter() - served
+    timings = {"serveMs": round((served - started) * 1000), "meshMs": round(seconds * 1000)}
     drawn = draw_held(document, structure, buffers, stills, structure.get("name") if stand_in else None)
     for _data, report in drawn:
         report["timings"] = {**timings, **report["timings"]}
-        report["mesh"] = {key: meshed.get(key) for key in ("parts", "meshed", "seconds", "triangles", "mode")}
+        report["mesh"] = {"parts": len(shapes), "meshed": len(meshed), "seconds": round(seconds, 4),
+                          "mode": "inline"}
     return drawn

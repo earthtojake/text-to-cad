@@ -28,7 +28,7 @@ import time
 from pathlib import Path
 from typing import Any
 
-__all__ = ["FORMAT", "draw_each", "mesh_parts", "meshed_structure", "read_shapes"]
+__all__ = ["FORMAT", "draw_each", "measure_part", "mesh_parts", "meshed_structure", "read_shapes"]
 
 #: What the reader's name holds of the read itself: a change to what a part's kept mesh means is another number.
 FORMAT = 1
@@ -105,6 +105,15 @@ def mesh_parts(where: Path, shapes: dict[str, bytes]) -> dict[str, tuple[bytes, 
             return dict(zip(keys, threads.map(meshed, [shapes[key] for key in keys])))
     except cad_occt.Refused as error:
         raise _refused(f"{where.name}: {error}") from None
+
+
+def measure_part(shape: bytes) -> Any:
+    """A part's facts as a whole, from its shape bytes, by cad-occt (``measure``: its volume, solids and box in its own
+    frame), in a part of its own: parts are measured at once on threads, as they are meshed."""
+    import cad_occt
+
+    with cad_occt.open_shape(shape) as part:
+        return json.loads(part.measure(0))
 
 
 def meshed_structure(structure: dict[str, Any], made: dict[str, tuple[bytes, dict[str, str]]]) -> dict[str, Any]:

@@ -111,6 +111,22 @@ class ReadersTest(unittest.TestCase):
         self.assertEqual(len(pids), 1, "the one reader, across the file's versions")
         self.assertNotEqual(areas[0], areas[1], "each version's peg")
 
+    def test_a_reader_exports_the_bytes_the_asking_process_writes(self) -> None:
+        from cad.engine import readers
+        from cad.engine.api import occt_exports
+
+        targets = [self.work / "two.glb", self.work / "two.step"]
+        for version in (0, 1):
+            self.put(version)
+            theirs = occt_exports(self.document, targets)
+            for _round in range(2):  # the second, the same export of the file unchanged: kept
+                found = readers.export(self.document, targets)
+                self.assertIsNone(readers.last_reason)
+                self.assertEqual([data for data, _row in found], [data for data, _row in theirs])
+                self.assertEqual([(row["kind"], row["told"]) for _data, row in found],
+                                 [(row["kind"], row["told"]) for _data, row in theirs])
+        self.assertEqual(len(readers.listed()), 1)
+
     def test_where_no_reader_is_had_the_asking_process_draws_the_same(self) -> None:
         from cad.engine import readers
 
