@@ -1194,13 +1194,32 @@ def write_bytes(path: Path, data: bytes, tree: "Tree | None" = None) -> tuple[bo
     """A document's xbf bytes (``to_bytes``: the bytes ``save`` writes) at ``path``, landed whole
     and only where the file does not hold them already (``atomic_replace.put``). ``tree``, the tree
     the document was made from, is remembered as the one at ``path`` (``saved``). Returns whether
-    the file was written, and its size."""
+    the file was written, and its size. The file is compared with the bytes in memory, so a file
+    that holds them already is read once and nothing is staged."""
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     if tree is not None:
         _SAVED[path.resolve()] = tree
-    written, _size = put(path, lambda temporary: temporary.write_bytes(data))
+    if _holds(path, data):
+        return False, len(data)
+    written, _size = put(path, lambda temporary: temporary.write_bytes(data), compare=False)
     return written, len(data)
+
+
+def _holds(path: Path, data: bytes) -> bool:
+    """Whether the file at ``path`` exists and holds ``data``."""
+    try:
+        if os.stat(path).st_size != len(data):
+            return False
+        with open(path, "rb") as file:
+            at = 0
+            while chunk := file.read(1 << 22):
+                if data[at:at + len(chunk)] != chunk:
+                    return False
+                at += len(chunk)
+            return at == len(data)
+    except OSError:
+        return False
 
 
 def save(doc: Any, path: Path, *, compare: bool, tree: "Tree | None" = None) -> tuple[bool, int]:
