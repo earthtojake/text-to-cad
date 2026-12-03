@@ -27,7 +27,6 @@ import numpy as np
 from cad.engine import build as engine_build
 from cad.engine import document, mechanism
 from cad.engine.serve import Server
-from tests.python.support import opengl
 
 HINGE = """
 import build123d as bd
@@ -312,7 +311,6 @@ class HingeTest(_Folder):
         self.assertFalse((self.folder / "XBF/hinge.xbf").exists())
 
     def test_a_snapshot_draws_a_pose_and_refuses_a_bad_one_before_it_renders(self) -> None:
-        from cad.engine.render import context
         from cad.engine.snapshot import SnapshotRefused, snapshot
 
         self.hinge()
@@ -328,7 +326,6 @@ class HingeTest(_Folder):
             with self.assertRaisesRegex(SnapshotRefused, words):
                 snapshot(path, out, pose=pose, size=(160, 120), daemon=False)
             self.assertEqual(out.read_bytes(), b"before", "a refused snapshot keeps the picture at OUT")
-        opengl.require(context.available(), "the pose is refused; drawing it needs an OpenGL context")
         rest = snapshot(path, self.folder / "rest.png", camera="front", size=(160, 120), daemon=False)
         raised = snapshot(path, self.folder / "raised.png", camera="front", size=(160, 120), daemon=False, pose="raised")
         self.assertIsNone(rest["pose"])

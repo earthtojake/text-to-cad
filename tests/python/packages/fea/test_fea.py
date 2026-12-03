@@ -646,14 +646,6 @@ class Cantilever(unittest.TestCase):
             self.assertEqual(sorted(path.name for path in out.iterdir()), ["result.glb", "result.json", "result.vtu"])
 
 
-def _can_draw() -> bool:
-    """Whether the engine's stills can draw here: anywhere but a Linux with no X display (the fea job runs the suite
-    under Xvfb, so its pictures are drawn there)."""
-    import os
-
-    return not sys.platform.startswith("linux") or bool(os.environ.get("DISPLAY"))
-
-
 @needs_fea
 class Pictures(unittest.TestCase):
     """A picture of each field, drawn by the engine's stills, and a computer they cannot be drawn on."""
@@ -668,7 +660,6 @@ class Pictures(unittest.TestCase):
                      "loads": [{"faces": [loaded], "type": "force", "vector_N": [0, 0, -FORCE]}],
                      "mesh": {"size_mm": 4.0}}
 
-    @unittest.skipUnless(_can_draw(), "no display for the engine's stills (the fea job runs under Xvfb)")
     def test_each_field_is_drawn_into_the_folder(self):
         out = self.directory / "drawn"
         result = solve(self.step, out, self.study, pictures=True)
@@ -695,16 +686,16 @@ class Pictures(unittest.TestCase):
         self.assertGreater(red[0], 200)
         self.assertLess(red[2], 60)
 
-    def test_no_display_writes_the_rest_and_says_so(self):
+    def test_no_renderer_writes_the_rest_and_says_so(self):
         from cad.engine import api
 
         out = self.directory / "undrawn"
-        with mock.patch.object(api, "snapshot", side_effect=RuntimeError("no X display for OpenGL")):
+        with mock.patch.object(api, "snapshot", side_effect=RuntimeError("cad-occt is not installed here")):
             result = solve(self.step, out, self.study, pictures=True)
         self.assertEqual(result.pictures, ())
         self.assertEqual(sorted(path.name for path in out.iterdir()), ["result.glb", "result.json", "result.vtu"])
         (note,) = notes(result)
-        self.assertIn("no pictures were drawn (no X display for OpenGL)", note)
+        self.assertIn("no pictures were drawn (cad-occt is not installed here)", note)
         self.assertTrue(result.ok)
 
 

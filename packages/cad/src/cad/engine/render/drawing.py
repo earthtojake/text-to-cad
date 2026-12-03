@@ -1,4 +1,4 @@
-"""A DXF drawn by OCCT as the viewer's DXF pane draws it (``@cad/core`` ``lib/drawing2d``):
+"""A DXF drawn by the software renderer as the viewer's DXF pane draws it (``@cad/core`` ``lib/drawing2d``):
 the whole drawing from above, fitted to the picture with the pane's margin, or the window a plan
 view names (a Quick Edit view's camera: ``plan_view``), its strokes one pixel wide in their pens, its
 fills flat in theirs (even-odd), its strings in their pens, set in the platform's UI face at their cap
@@ -11,11 +11,10 @@ camera to turn, no grid, clip, Explode or Preview, and no display at all: those 
 before anything is drawn.
 
 What is drawn is what cad-occt reads of the file (``vc_drawing``, schema 4: the drawing the pane draws),
-read in a reader process of the server's (``serve.Server.drawing``): the daemon's for its render process,
-which it hands the drawing with the file's state, or a server of this process's own (``draw_here``).
-A drawing is held as a document is (``service.Held``): ``open`` flattens the drawing (``flattened``) and
-makes its shapes -- one compound of polygon edges per pen, one triangulation per fill pen, crafted as a
-part's are (``shapes.py``) -- and ``draw`` frames and draws it, warm on its canvas. What the drawing holds
+read in the process that draws it (``serve._read_drawing``). A drawing is held as a document is
+(``Held``): ``open`` reads and flattens the drawing (``flattened``), and ``draw`` frames it and draws it
+(``Canvas``): its fills covered on the paper pixel by pixel (``covered``: each pixel its centre covers,
+even-odd), the paper the renderer's backdrop, and each pen's strokes the renderer's lines over it. What the drawing holds
 and does not draw (its ``skipped``) is said in a warning, ``not drawn: ...``.
 """
 

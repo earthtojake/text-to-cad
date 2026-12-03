@@ -886,7 +886,7 @@ def _solved(document: Path, folder: Path, staging: Path, parsed, deck: bool, log
               part_of_tet=None if plan is None else volume.domain)
     if deck and not (staging / DECK).is_file():
         raise RuntimeError("CalculiX's input was not kept")
-    # A picture of each field, as the engine's stills draw a GLB. A computer the stills cannot draw on (no display)
+    # A picture of each field, as the engine's stills draw a GLB. A computer the stills cannot draw on (no renderer)
     # writes none and says so: the numbers stand without them.
     progress("drawing the pictures")
     drawn = draw_pictures(staging, glb=staging / RESULT_GLB, stress_png=STRESS_PNG, displacement_png=DISPLACEMENT_PNG,

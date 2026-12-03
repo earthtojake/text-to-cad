@@ -127,7 +127,7 @@ def native_load_hint(
 
 
 # Linux: the loader's word for a shared library the system lacks, which the kernel's OCP links against (a slim
-# container image has no OpenGL). The package names are those of Mesa's OpenGL, as the OCCT stills' own hint says.
+# container image has no OpenGL). The package names are those of Mesa's OpenGL.
 _MISSING_LIBRARY = re.compile(r"(lib[\w.+-]*\.so(?:\.\d+)*): cannot open shared object file")
 LIBGL_PACKAGES = "Debian, Ubuntu: sudo apt-get install libgl1; Fedora: sudo dnf install mesa-libGL"
 

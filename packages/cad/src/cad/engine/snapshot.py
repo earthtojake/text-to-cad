@@ -1,13 +1,14 @@
-"""``cad snapshot SRC OUT.png``: a picture of a document or of a file the viewer opens,
-drawn by OCCT as the viewer draws it. One dispatcher by SRC's suffix:
+"""``cad snapshot SRC OUT.png``: a picture of a document or of a file the viewer opens, drawn by
+cad-occt's software renderer (``render/core.py``) as the viewer draws it: no OpenGL, no display, no
+render process. One dispatcher by SRC's suffix:
 
-- ``.xbf``, ``.step``: a document, served by the engine (the daemon, so its meshes are the ones
-  the viewer and every build share, or with ``daemon=False`` a server in this process; a model's own
-  document, which ``Model.snapshot`` and ``cadgen.snapshot(model, ...)`` draw, from its worker's
-  memory over its one mesh cache), meshed there and drawn from those meshes (``render/service.py``).
+- ``.xbf``, ``.step``: a document, read and meshed by cad-occt in the process that asks, what it
+  made kept in the cache (``render/stills.py``); a model's own document, which ``Model.snapshot``
+  and ``cadgen.snapshot(model, ...)`` draw, meshed from its worker's memory over its one mesh cache
+  (``render/service.py``); a document named by its id, by the engine's worker that holds it.
 - ``.stl``, ``.3mf``, ``.glb``: a mesh file, read by its reader (``formats/``: numpy, zip and XML,
-  OCCT's glTF reader) into a structure and part buffers as a document's are, with the viewer's
-  feature edges, and drawn by the documents' own path; a GLB's base colour textures through OCCT.
+  Pillow for a GLB's base colour textures) into a structure and part buffers as a document's are,
+  with the viewer's feature edges, and drawn by the documents' own path.
 - ``.urdf``, ``.srdf``: a robot, its link meshes placed by the viewer's forward
   kinematics (``formats/robot.py``), drawn as a document is; ``--pose`` poses it.
 - ``.dxf``: a drawing, from above, in its pens, in the viewer's 2D look (``render/drawing.py``).
@@ -15,13 +16,9 @@ drawn by OCCT as the viewer draws it. One dispatcher by SRC's suffix:
 A KiCad board or schematic, which cad drew until 0.12, is refused by name, naming KiCad's own plot of it (``cad run
 kicad-cli pcb export png ...``, ``sch export png``: ``cad.registry.INSTEAD``).
 
-Through the daemon each file drawn gets a render process of its own, warm, read again when a file
-it read changes; ``daemon=False`` (Python's alone) draws in this process. An engine that cannot make an
-OpenGL context (``NO_GL``: on Linux, a daemon started with no X display and no Xvfb of its own) fails the
-picture; where this process can draw (``drawable_here``: the kernel here and a context it can make, as
-under ``xvfb-run``), it draws the picture itself instead, saying so on stderr -- a held document's
-exported through the engine to a temporary xbf first -- and where it cannot, the engine's failure stands.
-Every kind is drawn in the engine's one
+A file is drawn in the process that asks, whether or not a daemon runs; ``daemon`` decides only where
+a document named by its id is read. A picture past what the renderer draws (``MOST_DRAWN`` pixels) is
+refused in one line before anything is drawn. Every kind is drawn in the engine's one
 look (``render/look.py``). The modes, the camera fit, clip, grid and Preview are the viewer's, in
 the look the viewer's viewport resolves for the same display settings. Every picture is light: a 3D
 document on the look's flat backdrop (Preview's studio sweep only for a still asked for Preview,
@@ -70,7 +67,6 @@ renders, and a failure writes none of the job's pictures, leaving every output a
 
 from __future__ import annotations
 
-import base64
 import contextlib
 import functools
 import json
@@ -85,8 +81,8 @@ from typing import Any, Callable, TypeVar
 
 from cad.engine.atomic_replace import replace_atomic, staging
 
-__all__ = ["NO_GL", "SnapshotRefused", "Still", "authored", "by_id", "draw", "draw_pictures", "drawable_here",
-           "job_input", "job_pictures", "no_gl", "options", "parse_annotation", "parse_camera", "parse_display",
+__all__ = ["SnapshotRefused", "Still", "authored", "by_id", "draw", "draw_pictures",
+           "job_input", "job_pictures", "options", "parse_annotation", "parse_camera", "parse_display",
            "parse_job", "parse_measurements", "parse_pose", "picture_path", "refusing", "snapshot"]
 
 DISPLAY_MODES = ("solid", "shaded", "parts", "xray", "hidden-line", "wireframe")
@@ -731,7 +727,7 @@ class Still:
     side, a share of the picture, on every drawn vertex (``tight``) or the drawn parts' box, a
     ``transparent`` backdrop or a flat ``background`` colour, and ``scale`` times the size drawn and
     brought down (supersampling).
-    The request OCCT draws, and what a renderer process is handed (``as_json``)."""
+    The request a still draws, and what a worker is handed (``as_json``)."""
 
     display: dict[str, Any] = field(default_factory=dict)
     camera: Any = None
@@ -953,7 +949,7 @@ def _snapshot(document: Path, out: Path, *, display: dict[str, Any] | None, came
         raise SnapshotRefused(f"--pose poses a document's mechanism; {document.name} is a mesh and has none", part="pose")
     if not out.parent.is_dir():
         out.parent.mkdir(parents=True, exist_ok=True)
-    return _occt(document, out, still, daemon, source, started, progress)
+    return _still(document, out, still, daemon, source, started, progress)
 
 
 def _job_scope(document: Path, outputs: list[Path], progress: Callable[[dict[str, Any]], None] | None) -> Any:
@@ -970,16 +966,13 @@ def _job_scope(document: Path, outputs: list[Path], progress: Callable[[dict[str
                                                      outputs=[str(path) for path in outputs]))
 
 
-def _occt(document: Path, out: Path, still: Still, daemon: bool, source: Any, started: float,
-          progress: Callable[[dict[str, Any]], None] | None = None, *, software: bool = True) -> dict[str, Any]:
-    """A document drawn by OCCT from the engine's meshes, or a file from what its reader read
-    (``render/service.py``): by the daemon's render process for it, warm, or in this process
-    (``daemon=False``, a model's own document from its worker's memory). The answer is the PNG's
-    bytes; this writes the one file. A document named by its id is drawn by the engine from what
-    it holds (``api._source``): read, never built. Its stages are said as the picture reaches them
-    (``progress.py``): the daemon's or the worker's frames relayed to ``progress``, this process's
-    said by itself (``_job_scope``), and ``write`` as the file is written. A file's still is drawn in software first
-    (``_in_software``), unless ``software`` is false: a job's picture the software renderer already declined."""
+def _still(document: Path, out: Path, still: Still, daemon: bool, source: Any, started: float,
+           progress: Callable[[dict[str, Any]], None] | None = None) -> dict[str, Any]:
+    """A still drawn by the software renderer and written: a file read here (``render/stills.py``), a build's
+    document held in this process meshed here first (``service.draw_here_each``), a document named by its id drawn
+    by the engine's worker that holds it (``api._exported``), as it draws a build's. The answer is the PNG's bytes;
+    this writes the one file. Its stages are said as the picture reaches them (``progress.py``): the worker's frames
+    relayed to ``progress``, this process's said by itself (``_job_scope``), and ``write`` as the file is written."""
     from cad.engine.progress import say
 
     with _job_scope(document, [out], progress):
@@ -987,33 +980,24 @@ def _occt(document: Path, out: Path, still: Still, daemon: bool, source: Any, st
             from cad.engine import api
 
             spec = api._source(str(document))
-            try:
-                drawn = api._exported({"op": "export", "source": spec, "destinations": [],
-                                       "draw_still": {"out": str(out), "still": still.as_json()},
-                                       "cwd": os.getcwd()}, spec, lambda _text: None, daemon, progress)["drawn"]
-            except Exception as error:
-                # An id no worker holds a document of: its file, where this process finds it, drawn in software.
-                filed = _in_software(document, [still], None) if software and api.unheld(error) else None
-                if filed is not None:
-                    [(data, report)] = filed
-                    say("write", detail=out.name)
-                    return _written(document, out, data, report, started)
-                if not (daemon and _here_instead(error)):
-                    raise
-                return _held_here(document, out, still, started)
-            return {**drawn, "document": str(document)}  # the id it was named by, not the worker's stand-in
-        drawn = _in_software(document, [still], source) if software else None
-        if drawn is not None:
-            [(data, report)] = drawn
-        elif daemon and source is None:
-            try:
-                data, report = _drawn_by_engine(document, out, still, progress)
-            except Exception as error:
-                if not _here_instead(error):
-                    raise
-                data, report = _draw_here(document, still, None)
-        else:
-            data, report = _draw_here(document, still, source)
+            if daemon:
+                try:
+                    drawn = api._exported({"op": "export", "source": spec, "destinations": [],
+                                           "draw_still": {"out": str(out), "still": still.as_json()},
+                                           "cwd": os.getcwd()}, spec, lambda _text: None, daemon, progress)["drawn"]
+                    return {**drawn, "document": str(document)}  # the id it was named by, not the worker's stand-in
+                except Exception as error:
+                    if not api.unheld(error):
+                        raise
+            # An id no worker holds a document of: its file, where this process finds it, drawn here in software.
+            filed = _id_file(document)
+            if filed is None:
+                raise SnapshotRefused(f"{os.fspath(document)} is a document id no worker holds and whose file is not "
+                                      "found here: name its .xbf instead", part="source")
+            [(data, report)] = _drawn(filed, [still], None)
+            say("write", detail=out.name)
+            return _written(document, out, data, report, started)
+        [(data, report)] = _drawn(document, [still], source)
         # A build's document held in memory, no file of it (``draw``), is served under a name made from
         # ``out``: a path no file is at, which the report never names.
         stand_in = source is not None and getattr(source, "path", None) is None
@@ -1021,116 +1005,30 @@ def _occt(document: Path, out: Path, still: Still, daemon: bool, source: Any, st
         return _written(document, out, data, report, started, named=None if stand_in else str(document))
 
 
-def _in_software(document: Path, stills: list[Still], source: Any) -> list[tuple[bytes, dict[str, Any]]] | None:
-    """The stills of a file drawn in this process by the software renderer (``render/stills.py``): each one's PNG
-    bytes and report; None for what it does not draw yet, which OpenGL draws as before: one named by an id whose file
-    this process does not find (``api.LOCATE``: asked only once no worker holds a document of it), and
-    ``render.core.NOT_YET``'s. A build's document held in memory
-    (``source``) is meshed here first, and drawn in software then (``service.draw_here_each``)."""
-    # The one place a still leaves the software renderer: what it does not draw yet goes on to the OpenGL route.
-    if source is not None:
-        return None
-    if by_id(document):
-        from cad.engine import api
+def _id_file(document: Path) -> Path | None:
+    """The file of the document an id names, where this process finds it (``api.LOCATE``, the ``cad`` command's
+    library lookup), else None."""
+    from cad.engine import api
 
-        found = api._file_or_none(os.fspath(document))
-        if found is None:
-            return None
-        document = found
-    from cad.engine.render.core import NotDrawnYet
-    from cad.engine.render.stills import draw_each
-
-    try:
-        return draw_each(document, stills)
-    except NotDrawnYet:
-        return None
+    return api._file_or_none(os.fspath(document))
 
 
-#: What an engine that has no OpenGL context to draw in fails a picture with (``render.context.Unavailable``,
-#: carried as the failure's type: ``api._failed``'s ``raised``).
-NO_GL = "cad.engine.render.context.Unavailable"
-
-
-def no_gl(error: BaseException) -> bool:
-    """Whether ``error`` is the engine's failure to make an OpenGL context to draw a picture in (``NO_GL``)."""
-    return getattr(error, "raised", None) == NO_GL
-
-
-def drawable_here() -> str | None:
-    """None when this process can draw a picture itself -- the kernel importable here and an OpenGL context
-    made (``render.context.available``: on Linux an X display, this process's ``DISPLAY``) --, else why not.
-    Asked only once the engine could not draw: it loads the kernel."""
-    import importlib.util
-
-    try:
-        if importlib.util.find_spec("OCP") is None:
-            return "this process has no CAD kernel to draw with"
-    except (ImportError, ValueError):
-        return "this process has no CAD kernel to draw with"
-    from cad.engine.render.context import available
-
-    return available()
-
-
-def _here_instead(error: BaseException) -> bool:
-    """Whether a picture the engine failed is drawn in this process instead: the engine had no OpenGL context
-    (``no_gl``) and this process can draw (``drawable_here``), said once on stderr."""
-    if not no_gl(error):
-        return False
-    why = drawable_here()
-    if why is not None:
-        return False
-    print("warning: the engine could not make an OpenGL context to draw in (on Linux: it has no X display); "
-          "this process draws the picture instead", file=sys.stderr)
-    return True
-
-
-def _drawn_by_engine(document: Path, out: Path, still: Still,
-                     progress: Callable[[dict[str, Any]], None] | None) -> tuple[bytes, dict[str, Any]]:
-    """A file's picture drawn by the daemon's render process for it: the PNG's bytes and what was drawn."""
-    from cad.engine.client import request
-
-    answer = request({"op": "draw", "path": str(document), "still": still.as_json(), "out": str(out)},
-                     on_progress=progress)
-    if answer is None:
-        raise RuntimeError("no engine daemon")
-    if "refused" in answer:
-        raise SnapshotRefused(answer["refused"], part=answer.get("part"))
-    if "failed" in answer:
-        if "type" not in answer:
-            raise RuntimeError(answer["failed"])
-        from cad.engine import api
-
-        raise api._failed(answer)  # an EngineError: the type the render process failed with in it
-    return base64.b64decode(answer["png"]), answer["report"]
-
-
-def _draw_here(document: Path, still: Still, source: Any) -> tuple[bytes, dict[str, Any]]:
-    """A picture drawn in this process (``render/service.py``): a file read here, or a build's ``source``."""
+def _drawn(document: Path, stills: list[Still], source: Any) -> list[tuple[bytes, dict[str, Any]]]:
+    """The stills of one document drawn in this process by the software renderer: each one's PNG bytes and report.
+    A file is read here (``stills.draw_each``); a build's document held in memory (``source``) is meshed here first
+    (``service.draw_here_each``). What its reader cannot read is refused in its words."""
     from cad.engine.formats import FormatError
-    from cad.engine.render.service import draw_here
 
     try:
-        return draw_here(document, still, source=source)
+        if source is not None:
+            from cad.engine.render.service import draw_here_each
+
+            return draw_here_each(document, stills, source=source)
+        from cad.engine.render.stills import draw_each
+
+        return draw_each(document, stills)
     except FormatError as error:
         raise SnapshotRefused(str(error), part="source") from None
-
-
-def _held_here(document: Path, out: Path, still: Still, started: float) -> dict[str, Any]:
-    """A held document's picture drawn in this process: the document exported by the engine to an xbf in a
-    temporary folder (an export draws nothing), read and drawn here, and named by its id."""
-    import tempfile
-
-    from cad.engine import api
-    from cad.engine.progress import say
-
-    with tempfile.TemporaryDirectory(prefix="cad-snapshot-") as folder:
-        saved = Path(folder) / "document.xbf"
-        api.export(os.fspath(document), saved, progress=False)
-        data, report = _draw_here(saved, still, None)
-        say("write", detail=out.name)
-        found = _written(saved, out, data, report, started, named=None)
-    return {**found, "document": os.fspath(document)}
 
 
 def _written(document: Path, out: Path, data: bytes, report: dict[str, Any], started: float, *,
@@ -1404,7 +1302,7 @@ def job_pictures(job: Any, source: Any = None, *, folder: Any = None, display: A
                                                   posed, ink, dimensions, padding, tight,
                                                   bool(settings.get("transparent")), scale,
                                                   settings.get("background"))))
-    written = [out for _document, out, _still in pictures]
+    written = [out for _document, out, _shown in pictures]
     twice = sorted({str(out) for out in written if written.count(out) > 1})
     if twice:
         raise SnapshotRefused(f"--job writes {', '.join(twice)} twice: give each output a path of its own")
@@ -1418,9 +1316,8 @@ def job_pictures(job: Any, source: Any = None, *, folder: Any = None, display: A
 
 def draw_pictures(pictures: list[tuple[Path, Path, Still]], *, daemon: bool = True,
                   progress: Callable[[dict[str, Any]], None] | None = None) -> list[dict[str, Any]]:
-    """A job's pictures drawn (``job_pictures``), each written to its file: through the daemon, a
-    render process warm for each file, or in this process, each file served once for all its
-    pictures. All or nothing: every picture is drawn into a staged file beside its output, and
+    """A job's pictures drawn (``job_pictures``), each written to its file in this process, each file read once for
+    all its pictures (a document named by its id, through the daemon by the worker that holds it). All or nothing: every picture is drawn into a staged file beside its output, and
     the staged files are moved over the outputs only once every one is drawn. A picture that
     fails leaves every output as it was and removes only the staged files (``_staged``). Where
     each picture is goes to ``progress`` (``snapshot``'s frames)."""
@@ -1430,7 +1327,7 @@ def draw_pictures(pictures: list[tuple[Path, Path, Still]], *, daemon: bool = Tr
             out.parent.mkdir(parents=True, exist_ok=True)
             staged.append((document, out, stages.enter_context(staging(out)), still))
         drawn = _draw_staged(staged, daemon, progress)
-        for (_document, out, stage, _still), found in zip(staged, drawn):
+        for (_document, out, stage, _shown), found in zip(staged, drawn):
             replace_atomic(stage, out)
             found["output"] = str(out)
         return drawn
@@ -1439,38 +1336,27 @@ def draw_pictures(pictures: list[tuple[Path, Path, Still]], *, daemon: bool = Tr
 def _draw_staged(staged: list[tuple[Path, Path, Path, Still]], daemon: bool,
                  progress: Callable[[dict[str, Any]], None] | None = None) -> list[dict[str, Any]]:
     """Each picture of a job drawn into its staged file (``draw_pictures``): a file's pictures in a row drawn from one
-    read of it, in software where that draws them (``_in_software``), else as before."""
-    if any(by_id(document) for document, _out, _stage, _still in staged):
-        return [_occt(document, stage, still, daemon, None, time.perf_counter(), progress)
+    read of it (``_drawn``); a document named by its id, each by the engine (``_still``)."""
+    if any(by_id(document) for document, _out, _stage, _shown in staged):
+        return [_still(document, stage, still, daemon, None, time.perf_counter(), progress)
                 for document, _out, stage, still in staged]
-    from cad.engine.formats import FormatError
     from cad.engine.progress import say
-    from cad.engine.render.service import draw_here_each
 
     drawn: list[dict[str, Any]] = []
     at = 0
     while at < len(staged):
         document = staged[at][0]
-        # The pictures of one file in a row, drawn from one serve of it: one snapshot job, its stages
-        # said once for the serve and the scene, then per picture (``draw_here_each``, ``say``).
+        # The pictures of one file in a row, drawn from one read of it: one snapshot job, its stages
+        # said once for the read and the scene, then per picture (``say``).
         group = staged[at:at + next((n for n, picture in enumerate(staged[at:]) if picture[0] != document),
                                     len(staged) - at)]
         started = time.perf_counter()
         at += len(group)
-        with _job_scope(document, [out for _document, out, _stage, _still in group], progress):
-            stills = [still for _document, _out, _stage, still in group]
-            answers = _in_software(document, stills, None)
-            if answers is None and not daemon:
-                try:
-                    answers = draw_here_each(document, stills)
-                except FormatError as error:
-                    raise SnapshotRefused(str(error), part="source") from None
-            for index, ((_document, out, stage, _still), (data, report)) in enumerate(zip(group, answers or [])):
+        with _job_scope(document, [out for _document, out, _stage, _shown in group], progress):
+            answers = _drawn(document, [still for _document, _out, _stage, still in group], None)
+            for index, ((_document, out, stage, _shown), (data, report)) in enumerate(zip(group, answers)):
                 say("write", detail=out.name, count=[index, len(group)] if len(group) > 1 else None)
                 drawn.append(_written(document, stage, data, report, started))
-        if answers is None:  # through the daemon, each picture by the file's render process
-            drawn.extend(_occt(document, stage, still, daemon, None, time.perf_counter(), progress, software=False)
-                         for _document, _out, stage, still in group)
     return drawn
 
 

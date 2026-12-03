@@ -191,23 +191,23 @@ class SchedulingTest(unittest.TestCase):
         self.assertEqual(list(supervisor.retired), [], "a standby that makes room is no retirement")
 
     def shed_in_order(self, services) -> list[str]:
-        """A standby, two render processes, two workers no page watches and one a page watches, each
-        of 100 MB, under a cap of 250 MB: what goes, in order."""
+        """A standby, two processes of the second service, two workers no page watches and one a page watches,
+        each of 100 MB, under a cap of 250 MB: what goes, in order."""
         supervisor = self.supervisor(8, services, memory=250.0, watched={"watched.py"})
         supervisor.memory = lambda: None  # held off while they are made
         self.used(supervisor, "worker", "watched.py")
-        self.used(supervisor, "render", "old-doc", "new-doc")
+        self.used(supervisor, services[1].name, "old-doc", "new-doc")
         self.used(supervisor, "worker", "old.py", "new.py")
         self.standing(supervisor)
         supervisor.memory = lambda: 250.0
         return [process.label for process in supervisor.shed()]
 
     def test_memory_is_shed_by_declared_rank_and_least_recently_used_within_one(self) -> None:
-        from cad_server.engine.services import RENDER, WORKER
+        from cad_server.engine.services import CHECKS, WORKER
 
-        self.assertEqual(self.shed_in_order((WORKER, RENDER)), ["standby", "old-doc", "new-doc", "old.py"],
-                         "the daemon's: the standby, render processes, then workers no page watches")
-        swapped = (dataclasses.replace(WORKER, rank=1), dataclasses.replace(RENDER, rank=2))
+        self.assertEqual(self.shed_in_order((WORKER, CHECKS)), ["standby", "old-doc", "new-doc", "old.py"],
+                         "the daemon's: the standby, checks processes, then workers no page watches")
+        swapped = (dataclasses.replace(WORKER, rank=1), dataclasses.replace(CHECKS, rank=2))
         self.assertEqual(self.shed_in_order(swapped), ["standby", "old.py", "new.py", "old-doc"],
                          "the order is the declarations'")
 

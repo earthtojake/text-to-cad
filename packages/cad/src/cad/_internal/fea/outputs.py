@@ -2,7 +2,7 @@
 (``result.vtu``) and a picture of each field.
 
 ``result.glb`` is a binary glTF of the deformed boundary surface, coloured by the value ramp as a texture -- a one-row
-PNG of :data:`RAMP` -- read at ``TEXCOORD_0``, the stress normalised to the ramp's range, so OCCT's stills, three.js
+PNG of :data:`RAMP` -- read at ``TEXCOORD_0``, the stress normalised to the ramp's range, so the engine's stills, three.js
 and any other glTF viewer colour it the same, and a contour stays sharp across a triangle where vertex colours would
 blur it. The raw fields ride along as attributes (``_VON_MISES``, ``_DISPLACEMENT`` in glTF metres and axes, unscaled;
 ``_FACE``; :func:`write_glb`), and the mesh's ``extras`` say what each is, with the ramp, the face refs, the study and
@@ -317,7 +317,7 @@ def draw_pictures(folder: Path, *, glb: Path, stress_png: str, displacement_png:
                   max_von_mises_mpa: float, max_displacement_mm: float) -> str | None:
     """``stress_png``, the engine's still of ``glb``, and ``displacement_png``, of the same surface coloured by how far
     each point moved, both into ``folder``, each with its colour bar under it (:func:`colour_bar`). None when both are
-    drawn; else why none could be (no display to draw on, the stills' renderer missing), in a line, and neither is left
+    drawn; else why none could be (the stills' renderer missing), in a line, and neither is left
     behind."""
     import numpy as np
 

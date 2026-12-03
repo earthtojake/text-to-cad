@@ -9,8 +9,7 @@ Started with no ``--serve`` it is the running server's (seam S1, below until tha
 The daemon starts one per script and talks to it over the worker's stdin and its
 original stdout. A request is one JSON object per line: ``{"id", "op": "build", "script",
 "functions", "cwd", "run", "env"}`` (``run``: the calling process's run, ``build.build``; ``env``: its
-environment, ``adopt``); an export that draws carries the engine's X display too (``display``,
-``told_display``). The answers are frames: a JSON object on one line and, when it has
+environment, ``adopt``). The answers are frames: a JSON object on one line and, when it has
 ``bytes``, exactly that many bytes after it. A build is answered by ``{"id", "log"}`` frames while it
 builds and ``{"id", "progress"}`` frames saying where it is (``progress.py``: each stage, and each
 body a build runs), then one ``{"id", "done", "rssMb"}`` (the build's reports, and the worker's
@@ -204,7 +203,7 @@ def _memory_status() -> Any:
 
 
 def rss_cap_mb() -> float | None:
-    """The resident memory the daemon's workers, its standby and its render processes may hold
+    """The resident memory the daemon's workers, its standby and its checks processes may hold
     together (``Supervisor.shed``), and so one of them alone after a build or a frame:
     ``CAD_ENGINE_WORKER_RSS_MB`` (``0`` for no cap), else a quarter of the machine's memory, at
     least 2 GiB. None: no cap."""
@@ -461,25 +460,10 @@ def _has_kernel() -> bool:
 def kept() -> dict[str, str]:
     """What of this worker's environment no run's replaces (``adopt``): what started its
     interpreter (``places.RESTARTS``; the engine's own folder is on its PYTHONPATH), what it
-    set for itself; and, once an export that draws has told it (``told_display``), the engine's X display
-    and its authority."""
+    set for itself."""
     from cad.engine.places import BYTECODE, RESTARTS
 
     return {name: os.environ[name] for name in (*RESTARTS, *BYTECODE, "CAD_ENGINE_WORKER") if name in os.environ}
-
-
-def told_display(told: Any, own: dict[str, str]) -> None:
-    """The engine's X display and its authority (``places.DISPLAY``, ``places.XAUTHORITY``), as an export that
-    draws tells them (``display``), kept with what no run's environment replaces (``own``, ``kept``) and set
-    now: a still for a run with no ``DISPLAY`` of its own is drawn there (``render.context.display``). Told
-    with the first picture, never at the worker's start, so an engine that draws nothing starts no display."""
-    from cad.engine.places import DISPLAY, XAUTHORITY
-
-    if not isinstance(told, dict):
-        return
-    found = {name: told[name] for name in (DISPLAY, XAUTHORITY) if isinstance(told.get(name), str) and told[name]}
-    own.update(found)
-    os.environ.update(found)
 
 
 def adopt(environment: dict[str, str] | None, own: dict[str, str]) -> None:
@@ -633,12 +617,12 @@ def _export(request: dict[str, Any], log: Callable[[str], None]) -> dict[str, An
         files.append({"path": str(out), "kind": "png", "bytes": drawn["bytes"],
                       "seconds": round(time.perf_counter() - clock, 4)})
     if request.get("draw_still"):
-        from cad.engine.snapshot import Still, _occt
+        from cad.engine.snapshot import Still, _still
 
         options = request["draw_still"]
         out = Path(options["out"])
-        drawn = _occt(source.path or out.with_suffix(".xbf"), out, Still.from_json(options["still"]),
-                      False, source, time.perf_counter())
+        drawn = _still(source.path or out.with_suffix(".xbf"), out, Still.from_json(options["still"]),
+                       False, source, time.perf_counter())
     return {"reports": built, "files": files, "drawn": drawn}
 
 
@@ -1562,7 +1546,6 @@ def main() -> int:
         op = request.get("op")
         if op in ("export", "result", "preview"):
             try:
-                told_display(request.get("display"), own)
                 adopt(request.get("env"), own)
                 cwd = request.get("cwd")
                 os.chdir(cwd or home)

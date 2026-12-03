@@ -37,8 +37,7 @@ def _record() -> None:
     # Each by its module; the distribution starts the daemon as ``cad_server._internal.engine_daemon``
     # (``engine_host``), its engine's own entry point being ``cad_server.engine.daemon``.
     roles = {"cad_server.engine.daemon": "daemon", "cad_server._internal.engine_daemon": "daemon",
-             "cad.engine.worker": "worker", "cad.engine.reader": "reader",
-             "cad.engine.render.service": "render"}
+             "cad.engine.worker": "worker", "cad.engine.reader": "reader"}
     role = next((role for module, role in roles.items() if module in argv), "process")
     path = os.path.join(folder, f"{role}-{os.getpid()}.txt")
     started = time.time()

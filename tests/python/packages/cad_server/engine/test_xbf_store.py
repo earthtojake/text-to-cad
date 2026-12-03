@@ -17,7 +17,7 @@ import unittest
 import urllib.error
 import urllib.request
 
-from tests.python.support import engine_daemon, opengl, store_fixtures
+from tests.python.support import engine_daemon, store_fixtures
 from tests.python.support.store_fixtures import get
 
 from cad.engine.ids import derived_id, file_id
@@ -101,12 +101,9 @@ class XbfStoreTest(store_fixtures.StoreCase):
         self.assertEqual(exported.returncode, 0, exported.stderr)
         for kind in cold:
             self.assertEqual(cold[kind].read_bytes(), live[kind].read_bytes(), f"the {kind} is the live export's")
-        from cad.engine.render import context
-
-        if opengl.draws(context.available(), "the cold snapshot is drawn by OCCT"):
-            snapped = self.cli("snapshot", ident, str(self.folder / "cold.png"))
-            self.assertEqual(snapped.returncode, 0, snapped.stderr)
-            self.assertGreater((self.folder / "cold.png").stat().st_size, 0)
+        snapped = self.cli("snapshot", ident, str(self.folder / "cold.png"))
+        self.assertEqual(snapped.returncode, 0, snapped.stderr)
+        self.assertGreater((self.folder / "cold.png").stat().st_size, 0)
         self.ask({"op": "serve", "path": ident})  # a page opened on it: the verbs read the file and serve nothing
         status, structure = self.page(ident)
         self.assertEqual(status, 200, structure)

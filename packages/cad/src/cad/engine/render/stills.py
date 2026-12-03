@@ -2,13 +2,11 @@
 it read back, and the picture drawn by the software renderer (``core.CoreScene``, through ``service.Held``): no other
 process, no OpenGL, no display.
 
-**What is drawn so** (``draw_each``): an ``.xbf`` or a STEP, and a mesh file or a robot its reader reads
-(``formats.read``; a GLB's and a robot's reader need the kernel). What the software renderer does not draw yet is
-``core.NotDrawnYet``, said before anything is written: a DXF, a part's textures (a GLB's) in a regular view, a still
-past what it draws at once, a file cad-occt does not read (its refusal is said in the words of the route that reads it
-then) and an install with no cad-occt or no kernel where one is needed. The caller draws those by OpenGL instead.
-Preview of a part's textures, and Preview seen from under its floor, are refused in one line
-(``core.PREVIEW_REFUSED``).
+**What is drawn so** (``draw_each``): every still of a file -- an ``.xbf`` or a STEP, a mesh file or a robot its
+reader reads (``formats.read``: numpy, zip and XML, Pillow; no kernel), and a DXF (``drawing.py``). What is not drawn
+is refused in one line before anything is written (``snapshot.SnapshotRefused``): a file its reader refuses, in its
+words; a still past what the renderer draws (``core.samples_for``); Preview seen from under its floor
+(``core.PREVIEW_REFUSED``); and an install where cad-occt does not load.
 
 **The cache** (``read_document``): what a document's read made -- its structure as a page reads it, each part's
 mesh and the faces its mesher left without triangles -- kept on disk under the cache folder's folder for the file
@@ -45,14 +43,13 @@ _HEAD = struct.Struct("<8sII")  # magic, FORMAT, the header's JSON length; the m
 
 DOCUMENTS = (".xbf", ".step", ".stp")
 DRAWING = ".dxf"
-# The readers that read with the kernel (``formats``): a GLB's (OCCT's glTF reader) and a robot's (its primitives).
-KERNEL = (".glb", ".urdf", ".srdf")
 
 
-def _not_yet(reason: str, **words: Any) -> Exception:
-    from cad.engine.render.core import NotDrawnYet
+def _refused(text: str) -> Exception:
+    """A still this process will not draw, in one line (``snapshot.SnapshotRefused``, of its source)."""
+    from cad.engine.snapshot import SnapshotRefused
 
-    return NotDrawnYet(reason, **words)
+    return SnapshotRefused(text, part="source")
 
 
 # --- the cache -------------------------------------------------------------------------------------------------
@@ -190,8 +187,7 @@ def read_document(path: Path) -> tuple[dict[str, Any], dict[str, bytes], dict[st
 def _read(where: Path, data: bytes, digest: str, version: str, state: tuple[str, int],
           timings: dict[str, Any]) -> tuple[dict[str, Any], dict[str, bytes]]:
     """``data``, the file at ``where``, read by cad-occt and each part meshed, on threads: the structure as the
-    page reads it and each part's mesh by key. A file cad-occt refuses is not drawn here (``NotDrawnYet``), so the
-    route that reads it says why in its words."""
+    page reads it and each part's mesh by key. A file cad-occt refuses is refused in the engine's words."""
     import cad_occt
 
     from cad.engine import serve
@@ -202,10 +198,10 @@ def _read(where: Path, data: bytes, digest: str, version: str, state: tuple[str,
         with cad_occt.open(data, format="step" if step else "xbf", stem=where.stem) as doc:
             found = json.loads(doc.structure())
             shapes = {p["key"]: doc.shape_bytes(p["index"]) for p in found["prototypes"]}
-    except (cad_occt.Refused, cad_occt.Unavailable):
-        raise _not_yet("unread") from None
+    except (cad_occt.Refused, cad_occt.Unavailable) as error:  # in the words every other verb says it in
+        raise _refused(str(serve._unread(where, error))) from None
     if step and any(not key.startswith(f"step-{digest[:20]}-") for key in shapes):
-        raise _not_yet("unread")
+        raise _refused(f"{where.name}: cad-occt keyed its parts by another file's bytes")
     structure = serve._as_loaded(found, where, state)
     if not step:
         structure = serve._closed(structure, where)
@@ -220,8 +216,8 @@ def _read(where: Path, data: bytes, digest: str, version: str, state: tuple[str,
     try:
         with concurrent.futures.ThreadPoolExecutor(max(1, min(len(keys), os.cpu_count() or 1))) as threads:
             made = dict(zip(keys, threads.map(meshed, [shapes[key] for key in keys])))
-    except cad_occt.Refused:
-        raise _not_yet("unread") from None
+    except cad_occt.Refused as error:
+        raise _refused(f"{where.name}: {error}") from None
     timings["meshMs"] = round((time.perf_counter() - clock) * 1000)
     prototypes = []
     for prototype in structure["prototypes"]:
@@ -235,15 +231,6 @@ def _read(where: Path, data: bytes, digest: str, version: str, state: tuple[str,
 
 
 # --- the stills ------------------------------------------------------------------------------------------------
-
-
-def _kernel() -> bool:
-    import importlib.util
-
-    try:
-        return importlib.util.find_spec("OCP") is not None
-    except (ImportError, ValueError):
-        return False
 
 
 def _warm(preview: bool) -> None:
@@ -267,12 +254,10 @@ def _keep_light() -> None:
 def draw_each(document: Path, stills: list[Any]) -> list[tuple[bytes, dict[str, Any]]]:
     """Each of ``stills`` (``snapshot.Still``) of the file at ``document`` drawn here (see the module): the PNG's bytes
     and what was drawn, as the stills' renderer reports it (``service.Held.draw``), with how the file was come by
-    (``timings``). ``core.NotDrawnYet`` for what is drawn by OpenGL instead, before any still is answered; what Preview
-    does not draw refused (``snapshot.SnapshotRefused``)."""
+    (``timings``). What is not drawn refused in one line (``snapshot.SnapshotRefused``), before any still is
+    answered."""
     suffix = document.suffix.lower()
     _readable()
-    if suffix in KERNEL and not _kernel():
-        raise _not_yet("kernel")
     return _drawn_here(document, stills, suffix)
 
 
@@ -280,13 +265,13 @@ def draw_held(document: Path, structure: dict[str, Any], buffers: dict[str, byte
               name: str | None = None) -> list[tuple[bytes, dict[str, Any]]]:
     """``draw_each`` of a document already read and meshed (a build's, held in this process's memory): its structure
     as a page reads it and each part's mesh by key, drawn here in software; ``name`` what refusals call it (its file's
-    name by default). ``core.NotDrawnYet`` and Preview's refusals as ``draw_each``'s."""
+    name by default). Refused as ``draw_each`` refuses."""
     from cad.engine.render.service import Held, _drawn
 
     _readable()
     warming = threading.Thread(target=_warm, args=(bool(stills and stills[0].preview),), daemon=True)
     warming.start()
-    held = Held(document, name=name, software=True)
+    held = Held(document, name=name)
     try:
         held.hold(structure, buffers)
         drawn = _drawn(held, stills)
@@ -297,13 +282,14 @@ def draw_held(document: Path, structure: dict[str, Any], buffers: dict[str, byte
 
 
 def _readable() -> None:
-    """``core.NotDrawnYet`` where cad-occt cannot be loaded here."""
+    """Refused in one line where cad-occt, whose renderer draws every still, cannot be loaded here."""
     try:
         import cad_occt
     except ImportError:
-        raise _not_yet("unread") from None
-    if cad_occt.unavailable() is not None:
-        raise _not_yet("unread")
+        raise _refused("a still is drawn by cad-occt's renderer, and cad-occt is not installed here") from None
+    why = cad_occt.unavailable()
+    if why is not None:
+        raise _refused(f"a still is drawn by cad-occt's renderer, which does not load here: {why}")
 
 
 def _drawn_here(document: Path, stills: list[Any], suffix: str) -> list[tuple[bytes, dict[str, Any]]]:
@@ -314,7 +300,7 @@ def _drawn_here(document: Path, stills: list[Any], suffix: str) -> list[tuple[by
     # The renderer made ready for the first still's light while the file is read (``core.warm``); a drawing has none.
     if suffix != DRAWING:
         threading.Thread(target=_warm, args=(bool(stills and stills[0].preview),), daemon=True).start()
-    held: Any = Held(document, software=True)
+    held: Any = Held(document)
     started = time.perf_counter()
     if suffix in DOCUMENTS:
         structure, buffers, timings = read_document(document)
@@ -322,21 +308,20 @@ def _drawn_here(document: Path, stills: list[Any], suffix: str) -> list[tuple[by
     elif suffix == DRAWING:
         from cad.engine.formats import FormatError
         from cad.engine.render.drawing import Held as Drawing
-        from cad.engine.snapshot import SnapshotRefused
 
         held = Drawing(document)
         try:
             opened = held.open()
         except FormatError as error:
-            raise SnapshotRefused(str(error), part="source") from None
+            raise _refused(str(error)) from None
         timings = {"readMs": opened["readMs"]}
     else:
         from cad.engine.formats import FormatError
 
         try:
             opened = held.open()
-        except FormatError:
-            raise _not_yet("unread") from None  # said by the route that reads it, in its words
+        except FormatError as error:
+            raise _refused(str(error)) from None
         timings = {"readMs": opened["readMs"]}
     timings["holdMs"] = round((time.perf_counter() - started) * 1000)
     try:

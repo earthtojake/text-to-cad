@@ -4,7 +4,7 @@ The ``cad`` distribution's required dependencies are the core -- the server, the
 Viewer's server --, and the CAD kernel (OCP, build123d and the rest) is its ``build123d`` extra. So an
 installation of the core runs no model itself: the server makes one environment per release, the base, and every
 process that loads the kernel starts from it -- the program ``cad run`` runs, its worker, and the engine's own
-kernel processes (the standby, the documents worker, the meshing and reading pools, the render processes:
+kernel processes (the standby, the documents worker, the meshing and reading pools, the checks processes:
 ``kernel``, which the engine is handed as ``cad.engine.places.KERNEL``). The engine's standby stands once it
 exists (``Making.made``), never before.
 

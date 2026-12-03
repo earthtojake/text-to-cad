@@ -220,13 +220,13 @@ def preview_alpha(alpha: float, transmission: float) -> float:
     transmissive one previews as build123d's material setter infers
     (``threejs_materials.PbrProperties.interpolate_color``), which the engine's GLB does not repeat in
     the file (``export/glb.py``, ``_alpha``); an alpha below 1 is kept, an earlier release's GLB's or an
-    authored ``opacity``. The viewer's is ``previewOpacity.js``'s ``previewOpacity``; the OCCT still's
+    authored ``opacity``. The viewer's is ``previewOpacity.js``'s ``previewOpacity``; the still's
     (``render/finish.py``) is this one, of the look's PBR ``opacity``."""
     return round(max(0.15, 1.0 - 0.7 * transmission), 4) if alpha >= 1.0 and transmission > 0 else alpha
 
 
 def drawn_alpha(alpha: float, values: dict[str, Any]) -> float:
-    """A look's alpha where no transmission is drawn (an OCCT still, a 3MF's colour), of its colour's
+    """A look's alpha where no transmission is drawn (a still, a 3MF's colour), of its colour's
     ``alpha`` and its PBR values as the document holds them (``material["pbr"]["values"]``): the colour's
     alpha for a look with no transmission; for a transmissive one, which fades only by its PBR
     ``opacity``, ``preview_alpha`` of that opacity, its colour's alpha ignored -- build123d's inference

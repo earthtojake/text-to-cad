@@ -5,12 +5,12 @@ it has drained (``drain``: nothing in flight; asked by the switch of 0.11.11 and
 stops it at once, as ``cad server stop`` does), when its door is gone and no one can reach it (``tend``), and with the machine. Idleness sheds memory instead.
 
 Every process it starts is a service it declares (``services``): a model script's warm worker (the
-documents worker among them) and a served document's render process. One supervisor runs them by
+documents worker among them) and the checks processes. One supervisor runs them by
 those declarations (``supervisor.Supervisor``, ``Daemon.supervisor``), and the daemon binds its hooks
 to them by name: the drain, what a page watches, the progress that wakes pages.
 A request leases its service's process for itself, one request at a time per process, first come
-first served, keyed as the service declares: a worker by its script's path, a render process by its
-document's id. A build names the Python its script was run with (``contract.interpreter``): one whose
+first served, keyed as the service declares: a worker by its script's path, a checks process by its
+slot. A build names the Python its script was run with (``contract.interpreter``): one whose
 environment is not the base the server's kernel processes run in gets a worker of that Python's own,
 keyed by its script, that environment and the release of cad it holds, so the packages of the
 environment the script was launched from import in its worker (``caller``); one whose worker contract is
@@ -22,13 +22,13 @@ it is busy; one for a script with none starts one when fewer than the cap are al
 least recently used idle worker no page watches is retired first (its stdin closed: it exits), and
 when every idle worker is watched the new one starts past the cap; with every worker busy, the build
 waits, first come first served, for the first to come free. Nothing is refused, and nothing is
-predicted: no admission. A render process does not count.
+predicted: no admission. A checks process does not count.
 
 No timer retires a process: memory alone does (``Supervisor.shed``). Each process's resident memory,
 as it last said it (its ``ready`` frame and each answer's ``rssMb``), is held with the others' to one
 cap (``CAD_ENGINE_WORKER_RSS_MB``, ``worker.rss_cap_mb``). Past it, or under the system's
 memory-pressure signal (``serve.Pressure``), idle processes are retired in the order their
-declarations rank them, least recently used first within a rank: the standby, then render processes,
+declarations rank them, least recently used first within a rank: the standby, then the checks processes,
 then the workers no page watches, and a watched one only when no other is left. A process that says,
 answering, that it alone is over the cap (``retire``: ``worker.retirement``) is retired once its
 request is done. A busy one is never retired, but one whose memory, as the system counts it, is past
@@ -63,10 +63,8 @@ closes.
 It also serves documents over HTTP (``serve``), holding each loaded document and its
 parts' tessellations in its memory under one budget (``serve.memory_budget``,
 ``CAD_ENGINE_MEMORY_MB``; past it, or on the system's memory-pressure signal, what is held
-is evicted: ``serve.Server.trim``), and draws them (``draw``): each served document a
-snapshot asks for is drawn by a render process of its own (``renders``), started on its first
-picture, sent each new version of it at the picture that asks for it, gone with the daemon or under
-the memory cap.
+is evicted: ``serve.Server.trim``). It draws no file's still: ``cad snapshot`` draws one in its own
+process, and a model's in the worker that holds it.
 
 Its only files are the operating system's coordination, in its own folder (``places.engine_dir``): a lock,
 and on POSIX its door, a named pipe (``door_path``), and the pipes of the connections being opened
@@ -105,7 +103,6 @@ from cad.engine.frames import failed_type
 from cad.engine.ids import canonical, is_id
 from cad.engine.places import (NAME, WINDOWS, bytecode, door_path, engine_dir, engine_root, failure_path, installation,
                                lock, lock_path, names, pages_path, port_path)
-from cad_server.engine import display
 from cad_server.engine.services import SERVICES
 from cad_server.engine.supervisor import Gone, Process, Supervisor
 
@@ -155,7 +152,7 @@ HTTP_FACTORY: Callable[[Any, str, int], Any] = _application
 # Another listener of that application, on a port asked for while it serves on another (``Daemon.serve``).
 ALSO_FACTORY: Callable[[Any, str, int], Any] = _listen_also
 # Every process of the engine's that loads the kernel -- a model's worker, the standby, the documents
-# worker, the meshing and reading pools, the render processes -- runs in the installation's base, which
+# worker, the meshing and reading pools, the checks processes -- runs in the installation's base, which
 # the library's modules that start them are told here (``places.kernel``): the library knows no installation.
 _places.KERNEL = _kernel
 
@@ -666,7 +663,6 @@ class Daemon:
         # Per model document a build made (its id, its .xbf's), the worker that built it last: the one
         # that holds its provenance (``provenance``). A file the build wrote is no key: it names no model.
         self.builders: dict[str, Process] = {}
-        self.renders = None  # the served documents' pictures, by their render processes (``renders.Renders``)
         self.serving = threading.Lock()
         # BRIDGE-ONLY: the install command's one run this server may owe (``install_script.Carrier``), and the bridge's
         # part of the tending (``cli.setup.Tending``).
@@ -1415,17 +1411,14 @@ class Daemon:
             send(refused(ValueError("an export reads a document: call the model, then export its handle or id")))
             return
         if op == "export":
-            # A model's picture is drawn in its worker: told the engine's X display with it (``display.py``), started
-            # now where it is an Xvfb of the engine's own, never for a build that draws nothing.
-            shown = display.environment() if request.get("draw") or request.get("draw_still") else {}
+            # A model's picture is drawn in its worker, by the software renderer.
             order = {"id": 1, "op": "export", "source": request["source"], "destinations": request["destinations"],
                      "cwd": request.get("cwd"),
                      "draw": request.get("draw"), "draw_still": request.get("draw_still"),
                      "expected": request.get("expected"), "original": request.get("original"),
                      **({"tolerance": request["tolerance"]} if request.get("tolerance") is not None else {}),
                      **({"angle": request["angle"]} if request.get("angle") is not None else {}),
-                     **({"zero": request["zero"]} if request.get("zero") is not None else {}),
-                     **({"display": shown} if shown else {})}
+                     **({"zero": request["zero"]} if request.get("zero") is not None else {})}
             return self._call(request, order, send, payload)
         if op == "result" and "id" in request:
             # A handle's shape (``api.Document.shape``): the document its id names, as the engine
@@ -1636,7 +1629,10 @@ class Daemon:
                                                     version=request.get("version"))
             send({"ok": True, "status": status, "body": body.decode("utf-8")})
         elif op == "draw":
-            self.draw(request, send)
+            # An earlier release's client asked the engine to draw a file's still; a still is drawn in the command's
+            # own process now.
+            send({"refused": "this engine draws no file's still: cad snapshot draws it in its own process; "
+                             "update the cad that asked"})
         elif op == "warm":
             # The server started (an earlier release's `cad viewer` asks it at its launch): no kernel process, which
             # a page never needs; an inspection or a snapshot starts the ones it needs when it runs.
@@ -1727,49 +1723,6 @@ class Daemon:
                     application.retoken(token)
         return {"ok": True}
 
-    def draw(self, request: dict[str, Any], send: Callable[[dict[str, Any]], None]) -> None:
-        """A picture of a document (``{"op": "draw", "path", "still", "out"}``, a ``snapshot.Still``
-        and the picture's path): served, meshed by the daemon's pool, drawn by its render process;
-        answered with the PNG (base64) and what was drawn, or refused by name. Where it is goes to the
-        caller as it draws, a snapshot's progress frames (``progress.py``: ``scene`` while the
-        document is served, meshed and held by its render process, ``draw`` while the frame is drawn),
-        as a build's frames go to its caller."""
-        from cad.engine.document import DocumentCompatibilityError, NoXbf
-        from cad.engine.progress import Progress
-        from cad_server.engine.renders import Refused, Renders, answer_png
-
-        with self.busy_lock:
-            self.busy += 1
-        said = Progress(lambda frame: send({"progress": frame}), kind="snapshot", job=Path(request["path"]).name,
-                        outputs=[request["out"]] if request.get("out") else [])
-        try:
-            server = self.serve(request)
-            with self.serving:
-                if self.renders is None:
-                    self.renders = Renders(server, self.supervisor)
-            try:
-                data, report = self.renders.draw(Path(request["path"]), request["still"], said)
-            except Refused as error:
-                send({"refused": str(error), **({"part": error.part} if error.part else {})})
-                return
-            except (NoXbf, DocumentCompatibilityError) as error:  # an .xbf that is no document cad wrote, or one of
-                # another format: its source refused, as any bad input
-                send({"refused": str(error), "part": "source"})
-                return
-            except Exception as error:  # noqa: BLE001 - a picture that could not be drawn is the answer
-                # A render process's failure by the type it failed with (``renders._failed``), any other by its own.
-                raised = getattr(error, "raised", None)
-                send({"failed": f"{type(error).__name__}: {error}",
-                      **({"type": raised} if isinstance(raised, str) else failed_type(error))})
-                return
-            send({"ok": True, "report": report, "png": answer_png(data)})
-        finally:
-            said.close()
-            with self.busy_lock:
-                self.busy -= 1
-                self.worked = time.monotonic()
-            self.touch()
-
     def status(self) -> dict[str, Any]:
         """The daemon, its workers (each its script, its builds, its memory after its last build
         in MiB, how long it has been busy or idle, and a busy one's last progress frame), its
@@ -1812,7 +1765,6 @@ class Daemon:
                 "models": self.models.listing(),
                 "checks": self.checks.status(),
                 "library": self.carried if self.carried and any(self.carried.values()) else None,
-                "renders": [] if self.renders is None else self.renders.status(),
                 "base": _making().status(),
                 "sessions": (self.server.http.app.sessions() if self.server is not None
                              and hasattr(self.server.http, "app") else [])}
@@ -1950,8 +1902,7 @@ class Daemon:
     def shutdown(self) -> None:
         self.checks.halt()  # every check answered that the engine stopped, its checks process killed
         _halt()  # a making of the base under way: its uv goes with the engine
-        self.supervisor.stop()  # its workers, the standby and the render processes
-        display.stop()  # the Xvfb it started for their stills, if it did
+        self.supervisor.stop()  # its workers, the standby and the checks processes
         for listener in self.listeners:  # the ports it serves pages on beside its own (``_take_port``)
             try:
                 listener.shutdown()

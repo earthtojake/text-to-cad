@@ -1,12 +1,8 @@
-"""`cad snapshot`: a document drawn into a PNG -- a file's in software in the command's process, a model's by OCCT
-(`engine/render`) --, its timings
-reported, and what an engine document's view does not offer refused by name before anything
-renders, with OUT untouched; the document's own mesh exports drawn by OCCT too, read by their
-readers (`engine/formats`, and `test_formats.py` for every kind), in this process and through the
-daemon. A page on this machine may read a served document; a page from anywhere else may not.
-
-A test that draws by OCCT makes an OpenGL context and is skipped, saying why, where none can be
-made (`test_render.py` says where that is); a file's still in software and the refusals need none."""
+"""`cad snapshot`: a document drawn into a PNG in software in the command's process (`engine/render`), its timings
+reported, and what an engine document's view does not offer refused by name before anything renders, with OUT
+untouched; the document's own mesh exports drawn too, read by their readers (`engine/formats`, and
+`test_formats.py` for every kind), in this process and through the daemon. A page on this machine may read a served
+document; a page from anywhere else may not. No test needs a display."""
 
 from __future__ import annotations
 
@@ -23,10 +19,8 @@ import urllib.request
 from pathlib import Path
 
 from cad.engine import build as engine_build
-from cad.engine.render import context
 from cad.engine.serve import Server
 from cad.engine.snapshot import (SnapshotRefused, authored, parse_annotation, parse_camera, parse_display, parse_measurements, snapshot)
-from tests.python.support import opengl
 from tests.python.support.http_listener import listener
 from tests.python.support.paths import add_sources
 
@@ -51,11 +45,6 @@ def stand():
 def peg():
     return bd.Cylinder(3, 12)
 """
-
-
-def gl() -> None:
-    """Skip, saying why, where no OpenGL context can be made (on CI with a display, fail)."""
-    opengl.require(context.available())
 
 
 class SnapshotTest(unittest.TestCase):
@@ -114,7 +103,6 @@ class SnapshotTest(unittest.TestCase):
         self.drawn(out, (320, 240))
 
     def test_the_cli_prints_what_it_drew_and_its_timings(self) -> None:
-        gl()
         out = self.folder / "wire.png"
         env = {**os.environ, "PYTHONPATH": str(SRC), "CAD_ENGINE_MESH": "inline"}
         done = subprocess.run([sys.executable, "-m", "cad_server.engine", "snapshot", str(self.document), str(out),
@@ -216,7 +204,6 @@ class SnapshotTest(unittest.TestCase):
     def test_a_camera_object_s_preset_is_the_view_it_names(self) -> None:
         # An azimuth:elevation preset in a camera object turns the camera as the string does (camera.js); it
         # once fell back to iso without a word.
-        gl()
         pictures = {}
         for name, camera in (("pair", {"preset": "200:15"}), ("iso", {"preset": "iso"})):
             out = self.folder / f"preset-{name}.png"
@@ -261,7 +248,6 @@ class SnapshotTest(unittest.TestCase):
     def test_a_snapshot_says_its_stages_as_it_reaches_them_and_a_job_s_pictures_are_counted(self) -> None:
         from cad.engine import snapshot as drawing
 
-        gl()
         folder = Path(tempfile.mkdtemp(prefix="engine-stages-")).resolve()
         self.addCleanup(shutil.rmtree, folder, ignore_errors=True)
         out = folder / "stand.png"
@@ -344,7 +330,6 @@ class SnapshotTest(unittest.TestCase):
         with self.assertRaisesRegex(SnapshotRefused, "names a folder"):
             picture_path(f"{folder / 'file.png'}{os.sep}", self.document)
         # The verb writes there, and says where.
-        gl()
         drawn = api.snapshot(self.document, f"{folder / 'stills'}{os.sep}", width=160, height=120, daemon=False)
         self.assertEqual(drawn.path.parent, folder / "stills")
         self.assertRegex(drawn.path.name, rf"^stand{timed}$")
@@ -433,7 +418,6 @@ class SnapshotTest(unittest.TestCase):
         with self.assertRaisesRegex(SnapshotRefused, "'view 2'"):
             authored("authored", {"marks": [{**mark, "view": "view 2"}]}, str(file), self.document)
         # The verb draws from it: the view's size unless one is asked, over the exploded parts, ink and dimension on.
-        gl()
         out = folder / "annotated.png"
         report = snapshot(self.document, out, display=parse_display("exploded=0.6", grid=False), camera="authored",
                           daemon=False, annotation=annotation, annotation_source=str(file),
@@ -471,7 +455,6 @@ class SnapshotTest(unittest.TestCase):
 
         from cad_server.engine import cli
 
-        gl()
         folder = Path(tempfile.mkdtemp(prefix="engine-job-")).resolve()
         self.addCleanup(shutil.rmtree, folder, ignore_errors=True)
         packet, _camera = self.packet(folder)
@@ -521,7 +504,7 @@ class SnapshotTest(unittest.TestCase):
             srgb = srgb / 255
             return np.where(srgb <= 0.04045, srgb / 12.92, ((srgb + 0.055) / 1.055) ** 2.4)
 
-        alpha = clear[..., 3:] / 255  # laid over the backdrop in linear light, as OCCT lays its X-ray faces
+        alpha = clear[..., 3:] / 255  # laid over the backdrop in linear light, as the renderer lays its X-ray faces
         over = linear(clear[..., :3]) * alpha + linear(drawn[0, 0]) * (1 - alpha)
         over = np.where(over <= 0.0031308, over * 12.92, 1.055 * over ** (1 / 2.4) - 0.055) * 255
         self.assertLess(np.abs(over - drawn).mean(), 1.0)
@@ -706,7 +689,6 @@ class SnapshotTest(unittest.TestCase):
         import numpy as np
         from PIL import Image
 
-        gl()
         folder = Path(tempfile.mkdtemp(prefix="engine-short-")).resolve()
         self.addCleanup(shutil.rmtree, folder, ignore_errors=True)
         camera = {"position": [80, -60, 50], "target": [0, 0, 4], "up": [0, 0, 1], "orthographicHalfHeight": 25}
@@ -739,14 +721,13 @@ class SnapshotTest(unittest.TestCase):
         backdrop = max(set(pixels), key=pixels.count)
         self.assertGreater(len([pixel for pixel in pixels if pixel != backdrop]), len(pixels) // 20)
 
-    def test_a_mesh_file_is_drawn_by_occt_as_its_document_is(self) -> None:
-        """The document's GLB, STL and 3MF, read by their readers and drawn by OCCT, frame as the
+    def test_a_mesh_file_is_drawn_as_its_document_is(self) -> None:
+        """The document's GLB, STL and 3MF, read by their readers and drawn in software, frame as the
         document does through a worker's export source: the same parts where the document has
         them (the STL one part of all)."""
         from cad.engine import worker
         from cad.engine.export import translate
 
-        gl()
         for suffix, parts in ((".glb", 2), (".stl", 1), (".3mf", 2)):
             mesh = self.folder / f"stand{suffix}"
             translate(self.document, None, mesh)
@@ -755,7 +736,7 @@ class SnapshotTest(unittest.TestCase):
                                      "draw": {"out": str(out), "camera": "iso", "width": 240, "height": 180}},
                                     lambda _text: None)["drawn"]
             self.assertEqual((report["width"], report["height"], report["renderer"], report["kind"]),
-                             (240, 180, "occt", suffix[1:]), suffix)
+                             (240, 180, "software", suffix[1:]), suffix)
             self.assertEqual((report["parts"], report["instances"]), (parts, 3 if parts > 1 else 1), suffix)
             self.drawn(out, (240, 180))
         with self.assertRaisesRegex(SnapshotRefused, "is a mesh and has none"):
@@ -764,7 +745,6 @@ class SnapshotTest(unittest.TestCase):
     def test_a_model_is_drawn_from_its_worker_and_the_picture_is_the_snapshot_s_one_file(self) -> None:
         from cad.engine import api
 
-        gl()
         folder = Path(tempfile.mkdtemp(prefix="engine-drawn-")).resolve()
         self.addCleanup(shutil.rmtree, folder, ignore_errors=True)
         script = folder / "stand.py"
@@ -784,7 +764,6 @@ class SnapshotTest(unittest.TestCase):
         from cad.engine import api
         from cad.engine.kernel import memo
 
-        gl()
         folder = Path(tempfile.mkdtemp(prefix="engine-taken-")).resolve()
         self.addCleanup(shutil.rmtree, folder, ignore_errors=True)
         script = folder / "stand.py"

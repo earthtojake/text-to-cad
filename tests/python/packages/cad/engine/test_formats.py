@@ -1,6 +1,6 @@
 """The files no document that the stills draw (`engine/formats`, `render/drawing.py`): each kind read
 into what a renderer holds -- a mesh file's parts, colours, materials and placements; a GLB's node
-tree and textures through OCCT's glTF reader; a robot posed by the viewer's forward kinematics; a
+tree, materials and base colour texture, read with numpy and Pillow; a robot posed by the viewer's forward kinematics; a
 DXF's pens and curves, as cad-occt reads it -- and each drawn as its golden picture.
 
 The fixtures are made here, small: a binary and an ASCII STL, a 3MF of colour groups, base
@@ -13,13 +13,9 @@ link's world transform (row-major, metres) at three poses, made by origin/main's
 `@cad/core` `lib/urdf/parseUrdf.js` and `kinematics.js` (with jsdom's DOMParser) when the
 port was written; the port must agree to 1e-9.
 
-The pictures (`formats_golden/*.png`, 320x240, macOS) match as `test_render.py`'s do: at most 1.5%
-of the pixels more than 32 levels from every golden pixel within one pixel. Where a platform's
-OpenGL draws a row apart past that bound, the row has a golden of the platform's own (`formats_golden/<platform>/<row>.png`),
-held to the same bound. A row missed in CI prints the picture it drew (`GOLDEN <platform>/<row>`,
-base64), which is that platform's golden once a person has looked at it. A test that draws makes
-an OpenGL context and is skipped, saying why, where none can be made (on CI with a display, fails). A deliberate change to the
-look makes them again: `CAD_RENDER_GOLDENS=write`.
+The pictures (`formats_golden/*.png`, 320x240) are `test_render_software.py`'s: one set for every platform, a
+picture matching when at most 1.5% of its pixels are more than 32 levels from every golden pixel within one pixel.
+Every test here that draws draws in software, with no display.
 """
 
 from __future__ import annotations
@@ -43,14 +39,11 @@ import numpy as np
 
 from cad.engine import formats
 from cad.engine.formats.buffer import buffer, feature_edges
-from cad.engine.render import context
 from cad.engine.snapshot import SnapshotRefused, Still, parse_display, snapshot
-from tests.python.support import engine_daemon, opengl
+from tests.python.support import engine_daemon
 from tests.python.support.paths import SOURCE_PATH
 
 GOLDEN = Path(__file__).resolve().parent / "formats_golden"
-PLATFORM = context.platform()
-WRITE = os.environ.get("CAD_RENDER_GOLDENS") == "write"
 SIZE = (320, 240)
 
 KINEMATICS = """<?xml version="1.0"?>
@@ -280,11 +273,6 @@ ENDSEC
 0
 EOF
 """
-
-
-def gl() -> None:
-    """Skip, saying why, where no OpenGL context can be made (on CI with a display, fail)."""
-    opengl.require(context.available())
 
 
 def pixels(data: bytes) -> np.ndarray:
@@ -675,7 +663,7 @@ class MaterialWithoutBdMaterialsTest(FixtureTest):
 
 
 class GlbTest(FixtureTest):
-    def test_a_glb_is_read_by_occt_with_its_tree_materials_and_texture(self) -> None:
+    def test_a_glb_is_read_with_its_tree_materials_and_texture(self) -> None:
         found = formats.read(write_glb(self.folder / "rig.glb"))
         structure = found.structure
         self.assertEqual(structure["tree"]["name"], "rig")
@@ -706,7 +694,6 @@ class GlbTest(FixtureTest):
         preset ``front``'s picture."""
         from cad.engine.snapshot import draw_pictures, job_pictures
 
-        gl()
         path = write_glb(self.folder / "rig.glb")
         # From the front the rig is the plate's 120 x 80 mm footprint turned 45 degrees -- 100 sqrt(2) mm across
         # and tall, about the origin -- with the box inside it, which the preset frames over 92 % of the height.
@@ -793,7 +780,6 @@ class RobotTest(FixtureTest):
         self.assertEqual(hidden_instances(structure, {"hidden": ["arm:v1"]}, whole.name), {1})
         with self.assertRaisesRegex(SnapshotRefused, "arm:v2"):
             hidden_instances(structure, {"hidden": ["arm:v2"]}, whole.name)
-        gl()
         outputs = {name: self.folder / f"robot_{name}.png" for name in ("hidden", "alone")}
         job = {"camera": "iso", "jointValues": {"shoulder": 30}, "outputs": [{"path": str(outputs["hidden"]),
                                                                               "width": 240, "height": 180}]}
@@ -809,7 +795,6 @@ class RobotTest(FixtureTest):
         from a Quick Edit packet's view replayed through ``--job`` alike."""
         from cad.engine.snapshot import draw_pictures, job_pictures
 
-        gl()
         path = self.folder / "arm.urdf"
         path.write_text(ARM, encoding="utf-8")
         clip = {"enabled": True, "axis": "z", "at": 0.13}  # the viewer's number: metres, mid-height
@@ -849,7 +834,6 @@ class RobotTest(FixtureTest):
 
         from cad.engine.snapshot import draw_pictures, job_pictures
 
-        gl()
         path = self.folder / "arm.urdf"
         path.write_text(ARM, encoding="utf-8")
         half = 0.13 / 0.92  # the preset's frame: the 0.26 m arm over 92 % of the height (PADDING 0.04 a side)
@@ -1012,25 +996,23 @@ class UnitTest(FixtureTest):
     def test_the_clip_s_plane_stands_at_its_at_in_the_file_s_unit(self) -> None:
         from types import SimpleNamespace
 
-        from cad.engine.render.clip import plane
+        from cad.engine.render.clip import cut
 
         bounds = (np.zeros(3), np.array([200.0, 200.0, 260.0]))  # a 0.26 m robot, drawn in millimetres
         robot = SimpleNamespace(millimetres_per_unit=1000.0, rest_bounds=lambda: bounds)
-        self.assertAlmostEqual(plane(robot, {"axis": "z", "at": 0.13}).Location().Z(), 130.0)
-        self.assertAlmostEqual(plane(robot, {"axis": "z"}).Location().Z(), 130.0, msg="without at, the middle at rest")
-        self.assertEqual(plane(robot, {"axis": "z", "at": 0.13, "invert": True}).Axis().Direction().Z(), 1.0,
+        self.assertAlmostEqual(cut(robot, {"axis": "z", "at": 0.13})[1][2], 130.0)
+        self.assertAlmostEqual(cut(robot, {"axis": "z"})[1][2], 130.0, msg="without at, the middle at rest")
+        self.assertEqual(cut(robot, {"axis": "z", "at": 0.13, "invert": True})[0][2], 1.0,
                          "invert keeps the upper side")
         document = SimpleNamespace(millimetres_per_unit=1.0, rest_bounds=lambda: bounds)
-        self.assertAlmostEqual(plane(document, {"axis": "y", "at": 12.5}).Location().Y(), 12.5,
-                               msg="a document's millimetres")
+        self.assertAlmostEqual(cut(document, {"axis": "y", "at": 12.5})[1][1], 12.5, msg="a document's millimetres")
 
 
 class PictureTest(FixtureTest):
-    """Each kind drawn as its golden, and what a kind does not offer refused by name."""
+    """A drawing's paper and its Quick Edit drawn back, and what a kind does not offer refused by name."""
 
     @classmethod
     def setUpClass(cls) -> None:
-        gl()
         super().setUpClass()
         folder = cls.folder
         write_stl(folder / "part.stl", np.concatenate([box_soup((20, 10, 4)), cylinder_soup(3, 12, at=(0, 0, 2))]))
@@ -1038,56 +1020,12 @@ class PictureTest(FixtureTest):
         write_glb(folder / "rig.glb")
         (folder / "kinematics.urdf").write_text(KINEMATICS, encoding="utf-8")
         (folder / "plate.dxf").write_text(DXF, encoding="ascii")
-        cls.rows = {
-            "stl": (folder / "part.stl", {}),
-            "stl-wireframe": (folder / "part.stl", {"display": {"mode": "wireframe"}}),
-            "3mf": (folder / "kit.3mf", {}),
-            "3mf-parts": (folder / "kit.3mf", {"display": {"mode": "parts", "grid": True}}),
-            "glb": (folder / "rig.glb", {}),
-            "urdf": (folder / "kinematics.urdf", {"pose": {"spin": 75, "lift": 40, "reach": 0.03, "output_joint": 20}}),
-            "dxf": (folder / "plate.dxf", {}),
-        }
 
     def draw(self, path: Path, **fields) -> tuple[bytes, dict]:
-        from cad.engine.render.service import holder
+        from cad.engine.render.stills import draw_each
 
-        held = holder(path)
-        try:
-            held.open()
-            return held.draw(Still(**{"size": SIZE, **fields}))
-        finally:
-            held.close()
-
-    def test_each_kind_draws_as_its_golden(self) -> None:
-        GOLDEN.mkdir(exist_ok=True) if WRITE else None
-        for name, (path, fields) in self.rows.items():
-            with self.subTest(row=name):
-                data, report = self.draw(path, **fields)
-                self.assertEqual((report["renderer"], report["width"], report["height"]), ("occt", *SIZE))
-                own = GOLDEN / PLATFORM / f"{name}.png"
-                golden = own if own.is_file() else GOLDEN / f"{name}.png"
-                if WRITE:
-                    golden.write_bytes(data)
-                    continue
-                share = mismatch(pixels(data), pixels(golden.read_bytes()))
-                if share > 0.015 and os.environ.get("GITHUB_ACTIONS") == "true":
-                    import base64
-
-                    print(f"GOLDEN {PLATFORM}/{name} {base64.b64encode(data).decode()}")
-                self.assertLessEqual(share, 0.015, f"{name}: {share:.1%} of its pixels are not the golden's")
-        if not WRITE:
-            self.assertEqual(sorted(path.stem for path in GOLDEN.glob("*.png")), sorted(self.rows))
-
-    def test_the_glb_texture_is_drawn_in_the_lit_looks_alone(self) -> None:
-        """The checker's texture in Solid; in Parts the cube one flat palette colour, no checker
-        under it (the texture is not modulated by the fill)."""
-        textured = pixels(self.draw(self.folder / "rig.glb")[0])
-        yellow = (np.abs(textured - np.array([250, 220, 60])).max(-1) < 70).sum()
-        self.assertGreater(yellow, 50, "the texture's yellow band")
-        parts = pixels(self.draw(self.folder / "rig.glb", display={"mode": "parts"})[0])
-        # The checker is orange and blue: in Parts, no pixel is far bluer than it is red.
-        blue = ((parts[..., 2] - parts[..., 0]) > 90).sum()
-        self.assertLess(blue, 5, "Parts paints over the texture")
+        [drawn] = draw_each(path, [Still(**{"size": SIZE, **fields})])
+        return drawn
 
     def test_a_drawing_is_drawn_on_white_paper_and_takes_no_display(self) -> None:
         # Every snapshot is light: the paper is the light theme's white, and no display names a theme.
@@ -1181,14 +1119,13 @@ class PictureTest(FixtureTest):
 
 
 class DaemonFileTest(unittest.TestCase):
-    """A file drawn with the daemon running: a mesh file in software in the command, a drawing by a render process
-    of the daemon's. Nothing is written but the pictures."""
+    """A file drawn with the daemon running: in software in the command's own process, a mesh file and a drawing
+    alike. Nothing is written but the pictures."""
 
     def setUp(self) -> None:
         import subprocess
         import sys
 
-        gl()
         self.folder = Path(tempfile.mkdtemp(prefix="engine-formats-daemon-")).resolve()
         self.state = Path(tempfile.mkdtemp(prefix="eng-", dir="/tmp" if os.name != "nt" else None)).resolve()
         env = {**os.environ, "PYTHONPATH": SOURCE_PATH, "CAD_ENGINE_DIR": str(self.state)}
@@ -1209,7 +1146,7 @@ class DaemonFileTest(unittest.TestCase):
         return json.loads(done.stdout.strip().splitlines()[-1])
 
     def test_a_mesh_file_is_read_in_the_command_and_again_when_it_changes(self) -> None:
-        # Drawn in software in the command's own process, read by its reader each time: no render process.
+        # Drawn in software in the command's own process, read by its reader each time.
         write_stl(self.folder / "part.stl", box_soup((20, 10, 4)))
         first = self.snapshot("first.png")
         self.assertEqual((first["renderer"], first["kind"], "process" in first), ("software", "stl", False))
@@ -1223,16 +1160,17 @@ class DaemonFileTest(unittest.TestCase):
         self.assertEqual({path.suffix or path.name for path in self.state.iterdir()},
                          {".port", ".lock"} if os.name == "nt" else {".door", ".lock", "clients"})
 
-    def test_a_drawing_is_read_by_the_server_s_reader_and_drawn_as_it_is_drawn_here(self) -> None:
-        # A DXF's drawing is read by the daemon's reader process (cad-occt) and handed to its render process, which
-        # draws the picture a snapshot drawn in its own process draws; a file the core does not read as a DXF is
-        # refused in the core's one line, of the file.
+    def test_a_drawing_is_drawn_in_the_command_as_it_is_drawn_here(self) -> None:
+        # A DXF's drawing is read by cad-occt in the command's own process and drawn there, the picture a snapshot
+        # drawn with daemon=False draws; a file the core does not read as a DXF is refused in the core's one line,
+        # of the file.
         (self.folder / "plate.dxf").write_text(DXF, encoding="ascii")
         done = self.cli("snapshot", "plate.dxf", "daemon.png", "--width", "200", "--height", "150", "--json")
         self.assertEqual(done.returncode, 0, done.stderr)
         report = json.loads(done.stdout.strip().splitlines()[-1])
-        self.assertEqual((report["kind"], report["texts"], report["fills"]), ("dxf", 1, 1))
-        self.assertIn("openMs", report["timings"])
+        self.assertEqual((report["kind"], report["texts"], report["fills"], report["renderer"]),
+                         ("dxf", 1, 1, "software"))
+        self.assertIn("readMs", report["timings"])
         snapshot(self.folder / "plate.dxf", self.folder / "here.png", size=(200, 150), daemon=False)
         self.assertEqual(pixels((self.folder / "daemon.png").read_bytes()).tolist(),
                          pixels((self.folder / "here.png").read_bytes()).tolist())

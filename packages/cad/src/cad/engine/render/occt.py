@@ -1,16 +1,10 @@
-"""PROTOTYPE: an engine document drawn by OCCT's own OpenGL renderer, from the engine's meshes.
-
-``python -m cad.engine.render.occt DOC.xbf OUT.png [--display MODE|JSON] [--camera C|JSON] [--grid]
-[--preview] [--pose NAME|JSON] [--explode AMOUNT] [--annotation FILE] [--measurements FILE]
-[--path-trace N] [--mesh-cache DIR] [--width W --height H] [--json]``
-
-The flags are ``cad snapshot``'s where it has them, and mean what the viewer means:
+"""What a still of an engine document shows, and how: the scene's decisions, which the software
+renderer's scene (``core.CoreScene``) draws. Named for the OCCT viewer whose numbers it keeps --
+its camera's scale and field of view (``occt_scale``, ``occt_fov``), its polygon offsets -- so a
+still is the picture the viewer's own look gives.
 
 - The document is read (``document.Loaded``: structure, names, colours, the mechanism) and every
-  part's mesh is the engine's XBM buffer -- its mesher's (``meshes.engine_meshes``), or a folder of them -- turned into
-  triangulation-only faces and polygon edges (``shapes.py``). OCCT meshes nothing.
-- One presentation per part and look (``AIS_Shape``), placed per instance by
-  ``AIS_ConnectedInteractive``: an instance shares its part's arrays, as the viewer's instances do.
+  part's mesh is the engine's XBM buffer, its face groups by paint (``core.part_meshes``).
 - Modes as the viewer's Display menu (``viewSettings.js``): solid (faces and every CAD edge),
   shaded (faces), parts (solid, each instance a colour of the workbench palette), xray (faces at
   0.22 opacity, every edge over them), hidden-line (faces in the backdrop's colour hiding the edges
@@ -21,27 +15,21 @@ The flags are ``cad snapshot``'s where it has them, and mean what the viewer mea
 - Camera as the snapshot page's (``renderMeshScene.js``): a preset's or ``az:el``'s direction,
   orthographic with the tight frame (every placed vertex projected, padding 0.04), or perspective
   (``display.camera.projection``, 48 degrees, the same tight fit); or a prompt view's camera
-  (``{position, target, up, orthographicHalfHeight}``, JSON or a file), placed as it is.
-- ``--pose``: the engine's forward kinematics (``mechanism.posed_structure``); ``--explode``: the
-  viewer's own explode layout (``explode.py``); ``display.clip``: an OCCT clip plane, its cut
-  capped as the viewer caps it (``clip.py``); ``--annotation`` and ``--measurements``: the
-  snapshot job's ``annotation`` and ``measurements`` data, drawn as the viewer draws them:
-  strokes as screen-width strips, a text mark's words (the viewer's face, set and rasterised as
-  its canvas is, ``text.py``) on its quad, Measure's dimensions painted over the frame in screen
-  space (``overlay.py``).
-- ``--preview``: physically based raster (PBR, an image-based environment, a key light with
-  shadows on a floor that runs past the frame, the backdrop the floor's own colour as drawn, so
-  the two meet without an edge), a part with a material in the material the modes draw it in
-  (``finish.py``); ``--path-trace N``: OCCT's path tracer, N samples.
+  (``{position, target, up, orthographicHalfHeight}``), placed as it is.
+- The pose: the engine's forward kinematics (``mechanism.posed_structure``); Explode: the
+  viewer's own explode layout (``explode.py``); ``display.clip``: a plane, its cut capped as the
+  viewer caps it (``clip.py``); the annotation and the measurements drawn as the viewer draws
+  them: strokes as screen-width strips, a text mark's words (the viewer's face, set and rasterised
+  as its canvas is, ``text.py``) on its quad, Measure's dimensions painted over the frame in
+  screen space (``overlay.py``).
+- Preview: physically based shading, an image-based environment, a key light with shadows on a
+  floor that runs past the frame, the backdrop the floor's own colour as drawn, so the two meet
+  without an edge; a part with a material in the material the modes draw it in (``finish.py``).
 """
 
 from __future__ import annotations
 
-import argparse
-import json
 import math
-import os
-import sys
 import time
 from pathlib import Path
 from typing import Any
@@ -49,9 +37,8 @@ from typing import Any
 import numpy as np
 
 from cad.engine.mesh_format import Mesh
-from cad.engine.render.context import Canvas
 from cad.engine.render.look import LOOK
-from cad.engine.render.shapes import LINES, FaceGroup, prototype_shapes
+from cad.engine.render.shapes import LINES, FaceGroup
 
 MODES = ("solid", "shaded", "parts", "xray", "hidden-line", "wireframe")
 #: The robot descriptions (``formats.robot``): their link meshes draw no edges where the faces are lit.
@@ -125,29 +112,8 @@ def vertical_fov(aspect: float, focal_length: float = FOCAL_LENGTH) -> float:
     return math.degrees(2 * math.atan(0.5 * (35.0 / max(aspect, 1.0)) / focal_length))
 
 
-def _color(value: Any) -> Any:
-    """A ``#rrggbb`` (sRGB, as CSS) or an rgb(a) tuple (linear, as the document and three hold it)."""
-    from OCP.Quantity import Quantity_Color, Quantity_TOC_RGB, Quantity_TOC_sRGB
-
-    if isinstance(value, str):
-        value = value.lstrip("#")
-        value = [int(value[i:i + 2], 16) / 255 for i in (0, 2, 4)]
-        return Quantity_Color(float(value[0]), float(value[1]), float(value[2]), Quantity_TOC_sRGB)
-    return Quantity_Color(float(value[0]), float(value[1]), float(value[2]), Quantity_TOC_RGB)
-
-
 def _matrix(values: list[float]) -> np.ndarray:
     return np.array(values, float).reshape(4, 4).T  # column-major, as WebGL reads it
-
-
-def _trsf(matrix: np.ndarray) -> Any:
-    from OCP.gp import gp_Trsf
-
-    trsf = gp_Trsf()
-    m = matrix
-    trsf.SetValues(m[0, 0], m[0, 1], m[0, 2], m[0, 3], m[1, 0], m[1, 1], m[1, 2], m[1, 3],
-                   m[2, 0], m[2, 1], m[2, 2], m[2, 3])
-    return trsf
 
 
 def direction_of(camera: str) -> tuple[np.ndarray, np.ndarray]:
@@ -182,9 +148,11 @@ def camera_in_millimetres(camera: dict[str, Any], factor: float) -> dict[str, An
 
 
 class Scene:
-    """A document on a canvas: its parts as shapes, one presentation per part and look, an
-    instance a connected object of it. ``parts``: each prototype's ``prototype_shapes`` already
-    made, by index (a warm renderer's, ``service.py``), else made here."""
+    """A document on a canvas, as the stills decide what to draw of it: what ``show`` shows (``plan``), where
+    ``frame`` puts the camera, the ink, Measure, Explode and Preview's studio. How it is put up and drawn --
+    ``_canvas``, ``_part``, ``_put_up``, ``_clip``, ``aim``, ``project``, ``_stage``, ``_depth`` and the rest
+    -- is the renderer's scene's (``core.CoreScene``). ``parts``: each prototype's face groups
+    (``core.part_meshes``) already made, by index (``service.Held``), else made here."""
 
     def __init__(self, path: Path, buffers: dict[str, bytes], *, size: tuple[int, int] = (1600, 1200),
                  structure: dict[str, Any] | None = None, pose: Any = None, parts: list[Any] | None = None) -> None:
@@ -243,7 +211,6 @@ class Scene:
         self.fonts: set[str] = set()  # the faces the words of the frame were set in (text.face_source)
         self.stage: list[Any] = []  # Preview's studio: its floor and the floor's shadow
         self.studio = False
-        self.traced = False  # Preview drawn by OCCT's path tracer, which tone-maps its own frame
         self.behind: tuple[float, ...] | None = None  # the flat colour behind the model (``backdrop``); None: its own
         self.staged = b""  # the placements its shadow was baked for
         self.mode = None
@@ -252,112 +219,7 @@ class Scene:
         self.colour_only = False  # the view's rig: X-ray's colour-only one, else the look's own
         self._setup_view()
 
-    # --- the view ------------------------------------------------------------------------
-
-    def _canvas(self, size: tuple[int, int]) -> Any:
-        """What the scene is drawn on: an OpenGL canvas of ``size`` (``context.Canvas``)."""
-        return Canvas(*size)
-
-    @staticmethod
-    def _part(prototype: dict[str, Any], mesh: Mesh) -> Any:
-        """A prototype's faces by group and its edges by class, as this renderer draws them: OCCT shapes."""
-        return prototype_shapes(prototype, mesh)
-
-    def _setup_view(self) -> None:
-        from cad.engine.render.finish import put_up
-
-        view = self.canvas.view
-        viewer = self.canvas.viewer
-        self.lights = put_up(view, viewer, _color(BACKGROUND))  # the look's PBR rig: its key, its environment
-        params = view.ChangeRenderingParams()
-        params.NbMsaaSamples = 8
-        drawer = self.canvas.context.DefaultDrawer()
-        drawer.SetAutoTriangulation(False)  # never mesh: every face carries the engine's triangles
-        drawer.SetFaceBoundaryDraw(False)
-        # The Top layer holds the annotation's ink: tested against the model's depth, writing none,
-        # as the viewer's ink is (``annotation.js``: depthTest, no depthWrite, after the model).
-        from OCP.Graphic3d import Graphic3d_ZLayerId_Top
-
-        settings = viewer.ZLayerSettings(Graphic3d_ZLayerId_Top)
-        settings.SetEnableDepthTest(True)
-        settings.SetEnableDepthWrite(False)
-        viewer.SetZLayerSettings(Graphic3d_ZLayerId_Top, settings)
-
-    def _rig(self, colour_only: bool) -> None:
-        """The view lit for what is shown: X-ray's colour-only rig (Phong, ``finish.put_up_colour_only``)
-        or the look's own (PBR, ``finish.put_up``), the lights of the other taken down."""
-        if colour_only == self.colour_only:
-            return
-        from cad.engine.render.finish import put_up, put_up_colour_only
-
-        view, viewer = self.canvas.view, self.canvas.viewer
-        for light in self.lights:
-            viewer.DelLight(light)
-        self.lights = put_up_colour_only(view, viewer) if colour_only else put_up(view, viewer, _color(BACKGROUND))
-        self.colour_only = colour_only
-
     # --- sources: one presentation per part and look ----------------------------------------
-
-    def _material(self, rgba: Any, look: str) -> Any:
-        from OCP.Graphic3d import Graphic3d_MaterialAspect, Graphic3d_NameOfMaterial, Graphic3d_PBRMaterial
-        from OCP.Quantity import Quantity_ColorRGBA
-
-        material = Graphic3d_MaterialAspect(Graphic3d_NameOfMaterial.Graphic3d_NameOfMaterial_Plastified)
-        color = _color(rgba[:3] if rgba is not None and not isinstance(rgba, str) else (rgba or DEFAULT_FILL))
-        material.SetColor(color)
-        material.SetAmbientColor(color)
-        material.SetDiffuseColor(color)
-        material.SetSpecularColor(_color((LOOK.xray.specular,) * 3))
-        material.SetShininess(LOOK.xray.shininess)
-        pbr = Graphic3d_PBRMaterial()
-        pbr.SetColor(Quantity_ColorRGBA(color, 1.0))
-        pbr.SetMetallic(0.0)
-        pbr.SetRoughness(0.5)
-        material.SetPBRMaterial(pbr)
-        return material, color
-
-    def _faces(self, index: int, group: Any, rgba: Any, look: str) -> Any:
-        # Hidden-line's faces are the backdrop's colour, so one drawn on another colour is another source.
-        key = ("faces", index, group, rgba, look, self.background if look == "hidden" else None)
-        found = self.sources.get(key)
-        if found is not None:
-            return found
-        from OCP.AIS import AIS_Shape
-        from OCP.Aspect import Aspect_PolygonOffsetMode
-        from OCP.Graphic3d import Graphic3d_TypeOfShadingModel
-
-        source = AIS_Shape(self.parts[index].faces[group])
-        from cad.engine.render.finish import face_material, linear
-
-        fill = isinstance(rgba, str)  # a fill (Parts) paints over a part's texture as over its colour
-        own = None if isinstance(rgba, str) else self._material_of(index, group)
-        if look in ("hidden", "xray") or (look == "pbr" and own is None):
-            # Hidden line's faces hide what is behind them whatever their finish (the viewer's are
-            # depth alone), so they are opaque; X-ray's are the colour-only model's, a material its
-            # colour alone (``look.py``), drawn by Phong; Preview's surface without a material is its own.
-            material, color = self._material(rgba, look)
-        else:  # the part's material as the look draws it (``finish.py``): in Preview as in the modes
-            if isinstance(rgba, str):  # a fill (Parts) keeps the part's opacity, as the viewer's does
-                part = self.prototypes[index].get("color") or ()
-                rgba = (*linear(rgba), float(part[3]) if len(part) > 3 else 1.0)
-            material, color = face_material(rgba, own)
-        source.SetMaterial(material)
-        source.SetColor(color)
-        aspect = source.Attributes().ShadingAspect().Aspect()
-        see_through = look == "xray" or (look != "hidden" and material.Alpha() < 1)
-        aspect.SetPolygonOffsets(Aspect_PolygonOffsetMode.Aspect_POM_Fill,
-                                 *(SEE_THROUGH_OFFSET if see_through else EDGES_WIN_OFFSET))
-        texture = self.parts[index].textures.get(group) if look in ("lit", "pbr") and not fill else None
-        if texture is not None:  # a GLB's base colour texture, over its material's colour
-            aspect.SetTextureSet(texture)
-            aspect.SetTextureMapOn(True)
-        if look == "hidden":
-            source.SetColor(_color(self.background or BACKGROUND))
-            aspect.SetShadingModel(Graphic3d_TypeOfShadingModel.Graphic3d_TypeOfShadingModel_Unlit)
-        elif look == "xray":
-            source.SetTransparency(1 - LOOK.mode("xray").opacity)
-        self.sources[key] = source
-        return source
 
     def _material_of(self, index: int, group: Any) -> Any:
         """The structure's material for a part's face group: the part's, or a paint's own."""
@@ -369,18 +231,6 @@ class Scene:
         paints = prototype.get("faceMaterials") or {}
         ordinal = next((key for key, value in (prototype.get("faceColors") or {}).items() if tuple(value) == group), None)
         return paints.get(ordinal)  # a paint without a material of its own is its colour alone, as the viewer's
-
-    def _edges(self, index: int, line: str) -> Any:
-        key = ("edges", index, line)
-        found = self.sources.get(key)
-        if found is None:
-            from OCP.AIS import AIS_Shape
-
-            found = AIS_Shape(self.parts[index].edges[line])
-            found.SetColor(_color(EDGE[line]))
-            found.SetWidth(LOOK.edge_width)
-            self.sources[key] = found
-        return found
 
     # --- what is shown ----------------------------------------------------------------------
 
@@ -447,37 +297,6 @@ class Scene:
                         found.append(("edges", index, p, line, None))
         return found
 
-    def _take_down(self) -> None:
-        """What the last ``show`` put up, taken away."""
-        context = self.canvas.context
-        for shown in self.shown:
-            context.Remove(shown, False)
-        self.shown = []
-
-    def _put_up(self, plan: list[tuple[str, int, int, Any, Any]], look: str) -> None:
-        """``plan`` shown in OCCT: one connected object per item, placed, of its part's presentation for its
-        look; X-ray's and Wireframe's edges in the Topmost layer."""
-        from OCP.AIS import AIS_ConnectedInteractive
-        from OCP.Graphic3d import Graphic3d_ZLayerId_Topmost
-
-        context = self.canvas.context
-        on_top = self.mode in ("xray", "wireframe")
-        placed: dict[int, Any] = {}
-        for kind, index, p, which, color in plan:
-            trsf = placed.get(index)
-            if trsf is None:
-                trsf = placed[index] = _trsf(self.placement(index))
-            connected = AIS_ConnectedInteractive()
-            if kind == "faces":
-                connected.Connect(self._faces(p, which, color, look), trsf)
-                context.Display(connected, 1, -1, False)
-            else:
-                connected.Connect(self._edges(p, which), trsf)
-                context.Display(connected, 0, -1, False)
-                if on_top:
-                    context.SetZLayer(connected, Graphic3d_ZLayerId_Topmost)
-            self.shown.append(connected)
-
     # --- clip --------------------------------------------------------------------------------
 
     def rest_bounds(self) -> tuple[np.ndarray, np.ndarray]:
@@ -486,14 +305,6 @@ class Scene:
         boxes = [placed_box(self.boxes[i["prototype"]], m) for i, m in zip(self.rest_structure["instances"], self.rest)
                  if i["prototype"] in self.boxes]
         return np.min([b[0] for b in boxes], 0), np.max([b[1] for b in boxes], 0)
-
-    def _clip(self, clip: dict[str, Any] | None) -> None:
-        """``display.clip``: one plane along an axis, at ``at`` (else the middle of the model at
-        rest), keeping the lower side (``invert`` the upper), its cut capped as the viewer caps it
-        (``clip.py``)."""
-        from cad.engine.render import clip as section
-
-        section.apply(self, clip)
 
     # --- camera ------------------------------------------------------------------------------
 
@@ -526,31 +337,6 @@ class Scene:
             scale = 2 * float(camera["orthographicHalfHeight"]) / float(camera.get("zoom") or 1.0)
         return self.aim({"fov": vertical_fov(aspect, focal_length), "direction": d, "up": screen_up, "right": right,
                          "eye": eye, "target": target, "projection": projection, "scale": scale})
-
-    def aim(self, camera: dict[str, Any]) -> dict[str, Any]:
-        """The view's camera set to ``camera`` (``frame``'s record: eye, target, up, the projection, the
-        orthographic view's height ``scale`` or the vertical field of view ``fov``, for this picture's
-        aspect), its near and far fitted to what is shown; kept as ``self.camera``, which it answers."""
-        from OCP.gp import gp_Dir, gp_Pnt
-        from OCP.Graphic3d import Graphic3d_Camera
-
-        aspect = self.canvas.width / self.canvas.height
-        cam = self.canvas.view.Camera()
-        cam.SetAspect(aspect)  # the picture's, so what projects through the camera lands where it is drawn
-        if camera["projection"] == "perspective":
-            cam.SetProjectionType(Graphic3d_Camera.Projection_e.Projection_Perspective)
-            cam.SetFOVy(occt_fov(camera["fov"], aspect))
-        else:
-            cam.SetProjectionType(Graphic3d_Camera.Projection_e.Projection_Orthographic)
-        cam.SetEyeAndCenter(gp_Pnt(*map(float, camera["eye"])), gp_Pnt(*map(float, camera["target"])))
-        cam.SetUp(gp_Dir(*map(float, camera["up"])))
-        if camera["scale"] is not None:
-            cam.SetScale(occt_scale(camera["scale"], aspect))
-        self.canvas.view.ZFitAll(1.0)
-        self.camera = camera
-        if self.studio:
-            self._studio_backdrop()  # the sweep's shading follows the camera
-        return self.camera
 
     def box_corners(self) -> np.ndarray:
         """The eight corners of the box of every part drawn, placed (``fitOrthographicCamera``'s fit)."""
@@ -610,24 +396,7 @@ class Scene:
         return self.aim({"fov": fov, "direction": d, "up": screen_up, "right": right, "eye": eye, "target": target,
                          "projection": projection, "scale": scale})
 
-    def project(self, points: np.ndarray) -> np.ndarray:
-        """World points to output pixels (x right, y down), through OCCT's own camera."""
-        from OCP.gp import gp_Pnt
-
-        cam = self.canvas.view.Camera()
-        out = []
-        for point in points:
-            projected = cam.Project(gp_Pnt(*map(float, point)))  # normalized device coordinates
-            out.append(((projected.X() + 1) / 2 * self.canvas.width, (1 - projected.Y()) / 2 * self.canvas.height))
-        return np.array(out)
-
     # --- grid, explode, overlays -----------------------------------------------------------------
-
-    def grid(self, on: bool = True) -> float:
-        """The viewer's measuring grid for the camera framed (``grid.py``; after ``frame``), or none."""
-        from cad.engine.render import grid
-
-        return grid.show(self, on)
 
     def explode(self, amount: float) -> float:
         from cad.engine.render.explode import offsets
@@ -636,20 +405,6 @@ class Scene:
         self.offsets = offsets(self.structure, [self.meshes[p["key"]] for p in self.prototypes], self.matrices,
                                amount) if amount > 0 else {}
         return time.perf_counter() - clock
-
-    def clear_overlays(self, keep: Any = ()) -> None:
-        """Every overlay gone but ``keep``'s (what is shown for good: Preview's floor)."""
-        for shown in self.overlays:
-            if not any(shown is kept for kept in keep):
-                self.canvas.context.Remove(shown, False)
-        self.overlays = [shown for shown in self.overlays if any(shown is kept for kept in keep)]
-        for structure in self.structures:
-            structure.Erase()
-            structure.Remove()
-        self.structures = []
-        self.text_quads = []
-        self.screen_marks = []
-        self.fonts = set()
 
     def _pixel_size(self, point: np.ndarray) -> float:
         """World millimetres per output pixel at ``point`` for the camera framed."""
@@ -692,48 +447,12 @@ class Scene:
         triangles.append(np.stack([np.repeat(centres, rim), (first + k).ravel(), (first + (k + 1) % rim).ravel()], 1))
         self._ink(np.vstack([quads, discs, points]), np.concatenate(triangles), color)
 
-    def _ink(self, nodes: np.ndarray, triangles: np.ndarray, color: str) -> None:
-        """Triangles of the ink (``nodes`` (n, 3), 0-based ``triangles`` (m, 3)), unlit in ``color``, in the Top
-        layer: tested against the model's depth, writing none."""
-        from OCP.AIS import AIS_Shape
-        from OCP.Graphic3d import Graphic3d_TypeOfShadingModel, Graphic3d_ZLayerId_Top
-
-        from cad.engine.render.shapes import craft, read
-
-        compound = read(craft([(nodes, triangles, None)], {}))
-        shown = AIS_Shape(compound)
-        shown.SetColor(_color(color))
-        aspect = shown.Attributes().ShadingAspect().Aspect()
-        aspect.SetShadingModel(Graphic3d_TypeOfShadingModel.Graphic3d_TypeOfShadingModel_Unlit)
-        self.canvas.context.Display(shown, 1, -1, False)
-        self.canvas.context.SetZLayer(shown, Graphic3d_ZLayerId_Top)
-        self.overlays.append(shown)
-
     def _polyline(self, points: np.ndarray, color: str, width: float, closed: bool = False,
                   widths: Any = None) -> None:
         if width > 1.5 and getattr(self, "camera", None) is not None:
             self._ribbon(points, color, width, closed, widths)
             return
         self._line(points, color, width, closed)
-
-    def _line(self, points: np.ndarray, color: str, width: float, closed: bool) -> None:
-        """A polyline of the ink as a GL line ``width`` wide, in the Top layer."""
-        from OCP.AIS import AIS_Shape
-        from OCP.BRepBuilderAPI import BRepBuilderAPI_MakePolygon
-        from OCP.Graphic3d import Graphic3d_ZLayerId_Top
-        from OCP.gp import gp_Pnt
-
-        polygon = BRepBuilderAPI_MakePolygon()
-        for point in points:
-            polygon.Add(gp_Pnt(*map(float, point)))
-        if closed:
-            polygon.Close()
-        shown = AIS_Shape(polygon.Wire())
-        shown.SetColor(_color(color))
-        shown.SetWidth(width)
-        self.canvas.context.Display(shown, 0, -1, False)
-        self.canvas.context.SetZLayer(shown, Graphic3d_ZLayerId_Top)
-        self.overlays.append(shown)
 
     def _text_quad(self, corners: np.ndarray, mark: dict[str, Any]) -> None:
         """A text mark as the viewer draws it (``annotation.js``): its words on the viewer's
@@ -749,53 +468,6 @@ class Scene:
         self.fonts.add(face(500, float(mark.get("fontPx", 14)) * TEXT_SCALE).name)
         self._quad(np.asarray(corners, float), picture)
         self.text_quads.append((np.asarray(corners, float), mark["color"]))
-
-    def _quad(self, corners: np.ndarray, picture: np.ndarray) -> None:
-        """``picture`` (RGBA bytes, sRGB, rows top first) on the quad of ``corners``, as ``_text_quad`` says."""
-        from OCP.Aspect import Aspect_InteriorStyle
-        from OCP.Graphic3d import (Graphic3d_AlphaMode, Graphic3d_ArrayOfTriangles, Graphic3d_AspectFillArea3d,
-                                   Graphic3d_Group, Graphic3d_LevelOfTextureAnisotropy, Graphic3d_Structure,
-                                   Graphic3d_Texture2D, Graphic3d_TypeOfBackfacingModel, Graphic3d_TypeOfShadingModel,
-                                   Graphic3d_TypeOfTextureFilter, Graphic3d_ZLayerId_Top)
-        from OCP.Image import Image_Format, Image_PixMap
-        from OCP.Quantity import Quantity_Color, Quantity_ColorRGBA, Quantity_TOC_RGB
-        from OCP.gp import gp_Pnt, gp_Pnt2d
-
-        height, width = picture.shape[:2]
-        pixmap = Image_PixMap()
-        pixmap.InitZero(Image_Format.Image_Format_RGBA, width, height)
-        ys, xs = np.nonzero(picture[..., 3])
-        # The canvas's bytes as they are (sRGB colour, straight alpha): OCCT reads a colour
-        # texture's bytes as sRGB, as three reads a canvas texture marked SRGBColorSpace.
-        for x, y, (r, g, b, a) in zip(xs.tolist(), ys.tolist(), (picture[ys, xs] / 255.0).tolist()):
-            pixmap.SetPixelColor(x, y, Quantity_ColorRGBA(r, g, b, a), False)
-        texture = Graphic3d_Texture2D(pixmap)
-        params = texture.GetParams()
-        params.SetFilter(Graphic3d_TypeOfTextureFilter.Graphic3d_TOTF_TRILINEAR)
-        params.SetAnisoFilter(Graphic3d_LevelOfTextureAnisotropy.Graphic3d_LOTA_OFF)
-        params.SetRepeat(False)
-        params.SetModulate(True)
-        texture.SetMipmapsGeneration(True)
-        triangles = Graphic3d_ArrayOfTriangles(4, 6, False, False, True)
-        for point, (u, v) in zip(corners, ((0.0, 1.0), (1.0, 1.0), (1.0, 0.0), (0.0, 0.0))):
-            triangles.AddVertex(gp_Pnt(*map(float, point)), gp_Pnt2d(u, v))
-        triangles.AddEdges(1, 2, 3)
-        triangles.AddEdges(1, 3, 4)
-        aspect = Graphic3d_AspectFillArea3d()
-        aspect.SetInteriorStyle(Aspect_InteriorStyle.Aspect_IS_SOLID)
-        aspect.SetShadingModel(Graphic3d_TypeOfShadingModel.Graphic3d_TypeOfShadingModel_Unlit)
-        aspect.SetInteriorColor(Quantity_ColorRGBA(Quantity_Color(1, 1, 1, Quantity_TOC_RGB), 1.0))
-        aspect.SetAlphaMode(Graphic3d_AlphaMode.Graphic3d_AlphaMode_Blend, 0.5)
-        aspect.SetFaceCulling(Graphic3d_TypeOfBackfacingModel.Graphic3d_TypeOfBackfacingModel_DoubleSided)
-        aspect.SetTextureMap(texture)
-        aspect.SetTextureMapOn(True)
-        structure = Graphic3d_Structure(self.canvas.viewer.StructureManager())
-        group = structure.NewGroup()
-        group.SetGroupPrimitivesAspect(aspect)
-        Graphic3d_Group.AddPrimitiveArray(group, triangles)
-        structure.SetZLayer(Graphic3d_ZLayerId_Top)
-        structure.Display()
-        self.structures.append(structure)
 
     def annotate(self, annotation: dict[str, Any]) -> list[np.ndarray]:
         """The viewer's annotation data drawn: each mark's points in its part's frame (``part``:
@@ -843,92 +515,6 @@ class Scene:
 
     # --- preview ------------------------------------------------------------------------------
 
-    def _structure(self, triangles: Any, aspect: Any, priority: Any) -> Any:
-        """A presentation below AIS (``Graphic3d_Structure``) of ``triangles`` in ``aspect``, in the
-        default layer, infinite to the view (no fit, no shadow frame takes it), never cut by Clip
-        (the viewer's studio is whole whatever its Clip cuts)."""
-        from OCP.Graphic3d import Graphic3d_Group, Graphic3d_Structure
-
-        from cad.engine.render.grid import unclipped
-
-        structure = Graphic3d_Structure(self.canvas.viewer.StructureManager())
-        group = structure.NewGroup()
-        group.SetGroupPrimitivesAspect(aspect)
-        Graphic3d_Group.AddPrimitiveArray(group, triangles)
-        structure.SetClipPlanes(unclipped())
-        structure.SetInfiniteState(True)
-        structure.SetDisplayPriority(priority)
-        structure.Display()
-        self.stage.append(structure)
-        return structure
-
-    @staticmethod
-    def _unlit(texture: Any = None) -> Any:
-        """An unlit, two-sided, alpha-blended look (by vertex colour, or by ``texture``)."""
-        from OCP.Aspect import Aspect_InteriorStyle
-        from OCP.Graphic3d import (Graphic3d_AlphaMode, Graphic3d_AspectFillArea3d, Graphic3d_TypeOfBackfacingModel,
-                                   Graphic3d_TypeOfShadingModel)
-        from OCP.Quantity import Quantity_Color, Quantity_ColorRGBA, Quantity_TOC_RGB
-
-        aspect = Graphic3d_AspectFillArea3d()
-        aspect.SetInteriorStyle(Aspect_InteriorStyle.Aspect_IS_SOLID)
-        aspect.SetShadingModel(Graphic3d_TypeOfShadingModel.Graphic3d_TypeOfShadingModel_Unlit)
-        aspect.SetInteriorColor(Quantity_ColorRGBA(Quantity_Color(1, 1, 1, Quantity_TOC_RGB), 1.0))
-        aspect.SetAlphaMode(Graphic3d_AlphaMode.Graphic3d_AlphaMode_Blend, 0.5)
-        aspect.SetFaceCulling(Graphic3d_TypeOfBackfacingModel.Graphic3d_TypeOfBackfacingModel_DoubleSided)
-        if texture is not None:
-            aspect.SetTextureMap(texture)
-            aspect.SetTextureMapOn(True)
-        return aspect
-
-    @staticmethod
-    def _texture(picture: np.ndarray, *, smooth: bool = True) -> Any:
-        """``picture`` (rows top first, RGB or RGBA bytes, sRGB) as an OCCT texture, filtered."""
-        from OCP.Graphic3d import Graphic3d_Texture2D, Graphic3d_TypeOfTextureFilter
-        from OCP.Image import Image_Format, Image_PixMap
-        from OCP.Quantity import Quantity_ColorRGBA
-
-        height, width, depth = picture.shape
-        pixmap = Image_PixMap()
-        pixmap.InitZero(Image_Format.Image_Format_RGBA if depth == 4 else Image_Format.Image_Format_RGB, width, height)
-        values = picture.astype(np.float64) / 255.0
-        if depth == 4:
-            ys, xs = np.nonzero(picture[..., 3])
-        else:
-            ys, xs = np.nonzero(np.ones((height, width), bool))
-        for x, y, value in zip(xs.tolist(), ys.tolist(), values[ys, xs].tolist()):
-            pixmap.SetPixelColor(x, y, Quantity_ColorRGBA(value[0], value[1], value[2], value[3] if depth == 4 else 1.0), False)
-        texture = Graphic3d_Texture2D(pixmap)
-        params = texture.GetParams()
-        params.SetFilter(Graphic3d_TypeOfTextureFilter.Graphic3d_TOTF_BILINEAR if smooth
-                         else Graphic3d_TypeOfTextureFilter.Graphic3d_TOTF_NEAREST)
-        params.SetRepeat(False)
-        params.SetModulate(True)
-        return texture
-
-    def backdrop(self, colour: Any = None) -> None:
-        """What is behind the model, for a picture matted on nothing (``service.matte``): ``colour``
-        (an RGB triple, 0 to 1) flat, or -- None -- the picture's own again: Preview's studio sweep,
-        else the colour it asked for (``background``), else the look's backdrop."""
-        from OCP.Aspect import Aspect_FillMethod, Aspect_GradientFillMethod
-
-        vertical = Aspect_GradientFillMethod.Aspect_GradientFillMethod_Vertical
-        self.behind = None if colour is None else tuple(colour)
-        if colour is None:
-            if self.studio:
-                self._studio_backdrop()
-            else:
-                own = _color(self.background or BACKGROUND)
-                self.canvas.view.SetBgGradientColors(own, own, vertical, False)
-            return
-        if self.studio:
-            picture = np.broadcast_to(np.rint(np.asarray(colour, float) * 255).astype(np.uint8), (2, 2, 3))
-            graphic = self.canvas.view.View()
-            graphic.SetBackgroundImage(self._texture(np.ascontiguousarray(picture), smooth=False), False)
-            graphic.SetBackgroundImageStyle(Aspect_FillMethod.Aspect_FM_STRETCH)
-        else:
-            self.canvas.view.SetBgGradientColors(_color(tuple(colour)), _color(tuple(colour)), vertical, False)
-
     def _studio_backdrop(self) -> None:
         """The viewer's backdrop (``studioBackdrop.js``) behind everything, for the camera framed:
         its colour lifted toward white behind the middle of the frame (a little above it), shaded
@@ -962,16 +548,6 @@ class Scene:
         colour = base + (1 - base) * (BACKDROP_LIFT * glow * glow)[..., None]
         colour = colour * (1 - shade * np.clip(corner + BACKDROP_WALL * wall, 0, 1))[..., None]
         self._behind(np.rint(np.clip(colour, 0, 1) * 255).astype(np.uint8))
-
-    def _behind(self, picture: np.ndarray) -> None:
-        """``picture`` (RGB bytes, rows top first) stretched over the view behind everything: Preview's backdrop."""
-        from OCP.Aspect import Aspect_FillMethod
-
-        # Shown behind the model, not lighting it: the image-based light stays the one baked from
-        # the environment's cube map (V3d_View.SetBackgroundImage would bake it again from this).
-        graphic = self.canvas.view.View()
-        graphic.SetBackgroundImage(self._texture(picture), False)
-        graphic.SetBackgroundImageStyle(Aspect_FillMethod.Aspect_FM_STRETCH)
 
     def _studio_place(self) -> dict[str, Any]:
         """Where the viewer's studio puts its floor and its shadow (``updateGround``): the floor at
@@ -1030,80 +606,6 @@ class Scene:
                 triangles.append((inner + segment, outer_ring + segment, outer_ring + following))
                 triangles.append((inner + segment, outer_ring + following, inner + following))
         self._stage(nodes, triangles, colours=colours, below=True)
-
-    def _stage(self, nodes: list[tuple], triangles: list[tuple], *, colours: list[tuple] | None = None,
-               texels: list[tuple] | None = None, picture: np.ndarray | None = None, below: bool = False) -> None:
-        """Triangles of Preview's studio (its floor, the floor's shadow) shown: ``nodes``, 0-based ``triangles``, each
-        node's RGBA bytes (``colours``) or texture coordinates (``texels``) into ``picture``; unlit, blended, below the
-        model's display priority (``below``) or at its own, never cut (``_structure``)."""
-        from OCP.Graphic3d import Graphic3d_ArrayOfTriangles, Graphic3d_DisplayPriority
-        from OCP.collections import Vec4_uint8_t
-        from OCP.gp import gp_Pnt, gp_Pnt2d
-
-        array = Graphic3d_ArrayOfTriangles(len(nodes), 3 * len(triangles), False, colours is not None,
-                                           texels is not None)
-        for at, node in enumerate(nodes):
-            if colours is not None:
-                array.AddVertex(gp_Pnt(*node), Vec4_uint8_t(*colours[at]))
-            elif texels is not None:
-                array.AddVertex(gp_Pnt(*node), gp_Pnt2d(*texels[at]))
-            else:
-                array.AddVertex(gp_Pnt(*node))
-        for a, b, c in triangles:
-            array.AddEdges(a + 1, b + 1, c + 1)
-        priority = (Graphic3d_DisplayPriority.Graphic3d_DisplayPriority_Below if below
-                    else Graphic3d_DisplayPriority.Graphic3d_DisplayPriority_Normal)
-        self._structure(array, self._unlit(None if picture is None else self._texture(picture)), priority)
-
-    def _depth(self, eye: Any, target: Any, up: Any, scale: float, size: int, z_range: Any = None,
-               keep_above: float | None = None) -> np.ndarray:
-        """The model's depth (0 near to 1 far; 1 where nothing is) from an orthographic camera, as
-        floats (rows top first): OCCT dumps a depth picture to bytes stretched over its own range,
-        so its two ends are read back as floats and the bytes put back between them. The camera,
-        its depth fit, the clip planes, multisampling and the shadow map are put back after."""
-        from OCP.Graphic3d import (Graphic3d_BufferType, Graphic3d_Camera, Graphic3d_ClipPlane,
-                                   Graphic3d_ZLayerId_Default)
-        from OCP.Image import Image_AlienPixMap
-        from OCP.gp import gp_Dir, gp_Pln, gp_Pnt
-
-        from cad.engine.render.context import pixels
-
-        view = self.canvas.view
-        camera = view.Camera()
-        kept = Graphic3d_Camera(camera)
-        params = view.ChangeRenderingParams()
-        shadows, msaa = params.IsShadowEnabled, params.NbMsaaSamples
-        auto = view.AutoZFitMode()
-        clip = None
-        try:
-            params.IsShadowEnabled = False
-            params.NbMsaaSamples = 0
-            camera.SetProjectionType(Graphic3d_Camera.Projection_e.Projection_Orthographic)
-            camera.SetEyeAndCenter(gp_Pnt(*map(float, eye)), gp_Pnt(*map(float, target)))
-            camera.SetUp(gp_Dir(*map(float, up)))
-            camera.SetScale(float(scale))
-            if z_range is not None:
-                view.SetAutoZFitMode(False)
-                camera.SetZRange(float(z_range[0]), float(z_range[1]))
-            if keep_above is not None:
-                clip = Graphic3d_ClipPlane(gp_Pln(gp_Pnt(0, 0, float(keep_above)), gp_Dir(0, 0, 1)))
-                view.AddClipPlane(clip)
-            image = Image_AlienPixMap()
-            # Up to the default layer: the overlay layers above it clear the depth they draw over.
-            if not view.ToPixMap(image, size, size, Graphic3d_BufferType.Graphic3d_BT_Depth, False,
-                                 Graphic3d_ZLayerId_Default, 0):
-                raise RuntimeError("OCCT drew no depth")
-            levels = pixels(image)[..., 0].astype(np.float64)
-            low_at, high_at = np.unravel_index(levels.argmin(), levels.shape), np.unravel_index(levels.argmax(), levels.shape)
-            low = image.PixelColor(int(low_at[1]), int(low_at[0])).GetRGB().Red()
-            high = image.PixelColor(int(high_at[1]), int(high_at[0])).GetRGB().Red()
-            return low + levels / 255.0 * (high - low)
-        finally:
-            if clip is not None:
-                view.RemoveClipPlane(clip)
-            view.SetAutoZFitMode(auto)
-            camera.Copy(kept)
-            params.IsShadowEnabled, params.NbMsaaSamples = shadows, msaa
 
     def _contact_shadow(self, place: dict[str, Any]) -> None:
         """The viewer's floor shadow (``studioContactShadow.js``), baked as it bakes it: the
@@ -1215,102 +717,6 @@ class Scene:
             structure.Remove()
         self.stage = []
 
-    def preview_look(self, path_trace: int = 0) -> float:
-        """Preview's photographic look: PBR raster under an image-based environment and a key
-        light, in the viewer's studio (``_studio``): its white sweep behind, its floor fading into
-        it, the floor's soft shadow baked as the viewer bakes it; or OCCT's path tracer."""
-        from OCP.Graphic3d import (Graphic3d_BSDF, Graphic3d_RenderingMode, Graphic3d_ToneMappingMethod,
-                                   Graphic3d_TypeOfShadingModel)
-        from OCP.Quantity import Quantity_Color, Quantity_TOC_RGB
-        from OCP.V3d import V3d_AmbientLight, V3d_DirectionalLight
-        from OCP.gp import gp_Dir
-
-        clock = time.perf_counter()
-        viewer, view = self.canvas.viewer, self.canvas.view
-        for light in self.lights:
-            viewer.DelLight(light)
-        self.lights = []
-        key = V3d_DirectionalLight(gp_Dir(*(-np.array(KEY_DIRECTION))), Quantity_Color(1, 1, 1, Quantity_TOC_RGB))
-        key.SetIntensity(KEY_ILLUMINANCE)
-        key.SetCastShadows(True)
-        key.SetHeadlight(False)
-        ambient = V3d_AmbientLight(Quantity_Color(1, 1, 1, Quantity_TOC_RGB))
-        ambient.SetIntensity(1.0)
-        viewer.AddLight(key)
-        viewer.SetLightOn(key)
-        viewer.AddLight(ambient)
-        viewer.SetLightOn(ambient)
-        self.lights = [key, ambient]
-        view.SetBackgroundColor(_color((0.93, 0.93, 0.94)))
-        view.SetShadingModel(Graphic3d_TypeOfShadingModel.Graphic3d_TypeOfShadingModel_Pbr)
-        params = view.ChangeRenderingParams()
-        params.ToneMappingMethod = Graphic3d_ToneMappingMethod.Graphic3d_ToneMappingMethod_Filmic  # the path tracer's
-        params.WhitePoint = 1.0
-        # The key's shadow map shades the model only: the floor is unlit, its shadow the baked one.
-        params.IsShadowEnabled = True
-        params.ShadowMapResolution = 4096
-        params.ShadowMapBias = 0.002
-        self._studio()
-        if path_trace:
-            from cad.engine.render import clip as section
-
-            section.withdraw(self)
-            for source in self.sources.values():
-                aspect = source.Attributes().ShadingAspect()
-                face = aspect.Material()
-                face.SetBSDF(Graphic3d_BSDF.CreateMetallicRoughness_s(face.PBRMaterial()))
-                aspect.SetMaterial(face)
-                source.SynchronizeAspects()
-            params.Method = Graphic3d_RenderingMode.Graphic3d_RM_RAYTRACING
-            params.IsGlobalIlluminationEnabled = True
-            params.RaytracingDepth = 8
-            params.IsAntialiasingEnabled = True
-            params.CoherentPathTracingMode = False
-            params.AdaptiveScreenSampling = False
-            params.RadianceClampingValue = 30.0
-            params.TwoSidedBsdfModels = True
-            params.NbMsaaSamples = 0
-            self._studio_backdrop()
-        else:
-            from OCP.Graphic3d import Graphic3d_CubeMapPacked
-
-            # OCCT takes a cube map's texels as colours, at most 1, and multiplies the whole image-based
-            # light by the ambient light: the map holds the radiance over its brightest, the ambient that.
-            from cad.engine.render.finish import cube_pixmap
-
-            pixmap, brightest = cube_pixmap()
-            ambient.SetIntensity(brightest)
-            cubemap = Graphic3d_CubeMapPacked(pixmap)
-            cubemap.SetMipmapsGeneration(True)
-            view.SetBackgroundCubeMap(cubemap, True, False)
-            view.SetImageBasedLighting(True)
-            for name, value in STUDIO_BAKE.items():
-                setattr(params, name, value)
-            view.Redraw()  # bakes the environment's lighting from the cube map
-            self._studio_backdrop()  # in place of the cube map, which only lights
-        self.studio = True
-        self.traced = bool(path_trace)
-        return time.perf_counter() - clock
-
-    def path_trace(self, out: Path, samples: int) -> float:
-        """Accumulate ``samples`` path-traced frames in the view's own frame buffer and write it:
-        ``ToPixMap`` would make a new buffer and start the accumulation over."""
-        from OCP.Graphic3d import Graphic3d_BufferType
-        from OCP.Image import Image_AlienPixMap, Image_Format
-        from OCP.TCollection import TCollection_AsciiString
-
-        clock = time.perf_counter()
-        width, height = self.canvas.width, self.canvas.height
-        graphic = self.canvas.view.View()
-        graphic.SetFBO(graphic.FBOCreate(width, height))
-        for _ in range(samples):
-            self.canvas.view.Redraw()
-        image = Image_AlienPixMap()
-        image.InitZero(Image_Format.Image_Format_RGB, width, height)
-        graphic.BufferDump(image, Graphic3d_BufferType.Graphic3d_BT_RGB)
-        image.Save(TCollection_AsciiString(str(out)))
-        return time.perf_counter() - clock
-
     def _relay_text(self, frame: np.ndarray) -> None:
         """The text marks laid over ``frame`` as three lays them. OCCT blends a transparent quad
         in linear light (its frame buffer is sRGB); three blends the sRGB values themselves (it
@@ -1347,17 +753,6 @@ class Scene:
             cover = np.clip((ratio * weight).sum(-1) / np.maximum(weight.sum(-1), 1e-9), 0, 1)[:, None]
             drawn[touched] = np.rint((ink * cover + under * (1 - cover)) * 255).astype(np.uint8)
 
-    def _bare(self, boxes: list[tuple[int, int, int, int]]) -> list[np.ndarray]:
-        """The frame's pixels in each of ``boxes`` (left, top, right, bottom) drawn without the text quads: a
-        camera tile each (``Canvas.tile``)."""
-        for structure in self.structures:
-            structure.Erase()
-        try:
-            return [self.canvas.tile(x0, y0, x1 - x0, y1 - y0) for x0, y0, x1, y1 in boxes]
-        finally:
-            for structure in self.structures:
-                structure.Display()
-
     def _on_black_and_white(self) -> tuple[np.ndarray, np.ndarray]:
         """The view drawn on black and then on white, each in linear light; its own backdrop is put
         back behind it after."""
@@ -1381,28 +776,6 @@ class Scene:
         # In perspective what the eye sees starts at the eye; an orthographic view looks along its
         # direction from as far back as the scene reaches.
         return bool(eye[2] < place["z"] if camera.get("projection") == "perspective" else eye[2] < target[2])
-
-    def _through(self) -> np.ndarray | None:
-        """The share of the model's light the studio lets through to the camera, a pixel (height,
-        width, 1), for a camera under the floor, which sees the model through it (the viewer's floor
-        is drawn from both sides); None from anywhere else, where the floor is behind the model. The
-        studio is drawn alone on black and on white -- a plane under everything cuts the model away,
-        and no plane cuts the studio (``_structure``) -- and what of the white shows is what it lets
-        through."""
-        from OCP.Graphic3d import Graphic3d_ClipPlane
-        from OCP.gp import gp_Dir, gp_Pln, gp_Pnt
-
-        if not self._under_floor():
-            return None
-        place = self._studio_place()
-        nothing = Graphic3d_ClipPlane(gp_Pln(gp_Pnt(0, 0, place["z"] - place["radius"]), gp_Dir(0, 0, -1)))
-        view = self.canvas.view
-        view.AddClipPlane(nothing)
-        try:
-            black, white = self._on_black_and_white()
-        finally:
-            view.RemoveClipPlane(nothing)
-        return np.clip((white - black).mean(-1, keepdims=True), 0.0, 1.0)
 
     def _tone(self) -> np.ndarray:
         """What Preview's tone mapping adds to a frame of the view, in linear light (height, width, 3).
@@ -1430,7 +803,7 @@ class Scene:
         """What paints over the finished frame (sRGB bytes, in place): the text marks as three lays
         them, Preview's tone mapping (``_tone``, read once for the picture), then Measure's marks;
         None when there is nothing to paint."""
-        toned = self.studio and not self.traced
+        toned = self.studio
         if not (self.text_quads or self.screen_marks or toned):
             return None
         gained: list[np.ndarray] = []
@@ -1451,9 +824,6 @@ class Scene:
                 paint_measurements(frame, self.screen_marks, self.project)
         return paint
 
-    def save(self, out: Path) -> float:
-        return self.canvas.save(str(out), self.painter())
-
 
 # An sRGB byte's linear light.
 _LINEAR = (lambda c: np.where(c <= 0.04045, c / 12.92, ((c + 0.055) / 1.055) ** 2.4))(np.arange(256) / 255.0).astype(np.float32)
@@ -1473,94 +843,3 @@ def neutral(colour: np.ndarray) -> np.ndarray:
     grey = 1.0 - 1.0 / (desaturation * (peak - eased) + 1.0)
     mapped = colour * (eased / np.maximum(peak, 1e-9)) * (1.0 - grey) + eased * grey
     return np.where(peak < start, colour, mapped)
-
-
-# --- the CLI ---------------------------------------------------------------------------------------
-
-
-def _json_arg(text: str | None) -> Any:
-    if text is None:
-        return None
-    text = text.strip()
-    if text.startswith(("{", "[")):
-        return json.loads(text)
-    if text.endswith(".json") and Path(text).is_file():
-        return json.loads(Path(text).read_text())
-    return text
-
-
-def main(argv: list[str] | None = None) -> int:
-    started = time.perf_counter()
-    parser = argparse.ArgumentParser(prog="python -m cad.engine.render.occt")
-    parser.add_argument("document")
-    parser.add_argument("out")
-    parser.add_argument("--display")
-    parser.add_argument("--camera", default="iso")
-    parser.add_argument("--grid", action="store_true")
-    parser.add_argument("--preview", action="store_true")
-    parser.add_argument("--pose")
-    parser.add_argument("--explode", type=float, default=0.0)
-    parser.add_argument("--annotation")
-    parser.add_argument("--measurements")
-    parser.add_argument("--path-trace", type=int, default=0)
-    parser.add_argument("--mesh-cache", help="a folder of the engine's XBM buffers (<key>.xbm); else the engine's mesher's")
-    parser.add_argument("--width", type=int, default=1600)
-    parser.add_argument("--height", type=int, default=1200)
-    parser.add_argument("--json", action="store_true")
-    args = parser.parse_args(argv)
-    display = _json_arg(args.display)
-    display = {"mode": display} if isinstance(display, str) else dict(display or {})
-    timings: dict[str, float] = {}
-    clock = time.perf_counter()
-    from cad.engine.document import Loaded
-
-    loaded = Loaded(Path(args.document))
-    structure = loaded.structure()
-    timings["read_xbf"] = time.perf_counter() - clock
-    clock = time.perf_counter()
-    if args.mesh_cache:
-        from cad.engine.render.meshes import load
-
-        buffers = load(Path(args.mesh_cache), [p["key"] for p in structure["prototypes"]])
-    else:
-        from cad.engine.render.meshes import engine_meshes
-
-        _structure, buffers, _timings = engine_meshes(Path(args.document))
-    timings["meshes"] = time.perf_counter() - clock
-    scene = Scene(Path(args.document), buffers, size=(args.width, args.height), structure=structure,
-                  pose=_json_arg(args.pose))
-    timings.update({k: v for k, v in scene.timings.items() if k != "read"})
-    if args.explode:
-        timings["explode"] = scene.explode(args.explode)
-    timings["present"] = scene.show(display, preview=args.preview or bool(args.path_trace))
-    camera = display.get("camera") or {}
-    projection = camera.get("projection") or ("perspective" if args.preview or args.path_trace else "orthographic")
-    camera_arg = _json_arg(args.camera)
-    if isinstance(camera_arg, dict) and "camera" in camera_arg and "position" not in camera_arg:
-        camera_arg = camera_arg["camera"]  # a prompt's view: its camera
-    scene.frame(camera_arg, projection)
-    if display.get("grid") or args.grid:
-        scene.grid(True)
-    if args.annotation:
-        scene.annotate(_json_arg(args.annotation))
-    if args.measurements:
-        scene.measure(_json_arg(args.measurements))
-    if args.preview or args.path_trace:
-        timings["look"] = scene.preview_look(args.path_trace)
-    if args.path_trace:
-        timings["frame+encode"] = scene.path_trace(Path(args.out), args.path_trace)
-    else:
-        timings["frame+encode"] = scene.save(Path(args.out))
-    timings["total_in_process"] = time.perf_counter() - started
-    if args.json:
-        report: dict[str, Any] = {k: round(v, 4) for k, v in timings.items()}
-        if scene.fonts:
-            report["font"] = ", ".join(sorted(scene.fonts))  # the face the words were set in
-        print(json.dumps(report))
-    else:
-        print(f"wrote {args.out} in {timings['total_in_process']:.2f}s")
-    return 0
-
-
-if __name__ == "__main__":
-    sys.exit(main())

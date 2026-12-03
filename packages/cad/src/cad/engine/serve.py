@@ -122,7 +122,7 @@ HELPERS_LINGER = 10.0
 
 class MeshCache:
     """Part tessellations in memory, by geometry key; with each, the faces its mesher left
-    without triangles and why. On its own (a worker's, a render process's) the least recently
+    without triangles and why. On its own (a worker's, a still's) the least recently
     used is dropped past ``cap`` bytes. The daemon's server holds it under its one memory budget
     instead (``cap`` None, ``Server.trim``), told of every buffer put (``grown``)."""
 
@@ -1392,7 +1392,7 @@ class Server:
         # now, the last build of it that failed, and a count that moves with either (``build_of``).
         self.builds: dict[str, dict[str, Any]] = {}
         # The listener a page reads the server over: the daemon's (``http_factory``, the engine's one
-        # authenticated listener), or none -- a server of its own (a render process's, a test's)
+        # authenticated listener), or none -- a server of its own (a still's, a test's)
         # binds nothing and is read in process (``route``, ``document``, ``read``).
         self.http: Any = None
         self.port: int | None = None
@@ -2131,7 +2131,7 @@ class Server:
     def element(self, key: str, data: bytes, method: str, args: tuple = ()) -> Any:
         """What cad-occt measures of a part from its shape bytes (``_topology_fact``): in a pool process, in its
         ``FACT`` queue ahead of every mesh waiting, for the daemon's server (no kernel work in its threads); in this
-        process for a server of its own (a render process's, a test's)."""
+        process for a server of its own (a still's, a test's)."""
         if self.isolated:
             return self.mesher.run(_topology_fact, key, data, method, args, priority=FACT).result()
         return _topology_fact(key, data, method, args)

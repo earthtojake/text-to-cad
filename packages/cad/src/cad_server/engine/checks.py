@@ -196,7 +196,7 @@ class Pool:
     saying so once. While it can take no slot, for either reason, a check whose caller is still there asks its
     ``reap`` each time it wakes: a check whose callers have all gone gives up its slot, and the memory its process
     holds, to it (``checks_runner.Runner``). An idle process is started, held to the memory caps and shed by the
-    supervisor as every service's is, retired for memory with the render processes; one measuring is held to its
+    supervisor as every service's is, retired for memory before any worker; one measuring is held to its
     check's own limits by the runner.
 
     What measures in them (``known``, ``learn``: ``contract.measuring``'s code and libraries) is the base's: the

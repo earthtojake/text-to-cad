@@ -1,7 +1,6 @@
-"""What the tests of cadgen's OCCT stills share (``tests/python/packages/cad/engine/test_render*.py``,
-and the render process's in ``cad_server``): the picture size and platform, the X variables a test takes
-away from a request, the material fixture, a document built and served in this process, and a picture
-read and matched against another. A test that draws asks ``gl`` first (``opengl.require``)."""
+"""What the tests of cadgen's stills share (``tests/python/packages/cad/engine/test_render*.py``, and the
+server's snapshot tests): the picture size, the material fixture, a document built and served in this process,
+and a picture read and matched against another."""
 
 from __future__ import annotations
 
@@ -12,13 +11,8 @@ from pathlib import Path
 
 import numpy as np
 
-from cad.engine.render import context
-from tests.python.support import opengl
 
 SIZE = (320, 240)
-PLATFORM = context.platform()  # a row a platform draws apart has a golden of its own there
-# What reaches an X display: taken from the engine's environment and its requests, where a test draws with none.
-X_VARIABLES = ("DISPLAY", "XAUTHORITY", "WAYLAND_DISPLAY", "CAD_ENGINE_DISPLAY", "CAD_ENGINE_XAUTHORITY")
 
 # The material fixture: a steel block, a brushed aluminium plate, a PLA part with a lacquered top,
 # a glass pane, and two placements of one bracket apart by a look alone. Its pane is hinged on the
@@ -69,11 +63,6 @@ def bench():
     root = bd.Compound(children=[block, plate, print_, pane, left, right], label="bench")
     return mechanism_state(root, "open", hinge=60)
 """
-
-
-def gl() -> None:
-    """Skip, saying why, where no OpenGL context can be made (on CI with a display, fail)."""
-    opengl.require(context.available())
 
 
 def pixels(data: bytes) -> np.ndarray:

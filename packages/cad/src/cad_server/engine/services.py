@@ -7,26 +7,18 @@ worker built, keyed ``documents``), in the installation's base -- or in the Pyth
 with, which its build names (``contract.interpreter``) when its environment is not the base: one of the
 caller's own, with its packages, and no standby (``interpreter="lease"``) -- with the caller's
 environment adopted at each request (``worker.adopt``) but for what binds it to its interpreter
-(``places.RESTARTS``), the daemon's bytecode, ``CAD_ENGINE_WORKER`` and the engine's X display, which an
-export that draws tells it (``worker.told_display``, ``display.py``: a model's still is drawn there where its
-caller names no ``DISPLAY``); started in its script's folder,
+(``places.RESTARTS``), the daemon's bytecode and ``CAD_ENGINE_WORKER``; started in its script's folder,
 its stderr the model's log. It counts toward the count cap, is drained of its documents before it stops
 (``models.Models.drain``), and keeps a standby with the kernel loaded in the base (``worker.load_kernel``).
-
-``RENDER``: a served document's render process (``cad.engine.render.service``), one per document by
-its id on the server (and per file no document, ``file:`` and its path: ``renders``), in the base,
-with the daemon's environment and the engine's X display, and no bytecode written, standing where the daemon does; its stderr
-kept, its last lines said when it is gone. It does not count toward the count cap, is retired for
-memory before any worker, and its retirements are listed in ``status`` by its document.
 
 ``CHECKS``: the checks processes, warm kernel processes that measure every manufacturing check
 (``checks_runner.Runner``), one per slot of the daemon's pool (``checks.Pool``: ``checks``, ``checks-2``, ...),
 each measuring one check at a time: the worker's program, in the base, with the daemon's environment, so it
 always runs the server's own library. They do not count toward the count cap, so a check never retires a
 person's idle warm worker for its slot; they hold nothing of anyone's, so nothing is drained and one a check is
-stopped in is killed, and an idle one is retired for memory with the render processes.
+stopped in is killed, and an idle one is retired for memory before any worker.
 
-Their ranks give the order memory is shed in, today's: the standby (0), then render processes and the checks
+Their ranks give the order memory is shed in, today's: the standby (0), then the checks
 processes (1), then the workers no page watches (2), and a watched worker (3) only when no other is left.
 """
 
@@ -39,7 +31,7 @@ from cad.engine.worker import KERNEL_NOTICE, KERNEL_PATIENCE
 
 from cad_server.engine.supervisor import Service, Standby, Words
 
-__all__ = ["CHECKS", "RENDER", "SERVICES", "WORKER"]
+__all__ = ["CHECKS", "SERVICES", "WORKER"]
 
 WORKER = Service(
     name="worker",
@@ -69,25 +61,6 @@ WORKER = Service(
                     ready_seconds=600.0),
 )
 
-RENDER = Service(
-    name="render",
-    command=("{python}", "-P", "-m", "cad.engine.render.service"),
-    environment="kernel",
-    env="daemon",
-    draws=True,
-    bytecode="read-only",
-    cwd="inherit",
-    key="id",
-    stderr="keep",
-    words=Words(unstarted="the renderer for {name} did not start",
-                exited="the renderer for {name} exited ({code})",
-                broken="the renderer for {name} is gone ({error})"),
-    counted=False,
-    rank=1,
-    noted=("document", "requests"),
-    ready_seconds=120.0,
-)
-
 CHECKS = replace(
     WORKER,
     name="checks",
@@ -107,4 +80,4 @@ CHECKS = replace(
     standby=None,
 )
 
-SERVICES = (WORKER, RENDER, CHECKS)
+SERVICES = (WORKER, CHECKS)

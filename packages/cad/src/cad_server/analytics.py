@@ -43,7 +43,7 @@ exits, each batch under an id of its own and stamped with the time it was made:
 - ``snapshot`` (the command that rendered it): for each source kind (``model`` or a file format), how many renders, how many failed,
   and how long they took;
 - ``snapshot_failure``: how many of those failed for each reason (``SNAPSHOT_FAILURES``: a refusal, a file not
-  there, no OpenGL context to draw in, no kernel process to draw in, a picture not drawn...), decided as
+  there, no kernel process to draw in, a picture not drawn...), decided as
   the snapshot failed (``cad_server._internal.engine_telemetry``), and for a refused request which part
   of it the refusal named (``SNAPSHOT_PARTS``: the display's mode or its clip, the camera, the size, the
   source...), a word cadgen chose where it refused, never the value given (``none`` for any other
@@ -448,16 +448,14 @@ SYSTEM_FAILURES = frozenset({"bug", "no_kernel", "export_error", "outdated", "me
 # Why a snapshot failed (``engine_telemetry``), decided as it failed: its request was refused (``bad_request``), a
 # file it names is not there (``no_file``), its input could not be read or built (``input_error``), the headless
 # browser did not start (``browser``, earlier releases'), out of time (``timeout``) or memory (``memory``), no OpenGL
-# context to draw in (``no_gl``: no X display on Linux, no GLX, a GPU-less Windows' GDI 1.1 --
-# ``render.context.Unavailable``), no kernel process the engine could start to draw in (``no_kernel``), the picture
+# context to draw in (``no_gl``, earlier releases': their stills drew through OpenGL), no kernel process the engine could start to draw in (``no_kernel``), the picture
 # was not drawn (``render_error``), a mistake in cadgen's code (``bug``), or none of these (``other``).
 SNAPSHOT_FAILURES = frozenset({"bad_request", "no_file", "input_error", "browser", "timeout", "memory", "no_gl",
                                "no_kernel", "render_error", "bug", "other"})
 # The failures that say why by their type alone, wherever they were raised: the library's and the server's, as the
 # engine answers them (``frames.failed_type``) or a traceback names them. A word a vocabulary lacks (``no_gl`` for a
 # build) is no reason of its.
-FAILED_TYPES = {"cad.engine.render.context.Unavailable": "no_gl",
-                "cad.engine.serve.KernelProcessesUnavailable": "no_kernel",
+FAILED_TYPES = {"cad.engine.serve.KernelProcessesUnavailable": "no_kernel",
                 "cad_server.engine.supervisor.Gone": "no_kernel",
                 "cad.engine.api.Outdated": "outdated"}
 # Why the engine could start no kernel process (``KernelProcessesUnavailable``'s ``cause``, schema 10's, on its

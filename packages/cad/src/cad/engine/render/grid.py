@@ -1,4 +1,4 @@
-"""The viewer's measuring grid, drawn by OCCT (``occt.py``'s ``Scene.grid``).
+"""The viewer's measuring grid, as the stills draw it (``core.CoreScene.grid``).
 
 The viewer draws the grid as one quad on the plane z = 0 through the world origin, inked by one
 fragment shader (core's ``lib/viewer/stageGrid.js``; the snapshot page sizes it from the model at
@@ -20,22 +20,20 @@ rest, ``common/renderOptions.js``'s ``addFloor``):
 - Depth tested against the model, writing no depth, after it; never cut by Clip; none in Preview.
   Three blends it into an 8-bit buffer by the sRGB values themselves.
 
-OCCT's core profile draws lines one pixel wide, so the grid here is geometry: each line a band of
-triangles in the plane as wide as the shader's filtered box reaches (its distance in pixels times
-``fwidth``, at each sample along the line), its two edges carrying a texture coordinate from one
-side of the box to the other. A pixel's samples all read the band's coordinate at the pixel's
-centre (multisampling shades a pixel once), which a texture (``profile_texture``) turns into the
-shader's ink there: the box's cover at that distance, for the line's kind and fade (the texture's
-rows). OCCT blends in linear light (its frame buffer is sRGB); each texel holds the colour and
-alpha that, blended over the backdrop in linear light, give what three's blend gives
-(``over_backdrop``). Where two lines cross, the bands are blended twice (the shader takes the
-stronger): a pixel or so a crossing.
+Here the grid is geometry (``drawn``): each line a band of triangles in the plane as wide as the
+shader's filtered box reaches (its distance in pixels times ``fwidth``, at each sample along the
+line), its two edges carrying a texture coordinate from one side of the box to the other. A pixel's
+samples all read the band's coordinate at the pixel's centre, which a texture (``profile``) turns
+into the shader's ink there: the box's cover at that distance, for the line's kind and fade (the
+texture's rows). The renderer blends in linear light; each texel holds the colour and alpha that,
+blended over the backdrop in linear light, give what three's blend gives (``over_backdrop``). Where
+two lines cross, the bands are blended twice (the shader takes the stronger): a pixel or so a
+crossing.
 """
 
 from __future__ import annotations
 
 import math
-import time
 from dataclasses import dataclass
 from typing import Any
 
@@ -182,34 +180,6 @@ def profile(backdrop: str) -> np.ndarray:
 
 
 _TEXTURES: dict[str, Any] = {}
-
-
-def profile_texture(backdrop: str) -> Any:
-    """``profile`` as an OCCT texture: sampled bilinearly, never mipmapped (a band a few pixels
-    wide reads the texel at its pixel's distance, as the shader computes it there), its bytes sRGB
-    as OCCT reads a colour texture's. Made once a backdrop."""
-    found = _TEXTURES.get(backdrop)
-    if found is not None:
-        return found
-    from OCP.Graphic3d import Graphic3d_LevelOfTextureAnisotropy, Graphic3d_Texture2D, Graphic3d_TypeOfTextureFilter
-    from OCP.Image import Image_Format, Image_PixMap
-    from OCP.Quantity import Quantity_ColorRGBA
-
-    texels = profile(backdrop)
-    pixmap = Image_PixMap()
-    pixmap.InitZero(Image_Format.Image_Format_RGBA, texels.shape[1], texels.shape[0])
-    for y, row in enumerate(texels.tolist()):
-        for x, (r, g, b, a) in enumerate(row):
-            pixmap.SetPixelColor(x, y, Quantity_ColorRGBA(r, g, b, a), False)
-    texture = Graphic3d_Texture2D(pixmap)
-    params = texture.GetParams()
-    params.SetFilter(Graphic3d_TypeOfTextureFilter.Graphic3d_TOTF_BILINEAR)
-    params.SetAnisoFilter(Graphic3d_LevelOfTextureAnisotropy.Graphic3d_LOTA_OFF)
-    params.SetRepeat(False)
-    params.SetModulate(True)
-    texture.SetMipmapsGeneration(False)
-    _TEXTURES[backdrop] = texture
-    return texture
 
 
 def _texel_v(block: int, fade: np.ndarray) -> np.ndarray:
@@ -390,65 +360,6 @@ def _band_triangles(rows: int) -> np.ndarray:
 
 
 # --- in OCCT -------------------------------------------------------------------------------------
-
-
-def unclipped() -> Any:
-    """A plane list for a presentation that no clip plane of the view cuts."""
-    from OCP.Graphic3d import Graphic3d_SequenceOfHClipPlane
-
-    planes = Graphic3d_SequenceOfHClipPlane()
-    planes.SetOverrideGlobal(True)
-    return planes
-
-
-def _present(scene: Any, found: Bands) -> Any:
-    from OCP.Aspect import Aspect_InteriorStyle, Aspect_PolygonOffsetMode
-    from OCP.Graphic3d import (Graphic3d_AlphaMode, Graphic3d_ArrayFlags_VertexTexel, Graphic3d_ArrayOfTriangles,
-                               Graphic3d_AspectFillArea3d, Graphic3d_Group, Graphic3d_Structure,
-                               Graphic3d_TypeOfBackfacingModel, Graphic3d_TypeOfShadingModel)
-    from OCP.Quantity import Quantity_Color, Quantity_ColorRGBA, Quantity_TOC_RGB
-
-    array = Graphic3d_ArrayOfTriangles(len(found.points), 3 * len(found.triangles), Graphic3d_ArrayFlags_VertexTexel)
-    add = array.AddVertex
-    for (x, y, z), (u, v) in zip(found.points.tolist(), found.texels.tolist()):
-        add(x, y, z, u, v)
-    edges = array.AddTriangleEdges
-    for a, b, c in (found.triangles + 1).tolist():
-        edges(a, b, c)
-    aspect = Graphic3d_AspectFillArea3d()
-    aspect.SetInteriorStyle(Aspect_InteriorStyle.Aspect_IS_SOLID)
-    aspect.SetShadingModel(Graphic3d_TypeOfShadingModel.Graphic3d_TypeOfShadingModel_Unlit)
-    aspect.SetInteriorColor(Quantity_ColorRGBA(Quantity_Color(1, 1, 1, Quantity_TOC_RGB), 1.0))
-    aspect.SetAlphaMode(Graphic3d_AlphaMode.Graphic3d_AlphaMode_Blend, 0.5)
-    aspect.SetFaceCulling(Graphic3d_TypeOfBackfacingModel.Graphic3d_TypeOfBackfacingModel_DoubleSided)
-    # As the viewer's: a model face on the plane wins over it, the faces stepping back as far.
-    aspect.SetPolygonOffsets(Aspect_PolygonOffsetMode.Aspect_POM_Fill, 1.0, 1.0)
-    aspect.SetTextureMap(profile_texture(LOOK.backdrop))
-    aspect.SetTextureMapOn(True)
-    structure = Graphic3d_Structure(scene.canvas.viewer.StructureManager())
-    group = structure.NewGroup()
-    group.SetGroupPrimitivesAspect(aspect)
-    Graphic3d_Group.AddPrimitiveArray(group, array)
-    structure.SetClipPlanes(unclipped())
-    structure.Display()
-    return structure
-
-
-def show(scene: Any, on: bool = True) -> float:
-    """The grid for the camera ``scene`` has framed (call it after ``frame``), or none; the seconds
-    it took. Preview draws none, as the viewer's."""
-    clock = time.perf_counter()
-    held = getattr(scene, "grid_structure", None)
-    if held is not None:
-        held.Erase()
-        held.Remove()
-        scene.grid_structure = None
-    if not on or scene.preview:
-        return time.perf_counter() - clock
-    found = drawn(scene)
-    if len(found.triangles):
-        scene.grid_structure = _present(scene, found)
-    return time.perf_counter() - clock
 
 
 def drawn(scene: Any) -> Bands:

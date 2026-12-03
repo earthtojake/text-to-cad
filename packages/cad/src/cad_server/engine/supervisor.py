@@ -6,8 +6,7 @@
 by its absolute path), whether a lease may name the Python its process runs instead, its caller's
 (``interpreter``: ``"lease"``; ``"environment"``, the default, never), the environment a process starts
 with (``env``: the caller's, ``"lease"``,
-or the daemon's own, ``"daemon"``; then ``set_env``, the engine's X display where it draws its stills
-(``draws``: ``display.environment``), and the bytecode rule: the daemon's folder of
+or the daemon's own, ``"daemon"``; then ``set_env``, and the bytecode rule: the daemon's folder of
 it, ``"daemon"``, or none written, ``"read-only"``), the folder it starts in (``cwd``: the lease's,
 else the key's folder; or the daemon's, ``"inherit"``), what one process serves (``key``: a
 script's path, normcased, or an id as given), what binds a process to its caller's interpreter
@@ -173,7 +172,6 @@ class Service:
     env: str  # ``"lease"`` (the caller's environment) or ``"daemon"`` (the daemon's ``os.environ``)
     words: Words
     set_env: tuple[tuple[str, str], ...] = ()
-    draws: bool = False  # it draws stills: started with the engine's X display (``display.environment``)
     bytecode: str = "daemon"  # ``"daemon"`` (the daemon's folder, ``places.bytecode``) or ``"read-only"``
     cwd: str = "lease"  # ``"lease"`` (the lease's folder, else its key's) or ``"inherit"`` (the daemon's)
     key: str = "path"  # ``"path"`` (normcased) or ``"id"`` (as given)
@@ -239,7 +237,7 @@ class Process:
     key it serves, and its place in the supervisor -- whether a lease holds it (``leased``) since
     when (``since``), when it was last let go (``used``), its resident memory as it last said it
     (``rss``, MiB), whether it said it is over its cap (``retired``) -- and ``state``, where the
-    service's own code keeps what it knows of the process (a render process's version)."""
+    service's own code keeps what it knows of the process."""
 
     def __init__(self, service: Service, key: str, label: str, environment: dict[str, str], popen: Any,
                  on_progress: Callable[["Process", dict[str, Any]], None] | None = None,
@@ -326,10 +324,6 @@ class Process:
         else:
             env["PYTHONDONTWRITEBYTECODE"] = "1"
         env.update(service.set_env)
-        if service.draws:
-            from cad_server.engine import display
-
-            env.update(display.environment())
         argv = [python if part == "{python}" else part for part in service.command]
         if standby and service.standby is not None:
             argv.extend(service.standby.args)

@@ -161,26 +161,6 @@ class EngineTelemetryTest(unittest.TestCase):
         self.assertEqual(why(error("TimeoutError", here=True)), "timeout")
         # A picture that was not drawn.
         self.assertEqual(why(error("RuntimeError", engine=True, here=True)), "render_error")
-        # No OpenGL context to draw in, wherever it was to be drawn: in this process, in a model's worker (its
-        # traceback), or in a file's render process (the type the daemon's answer names).
-        from cad.engine import api
-        from cad.engine.render.context import Unavailable
-
-        no_display = "no X display for OpenGL: secret"
-        source = (self.tmp / "secret.xbf", self.tmp / "out.png")
-        (self.tmp / "secret.xbf").touch()
-        try:
-            raise Unavailable(no_display)
-        except Unavailable as raised:
-            here = raised
-        worker = api.EngineError("Traceback (most recent call last):\n  File \"/x/context.py\", line 9, in driver\n"
-                                 f"cad.engine.render.context.Unavailable: {no_display}")
-        render = api._failed({"failed": f"RuntimeError: cad.engine.render.context.Unavailable: {no_display}",
-                              "type": "cad.engine.render.context.Unavailable"})
-        for failed in (here, worker, render):
-            told = api._facts("snapshot", source, {}, {}, None, failed, 0.5)
-            self.assertEqual(engine_telemetry.counts(told, "command")["snapshots"][0]["reason"], "no_gl", failed)
-        self.assertIn("no_gl", analytics.SNAPSHOT_FAILURES)
 
     def test_snapshot_sources_and_failures_keep_model_and_file_kinds_through_the_spool(self) -> None:
         from cad.engine import api
@@ -540,8 +520,7 @@ class EngineTelemetryTest(unittest.TestCase):
                 raise KernelProcessesUnavailable("the server has no CAD kernel environment: secret", "resolve") from error
 
         sent: list[dict] = []
-        with mock.patch.object(base, "MAKING", Making()), mock.patch.object(engine, "lease", lease), \
-                mock.patch.object(daemon.display, "environment", return_value={}):  # no X display started
+        with mock.patch.object(base, "MAKING", Making()), mock.patch.object(engine, "lease", lease):
             for draw in (None, {"out": str(self.tmp / "secret.png")}):  # an export, then a snapshot
                 engine.handle({"op": "export", "source": {"path": str(source)}, "destinations": [],
                                "cwd": str(self.tmp), "env": {}, "draw": draw}, sent.append)
@@ -657,7 +636,7 @@ class ThroughTheDaemonTest(unittest.TestCase):
 
     def _stop(self) -> None:
         """The test's engine stopped, and every process it started -- the daemon, its workers, its
-        render processes -- gone before its folder is removed; one left is killed and fails the test."""
+        checks processes -- gone before its folder is removed; one left is killed and fails the test."""
         stopped = self.run_in("-m", "cad_server.engine", "stop")
         left = engine_daemon.survivors(self.env)
         self.assertEqual(stopped.returncode, 0, stopped.stderr)
@@ -773,16 +752,8 @@ class ThroughTheDaemonTest(unittest.TestCase):
             done = self.run_in("-m", "cad_server.cli", "export", ident, str(self.folder / f"{ident}.stl"))
             self.assertEqual(done.returncode, 0, done.stderr)
         self.assertNotEqual(self.run_in("-m", "cad_server.cli", "export", refused, str(self.folder / "x.stl")).returncode, 0)
-        from tests.python.packages.cad_server.engine.test_snapshot import gl
-
-        try:
-            gl()
-            drawn = True
-        except unittest.SkipTest:
-            drawn = False
-        if drawn:
-            done = self.run_in("-m", "cad_server.cli", "snapshot", pointer, str(self.folder / "part.png"))
-            self.assertEqual(done.returncode, 0, done.stderr)
+        done = self.run_in("-m", "cad_server.cli", "snapshot", pointer, str(self.folder / "part.png"))
+        self.assertEqual(done.returncode, 0, done.stderr)
         spool = self.state / analytics.SPOOL
         spooled = spool.read_text(encoding="utf-8")
         counted = [json.loads(line)["counts"] for line in spooled.splitlines()]
@@ -790,8 +761,7 @@ class ThroughTheDaemonTest(unittest.TestCase):
         # The daemon counts the model's builds, the one whose body raised in ``count`` alone (the person's).
         self.assertEqual([outcome for outcome in outcomes if outcome[0] == "model"], [("model", "ok")] * 2)
         self.assertEqual(outcomes.count(("stl", "ok")), 2, "both exports by id were counted")
-        if drawn:
-            self.assertTrue(any(counts.get("snapshots") for counts in counted), "the snapshot by id was counted")
+        self.assertTrue(any(counts.get("snapshots") for counts in counted), "the snapshot by id was counted")
         # What the sender sends: the spool taken into a batch, kept beside the settings when nothing answers. The
         # engine stopped first, as in the test above: a recorder of its takes the kept file aside while it sends
         # (``Recorder.send_kept``), so a read of that file beside a live engine may find none.

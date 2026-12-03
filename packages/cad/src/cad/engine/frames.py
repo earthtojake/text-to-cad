@@ -1,7 +1,6 @@
 """The frames every process of the engine's speaks to the process that started it: a JSON object on
 one line and, when the object says ``bytes``, exactly that many bytes after the line. A worker
-answers the daemon in them (``worker``), and a render process both reads its requests and answers
-in them (``render.service``). The standard library alone.
+answers the daemon in them (``worker``). The standard library alone.
 
 ``read`` skips a line that is no JSON object (one that does not start with ``{``) before a frame,
 so a banner a child prints where its frames go does not end the conversation.

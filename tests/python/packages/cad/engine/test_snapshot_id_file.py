@@ -1,7 +1,7 @@
 """A still of a plain document id that nothing holds a document of (no server to ask, or one that holds none of
 it), whose file the process finds (``api.LOCATE``, the ``cad`` command's library lookup), is that file's still,
-drawn in software in the process (``snapshot._in_software``), the report naming the id. An id it does not find
-goes on as before."""
+drawn in software in the process (``snapshot._id_file``), the report naming the id. An id it does not find
+is no file's."""
 
 from __future__ import annotations
 
@@ -28,7 +28,6 @@ class SnapshotIdFileTest(unittest.TestCase):
 
         import cad
         from cad.engine import api
-        from cad.engine.render.core import NotDrawnYet  # noqa: F401 - the software stills are importable here
 
         saved = cad.save(bd.Box(10, 20, 30), self.folder / "box.xbf")
         files = {saved.id: str(self.folder / "box.xbf")}
@@ -43,7 +42,7 @@ class SnapshotIdFileTest(unittest.TestCase):
         from cad.engine import api, snapshot
 
         with mock.patch.object(api, "LOCATE", lambda _ident: None):
-            self.assertIsNone(snapshot._in_software(Path("01234567-89ab-5def-8123-456789abcdef"), [], None))
+            self.assertIsNone(snapshot._id_file(Path("01234567-89ab-5def-8123-456789abcdef")))
 
 
 if __name__ == "__main__":

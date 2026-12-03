@@ -1,20 +1,17 @@
-"""The stills drawn in software, by cad-occt's renderer (``cad_occt.render``: ``vc_render`` in its
-``include/viewcore.h``), in the process that asks for them: no OpenGL, no display, no other process.
+"""Every still drawn by cad-occt's software renderer (``cad_occt.render``: ``vc_render`` in its
+``include/viewcore.h``), in the process that asks for it: no OpenGL, no display, no other process.
 
-``CoreScene`` is ``occt.Scene`` with the OCCT calls taken out: the same decisions -- what ``show`` shows
-(``Scene.plan``), the camera ``frame`` fits (``Scene.aim`` keeps it), the clip's plane and its caps' colours
-(``clip.cut``, ``clip.cap_colour``), the grid's bands (``grid.drawn``), the ink's ribbons, lines and text quads
-(``Scene._ink``, ``_line``, ``_quad``) -- written as the renderer's scene, plain numbers and buffers, and drawn whole
-each time the frame is asked (``CoreCanvas.frame``). The renderer draws what OCCT's OpenGL raster draws from the same
-scene; nothing here imports the kernel.
+``CoreScene`` is ``occt.Scene`` drawn: the same decisions -- what ``show`` shows (``Scene.plan``), the camera ``frame``
+fits (``Scene.aim`` keeps it), the clip's plane and its caps' colours (``clip.cut``, ``clip.cap_colour``), the grid's
+bands (``grid.drawn``), the ink's ribbons, lines and text quads (``Scene._ink``, ``_line``, ``_quad``), a GLB's base
+colour textures -- written as the renderer's scene, plain numbers and buffers, and drawn whole each time the frame is
+asked (``CoreCanvas.frame``). Nothing here imports the kernel's bindings.
 
 Preview is cad's own Preview code with the renderer under it (``Scene._studio``: its floor and the floor's shadow as
 ``triangles``, the shadow baked from the renderer's depth pictures, ``_depth``; ``_studio_backdrop``'s picture
-behind; the key light's shadow map; the painter's tone mapping over frames the renderer draws). What it does not draw
-yet is ``NotDrawnYet`` (``NOT_YET``), which the snapshot draws by OpenGL instead: a part's textures in a regular
-view, the path tracer, and a picture past what it draws at once (``samples_for``); and what ``stills.py`` does not read
-here. What Preview does not draw -- seen from under its floor, a part's textures -- is refused in one line
-(``PREVIEW_REFUSED``), the regular views named instead.
+behind; the key light's shadow map; the painter's tone mapping over frames the renderer draws). Preview seen from
+under its floor is refused in one line (``PREVIEW_REFUSED``), the regular views named instead; a picture past what the
+renderer draws at once is refused in one line too (``samples_for``).
 """
 
 from __future__ import annotations
@@ -34,9 +31,9 @@ from cad.engine.render.look import LOOK
 from cad.engine.render.occt import BACKGROUND, EDGE, EDGES_WIN_OFFSET, SEE_THROUGH_OFFSET, Scene
 from cad.engine.render.shapes import _LINE_OF, LINES, FaceGroup
 
-__all__ = ["NOT_YET", "PREVIEW_REFUSED", "CoreCanvas", "CoreScene", "NotDrawnYet", "part_meshes", "samples_for"]
+__all__ = ["PREVIEW_REFUSED", "CoreCanvas", "CoreScene", "part_meshes", "samples_for"]
 
-# Samples a pixel: what cad asks of OpenGL; fewer where a picture is so large that the renderer's cap on samples in
+# Samples a pixel: eight, as the viewer's own antialiasing; fewer where a picture is so large that the renderer's cap on samples in
 # all (``MOST_SAMPLES``) asks it (``samples_for``).
 SAMPLES = 8
 #: What the renderer draws at most: samples in all (8192 x 8192 at one sample, 4096 x 4096 at four) and pixels a side.
@@ -45,28 +42,10 @@ MOST_SIDE = 16384
 # What the ink's presentations step back by in OCCT's depth test (its shaded aspect's polygon offset).
 INK_OFFSET = (1.0, 1.0)
 
-#: What the renderer does not draw yet, by what it is.
-NOT_YET = {
-    "path-trace": "the path tracer is OpenGL's",
-    "drawing": "a DXF's still is drawn by OpenGL",
-    "unread": "a file cad-occt does not read here is read, and said, by the route that draws by OpenGL",
-    "kernel": "this file's reader needs the kernel, which this process does not import",
-}
-
-
 #: What Preview does not draw, refused in one line: the regular views draw it.
 PREVIEW_REFUSED = {
     "under": "Preview is not drawn from under its floor: use a camera above it, or a regular view (--display solid)",
 }
-
-
-class NotDrawnYet(Exception):
-    """What the software renderer does not draw yet (``NOT_YET``): the still is drawn by OpenGL instead, never
-    refused for it."""
-
-    def __init__(self, reason: str, **words: Any) -> None:
-        super().__init__(NOT_YET[reason].format(**words))
-        self.reason = reason
 
 
 def samples_for(width: int, height: int) -> int:
@@ -199,7 +178,7 @@ class CoreCanvas:
         return np.frombuffer(data, np.uint8).reshape(self.height, self.width, 4)[..., :3].copy()
 
     def png(self, paint: Any = None) -> bytes:
-        from cad.engine.render.context import encode
+        from cad.engine.render.png import encode
 
         frame = self.frame()
         if paint is not None:
@@ -218,8 +197,8 @@ class CoreCanvas:
 
 
 class CoreScene(Scene):
-    """``occt.Scene`` drawn by the software renderer: the scene's decisions as they are, its OCCT presentations a
-    draw list the renderer is handed for each frame."""
+    """``occt.Scene`` drawn by the software renderer: the scene's decisions as they are, what it shows a draw list
+    the renderer is handed for each frame."""
 
     def __init__(self, path: Any, buffers: dict[str, bytes], **given: Any) -> None:
         self.buffers = buffers  # each part's mesh as the renderer is handed it
@@ -229,7 +208,7 @@ class CoreScene(Scene):
         self.grid_bands: Any = None
         super().__init__(path, buffers, **given)
 
-    # --- what OCCT did, done as the renderer takes it --------------------------------------------------------
+    # --- what is shown, as the renderer takes it -----------------------------------------------------------
 
     def _canvas(self, size: tuple[int, int]) -> CoreCanvas:
         return CoreCanvas(self, *size)
@@ -322,19 +301,14 @@ class CoreScene(Scene):
         bare = self.canvas.frame(text=False)
         return [bare[y0:y1, x0:x1] for x0, y0, x1, y1 in boxes]
 
-    def preview_look(self, path_trace: int = 0) -> float:
-        """Preview's look (``Scene.preview_look``): its rig (the key casting its shadow, the studio's environment at
-        full strength, ``describe``), its studio (the floor and its shadow, ``_studio``) and its backdrop."""
-        if path_trace:
-            raise NotDrawnYet("path-trace")
+    def preview_look(self) -> float:
+        """Preview's look: its rig (the key casting its shadow, the studio's environment at full strength,
+        ``describe``), its studio (the floor and its shadow, ``_studio``) and its backdrop."""
         clock = time.perf_counter()
         self._studio()
-        self.studio, self.traced = True, False
+        self.studio = True
         self._studio_backdrop()
         return time.perf_counter() - clock
-
-    def path_trace(self, out: Any, samples: int) -> float:
-        raise NotDrawnYet("path-trace")
 
     def _stage(self, nodes: list[tuple], triangles: list[tuple], *, colours: list[tuple] | None = None,
                texels: list[tuple] | None = None, picture: np.ndarray | None = None, below: bool = False) -> None:
@@ -489,7 +463,7 @@ class CoreScene(Scene):
             base = finish.linear(color if color is not None else LOOK.fill)
             item.update(shading="phong", color=[float(c) for c in base], alpha=LOOK.mode("xray").opacity)
         elif look == "pbr" and (fill or self._material_of(p, group) is None):
-            # Preview's surface without a material (``Scene._material``): its colour as it is, opaque, OCCT's default
+            # Preview's surface without a material: its colour as it is, opaque, OCCT's default
             # PBR material at normalized roughness 0.5.
             base = finish.linear(color if color is not None else LOOK.fill)
             item.update(shading="pbr", color=[float(c) for c in base], alpha=1.0, metallic=0.0,

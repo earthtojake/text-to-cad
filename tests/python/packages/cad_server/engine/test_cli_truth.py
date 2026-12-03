@@ -18,7 +18,7 @@ import textwrap
 import unittest
 from pathlib import Path
 
-from tests.python.support import engine_daemon, opengl
+from tests.python.support import engine_daemon
 from tests.python.support.paths import add_sources
 
 SRC = add_sources()  # the three packages' sources, as PYTHONPATH names them
@@ -95,11 +95,8 @@ class VerbsTest(unittest.TestCase):
     def said(self, ident: str, ref: str, words: str | None) -> None:
         """Every verb reading ``ident`` succeeds and says ``words`` (its verb's -ing form in place of
         ``{doing}``) once on stderr; nothing at all on stderr where ``words`` is None."""
-        from cad.engine.render import context
-
-        verbs = [("export", [str(self.folder / f"{ident}.glb")]), ("inspect", []), ("inspect", [ref])]
-        if opengl.draws(context.available(), "the snapshot verb is drawn by OCCT"):
-            verbs.append(("snapshot", [str(self.folder / f"{ident}.png"), "--width", "64", "--height", "48"]))
+        verbs = [("export", [str(self.folder / f"{ident}.glb")]), ("inspect", []), ("inspect", [ref]),
+                 ("snapshot", [str(self.folder / f"{ident}.png"), "--width", "64", "--height", "48"])]
         for verb, args in verbs:
             done = self.cli(verb, ident, *args)
             self.assertEqual(done.returncode, 0, done.stderr)
@@ -146,16 +143,12 @@ class VerbsTest(unittest.TestCase):
 
     def test_a_wrote_line_names_each_path_as_it_was_given(self) -> None:
         """An absolute path outside the working folder stays absolute, unresolved (macOS's /var is
-        /private/var), and a relative one stays relative, for export and, where OCCT can draw,
-        snapshot alike."""
-        from cad.engine.render import context
-
+        /private/var), and a relative one stays relative, for export and snapshot alike."""
         elsewhere = Path(tempfile.mkdtemp(prefix="engine-wrote-"))
         self.addCleanup(shutil.rmtree, elsewhere, True)
         small = ["--width", "64", "--height", "48"]
-        verbs = [("export", str(elsewhere / "box.stl"), []), ("export", "box.stl", [])]
-        if opengl.draws(context.available(), "the snapshot verb is drawn by OCCT"):
-            verbs += [("snapshot", str(elsewhere / "box.png"), small), ("snapshot", "box.png", small)]
+        verbs = [("export", str(elsewhere / "box.stl"), []), ("export", "box.stl", []),
+                 ("snapshot", str(elsewhere / "box.png"), small), ("snapshot", "box.png", small)]
         for verb, out, extra in verbs:
             done = self.cli(verb, self.box, out, *extra)
             self.assertEqual(done.returncode, 0, done.stderr)

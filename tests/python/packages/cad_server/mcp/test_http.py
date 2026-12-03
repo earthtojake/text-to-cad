@@ -69,7 +69,7 @@ class HttpSessionsTest(unittest.TestCase):
     @classmethod
     def stop_engine(cls):
         """The engine stopped and, on Windows, every process of the class's -- each engine it ran, their
-        workers and render processes, the shims -- gone before its folder is removed: an engine's lock
+        workers and checks processes, the shims -- gone before its folder is removed: an engine's lock
         goes before its process does (``client.wait_gone``), and there the engine and the processes that
         inherit its folder stand in the parent of the engine's folder (``client._working_folder``), this
         class's folder, which cannot be removed while one does. One left is killed and fails the class.

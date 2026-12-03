@@ -1331,9 +1331,6 @@ class DaemonServerTest(daemon_fixtures.DaemonCase):
     """What the server serves of a build through the daemon, and its own start and stop."""
 
     def test_a_snapshot_of_a_job_draws_a_memory_model_without_an_intermediate_document(self) -> None:
-        from tests.python.packages.cad_server.engine.test_snapshot import gl
-
-        gl()
         address = self._bare()
         self.built("bracket")
         packet = {"input": address, "jobs": [{"outputs": [

@@ -1254,27 +1254,15 @@ def _snapshot(source: Any, out: Path, *, display: Any, camera: Any, grid: bool, 
             found = _exported(order, spec, lambda _text: None, daemon, progress)["drawn"]
         except Exception as error:
             filed = _file_or_none(plain) if plain is not None and unheld(error) else None
-            if filed is not None:
-                # A plain id no worker holds a document of, whose file this process finds (``LOCATE``): that file
-                # drawn, as a file's still is.
-                drawn = _snapshot(filed, out, display=display, camera=camera, grid=grid, preview=preview, pose=pose,
-                                  width=width, height=height, size_profile=size_profile, daemon=daemon,
-                                  annotation=annotation, measurements=measurements, progress=progress)
-                drawn.report["document"] = plain  # what was drawn, by the id it was named by
-                return drawn
-            # An engine with no OpenGL context: drawn here, where this process can draw (``snapshot.drawable_here``),
-            # from an xbf of the document the engine exports (an export draws nothing).
-            if not (daemon and "id" in spec and drawing._here_instead(error)):
+            if filed is None:
                 raise
-            import tempfile
-
-            with tempfile.TemporaryDirectory(prefix="cad-snapshot-") as folder:
-                saved = Path(folder) / "document.xbf"
-                export(spec["id"], saved, progress=False)
-                found = _snapshot(saved, out, display=display, camera=camera, grid=grid, preview=preview, pose=pose,
-                                  width=width,
-                                  height=height, size_profile=size_profile, daemon=False, annotation=annotation,
-                                  measurements=measurements, progress=progress).report
+            # A plain id no worker holds a document of, whose file this process finds (``LOCATE``): that file
+            # drawn, as a file's still is.
+            drawn = _snapshot(filed, out, display=display, camera=camera, grid=grid, preview=preview, pose=pose,
+                              width=width, height=height, size_profile=size_profile, daemon=daemon,
+                              annotation=annotation, measurements=measurements, progress=progress)
+            drawn.report["document"] = plain  # what was drawn, by the id it was named by
+            return drawn
         if "id" in spec:
             found["document"] = spec["id"]  # what was drawn, by the id it was named by
         return Drawn(out, found["width"], found["height"], found)

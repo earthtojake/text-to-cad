@@ -1,19 +1,18 @@
-"""cadgen's stills drawn by OCCT: an engine document drawn by OCCT's own OpenGL renderer from the
-engine's own meshes (the XBM buffers ``mesh.py`` writes and the daemon serves), never a mesh of
-OCCT's own; a file no document (a mesh file, a robot) from the buffers its reader made
-(``formats/``), and a DXF as a drawing. ``cad snapshot`` draws every kind through it.
+"""cadgen's stills, every one drawn by cad-occt's software renderer (``cad_occt.render``) in the
+process that asks for it: an engine document from the engine's own meshes (the XBM buffers ``mesh.py``
+writes), a file no document (a mesh file, a robot) from the buffers its reader made (``formats/``), and a
+DXF as a drawing. ``cad snapshot`` draws every kind through it; no OpenGL, no display, no render process.
 
-- ``service.py``: a document held and drawn (``Held``), the daemon's render process per served
-  document and per file (``python -m cad.engine.render.service``, which the server's
-  ``cad_server.engine.renders`` asks for pictures), and a document drawn in this process
-  (``draw_here``).
-- ``drawing.py``: a DXF drawn as the viewer's DXF pane draws it, in ``look.py``'s 2D look.
-- ``occt.py``: the scene -- the modes, the camera, clip, grid, overlays, Preview -- and the
-  prototype's CLI (``python -m cad.engine.render.occt``); ``look.py`` the regular display modes'
-  look, which ``occt.py`` draws by, and whose environment image the viewer's engine serves (``GET /api/look/environment``);
+- ``stills.py``: a file's stills, its read and mesh kept in the cache folder by the file's bytes.
+- ``service.py``: a document held and drawn (``Held``), and a build's document in this process's memory
+  meshed and drawn (``draw_here_each``).
+- ``core.py``: the scene as the renderer draws it (``CoreScene``), Preview's studio among it.
+- ``occt.py``: the scene's decisions -- the modes, the camera, clip, grid, overlays, Preview -- which
+  ``core.py`` draws; ``look.py`` the regular display modes' look, and whose environment image the
+  viewer's engine serves (``GET /api/look/environment``); ``finish.py`` a face's material;
   ``text.py`` and ``overlay.py`` the annotation's words and Measure's marks, as the page draws them.
+- ``drawing.py``: a DXF drawn as the viewer's DXF pane draws it, in ``look.py``'s 2D look.
 - ``explode.py``: the viewer's Explode, ported (held to the viewer by one golden).
-- ``shapes.py``: a part's buffer as triangulation-only faces and polygon edges, in one kernel read.
-- ``context.py``: the headless OpenGL context, per platform.
-- ``meshes.py``: where the prototype's CLI and the parity bench get the engine's buffers.
+- ``clip.py``, ``grid.py``: the viewer's Clip and measuring grid; ``shapes.py`` a part's face groups and
+  edge classes; ``png.py`` a frame as PNG bytes.
 """

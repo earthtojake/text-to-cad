@@ -67,7 +67,7 @@ print("RESULT " + json.dumps({
 """
 
 # Eight models with no file of their own, each body noting its run (an append: an output, which no
-# key hears), exported by their functions and one by its handle, and drawn by a function where OCCT draws.
+# key hears), exported by their functions and one by its handle, and drawn by a function.
 EIGHT = """
 import pathlib
 
@@ -92,7 +92,6 @@ def m{at}():
 
 EXPORTER = """
 import json
-import sys
 
 import cad
 import eight
@@ -101,8 +100,7 @@ MODELS = [getattr(eight, f"m{at}") for at in range(8)]
 for found in MODELS:
     cad.export(found, f"out/{found.name}.step")
 eight.m0().export("out/handle.step")
-if "--draw" in sys.argv:
-    cad.snapshot(eight.m1, "out/m1.png", width=64, height=48)
+cad.snapshot(eight.m1, "out/m1.png", width=64, height=48)
 print("RESULT " + json.dumps({"ok": True}))
 """
 
@@ -304,21 +302,17 @@ class HandleTest(unittest.TestCase):
         no body runs again -- and write what the handle form writes, byte for byte. (A document taken
         from its .xbf writes its STEP as read back, a signed zero apart from the live build's: the
         handle form's the same.)"""
-        from cad.engine.render import context
-        from tests.python.support import opengl
-
         project = self.project("eight", {"eight.py": EIGHT, "exporter.py": EXPORTER})
-        draw = ["--draw"] if opengl.draws(context.available(), "a snapshot is drawn by OCCT") else []
         runs = project / "runs.txt"
-        self.run_python("exporter.py", *draw, cwd=project)
+        self.run_python("exporter.py", cwd=project)
         self.assertEqual(sorted(runs.read_text(encoding="utf-8").split()), sorted(f"m{at}" for at in range(8)),
                          "each body ran once, the handle's call and the snapshot's reusing the first")
         first = {path.name: path.read_bytes() for path in (project / "out").glob("*.step")}
         self.assertEqual(first["m0.step"], first["handle.step"], "the function form writes the handle form's bytes")
-        self.run_python("exporter.py", *draw, cwd=project)
+        self.run_python("exporter.py", cwd=project)
         self.assertEqual(len(runs.read_text(encoding="utf-8").split()), 8, "a second program's run replays")
         self.restart()
-        self.run_python("exporter.py", *draw, cwd=project)
+        self.run_python("exporter.py", cwd=project)
         self.assertEqual(len(runs.read_text(encoding="utf-8").split()), 8, "after a restart: taken from each .xbf")
         self.assertEqual((project / "out/m0.step").read_bytes(), (project / "out/handle.step").read_bytes(),
                          "taken from its .xbf too, the function form writes the handle form's bytes")

@@ -2,7 +2,7 @@
 daemon (``client._spawn``, ``cad server start``'s) a process group of its own too, never no console at all,
 started by the environment's own Python with none of the command's streams, so ``cad.exe`` exits with the
 command and an update can replace it (``uv tool install`` fails while one runs); and each warm
-worker, STEP reader and render process windowless; what they start in turn (the meshing and
+worker, STEP reader and checks process windowless; what they start in turn (the meshing and
 reading pools) shares their windowless console. No CI machine shows a window, so the flags handed
 to ``subprocess.Popen`` are read under a patched ``os.name``: the engine's, where its processes
 are started (``places.windowless``, ``places.detached``), as pathlib reads the real one."""
@@ -20,7 +20,7 @@ from unittest import mock
 
 from cad.engine import client, places, reader
 from cad_server.engine import daemon  # noqa: F401 - the kernel environment as the daemon names it (places.KERNEL)
-from cad_server.engine.services import RENDER, WORKER
+from cad_server.engine.services import CHECKS, WORKER
 from cad_server.engine.supervisor import Process
 
 # Windows' values: ``subprocess`` names them on Windows alone.
@@ -57,8 +57,7 @@ class WindowsConsoleTest(unittest.TestCase):
         script = str(folder / "model.py")
         for name, start in (("worker", lambda: Process.start(WORKER, script, script, dict(os.environ))),
                             ("reader", lambda: reader.Reader()._start()),
-                            ("render process", lambda: Process.start(RENDER, "part", str(folder / "part.xbf"),
-                                                                     dict(os.environ)))):
+                            ("checks process", lambda: Process.start(CHECKS, "checks", "checks", dict(os.environ)))):
             with self.subTest(process=name):
                 self.assertEqual(self.popen(start)["creationflags"], NO_WINDOW)
                 self.assertNotIn("creationflags", self.popen(start, "posix"))  # POSIX takes no creation flags

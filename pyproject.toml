@@ -34,7 +34,7 @@ dev = [
   # for the suites there (scripts/test/test-floor.sh).
   "cad[build123d,trimesh,mujoco,coacd]",
   # The viewer's launch smoke test drives a headless Chromium through Python Playwright
-  # (scripts/test/test-viewer-launch.sh), as does the manual parity bench (scripts/bench/occt_parity.py). Pinned
+  # (scripts/test/test-viewer-launch.sh). Pinned
   # exactly: each Playwright release fetches its own browser build.
   "playwright==1.65.2",
   # The wheels and sdists the packaging checks and the release build (scripts/release/check-wheel-contents.sh,

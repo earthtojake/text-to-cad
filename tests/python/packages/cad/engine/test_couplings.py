@@ -25,7 +25,6 @@ import numpy as np
 
 from cad.engine import build as engine_build
 from cad.engine import document, mechanism
-from tests.python.support import opengl
 
 # The spec's finger: four bones along +X, a knuckle across each joint between two, straight as
 # built, and one control curling all three knuckles.
@@ -404,7 +403,6 @@ class FingerTest(_Folder):
             self.assertFalse(out.exists(), pose)
 
     def test_a_snapshot_draws_a_coupling_as_its_joints_set_by_hand(self) -> None:
-        from cad.engine.render import context
         from cad.engine.snapshot import SnapshotRefused, snapshot
 
         self.finger()
@@ -424,7 +422,6 @@ class FingerTest(_Folder):
         by_hand = mechanism.posed_instances(structure, mechanism.resolve(structure["kinematics"], BY_HAND,
                                                                          own=True)[0])
         np.testing.assert_allclose([i["matrix"] for i in coupled["instances"]], by_hand, atol=1e-9)
-        opengl.require(context.available(), "the posed structure is checked; drawing it needs an OpenGL context")
         drawn = {}
         for name, pose in (("rest", None), ("coupled", {"index_curl": 0.6}), ("by_hand", BY_HAND)):
             if name == "by_hand":  # the bare finger, its joints set by hand

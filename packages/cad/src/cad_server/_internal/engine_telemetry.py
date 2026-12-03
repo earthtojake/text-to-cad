@@ -226,9 +226,8 @@ def _refused_part(error: dict[str, Any] | None) -> str:
 def _snapshot_failure(facts: dict[str, Any], error: dict[str, Any] | None, outcome: str) -> str:
     """Why a snapshot failed (``analytics.SNAPSHOT_FAILURES``), decided of the error the verb told: the model it
     draws did not build (``input_error``); a request refused, or a file not there (``bad_request``, ``no_file``); a
-    failure its type names (``analytics.FAILED_TYPES``: no OpenGL context to draw in, ``no_gl``, wherever it was to be
-    drawn -- this process, a worker's traceback, a render process's answer -- or no kernel process the engine could
-    start, ``no_kernel``); cadgen's mistake (``bug``); a time, a memory or a file run out; else the picture was not
+    failure its type names (``analytics.FAILED_TYPES``: no kernel process the engine could start, ``no_kernel``,
+    wherever it was raised -- this process, or a worker's traceback); cadgen's mistake (``bug``); a time, a memory or a file run out; else the picture was not
     drawn (``render_error``)."""
     from cad_server import analytics
 
@@ -240,7 +239,7 @@ def _snapshot_failure(facts: dict[str, Any], error: dict[str, Any] | None, outco
     if error.get("refused"):
         return "no_file" if facts.get("found") is False else "bad_request"
     name = str(error.get("type") or "")
-    if analytics.FAILED_TYPES.get(name) in analytics.SNAPSHOT_FAILURES:  # no OpenGL context, no kernel process
+    if analytics.FAILED_TYPES.get(name) in analytics.SNAPSHOT_FAILURES:  # no kernel process
         return analytics.FAILED_TYPES[name]
     if analytics.told_signature(error, "build") is not None:
         return "bug"

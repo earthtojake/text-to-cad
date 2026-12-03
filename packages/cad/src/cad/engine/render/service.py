@@ -1,49 +1,21 @@
-"""The stills' renderer: an engine document drawn by OCCT (``occt.Scene``) from the engine's own
-meshes, warm in a process of its own for each document the daemon serves.
+"""What a still is drawn from: an engine document (or a file read into one) held as the software
+renderer draws it (``core.CoreScene``), in the process that asks for the picture.
 
-**What a renderer holds** (``Held``): one document -- its structure as the engine serves it, each
-part's mesh (the XBM buffer the daemon's one mesh cache holds: nothing is meshed again), each
-prototype's OCCT shapes (``occt.prototype_shapes``) by its geometry key and paints, and the scenes
-drawn from them: one for the display modes and one for Preview (Preview changes the view's lights
-and shading for good), each on a canvas of its own, made on first use. A version of the document
-(``hold``) keeps the shapes of every part it shares with the last and makes only the new ones; the
-scene of the modes is made again from them at once, its presentations computed for the display it
-last showed (Preview's on its next picture). A picture (``draw``) is a ``snapshot.Still``: the pose
-(the engine's forward kinematics, the scene's instances moved), Explode (``explode.py``), the mode
-and clip (``Scene.show``), the camera (a preset, ``az:el`` or -- exactly, for ``--camera authored``
--- a view's own camera by ``Scene.frame``; any other camera object fitted as the snapshot page fits
-one, ``frame_camera``), the grid, the annotation and the measurements painted as the page paints
-them (``Scene.painter``), and Preview's look; answered as PNG bytes and a report. A scene is let go
-of only between pictures, at once and whole (``Held.close``: its canvas closed, then collected):
-one collected while another draws took that one's environment map with it.
+**What it holds** (``Held``): one document -- its structure, each part's mesh (the XBM buffer, by
+its key: nothing is meshed again) and each prototype's face groups (``core.part_meshes``) by its
+geometry key and paints -- and the scenes drawn from them: one for the display modes and one for
+Preview (Preview changes the view's lights and shading for good), made on first use. A version of
+the document (``hold``) keeps the face groups of every part it shares with the last and makes only
+the new ones. A picture (``draw``) is a ``snapshot.Still``: the pose (the engine's forward
+kinematics, the scene's instances moved), Explode (``explode.py``), the mode and clip
+(``Scene.show``), the camera (a preset, ``az:el`` or -- exactly, for ``--camera authored`` -- a
+view's own camera by ``Scene.frame``; any other camera object fitted as the snapshot page fits one,
+``frame_camera``), the grid, the annotation and the measurements painted as the page paints them
+(``Scene.painter``), and Preview's look; answered as PNG bytes and a report.
 
-**The render process** (``python -m cad.engine.render.service``): the daemon's supervisor starts one
-for a served document on its first snapshot, a process of its ``render`` service; the daemon's side
-of it is the server's (``cad_server.engine.renders``). It talks as a worker does, frames on its
-stdin and its original stdout (``frames``) -- a JSON line and, when it says ``bytes``, that many
-bytes after it: ``{"op": "hold", "path", "structure", "meshes": [[key, size]], "bytes"}`` (the
-structure, then the buffers of the parts it lacks) answered ``{"held": {...}}``; ``{"op": "frame",
-"still"}`` answered ``{"done": report, "rssMb", "bytes"}`` and the PNG (``"retire": true`` too when
-the frame left it over its cap), ``{"refused": why}`` (a request the document does not offer, before
-anything is drawn) or ``{"failed": why}``. A picture of a version the process does not hold -- a
-model built again, a file rewritten -- sends it that version first, with the buffers of the parts it
-lacks: its other parts' shapes are kept. No timer stops it: it goes with the daemon, under the
-processes' memory cap (``CAD_ENGINE_WORKER_RSS_MB``, ``worker.rss_cap_mb``), which counts its memory
-with the workers' and retires an idle one, least recently drawn first, before any worker, and after
-a frame that leaves it alone over that cap, when it says so (``retired``, ``retire``) and exits; the
-next snapshot starts another. A render process is no worker: it does not count toward the count cap.
-
-**In process** (``draw_here``): ``daemon=False`` and a model drawn from its worker's memory serve
-the document from a server of this process, and draw it once.
-
-**A file that is not a document** -- a mesh file, a robot (``formats/``), a board, a schematic -- is
-read by its reader in the process that draws it, into a structure and part buffers as a document's
-are: a render process of its own per file in the daemon (``{"op": "open", "path"}`` answered
-``{"opened": {...}}``, again whenever a file it read has changed: ``formats.stale``), or once in this
-process (``draw_here``). A DXF is a drawing (``drawing.py``), which cad-occt reads in a reader process
-of the server's (``serve.Server.drawing``): the daemon's hands it to the render process with the open
-(``{"op": "open", "path", "files", "bytes"}``: the file's state as read, and the drawing's JSON after
-the line); drawn here, a server of this process's own reads it.
+**Who holds one**: a file's still (``stills.py``: an ``.xbf``, a STEP, a mesh file, a robot; a DXF
+is a drawing, ``drawing.py``), and a build's document held in this process's memory
+(``draw_here_each``: served from memory over the process's one mesh cache, meshed there, held).
 
 Nothing is written: the verb writes the one PNG it is given.
 """
@@ -52,18 +24,13 @@ from __future__ import annotations
 
 import gc
 import json
-import os
-import sys
 import time
-import traceback
 from pathlib import Path
 from typing import Any, Callable
 
 import numpy as np
 
-from cad.engine import frames
-
-__all__ = ["Held", "draw_here", "draw_here_each", "foreign", "frame_camera", "holder", "main", "matte", "picture"]
+__all__ = ["Held", "draw_here_each", "frame_camera", "matte", "picture"]
 
 
 def _matrix(values: list[float]) -> np.ndarray:
@@ -188,10 +155,10 @@ def _srgb(linear: np.ndarray) -> np.ndarray:
 
 def matte(canvas: Any, paint: Callable[[np.ndarray], None] | None,
           backdrop: Callable[[Any], None]) -> np.ndarray:
-    """The view drawn on nothing (a job's ``output.transparent``), as RGBA bytes: OCCT's backdrop is a
+    """The view drawn on nothing (a job's ``output.transparent``), as RGBA bytes: the renderer's backdrop is a
     fill it draws whole, so the view is drawn twice -- on black, then on white (``backdrop`` sets one,
     and None its own again), each painted -- and each pixel's coverage read from the two in linear
-    light (where OCCT blends), its colour the black frame's over that coverage."""
+    light (where the renderer blends), its colour the black frame's over that coverage."""
     frames = []
     try:
         for colour in ((0.0, 0.0, 0.0), (1.0, 1.0, 1.0)):
@@ -221,10 +188,9 @@ def picture(canvas: Any, paint: Callable[[np.ndarray], None] | None, still: Any,
     """The view drawn as a still asks it, as PNG bytes: painted over (``paint``), on nothing when
     it is ``transparent`` (``matte``), and -- drawn ``scale`` times its size, supersampled -- brought
     down to its size, each pixel the mean of those it covers. What the engine draws in pixels (ink,
-    text, Measure, the grid) is drawn as heavy against the picture at any scale; OCCT's GL lines
-    (edges, a drawing's hairlines) stay one pixel of the larger frame, so they come out finer: a
-    core-profile context draws no line wider than a pixel."""
-    from cad.engine.render.context import encode
+    text, Measure, the grid) is drawn as heavy against the picture at any scale; the renderer's lines
+    (edges, a drawing's hairlines) stay their width in pixels of the larger frame, so they come out finer."""
+    from cad.engine.render.png import encode
 
     if still.transparent:
         frame = matte(canvas, paint, backdrop)
@@ -248,12 +214,11 @@ def picture(canvas: Any, paint: Callable[[np.ndarray], None] | None, still: Any,
 
 
 class Held:
-    """One document as a renderer holds it (see the module docstring); ``software``: drawn by the software renderer
-    (``core.CoreScene``), in the process that asks, else by OpenGL (``occt.Scene``)."""
+    """One document as the stills hold it (see the module docstring), drawn by the software renderer
+    (``core.CoreScene``) in the process that asks."""
 
-    def __init__(self, path: Path, name: str | None = None, *, software: bool = False) -> None:
+    def __init__(self, path: Path, name: str | None = None) -> None:
         self.path = Path(path)
-        self.software = software
         # What a picture's refusals call the document: its file's name, or the model's own for a build's
         # document that no file holds, drawn under a stand-in path (``snapshot._occt``).
         self.name = name or self.path.name
@@ -290,10 +255,7 @@ class Held:
         showed, so the next picture waits on neither."""
         from cad.engine.mesh_format import Mesh
 
-        if self.software:
-            from cad.engine.render.core import part_meshes as part
-        else:
-            from cad.engine.render.occt import prototype_shapes as part
+        from cad.engine.render.core import part_meshes as part
 
         started = time.perf_counter()
         keys = {p["key"] for p in structure["prototypes"]}
@@ -340,10 +302,7 @@ class Held:
         gc.collect()
 
     def _scene(self, preview: bool, size: tuple[int, int]) -> tuple[Any, bool]:
-        if self.software:
-            from cad.engine.render.core import CoreScene as Scene
-        else:
-            from cad.engine.render.occt import Scene
+        from cad.engine.render.core import CoreScene as Scene
 
         scene = self.scenes.get(preview)
         if scene is not None:
@@ -416,22 +375,20 @@ class Held:
             scene.measure(still.measurements)
         if still.preview and still.preview not in self.kept:
             before = len(scene.overlays)
-            scene.preview_look(0)
+            scene.preview_look()
             self.kept[True] = scene.overlays[before:]  # what it shows for good (its studio is the scene's)
         elif still.preview:
             scene.restage()  # the floor's shadow follows a pose or Explode
         timings["frameMs"] = round((time.perf_counter() - clock) * 1000)
         clock = time.perf_counter()
-        if self.software:
-            scene.canvas.seconds = 0.0
+        scene.canvas.seconds = 0.0
         data = picture(scene.canvas, scene.painter(), still, scene.backdrop)
         timings["drawMs"] = round((time.perf_counter() - clock) * 1000)
-        drawn_by: dict[str, Any] = {"renderer": "occt"}
-        if self.software:  # what the renderer drew for, of the draw, and the samples a pixel it drew
-            from cad.engine.render.core import samples_for
+        from cad.engine.render.core import samples_for
 
-            timings["softwareMs"] = round(scene.canvas.seconds * 1000)
-            drawn_by = {"renderer": "software", "samples": samples_for(*still.drawn)}
+        # What the renderer drew for, of the draw, and the samples a pixel it drew.
+        timings["softwareMs"] = round(scene.canvas.seconds * 1000)
+        drawn_by = {"renderer": "software", "samples": samples_for(*still.drawn)}
         timings["renderMs"] = round((time.perf_counter() - started) * 1000)
         unmeshed = {p.get("name") or p["key"]: p["unmeshed"] for p in self.structure["prototypes"] if p.get("unmeshed")}
         untextured = {p.get("name") or p["key"]: p["untextured"] for p in self.structure["prototypes"]
@@ -446,33 +403,6 @@ class Held:
                       **({"kind": self.kind, "warnings": self.warnings} if self.kind else {}), "timings": timings}
 
 
-def holder(path: Path) -> Any:
-    """What holds the file at ``path`` that is no document, for ``open`` and ``draw``: a drawing's
-    (a DXF, ``drawing.Held``), else a document's."""
-    from cad.engine import formats
-
-    if Path(path).suffix.lower() == formats.DRAWING:
-        from cad.engine.render.drawing import Held as Drawing
-
-        return Drawing(Path(path))
-    return Held(Path(path))
-
-
-def foreign(path: Path) -> bool:
-    """Whether ``path`` is a file a reader of ``formats`` reads, not a document the engine serves."""
-    from cad.engine import formats
-
-    return Path(path).suffix.lower() in formats.KINDS
-
-
-def draw_here(document: Path, still: Any, *, source: Any = None) -> tuple[bytes, dict[str, Any]]:
-    """A document drawn in this process: served by a server of its own (from ``source``, a build's
-    document in this process's memory, over its one mesh cache; else read from its file), every
-    part meshed there, drawn once. A file no document (``foreign``) is read by its reader, here."""
-    [drawn] = draw_here_each(document, [still], source=source)
-    return drawn
-
-
 def _drawn(held: Any, stills: list[Any]) -> list[tuple[bytes, dict[str, Any]]]:
     """Each still drawn from what ``held`` holds, the snapshot's ``draw`` stage said before each
     (``progress.say``: counted when there are several)."""
@@ -485,37 +415,23 @@ def _drawn(held: Any, stills: list[Any]) -> list[tuple[bytes, dict[str, Any]]]:
     return drawn
 
 
-def draw_here_each(document: Path, stills: list[Any], *, source: Any = None) -> list[tuple[bytes, dict[str, Any]]]:
-    """``draw_here`` for several stills of one document (a job's pictures of it): served, read and
-    meshed once, each still drawn from what was held. Where it is goes to this process's job
-    (``progress.say``): ``scene`` while the document is served, meshed and held, ``draw`` as each
-    still is drawn."""
+def draw_here_each(document: Path, stills: list[Any], *, source: Any) -> list[tuple[bytes, dict[str, Any]]]:
+    """The stills of a build's document held in this process's memory (``source``, a job's pictures of it): served
+    from memory over the process's one mesh cache, every part meshed there, and drawn in software from what was held
+    (``stills.draw_held``). A mesh file a worker exports (``source.mesh``: triangles, no B-rep) is read by its reader,
+    as a file's still is (``stills.draw_each``). Where it is goes to this process's job (``progress.say``)."""
     from cad.engine.progress import say
+    from cad.engine.render.stills import draw_each, draw_held
     from cad.engine.serve import MESHES, Server
 
+    if source.mesh is not None:
+        return draw_each(document, stills)
     started = time.perf_counter()
     say("scene", detail=document.name)
-    # A worker's mesh export source holds triangles, no B-rep for shape_data. Its picture
-    # still uses the render reader, which also preserves textures, feature edges and units.
-    if (source is None or source.mesh is not None) and foreign(document):
-        held = holder(document)
-        try:
-            opened = held.open()
-            drawn = _drawn(held, stills)
-        finally:
-            held.close()
-        for _data, report in drawn:
-            report["timings"] = {"readMs": opened["readMs"], **report["timings"]}
-        return drawn
-    if source is not None:
-        server = Server(mesh_mode="inline", cache=MESHES)
+    server = Server(mesh_mode="inline", cache=MESHES)
+    try:
         ident = server.put(document, source.structure,
                            {p["key"]: source.shape_data(p["key"]) for p in source.structure["prototypes"]})
-    else:
-        server = Server()
-    try:
-        if source is None:
-            ident = server.add(document)
         doc = server.document(ident)
         served = time.perf_counter()
         meshed = server.mesh_all(doc, None)
@@ -523,113 +439,10 @@ def draw_here_each(document: Path, stills: list[Any], *, source: Any = None) -> 
         buffers = {p["key"]: server.cache.get(server.held_as(doc, p["key"])) for p in structure["prototypes"]}
     finally:
         server.stop()
-    stand_in = source is not None and getattr(source, "path", None) is None  # a build's document, no file of it
-    name = structure.get("name") if stand_in else None
+    stand_in = getattr(source, "path", None) is None  # a build's document, no file of it
     timings = {"serveMs": round((served - started) * 1000), "meshMs": round((time.perf_counter() - served) * 1000)}
-    drawn = _held_in_software(document, structure, buffers, stills, name) if source is not None else None
-    if drawn is None:
-        held = Held(document, name=name)
-        try:
-            held.hold(structure, buffers)
-            drawn = _drawn(held, stills)
-        finally:
-            held.close()
+    drawn = draw_held(document, structure, buffers, stills, structure.get("name") if stand_in else None)
     for _data, report in drawn:
         report["timings"] = {**timings, **report["timings"]}
         report["mesh"] = {key: meshed.get(key) for key in ("parts", "meshed", "seconds", "triangles", "mode")}
     return drawn
-
-
-def _held_in_software(document: Path, structure: dict[str, Any], buffers: dict[str, bytes], stills: list[Any],
-                      name: str | None) -> list[tuple[bytes, dict[str, Any]]] | None:
-    """A build's document, meshed here, drawn by the software renderer as a file's still is (``stills.draw_held``);
-    None for what it does not draw yet, which OpenGL draws as before."""
-    from cad.engine.render.core import NotDrawnYet
-    from cad.engine.render.stills import draw_held
-
-    try:
-        return draw_held(document, structure, buffers, stills, name)
-    except NotDrawnYet:
-        return None
-
-
-# --- the render process ------------------------------------------------------------------------------
-
-
-def main() -> int:
-    """The render process: one served document, held warm, drawn on request."""
-    sys.dont_write_bytecode = True
-    protocol = os.fdopen(os.dup(1), "wb")
-    os.dup2(2, 1)  # anything printed goes where the daemon reads logs from
-    sys.stdout = sys.stderr
-    from cad.engine.formats import FormatError
-    from cad.engine.render.context import pool
-    from cad.engine.snapshot import SnapshotRefused, Still
-    from cad.engine.worker import request_cap, resident_mb
-
-    frames.write(protocol, {"ready": os.getpid()})
-    # Collected between requests alone: nothing of a scene is let go of while one draws.
-    gc.disable()
-    held: Held | None = None
-    drawn = 0  # the pictures it has drawn
-    while True:
-        gc.collect()
-        found = frames.read(sys.stdin.buffer)
-        if found is None:
-            break
-        request, payload = found
-        ident, op = request.get("id"), request.get("op")
-        try:
-            if op == "hold":
-                buffers, at = {}, 0
-                for key, size in request.get("meshes") or []:
-                    buffers[key] = payload[at:at + size]
-                    at += size
-                if held is None or held.path != Path(request["path"]) or getattr(held, "kind", None):
-                    if held is not None:
-                        held.close()
-                    held = Held(Path(request["path"]))
-                with pool():
-                    frames.write(protocol, {"id": ident, "held": held.hold(request["structure"], buffers)})
-                continue
-            if op == "open":  # a file no document, read by its reader here
-                if held is not None:
-                    held.close()
-                held = None
-                opened = holder(Path(request["path"]))
-                with pool():
-                    answer = opened.open()
-                held = opened
-                frames.write(protocol, {"id": ident, "opened": answer})
-                continue
-            if op != "frame":
-                frames.write(protocol, {"id": ident, "failed": f"unknown request {op!r}"})
-                continue
-            if held is None:
-                raise RuntimeError("the renderer holds no document")
-            with pool():
-                data, report = held.draw(Still.from_json(request["still"]))
-            drawn += 1
-            resident, cap = resident_mb(), request_cap(request)  # the daemon's cap, which the request carries
-            measured = None if resident is None else round(resident)
-            report["process"] = {"pid": os.getpid(), "frames": drawn, "rssMb": measured}
-            retire = resident is not None and cap is not None and resident > cap
-            if retire:
-                report["retired"] = (f"the renderer held {resident:.0f} MB after the frame, over its {cap:.0f} MB cap "
-                                     "(CAD_ENGINE_WORKER_RSS_MB): the next snapshot starts a fresh one")
-            # Its memory, and whether it goes, said to the daemon as every process says them.
-            frames.write(protocol, {"id": ident, "done": report, "rssMb": measured,
-                                    **({"retire": True} if retire else {})}, data)
-            if retire:
-                return 0
-        except (SnapshotRefused, FormatError) as error:
-            part = getattr(error, "part", None) if isinstance(error, SnapshotRefused) else "source"
-            frames.write(protocol, {"id": ident, "refused": str(error), **({"part": part} if part else {})})
-        except Exception as error:  # noqa: BLE001 - the renderer answers every request
-            frames.write(protocol, {"id": ident, "failed": "".join(traceback.format_exception_only(type(error), error)).strip(),
-                                    **frames.failed_type(error), "trace": traceback.format_exc()})
-    return 0
-
-
-if __name__ == "__main__":
-    sys.exit(main())

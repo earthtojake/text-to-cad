@@ -28,8 +28,7 @@ No reader imports the kernel. A conversion reads a mesh file with these readers'
 (``export/mesh_file.py``): a GLB through ``gltf.py``.
 
 Nothing is written, nothing is cached on disk: a reader's answer lives in the process that drew
-it (the daemon's render process for the file keeps it, warm, until a file it read changes:
-``Foreign.files``)."""
+it (``Foreign.files`` says what it read, and when each file was as read)."""
 
 from __future__ import annotations
 
@@ -201,4 +200,4 @@ def read(path: Path) -> Any:
         from cad.engine.formats.robot import robot_file
 
         return robot_file(path)
-    raise FormatError(f"{path.name}: a {suffix} is drawn by its own holder, not read here (render/service.py's holder)")
+    raise FormatError(f"{path.name}: a {suffix} is a drawing, drawn as one (render/drawing.py), not read as a model here")

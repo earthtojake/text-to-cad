@@ -1,15 +1,15 @@
 """cadgen's stills drawn in software (`engine/render/core.py`, `engine/render/stills.py`): the file read and meshed by
 cad-occt in this process, kept in the cache and read back, and each picture drawn by cad-occt's renderer, with no
-display and no OpenGL. The material fixture draws as its golden pictures (`test_render.py`'s, to the same bound:
-at most 1.5% of the pixels more than 32 levels from every golden pixel within one), each row matched to the golden of
-the platform's OpenGL that drew it as this renderer does where one is kept (`render_golden/linux/`): the software
-renderer draws the same bytes on every platform. What it does not draw yet is said (`core.NotDrawnYet`), never
-drawn wrong; what Preview does not draw is refused in one line. Also the files no document (`formats_golden/`)."""
+display and no OpenGL. The material fixture draws as its golden pictures (`render_golden/`, one set for every
+platform: the renderer draws the same bytes on each; at most 1.5% of the pixels more than 32 levels from every golden
+pixel within one). What it does not draw is refused in one line before anything is drawn. Also the files no document
+(`formats_golden/`)."""
 
 from __future__ import annotations
 
 import concurrent.futures
 import os
+import re
 import shutil
 import tempfile
 import threading
@@ -23,12 +23,10 @@ from cad.engine.snapshot import Still
 from tests.python.support.render_stills import BENCH, SIZE, build, drawn, mismatch, pixels
 
 GOLDEN = Path(__file__).resolve().parent / "render_golden"
-SOFTWARE = "linux"  # the platform whose OpenGL drew a row as this renderer draws it, where they differ
 
 
 def golden(name: str) -> np.ndarray:
-    own = GOLDEN / SOFTWARE / f"{name}.png"
-    return pixels((own if own.is_file() else GOLDEN / f"{name}.png").read_bytes())
+    return pixels((GOLDEN / f"{name}.png").read_bytes())
 
 
 class SoftwareStillTest(unittest.TestCase):
@@ -167,7 +165,6 @@ class SoftwareStillTest(unittest.TestCase):
         self.assertEqual([p["key"] for p in structure["prototypes"]], [p["key"] for p in served_structure["prototypes"]])
 
     def test_what_it_does_not_draw_is_said_before_anything_is_drawn(self) -> None:
-        from cad.engine.render.core import NotDrawnYet
         from cad.engine.render.stills import draw_each
         from cad.engine.snapshot import SnapshotRefused
 
@@ -189,9 +186,9 @@ class SoftwareStillTest(unittest.TestCase):
             job_pictures(job)
         unread = self.folder / "broken.xbf"
         unread.write_bytes(b"not a document")
-        with self.assertRaises(NotDrawnYet) as said:
+        said = rf"^{re.escape(str(unread))} is no \.xbf cad wrote: it is another file$"  # as every other verb says it
+        with self.assertRaisesRegex(SnapshotRefused, said):
             draw_each(unread, [Still({}, size=SIZE)])
-        self.assertEqual(said.exception.reason, "unread")
 
 
 class SoftwareFormatsTest(unittest.TestCase):
@@ -240,7 +237,8 @@ class SoftwareFormatsTest(unittest.TestCase):
 
 
 class SoftwareCapTest(unittest.TestCase):
-    """Clip's cap drawn in software as OpenGL draws it (`test_render.py`'s `CapTest`, its golden)."""
+    """Clip's cap as the viewer draws it: unlit, flat, in the part's colour as a lit face's albedo (linear, squared),
+    hiding what is inside the cut part -- a small box held in a big one (`render_golden/cap.png`)."""
 
     def test_the_cap_is_flat_in_the_part_s_colour_and_hides_what_is_inside(self) -> None:
         import build123d as bd
@@ -287,14 +285,14 @@ if __name__ == "__main__":
 
 
 class EncodeTest(unittest.TestCase):
-    """A still's PNG (`context.encode`): a large frame deflated in pieces on threads, the same bytes on any number."""
+    """A still's PNG (`png.encode`): a large frame deflated in pieces on threads, the same bytes on any number."""
 
     def test_a_frame_is_the_same_png_at_any_number_of_threads_and_reads_back_as_itself(self) -> None:
         import io
 
         from PIL import Image
 
-        from cad.engine.render import context
+        from cad.engine.render import png
 
         rng = np.random.default_rng(7)
         for shape in ((1200, 1600, 3), (300, 401, 4), (9, 7, 3)):
@@ -302,8 +300,8 @@ class EncodeTest(unittest.TestCase):
             frame[shape[0] // 4:shape[0] // 2] = rng.integers(0, 256, (shape[0] // 2 - shape[0] // 4, *shape[1:]),
                                                               np.uint8)
             with mock.patch("os.cpu_count", return_value=1):
-                alone = context.encode(frame)
+                alone = png.encode(frame)
             for threads in (2, 3, 8):
                 with self.subTest(shape=shape, threads=threads), mock.patch("os.cpu_count", return_value=threads):
-                    self.assertEqual(context.encode(frame), alone)
+                    self.assertEqual(png.encode(frame), alone)
             self.assertTrue((np.asarray(Image.open(io.BytesIO(alone))) == frame).all(), shape)

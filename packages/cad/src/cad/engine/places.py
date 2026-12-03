@@ -38,7 +38,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable
 
-__all__ = ["BYTECODE", "DISPLAY", "EXTRAS", "HOME", "KERNEL", "SEPARATE", "NAME", "RESTARTS", "WINDOWS", "XAUTHORITY", "Endpoint", "address",
+__all__ = ["BYTECODE", "EXTRAS", "HOME", "KERNEL", "SEPARATE", "NAME", "RESTARTS", "WINDOWS", "Endpoint", "address",
            "alive", "appdata_cache_dir", "appdata_engine_dir", "appdata_state_dir", "bytecode", "bytecode_tag",
            "cache_dir", "current", "detached", "door_path", "earlier_cache_dir", "earlier_state_dir", "endpoints",
            "engine_dir", "engine_root", "extras", "failure_path", "folder_refusal", "home", "installation",
@@ -62,12 +62,6 @@ INSTALLATION_ENV = "CAD_INSTALLATION_VERSION"
 RESTARTS = ("PYTHONPATH", "PYTHONHOME", "PYTHONSAFEPATH", "PYTHONNOUSERSITE", "PYTHONUSERBASE", "PYTHONPLATLIBDIR")
 # How the engine's processes treat bytecode (``bytecode``): one of the two, never a run's to change.
 BYTECODE = ("PYTHONPYCACHEPREFIX", "PYTHONDONTWRITEBYTECODE")
-# The X display the engine gives each process that draws (``cad_server.engine.display``: its own, or an Xvfb
-# it started), which a still is drawn on where its request names none (``render.context.display``); a run's
-# never replaces it (``worker.told_display``); and the X authority file that admits a client to it, where it
-# takes one.
-DISPLAY = "CAD_ENGINE_DISPLAY"
-XAUTHORITY = "CAD_ENGINE_XAUTHORITY"
 # The folder of the engine's bytecode in the cache folder: one folder per installation in it
 # (``bytecode_tag``).
 PYCACHE = "pycache"
@@ -650,7 +644,7 @@ CREATE_BREAKAWAY_FROM_JOB = getattr(subprocess, "CREATE_BREAKAWAY_FROM_JOB", 0x0
 
 
 def windowless() -> dict[str, Any]:
-    """How the engine starts a process -- a worker, a reader, a render process -- on Windows: with
+    """How the engine starts a process -- a worker, a reader, a checks process -- on Windows: with
     a console of its own and no window (``CREATE_NO_WINDOW``); elsewhere as it is. A console program
     started with no console gets a new one, with a window (#597): a window per process, open as long
     as it lives, and closing one ends it."""
@@ -1003,7 +997,7 @@ def bytecode_tag() -> str:
 
 # The environment every process of the engine's that loads the kernel runs in -- a model's worker (but
 # one a script names its own Python for: ``contract.interpreter``), the standby, the documents worker,
-# the meshing and reading pools, the render processes -- as the server makes it
+# the meshing and reading pools -- as the server makes it
 # (``cad_server._internal.base.kernel``: the installation's base): ``KERNEL(make)`` answers
 # ``{"python", "prefix", "path", "own"}``, or None when it is not made and ``make`` is false, and raises,
 # saying why, when it cannot be made. None (no server in this process: a model's own process, a worker):

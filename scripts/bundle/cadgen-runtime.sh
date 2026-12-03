@@ -7,9 +7,9 @@ set -euo pipefail
 # (`cad viewer` serves it) and the one-file CAD app an agent host renders (`cad-mcp`
 # serves it). Not the view core beside the viewer's page (`cad-occt/` in the viewer's build:
 # its WebAssembly module, manifest and licence texts, which the share service's deploy copies):
-# the server serves the module cad-occt's wheel carries, so the viewer's stage leaves it out. (The OCCT parity bench's headless page of the viewer's scene
-# is not one of them: the engine's snapshots are OCCT's, so lib/snapshot_runtime.sh builds that
-# page into tmp/ when the bench asks for it, never into the wheel.)
+# the server serves the module cad-occt's wheel carries, so the viewer's stage leaves it out. (The headless page of the viewer's scene
+# is not one of them: the engine's snapshots are drawn in software, so lib/snapshot_runtime.sh builds that
+# page into tmp/ when asked, never into the wheel.)
 # The server resolves them inside its distribution, so there is one copy and one builder of
 # that copy: this script. scripts/bundle/bundle.sh is the entry point that calls it (after
 # stamping derived version metadata); call this directly only when debugging one stage.

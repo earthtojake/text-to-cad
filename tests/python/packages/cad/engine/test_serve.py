@@ -363,7 +363,7 @@ class ServerUrlTest(unittest.TestCase):
         self.assertEqual(binds, ["0.0.0.0", "127.0.0.1", "::", "::1"], "the bind is the address asked for")
 
     def test_a_server_of_its_own_binds_nothing(self) -> None:
-        # A render process's server (and any with no ``http_factory``) is read in process alone.
+        # A server with no ``http_factory`` is read in process alone.
         server = Server(mesh_mode="inline")
         server.start()
         self.addCleanup(server.stop)
