@@ -413,7 +413,9 @@ class CadOcct(unittest.TestCase):
                 print(json.dumps({"locale": None}))
                 raise SystemExit
             point = locale.localeconv()["decimal_point"]
-            print(json.dumps({"locale": chosen, "point": point, "before": before, "after": everything()}))
+            print(json.dumps({"locale": chosen, "point": point, "before": before, "after": everything()}), flush=True)
+            # Past here faulthandler no longer watches: a child that ends no further hangs in its exit.
+            print("the child's reads are done; it exits", file=sys.stderr, flush=True)
         """)
         candidates = ["de_DE.UTF-8", "de_DE.utf8", "fr_FR.UTF-8", "de_DE", "de-DE", "German_Germany.1252"]
         env = dict(os.environ)
@@ -425,8 +427,12 @@ class CadOcct(unittest.TestCase):
                 env["LOCPATH"] = str(made)
                 candidates.insert(0, "de_DE.UTF-8")
         for name in candidates:
-            run = subprocess.run([sys.executable, "-c", child, str(Path(__file__).parent), str(folder), name, *names],
-                                 capture_output=True, text=True, env=env, timeout=300)
+            try:
+                run = subprocess.run([sys.executable, "-c", child, str(Path(__file__).parent), str(folder), name,
+                                      *names], capture_output=True, text=True, env=env, timeout=300)
+            except subprocess.TimeoutExpired as error:  # what it said before it was ended: how far it got
+                said = [_text(error.stdout), _text(error.stderr)]
+                self.fail(f"{name}: the child did not end in 300 s; it said:\n{said[0]}{said[1]}")
             self.assertEqual(run.returncode, 0, f"{name}: {run.stdout}{run.stderr}")
             found = json.loads(run.stdout.strip().splitlines()[-1])
             if found["locale"] and found["point"] == ",":
@@ -661,6 +667,11 @@ def drawn(data: bytes) -> dict:
 
 def handled(payload, handle):
     return [p for p in payload["primitives"] if p["entity"] == handle]
+
+
+def _text(said: bytes | str | None) -> str:
+    """A timed-out child's output as ``subprocess.TimeoutExpired`` holds it: bytes even under ``text=True``."""
+    return said.decode("utf-8", "replace") if isinstance(said, bytes) else (said or "")
 
 
 class Drawings(unittest.TestCase):
