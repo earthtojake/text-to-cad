@@ -7,7 +7,7 @@ schematic among them, and the file handler's extensions with them: `cad_server/m
 `cad mcp`, which agent hosts launch (Codex's plugin line runs it as
 `uvx --isolated --no-config --managed-python --python 3.14 cad@<VERSION> mcp`), serves its tools, page resource and
 HTTP routes itself, over MCP on stdio, at its own release, with a router of its own that reads documents as the
-viewer does (`cad_mcp/README.md` in `packages/cad/src`). As it begins it starts the computer's viewer, detached and
+viewer does (`docs/design/mcp.md` in `packages/cad/src`). As it begins it starts the computer's viewer, detached and
 never waited for. Each `cad mcp` is one MCP session; closing it ends that session and leaves the viewer, the workers
 and other clients alive.
 

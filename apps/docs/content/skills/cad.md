@@ -227,6 +227,6 @@ This is the `cad` skill ([SKILL.md](repo:skills/cad/SKILL.md)); the manufacturin
 - [Kinematics](repo:skills/cad/references/kinematics.md) and [animation](repo:skills/cad/references/animation.md)
 - [2D profiles and DXF](repo:skills/cad/references/2d-profiles-and-dxf.md) and [sheet metal cut files](repo:skills/cad/references/manufacturing-sheet-metal.md#cut-files-dxf)
 - The manufacturing checks, one per process: [CNC machining](repo:skills/cad/references/manufacturing-cnc.md), [sheet metal](repo:skills/cad/references/manufacturing-sheet-metal.md), [injection molding](repo:skills/cad/references/manufacturing-injection-molding.md) and [3D printing](repo:skills/cad/references/manufacturing-printing.md)
-- [Reading a review](repo:skills/cad/references/manufacturing-review.md), and [every rule](repo:packages/cad/src/cad/_internal/dfm/README.md)
+- [Reading a review](repo:skills/cad/references/manufacturing-review.md), and [every rule](repo:docs/design/dfm.md)
 
 Related pages: the [viewer](/docs/viewer).

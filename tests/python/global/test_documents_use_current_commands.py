@@ -61,16 +61,16 @@ ALLOWED: dict[str, frozenset[str] | None] = {
     # The refusal of an .xbf of cad's earlier format, which names the command of release 0.11, the last that read it,
     # that converts one (document.unsupported), and the page and the test that say so.
     "packages/cad/src/cad/engine/document.py": frozenset({"cad xbf export"}),
-    "packages/cad/src/cad_server/engine/docs/build-closure.md": frozenset({"cad xbf export"}),
+    "docs/design/build-closure.md": frozenset({"cad xbf export"}),
     "tests/python/packages/cad/engine/test_reads.py": frozenset({"cad xbf export"}),
     # The pages that say what an earlier spelling answers.
-    "packages/cad/README.md": frozenset({"cad orcaslicer"}),
-    "packages/cad/src/cad_server/README.md": frozenset(
+    "docs/design/laws.md": frozenset({"cad orcaslicer"}),
+    "docs/design/viewer-service.md": frozenset(
         {"cad xbf export", "cad <type> <operation>", "cad model <operation>", "cad orcaslicer"}),
-    "packages/cad/src/cad_server/engine/docs/cli.md": frozenset(
+    "docs/design/cli.md": frozenset(
         {"cad xbf export", "cad model ...", "cad step solve", "cad urdf validate", "cad kicad_pcb drc",
          "cad kicad_pcb export", "cad kicad_pcb snapshot", "cad kicad_pcb inspect", "cad orcaslicer"}),
-    "packages/cad/src/cad_server/engine/docs/document-types-and-integrations.md": frozenset(
+    "docs/design/document-types-and-integrations.md": frozenset(
         {"cad <type> <operation>", "cad model ...", "cad orcaslicer"}),
     # This test's own examples.
     "tests/python/global/test_documents_use_current_commands.py": None,

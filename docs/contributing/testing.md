@@ -477,10 +477,10 @@ committed.
 
 Two mechanisms ask for more:
 
-- **The memo** ([Body retention](../../packages/cad/src/cad_server/engine/docs/body-retention.md)).
+- **The memo** ([Body retention](../design/body-retention.md)).
   A change to it runs its pressure tests first: `tests/python/packages/cad/engine/test_memo.py` and
   `test_bodies.py`.
-- **Meshing** ([Mesh](../../packages/cad/src/cad_server/engine/docs/mesh.md): one tolerance, the
+- **Meshing** ([Mesh](../design/mesh.md): one tolerance, the
   mesher used as it is). A change to it opens its pull request with what it does to the faces left
   unmeshed and the triangle counts across the sample corpus, `main` against the branch.
   `tests/python/packages/cad/engine/test_mesh.py` asserts the contract on small fixtures.

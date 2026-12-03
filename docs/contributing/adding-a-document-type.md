@@ -5,7 +5,7 @@ registry, the server, the viewer and the JavaScript, with a view (`document`, `m
 `robot`, `plot`), a place in the viewer and, where cad draws it, a snapshot. The words and the laws are the library's
 README ([`packages/cad/README.md`](../../packages/cad/README.md), **Definitions** and laws 22 to 29);
 how the registry, a type's object and its commands work is the engine's
-[Document types and integrations](../../packages/cad/src/cad_server/engine/docs/document-types-and-integrations.md).
+[Document types and integrations](../design/document-types-and-integrations.md).
 
 A file cad only writes or checks is no document type, however much cad does with it: give its tool's
 integration an operation instead

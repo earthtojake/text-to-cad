@@ -72,7 +72,7 @@ scripts/bundle/bundle.sh     # the viewer's client and the CAD app's page, as th
 ### Linux with no screen
 
 A snapshot is drawn in software and needs no display
-([The viewer and the snapshot](packages/cad/src/cad_server/engine/docs/viewer-and-snapshot.md) says
+([The viewer and the snapshot](docs/design/viewer-and-snapshot.md) says
 how). On a server or in a container, install the OpenGL library the CAD kernel links against (OCP loads
 it, though nothing draws through it) and the font the stills set their text in. No package suite needs a
 display.

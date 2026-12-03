@@ -8,7 +8,7 @@ release carries what it can and removes the rest; a command line of 0.11 says wh
 of 0.11 keeps running, with a warning for each spelling it should change, but for the few changes that end
 without one ([How long an earlier spelling lasts](#how-long-an-earlier-spelling-lasts) names them).
 
-Each change names its tier of the compatibility law ([law 14](../../packages/cad/README.md#the-design-laws),
+Each change names its tier of the compatibility law ([law 14](../design/laws.md#the-design-laws),
 "Compatibility, by who pays for a break"), which says what a change of its kind keeps working.
 
 ## Your data (tier 3)
@@ -239,7 +239,7 @@ The first update from 0.11 waits on no 0.11 command or page: 0.11 holds no lock 
 ## The HTTP API (tier 4)
 
 The engine's HTTP API is the release's own: the page, the CAD app and the engine ship together, and the API changes
-with them, unnumbered, under `/api` ([Wire format](../../packages/cad/src/cad_server/engine/docs/wire-format.md)).
+with them, unnumbered, under `/api` ([Wire format](../design/wire-format.md)).
 Every route under `/api/v1` is gone -- a 404 naming the API's routes -- but one: `GET /api/v1/server` answers
 `{"release", "instance", "identityToken"}` and nothing else, so a page of 0.11 open while cad updated sees the new
 release and reloads into its page. A program that read the engine's routes reads these instead:

@@ -4,9 +4,9 @@ An **integration** is our support for one third-party tool: an extra (`cad[<name
 the tool, and a process kind. The words and the laws are the library's README
 ([`packages/cad/README.md`](../../packages/cad/README.md), **Definitions** and laws 22 to 29). How the
 registry, the commands and each integration's operations work is the engine's
-[Document types and integrations](../../packages/cad/src/cad_server/engine/docs/document-types-and-integrations.md),
+[Document types and integrations](../design/document-types-and-integrations.md),
 and how an extra reaches a person's computer its
-[Running a model](../../packages/cad/src/cad_server/engine/docs/running-a-model.md). This guide says
+[Running a model](../design/running-a-model.md). This guide says
 what to decide and what to touch. It records what the integrations so far needed, and is no template
 for the next.
 

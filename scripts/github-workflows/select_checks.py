@@ -310,7 +310,7 @@ RULES: tuple[Rule, ...] = (
         ".claude-plugin/**", ".codex-plugin/**", ".cursor-plugin/**", ".grok-plugin/**", "gemini-extension.json",
         ".antigravity-plugin/**", ".kimi-plugin/**", ".devin-plugin/**", ".muse-plugin/**",
         "*.mcp.json",
-        "README.md", "AGENTS.md", "CONTRIBUTING.md", "SECURITY.md", "LICENSE", "docs/contributing/**",
+        "README.md", "AGENTS.md", "CONTRIBUTING.md", "SECURITY.md", "LICENSE", "docs/contributing/**", "docs/design/**",
         ".gitignore",
         "models/**",
     ), NOTHING),

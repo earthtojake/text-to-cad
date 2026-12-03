@@ -26,7 +26,7 @@ REFERENCES = sorted(Path(repo_path("skills/cad/references")).glob("manufacturing
 #: checks' own README.
 PAGES = (*REFERENCES, Path(repo_path("skills/cad/SKILL.md")),
          Path(repo_path("packages/cad/README.md")),
-         Path(repo_path("packages/cad/src/cad/_internal/dfm/README.md")))
+         Path(repo_path("docs/design/dfm.md")))
 #: The types that answer ``dfm``: a B-rep's, a mesh's, a cut file's.
 TYPES = ("xbf", "step", "stl", "threemf", "glb", "dxf")
 

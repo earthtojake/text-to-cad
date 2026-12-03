@@ -79,6 +79,6 @@ This is the `fea` skill ([SKILL.md](repo:skills/fea/SKILL.md)). Its references:
 - [The study file](repo:skills/fea/references/study-file.md)
 - [Linear static](repo:skills/fea/references/linear-static.md)
 - [Materials](repo:skills/fea/references/materials.md)
-- [The library's section](repo:packages/cad/README.md#stress-studies)
+- [The library's section](repo:docs/design/laws.md#stress-studies)
 
 Related pages: [cad](/docs/cad), its [manufacturing checks](/docs/cad#manufacturing-checks), and the [viewer](/docs/viewer) (which opens `result.glb`).

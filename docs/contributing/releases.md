@@ -74,7 +74,7 @@ minor. Nothing else declares a break, no flag in any config.
 Choose the bump by what the release asks of people, not by its size. When in doubt, it is the
 breaking slot. The release to 1.0 bumps the major.
 
-**What breaks.** [Law 14](../../packages/cad/README.md#the-design-laws) ("Compatibility, by who pays
+**What breaks.** [Law 14](../design/laws.md#the-design-laws) ("Compatibility, by who pays
 for a break") sorts what a release can change into four tiers and is the one statement of what
 compatibility each keeps. This table says which slot a change in each tier takes. The list in
 [What must stay the same](#what-must-stay-the-same) is outside every slot.
@@ -163,7 +163,7 @@ major](#before-the-first-release-of-a-higher-major).
   ([No version left behind](#no-version-left-behind)).
 
 The mechanism, module by module, is the server README's
-[cad's own update](../../packages/cad/src/cad_server/README.md#cads-own-update); the reasons are in
+[cad's own update](../design/viewer-service.md#cads-own-update); the reasons are in
 [Decisions](decisions.md).
 
 ## What must stay the same

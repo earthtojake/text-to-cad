@@ -102,7 +102,7 @@ computer knows it, `local`: its path, the project it is in with the folder below
 producers and whether its source is there), and `GET /api/documents/<id>` the read of the document of that id; a file
 that is not a CAD file, is gone, or has a hidden name is a 404 in the engine's words, with the `path` of the file an
 id was where the engine knows it. A script is never a document. The reads, a document's files and its next versions on
-the event stream are the [wire format](../../../packages/cad/src/cad_server/engine/docs/wire-format.md)'s.
+the event stream are the [wire format](../../../docs/design/wire-format.md)'s.
 
 The home is the engine's too (`cad_server.viewer.home`): ONE read of a place (`GET /api/home?place=`: `recents`,
 `starred`, `projects`, `project/<id>[/<path>]`; with `&q=` a search), each row the engine's (`{id, kind, name, path,
@@ -157,7 +157,7 @@ on its once-a-second sync. A model's preview (`POST /api/documents/<id>/preview`
 the same two routes. The same router handles reads tunneled through `cad_http`, in process. Document buffers
 and routes retain the raw-file response headers and engine authentication.
 The wire format is the engine's **Wire format** page
-(`packages/cad/src/cad_server/engine/docs/wire-format.md`).
+(`docs/design/wire-format.md`).
 
 The browser host constructs a `CadClient` from `@cad/core/client` with its event stream (`createEventStream`) and
 injects it into the viewer renderers; nothing is asked on a timer. The client's
@@ -167,7 +167,7 @@ changes, each made on the client's origin with the client's fetch (the CAD app's
 ## HTTP routes
 
 Everything a page of this release calls is under `/api` (the pages themselves are `/`, `/<id>` and the CAD app's
-module `/app`); its shapes are the [wire format](../../../packages/cad/src/cad_server/engine/docs/wire-format.md)'s. Every refusal is JSON, `{"error", "hint"}` (what is wrong,
+module `/app`); its shapes are the [wire format](../../../docs/design/wire-format.md)'s. Every refusal is JSON, `{"error", "hint"}` (what is wrong,
 and what to do), with its status: an unknown route or id is a 404 (never the page), a route asked with a method
 it does not take a 405 naming the ones it does (`Allow`), a body over its route's limit a 413.
 

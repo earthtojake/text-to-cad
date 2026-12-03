@@ -4,7 +4,7 @@ How text-to-cad is installed, run and updated, and why. Each entry says the deci
 and what it costs. Read it before changing the install script, `cad plugin install`, cad's update, the
 plugin's manifests or the skills' setup text. How each is carried out is
 [How a release reaches a computer](releases.md#how-a-release-reaches-a-computer) and, by module, the
-server README's [cad's own update](../../packages/cad/src/cad_server/README.md#cads-own-update).
+server README's [cad's own update](../design/viewer-service.md#cads-own-update).
 
 The decisions, by what they govern:
 
@@ -452,7 +452,7 @@ tag and so held a removal the owner had decided on until some later release was 
 **What it costs.** An agent following older skills spends a turn on the line. A person's own scripts
 that run `cad` commands meet the same lines after an update and need an edit; the migration guide says
 which. A model's Python imports and a person's data keep tiers 2 and 3 of
-[law 14](../../packages/cad/README.md#the-design-laws).
+[law 14](../design/laws.md#the-design-laws).
 
 ## The install command gets cad, and hands the apps to it
 
