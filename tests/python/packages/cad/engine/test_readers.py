@@ -112,11 +112,14 @@ class ReadersTest(unittest.TestCase):
         self.assertEqual(len(pids), 1, "the one reader, across the file's versions")
         self.assertNotEqual(areas[0], areas[1], "each version's peg")
 
-    def test_a_reader_exports_the_bytes_the_asking_process_writes(self) -> None:
+    def test_a_reader_exports_the_bytes_the_asking_process_writes_from_the_meshes_it_holds(self) -> None:
+        # The asking process's export meshes every part again (libcad's exporter); the reader writes a mesh file from
+        # the meshes it holds, the new parts alone meshed, and a STEP meshes nothing: the same bytes.
         from cad._engine import readers
         from cad._engine.api import occt_exports
 
-        targets = [self.work / "two.glb", self.work / "two.step"]
+        targets = [self.work / "two.glb", self.work / "two.stl", self.work / "two.3mf", self.work / "two.step"]
+        meshed = []
         for version in (0, 1):
             self.put(version)
             theirs = occt_exports(self.document, targets)
@@ -126,6 +129,14 @@ class ReadersTest(unittest.TestCase):
                 self.assertEqual([data for data, _row in found], [data for data, _row in theirs])
                 self.assertEqual([(row["kind"], row["told"]) for _data, row in found],
                                  [(row["kind"], row["told"]) for _data, row in theirs])
+                self.assertNotIn("mesh", found[-1][1], "a STEP meshes nothing")
+            meshed.append(found[0][1]["mesh"])
+        self.assertEqual(meshed, [{"meshed": 2, "reused": {"memory": 0, "disk": 0}},
+                                  {"meshed": 1, "reused": {"memory": 1, "disk": 0}}], "the new part alone")
+        self.put(0)
+        readers.draw(self.document, self.stills()[:1])  # a still meshes the version first
+        [(_data, row)] = readers.export(self.document, targets[:1])
+        self.assertEqual(row["mesh"], {"meshed": 0, "reused": {"memory": 2, "disk": 0}}, "the still's meshes")
         self.assertEqual(len(readers.listed()), 1)
 
     def test_where_no_reader_is_had_the_asking_process_draws_the_same(self) -> None:

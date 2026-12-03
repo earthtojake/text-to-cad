@@ -190,7 +190,8 @@ def _bytes(data: bytes, lengths: list[int]) -> list[bytes]:
 
 def export(path: Path, destinations: list[Path]) -> list[tuple[bytes, dict[str, Any]]]:
     """The document at ``path`` written as each of ``destinations`` by its reader -- else in this process by the same
-    component (``api.occt_exports``) --: each one's bytes and row (``kind``, ``seconds``, ``told``); the caller writes
+    component (``api.occt_exports``) --: each one's bytes and row (``kind``, ``seconds``, ``told``, and of a mesh file
+    the reader wrote from the meshes it holds, ``mesh``: the parts ``meshed`` for it and ``reused``); the caller writes
     the files. What the reader refuses is refused in its words (``ValueError``)."""
     from cad._engine.api import occt_exports
 

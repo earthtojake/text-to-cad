@@ -68,23 +68,36 @@ def read_shapes(where: Path, data: bytes, digest: str, state: tuple[str, int]) -
     """``data``, the file at ``where`` (an ``.xbf``, or a STEP whose bytes' digest is ``digest``; ``state`` its
     ``ids.stamp`` and size), read by libcad: its structure as the page reads it, before any part is meshed, and each
     part's shape bytes by its key. A file libcad refuses is refused in the engine's words."""
+    structure, shapes, doc = open_shapes(where, data, digest, state)
+    doc.close()
+    return structure, shapes
+
+
+def open_shapes(where: Path, data: bytes, digest: str, state: tuple[str, int]) -> tuple[dict[str, Any], dict[str, bytes], Any]:
+    """``read_shapes``, with the document libcad read left open (``cad._libcad.Document``, the caller's to close): what
+    an export writes from without reading the file again."""
     import cad._libcad
 
     from cad._engine import serve
 
     step = where.suffix.lower() != ".xbf"
     try:
-        with cad._libcad.open(data, format="step" if step else "xbf", stem=where.stem) as doc:
+        doc = cad._libcad.open(data, format="step" if step else "xbf", stem=where.stem)
+        try:
             found = json.loads(doc.structure())
             shapes = {p["key"]: doc.shape_bytes(p["index"]) for p in found["prototypes"]}
+        except BaseException:
+            doc.close()
+            raise
     except (cad._libcad.Refused, cad._libcad.Unavailable) as error:  # in the words every other verb says it in
         raise _refused(str(serve._unread(where, error))) from None
     if step and any(not key.startswith(f"step-{digest[:20]}-") for key in shapes):
+        doc.close()
         raise _refused(f"{where.name}: libcad keyed its parts by another file's bytes")
     structure = serve._as_loaded(found, where, state)
     if not step:
         structure = serve._closed(structure, where)
-    return structure, shapes
+    return structure, shapes, doc
 
 
 def mesh_parts(where: Path, shapes: dict[str, bytes]) -> dict[str, tuple[bytes, dict[str, str]]]:

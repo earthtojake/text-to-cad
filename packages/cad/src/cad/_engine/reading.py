@@ -70,7 +70,7 @@ class Reading:
         self.serial = threading.Lock()  # one request that reads at a time
         self.retiring = threading.Event()
         self.idle = idle_seconds(IDLE_VARIABLE, IDLE_SECONDS)
-        self.kept = Kept(self.path, parts=Parts(), meshes=MeshCache(), prune=True)
+        self.kept = Kept(self.path, parts=Parts(), meshes=MeshCache(), prune=True, open_document=True)
         self.busy = False
         self.released = True
         self.door: Any = None
@@ -215,11 +215,12 @@ def inspect(kept: Any, request: dict[str, Any], counted: Callable[[int, int, str
 def _export(reading: Reading, request: dict[str, Any], _payload: bytes,
             send: Callable[..., None]) -> tuple[dict[str, Any], bytes]:
     """``export`` (``{"destinations"}``): the file written as each destination at the default mesh
-    (``api.occt_exports``): each one's row (``kind``, ``seconds``, ``told``, ``length``), the bytes end to end after
-    it. Its stages are progress frames. The last export's bytes are kept for the file's state they were made of, so
-    the same export of a file unchanged writes nothing again; given back when idle."""
-    from cad._engine.api import occt_exports
-
+    (``Kept.export``, from the document it read): each one's row (``kind``, ``seconds``, ``told``, ``length``), the bytes end to end after
+    it. A mesh file (STL, 3MF, GLB) is written from the parts' meshes the reader holds (``Kept.mesh``: those it
+    meshed for a still or an export before, else kept on disk, the new parts alone meshed now), each row with what
+    that did (``mesh``: ``meshed``, ``reused``); a STEP meshes nothing. Its stages are progress frames. The last
+    export's bytes are kept for the file's state they were made of, so the same export of a file unchanged writes
+    nothing again; given back when idle."""
     def tell(stage: str, **where: Any) -> None:
         send({"progress": {"stage": stage, **where}})
 
@@ -232,7 +233,11 @@ def _export(reading: Reading, request: dict[str, Any], _payload: bytes,
     if all(each in reading.exports for each in asked):
         found = [(reading.exports[each][0], {**reading.exports[each][1], "seconds": 0.0}) for each in asked]
     else:
-        found = occt_exports(reading.path, destinations, tell)
+        tell("read", detail=reading.path.name)
+        found, done = reading.kept.export(destinations, tell)
+        if done is not None:
+            mesh = {"meshed": done["meshed"], "reused": done["reused"]}
+            found = [(data, {**row, "mesh": mesh} if row["kind"] != "step" else row) for data, row in found]
         reading.exports = dict(zip(asked, found))
     rows = [{**row, "length": len(data)} for data, row in found]
     return {"done": {"rows": rows}}, b"".join(data for data, _row in found)

@@ -879,18 +879,22 @@ def _by_occt(order: dict[str, Any], shown: Callable[[str], None],
                 raise ExportIncomplete([each.name for each in destinations[:index]], target.name,
                                        [each.name for each in destinations[index + 1:]], error) from error
             files.append({"path": str(target), "kind": row["kind"], "bytes": size,
-                          "seconds": round(row["seconds"] + time.perf_counter() - clock, 4), "written": written})
+                          "seconds": round(row["seconds"] + time.perf_counter() - clock, 4), "written": written,
+                          **({"mesh": row["mesh"]} if "mesh" in row else {})})
     return {"reports": [], "files": files, "drawn": None}
 
 
-def occt_exports(path: Path, destinations: list[Path],
-                 tell: Callable[..., None] | None = None) -> list[tuple[bytes, dict[str, Any]]]:
+def occt_exports(path: Path, destinations: list[Path], tell: Callable[..., None] | None = None,
+                 document: Any = None) -> list[tuple[bytes, dict[str, Any]]]:
     """The file at ``path`` (an ``.xbf`` or a STEP) read once by libcad and written as each of ``destinations``
     (``cad._libcad.Document.export``, the same bytes as the kernel's writers): each one's bytes, and its ``kind``, the
     ``seconds`` it took (the read with the first) and what its writer says of it (``told``: the faces of a part meshed
     without triangles, the parts whose texture maps a look leaves out, as ``export.Prepared.land`` says them). Its
     stages go to ``tell`` (``tell(stage, **where)``), else to this process's job (``progress.say``). A reader's
-    answer and the asking process's own alike."""
+    answer and the asking process's own alike. ``document``: the file as libcad read it already, left open (a
+    document's reader's, ``Kept.export``, its parts given their meshes), written from and not read again (its read said by whoever read it)."""
+    import contextlib
+
     import cad._libcad
 
     from cad._engine.export import LOOKS, kind_of
@@ -899,14 +903,17 @@ def occt_exports(path: Path, destinations: list[Path],
 
     tell = tell or say
     clock = time.perf_counter()
-    tell("read", detail=path.name)
-    data = path.read_bytes()
-    try:
-        document = cad._libcad.open(data, format="step" if path.suffix.lower() != ".xbf" else "xbf", stem=path.stem)
-    except cad._libcad.Refused as error:
-        raise _unread(path, error) from None
+    held = contextlib.nullcontext(document)
+    if document is None:
+        tell("read", detail=path.name)
+        try:
+            document = cad._libcad.open(path.read_bytes(), format="step" if path.suffix.lower() != ".xbf" else "xbf",
+                                     stem=path.stem)
+        except cad._libcad.Refused as error:
+            raise _unread(path, error) from None
+        held = document
     found: list[tuple[bytes, dict[str, Any]]] = []
-    with document:
+    with held:
         structure = json.loads(document.structure())
         read = time.perf_counter() - clock
         for index, target in enumerate(destinations):
@@ -1624,7 +1631,7 @@ def _summary(structure: dict[str, Any], path: Path | str, get: Callable[..., Any
     """What a served document holds, at a glance (``cad inspect DOC``): its name and id; its
     state -- a model's a live worker holds (``live``, ``building``, ``failed``: ``Models.state``), or ``file``
     for a document read from its file; its parts (occurrences,
-    distinct parts, the root's name); its bounds and volume, each part's (``.../volumes``: the
+    distinct parts, the root's name); its bounds and volume, each part's (``get("volumes")``: the
     engine's facts of every part, kept by geometry key and measured together) placed where its
     occurrences stand, and the occurrences of a part with a solid inside out (``inverted``); its
     materials and their masses, where any part has one, and what the model declares a part or an assembly to weigh
@@ -1652,7 +1659,7 @@ def _summary(structure: dict[str, Any], path: Path | str, get: Callable[..., Any
         from cad._engine.progress import Progress
 
         # Each distinct part counted as the engine has its facts -- held already, or as the pool
-        # answers -- told by the read itself (``.../volumes``, ``counted``): never a count of its own.
+        # answers -- told by the read itself (``get("volumes")``, ``counted``): never a count of its own.
         names: dict[str, str] = {}
         for prototype in prototypes:
             names.setdefault(prototype["key"], str(prototype.get("name") or ""))
