@@ -7,7 +7,8 @@ open in its folder, its ``record.json`` written once and its ``state.json`` as i
 **A request** is one frame, answered as a worker answers (``frames``): a ``progress`` frame per stage, then one
 ``done`` or ``failed``. ``snapshot`` (``{"stills": [Still.as_json()...]}``) answers each still's report, and the PNGs'
 bytes after it, end to end (``lengths``); ``inspect`` (``{"what", ...}``: ``inspect``) what an inspection reads -- the
-structure, the parts' volumes and boxes, an element's facts -- its JSON after it; ``export`` (``{"destinations"}``)
+structure, the parts' volumes and boxes, an element's facts, the summary ``cad inspect`` says (kept for the version)
+-- its JSON after it; ``export`` (``{"destinations"}``)
 each file's bytes at the default mesh; ``kernel`` (``{"python", "limits", "job"}``) a job of the document's kernel work,
 run by its one kernel process (``kernel_child``: in the kernel's environment, started on the first such request and
 kept until it is idle); ``state`` and ``retire`` are answered at once. Requests that read run one at
@@ -246,13 +247,16 @@ def _inspect(reading: Reading, request: dict[str, Any], _payload: bytes,
 
 def inspect(kept: Any, request: dict[str, Any], counted: Callable[[int, int, str], None] | None = None) -> Any:
     """What an inspection reads of the document ``kept`` holds (``render.kept.Kept``), by ``request["what"]``:
-    ``structure``, ``volumes`` (of ``keys``, else every part) or ``element`` (``key``, ``kind``, ``ordinal``); a
+    ``structure``, ``volumes`` (of ``keys``, else every part), ``summary`` (``measured``: ``Kept.summary``) or
+    ``element`` (``key``, ``kind``, ``ordinal``); a
     reader's answer and the asking process's own alike."""
     what, version = request.get("what"), request.get("version")
     if what == "structure":
         return kept.inspected(version)
     if what == "volumes":
         return kept.measured(request.get("keys"), version, counted)
+    if what == "summary":
+        return kept.summary(version, bool(request.get("measured", True)), counted)
     if what == "element":
         return kept.fact(str(request["key"]), str(request["kind"]), int(request["ordinal"]), version)
     raise ValueError(f"no inspection reads {what!r}")

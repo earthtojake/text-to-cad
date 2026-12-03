@@ -1522,17 +1522,20 @@ def _inspected(source: Any, ref: str | None, query: str | None, progress: Callab
         except ValueError as error:
             raise refs.RefError(str(error)) from None
 
-    structure = get("structure")
-    if Path(str(structure.get("path", ""))).suffix.lower() in (".step", ".stp"):
-        version = structure["version"]  # the rest of this inspection must describe the same STEP
     if query in ("summary", "structure"):
-        closure = structure.get("closure")
+        # One read: the summary of the file's version as its reader computed and keeps it (``Kept.summary``).
+        heard, said = _measuring(progress, Path(file).stem) if query == "summary" else (None, lambda: None)
+        answer = get("summary", heard, measured=query == "summary")
+        said()
+        closure = answer["structure"].get("closure")
         if isinstance(path, Path) and path.suffix.lower() == ".xbf":
             from cad.engine import previous
 
             closure = previous.of(path)
-        return {"summary": _summary(structure, path, get, ident, progress, measured=query == "summary"),
-                "closure": closure}
+        return {"summary": _stated(answer["summary"], answer["structure"], path, ident), "closure": closure}
+    structure = get("structure")
+    if Path(str(structure.get("path", ""))).suffix.lower() in (".step", ".stp"):
+        version = structure["version"]  # the rest of this inspection must describe the same STEP
     if ref is None:
         if not structure.get("closure"):
             raise EngineError(f"{source} holds no build closure")
@@ -1731,9 +1734,45 @@ def _summary(structure: dict[str, Any], path: Path | str, get: Callable[..., Any
     (``parameters``); and a model's declared files.
     Nothing is built. Not ``measured`` (``query="structure"``): no bounds, volume, inside-out parts or
     masses, and nothing measured for them -- the lists alone."""
-    from cad.engine.refs import placed_facts
-    from cad.engine.weights import declares, weigh
+    each: dict[str, dict[str, Any]] = {}
+    if measured and structure.get("prototypes"):
+        # Each distinct part counted as the reader has its facts -- held already, or as it measures them -- told by
+        # the read itself (``get("volumes")``, ``counted``): never a count of its own.
+        names: dict[str, str] = {}
+        for prototype in structure["prototypes"]:
+            names.setdefault(prototype["key"], str(prototype.get("name") or ""))
+        heard, said = _measuring(progress, str(structure.get("name") or ident), len(names))
+        each = get("volumes", None if heard is None else
+                   (lambda done, total, key: heard(done, total, names.get(key, ""))))
+        said()
+    return _stated(summary_of(structure, each, measured), structure, path, ident)
 
+
+def _measuring(progress: Callable[[dict], None] | None, job: str,
+               total: int | None = None) -> tuple[Any, Callable[[], None]]:
+    """A summary's measuring said to ``progress`` (``inspect-measure``): the count each part's facts move it by
+    (``heard(done, total, name)``), and its close; its stage opened now with its count where ``total`` is known,
+    else at the first count. None and nothing for no ``progress``."""
+    if progress is None:
+        return None, lambda: None
+    from cad.engine.progress import Progress
+
+    said = Progress(progress, kind="inspect-measure", job=job)
+    opened = []
+    if total is not None:
+        opened.append(said.stage("measure", count=[0, total]))
+
+    def heard(done: int, total: int, name: str) -> None:
+        if not opened:
+            opened.append(said.stage("measure", count=[0, total]))
+        said.counted(done, total, detail=name)
+
+    return heard, said.close
+
+
+def _stated(found: dict[str, Any], structure: dict[str, Any], path: Path | str, ident: str) -> dict[str, Any]:
+    """A document's summary (``summary_of``) with what is not its file's to say: its id, its state -- a model's a
+    live worker holds (``live``, ``building``, ``failed``), or ``file`` -- and a model's declared files."""
     model = None
     if not isinstance(path, Path) or path.suffix.lower() == ".xbf":
         # A model by its id, or by its .xbf, which is the model while a live worker holds it (``LIVE``).
@@ -1743,21 +1782,17 @@ def _summary(structure: dict[str, Any], path: Path | str, get: Callable[..., Any
                  "script": (model.get("source") or {}).get("script")}
     else:
         state = {"state": "file", "path": str(path) if isinstance(path, Path) else structure.get("path")}
-    prototypes, instances = structure.get("prototypes") or [], structure.get("instances") or []
-    each: dict[str, dict[str, Any]] = {}
-    if measured:
-        from cad.engine.progress import Progress
+    return {**found, "id": ident, "state": state, "files": list((model or {}).get("files") or [])}
 
-        # Each distinct part counted as the engine has its facts -- held already, or as the pool
-        # answers -- told by the read itself (``get("volumes")``, ``counted``): never a count of its own.
-        names: dict[str, str] = {}
-        for prototype in prototypes:
-            names.setdefault(prototype["key"], str(prototype.get("name") or ""))
-        said = Progress(progress or (lambda _frame: None), kind="inspect-measure", job=str(structure.get("name") or ident))
-        said.stage("measure", count=[0, len(names)])
-        heard = None if progress is None else (lambda done, total, key: said.counted(done, total, detail=names.get(key, "")))
-        each = get("volumes", heard) if prototypes else {}
-        said.close()
+
+def summary_of(structure: dict[str, Any], each: dict[str, dict[str, Any]], measured: bool = True) -> dict[str, Any]:
+    """The summary of a document's version (``_summary``) from its structure and each part's facts by key (``each``:
+    ``reading``'s ``volumes``; none where not ``measured``), all but its id, state and declared files (``_stated``):
+    what its reader computes once for the version and keeps (``Kept.summary``)."""
+    from cad.engine.refs import placed_facts
+    from cad.engine.weights import declares, weigh
+
+    prototypes, instances = structure.get("prototypes") or [], structure.get("instances") or []
     low, high, volume = [math.inf] * 3, [-math.inf] * 3, 0.0
     materials: dict[str, dict[str, Any]] = {}
     unweighed: list[str] = []
@@ -1808,7 +1843,7 @@ def _summary(structure: dict[str, Any], path: Path | str, get: Callable[..., Any
     if declared is not None:
         weighed = [] if declared["mass"] is None else [declared["mass"]]
     found = {
-        "name": structure.get("name"), "id": ident, "state": state,
+        "name": structure.get("name"), "id": None, "state": None,
         "parts": {"occurrences": len(instances), "distinct": len(prototypes), "root": (structure.get("tree") or {}).get("name")},
         "bounds": bounds, "volume": volume, "inverted": inverted,
         "materials": list(materials.values()), "mass": sum(weighed) if weighed else None,
@@ -1826,7 +1861,7 @@ def _summary(structure: dict[str, Any], path: Path | str, get: Callable[..., Any
         # What its script declares (``parameters.served``): each its value, kind, range and unit, and whether
         # the viewer can preview another value of it (``writable``, else ``reason``) and where (``source``).
         "parameters": list(structure.get("parameters") or []),
-        "files": list((model or {}).get("files") or []),
+        "files": [],
     }
     if not measured:
         # The lists alone: nothing was measured, so there are no bounds, volume or masses (never a zero).

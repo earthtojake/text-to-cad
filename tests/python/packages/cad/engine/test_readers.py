@@ -149,6 +149,28 @@ class ReadersTest(unittest.TestCase):
         self.assertEqual(readers.listed(), [])
         self.assertSameAsHere(drawn)
 
+    def test_a_summary_is_one_request_its_reader_keeps_for_the_version_and_says_what_the_asking_process_says(
+            self) -> None:
+        import subprocess
+        import sys
+
+        from cad.engine import readers
+
+        self.put(0)
+
+        def said(*flags: str, reader: str = "") -> str:
+            done = subprocess.run([sys.executable, "-m", "cad_server.cli", "inspect", str(self.document), *flags],
+                                  env={**os.environ, "CAD_READER": reader, "CAD_UPDATE_CHECK": "0"},
+                                  capture_output=True, text=True, timeout=300)
+            self.assertEqual(done.returncode, 0, done.stderr)
+            return done.stdout
+
+        for flags in ((), ("--json",)):
+            with self.subTest(flags=flags):
+                before = sum(each["requests"] for each in readers.listed())
+                self.assertEqual(said(*flags), said(*flags, reader="0"))
+                self.assertEqual(sum(each["requests"] for each in readers.listed()) - before, 1, "one request")
+
     def test_a_file_the_reader_refuses_is_refused_in_its_words(self) -> None:
         from cad.engine import readers
         from cad.engine.snapshot import SnapshotRefused

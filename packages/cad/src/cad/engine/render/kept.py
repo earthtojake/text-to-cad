@@ -163,6 +163,7 @@ class Kept:
         self.before: set[str] = set()  # what the version before's meshes are kept by (``_kept_by``)
         self.kept_by: dict[str, str] = {}  # what each part's mesh is kept by, by its key, once found
         self.facts: OrderedDict[str, Any] = OrderedDict()  # each part's facts as a whole, by its geometry
+        self.summaries: dict[bool, str] = {}  # the version's summary as JSON, measured and not (``summary``)
         self.held = Held(self.path)
         self.warmed = False
         self.drawer: Any = None  # the thread its stills are drawn on (``idle``)
@@ -202,6 +203,7 @@ class Kept:
         self.kept_by = {}
         self.version, self.read_structure, self.shapes, self.digest = version, structure, shapes, digest
         self.structure = self.made = None  # not meshed yet
+        self.summaries = {}
         return {"changed": True, "readMs": _ms(clock, time.perf_counter())}
 
     def mesh(self) -> dict[str, Any]:
@@ -307,6 +309,30 @@ class Kept:
         structure = dict(self.read_structure or {})
         structure["parameters"] = parameters.served(structure.get("parameters"), live=None)
         return structure
+
+    def summary(self, version: str | None = None, measured: bool = True, counted: Any = None) -> dict[str, Any]:
+        """What ``cad inspect`` says of the file's version now (``api.summary_of``, its parts' facts measured with
+        it unless not ``measured``), computed once for the version and kept; with what of its structure the asking
+        process reads beside it (``structure``: its name, path, version and closure). ``counted(done, total, name)``
+        told each part's facts as ``measured`` tells them, by the part's name."""
+        from cad.engine.api import summary_of
+
+        structure = self.inspected(version)
+        head = {name: structure.get(name) for name in ("name", "path", "version", "closure")}
+        names: dict[str, str] = {}
+        for prototype in structure.get("prototypes") or []:
+            names.setdefault(prototype["key"], str(prototype.get("name") or ""))
+        told = None if counted is None else (lambda done, total, key: counted(done, total, names.get(key, "")))
+        found = self.summaries.get(measured)
+        if found is None:
+            each: dict[str, Any] = {}
+            if measured and names:
+                each = self.measured(None, version, told)
+            found = self.summaries[measured] = json.dumps(summary_of(structure, each, measured))
+        elif measured and told is not None and self.shapes:
+            # Every part's facts held: told at once, as ``measured`` tells them.
+            told(len(self.shapes), len(self.shapes), next(reversed(self.shapes)))
+        return {"structure": head, "summary": json.loads(found)}
 
     def measured(self, keys: list[str] | None = None, version: str | None = None,
                  counted: Any = None) -> dict[str, Any]:
