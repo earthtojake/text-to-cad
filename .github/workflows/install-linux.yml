@@ -157,7 +157,7 @@ jobs:
           fi
           echo "CAD_RELEASE=$release" >> "$GITHUB_ENV"
 
-      - name: cad, a uv tool with both switches on, and no server started
+      - name: cad, a uv tool with both switches on, and nothing started
         shell: sh
         run: |
           said=$("$HOME/.local/bin/cad" --version)
@@ -167,8 +167,9 @@ jobs:
           switches=$("$HOME/.local/bin/cad" update auto status; "$HOME/.local/bin/cad" plugin update auto status)
           echo "$switches"
           [ "$switches" = "$(printf 'update auto: on\nplugin update auto: on')" ]
-          status=$("$HOME/.local/bin/cad" server status --json)
-          [ "$status" = "null" ] || { echo "the install started a server: $status"; exit 1; }
+          status=$("$HOME/.local/bin/cad" status --json)
+          { echo "$status" | grep -q '"viewer": null' && echo "$status" | grep -q '"workers": \[\]'; } ||
+            { echo "the install started something: $status"; exit 1; }
 
       # The first build makes the CAD kernel's environment. The slim image has no OpenGL library, which the kernel
       # links against, so there the build fails and the doctor is right to fail the kernel (exit 1), naming the

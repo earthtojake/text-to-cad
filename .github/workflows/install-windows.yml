@@ -202,8 +202,9 @@ jobs:
           if ($said -ne "cad $env:CAD_RELEASE") { throw "cad --version said '$said', not 'cad $env:CAD_RELEASE'" }
           $switches = (@(& $env:CAD_CMD update auto status) + @(& $env:CAD_CMD plugin update auto status)) -join "`n"
           if ($switches -ne "update auto: on`nplugin update auto: on") { throw "cad update auto status and cad plugin update auto status said: $switches" }
-          $status = (& $env:CAD_CMD server status --json) -join ''
-          if ($status.Trim() -ne 'null') { throw "the install started a server: $status" }
+          $status = (& $env:CAD_CMD status --json) -join ''
+          $running = $status | ConvertFrom-Json
+          if ($null -ne $running.viewer -or @($running.workers).Count) { throw "the install started something: $status" }
           & $env:CAD_CMD doctor
           if ($LASTEXITCODE) { throw "cad doctor exited $LASTEXITCODE" }
           # Again in a PowerShell that has been used, as a person's window has: a program through a pipeline cut at
@@ -428,7 +429,7 @@ jobs:
           Need $r 'cad run headed.py' @('(?m)^(built|took) \S+', 'bounds 33\D+20\D+5 mm')
 
       # 4. Option B: the user's own venv holds the library and their package; running its Python on
-      # a model builds through the device's installed server, and `cad server status` names that Python.
+      # a model builds in a worker on that Python, which `cad status --json` names.
       - name: A venv of the user's own (uv, Python 3.14), a model run by its Python (5.1)
         shell: powershell
         timeout-minutes: 20
@@ -460,10 +461,10 @@ jobs:
           Set-Location $dir
           $r = Invoke-Native $py model.py
           Need $r 'the venv Python on model.py' @('(?m)^built \S+', 'bounds 33\D+20\D+4 mm')
-          $status = Invoke-Cad server status
-          if ($status.Code) { Fail "cad server status exited $($status.Code)" }
-          if ($status.Text.IndexOf($py, [StringComparison]::OrdinalIgnoreCase) -lt 0) {
-            Fail "cad server status does not name the venv's Python, $py"
+          $status = Invoke-Cad status --json
+          if ($status.Code) { Fail "cad status exited $($status.Code)" }
+          if ($status.Text.IndexOf($py.Replace('\', '\\'), [StringComparison]::OrdinalIgnoreCase) -lt 0) {
+            Fail "cad status names no worker on the venv's Python, $py"
           }
 
       # 5. The page link of a build's model (step 1's), from `cad viewer --json`, opens with its token and is refused without it.
@@ -535,7 +536,7 @@ jobs:
         continue-on-error: true
         run: |
           if ($env:CAD_CMD -and (Test-Path $env:CAD_CMD)) {
-            & $env:CAD_CMD server status
+            & $env:CAD_CMD status
             & $env:CAD_CMD doctor
           }
 
