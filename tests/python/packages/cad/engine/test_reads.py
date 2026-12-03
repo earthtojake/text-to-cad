@@ -1,9 +1,8 @@
-"""The engine's reads answer through libcad what its Python answered: each of the five jobs a pool's processes run
-(``serve._read_document``, ``_read_foreign``, ``_topology_fact``, ``_measured``, ``_meshed``) held, on fixtures made
+"""The engine's reads answer through libcad what its Python answered: a document's read (``render.stills.read_shapes``,
+an ``.xbf``'s and a STEP's), a part's mesh (``stills.mesh_parts``) and its facts (``serve._topology_fact``) held, on fixtures made
 here, to the engine's own Python read of the same bytes (``packages/libcad/bench/reference.py``'s ``document`` and
 ``foreign``, ``mesh.mesh_shape``, and ``facts.Topology`` beside them, what ``mesh.Topology`` was), byte for byte: the bytes themselves (shape bytes, a mesh's
-buffer), and what the server serializes as its compact JSON (``Server.json``: a structure, a fact, a part's
-measures) compared as those bytes. One thing is held otherwise, a part's material records (``material``,
+buffer), and what is served as compact JSON (a structure, a fact, a part's measures) compared as those bytes. One thing is held otherwise, a part's material records (``material``,
 ``faceMaterials``): libcad answers each as the file holds it, its keys in the file's order, where the engine's
 Python rebuilt it (``document.material_json``) in bd_materials' field order, so they are compared as values. The
 fixtures: a model of parameters, frames, painted faces, materials and declared masses, and one of a mechanism with
@@ -101,6 +100,38 @@ def linkage():
 
 # An .xbf cad's release 0.8.0 wrote, in xbf/8: a format before the one read.
 EARLIER = REPO / "tests/python/packages/cad/engine/fixtures/xbf8_materials.xbf"
+
+
+def digest(path: Path) -> str:
+    """The digest of a file's bytes a STEP's part keys are made from (``render.kept.Kept``'s)."""
+    import hashlib
+
+    return hashlib.blake2b(path.read_bytes(), digest_size=20).hexdigest()
+
+
+def read_xbf(path: Path) -> tuple:
+    """An ``.xbf`` read as a document's reader reads it (``render.stills.read_shapes``): its structure (without the
+    build closure the file's head holds, which ``serve._closed`` adds), its version (the file's state), each part's
+    shape bytes by key, and each key's name."""
+    from cad._engine.ids import stamp
+    from cad._engine.render.stills import read_shapes
+
+    stat = path.stat()
+    version = (stamp(stat), stat.st_size)
+    structure, shapes = read_shapes(path, path.read_bytes(), "", version)
+    structure = {key: value for key, value in structure.items() if key != "closure"}
+    return structure, version, shapes, {p["key"]: p["name"] for p in structure["prototypes"]}
+
+
+def read_step(path: Path, made_of: str | None = None) -> dict:
+    """A STEP read as a document's reader reads it (``render.stills.read_shapes``), its part keys checked against
+    ``made_of`` (the digest of its bytes by default): its structure and each part's shape bytes by key."""
+    from cad._engine.ids import stamp
+    from cad._engine.render.stills import read_shapes
+
+    stat = path.stat()
+    structure, shapes = read_shapes(path, path.read_bytes(), made_of or digest(path), (stamp(stat), stat.st_size))
+    return {"structure": structure, "shapes": shapes}
 
 
 def compact(value) -> bytes:
@@ -280,9 +311,9 @@ class Reads(unittest.TestCase):
         # Every part's shape bytes the reads serve, by key: what the meshing and the facts are asked of.
         cls.parts: dict[str, bytes] = {}
         for path in cls.xbfs:
-            cls.parts.update(serve._read_document(str(path))[2])
+            cls.parts.update(read_xbf(path)[2])
         for path in cls.steps:
-            cls.parts.update(serve._read_foreign(str(path), serve._digest(path))["shapes"])
+            cls.parts.update(read_step(path)["shapes"])
         cls.parts["unmeshable"] = cls.unmeshable
 
     @classmethod
@@ -291,18 +322,18 @@ class Reads(unittest.TestCase):
         shutil.rmtree(cls.folder, ignore_errors=True)
 
     def test_the_fixtures_hold_what_they_are_for(self) -> None:
-        plate, linkage = (serve._read_document(str(self.folder / f"{name}.xbf"))[0] for name in ("plate", "linkage"))
+        plate, linkage = (read_xbf(self.folder / f"{name}.xbf")[0] for name in ("plate", "linkage"))
         self.assertTrue(plate["parameters"] and any(p["faceColors"] or p["faceMaterials"] for p in plate["prototypes"]))
         self.assertTrue(linkage["kinematics"] and linkage["parameters"])
         self.assertEqual(len({p["key"] for p in linkage["prototypes"]}), 3, "two pins of one geometry: one part")
-        roots = serve._read_foreign(str(self.folder / "roots.step"), serve._digest(self.folder / "roots.step"))
+        roots = read_step(self.folder / "roots.step")
         self.assertEqual((roots["structure"]["name"], len(roots["structure"]["tree"]["children"])), ("roots", 3))
         self.assertTrue(mesh_shape(self.unmeshable, parallel=False).unmeshed, "a face without triangles")
 
     def test_an_xbf_reads_as_the_engine_read_it(self) -> None:
         for path in self.xbfs:
             with self.subTest(path.name):
-                structure, version, shapes, names = serve._read_document(str(path))
+                structure, version, shapes, names = read_xbf(path)
                 want, want_version, want_shapes, want_names = reference.document(path)
                 self.assertEqual(records(structure), records(want))
                 if not any(p["material"] or p["faceMaterials"] for p in want["prototypes"]):
@@ -317,12 +348,13 @@ class Reads(unittest.TestCase):
 
     def test_a_document_of_another_format_is_refused_as_the_engine_refuses_it(self) -> None:
         from cad._engine.document import DocumentCompatibilityError
+        from cad._engine.snapshot import SnapshotRefused
 
         said = {}
         for path in self.others:
             with self.subTest(path.name):
-                with self.assertRaises(DocumentCompatibilityError) as served:
-                    serve._read_document(str(path))
+                with self.assertRaises(SnapshotRefused) as served:  # as the reader refuses it, in the engine's words
+                    read_xbf(path)
                 with self.assertRaises(DocumentCompatibilityError) as engine:
                     reference.document(path)
                 said[path.name] = str(served.exception)
@@ -339,15 +371,16 @@ class Reads(unittest.TestCase):
         # Both readers refuse each in the same one line, bounded, with no control character and nothing of the record
         # past its grammar; a record of the current format reads, whatever else it holds.
         from cad._engine.document import DocumentCompatibilityError
+        from cad._engine.snapshot import SnapshotRefused
 
         said = {}
         for name, path in self.crafted.items():
             with self.subTest(name):
                 if name == "current":
-                    self.assertEqual(serve._read_document(str(path))[0]["name"], reference.document(path)[0]["name"])
+                    self.assertEqual(read_xbf(path)[0]["name"], reference.document(path)[0]["name"])
                     continue
-                with self.assertRaises(DocumentCompatibilityError) as served:
-                    serve._read_document(str(path))
+                with self.assertRaises(SnapshotRefused) as served:
+                    read_xbf(path)
                 with self.assertRaises(DocumentCompatibilityError) as engine:
                     reference.document(path)
                 said[name] = str(served.exception)
@@ -373,6 +406,8 @@ class Reads(unittest.TestCase):
         import cad._libcad
         from cad_server.cli import doctor
 
+        from cad._engine.snapshot import SnapshotRefused
+
         path = self.folder / "plate.xbf"
         drawn = self.folder / "plate.dxf"
         drawn.write_text("0\nSECTION\n2\nENTITIES\n0\nENDSEC\n0\nEOF\n", encoding="ascii")
@@ -382,8 +417,8 @@ class Reads(unittest.TestCase):
             with self.subTest(tree=tree), mock.patch.object(cad._libcad, "_loaded", None), \
                     mock.patch.object(cad._libcad, "_failed", None), mock.patch.object(cad._libcad, "_TREE", tree), \
                     mock.patch.object(cad._libcad, "library", lambda: None):
-                with self.assertRaises(serve.NoNativeReader) as refused:
-                    serve._read_document(str(path))
+                with self.assertRaises(SnapshotRefused) as refused:
+                    read_xbf(path)
                 text = str(refused.exception)
                 self.assertTrue(text.startswith("no native reader of kernel files in this install ("), text)
                 self.assertIn(said, text)
@@ -405,6 +440,8 @@ class Reads(unittest.TestCase):
 
         import cad._libcad
         from cad_server.cli import doctor
+
+        from cad._engine.snapshot import SnapshotRefused
 
         real = cad._libcad.library()
         self.assertIsNotNone(real)
@@ -441,8 +478,8 @@ class Reads(unittest.TestCase):
                 with mock.patch.object(cad._libcad, "_loaded", None), mock.patch.object(cad._libcad, "_failed", None), \
                         mock.patch.object(cad._libcad, "library", lambda: here[0]), \
                         mock.patch.object(cad._libcad, "ABI", here[1]):
-                    with self.assertRaises(serve.NoNativeReader) as refused:
-                        serve._read_document(str(path))
+                    with self.assertRaises(SnapshotRefused) as refused:
+                        read_xbf(path)
                     text = str(refused.exception)
                     self.assertTrue(text.startswith("no native reader of kernel files in this install (libcad's "
                                                     "native library "), text)
@@ -486,9 +523,9 @@ class Reads(unittest.TestCase):
     def test_a_pool_process_answers_a_part_by_the_bytes_it_was_given_not_the_key(self) -> None:
         # Where a file's key claims fail, two geometries are keyed alike (a part's record copied onto another's), so
         # a process asked one key with each geometry's bytes in turn answers each its own facts, never the first's.
-        structure = serve._read_document(str(one_key(self.folder / "plate.xbf", self.folder / "one_key.xbf")))[0]
+        structure = read_xbf(one_key(self.folder / "plate.xbf", self.folder / "one_key.xbf"))[0]
         self.assertEqual(len({prototype["key"] for prototype in structure["prototypes"]}), 1, "the keying holds")
-        shapes = serve._read_document(str(self.folder / "plate.xbf"))[2]
+        shapes = read_xbf(self.folder / "plate.xbf")[2]
         self.assertEqual(len(shapes), 2)
         alone = {key: serve._topology_fact(key, data, "measured", ()) for key, data in shapes.items()}
         serve._let_go_parts()
@@ -508,36 +545,38 @@ class Reads(unittest.TestCase):
 
     def test_a_key_two_files_give_other_geometries_answers_each_file_its_own(self) -> None:
         # Two crafted files, the same two geometries under one claim, in the other order: one key, made of the claim
-        # and both geometries' keys, in each. The server holds each file's key with the bytes it read for it (its last
-        # part's), and answers each file's mesh, measure and faces from those bytes: never another file's.
+        # and both geometries' keys, in each. Each file's reader (``render.kept.Kept``) holds its key with the bytes it
+        # read for it (its last part's), and answers its mesh and measure from those bytes: never another file's, the
+        # meshes and facts of both held side by side.
         import hashlib
 
-        from cad._engine.serve import Server
+        from cad._engine.render.kept import Kept
+        from cad._engine.render.stills import mesh_parts
 
         self.assertIn("swapped.xbf", SWAPPED)
         self.assertIn("[knob, plate]", SWAPPED)
         claim = "0" * 32
         files = [claimed(self.folder / "plate.xbf", self.folder / "claimed_a.xbf", claim),
                  claimed(self.build("swapped", SWAPPED), self.folder / "claimed_b.xbf", claim)]
-        server = Server(mesh_mode="inline")
-        self.addCleanup(server.stop)
+        meshes = serve.MeshCache()
         answered = []
         for path in files:
-            doc = server.document(server.add(path))
-            (key,) = {prototype["key"] for prototype in server.structure(doc)["prototypes"]}
-            data = server.shape_of(doc, key)
+            kept = Kept(path, meshes=meshes)
+            self.addCleanup(kept.close)
+            kept.update()
+            (key,) = {prototype["key"] for prototype in kept.structure["prototypes"]}
+            data = kept.shapes[key]
             self.assertNotEqual(hashlib.blake2b(data, digest_size=16).hexdigest(), key, "a key the claim made")
             own = serve._topology_fact(key, data, "measured", ())
             serve._let_go_parts()
-            server.mesh_all(doc, None)
-            # Within the file, the key's mesh, measure and face are all of the one geometry the server holds for it.
-            self.assertEqual(server.measure(doc)[key], own)
-            self.assertEqual(server.cache.get(server.held_as(doc, key)), serve._meshed(data)[0])
+            # Within the file, the key's mesh and measure are both of the one geometry its reader holds for it.
+            self.assertEqual(kept.measured([key])[key], own)
+            self.assertEqual(meshes.get(kept.kept_by[key]), mesh_parts(path, {key: data})[key][0])
             answered.append((key, own["volume"]))
         (first_key, first), (second_key, second) = answered
         self.assertEqual(first_key, second_key, "the two files' key is one")
         self.assertNotAlmostEqual(first, second, places=3)  # the knob's in one, the plate's in the other: each its own
-        self.assertEqual(len(server.cache.keys()), 2)
+        self.assertEqual(len(meshes.keys()), 2)
 
     def test_parts_painted_apart_share_one_mesh_and_one_measure(self) -> None:
         # A real file's parts of one geometry painted apart: the copy's bytes are not the first's, so their key is made
@@ -561,20 +600,19 @@ class Reads(unittest.TestCase):
     def test_a_step_reads_as_the_engine_read_it(self) -> None:
         for path in self.steps:
             with self.subTest(path.name):
-                read = serve._read_foreign(str(path), serve._digest(path))
-                want = reference.foreign(path, serve._digest(path))
+                read = read_step(path)
+                want = reference.foreign(path, digest(path))
                 self.assertEqual(records(read["structure"]), records(want["structure"]))
                 self.assertEqual(list(read["shapes"]), list(want["shapes"]))
                 for key, data in read["shapes"].items():
                     self.assertEqual(data, want["shapes"][key], key)
-                self.assertEqual(sorted(read), ["process", "seconds", "shapes", "structure"])
-                self.assertIsInstance(read["seconds"], float)
-                self.assertIsInstance(read["process"], int)
 
     def test_a_file_changed_while_it_was_read_is_refused(self) -> None:
         path = self.steps[0]
-        with self.assertRaisesRegex(ValueError, "changed while it was read"):
-            serve._read_foreign(str(path), "0" * 40)
+        from cad._engine.snapshot import SnapshotRefused
+
+        with self.assertRaisesRegex(SnapshotRefused, "keyed its parts by another file's bytes"):
+            read_step(path, "0" * 40)
 
     def test_a_part_meshes_as_the_engine_meshed_it(self) -> None:
         # As a document's reader meshes its parts (``render.stills.mesh_parts``: libcad, at once on threads).
@@ -622,13 +660,18 @@ class Reads(unittest.TestCase):
     def test_a_pool_s_process_answers_the_same_and_imports_no_kernel(self) -> None:
         pool = serve._process_pool(1, initializer=serve._helper_ready)
         self.addCleanup(serve._end, pool)
+        from cad._engine.ids import stamp
+        from cad._engine.render.stills import mesh_parts, read_shapes
+
         path, step = self.xbfs[1], self.steps[1]
-        self.assertEqual(records(pool.submit(serve._read_document, str(path)).result()[0]),
+        state = (stamp(path.stat()), path.stat().st_size)
+        structure = pool.submit(read_shapes, path, path.read_bytes(), "", state).result()[0]
+        self.assertEqual(records({key: value for key, value in structure.items() if key != "closure"}),
                          records(reference.document(path)[0]))
-        read = pool.submit(serve._read_foreign, str(step), serve._digest(step)).result()
-        self.assertEqual(records(read["structure"]), records(reference.foreign(step, serve._digest(step))["structure"]))
-        key, data = next(iter(read["shapes"].items()))
-        from cad._engine.render.stills import mesh_parts
+        state = (stamp(step.stat()), step.stat().st_size)
+        structure, shapes = pool.submit(read_shapes, step, step.read_bytes(), digest(step), state).result()
+        self.assertEqual(records(structure), records(reference.foreign(step, digest(step))["structure"]))
+        key, data = next(iter(shapes.items()))
 
         self.assertEqual(pool.submit(mesh_parts, step, {key: data}).result()[key][0],
                          mesh_shape(data, parallel=False).to_bytes())

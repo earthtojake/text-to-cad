@@ -18,7 +18,7 @@ class BrowserPageTest(unittest.TestCase):
         server = Server(mesh_mode='inline')
         self.addCleanup(server.stop)
         path = folder / 'part.xbf'
-        ident = server.put(path, {'version': 'one', 'prototypes': [], 'name': 'part'}, {})
+        ident = server.remember(path)
         server.watch(ident)  # an MCP view's, through its sync
         server.sync(ident)  # and its heartbeat
         self.assertFalse(server.in_page(str(path)))
@@ -28,7 +28,7 @@ class BrowserPageTest(unittest.TestCase):
         self.assertTrue(server.in_page(ident))
         server.unwatch(ident, page=True)
         self.assertTrue(server.in_page(ident), 'shown a while after its page let go of it')
-        other = server.put(folder / 'other.xbf', {'version': 'one', 'prototypes': [], 'name': 'other'}, {})
+        other = server.remember(folder / 'other.xbf')
         server.page_opening(other)  # a browser opened on it, its page still loading
         self.assertTrue(server.in_page(other))
 
