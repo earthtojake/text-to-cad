@@ -15,7 +15,7 @@ class BrowserPageTest(unittest.TestCase):
     def test_only_a_browser_pages_watch_says_a_page_shows_the_document(self):
         folder = Path(tempfile.mkdtemp(prefix='browser-page-'))
         self.addCleanup(shutil.rmtree, folder, ignore_errors=True)
-        server = Server(mesh_mode='inline')
+        server = Server()
         self.addCleanup(server.stop)
         path = folder / 'part.xbf'
         ident = server.remember(path)

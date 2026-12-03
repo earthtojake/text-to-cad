@@ -134,8 +134,7 @@ class StoreCase(unittest.TestCase):
         # whatever folder a test run shares.
         given = {name: value for name, value in os.environ.items() if name != "PYTHONPYCACHEPREFIX"}
         env = viewer_service.watched({**given, "PYTHONPATH": str(SRC), "CAD_ENGINE_DIR": str(engine),
-                                     "CAD_STATE_DIR": str(state), "CAD_CACHE_DIR": str(cache),
-                                     "CAD_ENGINE_MESH": "inline", **extra}, cleanup)
+                                     "CAD_STATE_DIR": str(state), "CAD_CACHE_DIR": str(cache), **extra}, cleanup)
         cleanup(lambda: viewer_service.run([sys.executable, "-m", "cad_server.engine", "stop"], env=dict(env)))
         return env
 

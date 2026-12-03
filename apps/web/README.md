@@ -244,9 +244,8 @@ ids): they change with the build, so the service computes them from the `index.h
   the page's (the view core's, in Workers): the browser keeps them in IndexedDB by what they were derived from
   (a part by its geometry key, a structure by its `.xbf`'s digest), under 512 MB, oldest-used first out, so
   reopening a document, in this tab or another, meshes nothing again; a browser that keeps no site data keeps
-  them for the page's life. The engine keeps what it read of a STEP (its refs and exports are the engine's) by its
-  bytes, under its memory budget (a quarter of the machine's memory by default, `CAD_ENGINE_MEMORY_MB`); the page
-  reads the STEP's bytes itself.
+  them for the page's life. A STEP's refs and exports are the engine's, read by the
+  file's reader; the page reads the STEP's bytes itself.
   Inactive WebGL scenes are released, and a file's view (its camera, Display
   settings and pose) is kept for the file on screen, which a refresh brings
   back; a file left is set aside for the page and given back when it is shown again.

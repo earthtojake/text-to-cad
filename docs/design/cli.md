@@ -325,16 +325,11 @@ raises its `ConnectionError` or `EngineError` the
 same way: left uncaught, its one line on stderr (`cad: <why>`, as a `cad` verb says it) and
 status 1, no traceback; caught, nothing said. Builds run in the scripts' warm workers, at most one per core alive
 (**The workers and the viewer**). `CAD_ENGINE_DIR` moves its door and lock; the client and the server resolve it alike (`places.engine_dir`: a `..`, a symlink or a trailing slash names the same folder). On POSIX the folder must be the user's own and closed to writing by anyone else (`places.folder_refusal`): whoever owns or can write the folder could take the door's place, so a client refuses to connect or start there and a worker or the viewer refuses to lock there, saying why.
-`CAD_ENGINE_MEMORY_MB` sets the viewer's memory budget (**Document lifetime**); a model's store is its
-`.xbf`, which has no size to set.
+A model's store is its `.xbf`, which has no size to set.
 `CAD_ENGINE_DEFAULT_PORT` stands in for 3245 as the default port (`service.default_port`): the
 tests' seam, so a suite holds or frees a default of its own and never touches the machine's 3245.
-`CAD_ENGINE_MEMO=0` turns memo hits off. `CAD_ENGINE_MESH=processes|inline`
-picks how parts are meshed. The default, `processes`, uses a warm pool of
-processes started with the first inspection's facts or snapshot, each handed one part's shape as bytes,
-largest first, meshed by libcad (**The readers**). `inline` meshes one part at a time over the kernel's own threads,
-in a kernel process (a worker drawing a document itself). Python
-threads add nothing, because the kernel's mesher holds the interpreter's lock.
+`CAD_ENGINE_MEMO=0` turns memo hits off. A document's parts are meshed by its reader, on threads, by libcad
+(**The readers**).
 
 A served document stays in memory. The viewer reads its file once, and again when its bytes change: a build in
 the script's worker rewrites the model's `.xbf`, and the page that shows it reads the new one, as it reads any file

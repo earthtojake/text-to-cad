@@ -57,7 +57,7 @@ class HttpSessionsTest(unittest.TestCase):
         # An engine that is told of releases (``cad_server.updates``), the feed never read: a release's, as the
         # version it runs as is named to it (a checkout is a development build otherwise).
         cls.env = viewer_service.watched({**os.environ, 'CAD_ENGINE_DIR': str(cls.root / 'engine'),
-                   'CAD_STATE_DIR': str(cls.root / 'state'), 'CAD_ENGINE_MESH': 'inline',
+                   'CAD_STATE_DIR': str(cls.root / 'state'),
                    'CAD_VIEWER_DIST': str(cls.page), 'BROWSER': cls.engine_browser, 'CI': '',
                    'CAD_UPDATE_CHECK': '0', 'CAD_INSTALLATION_VERSION': RELEASE}, cls.addClassCleanup)
         changed = patch.dict(os.environ, cls.env)

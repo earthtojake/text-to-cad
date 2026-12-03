@@ -186,7 +186,7 @@ class ServedStepTest(unittest.TestCase):
         reports = engine_build.build(script, ["shelf"], cwd=self.folder)
         self.assertTrue(reports[-1]["ok"], reports)
         self.step = self.folder / "shelf.step"
-        self.server = Server(mesh_mode="inline")
+        self.server = Server()
         self.addCleanup(self.server.stop)
 
     def test_a_step_is_read_as_the_engine_reads_it_and_held_by_its_bytes(self) -> None:
@@ -247,12 +247,12 @@ class ServerUrlTest(unittest.TestCase):
 
         for host, url in (("0.0.0.0", "http://127.0.0.1:4242"), ("127.0.0.1", "http://127.0.0.1:4242"),
                           ("::", "http://[::1]:4242"), ("::1", "http://[::1]:4242")):
-            server = Server(host=host, mesh_mode="inline", http_factory=stand_in)
+            server = Server(host=host, http_factory=stand_in)
             self.assertEqual(server.url, url, host)
         self.assertEqual(binds, ["0.0.0.0", "127.0.0.1", "::", "::1"], "the bind is the address asked for")
 
     def test_a_server_of_its_own_binds_nothing(self) -> None:
-        server = Server(mesh_mode="inline")
+        server = Server()
         server.start()
         self.addCleanup(server.stop)
         self.assertEqual((server.http, server.port, server.url), (None, None, None))

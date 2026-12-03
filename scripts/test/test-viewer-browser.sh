@@ -61,7 +61,7 @@ viewer_pidfile="$project/viewer.pid"
 export CAD_STATE_DIR="$project/state"
 # The engine that builds the fixtures and serves the STEP and .xbf ones to the page: this
 # test's own daemon, one part meshed at a time, stopped on the way out.
-export CAD_ENGINE_DIR="$project/engine" CAD_ENGINE_MESH=inline CAD_CACHE_DIR="$project/no-0.7-store"
+export CAD_ENGINE_DIR="$project/engine" CAD_CACHE_DIR="$project/no-0.7-store"
 export CAD_VIEWER_DIST="$RUNTIME"
 # The fixtures' workers keep the product's own idle time, not common.sh's two minutes: the parameters gate previews
 # the bar built here several gates later, which only the worker that built it can do.

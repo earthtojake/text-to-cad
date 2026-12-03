@@ -139,8 +139,8 @@ class WhereTest(unittest.TestCase):
     def setUpClass(cls) -> None:
         cls.folder = Path(tempfile.mkdtemp(prefix="engine-where-")).resolve()
         cls.state = Path(tempfile.mkdtemp(prefix="eng-", dir="/tmp" if os.name != "nt" else None)).resolve()
-        cls.env = viewer_service.watched({**os.environ, "PYTHONPATH": str(SRC), "CAD_ENGINE_DIR": str(cls.state),
-                                         "CAD_ENGINE_MESH": "inline"}, cls.addClassCleanup)
+        cls.env = viewer_service.watched({**os.environ, "PYTHONPATH": str(SRC), "CAD_ENGINE_DIR": str(cls.state)},
+                                         cls.addClassCleanup)
         (cls.folder / "hand.py").write_text(textwrap.dedent(HAND), encoding="utf-8")
         (report,) = engine_build.build(cls.folder / "hand.py", cwd=cls.folder)
         assert report["ok"], report

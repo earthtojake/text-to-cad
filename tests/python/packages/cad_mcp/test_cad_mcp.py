@@ -121,7 +121,7 @@ class CadMcpTest(unittest.TestCase):
         # uv's tools of its own, none: the viewer each `cad mcp` starts is this Python's, as the runner's is.
         self.env = viewer_service.watched({
             **os.environ, "CAD_ENGINE_DIR": engine, "CAD_STATE_DIR": str(self.tmp / "state"),
-            "CAD_CACHE_DIR": str(self.tmp / "cache"), "CAD_UPDATE_CHECK": "0", "CAD_ENGINE_MESH": "inline",
+            "CAD_CACHE_DIR": str(self.tmp / "cache"), "CAD_UPDATE_CHECK": "0",
             "CAD_VIEWER_DIST": str(page), "CAD_MCP_APP_DIR": str(page), "CAD_MCP_PRESENTATION": "tabs",
             "UV_TOOL_DIR": str(self.tmp / "tools"), "BROWSER": str(browser), "DISPLAY": ":0", "CI": ""},
             self.addCleanup)

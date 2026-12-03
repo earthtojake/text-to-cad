@@ -29,7 +29,7 @@ class UpdateRouteTest(unittest.TestCase):
         from cad_server._internal.engine_host import http_factory
         from cad._engine.serve import Server
 
-        cls.server = Server(isolated=True, mesh_mode="inline", http_factory=http_factory)
+        cls.server = Server(http_factory=http_factory)
         cls.server.start()
         cls.app = cls.server.http.app
 

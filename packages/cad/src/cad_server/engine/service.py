@@ -664,10 +664,8 @@ class Service:
     def _made(self, port: int, token: str, host: str) -> Any:
         from cad._engine.serve import Server
 
-        # The pages read their documents themselves: the server reads, meshes and holds none, so it is given no
-        # mesh cache and no memory budget, and watches no memory pressure.
-        return Server(port=port, touch=self.touch, isolated=True, host=host,
-                      http_factory=HTTP_FACTORY, token=token)
+        # The pages read their documents themselves: the server reads, meshes and holds none.
+        return Server(port=port, touch=self.touch, host=host, http_factory=HTTP_FACTORY, token=token)
 
     def serve(self, request: dict[str, Any]) -> Any:
         """The service's server of pages, started on the first request that needs one."""
@@ -701,7 +699,6 @@ class Service:
                     self.unsaid = self.port_notice
                 from cad_server.engine.live import served
 
-                self.server.pressure = self.pressure
                 # A model's parameters as its live worker recorded them, a page's look at other values of them, and a
                 # document a page watches keeping its live worker (``engine.live.served``).
                 self.previews = served(self.server, self.live)

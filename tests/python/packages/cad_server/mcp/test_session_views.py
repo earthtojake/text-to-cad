@@ -25,7 +25,7 @@ class SessionHoldTest(unittest.TestCase):
 
         cls.tmp = Path(tempfile.mkdtemp())
         cls.addClassCleanup(shutil.rmtree, cls.tmp, ignore_errors=True)
-        cls.server = Server(isolated=True, mesh_mode="inline", http_factory=http_factory)
+        cls.server = Server(http_factory=http_factory)
         cls.server.start()
         cls.addClassCleanup(cls.server.stop)
         cls.app = cls.server.http.app

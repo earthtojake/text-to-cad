@@ -74,10 +74,9 @@ class StoreKeepingTest(store_fixtures.StoreCase):
                                                              "reads xbf/9 alone: update cad (`cad update`) to read it")
 
     def test_every_document_out_of_memory_is_read_again_from_its_xbf_and_the_cache_folder_is_not_touched(self) -> None:
-        # Its workers go after each build, over a memory cap of 1 MB, and its memory budget is past at
-        # once: every document leaves memory and its worker, and is read again from its .xbf.
-        self.use(self.folder / "state", self.folder / "cache", CAD_ENGINE_WORKER_RSS_MB="1",
-                 CAD_ENGINE_MEMORY_MB="0.001")
+        # Its workers go after each build, over a memory cap of 1 MB: every document leaves its worker, and is read
+        # again from its .xbf.
+        self.use(self.folder / "state", self.folder / "cache", CAD_ENGINE_WORKER_RSS_MB="1")
         foreign = self.cache / "objects" / "ab" / "0.7-object"
         foreign.parent.mkdir(parents=True)
         foreign.write_bytes(b"a 0.7 store object")

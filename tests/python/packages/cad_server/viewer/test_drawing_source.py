@@ -124,7 +124,7 @@ import http.client, json, os, sys
 from urllib.parse import quote
 from cad_server._internal.engine_host import http_factory
 from cad._engine.serve import Server
-server = Server(isolated=True, mesh_mode='inline', http_factory=http_factory)
+server = Server(http_factory=http_factory)
 server.start()
 try:
     token = server.http.app.token

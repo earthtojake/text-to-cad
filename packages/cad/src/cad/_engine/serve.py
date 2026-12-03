@@ -90,7 +90,7 @@ from typing import Any, Callable
 
 from cad._engine.said import plain
 
-__all__ = ["MeshCache", "NotHeld", "Pressure", "Server", "memory_budget"]
+__all__ = ["MeshCache", "NotHeld", "Pressure", "Server"]
 
 from cad._engine.addresses import document_id, key as document_key
 from cad._engine.ids import canonical, file_id
@@ -180,46 +180,10 @@ class MeshCache:
 MESHES = MeshCache()
 
 
-# --- the memory budget ---------------------------------------------------------------------
+# --- memory pressure -----------------------------------------------------------------------
 #
-# Everything the daemon holds -- every served document's structure, shape bytes and data, and
-# the tessellations -- is held under one budget (the engine's **Document lifetime**). Past it,
-# what is held is evicted down to ``TRIM`` of it; on the operating system's memory-pressure
-# signal, down to the low-water mark, ``LOW_WATER`` of it.
-
-
-def _cgroup_limit() -> int | None:
-    """The memory limit of this process's cgroup (v2), in bytes; None where it has none."""
-    try:
-        with open("/proc/self/cgroup", encoding="utf-8") as handle:
-            group = next((line.split(":", 2)[2].strip() for line in handle if line.startswith("0::")), None)
-        if group is None:
-            return None
-        with open(f"/sys/fs/cgroup{group}/memory.max", encoding="utf-8") as handle:
-            text = handle.read().strip()
-    except (OSError, IndexError):
-        return None
-    return int(text) if text.isdigit() else None
-
-
-def memory_budget() -> int:
-    """The daemon's memory budget, in bytes: ``CAD_ENGINE_MEMORY_MB``, else a quarter of the
-    machine's physical memory (of its cgroup's limit, when that is less), else 4 GiB where neither
-    can be read."""
-    try:
-        given = float(os.environ.get("CAD_ENGINE_MEMORY_MB", "").strip() or 0)
-    except ValueError:
-        given = 0.0
-    if given > 0:
-        return int(given * 2**20)
-    from cad._engine.worker import _physical_mb
-
-    physical = _physical_mb()
-    total = None if physical is None else int(physical * 2**20)
-    limit = _cgroup_limit() if sys.platform.startswith("linux") else None
-    if limit is not None:
-        total = limit if total is None else min(total, limit)
-    return total // 4 if total else 4 << 30
+# The operating system's memory-pressure signal, which the workers' memory rule halves its cap under and the viewer's
+# service watches (``Pressure``), and under which a process answering a part's facts holds only that part (``_part``).
 
 
 class Pressure:
@@ -647,22 +611,13 @@ def _closed(structure: dict[str, Any], path: Path) -> dict[str, Any]:
 
 class Server:
     def __init__(self, port: int = 0, touch: Callable[[], None] = lambda: None,
-                 host: str = "127.0.0.1", mesh_mode: str | None = None,
-                 cache: MeshCache | None = None, isolated: bool = False, http_factory=None,
-                 budget: int | None = None, token: str | None = None) -> None:
+                 host: str = "127.0.0.1", http_factory=None, token: str | None = None) -> None:
         # The page token its HTTP application admits (``daemon.bind``: the installation's, kept
         # across restarts), or None: the application makes one of its own.
         self.token = token
         # Every on-disk file a page or a launcher opened, by its id (``ids.file_id``): its canonical path
         # (``remember``). Process memory only: what a page's ``/<id>`` names; never a record on disk.
         self.files: dict[str, str] = {}
-        # The daemon's server and a worker's snapshot serve from the process's one cache
-        # (``MESHES``); a server of its own (a test's) holds its own.
-        self.cache = cache if cache is not None else MeshCache()
-        # The one memory budget (bytes) over the documents and the tessellations held, or None:
-        # a server of its own (a worker's snapshot, a test's) keeps the cache's own cap.
-        self.budget = budget
-        self.pressure = Pressure()
         self.stopping = threading.Event()
         # The path of the file of an id this server was not named (its application's: the library's, a project
         # folder's), known as a file from then on (``remember``) and read when it is asked for; None for an id
@@ -687,7 +642,6 @@ class Server:
         self.previews: dict[str, str] = {}
         self.preview_xbf: dict[str, bytes] = {}
         self.preview_reads: dict[str, float] = {}
-        self.isolated = isolated
         self.touch = touch
         self.clients_active = lambda: False
         self.on_close = lambda: None
@@ -729,7 +683,6 @@ class Server:
 
     def stop(self) -> None:
         self.stopping.set()
-        self.pressure.wake.set()
         self._changed()  # what waits on a change (the viewer's watcher) sees the stop at once
         if self.thread is not None:  # shutdown waits for a loop that runs
             self.http.shutdown()
@@ -804,7 +757,7 @@ class Server:
     def memory(self) -> dict[str, Any]:
         """What the status's ``memory`` says, its keys as earlier releases wrote them: the budget's, and the bytes of
         documents, tessellations and facts held and evicted, none here (0)."""
-        return {"budget": self.budget, "documents": 0, "meshes": self.cache.size, "facts": 0, "evictions": 0}
+        return {"budget": None, "documents": 0, "meshes": 0, "facts": 0, "evictions": 0}
 
     # --- a preview's bytes, which a page reads as a document's file --------------------------
 

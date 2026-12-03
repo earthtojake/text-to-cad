@@ -19,6 +19,6 @@ from cad_server.viewer.http_app import CadApp
 def router(*, server: Server | None = None, page: bool = False, **options: Any) -> CadApp:
     """A router on loopback over ``server`` (none: an engine's server of its own); ``page`` as the browser page's
     application; ``options`` as ``CadApp`` takes them (``start``, ``dist_dir``, ...)."""
-    app = CadApp(server if server is not None else Server(mesh_mode="inline"), **{"host": "127.0.0.1", "port": 0, **options})
+    app = CadApp(server if server is not None else Server(), **{"host": "127.0.0.1", "port": 0, **options})
     app.page = page
     return app
