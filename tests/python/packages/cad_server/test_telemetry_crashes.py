@@ -401,15 +401,9 @@ class RecorderCrashTest(_Recording):
             self.assertEqual([crash["status"] for crash in self.crashes()], [2])
             self.assertFalse(self.recorder.flush())
 
-    def test_a_process_sends_its_crashes_and_a_command_hands_its_own_over(self) -> None:
-        noted: list[dict] = []
-        analytics.collect_crashes(noted.append)
-        self.addCleanup(analytics.collect_crashes, None)
-        analytics.report(_caught(_cadgen_bug), "route")
-        analytics.report(_caught(lambda: int("x")), "command", bugs_only=True)  # raised on purpose: none
-        self.assertEqual([crash["where"] for crash in noted], ["route"])
-        analytics.collect_crashes(None)
+    def test_a_command_hands_its_crashes_over(self) -> None:
         with mock.patch.object(analytics, "hand_over") as handed:
+            analytics.report(_caught(lambda: int("x")), "command", bugs_only=True)  # raised on purpose: none
             analytics.report(_caught(_cadgen_bug), "command", handled=False)
         [counts] = [call.args[0] for call in handed.call_args_list]
         self.assertEqual([(crash["where"], crash["handled"]) for crash in counts["crashes"]], [("command", False)])
@@ -491,7 +485,6 @@ class CommandCrashTest(unittest.TestCase):
     """A command sends nothing itself: its crash is kept with its counts (``analytics.hand_over``)."""
 
     def setUp(self) -> None:
-        analytics.collect_crashes(None)
         handed = mock.patch.object(analytics, "hand_over")
         self.handed = handed.start()
         self.addCleanup(handed.stop)

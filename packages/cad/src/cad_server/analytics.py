@@ -65,8 +65,8 @@ exits, each batch under an id of its own and stamped with the time it was made:
   dependencies (a page's: its script asset), a function and a line, the person's own code a bare
   ``<user>``; a build worker that died, its exit status; the engine's kernel processes unavailable, which
   failure it was (``KERNEL_CAUSES``), once per failure however many calls it answers. Never the error's
-  message. Each process reports its own (``report``, ``collect_crashes``); a command's and a worker's are kept with its counts,
-  and a page's go to the server that served it -- never one in none of the page's scripts, which a script
+  message. Each process reports its own: the CAD app's and the viewer's by their recorder (``Recorder.crashed``),
+  a command's and a worker's kept with its counts (``report``), and a page's go to the server that served it -- never one in none of the page's scripts, which a script
   the browser runs in the page threw (an extension's: ``crashOf`` in @cad/core);
 - ``arrival`` (``arrival``): how a computer got to this version, one event for each step that ended -- its ``cad
   setup`` (``setup``: ``ok``, or ``failed`` and why, a word of ``ARRIVAL_FAILURES`` -- uv missing, no network, a
@@ -1499,26 +1499,13 @@ def valid_signature(found: Any) -> bool:
     return True
 
 
-_SINK: Callable[[dict[str, Any]], Any] | None = None  # where this process's crashes go (``collect_crashes``)
-
-
-def collect_crashes(sink: Callable[[dict[str, Any]], Any] | None) -> None:
-    """Where ``report`` puts a crash in this process: its recorder's (the CAD app, the viewer). With none
-    (a ``cadgen`` command), it is kept in the spool for the next process that sends."""
-    global _SINK
-    _SINK = sink
-
-
 def report(error: BaseException, where: str, *, tool: str | None = None, handled: bool = True,
            bugs_only: bool = False) -> None:
-    """Note a crash wherever cadgen runs (``signature``, ``collect_crashes``): in memory, or kept in the
-    spool (``hand_over``), never sent from here, and never raising into the code that failed."""
+    """Note a crash where no recorder sends (``signature``): kept in the spool for the next process that sends
+    (``hand_over``), never sent from here, and never raising into the code that failed."""
     try:
         found = signature(error, where, tool=tool, handled=handled, bugs_only=bugs_only)
         if found is None:
-            return
-        if _SINK is not None:
-            _SINK(found)
             return
         hand_over({"crashes": [found]})
     except Exception:  # noqa: BLE001 - reporting a crash never makes another
