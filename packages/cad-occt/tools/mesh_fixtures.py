@@ -5,7 +5,8 @@ placed twice; the same in inches; a 3MF painted triangle by triangle (a colour g
 properties, a slicer's generated default) with a components object placing a rotated child; a GLB of two named meshes
 in two materials; a GLB whose mesh carries normals, texture coordinates and a textured, transmissive material; and a
 GLB of a rotated, scaled node tree with a triangle strip, a mesh whose primitives wear two materials and one none, and
-an animation.
+an animation; and the 3MF of two objects twice more, its model part's local header in ZIP64, and its central
+directory in ZIP64.
 
     python tools/mesh_fixtures.py OUT_DIR
 
@@ -61,12 +62,26 @@ def grid_stl(path: Path, side: int = 120) -> Path:
     return binary_stl(path, points, faces)
 
 
-def package(path: Path, model: str, extra: dict[str, str] | None = None) -> Path:
-    with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as archive:
+def package(path: Path, model: str, extra: dict[str, str] | None = None, zip64: str = "") -> Path:
+    """A 3MF package of ``model``. ``zip64="model"`` writes the model part's local header with ZIP64's sizes (as a
+    writer streaming a part of unknown size does); ``zip64="directory"`` writes the central directory's entries and
+    its end in ZIP64 (as a writer of a large package does), every local header plain."""
+    archive = zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED)
+    try:
         archive.writestr("[Content_Types].xml", '<?xml version="1.0"?><Types/>')
-        archive.writestr("3D/3dmodel.model", model)
+        with archive.open("3D/3dmodel.model", "w", force_zip64=zip64 == "model") as part:
+            part.write(model.encode())
         for name, text in (extra or {}).items():
             archive.writestr(name, text)
+        limit = zipfile.ZIP64_LIMIT
+        if zip64 == "directory":
+            zipfile.ZIP64_LIMIT = 0  # every size and offset past it: zipfile writes the directory's ZIP64 fields
+        try:
+            archive.close()
+        finally:
+            zipfile.ZIP64_LIMIT = limit
+    finally:
+        archive.close()
     return path
 
 
@@ -82,9 +97,9 @@ def cube_triangles(paints: list[str] | None = None) -> str:
 HEAD = '<?xml version="1.0" encoding="UTF-8"?><model unit="{unit}" xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02">'
 
 
-def parts_3mf(path: Path, unit: str = "millimeter", side: float = 10.0) -> Path:
+def parts_3mf(path: Path, unit: str = "millimeter", side: float = 10.0, zip64: str = "") -> Path:
     """A red ``block`` placed twice and a blue ``tile``."""
-    return package(path, HEAD.format(unit=unit) + '<resources>'
+    return package(path, zip64=zip64, model=HEAD.format(unit=unit) + '<resources>'
                    '<basematerials id="1"><base name="red" displaycolor="#FF0000FF"/><base name="blue" displaycolor="#0000FFFF"/>'
                    '</basematerials>'
                    f'<object id="2" type="model" name="block" pid="1" pindex="0"><mesh><vertices>{cube_vertices(side)}'
@@ -245,7 +260,8 @@ def write(folder: Path) -> list[Path]:
     return [binary_stl(folder / "cube.stl"), ascii_stl(folder / "ascii.stl"), grid_stl(folder / "grid.stl"),
             parts_3mf(folder / "parts.3mf"), parts_3mf(folder / "inches.3mf", "inch", 1.0),
             painted_3mf(folder / "painted.3mf"), parts_glb(folder / "parts.glb"), textured_glb(folder / "textured.glb"),
-            animated_glb(folder / "animated.glb")]
+            animated_glb(folder / "animated.glb"), parts_3mf(folder / "zip64.3mf", zip64="model"),
+            parts_3mf(folder / "zip64-directory.3mf", zip64="directory")]
 
 
 if __name__ == "__main__":

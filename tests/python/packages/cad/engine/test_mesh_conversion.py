@@ -102,6 +102,37 @@ class RefusalsAreTheReferences(ConversionTestCase):
                 expected, got = self.refusal(path, to)
                 self.assertEqual(got, expected)
 
+    def test_a_zip64_end_or_entry_that_does_not_hold_is_refused_as_the_reference_refuses_it(self) -> None:
+        made = self.folder / "zip64"
+        made.mkdir(exist_ok=True)
+        whole = fixtures.parts_3mf(made / "whole.3mf", zip64="directory").read_bytes()
+        record, locator = len(whole) - 22 - 20 - 56, len(whole) - 22 - 20  # no comment: the end is the last 22 bytes
+        entry = whole.rindex(b"3D/3dmodel.model") - 46  # the model's central directory entry: its name's last mention
+
+        def changed(name: str, at: int, value: bytes) -> Path:
+            path = made / name
+            path.write_bytes(whole[:at] + value + whole[at + len(value):])
+            return path
+
+        cases = {
+            # the record's directory offset one past where the directory is
+            changed("offset.3mf", record + 48, (int.from_bytes(whole[record + 48:record + 56], "little") + 1).to_bytes(8, "little")):
+                "Corrupt zip64 end of central directory record",
+            changed("record.3mf", record, b"PK\x06\x00"): "Zip64 end of central directory record not found",
+            changed("locator.3mf", locator + 8, (1 << 40).to_bytes(8, "little")): "Corrupt zip64 end of central directory locator",
+            changed("disks.3mf", locator + 16, (2).to_bytes(4, "little")): "zipfiles that span multiple disks are not supported",
+            # the model's ZIP64 field cut to its two sizes: its local header's offset is not there
+            changed("field.3mf", entry + 46 + len("3D/3dmodel.model") + 2, (16).to_bytes(2, "little")):
+                "Corrupt zip64 extra field. Header offset not found.",
+        }
+        for path, says in cases.items():
+            for to in ("stl", "glb"):
+                with self.subTest(source=path.name, to=to):
+                    expected, got = self.refusal(path, to)
+                    self.assertEqual(got, expected)
+                    self.assertEqual(got, f"{path.name} is not a 3MF package: {says}")
+                    self.assertNotIn("\n", got)
+
 
 if __name__ == "__main__":
     unittest.main()
