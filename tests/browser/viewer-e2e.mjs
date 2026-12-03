@@ -61,8 +61,8 @@ const root = path.resolve(args.dir || ".");
 // documents the cadgen engine serves -- a STEP and an engine document (.xbf) -- read through
 // the viewer and drawn by one renderer.
 const fixtures = [
-  // `tools` is the file's own tool strip; unavailable tools are hidden. A `threeD` view has Preview beside the
-  // navbar's Display button, and Projection in Display's card; `sections` are the view's panel's tabs it must
+  // `tools` is the file's own tool strip; unavailable tools are hidden. A `threeD` view has the navbar's Display
+  // button, Projection in its card, and Preview beside it (a drawing has neither); `sections` are the view's panel's tabs it must
   // have (what there is to read of the file, whatever the tool: a mesh's bodies, a drawing's layers).
   { format: "stl", file: "smoke.stl", parts: false, tools: ["Select", "Draw", "Clip"], sections: ["Model"], threeD: true },
   // A STEP: its own bytes, read by the view core in the page, drawn as an engine document is.
@@ -390,14 +390,14 @@ async function formatGate() {
         sections.map((section) => section.getAttribute("aria-label")));
       for (const label of fixture.sections) if (!tabs.includes(label)) failures.push(`${fixture.format}: missing the ${label} tab (panel: ${tabs.join(", ")})`);
       if (!fixture.sections.length && tabs.length) failures.push(`${fixture.format}: a panel on a file with nothing to read (${tabs.join(", ")})`);
-      // How the view is drawn is the navbar's, never the tool strip's: every file's Display button (its card holds
-      // Projection on a 3D view), and Preview beside it on a 3D view alone.
+      // How the view is drawn is the navbar's, never the tool strip's: a Display button on every file that has settings
+      // of its own (its card holds Projection on a 3D view; a drawing or a schematic has none), and Preview beside it on
+      // a 3D view alone.
       if (await page.locator("[data-cad-toolbar] :is([data-display-settings], [data-view-preview])").count()) failures.push(`${fixture.format}: view controls on the tool strip`);
       const display = page.locator("[data-viewer-navbar] button[data-display-settings]");
-      if (await display.count() !== 1) failures.push(`${fixture.format}: ${await display.count()} Display buttons in the navbar (one on every file)`);
-      else if ((await display.getAttribute("data-view-projection") !== null) !== fixture.threeD) {
-        failures.push(`${fixture.format}: Display's card ${fixture.threeD ? "has no" : "has a"} Projection`);
-      }
+      const displays = await display.count();
+      if (displays !== (fixture.threeD ? 1 : 0)) failures.push(`${fixture.format}: ${displays} Display buttons in the navbar (one on a 3D view, none on a drawing)`);
+      else if (fixture.threeD && await display.getAttribute("data-view-projection") === null) failures.push(`${fixture.format}: Display's card has no Projection`);
       const preview = await page.locator("[data-viewer-navbar] button[data-view-preview]").count();
       if (preview !== (fixture.threeD ? 1 : 0)) failures.push(`${fixture.format}: ${preview} Preview buttons in the navbar`);
       // The logo is the way home, a link to it, on every file; the links and Settings are the panel's foot's.
@@ -1370,6 +1370,14 @@ async function shareGate() {
 // The board's view settings, the navbar's Display: its card's Side.
 const DISPLAY = "[data-navbar-view-controls] [data-display-settings]";
 
+// Settings, opened from its cog in the panel's foot: the dialog, once it is up.
+async function openSettings(page) {
+  await page.locator("[data-app-settings]:visible").first().click();
+  const dialog = page.getByRole("dialog", { name: "Settings" });
+  await dialog.waitFor({ timeout: 10_000 });
+  return dialog;
+}
+
 async function kicadShares() {
   // A KiCad board and schematic shared as the model is (`--share-board`, `--share-schematic`: what `cad share --json`
   // printed), opened from the share service with no engine: the board drawn on its canvas from its project's files, as
@@ -1535,16 +1543,20 @@ async function navigationGate() {
     await page.locator("[data-gizmo-home-hit]").click();
     await lookingFrom(opening, "Home");
 
-    // Display's Navigation and Show grid, the person's (below the card's hairline): the view cube and the grid, for this
-    // view and the next.
+    // Settings' Navigation and Show grid, the person's (Appearance, opened from the panel's foot): the view cube and the
+    // grid, for this view and the next. Display's card holds the file's own alone.
     const display = page.locator("[data-viewer-navbar] button[data-display-settings]");
-    if (await display.getAttribute("data-view-grid") !== "true") failures.push("navigation: a new person's view does not show the grid");
     await display.click();
-    const lower = await page.locator("[data-display-settings-card] [data-settings-row]").evaluateAll(rows => rows.map(row => row.getAttribute("data-settings-row")));
-    if (lower.join() !== "projection,display,background,navigation,grid") failures.push(`navigation: Display's rows are ${lower.join(", ")}`);
-    await page.getByRole("switch", { name: "Show grid", exact: true }).click();
-    await page.locator('[data-settings-select="navigation"]').click();
-    await page.locator('[role="menu"]').getByText("View cube", { exact: true }).click();
+    const rows = await page.locator("[data-display-settings-card] [data-settings-row]").evaluateAll(found => found.map(row => row.getAttribute("data-settings-row")));
+    if (rows.join() !== "projection,display") failures.push(`navigation: Display's rows are ${rows.join(", ")}`);
+    await display.click();
+    const settingsDialog = await openSettings(page);
+    const grid = settingsDialog.getByRole("switch", { name: "Show grid", exact: true });
+    if (await grid.getAttribute("aria-checked") !== "true") failures.push("navigation: a new person's view does not show the grid");
+    await grid.click();
+    await settingsDialog.locator('[data-setting="navigation"]').getByRole("button", { name: "View cube", exact: true }).click();
+    await page.keyboard.press("Escape");
+    await settingsDialog.waitFor({ state: "detached" });
     await page.locator("[data-view-cube]").waitFor({ timeout: 10_000 }).catch(() => failures.push("navigation: choosing the view cube drew none"));
     if (await page.locator("[data-nav-gizmo]").count()) failures.push("navigation: the axis balls stayed beside the cube");
     const chosen = await page.waitForFunction(async (url) => { const kept = await (await fetch(url)).json(); return kept.navigation?.gizmo === "cube" && kept.grid?.show === false; },
@@ -1561,9 +1573,10 @@ async function navigationGate() {
     await next.page.locator("[data-view-cube]").waitFor({ timeout: 30_000 }).catch(() => {});
     const shown = [await next.page.locator("[data-view-cube]").count(), await next.page.locator("[data-nav-gizmo]").count()];
     if (shown[0] !== 1 || shown[1] !== 0) failures.push(`navigation: the next view did not open with the chosen cube (cube ${shown[0]}, axis balls ${shown[1]})`);
-    const gridShown = await next.page.waitForFunction(() => document.querySelector("[data-viewer-navbar] button[data-display-settings]")?.getAttribute("data-view-grid") === "false",
-      null, { timeout: 10_000 }).then(() => true).catch(() => false);
-    if (!gridShown) failures.push("navigation: the next view did not hide the grid the person turned off");
+    const nextSettings = await openSettings(next.page);
+    const gridShown = await nextSettings.getByRole("switch", { name: "Show grid", exact: true }).getAttribute("aria-checked");
+    if (gridShown !== "false") failures.push("navigation: the next view did not hide the grid the person turned off");
+    await next.page.keyboard.press("Escape");
     // Put back: the gates after this one open on a new person's settings.
     const reset = await next.page.request.put(`${base}/api/settings`, { headers: { Connection: "close", "content-type": "application/json", "x-cad-viewer": "1" },
       data: { navigation: { gizmo: "axes" }, grid: { show: true } } });

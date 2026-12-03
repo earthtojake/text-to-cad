@@ -13,8 +13,6 @@ import { useViewerHost } from "../../host/context.js";
 import { useViewerMobile } from "../../file-viewer/responsive.js";
 import { annotationAt, withGroups } from "../../annotation/geometry.js";
 import { promptView } from "../../annotation/views.js";
-import { backgroundGroup } from "../kit/shell/DisplaySettings.jsx";
-import { useControlUsage } from "../../usage/controls.js";
 import FlatViewFrame, { flatViewTools } from "../kit/shell/FlatViewFrame.jsx";
 import { useFlatHandover, useFlatTools } from "../kit/shell/useFlatView.js";
 import { readFileView, writeFileView } from "../kit/shell/fileView.js";
@@ -42,6 +40,9 @@ import { useSchematicDescribe, useSchematicInspect, useSchematicReferences, useS
 import { createSchematicScene } from "./schematicScene.js";
 import { SCHEMATIC_NO_CAMERA, SCHEMATIC_NO_DISPLAY, SCHEMATIC_SELECT_KINDS, SCHEMATIC_TOOL, SCHEMATIC_TOOL_MODES, readSchematicFilter } from "./tools.js";
 import { adoptSchematic, schematicReader, useSchematicSheet } from "./schematicReader.js";
+
+// A drawing's and a schematic's Display: none, its one view setting, the Background, being the person's.
+const NO_VIEW_GROUPS = Object.freeze([]);
 
 /**
  * A KiCad schematic, a sheet at a time, as the picture drawn from its files, on a canvas, head on, as a
@@ -96,9 +97,8 @@ function SchematicSurface({ view, data }) {
   // The viewport's theme (`kit/look/useViewportTheme.js`): the person's Background, whatever the app's light or dark.
   // The picture — its paper, its strokes, the marks over it — is drawn in its scheme; the chrome keeps the app's.
   const viewport = useViewportTheme(workspace.services.preferences, workspace.services.onPreferenceChange);
-  // Its view settings, Display's card (`kit/shell/DisplaySettings.jsx`): a drawing's one, the viewport's Background.
-  const usage = useControlUsage();
-  const viewGroups = [backgroundGroup({ value: viewport.background, onChange: viewport.setBackground }, t, usage.used)];
+  // No Display: its one view setting, the Background, is the person's (Settings' Appearance).
+  const viewGroups = NO_VIEW_GROUPS;
   const colorScheme = viewport.scheme;
 
   // ---- the file's view: the sheet shown, its transform, what is isolated ----

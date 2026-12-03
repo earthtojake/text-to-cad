@@ -225,12 +225,13 @@ export default function RendererShell({ shell, tools, toolPanels = null, subTool
     // Over a mark or a measurement the part under it hears nothing of the pointer.
     if (over) event.stopPropagation();
   };
-  // The person's navigation, the host's (`ViewerHost.navigationGizmo`): the corner's axis balls, or the view cube.
+  // The person's navigation, the host's (`ViewerHost.navigationGizmo`, Settings' Appearance): the corner's axis balls,
+  // or the view cube.
   const navigation = useContext(ViewerHostContext)?.navigationGizmo ?? null;
   const gizmo = normalizeNavigationGizmo(navigation?.value);
-  // The view's settings as Display's card draws them (`DisplaySettings.jsx`).
-  const viewGroups = viewGroups3d({ mode: frame.displayMode, projection: frame.projection, navigation, grid: frame.grid,
-    background: frame.background, defaults: frame.grid?.global ? { ...DISPLAY_DEFAULTS, grid: undefined } : DISPLAY_DEFAULTS, t, used: controls.used });
+  // The file's own settings as Display's card draws them (`DisplaySettings.jsx`): the grid only where it is the file's.
+  const viewGroups = viewGroups3d({ mode: frame.displayMode, projection: frame.projection, grid: frame.grid?.global ? null : frame.grid,
+    defaults: DISPLAY_DEFAULTS, t });
   // Preview's frame (`usePreviewFrame.jsx`): its cover, entering and leaving it, the host's navbar stepping aside, its
   // bar and settings panel, its view over the editor's (`PreviewView.jsx`) and its button. What moves its picture on
   // purpose is its Orbit, or its routine playing.

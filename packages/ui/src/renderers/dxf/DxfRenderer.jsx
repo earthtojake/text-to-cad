@@ -10,8 +10,6 @@ import { useViewerMobile } from "../../file-viewer/responsive.js";
 import { annotationAt, withGroups } from "../../annotation/geometry.js";
 import { promptView } from "../../annotation/views.js";
 import { readFileView, writeFileView } from "../kit/shell/fileView.js";
-import { backgroundGroup } from "../kit/shell/DisplaySettings.jsx";
-import { useControlUsage } from "../../usage/controls.js";
 import FlatViewFrame, { flatViewTools } from "../kit/shell/FlatViewFrame.jsx";
 import { useFlatHandover, useFlatTools } from "../kit/shell/useFlatView.js";
 import AnnotationOverlay from "../kit/tools/annotate/AnnotationOverlay.jsx";
@@ -34,6 +32,9 @@ import { drawingAnnotationDocument, drawingAnnotationSurface } from "./drawingAn
 import LayersSection from "./LayersSection.jsx";
 import { DXF_DECLINED_LIVE_COMMANDS, DXF_NO_CAMERA, DXF_NO_DISPLAY, DXF_TOOL, DXF_TOOL_MODES } from "./tools.js";
 import { useI18n } from "@cad/ui/i18n";
+
+// A drawing's and a schematic's Display: none, its one view setting, the Background, being the person's.
+const NO_VIEW_GROUPS = Object.freeze([]);
 
 /**
  * A `.dxf` is drawn as a drawing: on a canvas, head on, in the pens it declares. No 3D, no fold
@@ -88,9 +89,8 @@ function DxfSurface({ view, data }) {
   // The viewport's theme (`kit/look/useViewportTheme.js`): the person's Background, whatever the app's light or dark.
   // The picture — its paper, its strokes, the marks over it — is drawn in its scheme; the chrome keeps the app's.
   const viewport = useViewportTheme(workspace.services.preferences, workspace.services.onPreferenceChange);
-  // Its view settings, Display's card (`kit/shell/DisplaySettings.jsx`): a drawing's one, the viewport's Background.
-  const usage = useControlUsage();
-  const viewGroups = [backgroundGroup({ value: viewport.background, onChange: viewport.setBackground }, t, usage.used)];
+  // No Display: its one view setting, the Background, is the person's (Settings' Appearance).
+  const viewGroups = NO_VIEW_GROUPS;
   const colorScheme = viewport.scheme;
 
   // ---- the view this file was left at ---------------------------------------
