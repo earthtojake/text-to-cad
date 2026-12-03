@@ -66,8 +66,8 @@ DESCRIPTION = (
     "project (the folder the viewer has as a project, or its checkout; never the home folder), which it names as "
     "it leaves it out; it says the folder its files go from and each one's path there. A link goes only to such a "
     "file inside the project, and is otherwise left out and said; which of its files go is judged by their names "
-    "and kinds, never their contents, and a source file is read only to check that its bytes are the ones the build "
-    "record holds. A model edited since its last run goes as that run made it, said: run it again, "
+    "and kinds, and which of its source also by whether each file's bytes are still the ones the build record "
+    "holds; never by what a file says. A model edited since its last run goes as that run made it, said: run it again, "
     "then share. Sharing it again keeps the link and sends only what changed. The first share on a computer needs "
     "the person's yes (--yes). `status` says whether sharing is on and lists this computer's live shares; `on` and "
     "`off` turn it on and off; `delete` removes a share.")

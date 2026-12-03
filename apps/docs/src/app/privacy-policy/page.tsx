@@ -10,7 +10,7 @@ export const metadata: Metadata = {
 
 export default function PrivacyPolicyPage() {
   return (
-    <LegalPage title="Privacy Policy" updated="December 1, 2026">
+    <LegalPage title="Privacy Policy" updated="December 3, 2026">
       <LegalSection>
         <p>
           This policy describes how Thompson Labs LLC (“we”, “us”) handles personal data for
@@ -27,15 +27,19 @@ export default function PrivacyPolicyPage() {
           <li>
             <strong>The plugin and its software:</strong> your prompts, models, drawings, file names and
             paths never leave your computer, except for a file you share (below). There are no accounts. Your agent and the local runtime
-            process your work on your computer and do not send it to us.
+            process your work on your computer and do not send it to us. The pages that show a file -- the
+            viewer, the CAD app and a share’s page on cad.fun -- read it in your browser, and keep what they work
+            out from it (and, in the CAD app, the file itself) in that browser’s own storage, up to 512 MiB, the
+            longest unused going first, so a file opened again is shown without that work; a share’s page also
+            keeps there the language you choose in it. None of that is sent anywhere.
           </li>
           <li>
             <strong>Telemetry: usage counts and crash reports, when it is on.</strong> text-to-cad’s
             long-running parts -- the CAD app that shows models in your agent app (the plugin’s{" "}
-            <code>cad-mcp</code> server) and the viewer in your browser (<code>cad viewer</code>), and
+            <code>cad mcp</code> server) and the viewer in your browser (<code>cad viewer</code>), and
             in earlier releases the build daemon that built models for them -- send to api.texttocad.dev,
             with what <code>cad</code> commands and model scripts counted, at most once every five
-            minutes while you use them and once as each stops:
+            minutes while you use them:
             <ul>
               <li>
                 a random install ID created on your computer, a random ID for each time one of them
@@ -113,11 +117,11 @@ export default function PrivacyPolicyPage() {
             from, which it works out from your IP address; it keeps neither the address nor anything
             finer than the country. Nothing is sent while text-to-cad sits unused. Telemetry never includes
             your files, models, file or folder names, prompts, tool arguments or anything you type. A{" "}
-            <code>cad</code> command or model script sends nothing itself: it keeps what it counted (a
-            build, an export, a snapshot, a drawing, a crash) on your computer for the next part of text-to-cad
-            that sends; when nothing has sent it for five minutes, the next <code>cad</code> command
-            starts a short-lived sender in the background, which sends it and exits; how such an update from
-            an earlier release went, and how a run that installed or updated the plugin in your agent apps
+            <code>cad</code> command or model script sends nothing itself, and the CAD app and the viewer send
+            nothing as they stop: each keeps what it counted (a build, an export, a snapshot, a drawing, a crash)
+            on your computer for the next part of text-to-cad that sends; when nothing has sent it for five
+            minutes, the next <code>cad</code> command, or the viewer as it looks after itself, starts a
+            short-lived sender in the background, which sends it and exits; how an update of text-to-cad went, and how a run that installed or updated the plugin in your agent apps
             went, is sent by such a sender started right away. Like any
             request over the internet, each one also reaches our host with your IP address, the time
             and a user agent that names text-to-cad’s software; see section 4 for what happens to them.
@@ -154,9 +158,10 @@ export default function PrivacyPolicyPage() {
             0.11.18 and earlier ask api.texttocad.dev for the newest release instead). Neither request carries
             an ID or anything about you or your work; like any request, each reaches its host, PyPI’s or ours,
             with your IP address, the time and a user agent that names text-to-cad’s software. They are not
-            made in CI. Automatic updates are on unless you turned them off. While they are on, and PyPI
-            names a newer release, text-to-cad downloads the newest release from PyPI and installs it as its
-            server next starts, a new major version too. Our install command, when you run it yourself, also
+            made in CI. Automatic updates are on unless you turned them off. While they are on, uv installed
+            text-to-cad (as our install command does) and PyPI names a newer release, text-to-cad has uv
+            download the newest release from PyPI, a new major version too, and installs it once no{" "}
+            <code>cad</code> command is running and no viewer page is in view. Our install command, when you run it yourself, also
             brings a text-to-cad that is already installed to the newest release, from PyPI. Where the plugin’s
             automatic updates are on (our install command turns them on) and text-to-cad is newer than the
             release the plugin in your agent apps was last brought up to date for, however it got newer,
@@ -233,7 +238,9 @@ export default function PrivacyPolicyPage() {
             itself or through your agent apps’ own install commands, which it runs;{" "}
             <code>cad update</code> asks PyPI which release is newest; some agent apps, such as Codex, also
             download text-to-cad from PyPI themselves the first time they start it after an install or an
-            update, and install it if your computer has none. Skills reach the
+            update, and install it if your computer has none; and the first time a model, or a tool it uses,
+            needs them, text-to-cad has uv download the CAD kernel and the other packages they need from PyPI
+            (and, where your computer’s Python is too new for them, a Python that uv provides). Skills reach the
             services you ask your agent to use, such as a fabrication service’s public specifications
             or your own printer on your local network. These requests send no personal data of ours;
             each service sees the request’s IP address, time and user agent.
@@ -261,9 +268,10 @@ export default function PrivacyPolicyPage() {
             Telemetry is kept by PostHog for as long as our plan with it keeps events, currently one
             year, then deleted. We do not store IP addresses with it. Your install ID travels in the
             body of each request, which our host’s request logs do not record, and we never combine
-            telemetry with those logs. The one exception is a batch our server refuses as malformed:
-            its logs then keep the name of the rule it broke and the text-to-cad version that sent it,
-            never your install ID or any other value from it. Turning telemetry off deletes everything stored under your
+            telemetry with those logs. The exceptions are a batch our server refuses, as malformed or
+            as newer than it reads, and a crash report it leaves out as never text-to-cad’s bug: its logs then
+            keep the name of the rule the batch broke, or of what it left out and how many, with the
+            text-to-cad version that sent it, never your install ID or any other value from it. Turning telemetry off deletes everything stored under your
             install ID; PostHog carries the deletion out in the background, which can take some days.
             If our server cannot be reached at that moment, text-to-cad asks again until it can.
           </li>
@@ -290,23 +298,28 @@ export default function PrivacyPolicyPage() {
             crash reports and how to turn them off, and nothing is sent before that but the install
             command&rsquo;s failure report, which that command announces itself (below).{" "}
             <code>cad plugin install</code>, which our install command runs, says it before it starts on
-            your apps. A command&rsquo;s help, and a
-            command whose answer is JSON for a program to read, say nothing of it: the next one does. If we ever send more than this
+            your apps. A command&rsquo;s help,{" "}
+            <code>cad doctor</code>, <code>cad run</code> (whose output is its script&rsquo;s) and a command
+            whose answer is JSON for a program to read say nothing of it: the next one does. If we ever send more than this
             policy describes, text-to-cad says so again before it does. Nothing is sent by default in CI or
             from a development install. Your choice is kept on your computer, as the{" "}
             <code>telemetry</code> setting in text-to-cad’s settings file, through restarts and updates, and
             one choice counts for every part of text-to-cad; a no stays a no. Turning telemetry off turns it
             off in every version of text-to-cad on your computer, and asks our server to delete everything
             stored under their install IDs. Nothing waits to
-            send: what a command or a model script counts, and what any part of text-to-cad counted since its
-            last send when it exits, wait in small files beside that setting until the next part of text-to-cad
-            sends them, or a sender the next command starts once they have waited five minutes; turning
-            telemetry off deletes those files too.
+            send: what a command counts, and what any part of text-to-cad counted since its last send when it
+            exits, wait in small files beside that setting until the next part of text-to-cad that sends, or a
+            short-lived sender, takes them (a command or the viewer starts one once what commands counted has
+            waited five minutes); turning telemetry off deletes those files too. What a model script&rsquo;s
+            run counts waits first in a small file (256 at most) in text-to-cad&rsquo;s folder among your
+            computer&rsquo;s temporary files, until the viewer or the next <code>cad</code> command moves it
+            beside that setting, or deletes it unsent where telemetry is off.
           </li>
           <li>
-            To turn telemetry off, run <code>cad telemetry off</code>, use{" "}
-            <strong>Telemetry</strong> in the menu of the CAD app or the viewer (the logo
-            at the top left, over any open model), or ask your agent to turn off CAD telemetry.
+            To turn telemetry off, run <code>cad telemetry off</code>, turn off{" "}
+            <strong>Telemetry</strong> in Settings (under Privacy) in the CAD app or the viewer, which the cog
+            at the foot of the side panel opens, or the logo at the top left where there is no side panel, or
+            ask your agent to turn off CAD telemetry.
             Turning it off deletes the install ID on your computer and asks our server to delete
             everything stored under it. Turning it on again starts a new install ID, so nothing links
             the two. <code>cad telemetry on</code> turns it on, and{" "}
@@ -331,7 +344,8 @@ export default function PrivacyPolicyPage() {
             command, no report is sent unless text-to-cad had told you first (section 1).
           </li>
           <li>
-            To turn automatic updates off, run <code>cad update auto off</code>;{" "}
+            To turn automatic updates off, run <code>cad update auto off</code>, or turn off{" "}
+            <strong>Automatic updates</strong> in the viewer&rsquo;s Settings (under Updates);{" "}
             <code>cad update auto on</code> turns them on again. <code>cad plugin update auto off</code> stops
             text-to-cad from updating the plugin in your agent apps on its own (in releases 0.11.12 and
             0.11.13, from running our install script on its own). Setting <code>CAD_UPDATE_CHECK=0</code> where
@@ -339,13 +353,16 @@ export default function PrivacyPolicyPage() {
             process.
           </li>
           <li>
-            Nothing is shared unless you run <code>cad share</code>. <code>cad share off</code> turns sharing
-            off on your computer, and <code>cad share delete</code> or a share’s delete link removes a share
+            Nothing is shared unless you run <code>cad share</code>. <code>cad share off</code>, or{" "}
+            <strong>Share by link</strong> in the viewer&rsquo;s Settings (under Privacy), turns sharing off on
+            your computer, and <code>cad share delete</code> or a share’s delete link removes a share
             (section 6).
           </li>
           <li>
-            You can uninstall the plugin at any time. Deleting text-to-cad’s cache and state folders
-            removes everything it stored on your computer, including its recent-files list.
+            You can uninstall the plugin at any time. Deleting text-to-cad’s cache and state folders, and
+            its folder among your computer’s temporary files, removes everything it stored on your computer,
+            including its recent-files list; what its pages keep in your browser (section 1) goes when you
+            clear that browser’s data for them.
           </li>
           <li>You can block this website’s analytics with your browser’s settings or a content blocker.</li>
           <li>
@@ -373,9 +390,10 @@ export default function PrivacyPolicyPage() {
                 for a model, its <code>.xbf</code> file and, unless you run <code>cad share</code> with{" "}
                 <code>--no-source</code>, its source: the files its build used, as the <code>.xbf</code> records
                 them (its script, the modules of its project it imported, the files it read and its
-                project&rsquo;s dependency files such as <code>pyproject.toml</code>), inside its project, less
-                what the project&rsquo;s own ignore rules skip (its <code>.gitignore</code> files, git&rsquo;s
-                excludes, an <code>export-ignore</code> attribute) and any hidden file. Anyone with the link can
+                project&rsquo;s dependency files such as <code>pyproject.toml</code>), inside its project, each only
+                where its bytes are still the ones its build recorded, less what the project&rsquo;s own ignore
+                rules skip (its <code>.gitignore</code> files, git&rsquo;s excludes, an{" "}
+                <code>export-ignore</code> attribute, another repository inside it) and any hidden file. Anyone with the link can
                 read, build and edit that code. The <code>.xbf</code> names those files by their paths from its
                 folder, with the names of its parts and parameters, a digest of each file, and the versions of
                 the tools that built it;
@@ -396,7 +414,8 @@ export default function PrivacyPolicyPage() {
             a model&rsquo;s source, a file of any other kind, such as a script, a README or a settings file, does not go, nor a hidden file or
             folder, nor a version control&rsquo;s folder (such as <code>.git</code>); of a model&rsquo;s source,
             only the files its build used go, each said. Which files go is decided by
-            their names and kinds, never by reading what is in them. A link (a symbolic link, a shortcut folder)
+            their names and kinds, and of a model&rsquo;s source by whether each file&rsquo;s bytes are still
+            the ones its build recorded; never by what a file says. A link (a symbolic link, a shortcut folder)
             goes only where the file it points to is itself one that would go, inside the project; any other link is
             left out, and said.
           </li>
@@ -419,8 +438,8 @@ export default function PrivacyPolicyPage() {
             are no accounts and no database, and the service keeps no log of requests (the Worker writes no
             path, header or body anywhere, and its request logs in Cloudflare are turned off). Cloudflare
             carries the traffic under its own privacy policy, and while a request is being served, whoever runs
-            the service could see its link in Cloudflare’s live view of requests. To refuse a flood, uploads and
-            downloads of the files’ zip are counted per minute for each address and location. A share lives 7
+            the service could see its link in Cloudflare’s live view of requests. To refuse a flood, uploads, deletes
+            and downloads of the files’ zip are counted per minute for each address and location. A share lives 7
             days after its last share, and is deleted when someone asks for it after that. Sharing the same
             file again keeps the link and starts the 7 days again. A storage rule also deletes every object 8
             days after it was stored, which Cloudflare carries out within about a day, so what is left is
@@ -431,10 +450,12 @@ export default function PrivacyPolicyPage() {
           <li>
             <strong>Importing.</strong> <code>cad import</code> downloads a share’s files from cad.fun and
             writes them into a new folder on your computer: for a model, its <code>.xbf</code> file and the
-            source the share holds. It runs and builds nothing, it says which source files are not the ones the
-            model was built from, and it writes nothing if the share holds any file that a share of its kind
-            never holds, such as a hidden file, an agent&rsquo;s settings or instructions, or a file Python runs
-            on its own.
+            source the share holds. It runs and builds nothing, it says which of the files the model was built
+            from the share does not hold, and it writes nothing if the share holds a source file the
+            model&rsquo;s build record does not name byte for byte, or any file a share of its kind never holds,
+            such as a hidden file, an agent&rsquo;s settings or instructions, or a file Python runs on its own.
+            It adds the file it wrote, with the share&rsquo;s link, to text-to-cad&rsquo;s recent-files list
+            on your computer.
           </li>
         </ul>
       </LegalSection>
