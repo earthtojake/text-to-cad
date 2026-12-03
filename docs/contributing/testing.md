@@ -415,8 +415,7 @@ to cad-occt. Its jobs:
 Read the failing job, not the run: `CI` names the jobs that failed, and each job ran only itself.
 
 - **A test failed.** Most failures are defects in the change. Reproduce it with the runner the job
-  ran (for a package test, `scripts/test/test-python.sh <the test file>`, under `xvfb-run -a` on a
-  Linux machine with no display), fix the change, and never skip the test.
+  ran (for a package test, `scripts/test/test-python.sh <the test file>`, which needs no display), fix the change, and never skip the test.
 - **A file hung.** The log has `hung:` naming the file, with every thread's stack as it hung: the
   stack says where it waits. `RUN CUT SHORT` says how many files never started.
 - **A job timed out with nothing said.** Its last `still running:` line names the files that were

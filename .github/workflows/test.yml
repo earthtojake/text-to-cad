@@ -232,7 +232,7 @@ jobs:
         with:
           playwright: "false"
           npm: packages/core
-          # The display the engine's stills draw on.
+          # The kernel's OpenGL library and the stills' font (the stills need no display).
           apt: xvfb libgl1-mesa-dri fonts-dejavu-core
 
       # cad's engine reads every .xbf and STEP through cad-occt's native library: this run's, for this system.
@@ -541,7 +541,7 @@ jobs:
         with:
           playwright: "false"
           npm: packages/core
-          # A solve draws a picture of each field with the engine's stills.
+          # A solve draws a picture of each field with the engine's stills (in software: no display needed).
           apt: xvfb libgl1-mesa-dri fonts-dejavu-core
 
       # The netgen and calculix integrations' extras, the lock's `fea` group (the root pyproject.toml), with

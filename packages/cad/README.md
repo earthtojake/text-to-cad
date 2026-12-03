@@ -6,7 +6,7 @@ declare (XBF, STEP, GLB, STL, 3MF, DXF). The same distribution, `cad`, holds the
 Viewer, the CAD app's MCP endpoint and the `cad` command that runs them all; and the stdio transport
 an agent app starts (`cad_mcp`, run as `cad mcp`). The server ships what is not Python: the CAD
 Viewer's client and the CAD app page, which it serves, built from their JavaScript packages and
-bundled in at build time (the JS *source* never ships). Snapshots are drawn by OCCT, never in a browser. This
+bundled in at build time (the JS *source* never ships). Snapshots are drawn in software, never in a browser. This
 file holds the laws of all three parts.
 
 Install it as a uv tool, which gives the computer its one `cad`:
@@ -43,7 +43,7 @@ if __name__ == "__main__":
 cad run arm.py                              # builds it in the engine's warm worker, printing what it wrote and its page
 cad export arm.xbf arm.3mf --tolerance 0.01 # a translation of the document it wrote: the format is the suffix's
 cad export arm.xbf arm.glb                  # one destination a command, as cp takes one
-cad snapshot arm.xbf arm.png                # a still of it, drawn by OCCT
+cad snapshot arm.xbf arm.png                # a still of it, drawn in software
 cad viewer arm.xbf                          # the document on the running server's page
 cad inspect arm.xbf                         # what it holds, then its build closure
 ```
@@ -102,7 +102,7 @@ its operations and what writes it.
 
 **PURPOSE** — the engine and its command surface: models built in a warm worker whose memo
 makes an edit cost what it changed, documents and their exports, kinematics and configuration sequences,
-materials, references to geometry, snapshots drawn by OCCT; the viewer (`cad viewer [FILE]`: a
+materials, references to geometry, snapshots drawn in software; the viewer (`cad viewer [FILE]`: a
 launcher for the engine’s one page, every document at `/<id>`, every file read by its absolute path, a folder opened
 as a project); a file shared for anyone with its link to open and to download (`cad share`: the file with the assets its
 viewing reads, uploaded to the share service, which the hosted viewer reads as the viewer does, and of a model, unless
@@ -503,7 +503,7 @@ src/cad/
                          #   anodized, ..., each a native bd_materials FinishedMaterial), and the
                          #   producers it registers (_producers)
   engine/                # the engine's library half: models and the worker every build runs
-                         #   in, documents, exports, the mesh, references, the OCCT stills, the
+                         #   in, documents, exports, the mesh, references, the stills, the
                          #   client every command reaches the server by, and where things are
                          #   on this computer (places)
   coacd/                 # the coacd integration, CoACD's convex decomposition: the process of its own

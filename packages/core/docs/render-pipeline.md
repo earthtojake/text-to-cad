@@ -1,8 +1,8 @@
 # Render Pipeline
 
-`@cad/core` exposes a staged render for the viewer, the docs hero and the OCCT parity
-bench's headless page: a family's scene builder makes the scene, `renderModel` draws it on a
-canvas, and `captureModel` (the parity page's) returns its pictures.
+`@cad/core` exposes a staged render for the viewer, the docs hero and the headless snapshot
+page: a family's scene builder makes the scene, `renderModel` draws it on a
+canvas, and `captureModel` (the headless page's) returns its pictures.
 
 ```js
 const scene = createGlbScene(THREE, document, options);      // or buildMeshScene, createRobotScene, createXbfScene
@@ -64,19 +64,19 @@ The stages keep ownership narrow:
   OCCT draws them as they were displayed, which is most of what still differs. Both step them alike
   in the depth test: an engine document's surface that writes depth steps back a hair (polygon
   offset 1, 1) so the edges on it win, and a see-through one, which writes none, a hair forward
-  (0, −4: `lib/viewer/surfaceLook.js`'s `SEE_THROUGH_OFFSET`, whatever the look, and OCCT's
-  stills' `render/occt.py`). A translucent part lying on an opaque one (a diffuser on its baffle)
+  (0, −4: `lib/viewer/surfaceLook.js`'s `SEE_THROUGH_OFFSET`, whatever the look, and the engine's
+  stills' `render/core.py`). A translucent part lying on an opaque one (a diffuser on its baffle)
   is then in front of it at every pixel; stepped back alike, the two were decided pixel by pixel by
   how each one's triangles rounded their depth, in shards.
 - `captureModel` draws the scene headless and returns its pictures, with no filesystem
-  writes. The engine's stills are OCCT's (`cad snapshot`); this headless scene is what the
-  renderer parity measurement drives beside OCCT (`scripts/bench/occt_parity.py`).
+  writes. The engine's stills are cad-occt's software renderer's (`cad snapshot`); this headless
+  scene is what the headless snapshot page drives.
 
 ## Modules
 
 ### `common/viewSettings.js` and `common/sceneSettings.js`
 
-`normalizeViewSettings(display)` is the strict public schema shared with the parity page's
+`normalizeViewSettings(display)` is the strict public schema shared with the headless page's
 snapshot job and mirrored by `cad snapshot`'s `--display`, but for `appearance`, which a snapshot never takes (every
 snapshot is light). It preserves omitted groups and inherited appearance, defaulting
 only `mode` to `solid`. A file's modes, in order, are `solid`, `shaded`, `parts`,
@@ -90,7 +90,7 @@ anything else (a per-mode tree, a style group) fails validation.
 ```
 
 Preview's photographic look (Render) is no mode: it is asked for on its own, by the
-viewer's Preview and the parity page, over the same display. Its own settings
+viewer's Preview and the headless page, over the same display. Its own settings
 (`PreviewSettings`: `parts`, `lighting`, `background`, `floor`) are the viewer's,
 kept beside the display, never in it (`normalizePreviewSettings`,
 `resolvePreviewSettings`, `previewSettingsChanged`). `readViewSettings` and
@@ -127,7 +127,7 @@ and normal effect colors. A mesh with several materials uses its first material
 as its cap color; texture and vertex-color variation are not sampled.
 
 `resolveViewSceneSettings({display, preview, previewSettings, camera, appearance, quality})` is the public
-Viewer/parity-page scene-policy boundary (`preview`: Render over the display, as above). Its `view` is the full grouped state;
+Viewer/headless-page scene-policy boundary (`preview`: Render over the display, as above). Its `view` is the full grouped state;
 `display` is the historical internal draw policy, including `surfaces` and
 edge color/visibility. `camera` combines the top-level pose with the grouped
 lens. Public top-level and per-output cameras contain pose/framing only;
@@ -558,9 +558,9 @@ that rest box.
   carries, so its rows run down the tree from the root).
 
 It does not write files: its caller does. Consumers use compiled `@cad/core`
-exports; the OCCT parity bench bundles this entrypoint into a snapshot page of its own, built
-on demand outside the wheel, and loads it in a headless Chromium to compare with OCCT's stills.
-The engine's own snapshots are drawn by OCCT and never load it.
+exports; `scripts/bundle/lib/snapshot_runtime.sh` bundles this entrypoint into a snapshot page of
+its own, built on demand outside the wheel, to load in a headless Chromium.
+The engine's own snapshots are drawn in software and never load it.
 
 ### `common/headlessScene.js`
 
@@ -592,7 +592,7 @@ The still's tight frame reads a skinned or morphed mesh where the GPU draws it.
 
 A still of a robot is posed as the viewer opens it — every control at rest, then an SRDF's
 `home` group state — with the job's `resolved.controls` on top (`scene.setControlValues`,
-`common/articulation.js`), the parity bench's control values. `cad snapshot` poses a
+`common/articulation.js`), the headless page's control values. `cad snapshot` poses a
 document's or a robot's mechanism by `--pose`: a mechanism state's name, or a JSON object of
 joint values; a Quick Edit packet carries the same as `jointValues`.
 
@@ -644,5 +644,5 @@ the engine document it opens as.
   shared render code instead of loading assets or constructing render scenes
   inline.
 - Draw a GLB, a mesh file, a robot or an engine document with its family's scene builder, in
-  the viewer and on the parity page alike. Never give one host its own way to draw a family:
+  the viewer and on the headless page alike. Never give one host its own way to draw a family:
   `scripts/test/check-kit-boundaries.mjs` (`checkSharedSceneBuilders`) refuses it.

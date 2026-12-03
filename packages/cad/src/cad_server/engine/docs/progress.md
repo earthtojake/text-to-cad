@@ -92,9 +92,8 @@ runs in the worker that holds the document (or the documents worker, which reads
 job of kind `export` (`worker.job_progress`): `read` as it reads a file source, then `write` for each
 destination. A snapshot's are three: `scene` while the document is served, meshed and its scene made,
 `draw` while the frame is drawn, `write` as the PNG is written -- said by the worker that holds a
-model's document, by the daemon as it draws a file through a render process (`Daemon.draw`,
-`renders.Renders.draw`) and by the verb's own process for the write, or wholly in that process
-with `daemon=False` (`render.service.draw_here_each`). A measurement's are `inspect`'s summary
+model's document named by its id, else wholly by the verb's own process, which draws every file's still
+(`render.service.draw_here_each`, `render.stills.draw_each`). A measurement's are `inspect`'s summary
 measuring a volume per part, in the process that asks (`api._summary`). `cad export`, `cad
 snapshot` and `cad inspect` draw them as `python model.py` draws a build's: the one bar, on a
 terminal, nothing piped (`api.export(progress=)`, `api.snapshot(progress=)` and

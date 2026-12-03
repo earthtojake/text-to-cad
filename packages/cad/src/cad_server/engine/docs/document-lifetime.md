@@ -201,7 +201,7 @@ tessellation (`MeshCache`, which has no cap of its
 own in the daemon), and every part's facts (`FactCache`, each counted as its JSON): what the engine's own reads (an inspection, a
 snapshot, an export's check) hold. A page holds nothing here: it reads a document's file and derives its view in the
 browser. Evicting a document drops all of it.
-Bytes are counted as they are put, never sampled. Workers and render processes are processes of
+Bytes are counted as they are put, never sampled. Workers and checks processes are processes of
 their own, held together to the workers' memory cap (**The engine server and its workers**). The budget is `CAD_ENGINE_MEMORY_MB`, else a quarter
 of the machine's physical memory (`serve.memory_budget`: macOS `hw.memsize`, Linux
 `sysconf(SC_PHYS_PAGES)` or the cgroup's `memory.max` when that is less, Windows

@@ -43,9 +43,9 @@ meshing a part by cad's rule into the XBM2 buffer, one element's facts and a par
 part's whole table, a part's measures, and the whole document exported as `cad export` writes it: STEP (OCCT's STEP
 writer, then cad's settling of its bytes), STL, 3MF and GLB (`src/exports.cpp`, `src/step.cpp`, `src/glb.cpp`); and
 reading a DXF into the drawing a 2D view draws (`src/dxf_*.cpp`, below), which cad's stills of a DXF and the viewer's
-DXF pane draw by; and drawing a still in software (`vc_render`, `src/render.cpp`): what cad's OpenGL renderer draws
-from the same scene (meshes, edges, a clip plane and its cap, lines, see-through triangles, PBR under an environment
-with a shadow map, or Phong), with no window system and no GPU, which `cad snapshot` draws its stills by.
+DXF pane draw by; and drawing a still in software (`vc_render`, `src/render.cpp`): a scene of meshes, edges, a clip
+plane and its cap, lines, see-through triangles, PBR under an environment with a shadow map, or Phong, drawn with no
+window system and no GPU, which `cad snapshot` draws every still by.
 
 An `.xbf` is read in the one format cad writes, `xbf/9` (cad's `previous.FORMAT`; `FORMAT` in `src/document.cpp`,
 which moves with it in the same change). A document cad wrote in another, an earlier one or a later one, is refused as
@@ -59,8 +59,8 @@ text of the file it names (`src/text.hpp`).
 What the browser must compute, and what cad's server reads of a kernel file, belongs here. In cad's Python, as now:
 building and rebuilding models (build123d), writing the `.xbf`, the server and its caches, sharing, the command line,
 every check, every integration (KiCad, MuJoCo, FEA, DFM), the exports `cad export` writes, and a still's scene (what
-it draws, from where, in what light: `vc_render` draws it); a model's worker and a render process read and mesh with
-the kernel they hold.
+it draws, from where, in what light: `vc_render` draws it); a model's worker reads and meshes with
+the kernel it holds.
 
 The rules are cad's: `packages/cad/src/cad/engine/mesh.py`, `mesh_format.py`, `document.py`, `mechanism.py` (read and
 block), `kernel/bounds.py`, `step_style.py`, `export/tree.py` and the writers in `export/` are the reference; of what

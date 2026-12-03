@@ -50,9 +50,9 @@ parts (`scenePartCount`), and Clip, and Explode too for a GLB of several rigid n
 for a drawing. Render is no mode. Every
 renderer hands its list to the shell, which configures the view-settings store
 (`configure({ features })`) and Display's settings from it, and to its Explode and Clip
-tools. The OCCT parity bench's headless page (core's `common/renderMeshScene.js`) resolves a job
-of each family under the same rule; `cad snapshot` itself draws every family by OCCT in the
-engine.
+tools. The headless snapshot page (core's `common/renderMeshScene.js`) resolves a job
+of each family under the same rule; `cad snapshot` itself draws every family in software in the
+engine (cad-occt's renderer).
 
 **Tools.** The strip draws the list it is handed: `{ id, label, icon, active,
 disabled, onSelect, description?, menu? }` — a press is a tool's only action; a tool with
@@ -120,22 +120,22 @@ unbound-identifier test (`src/renderers/unboundIdentifiers.test.js`) scans the
 whole renderer tree, so a renamed or added slice is covered the moment it
 exists. The same script's `checkSharedSceneBuilders` holds the rule of the next
 section: each family's builder, loader, opening pose and look are imported by the
-renderer AND by the parity page's `common/headlessScene.js` from one core module, are
+renderer AND by the headless page's `common/headlessScene.js` from one core module, are
 defined nowhere else, and no module on that page's render path imports a mesh
 flattener.
 
-### One scene builder per family: the viewer and the parity page
+### One scene builder per family: the viewer and the headless page
 
-`cad snapshot` draws every family by OCCT in the engine (`engine/snapshot.py`,
-`render/occt.py`; a DXF through `render/drawing.py`), never through these builders. What calls
-them beside the viewer is the OCCT parity bench's headless page, which draws each family beside
-OCCT's still to measure how alike they are (`scripts/bench/occt_parity.py`): a family's scene
+`cad snapshot` draws every family in software in the engine (`engine/snapshot.py`,
+`render/core.py`; a DXF through `render/drawing.py`), never through these builders. What calls
+them beside the viewer is the headless snapshot page (`scripts/bundle/lib/snapshot_runtime.sh`
+builds it on demand), which draws each family as the viewport does: a family's scene
 construction lives in `@cad/core` (no React, no DOM beyond three.js); its renderer here
-keeps the loading state, the tools and the panels, and the parity page (`common/headlessScene.js`,
+keeps the loading state, the tools and the panels, and the headless page (`common/headlessScene.js`,
 routed from `common/headlessRenderEntry.js`) keeps only what a still has and a viewport does
 not: the camera fit, the studio set up per output, and PNG encoding.
 
-| family | builder (core) | viewer caller | parity page caller |
+| family | builder (core) | viewer caller | headless page caller |
 | --- | --- | --- | --- |
 | GLB | `lib/render/glbScene.js` `createGlbScene`, over `lib/render/meshDocument.js`'s `loadMeshDocument` | `mesh/meshReader.js` | `GLB_FAMILY` |
 | STL, 3MF | `lib/render/meshScene.js` `buildMeshScene`, over `loadMeshDocument` | `mesh/meshReader.js` | `MESH_FAMILY` |
@@ -460,14 +460,14 @@ where the drawing has a Layers tab, kind `drawing`), Quick Edit's bar at the bot
   document's `watch`) and reads it behind the drawing on screen, a version that will not read leaving that one with
   the failure beside it. What the drawing holds and the core does not draw (`skipped`: a 3D solid, an image's
   picture…) is in the empty pane's details where nothing is drawn, and never a card.
-- **Drawing is core's** (`@cad/core/lib/drawing2d`), which the OCCT parity bench's page
+- **Drawing is core's** (`@cad/core/lib/drawing2d`), which the headless snapshot page
   paints a drawing with too: `fitTransform` / `zoomTransform`
   / `panTransform` (one uniform scale and a translation; the y flip lives in the
   transform, not in the geometry), `prepareDrawing(payload)` (paths built ONCE, per
   colour for strokes and per primitive for fills; text kept as strings) and
   `drawDrawing(ctx, drawable, …)` (text set with `fillText`, stretched to the width the
   core measured, so the page's face keeps the drawing's layout).
-  `cad snapshot` draws a drawing by OCCT in the engine (`engine/render/drawing.py`) as
+  `cad snapshot` draws a drawing in software in the engine (`engine/render/drawing.py`) as
   this pane draws it: from above, fitted, hairlines in their pens, on the light theme's paper
   whatever the pane's theme (every snapshot is light), with the plan-view `camera` and the
   `annotation` on the sheet a Quick Edit's view carries.

@@ -71,15 +71,15 @@ scripts/bundle/bundle.sh     # the viewer's client and the CAD app's page, as th
 
 ### Linux with no screen
 
-A snapshot is drawn by OCCT in an OpenGL context, which on Linux needs an X display
+A snapshot is drawn in software and needs no display
 ([The viewer and the snapshot](packages/cad/src/cad_server/engine/docs/viewer-and-snapshot.md) says
-where the engine finds one). On a server or in a container, install Xvfb, Mesa's software GL and the
-font the stills set their text in, and run the package suites under `xvfb-run`, as CI does: they draw
-in the test process too.
+how). On a server or in a container, install the OpenGL library the CAD kernel links against (OCP loads
+it, though nothing draws through it) and the font the stills set their text in. No package suite needs a
+display.
 
 ```bash
-sudo apt-get install -y xvfb libgl1-mesa-dri fonts-dejavu-core
-xvfb-run -a -s "-screen 0 1920x1080x24 +extension GLX" scripts/test/test-python.sh --select cadgen
+sudo apt-get install -y libgl1 fonts-dejavu-core
+scripts/test/test-python.sh --select cadgen
 ```
 
 ### Windows

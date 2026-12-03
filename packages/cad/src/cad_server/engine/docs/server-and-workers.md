@@ -50,10 +50,10 @@ tessellations, is under one memory budget: **Document lifetime**.)
   short of memory, not a setting a model's author touches; unset or any other value, the standby
   stands by. A test suite sets it for every daemon it starts but the standby's own.
 - **Memory retires, never a timer.** The workers' resident memory -- each one's as it measured it at
-  its start and after each build, the standby's and the render processes' with it -- is held to one
+  its start and after each build, the standby's and the checks processes' with it -- is held to one
   cap, `CAD_ENGINE_WORKER_RSS_MB` (default: a quarter of the machine's memory, at least 2 GiB;
   `0` for no cap; `Supervisor.shed`). After each build and picture, and each `Daemon.tend` round, past
-  it idle processes are retired, least recently used first within each rank: the standby, render
+  it idle processes are retired, least recently used first within each rank: the standby, the checks
   processes, the workers no page watches, then the watched ones, only when no other is left; a
   worker's documents are their `.xbf` files from then on. Under the system's memory pressure (the server's
   `serve.Pressure`, polled every two seconds), the standby goes at once, none starts while it lasts, and
@@ -87,23 +87,23 @@ tessellations, is under one memory budget: **Document lifetime**.)
 
 **Services.** Every process the daemon starts and supervises is a service it declares, in one place
 ([services.py](../services.py)), and one supervisor runs them all ([supervisor.py](../supervisor.py), whose
-docstring is the mechanism): a model script's worker (the documents worker among them), a served
-document's render process (whose pictures [renders.py](../renders.py) asks for) and the checks processes (every
-manufacturing check: **Document types and integrations**). A declaration says what
+docstring is the mechanism): a model script's worker (the documents worker among them) and the checks processes
+(every manufacturing check: **Document types and integrations**). No process draws a still for another: a still is
+drawn in software in the process that asks for it (**The viewer and the snapshot**). A declaration says what
 the process runs and in which environment, whether a lease may name the Python it runs instead, its
 caller's (`interpreter`: the worker's), what one process serves (its key: a script's path, a
 document's id; with a Python a lease named, that Python too), what binds a process to its caller's
 interpreter (`places.RESTARTS`), whether it
-counts toward the count cap, its rank when memory is shed (the standby 0, a render process 1, a
+counts toward the count cap, its rank when memory is shed (the standby 0, a checks process 1, a
 worker 2, a watched worker 3), whether the daemon lets go of its documents before it stops, whether its retirements
 are listed in `status`, whether it keeps a standby and how long its start may take: a process that
-has not said it is ready by then -- a worker in 300 s, the standby in 600, a render process in 120 --
+has not said it is ready by then -- a worker in 300 s, the standby in 600 --
 is killed, and the request that waited for it refused in one line saying so, never asked again (a
 standby is simply not there, and the daemon's log says why, once). The rules above
 are the supervisor's, for every service alike: a new kind of process is a declaration, and no code of
 the daemon's. A new service's large outputs go by path, a file on disk its caller reads, and its small
 answers in frames; today's children keep their bulk in frames as they always have (a document's xbf for a
-check, a version's meshes sent to a render process, a picture). Not services: the build's
+check, a picture). Not services: the build's
 STEP reader (the worker's own child for one build), the meshing and reading pools (the library's,
 which run with no daemon too, **The pools**) and the processes that outlive the engine (the telemetry sender, a new release's
 setup an update runs). A known limit: the meshing and reading pools' memory, and the STEP reader's
@@ -156,12 +156,9 @@ at most, never queued meshes.
 
 A retired script's next build is a fresh worker's: a restart, which takes each model's document
 whole from its `.xbf` when its key is unchanged (**Build closure**,
-**The store**), and else builds the model cold. A render
-process (**The viewer and the snapshot**) is no worker and does not count toward the count cap; its
-memory counts toward the workers' memory cap, which retires an idle one before any worker, and one
-alone over it after a picture is retired at once.
+**The store**), and else builds the model cold.
 
-On Windows every process the engine starts -- each worker, STEP reader and render process --
+On Windows every process the engine starts -- each worker, STEP reader and checks process --
 has a console of its own and no window (`places.windowless`: `CREATE_NO_WINDOW`), and the daemon
 a process group of its own too (`places.detached`), never no console at all: a console program
 started with none gets a new console, with a window (#597). What they start in turn (the
@@ -241,8 +238,7 @@ the header gives against the cap (`--json`: `standby`, `rssMb`, `rssCapMb`). A r
 `LRU` (room at the cap), `RSS` (over the workers' memory cap), `pressure` (the system's memory pressure),
 `environment` (a build asked for the script with another `PYTHONPATH`, or another of the variables
 that shape the interpreter's import system: its worker is replaced in its slot) or `exited` (it died).
-A render process's retirement is listed too, by its document (`--json`: `document` where a worker's
-row says `script`; `retired: part.xbf's renderer (RSS) 2m ago`). The `documents:` lines are each model
+The `documents:` lines are each model
 document a live worker holds and its state (**Document lifetime**). `--json` lists them as `models`, and
 `serving.documents` the files served, each `held` or `evicted` (out of memory for its
 budget: read again from its file when asked), with the bytes it holds. It

@@ -1,46 +1,12 @@
 # Benchmarks
 
-Manual commands that measure the viewer's pictures against OCCT's and the manufacturing
-checks, and lay out the skills' A/B test. None of them runs in CI:
+Manual commands that measure the manufacturing checks and a still's whole command, and lay out the skills' A/B test. None of them runs in CI:
 what they write goes under an ignored `tmp/` folder, never into the tree
 (`AGENTS.md`), and only their pure helpers and the A/B tasks are tested
 (`tests/python/global/test_bench_helpers.py`, `test_skill_ab_tasks.py`). Performance
 numbers come from one batch, run once every change it measures is in the branch, on a quiet machine:
 numbers taken under other work's load, or by agents benching beside each other,
 do not compare.
-
-## Viewer against OCCT, mode by mode
-
-```sh
-PYTHONPATH=packages/cad/src .venv/bin/python scripts/bench/occt_parity.py \
-  --doc motorbike=models/motorbike/XBF/motorbike.xbf --out tmp/bench/occt-parity/now
-```
-
-`occt_parity.py` measures how alike the viewer and OCCT draw an `.xbf`'s regular
-display modes. Each `--doc NAME=PATH` (an `.xbf`, built first) is drawn in Solid,
-Shaded, Parts, X-ray, Hidden line and Wireframe at iso and front (`--modes`,
-`--cameras`, `--size`) twice, both from the engine daemon's meshes
-(`CAD_ENGINE_DIR` picks the daemon): by OCCT, whose look is the reference
-(`cad/engine/render/look.py`) and which `cad snapshot` draws with; and by the
-viewer's own scene code, `@cad/core`'s headless renderer, which the bench
-builds at the start of each run (`scripts/bundle/lib/snapshot_runtime.sh`, into the
-ignored `tmp/bench/snapshot-page`; the wheel does not carry it), then loads in a
-headless Chromium and drives itself. Per picture pair it prints the silhouettes' IoU, the
-median and 95th-percentile CIE76 colour difference over the pixels both give the
-model, and, for the line modes, the share of inked pixels that differ visibly; and
-it writes each picture, `metrics.json`, `table.json` and a contact sheet per
-document (viewer, OCCT and the difference, 1800 px wide). Its hue check reads the
-metal faces that face up (normal within 25 degrees of +Z, metallic 0.5 or more, the
-authored colour's chroma 10 or more) in each Solid iso picture and prints, per
-renderer, how far their CIELab hue turns from the authored colour's and the share of
-its chroma they keep: a washed-out top face is a hue near 0 at a chroma ratio well
-under 1. The bench's `--preview` adds its internal OCCT photographic rig at each camera
-and the viewer's with its job's `"preview": true`; its studio is
-no flat backdrop, so its colour difference is measured where OCCT's picture leaves
-its own studio drawn without the model, and its IoU is n/a. `--only chromium` keeps
-the OCCT pictures already there while the viewer's side is tuned (`--only occt`, the
-viewer's). OCCT's offscreen drawing is proven on macOS; on Linux it needs an X
-server (Xvfb on a machine with no screen).
 
 ## Manufacturing checks on real parts
 

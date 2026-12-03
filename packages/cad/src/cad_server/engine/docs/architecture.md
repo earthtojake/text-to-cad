@@ -21,7 +21,7 @@ process, with no network relay. Kernel reads, a DXF's read for its still, topolo
 reader/mesh subprocesses, through cad-occt's library (**The pools**); even an inline-mesh request stays outside the
 daemon. The daemon's own process imports no kernel and loads no cad-occt library: its installation may have no kernel
 (the wheel's core), and every process of the engine's that loads the kernel -- a model's worker, the documents
-worker, the standby, the render processes -- or cad-occt's library -- the meshing and
+worker, the standby, the checks processes -- or cad-occt's library -- the meshing and
 reading pools -- runs in an environment that has it (**Running a
 model**): the base, or the Python a script was run with, for that script's worker. If Python cannot
 start those processes (on Windows, a loader refusing `_multiprocessing.pyd`), they die as they start in

@@ -84,7 +84,7 @@ softbox environment; the other modes use neutral CAD lighting, but for an engine
 the look's environment and under its own tone curve. Authored finishes show in Solid and Shaded:
 a file's reflect a small neutral environment; an engine document's reflect its look's
 environment, the engine's studio image, which the page's build holds beside core's record of the look,
-which lights every surface of the document and which the engine's OCCT stills reflect too, and
+which lights every surface of the document and which the engine's stills reflect too, and
 every surface of it answers light as OCCT's PBR program does (core's `lib/viewer/surfaceBrdf.js`,
 the look's `brdf`), not by three's own physical model. Parts draws a plain finish. An engine
 document's X-ray is its look's colour-only model (the scene's `rigFor` its own rig): no finish, an

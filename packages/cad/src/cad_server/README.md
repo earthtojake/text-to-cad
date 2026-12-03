@@ -18,7 +18,7 @@ The mechanisms its laws constrain are the engine's pages: [`engine/README.md`](e
 ```
 cad_server/
   engine/                # the engine's server half: the daemon, its supervisor and the services it
-                         #   declares (its workers, its render processes), the library and the state
+                         #   declares (its workers, its checks processes), the library and the state
                          #   folder's own (library, state), the live models' book, the verbs as commands
                          #   (cli), and the engine's README and pages (docs/), the mechanisms the laws
                          #   constrain

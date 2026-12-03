@@ -51,7 +51,7 @@ its own build, read once for the page, and the document's scene brings them as i
 and surface rule (the bundled `@cad/core`'s `lib/xbf/xbfLook.js`), which the viewer's viewport and the snapshot
 page put up in place of the theme's. Preview is drawn as any file's is.
 
-`cad snapshot` writes PNG images with OCCT, and no video. `--preview` (a job's `"preview": true`,
+`cad snapshot` writes PNG images drawn in software (cad-occt's renderer), and no video. `--preview` (a job's `"preview": true`,
 `snapshot(preview=True)`) draws the viewer's Preview in place of a display mode, by the same raster: the
 model in its materials under the viewer's rig (`photographicStudioRig.js`: its key from the same direction
 at the same strength, shadowing the model, and the look's `studio.hdr` -- the viewer's room and softboxes --
@@ -68,10 +68,9 @@ reflections read lighter on a polished metal. The first Preview of a document ba
 
 `cad snapshot` draws a document as the viewer does, in the look the viewer resolves for the same display settings:
 a file's still in the command's own process, read and meshed by cad-occt (or read back from the cache) and drawn by
-cad-occt's software renderer (**The software stills**, below); a build's document held in this process's memory is
-meshed by a server of this process and drawn by the same renderer; what that does not draw yet, and a document named
-by its id, as before -- the engine serves and meshes it (the daemon's meshes, or with `daemon=False` a server of this
-process), and OCCT draws it from those meshes (**The OCCT stills**). Every snapshot is
+cad-occt's software renderer (**How a still is drawn**, below); a build's document held in this process's memory is
+meshed by a server of this process and drawn by the same renderer; a document named by its id by the engine's worker
+that holds it, the same way. Every snapshot is
 light -- a 3D document on the look's flat backdrop (`#f0f4f9`; the shaded studio sweep is Preview's,
 drawn only when asked for), a drawing's white paper --
 whatever theme the viewer is in or the view it replays was seen in: a snapshot is a tool for an agent,
@@ -92,9 +91,9 @@ it); a ref that names nothing is refused by name), each key and value checked as
 display settings (`clip.axis` is `x`, `y` or `z`, `clip.at` a number) and anything else refused by
 name, never left out of the picture; `--json` reports what was drawn
 and each stage's milliseconds (`serveMs`, `meshMs`, `sceneMs` when a scene is made, `presentMs`,
-`frameMs`, `drawMs`, `renderMs`, `totalMs`; a file no document: `readMs` its reader, `openMs` its
-render process opening it; drawn in software, `renderer` `"software"`, its `samples`, `hashMs`, `cache` (`kept` or
-`made`, then `readMs` and `meshMs`), `holdMs` and `softwareMs`, the renderer's own). `parts` and `exploded` for a document that places one
+`frameMs`, `drawMs`, `renderMs`, `totalMs`; a file no document: `readMs` its reader; every still `renderer`
+`"software"`, its `samples`, and for a document `hashMs`, `cache` (`kept` or `made`, then `readMs` and `meshMs`),
+`holdMs` and `softwareMs`, the renderer's own). `parts` and `exploded` for a document that places one
 part are refused by name before anything renders, the document named as its file is, or a model's by
 its own name (the picture of a document no file holds is drawn under a name made from OUT, which no
 refusal says). `--camera` is a preset, an `azimuth:elevation` pair, a camera object or `authored`: an
@@ -145,22 +144,21 @@ job's `output` settings finish its pictures: `padding` (0 to 0.15 of the picture
 unless given) and `tightFrame` (true unless given: the fit on every drawn vertex, else on the drawn
 parts' box) frame a fitted camera, and a view's own camera -- a position, a target and, orthographic,
 a half height -- with `tightFrame` false is drawn exactly, as the viewer writes every view
-(`padding` 0, `tightFrame` false); `transparent` draws on nothing (OCCT's backdrop is a fill it draws
+(`padding` 0, `tightFrame` false); `transparent` draws on nothing (the renderer's backdrop is a fill it draws
 whole, so the picture is drawn on black and on white and each pixel's coverage read from the two,
 in linear light: `service.matte`; Preview keeps its floor and its shadow, the sweep gone);
 `renderScale` (1 to 3) draws the picture that many times its size and brings it down, each pixel
 the mean of those it covers (`service.picture`): what the engine draws in pixels -- ink, words,
-Measure, the grid -- is as heavy against the picture at any scale, while OCCT's GL lines (edges, a
-drawing's hairlines) stay one pixel of the larger frame and read finer: OCCT's core profile draws no
-line wider than a pixel, and this is that, not a bug; `sizeProfile` sizes an output that gives no
+Measure, the grid -- is as heavy against the picture at any scale, while the renderer's lines (edges, a
+drawing's hairlines) stay one pixel of the larger frame and read finer: it draws no
+line wider than a pixel, as OCCT's core profile drew none, and this is that, not a bug; `sizeProfile` sizes an output that gives no
 size. SRC, given, is drawn in place of every job's input, and a flag given overrides every job: the
 display, the grid, the camera, the pose, the ink, the dimensions, the size of every
 output; an OUT is refused (`--out DIR` names the folder). Every job is checked before anything renders (an unknown key, a setting
 out of range, two outputs at one path, a file that is not there: refused by name, every file left as
 it was), and a picture that fails writes none of the job's: every picture is staged beside its
-output and moved into place only when all are drawn, and a failed snapshot leaves every existing picture as it was. Through the daemon each picture is a frame
-of the file's warm render process; `daemon=False` serves each file once for all its pictures; a file's pictures in
-a row drawn in software are drawn from one read of it, daemon or not.
+output and moved into place only when all are drawn, and a failed snapshot leaves every existing picture as it was. A file's pictures in a row are drawn
+from one read of it, daemon or not.
 Each picture's line says the file it wrote; `--json` prints `{"ok": true, "pictures": [what each drew,
 its `output` the file]}`.
 
@@ -180,61 +178,41 @@ or schematic either: the page plots each itself, from the project's files the en
 (nothing refills them). Viewing a board needs no KiCad: KiCad's own CLI (kicode's, the `kicad` integration's)
 performs DRC, ERC and the exports, each fetching kicode on its first need.
 
-**The software stills.** A file's still -- an `.xbf`, a STEP, a mesh file or a robot -- is drawn in the command's
-own process, with no other process, no OpenGL and no display (`render/stills.py`, `render/core.py`). An `.xbf` or a
-STEP is read by cad-occt there and its parts meshed at once on threads (each part's mesh the same bytes alone or
-not); what the read made -- the structure as a page reads it, each part's mesh, the faces left without
-triangles -- is kept in the cache folder's folder for the file (`documents/<id>/stills/`, one file a version named by
-the digest of the file's bytes and of the reader: cad-occt's version, sources and library, the tessellation), written
-whole beside its place and moved over it, so two commands at once each keep a whole one; a file's folder keeps the
-two versions used last, and `cad cache prune` removes it by its rules. A file unchanged is read back and nothing is
-meshed. A mesh file or a robot is read by its reader (`formats/`). The picture is the OCCT stills' scene (the modes,
-the camera fit, clip and caps, grid, Explode, the pose, hidden and isolated parts, the ink and the measurements,
-Preview's studio, floor, shadow and tone, a transparent or flat backdrop, `renderScale`, the padding and the tight
-frame), described as one scene and drawn by `cad_occt.render` (`vc_render`: rasterized at 8 samples a pixel and
-brought down, in bands of rows on the cores the machine has, the same bytes on any of them). The light the renderer
-makes of the look's environment (its cube map, and each specular texel a still has baked) is kept too
-(`stills/light-<name>.env`, named by the digest of the image, its decoding and the reader; `core.LIGHT`), written
-whole the same way when a still baked a texel it lacked, so a command after the first neither decodes nor bakes again;
-the PNG is deflated in pieces on threads, the same bytes on any number (`context.encode`). It matches the OCCT
-stills' goldens to the same bound (`test_render_software.py`). What it does not draw yet (`core.NOT_YET`) is drawn by
-OpenGL as before, said nowhere: a DXF, a part's textures (a textured GLB) in a regular view, a picture past 2^26
-samples, a file cad-occt does not read here, and a document named by its id (the engine holds it, and only the
-engine knows its file). What Preview does not draw -- a
-part's textures, the model seen from under the floor -- is refused in one line naming the regular views
-(`core.PREVIEW_REFUSED`).
+**How a still is drawn.** Every still -- an `.xbf`, a STEP, a mesh file, a robot, a DXF -- is drawn in software in
+the process that asks for it: no other process, no OpenGL, no display, no OCP (`render/stills.py`, `render/core.py`).
+An `.xbf` or a STEP is read by cad-occt there and its parts meshed at once on threads (each part's mesh the same
+bytes alone or not); what the read made -- the structure as a page reads it, each part's mesh, the faces left
+without triangles -- is kept in the cache folder's folder for the file (`documents/<id>/stills/`, one file a version
+named by the digest of the file's bytes and of the reader: cad-occt's version, sources and library, the
+tessellation), written whole beside its place and moved over it, so two commands at once each keep a whole one; a
+file's folder keeps the two versions used last, and `cad cache prune` removes it by its rules. A file unchanged is
+read back and nothing is meshed.
 
-**The OCCT stills.** A document is drawn by OCCT's own OpenGL renderer from the engine's meshes
-(`render/`): one presentation per part and look, each
-instance a connected object of it; the modes, the camera fit, clip, grid and Preview are the
-page's, Explode is the viewer's layout ported to Python (held to the viewer by one golden its own
-scene made), and the annotation's ink and the measurements are drawn over the picture. Through the daemon, a served document a snapshot asks
-for gets a render process of its own, started on its first picture and holding the document --
-each part's buffer from the daemon's one mesh cache (nothing meshed again), its OCCT shapes, a
-scene and its presentations on a hidden OpenGL context: a picture of it is a frame of that
-process, answered as PNG bytes that the verb writes to OUT (tom: about a tenth of a second). A
-picture of a version the process does not hold -- a model built again, a file rewritten -- sends
-it that version first, with the buffers of the parts it lacks: the parts it shares with the last
-keep their shapes, the new ones are made, and its scene is made again. It goes
-with the daemon, and after a picture that leaves it over the workers' memory cap it says so
-(`retired`) and exits. `daemon=False`, and a model's own document in its worker, draw in that
-process. The context is a hidden window: Cocoa on macOS, a hidden window on Windows, and on Linux an
-X server's -- the OCP wheels draw through GLX alone, so there is no context without one. A Linux
-still draws on its request's `DISPLAY`, else on the engine's ([display.py](../display.py)): a render
-process (`Service.draws`) is started with it, and a model's worker is told it with the export that draws
-(`worker.told_display`) -- the daemon's own `DISPLAY` and `XAUTHORITY`, else an Xvfb's the daemon starts
-at the first picture where `Xvfb` is on PATH (a cookie of its own, which only this user can read) and
-stops with it;
-where none can be made the engine fails the picture (`snapshot.NO_GL`). The caller then draws it itself where it
-can (`snapshot.drawable_here`: the kernel in its process and a context it makes, on its own `DISPLAY`), saying so
-on stderr -- a held document's picture from an xbf the engine exports to a temporary folder --; a `cad` command
-that carries no kernel but has a display (`xvfb-run cad snapshot ...`) runs the same snapshot in the
-installation's base from its own process, which draws it so (`cli._drawn_elsewhere`); and with neither the
-snapshot fails, naming what to install. Nothing is written but OUT.
+A mesh file or a robot is read by its reader (`formats/`: numpy, and Pillow for a GLB's images; no kernel). The
+picture is one scene (`render/occt.py`'s `Scene`, the decisions: the modes, the camera fit, clip and caps, grid,
+Explode, the pose, hidden and isolated parts, the ink and the measurements, Preview's studio, floor, shadow and
+tone, a transparent or flat backdrop, `renderScale`, the padding and the tight frame; `render/core.py`'s
+`CoreScene`, the renderer's numbers), described as one scene and drawn by `cad_occt.render` (`vc_render`:
+rasterized at 8 samples a pixel and brought down, in bands of rows on the cores the machine has, the same bytes on
+any of them). A GLB's base colour texture is drawn in every lit view, Preview's too, sampled at its `TEXCOORD`
+repeated; Parts paints over it. The light the renderer makes of the look's environment (its cube map, and each
+specular texel a still has baked) is kept too (`stills/light-<name>.env`, named by the digest of the image, its
+decoding and the reader; `core.LIGHT`), written whole the same way when a still baked a texel it lacked, so a
+command after the first neither decodes nor bakes again, and where the cache folder refuses it, in the spare
+folder above; the PNG is deflated in pieces on threads, the same bytes on any number (`png.encode`). One set of
+goldens holds for every platform (`render_golden/`, `test_render_software.py`).
+
+What it refuses, each in one line before anything is written (`snapshot.SnapshotRefused`): a picture past 2^26
+samples (its size times `renderScale`, squared, past 8192 x 8192: lower the size or `renderScale`); a file cad-occt
+does not read, in the words every other verb says it in; cad-occt missing or not loading here; with
+`daemon=False`, a document named by its id (the engine that holds it draws it: name its `.xbf` instead). Through
+the daemon a document named by its id is drawn by the worker that holds it, in that worker's process, the same way.
+What Preview does not draw -- the model seen from under the floor -- is refused in one line naming the regular
+views (`core.PREVIEW_REFUSED`). An engine of an earlier release asked to draw by a later `cad` -- or a later engine
+asked by an earlier `cad` (`op: "draw"`) -- answers in one line that the command draws it in its own process.
 
 `SRC` may also be a file the viewer opens that is no document, each read by its reader
-(`formats/`) and drawn by OCCT in the same look, through the daemon by a render process of its own
-per file (read again when a file it read changes) or with `daemon=False` in this process:
+(`formats/`) and drawn in the same look in the command's process, daemon or not:
 
 - **A mesh file** (`.stl`, `.3mf`, `.glb`) becomes a structure and part buffers as a document's are,
   so the modes, the camera fit, the grid, clip, Explode and the annotation are a
@@ -243,15 +221,15 @@ per file (read again when a file it read changes) or with `daemon=False` in this
   the open rims), which Solid and the line modes draw. An STL is one part in the look's fill, its
   numbers millimetres; a 3MF is its objects placed by its build in its unit, each triangle in its
   colour group's or base material's colour (a slicer's generated default is none), a base
-  material's `pbmetallic` its finish; a GLB is read by OCCT's glTF reader into an XCAF document --
+  material's `pbmetallic` its finish; a GLB is read by the engine's own glTF reader (numpy, its images by Pillow) --
   its node tree, its meshes, each primitive's material (with the extensions the engine writes:
   IOR, transmission, clear coat, anisotropy, emissive strength) and its base colour texture,
-  drawn on its texture coordinates in the lit looks. `--pose` is refused: a mesh has no
+  drawn on its texture coordinates in the lit looks, Preview's too. `--pose` is refused: a mesh has no
   mechanism.
 - **A robot** (`.urdf`, `.srdf`) is its link visuals' meshes (STL, 3MF and GLB files, a
   `package://NAME/...` one in the ROS package the description is in: the nearest folder above it
   named NAME or holding a `package.xml` that names it, as the viewer finds it too; a
-  box, cylinder or sphere made and meshed by the kernel), each in its colour. Solid and
+  box, cylinder or sphere meshed in numpy as the viewer meshes it, no kernel), each in its colour. Solid and
   Parts draw its faces alone, as the viewer draws a robot: a link mesh's edges are its triangles'
   folds, which along a thin curved part (a cable's wires, tessellated at the engine's angle) are
   lines a pixel apart that hide its colour; the line modes draw them. A URDF (and an SRDF's group states over it) is read
@@ -269,8 +247,8 @@ per file (read again when a file it read changes) or with `daemon=False` in this
   has), or gives joint values (degrees, metres) over the opening pose; an unknown joint, a joint
   that is no control and a value past its limits are refused by name.
 - **A drawing** (`.dxf`) is drawn as the viewer's DXF pane draws it, from what cad-occt reads of it
-  (`vc_drawing`, read in the server's reader process, `serve.Server.drawing`: the daemon's for its
-  render process, a server of the snapshot's own without one): from above, fitted with its 16 px
+  (`vc_drawing`, read in the command's own process, `serve._read_drawing`) and drawn by the software
+  renderer (`render/drawing.py`): from above, fitted with its 16 px
   margin, its strokes (linetypes dashed, hatch patterns, leaders with their arrowheads, blocks clipped
   by their XCLIP) one pixel wide in their pens (ACI 7 the look's ink), its fills flat, its points dots,
   its strings where the core laid them out (MTEXT wrapped), each set in the platform's UI face at its

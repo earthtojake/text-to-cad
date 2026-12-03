@@ -90,7 +90,7 @@ From a model's `src/` folder, with the engine's environment (the library on the 
 
 ```
 python SCRIPT.py                         # the models its __main__ calls: each saves NAME.xbf, prints view:
-cad snapshot NAME.xbf OUT.png            # drawn by OCCT
+cad snapshot NAME.xbf OUT.png            # drawn in software
 cad export NAME.xbf GLB/NAME.glb         # a file of it, on request
 ```
 

@@ -38,10 +38,10 @@ where those files ship, so these scripts are what produces them.
   (`@cad/core/third-party-licenses`).
   Called by `bundle.sh` and `check-builds.sh`; pinned by `test_js_runtime_reproducibility.py`.
   Call it directly only to debug one stage.
-- `lib/snapshot_runtime.sh [OUT_DIR]` — the OCCT parity bench's snapshot page,
+- `lib/snapshot_runtime.sh [OUT_DIR]` — the viewer's headless snapshot page,
   never part of the wheel: esbuilds `@cad/core`'s headless render entry
   with `three`/`meshoptimizer` pinned from `package-lock.json` into the ignored
-  `tmp/bench/snapshot-page` (or `OUT_DIR`). Run by `bench/occt_parity.py`.
+  `tmp/bench/snapshot-page` (or `OUT_DIR`), on demand, to set the viewer's picture beside a still by hand.
 
 `test/` — test runners.
 
@@ -427,7 +427,7 @@ and the OCCT prototype both light an engine document's regular modes with. Run b
 hand when the studio or the look changes.
 
 `bench/` — manual measurements, never run in CI ([`bench/README.md`](bench/README.md)):
-`occt_parity.py`, the viewer against OCCT, mode by mode; `dfm_bench.py`, the manufacturing checks
+`dfm_bench.py`, the manufacturing checks
 over a folder of STEP files; and `skill_ab.py`, which lays out an A/B test of the skills (a Git
 ref's against the working tree's, one fresh agent a task) from the tasks in `bench/skill_ab/`, whose
 `grade.py` grades the PCB tasks' runs. Their reports are local output under `tmp/`, never committed here;
