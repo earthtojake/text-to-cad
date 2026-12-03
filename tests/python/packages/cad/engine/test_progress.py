@@ -382,8 +382,7 @@ class WorkerProgressTest(unittest.TestCase):
         self.env = viewer_service.watched({**os.environ, "PYTHONPATH": str(SRC), "CAD_ENGINE_DIR": str(self.state),
                                           "CAD_STATE_DIR": str(self.state / "state"),
                                           "CAD_CACHE_DIR": str(self.state / "cache"),
-                                          "CAD_LAUNCHER_DIR": str(self.state / "bin"),
-                                          "CAD_ENGINE_MESH": "inline"}, self.addCleanup)
+                                          "CAD_LAUNCHER_DIR": str(self.state / "bin")}, self.addCleanup)
         # This process reads the test's record of workers (``busy``), never starting anything.
         self.enterContext(mock.patch.dict(os.environ, {"CAD_ENGINE_DIR": str(self.state)}))
         self.addCleanup(self._stop)

@@ -348,8 +348,8 @@ class PackageScriptRunTest(unittest.TestCase):
     def setUp(self) -> None:
         self.root = Path(tempfile.mkdtemp(prefix="engine-package-run-")).resolve()
         self.state = Path(tempfile.mkdtemp(prefix="eng-", dir="/tmp" if os.name != "nt" else None)).resolve()
-        self.env = viewer_service.watched({**os.environ, "PYTHONPATH": str(SRC), "CAD_ENGINE_DIR": str(self.state),
-                                          "CAD_ENGINE_MESH": "inline"}, self.addCleanup)
+        self.env = viewer_service.watched({**os.environ, "PYTHONPATH": str(SRC), "CAD_ENGINE_DIR": str(self.state)},
+                                          self.addCleanup)
         self.addCleanup(self._stop)
 
     def _stop(self) -> None:

@@ -48,6 +48,9 @@ while that server runs.
   file was built from. A `.xbf` written before 0.12 holds none, and answers `made_by: null` until its model is
   built again; running an unchanged script takes the file as it is, so change the model (or delete the `.xbf`)
   to have it written. A worker no longer answers `{"op": "where"}`.
+- **`CAD_ENGINE_MEMORY_MB` and `CAD_ENGINE_MESH` are read by nothing.** The viewer holds no document and meshes no
+  part, so it has no memory budget to set and no meshing to choose: a document's reader meshes its parts. The
+  viewer's status keeps `serving.memory` and its keys, with `budget` null and every count 0.
 - **`cad server status`** lists `live`, `building`, `failed` and `held` documents, and no command
   beside any. With `--json`, the key `identity` is gone and `library` says what the first start
   carried.

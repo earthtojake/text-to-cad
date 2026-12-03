@@ -53,16 +53,9 @@ class SnapshotTest(unittest.TestCase):
         assert all(report["ok"] for report in reports), reports
         cls.document = cls.folder / "XBF/stand.xbf"
         cls.single = cls.folder / "XBF/peg.xbf"
-        # One part at a time on this process's thread: the test asks for no pool.
-        cls.mesh = os.environ.get("CAD_ENGINE_MESH")
-        os.environ["CAD_ENGINE_MESH"] = "inline"
 
     @classmethod
     def tearDownClass(cls) -> None:
-        if cls.mesh is None:
-            os.environ.pop("CAD_ENGINE_MESH", None)
-        else:
-            os.environ["CAD_ENGINE_MESH"] = cls.mesh
         shutil.rmtree(cls.folder, ignore_errors=True)
 
     def test_a_document_is_drawn_into_a_png_with_its_timings(self) -> None:
@@ -99,7 +92,7 @@ class SnapshotTest(unittest.TestCase):
 
     def test_the_cli_prints_what_it_drew_and_its_timings(self) -> None:
         out = self.folder / "wire.png"
-        env = {**os.environ, "PYTHONPATH": str(SRC), "CAD_ENGINE_MESH": "inline"}
+        env = {**os.environ, "PYTHONPATH": str(SRC)}
         done = subprocess.run([sys.executable, "-m", "cad_server.engine", "snapshot", str(self.document), str(out),
                                "--display", "wireframe", "--grid", "--width", "200", "--height", "160",
                                "--json"], env=env, capture_output=True, text=True, timeout=300)
@@ -459,7 +452,7 @@ class SnapshotTest(unittest.TestCase):
                                                                             "height": 90}]}, *packet["jobs"][1:]]}
         done = subprocess.run([sys.executable, "-m", "cad_server.engine", "snapshot", "--job", "-", "--out",
                                str(folder / "named")], input=json.dumps(sent),
-                              env={**os.environ, "PYTHONPATH": str(SRC), "CAD_ENGINE_MESH": "inline"},
+                              env={**os.environ, "PYTHONPATH": str(SRC)},
                               capture_output=True, text=True, timeout=300)
         self.assertEqual(done.returncode, 0, done.stderr)
         [top] = (folder / "tops").iterdir()

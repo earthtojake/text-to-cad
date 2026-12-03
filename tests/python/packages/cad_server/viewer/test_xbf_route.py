@@ -118,9 +118,9 @@ class XbfRouteTest(unittest.TestCase):
     def setUpClass(cls) -> None:
         cls.base = Path(os.path.realpath(tempfile.mkdtemp(prefix="viewer-xbf-")))
         cls.state = Path(tempfile.mkdtemp(prefix="eng-", dir="/tmp" if os.name != "nt" else None)).resolve()
-        cls.saved = {name: os.environ.get(name) for name in ("CAD_ENGINE_DIR", "CAD_ENGINE_MESH")}
-        # The daemon this test starts is its own: its own socket folder, one part meshed at a time.
-        os.environ.update({"CAD_ENGINE_DIR": str(cls.state), "CAD_ENGINE_MESH": "inline"})
+        cls.saved = {name: os.environ.get(name) for name in ("CAD_ENGINE_DIR",)}
+        # The daemon this test starts is its own: its own socket folder.
+        os.environ.update({"CAD_ENGINE_DIR": str(cls.state)})
         (cls.base / "models.py").write_text(textwrap.dedent(MODEL), encoding="utf-8")
         env = cls.env = viewer_service.watched({**os.environ, "PYTHONPATH": str(SRC)}, cls.addClassCleanup)
         # Built as a script runs: through this test's own engine daemon.
@@ -155,7 +155,7 @@ import http.client, json, sys
 from urllib.parse import quote
 from cad_server._internal.engine_host import http_factory
 from cad.engine.serve import Server
-server = Server(isolated=True, mesh_mode='inline', http_factory=http_factory)
+server = Server(http_factory=http_factory)
 server.start()
 try:
     token = server.http.app.token

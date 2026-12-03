@@ -648,7 +648,7 @@ class RunWithTest(unittest.TestCase):
         cls.addClassCleanup(shutil.rmtree, cls.project, True)
         uv_cache.warm(cls.project)
         cls.wheel = _wheel(cls.project)
-        cls.env = viewer_service.watched({**os.environ, "UV_OFFLINE": "1", "CAD_ENGINE_MESH": "inline"},
+        cls.env = viewer_service.watched({**os.environ, "UV_OFFLINE": "1"},
                                         cls.addClassCleanup)
 
     def run_(self, *args: str, cwd: Path | None = None) -> subprocess.CompletedProcess:

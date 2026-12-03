@@ -465,7 +465,7 @@ class LoadTest(unittest.TestCase):
         viewer_service.isolate(cls.addClassCleanup, started=False)  # its server is the one below, meshing inline
         cls.project = Path(tempfile.mkdtemp(prefix="blender-load-")).resolve()
         cls.addClassCleanup(shutil.rmtree, cls.project, True)
-        cls.env = viewer_service.watched({**os.environ, "CAD_ENGINE_MESH": "inline"}, cls.addClassCleanup)
+        cls.env = viewer_service.watched(dict(os.environ), cls.addClassCleanup)
         (cls.project / "model.py").write_text(MODEL, encoding="utf-8")
         built = cls.cad("run", "model.py")
         ids = re.findall(r"^\s*id: (\S+)$", built.stdout, re.M)

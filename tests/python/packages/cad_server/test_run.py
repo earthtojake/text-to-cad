@@ -63,8 +63,7 @@ class ProjectFolderLastTest(unittest.TestCase):
         cls.addClassCleanup(shutil.rmtree, engine, True)
         cls.env = viewer_service.watched({**os.environ, "PYTHONPATH": SRC, "CAD_ENGINE_DIR": str(engine),
                                          "CAD_STATE_DIR": str(cls.folder / "state"),
-                                         "CAD_CACHE_DIR": str(cls.folder / "cache"),
-                                         "CAD_ENGINE_MESH": "inline"},
+                                         "CAD_CACHE_DIR": str(cls.folder / "cache")},
                                         cls.addClassCleanup)
         cls.addClassCleanup(viewer_service.run, [sys.executable, "-m", "cad_server.engine", "stop"], env=cls.env)
         cls.project = cls.folder / "project"

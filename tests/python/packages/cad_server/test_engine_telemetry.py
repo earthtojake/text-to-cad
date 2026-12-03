@@ -436,7 +436,7 @@ class ThroughTheViewerTest(unittest.TestCase):
         self.env = viewer_service.watched({**os.environ, "PYTHONPATH": str(SRC), "CAD_STATE_DIR": str(self.state),
                                           "CAD_ENGINE_DIR": str(self.root / "engine"),
                                           "CAD_CACHE_DIR": str(self.root / "cache"),
-                                          "CAD_ENGINE_MESH": "inline", "DO_NOT_TRACK": "", "CAD_TELEMETRY": "",
+                                          "DO_NOT_TRACK": "", "CAD_TELEMETRY": "",
                                           # The viewer counts what the workers kept as it tends itself: each second.
                                           "CAD_ENGINE_TEND_SECONDS": "1",
                                           "CAD_API_URL": "http://127.0.0.1:9"},  # nothing answers there

@@ -57,8 +57,7 @@ class CommandTest(unittest.TestCase):
         self.addCleanup(shutil.rmtree, engine, True)
         self.env = viewer_service.watched({**os.environ, "PYTHONPATH": str(SRC), "CAD_ENGINE_DIR": str(engine),
                                           "CAD_STATE_DIR": str(self.folder / "state"),
-                                          "CAD_CACHE_DIR": str(self.folder / "cache"),
-                                          "CAD_ENGINE_MESH": "inline"}, self.addCleanup)
+                                          "CAD_CACHE_DIR": str(self.folder / "cache")}, self.addCleanup)
         self.addCleanup(self.run_, "-m", "cad_server.engine", "stop")
 
     def run_(self, *args: str):

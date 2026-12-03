@@ -57,7 +57,7 @@ class SummaryTest(unittest.TestCase):
         self.folder = Path(os.path.realpath(tempfile.mkdtemp(prefix="engine-inspect-")))
         self.addCleanup(shutil.rmtree, self.folder, True)
         self.env = {**os.environ, "PYTHONPATH": str(SRC), "CAD_STATE_DIR": str(self.folder / "state"),
-                    "CAD_CACHE_DIR": str(self.folder / "cache"), "CAD_ENGINE_MESH": "inline"}
+                    "CAD_CACHE_DIR": str(self.folder / "cache")}
 
     def run_(self, *args: str):
         return subprocess.run([sys.executable, *args], cwd=self.folder, env=self.env, capture_output=True, text=True,

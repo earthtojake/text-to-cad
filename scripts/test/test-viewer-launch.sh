@@ -74,7 +74,7 @@ from playwright.sync_api import sync_playwright
 with tempfile.TemporaryDirectory(prefix="cv-") as temporary:
     root = Path(temporary)
     env = {**os.environ, "CAD_ENGINE_DIR": str(root / "engine"),
-           "CAD_STATE_DIR": str(root / "state"), "CAD_ENGINE_MESH": "inline",
+           "CAD_STATE_DIR": str(root / "state"),
            "CAD_CACHE_DIR": str(root / "no-0.7-store"), "CAD_ENGINE_PORT": "0",
            "CAD_ENGINE_STANDBY": "0"}
     def launch(*options):
