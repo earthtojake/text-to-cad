@@ -18,9 +18,9 @@ a file's still in the process that asks (``stills.draw_each``): the same picture
 **Memory.** What it holds of a document is its read (each part's shape bytes and the structure), each part's mesh
 and the stills' face groups: about the file's size again in meshes. A still draws on the holder's own thread, and
 cad-occt's renderer keeps the samples of the last frame that thread drew (8 bytes a sample, 8 samples a pixel: 120 MB
-at 1600x1200) for its next still; ``idle`` (or ``draw(..., release=True)``) ends the thread and gives them back. What
-stays after is the process's, not the document's: the look's light as the renderer made it (its cube map and baked
-texels, and the bytes it was read back from), made once a process and kept for every still after.
+at 1600x1200) for its next still, and the process keeps the look's light as the renderer made it (its cube map and
+baked texels, and the bytes it was read back from: about 40 MB); ``idle`` (or ``draw(..., release=True)``) ends the
+thread and gives both back, the light kept in the cache folder first, so the next still reads it back from there.
 
 **The parts on disk** (``Parts``): each part's mesh and the faces its mesher left without triangles, one file a part
 under the cache folder (``parts/<reader>/<two>/<digest of the key>.part``), its reader the digest of cad-occt's
@@ -206,10 +206,18 @@ class Kept:
         """What the stills allocated given back: cad-occt's renderer keeps a frame's samples -- each one's depth and
         colour, 8 bytes a sample, 8 samples a pixel: 120 MB at 1600x1200 -- for the next still drawn by the same
         thread (unless they pass 64 MB each), so stills are drawn on a thread of the holder's own, which ends here, and
-        those samples with it. The next still starts another. The read, the meshes and the scene stay."""
+        those samples with it; and the process's light, the look's image and the shadow map (``core.release``), which
+        the next still reads back from the cache folder (``core.keep_light`` kept it). The next still starts another
+        thread. The read, the meshes and the scene stay."""
         drawer, self.drawer = self.drawer, None
         if drawer is not None:
-            drawer.shutdown(wait=True)
+            from cad.engine.render.core import release
+
+            try:
+                drawer.submit(release).result()
+            finally:
+                drawer.shutdown(wait=True)
+            self.warmed = False
 
     def close(self) -> None:
         """The scenes let go (``Held.close``) and what the stills allocated (``idle``); the read and the meshes

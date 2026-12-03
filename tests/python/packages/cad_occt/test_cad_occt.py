@@ -592,6 +592,18 @@ class CadOcct(unittest.TestCase):
             with self.subTest(words=words), self.assertRaisesRegex(cad_occt.Refused, words):
                 lit_by(data, **{"name": f"the sky, broken {at}", **changes})
 
+    def test_what_is_kept_between_stills_released_draws_the_same_again(self):
+        scene, payloads = self.still()
+        drawn = cad_occt.render(scene, payloads)
+        self.assertEqual(cad_occt.render(json.dumps({"format": "release"})), b"", "nothing else of the scene is read")
+        self.assertEqual(cad_occt.render(scene, payloads), drawn, "the environment and the shadow map made again")
+        released = []
+        thread = threading.Thread(target=lambda: released.append(cad_occt.render('{"format": "release"}')))
+        thread.start()
+        thread.join()
+        self.assertEqual(released, [b""])
+        self.assertEqual(cad_occt.render(scene, payloads), drawn, "another thread's release leaves this one's samples")
+
     def test_a_scene_out_of_range_is_refused_by_what_it_asks(self):
         scene, payloads = self.still()
         asked = json.loads(scene)

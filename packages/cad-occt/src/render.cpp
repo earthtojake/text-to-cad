@@ -701,11 +701,20 @@ struct Environment {
 // draws, so another call's clearing the cache leaves it whole.
 // An environment is named by its image's bytes, or, read back from what another process kept (``saved``), by the name
 // the scene gives it (``named``, the bytes its key is hashed from), and made from whichever it was given.
+struct Environments {
+  std::mutex guard;
+  std::map<uint64_t, std::shared_ptr<Environment>> kept;
+};
+Environments& environments() {
+  static Environments made;
+  return made;
+}
+
 std::shared_ptr<Environment> environment(const uint8_t* image, size_t size, int width, int height, int pow2,
                                          int samples, int threads, const uint8_t* saved = nullptr,
                                          size_t saved_size = 0) {
-  static std::mutex guard;
-  static std::map<uint64_t, std::shared_ptr<Environment>> kept;
+  std::mutex& guard = environments().guard;
+  std::map<uint64_t, std::shared_ptr<Environment>>& kept = environments().kept;
   uint64_t hash = 1469598103934665603ull ^ ((uint64_t)width << 32 | (uint32_t)height) ^ (saved ? 0x6b657074ull : 0);
   hash = (hash ^ (uint64_t)pow2) * 1099511628211ull, hash = (hash ^ (uint64_t)samples) * 1099511628211ull;
   size_t at = 0;
@@ -3129,6 +3138,18 @@ std::string png(const std::vector<uint32_t>& picture, int width, int height) {
   return out;
 }
 
+// The shadow map of the last still that cast one, kept for the next that would draw the same (render, below).
+struct Shadows {
+  std::mutex guard;
+  uint64_t key = 0;
+  int size = 0;
+  std::shared_ptr<const Samples<float>> map;
+};
+Shadows& shadows() {
+  static Shadows made;
+  return made;
+}
+
 }  // namespace
 
 std::string render(const std::string& scene_text, const uint8_t* blob, size_t size) {
@@ -3136,8 +3157,25 @@ std::string render(const std::string& scene_text, const uint8_t* blob, size_t si
   Value scene = Value::parse(scene_text);
   if (scene.kind != Value::OBJECT) throw std::invalid_argument("the scene is no object");
   const std::string format = text(scene.get("format"), "rgba");
-  if (format != "rgba" && format != "png" && format != "depth" && format != "environment")
-    throw std::invalid_argument("the scene asks for a picture as " + format + ": rgba, png or depth, or its environment");
+  if (format != "rgba" && format != "png" && format != "depth" && format != "environment" && format != "release")
+    throw std::invalid_argument("the scene asks for a picture as " + format +
+                                ": rgba, png or depth, its environment, or what is kept released");
+  if (format == "release") {
+    // No picture: what the renderer keeps from one still for the next given back -- the environments (each one's
+    // cube map and baked texels), the shadow map and the asking thread's samples. A still drawing holds its own
+    // environment and map until it ends; the next still makes them again, or reads its environment back ("kept").
+    {
+      std::lock_guard<std::mutex> hold(environments().guard);
+      environments().kept.clear();
+    }
+    {
+      std::lock_guard<std::mutex> hold(shadows().guard);
+      shadows().map.reset(), shadows().key = 0, shadows().size = 0;
+    }
+    Renderer::depths().release();
+    Renderer::colors().release();
+    return std::string();
+  }
   // A very large still's buffers are given back however it ends (and once drawn, before its picture is written out);
   // an ordinary one's are kept for the next.
   struct GiveBack {
@@ -3172,12 +3210,8 @@ std::string render(const std::string& scene_text, const uint8_t* blob, size_t si
     seen.place_all();
     // The map is kept for the next still that would draw the same one (Preview's three frames of a picture): what
     // it is drawn from, said in full, is its key. A still holds the map it reads while it draws.
-    static std::mutex guard;
-    static struct {
-      uint64_t key = 0;
-      int size = 0;
-      std::shared_ptr<const Samples<float>> map;
-    } kept;
+    std::mutex& guard = shadows().guard;
+    Shadows& kept = shadows();
     const uint64_t key = seen.shadow_key();
     {
       std::lock_guard<std::mutex> hold(guard);
