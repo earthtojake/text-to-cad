@@ -5,7 +5,7 @@ set -euo pipefail
 # the server and the shim), and its aliases' (cad-server, cad-mcp, cadgen), which carry nothing but cad at
 # the release and the commands each shipped until 0.11.11 (cad-server's `cad`, cad-mcp's `cad-mcp`). And the
 # cad-occt wheel cad requires, built from what packages/cad-occt/dist holds (its native library and the page's module
-# built first: packages/cad-occt/README.md): it carries the page's view core, which cad's wheel does not.
+# built first: packages/cad-occt/README.md); cad's wheel carries the page's own copy of its module beside the page.
 #
 # The server ships JavaScript it serves (the viewer's built client, the CAD app page) and
 # non-Python data it reads (collation.json); the library ships the page `serve` shows a document
@@ -91,9 +91,8 @@ REQUIRED=(
   "cad_server/viewer/main.py"
   "cad_server/viewer/http_app.py"
   "cad_server/viewer/collation.json"
-  # The engine's server half: its daemon and the commands. Without the daemon the server starts no
-  # engine, and every build fails.
-  "cad_server/engine/daemon.py"
+  # The viewer service and the commands. Without the service no page is served.
+  "cad_server/engine/service.py"
   "cad_server/engine/cli.py"
   "cad_server/cli/server.py"
   "cad_server/cli/cache.py"
@@ -133,8 +132,8 @@ REQUIRED=(
   "cad_server/_runtime/viewer/index.html"
   # Each page's third-party notice, written by its build: the wheel redistributes what they inline.
   "cad_server/_runtime/viewer/THIRD_PARTY_LICENSES.txt"
-  # The view core beside the page, which the server serves from cad-occt (held below, with cad-occt's wheel).
-  "cad_server/viewer/view_core.py"
+  # The view core beside the page, its module served as any other file of the page.
+  "cad_server/_runtime/viewer/cad-occt/manifest.json"
   # CAD in an agent host: the server's MCP endpoint and the one page it serves.
   "cad_server/mcp/server.py"
   "cad_server/mcp/tunnel.py"
@@ -295,15 +294,6 @@ fi
 
 "$PYTHON_BIN" "$SCRIPT_DIR/wheel_contents.py" verify "$wheel" "$REPO_ROOT/packages/cad"
 
-# The view core, which the page reads every model, .xbf and STEP, with: cad-occt's module alone, never a copy in cad's
-# wheel (the server serves cad-occt's: cad_server/viewer/view_core.py).
-carried="$(grep -E '^cad_server/_runtime/viewer/cad-occt/|\.wasm$' "$listing" || true)"
-if [ -n "$carried" ]; then
-  echo "The cad wheel carries a view core, which is cad-occt's alone:" >&2
-  printf '%s\n' "$carried" >&2
-  echo "Rebuild the runtime with scripts/bundle/bundle.sh, whose viewer stage leaves the build's cad-occt/ out." >&2
-  exit 1
-fi
 # cad requires cad-occt at exactly its tree's version (packages/cad-occt/VERSION).
 occt_version="$(tr -d '[:space:]' < "$REPO_ROOT/packages/cad-occt/VERSION")"
 "$PYTHON_BIN" - "$wheel" "$occt_version" <<'PY' || exit 1
