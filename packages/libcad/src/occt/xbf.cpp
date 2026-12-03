@@ -358,7 +358,7 @@ class Tree {
     Prototype made;
     made.part = index;
     made.name = given.name;
-    made.shape = direct(given.shape);
+    made.shape = direct(given.geometry->shape);
     // document.geometry_key: the digest of the shape written and read once, as a build's part is keyed.
     const std::string bytes = shape_bytes(read_shape(write_shape(made.shape)));
     made.key = blake2b_hex(bytes.data(), bytes.size());

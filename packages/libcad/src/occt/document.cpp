@@ -594,13 +594,16 @@ void read_declarations(Part& part, const std::optional<std::string>& text) {
 std::unique_ptr<Part> make_part(int index, const TDF_Label& label, const TopoDS_Shape& shape, bool step) {
   auto part = std::make_unique<Part>();
   part->index = index;
-  part->shape = shape.Located(TopLoc_Location());
+  part->geometry = std::make_shared<Geometry>();
+  Geometry& geometry = *part->geometry;
+  geometry.shape = shape.Located(TopLoc_Location());
   // A STEP's transfer is judged by what came out of it, as the engine's measure of it would: a part whose box (its
   // faces', and its edges' and vertices' where it has none) is no finite number within SANE is garbage the engine
   // serves as such, so the file is refused.
-  if (step) refuse_insane(part->shape);
-  part->bytes = shape_bytes(part->shape);
-  part->key = blake2b_hex(part->bytes.data(), part->bytes.size());
+  if (step) refuse_insane(geometry.shape);
+  geometry.bytes = shape_bytes(geometry.shape);
+  geometry.key = blake2b_hex(geometry.bytes.data(), geometry.bytes.size());
+  part->key = geometry.key;
   part->color = label_color(label);
   part->material = label_material(label);
   NCollection_Sequence<TDF_Label> subs;
@@ -925,11 +928,14 @@ std::unique_ptr<Document> open_shape(const uint8_t* data, size_t size) {
   auto doc = std::make_unique<Document>();
   doc->loose = true;
   auto part = std::make_unique<Part>();
-  part->bytes.assign(reinterpret_cast<const char*>(data), size);
+  part->geometry = std::make_shared<Geometry>();
+  Geometry& geometry = *part->geometry;
+  geometry.bytes.assign(reinterpret_cast<const char*>(data), size);
   // Read once here, so bytes that are no shape are refused as they are opened, not at the first answer.
-  part->shape = read_shape(part->bytes);
-  if (part->shape.IsNull()) throw std::runtime_error("the bytes hold no shape");
-  part->key = blake2b_hex(part->bytes.data(), part->bytes.size());
+  geometry.shape = read_shape(geometry.bytes);
+  if (geometry.shape.IsNull()) throw std::runtime_error("the bytes hold no shape");
+  geometry.key = blake2b_hex(geometry.bytes.data(), geometry.bytes.size());
+  part->key = geometry.key;
   doc->parts.push_back(std::move(part));
   return doc;
 }

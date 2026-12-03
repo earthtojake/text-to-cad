@@ -8,6 +8,7 @@
 #include <functional>
 #include <map>
 #include <memory>
+#include <mutex>
 #include <optional>
 #include <istream>
 #include <locale>
@@ -107,6 +108,23 @@ std::string mesh_bytes(const std::string& data, std::set<int>* unmeshed = nullpt
                        std::map<int, std::string>* verdicts = nullptr);
 
 // --- the document (document.cpp)
+// What is a function of a part's geometry alone, whichever documents place it and whatever they name or paint it: its
+// shape, its canonical bytes and what is made of them. Parts hold one together (std::shared_ptr), each document its
+// own unless its parts were given by key; its lock is taken by a call that reads or makes what it holds, after the
+// document's (abi.cpp), so calls on two documents holding one take turns on it.
+struct Geometry {
+  std::mutex lock;
+  TopoDS_Shape shape;  // at the identity
+  std::string bytes;   // shape_bytes(shape), made once (the key is its digest)
+  std::string key;     // blake2b-128 of the bytes, whatever key a document's file claims for its part
+  std::unique_ptr<Topology> topology;  // made on the first pick (or whole-part answer)
+  // Its XBM2 buffer, once an export or cad_mesh made it (part_mesh), held by whoever reads it while it is let go
+  // here; the faces it left without triangles, and what was said of each (Mesh.unmeshed).
+  std::shared_ptr<const std::string> mesh;
+  std::set<int> unmeshed;
+  std::map<int, std::string> verdicts;
+};
+
 // The part's name, colour, material and its faces' (Looks, mesh/scene.hpp) are what the mesh writers read of it.
 struct Part : Looks {
   int index = 0;
@@ -114,15 +132,9 @@ struct Part : Looks {
   // material_json writes it), and its faces' where theirs differ. Its frames and the rest of its declarations:
   std::vector<std::pair<std::string, std::vector<double>>> frames;  // by name, sorted
   std::vector<std::pair<std::string, Value>> declared;              // document.DECLARED, in that order
-  TopoDS_Shape shape;  // at the identity
-  std::string key;
+  std::string key;  // the geometry's, or the one checked_keys settles for what the file claims
   std::map<int, std::string> face_names, edge_names, vertex_names;
-  std::string bytes;  // shape_bytes(shape), made once on open (the key is its digest)
-  std::unique_ptr<Topology> topology;  // made on the first pick (or whole-part answer)
-  std::set<int> unmeshed;              // the faces its mesh left without triangles, once meshed
-  std::map<int, std::string> verdicts;  // and what was said of each (Mesh.unmeshed)
-  std::string mesh;                    // its XBM2 buffer, once an export or cad_mesh made it (part_mesh)
-  bool meshed = false;
+  std::shared_ptr<Geometry> geometry;
 };
 
 // The document's name, tree, placements, mechanism, animations record and each occurrence's local placement

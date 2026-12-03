@@ -108,8 +108,8 @@ std::string out_of_memory() {
   return "out of memory";
 }
 
-// What every part holds that can be made again from its shape bytes: its mesh buffer and its topology (the host
-// keeps the answers it was given). Let go of all at once; the count of what was let go.
+// What every part's geometry holds that can be made again from its shape bytes: its mesh buffer and its topology (the
+// host keeps the answers it was given). Let go of all at once; the count of what was let go.
 size_t let_go() {
   size_t freed = 0;
   std::lock_guard<std::mutex> hold(table);
@@ -117,12 +117,14 @@ size_t let_go() {
     std::unique_lock<std::mutex> busy(open->lock, std::try_to_lock);  // one another thread is in is let be
     if (!busy || !open->doc) continue;
     for (auto& p : open->doc->parts) {
-      if (p->topology) { p->topology.reset(); ++freed; }
-      if (p->meshed) {
-        std::string().swap(p->mesh);
-        p->unmeshed.clear();
-        p->verdicts.clear();
-        p->meshed = false;
+      cad::Geometry& g = *p->geometry;
+      std::unique_lock<std::mutex> ours(g.lock, std::try_to_lock);  // likewise, a geometry another document's call is in
+      if (!ours) continue;
+      if (g.topology) { g.topology.reset(); ++freed; }
+      if (g.mesh) {
+        g.mesh.reset();
+        g.unmeshed.clear();
+        g.verdicts.clear();
         ++freed;
       }
     }
@@ -169,23 +171,25 @@ T guarded(T fallback, F&& call) {
   return answer;
 }
 
-// The part's topology kept for its picks and, under CAD_SHARED_PART (the default), its whole table, groups and measures.
-static cad::Topology& kept(cad::Part& p) {
-  if (!p.topology) p.topology = std::make_unique<cad::Topology>(p.bytes);
-  return *p.topology;
+// The geometry's topology kept for its picks and, under CAD_SHARED_PART (the default), its whole table, groups and
+// measures: its lock held by the caller.
+static cad::Topology& kept(cad::Geometry& g) {
+  if (!g.topology) g.topology = std::make_unique<cad::Topology>(g.bytes);
+  return *g.topology;
 }
 
 // A whole-part answer from the part's one topology (CAD_SHARED_PART), or from its own read (CAD_FACTS_V1).
 template <typename F>
 static uint8_t* with_topology(int32_t doc, int32_t index, uint32_t* out_len, F&& answer) {
   Held held(doc);
-  cad::Part& p = part(*held, index);
+  cad::Geometry& g = *part(*held, index).geometry;
+  std::lock_guard<std::mutex> busy(g.lock);
   cad::Json out;
 #if defined(CAD_SHARED_PART)
-  answer(kept(p), out, p);
+  answer(kept(g), out, g);
 #else
-  cad::Topology topology(p.bytes);
-  answer(topology, out, p);
+  cad::Topology topology(g.bytes);
+  answer(topology, out, g);
 #endif
   return result(out.out, out_len);
 }
@@ -345,15 +349,17 @@ uint8_t* cad_structure(int32_t doc, uint32_t* out_len) {
 
 uint8_t* cad_shape_bytes(int32_t doc, int32_t index, uint32_t* out_len) {
   return guarded<uint8_t*>(nullptr, [&] { Held held(doc);
-    return result(part(*held, index).bytes, out_len); });
+    return result(part(*held, index).geometry->bytes, out_len); });
 }
 
 uint8_t* cad_mesh(int32_t doc, int32_t index, uint32_t* out_len) {
   return guarded<uint8_t*>(nullptr, [&] {
     CAD_SCOPE(mesh_rest);
-    // Kept on the part: its exports read it again, and its whole table checks the faces it left unmeshed.
+    // Kept on the part's geometry: its exports read it again, and its whole table checks the faces it left unmeshed.
     Held held(doc);
-    return result(cad::part_mesh(part(*held, index)), out_len);
+    cad::Geometry& g = *part(*held, index).geometry;
+    std::lock_guard<std::mutex> busy(g.lock);
+    return result(*cad::part_mesh(g), out_len);
   });
 }
 
@@ -394,11 +400,11 @@ int32_t cad_give_mesh(int32_t doc, int32_t index, const uint8_t* data, uint32_t 
       faced.insert(std::stoi(ordinal));
     }
     Held held(doc);
-    cad::Part& p = part(*held, index);
-    p.mesh.assign(reinterpret_cast<const char*>(data), size);
-    p.unmeshed = std::move(faced);
-    p.verdicts = std::move(verdicts);
-    p.meshed = true;
+    cad::Geometry& g = *part(*held, index).geometry;
+    std::lock_guard<std::mutex> busy(g.lock);
+    g.mesh = std::make_shared<const std::string>(reinterpret_cast<const char*>(data), size);
+    g.unmeshed = std::move(faced);
+    g.verdicts = std::move(verdicts);
     return int32_t(1);
   });
 }
@@ -409,11 +415,12 @@ uint8_t* cad_unmeshed(int32_t doc, int32_t index, uint32_t* out_len) {
     // Of the part's one mesh: meshed first where it is not (or was let go since), so the answer never depends on
     // what was asked before.
     Held held(doc);
-    cad::Part& p = part(*held, index);
-    cad::part_mesh(p);
+    cad::Geometry& g = *part(*held, index).geometry;
+    std::lock_guard<std::mutex> busy(g.lock);
+    cad::part_mesh(g);
     cad::Json out;
     out.open();
-    for (const auto& [ordinal, said] : p.verdicts) out.key(ordinal).str(said);
+    for (const auto& [ordinal, said] : g.verdicts) out.key(ordinal).str(said);
     out.close();
     return result(out.out, out_len);
   });
@@ -423,7 +430,9 @@ uint8_t* cad_fact(int32_t doc, int32_t index, int32_t kind, int32_t ordinal, uin
   return guarded<uint8_t*>(nullptr, [&] {
     CAD_SCOPE(fact_rest);
     Held held(doc);
-    cad::Topology& topology = kept(part(*held, index));
+    cad::Geometry& g = *part(*held, index).geometry;
+    std::lock_guard<std::mutex> busy(g.lock);
+    cad::Topology& topology = kept(g);
     cad::Json out;
     switch (kind) {
       case CAD_FACE: topology.face(out, ordinal); break;
@@ -438,7 +447,7 @@ uint8_t* cad_fact(int32_t doc, int32_t index, int32_t kind, int32_t ordinal, uin
 uint8_t* cad_groups(int32_t doc, int32_t index, uint32_t* out_len) {
   return guarded<uint8_t*>(nullptr, [&] {
     CAD_SCOPE(groups_rest);
-    return with_topology(doc, index, out_len, [](cad::Topology& t, cad::Json& out, cad::Part&) { t.groups(out); });
+    return with_topology(doc, index, out_len, [](cad::Topology& t, cad::Json& out, cad::Geometry&) { t.groups(out); });
   });
 }
 
@@ -446,11 +455,11 @@ uint8_t* cad_elements(int32_t doc, int32_t index, uint32_t* out_len) {
   return guarded<uint8_t*>(nullptr, [&] {
     CAD_SCOPE(elements_rest);
     return with_topology(doc, index, out_len,
-                         [](cad::Topology& t, cad::Json& out, cad::Part& p) {
+                         [](cad::Topology& t, cad::Json& out, cad::Geometry& g) {
                            // The faces its mesh leaves without triangles are marked: a part not meshed yet, or let go
                            // since (let_go), is meshed first, so the table never depends on what was asked before.
-                           cad::part_mesh(p);
-                           t.elements(out, p.unmeshed);
+                           cad::part_mesh(g);
+                           t.elements(out, g.unmeshed);
                          });
   });
 }
@@ -459,12 +468,13 @@ uint8_t* cad_measure(int32_t doc, int32_t index, uint32_t* out_len) {
   return guarded<uint8_t*>(nullptr, [&] {
     CAD_SCOPE(measure_rest);
     Held held(doc);
-    cad::Part& p = part(*held, index);
+    cad::Geometry& g = *part(*held, index).geometry;
+    std::lock_guard<std::mutex> busy(g.lock);
     cad::Json out;
 #if defined(CAD_SHARED_PART)
-    cad::measured(out, p.bytes, &kept(p));
+    cad::measured(out, g.bytes, &kept(g));
 #else
-    cad::measured(out, p.bytes);
+    cad::measured(out, g.bytes);
 #endif
     return result(out.out, out_len);
   });
