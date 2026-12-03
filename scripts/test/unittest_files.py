@@ -260,7 +260,49 @@ def run_in_process(files: list[str], top: str, verbose: bool, hang_seconds: floa
     # (``cad._engine.build.load_script``), and unittest then skips that module's cleanups -- the server
     # ``viewer_service.isolate`` started among them: they run as the file ends.
     unittest.doModuleCleanups()
+    if hang_seconds:
+        # What is left is the interpreter's exit: said, with the threads still running and the native libraries
+        # loaded, so a file that hangs from here and whose guard never fires is known to hang where the guard no
+        # longer watches (faulthandler is let go during the interpreter's finalization, before native teardown).
+        sys.stderr.write(f"{EXITING} {_exiting()}\n")
+        sys.stderr.flush()
     return 0 if result.wasSuccessful() else 1
+
+
+# The line a file's interpreter writes once its tests and cleanups are done (``run_in_process``): the runner takes it
+# off the file's output, and keeps it in a hang's report.
+EXITING = "EXITING the file's tests and cleanups are done; its interpreter exits:"
+_EXITING = re.compile(r"^" + re.escape(EXITING) + r".*\n?", re.M)
+
+
+def _exiting() -> str:
+    """The threads still running as the interpreter exits, and the native libraries this process loaded that may
+    keep threads of their own (libcad's core, OCCT's own through OCP)."""
+    threads = [f"{thread.name}{'' if thread.daemon else ' (not daemon)'}" for thread in threading.enumerate()
+               if thread is not threading.main_thread()]
+    occt = sys.modules.get("cad._libcad")
+    libraries = [name for name, loaded in (("libcad's core", occt is not None and getattr(occt, "_loaded", None)),
+                                           ("OCP", "OCP" in sys.modules)) if loaded]
+    return f"threads {threads or 'none'}; native libraries {libraries or 'none'}"
+
+
+def _native_stacks(pid: int) -> str:
+    """Every thread's native stack of the process ``pid``, by the Windows debugger (cdb, attached without stopping
+    it), where this computer has one; else the empty string. What a process stuck past its interpreter's own end
+    (a native library's teardown) shows of where it is."""
+    if os.name != "nt":
+        return ""
+    kits = os.path.join(os.environ.get("ProgramFiles(x86)", r"C:\Program Files (x86)"), "Windows Kits", "10",
+                        "Debuggers", "x64", "cdb.exe")
+    cdb = shutil.which("cdb") or (kits if os.path.isfile(kits) else None)
+    if cdb is None:
+        return "(no Windows debugger, cdb, on this computer to show its native stacks)"
+    try:
+        done = subprocess.run([cdb, "-pv", "-p", str(pid), "-c", "~*kn 40; lm; q"], capture_output=True, text=True,
+                              errors="replace", timeout=180)
+    except (OSError, subprocess.SubprocessError) as error:
+        return f"(cdb did not show its native stacks: {error})"
+    return done.stdout + done.stderr
 
 
 # The tail of a TextTestRunner run: "Ran N tests in Xs", a blank, then OK / FAILED
@@ -461,16 +503,27 @@ def _run_file(path: str, top: str, verbose: bool, env: dict[str, str], started: 
         # Files, not pipes: a process the test started and left running would hold a pipe
         # open, and this run would wait on it however its own interpreter ended.
         with tempfile.TemporaryFile() as stdout, tempfile.TemporaryFile() as stderr:
-            try:
-                code = subprocess.run(argv, env=env, stdout=stdout, stderr=stderr, cwd=os.getcwd(),
-                                      timeout=hang_seconds + FILE_BACKSTOP_SECONDS).returncode
-            except subprocess.TimeoutExpired:  # run() has killed it, and waited for it
-                code = 1
-                hung = (f"the runner killed it {hang_seconds + FILE_BACKSTOP_SECONDS:g} s after it started: "
-                        f"its own {hang_seconds:g} s guard never fired")
+            native = ""
+            with subprocess.Popen(argv, env=env, stdout=stdout, stderr=stderr, cwd=os.getcwd()) as process:
+                try:
+                    code = process.wait(timeout=hang_seconds + FILE_BACKSTOP_SECONDS)
+                except subprocess.TimeoutExpired:
+                    native = _native_stacks(process.pid)  # before it is ended: where it is stuck
+                    process.kill()
+                    process.wait()
+                    code = 1
+                    hung = (f"the runner killed it {hang_seconds + FILE_BACKSTOP_SECONDS:g} s after it started: "
+                            f"its own {hang_seconds:g} s guard never fired")
             output = "".join(_read_all(stream) for stream in (stdout, stderr))
+            exiting = _EXITING.search(output)
+            output = _EXITING.sub("", output)
+            if hung and exiting:
+                hung += (" -- it had ended its tests and cleanups and was exiting: stuck in the interpreter's exit, "
+                         f"after its guard was let go ({exiting.group(0).strip()[len(EXITING):].strip()})")
         with open(report, "rb") as guard:
             stacks = _read_all(guard)
+        if native:
+            stacks = f"{stacks}\nits native stacks, as the runner found it before ending it:\n{native}"
     finally:
         os.remove(report)
     if stacks and hung is None:
