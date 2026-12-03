@@ -148,9 +148,9 @@ def surface() -> dict:
         except Started:
             pass
     started = popen.call_args.args[0]
-    # This release's own starter also names itself (``--starter <pid>``, which cad's own update spares where the
-    # start becomes it): optional, and no part of the handshake. The frozen helpers start the daemon by the bare
-    # line, which it takes as ever (``test_the_daemon_starts_by_the_bare_line_the_frozen_helpers_run``).
+    # Releases before this one also named their starter (``--starter <pid>``), which the service still takes and reads
+    # no more: no part of the handshake. The frozen helpers start it by the bare line, which it takes as ever
+    # (``test_the_daemon_starts_by_the_bare_line_the_frozen_helpers_run``).
     if "--starter" in started:
         at = started.index("--starter")
         started = started[:at] + started[at + 2:]
@@ -247,18 +247,18 @@ class UpdateHandshakeTest(unittest.TestCase):
 
     def test_the_daemon_starts_by_the_bare_line_the_frozen_helpers_run(self) -> None:
         """``python -P -m cad_server._internal.engine_daemon`` with nothing after it, as the helpers of 0.10.0 to
-        0.11.11 start a release's engine: the daemon takes it, and the starter this release's own client names is
-        optional beside it."""
+        0.11.11 start a release's engine: the service takes it, and the starter earlier releases' clients name is
+        taken beside it, its start no update either way."""
         from cad_server.engine import service
 
         golden = json.loads(GOLDEN.read_text(encoding="utf-8"))["daemon"]
         self.assertEqual(golden["arguments"], ["-P", "-m", golden["module"]], "the bare line, frozen")
         for argv in ([], ["--starter", "4242"]):
-            with self.subTest(argv=argv), mock.patch.object(service, "_restarted", return_value=None) as restarted, \
+            with self.subTest(argv=argv), mock.patch.object(service, "_check") as check, \
                     mock.patch.object(service, "_leaving", return_value=False), \
-                    mock.patch.object(service, "lock", return_value=None):  # another daemon is up: it leaves, 0
+                    mock.patch.object(service, "lock", return_value=None):  # another is up: it leaves, 0
                 self.assertEqual(service.main(argv), 0)
-            restarted.assert_called_once_with(4242 if argv else None)
+            check.assert_not_called()
 
 
 def setUpModule() -> None:

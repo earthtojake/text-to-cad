@@ -732,7 +732,10 @@ class SweepTest(unittest.TestCase):
             self.assertEqual((code, out, err), (0, cad(form)[1], f"cad: 'cad server {form}' is 'cad {form}' now; this ran it\n"))
         self.assertEqual(json.loads(cad("server", "status", "--json")[1]), json.loads(cad("status", "--json")[1]))
         self.assertEqual(NOT_RUNNING, "the cad viewer is not running: run `cad viewer`")
-        self.assertEqual(list(self.state.iterdir()), [], "nothing started a viewer")
+        from cad_server._internal import in_use
+
+        self.assertEqual([path.name for path in self.state.iterdir()], [in_use.FILE],
+                         "nothing started a viewer: the lock every command holds alone is there")
         code, out, err = cad("server", "start")
         self.assertEqual(code, 0, err)
         self.assertIn("cad: builds no longer need a server; this started the viewer", err)
@@ -805,21 +808,20 @@ class SweepTest(unittest.TestCase):
 
 class TendTest(unittest.TestCase):
     def test_every_server_reads_the_version_feed_and_looks_after_the_hand_over_as_it_tends_itself(self) -> None:
-        # The "newer version" line is said from the feed the server reads (``updates.refresh``), whoever runs it; cad's
-        # own update is never a tending's (``auto_update.restart`` is the server's start's, and a person's ask).
+        # The hourly check is started from each tending (``update_check.begin``, which starts it only where it is
+        # due), in a process of its own: the tending itself begins no update.
         from cad.engine.previous import version
-        from cad_server import updates
-        from cad_server._internal import auto_update
+        from cad_server._internal import auto_update, update_check
         from cad_server.engine import service
 
         engine = mock.Mock(address=None, door=None, draining=False, worked=5.0, began=5.0, last=5.0)
         engine.stopping.is_set.return_value = False
         engine.working.return_value = False
-        with mock.patch.object(updates, "refresh") as refresh, mock.patch.object(service, "_send_counts"), \
-                mock.patch.object(auto_update, "restart") as restart, mock.patch.object(auto_update, "trigger") as trigger:
+        with mock.patch.object(update_check, "begin") as begin, mock.patch.object(service, "_send_counts"), \
+                mock.patch.object(auto_update, "trigger") as trigger:
             service.Service.tend(engine)
-        refresh.assert_called_once_with()
-        restart.assert_not_called(), trigger.assert_not_called()
+        begin.assert_called_once_with()
+        trigger.assert_not_called()
         self.assertEqual(engine.handover.tend.call_args.args[0], version(), "the bridge's, named by this release")
         self.assertIs(engine.bridge.tend.call_args.kwargs["quiet"], True, "nothing has run since the server started")
         engine.caught_up.assert_called_once_with()
@@ -828,7 +830,7 @@ class TendTest(unittest.TestCase):
         """Work in flight and a command a moment ago, as an agent at work keeps a server: the feed is read and what
         follows an update is looked after (``caught_up``) all the same; only the bridge's part waits for a quiet
         moment (``setup.QUIET_SECONDS``)."""
-        from cad_server import updates
+        from cad_server._internal import update_check
         from cad_server.cli import setup
         from cad_server.engine import service
 
@@ -839,9 +841,9 @@ class TendTest(unittest.TestCase):
                                    last=now)
                 engine.stopping.is_set.return_value = False
                 engine.working.return_value = working
-                with mock.patch.object(updates, "refresh") as refresh, mock.patch.object(service, "_send_counts"):
+                with mock.patch.object(update_check, "begin") as begin, mock.patch.object(service, "_send_counts"):
                     service.Service.tend(engine)
-                refresh.assert_called_once_with()
+                begin.assert_called_once_with()
                 engine.caught_up.assert_called_once_with()
                 engine.handover.tend.assert_called_once()
                 self.assertIs(engine.bridge.tend.call_args.kwargs["quiet"], False, "the bridge waits")
@@ -849,19 +851,19 @@ class TendTest(unittest.TestCase):
                            began=now - 7200.0, last=now)
         engine.stopping.is_set.return_value = False
         engine.working.return_value = False
-        with mock.patch.object(updates, "refresh"), mock.patch.object(service, "_send_counts"):
+        with mock.patch.object(update_check, "begin"), mock.patch.object(service, "_send_counts"):
             service.Service.tend(engine)
         self.assertIs(engine.bridge.tend.call_args.kwargs["quiet"], True, "a page's asking since is no command")
 
     def test_a_server_that_stops_looks_after_nothing_of_the_update(self) -> None:
-        from cad_server import updates
+        from cad_server._internal import update_check
         from cad_server.engine import service
 
         engine = mock.Mock(address=None, door=None, draining=True)
         engine.stopping.is_set.return_value = False
-        with mock.patch.object(updates, "refresh") as refresh, mock.patch.object(service, "_send_counts"):
+        with mock.patch.object(update_check, "begin") as begin, mock.patch.object(service, "_send_counts"):
             service.Service.tend(engine)
-        self.assertEqual((refresh.call_count, engine.caught_up.call_count), (0, 0))
+        self.assertEqual((begin.call_count, engine.caught_up.call_count), (0, 0))
 
 
 class DrainTest(unittest.TestCase):

@@ -10,8 +10,9 @@ It serves documents over HTTP (``serve``: the viewer's page and the CAD app's ``
 native reader and held under one memory budget (``serve.memory_budget``, ``CAD_ENGINE_MEMORY_MB``; past it, or on
 the system's memory-pressure signal, what is held is evicted: ``serve.Server.trim``). It is never stopped by a
 timer: it stops on ``cad stop`` (or a terminate), on cad's own update, when its door is gone and no one can reach
-it (``tend``), and with the machine. Every ``TEND_SECONDS`` it looks after cad's update check and what follows an
-update (``tend``).
+it (``tend``), and with the machine. Every ``TEND_SECONDS`` it looks after cad's hourly check for a newer release and
+what follows an update (``tend``). Its ``status`` says how many pages it serves are in view (``visible``), which cad's
+own update waits on before it restarts it.
 
 Its only files are the operating system's coordination, in the record folder: a lock, and on POSIX its door, a
 named pipe (``door_path``), and the pipes of the connections being opened (``door``: no socket, so a sandbox that
@@ -925,13 +926,15 @@ class Service:
 
     def status(self) -> dict[str, Any]:
         """The service (its pid, release, how long it has run and been idle, its holds, what it serves and its
-        sessions) and the live workers as the record lists them (``engine.live.LiveModels.models``)."""
+        sessions, and how many of its pages are in view, ``visible``) and the live workers as the record lists them
+        (``engine.live.LiveModels.models``)."""
         now = time.monotonic()
         server = self.server
         return {"ok": True, "pid": os.getpid(), "version": version(), "installation": installation(),
                 "up": round(time.time() - self.born, 1), "idle": round(now - self.last, 1),
                 "holders": self.holders, "hosts": dict(self.hosts), "busy": self.busy, "prefix": sys.prefix,
                 "watched": 0 if server is None else len(server.watched()),
+                "visible": _visible(server),
                 "active": server is not None and bool(server.clients_active()),
                 "serving": None if server is None else {"url": server.url, "port": server.port,
                                                         "portSource": self.port_source,
@@ -949,6 +952,7 @@ class Service:
 
     def watch(self) -> None:
         seconds = tend_seconds()
+        _check()
         self.caught_up(starting=True)  # nothing has run
         while not self.stopping.wait(seconds):
             self.tend()
@@ -993,9 +997,9 @@ class Service:
         """What the service looks after, each ``TEND_SECONDS``: never the process, and nothing by how long anything
         has been idle. A killed client's pipes are swept, and the record's dead workers (``record.sweep``); a page's
         previews nobody read for a while dropped (``engine.live.Previews``); telemetry's spool handed to a sender once
-        it has waited a window (``_send_counts``); the version check's feed read in the background where it is due
-        (``updates.refresh``) -- cad's own update is a person's ask or the service's next start
-        (``auto_update.restart``), never a tending's --; then, BRIDGE-ONLY, the install command run once where it is
+        it has waited a window (``_send_counts``); the hourly check for a newer release started where it is due
+        (``update_check.begin``: detached, and where an update is due it begins it, which waits for no page to be in
+        view before it restarts this service); then, BRIDGE-ONLY, the install command run once where it is
         owed for a computer a shipped updater brought (``install_script.Carrier``), and the bridge's part
         (``cli.setup.Tending``, where nothing is in flight and no command has run for ``setup.QUIET_SECONDS``); then
         what follows cad's update (``caught_up``). The service stops on ``stop``, a terminate, another installation's
@@ -1017,10 +1021,9 @@ class Service:
         _send_counts()
         if self.draining or self.stopping.is_set():
             return
-        from cad_server import updates
         from cad_server.cli import setup
 
-        updates.refresh()
+        _check()
         told = lambda line: print(f"cad: {line}", file=sys.stderr, flush=True)  # noqa: E731
         # BRIDGE-ONLY: the bridge's moment, by what is in flight and the last command (``worked``).
         quiet = not self.working() and (self.worked == self.began
@@ -1086,6 +1089,24 @@ class Service:
         self.listeners = []
         if self.server is not None:
             self.server.stop()
+
+
+def _visible(server: Any) -> int:
+    """How many pages the service serves are in view now: the browser pages' event streams open on it
+    (``watcher.Watcher.pages``). A page holds its stream while it is shown alone, and closes it as it is hidden
+    (``@cad/core``'s ``createEventStream``), so an open stream is a page that says it is in view; one closed, hidden
+    or dropped -- a tab closed, a browser gone, a computer asleep -- is seen by the service itself, as its stream ends.
+    What cad's own update waits on before it restarts the service (``auto_update_helper.quiet``)."""
+    watcher = getattr(server, "watcher", None) if server is not None else None
+    return int(getattr(watcher, "pages", 0) or 0)
+
+
+def _check() -> None:
+    """The hourly check for a newer release started where it is due (``update_check.begin``): as the service starts,
+    and as it tends itself."""
+    from cad_server._internal import update_check
+
+    update_check.begin()
 
 
 def _send_counts() -> None:
@@ -1355,20 +1376,6 @@ def _leaving() -> bool:
         return False
 
 
-def _restarted(starter: int | None = None) -> dict[str, Any] | None:
-    """cad's own update, begun as this server starts where PyPI as last read calls for one and automatic updates
-    allow it (``auto_update.restart``): the attempt begun, its record ``switching`` with a fresh beat,
-    so the start stands aside for it (``_leaving``); else None. ``starter``: the command that started this server
-    (``client._spawn``), which waits for the next one: the update leaves it running. Never raises: what cannot be told
-    is no reason for a server not to start."""
-    try:
-        from cad_server._internal import auto_update
-
-        return auto_update.restart(waiting=starter)
-    except Exception:  # noqa: BLE001 - see above
-        return None
-
-
 def _say_no_native_reader() -> None:
     """An install with no native reader of kernel files said once, on the server's start (``serve.no_native_reader``,
     its library loaded in a fresh interpreter): nothing where it has one."""
@@ -1385,29 +1392,24 @@ def _say_no_native_reader() -> None:
 def main(argv: list[str] | None = None, *, port: int | None = None, foreground: bool = False,
          rotated: bool = False) -> int:
     """Run the viewer service here. ``port``: the HTTP port it must take (``cad server start --port``, which hands a server
-    it starts ``--port N`` in ``argv``, with ``--starter PID``, the command that started it: ``_restarted``);
-    ``foreground`` (``cad server start --foreground``): its HTTP server bound
+    it starts ``--port N`` in ``argv``, with ``--starter PID``, the command that started it, which earlier releases'
+    clients pass too and nothing reads now); ``foreground`` (``cad server start --foreground``): its HTTP server bound
     before anything else, so a port another process holds fails the command at once (``bind``). One started
     detached binds on the first request that serves, which may name its own port (``cad viewer --port``) -- but where
     the server it replaced served pages (``resumed``), it serves them there at once, as one in the foreground does,
     unless a port is named (``Service.resume``). The release it starts as is recorded (``started``). It starts none
     while cad's own update switches away from this release (``_leaving``): the next server is the update's to start.
-    Where cad's own update is due, a detached start is that update (``_restarted``), begun before this server serves
-    anything, and stands aside for it so; a start in the foreground, or one that names its port (``cad
-    server start --port``: the person's word for where this server serves, which the next release's server the
-    update starts would not take), is the person's own, and starts as it is: the update waits for a later start, or a
-    person's ask."""
+    Its start never becomes an update: cad's own update begins from the hourly check (``update_check``), which this
+    service starts as it starts and tends, and restarts it once no page is in view."""
     from cad.engine.serve import Pressure
 
-    starter = None
     if argv:
         from cad_server._internal.cli_parser import parser
 
         named = parser("cad server start")
         named.add_argument("--port", type=int)
-        named.add_argument("--starter", type=int)
-        given = named.parse_args(argv)
-        port, starter = given.port, given.starter
+        named.add_argument("--starter", type=int)  # an earlier release's client names its starter: read no more
+        port = named.parse_args(argv).port
     try:
         Pressure.override(os.environ)
     except ValueError as error:  # refused at the start, in its one line, before anything is held
@@ -1416,12 +1418,6 @@ def main(argv: list[str] | None = None, *, port: int | None = None, foreground: 
     bytecode(os.environ)  # its own (``client.start`` set it), or made here: a service run in the foreground
     sys.pycache_prefix = os.environ.get("PYTHONPYCACHEPREFIX") or None
     sys.dont_write_bytecode = sys.pycache_prefix is None
-    if not foreground and port is None:
-        begun = _restarted(starter)
-        if begun is not None:
-            named = "the newest release" if begun["release"] == "latest" else f"cad {begun['release']}"
-            print(f"cad: {named} is out, so this start updates cad to it: its server starts in a moment",
-                  file=sys.stderr)
     if _leaving():
         # cad's own update is between the server it stopped and the next release's: this one starts none in its
         # place, as where another service is up, and its starter waits for the server that answers (``client.start``).

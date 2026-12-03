@@ -29,7 +29,7 @@ import cad_server
 from cad.engine import client
 from cad.engine.previous import version
 from cad_server import updates
-from cad_server._internal import auto_update, auto_update_helper as helper
+from cad_server._internal import auto_update, auto_update_helper as helper, update_check
 from cad_server.cli import auto_update as command, plugin as plugin_command
 from tests.python.support.agent_apps import a_home_of_its_own
 
@@ -37,8 +37,8 @@ RECEIPT = '[tool]\nrequirements = [{ name = "cad" }]\nentrypoints = [{ name = "c
 
 # A process the switch spares, run by its own command up to the moment the worker runs uv, where it prints the compiled
 # modules it has loaded from the environment's site-packages (``WorkerTest``): ``update``, ``cad update`` waiting on the
-# worker; ``start``, a ``cad server start`` standing by while the update switches away from its release; ``daemon``,
-# the server whose start becomes the update, beginning it. Only what reaches a server, the record or uv is stood in for.
+# worker; ``start``, a ``cad server start`` standing by while the update switches away from its release; ``check``,
+# the hourly check beginning it. Only what reaches a server, the record or uv is stood in for.
 SPARED = """import importlib.machinery, json, os, site, sys, sysconfig, types
 from unittest import mock
 
@@ -60,15 +60,17 @@ from cad_server._internal import auto_update
 from cad.engine import client
 
 which = sys.argv[1]
-if which == "daemon":
-    from cad_server.engine import service
+if which == "check":
+    from cad_server import updates
+    from cad_server._internal import update_check
 
-    def restart(**_options):
+    def trigger(*_arguments, **_options):
         compiled()
         return {"release": "9.9.9"}
 
-    with mock.patch.object(auto_update, "restart", restart), mock.patch.object(auto_update, "leaving", lambda *_: True):
-        code = service.main([])
+    with mock.patch.object(updates, "feed"), mock.patch.object(auto_update, "due", return_value=object()), \
+            mock.patch.object(auto_update, "trigger", trigger):
+        code = update_check.main()
 else:
     import cad_server.cli as cli
     from cad_server.cli import update
@@ -113,6 +115,13 @@ def built(uv, timeout=None):
     return named, 0, f"cad {named}\n"
 
 
+class Phases(list):
+    """The phases an attempt's record was given (``Beat.mark``'s stand-in), its other fields left out."""
+
+    def append(self, phase=None, **_more) -> None:
+        super().append(phase)
+
+
 class Case(unittest.TestCase):
     def setUp(self) -> None:
         self.tmp = Path(tempfile.mkdtemp()).resolve()
@@ -141,6 +150,8 @@ class Case(unittest.TestCase):
                       # The uv the update runs is the stand-in on PATH; its build of the worker's environment stood in
                       # (``built``).
                       mock.patch.object(updates, "checking", return_value=True),
+                      # No command run here starts the hourly check's process (``UpdateCheckTest`` runs it).
+                      mock.patch.object(update_check, "begin", return_value=False),
                       mock.patch.object(auto_update, "build", side_effect=built)):
             patch.start()
             self.addCleanup(patch.stop)
@@ -757,6 +768,13 @@ class ScheduleTest(Case):
             patch.start()
             self.addCleanup(patch.stop)
 
+    def check(self) -> bool:
+        """The hourly check run as its process runs it (``update_check.main``): whether it began an attempt."""
+        before = auto_update.last()
+        self.assertEqual(update_check.main(), 0)
+        found = auto_update.last()
+        return found is not None and found != before
+
     def ended(self) -> None:
         """The attempt just begun, ended by its helper at once: failed, the network down."""
         auto_update._keep(self.state / auto_update.RECORD, {**auto_update.last(), "outcome": "failed",
@@ -770,7 +788,7 @@ class ScheduleTest(Case):
         while self.clock[0] < until:
             for version in servers:
                 with mock.patch.object(cad_server, "__version__", version):
-                    if auto_update.restart():
+                    if self.check():
                         found = auto_update.last()
                         begun.append((version, found["wanted"], (found["at"] - self.START) / auto_update.HOUR,
                                       found["tries"]))
@@ -1124,7 +1142,7 @@ class HelperCommandTest(Case):
                          "the state folder, the same for everything it runs")
         self.assertEqual(options["start_new_session" if os.name != "nt" else "creationflags"],
                          True if os.name != "nt" else 0x08000000 | 0x00000200 | 0x01000000)  # and out of the app's job
-        self.assertEqual((auto_update.last()["outcome"], auto_update.last()["phase"]), ("underway", "switching"))
+        self.assertEqual((auto_update.last()["outcome"], auto_update.last()["phase"]), ("underway", "waiting"))
         self.assertEqual(json.loads(line[-1])["prefix"], str(self.tool), "the environment it updates, from outside")
         (self.state / auto_update.RECORD).unlink()
         with mock.patch.object(auto_update.subprocess, "Popen", side_effect=OSError("no such file")):
@@ -1195,19 +1213,21 @@ class HelperCommandTest(Case):
             self.assertIsNone(auto_update.underway())
             self.assertEqual(auto_update.event(found)["outcome"], "current")
 
-    def test_the_attempt_beats_while_uv_builds_so_a_start_stands_aside_however_long_the_build_takes(self) -> None:
+    def test_the_attempt_beats_while_uv_builds_so_it_is_never_taken_for_lost_however_long_the_build_takes(self) -> None:
         """uv's build of the newest cad can take minutes (a slow connection, a cold cache), and no worker runs yet to
-        beat: the trigger beats over the record meanwhile, so ``leaving`` holds and no server of the release being
-        left starts into the environment, and it stops beating once the build has ended."""
+        beat: the trigger beats over the record meanwhile, so the attempt stays underway (``underway``) and no second
+        begins, and it stops beating once the build has ended. Waiting, it keeps no viewer from starting
+        (``leaving``): only a switch does."""
         seen: dict = {}
 
         def slow(uv, timeout=None):
             kept = auto_update.last()
-            # Two and a half minutes into the build, by the record: past ``LEAVING_SECONDS`` with no beat.
-            auto_update._keep(self.state / auto_update.RECORD, {**kept, "beat": kept["at"] - 160})
-            seen["lapsed"] = auto_update.leaving()
+            # Twenty-one minutes into the build, by the record: past ``LOST_SECONDS`` with no beat.
+            auto_update._keep(self.state / auto_update.RECORD, {**kept, "beat": kept["at"] - 21 * 60})
+            seen["lapsed"] = auto_update.underway() is not None
             seen["beating"].mark()  # what the beat does each minute
-            seen["leaving"], seen["phase"] = auto_update.leaving(), auto_update.last()["phase"]
+            seen["underway"], seen["leaving"] = auto_update.underway() is not None, auto_update.leaving()
+            seen["phase"] = auto_update.last()["phase"]
             return "0.2.0", 0, "cad 0.2.0\n"
 
         beating = auto_update._beating
@@ -1221,8 +1241,8 @@ class HelperCommandTest(Case):
         with mock.patch.object(auto_update.subprocess, "Popen"), mock.patch.object(auto_update, "build", side_effect=slow), \
                 mock.patch.object(auto_update, "_beating", side_effect=started):
             self.assertTrue(auto_update.trigger("0.2.0"))
-        self.assertEqual((seen["lapsed"], seen["leaving"], seen["phase"]), (False, True, "switching"),
-                         "without a beat a start would no longer stand aside; with it, it does")
+        self.assertEqual((seen["lapsed"], seen["underway"], seen["leaving"], seen["phase"]),
+                         (False, True, False, "waiting"), "without a beat it would be lost; with it, it is underway")
         seen["stop"].assert_called_once_with()
         self.assertFalse(seen["beating"].thread.is_alive(), "no beat of the trigger's once the worker has the attempt")
 
@@ -1292,8 +1312,10 @@ class WorkerTest(unittest.TestCase):
         self.gone = True  # whether a server stopped goes within the bound
         self.ran: list[list[str]] = []
         self.calls: list[tuple] = []
-        self.phases: list[str] = []
+        self.phases: list[str] = Phases()
+        self.visible = 0  # the pages of the viewer in view
         for patch in (mock.patch.object(helper, "answering", side_effect=self._answering),
+                      mock.patch.object(helper, "visible", side_effect=lambda: self.visible),
                       mock.patch.object(client, "sweep", side_effect=self._sweep),
                       mock.patch.object(auto_update, "installed", side_effect=lambda prefix=None: self.installed),
                       # The worker runs from the release in uv's cache, never from the environment it updates.
@@ -1305,7 +1327,7 @@ class WorkerTest(unittest.TestCase):
         for name in [name for name in os.environ if name.startswith(("UV_", "SSL_CERT_"))]:  # this computer's
             del os.environ[name]
         os.environ.update(XDG_CONFIG_HOME=str(self.tmp / "config"), XDG_CONFIG_DIRS=str(self.tmp / "config"),
-                          HOME=str(self.tmp))
+                          HOME=str(self.tmp), CAD_ENGINE_DIR=str(self.tmp / "engine"))
 
     # --- the stand-ins -------------------------------------------------------------------------------------------
 
@@ -1807,18 +1829,18 @@ class WorkerTest(unittest.TestCase):
 
     def test_the_processes_the_switch_spares_have_loaded_nothing_compiled_when_uv_runs(self) -> None:
         """On Windows the switch leaves three processes of the environment running while uv upgrades it (``spared``):
-        the ``cad update`` that waits on the worker, the ``cad server start`` whose start became the update, and the
-        server process that began it there. A compiled module one of them had loaded (numpy's or Pillow's ``.pyd``)
+        the ``cad update`` that waits on the worker, a ``cad server start`` standing by for the next viewer, and the
+        hourly check that began it (``update_check``). A compiled module one of them had loaded (numpy's or Pillow's ``.pyd``)
         could not be deleted, and would stop uv midway where that package changes. Each runs here by its real command
-        (``cad_server.cli.main``, the daemon's ``main``) up to the moment the worker runs uv -- ``cad update`` waiting on
-        it (``update.look``), ``cad server start`` standing by for the next server (``auto_update.leaving``), the
-        server beginning the update (``auto_update.restart``) -- with the server, the update's own steps and uv out of
+        (``cad_server.cli.main``, ``update_check.main``) up to the moment the worker runs uv -- ``cad update`` waiting
+        on it (``update.look``), ``cad server start`` standing by for the next server (``auto_update.leaving``), the
+        check beginning the update (``auto_update.trigger``) -- with the server, the update's own steps and uv out of
         the picture, and says which compiled modules it has loaded from the environment's site-packages: none."""
         from tests.python.support.paths import SOURCE_PATH
 
         engine = Path(tempfile.mkdtemp(prefix="eng-"))
         self.addCleanup(shutil.rmtree, engine, ignore_errors=True)
-        for spared in ("update", "start", "daemon"):
+        for spared in ("update", "start", "check"):
             with self.subTest(spared):
                 done = subprocess.run([sys.executable, "-c", SPARED, spared], capture_output=True, text=True,
                                       timeout=120, cwd=str(self.tmp),
@@ -1855,7 +1877,9 @@ class WorkerTest(unittest.TestCase):
         with mock.patch.object(helper, "update", side_effect=KeyError("requirement")):
             helper.main(self.told)
         found = json.loads(record.read_text(encoding="utf-8"))
-        self.assertEqual({**found, "beat": 1.0}, {**kept, "cause": "helper_crash", "detail": "KeyError: 'requirement'"})
+        self.assertEqual({**found, "beat": 1.0}, {**kept, "cause": "helper_crash", "detail": "KeyError: 'requirement'",
+                                                  "phase": "waiting"},
+                         "waiting from its first moment, whatever an earlier release's claim kept")
         self.assertIn("the worker stopped with an error", Path(self.told["log"]).read_text(encoding="utf-8"))
         self.assertEqual(auto_update.event({**found, "at": 0.0, "beat": 0.0})["cause"], "helper_crash")
 
@@ -2374,30 +2398,20 @@ class JoinTest(unittest.TestCase):
 
 
 class FailedStartTest(Case):
-    def test_a_start_that_fails_still_updates_and_says_so_before_it_gives_up(self) -> None:
+    def test_a_start_that_fails_says_so_and_begins_no_update(self) -> None:
+        """A viewer that does not start is said so and nothing more: no update follows from it (an earlier release
+        updated where its start failed; the hourly check begins one now, outside any start)."""
         from cad_server.cli import server
 
         err = io.StringIO()
-        with self.feed("0.2.0") as feed, \
+        with self.feed("0.2.0"), \
                 mock.patch.object(client, "start", side_effect=ConnectionError("the engine server did not start")), \
-                mock.patch.object(auto_update, "trigger", return_value={"release": "0.2.0"}) as trigger, \
+                mock.patch.object(auto_update, "trigger") as trigger, \
                 redirect_stderr(err), redirect_stdout(io.StringIO()):
             code = server.main(["start"])
         self.assertEqual(code, 1)
-        trigger.assert_called_once_with("0.2.0", waiting=None)
-        self.assertEqual(feed.call_args.kwargs, {"fetch": True}, "the feed read where it is due: no server reads it")
-        self.assertEqual(err.getvalue().splitlines(), ["cad: updating cad to 0.2.0, then starting its viewer",
-                                                       "cad server start: the engine server did not start"])
-        err = io.StringIO()
-        with self.feed("1.0.0"), \
-                mock.patch.object(client, "start", side_effect=ConnectionError("the engine server did not start")), \
-                mock.patch.object(auto_update, "trigger", return_value={"release": "latest"}) as trigger, \
-                redirect_stderr(err), redirect_stdout(io.StringIO()):
-            server.main(["start"])
-        trigger.assert_called_once_with("1.0.0", waiting=None)
-        self.assertEqual(err.getvalue().splitlines()[0],
-                         "cad: updating cad to the newest release, then starting its viewer",
-                         "an attempt whose record names no release yet")
+        trigger.assert_not_called()
+        self.assertEqual(err.getvalue().splitlines(), ["cad server start: the engine server did not start"])
 
 class AskedTest(Case):
     """``cad update`` as the server judges it (``auto_update.asked``) and begins it (``begin``): PyPI asked now, and
@@ -2554,9 +2568,8 @@ class ButtonTest(Case):
 
 
 class StartTest(Case):
-    """cad updates itself at a person's ask and as the server starts, where the feed as last read calls for an update
-    (``restart``: the start becomes the update), never at a tending; the tries' schedule holds back a release that
-    keeps failing at each start. On a clock of the test's own; the worker stands in (``Popen``)."""
+    """cad updates itself at a person's ask and by the hourly check (``update_check.main``), never as a viewer starts
+    nor in a tending's own process; the tries' schedule holds back a release that keeps failing. On a clock of the test's own; the worker stands in (``Popen``)."""
 
     T0 = 1_000_000.0
 
@@ -2568,7 +2581,7 @@ class StartTest(Case):
         self.counted: list[dict] = []
         for patch in (mock.patch.object(auto_update.time, "time", lambda: self.clock[0]),
                       mock.patch.object(auto_update.subprocess, "Popen", self.popen),
-                      mock.patch.object(updates, "feed", side_effect=lambda fetch=False: self.known),
+                      mock.patch.object(updates, "feed", side_effect=lambda **_options: self.known),
                       mock.patch("cad_server.analytics.update", side_effect=lambda **kw: self.counted.append(kw))):
             patch.start()
             self.addCleanup(patch.stop)
@@ -2576,54 +2589,54 @@ class StartTest(Case):
     def told(self) -> dict:
         return json.loads(self.popen.call_args.args[0][-1])
 
-    def test_the_server_s_start_is_the_update_unless_it_is_the_person_s_own_or_updates_are_off(self) -> None:
+    def check(self) -> dict | None:
+        """The hourly check run as its process runs it (``update_check.main``): the attempt it began, or None."""
+        from cad_server._internal import update_check
+
+        before = self.popen.call_count
+        self.assertEqual(update_check.main(), 0)
+        return auto_update.last() if self.popen.call_count > before else None
+
+    def test_a_viewer_s_start_is_never_the_update_and_an_earlier_starter_s_line_still_starts_it(self) -> None:
+        """Whoever starts it, a person or a command, with an earlier release's ``--starter`` or without: the viewer
+        starts, and no update is begun by its start."""
         from cad_server.engine import service
 
         err = io.StringIO()
-        with mock.patch.object(service, "lock", return_value=None) as lock, redirect_stderr(err):
-            self.assertEqual(service.main([], foreground=True), 0, "a person's own server: started as it is")
-            self.assertEqual(service.main(["--port", "4321"]), 0, "a port named: the person's, started as it is")
-            auto_update.change(False)
+        with mock.patch.object(service, "lock", return_value=None) as lock, \
+                mock.patch.object(service, "_check") as check, redirect_stderr(err):
+            self.assertEqual(service.main([], foreground=True), 0, "a person's own viewer")
+            self.assertEqual(service.main(["--port", "4321"]), 0, "a port named")
             self.assertEqual(service.main([]), 0)
-            auto_update.change(True)
-        self.assertEqual((lock.call_count, auto_update.last(), self.popen.call_count), (3, None, 0))
-        # The command that started this server (``client._spawn``'s ``--starter``) waits for the next one: the update
-        # is told to leave it running, whoever the daemon's parent is (inside a Windows app package, Task Scheduler).
-        with mock.patch.object(service, "lock", side_effect=AssertionError("no lock is taken")), redirect_stderr(err), \
-                mock.patch.object(auto_update, "spared", wraps=auto_update.spared) as spared:
-            self.assertEqual(service.main(["--starter", "4242"]), 0,
-                             "it stands aside: the update's worker starts the next server")
-        spared.assert_called_once_with(4242)
-        begun = auto_update.last()
-        self.assertEqual((begun["outcome"], begun["phase"], begun["asked"], self.popen.call_count),
-                         ("underway", "switching", False, 1))
-        self.assertIn("cad 0.2.0 is out, so this start updates cad to it", err.getvalue())
+            self.assertEqual(service.main(["--starter", "4242"]), 0, "the line an earlier release's client runs")
+        self.assertEqual((lock.call_count, auto_update.last(), self.popen.call_count), (4, None, 0))
+        check.assert_not_called()  # the lock stood in returns before the service runs: the start itself begins none
+
+    def test_the_check_begins_the_update_and_a_release_that_keeps_failing_is_tried_by_the_schedule_alone(self) -> None:
+        begun = self.check()
+        self.assertEqual((begun["outcome"], begun["phase"], begun["asked"]), ("underway", "waiting", False))
         told = self.told()
         self.assertEqual((told["target"], told["start"], told["asked"]), ("0.2.0", True, False))
-        self.assertTrue(auto_update.switching() and auto_update.leaving(), "a start meanwhile stands aside")
-        with mock.patch.object(service, "lock", side_effect=AssertionError("no lock is taken")):
-            self.assertEqual(service.main([]), 0, "a start again meanwhile stands aside too, and begins none")
-        self.assertEqual((auto_update.last(), self.popen.call_count), (begun, 1))
-
-    def test_a_release_that_keeps_failing_at_each_start_is_tried_by_the_schedule_alone(self) -> None:
-        begun = auto_update.restart()
+        self.assertFalse(auto_update.switching() or auto_update.leaving(), "a viewer's start meanwhile starts it")
         auto_update._keep(self.state / auto_update.RECORD, {**begun, "outcome": "failed", "cause": "in_use",
                                                             "ended": self.clock[0] + 30})
         self.clock[0] += 120
-        self.assertIsNone(auto_update.restart(), "the next start within the hour begins none")
+        self.assertIsNone(self.check(), "the next check within the hour begins none")
         self.clock[0] = begun["at"] + auto_update.HOUR + 1
-        again = auto_update.restart()
+        again = self.check()
         self.assertEqual((again["release"], again["tries"]), ("0.2.0", 2))
         self.assertEqual(self.popen.call_count, 2)
+        auto_update.change(False)
+        self.clock[0] = again["at"] + 2 * auto_update.DAY
+        self.assertIsNone(self.check(), "automatic updates off: the feed is read, and nothing is installed")
 
-    def test_a_tending_reads_the_feed_and_begins_no_update(self) -> None:
-        self.assertFalse(hasattr(auto_update, "tend"), "no update in the background")
+    def test_a_tending_starts_the_check_and_begins_no_update_itself(self) -> None:
+        self.assertFalse(hasattr(auto_update, "tend"), "no update in the tending's own process")
         from cad_server.engine import service
 
         source = Path(service.__file__).read_text(encoding="utf-8")
         tending = source.split("    def tend(self) -> None:", 1)[1].split("\n    def ", 1)[0]
-        self.assertIn("updates.refresh()", tending)
-        self.assertNotIn("auto_update.restart(", tending)
+        self.assertIn("_check()", tending)
         self.assertNotIn("auto_update.trigger(", tending)
 
     def test_a_server_tidies_once_as_it_starts_and_never_while_an_update_is_underway(self) -> None:

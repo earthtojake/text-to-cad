@@ -37,7 +37,9 @@ it, looked at with no lock held, and what was found published under it again, th
 winning (``_Looked``). A change it is told of (``poke``, ``refresh``, ``refresh_home``) wakes its thread at once.
 
 A stream marks its documents watched while it is open, for every kind (``serve.Server.watch``: law 18, a watched
-model keeps its worker; a browser page's stream shows its documents there, ``in_page``).
+model keeps its worker; a browser page's stream shows its documents there, ``in_page``). The browser pages' streams
+open now are counted (``pages``): a page holds its stream while it is shown alone, so the count is the pages in view,
+which cad's own update waits on before it restarts the viewer (the viewer service's ``status``, ``visible``).
 """
 from __future__ import annotations
 
@@ -202,6 +204,8 @@ class Watcher:
         self.written = notes_written()
         self.closed = False
         self.thread: threading.Thread | None = None
+        # The browser pages' streams open now (``Subscription``): the pages in view (see the module).
+        self.pages = 0
 
     @classmethod
     def of(cls, server: Any) -> "Watcher":
@@ -580,10 +584,16 @@ class Subscription:
         if watcher.server is not None:
             for ident in self.idents:
                 watcher.server.watch(ident, self.page)
+        if self.page:
+            with watcher.lock:
+                watcher.pages += 1
         return self
 
     def __exit__(self, *_exc: Any) -> None:
         watcher = self.watcher
+        if self.page:
+            with watcher.lock:
+                watcher.pages -= 1
         if watcher.server is not None:
             for ident in self.idents:
                 watcher.server.unwatch(ident, self.page)

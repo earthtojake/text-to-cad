@@ -19,6 +19,11 @@ release is refused in one line, but one that finds none, or an older one, while 
 waits for the next (``client.SWITCHING``). The server's own commands are not held to it (``_ANY_RELEASE``). Every
 command's client launches no server while cad's own update switches away from its release (``client.LEAVING``).
 
+Every command holds the lock cad's own update switches under, shared, while it runs (``_in_use``,
+``cad_server._internal.in_use``), so the update replaces cad's files only once no command runs; and, but help, a
+report and the commands that never do (``_UNCHECKED``), starts the hourly check for a newer release where it is due,
+detached and never waited on (``cad_server._internal.update_check``).
+
 A command whose words a person reads says, once, what CAD sends by default (``_tell``), and, after its own output and
 at most once a day, that this cad has stayed behind a release though it updates itself (``_behind``), and
 each of the project's notices for this cad (``_notices``, ``cad_server.notices``): each one line on stderr, never in a
@@ -282,9 +287,10 @@ def _standard_streams() -> None:
 
 
 def main(argv: list[str] | None = None) -> int:
+    whole = argv is None  # this process's own command line: one it may run again (``_in_use``)
     argv = list(sys.argv[1:] if argv is None else argv)
     try:
-        code = _main(argv)
+        code = _main(argv, whole=whole)
         if sys.stdout is not None:
             sys.stdout.flush()  # here, not as Python exits, where a closed pipe could only be complained about
         return code
@@ -338,7 +344,7 @@ def _output_failed(error: OSError, stream: object, prog: str) -> int:
     return 128 + signal.SIGPIPE if closed and hasattr(signal, "SIGPIPE") else 1
 
 
-def _main(argv: list[str]) -> int:
+def _main(argv: list[str], *, whole: bool = False) -> int:
     _standard_streams()
 
     if not argv or argv[0] in {"-h", "--help"}:
@@ -365,6 +371,20 @@ def _main(argv: list[str]) -> int:
 
     # Help does no work: it writes nothing and says nothing but the help. Nor does a report (`cad doctor`).
     helping = _asks_help(command, rest) or command in _READ_ONLY
+    held = _in_use(command, whole)
+    try:
+        if not helping and command not in _UNCHECKED:
+            from cad_server._internal import update_check
+
+            update_check.begin()
+        return _command(command, entry, rest, helping)
+    finally:
+        if held is not None:
+            held.release()
+
+
+def _command(command: str, entry: tuple[str, str], rest: list[str], helping: bool) -> int:
+    """The command run, with what is said before and after it (see the module)."""
     # What a command says, once and before its work, is what CAD sends by default (`cad_server/analytics.py`)
     # -- to a person: an answer in JSON is a program's, so the notice waits for a later run a person reads, and
     # nothing is sent by default until it is said.
@@ -400,6 +420,31 @@ def _main(argv: list[str]) -> int:
         _behind()
         _notices()
     return code
+
+
+def _in_use(command: str, whole: bool):
+    """This command's hold on the lock cad's own update switches under (``in_use.hold``), but for the commands that
+    never hold it (``in_use.UNHELD``) and those the update's worker runs (``auto_update.WORKER_ENV``): None where
+    nothing is held. One that waited for the update's switch to end runs again from its start on macOS and Linux
+    (``whole``: this process's own command line), so all of it runs on the release the switch installed and none of
+    it on files of two releases; on Windows the switch stops every process of cad's environment, a command waiting
+    among them."""
+    from cad_server._internal import in_use
+    from cad_server._internal.auto_update import WORKER_ENV
+
+    if command in in_use.UNHELD or os.environ.get(WORKER_ENV) is not None:
+        return None
+    waited: list[bool] = []
+    held = in_use.hold(waiting=lambda: waited.append(True))
+    if waited and held is not None and whole and os.name != "nt":
+        held.release()
+        try:
+            sys.stdout.flush()
+            sys.stderr.flush()
+            os.execv(sys.executable, [sys.executable, *sys.orig_argv[1:]])
+        except OSError:
+            return in_use.hold()
+    return held
 
 
 def _stand_by(client) -> None:
@@ -477,6 +522,10 @@ _ANY_RELEASE = frozenset({"server", "mcp", "doctor", "cache", "update", "plugin"
 _UNTOLD = frozenset({"server", "mcp", "telemetry", "setup", "plugin", "run", "requirement"})
 # Commands that only report, and so write nothing a command's run writes (``_tell``).
 _READ_ONLY = frozenset({"doctor"})
+# Commands that never start the hourly check for a newer release (``update_check.begin``), beside help and
+# ``_READ_ONLY``: `mcp`, which agent apps start from an environment of their own (the viewer it starts checks); `update`,
+# which asks PyPI itself; and `setup`, the bridge's.
+_UNCHECKED = frozenset({"mcp", "update", "setup"})
 # Commands that never say this cad has stayed behind (``_behind``), nor a notice (``_notices``), beside those never
 # told (``_UNTOLD``): `update`, which updates it, and `doctor`, which says both in its report; `server` and `mcp`,
 # whose output a program reads; and `setup`, which no person reads.

@@ -220,32 +220,30 @@ class UpdatesTest(unittest.TestCase):
         self.assertEqual(json.loads((self.tmp / updates.FILE).read_text(encoding="utf-8"))["feed"], answer)
 
     def test_nothing_is_checked_when_turned_off_in_ci_or_for_a_development_build(self) -> None:
+        from cad_server._internal import update_check
+
         self.just_read(FEED)
         for values in ({"CAD_UPDATE_CHECK": "0"}, {"CI": "true"}, {"CAD_INSTALLATION_VERSION": "0.8.1-dev.1"}):
-            with self.subTest(values=values), mock.patch.dict(os.environ, values):
+            with self.subTest(values=values), mock.patch.dict(os.environ, values), \
+                    mock.patch.object(time, "time", return_value=time.time() + 2 * updates.CHECK_SECONDS):
                 asked: list[str] = []
-                updates.feed(now=time.time() + 2 * updates.CHECK_SECONDS, get=asked.append)
-                self.assertEqual((asked, updates.refresh()), ([], None))
+                started: list[list[str]] = []
+                updates.feed(get=asked.append)
+                self.assertEqual((asked, update_check.begin(start=started.append), started), ([], False, []))
 
-    def test_nothing_waits_on_the_feed(self) -> None:
-        # A feed that is due is read in the background, and whatever asks meanwhile is told the feed as last read:
-        # offline or slow, nothing waits.
-        (self.tmp / updates.FILE).write_text(json.dumps({"checked": 0, "feed": FEED}), encoding="utf-8")
-        reading, answer = threading.Event(), threading.Event()
-
-        def get(url: str, *_how) -> dict:
-            reading.set()
-            answer.wait(30)
-            return pypi_answer("0.9.1") if url.endswith("/cad/") else {"notices": []}
-
-        with mock.patch.object(updates, "_get", get), mock.patch.object(updates, "_get_within", get):
-            thread = updates.refresh()
-            self.assertTrue(reading.wait(30))
-            self.assertEqual(updates.feed(fetch=False)["latest"], "0.9.0")
-            self.assertIsNone(updates.refresh(), "an hour's read is not asked for twice")
-            answer.set()
-            thread.join(30)
-        self.assertEqual(updates.feed(fetch=False)["latest"], "0.9.1")
+    def test_the_hour_is_taken_once_and_what_was_read_is_kept(self) -> None:
+        """``claim``: due an hour after the last ask (or never asked), taken by one, then not due within the hour;
+        the feed as last read kept as it was, for the check to read again."""
+        path = self.tmp / updates.FILE
+        self.assertTrue(updates.due(now=1_000.0, path=path), "never asked: due")
+        self.assertTrue(updates.claim(now=1_000.0, path=path))
+        self.assertFalse(updates.claim(now=1_000.0 + updates.CHECK_SECONDS - 1, path=path), "within the hour")
+        self.assertFalse(updates.due(now=1_000.0 + updates.CHECK_SECONDS - 1, path=path))
+        path.write_text(json.dumps({"checked": 1_000.0, "feed": FEED}), encoding="utf-8")
+        self.assertTrue(updates.claim(now=1_000.0 + updates.CHECK_SECONDS, path=path), "an hour on")
+        self.assertEqual(json.loads(path.read_text(encoding="utf-8")),
+                         {"checked": 1_000.0 + updates.CHECK_SECONDS, "feed": FEED})
+        self.assertEqual(updates.asked(path=path), 1_000.0 + updates.CHECK_SECONDS)
 
     def test_no_command_reads_the_feed_or_says_a_newer_release_is_out(self) -> None:
         # A server reads the feed, in the background, for cad's own update, which is silent: no command reads it, and

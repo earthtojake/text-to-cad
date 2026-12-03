@@ -8,9 +8,6 @@ Bare ``cad server`` (and ``cad server --port N``), which ran the server in this 
 0.11.11 told a person to run outside an agent's sandbox, runs nothing: it is answered in one line. ``cad server
 --rotate-token`` replaces the token, then runs the viewer here where none runs, as ``start --foreground`` does.
 
-A start that fails asks for cad's own update before it gives up (``auto_update.after_failed_start``): a release whose
-viewer cannot start still updates.
-
 On Windows a start that ran then names each uv folder in an app's private copy of AppData, a copy of cad that app
 runs instead of this one or uv's leftovers, to delete (``doctor.private_folders``): a line each, on stderr. It never
 deletes one.
@@ -89,17 +86,9 @@ def _start(args: argparse.Namespace, prog: str) -> int:
     if args.rotate_token:
         _rotate(args, prog.removesuffix(" start"))
     if args.command == "start" and not args.foreground:
-        from cad_server._internal import auto_update
         from cad_server.cli.doctor import private_folders
 
-        try:
-            print(client.start(args.port), flush=True)
-        except Exception:
-            target = auto_update.after_failed_start()
-            if target is not None:
-                print(f"cad: updating cad to {target}, then starting its viewer",
-                      file=sys.stderr, flush=True)
-            raise
+        print(client.start(args.port), flush=True)
         print("cad: builds no longer need a server; this started the viewer (`cad viewer` opens a page)",
               file=sys.stderr, flush=True)
         for line in private_folders():  # Windows: uv's folder in an app's private copy, named, never deleted

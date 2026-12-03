@@ -12,7 +12,9 @@ starts no server: an update typed with none running leaves none running. In a sh
 (``client._sandboxed``) it does not try, and says so in the one line ``client.SANDBOXED``. It never starts a server
 first to update through it.
 
-Then it waits for the update to end, saying once on stderr that cad is updating (``step``), and says how it ended (a
+Then it waits for the update to end, saying once on stderr that cad is updating (``step``), and once where it waits for
+the ``cad`` commands running to end first (a person's ask waits for no page, but replaces no file a command runs
+from: ``auto_update_helper.quiet``), and says how it ended (a
 failure: why, what to do and where its log is, ``ended``), as the server that answers afterwards tells it (``{"op":
 "update", "begin": false}``), else as the attempt's record in the state folder does; ``WAIT_SECONDS`` at most. cad's
 installer, uv, upgrades cad in place meanwhile, by the worker of the release it updates to, run from uv's
@@ -64,11 +66,10 @@ def build_parser(prog: str = DEFAULT_PROG) -> argparse.ArgumentParser:
     parser = command_parser(prog=prog, usage=f"%(prog)s [-h]\n       {prog} auto [{{status,on,off}}]",
                             description=(
         "cad installs every newer release by itself. `cad update` updates cad now to the newest release, even with "
-        "automatic updates off: cad asks PyPI, and uv, which installed it, upgrades cad in place. A cad "
-        "server that was running restarts "
-        "on it at once, stopping what is in flight; with none running, none is started. By itself, cad updates as "
-        "the server next starts once a newer release is out. `cad update auto` shows or changes whether cad updates "
-        "itself."))
+        "automatic updates off: cad asks PyPI, and uv, which installed it, upgrades cad in place once no cad command "
+        "runs. A viewer that was running restarts on it at once; with none running, none is started. By itself, cad "
+        "looks for a newer release every hour and updates once no cad command runs and no viewer page is in view. "
+        "`cad update auto` shows or changes whether cad updates itself."))
     commands = parser.add_subparsers(dest="command", metavar="{auto}")
     auto_update.arguments(commands.add_parser("auto", prog=f"{prog} auto",
                                               help="show or change whether cad updates itself: status, on, off",
@@ -181,15 +182,20 @@ def wait(looked: Callable[[], tuple[str | None, Any, Any, bool]], was: str, sinc
 
 
 def step(attempt: dict[str, Any], was: str, told_of: set[str], *, server: bool) -> None:
-    """The update underway, once its record says it is switching (its ``phase``), said once on stderr (``told_of``: what
-    was said), naming the release it is for."""
-    if "switching" in told_of or attempt.get("phase") != "switching":
+    """The update underway, once its record names its phase (waiting for nothing to be in use, or switching), said
+    once on stderr (``told_of``: what was said), naming the release it is for; then, once, where it waits for the
+    ``cad`` commands running to end (its ``quiet``)."""
+    if attempt.get("phase") not in ("waiting", "switching"):
         return
-    target = attempt.get("release")
-    named = "the newest release" if target in (None, "latest") else f"cad {target}"
-    told_of.add("switching")
-    print(f"cad: updating cad {was} to {named}" + (", then restarting the cad server" if server else ""),
-          file=sys.stderr, flush=True)
+    if "switching" not in told_of:
+        target = attempt.get("release")
+        named = "the newest release" if target in (None, "latest") else f"cad {target}"
+        told_of.add("switching")
+        print(f"cad: updating cad {was} to {named}" + (", then restarting the cad server" if server else ""),
+              file=sys.stderr, flush=True)
+    if attempt.get("phase") == "waiting" and attempt.get("quiet") == "commands" and "commands" not in told_of:
+        told_of.add("commands")
+        print("cad: the update waits for the cad commands running now to end", file=sys.stderr, flush=True)
 
 
 def log_line() -> str:

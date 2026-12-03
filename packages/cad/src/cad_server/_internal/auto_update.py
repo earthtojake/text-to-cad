@@ -9,8 +9,8 @@ back. Every update is forward only: none begins unless the newest release uv fin
 (``base.find_uv``) runs ``uv tool upgrade cad`` on its tool, its receipt keeping its own requirements (a range a
 person or an earlier release wrote there still holds: it is uv's to keep). What cad adds is what makes that safe where processes run cad, which on Windows hold its files (the installer
 downloads and prepares the release before it changes the environment, so a download that fails leaves cad as it was):
-the server stopped, on Windows every other process of the environment stopped and its ``cad`` command moved aside,
-the upgrade, a check that the release runs, the release before again where it does not, and, where that leaves no cad
+the moment nothing is in use waited for (no ``cad`` command running, no viewer page in view: ``quiet``), the viewer
+stopped, on Windows every other process of the environment stopped and its ``cad`` command moved aside, the upgrade, a check that the release runs, the release before again where it does not, and, where that leaves no cad
 that runs, the repair in one step: cad installed again whole, as the install command does. That work is the worker's (``auto_update_helper``), run from the release it updates to
 in uv's cache, never from the environment it replaces (``from_cache``): the newest release's code does the update.
 This module decides when it runs and keeps its record.
@@ -34,26 +34,26 @@ this one. PyPI's word is the sign that there is something to take, never what is
 WAIT_HOURS)`` hours, and no automatic attempt begins where ``DAILY`` began in the last day, of any release. The tries
 are kept by release (``tries``, ``TRIED``), so a newer release starts afresh and a server of another release never
 sets them back. One exception: a release an attempt at which ended ``start_failed`` (its server did not start, and
-the release before runs again), automatic or a person's own, is not tried again by itself (``given_up``): a server
-restarting for nothing once a day is worse than waiting for the next release; ``cad update`` still tries it. Not due either where the environment
-already holds ``wanted`` or newer while this older server runs (``stale``): ``cad server start`` replaces the server.
+the release before runs again), automatic or a person's own, is not tried again by itself (``given_up``): a viewer
+restarting for nothing once a day is worse than waiting for the next release; ``cad update`` still tries it. Not due
+either where the environment already holds ``wanted`` or newer while this older process runs (``stale``).
 Where an update is due and none can begin (``blocked``: no uv), the check counts it once for that release
 (``BLOCKED``).
 
-**When.** cad updates itself at two moments alone, never by how busy or idle the server is, so nothing that keeps
-talking to it can put an update off for ever, and no update runs in the background: a person's ask (``cad update``,
-and the viewer's button, ``button``, which is ``cad update``'s), and the server's start, where the check finds an
-update due by the feed as last read, never a network wait (``restart``: the start becomes the update,
-``cad_server.engine.service.main``, never for ``--foreground`` or ``--port``), and ``cad server start`` where the start
-failed, the feed read first where an hour has passed (``after_failed_start``): a release whose server cannot start
-still updates. The server's tending only reads the feed (``updates.refresh``). A server never restarted, whose person
-never asks, stays on the release it runs, the button showing the update and ``notice`` and ``cad doctor`` saying so.
-Nothing waits for what is in flight: the update stops the server at once, as ``cad server stop`` does, and a command
-it cuts short says cad updated itself while it ran.
+**When.** In the background, by one rule: any ``cad`` process outside a sandbox that finds the last check an hour old
+starts the hourly check, detached and never waited on, which reads PyPI and, where the check finds an update due,
+begins it (``cad_server._internal.update_check``; the viewer service, which stays up, repeats it every hour). And at
+once at a person's ask (``cad update``, and the viewer's button, ``button``, which is ``cad update``'s). No deadline: an
+update begun switches releases only when nothing is in use (``auto_update_helper.quiet``): no ``cad`` command running
+(the lock every command holds shared, ``in_use``), and, but at a person's ask, no viewer page in view (the viewer
+service's ``visible``). Its build workers are neither waited for nor stopped: they run from their scripts' own
+environments and end by themselves. With automatic updates off, the check still reads PyPI, so the button and
+``notice`` show a newer release, and only a person's ask updates.
 
 **The trigger** (``trigger``) begins the update in one step across processes (``_claim``, under the state folder's
 lock): where an attempt is underway none begins (an automatic update) or it is joined (``cad update``); else the
-attempt before counted where it was not, and this one kept as underway, its ``phase`` ``switching``. Then uv builds
+attempt before counted where it was not, and this one kept as underway, its ``phase`` ``waiting`` (nothing switches
+yet; a person's ask that joins it marks it ``asked``, which stops its wait for pages). Then uv builds
 the environment of the newest release in its cache (``build``, ``cad@latest``, the attempt beating meanwhile,
 ``_beating``: where uv cannot, the attempt ends ``failed`` with uv's cause, and where what it finds is no newer than
 this release, ``current``, nothing touched either way), the record names the release uv built, and the worker starts
@@ -68,7 +68,8 @@ attempt is kept in the state folder (``RECORD``: ``release``, ``wanted``, ``from
 doctor`` and the viewer's update button (``button``) show, with the worker's log (``LOG``; the attempt before's
 ``LOG_BEFORE``; never sent). Every change of it that another process may make at the same moment holds the state
 folder's lock: the claim, the worker's beat, ``dismiss``, ``report``. While the
-worker switches releases (``switching``) a ``cad`` command that finds no server waits for the next
+worker switches releases (``switching``, the phase it keeps once nothing is in use) a ``cad`` command that finds no
+server waits for the next
 (``cad.engine.client.SWITCHING``), and a server of the release being left starts none in its place (``leaving``). A
 worker silent for ``LOST_SECONDS`` is taken for lost; should it wake, it writes no outcome over another attempt's
 record.
@@ -83,7 +84,8 @@ already), the tries, whether it was typed, and for a newer cad how the install c
 went (``plugin_catch_up.last``).
 
 **Asked for** (``cad update``, and the viewer's update button: the server judges it, ``asked``, and begins it at once,
-``begin``; with no server running, ``cad update`` itself, whose worker then starts none): PyPI asked now
+``begin``, or hurries the automatic attempt underway, which waits for no page from then on; with no server running,
+``cad update`` itself, whose worker then starts none): PyPI asked now
 (``updates.pypi``) for the newest release, chosen as the last read's answer is: where it names none newer, the answer
 says so and nothing begins. Neither the switch nor the schedule applies, and no automatic try is spent; where PyPI
 cannot be reached, the build runs all the same, and uv says what is newest.
@@ -123,7 +125,10 @@ WAIT_HOURS = 24  # the longest wait between two automatic tries of one release: 
 DAILY = 4  # the most attempts begun in a day, of every release, that an automatic one may begin beside
 KEPT = 8  # how many releases' tries are kept: the newest tried
 LOST_SECONDS = 20 * 60.0  # an attempt whose worker has not beaten for this long is lost (``believed``)
-LONGEST_SECONDS = 6 * HOUR  # nor is one believed underway this long after it began, whatever its beat says
+# Nor is one believed underway this long after it began switching (its ``switched``; one kept before it named none:
+# its begin), whatever its beat says. One that waits for nothing to be in use (``WAITING``) has no such bound: it waits
+# as long as a page is in view or a command runs, and beats meanwhile.
+LONGEST_SECONDS = 6 * HOUR
 RETRY_SECONDS = HOUR  # how long an attempt a release before the beat kept is believed underway
 # What the record names as the release of a typed update begun with no answer from PyPI, until uv has built it.
 LATEST = "latest"
@@ -140,7 +145,7 @@ INSTALLER = "uv"
 # contract every later release keeps: an older release starts a newer one's worker by it, and hands it ``told``
 # (``helper_command``), of which a worker may use any key and must need none an installed release does not send.
 HELPER = "cad_server._internal.auto_update_helper"
-# One update begun at a time in a process: the check and the trigger together (``restart``, ``begin``).
+# One update begun at a time in a process (``begin``).
 _BEGIN = threading.Lock()
 # What the worker's environment leaves out: anything that would point its Python, or what it runs, elsewhere.
 _UNSET = ("PYTHONPATH", "PYTHONHOME", "PYTHONEXECUTABLE", "__PYVENV_LAUNCHER__", "VIRTUAL_ENV")
@@ -761,15 +766,21 @@ def environ() -> dict[str, str]:
 
 
 BEGUN, UNDERWAY, NOT_YET = "begun", "underway", "not yet"  # what starting an update found (``_claim``)
+# The phases of an attempt underway, as its record keeps them: ``WAITING`` from its claim until nothing is in use
+# (uv's build, then the worker's wait: ``auto_update_helper.quiet``), ``SWITCHING`` while the worker switches releases,
+# ``REPAIRING`` while it installs cad again whole. Releases before this one read the last two alone, and wrote
+# ``SWITCHING`` from the claim.
+WAITING, SWITCHING, REPAIRING = "waiting", "switching", "repairing"
 
 
 def _claim(*, release: str, wanted: str, version: str, automatic: bool) -> tuple[str, dict[str, Any]]:
     """Starting an update, one step across processes, under the state folder's lock (see the module's trigger), in
-    this order. Where an attempt is underway, of whatever release (``underway``), ``(UNDERWAY, that attempt)``. Else,
+    this order. Where an attempt is underway, of whatever release (``underway``), ``(UNDERWAY, that attempt)``, marked
+    ``asked`` first where a person asks (not ``automatic``): its worker then waits for no page in view. Else,
     for an automatic update whose ``wanted`` is not to be tried now (``next_try``, ``given_up``: another process began
     one since the check), ``(NOT_YET, {})``; else the attempt before counted where it was not, as it stands (``event``,
-    ``wait`` false: this one takes its place in the record), and this one kept as underway, in its ``switching`` phase,
-    its worker's first beat its begin: ``(BEGUN, this attempt)``, and in the tries (``TRIED``) among the day's attempts
+    ``wait`` false: this one takes its place in the record), and this one kept as underway,
+    its worker's first beat its begin, in its ``WAITING`` phase: ``(BEGUN, this attempt)``, and in the tries (``TRIED``) among the day's attempts
     and, automatic, as one more try of ``wanted`` (a typed one spends none: its record's ``tries`` is the try it would
     be). The record is written first: where the tries are not, they count it from the record (``tries``). The time is
     read once the lock is held: read before, a process that waited for the lock would find the attempt the other began
@@ -784,6 +795,12 @@ def _claim(*, release: str, wanted: str, version: str, automatic: bool) -> tuple
         now = time.time()
         found = underway(now)
         if found is not None:
+            if not automatic and found.get("asked") is not True:
+                found = {**found, "asked": True}
+                try:
+                    _keep(folder / RECORD, found)
+                except OSError:
+                    pass  # joined all the same: its worker waits for the pages as it did
             return UNDERWAY, found
         book = tries(now)
         if automatic and (next_try(wanted, book, now) is not None or given_up(wanted, book)):
@@ -794,7 +811,7 @@ def _claim(*, release: str, wanted: str, version: str, automatic: bool) -> tuple
         entry = book["tried"].get(wanted) or {}
         count = entry.get("tries", 0) + 1
         kept = {"release": release, "wanted": wanted, "from": version, "at": now, "tries": count, "beat": now,
-                "outcome": "underway", "phase": "switching", "asked": not automatic}
+                "outcome": "underway", "phase": WAITING, "asked": not automatic}
         _keep(folder / RECORD, kept)
         if automatic:
             book["tried"][wanted] = {"tries": count, "first": entry.get("first", now), "at": now}
@@ -886,28 +903,6 @@ def _keep(path: Path, record: dict[str, Any]) -> None:
     write_bytes_atomic(path, json.dumps(record, sort_keys=True).encode("utf-8"))
 
 
-def restart(*, fetch: bool = False, waiting: int | None = None) -> dict[str, Any] | None:
-    """As the server starts (the start becomes the update, ``cad_server.engine.service.main``; ``after_failed_start``):
-    the automatic update begun where it is due (``due``: by PyPI as last read, ``fetch`` read first where an hour
-    has passed), under ``_BEGIN``. ``waiting``: the command whose start this is, which waits for the next server and
-    the switch leaves running (``spared``). The attempt begun (its record), or None. Never raises."""
-    try:
-        with _BEGIN:
-            found = due(fetch=fetch)
-            return trigger(found, waiting=waiting) if found is not None else None
-    except Exception:  # noqa: BLE001 - an update that cannot begin leaves cad as it is
-        return None
-
-
-def after_failed_start() -> str | None:
-    """``cad server start`` failed: the update begun where it is due, the feed read first where an hour has passed
-    (``restart``). What it updates to, in words (the release, or the newest release), or None."""
-    found = restart(fetch=True)
-    if found is None:
-        return None
-    return found["release"] if found["release"] != LATEST else "the newest release"
-
-
 # --- an update asked for: ``cad update`` ------------------------------------------------------------------------------
 
 NOT_THE_TOOL = ("the cad viewer running is not a global install of cad: run `cad stop`, then `cad viewer`, then "
@@ -958,7 +953,8 @@ def underway(now: float | None = None) -> dict[str, Any] | None:
 
 def believed(found: dict[str, Any], now: float) -> bool:
     """Whether the attempt ``found``, kept as underway, is underway still: its worker beat (``beat``, which it writes
-    every minute as it runs, ``auto_update_helper.Beat``) less than ``LOST_SECONDS`` ago, and it began less than
+    every minute as it runs, ``auto_update_helper.Beat``) less than ``LOST_SECONDS`` ago, and, past its wait for
+    nothing to be in use (``WAITING``, which has no bound), it began switching (``switched``, else its begin) less than
     ``LONGEST_SECONDS`` ago; one a release before the beat kept (no ``beat``), begun less than ``RETRY_SECONDS`` ago.
     Past that it is ``lost``. A clock set back counts as long ago."""
     at, beat = found.get("at"), found.get("beat")
@@ -966,7 +962,12 @@ def believed(found: dict[str, Any], now: float) -> bool:
         return False
     if not _time(beat):
         return 0 <= now - at < RETRY_SECONDS
-    return 0 <= now - beat < LOST_SECONDS and 0 <= now - at < LONGEST_SECONDS
+    if not 0 <= now - beat < LOST_SECONDS:
+        return False
+    if found.get("phase") == WAITING:
+        return True
+    began = found.get("switched") if _time(found.get("switched")) else at
+    return 0 <= now - began < LONGEST_SECONDS
 
 
 def switching(now: float | None = None) -> bool:
@@ -978,7 +979,7 @@ def switching(now: float | None = None) -> bool:
         found = underway(now)
     except Exception:  # noqa: BLE001 - a record that cannot be read is no switch
         return False
-    return found is not None and found.get("phase") == "switching"
+    return found is not None and found.get("phase") == SWITCHING
 
 
 # How fresh the worker's beat must be for a server's start to stand aside for its switch (``leaving``). It beats every
@@ -1002,7 +1003,7 @@ def leaving(now: float | None = None) -> bool:
     try:
         now = time.time() if now is None else now
         found = underway(now)
-        if found is None or found.get("phase") != "switching" or found.get("from") != _version():
+        if found is None or found.get("phase") != SWITCHING or found.get("from") != _version():
             return False
         if os.environ.get(WORKER_ENV) == json.dumps(found.get("at")):
             return False
@@ -1140,8 +1141,10 @@ def button(*, now: float | None = None) -> dict[str, Any] | None:
     check turned off for this process (``updates.checking``: ``CAD_UPDATE_CHECK=0``, CI), no release that runs --,
     whatever the switch says (a person can always click); else ``{"version", "latest", "state"}``: ``latest`` the
     newest release PyPI names, as last read, where it is newer (``choose``), else
-    None; ``state`` ``working`` (an attempt of this release underway and still believed, automatic or asked, with the
-    attempt's ``at`` and ``asked``), ``failed`` (the last attempt of this
+    None; ``state`` ``working`` (an attempt of this release underway and still believed, asked, or automatic and past
+    its wait for nothing in use -- one still ``WAITING`` is ``idle``, its release offered: a page in view is what it
+    waits for, and a click is a person's ask, which it then answers at once --, with the attempt's ``at`` and
+    ``asked``), ``failed`` (the last attempt of this
     release did not install what it was for -- ``lost`` too --, and this cad is still behind), with ``at`` the
     attempt's start, ``cause`` its word, ``said`` it in plain words (``in_words``), ``log`` the worker's log of it (``LOG``, where there is one) and ``dismissed`` where the person put
     it away (``dismiss``), else ``idle``. An attempt underway from another release is the one that installed this one:
@@ -1164,6 +1167,8 @@ def button(*, now: float | None = None) -> dict[str, Any] | None:
         word = cause(found, now) if mine else None
         attempt = {"at": found["at"], "asked": found.get("asked") is True} if mine else {}
         if mine and word is None and underway(now) is not None:
+            if found.get("asked") is not True and found.get("phase") == WAITING:
+                return out
             return {**out, **attempt, "state": "working"}
         if word is not None and latest is not None and not stale(latest):
             log = _data() / LOG

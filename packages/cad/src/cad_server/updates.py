@@ -1,7 +1,8 @@
 """Which release is newest: PyPI, as cad's own automatic update reads it at most once an hour and ``cad update`` asks it
 at once; and the project's notices.
 
-At most once an hour, a server reads, in the background (``refresh``), never waited on:
+At most once an hour, a process of cad's own reads, in the background, never waited on (``update_check``: the hour
+taken by ``claim``, once across processes, then read by ``feed``):
 
 - **PyPI** (``pypi``: ``GET https://pypi.org/simple/cad/`` as JSON), cad's own project, read into one shape::
 
@@ -78,7 +79,7 @@ def parse_release(value: Any) -> tuple[int, int, int] | None:
 
 
 def parse_feed(data: Any) -> dict[str, Any] | None:
-    """What is kept, as the server reads it: a release as ``latest`` (``None`` when there is none), and ``notices``,
+    """What is kept, as cad reads it: a release as ``latest`` (``None`` when there is none), and ``notices``,
     only where it carries one that passes (``parse_notices``). Anything else in it is left out (the ``lines`` a
     release before this one kept), so what is read can grow without a release of cad."""
     if not isinstance(data, dict) or parse_release(data.get("latest")) is None:
@@ -284,22 +285,27 @@ def pypi(*, get: Callable[[str], Any] | None = None) -> dict[str, Any] | None:
     return {"latest": ".".join(map(str, max(out)))} if out else None
 
 
-def _quietly() -> None:
-    try:
-        feed()
-    except Exception:  # noqa: BLE001 - a thread's traceback would land in the host's logs
-        LOG.debug("the version check failed", exc_info=True)
+def due(now: float | None = None, path: Path | None = None) -> bool:
+    """Whether PyPI and the notices are to be read again: they were last asked for an hour ago or more, or never (read,
+    never written: ``claim`` takes the hour)."""
+    return _due(_load(path or _cache()), "checked", time.time() if now is None else now)
 
 
-def refresh() -> threading.Thread | None:
-    """Read PyPI and the notices in the background when they are due, so what cad's own update reads stays current:
-    as a server starts and as it tends (a server can run for days). The thread reading them, if one started."""
-    try:
-        if not (checking() and _due(_load(_cache()), "checked", time.time())):
-            return None
-        thread = threading.Thread(target=_quietly, name="cad-update-check", daemon=True)
-        thread.start()
-        return thread
-    except Exception:  # noqa: BLE001 - a check that cannot start is tried at the next one
-        LOG.debug("the version check could not start", exc_info=True)
-        return None
+def claim(now: float | None = None, path: Path | None = None) -> bool:
+    """The hour's check taken by this process, once across processes: under the state folder's lock, where it is
+    ``due``, the time it was asked for set to now, what was last read kept, so a process within the hour, or one at the
+    same moment, finds it taken (``update_check.begin``). Whether it was taken. ``OSError`` where the state folder
+    cannot be written."""
+    from cad_server._internal.file_lock import state
+
+    path = path or _cache()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with state(path.parent):
+        kept = _load(path)
+        now = time.time() if now is None else now
+        if not _due(kept, "checked", now):
+            return False
+        known = parse_feed(kept.get("feed"))
+        write_bytes_atomic(path, json.dumps({"checked": now, **({"feed": known} if known is not None else {})},
+                                            sort_keys=True).encode("utf-8"))
+    return True

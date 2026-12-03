@@ -178,7 +178,11 @@ def first_error(text):
     return " ".join(said)[:1000]
 
 
-def update(told, run=run, mark=lambda phase: None):
+def unmarked(phase=None, **more):
+    """A record's phase kept nowhere (``Beat.mark``'s stand-in where no record is kept)."""
+
+
+def update(told, run=run, mark=unmarked):
     """The update ``told`` asks for (see the module); its outcome as the record keeps it. ``mark``: the record's phase
     kept (``Beat.mark``)."""
     log = Log(told.get("log"))
@@ -261,7 +265,7 @@ def same(one, other):
     return os.path.normcase(os.path.realpath(one)) == os.path.normcase(os.path.realpath(other))
 
 
-def switch(told, run, log, system=None, mark=lambda phase: None):
+def switch(told, run, log, system=None, mark=unmarked):
     """Step 2 (see the module): the environment upgraded in place to ``target`` (with none named, the newest the
     requirement allows), checked, and repaired where that fails. ``system``: Windows' process calls (``Windows``; a
     test's stand-in); ``mark``: the record's phase kept (``Beat.mark``)."""
@@ -275,6 +279,18 @@ def switch(told, run, log, system=None, mark=lambda phase: None):
         return {**named_, "outcome": "failed", "cause": "helper_start", "start": False,
                 "detail": "refused: this worker runs from the environment it would replace, and nothing was changed"}
     command = tool_command(told, run)
+    with quiet(told, log, mark) as ready:
+        if not ready:  # another attempt took this one's place in the record while it waited: it is that one's now
+            return {**named_, "outcome": "failed", "cause": "lost", "start": False,
+                    "detail": "another attempt took this one's place while it waited, and nothing was changed"}
+        return _switch(told, run, log, system, mark, command)
+
+
+def _switch(told, run, log, system, mark, command):
+    """``switch`` once nothing is in use (``quiet``), its lock held: the viewer stopped, the upgrade, its check, and
+    the way back or the repair where they fail."""
+    target, prefix = told.get("target"), Path(told["prefix"])
+    named_ = {"release": target or "latest"}
     server = answering()
     if server is not None:
         stop(server, log)
@@ -390,7 +406,7 @@ def reinstall(told, run, log, *, command, wanted, mark, system=None, seconds=WAI
     waited for until none runs from the environment (``running``; ``seconds`` at most: the sweep stops what is left),
     and the installer's ``reinstalling`` run as an upgrade is (``upgrade``), sparing none; then the release that runs
     checked (``runs``). That release, or None, and what was said."""
-    mark("repairing")
+    mark(auto_update.REPAIRING)
     prefix, spare = Path(told["prefix"]), told.get("spare") or []
     deadline = time.monotonic() + seconds
     while running(spare, prefix, command, system):
@@ -428,7 +444,7 @@ def clear(release_, log):
         log.write(f"a server of another release could not be stopped: {type(error).__name__}: {error}")
 
 
-def replace(told, run, held, log, mark=lambda phase: None):
+def replace(told, run, held, log, mark=unmarked):
     """Where the environment holds release ``held`` already: a server of an older release, or one of ``held`` from
     another environment (a copy the bridge hands over from), stopped and replaced by this environment's (the record's
     phase ``switching`` kept first, ``mark``, so a command that finds no server meanwhile waits for the next); else,
@@ -439,11 +455,98 @@ def replace(told, run, held, log, mark=lambda phase: None):
         return {}
     if server is None and told.get("start") is not True:
         return {"start": False}
-    mark("switching")
+    if server is not None:
+        pages(told, log, mark)
+    mark(auto_update.SWITCHING, switched=time.time())
     if server is not None:
         stop(server, log)
     ok, said = runs(told, run, held, True)
     return started(True, ok, said)
+
+
+# --- the moment nothing is in use ----------------------------------------------------------------------------------
+
+# How often the worker asks the viewer how many of its pages are in view, while one is (``pages``).
+PAGES_SECONDS = 2.0
+
+
+def visible():
+    """How many pages the viewer that answers says are in view now (its ``status``'s ``visible``: the browser pages'
+    event streams open on it, which a page holds while it is shown alone). 0 where none answers, or one of a release
+    that does not say: its pages are not waited for."""
+    try:
+        connection = client._connect()  # noqa: SLF001 - any release
+    except ConnectionError:
+        return 0
+    if connection is None:
+        return 0
+    try:
+        status = client._within(ASK_SECONDS, lambda: client._exchange(  # noqa: SLF001
+            connection, {"op": "status", "internal": True}))
+    except (ConnectionError, OSError, ValueError):
+        return 0
+    count = status.get("visible") if isinstance(status, dict) else None
+    return count if type(count) is int and count > 0 else 0
+
+
+def asked_now(told):
+    """Whether a person asked for this attempt: it began so (``asked``), or a person's ask joined it since, which its
+    record says (``auto_update._claim``)."""
+    if told.get("asked") is True:
+        return True
+    found = _read(told)
+    return found is not None and found.get("asked") is True
+
+
+def pages(told, log, mark, *, look=visible, sleep=time.sleep, every=PAGES_SECONDS):
+    """Waited for, but where a person asked (``asked_now``): no page of the viewer in view (``visible``), however long
+    that is. Its record says what it waits for (``quiet``: ``pages``), and the log says it once."""
+    said = False
+    while not asked_now(told) and look() > 0:
+        if not said:
+            said = True
+            mark(auto_update.WAITING, quiet="pages")
+            log.write("a page of the viewer is in view: the switch waits until none is (hidden, closed or gone)")
+        sleep(every)
+
+
+@contextlib.contextmanager
+def quiet(told, log, mark, *, look=visible, sleep=time.sleep, every=PAGES_SECONDS):
+    """The switch's moment, once nothing is in use: no page of the viewer in view (``pages``; not waited for where a
+    person asked), then no ``cad`` command running, by the lock every command holds shared while it runs, taken
+    exclusively (``in_use.held_off``), however long either takes; a page in view by the time the lock is held lets it
+    go, and both are waited for again. Yields whether the record is still this attempt's (``ours``), the lock held
+    and the record's phase ``switching`` (``mark``), until the switch ends: a command that starts meanwhile waits for
+    it. Where the lock cannot be taken at all (its file refused), the switch goes on without it, and the log says so.
+    The build workers of scripts are not waited for: they run from their scripts' own environments."""
+    from cad_server._internal import in_use
+
+    while True:
+        pages(told, log, mark, look=look, sleep=sleep, every=every)
+
+        def waiting():
+            mark(auto_update.WAITING, quiet="commands")
+            log.write("cad commands are running: the switch waits for them to end")
+
+        held = in_use.held_off(waiting=waiting)
+        try:
+            held.__enter__()
+        except OSError as error:
+            log.write(f"the lock cad's commands hold could not be taken ({type(error).__name__}: {error}): the switch "
+                      "goes on without it")
+            held = None
+        if held is not None and not asked_now(told) and look() > 0:
+            held.__exit__(None, None, None)
+            continue
+        break
+    try:
+        ready = ours(told)
+        if ready:
+            mark(auto_update.SWITCHING, switched=time.time())
+        yield ready
+    finally:
+        if held is not None:
+            held.__exit__(None, None, None)
 
 
 # --- the installer's commands ------------------------------------------------------------------------------------
@@ -1044,15 +1147,17 @@ class Beat:
         while not self.done.wait(self.every):
             self.mark()
 
-    def mark(self, phase=None):
-        """One beat: the record's ``beat`` now (and its ``phase``), where the record is this attempt's and underway,
+    def mark(self, phase=None, **more):
+        """One beat: the record's ``beat`` now (and its ``phase``, and ``more`` fields), where the record is this
+        attempt's and underway,
         read, changed and written under the state folder's lock, as every writer of the record does: a beat read before
         a person's ask changed the record (``auto_update._claim``) never writes the old one back over it."""
         try:
             with self.lock, held(self.told):
                 found = _read(self.told)
                 if found is not None and found.get("outcome") == "underway":
-                    keep(self.told["record"], {**found, "beat": time.time(), **({"phase": phase} if phase else {})})
+                    keep(self.told["record"], {**found, "beat": time.time(), **({"phase": phase} if phase else {}),
+                                               **more})
         except Exception:  # noqa: BLE001 - a beat missed is one minute nearer lost, nothing more
             pass
 
@@ -1080,7 +1185,9 @@ def main(told):
     release being left starts that release's server, which a start meanwhile would not (``auto_update.leaving``)."""
     os.environ[auto_update.WORKER_ENV] = json.dumps(told.get("at"))
     beat = Beat(told)
-    beat.mark()  # at once: the server's start that became this update stands aside while it beats (``leaving``)
+    # At once, and waiting: nothing switches until nothing is in use (``quiet``). An earlier release's claim kept it
+    # ``switching``, for which its starts stand aside (``auto_update.leaving``): they start the viewer again meanwhile.
+    beat.mark(auto_update.WAITING)
     try:
         found = update(told, mark=beat.mark)
     except Exception as error:  # noqa: BLE001 - said in the record, never a silent end
