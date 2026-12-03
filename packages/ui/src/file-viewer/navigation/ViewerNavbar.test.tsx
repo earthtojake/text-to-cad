@@ -117,7 +117,7 @@ it("puts Open in new tab with the places it opens in, and Previous and Next in p
   expect(beside.onSelect).toHaveBeenCalledTimes(1);
 });
 
-it("draws the logo as the way home where it is handed one (a link with an address, a button without), and as the app menu's button where it is handed only a menu; over the home too, first, the panel's toggle after it", async () => {
+it("draws the logo as the way home where it is handed one (a link with an address, a button without), and as the button that opens Settings where it is handed only a menu; over the home too, first, the panel's toggle after it", async () => {
   const onHome = vi.fn();
   const menu = { colorScheme: { preference: 'system' as const, onPreferenceChange() {} } };
   const logo = () => document.querySelector<HTMLElement>('[data-navbar-logo]');
@@ -139,11 +139,11 @@ it("draws the logo as the way home where it is handed one (a link with an addres
   expect([lead.firstElementChild === logo(), second.getAttribute('aria-expanded'), second.getAttribute('aria-label')]).toEqual([true, 'true', 'Hide panel']);
   fireEvent.click(second);
   expect(toggle.toggle).toHaveBeenCalledTimes(1);
-  // With no home: the app menu's button, as it was.
+  // With no home: the button that opens Settings.
   rerender(<ViewerNavbar file={FILE} menu={menu} />);
-  expect([logo()!.getAttribute('aria-label'), logo()!.getAttribute('data-navbar-logo'), logo()!.hasAttribute('data-navbar-menu')]).toEqual(['Menu', 'menu', true]);
-  await act(async () => { fireEvent.pointerDown(logo()!, { button: 0, ctrlKey: false, pointerType: 'mouse' }); });
-  expect((await screen.findByRole('menu', { name: 'Menu' })).querySelector('[data-menu-theme]')).not.toBeNull();
+  expect([logo()!.getAttribute('aria-label'), logo()!.getAttribute('data-navbar-logo'), logo()!.hasAttribute('data-navbar-settings')]).toEqual(['Settings', 'settings', true]);
+  await act(async () => { fireEvent.click(logo()!); });
+  expect((await screen.findByRole('dialog', { name: 'Settings' })).querySelector('[data-setting="theme"]')).not.toBeNull();
   // With neither: no logo.
   rerender(<ViewerNavbar file={FILE} />);
   expect(logo()).toBeNull();

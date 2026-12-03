@@ -2,7 +2,7 @@ import { Settings } from "lucide-react";
 import { useI18n } from "@cad/ui/i18n";
 import { TooltipHint } from "@cad/ui/primitives/tooltip";
 
-import { AppMenu } from "./navigation/AppMenu.jsx";
+import { SettingsDialog } from "./navigation/SettingsDialog.jsx";
 import { useOutwardLinks } from "./navigation/NavbarLinks.jsx";
 import { useAppMenu } from "./navbarSlots.js";
 
@@ -10,8 +10,8 @@ import { useAppMenu } from "./navbarSlots.js";
 // of the sidebar, the same on the home (`library/LibrarySidebar.jsx`) and over a document
 // (`renderers/kit/shell/FlatPanel.jsx`), pinned, peeking or a phone's sheet. One component, so it is the same height
 // and on the same lines in both, and nothing shifts between the home and a document. The file viewer feeds it
-// (`navbarSlots.js`'s `AppMenuContext`: the host's links, the person's settings); a host with no home hands none, keeps
-// them in the menu its navbar's logo opens, and has no foot, so nothing is offered twice.
+// (`navbarSlots.js`'s `AppMenuContext`: the host's links, the person's settings); a host with no home hands none, opens
+// Settings from its navbar's logo, with the links among its rows, and has no foot, so nothing is offered twice.
 
 /**
  * A foot's icon tile: the panel head's icon button (the control square, a 14px muted glyph, the foreground and a faint
@@ -30,8 +30,9 @@ const FOOT_STYLE = Object.freeze({ padding: "8px calc(var(--panel-inset) - (var(
  * width, pinned under the panel's content while it scrolls. At its left, the host's links out, each an icon tile with
  * its name in a hint: GitHub and Discord (each only where the host gives that link), then Send feedback; a press
  * follows the link as the app menu's item does (`useOutwardLinks`: the host's `links.open` where it has one, Send
- * feedback counted). At its right corner, the cog, Settings, which opens the app's menu upward with what is left of it
- * (`AppMenu`, `outward: false`): Language, the host's switches, Theme, and the version and who made it. In a panel
+ * feedback counted). At its right corner, the cog, which opens Settings, the person's settings in a dialog of their own
+ * (`navigation/SettingsDialog.jsx`: Appearance, Language, Privacy, Updates, About), the focus back on the cog as it
+ * closes. In a panel
  * too narrow for them all the links wrap, upward; the cog keeps its corner. Nothing where the file viewer hands no
  * menu (a host with no home; a panel drawn outside a file viewer).
  */
@@ -51,7 +52,7 @@ function Foot({ menu }) {
         <a href={href} target="_blank" rel="noreferrer" aria-label={label} onClick={onClick} className={FOOT_TILE_CLASS} data-link={id}><Icon aria-hidden="true" /></a>
       </TooltipHint>)}
     </div>
-    <AppMenu {...menu} outward={false} side="top" align="end" label={settings} trigger={<TooltipHint content={settings} side="top">
+    <SettingsDialog {...menu} trigger={<TooltipHint content={settings} side="top">
       <button type="button" aria-label={settings} className={FOOT_TILE_CLASS} data-app-settings=""><Settings aria-hidden="true" /></button>
     </TooltipHint>} />
   </div>;

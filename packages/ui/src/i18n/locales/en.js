@@ -229,12 +229,41 @@ export default {
   "file.kicadSchematicTooNew": "{app} can't open this schematic: it was saved by a newer KiCad.",
   "file.defaultApp": "Default app",
 
-  // The app's menu, from the navbar's logo.
+  // Settings' rows that name the menu they once stood in, and the panel's foot's links.
   "menu.theme": "Theme",
   "menu.language": "Language",
   "menu.languageAutomatic": "Automatic ({language})",
   "menu.feedback": "Send feedback",
   "menu.settings": "Settings",
+
+  // Settings, the dialog of the person's own settings (`file-viewer/navigation/SettingsDialog.jsx`).
+  "settings.appearance": "Appearance",
+  "settings.privacy": "Privacy",
+  "settings.updates": "Updates",
+  "settings.about": "About",
+  "settings.interface": "Interface",
+  "settings.modelView": "Model view",
+  "settings.themeInfo": "The colours of the bars, panels and menus.",
+  "settings.backgroundInfo": "The area behind a model or a drawing. System follows the theme.",
+  "settings.navigationInfo": "What turns the camera from a 3D view's corner.",
+  "settings.gridInfo": "The floor grid under 3D models.",
+  "settings.languageInfo": "Automatic follows your browser or app.",
+  "settings.sharing": "Share by link",
+  "settings.sharingInfo": "Lets your agent upload a model for a link anyone with it can open. Off, nothing is uploaded.",
+  "settings.autoUpdate": "Automatic updates",
+  "settings.autoUpdateInfo": "Install each new release of cad as it comes out.",
+  "settings.version": "Version",
+  "settings.releaseNotes": "Release notes",
+  "settings.open": "Open",
+  "settings.feedbackInfo": "Report a problem or suggest a change.",
+  "settings.githubInfo": "The source code and its issues.",
+  "settings.discordInfo": "Talk with others who use text-to-cad.",
+  "settings.close": "Close settings",
+  "settings.sections": "Sections",
+  "settings.search": "Search settings",
+  "settings.results": "Search results",
+  "settings.noResults": "No settings match “{query}”.",
+  "settings.description": "Your settings, the same in every file and view. A change is kept as you make it.",
 
   // The menu's on/off settings (the host's app settings).
   "consent.shareUsage": "Telemetry",

@@ -12,7 +12,7 @@ import logo from "../../assets/logo-c.svg";
 import { NAVBAR_CONTROLS_CLASS, NAVBAR_ROW_CLASS } from "../../lib/navbarRow.js";
 import { useViewerMobile } from "../responsive.js";
 
-import { AppMenu } from "./AppMenu.jsx";
+import { SettingsDialog } from "./SettingsDialog.jsx";
 import { OpenInItems, WhyDisabled, useOpenInApps } from "./OpenInItems.jsx";
 import { openInMenu } from "./entry-menu.js";
 import { useControlUsage } from "../../usage/controls.js";
@@ -31,7 +31,7 @@ const FILE_ACTION_CONTROLS = Object.freeze({ "copy-path": "file_copy_path", "cop
  * Left, in this order: the text-to-cad logo (the C mark, over the home and over a document alike), always first, so the
  * way home stands in one place on every page: where the host has a home (`onHome`) a link to it (Recents; a real link
  * where the host gives it an address, `homeHref`), a button otherwise, with a hint saying so; where it has none (a view
- * that shows one file alone), the button that opens the app's menu (`AppMenu`: the person's settings, feedback and
+ * that shows one file alone), the button that opens Settings (`SettingsDialog`: the person's settings, feedback and
  * links, which a host with a home keeps in the panel's foot, `../PanelFoot.jsx`, at the bottom of the sidebar on the
  * home and over a document); the panel's toggle, over a file with a panel and over the home, whose sidebar is the same
  * panel (below); Back and Forward,
@@ -54,7 +54,7 @@ const FILE_ACTION_CONTROLS = Object.freeze({ "copy-path": "file_copy_path", "cop
  * where the view has it, Preview, which the view on screen portals into the row's view slot (`../navbarSlots.js`);
  * the host's own actions (`actions`: the CAD app's Full size, inline); last, outermost, the host's update button
  * while its install is behind or an update is underway or failed (`update`, the blue `UpdateButton` from `@cad/ui/update`).
- * The colour scheme is the app menu's.
+ * The colour scheme is Settings'.
  *
  * Nothing here is drawn for its own sake: a control appears only where it does something.
  */
@@ -81,13 +81,14 @@ const LOGO_CLASS = cn(NAV_ITEM_CLASS, "cad-navbar-logo w-control justify-start p
  * Recents. It opens no menu there: the links and Settings are the panel's foot's (`../PanelFoot.jsx`).
  *
  * Where the host has no home (a view that shows one file alone) there is no foot, so the logo
- * opens the app's menu itself (`menu`), with no hint: a menu's button says what it is by opening.
+ * opens Settings itself (`menu`: `SettingsDialog`, whose About holds the links out too), with no hint: a dialog's
+ * button says what it is by opening.
  */
 function Logo({ onHome = null, href = null, menu = null }) {
   const { t } = useI18n();
   const mark = <img src={logo} alt="" className="cad-navbar-mark" draggable={false} />;
-  if (!onHome) return <AppMenu {...menu} trigger={<button type="button" aria-label={t("navbar.menu")} className={LOGO_CLASS}
-    data-navbar-logo="menu" data-navbar-menu="" data-logo="mark">{mark}</button>} />;
+  if (!onHome) return <SettingsDialog {...menu} outward trigger={<button type="button" aria-label={t("menu.settings")} className={LOGO_CLASS}
+    data-navbar-logo="settings" data-navbar-settings="" data-logo="mark">{mark}</button>} />;
   const label = t("home.title");
   const Element = href ? "a" : "button";
   const own = href ? { href } : { type: "button" };
@@ -307,8 +308,8 @@ function PanelToggleButton({ toggle }) {
  * @param {(() => void) | undefined} [props.onHome] The host's home, where it has one: the logo goes to it (Recents).
  * @param {string | null} [props.homeHref] The home's own address, where the host gives it one: the logo is then a real link.
  * @param {{ links?: import("../../host/types.js").ViewerLinks, appSettings?: readonly import("../types.js").AppSetting[], colorScheme?: import("../types.js").ColorSchemeSetting,
- *   language?: import("../types.js").LanguageSetting, platform?: string } | null} [props.menu]
- *   The app's menu, where the host has no home (`onHome` absent): the logo opens it. A host with a home keeps it in
+ *   language?: import("../types.js").LanguageSetting, display?: object | null, platform?: string } | null} [props.menu]
+ *   Settings, where the host has no home (`onHome` absent): the logo opens it. A host with a home keeps it in
  *   the panel's foot (`../PanelFoot.jsx`), and the navbar draws none.
  * @param {import("../types.js").ViewerHistory | null} [props.history] The view's own history, where the host keeps one: Back and Forward after the logo.
  * @param {string | null} [props.file] The open file, by its absolute path (a document with no file of its own: its id).

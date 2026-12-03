@@ -92,7 +92,7 @@ it('has the panel\'s toggle from a document page\'s first frame, in the state it
   expect(toggle()).toBeNull();
 });
 
-it("ends the stand-in panel in the panel's foot from a document page's first frame where the host has a home; a host with no home has none, and keeps the logo's menu", async () => {
+it("ends the stand-in panel in the panel's foot from a document page's first frame where the host has a home; a host with no home has none, its logo opening Settings", async () => {
   const ID = '906f6bff-80e7-5331-b842-dd377b720a7b';
   const links = viewerLinks({ version: '0.7.4' });
   const pending = { ...host, links, files: { id: 'slow', stat: () => new Promise(() => {}) } };
@@ -103,11 +103,11 @@ it("ends the stand-in panel in the panel's foot from a document page's first fra
   const frame = document.querySelector<HTMLElement>('aside[data-panel-loading]')!;
   expect([foot()!.parentElement === frame, frame.lastElementChild === foot(), foot()!.previousElementSibling!.className.includes('flex-1'),
     [...foot()!.querySelectorAll('[data-app-foot-links] a')].map(link => link.getAttribute('aria-label')), within(foot()!).getByRole('button', { name: 'Settings' }) !== null,
-    screen.queryByRole('button', { name: 'Menu' })]).toEqual([true, true, true, ['GitHub', 'Discord', 'Send feedback'], true, null]);
+    navbar()!.querySelector('[data-navbar-settings]')]).toEqual([true, true, true, ['GitHub', 'Discord', 'Send feedback'], true, null]);
   cleanup();
-  // No home: the same links are the logo's menu's, so the panel has no foot.
+  // No home: the same links are Settings', which the logo opens, so the panel has no foot.
   render(<FileViewer file={ID} host={pending as any} renderers={[renderer]} state={{}} onStateChange={() => {}} />);
-  expect([Boolean(document.querySelector('aside[data-panel-loading]')), foot(), screen.getByRole('button', { name: 'Menu' }) !== null]).toEqual([true, null, true]);
+  expect([Boolean(document.querySelector('aside[data-panel-loading]')), foot(), screen.getByRole('button', { name: 'Settings' }) !== null]).toEqual([true, null, true]);
 });
 
 it('peeks the stand-in panel from a page\'s first frame, a mouse resting on the collapsed toggle, and a press there pins it as the view\'s toggle does', async () => {
@@ -260,9 +260,9 @@ it('draws the home\'s own controls at its navbar\'s right end: the search and Im
   expect([navbar()!.style.paddingLeft, navbar()!.style.paddingRight]).toEqual(['', '']);
   const lead = navbar()!.querySelector('nav')!;
   expect([lead.nextElementSibling === home, home.firstElementChild === right]).toEqual([true, true]);
-  // The logo first, then the sidebar's toggle, and no ⋯ on the home; the app menu is the sidebar's Settings.
+  // The logo first, then the sidebar's toggle, and no ⋯ on the home; Settings is the sidebar's cog.
   expect([lead.lastElementChild!.querySelector('[data-navbar-panel="left"]')?.getAttribute('aria-expanded'), lead.firstElementChild!.getAttribute('data-navbar-logo'),
-    navbar()!.querySelector('[data-testid="file-actions"]'), navbar()!.querySelector('[data-navbar-menu]')]).toEqual(['true', 'home', null, null]);
+    navbar()!.querySelector('[data-testid="file-actions"]'), navbar()!.querySelector('[data-navbar-settings]')]).toEqual(['true', 'home', null, null]);
   // The page's own row: its title, the page's one h1, with Sort and the layout control at its right, no search, no tabs.
   const row = document.querySelector<HTMLElement>('[data-library-toolbar]')!;
   expect([row.parentElement?.querySelector('h1')?.textContent, row.querySelector('h1'), row.querySelector('input'), document.querySelector('[data-library-kinds]'),
@@ -359,13 +359,13 @@ it("makes the logo the way home wherever the host has a home: a real link where 
   await screen.findByText('shown');
   expect(labels()).toEqual(['Home', 'File actions']);
   const button = screen.getByRole('button', { name: 'Home' });
-  expect([button.tagName, button.getAttribute('data-navbar-logo'), button.getAttribute('aria-haspopup'), navbar()!.querySelector('[data-navbar-menu]')]).toEqual(['BUTTON', 'home', null, null]);
+  expect([button.tagName, button.getAttribute('data-navbar-logo'), button.getAttribute('aria-haspopup'), navbar()!.querySelector('[data-navbar-settings]')]).toEqual(['BUTTON', 'home', null, null]);
   // Its hint says where it goes.
   await userEvent.setup().hover(button);
   expect((await screen.findByRole('tooltip')).textContent).toBe('Home');
   await user.click(button);
   // It goes home, and opens no menu: the person's settings and the host's links are the home's (Settings).
-  expect([home.mock.calls.length, document.querySelector('[data-app-menu]'), screen.queryByRole('menu')]).toEqual([1, null, null]);
+  expect([home.mock.calls.length, document.querySelector('[data-settings-dialog]'), screen.queryByRole('menu')]).toEqual([1, null, null]);
   await user.click(screen.getByRole('button', { name: 'File actions' }));
   // Copy path, then Open in: the file manager by its name (Windows': File Explorer), no Browser where the host has none.
   expect(screen.getAllByRole('menuitem').map(item => item.textContent)).toEqual(['Copy path', 'Open in']);
@@ -404,7 +404,7 @@ it("makes the logo the way home wherever the host has a home: a real link where 
   expect([home.mock.calls.length, reports.flat()]).toEqual([2, [{ control: 'home', count: 1, seconds: 0 }]]);
 });
 
-it("keeps the app menu on the logo where the host has no home (a view that shows one file alone): the person's settings and the host's links, no way home", async () => {
+it("opens Settings from the logo where the host has no home (a view that shows one file alone): the person's settings, and in About the host's links, no way home", async () => {
   const user = userEvent.setup({ skipHover: true });
   const share = vi.fn();
   const perform = { 'copy-path': vi.fn() };
@@ -412,95 +412,67 @@ it("keeps the app menu on the logo where the host has no home (a view that shows
   open({ host: { ...host, links, environment: { colorScheme: 'light', platform: 'win32' }, fileActions: { perform } },
     appSettings: [{ id: 'analytics', label: 'Share anonymous usage data', checked: true, onCheckedChange: share }] } as any);
   await screen.findByText('shown');
-  expect(labels()).toEqual(['Menu', 'File actions']);
-  const logo = screen.getByRole('button', { name: 'Menu' });
-  expect([logo.getAttribute('data-navbar-logo'), logo.hasAttribute('data-navbar-menu'), screen.queryByRole('link', { name: 'Home' })]).toEqual(['menu', true, null]);
+  expect(labels()).toEqual(['Settings', 'File actions']);
+  const logo = screen.getByRole('button', { name: 'Settings' });
+  expect([logo.getAttribute('data-navbar-logo'), logo.hasAttribute('data-navbar-settings'), screen.queryByRole('link', { name: 'Home' })]).toEqual(['settings', true, null]);
   await user.click(logo);
-  const menu = document.querySelector('[data-app-menu]')!;
-  expect([menu.getAttribute('aria-label'), [...menu.querySelectorAll('[role^="menuitem"]')].map(item => item.textContent)])
-    .toEqual(['Menu', ['Share anonymous usage data', 'Send feedback', 'GitHub', 'Discord']]);
-  expect(menu.querySelector('[data-menu-footer]')?.textContent).toContain('v0.7.4');
+  const dialog = await screen.findByRole('dialog', { name: 'Settings' });
+  expect(within(dialog).getAllByRole('tab').map(tab => tab.textContent)).toEqual(['Privacy', 'About']);
+  // A setting turns without closing the dialog.
+  await user.click(within(dialog).getByRole('tab', { name: 'Privacy' }));
+  await user.click(within(dialog).getByRole('switch', { name: 'Share anonymous usage data' }));
+  expect([share.mock.calls, document.querySelector('[data-settings-dialog]') !== null]).toEqual([[[false]], true]);
+  // About: the version, then the links out, here and nowhere else.
+  await user.click(within(dialog).getByRole('tab', { name: 'About' }));
+  expect([...dialog.querySelectorAll('[data-setting]')].map(row => row.getAttribute('data-setting'))).toEqual(['version', 'feedback', 'github', 'discord']);
+  expect(dialog.querySelector('[data-setting="version"]')!.textContent).toContain('v0.7.4');
   // Send feedback: a new issue on the project's tracker, begun "Feedback: ", for the person to
   // finish, naming the version and the platform; no label: the project has none for feedback.
-  const feedback = new URL(screen.getByRole('menuitem', { name: 'Send feedback' }).getAttribute('href')!);
+  const feedback = new URL(dialog.querySelector('[data-setting="feedback"] a')!.getAttribute('href')!);
   expect([`${feedback.origin}${feedback.pathname}`, feedback.searchParams.get('title'), feedback.searchParams.get('labels')])
     .toEqual(['https://github.com/earthtojake/text-to-cad/issues/new', 'Feedback: ', null]);
   expect(feedback.searchParams.get('body')).toMatch(/- CAD: 0\.7\.4\n- Platform: win32$/);
-  // A setting turns without closing the menu.
-  await user.click(screen.getByRole('menuitemcheckbox', { name: 'Share anonymous usage data' }));
-  expect([share.mock.calls, Boolean(document.querySelector('[data-app-menu]'))]).toEqual([[[false]], true]);
+  // Escape closes it, the focus back on the logo.
   await user.keyboard('{Escape}');
+  await waitFor(() => expect(document.querySelector('[data-settings-dialog]')).toBeNull());
+  expect(document.activeElement).toBe(logo);
   // One that can only copy offers only that.
   await user.click(screen.getByRole('button', { name: 'File actions' }));
   expect(screen.getAllByRole('menuitem').map(item => item.textContent)).toEqual(['Copy path']);
 });
 
-it('the app menu holds the person\'s theme in one row: System, Light and Dark as segments, the one in force checked, a press keeping the menu open', async () => {
-  const user = userEvent.setup();
-  const change = vi.fn();
-  open({ host, colorScheme: { preference: 'system', onPreferenceChange: change } } as any);
+it("Settings reads in the language the host names, the person's theme and language in it as the file viewer hands them", async () => {
+  const user = userEvent.setup({ skipHover: true });
+  const theme = vi.fn();
+  const language = vi.fn();
+  open({ host: { ...host, environment: { colorScheme: 'light', locale: 'ja' } }, colorScheme: { preference: 'system', onPreferenceChange: theme },
+    language: { locale: 'ja', inferred: 'ja', choice: null, onChoiceChange: language } } as any);
   await screen.findByText('shown');
-  await user.click(screen.getByRole('button', { name: 'Menu' }));
-  const rows = screen.getAllByRole('menuitemradio');
-  expect(rows.map(row => [row.getAttribute('aria-label'), row.getAttribute('aria-checked')])).toEqual([['System', 'true'], ['Light', 'false'], ['Dark', 'false']]);
-  expect(new Set(rows.map(row => row.closest('[data-menu-theme]')))).toEqual(new Set([document.querySelector('[data-menu-theme]')]));
-  await user.click(screen.getByRole('menuitemradio', { name: 'Dark' }));
-  expect([change.mock.calls, Boolean(document.querySelector('[data-app-menu]'))]).toEqual([[['dark']], true]);
+  await user.click(screen.getByRole('button', { name: '設定' }));
+  const dialog = await screen.findByRole('dialog', { name: '設定' });
+  const segments = within(dialog.querySelector<HTMLElement>('[data-setting="theme"]')!).getAllByRole('button');
+  expect(segments.map(segment => [segment.getAttribute('aria-label'), segment.getAttribute('aria-pressed')])).toEqual([['システム', 'true'], ['ライト', 'false'], ['ダーク', 'false']]);
+  await user.click(segments[2]);
+  expect(theme.mock.calls).toEqual([['dark']]);
+  await user.click(within(dialog).getByRole('tab', { name: '言語' }));
+  expect(dialog.querySelector('[data-setting="language"] [data-value-dropdown]')!.textContent).toBe('自動（日本語）');
 });
 
-it('the app menu holds the person\'s language: the one in force, Automatic naming what it infers, then each language under its own name', async () => {
-  const user = userEvent.setup();
-  const change = vi.fn();
-  const language = (choice: string | null, inferred = 'ja') => ({ locale: choice ?? inferred, inferred, choice, onChoiceChange: change });
-  // The view reads in the language the host names (`environment.locale`): the whole menu, Theme and all.
-  open({ host: { ...host, environment: { colorScheme: 'light', locale: 'ja' } }, colorScheme: { preference: 'system', onPreferenceChange() {} },
-    language: language(null) } as any);
-  await screen.findByText('shown');
-  await user.click(screen.getByRole('button', { name: 'メニュー' }));
-  const row = document.querySelector<HTMLElement>('[data-menu-language]')!;
-  expect(row.textContent).toBe('言語日本語');
-  expect(screen.getAllByRole('menuitemradio').map(item => item.getAttribute('aria-label'))).toEqual(['システム', 'ライト', 'ダーク']);
-  await user.hover(row);
-  const options = await screen.findAllByRole('menuitemradio', { name: /自動|English|中文|日本語|한국어|Türkçe/ });
-  expect(options.map(option => [option.textContent, option.getAttribute('aria-checked')])).toEqual([
-    ['自動（日本語）', 'true'], ['English', 'false'], ['简体中文', 'false'], ['繁體中文', 'false'], ['日本語', 'false'], ['한국어', 'false'], ['Türkçe', 'false']]);
-  fireEvent.click(screen.getByRole('menuitemradio', { name: '繁體中文' }));
-  expect(change.mock.calls).toEqual([['zh-TW']]);
-  cleanup();
-  // A choice made: it is checked, and Automatic gives the choice back to the context.
-  open({ host: { ...host, environment: { colorScheme: 'light', locale: 'zh-TW' } }, language: language('zh-TW') } as any);
-  await screen.findByText('shown');
-  await user.click(screen.getByRole('button', { name: '選單' }));
-  await user.hover(document.querySelector<HTMLElement>('[data-menu-language]')!);
-  fireEvent.click(await screen.findByRole('menuitemradio', { name: '自動（日本語）' }));
-  expect(change.mock.calls.at(-1)).toEqual([null]);
-});
-
-it('ends the app menu with the version the host runs, a link to its release notes: the release as it is, a custom build with its id', async () => {
-  const user = userEvent.setup();
-  const footer = async (links: object) => {
+it('Settings\' About names the version the host runs, a link to its release notes: the release as it is, a custom build with its id', async () => {
+  const user = userEvent.setup({ skipHover: true });
+  const about = async (links: object) => {
     open({ host: { ...host, links } });
     await screen.findByText('shown');
-    await user.click(screen.getByRole('button', { name: 'Menu' }));
-    const version = document.querySelector('[data-app-menu] [data-menu-version]')!;
-    const shown = [document.querySelector('[data-app-menu] [data-menu-footer]')!.textContent, version.getAttribute('href')];
+    await user.click(screen.getByRole('button', { name: 'Settings' }));
+    await user.click(within(await screen.findByRole('dialog')).getByRole('tab', { name: 'About' }));
+    const row = document.querySelector('[data-setting="version"]')!;
+    const shown = [row.firstElementChild!.lastElementChild!.textContent, row.querySelector('a')!.getAttribute('href')];
     cleanup();
     return shown;
   };
   const notes = 'https://github.com/earthtojake/text-to-cad/releases/tag/v0.7.15';
-  expect(await footer(viewerLinks({ version: '0.7.15' }))).toEqual(['v0.7.15', notes]);
-  expect(await footer(viewerLinks({ version: '0.7.15', build: 'b80844940-dirty' }))).toEqual(['v0.7.15-dev.b80844940-dirty', notes]);
-  // Its one link is muted, 11/16, the foreground and underlined under the pointer or the keyboard: never the brand's blue.
-  open({ host: { ...host, links: viewerLinks({ version: '0.7.15' }) } });
-  await screen.findByText('shown');
-  await user.click(screen.getByRole('button', { name: 'Menu' }));
-  const links = [...document.querySelectorAll<HTMLElement>('[data-app-menu] [data-menu-footer] a')];
-  expect(links.length).toBe(1);
-  for (const link of links) {
-    expect(link.className).not.toMatch(/brand/);
-    expect(['text-muted-foreground', 'hover:text-foreground', 'hover:underline', 'focus-visible:underline'].every(name => link.className.split(' ').includes(name))).toBe(true);
-  }
-  expect(document.querySelector('[data-app-menu] [data-menu-footer]')!.className).toContain('text-tiny');
+  expect(await about(viewerLinks({ version: '0.7.15' }))).toEqual(['v0.7.15', notes]);
+  expect(await about(viewerLinks({ version: '0.7.15', build: 'b80844940-dirty' }))).toEqual(['v0.7.15-dev.b80844940-dirty', notes]);
 });
 
 // A document in a project: three of them, the one on screen the middle one, a model first (by its id).
