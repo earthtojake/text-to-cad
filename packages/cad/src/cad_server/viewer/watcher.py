@@ -5,8 +5,9 @@ it shows: documents by id and places of the home. A stream is its own subscripti
 watched while it is open, and nothing is kept of it after (law 19: no page sessions). One thread, this one, looks for
 a change on behalf of every stream: it holds the state (``look``) of every path what they name depends on -- each
 document's files and the paths its listing looked for (``document_files.listing``), the records a place of the home is
-read from (``home.Read``) -- and states them again twice a second (``LOOK``); it also wakes on the engine's own
-condition (``serve.Server.changed``), which a build's every frame moves. A place is read again (``home.read``, which digests it into the revision its ``home`` event
+read from (``home.Read``) -- and states them again twice a second (``LOOK``); at every look it reads each document's
+build from the live workers' record (``engine.live.builds``: one under way, its last progress frame, or one that
+failed); it also wakes on the engine's own condition (``serve.Server.changed``). A place is read again (``home.read``, which digests it into the revision its ``home`` event
 says) only when what its read depends on moved (``home.Read``): at every look, its records by their state (the
 library's file; a project folder's own folder, whose entries changing moves it, and which is read again at every look
 for ``RACY_NS`` after its time) and each project's folder by whether it is there, no more; its rows' files
@@ -51,6 +52,7 @@ import time
 from typing import Any
 
 from cad_server.engine.library import notes_written
+from cad_server.engine.live import builds
 
 from .document_files import entries, folder_time, listing, look
 from .home import read
@@ -92,19 +94,20 @@ def _digest(value: Any) -> str:
 
 class _Document:
     """A document watched: its id, its file and kind (its path kept while it is gone, so it is looked for again), how
-    many streams name it, until when a caller without a stream keeps it, the paths its listing depends on, its build's
-    count, what its last ``document`` event said, and when the look that said it began."""
+    many streams name it, until when a caller without a stream keeps it, the paths its listing depends on, what its
+    last ``document`` event said and when the look that said it began, and the same of its last ``build`` event."""
 
-    __slots__ = ("ident", "path", "kind", "refs", "until", "looked", "count", "said", "seen")
+    __slots__ = ("ident", "path", "kind", "refs", "until", "looked", "said", "seen", "build", "built")
 
     def __init__(self, ident: str, path: str | None, kind: str | None) -> None:
         self.ident, self.path, self.kind = ident, path, kind
         self.refs = 0
         self.until = 0.0
         self.looked: tuple[str, ...] = (path,) if path else ()
-        self.count = -1
         self.said: Any = None
         self.seen = float("-inf")
+        self.build: Any = None
+        self.built = float("-inf")
 
 
 class _Place:
@@ -376,7 +379,7 @@ class Watcher:
 
     def _look(self, held: _App | None, documents, places, *, facts: bool = True, states=None, roots=()) -> _Looked:
         """One look at what was taken, with no lock held: each document listed (``document_files.listing``) and its
-        build as the engine has it, each place's read (``home.read``), the app's facts and settings (``facts``), the paths of ``states`` stated and each of ``roots`` asked whether it is a folder. In an empty context, whoever asks (a caller's read,
+        build as the live workers' record says it, each place's read (``home.read``), the app's facts and settings (``facts``), the paths of ``states`` stated and each of ``roots`` asked whether it is a folder. In an empty context, whoever asks (a caller's read,
         ``since``): what it finds is every subscriber's, never one caller's (``http_app.Caller``)."""
         return contextvars.Context().run(self._looking, held, documents, places, facts, states, roots)
 
@@ -389,8 +392,7 @@ class Watcher:
         for document in documents:
             found, paths = _listed(document.ident, document.path, document.kind)
             looked.documents.append((document, found, paths))
-            if self.server is not None and document.path is not None:
-                looked.builds.append((document, self.server.build_of(document.ident)))
+        looked.builds = _builds(documents)
         for place in places:
             try:
                 looked.places.append((place, read(place.app, place.place)))
@@ -416,12 +418,10 @@ class Watcher:
                 document.said = found
                 self._publish(("document", document.ident), "document", found)
         for document, build in looked.builds:
-            if self.documents.get(document.ident) is not document or build["progress"] <= document.count:
+            if self.documents.get(document.ident) is not document or started < document.built or build == document.build:
                 continue
-            document.count = build["progress"]
-            state = "building" if build["building"] else "failed" if build["failed"] else "idle"
-            self._publish(("build", document.ident), "build", {"id": document.ident, "state": state,
-                                                               "progress": build["building"], "failure": build["failed"]})
+            document.built, document.build = started, build
+            self._publish(("build", document.ident), "build", build)
         for place, found in looked.places:
             if self.places.get(place.place) is not place or started < place.seen:
                 continue
@@ -458,7 +458,7 @@ class Watcher:
             self.thread = start_shared(self._run, name="cad-viewer-watcher")
 
     def _generation(self) -> int:
-        """The engine's count of its changes (``serve.Server.generation``), which a build's every frame moves."""
+        """The engine's count of its changes (``serve.Server.generation``)."""
         return self.server.generation if self.server is not None else 0
 
     def _run(self) -> None:
@@ -512,13 +512,19 @@ class Watcher:
             if documents_again or places_again:
                 again = self._look(None, documents_again, places_again)
                 looked.documents, looked.places = again.documents, again.places
-            looked.builds = [(document, self.server.build_of(document.ident)) for document in documents
-                             if document.path is not None] if self.server is not None else []
+            looked.builds = _builds(documents)
             for held, due in apps:
                 found = self._look(held, [], [], facts=due)
                 looked.facts += found.facts
             with self.lock:
                 self._apply(looked)
+
+
+def _builds(documents) -> list[tuple[_Document, dict]]:
+    """Each document's build as the live workers' record says it (``engine.live.builds``): of a file with no model, and
+    of one no worker builds, ``idle``."""
+    found = builds([document.ident for document in documents if document.path is not None])
+    return [(document, found[document.ident]) for document in documents if document.ident in found]
 
 
 def _read(answer) -> Any:

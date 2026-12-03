@@ -80,8 +80,8 @@ times a second), where any process reads where a build is. The run passes it on 
 with its time, the one in flight repainted in place -- and nothing when it is not (`progress.Bar`;
 `api.build_script(progress=)` takes the frames instead, `False` none); a build in the run's own process says
 its frames the same way. A run killed meanwhile (a shell's time limit) leaves its build running, nothing
-cancelled, and a rerun waits for it in the worker's line. No page hears a build's frames: a page shows the
-document's file, and reads it again once the build rewrote it.
+cancelled, and a rerun waits for it in the worker's line. A page hears them from the same `state.json`
+(**The page's stream**), and reads the document's file again once the build rewrote it.
 
 Each model's report holds its last frame (`progress`), so a failed build
 says where it was; a worker that dies during a build fails it with where it was in the words.
@@ -100,13 +100,18 @@ snapshot's frames are the request's, never its document's build: no page is woke
 
 **The page's stream.** A page's event stream (`GET /api/events`, **Wire format**) says a document's files' changes
 as its `document` events, whoever wrote them. Its `build` events, `{"id", "state", "progress", "failure"}`, and the
-document's read's `build` carry what a `Server`'s own reads say of a STEP's **import** (`Server.importing`): a STEP
-the engine's own reads (an inspection, a snapshot) first read is parsed in a reader process, and while that runs the
-asking process's `Server` holds frames of kind `import`, `read` while the reader parses the file (its detail
-`<name> (<size>)`), then `collect` with `done` of `total` as the parts' shapes are collected (the reader writes its
-counts to a file the asking process reads every quarter second while it waits), `idle` once the document is in, or
-`failed` with the reader's error. The viewer reads no document, so its pages hear none: a page reads a STEP itself,
-as it reads an `.xbf`, so its open reads nothing and waits on no import.
+document's read's `build` say a model's build as the workers' record says it (`cad_server.engine.live.builds`), read
+at the watcher's every look: nothing is written for a page, and no build waits on one. A live worker whose state is
+`building` builds the documents its last frame's `outputs` name (an `.xbf`), and every document it lists while its
+frame names none (its script loading): `building`, `progress` that frame. Once it has answered, a document its run
+failed is listed with what failed (`failed`: the model, its error, the frame it reached; one the worker never built
+is listed from then on), and the page hears `failed`, `failure` `{"model", "error", "progress", "reportable"}`
+(`reportable`: a mistake in cad's own code, by the rule telemetry counts a crash by), until a build of it succeeds,
+its worker builds again or its `.xbf` is another process's. A failure with no report -- a script that defines no
+model -- marks the documents its last frame names, every one where it names none. A worker that dies is gone from the
+record with its lock, and its pages hear `idle`; a build with no worker (`CAD_WORKER=0`) says nothing to a page. No
+other job is a `build` event: a page reads a STEP itself, as it reads an `.xbf`, so its open reads nothing and waits
+on no import.
 A file's version is its state (its inode, size, modification time and, but on Windows, change time: `ids.stamp`): the viewer
 looks at them each time the file is asked for and at least twice a second while a page's stream names it (by the
 engine's one watcher), and the page reads the file again when they changed -- whatever program wrote it, a model's run writing

@@ -909,13 +909,14 @@ class CadApp:
         return {"parameters": served(rows, live=live) if isinstance(rows, list) else None}
 
     def _build_of(self, ident) -> dict | None:
-        """A file's import under way (``serve.Server.build_of``: a STEP read into its document): ``{"state":
-        "building" | "failed" | "idle", "progress": its last frame, "failure": what failed}``; None for any other."""
-        build = self.server.build_of(ident)
-        if build is None or not build["progress"]:
+        """A model document's build under way or failed, as the live workers' record says it (``engine.live.builds``):
+        ``{"state": "building" | "failed", "progress": its last frame, "failure": what failed}``; None for none."""
+        from cad_server.engine.live import builds
+
+        build = builds([ident])[ident]
+        if build["state"] == "idle":
             return None
-        return {"state": "building" if build["building"] else "failed" if build["failed"] else "idle",
-                "progress": build["building"], "failure": build["failed"]}
+        return {"state": build["state"], "progress": build["progress"], "failure": build["failure"]}
 
     def _preview_read(self, ident) -> dict:
         """A preview's read (``<id>~preview-<token>``): a document of its own id, one file -- its document's as the
