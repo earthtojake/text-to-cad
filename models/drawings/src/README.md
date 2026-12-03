@@ -59,4 +59,4 @@ The port:
 The drawing checks run on every DXF before it is written (units, closed cut
 profiles, no duplicate or zero-length entity, open geometry only on a bend, engrave
 or reference layer); all eight pass them. Run them on any DXF with
-`cad.engine.export.dxf.validate_dxf_file`.
+`cad.dxf.check`.

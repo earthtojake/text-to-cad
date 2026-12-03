@@ -1,6 +1,6 @@
 # Imports
 
-A page of [the engine's documentation](README.md). A name in bold in parentheses, such as (**Kinematics**), is another page or a named paragraph of one: the index says which.
+A page of [the design documentation](README.md). A name in bold in parentheses, such as (**Kinematics**), is another page or a named paragraph of one: the index says which.
 
 `step.read(path)` reads a `.step`/`.stp`, `xbf.read(path)` an engine document; both copy the
 file's geometry into the model's document (`reader.py`). The result is a compound tree of the

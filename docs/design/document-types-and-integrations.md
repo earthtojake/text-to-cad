@@ -1,6 +1,6 @@
 # Document types and integrations
 
-A page of [the engine's documentation](README.md). A name in bold in parentheses, such as (**Kinematics**), is another page or a named paragraph of one: the index says which.
+A page of [the design documentation](README.md). A name in bold in parentheses, such as (**Kinematics**), is another page or a named paragraph of one: the index says which.
 
 The words are the library README's (**Definitions**, laws 22 to 27); this is how they work.
 
@@ -68,7 +68,7 @@ declared, and nothing is written from the edited file but what explicit calls af
 **The commands.** The verbs (`cad export`, `cad inspect`, `cad snapshot`, `cad dfm`, `cad fea`:
 `cad._cli.verbs`) read a file's type from its suffix and hand its command line to what that type does for
 them (`cad.registry.operation_for`); `cad._cli.document_types` makes those runs from the registry:
-`OPERATIONS` maps `(type, operation)` to its run -- the engine's verbs (`engine/cli.py`'s parsers and
+`OPERATIONS` maps `(type, operation)` to its run -- the engine's verbs (`_cli/engine_verbs.py`'s parsers and
 runners) for `export`, `snapshot` and `inspect`, each with its source said as the type's and a mesh's export
 without `--tolerance` or `--angle`; the type's own function for `dfm`, `interference`, `solve`, `ranges` and
 `validate` (generated from the function's signature, `cad._cli.from_function`, or an adapter's
@@ -228,7 +228,7 @@ dfm` of a board or a schematic is refused, naming its check.
 **A MuJoCo model's check.** An MJCF is MuJoCo's own file and no document type: the engine writes one
 (`export/mjcf.py`) and reads none, the viewer lists none, and no still is drawn of one -- MuJoCo Studio shows
 it (`cad run mujoco-studio --model FILE`). What cad does with one is the `mujoco` integration's operation,
-`cad mujoco check FILE` (`cad.mujoco.check`, `cli/integrations.py`: the registry gives an integration
+`cad mujoco check FILE` (`cad.mujoco.check`, `_cli/integrations.py`: the registry gives an integration
 operations only on its tool's own files, with the suffixes they take). It is MuJoCo's compiler on the file
 (`cad.mujoco._compile`: `MjModel.from_xml_path`, its warnings caught through `mju_user_warning`), what it
 refuses an error and what it warns a warning, in its words; the model-health checks on the compiled model

@@ -1,6 +1,6 @@
 # Parameters
 
-A page of [the engine's documentation](README.md). A name in bold in parentheses, such as (**Kinematics**), is another page or a named paragraph of one: the index says which.
+A page of [the design documentation](README.md). A name in bold in parentheses, such as (**Kinematics**), is another page or a named paragraph of one: the index says which.
 
 A script declares a model's parameters at a module's top level (law 30), and goes on with the numbers
 they return:
@@ -36,7 +36,7 @@ call, and where its default is spelled -- the call found by the code position it
 the name), its default argument found in the file's syntax tree (`ast`, columns in UTF-8 bytes), and kept as a
 byte span only when it is a plain numeric literal, with or without a leading minus, whose bytes read back as
 the value; the span comes with the digest of the file's bytes it was found in (`digest`). A default that is
-anything else (a name, an expression) is recorded with no span, and so is one the engine cannot tell is that
+anything else (a name, an expression) is recorded with no span, and so is one the viewer service cannot tell is that
 declaration's alone: a call whose name is not a string in the code (`param(n, 1)` in a loop, `param(f"x{i}", 1)`
 in a comprehension: one literal, many names), two declarations at one literal (both lose it), and every call in
 a file whose bytes are not UTF-8 or whose coding cookie names another coding (the parser's columns are bytes of
@@ -76,7 +76,7 @@ same line as its builds: one asked while a build runs or waits is refused `busy`
 asked is answered `busy`, and per document one waits, the newest (`superseded`). The rows are in memory alone,
 never in the record, a file or an answer but these, and a worker retired or gone takes them with it. The viewer asks
 them of the live worker that lists the document in its `state.json`, found by the document's id
-(`engine.live.LiveModels.parameters`).
+(`_viewer.live.LiveModels.parameters`).
 
 **What the page reads.** The page reads the parameters a document records in its `.xbf` itself, and hears what only
 the live worker knows of them in the document's read (`GET /api/documents/<id>`'s `parameters`, while a live worker
@@ -98,10 +98,10 @@ them in the code and runs the script; the next version of the document holds the
 
 **Previewing.** The page's Parameters tab shows the model at its drafts as a person moves them:
 `POST /api/documents/<id>/preview` with `{"values": {...}, "page":
-token}` (`viewer/http_app.py`, behind
+token}` (`_viewer/http_app.py`, behind
 the guard header and the page token every changing route has; only a model's document has it, and it names a
 document, parameters, numbers and the page's token alone, never a path or text; `page` a token of the page's own making, letters,
-digits, `-` and `_`, which keeps one page's previews from another's), forwarded by the viewer to the live worker that holds the document (`engine.live.Previews.preview`; a document's
+digits, `-` and `_`, which keeps one page's previews from another's), forwarded by the viewer to the live worker that holds the document (`_viewer.live.Previews.preview`; a document's
 `parameters.preview` on the page; no command and no library function: nothing but the page reads what it makes).
 Where no live worker holds it, the answer is `no_worker` and the page shows no Parameters tab. The worker writes
 nothing, and does in order:
@@ -122,7 +122,7 @@ nothing, and does in order:
    the digest and spans its last run recorded (`parameters.standing`: `script_changed`). A preview runs the
    script as it is on disk -- the worker loads its modules again from their files, and keys the memo by their
    source there -- so a script changed by hand since its run is refused, never built: its new code at the last
-   run's positions of the numbers would be neither run. The engine never looks at the file for any other
+   run's positions of the numbers would be neither run. The viewer service never looks at the file for any other
    reason, and says nothing of it before a preview reads it.
 5. The worker that recorded the rows (no other: one started afresh holds neither the rows nor the memo,
    `no_worker`) builds it in the last run's working folder and environment (`worker.py`, `build.preview`). It loads

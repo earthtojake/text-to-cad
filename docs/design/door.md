@@ -1,28 +1,28 @@
 # The door
 
-A page of [the engine's documentation](README.md). A name in bold in parentheses, such as (**Kinematics**), is another page or a named paragraph of one: the index says which.
+A page of [the design documentation](README.md). A name in bold in parentheses, such as (**Kinematics**), is another page or a named paragraph of one: the index says which.
 
-A client reaches the viewer on POSIX through named pipes in the engine's folder, never a socket
+A client reaches the viewer on POSIX through named pipes in the runtime folder, never a socket
 (the library's `cad._engine.door`): agents run commands in sandboxes that refuse every socket, local ones too
 (macOS Seatbelt, deny by default, answers `EPERM` to a Unix socket's connect and to a loopback
 port's bind), while they let a command make and open files in its temporary folder, where the
-engine's folder is, FIFOs among them. Windows keeps its loopback port and port file, the token
-shown first, in the same hello (`service._admitted`, **The door's protocol** below). The engine's
+runtime folder is, FIFOs among them. Windows keeps its loopback port and port file, the token
+shown first, in the same hello (`service._admitted`, **The door's protocol** below). The viewer service's
 folder (law 2; `places.default_engine_dir`) is one only the user can make: `cad-engine` in `$XDG_RUNTIME_DIR`, else in the user's own temporary folder (on macOS
 the one the system names, `/var/folders/...`, whatever `$TMPDIR` a sandbox sets, so a sandboxed client
-finds the engine started outside; elsewhere `$TMPDIR`), else `/tmp/cad-<uid>`; on Windows
+finds the viewer service started outside; elsewhere `$TMPDIR`), else `/tmp/cad-<uid>`; on Windows
 `~\.local\state\cad-engine`, beside the state folder: the temporary folder is in the local application
 data, which Windows virtualizes for every process an app package starts (the Claude desktop app's CAD
-server, and the engine it starts), so a port file written there would reach no other app. 0.10.0's was
-there, and for one release the engine writes its port file there too (`service._mirror`), for a 0.10.0
-CAD app's server still running. 0.8 kept its engines in `cadgen-engine`, so no client of either release reaches the
+server, and the viewer service it starts), so a port file written there would reach no other app. 0.10.0's was
+there, and for one release the viewer service writes its port file there too (`service._mirror`), for a 0.10.0
+CAD app's server still running. 0.8 kept its viewer services in `cadgen-engine`, so no client of either release reaches the
 other's door. Its door, lock and port file are directly in it (`places.engine_dir`, made this user's alone by
 `places.make_engine_dir`), as in the layout of 0.11.11 and earlier, so every release's client finds the one
-engine; its connections' pipes are in the `clients/` folder beside them. The 0.10.0 port file is written by whoever holds the flat one.
+viewer service; its connections' pipes are in the `clients/` folder beside them. The 0.10.0 port file is written by whoever holds the flat one.
 
 - **The door.** The viewer makes one FIFO beside its lock, `engine.door` (`places.door_path`), and
   holds it open for reading, and for writing too, so it never reads as closed. A door nobody reads
-  refuses a writer's open (`ENXIO`): that is "no engine", and what `stop`, `status` and `wait_gone`
+  refuses a writer's open (`ENXIO`): that is "no viewer service", and what `stop`, `status` and `wait_gone`
   ask (`door.answering`), opening and closing it with nothing written. No process is signalled
   or probed: the sandbox refuses `kill` on a process outside it.
 - **A connection.** A client makes a pair of FIFOs in `clients/`, named by a random id (`<id>.up`,
@@ -38,12 +38,12 @@ engine; its connections' pipes are in the `clients/` folder beside them. The 0.1
   mid-answer is a write's `BrokenPipeError`.
 - **The door's protocol.** The hello and the greeting carry a number, `door.DOOR_PROTOCOL` (1), so
   that either can change without a cutover: an app keeps an older plugin's `cad-mcp` for long, and a
-  release gone back to pairs a newer one with an older engine. Within one number, only additions --
+  release gone back to pairs a newer one with an older viewer service. Within one number, only additions --
   to the hello, the greeting and the operations -- each a field at the end of its line, which a
   reader of that number skips; a removal or a rename takes a new number. Each side reads the other's
   number first: the viewer greets with the number the connection speaks, the lower of its own and
   the hello's, and the client speaks that one or hangs up (`door.greeted`). Numbers start at 1: 0.8's door had none (a bare `<id>\n`
-  and `ok\n`), which neither side reads, and 0.8's engines keep their own folder. On Windows the hello
+  and `ok\n`), which neither side reads, and 0.8's viewer services keep their own folder. On Windows the hello
   goes first on the loopback connection, the port file's token where a pair's id goes, and the
   greeting comes back on it; a connection that says no such hello is refused before its request is
   read.
@@ -53,7 +53,7 @@ engine; its connections' pipes are in the `clients/` folder beside them. The 0.1
   a client waiting on a greeting it will never send sees the door go and stops waiting. Once its
   workers have stopped it removes the rest of its files -- its port file, its failure note (but a
   failure's, which its client reads) and last its lock, removed while still held (`service.let_go`)
-  -- whether it stopped on `stop`, a terminate, a retirement or its door gone. An engine killed
+  -- whether it stopped on `stop`, a terminate, a retirement or its door gone. A viewer service killed
   leaves its files: the next to start takes its lock and makes its door anew, and `cad status` and
   `cad stop` remove them, its lock free and nothing answering at its door (`client.sweep`). A lock is
   taken on the file its name names (`places.lock`), so a lock file removed under a viewer starting
@@ -63,7 +63,7 @@ engine; its connections' pipes are in the `clients/` folder beside them. The 0.1
   library is (`service.OLD_OPS`). The HTTP listener serves pages, which run outside any shell's sandbox, and `/mcp` for earlier releases'
   relays. Whether a page shows a document is asked through the door (`{"op": "page", "document"}`, with
   `"opening": true` once a browser was opened on it: `{"ok": true, "shown"}`), by `cad mcp`.
-- **Trust.** The door changes no boundary: the engine's folder is the user's own and closed to
+- **Trust.** The door changes no boundary: the runtime folder is the user's own and closed to
   everyone else (`places.folder_refusal`), `clients/` is made `0700`, and every pipe is `0600`, so
   the viewer serves whoever can make files in that folder: its owner, as the socket did. It
   carries the HTTP token to that owner (`{"op": "http"}`), and the HTTP side's token, cookie and
@@ -98,12 +98,12 @@ port refuses no FIFO, so on POSIX the door works there.
 - **An id's path.** `ids.jsonl` in the same folder lists each id with its file's path, a JSON line each,
   appended under `ids.lock` (`record.ids_append`); the last line for an id says its path (`record.ids_lookup`).
 
-**Starting the engine.** Outside a sandbox a client starts the viewer as before and waits for its
+**Starting the viewer service.** Outside a sandbox a client starts the viewer as before and waits for its
 door. Inside one, a viewer could make its door but never bind its HTTP port: so it starts none. A build needs
 none, and runs in its script's worker or its own process. A start that the system refuses a loopback port (`client._sandboxed`: one
 bound and let go, never a variable, since an app hands a command it approved to run outside its sandbox the
 sandbox's variables still) and finds no door is refused at once, in one line:
-no engine runs and this shell's sandbox cannot start one; run the command again outside the sandbox,
+no viewer service runs and this shell's sandbox cannot start one; run the command again outside the sandbox,
 or run `cad viewer` outside it (`client.SANDBOXED`). A viewer
 started where it may not bind a loopback port (`service._can_listen`, before it makes its door) or
 take its lock writes why beside its lock (`engine.failed`, `places.failure_path`) and exits 1;

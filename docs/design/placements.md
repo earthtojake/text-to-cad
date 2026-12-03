@@ -1,6 +1,6 @@
 # Placements
 
-A page of [the engine's documentation](README.md). A name in bold in parentheses, such as (**Kinematics**), is another page or a named paragraph of one: the index says which.
+A page of [the design documentation](README.md). A name in bold in parentheses, such as (**Kinematics**), is another page or a named paragraph of one: the index says which.
 
 A part used ten times is one prototype placed ten times, in the worker's memory as in the
 document, as FreeCAD's `App::Link` places one. build123d places a shape by deep-copying it

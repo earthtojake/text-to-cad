@@ -1,11 +1,11 @@
 # The viewer and the snapshot
 
-A page of [the engine's documentation](README.md). A name in bold in parentheses, such as (**Kinematics**), is another page or a named paragraph of one: the index says which.
+A page of [the design documentation](README.md). A name in bold in parentheses, such as (**Kinematics**), is another page or a named paragraph of one: the index says which.
 
 The viewer and its document reads share the viewer service's HTTP listener. The page
 reads a document's files (`/api/documents/<id>/file?name=`, as its read lists them: an `.xbf`'s or a STEP's file, a
 preview's `.xbf`) and derives what it draws from them in the browser with the view core (a WebAssembly build of the
-kernel), and hears what changes on its event stream (`/api/events`, **Wire format**), which the engine's one watcher
+kernel), and hears what changes on its event stream (`/api/events`, **Wire format**), which the viewer service's one watcher
 feeds. The engine's server (`serve.py`) binds no listener of its own: its documents are served only through the
 viewer's. Reading a document for a page reads nothing of it in the engine.
 The view core comes from the same listener, beside the page at `/libcad/`: the module the viewer's build carries in
@@ -15,7 +15,7 @@ the same files through its tunnel. A file the build does not hold there is a 404
 The engine's own XBF/STEP reads (an inspection's, a snapshot's), a DXF's read for its still and geometry facts run in
 child processes; the DXF pane's drawing is the page's own, by the view core, of the file's bytes (its `file?name=`), as a
 kernel document is read. A launcher starts or reuses the
-engine's one page, prints its authenticated URL -- a file's page, `/<id>`, for each file it names,
+viewer's one page, prints its authenticated URL -- a file's page, `/<id>`, for each file it names,
 else the home's -- and exits. A library server made without the viewer's listener binds nothing and is read in
 process.
 
@@ -44,7 +44,7 @@ are the backdrop's colour. A face that writes depth steps back a hair in the dep
 edges on it win; a see-through one (a translucent part's, X-ray's), which writes none, steps a
 hair forward (`render/occt.py`'s `SEE_THROUGH_OFFSET`), so lying on an opaque face it is in front
 of it at every pixel, never in shards along the two faces' triangles: the viewer's rule (the
-bundled `@cad/core`'s `lib/viewer/surfaceLook.js`). The engine serves the record's image as
+bundled `@cad/core`'s `lib/viewer/surfaceLook.js`). The viewer service serves the record's image as
 `GET /api/look/environment`. The viewer's page asks for neither, on any host:
 it draws by its own copies of both, the bundled `@cad/core`'s record of the release's look and the image a file of
 its own build, read once for the page, and the document's scene brings them as its own lighting
@@ -166,24 +166,24 @@ its `output` the file]}`.
 Windows PowerShell 5.1 takes the double quotes out of every argument it passes a program (and cuts what is
 left at its spaces), so `--job '<packet>'` arrives there as `{input:...}`: a `--job` or `--annotation` given JSON
 with its quotes taken out is refused before anything is read (`invalid_argument`, exit 2), in one line saying so
-and to pipe it in instead, `'<packet>' | cad snapshot --job -` (the parser's screen, `engine/cli.py`
+and to pipe it in instead, `'<packet>' | cad snapshot --job -` (the parser's screen, `_cli/engine_verbs.py`
 `_unquoted`). The page writes a packet in ASCII alone, every other character its `\u` escape, since a pipe there
 is ASCII by default.
 
 **KiCad's own plots.** cad draws no still of a KiCad board or schematic: `cad snapshot` of a `.kicad_pcb` or a
 `.kicad_sch`, a Quick Edit packet of one among them, is refused before anything is read (`snapshot._kicad_refused`,
 exit 2), in one line naming KiCad's own plot, `cad run kicad-cli pcb export png ...` or `sch export png ...`
-(`cad.registry.INSTEAD`), and its telemetry counts no snapshot (`engine_telemetry.DRAWN`). The engine plots no board
-or schematic either: the page plots each itself, from the project's files the engine lists and sends it
-(`viewer/kicad_project.py`, **Wire format**), again whenever one of them changes, the pours as the file saved them
+(`cad.registry.INSTEAD`), and its telemetry counts no snapshot (`_telemetry.observers.DRAWN`). The engine plots no board
+or schematic either: the page plots each itself, from the project's files the viewer service lists and sends it
+(`_viewer/kicad_project.py`, **Wire format**), again whenever one of them changes, the pours as the file saved them
 (nothing refills them). Viewing a board needs no KiCad: KiCad's own CLI (kicode's, the `kicad` integration's)
 performs DRC, ERC and the exports, each fetching kicode on its first need.
 
 **A document's reader.** Every read of an `.xbf` or a STEP -- a still, an inspection, an export at the default mesh --
 is asked of that file's
-reader (`engine/readers.py`, `engine/reading.py`): one process per document file, keyed by the file's canonical path,
-the Python it runs in and cad's release, kept in the engine's record beside the scripts' workers
-(`<engine>/readers/`, **Workers**) and reached as a worker is, through its door. It runs cad's own code in the Python of
+reader (`_engine/readers.py`, `_engine/reading.py`): one process per document file, keyed by the file's canonical path,
+the Python it runs in and cad's release, kept in the record beside the scripts' workers
+(`<runtime folder>/readers/`, **Workers**) and reached as a worker is, through its door. It runs cad's own code in the Python of
 the installation the asking process belongs to, never a script's environment, and loads no kernel: libcad alone.
 It serves one request at a time; before each it looks at the file's state, takes the digest of its bytes only where
 that changed, and takes a new version by meshing only the parts whose geometry keys are new (`render/kept.py`'s
@@ -213,7 +213,7 @@ read back from the disk, and only a part kept nowhere is meshed. `cad cache prun
 reader, and this reader's past 1 GiB, those used longest ago first. Where the cache folder refuses the write (a
 command in a sandbox that lets it write its temporary folder alone), the same files are kept, by the same keys and
 the same atomic writes, under a folder of this user's alone in the temporary folder (`places.spare_cache_dir`:
-`cad-cache` in the folder the engine's own folder is chosen in -- `$XDG_RUNTIME_DIR`, else the user's own temporary
+`cad-cache` in the folder the runtime folder is chosen in -- `$XDG_RUNTIME_DIR`, else the user's own temporary
 folder -- else `/tmp/cad-cache-<uid>`; on Windows `%TEMP%\cad-cache`), mode 700, used only where no other user made it
 first; a read looks in the cache folder first, then that one. The system's clearing of its temporary folder empties
 it; `cad cache prune` does not read it.
@@ -239,7 +239,7 @@ whose file this process does not find (name its `.xbf` instead). A document name
 the `cad` command's lookup (`api.LOCATE`: the library, a live worker's record, the path its build recorded), drawn by
 that file's reader.
 What Preview does not draw -- the model seen from under the floor -- is refused in one line naming the regular
-views (`core.PREVIEW_REFUSED`). An engine of an earlier release asked to draw by a later `cad` -- or a later engine
+views (`core.PREVIEW_REFUSED`). A viewer service of an earlier release asked to draw by a later `cad` -- or a later viewer service
 asked by an earlier `cad` (`op: "draw"`) -- answers in one line that the command draws it in its own process.
 
 `SRC` may also be a file the viewer opens that is no document, each read by its reader

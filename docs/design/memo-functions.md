@@ -1,6 +1,6 @@
 # Memo functions
 
-A page of [the engine's documentation](README.md). A name in bold in parentheses, such as (**Kinematics**), is another page or a named paragraph of one: the index says which.
+A page of [the design documentation](README.md). A name in bold in parentheses, such as (**Kinematics**), is another page or a named paragraph of one: the index says which.
 
 `@memo`, bare, marks a function the engine may replay instead of executing (`model.py`,
 `Memo`). A call of one inside a build is a body (**Body retention**), named by the

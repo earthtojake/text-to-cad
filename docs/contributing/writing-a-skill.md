@@ -79,7 +79,7 @@ Name a skill for what the person is trying to get done, never for a file format,
 a tool.
 
 - **Not a document type.** Several skills write the same kind of file: the `cad` and `pcb` skills
-  both write STEP. A document type is the engine's
+  both write STEP. A document type is the library's
   ([Adding a document type](adding-a-document-type.md)); a skill teaches the work.
 - **Not an integration.** One skill can use several tools, and a tool can serve several skills. How
   a skill drives a tool is one of its references

@@ -1,6 +1,6 @@
 # Queries
 
-A page of [the engine's documentation](README.md). A name in bold in parentheses, such as (**Kinematics**), is another page or a named paragraph of one: the index says which.
+A page of [the design documentation](README.md). A name in bold in parentheses, such as (**Kinematics**), is another page or a named paragraph of one: the index says which.
 
 A model asks questions of what it made -- is this casting sound, what is this common's
 volume, how close are these parts -- and asks them again on every build. A **query** is

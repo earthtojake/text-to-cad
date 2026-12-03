@@ -234,5 +234,5 @@ each by its path from the document's folder; it reads each (`GET /api/documents/
 document's next version on the event stream, which the page plots again. It has no Export in the page: `cad export`
 writes KiCad's files of it.
 
-`cad snapshot` draws a drawing in software in the engine (`engine/render/drawing.py`), as the pane draws it: from above,
+`cad snapshot` draws a drawing in software in the engine (`_engine/render/drawing.py`), as the pane draws it: from above,
 fitted, hairlines in their pens, on white paper (every snapshot is light).

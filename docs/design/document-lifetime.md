@@ -1,6 +1,6 @@
 # Document lifetime
 
-A page of [the engine's documentation](README.md). A name in bold in parentheses, such as (**Kinematics**), is another page or a named paragraph of one: the index says which.
+A page of [the design documentation](README.md). A name in bold in parentheses, such as (**Kinematics**), is another page or a named paragraph of one: the index says which.
 
 A model's document is its `.xbf`: every run writes it (law 10), and a document outlives the worker that
 built it and the viewer: it is its file, and lives while its file does. What a worker knows of a model comes from a
@@ -11,7 +11,7 @@ is said of one is read from the file, or worked out from its path. A document's 
 
 - `live`: a live worker holds it, with its memo and its trace, said in that worker's `state.json` (`documents`)
   and asked at its door (`parameters`, `preview`): its page shows its parameters and a preview at other
-  values (`engine.live.LiveModels`).
+  values (`_viewer.live.LiveModels`).
 - `file`: no worker holds it, and its `.xbf` is there: it is that file, as any file is -- a page reads it by its
   id and reads it again when its bytes change, `cad inspect`, an export and a snapshot by its id read the file in
   the command's own process, and what made an element is read from the file, as in the `live` state (law 7).
@@ -81,7 +81,7 @@ canonical path, the one its id is of, so a folder whose file is gone is known wi
 removes it (one an earlier build wrote names none, and goes once nothing in it was written for a month). `version` is
 the file's when the note was written (its state: `state.file_version`, `ids.stamp`), and a note is read only while it is
 the file's version now: a file that changed has no count and no picture until one is in hand again, which replaces the note
-whole. It is filled only with what the engine already holds, and nothing is ever read to fill one: a file's
+whole. It is filled only with what the viewer service already holds, and nothing is ever read to fill one: a file's
 part occurrences as the page that read it counted them, of the bytes it read (`POST /api/home`'s `count`, with its `x-cad-version`: an `.xbf`, a STEP), from a build's facts
 or a hand-over's structure, and from the document an export wrote an `.xbf` from (`api.WROTE`); its picture when the page showing it sends one (`POST /api/home`'s `picture`, of the bytes of
 the version it names). Every list of the home says `parts` and the picture from it. An `.xbf` exported to another path, or copied, is another file, so another document with its
@@ -91,7 +91,7 @@ own id, note and card.
 `api.LOCATE`), stopping at the first path that is a file now: the files the viewer was named since it started
 (`serve.Server.files`: by a launcher, a page, a folder's listing); the library's entry; the `.xbf` a live worker's
 `state.json` names, else the path the last build of the id recorded in the record's `ids.jsonl`
-(`engine.live.LiveModels.file_of`), which a build writes whether or not anything runs; then the project folders, the one opened last first,
+(`_viewer.live.LiveModels.file_of`), which a build writes whether or not anything runs; then the project folders, the one opened last first,
 each by a bounded walk (**Wire format**: 1,000 files, 24 folders down, 1.5 seconds, kept 4 seconds). A path found
 is known from then on, so a folder is walked at most once for a file. A file in a project that nobody opened has
 no entry anywhere and still opens by `/<id>` after a restart; one past the walk's bounds does once its folder's
@@ -101,7 +101,7 @@ server's listener where none is bound yet.
 **Coming from an earlier release.** A release that kept a record per document
 (`documents/<id>/document.json` in the state folder) and per project (`projects/<id>.json`) is read once: the
 first read of the library that finds those folders carries them into it and removes them (`Library.migrate`,
-at the engine's start, before it is reachable). A record that names a file that is there -- a file's own path,
+at the viewer service's start, before it is reachable). A record that names a file that is there -- a file's own path,
 or the `.xbf` a model's record names -- becomes that file's entry, with when it was made and opened and whether
 it was pinned; a project's record its project. An entry the library has already stays as it is. Then the
 records, the pictures kept beside them (`recents/`) and each copy of a model's document in the cache
@@ -110,7 +110,7 @@ nothing and the next read finishes it. A record that names no file is not carrie
 none, so its model is listed again, by its `.xbf` and under that file's id, when its script next runs. The pass
 says one line on stderr, `library: carried N files and M projects from the records of an earlier release; K not
 carried`, which `cad status` says too while the viewer runs (`--json`: `library`, with the ids not
-carried); a pass with nothing to do says nothing, and one that fails never keeps the engine from starting.
+carried); a pass with nothing to do says nothing, and one that fails never keeps the viewer service from starting.
 
 A live document's `revision` is its closure's key (the same code, the same revision, after a
 restart too) -- digested with the document's parameters' record where it records any (`previewing.revision`,
@@ -122,11 +122,11 @@ that holds the last build (nothing ran, or it ran to the same bytes) keeps its g
 as it was, so no page's stream says it, and an export of the revision it shows still writes it. After a restart a run says
 no delta against the build before: the facts it compares are memory's.
 
-**The store.** A model's store is its `.xbf`; the engine keeps no copy of it. Its cache folder (`places.cache_dir`:
+**The store.** A model's store is its `.xbf`; the viewer service keeps no copy of it. Its cache folder (`places.cache_dir`:
 `CAD_CACHE_DIR`, else `$XDG_CACHE_HOME/cad`, else `~/.cache/cad`) holds only what it derived from a document and
 can make again, under that document's folder, keyed by its bytes: a manufacturing check's kept
 results, a model's and a file's (`documents/<id>/checks/`, `checks.Disk`), and the file's note: facts of the
-file's bytes, which outlive its library entry (**Forgetting**). The folder is shared with any 0.7 install's store: the engine
+file's bytes, which outlive its library entry (**Forgetting**). The folder is shared with any 0.7 install's store: the viewer service
 reads, writes and removes only under `documents/` there (its processes' bytecode is under `pycache/`), and lists,
 counts and removes nothing else (`cad cache clean` neither).
 
@@ -152,7 +152,7 @@ does is a file cut short. What the reader still cannot read of a body is the sam
 script's `xbf.read` and the page say it in one line (a verb exits 2). A file damaged inside at its full length can
 still end the process reading it (a command, the page's reader, a build's worker), never the viewer.
 
-**The last run.** A document is what its model's last run made, and that is all the engine knows
+**The last run.** A document is what its model's last run made, and that is all the viewer service knows
 of the code: nothing compares a script, a module or an input file on disk with what a build read,
 and no surface -- the page, `status`, `inspect`, `export`, `snapshot`, `cad_show` -- says whether
 the code has changed since. When to run the code again is the agent's call (`cad run`), and

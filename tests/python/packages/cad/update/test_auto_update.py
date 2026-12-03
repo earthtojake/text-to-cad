@@ -2915,15 +2915,15 @@ class UpdateCommandTest(Case):
                                (1, "", "cad update: could not update cad 0.1.0 to 0.2.0: uv said no; cad 0.1.0 is "
                                        "running\n")),
                               ({**underway, "outcome": "installed", "started": "not started: it exited 1"},
-                               (1, "", "cad update: cad 0.1.0 updated to 0.2.0, but the cad server did not start "
-                                       "again: run `cad server start`\n"))):
+                               (1, "", "cad update: cad 0.1.0 updated to 0.2.0, but the viewer did not start "
+                                       "again: run `cad viewer`\n"))):
             with self.subTest(outcome=record["outcome"]):
                 running = "0.2.0" if record["outcome"] == "installed" else "0.1.0"
                 looks = [("0.1.0", earlier, "0.2.0", True), (None, underway, None, False),
                          (running, record, None, True)]
                 self.assertEqual(self.typed(answer, looks=looks)[:3], ended)
         failed = {**underway, "outcome": "failed", "detail": "uv said no"}
-        self.assertIn("; no cad server is running: run `cad server start`",
+        self.assertIn("; no viewer is running: run `cad viewer`",
                       self.typed(answer, looks=[(None, failed, None, False)])[2])
         self.assertEqual(self.typed(answer, looks=[("0.1.0", earlier, None, True)])[:3],
                          (1, "", "cad update: the update could not begin, so cad 0.1.0 stays as it is\n"))
@@ -2997,7 +2997,7 @@ class UpdateCommandTest(Case):
                  f"next release when it is out; `cad update` tries this one again; its log: {log}"),
                 ({**failed, "cause": "start_failed", "restored": False, "detail": "cad 0.2.0 did not start: x"},
                  "could not update cad 0.1.0 to 0.2.0, as the new release did not start, so the release "
-                 "before runs again (cad 0.1.0), but its server did not start either: `cad server start` starts it; "
+                 "before runs again (cad 0.1.0), but its viewer did not start either: `cad viewer` starts it; "
                  f"its log: {log}")):
             with self.subTest(cause=record["cause"]):
                 code, out, err, _request = self.typed(answer, looks=[("0.1.0", record, None, True)])

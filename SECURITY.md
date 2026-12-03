@@ -7,7 +7,7 @@ library models import, the `cad` command and the server that builds, views and e
 on your own machine. Everything below runs as you, with your files.
 
 **The server.** One warm server daemon on your computer does the building,
-viewing and exporting. It starts only when asked (`cad server start`, or the CAD
+viewing and exporting. It starts only when asked (`cad viewer`, or the CAD
 app an agent app starts). Its clients reach it through its door, a named pipe with
 a pair of pipes per connection, that only you can open (on Windows, a loopback
 port and a token in a file only you can read). The door lives in the servers'
@@ -121,13 +121,13 @@ MCP Apps hosts keep out of the model's context. The server refuses a call withou
 before anything routes the request: no host is trusted to keep the page's tools from the model.
 Agents reach none of the viewer's routes, and a launch's document read (the file's path, a model's producers
 and parameters) rides in the result's UI-only metadata beside the capability, never in what the model reads. Every
-session's requests reach the engine's one router, the
+session's requests reach the viewer service's one router, the
 browser page's, with the same checks; what is a session's own (its usage counts, its agent's folder) goes
 with its requests, and what the router shares runs as no session (its watcher, its reads every request joins). One
-engine's export jobs are every page's and view's: a stream or a sync hears of a job only where it names its id. The
+viewer service's export jobs are every page's and view's: a stream or a sync hears of a job only where it names its id. The
 page answers only messages from its host's window. What it keeps of a
 document's files (by the document's id, the file's name and its version, in the frame's own store, under one
-bound) is what the engine sent it, nothing more.
+bound) is what the viewer service sent it, nothing more.
 
 **Files from others.** A STEP, xbf, GLB, STL, 3MF, DXF, URDF, SRDF, KiCad board or
 schematic written by someone else is untrusted input. The server reads it in separate

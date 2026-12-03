@@ -11,7 +11,7 @@ before a change. Keep it that short. Detail belongs in the document a row below 
 | Path | What it is |
 |---|---|
 | `skills/` | The product: eight agent skills, each a `SKILL.md` and its references. They ship in the plugin as they are |
-| `packages/cad/` | The one Python distribution, `cad`: the library (`src/cad`), the viewer and the `cad` command (`src/cad_server`, with the plugin's install in the agent apps in `plugin/`), and the CAD app agent apps start, served over stdio (`src/cad_mcp`) |
+| `packages/cad/` | The one Python distribution, `cad`: the library (`src/cad`, its engine in `_engine`), and in private packages of `cad` by role: the `cad` command (`_cli`), the viewer service (`_viewer`), the CAD app (`_mcp`, the side agent apps start over stdio in `_mcp/stdio`), the plugin's install in the agent apps (`_plugin`), cad's own update (`_update`) and the rest; `src/cad_server` holds only the forwarders earlier releases run |
 | `packages/libcad/` | libcad: the C++ core on OCCT that reads a kernel file, built into the page's WebAssembly modules and a native library the Python package `cad._libcad` loads; each of cad's wheels carries both, for its platform (no distribution of its own); its `VERSION` names OCCT's release |
 | `packages/aliases/` | The distribution's earlier names (`cad-server`, `cad-mcp`, `cadgen`): wheels of metadata that require `cad` |
 | `packages/core/`, `packages/ui/` | Shared JavaScript: `@cad/core` (no React) and `@cad/ui` (the viewer's components) |
@@ -32,7 +32,7 @@ Read the one document for what you are changing, then the link it gives you. Not
 | Changing | Read first |
 |---|---|
 | A skill | [Writing a skill](docs/contributing/writing-a-skill.md) |
-| The library, the viewer or the `cad` command | [The design laws](docs/design/laws.md#the-design-laws), then the mechanism: the [engine](docs/design/README.md) (an index: read the one page it points you to), the [viewer and the command](docs/design/viewer-service.md) or the [transport](docs/design/mcp.md) |
+| The library, the viewer or the `cad` command | [The design laws](docs/design/laws.md#the-design-laws), then the mechanism: the [design pages](docs/design/README.md) (an index: read the one page it points you to; its first table is the words), the [viewer and the command](docs/design/viewer-service.md) or the [CAD app's stdio side](docs/design/mcp.md) |
 | A document type or an integration | [Adding a document type](docs/contributing/adding-a-document-type.md), [adding an integration](docs/contributing/adding-an-integration.md) |
 | An environment variable | Prefer not to add one: an option carries one call's input and a setting a person's choice. A variable is for what a process must know before it starts |
 | The viewer or shared JS | [apps/web](apps/web/README.md), [packages/ui](packages/ui/README.md) (its [design system](packages/ui/docs/design-system.md) binds the tokens, the two scales, the components and touch; its [viewer layout](packages/ui/docs/viewer-ux.md), what goes where and why, and the patterns), [packages/core](packages/core/README.md) |
@@ -121,7 +121,7 @@ scripts/bundle/bundle.sh     # the pages the viewer serves, its own and the CAD 
 Run a viewer of your own, never one you did not start, with these set in every command:
 
 ```bash
-export CAD_RUNTIME_DIR=$PWD/tmp/cad/_engine CAD_STATE_DIR=$PWD/tmp/cad/state \
+export CAD_RUNTIME_DIR=$PWD/tmp/cad/runtime CAD_STATE_DIR=$PWD/tmp/cad/state \
        CAD_CACHE_DIR=$PWD/tmp/cad/cache CAD_UPDATE_CHECK=0
 ```
 

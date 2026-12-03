@@ -37,7 +37,7 @@ if __name__ == "__main__":
 ```
 
 ```bash
-cad run arm.py                              # builds it in the engine's warm worker, printing what it wrote and its id
+cad run arm.py                              # builds it in its script's warm worker, printing what it wrote and its id
 cad export arm.xbf arm.3mf --tolerance 0.01 # a translation of the document it wrote: the format is the suffix's
 cad export arm.xbf arm.glb                  # one destination a command, as cp takes one
 cad snapshot arm.xbf arm.png                # a still of it, drawn in software

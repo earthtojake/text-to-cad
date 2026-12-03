@@ -1,6 +1,6 @@
 # CLI
 
-A page of [the engine's documentation](README.md). A name in bold in parentheses, such as (**Kinematics**), is another page or a named paragraph of one: the index says which.
+A page of [the design documentation](README.md). A name in bold in parentheses, such as (**Kinematics**), is another page or a named paragraph of one: the index says which.
 
 ```
 cad run [uv run's options] SCRIPT.py | -m MODULE | -c CODE | COMMAND [ARGS...]
@@ -209,7 +209,7 @@ sets the exit status, the same with `--json` and without: 2 for the command line
 command or an option it does not take, an argument missing or out of range, a file of another type, an
 input that is not there, a destructive command where no one can be asked and no `--yes` -- which fails
 the same way until the call changes; 1 for a failure of the work (a build, a render, an export, a tool,
-the engine out of reach, a mistake of ours, a destructive command the person said no to); 130 for an interrupt
+the viewer service out of reach, a mistake of ours, a destructive command the person said no to); 130 for an interrupt
 (Ctrl-C). A command's `--json` prints
 its answer as one JSON object on stdout, and every failure as one JSON document there too, so a caller
 reading stdout always finds an answer, with nothing else on stdout and no traceback (`--verbose`, where
@@ -280,7 +280,7 @@ its packages first, from their root, which the search path holds after it. So it
 (`from .lib import WIDTH`, `from ..common import dims`) and the package by its name
 (`import proj.common.dims`) resolve, in a build, in the warm worker build after build, and
 under `python -m`; and `python proj/parts/model.py` takes its package the moment the script
-imports the engine (`model.as_package_module`), so a relative import written above that
+imports the library (`model.as_package_module`), so a relative import written above that
 import fails as Python's own does. A script in a folder with no `__init__.py` is the module
 its stem names. An edit to any module the script imports is read on the next build, which
 re-runs the bodies that reach it (**Body retention**). The script and every first-party module

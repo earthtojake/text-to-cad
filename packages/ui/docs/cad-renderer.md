@@ -126,7 +126,7 @@ flattener.
 
 ### One scene builder per family: the viewer and the headless page
 
-`cad snapshot` draws every family in software in the engine (`engine/snapshot.py`,
+`cad snapshot` draws every family in software in the engine (`_engine/snapshot.py`,
 `render/core.py`; a DXF through `render/drawing.py`), never through these builders. What calls
 them beside the viewer is the headless snapshot page (`scripts/bundle/lib/snapshot_runtime.sh`
 builds it on demand), which draws each family as the viewport does: a family's scene
@@ -468,7 +468,7 @@ where the drawing has a Layers tab, kind `drawing`), Quick Edit's bar at the bot
   colour for strokes and per primitive for fills; text kept as strings) and
   `drawDrawing(ctx, drawable, …)` (text set with `fillText`, stretched to the width the
   core measured, so the page's face keeps the drawing's layout).
-  `cad snapshot` draws a drawing in software in the engine (`engine/render/drawing.py`) as
+  `cad snapshot` draws a drawing in software in the engine (`_engine/render/drawing.py`) as
   this pane draws it: from above, fitted, hairlines in their pens, on the light theme's paper
   whatever the pane's theme (every snapshot is light), with the plan-view `camera` and the
   `annotation` on the sheet a Quick Edit's view carries.

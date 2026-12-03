@@ -1,6 +1,6 @@
 # The workers and the viewer
 
-A page of [the engine's documentation](README.md). A name in bold in parentheses, such as (**Kinematics**), is another page or a named paragraph of one: the index says which.
+A page of [the design documentation](README.md). A name in bold in parentheses, such as (**Kinematics**), is another page or a named paragraph of one: the index says which.
 
 Kernel work runs in two places: a model script's own worker, which builds its models and keeps their memo warm
 between runs (**A script's worker**), and the command that asked, which exports a file or measures it in its own
