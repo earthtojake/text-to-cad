@@ -1316,19 +1316,28 @@ class ShareTest(unittest.TestCase):
         self.assertEqual([headers["Authorization"] for method, _path, headers, _when in self.service.seen
                           if method == "DELETE"], [f"Bearer {record['delete']}"])
         # Nor in any file of the engine's, the state's (but the library) or the cache's: its logs, its telemetry, and
-        # where its files are, which names the share by its id's SHA-256. The engine's lock is the one file
-        # passed over: the running engine holds its first byte locked, which Windows will not let another process
-        # read, and it holds no byte of a share (``places.lock``).
+        # where its files are, which names the share by its id's SHA-256. The locks a running process holds are the
+        # files passed over, where Windows refuses their read: the engine's, each worker's or reader's in the record
+        # (``record.LOCK``) and the state folder's while a write holds it (``file_lock.STATE_LOCK``), each with its
+        # first byte locked by its holder and no byte of a share (``places.lock``). On POSIX each is read too.
         from cad._state import places
+        from cad._engine import record as entries
+        from cad_server._internal.file_lock import STATE_LOCK
 
-        locked = Path(self.given["CAD_ENGINE_DIR"]) / f"{places.NAME}.lock"
+        engine = Path(self.given["CAD_ENGINE_DIR"])
+        held = {engine / f"{places.NAME}.lock", Path(self.given["CAD_STATE_DIR"]) / STATE_LOCK}
         self.shared()
         (record,) = self.records()
         self.assertTrue((self.folder() / "stored.json").is_file())
         for folder in (self.given["CAD_ENGINE_DIR"], self.given["CAD_STATE_DIR"], self.given["CAD_CACHE_DIR"]):
             for path in Path(folder).rglob("*"):
-                if path.is_file() and path.name != "library.json" and path != locked:
-                    data = path.read_bytes()
+                if path.is_file() and path.name != "library.json":
+                    try:
+                        data = path.read_bytes()
+                    except PermissionError:
+                        if path in held or (path.name == entries.LOCK and path.is_relative_to(engine)):
+                            continue
+                        raise
                     for name in ("id", "write", "delete"):
                         self.assertNotIn(record[name].encode(), data, f"{name} in {path}")
 
