@@ -15,6 +15,13 @@ what it did and how long each stage took (``read``, ``key``, ``mesh``, ``scene``
 **A still** (``Kept.draw``) is drawn from what is held, by the same reader, the same mesher and the same renderer as
 a file's still in the process that asks (``stills.draw_each``): the same picture, byte for byte.
 
+**Memory.** What it holds of a document is its read (each part's shape bytes and the structure), each part's mesh
+and the stills' face groups: about the file's size again in meshes. A still draws on the holder's own thread, and
+libcad's renderer keeps the samples of the last frame that thread drew (8 bytes a sample, 8 samples a pixel: 120 MB
+at 1600x1200) for its next still; ``idle`` (or ``draw(..., release=True)``) ends the thread and gives them back. What
+stays after is the process's, not the document's: the look's light as the renderer made it (its cube map and baked
+texels, and the bytes it was read back from), made once a process and kept for every still after.
+
 **The parts on disk** (``Parts``): each part's mesh and the faces its mesher left without triangles, one file a part
 under the cache folder (``parts/<reader>/<two>/<digest of the key>.part``), its reader the digest of libcad's
 version, sources and library and the tessellation (``stills._reader``), so a mesh is read back only by the reader
@@ -95,7 +102,7 @@ class Parts:
 
 class Kept:
     """The document at ``path`` held for reading (the module docstring): ``update`` takes the file's version now,
-    ``draw`` draws stills of it, ``close`` lets go of its scenes. ``parts``: the parts kept on disk (``Parts``),
+    ``draw`` draws stills of it, ``idle`` gives back what its stills allocated, ``close`` lets go of its scenes too. ``parts``: the parts kept on disk (``Parts``),
     or None for none; ``meshes``: the meshes in memory (a ``serve.MeshCache``; the process's own by default). Not for
     two threads at once."""
 
@@ -111,6 +118,7 @@ class Kept:
         self.shapes: dict[str, bytes] = {}  # each part's shape bytes, by key
         self.held = Held(self.path)
         self.warmed = False
+        self.drawer: Any = None  # the thread its stills are drawn on (``idle``)
 
     def update(self) -> dict[str, Any]:
         """The file's version now taken (the module docstring). What it did: ``changed`` (False: the file is in the
@@ -167,14 +175,26 @@ class Kept:
                 "readMs": _ms(clock, read), "keyMs": _ms(read, keyed), "meshMs": _ms(keyed, meshing),
                 "sceneMs": _ms(meshing, done)}
 
-    def draw(self, stills: list[Any]) -> list[tuple[bytes, dict[str, Any]]]:
+    def draw(self, stills: list[Any], *, release: bool = False) -> list[tuple[bytes, dict[str, Any]]]:
         """Each of ``stills`` (``snapshot.Still``) drawn from what is held (``update`` first): the PNG's bytes and
-        the report, as ``stills.draw_each`` draws them of the same file."""
+        the report, as ``stills.draw_each`` draws them of the same file. Drawn on the holder's own drawing thread
+        (``idle``); ``release``: what the stills allocated given back once they are drawn (``idle``)."""
+        if self.structure is None:
+            raise RuntimeError("nothing is held: update first")
+        if self.drawer is None:
+            import concurrent.futures
+
+            self.drawer = concurrent.futures.ThreadPoolExecutor(1, thread_name_prefix="cad-stills")
+        try:
+            return self.drawer.submit(self._draw, stills).result()
+        finally:
+            if release:
+                self.idle()
+
+    def _draw(self, stills: list[Any]) -> list[tuple[bytes, dict[str, Any]]]:
         from cad._engine.render.service import _drawn
         from cad._engine.render.stills import _keep_light, _warm
 
-        if self.structure is None:
-            raise RuntimeError("nothing is held: update first")
         if not self.warmed:
             _warm(bool(stills and stills[0].preview))
             self.warmed = True
@@ -182,8 +202,19 @@ class Kept:
         _keep_light()
         return drawn
 
+    def idle(self) -> None:
+        """What the stills allocated given back: libcad's renderer keeps a frame's samples -- each one's depth and
+        colour, 8 bytes a sample, 8 samples a pixel: 120 MB at 1600x1200 -- for the next still drawn by the same
+        thread (unless they pass 64 MB each), so stills are drawn on a thread of the holder's own, which ends here, and
+        those samples with it. The next still starts another. The read, the meshes and the scene stay."""
+        drawer, self.drawer = self.drawer, None
+        if drawer is not None:
+            drawer.shutdown(wait=True)
+
     def close(self) -> None:
-        """The scenes let go (``Held.close``); the read and the meshes stay."""
+        """The scenes let go (``Held.close``) and what the stills allocated (``idle``); the read and the meshes
+        stay."""
+        self.idle()
         self.held.close()
 
 
