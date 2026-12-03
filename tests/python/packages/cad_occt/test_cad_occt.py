@@ -390,8 +390,10 @@ class CadOcct(unittest.TestCase):
             (0, "TEXT"), (5, "2"), (8, "0"), (10, 0.5), (20, 0.25), (30, 0), (40, 2.5), (1, "1,5 or 1.5"), (50, 12.5)]]))
         names.append("drawing.dxf")
         child = textwrap.dedent("""
-            import hashlib, json, locale, sys
+            import faulthandler, hashlib, json, locale, sys
             from pathlib import Path
+            faulthandler.enable()  # a crash, and a call that never returns, say where they were
+            faulthandler.dump_traceback_later(120, exit=True)
             import cad_occt
             sys.path.insert(0, sys.argv[1])
             from test_cad_occt import answers
@@ -424,8 +426,8 @@ class CadOcct(unittest.TestCase):
                 candidates.insert(0, "de_DE.UTF-8")
         for name in candidates:
             run = subprocess.run([sys.executable, "-c", child, str(Path(__file__).parent), str(folder), name, *names],
-                                 capture_output=True, text=True, env=env)
-            self.assertEqual(run.returncode, 0, run.stderr)
+                                 capture_output=True, text=True, env=env, timeout=300)
+            self.assertEqual(run.returncode, 0, f"{name}: {run.stdout}{run.stderr}")
             found = json.loads(run.stdout.strip().splitlines()[-1])
             if found["locale"] and found["point"] == ",":
                 break
