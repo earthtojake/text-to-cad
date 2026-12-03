@@ -1,11 +1,13 @@
-"""A check of a document's file, measured by the process that asks it, and the results kept on disk, so the same
-check of an unchanged file measures nothing (``Disk``).
+"""A check of a document's file, measured by its document's reader's kernel process or by the process that asks it,
+and the results kept on disk, so the same check of an unchanged file measures nothing (``Disk``).
 
-**Measured by its caller.** A manufacturing check or an interference check of a STEP or an ``.xbf`` (``api.check``)
-is measured in a process its caller starts and holds to a check's limits from outside
-(``manufacturing._watched``), which reads the file with the kernel and measures it in memory (``measure``): the
-caller's own Python where it holds the kernel, else the Python of an environment that does (``api.KERNEL``: for
-the ``cad`` command, the installation's base). Nothing else measures it, and nothing waits for another check.
+**Measured by its reader, else its caller.** A manufacturing check or an interference check of a STEP or an ``.xbf``
+(``api.check``) is measured by the kernel process of the document's reader (``readers.kernel``, ``kernel_child``),
+warm and holding the file's version it last read; where no reader can be had, in a process its caller starts
+(``manufacturing._watched``). Either is held to a check's limits from outside and reads the file with the kernel and
+measures it in memory (``measure``): in the caller's own Python where it holds the kernel, else the Python of an
+environment that does (``api.KERNEL``: for the ``cad`` command, the installation's base). A check of a new version
+measures the whole document: no part's result is kept from one version to the next.
 
 **On disk** (``Disk``): each clean result is written in the cache folder, under its document's folder there as
 every view derived from a document is (``<cache>/documents/<id>/checks/``: the file's id, ``ids.file_id``), beside
@@ -43,7 +45,8 @@ import time
 from pathlib import Path
 from typing import Any, Callable
 
-__all__ = ["DISK_BYTES", "DISK_LIMIT", "DOCUMENTS", "FORMAT", "Disk", "clean", "digest", "disk", "key", "measure"]
+__all__ = ["DISK_BYTES", "DISK_LIMIT", "DOCUMENTS", "FORMAT", "STOPPED", "Disk", "clean", "digest", "disk", "key",
+           "measure", "stopped"]
 
 # At most this many results kept on disk, and this many bytes of them.
 DISK_LIMIT = 1024
@@ -52,6 +55,30 @@ DISK_BYTES = 256 * 2**20
 FORMAT = 1
 # The cache folder's folder of what is derived of each document, by its id (the server's library's notes beside).
 DOCUMENTS = "documents"
+#: What a caller is told of a check stopped, or lost, by the reason it is not checked for: the process that measured
+#: it -- its own (``cad._internal.manufacturing._watched``) or its document's reader's (``kernel_child``) -- held to a
+#: check's limits from outside.
+STOPPED = {
+    "over_time": "the manufacturing check was stopped after {seconds:.0f} s, over a check's time limit of "
+                 "{limit:g} s: nothing was measured. Check a smaller part or fewer samples, or raise the limit "
+                 "(CAD_ENGINE_CHECK_SECONDS, in this environment; 0 for none)",
+    "over_memory": "the manufacturing check was stopped with its process at {resident:.0f} MB, over a check's "
+                   "memory limit of {limit:.0f} MB: nothing was measured. The part may be too large to check on "
+                   "this machine; check a smaller part, or raise the limit (CAD_ENGINE_CHECK_RSS_MB, in this "
+                   "environment; 0 for none)",
+    "process_lost": "the process measuring the manufacturing check exited ({code}) before it answered{why}: "
+                    "nothing was measured",
+}
+
+
+def stopped(reason: str, **said: Any) -> dict[str, Any]:
+    """A check not measured for ``reason`` (``STOPPED``), as a check answers it: ``{"unmeasured": {"code",
+    "message"}}``."""
+    if reason == "process_lost":
+        killed = said.pop("killed", False)
+        said.setdefault("why", " (killed by the system, usually for memory -- the part may be too large to check on "
+                               "this machine)" if killed else "")
+    return {"unmeasured": {"code": reason, "message": STOPPED[reason].format(**said)}}
 
 
 def digest(path: Path | str) -> str | None:
@@ -303,7 +330,7 @@ def disk() -> Disk:
 
 def measure(path: str, check: dict[str, Any]) -> dict[str, Any]:
     """``check`` of the STEP or the ``.xbf`` at ``path``, measured in this process, which holds the kernel: the file
-    read (``document.Loaded``), then checked in memory by its family's integration (an interference check's,
+    read (``document.load``: the version this process holds where the file is as it was), then checked in memory by its family's integration (an interference check's,
     ``registry.interference_check``; else a manufacturing one's, ``registry.manufacturing_check``). Plain data: the
     integration's answer (``{"measured"}``, ``{"unmeasured"}`` or ``{"refused"}``) with the digest of the bytes it
     measured (``digest``) and what measures here (``by``: ``contract.measuring``) -- or, where the bytes changed
@@ -315,7 +342,7 @@ def measure(path: str, check: dict[str, Any]) -> dict[str, Any]:
     where = Path(path)
     before = digest(where)
     try:
-        source = export.Source.from_loaded(document.Loaded(where))
+        source = export.Source.from_loaded(document.load(where))
     except Exception as error:  # noqa: BLE001 - a document that does not read is the check's answer
         return {"unmeasured": {"code": "document_unreadable", "message": f"failed to read {where.name}: {error}"},
                 "digest": before, "by": measuring()}

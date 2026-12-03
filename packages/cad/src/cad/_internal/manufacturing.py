@@ -19,8 +19,9 @@ measured on their B-rep, exactly, by the build123d integration (``cad.build123d.
 finding at a ref ``cad inspect`` resolves (``plate/face 7``) -- by this caller from the file, a model's its
 ``.xbf`` (``_held``, ``cad._engine.api.check``), the result kept on disk for the same bytes and reused;
 an STL, a 3MF and a GLB by the trimesh integration (``cad.trimesh._check``), by this caller, each finding at
-``x, y, z``. What a caller measures itself of a file it measures in a process of its own that it holds to a
-check's limits (``_watched``): no file's check runs unwatched. A live build123d shape is measured in the
+``x, y, z``. A B-rep's file is measured by its document's reader's kernel process (``cad._engine.api.check``), and
+where no reader can be had what a caller measures itself of a file it measures in a process of its own that it
+holds to a check's limits (``_watched``): no file's check runs unwatched. A live build123d shape is measured in the
 process that holds it (``cad.dfm(shape)``: ``cad.build123d._dfm_check.dfm``), as it holds it. The report is the
 result's ``measurements``,
 facts alone. The verdicts are the process's rules (``dfm.<process>.RULES``): general
@@ -579,19 +580,6 @@ def _measured_here(request: dict[str, Any]) -> dict[str, Any]:
 
 #: How often a caller looks at the process that measures its check (``_watched``).
 WATCH_SECONDS = 1.0
-#: What a caller is told of a check it stopped, or lost, by the reason it is not checked for (``cad._engine.api.check``'s
-#: reasons too).
-_STOPPED = {
-    "over_time": "the manufacturing check was stopped after {seconds:.0f} s, over a check's time limit of "
-                 "{limit:g} s: nothing was measured. Check a smaller part or fewer samples, or raise the limit "
-                 "(CAD_ENGINE_CHECK_SECONDS, in this environment; 0 for none)",
-    "over_memory": "the manufacturing check was stopped with its process at {resident:.0f} MB, over a check's "
-                   "memory limit of {limit:.0f} MB: nothing was measured. The part may be too large to check on "
-                   "this machine; check a smaller part, or raise the limit (CAD_ENGINE_CHECK_RSS_MB, in this "
-                   "environment; 0 for none)",
-    "process_lost": "the process measuring the manufacturing check exited ({code}) before it answered{why}: "
-                    "nothing was measured",
-}
 # What the measuring process runs (``_child``): by this module's name, so nothing is run as ``__main__`` twice.
 _CHILD = "from cad._internal.manufacturing import _child; _child()"
 
@@ -634,8 +622,7 @@ def _watched(request: dict[str, Any], python: str | None = None) -> dict[str, An
     if root not in {Path(found).resolve() for found in (*site.getsitepackages(), site.getusersitepackages())}:
         env["PYTHONPATH"] = os.pathsep.join(filter(None, [str(root), env.get("PYTHONPATH")]))
 
-    def stopped(reason: str, **said: Any) -> dict[str, Any]:
-        return {"unmeasured": {"code": reason, "message": _STOPPED[reason].format(**said)}}
+    from cad._engine.checks import stopped
 
     child = _Child.take(python or sys.executable, env)
     began = time.monotonic()
@@ -670,10 +657,8 @@ def _watched(request: dict[str, Any], python: str | None = None) -> dict[str, An
             else:
                 child.end()
     if not isinstance(answer, dict):
-        killed = process.returncode is not None and process.returncode < 0
         return stopped("process_lost", code=process.returncode,
-                       why=" (killed by the system, usually for memory -- the part may be too large to check on "
-                           "this machine)" if killed else "")
+                       killed=process.returncode is not None and process.returncode < 0)
     missing = answer.get("missing")
     if isinstance(missing, dict):
         raise ModuleNotFoundError(missing["words"], name=missing["name"])
