@@ -435,12 +435,11 @@ class Making:
     """The installation's base made in this process's background, on first need, for whoever needs it
     (``follow``: a kernel process's start, ``kernel``; a client's ``cad run`` over the engine's door). One
     making at a time, under the base's own lock as every maker's; its lines go to the engine's log and are
-    kept for whoever follows it and for ``status``; ``made`` is told when it is made (the engine stands its
-    standby then). A failed making is remembered, in this process alone (``remembered``): a kernel process's
-    start is told it at once rather than making it again, until a failure that can clear by itself has waited
-    ``RETRY_SECONDS``, a making asked over the door (``follow``: ``cad run``, ``RETRY``) makes it again, or a
-    base made by another process is found; an engine that restarts remembers nothing. ``clock`` is a test's
-    seam."""
+    kept for whoever follows it and for ``status``. A failed making is remembered, in this process alone
+    (``remembered``): a kernel process's start is told it at once rather than making it again, until a failure
+    that can clear by itself has waited ``RETRY_SECONDS``, a making asked over the door (``follow``: ``cad run``,
+    ``RETRY``) makes it again, or a base made by another process is found; an engine that restarts remembers
+    nothing. ``clock`` is a test's seam."""
 
     def __init__(self, clock: Callable[[], float] = time.monotonic) -> None:
         self.changed = threading.Condition()
@@ -448,7 +447,6 @@ class Making:
         self.lines: list[str] = []
         self.error: str | None = None
         self.since: float | None = None
-        self.made: Callable[[], None] | None = None
         self.clock = clock
         self.cause: str | None = None  # the failed making's (``Refused.cause``)
         self.failed: float | None = None  # when it failed, on ``clock``
@@ -493,8 +491,6 @@ class Making:
             self.state, self.error, self.cause, self.reported = state, error, cause, False
             self.failed = self.clock() if state == "failed" else None
             self.changed.notify_all()
-        if state == "made" and self.made is not None:
-            self.made()
 
     def remembered(self) -> Remembered | None:
         """The failure of the last making, when a kernel process's start is to be told it rather than make the
