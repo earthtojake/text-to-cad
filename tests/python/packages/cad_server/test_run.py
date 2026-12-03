@@ -128,9 +128,14 @@ class RunIsHeadlessTest(unittest.TestCase):
         self.engine = Path(tempfile.mkdtemp(prefix="eng-", dir="/tmp" if os.name != "nt" else None)).resolve()
         self.addCleanup(shutil.rmtree, self.engine, True)
         self.addCleanup(viewer_service._stop_engine, str(self.engine))
+        # The viewer's page, a stand-in: a test run builds no web client, and `cad viewer` serves one.
+        page = Path(tempfile.mkdtemp(prefix="page-"))
+        self.addCleanup(shutil.rmtree, page, True)
+        (page / "index.html").write_text("<!doctype html><title>test page</title>", encoding="utf-8")
         self.env = viewer_service.watched({**os.environ, "PYTHONPATH": SRC, "CAD_ENGINE_DIR": str(self.engine),
                                            "CAD_STATE_DIR": str(self.folder / "state"),
-                                           "CAD_CACHE_DIR": str(self.folder / "cache")},
+                                           "CAD_CACHE_DIR": str(self.folder / "cache"),
+                                           "CAD_VIEWER_DIST": str(page)},
                                           self.addCleanup, started=False)
 
     def cad(self, *args: str):
@@ -156,7 +161,7 @@ class RunIsHeadlessTest(unittest.TestCase):
         (self.folder / "part.step").write_text("ISO-10303-21;", encoding="utf-8")
         self.assertIsNone(self.viewer())
         done = self.cad("viewer", "--json", "part.step")
-        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
         launched = json.loads(done.stdout)
         self.assertEqual(launched["action"], "started")
         self.assertEqual([document["file"] for document in launched["documents"]], [str(self.folder / "part.step")])
@@ -184,14 +189,14 @@ class RunIsHeadlessTest(unittest.TestCase):
         ident = [line.split()[1] for line in built.stdout.splitlines() if line.strip().startswith("id: ")][-1]
         self.assertIsNone(self.viewer(), "the run started no viewer")
         done = self.cad("viewer", "--json", ident)
-        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
         launched = json.loads(done.stdout)
         self.assertEqual(launched["action"], "started")
         document = launched["documents"][0]
         self.assertEqual((document["id"], document["file"]), (ident, str(self.folder / "box.xbf")))
         self.assertTrue(document["url"].startswith(f"{launched['apiUrl']}/{ident}"))
         missing = self.cad("viewer", "--json", "00000000-0000-4000-8000-000000000000")
-        self.assertNotEqual(missing.returncode, 0)
+        self.assertNotEqual(missing.returncode, 0, missing.stdout + missing.stderr)
         refused = json.loads(missing.stdout)
         self.assertEqual((refused["ok"], refused["reason"]), (False, "not_found"))
         self.assertIn("is held", refused["error"])
