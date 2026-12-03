@@ -76,7 +76,6 @@ after its next build) before every mesh still waiting.
 
 from __future__ import annotations
 
-import collections
 import concurrent.futures
 import hashlib
 import itertools
@@ -523,17 +522,6 @@ def _prepared(name: str) -> dict[str, Any]:
     return data
 
 
-def _timed(shape: Any, parallel: bool) -> tuple[bytes, dict[int, str], float]:
-    """One part meshed (a shape, or its ``mesh.shape_bytes``) by the kernel in this process: its buffer, its unmeshed
-    faces, and the seconds it took. ``inline`` meshing's, in a kernel process's own thread; a pool's process meshes
-    with cad-occt (``_meshed``)."""
-    from cad.engine.mesh import mesh_shape
-
-    started = time.perf_counter()
-    found = mesh_shape(shape, parallel=parallel)
-    return found.to_bytes(), found.unmeshed, time.perf_counter() - started
-
-
 # --- what a pool's process answers: cad-occt -------------------------------------------------
 #
 # A pool's process -- the reader, its helpers, the meshing pool -- answers through cad-occt (``cad_occt``), the one
@@ -594,27 +582,6 @@ class NoNativeReader(ValueError):
     file's."""
 
 
-def _meshed(data: bytes) -> tuple[bytes, dict[int, str], float]:
-    """One part meshed from its shape bytes by cad-occt: its buffer (``mesh_format``'s XBM2), the faces it left
-    without triangles with what is said of each (``mesh.Mesh.unmeshed``), and the seconds it took. A pool process's
-    job."""
-    import cad_occt
-
-    started = time.perf_counter()
-    try:
-        with cad_occt.open_shape(data) as part:
-            buffer = part.mesh(0)
-            unmeshed = {int(ordinal): said for ordinal, said in json.loads(part.unmeshed(0)).items()}
-    except cad_occt.Unavailable:
-        raise NoNativeReader(no_native_reader()) from None
-    except cad_occt.Refused as error:
-        raise RuntimeError(str(error)) from None
-    finally:
-        if len(data) > GIVE_BACK_BYTES // 8:  # a mesh takes tens of times its part's bytes, all freed by now
-            _give_back()
-    return buffer, unmeshed, time.perf_counter() - started
-
-
 def exit_with_parent() -> None:
     """A pool process's start (meshing, reading): it exits once the process that started it is
     gone, however that one ended -- ``cad server stop``, a signal, a crash -- so no pool process
@@ -639,176 +606,6 @@ def _helper_ready() -> None:
     import cad_occt  # noqa: F401
 
 
-def _ready() -> bool:
-    """A meshing process's first job, every process of a warm pool started at once: cad-occt imported."""
-    import cad_occt  # noqa: F401
-
-    return True
-
-
-MODES = ("inline", "processes")
-# The most processes a pool holds on Windows, where the standard library refuses more
-# (``concurrent.futures.process._MAX_WINDOWS_WORKERS``, 61 in every Python cad runs on: its wait takes 64
-# handles, three of them its own) with a ``ValueError``: a machine of 62 logical processors or more has more
-# cores than a pool may hold. Not read from that module, whose import here would import the pool's own
-# modules with the server's, which a refused ``_multiprocessing`` must fail only where a pool starts.
-WINDOWS_POOL = 61
-# A free process takes a fact before any queued mesh, an inspected document's measurement after its build too.
-# At most one job per process is handed over, so facts can wait for running meshes only.
-FACT, MESH = 0, 1
-
-
-class _Job:
-    __slots__ = ("fn", "args", "priority", "future")
-
-    def __init__(self, fn: Callable, args: tuple, priority: int) -> None:
-        self.fn, self.args, self.priority = fn, args, priority
-        self.future: concurrent.futures.Future = concurrent.futures.Future()
-
-
-class Mesher:
-    def __init__(self, mode: str | None = None, workers: int | None = None) -> None:
-        self.mode = mode or os.environ.get("CAD_ENGINE_MESH", "processes")
-        if self.mode not in MODES:
-            raise ValueError(f"CAD_ENGINE_MESH is one of {', '.join(MODES)}")
-        self.workers = workers or max(1, (os.cpu_count() or 2))
-        if sys.platform == "win32":
-            self.workers = min(self.workers, WINDOWS_POOL)
-        # One thread runs inline meshing: the kernel's threads are its parallelism.
-        self._inline = concurrent.futures.ThreadPoolExecutor(1, thread_name_prefix="mesh")
-        self._processes: concurrent.futures.ProcessPoolExecutor | None = None
-        self._warm = False  # every process started and its kernel loaded (``processes``)
-        self.lock = threading.Lock()
-        # The jobs waiting for a process, by queue (``FACT``, ``MESH``), and how many the pool
-        # holds now: at most ``workers``, handed over by one dispatching thread (``_dispatch``).
-        self._queued: dict[int, collections.deque[_Job]] = {FACT: collections.deque(), MESH: collections.deque()}
-        self._running = 0
-        self._wake = threading.Condition()
-        self._dispatcher: threading.Thread | None = None
-        self._stopped = False
-
-    def processes(self, warm: bool = True) -> concurrent.futures.ProcessPoolExecutor:
-        """The pool, started on its first use: a build serves its document with no page open,
-        and a pool started then would hold ``workers`` kernels nobody asked for. ``warm`` (a mesh, a
-        snapshot's): every process started at once, its kernel loaded; else (a fact) a process
-        starts only for a job no started one is free for, so an inspection that meshes nothing
-        starts the few its batches take. A pool whose processes died is replaced, and one whose
-        processes die as it starts them (``BrokenProcessPool`` as it is handed their first jobs) is
-        replaced once: a second that breaks so is ``KernelProcessesUnavailable`` (``broken``), and the
-        next use tries a new one."""
-        with self.lock:
-            broke: BaseException | None = None
-            for _ in range(2):
-                if self._processes is not None and getattr(self._processes, "_broken", False):
-                    self._processes.shutdown(wait=False, cancel_futures=True)  # a child died; rebuild on next use
-                    self._processes = None
-                if self._processes is None:
-                    self._processes = _process_pool(self.workers, initializer=_helper_ready)
-                    self._warm = False
-                if not warm or self._warm:
-                    return self._processes
-                try:
-                    for _ in range(self.workers):
-                        self._processes.submit(_ready)
-                except concurrent.futures.BrokenExecutor as error:  # a process died as it started
-                    broke = error
-                    self._processes.shutdown(wait=False, cancel_futures=True)
-                    self._processes = None
-                    continue
-                self._warm = True
-                return self._processes
-            raise KernelProcessesUnavailable(
-                "The CAD engine's kernel processes exited as they started, in a new pool too "
-                f"({type(broke).__name__}: {broke}); the model was not the cause. "
-                "`cad doctor` says whether the CAD kernel loads, and the next request tries again", "broken") from broke
-
-    @property
-    def warm(self) -> bool:
-        """Whether every process of the pool was started (a mesh asked for them)."""
-        with self.lock:
-            return self._processes is not None and self._warm
-
-    def submit(self, data: bytes, mode: str | None = None) -> concurrent.futures.Future:
-        """One part meshed from its ``shape_bytes``: a future of its buffer, its unmeshed
-        faces and the seconds it took. On the pool, after every fact waiting (``MESH``)."""
-        if (mode or self.mode) == "processes":
-            self.processes()
-            return self.run(_meshed, data, priority=MESH)
-        return self._inline.submit(_timed, data, True)
-
-    def run(self, fn: Callable, *args: Any, priority: int = FACT) -> concurrent.futures.Future:
-        """``fn(*args)`` in a pool process, in its queue (``FACT``, ``MESH``): a future of
-        what it returns. Cancelled while it waits, it never runs."""
-        job = _Job(fn, args, priority)
-        with self._wake:
-            if self._stopped:
-                job.future.cancel()
-                return job.future
-            self._queued[priority].append(job)
-            if self._dispatcher is None:
-                self._dispatcher = threading.Thread(target=self._dispatch, name="cad-pool-dispatch", daemon=True)
-                self._dispatcher.start()
-            self._wake.notify_all()
-        return job.future
-
-    def _dispatch(self) -> None:
-        """Hands the next job (``FACT`` first, then ``MESH``) to the pool whenever it
-        holds fewer than ``workers``."""
-        while True:
-            with self._wake:
-                while not self._stopped and (self._running >= self.workers
-                                             or not any(self._queued.values())):
-                    self._wake.wait()
-                if self._stopped:
-                    return
-                job = next(queue for queue in self._queued.values() if queue).popleft()
-                if not job.future.set_running_or_notify_cancel():
-                    continue  # cancelled while it waited
-                self._running += 1
-            try:
-                pool = self.processes(warm=False)
-                handed = pool.submit(job.fn, *job.args)
-            except BaseException as error:  # noqa: BLE001 - a pool shut down or broken: the job's answer
-                self._settle(job, None, error)
-                continue
-            handed.add_done_callback(lambda done, job=job: self._settle(job, done))
-
-    def _settle(self, job: _Job, done: concurrent.futures.Future | None, error: BaseException | None = None) -> None:
-        """A job the pool answered (``done``), or could not take (``error``): its slot free again."""
-        with self._wake:
-            self._running -= 1
-            self._wake.notify_all()
-        if done is not None and done.cancelled():
-            error = concurrent.futures.CancelledError()
-        elif done is not None:
-            error = done.exception()
-        if error is not None:
-            job.future.set_exception(error)
-        else:
-            assert done is not None
-            job.future.set_result(done.result())
-
-    def stop(self) -> None:
-        """Every job waiting cancelled and the pool's processes ended, a busy one too: a pool process
-        hears its engine gone only when its watch thread runs (``exit_with_parent``), which a load of the
-        kernel, holding the interpreter, keeps from running for as long as the load takes."""
-        with self._wake:
-            self._stopped = True
-            waiting = [job for queue in self._queued.values() for job in queue]
-            for queue in self._queued.values():
-                queue.clear()
-            self._wake.notify_all()
-        for job in waiting:
-            job.future.cancel()
-        self._inline.shutdown(wait=False, cancel_futures=True)
-        if self._processes is not None:
-            _end(self._processes)  # shut down, its queued jobs cancelled, and each process ended
-
-
-def _triangles(data: bytes) -> int:
-    from cad.engine.mesh_format import HEADER
-
-    return HEADER.unpack_from(data)[3] // 3
 
 
 # Kernel jobs return only serializable values. Daemon request threads never own kernel objects. The parts a pool
@@ -1250,8 +1047,6 @@ class Server:
             self.cache.cap = None
             self.cache.grown = self._grown
         self.isolated = isolated
-        self.mesher = Mesher("processes" if isolated else mesh_mode,
-                             workers=1 if isolated and (mesh_mode or os.environ.get("CAD_ENGINE_MESH")) == "inline" else None)
         self.touch = touch
         self.clients_active = lambda: False
         self.on_close = lambda: None
@@ -1296,11 +1091,7 @@ class Server:
         self.port: int | None = None
         self.url: str | None = None
         if http_factory is not None:
-            try:
-                self.http = http_factory(self, host, port)
-            except BaseException:
-                self.mesher.stop()  # a listener that could not bind leaves no meshing pool behind
-                raise
+            self.http = http_factory(self, host, port)
             self.http.daemon_threads = True
             self.port = self.http.server_address[1]
             self.url = f"http://{reachable_host(host)}:{self.port}"
@@ -1337,14 +1128,13 @@ class Server:
         if self.http is not None:
             self.http.server_close()
         self.on_close()
-        self.mesher.stop()
         with self.foreign_lock:
             pools, self.reader, self.helpers = (self.reader, self.helpers), None, None
             if self.helpers_idle is not None:
                 self.helpers_idle.cancel()
         for pool in pools:
             if pool is not None:
-                _end(pool)  # as the mesher's (``Mesher.stop``): a reader loading the kernel too
+                _end(pool)  # shut down, a reader loading the kernel too
 
     # --- documents -------------------------------------------------------------------
 
@@ -1939,60 +1729,4 @@ class Server:
             self.synced = {ident: at for ident, at in self.synced.items() if now - at < LIVE}
             return set(self.watchers) | self.synced.keys()
 
-    # --- meshing ---------------------------------------------------------------------
-
-    def _submit(self, key: str, data: bytes, mode: str | None) -> concurrent.futures.Future:
-        """The part's mesh, running or started: a future of its buffer, unmeshed faces and
-        seconds, whose result is held as soon as it is ready."""
-        with self.cache.lock:
-            future = self.cache.pending.get(key)
-            if future is not None:
-                return future
-            future = self.cache.pending[key] = self.mesher.submit(data, "processes" if self.isolated else mode)
-
-        def settle(done: concurrent.futures.Future) -> None:
-            if not done.cancelled() and done.exception() is None:
-                buffer, unmeshed, _seconds = done.result()
-                self.cache.put(key, buffer, unmeshed)
-            with self.cache.lock:
-                if self.cache.pending.get(key) is done:
-                    del self.cache.pending[key]
-
-        future.add_done_callback(settle)
-        return future
-
-    def _jobs(self, doc: Served) -> list[tuple[str, str, bytes]]:
-        """The document's parts not held, each once by what it is (``held_as``), largest first: each its key, what
-        it is meshed as and its shape bytes."""
-        jobs = {}
-        for key in list(doc.shapes):
-            kept = self.held_as(doc, key)
-            if kept not in jobs and self.cache.get(kept) is None:
-                jobs[kept] = (key, self.shape_of(doc, key))
-        return sorted(((key, kept, data) for kept, (key, data) in jobs.items()), key=lambda item: -len(item[2]))
-
-    def mesh_all(self, doc: Served, mode: str | None) -> dict[str, Any]:
-        """Mesh every part of a document not held yet, all at once, largest first."""
-        started = time.perf_counter()
-        jobs = self._jobs(doc)
-        futures = {(key, kept): self._submit(kept, data, mode) for key, kept, data in jobs}
-        timings = []
-        total_bytes = triangles = unmeshed_faces = 0
-        for (key, kept), future in futures.items():
-            data, unmeshed, seconds = future.result()
-            # result() can wake before _submit's callback publishes the buffer.
-            # mesh_all promises its callers every mesh is already in the cache.
-            self.cache.put(kept, data, unmeshed)
-            total_bytes += len(data)
-            triangles += _triangles(data)
-            unmeshed_faces += len(unmeshed)
-            timings.append((seconds, doc.names.get(key, key)))
-        timings.sort(reverse=True)
-        each = [seconds for seconds, _name in timings]
-        return {"parts": len(doc.shapes), "meshed": len(futures), "seconds": round(time.perf_counter() - started, 4),
-                "bytes": total_bytes, "triangles": triangles, "unmeshed": unmeshed_faces,
-                "mode": mode or self.mesher.mode, "workers": self.mesher.workers,
-                "per_part": {"sum": round(sum(each), 4), "max": round(each[0], 4) if each else 0.0,
-                             "median": round(each[len(each) // 2], 4) if each else 0.0,
-                             "slowest": [[name, round(seconds, 4)] for seconds, name in timings[:5]]}}
 

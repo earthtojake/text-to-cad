@@ -6,7 +6,6 @@ its key, in batches, on the pool's queue for facts; and a page's watch of one, w
 
 from __future__ import annotations
 
-import concurrent.futures
 import json
 import os
 import shutil
@@ -23,7 +22,7 @@ import numpy as np
 from cad.engine import build as engine_build
 from cad.engine import mesh, serve
 from cad.engine.ids import stamp
-from cad.engine.serve import FACT, MESH, Server
+from cad.engine.serve import Server
 
 MODEL = """
 import build123d as bd
@@ -149,34 +148,30 @@ class DeclaredFileTest(unittest.TestCase):
         self.assertTrue(any(p["faceColors"] for p in read["prototypes"]), "a painted face is in it")
         self.assertTrue(any(i["color"] for i in read["instances"]), "an instance's own colour is in it")
 
-    def test_a_declared_xbf_served_as_a_file_follows_its_bytes_and_consults_no_model(self) -> None:
-        from unittest import mock
+    def test_a_declared_xbf_read_as_a_file_follows_its_bytes_and_consults_no_model(self) -> None:
 
         from cad.engine import document
+        from cad.engine.render.kept import Kept
 
         self.build(4)
-        server = Server(mesh_mode="inline")
-        self.addCleanup(server.stop)
-        ident = server.add(self.path)
-        before = server.document(ident)
-        server.mesh_all(before, None)
+        kept = Kept(self.path, meshes=serve.MeshCache())  # the file as its reader holds it
+        kept.update()
+        before = kept.structure
         consulted = AssertionError("a model was consulted")
         with mock.patch.object(engine_build, "held", side_effect=consulted), \
-                mock.patch.object(engine_build, "taken", side_effect=consulted), \
                 mock.patch.object(document, "saved", side_effect=consulted):
-            server.watch(ident, page=True)  # a page's stream names the file while the model runs again
             self.build(6)
-            self.assertIs(server.served[ident], before, "a page's watch reads nothing of the file")
-            after = server.document(ident)
-            self.assertEqual(after.version, stamp(self.path.stat()), "what the engine reads of it is the file's own version")
+            self.assertTrue(kept.update()["changed"])
+            self.assertEqual(kept.version, stamp(self.path.stat()), "what the reader reads of it is the file's own version")
             read = document.Loaded(self.path)
-            self.assertEqual(json.loads(json.dumps(after.structure)),
+            self.assertEqual(json.loads(json.dumps(kept.read_structure)),
                              json.loads(json.dumps({**read.structure(), "closure": read.closure})),
                              "the file's structure, and the build closure its head holds")
-            self.assertIs(server.document(ident), after, "the file, unchanged since, is not read again")
-            kept = {p["key"] for p in before.structure["prototypes"]} & {p["key"] for p in after.structure["prototypes"]}
-            self.assertTrue(kept, "the parts the edit left alone keep their keys")
-            self.assertTrue(all(server.cache.get(key) is not None for key in kept), "and their tessellations")
+            self.assertEqual(kept.read(), {"changed": False}, "the file, unchanged since, is not read again")
+            after = kept.structure
+            same = {p["key"] for p in before["prototypes"]} & {p["key"] for p in after["prototypes"]}
+            self.assertTrue(same, "the parts the edit left alone keep their keys")
+            self.assertTrue(all(kept.meshes.get(key) is not None for key in same), "and their tessellations")
 
 
 class ServedStepTest(unittest.TestCase):
@@ -307,7 +302,6 @@ class ServerUrlTest(unittest.TestCase):
         for host, url in (("0.0.0.0", "http://127.0.0.1:4242"), ("127.0.0.1", "http://127.0.0.1:4242"),
                           ("::", "http://[::1]:4242"), ("::1", "http://[::1]:4242")):
             server = Server(host=host, mesh_mode="inline", http_factory=stand_in)
-            self.addCleanup(server.mesher.stop)
             self.assertEqual(server.url, url, host)
         self.assertEqual(binds, ["0.0.0.0", "127.0.0.1", "::", "::1"], "the bind is the address asked for")
 
@@ -371,135 +365,7 @@ class NamedKeyTest(unittest.TestCase):
         self.assertAlmostEqual(mine.measured([keys[0]])[keys[0]]["volume"], 1000.0, places=6)
 
 
-class PoolQueueTest(unittest.TestCase):
-    """The pool's queues: a fact someone waits on goes before every mesh still waiting, measurements after a
-    build use the same priority, and the pool is handed one
-    job per process at a time."""
-
-    def test_facts_wait_for_running_jobs_only_and_precede_every_queued_mesh(self) -> None:
-        handed: list[tuple[str, concurrent.futures.Future]] = []
-        changed = threading.Condition()
-
-        class Pool:  # a ProcessPoolExecutor that runs nothing: the test settles each job it is handed
-            def __init__(self, *args, **kwargs) -> None:
-                self._broken = False
-
-            def submit(self, fn, *args):
-                future: concurrent.futures.Future = concurrent.futures.Future()
-                with changed:
-                    handed.append((fn, future))
-                    changed.notify_all()
-                return future
-
-            def shutdown(self, *args, **kwargs) -> None:
-                pass
-
-            def terminate_workers(self) -> None:
-                pass
-
-        def handed_by(count: int) -> None:
-            with changed:
-                self.assertTrue(changed.wait_for(lambda: len(handed) >= count, timeout=30), [name for name, _ in handed])
-
-        with mock.patch.object(serve.concurrent.futures, "ProcessPoolExecutor", Pool):
-            mesher = serve.Mesher("processes", workers=1)
-            self.addCleanup(mesher.stop)
-            running = mesher.run("mesh 1", priority=MESH)
-            handed_by(1)  # the one process is busy: everything after waits in its queue
-            jobs = {name: mesher.run(name, priority=priority) for name, priority in
-                    (("mesh 2", MESH), ("mesh 3", MESH), ("fact 1", FACT), ("fact 2", FACT))}
-            for done in range(1, 5):
-                handed[done - 1][1].set_result(done)
-                handed_by(done + 1)
-            handed[4][1].set_result(5)
-        self.assertEqual([name for name, _future in handed], ["mesh 1", "fact 1", "fact 2", "mesh 2", "mesh 3"])
-        self.assertEqual((running.result(1), jobs["fact 1"].result(1), jobs["mesh 3"].result(1)), (1, 2, 5))
-
-
-class PoolStopTest(unittest.TestCase):
-    def test_stop_ends_a_busy_pool_process_rather_than_leave_it_to_notice_its_engine_gone(self) -> None:
-        # A process at work when the engine stops -- on Windows, loading the kernel, its watch thread held off
-        # meanwhile (``exit_with_parent``) -- once outlived the engine's stop and its test's folder. Here the
-        # parent lives on, so only the stop can end it.
-        from tests.python.support import viewer_service
-
-        mesher = serve.Mesher("processes", workers=1)
-        self.addCleanup(mesher.stop)
-        pid = mesher.run(os.getpid).result(120)
-        busy = mesher.run(time.sleep, 600)
-        deadline = time.monotonic() + 30
-        while not busy.running():  # handed to the one process
-            self.assertLess(time.monotonic(), deadline, "the pool took the job")
-            time.sleep(0.05)
-        mesher.stop()
-        deadline = time.monotonic() + 30
-        while viewer_service._alive(pid):
-            self.assertLess(time.monotonic(), deadline, "the stop ended the busy pool process")
-            time.sleep(0.05)
-
-
-class PoolLetGoTest(unittest.TestCase):
-    def test_a_reader_pool_shut_down_without_waiting_starts_no_worker_in_a_leaver_s_place(self) -> None:
-        """A pool whose workers leave after their tasks (the readers') has its manager thread replace each that
-        left. Shut down without waiting, the pool has let go of its processes, and replaces none: Python 3.11 and
-        3.12's thread died of it there (``TypeError``, CPython's gh-132969)."""
-        import sys
-
-        with mock.patch("cad.engine.places.kernel", return_value={"own": True, "python": sys.executable, "path": []}):
-            pool = serve._process_pool(1, max_tasks_per_child=1)
-        pool.shutdown(wait=False)
-        self.assertIsNone(pool._adjust_process_count())  # what the manager thread calls as a worker leaves
-
-
 class MeshCacheTest(unittest.TestCase):
-    def test_mesh_all_publishes_buffers_and_unmeshed_notes_before_done_callbacks_finish(self) -> None:
-        from types import SimpleNamespace
-
-        # A Future wakes result() waiters before its callbacks finish. Hold the
-        # worker's cache callback there while mesh_all consumes the completed job.
-        completed = concurrent.futures.Future()
-        server = Server.__new__(Server)
-        server.cache = serve.MeshCache()
-        server.isolated = False
-        server.mesher = SimpleNamespace(submit=mock.Mock(return_value=completed), mode="inline", workers=1)
-        server.shape_of = lambda doc, key: doc.shapes[key]
-        doc = SimpleNamespace(shapes={"part": b"shape"}, names={"part": "peg"}, held={}, claimed=False)
-        server._submit("part", b"shape", None)
-        entered, release = threading.Event(), threading.Event()
-        put = server.cache.put
-        failures = []
-
-        def delayed_put(key, data, unmeshed):
-            if not entered.is_set():
-                entered.set()
-                if not release.wait(30):
-                    raise RuntimeError("test did not release the worker callback")
-            put(key, data, unmeshed)
-
-        def complete():
-            try:
-                completed.set_result((b"mesh bytes", {2: "degenerate"}, 0.1))
-            except BaseException as error:
-                failures.append(error)
-
-        with mock.patch.object(server.cache, "put", side_effect=delayed_put), \
-                mock.patch.object(serve, "_triangles", return_value=4):
-            worker = threading.Thread(target=complete)
-            worker.start()
-            try:
-                self.assertTrue(entered.wait(30), "the worker reached cache publication")
-                report = server.mesh_all(doc, None)
-                self.assertEqual(server.cache.get("part"), b"mesh bytes")
-                self.assertEqual(server.cache.unmeshed("part"), {2: "degenerate"})
-                self.assertEqual((report["meshed"], report["triangles"], report["unmeshed"]), (1, 4, 1))
-            finally:
-                release.set()
-                worker.join(30)
-        self.assertFalse(worker.is_alive())
-        self.assertEqual(failures, [])
-        self.assertEqual(server.cache.pending, {})
-        server.mesher.submit.assert_called_once_with(b"shape", None)
-
     def test_the_least_recently_used_buffer_goes_past_the_cap(self) -> None:
         from cad.engine.serve import MeshCache
 

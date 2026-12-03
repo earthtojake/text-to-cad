@@ -390,9 +390,6 @@ class Reads(unittest.TestCase):
                 self.assertTrue(text.endswith("the server refuses every read of an .xbf or a STEP and every still of a "
                                               "DXF, and the viewer's page still reads them itself"), text)
                 self.assertNotIn(path.name, text)
-                with self.assertRaises(serve.NoNativeReader) as meshing:
-                    serve._meshed(next(iter(self.parts.values())))
-                self.assertEqual(str(meshing.exception), text)
                 with self.assertRaises(serve.NoNativeReader) as drawing:  # a DXF's still, in the same words
                     serve._read_drawing(str(drawn))
                 self.assertEqual(str(drawing.exception), text)
@@ -449,9 +446,6 @@ class Reads(unittest.TestCase):
                                                     "native library "), text)
                     self.assertTrue(text.endswith(ending), text)
                     self.assertNotIn(path.name, text)
-                    with self.assertRaises(serve.NoNativeReader) as meshing:
-                        serve._meshed(next(iter(self.parts.values())))
-                    self.assertEqual(str(meshing.exception), text)
                     self.assertEqual(serve.no_native_reader(), text)  # said by each read after, never loaded again
                 # cad doctor, and the server's start, load it in a fresh interpreter, never their own: said there too.
                 with mock.patch.object(cad_occt, "_failed", None), mock.patch.dict(
@@ -584,17 +578,18 @@ class Reads(unittest.TestCase):
             serve._read_foreign(str(path), "0" * 40)
 
     def test_a_part_meshes_as_the_engine_meshed_it(self) -> None:
+        # As a document's reader meshes its parts (``render.stills.mesh_parts``: cad-occt, at once on threads).
+        from cad.engine.render.stills import mesh_parts
+
         unmeshed = 0
-        for key, data in self.parts.items():
+        for key, (buffer, said) in mesh_parts(self.folder / "parts.xbf", self.parts).items():
             with self.subTest(key):
-                buffer, said, seconds = serve._meshed(data)
-                want = mesh_shape(data, parallel=False)
+                want = mesh_shape(self.parts[key], parallel=False)
                 self.assertEqual(buffer, want.to_bytes())
-                self.assertEqual(said, want.unmeshed)
-                self.assertIsInstance(seconds, float)
+                self.assertEqual({int(ordinal): text for ordinal, text in said.items()}, want.unmeshed)
                 unmeshed += len(said)
         self.assertGreater(unmeshed, 0, "a face the mesher left without triangles, and what is said of it")
-        buffer, said, _seconds = serve._meshed(self.unmeshable)
+        [(buffer, _said)] = mesh_parts(self.folder / "parts.xbf", {"unmeshable": self.unmeshable}).values()
         self.assertEqual(buffer, mesh_shape(self.unmeshable, parallel=True).to_bytes(), "the kernel's threads alike")
 
     def test_every_element_s_facts_are_the_engine_s(self) -> None:
@@ -634,7 +629,10 @@ class Reads(unittest.TestCase):
         read = pool.submit(serve._read_foreign, str(step), serve._digest(step)).result()
         self.assertEqual(records(read["structure"]), records(reference.foreign(step, serve._digest(step))["structure"]))
         key, data = next(iter(read["shapes"].items()))
-        self.assertEqual(pool.submit(serve._meshed, data).result()[0], mesh_shape(data, parallel=False).to_bytes())
+        from cad.engine.render.stills import mesh_parts
+
+        self.assertEqual(pool.submit(mesh_parts, step, {key: data}).result()[key][0],
+                         mesh_shape(data, parallel=False).to_bytes())
         self.assertEqual(compact(pool.submit(serve._topology_fact, key, data, "face", (1,)).result()),
                          compact(Topology(data).face(1)))
         self.assertEqual(compact(pool.submit(serve._topology_fact, key, data, "measured", ()).result()),
