@@ -84,7 +84,7 @@ def _plain(result: Any) -> Any:
     return json.loads(json.dumps(dataclasses.asdict(result), default=str))
 
 
-# What measures in a process (``contract.measuring``), as a test's callers and its checks processes say it.
+# What measures in a process (``contract.measuring``), as the process a check measures in says it.
 MEASURES = {"code": "c0de", "libraries": {"build123d": "0.13.0", "OCP": "8.0.1", "numpy": "2.0.0"}}
 
 

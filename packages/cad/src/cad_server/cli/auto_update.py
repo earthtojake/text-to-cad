@@ -13,9 +13,9 @@ import argparse
 from collections.abc import Sequence
 
 DEFAULT_PROG = "cad update auto"
-DESCRIPTION = ("Show or change whether cad updates itself to the newest release: once one is out, cad updates as its "
-               "server next starts; the viewer's update button and `cad update` update it now. On by default, for a "
-               "global install (`uv tool install cad`).")
+DESCRIPTION = ("Show or change whether cad updates itself to the newest release: once one is out, cad updates once no "
+               "cad command runs and no viewer page is in view; the viewer's update button and `cad update` update it "
+               "now. On by default, for a global install (`uv tool install cad`).")
 NOT_GLOBAL = "this cad is not a global install, so it does not update itself (`uv tool install cad` makes one)"
 REFUSED = "refused: this cad is not a global install, and only a global install updates itself (`uv tool install cad`)"
 # After the switch's word, where it is off by the choice an earlier release kept (``auto_update.switches``).

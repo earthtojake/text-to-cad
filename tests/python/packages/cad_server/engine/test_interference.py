@@ -1,5 +1,5 @@
-"""``cad inspect --interference``: the interference check asked of a real engine -- measured in a checks process,
-answered again from the result the engine keeps, its verdict the command's status (0 clear, 1 parts share
+"""``cad inspect --interference``: the interference check asked of a real engine -- measured in a process the command
+starts, answered again from the result kept on disk, its verdict the command's status (0 clear, 1 parts share
 volume), an option the document does not answer refused by name, and the same from Python by the model's handle."""
 
 from __future__ import annotations

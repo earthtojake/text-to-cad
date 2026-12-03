@@ -1,7 +1,7 @@
 """The packages start their own processes as ``python -P -m cad…``.
 
 ``python -m`` puts the folder a process runs in first on its import path. Their
-processes (the engine's build workers, its document readers and checks processes, the
+processes (the build workers, the document readers, the processes a check measures in, the
 telemetry sender) run in a project or in the system temp folder: whatever other
 programs, or on a shared ``/tmp`` other users, leave there must never stand in for
 their own modules. ``-P`` keeps that folder off the path; PYTHONPATH and

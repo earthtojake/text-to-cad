@@ -95,7 +95,7 @@ def build_parser(prog: str = DEFAULT_PROG):
                             "(cleaned, busy, linked or null), and each path kept, of which kind, and why")
     commands.add_parser("clean", help="remove all of cad's cache; cad makes it again as it needs it",
                         description="Remove all of cad's cache, and what prune removes; cad makes it again as it needs "
-                                    "it. Refused while the cad server runs.")
+                                    "it. Refused while the viewer runs.")
     return parser
 
 

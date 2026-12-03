@@ -64,9 +64,9 @@ _COMMANDS: dict[str, tuple[str, str]] = {
     "fea": ("cad_server.cli.fea", "a linear static stress study of a part or a bonded assembly"),
     # A page of the viewer's, which it starts where it is not running; the launcher exits.
     "viewer": ("cad_server.cli.viewer", "open a viewer page, starting the viewer where it is not running"),
-    # What runs (the viewer and each script's worker), and stopping it.
-    "status": ("cad_server.cli.status", "what runs: the viewer, and each script's worker"),
-    "stop": ("cad_server.cli.stop", "stop every script's worker and the viewer"),
+    # What runs (the viewer, each script's worker and each document's reader), and stopping it.
+    "status": ("cad_server.cli.status", "what runs: the viewer, each script's worker and each document's reader"),
+    "stop": ("cad_server.cli.stop", "stop every script's worker, every document's reader and the viewer"),
     # Kept for earlier plugins and updaters: `cad server start` starts the viewer; then the CAD app an agent app's
     # plugin starts, which this process serves over MCP on stdio.
     "server": ("cad_server.cli.server", "kept for earlier releases: `cad server start` starts the viewer"),
@@ -76,7 +76,7 @@ _COMMANDS: dict[str, tuple[str, str]] = {
                                   "with the integrations its imports use"),
     # The installation: the requirement a Python of a program's own installs this device's cad by.
     "requirement": ("cad_server.cli.requirement", "print the exact cad requirement for a Python of a program's own"),
-    "doctor": ("cad_server.cli.doctor", "report this cad, its folders, its kernel and the server; it changes nothing"),
+    "doctor": ("cad_server.cli.doctor", "report this cad, its folders, its kernel and the viewer; it changes nothing"),
     "cache": ("cad_server.cli.cache", "cad's cache: dir, prune (what no file and no release needs), clean "
                                     "(all of it)"),
     # BRIDGE-ONLY, never listed: what the updaters of 0.10.0 to 0.11.11 run of the release they bring

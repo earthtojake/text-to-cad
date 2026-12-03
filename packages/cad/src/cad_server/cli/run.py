@@ -412,7 +412,7 @@ def _line(named: str, chosen: tuple[str, ...], python: str | None, wanted: str |
 
 
 def _admitted(wanted: str | None, version: str, script: str, whose: str) -> None:
-    """A header's ``requires-python`` met by the Python ``version`` (``whose``: the server's, the
+    """A header's ``requires-python`` met by the Python ``version`` (``whose``: cad's, the
     environment's), else ``extras.Refused`` in one line."""
     from cad_server._internal import extras
 
@@ -528,7 +528,7 @@ def main(argv: list[str] | None = None) -> int:
         version = str(extras.marker(env).get("python_version") or platform.python_version())
         script = Path(plan.target).name if plan.kind == "script" else "the program"
         line = prepared.line
-        whose = ("the server's" if spec.python is None else f"the environment's (--python {spec.python})"
+        whose = ("cad's" if spec.python is None else f"the environment's (--python {spec.python})"
                  if plan.python or line is None else f"cad's {line[1]} integration's")
         _admitted(prepared.wanted, version, script, whose)
         if line is not None and not extras.admits(f"=={line[0]}.*", version):

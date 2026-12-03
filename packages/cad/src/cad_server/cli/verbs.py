@@ -90,8 +90,7 @@ def _source_said(verb: str) -> str:
         return (f"the file to check, its type by its suffix: {files}, a model's .xbf checked as the file it is; in "
                 "Python, the handle a model's call returns too")
     job = "; with --job, drawn in place of every job's input" if verb == "snapshot" else ""
-    return (f"the file, its type by its suffix: {files}, a model's .xbf the build the engine holds while the file is "
-            f"the one that build wrote, else the file as it is{_LINKED}{job}")
+    return (f"the file, its type by its suffix: {files}, a model's .xbf read as the file it is{_LINKED}{job}")
 
 
 def _export_said(action: argparse.Action) -> argparse.Action:
@@ -193,7 +192,7 @@ def _type_of(verb: str, source: str) -> str:
         except ValueError:
             shown = named.partition("?")[0]
         raise Failure(f"{shown} is a web link, not a file cad {verb} takes: it takes {_files_said(verb)}, a model's id, "
-                      "a share's link (https://cad.fun/<id>) or a page of this server's own (a run's view: link)",
+                      "a share's link (https://cad.fun/<id>) or a page of this computer's viewer (its link)",
                       "wrong_type")
     suffix = Path(named).suffix
     found = by_extension(suffix) if suffix else None
