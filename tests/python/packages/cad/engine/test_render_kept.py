@@ -30,6 +30,26 @@ def two():
 """
 
 
+def claimed(source: Path, target: Path, claim: str) -> Path:
+    """``source``'s document saved as ``target`` with every part's key record naming ``claim``: geometries claiming
+    one key, which a reader keys alike by the claim and their own keys."""
+    from OCP.Standard import Standard_GUID
+    from OCP.TCollection import TCollection_AsciiString
+    from OCP.TDataStd import TDataStd_AsciiString
+    from OCP.TDF import TDF_ChildIterator
+
+    from cad.engine import document
+
+    doc = document.read_bytes(source.read_bytes())
+    found = TDF_ChildIterator(doc.Main(), True)
+    while found.More():
+        if document._label_text(found.Value(), document.KEY_GUID):
+            TDataStd_AsciiString.Set_s(found.Value(), Standard_GUID(document.KEY_GUID), TCollection_AsciiString(claim))
+        found.Next()
+    target.write_bytes(document.to_bytes(doc))
+    return target
+
+
 class KeptTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
@@ -39,6 +59,11 @@ class KeptTest(unittest.TestCase):
             (cls.folder / f"r{radius}").mkdir()
             built = build(cls.folder / f"r{radius}", TWO.replace("RADIUS", str(radius)), "two")
             cls.versions.append(built)
+        # The first version's two parts in the other order: the same two geometries, the peg last in one, the block in
+        # the other.
+        (cls.folder / "swapped").mkdir()
+        cls.swapped = build(cls.folder / "swapped", TWO.replace("RADIUS", "6").replace("[block, peg]", "[peg, block]"),
+                            "two")
 
     @classmethod
     def tearDownClass(cls) -> None:
@@ -140,6 +165,32 @@ class KeptTest(unittest.TestCase):
         self.assertIsNone(parts.get("other"))
         path.write_bytes(path.read_bytes()[:-1])
         self.assertIsNone(parts.get("a-key"))
+
+    def test_a_key_two_files_claim_for_other_geometries_is_each_file_its_own_mesh(self) -> None:
+        # Every part of each file claims one key: cad-occt keys a file's parts by the claim and their own geometries,
+        # one key in each file, the same in both, held with the bytes of each file's last part -- the peg's in one, the
+        # block's in the other. A holder of the second file, its memory its own and its disk the first's, meshes the
+        # second's own part: never the first file's mesh kept under that key.
+        import hashlib
+
+        from cad.engine.render.kept import Kept, Parts
+        from cad.engine.render.stills import mesh_parts
+        from cad.engine.serve import MeshCache
+
+        found = []
+        for name, source in (("a.xbf", self.versions[0]), ("b.xbf", self.swapped)):
+            path = claimed(source, self.work / name, "0" * 32)
+            kept = Kept(path, parts=Parts(self.work / "parts"), meshes=MeshCache())
+            done = kept.update()
+            (key,) = set(kept.shapes)
+            self.assertNotEqual(hashlib.blake2b(kept.shapes[key], digest_size=16).hexdigest(), key, "a claimed key")
+            self.assertEqual((done["meshed"], done["reused"]), (1, {"memory": 0, "disk": 0}))
+            own = mesh_parts(path, {key: kept.shapes[key]})[key][0]
+            self.assertEqual(list(kept.meshes.items.values()), [own], "the mesh it holds is its own part's")
+            found.append((key, own))
+        (first_key, first), (second_key, second) = found
+        self.assertEqual(first_key, second_key, "the two files' key is one")
+        self.assertNotEqual(first, second, "each file's mesh its own")
 
     def test_a_file_cad_occt_refuses_leaves_what_is_held(self) -> None:
         from cad.engine.snapshot import SnapshotRefused
