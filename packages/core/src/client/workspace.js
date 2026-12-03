@@ -75,8 +75,14 @@ function homeReadOf(value) {
     revision: textOrNull(said.revision) });
 }
 
+// The views' themes, as the theme's `mode` names them; anything else is none chosen.
+const THEMES = Object.freeze(['system', 'light', 'dark']);
+/** An on/off setting the engine says (`{on}`), or null where it says none. */
+const switchOf = value => (typeof record(value)?.on === 'boolean' ? { on: value.on } : null);
+
 /**
- * The person's settings, as `GET /api/settings` and the `settings` event say them. Display's three (Background, Navigation,
+ * The person's settings, as `GET /api/settings` and the `settings` event say them. The theme a mode none chosen, and
+ * null where the engine keeps no theme; an on/off setting not said, null. Display's three (Background, Navigation,
  * Show grid) an engine that keeps none of them (an earlier release's) answers as their defaults: System, the axis balls,
  * the grid shown.
  */
@@ -88,7 +94,10 @@ function settingsOf(value) {
     navigation: { gizmo: normalizeNavigationGizmo(record(said.navigation)?.gizmo) },
     grid: { show: record(said.grid)?.show !== false },
     language: { locale: textOrNull(record(said.language)?.locale) },
+    theme: record(said.theme) ? { mode: THEMES.includes(said.theme.mode) ? said.theme.mode : null } : null,
     telemetry: record(said.telemetry),
+    auto_update: switchOf(said.auto_update),
+    share: switchOf(said.share),
     whats_new: whatsNew ? { seen: Array.isArray(whatsNew.seen) ? whatsNew.seen.filter(seen => typeof seen === 'string') : [],
       release: textOrNull(whatsNew.release) } : null,
     notices: { dismissed: Array.isArray(record(said.notices)?.dismissed) ? said.notices.dismissed.filter(id => typeof id === 'string') : [] },

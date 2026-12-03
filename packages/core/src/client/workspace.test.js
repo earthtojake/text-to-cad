@@ -137,6 +137,16 @@ test('the settings are read and written as asked, the notices dismissed among th
   events.say('settings', { background: { mode: 'dark' }, navigation: { gizmo: 'cube' }, grid: { show: false } });
   events.say('settings', { background: { mode: 'theme' }, navigation: { gizmo: 'sphere' }, grid: { show: 'no' } });
   assert.deepEqual(changes.slice(1).map(change => display(change.settings)), [['dark', 'cube', false], ['system', 'axes', true]]);
+  // The theme: null where the engine keeps none (an earlier release's); its mode null where none is chosen, as where it
+  // is none of the three. Whether cad updates itself and whether sharing is on read null where the engine does not say
+  // (an earlier release's, or a cad that cannot update itself).
+  const rest = ({ theme, auto_update, share }) => [theme && theme.mode, auto_update, share];
+  events.say('settings', { theme: { mode: 'dark' }, auto_update: { on: false }, share: { on: true } });
+  events.say('settings', { theme: { mode: 'sepia' }, auto_update: null, share: { on: 'yes' } });
+  assert.deepEqual([changes[0], ...changes.slice(3)].map(change => rest(change.settings)),
+    [[null, null, null], ['dark', { on: false }, { on: true }], [null, null, null]]);
+  assert.equal(changes[0].settings.theme, null);
+  assert.deepEqual(changes.at(-1).settings.theme, { mode: null });
   assert.deepEqual(asked.map(([method, path, body, guard]) => [method, path, body, guard]), [['GET', '/api/settings', null, null],
     ['PUT', '/api/settings', { language: { locale: 'fr' } }, '1'], ['PUT', '/api/settings', { notices: { dismissed: ['b'] } }, '1'],
     ['GET', '/api/settings', null, null]], 'each read asked is asked: nothing is kept here to answer from');

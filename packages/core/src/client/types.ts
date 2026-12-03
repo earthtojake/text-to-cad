@@ -403,8 +403,14 @@ export interface CadSettings {
   /** Display's Show grid, every 3D view's floor grid: shown where the engine keeps none. */
   grid: { show: boolean };
   language: { locale: string | null };
+  /** The views' theme: its mode null until the person chooses one (the views follow the system); null where the engine keeps none (an earlier engine's). */
+  theme: { mode: ViewportBackground | null } | null;
   /** Null where the engine keeps no usage stats. */
   telemetry: CadConsent | null;
+  /** Whether cad updates itself: null where it cannot (no global install), for the CAD app, and where the engine does not say. */
+  auto_update: { on: boolean } | null;
+  /** Whether sharing (`cad share`) is on: null where the engine does not say (an earlier engine's). */
+  share: { on: boolean } | null;
   whats_new: CadWhatsNew | null;
   notices: { dismissed: string[] };
 }
@@ -414,7 +420,10 @@ export interface CadSettingsChange {
   navigation?: { gizmo: NavigationGizmo };
   grid?: { show: boolean };
   language?: { locale: string | null };
+  theme?: { mode: ViewportBackground };
   telemetry?: { share: boolean };
+  auto_update?: { on: boolean };
+  share?: { on: boolean };
   whats_new?: { seen: readonly string[] };
   notices?: { dismissed: readonly string[] };
 }
