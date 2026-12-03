@@ -106,6 +106,9 @@ class KeptTest(unittest.TestCase):
         kept.idle()
         self.assertIsNone(kept.drawer)
         self.assertTrue(drawer._shutdown)
+        from cad._engine.render import core
+
+        self.assertNotIn("light", core._KEPT, "the process's light is given back too")
         self.assertSameAsAFilesStill(kept, self.stills()[:2])
         [(data, _report)] = kept.draw(self.stills()[:1], release=True)
         self.assertIsNone(kept.drawer)

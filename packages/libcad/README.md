@@ -428,7 +428,10 @@ still is the same bytes at any number of threads (`test_a_still_is_the_same_byte
 module draws with one. What a process made of an environment -- its cube map and each specular texel baked -- it
 answers as bytes (the `"environment"` format) that another reads back in place of the image (the light's `"kept"`),
 drawing the same pictures with nothing decoded or baked again
-(`test_the_environment_kept_draws_what_its_image_drew`); cad keeps them in its cache folder. A part's mesh is meshed in parallel natively too (OCCT's `InParallel`, the same triangles in
+(`test_the_environment_kept_draws_what_its_image_drew`); cad keeps them in its cache folder. What the renderer keeps
+from one still for the next -- the last environments, the shadow map, and the asking thread's samples (8 bytes a
+sample) -- the `"release"` format gives back, drawing nothing; the next still makes them again, or reads its environment
+back, and draws the same bytes (`test_what_is_kept_between_stills_released_draws_the_same_again`). A part's mesh is meshed in parallel natively too (OCCT's `InParallel`, the same triangles in
 the same order), and one face at a time in the module.
 
 What a module traps on ("Damaged files": OCCT following a reference the damage left null) ends the process natively,

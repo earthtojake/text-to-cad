@@ -703,6 +703,21 @@ def warm(preview: bool) -> None:
     render({**_NOTHING, "light": light}, payloads.data)
 
 
+def release() -> None:
+    """What this process keeps from one still for the next given back: the look's light as the renderer made it (its
+    cube map and baked texels, libcad's), the bytes it was read back from, the look's image, the shadow map, and the
+    asking thread's samples (libcad's ``"release"``). Kept for the next process first (``keep_light``), so the next
+    still reads the light back from the cache folder rather than make it again; what it draws is the same."""
+    try:
+        keep_light()
+    except Exception:  # noqa: BLE001 - a light not kept is made again from the image by the next still
+        pass
+    with _LIGHT_GUARD:
+        for key in ("light", "light used", "radiance"):
+            _KEPT.pop(key, None)
+    render({"format": "release"}, [])
+
+
 # A scene of nothing: one pixel, its light alone asked of the renderer.
 _NOTHING = {"width": 1, "height": 1, "samples": 1, "draw": [],
             "camera": {"projection": "orthographic", "eye": [0, 0, 1], "target": [0, 0, 0], "up": [0, 1, 0], "height": 1}}

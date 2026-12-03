@@ -225,7 +225,9 @@ CAD_API uint8_t *cad_drawing(int32_t doc, uint32_t *out_len);
  *                       RGB, deflated at level 6), "depth" (a float32 a pixel, 0 at the near plane to 1 at the far
  *                       and where nothing is drawn) or "environment" (no picture: the light's environment as another
  *                       process reads it back, its "kept" below, with each specular texel baked so far; nothing where
- *                       it would be "unless" bytes long) ("rgba")
+ *                       it would be "unless" bytes long), or "release" (no picture, and nothing else of the scene
+ *                       read: what is kept from one still for the next -- the environments' cube maps and baked
+ *                       texels, the shadow map, the asking thread's samples -- given back; no bytes) ("rgba")
  *   "threads"           how many threads draw it natively, 0 for one a processor (0); WebAssembly draws with one. The
  *                       bytes are the same at any number
  *   "background"        [r, g, b] linear, 0..1, behind everything ([1, 1, 1])
