@@ -136,7 +136,7 @@ def _core() -> ctypes.CDLL:
         _failed = _stale(found, f"speaks ABI {speaks}, and this package speaks ABI {ABI}")
         raise Unavailable(_failed)
     lacking = [name for name in ("vc_open_shape", "vc_open_dxf", *_ANSWERS, "vc_render",
-                                    "vc_convert_mesh") if not hasattr(lib, name)]
+                                    "vc_convert_mesh", "vc_xbf") if not hasattr(lib, name)]
     if lacking:
         _failed = _stale(found, f"lacks {', '.join(lacking)}, which ABI {ABI} declares")
         raise Unavailable(_failed)
@@ -163,6 +163,8 @@ def _core() -> ctypes.CDLL:
     lib.vc_convert_mesh.argtypes = [ctypes.c_char_p, ctypes.c_uint32, ctypes.c_char_p, ctypes.c_char_p, ctypes.c_char_p,
                                     ctypes.c_uint32, u32p]
     lib.vc_convert_mesh.restype = ctypes.c_void_p
+    lib.vc_xbf.argtypes = [ctypes.c_int32, ctypes.c_char_p, ctypes.c_uint32, u32p]
+    lib.vc_xbf.restype = ctypes.c_void_p
     _loaded = lib
     return lib
 
@@ -321,6 +323,22 @@ class Document:
         if format not in _EXPORTS:
             raise ValueError(f"no export {format!r}: step, stl, 3mf or glb")
         return self._answer(_EXPORTS[format])
+
+    def xbf(self, release: str = "") -> bytes:
+        """A STEP's document as the ``.xbf`` ``cad export FILE.step OUT.xbf`` writes (include/viewcore.h, vc_xbf),
+        its writer record naming ``release`` (cad's; empty for ``0+unknown``). A document read from an ``.xbf``
+        refuses it: its ``.xbf`` is its own file."""
+        if not self._closer.alive:
+            raise Refused("the document is closed")
+        said = release.encode("utf-8", "surrogateescape")
+        size = ctypes.c_uint32()
+        at = self._lib.vc_xbf(self._handle, said, len(said), ctypes.byref(size))
+        if not at:
+            raise _refused(self._lib.vc_last_error(), "vc_xbf")
+        try:
+            return ctypes.string_at(at, size.value)
+        finally:
+            self._lib.vc_free(at)
 
     def close(self) -> None:
         self._closer()

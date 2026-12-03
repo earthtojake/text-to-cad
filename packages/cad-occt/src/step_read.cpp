@@ -384,7 +384,9 @@ std::unique_ptr<Document> open_step(const uint8_t* data, size_t size, const std:
   Reading reading;
   reading.step = true;
   reading.keyed = "step-" + blake2b_hex(data, size, 20).substr(0, 20) + "-";
-  return read_document(xdoc, stem, reading);
+  std::unique_ptr<Document> doc = read_document(xdoc, stem, reading);
+  doc->foreign = true;
+  return doc;
 }
 
 }  // namespace vc

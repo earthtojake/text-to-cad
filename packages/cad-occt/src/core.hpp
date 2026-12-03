@@ -29,6 +29,7 @@
 #include <TDF_Label.hxx>
 #include <TCollection_ExtendedString.hxx>
 #include <Standard_Transient.hxx>
+#include <TDocStd_Application.hxx>
 #include <TDocStd_Document.hxx>
 
 #include "json.hpp"
@@ -145,6 +146,7 @@ struct Document : Assembly {
   std::vector<std::pair<std::string, double>> animations;  // document._animations_listed: name, duration
   Value parameters;                                         // parameters.recorded: a list
   std::optional<Value> closure;                             // the build closure the file holds, if any
+  bool foreign = false;  // read from a STEP (step_read.cpp), not from an .xbf cad wrote
 };
 
 // `stem` names the document where its file does not (Python's path.stem): an unnamed root, several roots.
@@ -207,6 +209,11 @@ std::optional<std::string> kinematics(const TDF_Label& main, const std::map<std:
                                       const std::map<Occurrence, std::array<double, 16>>& worlds);
 std::string utf8(const TCollection_ExtendedString& text);
 
+// xbf.cpp: a STEP's document as the .xbf `cad export FILE.step OUT.xbf` writes (export/tree.py, document.to_xcaf,
+// document.save), its writer record naming `release` (cad's; none given, 0+unknown). The BinXCAF application the
+// document's reads and writes go through (document.cpp).
+std::string xbf_bytes(Document& doc, const std::string& release);
+occ::handle<TDocStd_Application> xbf_application();
 // step.cpp: the document's STEP, as cad's export/step.py writes it.
 std::string step_bytes(Document& doc);
 // exports.cpp: the mesh exports, each the whole document as cad's export/*.py writes it (by mesh/writers.cpp, mesh/glb.cpp).

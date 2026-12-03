@@ -446,6 +446,15 @@ uint8_t* vc_glb(int32_t doc, uint32_t* out_len) {
     return result(vc::glb_bytes(whole(*held)), out_len); });
 }
 
+uint8_t* vc_xbf(int32_t doc, const char* release, uint32_t release_len, uint32_t* out_len) {
+  return guarded<uint8_t*>(nullptr, [&] {
+    Held held(doc);
+    std::lock_guard<std::mutex> writing(exchange);
+    const std::string given = release && release_len ? std::string(release, release_len) : std::string();
+    return result(vc::xbf_bytes(whole(*held), given), out_len);
+  });
+}
+
 uint8_t* vc_convert_mesh(const uint8_t* data, uint32_t size, const char* from, const char* to, const char* name,
                          uint32_t name_len, uint32_t* out_len) {
   return guarded<uint8_t*>(nullptr, [&] {

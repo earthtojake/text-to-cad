@@ -820,6 +820,8 @@ occ::handle<TDocStd_Application> application() {
 
 }  // namespace
 
+occ::handle<TDocStd_Application> xbf_application() { return application(); }
+
 // OCCT's messages to a console no one reads: each a line the host would print (a STEP's reader its load errors; the
 // binary reader, through the application's messenger, the attribute it has no driver for, XCAFDoc_MaterialTool, at
 // every read). What a document holds is the same without them: a refusal says its own reason. The material tool is

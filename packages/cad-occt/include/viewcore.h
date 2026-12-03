@@ -148,6 +148,14 @@ VC_API uint8_t *vc_3mf(int32_t doc, uint32_t *out_len);
  * configuration sequence and animation as a glTF animation. */
 VC_API uint8_t *vc_glb(int32_t doc, uint32_t *out_len);
 
+/* A STEP's document (vc_open_step's) as the .xbf `cad export FILE.step OUT.xbf` writes (export/tree.py,
+ * document.to_xcaf, document.save): BinXCAF, a part per prototype with its name, colour, face colours, materials,
+ * element names and the geometry key a build gives it (its faces made direct), an assembly per assembly node, each
+ * component in its parent's frame; its creation date 01/01/2000. Its writer record names `release` (UTF-8,
+ * `release_len` bytes; NULL or empty for "0+unknown"), the cad release the host is, at most 64 of [0-9A-Za-z.+-].
+ * A document read from an .xbf is refused: its .xbf is its own file. */
+VC_API uint8_t *vc_xbf(int32_t doc, const char *release, uint32_t release_len, uint32_t *out_len);
+
 /* A mesh file written as another, no document opened and no kernel used: `data` (`from`: "stl", "3mf" or "glb") as
  * `to` (another of the three), the bytes `cad export` writes of it -- its parts, names, placements, units (made
  * millimetres), colours and display materials, as export/stl.py, export/threemf.py and export/glb.py write them.

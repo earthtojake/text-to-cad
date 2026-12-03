@@ -41,7 +41,8 @@ colours, materials, frames and declarations, placements, the tree, the mechanism
 parameters, the build closure); reading a STEP as the engine reads and serves the file (`src/step_read.cpp`, below);
 meshing a part by cad's rule into the XBM2 buffer, one element's facts and a part's groups (what a pick asks), a
 part's whole table, a part's measures, and the whole document exported as `cad export` writes it: STEP (OCCT's STEP
-writer, then cad's settling of its bytes), STL, 3MF and GLB (`src/step.cpp`, and the mesh writers in `src/mesh/`, which `src/exports.cpp` hands a document to); a
+writer, then cad's settling of its bytes), STL, 3MF and GLB (`src/step.cpp`, and the mesh writers in `src/mesh/`, which `src/exports.cpp` hands a document to); an
+opened STEP written as the `.xbf` `cad export FILE.step OUT.xbf` writes (`vc_xbf`, `src/xbf.cpp`, below); a
 mesh file (an STL, binary or ASCII, a 3MF or a GLB) converted into another of the three (`vc_convert_mesh`, below); and
 reading a DXF into the drawing a 2D view draws (`src/dxf_*.cpp`, below), which cad's stills of a DXF and the viewer's
 DXF pane draw by; and drawing a still in software (`vc_render`, `src/render.cpp`): a scene of meshes, edges, a clip
@@ -72,7 +73,7 @@ own test of its reads holds the server's answers through `cad_occt` to them byte
 (`bench/meshes.py`), which `tests/python/packages/cad/engine/test_mesh_conversion.py` holds `cad_occt.convert` to. `include/viewcore.h` is the ABI (version 4, the module's and the
 native library's alike): a host refuses a module of another (`hosts/web/viewcore.js`), and the package a library of
 another (`python/cad_occt`), or one that lacks a function the header declares. A function added keeps the number
-(`vc_open_shape`, `vc_unmeshed`, `vc_open_dxf`, `vc_drawing`, `vc_render` and `vc_convert_mesh` were); a change to what one takes or answers bumps it. Every build exports every
+(`vc_open_shape`, `vc_unmeshed`, `vc_open_dxf`, `vc_drawing`, `vc_render`, `vc_convert_mesh` and `vc_xbf` were); a change to what one takes or answers bumps it. Every build exports every
 function the header declares.
 
 ## A mesh file
@@ -118,6 +119,19 @@ Measured on the fixtures' STEPs and a large robot's (249 parts, 363 instances, 2
   differ, and its mesh and facts within the parity bar: 1 part of 3 in one fixture, the single part of another, 40
   of the robot's 245 geometries, one of whose boxes then differs by 1e-7 mm. Keys name the file and the label, not
   the geometry, so they are equal regardless.
+
+`vc_xbf` (`doc.xbf(release)`; the worker's `exportBytes` with `format: "xbf"`) writes an opened STEP as the `.xbf`
+`cad export FILE.step OUT.xbf` writes of it (`export/tree.py`'s tree, then `document.to_xcaf` and `document.save`):
+each part made direct and keyed by its shape bytes read back, its name, colour, materials and element names, colours
+and materials, the parts and assemblies in the tree's order, the writer record naming the release the host gives
+(`0+unknown` for none; a release is at most 64 of `[0-9A-Za-z.+-]`), saved unchecked with the creation date cad
+fixes. An `.xbf` is refused: its `.xbf` is its own file. Held by `tests/python/packages/cad_occt/test_cad_occt.py`
+and `scripts/test/test-cad-occt.sh` (the module's, by `tools/xbfs.mjs`, against the library's and `cad export`'s): of
+a STEP cad wrote, byte for byte `cad export`'s; of one another program wrote, of nested assemblies placed by rotations,
+the same parts, names, colours, materials, tree and keys, read back by the core and by `document.Loaded`, its
+placements within 1e-14 of cad's. Those are the file's own, which cad's Python works out again through each
+parent's inverse (numpy's, by LAPACK), so their last bits differ; a STEP cad wrote places by translations, where both
+are exact. It links no toolkit the core did not: BinXCAF's storage drivers were already in.
 
 Bad input is refused in one line, or traps (below, "Damaged files"). A STEP past 640 MB is refused before it is read,
 since its read takes about five times its size and a module holds at most 4 GiB; one that runs the module out of
@@ -386,12 +400,12 @@ checks. Against the exnref encoding the legacy one is 6 % smaller (12.0 MB again
 `scripts/occt-native.sh` builds OCCT natively with the module's configuration (`scripts/occt-config.sh`: the same
 toolkits, OCCT's checks on, no signal conversion), as static libraries of position-independent code with every symbol
 hidden, floating-point contraction off and no window system (no X11, OpenGL, GLES or Direct3D). `scripts/library.sh`
-links the core's sources into one shared library that exports the ABI's 27 functions alone
+links the core's sources into one shared library that exports the ABI's 28 functions alone
 (`VC_API`, and each platform's linker list): OCCT, the C++ runtime (linked statically) and everything else are local
 to it, so it lives in a process that loads another OCCT, as cad's engine does. On Linux it needs only the C library,
 its maths library and zlib (with zlib compiled in, as every published wheel's is, not zlib: "The wheels"). Measured
 on Linux x86-64 (GCC 13): OCCT's native build takes about 20 minutes on four cores, the library's link under a
-minute; the library is 29.9 MB stripped, and `nm -D` lists the 27 `vc_*`
+minute; the library is 29.9 MB stripped, and `nm -D` lists the 28 `vc_*`
 functions and no other.
 
 The ABI's lengths are 32 bits, so an input past 4 GiB is refused before it is given (`cad_occt.open`, the page's
@@ -433,6 +447,7 @@ doc = cad_occt.open(data, format="xbf" | "step", stem="")      # raises cad_occt
 part = cad_occt.open_shape(doc.shape_bytes(i))   # one part's shape bytes by themselves: part 0, no structure, no export
 doc.structure(); doc.shape_bytes(i); doc.mesh(i); doc.unmeshed(i); doc.fact(i, "face" | "edge" | "vertex", ordinal)
 doc.groups(i); doc.elements(i); doc.measure(i); doc.export("step" | "stl" | "3mf" | "glb"); doc.close()   # or with
+doc.xbf(release="")       # an opened STEP's .xbf, as `cad export FILE.step OUT.xbf` writes it
 cad_occt.render(scene, payloads)   # a still: the scene's JSON and its payloads end to end (include/viewcore.h, vc_render)
 ```
 
@@ -513,7 +528,7 @@ since `XCAFApp_Application` registers a presentation driver that links AIS, PrsD
 | TKGeomAlgo, TKTopAlgo | Boxes, areas, volumes and centroids (BRepGProp), the face check, edge regularity, classification |
 | TKMesh | BRepMesh: a part's mesh |
 | TKBO | One class, the 2D face classifier the naming driver reaches |
-| TKCDF, TKLCAF, TKCAF, TKBinL, TKBin | OCAF's document, labels, attributes and named shapes, and their binary drivers |
+| TKCDF, TKLCAF, TKCAF, TKBinL, TKBin | OCAF's document, labels, attributes and named shapes, and their binary drivers (reading, and writing a STEP's `.xbf`) |
 | TKXCAF, TKBinXCAF, TKService | XCAF's shapes, colours, materials and visual materials, and reading them from an `.xbf` (TKService: the two classes a visual material holds) |
 | TKShHealing | The wire analysis BRepMesh asks for, and the STEP writer's shape processing |
 | TKXSBase, TKDESTEP | OCCT's STEP reader and writer |
@@ -540,7 +555,7 @@ picture comes from the browser's store at 845 ms, before the module is ready, ag
 | `python/cad_occt/`, `pyproject.toml`, `setup.py`, `scripts/wheel.sh` | The Python package, its metadata, its wheel's tag, its wheel |
 | `hosts/web/` | Loading a module in a page, and the Worker that runs it |
 | `hosts/node/` | The same loader reading the module from a file, for the checks |
-| `tools/` | The core on the kernel cad's wheel carries (`native.sh`, the engine's parity bridge), what each build answers (`smoke.py` native, `dump.mjs` the module under Node, `drawings.mjs` a DXF's drawing), the comparison (`compare.py`), the checks' fixture models (`fixtures/`, built by `fixtures.sh`) and drawings (`dxf_fixtures.py`), the DXF reader's carried tables (`dxf_tables.py`), what CI holds of each platform's library and wheel (`wheelcheck.py`), profiling |
+| `tools/` | The core on the kernel cad's wheel carries (`native.sh`, the engine's parity bridge), what each build answers (`smoke.py` native, `dump.mjs` the module under Node, `drawings.mjs` a DXF's drawing), the comparison (`compare.py`), the checks' fixture models (`fixtures/`, built by `fixtures.sh`) and drawings (`dxf_fixtures.py`), the DXF reader's carried tables (`dxf_tables.py`), a STEP's `.xbf` written by the module (`xbfs.mjs`), what CI holds of each platform's library and wheel (`wheelcheck.py`), profiling |
 | `bench/` | Reference outputs from cad's engine, the browser benchmark, sizes; cad's Python mesh conversion (`meshes.py`) |
 | `licenses/` | OCCT's licence: the GNU LGPL 2.1 and the Open CASCADE exception, shipped beside every binary; and the notice that the module uses OCCT (`NOTICE.txt`), shipped beside the module |
 
