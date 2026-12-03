@@ -2,9 +2,7 @@
 
 from __future__ import annotations
 
-import cProfile
 import os
-import pstats
 import threading
 import time
 from pathlib import Path
@@ -47,6 +45,8 @@ class Profile:
     """
 
     def __init__(self, *, project: Path) -> None:
+        import cProfile  # imported by a profiled build alone: every job's progress asks ``recording``
+
         self.project = project.resolve()
         self.profiler = cProfile.Profile(builtins=False)
         self.started = 0.0
@@ -66,6 +66,8 @@ class Profile:
         _RECORDING.release()
 
     def report(self) -> dict[str, Any]:
+        import pstats
+
         rows = []
         project_rows = []
         for (filename, line, function), (primitive, calls, own, cumulative, _callers) in pstats.Stats(self.profiler).stats.items():
