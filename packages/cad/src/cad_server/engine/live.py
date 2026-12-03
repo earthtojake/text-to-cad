@@ -248,6 +248,28 @@ def _written(row: dict[str, Any]) -> bool:
 LIVE = LiveModels()
 
 
+def served(server: Any, live: LiveModels = LIVE) -> "Previews":
+    """``server`` (a ``serve.Server`` a router reads documents through: the viewer service's, ``cad mcp``'s) told what
+    live workers hold: a model's parameters as its live worker recorded them, a page's look at other values of them
+    (the ``Previews`` returned, which its process expires in its time), and a document a page or a view watches
+    keeping its live worker (law 18: the worker's watch lease under ``live``'s holder, renewed while it is watched)."""
+    previews = Previews(server, live)
+    server.parameters = lambda ident, _version=None: live.parameters(ident)
+    server.preview_parameters = previews.preview
+    watch, unwatch = server.watch, server.unwatch
+
+    def watching(ident: str, page: bool = False) -> None:
+        watch(ident, page)
+        live.watch(ident)
+
+    def unwatching(ident: str, page: bool = False) -> None:
+        unwatch(ident, page)
+        live.unwatch(ident)
+
+    server.watch, server.unwatch = watching, unwatching
+    return previews
+
+
 class Previews:
     """A page's look at a model at other values of its parameters: asked of the model's live worker, which checks
     the values against what its last run recorded and the script's bytes against that run's, and builds that one

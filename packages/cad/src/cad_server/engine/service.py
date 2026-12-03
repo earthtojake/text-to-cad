@@ -492,10 +492,11 @@ def switch_plugin(request: dict[str, Any]) -> dict[str, Any]:
 SERVING = frozenset({"serve", "viewer", "http", "warm"})
 # The requests that are no command's, which the last command's time (``Service.worked``) never counts
 # (``Service.ended``): who answers, a page token read again, an app's hold, cad's own update or the plugin's switched,
-# cad's update asked for (``cad update``, and its looks while it waits), or what sharing keeps written for ``cad share``. Besides these, any request marked
+# cad's update asked for (``cad update``, and its looks while it waits), what sharing keeps written for ``cad share``, or
+# whether a page shows a document (``cad mcp``'s ask). Besides these, any request marked
 # ``internal`` (what one server asks another) and an ``http`` that names a port (an updater handing the pages' port on,
 # 0.11.10's among them) are not counted either.
-UNCOUNTED = frozenset({"pid", "token", "hold", "auto_update", "plugin_auto_update", "update", "share"})
+UNCOUNTED = frozenset({"pid", "token", "hold", "auto_update", "plugin_auto_update", "update", "share", "page"})
 
 
 # --- the viewer service ----------------------------------------------------------------------------------------
@@ -689,27 +690,12 @@ class Service:
                     request["_notice"] = self.port_notice  # said by the client whose request bound it (``_serve``)
                 elif self.port_notice:
                     self.unsaid = self.port_notice
-                from cad_server.engine.live import Previews
+                from cad_server.engine.live import served
 
                 self.server.pressure = self.pressure
-                # A model's parameters as its live worker recorded them, and a page's look at other values of them,
-                # asked of that worker (``engine.live``).
-                self.previews = Previews(self.server, self.live)
-                self.server.parameters = lambda ident, _version=None: self.live.parameters(ident)
-                self.server.preview_parameters = self.previews.preview
-                # A document a page watches keeps its live worker (law 18): the worker's watch lease, renewed while
-                # any page watches it (``LiveModels.watch``).
-                watch, unwatch = self.server.watch, self.server.unwatch
-
-                def watching(ident: str, page: bool = False) -> None:
-                    watch(ident, page)
-                    self.live.watch(ident)
-
-                def unwatching(ident: str, page: bool = False) -> None:
-                    unwatch(ident, page)
-                    self.live.unwatch(ident)
-
-                self.server.watch, self.server.unwatch = watching, unwatching
+                # A model's parameters as its live worker recorded them, a page's look at other values of them, and a
+                # document a page watches keeping its live worker (``engine.live.served``).
+                self.previews = served(self.server, self.live)
                 # The viewer's update button: ``cad update``, asked from the page (``update``).
                 self.server.update = lambda begin=True: self.update({"op": "update", **({} if begin else {"begin": False})})
                 application = getattr(self.server.http, "app", None)
@@ -843,6 +829,17 @@ class Service:
             send({"ok": True})
         elif op == "status":
             send(self.status())
+        elif op == "page":
+            # Whether a browser page of this viewer shows a document (``serve.Server.in_page``), asked by a process that
+            # serves the CAD app (``cad mcp``) before it opens one, and, with ``opening``, that it opened a browser on
+            # one (``page_opening``): ``{"ok": true, "shown"}``. The viewer's pages are this service's alone.
+            server, document = self.server, request.get("document")
+            if server is None or not isinstance(document, str):
+                send({"ok": True, "shown": False})
+            else:
+                if request.get("opening") is True:
+                    server.page_opening(document)
+                send({"ok": True, "shown": server.in_page(document)})
         elif op == "base":
             self.base(request, send)
         elif op == "integration":
