@@ -220,6 +220,11 @@ std::optional<std::string> kinematics(const TDF_Label& main, const std::map<std:
                                       const std::vector<Occurrence>& instance_paths,
                                       const std::map<Occurrence, std::array<double, 16>>& worlds);
 std::string utf8(const TCollection_ExtendedString& text);
+// mechanism.cpp: mechanism.write, of a description's mechanism (mechanism.described: every label's name, entity,
+// numbers and references, in its labels' order). `occurrence` is an occurrence's labels, the root's then each
+// component's down to it, by its component places from the root.
+void write_mechanism(const occ::handle<TDocStd_Document>& xdoc, const Value& mechanism,
+                     const std::function<std::vector<TDF_Label>(const std::vector<int>&)>& occurrence);
 
 // xbf.cpp: a STEP's document as the .xbf `cad export FILE.step OUT.xbf` writes (export/tree.py, document.to_xcaf,
 // document.save), its writer record naming `release` (cad's; none given, 0+unknown). The BinXCAF application the

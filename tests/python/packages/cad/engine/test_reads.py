@@ -15,7 +15,7 @@ libcad and no kernel.
 And a document libcad opens with no file (``Parts``): from what the engine says of a build's tree
 (``document.describe``) and the tree's parts given by key, held to the document opened from the ``.xbf`` the same
 build saved, every answer byte for byte, on models of what the two could differ by: parts of one geometry kept
-apart, placements that are chains of datums, parts that share a face."""
+apart, placements that are chains of datums, parts that share a face, a mechanism of every coupling and motion."""
 
 from __future__ import annotations
 
@@ -760,6 +760,58 @@ def shared():
     return bd.Compound(children=halves, label="shared")
 """
 
+# A mechanism of every coupling (a gear pair, a rack and pinion, a screw on a cylindrical joint), with states and a
+# motion of each kind: by states' names at constant speed, by joint values (a time no short decimal says), and a
+# function of time, kept as its samples.
+MACHINE = """
+import build123d as bd
+from cad import xbf
+from cad.build123d import configuration_sequence, gear_pair, mechanism_state, rack_and_pinion_pair, screw_pair
+
+
+@xbf("machine.xbf")
+def machine():
+    base = bd.Box(200, 120, 10, align=(bd.Align.CENTER, bd.Align.CENTER, bd.Align.MAX))
+    base.label = "base"
+    parts = [base]
+
+    def turning(name, at, limits):
+        wheel = bd.Pos(*at) * bd.Cylinder(12, 6, align=(bd.Align.CENTER, bd.Align.CENTER, bd.Align.MIN))
+        wheel.label = name
+        axis = bd.Axis(at, (0, 0, 1))
+        bd.RevoluteJoint(name, base, axis=axis, angular_range=limits)
+        bd.RigidJoint(name, wheel, bd.Plane(origin=axis.position, z_dir=axis.direction).location)
+        base.joints[name].connect_to(wheel.joints[name], angle=0)
+        parts.append(wheel)
+
+    turning("wheel_a", (-60, 30, 0), (-180, 180))
+    turning("wheel_b", (-30, 30, 0), (-360, 360))
+    turning("pinion", (40, 30, 0), (-90, 90))
+    rack = bd.Pos(40, 45, 0) * bd.Box(60, 6, 6, align=(bd.Align.CENTER, bd.Align.CENTER, bd.Align.MIN))
+    rack.label = "rack"
+    slide = bd.Axis((40, 45, 0), (1, 0, 0))
+    bd.LinearJoint("rack", base, axis=slide, linear_range=(-20, 20))
+    bd.RigidJoint("rack", rack, bd.Location((40, 45, 0)))
+    base.joints["rack"].connect_to(rack.joints["rack"], position=0)
+    parts.append(rack)
+    door = bd.Pos(0, -40, 20) * bd.Box(50, 4, 40)
+    door.label = "door"
+    hinge = bd.Axis((25, -40, 0), (0.3, 0, 1))
+    bd.CylindricalJoint("door", base, axis=hinge, angular_range=(0, 70), linear_range=(0, 40))
+    bd.RigidJoint("door", door, bd.Plane(origin=hinge.position, z_dir=hinge.direction).location)
+    base.joints["door"].connect_to(door.joints["door"], angle=0, position=0)
+    parts.append(door)
+    machine = bd.Compound(children=parts, label="machine")
+    gear_pair(machine, "train", wheel_a=1, wheel_b=-2.5)
+    rack_and_pinion_pair(machine, "drive", pinion=1, rack=0.15)
+    screw_pair(machine, "latch", door=360 * 40 / 70)
+    mechanism_state(machine, "shut", train=0, drive=0, latch=0)
+    mechanism_state(machine, "open", train=45, drive=60, latch=70)
+    configuration_sequence(machine, "cycle", [(0, "shut"), (1.5, "open"), (4, "shut")], ease="linear")
+    configuration_sequence(machine, "nudge", [(0, {"train": 0}), (0.1 + 0.2, {"train": 10.5, "latch": 3}), (2, "open")])
+    return configuration_sequence(machine, "swing", lambda t: {"drive": 30 * t, "train": -5 * t * t}, duration=2)
+"""
+
 # Two versions of one model: the base is the same part in both, the arm another.
 VERSIONS = """
 import build123d as bd
@@ -802,7 +854,8 @@ class Parts(unittest.TestCase):
         cls.libcad, cls.document = cad._libcad, document
         cls.folder = Path(tempfile.mkdtemp(prefix="engine-parts-")).resolve()
         cls.trees = {}
-        for name, text in (("plate", PLATE), ("apart", APART), ("turned", TURNED), ("shared", SHARED)):
+        for name, text in (("plate", PLATE), ("apart", APART), ("turned", TURNED), ("shared", SHARED),
+                           ("linkage", LINKAGE), ("machine", MACHINE)):
             cls.trees[name] = cls.built(name, text)
 
     @classmethod
@@ -849,6 +902,23 @@ class Parts(unittest.TestCase):
             TopExp.MapShapes_s(part.shape, TopAbs_FACE, faces)
         self.assertEqual(sum(right.Contains(left.FindKey(at)) for at in range(1, left.Extent() + 1)), 1,
                          "one face of both parts")
+        machine, _keys = self.given(self.trees["machine"], "machine")
+        mechanism = machine["mechanism"]
+        self.assertEqual(sorted(coupler["entity"] + ":" + dict(coupler["attributes"]).get("Kind", "")
+                                for coupling in mechanism["couplings"] for coupler in coupling["couplers"]),
+                         ["KinematicPairWithMotionCoupling:gear_pair",
+                          "KinematicPairWithMotionCoupling:rack_and_pinion_pair", "SCREW_PAIR:"])
+        motions = {motion["name"]: motion["segments"] for motion in mechanism["motions"]}
+        self.assertEqual([mechanism["configurations"][segment["configuration"]]["name"] for segment in motions["cycle"]],
+                         ["shut", "open", "shut"])
+        self.assertEqual(motions["cycle"][0]["interpolation"], "linear_interpolation_type")
+        self.assertEqual((motions["nudge"][1]["name"], motions["nudge"][1]["configuration"]),
+                         ("0.30000000000000004", None))
+        self.assertGreater(len(motions["swing"]), 3, "a function of time, as its samples")
+        with self.libcad.open_parts(machine) as doc:
+            kinematics = json.loads(doc.structure())["kinematics"]
+        self.assertEqual((len(kinematics["couplings"]), len(kinematics["motions"]), len(kinematics["configurations"])),
+                         (3, 3, 2))
 
     def test_a_document_of_parts_answers_what_its_xbf_answers(self) -> None:
         for name, tree in self.trees.items():

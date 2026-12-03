@@ -362,6 +362,13 @@ class CadOcct(unittest.TestCase):
                 {"of": 0, "at": [[0, 1]], "name": "placed", "color": None}]}]),
             "holds a colour that is not four numbers": changed(order=[{**good["order"][0], "color": [1, 0, 0]},
                                                                       good["order"][1]]),
+            "the description's mechanism names no \"links\"": changed(mechanism={"name": "moving"}),
+            "the description's mechanism names a ground link it does not hold": changed(mechanism={
+                "name": "moving", "ground": 3, "links": [{"name": "base", "members": [[0]]}], "pairs": [],
+                "as_built": [], "configurations": [], "motions": [], "couplings": []}),
+            "holds a mechanism of an occurrence it does not place": changed(mechanism={
+                "name": "moving", "ground": 0, "links": [{"name": "base", "members": [[5]]}], "pairs": [],
+                "as_built": [], "configurations": [], "motions": [], "couplings": []}),
             f"names 1 part not given: {other}$": changed(order=[{**good["order"][0], "part": other}, good["order"][1]]),
         }
         for said, description in cases.items():

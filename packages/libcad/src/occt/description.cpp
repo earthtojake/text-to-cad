@@ -7,6 +7,8 @@
 // - A placement: the kernel writes a location as its datums, each once for the file, and a reader makes each datum
 //   again from its twelve numbers (gp_Trsf::SetValues) and composes a location of them in their order, the next ones
 //   times the first to its power. The same is done here of the description's datums, each one datum for the document.
+// - A mechanism: written as the engine writes it (mechanism.cpp), of what the description says each of its labels
+//   holds.
 // - A part's shape: the one kept for its key. A document's shape tool gives one shape one label, so a second part of
 //   the same key (parts of one geometry named or painted apart) holds the same shape made again: a topology of its own
 //   over the same geometry, whose canonical bytes are the first's, kept with the geometry for the next document.
@@ -280,15 +282,28 @@ std::unique_ptr<Document> open_parts(const char* description, size_t size) {
   if (conversion.order.empty()) refuse("holds no prototype");
   const int root = whole(held(said, "root", Value::INT, "root"), "a root");
   if (root < 0 || root >= (int)conversion.order.size()) refuse("names a root it does not hold");
-  if (const Value* mechanism = said.get("mechanism"); mechanism && mechanism->kind != Value::NUL)
-    refuse("holds a mechanism, which this library does not write");
 
   quiet_messages();
   // document.to_xcaf: the shape tool names no label itself while the document is made.
   const bool naming = XCAFDoc_ShapeTool::AutoNaming();
   XCAFDoc_ShapeTool::SetAutoNaming(false);
   struct Restore { bool naming; ~Restore() { XCAFDoc_ShapeTool::SetAutoNaming(naming); } } restore{naming};
-  occ::handle<TDocStd_Document> xdoc = convert(conversion);
+  std::vector<TDF_Label> labels;
+  occ::handle<TDocStd_Document> xdoc = convert(conversion, &labels);
+  if (const Value* mechanism = said.get("mechanism"); mechanism && mechanism->kind != Value::NUL) {
+    // document._Converter.occurrence: the root's label, then each component's down the path.
+    write_mechanism(xdoc, *mechanism, [&](const std::vector<int>& path) {
+      std::vector<TDF_Label> found{labels[root]};
+      int node = root;
+      for (int at : path) {
+        const Conversion::Prototype& holder = conversion.order[node];
+        if (holder.part || at >= (int)holder.components.size()) refuse("holds a mechanism of an occurrence it does not place");
+        found.push_back(labels[node].FindChild(at + 1, false));
+        node = holder.components[at].prototype;
+      }
+      return found;
+    });
+  }
   const std::optional<std::string> stem = text_of(said, "stem");
   return read_document(xdoc, stem ? *stem : std::string(), reading);
 }

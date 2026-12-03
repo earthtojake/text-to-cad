@@ -126,18 +126,32 @@ as it is); every text is carried as the engine wrote it, never made again here:
       "at": [[DATUM, POWER], ...],   its location: each datum to its power, the first one first
       "name": TEXT, "color": [r, g, b, a] | null}, ...]}, ...],
  "root": INDEX,                   the prototype the document's one free shape is
- "mechanism": null}
+ "mechanism": null | {            what each label of the mechanism's subtree holds (cad's mechanism.described)
+   "name": TEXT, "ground": LINK,
+   "links": [{"name": TEXT, "members": [[COMPONENT, ...], ...]}, ...],   each member an occurrence, from the root
+   "pairs": [{"label": TEXT, "entity": TEXT, "frames": [[9 numbers], [9 numbers]] | null,
+              "limits": [[NAME, number], ...], "links": [LINK, LINK]}, ...],
+   "as_built": STATE,             a state: [[PAIR, the place of one of its values, the value], ...]
+   "configurations": [{"name": TEXT, "state": STATE}, ...],
+   "motions": [{"name": TEXT, "segments": [{"name": TEXT, "t": seconds, "interpolation": TEXT,
+                                            "configuration": INDEX | null, "state": STATE | null}, ...]}, ...],
+   "couplings": [{"name": TEXT, "couplers": [{"name": TEXT, "entity": TEXT,
+                                              "attributes": [[NAME, TEXT | number | [numbers]], ...],
+                                              "ends": [PAIR, ...]}, ...]}, ...]}}
 ```
 
 A placement is carried as its datums and not as one matrix because a reader of a file composes a location of the
 datums the file holds, and the product's last bits depend on how: the same datums, composed in the same order, place a
 part where the file's reader places it. A number crosses the JSON exactly (Python writes the shortest text that reads
-back as the double; the core's reader rounds correctly). A description holding a mechanism is refused.
+back as the double; the core's reader rounds correctly). The mechanism is written as the engine writes it
+(`write_mechanism`, `src/occt/mechanism.cpp`): the description says what every label of its subtree holds, a
+coupling as its couplers and a motion as its segments, so nothing of it is computed here.
 
 Held to the `.xbf` of the same build byte for byte by `tests/python/packages/cad/engine/test_reads.py` (`Parts`), on
 models of what the two could differ by: parts of one geometry kept apart by a colour, a material or being made twice,
 placements that are chains of datums (a datum twice over, one that places an assembly and its parent), two parts that
-share a face, painted faces, materials, frames, parameters and declared masses; and, with no engine, by
+share a face, painted faces, materials, frames, parameters and declared masses, and mechanisms with states, a gear
+pair, a rack and pinion, a screw and motions of each kind; and, with no engine, by
 `tests/python/packages/libcad/test_libcad.py` for what is kept, let go and refused.
 
 ## A mesh file
