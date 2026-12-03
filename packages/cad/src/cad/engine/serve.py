@@ -84,7 +84,6 @@ import re
 import sys
 import threading
 import time
-import weakref
 from collections import OrderedDict
 from pathlib import Path
 from typing import Any, Callable
@@ -376,131 +375,6 @@ class KernelProcessesUnavailable(RuntimeError):
         return type(self), (str(self), self.cause)
 
 
-def _process_pool(workers: int, **options: Any) -> concurrent.futures.ProcessPoolExecutor:
-    """A spawn pool of ``workers`` kernel processes, or ``KernelProcessesUnavailable``. Its processes run
-    the engine's kernel environment (``places.kernel``: the base, made first when it is not): this
-    interpreter, or another environment's Python (``_spawn_in``). On Windows the attribute read below is
-    what imports ``multiprocessing.connection`` (and so ``_multiprocessing``), which is why it sits
-    inside the ``try``."""
-    from cad.engine.places import kernel
-
-    found = kernel()
-    assert found is not None  # made, or refused
-    try:
-        import multiprocessing
-
-        context = multiprocessing.get_context("spawn")
-        if not found["own"]:
-            context = _spawn_in(context, found["python"], found["path"])
-        pool = concurrent.futures.ProcessPoolExecutor(workers, mp_context=context, **options)
-    except (ImportError, OSError, NotImplementedError, ValueError) as error:
-        where = "" if found["own"] else f" in {found['python']}"
-        raise KernelProcessesUnavailable(
-            f"The CAD engine could not start its kernel processes{where} ({type(error).__name__}: {error})",
-            "import" if isinstance(error, ImportError) else "pool") from error
-    if options.get("max_tasks_per_child"):
-        _replaces_none_once_let_go(pool)
-    return pool
-
-
-def _replaces_none_once_let_go(pool: Any) -> None:
-    """``pool``, whose workers leave after their tasks (``max_tasks_per_child``: the readers'), made to start none in
-    their place once it is shut down. Its manager thread replaces each worker that left (``_adjust_process_count``);
-    shut down without waiting (``shutdown(wait=False)``, ``_end``), the pool has let go of its processes by then, and
-    on Python 3.11 and 3.12 that thread dies of it (``TypeError: object of type 'NoneType' has no len()``: CPython's
-    gh-132969, fixed from 3.13 as here). The pool is held weakly, so it goes as any pool does."""
-    replace = getattr(type(pool), "_adjust_process_count", None)
-    if replace is None:  # a pool of no such thread
-        return
-    held = weakref.ref(pool)
-
-    def adjust() -> None:
-        found = held()
-        if found is not None and getattr(found, "_processes", None) is not None:
-            replace(found)
-
-    pool._adjust_process_count = adjust
-
-
-# The import path the pool's processes start with when they run another environment's Python than this
-# one (``_spawn_in``): that environment's own, as its marker records it.
-_SPAWN_PATH: list[str] | None = None
-_PREPARATION: Callable[[str], dict[str, Any]] | None = None
-
-
-def _end(pool: concurrent.futures.ProcessPoolExecutor) -> None:
-    """A process pool shut down now: its queued jobs cancelled and each of its processes ended, a busy one
-    too. ``ProcessPoolExecutor.terminate_workers`` from Python 3.14; before it (the packages' floor is 3.11), the
-    same steps here: the processes noted, the pool shut down without waiting, each one still alive terminated."""
-    if hasattr(pool, "terminate_workers"):
-        pool.terminate_workers()
-        return
-    processes = list((getattr(pool, "_processes", None) or {}).values())
-    pool.shutdown(wait=False, cancel_futures=True)
-    for process in processes:
-        try:
-            if process.is_alive():
-                process.terminate()
-        except (ValueError, ProcessLookupError):
-            continue  # exited already
-
-
-def _spawn_in(context: Any, python: str, path: Any) -> Any:
-    """The spawn pools' processes started with ``python``, another environment's (the base), importing
-    from that environment's ``path``: the context to start them with. ``multiprocessing`` hands a
-    spawned process its parent's import path (``spawn.get_preparation_data``), which here is the
-    engine's, not the kernel environment's: the path it is handed is the environment's own. Both are the
-    process's for every spawn pool: the engine's spawned processes are all kernel processes. On Windows
-    the process is the environment's real interpreter (``windows_spawn``)."""
-    global _SPAWN_PATH, _PREPARATION
-    import multiprocessing.spawn as spawn
-
-    if not isinstance(path, list) or not all(isinstance(item, str) for item in path):
-        raise ValueError(f"the kernel environment of {python} names no import path: make it again")
-    context.set_executable(python)
-    _SPAWN_PATH = list(path)
-    if _PREPARATION is None:
-        _PREPARATION = spawn.get_preparation_data
-        spawn.get_preparation_data = _prepared
-    if sys.platform == "win32":
-        real = _venv_interpreter(python)
-        if real is not None:
-            from cad.engine import windows_spawn
-
-            return windows_spawn.context(python, real)
-    return context
-
-
-def _venv_interpreter(python: str) -> str | None:
-    """The real interpreter behind a virtual environment's ``python`` (its ``pyvenv.cfg``'s ``home``), or
-    None for one that is no virtual environment's."""
-    config = Path(python).parent.parent / "pyvenv.cfg"
-    try:
-        lines = config.read_text(encoding="utf-8").splitlines()
-    except OSError:
-        return None
-    for line in lines:
-        key, _, value = line.partition("=")
-        if key.strip().lower() == "home":
-            real = Path(value.strip()) / Path(python).name
-            return str(real) if real.is_file() else None
-    return None
-
-
-def _prepared(name: str) -> dict[str, Any]:
-    """What a spawned process is handed (``multiprocessing.spawn.get_preparation_data``), its import path
-    the kernel environment's (``_SPAWN_PATH``) -- and not the parent's main module to import first: the
-    server's, which the kernel environment does not hold (it holds the library alone); every function a
-    kernel process runs is the library's, imported by its own name."""
-    assert _PREPARATION is not None
-    data = _PREPARATION(name)
-    if _SPAWN_PATH is not None:
-        data["sys_path"] = list(_SPAWN_PATH)
-        data.pop("init_main_from_name", None)
-        data.pop("init_main_from_path", None)
-    return data
-
-
 # --- what a pool's process answers: cad-occt -------------------------------------------------
 #
 # A pool's process -- the reader, its helpers, the meshing pool -- answers through cad-occt (``cad_occt``), the one
@@ -559,30 +433,6 @@ def _loads(found: Path) -> str | None:
 class NoNativeReader(ValueError):
     """A read refused because this install has no native reader (``no_native_reader``): the install's, not the
     file's."""
-
-
-def exit_with_parent() -> None:
-    """A pool process's start (meshing, reading): it exits once the process that started it is
-    gone, however that one ended -- ``cad server stop``, a signal, a crash -- so no pool process
-    outlives its engine (or its worker) holding the kernel's memory."""
-    import multiprocessing
-
-    parent = multiprocessing.parent_process()
-    if parent is None:
-        return
-
-    def watch() -> None:
-        parent.join()
-        os._exit(0)
-
-    threading.Thread(target=watch, name="cad-parent-watch", daemon=True).start()
-
-
-def _helper_ready() -> None:
-    """A pool process's start (reading, meshing): it exits with its parent (``exit_with_parent``) and imports
-    cad-occt, so its first job waits on nothing."""
-    exit_with_parent()
-    import cad_occt  # noqa: F401
 
 
 # Kernel jobs return only serializable values. Daemon request threads never own kernel objects. The parts a pool

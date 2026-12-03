@@ -108,7 +108,7 @@ class GateOrderTest(unittest.TestCase):
     def test_a_documents_page_load_starts_nothing_in_the_engine(self) -> None:
         # A page reads its document's bytes itself, a STEP's as an .xbf's: loading it starts no kernel process (a
         # model built in an environment of its own leaves the CAD kernel's unmade, which a page never waits on).
-        from cad.engine import serve
+        from cad.engine import places, readers
 
         app, server = self.engine()
         ident = "31eaed41-89d6-5b23-ada5-2f249f1ebb9d"
@@ -116,7 +116,8 @@ class GateOrderTest(unittest.TestCase):
                                         query={"token": app.token}, path=f"/{ident}", method="GET")
         served = []
         with mock.patch.object(app, "default_app") as default, \
-                mock.patch.object(serve, "_process_pool", side_effect=AssertionError("a page started a kernel process")):
+                mock.patch.object(places, "kernel", side_effect=AssertionError("a page waited on the kernel environment")), \
+                mock.patch.object(readers, "reach", side_effect=AssertionError("a page started a document's reader")):
             default.return_value.handle.side_effect = lambda _request, _response: served.append(True)
             for path in ("/models/part.step", "/models/part.xbf"):
                 server.file_of = lambda _ident, path=path: path

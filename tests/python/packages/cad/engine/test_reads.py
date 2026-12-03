@@ -656,8 +656,12 @@ class Reads(unittest.TestCase):
         serve._let_go_parts()
 
     def test_a_pool_s_process_answers_the_same_and_imports_no_kernel(self) -> None:
-        pool = serve._process_pool(1, initializer=serve._helper_ready)
-        self.addCleanup(serve._end, pool)
+        # A spawned process, as a document's reader is: it starts from nothing this process imported.
+        import concurrent.futures
+        import multiprocessing
+
+        pool = concurrent.futures.ProcessPoolExecutor(1, mp_context=multiprocessing.get_context("spawn"))
+        self.addCleanup(pool.shutdown, cancel_futures=True)
         from cad.engine.ids import stamp
         from cad.engine.render.stills import mesh_parts, read_shapes
 

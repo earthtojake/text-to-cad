@@ -4,8 +4,8 @@ The ``cad`` distribution's required dependencies are the core -- the ``cad`` com
 app --, and the CAD kernel (OCP, build123d and the rest) is its ``build123d`` extra. So an
 installation of the core runs no model itself: cad makes one environment per release, the base, and every
 process that loads the kernel starts from it -- the program ``cad run`` runs, its worker, an export only the kernel
-writes (``cad.engine.api.KERNEL``), and the meshing and reading pools of the viewer and the CAD app (``kernel``,
-which they hand the engine as ``cad.engine.places.KERNEL``).
+writes (``cad.engine.api.KERNEL``), and the kernel processes of the viewer and the CAD app (``kernel``, which they
+hand the engine as ``cad.engine.places.KERNEL``).
 
 - **What it is**: ``cad[build123d]`` at cad's release -- or the source tree, or the wheel, it was
   installed from (``Installation.requirement``) --, made with the person's uv (``find_uv``), on cad's own
@@ -798,9 +798,8 @@ def _install(install: list[str], folder: Path, recipe: Recipe,
 
 
 def _probe(env: Path) -> tuple[list[str], str]:
-    """The import path the environment's Python starts with -- what a process of the engine's pools,
-    started in it, imports from (``cad.engine.serve``'s spawn pools take it from the marker) -- and that
-    Python's version (``3.14.6``)."""
+    """The import path the environment's Python starts with -- what a process started in it imports from,
+    which the marker records -- and that Python's version (``3.14.6``)."""
     code = "import json, platform, sys; print(json.dumps([sys.path, platform.python_version()]))"
     try:
         done = subprocess.run([str(interpreter(env)), "-I", "-c", code], stdin=subprocess.DEVNULL, capture_output=True,
