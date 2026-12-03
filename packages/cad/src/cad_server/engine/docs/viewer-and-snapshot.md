@@ -210,9 +210,11 @@ goldens holds for every platform (`render_golden/`, `test_render_software.py`).
 
 What it refuses, each in one line before anything is written (`snapshot.SnapshotRefused`): a picture past 2^26
 samples (its size times `renderScale`, squared, past 8192 x 8192: lower the size or `renderScale`); a file cad-occt
-does not read, in the words every other verb says it in; cad-occt missing or not loading here; with
-`daemon=False`, a document named by its id (the engine that holds it draws it: name its `.xbf` instead). Through
-the daemon a document named by its id is drawn by the worker that holds it, in that worker's process, the same way.
+does not read, in the words every other verb says it in; cad-occt missing or not loading here; a document id
+no worker holds whose file this process does not find (name its `.xbf` instead). A document named by its id is
+drawn, through the daemon, by the worker that holds it, in that worker's process, the same way; where no worker holds
+it (no daemon, `daemon=False`, or one that holds none of it) its file, found by the `cad` command's library lookup
+(`api.LOCATE`), is drawn in this process.
 What Preview does not draw -- the model seen from under the floor -- is refused in one line naming the regular
 views (`core.PREVIEW_REFUSED`). An engine of an earlier release asked to draw by a later `cad` -- or a later engine
 asked by an earlier `cad` (`op: "draw"`) -- answers in one line that the command draws it in its own process.

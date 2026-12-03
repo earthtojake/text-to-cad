@@ -5,7 +5,8 @@ render process. One dispatcher by SRC's suffix:
 - ``.xbf``, ``.step``: a document, read and meshed by cad-occt in the process that asks, what it
   made kept in the cache (``render/stills.py``); a model's own document, which ``Model.snapshot``
   and ``cadgen.snapshot(model, ...)`` draw, meshed from its worker's memory over its one mesh cache
-  (``render/service.py``); a document named by its id, by the engine's worker that holds it.
+  (``render/service.py``); a document named by its id, by the engine's worker that holds it, else its file
+  where this process finds it (``api.LOCATE``).
 - ``.stl``, ``.3mf``, ``.glb``: a mesh file, read by its reader (``formats/``: numpy, zip and XML,
   Pillow for a GLB's base colour textures) into a structure and part buffers as a document's are,
   with the viewer's feature edges, and drawn by the documents' own path.
@@ -16,8 +17,8 @@ render process. One dispatcher by SRC's suffix:
 A KiCad board or schematic, which cad drew until 0.12, is refused by name, naming KiCad's own plot of it (``cad run
 kicad-cli pcb export png ...``, ``sch export png``: ``cad.registry.INSTEAD``).
 
-A file is drawn in the process that asks, whether or not a daemon runs; ``daemon`` decides only where
-a document named by its id is read. A picture past what the renderer draws (``MOST_DRAWN`` pixels) is
+A file is drawn in the process that asks, whether or not a daemon runs; ``daemon`` decides only whether
+a document named by its id is asked of the worker that holds it. A picture past what the renderer draws (``MOST_DRAWN`` pixels) is
 refused in one line before anything is drawn. Every kind is drawn in the engine's one
 look (``render/look.py``). The modes, the camera fit, clip, grid and Preview are the viewer's, in
 the look the viewer's viewport resolves for the same display settings. Every picture is light: a 3D
@@ -970,7 +971,8 @@ def _still(document: Path, out: Path, still: Still, daemon: bool, source: Any, s
            progress: Callable[[dict[str, Any]], None] | None = None) -> dict[str, Any]:
     """A still drawn by the software renderer and written: a file read here (``render/stills.py``), a build's
     document held in this process meshed here first (``service.draw_here_each``), a document named by its id drawn
-    by the engine's worker that holds it (``api._exported``), as it draws a build's. The answer is the PNG's bytes;
+    by the engine's worker that holds it (``api._exported``), as it draws a build's, else its file where this process
+    finds it (``_id_file``). The answer is the PNG's bytes;
     this writes the one file. Its stages are said as the picture reaches them (``progress.py``): the worker's frames
     relayed to ``progress``, this process's said by itself (``_job_scope``), and ``write`` as the file is written."""
     from cad.engine.progress import say
@@ -1317,10 +1319,10 @@ def job_pictures(job: Any, source: Any = None, *, folder: Any = None, display: A
 def draw_pictures(pictures: list[tuple[Path, Path, Still]], *, daemon: bool = True,
                   progress: Callable[[dict[str, Any]], None] | None = None) -> list[dict[str, Any]]:
     """A job's pictures drawn (``job_pictures``), each written to its file in this process, each file read once for
-    all its pictures (a document named by its id, through the daemon by the worker that holds it). All or nothing: every picture is drawn into a staged file beside its output, and
-    the staged files are moved over the outputs only once every one is drawn. A picture that
-    fails leaves every output as it was and removes only the staged files (``_staged``). Where
-    each picture is goes to ``progress`` (``snapshot``'s frames)."""
+    all its pictures (a document named by its id, through the daemon by the worker that holds it). All or nothing:
+    every picture is drawn into a staged file beside its output, and the staged files are moved over the outputs
+    only once every one is drawn. A picture that fails leaves every output as it was and removes only the staged files
+    (``_staged``). Where each picture is goes to ``progress`` (``snapshot``'s frames)."""
     with contextlib.ExitStack() as stages:  # each picture's staging folder, gone with the job
         staged = []
         for document, out, still in pictures:
