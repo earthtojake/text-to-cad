@@ -74,15 +74,15 @@ CalculiX's ccx, its results a folder of standard files); a mechanism's joint sto
 Its one required dependency is numpy, the meshes' arrays: what the server imports of it -- the
 document model, the protocol a client speaks, the build's words -- imports no CAD kernel. The
 kernel (OCP, build123d, bd_materials, threejs-materials, matplotlib, shapely) is its `build123d`
-extra, which the server installs, on first need, into the environment its own kernel processes run in
-(the engine's **Running a model**). `cad run` runs a program as `uv run` does, in an environment the
-server makes for it: the library pinned at the server's release with the integrations the program's
+extra, which cad installs, on first need, into the environment its kernel processes run in
+(the engine's **Running a model**). `cad run` runs a program as `uv run` does, in an environment cad
+makes for it: the library pinned at the installation's release with the integrations the program's
 imports use (worked out without running it, from the library's table of integrations,
 `cad._internal.integrations`; a script's header that names `cad[...]` chooses them), and the packages
 the program names itself -- its script's inline metadata (a `# /// script` block's `dependencies`),
 `cad run --with`, or its uv project's. A header or project never pins the library to another release:
 the device decides it. A person who runs models with a Python of their own gives it the library at the
-server's release (`cad requirement build123d` prints it: `cad[build123d]==<release>`): a script run
+installation's release (`cad requirement build123d` prints it: `cad[build123d]==<release>`): a script run
 with that Python is built by a worker of that Python, the environment's own packages importable
 there. The library's layer over that kernel -- the
 model API and the engine's `kernel/` (the memo, element naming, the determinism settings) -- is the
@@ -138,7 +138,7 @@ renumbers the list and every citation in the same change.
    as it is, a shared file's last view bundle (none of a model, an `.xbf`, a STEP or a DXF, whose page reads the
    file itself) and where the service keeps its files, bytecode and the environments it
    installs, every one regenerable; never a copy of a model's `.xbf`) and the record folder in the temporary
-   folder (each worker's and the renderer's door, lock and state, and the viewer's). The code stays the only source of truth: a document is what its last run made,
+   folder (each worker's and each reader's door, lock and state, and the viewer's). The code stays the only source of truth: a document is what its last run made,
    and nothing reruns (the server's **Folders**; `cad._state.places`).
 3. **Three sides, by where the code runs.** *The package.* The library (`cad`: what a model imports
    and what runs in a worker) imports nothing of the server's or the transport's, so a model runs where
@@ -451,8 +451,8 @@ src/cad/
                          #   anodized, ..., each a native bd_materials FinishedMaterial), and the
                          #   producers it registers (_producers)
   engine/                # the engine's library half: models and the worker every build runs
-                         #   in, documents, exports, the mesh, references, the stills, the
-                         #   client every command reaches the server by, and where things are
+                         #   in, each document file's reader, documents, exports, the mesh, references, the stills, the
+                         #   client every command reaches the viewer by, and where things are
                          #   on this computer (places)
   coacd/                 # the coacd integration, CoACD's convex decomposition: the process of its own
                          #   that cuts a part's mesh into convex hulls for cad.mujoco.decompose

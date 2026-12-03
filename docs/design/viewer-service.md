@@ -6,9 +6,9 @@ stdio and the viewer's `/mcp` route answers earlier releases' relays with; the
 environment the CAD kernel runs in; cad's own update; and the command that runs them all.
 
 Models are written against the library, `cad`, which the server imports without its CAD kernel: the kernel
-lives in the environments the server makes, on first need, for models and its own kernel processes,
-`cad[build123d]` at the server's own release (the kernel's one, the base). `cad run` runs a program as `uv run` does, with cad pinned at
-the server's release and the integrations its imports use; a tool's own command an integration declares
+lives in the environments cad makes, on first need, for models and its kernel processes,
+`cad[build123d]` at the installation's release (the kernel's one, the base). `cad run` runs a program as `uv run` does, with cad pinned at
+that release and the integrations its imports use; a tool's own command an integration declares
 (`cad run kicad-cli …`) gets that integration and runs headless; a script that imports `bpy` gets the
 blender integration, its environment made on Python 3.13, the one Blender is built for.
 
@@ -104,8 +104,9 @@ cad_server/
   `cli/document_types.py`).
 - **Integrations**, a tool's own operations on its files: `cad kicad drc BOARD`, `cad kicad erc SCHEMATIC`
   (KiCad's own checks) and `cad mujoco check MODEL.xml` (`cli/integrations.py`).
-- **What runs**: `cad status` says whether the viewer runs, its release, and each script's worker and what it
-  builds, read from the record and starting nothing; `cad stop` stops the viewer and asks every worker to retire.
+- **What runs**: `cad status` says whether the viewer runs, its release, each script's worker and what it
+  builds, and each document's reader, read from the record and starting nothing; `cad stop` stops the viewer and
+  asks every worker and reader to retire.
   `cad server start` is the earlier spelling of the viewer's start, kept (`--foreground` runs it in this process);
   `cad server stop` and `cad server status` run `cad stop` and `cad status` and name them in a line on stderr; `cad server
   --rotate-token` replaces the page token. No command needs the viewer but `cad viewer`. On Windows, `cad server
@@ -123,7 +124,7 @@ cad_server/
   project.
 - **`cad doctor`**: one read-only report: this cad's release, its Python, where it runs from (the environment,
   the release installed there and who installed it), its data and cache folders and what `cad cache prune` would free,
-  the CAD kernel environment and whether it loads, the integrations, whether the server runs and its release, and
+  the CAD kernel environment and whether it loads, the integrations, whether the viewer runs and its release, and
   cad's own update (the switches, whether an update can begin, the feed's newest release, the uv it runs,
   the last attempt with uv's words, why in plain words, a release held back, and its log); on Windows, a uv folder
   in an app's private copy of AppData. Under a line that warns, what to do (`auto_update.advice`); where cad or
@@ -140,11 +141,11 @@ cad_server/
   then, each said, with what it freed (`--json`: one
   document, by kind -- `environments`, `releases`, `gone`, `unused`, `meshes`, `aside` -- the paths removed and
   the bytes freed, the bytes freed in all, what came of uv's cache, `uv`, and each path kept, of which kind, and
-  why); `clean` removes all of the cache, refused while the server runs. `prune` runs beside a server: it keeps
+  why); `clean` removes all of the cache, refused while the viewer runs. `prune` runs beside a viewer: it keeps
   what is in use (an environment a process runs from, a file's folder while it is being shared) and says so. The
   cap is about what the CAD kernel's environment takes, so meshes never cost more than the kernel; each is made
-  again when it is next needed. Only these, cad's update and the server (once, as it starts) delete a past
-  release's files; the server removes what `prune` removes of cad's own by `prune`'s rules, quietly (`base.tidy`,
+  again when it is next needed. Only these, cad's update and the viewer (once, as it starts) delete a past
+  release's files; the viewer removes what `prune` removes of cad's own by `prune`'s rules, quietly (`base.tidy`,
   `releases.tidy`), and never touches uv's cache.
 - **`cad update`**: cad, and only cad, updated now to the newest release on PyPI, a new major version too, by the
   server that runs, or by the command itself where none runs (below), even with automatic updates off. It never
@@ -287,7 +288,7 @@ worker writes, so the record only gains fields.
 replaces: uv builds that release in its cache first (`build`: where it cannot, the attempt fails with uv's cause and
 nothing is touched), then the worker starts from it, detached, with no window, outside any Windows app package (by
 Task Scheduler, `places.outside_package`) and out of the job of the app that ran cad where that job allows it (an app
-closing its job would end the update midway; the server's daemon starts so too): `uv tool run --isolated --managed-python --from "cad==<X>"
+closing its job would end the update midway; the viewer starts so too): `uv tool run --isolated --managed-python --from "cad==<X>"
 python -P -m cad_server._internal.auto_update_helper <told>` (`from_cache`, `helper_command`). That entry is a
 contract every later release keeps: an older release starts a newer one's worker by it, and hands it `told`, of which
 a worker may use any key and must need none an installed release does not send (a later release may send fewer; the
@@ -354,7 +355,7 @@ Where cad can update itself (a uv global install), whatever the switch says, the
 PyPI, as last read, names a newer release: one state, Update (a click updates in place and restarts), working
 while an attempt of this release is underway, or, where the last did not install what it was for and cad is still
 behind, its `cause` and the worker's log, said in the alert card until another attempt begins or the person puts it away (`dismissed`, `auto_update.dismiss`). A click is
-`cad update` (`Daemon.update`): PyPI asked, the attempt underway joined, else one begun at once. The route is
+`cad update` (`Service.update`): PyPI asked, the attempt underway joined, else one begun at once. The route is
 refused where cad cannot update itself, saying why, and sits behind the credentials and guard header of every
 route that changes something. It shows nothing of an attempt from another release (the one that installed this
 cad), nor a failure to a server older than its environment (`stale`): a click only restarts the server on it.
@@ -418,9 +419,9 @@ The data folder (the state folder, `cad._state.places.state_dir`) is `cad` in th
 files a person opened, starred, built, shared or imported, a shared file's entry with each share of it and an
 imported file's with the link it came from), the page token and port, the telemetry spool and the feed's last answer. The cache
 folder is `~/.cache/cad`, on Windows too, or the folder `CAD_CACHE_DIR` names: what the engine derived of a
-document (a file's count and picture, `documents/<id>/note.json`, which names the file; a board's kept exports;
-where a shared file's share keeps its files, `documents/<id>/stored.json`), the environments, bytecode, parts' hulls
-and the integrations' private homes, all made again on demand. A file's folder goes with its file, and the hulls are
+document (a file's count and picture, `documents/<id>/note.json`, which names the file; its kept checks;
+where a shared file's share keeps its files, `documents/<id>/stored.json`), the environments, bytecode, parts' hulls,
+the parts' meshes the stills keep (`parts/`) and the integrations' private homes, all made again on demand. A file's folder goes with its file, and the hulls are
 held to
 a size, the least recently used first, a read counting as a use (`cad cache prune`). A model's document is its `.xbf`, which the engine keeps no copy of. On Windows neither
 is in the local application data, which Windows virtualizes for every process an app package (the Claude

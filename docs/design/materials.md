@@ -67,8 +67,7 @@ in its kind (`export.note`, the export's log).
 
 **The zero, the scene and what an export says** (`describe.py`'s **The zero**, `export/mjcf.py`'s **The
 scene**, `Description.summary`). An export to an MJCF or a URDF may name a mechanism state (`--zero`,
-`zero=`; `export.zero_of` refuses one for any other kind, the daemon forwards it, a worker's row says it,
-and the client refuses a server that wrote without it): the description is taken there, each joint's
+`zero=`; `export.zero_of` refuses one for any other kind): the description is taken there, each joint's
 origin moved by its value at the state, its limits, as-built value and coupling offset with it, and the
 poses around it. A name no state has is refused, the states named. An MJCF export writes Menagerie's
 `scene.xml` beside the robot where none is (an `include` of it, a `statistic`, a floor at or below its

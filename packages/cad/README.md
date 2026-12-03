@@ -12,7 +12,7 @@ Install it as a uv tool, which gives the computer its one `cad`:
 uv tool install cad
 ```
 
-It runs on Python 3.11 and newer. `cad server start` starts the server; cad then updates itself to each
+It runs on Python 3.11 and newer. `cad viewer` starts the viewer; cad updates itself to each
 new release (`cad update auto off` stops that); `cad update` updates it now; `cad doctor` reports what is
 installed. `cad-server`, `cad-mcp` and `cadgen`
 are empty aliases of this distribution, kept so older installs keep working.
@@ -41,7 +41,7 @@ cad run arm.py                              # builds it in the engine's warm wor
 cad export arm.xbf arm.3mf --tolerance 0.01 # a translation of the document it wrote: the format is the suffix's
 cad export arm.xbf arm.glb                  # one destination a command, as cp takes one
 cad snapshot arm.xbf arm.png                # a still of it, drawn in software
-cad viewer arm.xbf                          # the document on the running server's page
+cad viewer arm.xbf                          # its page, the viewer started where none runs
 cad inspect arm.xbf                         # what it holds, then its build closure
 ```
 

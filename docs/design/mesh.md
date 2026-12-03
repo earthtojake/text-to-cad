@@ -11,7 +11,7 @@ in corners) and FreeCAD's angular deflection of 28.5 degrees, both absolute
 `EnableControlSurfaceDeflectionAllSurfaces` set (analytic faces held to the
 deflection; every other knob stays at its default). `BRepMesh_IncrementalMesh`
 is used as it is: no check before it, no second pass, no finer retry, no other
-tessellator. This is the engine's mesh, which a snapshot and a mesh export draw. The engine's server meshes a part
+tessellator. This is the engine's mesh, which a snapshot and a mesh export draw. A document's reader meshes a part
 with libcad (`cad._libcad`, **The readers**), whose native library runs this mesher by this rule on the same OCCT
 release and answers the kernel's buffer byte for byte; an export and a worker drawing a document itself mesh with the
 kernel. A page meshes a kernel document itself, in the browser, with libcad's WebAssembly build of the same mesher
@@ -80,9 +80,7 @@ shapes without faces still use `AddOptimal`. A failed distance measurement is an
 What the kernel measures of an element is asked for, never extracted ahead (a page measures it in the browser), and
 answered by libcad from the part's shape bytes, by the file's reader (**The readers**, `serve._topology_fact`):
 a face, as `cad inspect` asks it, is its
-area, centroid, surface type, exact bounding box and `BRepCheck` verdict (and a round face's radii), and
-whether the part's tessellation has it (`meshed`: null while the part is not meshed --
-an inspection meshes nothing);
+area, centroid, surface type, exact bounding box and `BRepCheck` verdict (and a round face's radii) -- an inspection meshes nothing;
 `.../edge/<ordinal>` its length, curve type, class, faces and endpoints (and a
 circle's radius and sweep); `.../vertex/<ordinal>` its position;
 a part's groups (libcad's `cad_groups`, which a page asks) how a pick of one face or edge grows, as a STEP's

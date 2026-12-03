@@ -55,7 +55,7 @@ build123d `Shape` for every type with a decorator, and the engine's writers -- t
 
 **Edits.** A KiCad board or schematic is no producer's: it is changed in place by its type's edit
 (`cad.registry.Edit`), `with kicad_pcb.edit(path) as board:` and `with kicad_sch.edit(path) as
-schematic:`, run in the caller's process, never in a worker or the daemon (`cad.kicad._session.edit`): a
+schematic:`, run in the caller's process, never in a worker or the viewer (`cad.kicad._session.edit`): a
 private headless `kicad-cli api-server` on the file (kicode's, in private KiCad homes), KiPy connected to
 it and the open document handed to the block -- a schematic's project symbol libraries loaded first; a file
 not there yet made by KiCad (`CreateDocument`); a shell whose sandbox refuses the server's socket refused in one
