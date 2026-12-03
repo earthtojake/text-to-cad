@@ -1397,6 +1397,8 @@ class Loaded:
     ``.step``/``.stp`` through the XCAF reader. Its prototypes are its simple-shape labels,
     each once; its instances are every placement of one, through the assembly tree."""
 
+    digest: str | None = None  # of the bytes it was read from, where its reader had it (``load``)
+
     def __init__(self, path: Path, doc: Any = None) -> None:
         self.path = Path(path).resolve()
         if doc is None:
@@ -2525,15 +2527,19 @@ def _matrix(location: Any) -> list[float]:
 _LOADED: dict[Path, Loaded] = {}
 
 
-def load(path: Path) -> Loaded:
-    """The document at ``path``, read once and held while its file stays as it was:
-    a changed file (its modification time or size) is read again."""
+def load(path: Path, digest: str | None = None) -> Loaded:
+    """The document at ``path``, read once and held while its file stays as it was: a changed file (its state as a
+    ``stat`` finds it, ``ids.stamp``, or its size) is read again. So is one whose bytes' ``digest``, where the caller
+    has it, is not the one the held document was read under: a file rewritten in place at its size and time, which on
+    Windows no ``stat`` shows."""
     path = Path(path).resolve()
     stat = path.stat()
     found = _LOADED.get(path)
     from cad._engine.ids import stamp
 
-    if found is not None and found.version == (stamp(stat), stat.st_size):
+    if (found is not None and found.version == (stamp(stat), stat.st_size)
+            and (digest is None or digest == found.digest)):
         return found
     found = _LOADED[path] = Loaded(path)
+    found.digest = digest
     return found
