@@ -18,7 +18,8 @@ goes is ``failed`` with ``code`` ``retiring``.
 
 **Idle**: ``RELEASE_SECONDS`` after its last request, what its stills allocated is given back (``Kept.idle``: the
 renderer's frame samples and the process's light, the parts its facts opened, and the heap's free pages on
-Linux), and its kernel process ended; ``IDLE_SECONDS`` after it (``CAD_READER_IDLE_SECONDS``), with no
+Linux); ``KERNEL_IDLE_SECONDS`` after its kernel process's last job (or its own idle, where that is shorter), that
+process is ended; ``IDLE_SECONDS`` after its last request (``CAD_READER_IDLE_SECONDS``), with no
 lease watching it, it exits. It goes too as a worker goes (``worker.goes``): asked to (``retire``, ``cad stop``,
 cad's update), marked by an admission past the readers' cap, its record gone, or first in the memory rule's order
 among the readers; and past the memory ceiling while it reads (``worker.watch_ceiling``), exiting ``OVER_MEMORY``.
@@ -41,6 +42,9 @@ from cad._engine.worker import Serving
 
 # Idle this long, a reader gives back what its stills allocated (``Kept.idle``); the next still allocates it again.
 RELEASE_SECONDS = 5.0
+# Its kernel process's last job this long ago (or the reader's own idle, where that is shorter), the process is ended:
+# kept warm across a person's edit, run and look between two checks, its memory given back after.
+KERNEL_IDLE_SECONDS = 300.0
 # Idle this long and unwatched, a reader exits: ``CAD_READER_IDLE_SECONDS`` where its start's environment sets it.
 IDLE_SECONDS = 20 * 60.0
 IDLE_VARIABLE = "CAD_READER_IDLE_SECONDS"
@@ -130,16 +134,20 @@ class Reading:
     # --- idle --------------------------------------------------------------------------------------------------
 
     def tend(self, pressure: Any) -> bool:
-        """An idle reader's look around, every ``TEND_SECONDS``: what its stills allocated, and its kernel process,
-        given back once it has been idle ``RELEASE_SECONDS``; its kernel process given back first under the memory
-        rule (``shed_kernel``); whether it goes now (``worker.goes``)."""
+        """An idle reader's look around, every ``TEND_SECONDS``: what its stills allocated given back once it has
+        been idle ``RELEASE_SECONDS``; its kernel process once its last job was ``KERNEL_IDLE_SECONDS`` ago (its own
+        idle, where that is shorter), and first under the memory rule (``shed_kernel``); whether it goes now
+        (``worker.goes``)."""
         from cad._engine.worker import goes
 
         self.shed_kernel(pressure)
-        if not self.released and time.time() - float(self.snapshot().get("lastUsed") or 0) >= RELEASE_SECONDS:
+        if self.child.process is not None and time.monotonic() - self.child.used >= min(KERNEL_IDLE_SECONDS, self.idle):
             with self.serial:
                 if not self.busy:
                     self.end_kernel()
+        if not self.released and time.time() - float(self.snapshot().get("lastUsed") or 0) >= RELEASE_SECONDS:
+            with self.serial:
+                if not self.busy:
                     self.kept.idle()
                     self.exports = {}
                     from cad._engine.serve import _let_go_parts

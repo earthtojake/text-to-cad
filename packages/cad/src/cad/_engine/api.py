@@ -985,16 +985,11 @@ def _kernel_export(order: dict[str, Any], shown: Callable[[str], None],
                 pass
 
     found = readers.kernel(Path(order["source"]["path"]), {"job": "export", "order": order}, kernel_python(),
-                           {**kernel_limits(), "seconds": None}, told)
+                           {"seconds": None, "memory": None}, told)  # an export had no limit, and has none
     if found is None:
         return None
-    if "stopped" in found:
-        stopped = found["stopped"]
-        raise EngineError(f"the export's kernel process exited ({stopped.get('code')}) before it answered"
-                          if stopped["reason"] == "process_lost" else
-                          f"the export's kernel process was stopped at {stopped.get('resident', 0):.0f} MB, over "
-                          f"its memory limit of {stopped.get('limit', 0):.0f} MB (CAD_ENGINE_CHECK_RSS_MB): nothing "
-                          "was written")
+    if "stopped" in found:  # held to no limit: lost alone, said as ``_by_kernel`` says it
+        raise EngineError(f"the export's kernel process exited ({found['stopped'].get('code')}) before it answered")
     if "failed" in found:
         raise _failed(found)
     return found["done"]
@@ -1220,15 +1215,12 @@ def kernel_operation(path: Path, document_type: str, operation: str, args: list[
     from cad._engine import readers
 
     found = readers.kernel(path, {"type": document_type, "operation": operation, "args": args, "kwargs": kwargs},
-                           kernel_python(), {**kernel_limits(), "seconds": None}, _printed)
+                           kernel_python(), {"seconds": None, "memory": None}, _printed)  # none, as before
     if found is None:
         return None
-    if "stopped" in found:
-        stopped = found["stopped"]
-        return {"error": f"the {document_type} {operation} gave no answer (its process "
-                         + (f"exited {stopped.get('code')})" if stopped["reason"] == "process_lost" else
-                            f"was stopped at {stopped.get('resident', 0):.0f} MB, over its memory limit of "
-                            f"{stopped.get('limit', 0):.0f} MB, CAD_ENGINE_CHECK_RSS_MB)")}
+    if "stopped" in found:  # held to no limit: lost alone, said as ``integration_env.call`` says it
+        return {"error": f"the {document_type} {operation} gave no answer (its Python exited "
+                         f"{found['stopped'].get('code')})"}
     if "done" not in found:
         return {"error": str(found.get("failed"))}
     return found["done"]

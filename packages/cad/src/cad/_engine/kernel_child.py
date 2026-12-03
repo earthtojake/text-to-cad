@@ -10,14 +10,16 @@ version it last read (``document.load``) and no other, so a second check of a fi
 version is read once. Its standard input is its leash: when the reader goes, however it goes -- killed too, on every
 platform -- the pipe closes and the process exits.
 
-**Watched** from outside as a caller's own check process is (``worker.check_limits``, the limits its caller sends):
-past its time or its memory, the process is killed and the job answered ``stopped`` with the reason
-(``over_time``, ``over_memory``); one that exits with no answer, ``process_lost``. The next job starts another.
+**Watched** from outside as a caller's own check process is (``worker.check_limits``, the limits its caller sends: a
+check's; an export and the joint stops are sent none, as they had none in a process of their own): past its time or
+its memory, the process is killed and the job answered ``stopped`` with the reason (``over_time``, ``over_memory``);
+one that exits with no answer, ``process_lost``. The next job starts another.
 
 **Memory** is what it costs: the kernel loaded and one document read, about half a gigabyte for a small model (more
-for a large one, the document's shapes with it). The reader ends it when it is told it is idle (``reading.Reading.
-tend``, with the renderer's light), when it goes, and first under the memory rule (``record.shed_order`` counts a
-reader's process's memory apart, and a reader gives it back before any reader is retired).
+for a large one, the document's shapes with it). The reader ends it ``reading.KERNEL_IDLE_SECONDS`` after its last
+job (its own idle, where that is shorter; the renderer's light goes after ``RELEASE_SECONDS``), when it goes, and
+first under the memory rule (``record.shed_order`` counts a reader's process's memory apart, and a reader gives it
+back before any reader is retired).
 
 **What a check still costs** with it: the kernel's start and the file's read are paid once per version, not the
 measure. A check measures the whole document each time it is asked of a new version (a manufacturing check's
@@ -53,6 +55,7 @@ class Child:
         self.python: str | None = None
         self.lines: queue.Queue[dict[str, Any] | None] = queue.Queue()
         self.started = 0
+        self.used = time.monotonic()  # when its last job ended (``reading.KERNEL_IDLE_SECONDS`` counts from it)
 
     def alive(self) -> bool:
         return self.process is not None and self.process.poll() is None
@@ -90,6 +93,14 @@ class Child:
 
     def ask(self, python: str, job: dict[str, Any], limits: dict[str, Any],
             told: Callable[[dict[str, Any]], None] = lambda _line: None) -> dict[str, Any]:
+        """``job`` run by the process (``_asked``), the time it ended kept (``used``)."""
+        try:
+            return self._asked(python, job, limits, told)
+        finally:
+            self.used = time.monotonic()
+
+    def _asked(self, python: str, job: dict[str, Any], limits: dict[str, Any],
+               told: Callable[[dict[str, Any]], None]) -> dict[str, Any]:
         """``job`` run by the process (started first where there is none, or it runs another Python): each of its
         lines before the last given to ``told`` (``{"log"}``, ``{"frame"}``), its last answered -- ``{"done"}`` or
         ``{"failed"}``, with ``loaded`` -- or ``{"stopped": {"reason", ...}}`` where it was stopped at a limit

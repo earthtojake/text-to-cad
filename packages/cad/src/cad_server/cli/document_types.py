@@ -538,6 +538,7 @@ def _ranges(document_type: str) -> Callable[[list[str], str], int]:
 
     def run(argv: list[str], prog: str) -> int:
         from cad._internal.ranges import INTEGRATION, RESOLUTION, StopsResult, options
+        from cad._internal.refused import ArgumentRefused
         from cad._engine import api, readers
         from cad.results import CheckFinding, CheckResult
         from cad_server._internal import integration_env
@@ -553,6 +554,11 @@ def _ranges(document_type: str) -> Callable[[list[str], str], int]:
                                                explicit_keywords=_explicit_option_dests(parser, argv))
         named = [_named(value) for value in positional]
         document = Path(named[0]) if named and Path(named[0]).suffix.lower() in readers.DOCUMENTS else None
+        try:
+            options(step=keywords.get("step", 1.0), clearance=keywords.get("clearance", RESOLUTION),
+                    joint=tuple(keywords.get("joint") or ()))
+        except ArgumentRefused:
+            document = None  # refused below, as ever, with no reader started for it
         carries = integration_env.carries(INTEGRATION)
         if carries and (document is None or readers.reach(document) is None):
             return run_cli(_verb(target), argv, prog=prog, parser=parser)
