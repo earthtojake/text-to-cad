@@ -18,6 +18,7 @@
 // vertices and triangles read element by element; the rest is parsed as XML.
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <cstring>
 #include <functional>
 #include <map>
@@ -53,7 +54,12 @@ struct Entry {
 
 uint32_t u32(const uint8_t* p) { return p[0] | (p[1] << 8) | (p[2] << 16) | ((uint32_t)p[3] << 24); }
 uint16_t u16(const uint8_t* p) { return (uint16_t)(p[0] | (p[1] << 8)); }
+uint64_t u64(const uint8_t* p) { return u32(p) | ((uint64_t)u32(p + 4) << 32); }
 
+// The package's zip, read as Python's zipfile reads it: the end of its central directory (and, when a ZIP64 locator
+// stands before it, the ZIP64 record it points at), then each central directory entry, its sizes and offset taken
+// from its ZIP64 extra field (0x0001) where the entry says 0xFFFFFFFF. A local header's own fields, ZIP64 or not, are
+// skipped: the central directory's are the entry's, as zipfile has them.
 class Package {
  public:
   Package(const uint8_t* data, size_t size, const std::string& name) : data_(data), size_(size), name_(name) {
@@ -65,14 +71,31 @@ class Package {
         if (at == 0 || size - at > 22 + 65535) break;
       }
     if (end == std::string::npos) throw Refused(name + " is not a 3MF package: File is not a zip file");
-    const size_t count = u16(data + end + 10);
-    const uint64_t directory = u32(data + end + 16);
+    uint64_t count = u16(data + end + 10);
+    uint64_t directory = u32(data + end + 16);
+    if (end >= 20 && u32(data + end - 20) == 0x07064b50) {
+      // A ZIP64 locator: its record holds the directory's count, size and offset.
+      const uint8_t* locator = data + end - 20;
+      if (u32(locator + 4) != 0 || u32(locator + 16) > 1)
+        throw Refused(not_zip("zipfiles that span multiple disks are not supported"));
+      const uint64_t record = u64(locator + 8);
+      if (end < 20 + 56 || record > end - 20 - 56)
+        throw Refused(not_zip("Corrupt zip64 end of central directory locator"));
+      const uint64_t before = end - 20 - 56;  // where the record stands when nothing is between it and the locator
+      uint64_t at = record, extensible = before - record;
+      if (u32(data + at) != 0x06064b50 && record != before) at = before, extensible = 0;
+      if (u32(data + at) != 0x06064b50) throw Refused(not_zip("Zip64 end of central directory record not found"));
+      const uint64_t length = u64(data + at + 4), bytes = u64(data + at + 40);
+      directory = u64(data + at + 48);
+      count = u64(data + at + 32);
+      if (directory + bytes != record || length + 12 != 56 + extensible || directory > record)
+        throw Refused(not_zip("Corrupt zip64 end of central directory record"));
+    }
     if (count > MAX_ENTRIES)
       throw Refused(name + " lists more than " + std::to_string(MAX_ENTRIES) + " entries: more than a 3MF reader opens");
-    size_t at = directory;
+    size_t at = (size_t)std::min<uint64_t>(directory, size);
     for (size_t k = 0; k < count; ++k) {
-      if (at + 46 > size || u32(data + at) != 0x02014b50)
-        throw Refused(name + " is not a 3MF package: Bad magic number for central directory");
+      if (size - at < 46 || u32(data + at) != 0x02014b50) throw Refused(not_zip("Bad magic number for central directory"));
       Entry e;
       e.method = u16(data + at + 10);
       e.crc = u32(data + at + 16);
@@ -80,12 +103,12 @@ class Package {
       e.size = u32(data + at + 24);
       const size_t length = u16(data + at + 28), extra = u16(data + at + 30), comment = u16(data + at + 32);
       e.offset = u32(data + at + 42);
-      if (at + 46 + length > size) throw Refused(name + " is not a 3MF package: Truncated central directory");
+      if (size - at - 46 < length + extra) throw Refused(not_zip("Truncated central directory"));
       e.name.assign(reinterpret_cast<const char*>(data + at + 46), length);
-      if (e.packed == 0xFFFFFFFF || e.size == 0xFFFFFFFF || e.offset == 0xFFFFFFFF)
-        throw Refused(name + ": " + said(e.name, 256) + " is a ZIP64 entry, which a 3MF reader here does not unpack");
+      widened(e, data + at + 46 + length, extra);
       entries_[e.name] = e;
-      at += 46 + length + extra + comment;
+      at += 46 + length + extra;
+      at += std::min<size_t>(comment, size - at);
     }
   }
 
@@ -100,7 +123,7 @@ class Package {
     uint64_t allowed = MAX_UNPACKED - total_;
     if (e.size > RATIO_FROM) allowed = std::min(allowed, std::max<uint64_t>(e.packed, 1) * MAX_RATIO);
     if (e.size > allowed) throw Refused(refusal(part));
-    if (e.offset + 30 > size_ || u32(data_ + e.offset) != 0x04034b50)
+    if (size_ < 30 || e.offset > size_ - 30 || u32(data_ + e.offset) != 0x04034b50)
       throw Refused(unpacks(part, "Bad magic number for file header"));
     const size_t start = e.offset + 30 + u16(data_ + e.offset + 26) + u16(data_ + e.offset + 28);
     if (start > size_ || e.packed > size_ - start) throw Refused(unpacks(part, "the entry runs past the file"));
@@ -156,6 +179,33 @@ class Package {
   std::string name_;
   std::map<std::string, Entry> entries_;
   uint64_t total_ = 0;
+
+  std::string not_zip(const std::string& why) const { return name_ + " is not a 3MF package: " + why; }
+
+  // An entry's extra fields (zipfile's ZipInfo._decodeExtra): in ZIP64's (0x0001), the size, the packed size and
+  // the local header's offset, each in turn when the entry's own field is 0xFFFFFFFF.
+  void widened(Entry& e, const uint8_t* extra, size_t length) const {
+    while (length >= 4) {
+      const uint16_t kind = u16(extra), bytes = u16(extra + 2);
+      if ((size_t)bytes + 4 > length) {
+        char said_kind[8];
+        std::snprintf(said_kind, sizeof said_kind, "%04x", kind);
+        throw Refused(not_zip(std::string("Corrupt extra field ") + said_kind + " (size=" + std::to_string(bytes) + ")"));
+      }
+      if (kind == 0x0001) {
+        const uint8_t* field = extra + 4;
+        size_t left = bytes;
+        for (auto [value, what] : {std::pair<uint64_t*, const char*>{&e.size, "File size"},
+                                   {&e.packed, "Compress size"}, {&e.offset, "Header offset"}}) {
+          if (*value != 0xFFFFFFFF) continue;
+          if (left < 8) throw Refused(not_zip(std::string("Corrupt zip64 extra field. ") + what + " not found."));
+          *value = u64(field);
+          field += 8, left -= 8;
+        }
+      }
+      extra += bytes + 4, length -= bytes + 4;
+    }
+  }
 
   std::string refusal(const std::string& part) const {
     return name_ + ": " + said(part, 256) + " unpacks to more than a 3MF reader holds (" +

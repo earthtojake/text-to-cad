@@ -83,14 +83,16 @@ which calls it. Its readers (`src/mesh/read_stl.cpp`, `read_3mf.cpp`, `read_glb.
 (`src/mesh/file.hpp`: each part's points, triangles, normals, faces, name, colour and display material, and each
 placement and the tree, in millimetres), and the writers the document's exports are written by write it
 (`src/mesh/file.cpp`, the writers' arrays and a GLB's normals where the file has none). The 3MF reader reads the
-package's zip and the model's XML itself, within the bounds cad's Python read them in. `tests/python/global/
+package's zip (ZIP64's end record and entry fields too) and the model's XML itself, within the bounds cad's Python
+read them in. `tests/python/global/
 test_cad_occt_kernel_free.py` holds `src/mesh/` to no OCCT header, included directly or through another file.
 
 Held to cad's Python conversion (`bench/meshes.py`) byte for byte on a binary and an ASCII STL, a 3MF of named and
 coloured parts placed twice, the same in inches, a 3MF painted triangle by triangle (colour groups, display properties,
 a slicer's default, rotated components), GLBs of named meshes in two materials, of normals and a textured material, of
-a rotated, scaled node tree with a strip and an animation, and a grid past the triangles a crease is computed for;
-and refused in the same words where it refuses. A GLB's textures and animations are not carried, by either.
+a rotated, scaled node tree with a strip and an animation, a grid past the triangles a crease is computed for, and a
+3MF whose model part's local header, or whose central directory, is ZIP64; and refused in the same words where it
+refuses. A GLB's textures and animations are not carried, by either.
 
 ## A STEP
 
