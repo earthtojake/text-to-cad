@@ -40,6 +40,8 @@ OPT_OUT = "CAD_READER"
 DOCUMENTS = (".xbf", ".step", ".stp")
 # The module a reader runs as.
 MODULE = "cad._engine.reading"
+# The documents a process holds for its own reads where no reader can be had (``api._held_here``).
+HELD_HERE = 4
 
 # Why the last ``ask`` of this process reached no reader; None when it reached one.
 last_reason: str | None = None

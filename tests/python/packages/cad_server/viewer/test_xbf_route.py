@@ -227,11 +227,12 @@ finally:
         return self.request(f"/api/documents/{read['id']}/file?name={quote(read['files'][0]['name'])}", headers)
 
     def held(self, path: Path) -> bool:
-        """Whether this process's reader of documents holds a read of the file at ``path`` (``api._reader``): the
-        viewer reads none."""
+        """Whether this process holds a read of the file at ``path`` (``api._held_here``, as `cad inspect` holds one
+        where no reader can be had): the viewer reads none."""
         from cad._engine import api
 
-        return bool(api._READER) and api._READER[0].holds(file_id(path))  # noqa: SLF001 - the reader IS the subject
+        found = api._HELD.get(str(path.resolve()))  # noqa: SLF001 - the holder IS the subject
+        return found is not None and found.read_structure is not None
 
     def rows(self, place: str = "recents") -> dict:
         """The rows of a place of the home, by name; the CAD files' alone (a folder lists every file)."""
@@ -306,18 +307,12 @@ finally:
         # Read again, the same document.
         self.assertEqual(self.read(copied), copy)
 
-    def read_here(self, path: Path) -> tuple[int, dict]:
-        """A command's own read of the file at ``path``, as `cad inspect` reads it in its process (``api._reader``)."""
+    def inspected(self, path: Path) -> dict:
+        """A command's own read of the file at ``path``, as `cad inspect` reads it where no reader can be had
+        (``api._held_here``): its structure."""
         from cad._engine import api
 
-        reader = api._reader()  # noqa: SLF001 - the reader IS the subject
-        status, body = reader.read(f"/api/doc/{reader.add(path)}", None, fresh=True)
-        return status, json.loads(body)
-
-    def inspected(self, path: Path) -> dict:
-        status, read = self.read_here(path)
-        self.assertEqual(status, 200, read)
-        return read
+        return api._held_here(path).inspected()  # noqa: SLF001 - the holder IS the subject
 
     def test_a_step_is_read_by_the_engine_with_its_names_colours_and_materials(self) -> None:
         served = self.read(self.step)
@@ -335,8 +330,6 @@ finally:
         self.assertEqual((by_name["peg"]["material"]["material"]["name"], by_name["peg"]["material"]["material"]["density"]),
                          ("Alu_G6061_T6", 2700.0))
         self.assertEqual(sorted(instance["path"] for instance in structure["instances"]), ["pair/peg", "pair/plate"])
-        # Read in a reader process, which the structure names: never the daemon itself.
-        self.assertNotIn(structure["read"]["process"], (0, self.daemon_pid()))
 
     def test_a_document_its_file_names_none_of_is_named_by_its_files_stem(self) -> None:
         # Two free shapes, neither named (a writer of plain STEP, no XCAF): the engine names the document by the
@@ -373,11 +366,15 @@ finally:
         stat = copy.stat()
         first = stamp(stat)
         self.assertEqual((status, headers["x-cad-version"], data), (200, first, copy.read_bytes()))
-        read = self.inspected(copy)["read"]
-        self.assertTrue(self.held(copy), "read by the engine's own read of it")
+        from cad._engine import api
+
+        self.inspected(copy)
+        read = api._held_here(copy).read_structure  # noqa: SLF001 - the holder IS the subject
+        self.assertTrue(self.held(copy), "read by the command's own read of it")
         # Read again: the same document, the same read.
         self.assertEqual(self.read(copy), served)
-        self.assertEqual(self.inspected(copy)["read"], read)
+        self.inspected(copy)
+        self.assertIs(api._held_here(copy).read_structure, read)  # noqa: SLF001
         # Touched: a new version of the same bytes, parsed by nothing -- the read is held by the bytes.
         later = time.time_ns() + 5_000_000_000
         os.utime(copy, ns=(later, later))
@@ -385,7 +382,8 @@ finally:
         self.assertNotEqual(touched["files"][0]["version"], first)
         status, headers, again = self.file(touched)
         self.assertEqual((status, headers["x-cad-version"], again), (200, touched["files"][0]["version"], data))
-        self.assertEqual(self.inspected(copy)["read"], read, "the same bytes are not parsed again")
+        self.inspected(copy)
+        self.assertIs(api._held_here(copy).read_structure, read, "the same bytes are not parsed again")  # noqa: SLF001
 
     def test_a_row_says_how_many_parts_its_document_holds_once_the_engine_knows(self) -> None:
         # A model's, from its build: one part, and a pair of two.
@@ -611,9 +609,9 @@ finally:
         # in its words.
         garbage = self.read(self.base / "garbage.step")
         self.assertEqual(self.file(garbage)[::2], (200, b"not a step file\n"))
-        status, read = self.read_here(self.base / "garbage.step")
-        self.assertEqual(status, 400, read)
-        self.assertIn("garbage.step", read["error"])
+        with self.assertRaises(ValueError) as refused:
+            self.inspected(self.base / "garbage.step")
+        self.assertIn("garbage.step", str(refused.exception))
 
     def test_a_step_the_engine_may_not_read_says_so_and_is_read_once_it_may(self) -> None:
         held = self.base / "held.step"
@@ -638,13 +636,6 @@ finally:
         held.chmod(0o644)
         status, _headers, data = self.file(read)
         self.assertEqual((status, data), (200, held.read_bytes()))
-
-    # --- helpers ---------------------------------------------------------------------------
-
-    def daemon_pid(self) -> int:
-        from cad._engine.client import request
-
-        return int((request({"op": "status"}, start=False) or {}).get("pid") or 0)
 
 
 def setUpModule() -> None:

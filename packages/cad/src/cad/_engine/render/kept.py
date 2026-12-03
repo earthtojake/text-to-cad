@@ -39,6 +39,7 @@ import json
 import os
 import struct
 import time
+from collections import OrderedDict
 from pathlib import Path
 from typing import Any
 
@@ -48,6 +49,8 @@ __all__ = ["Kept", "Parts"]
 FORMAT = 1
 MAGIC = b"CADPART\0"
 _HEAD = struct.Struct("<8sII")  # magic, FORMAT, the header's JSON length; the mesh follows
+#: The parts' facts a holder keeps, the oldest let go first.
+FACTS_HELD = 4096
 
 
 class Parts:
@@ -144,22 +147,23 @@ class Kept:
         self.meshes = MESHES if meshes is None else meshes
         self.prune = prune
         self.digest: str | None = None  # of the bytes last read
-        self.last: set[str] = set()  # the keys of the version before
         self.version: str | None = None
-        self.structure: dict[str, Any] | None = None  # as a page reads it, each part's unmeshed faces with it
+        self.read_structure: dict[str, Any] | None = None  # as a page reads it, before any part is meshed
+        self.structure: dict[str, Any] | None = None  # the same, each part's unmeshed faces with it, once meshed
         self.shapes: dict[str, bytes] = {}  # each part's shape bytes, by key
+        self.before: set[str] = set()  # the keys of the version before
+        self.facts: OrderedDict[str, Any] = OrderedDict()  # each part's facts as a whole, by its geometry
         self.held = Held(self.path)
         self.warmed = False
         self.drawer: Any = None  # the thread its stills are drawn on (``idle``)
 
-    def update(self) -> dict[str, Any]:
-        """The file's version now taken (the module docstring). What it did: ``changed`` (False: the file is in the
-        state held, and nothing was read), the distinct parts (``parts``), how many were ``meshed`` now and how many
-        ``reused`` (``memory``, ``disk``), the face groups the scene made and kept, and each stage's milliseconds
-        (``readMs``, ``keyMs``, ``meshMs``, ``sceneMs``). Refused as a file's still is (``snapshot.SnapshotRefused``)
-        where libcad cannot read it; what is held then stays as it was."""
+    def read(self) -> dict[str, Any]:
+        """The file's version now read, nothing meshed (the module docstring): its structure (``read_structure``) and
+        each part's shape bytes. What it did: ``changed`` (False: the file is in the state held, or holds the bytes
+        held), and ``readMs`` where it looked at the bytes. Refused as a file's still is
+        (``snapshot.SnapshotRefused``) where libcad cannot read it; what is held then stays as it was."""
         from cad._engine.ids import stamp
-        from cad._engine.render.stills import _readable, mesh_parts, meshed_structure, read_shapes
+        from cad._engine.render.stills import _readable, read_shapes
 
         _readable()
         clock = time.perf_counter()
@@ -167,18 +171,35 @@ class Kept:
             stat = os.fstat(handle.fileno())
             version = stamp(stat)
             if version == self.version:
-                return {"changed": False, "parts": len(self.shapes), "meshed": 0,
-                        "reused": {"memory": len(self.shapes), "disk": 0}}
+                return {"changed": False}
             data = handle.read()
         step = self.path.suffix.lower() != ".xbf"
         digest = hashlib.blake2b(data, digest_size=20).hexdigest()
-        if digest == self.digest and self.structure is not None:
+        if digest == self.digest and self.read_structure is not None:
             # The same bytes in another state (touched, copied over): what is held is this version.
             self.version = version
-            return {"changed": False, "parts": len(self.shapes), "meshed": 0,
-                    "reused": {"memory": len(self.shapes), "disk": 0}, "readMs": _ms(clock, time.perf_counter())}
+            if self.structure is not None:
+                self.structure = {**self.structure, "version": version}
+            return {"changed": False, "readMs": _ms(clock, time.perf_counter())}
         structure, shapes = read_shapes(self.path, data, digest if step else "", (version, stat.st_size))
+        self.before = set(self.shapes)
+        self.version, self.read_structure, self.shapes, self.digest = version, structure, shapes, digest
+        self.structure = None  # not meshed yet
+        return {"changed": True, "readMs": _ms(clock, time.perf_counter())}
+
+    def update(self) -> dict[str, Any]:
+        """The file's version now taken (``read``) and meshed (the module docstring). What it did: ``changed``
+        (False: the version held was meshed already), the distinct parts (``parts``), how many were ``meshed`` now
+        and how many ``reused`` (``memory``, ``disk``), the face groups the scene made and kept, and each stage's
+        milliseconds (``readMs``, ``keyMs``, ``meshMs``, ``sceneMs``)."""
+        from cad._engine.render.stills import mesh_parts, meshed_structure
+
+        found = self.read()
+        if self.structure is not None:
+            return {**found, "changed": False, "parts": len(self.shapes), "meshed": 0,
+                    "reused": {"memory": len(self.shapes), "disk": 0}}
         read = time.perf_counter()
+        shapes = self.shapes
         made: dict[str, tuple[bytes, dict[str, str]]] = {}
         memory = disk = 0
         new: dict[str, bytes] = {}
@@ -188,9 +209,9 @@ class Kept:
                 made[key] = (buffer, dict(self.meshes.unmeshed(key) or {}))
                 memory += 1
                 continue
-            found = self.parts.get(key) if self.parts is not None else None
-            if found is not None:
-                made[key] = found
+            found_on_disk = self.parts.get(key) if self.parts is not None else None
+            if found_on_disk is not None:
+                made[key] = found_on_disk
                 disk += 1
                 continue
             new[key] = shape
@@ -203,17 +224,87 @@ class Kept:
             for key, (buffer, unmeshed) in meshed.items():
                 self.parts.put(key, buffer, unmeshed)
         meshing = time.perf_counter()
-        structure = {**meshed_structure(structure, made), "path": str(self.path), "version": version}
+        structure = {**meshed_structure(self.read_structure, made), "path": str(self.path), "version": self.version}
         held = self.held.hold(structure, {key: buffer for key, (buffer, _unmeshed) in made.items()})
         done = time.perf_counter()
         if self.prune:
-            keeping = set(shapes) | set(self.shapes)
+            keeping = set(shapes) | self.before
             self.meshes.drop([key for key in self.meshes.keys() if key not in keeping])
-        self.version, self.structure, self.shapes, self.digest = version, structure, shapes, digest
+        self.structure = structure
         return {"changed": True, "parts": len(shapes), "meshed": len(meshed), "reused": {"memory": memory, "disk": disk},
                 "groups": {"made": held["made"], "kept": held["kept"]},
-                "readMs": _ms(clock, read), "keyMs": _ms(read, keyed), "meshMs": _ms(keyed, meshing),
+                "readMs": found.get("readMs", 0), "keyMs": _ms(read, keyed), "meshMs": _ms(keyed, meshing),
                 "sceneMs": _ms(meshing, done)}
+
+    # --- an inspection's facts ------------------------------------------------------------------------------
+
+    def inspected(self, version: str | None = None) -> dict[str, Any]:
+        """The structure an inspection reads of the file's version now (``read``): its parameters as a page reads
+        them, none said writable (no worker's record is read here), and nothing meshed. ``version``: the version an
+        inspection began on, refused where the file is another now."""
+        from cad._engine import parameters
+
+        self.read()
+        if version is not None and version != self.version:
+            raise ValueError(f"{self.path} changed during inspection; inspect it again")
+        structure = dict(self.read_structure or {})
+        structure["parameters"] = parameters.served(structure.get("parameters"), live=None)
+        return structure
+
+    def measured(self, keys: list[str] | None = None, version: str | None = None,
+                 counted: Any = None) -> dict[str, Any]:
+        """Each part's facts as a whole (libcad's ``measure``: its volume, solids and box in its own frame), by its
+        key: of ``keys``, else of every part the file holds now. Each is kept by its geometry (``serve._kept_by``,
+        the rules facts are made by with it), so a part is measured once across versions, the new ones on threads;
+        ``counted(done, total, key)`` told the ones held at once, then each as it is measured. A part the file does
+        not hold is a ``KeyError``."""
+        import concurrent.futures
+
+        from cad._engine.serve import _held, _kept_by
+
+        self.inspected(version)
+        wanted = list(dict.fromkeys(self.shapes if keys is None else keys))
+        for key in wanted:
+            if key not in self.shapes:
+                raise KeyError("no such part")
+        by = {key: _held(_kept_by(key, self.shapes[key])) for key in wanted}
+        found = {key: self.facts[by[key]] for key in wanted if by[key] in self.facts}
+        for key in found:
+            self.facts.move_to_end(by[key])
+
+        def tell(key: str) -> None:
+            if counted is not None:
+                counted(len(found), len(wanted), key)
+
+        if found:
+            tell(next(reversed(found)))
+        fresh = [key for key in wanted if key not in found]
+        if fresh:
+            with concurrent.futures.ThreadPoolExecutor(max(1, min(len(fresh), os.cpu_count() or 1))) as threads:
+                futures = {threads.submit(_measure, self.shapes[key]): key for key in fresh}
+                for future in concurrent.futures.as_completed(futures):
+                    key = futures[future]
+                    found[key] = self.facts[by[key]] = future.result()
+                    tell(key)
+            while len(self.facts) > FACTS_HELD:
+                self.facts.popitem(last=False)
+        return {key: found[key] for key in wanted}
+
+    def fact(self, key: str, kind: str, ordinal: int, version: str | None = None) -> dict[str, Any]:
+        """What libcad measures of one face, edge or vertex of part ``key`` now (``serve._topology_fact``), with
+        ``meshed`` None (an inspection meshes nothing) and, of an ``.xbf``, ``made_by`` None (no worker is asked
+        here). A part the file does not hold, or an ordinal past its elements, is a ``KeyError`` saying so."""
+        from cad._engine.serve import _topology_fact
+
+        self.inspected(version)
+        if key not in self.shapes:
+            raise KeyError("no such part")
+        found = _topology_fact(key, self.shapes[key], kind, (ordinal,))
+        if kind == "face":
+            found["meshed"] = None
+        if self.path.suffix.lower() == ".xbf":
+            found["made_by"] = None
+        return found
 
     def draw(self, stills: list[Any], *, release: bool = False) -> list[tuple[bytes, dict[str, Any]]]:
         """Each of ``stills`` (``snapshot.Still``) drawn from what is held (``update`` first): the PNG's bytes and
@@ -264,6 +355,15 @@ class Kept:
         stay."""
         self.idle()
         self.held.close()
+
+
+def _measure(data: bytes) -> Any:
+    """A part's facts as a whole, from its shape bytes, by libcad (``measure``) in a part of its own (parts are
+    measured at once on threads)."""
+    import cad._libcad
+
+    with cad._libcad.open_shape(data) as part:
+        return json.loads(part.measure(0))
 
 
 def _ms(start: float, end: float) -> int:
