@@ -1037,7 +1037,7 @@ class Service:
 
     def working(self) -> bool:
         """Whether anything a drain waits for is in flight (and the bridge's quiet moment): a request that serves
-        (``busy``), and the HTTP application's exports and agents' MCP calls (``serve.Server.clients_working``). Open
+        (``busy``), and agents' MCP calls (``serve.Server.clients_working``). Open
         pages and held sessions are not: a page reconnects, and a session is opened again on its next request."""
         with self.busy_lock:
             if self.busy:

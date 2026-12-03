@@ -1,13 +1,16 @@
-"""The engine's documents known by id, for the pages that read them, and what a part's facts are answered by.
+"""Three things a process of cad's shares: the record of the documents the pages show, by id; what a process that
+reads a kernel file answers by; and the memory a process keeps and the system's pressure on it.
 
-**The server** (``Server``) reads, meshes and holds no document. A page reads a document's bytes itself (an
-``.xbf``'s or a STEP's file, a preview's ``.xbf``: ``cad_server.viewer``'s document routes) and derives what it draws
-from them; the viewer's application, and the CAD app's, hold a server to know each file by its id (``add``,
-``remember``, ``file_of``: ``ids.file_id``, a model's its ``.xbf``'s), each preview a page
-asked for (``keep_preview``, ``preview_source``) and each document a page shows (``watch``, ``in_page``), and to wake
-the pages' streams when any of it moves (``changed``, ``generation``). The engine's own reads of a document's file
--- an inspection, a still, an export -- are its reader's (``cad._engine.readers``: one process per document file,
-which holds it in ``render.kept.Kept``); a file follows its disk there, read again whenever its bytes change.
+**The record of the documents** (``Server``) is the viewer service's (``cad_server.engine.service``, which gives it
+the one listener the pages read over) and the CAD app's (``cad_mcp.serve``, with no listener): each knows every file
+a page or a launcher opened by its id (``add``, ``remember``, ``file_of``: ``ids.file_id``, a model's its
+``.xbf``'s), each preview a page asked for (``keep_preview``, ``preview_source``) and each document a page shows
+(``watch``, ``in_page``), and wakes the pages' streams when any of it moves (``changed``, ``generation``). It reads,
+meshes and holds no document: a page reads a document's bytes itself (an ``.xbf``'s or a STEP's file, a preview's
+``.xbf``: ``cad_server.viewer``'s document routes) and derives what it draws from them. The engine's own reads of a
+document's file -- an inspection, a still, an export -- are its reader's (``cad._engine.readers``: one process per
+document file, which holds it in ``render.kept.Kept``); a file follows its disk there, read again whenever its bytes
+change.
 
 **What a reader answers by** is here, for every process that reads a kernel file: a document's structure as the page
 reads it (``_as_loaded``, with the closure an ``.xbf``'s head holds, ``_closed``), a file libcad refuses in the
@@ -18,7 +21,8 @@ install (``no_native_reader``).
 
 **Memory** (``MeshCache``, ``MESHES``): a process's part tessellations by geometry key, under one cap; and the
 operating system's memory-pressure signal (``Pressure``), which the workers' memory rule and the viewer's service
-watch.
+watch. Beside them, two refusals every side raises by type: an id that names no document (``NotHeld``) and kernel
+processes that cannot start (``KernelProcessesUnavailable``).
 """
 
 from __future__ import annotations
@@ -139,7 +143,7 @@ class Pressure:
 
     @classmethod
     def from_environment(cls, environ: Any = None) -> "Pressure":
-        """A daemon's signal: ``simulate``d as ``CAD_ENGINE_PRESSURE`` says (``override``)."""
+        """Another process's signal (a worker's): ``simulate``d as ``CAD_ENGINE_PRESSURE`` says (``override``)."""
         found = cls()
         found.simulate(cls.override(os.environ if environ is None else environ))
         return found
@@ -256,11 +260,11 @@ class KernelProcessesUnavailable(RuntimeError):
 
 
 def no_native_reader(*, load: bool = False) -> str | None:
-    """Why this install reads no kernel file natively, in the server's one line, or None where it does. A platform no
+    """Why this install reads no kernel file natively, in one line, or None where it does. A platform no
     ``libcad`` wheel of its own serves installs the wheel of the page's module alone; a checkout has none before its
     ``scripts/library.sh`` runs; a library may not load here (another architecture, a system library missing) or be a
     build from an earlier core (another ABI). Then every read of an ``.xbf`` or a STEP, and of a DXF for its still, is
-    refused in these words, of the install and never of a file, and the server's start and ``cad doctor`` say it once. The library is found, never
+    refused in these words, of the install and never of a file, and the viewer's start and ``cad doctor`` say it once. The library is found, never
     loaded in this process (law 3: a library that ends the process that loads it ends a reader's): ``load``, the start's
     and doctor's, loads it in a fresh interpreter of this one's (``_loads``); without it, a load that failed in this
     process (a reader's, as it read) is said."""
@@ -271,7 +275,7 @@ def no_native_reader(*, load: bool = False) -> str | None:
     reason = cad._libcad.unavailable() or (_loads(Path(cad._libcad.__file__).parents[2]) if load else None)
     if reason is None:
         return None
-    return (f"no native reader of kernel files in this install ({reason}): the server refuses every read of an .xbf "
+    return (f"no native reader of kernel files in this install ({reason}): cad refuses every read of an .xbf "
             "or a STEP and every still of a DXF, and the viewer's page still reads them itself")
 
 
@@ -335,7 +339,7 @@ def _give_back() -> None:
 
 
 def _unread(path: Path, error: Exception) -> ValueError:
-    """libcad's refusal of a file (``cad._libcad.Refused``, its core's one line) as the server says it, in the words
+    """libcad's refusal of a file (``cad._libcad.Refused``, its core's one line) as cad says it, in the words
     and the type the engine's own reader said it in (``document.NoXbf``, a refusal of the caller's input, its module
     the standard library's alone; ``document._read``), and a document of another format as the engine's reader
     refuses it (``document.DocumentCompatibilityError``, in ``document.unsupported``'s words): what a page and
@@ -367,8 +371,8 @@ def _unread(path: Path, error: Exception) -> ValueError:
 def _as_loaded(found: dict[str, Any], path: Path, version: tuple[str, int]) -> dict[str, Any]:
     """libcad's structure of a file (``cad_structure``) as ``document.Loaded.structure()`` writes it: its name, where
     the file lives and the state read (``path``, ``version``) and its units first, then the rest in the core's order,
-    which is the engine's; without the tessellation (the server's own, ``mesh_format.TESSELLATION``) and without the
-    build closure, which the server reads from an ``.xbf``'s head (``_closed``)."""
+    which is the engine's; without the tessellation (the engine's own, ``mesh_format.TESSELLATION``) and without the
+    build closure, which is read from an ``.xbf``'s head (``_closed``)."""
     structure = {"name": found["name"], "path": str(path), "version": version[0],
                  "units": found["units"]}
     structure.update((key, value) for key, value in found.items()
@@ -478,10 +482,7 @@ def _read_drawing(path: str) -> tuple[bytes, dict[str, tuple[int, int]]]:
     return payload, {str(where): (stat.st_mtime_ns, stat.st_size)}
 
 
-# --- the documents -----------------------------------------------------------------------
-
-
-# --- the server --------------------------------------------------------------------------
+# --- the record of the documents -----------------------------------------------------------
 
 
 def reachable_host(host: str) -> str:
@@ -511,9 +512,10 @@ def _closed(structure: dict[str, Any], path: Path) -> dict[str, Any]:
 
 
 class Server:
-    """What the viewer's application, and the CAD app's, know of the documents their pages show (see the module):
-    each file by its id, each build's state, each preview a page asked for and each document a page watches; and,
-    with ``http_factory``, the one listener the pages read over (``start``, ``stop``). It reads no document."""
+    """What the viewer service's application, and the CAD app's, know of the documents their pages show (see the
+    module): each file by its id, each preview a page asked for and each document a page watches; and, with
+    ``http_factory`` (the viewer service's alone), the one listener the pages read over (``start``, ``stop``). It
+    reads no document."""
 
     def __init__(self, port: int = 0, touch: Callable[[], None] = lambda: None,
                  host: str = "127.0.0.1", http_factory=None, token: str | None = None) -> None:
@@ -552,8 +554,8 @@ class Server:
         self.on_close = lambda: None
         # A hold's client gone (``Service.hold``), by the name it held with: its MCP sessions end.
         self.on_hold_end: Callable[[str], None] = lambda _holder: None
-        # What a drain waits for beside the daemon's own work (``service.Service.working``): the application's
-        # exports and agents' MCP calls in flight, as the distribution's application says.
+        # What a drain waits for beside the viewer service's own work (``service.Service.working``): agents' MCP
+        # calls in flight, as the distribution's application says.
         self.clients_working: Callable[[], bool] = lambda: False
         self.load_lock = threading.RLock()
         self.changed = threading.Condition()
@@ -566,8 +568,8 @@ class Server:
         self.opening: dict[str, float] = {}
         self.shown: dict[str, int] = {}
         self.generation = 0
-        # The listener a page reads the server over: the daemon's (``http_factory``, the engine's one
-        # authenticated listener), or none: a server of its own (a test's) binds nothing.
+        # The listener a page reads the server over: the viewer service's (``http_factory``, its one
+        # authenticated listener), or none: the CAD app's, or a test's, binds nothing.
         self.http: Any = None
         self.port: int | None = None
         self.url: str | None = None

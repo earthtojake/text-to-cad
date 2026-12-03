@@ -293,7 +293,7 @@ LIVE = LiveModels()
 
 
 def served(server: Any, live: LiveModels = LIVE) -> "Previews":
-    """``server`` (a ``serve.Server`` a router reads documents through: the viewer service's, ``cad mcp``'s) told what
+    """``server`` (a ``serve.Server``, a router's record of the documents its pages show: the viewer service's, ``cad mcp``'s) told what
     live workers hold: a model's parameters as its live worker recorded them, a page's look at other values of them
     (the ``Previews`` returned, which its process expires in its time), and a document a page or a view watches
     keeping its live worker (law 18: the worker's watch lease under ``live``'s holder, renewed while it is watched)."""
