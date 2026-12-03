@@ -261,9 +261,10 @@ its pull request. The tier holds:
   computers it installs the real releases 0.11.11, 0.11.0 and 0.10.4 from PyPI (and 0.10.0, on
   Windows) and brings each to this tree's build by the route it takes (where the new server runs the
   install command once, that command hands the apps to the cad it installed); then cad's own update
-  in place with uv, at the server's next start, by the viewer's button or by a typed `cad update`
-  (PyPI reachable or not), to a new major version as to any release, never against a
-  person's own pin, and never in the background, nor with automatic updates off; back by itself from a
+  in place with uv, by the hourly check once no page is in view and no command runs, by the viewer's
+  button or by a typed `cad update` (PyPI reachable or not), to a new major version as to any release,
+  beside a build worker on files linked from uv's cache, never against a person's own pin, nor with
+  automatic updates off; back by itself from a
   release whose server does not start, and then held back; untouched by a release uv cannot install;
   through a file held open and an upgrade stopped past its `RECORD`, which the worker repairs; with `cad`
   called every 50 ms (on Windows every failure inside the switch, fast, never a cad half replaced), after

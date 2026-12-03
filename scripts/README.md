@@ -130,9 +130,9 @@ where those files ship, so these scripts are what produces them.
 - `rehearse-update.py [ROUTE ...] [--old RELEASE]` — rehearses cad's updates on private computers (each its
   own home, state, engine, cache and `cad` command folders), with real uv and real servers. `self`: cad, a uv
   tool, updating itself in place with the computer's own uv (`uv tool upgrade`, no pin written in uv's receipt):
-  at the server's next start once the feed as last read names a newer release, by the viewer's button and by a
-  typed `cad update` (PyPI out of reach too, with and without a server running), never in the background however
-  busy the server, nor with automatic updates off; back by itself from a release whose server cannot start, then
+  by the hourly check once PyPI names a newer release, waiting while a page is in view and while a command runs,
+  by the viewer's button and by a typed `cad update` (PyPI out of reach too, with and without a server running),
+  never with automatic updates off; beside a build worker running from an environment linked from uv's cache; back by itself from a release whose server cannot start, then
   held back; untouched by a release uv cannot install; through a source file held open and an upgrade stopped past
   its `RECORD` (the worker's repair); while three callers run `cad` every 50 ms (on Windows every failure inside the
   switch, fast, never a cad half replaced); never against a person's own pin; to a new major version as to any release; after its worker was stopped midway; from 0.11.18's own update in place; the new cad's server running

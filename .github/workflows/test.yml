@@ -424,10 +424,12 @@ jobs:
   # cad's updates rehearsed end to end, each on a private computer of its own (scripts/test/rehearse-update.py): this
   # tree published as releases no index holds (wheels uv reads beside the index, a local version feed), real uv, real
   # servers and the real install command; this build's servers there tend themselves every 2 s, not every 30 s
-  # (CAD_ENGINE_TEND_SECONDS). cad updating itself in place by the computer's own uv (`self`): at the server's next
-  # start once the feed as last read names a newer release, by the viewer's button and a typed `cad update` (PyPI
-  # reachable or not, with and without a server running), never in the background however busy the server, nor with
-  # automatic updates off; back by itself from a release whose server cannot start, then held back; untouched by one uv
+  # (CAD_ENGINE_TEND_SECONDS). cad updating itself in place by the computer's own uv (`self`): by the hourly check a
+  # command or the server's tending starts once PyPI names a newer release, waiting while a page is in view and while a
+  # command runs, by the viewer's button and a typed `cad update` (PyPI reachable or not, with and without a server
+  # running), never with automatic updates off; while a build worker of the release before runs from an environment
+  # linked from uv's cache (on Windows the case where replacing a file another environment has loaded under another
+  # link could fail: neither waited for nor stopped, cad healthy, the route says whether the worker repaired); back by itself from a release whose server cannot start, then held back; untouched by one uv
   # cannot install; through a source file held open and an upgrade stopped past its RECORD (the repair); while three
   # callers run `cad` every 50 ms; never against a person's own pin, never across a major; after its worker was stopped
   # midway; from 0.11.17's own update in place; and the install command repairing a cad that does not start while a
@@ -481,7 +483,7 @@ jobs:
         with:
           from: run
 
-      - name: cad updating itself in place (at a start, by the button, typed, never in the background, back from a server that cannot start, uninstallable, held open and repaired, called all along, pinned, inside its major, stopped midway, from 0.11.17; the install command's repair)
+      - name: cad updating itself in place (by the hourly check once no page is in view and no command runs, by the button, typed, never with updates off, beside a build worker on linked files, back from a server that cannot start, uninstallable, held open and repaired, called all along, pinned, inside its major, stopped midway, from 0.11.17; the install command's repair)
         if: matrix.shard == '1/2'
         timeout-minutes: 30
         run: python scripts/test/rehearse-update.py self --uv-cache "${{ runner.temp }}/uv"

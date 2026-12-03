@@ -49,6 +49,12 @@ ENTRY_POINT_SOURCES = [
 ]
 
 
+# The one re-run an entry point may make, and why: a ``cad`` command that had to wait for cad's own update to replace
+# its files (``cad_server.cli._in_use``) runs again from its start on macOS and Linux, so none of it runs on files of
+# two releases. It happens only then, never on a build's path, and pins no seed.
+RERUNS = {SERVER / "cli/__init__.py": 1}
+
+
 def _entry_point_sources() -> list[Path]:
     return [path for path in ENTRY_POINT_SOURCES if path.is_file()]
 
@@ -85,10 +91,10 @@ class NoHashSeedReExecTest(unittest.TestCase):
         offenders = [
             str(path.relative_to(REPO_ROOT))
             for path in _entry_point_sources()
-            if re.search(
+            if len(re.findall(
                 r"\bos\.execv|subprocess\.run\(\s*\[\s*sys\.executable\s*,\s*\*?sys\.argv",
                 _strip_comments(path.read_text(encoding="utf-8")),
-            )
+            )) > RERUNS.get(path, 0)
         ]
         self.assertEqual([], offenders, "an entry point restarts itself; it should not need to")
 
