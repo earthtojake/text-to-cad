@@ -174,9 +174,9 @@ it does not take a 405 naming the ones it does (`Allow`), a body over its route'
 | Route | Purpose |
 |---|---|
 | `GET /api/documents?path=`, `GET /api/documents/<id>`, `GET /api/documents/<id>/file?name=` | A document's read, by its file's path or its id, and its files' bytes at their version (`x-cad-version`). |
-| `POST /api/documents/<id>/preview`, `POST /api/documents/<id>/exports` | A model at other values of its parameters, for this page; an export of the document (below). |
+| `POST /api/documents/<id>/preview` | A model at other values of its parameters, for this page. |
 | `GET /api/documents/<id>/thumbnail?v=` | Its picture, of the file as it now is, or a 404 (`v` the row's `picture`, which keeps an older one out of a cache). |
-| `GET /api/events?doc=&home=&export=` | The page's one stream of the engine's events: its documents' versions and builds, the home's places' revisions, its export jobs, the engine's facts and the settings, each as it changes; a name it does not watch said among its first events (`refused`). |
+| `GET /api/events?doc=&home=&export=` | The page's one stream of the engine's events: its documents' versions and builds, the home's places' revisions, the engine's facts and the settings, each as it changes; a name it does not watch said among its first events (`refused`). |
 | `GET /api/home?place=&q=`, `POST /api/home` | The home's read of a place, and a change to what it shows (above). |
 | `POST /api/projects`, `DELETE /api/projects/<id>` | A folder opened as a project (`201 {project, made: true}`, or `200` with the project it already is or is inside; 400 for the home folder, one above it or a disk's root), a project forgotten (nothing in its folder; its documents are standalone again). |
 | `GET /api/server` | Who this engine is (`instance`, `identityToken`, `release`, `update`, `notices`, `platform`, `home`, `start`), what it does here for who asks, as data (`capabilities`: `pick`, `pickAny`, `reveal`, `link`, `activity`). What a document exports is its read's `exports`. |

@@ -426,13 +426,13 @@ list CAD twice in the Code tab.
   anything: an app-only tool the view polls is its own pattern. So a view syncs (`cad_sync`, `host/sync.ts`),
   answered at once, about once a second (`views.POLL_SECONDS`). Up go what it
   shows — its model, its state whenever that changed (what `cad_view` reads),
-  that a person just touched it — its answer to a capture, and what it watches: the documents (by id),
-  places of the home and export jobs (by id) its subscribers name (`sync.subscribe`), with the cursor the last
+  that a person just touched it — its answer to a capture, and what it watches: the documents (by id)
+  and places of the home its subscribers name (`sync.subscribe`; an export job, which the viewer never runs, is refused by name), with the cursor the last
   answer gave, which a subscriber coming or going lets go of, so whoever watches anew hears what each is now.
   Back come the agent's requests for it (`requests`: `show`, `capture`) and the engine's events since that
   cursor (`events`, the ones the browser page's event stream carries, the current state of each where the
   cursor was for something else; `cursor`), which the sync hands to each subscriber that watches what an event
-  is of, each change once; an export job's only to who names it, as one engine's jobs are every view's. A name
+  is of, each change once. A name
   the engine refuses (`watchError`) is told once to the subscribers that named it (a `refused` event) and no
   longer sent; the rest go on. A capture's answer whose sync failed is sent again once, then as words saying it
   could not be sent, then let go: a host that refuses a long message never stops the sync. What it watches stays watched while it syncs, so a model's worker stays warm. The
