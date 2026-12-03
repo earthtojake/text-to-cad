@@ -80,11 +80,22 @@ CAD_API int32_t cad_open_xbf(const uint8_t *data, uint32_t size, const char *ste
  * reference the page shows resolves in `cad inspect FILE.step REF`; a STEP naming another file is refused, and so is
  * one past 640 MB (its read takes about five times its size). `stem` as for cad_open_xbf. */
 CAD_API int32_t cad_open_step(const uint8_t *data, uint32_t size, const char *stem, uint32_t stem_len);
-/* A part's canonical shape bytes (what cad_shape_bytes answers) opened by themselves, as cad's engine hands a part to a
+/* A part's shape bytes (what cad_shape_bytes answers) opened by themselves, as cad's engine hands a part to a
  * process of its own: a handle > 0, or 0, of one part, index 0, whose shape bytes are the bytes as given. It answers
  * cad_shape_bytes, cad_mesh, cad_unmeshed, cad_fact, cad_groups, cad_elements and cad_measure; it has no structure and no
  * exports, which it refuses. */
 CAD_API int32_t cad_open_shape(const uint8_t *data, uint32_t size);
+/* The canonical form of a part's shape bytes (BinTools format 4, as cad_shape_bytes answers them; README.md, "The
+ * canonical form"): the same bytes (`out_len` of them, as many as were given; cad_free) but for the numbers the
+ * kernel's reader makes again at every read, which differ in their last bits from one read to the next. Each
+ * location's rotation, and each direction and axis system of an elementary curve, surface or 2D curve, is re-made
+ * from a value snapped to a grid 2^-40 wide, by IEEE double arithmetic alone (+, -, *, / and square root, in one
+ * written order, no fused multiply-add), so every machine and every build of the library answers the same bytes
+ * for the same bytes; a location's translation, every point, radius, pole and knot, the shapes' table and the root
+ * stay as they are. The kernel reads none of it: the bytes are walked once as bytes, every read held to their end.
+ * NULL with cad_last_error() for bytes that are no shape bytes of that format, that end inside one of their tables,
+ * or that hold a kind of location, curve or surface their table has none of. */
+CAD_API uint8_t *cad_canonical(const uint8_t *data, uint32_t size, uint32_t *out_len);
 /* Parts the library is given and keeps by geometry key, for the process and whichever documents are open.
  * cad_part_give hands over one part: its shape at the identity as its maker wrote it and nothing has read (BinTools
  * format 4, no triangulation). The library reads it once, as a document's reader reads the part out of a file, and
@@ -129,12 +140,12 @@ CAD_API void cad_close(int32_t doc);
  * wrote beside XCAF's (a file cad did not write gives none). */
 CAD_API uint8_t *cad_structure(int32_t doc, uint32_t *out_len);
 
-/* A part's canonical shape bytes: mesh.shape_bytes(shape, read=True) (BinTools format 4, geometry only, at the
+/* A part's shape bytes: mesh.shape_bytes(shape, read=True) (BinTools format 4, geometry only, at the
  * identity, bookkeeping flags settled). blake2b-128 of them is the part's geometry key. */
 CAD_API uint8_t *cad_shape_bytes(int32_t doc, int32_t part, uint32_t *out_len);
 
 /* A part's mesh: the XBM2 buffer of mesh_format.Mesh.to_bytes for mesh.mesh_shape(shape_bytes) at cad's
- * tessellation (DEVIATION, ANGULAR), meshed from a fresh shape read from the canonical bytes, one thread. */
+ * tessellation (DEVIATION, ANGULAR), meshed from a fresh shape read from the shape bytes, one thread. */
 CAD_API uint8_t *cad_mesh(int32_t doc, int32_t part, uint32_t *out_len);
 
 /* The faces the part's mesh (cad_mesh's) leaves without triangles, JSON: mesh.mesh_shape(shape_bytes).unmeshed, each

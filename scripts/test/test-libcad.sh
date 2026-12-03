@@ -21,7 +21,9 @@
 # bytes, then mutated as the documents are, none trapping or hanging (MOST_*_DXF); and mesh files
 # (tools/mesh_fixtures.py), each converted to the other two kinds by the module and the native build, the same bytes;
 # and each STEP written as an .xbf (cad_xbf) by the native build, the bytes `cad export FILE.step OUT.xbf` writes, and by
-# the module (tools/xbfs.mjs), which the native build reads back to the same structure, its parts' keys aside. And
+# the module (tools/xbfs.mjs), which the native build reads back to the same structure, its parts' keys aside; and
+# the canonical form of a part's shape bytes, the module held to the vectors every build answers
+# (tools/canonical.mjs: byte for byte, as the unit tests hold the native library). And
 # the core as it ships, in cad's wheel: installed into a fresh environment, which answers a document there; the core's
 # unit tests (tests/python/packages/libcad/) against the library it installed; and that library held to the native
 # build as the module is, by the same bars. The module, the native build on the engine's kernel (tools/native.sh) and
@@ -194,6 +196,8 @@ echo "==> what the engine opens, the core opens: the fixtures and damaged varian
   --refuse tests/python/packages/cad/engine/fixtures/xbf8_materials.xbf
 echo "==> the parity bars, on a part far from the origin"
 "$PYTHON_BIN" "$CORE/tools/compare.py" --bars "$WORK/native/far/parts/0/mesh.xbm"
+echo "==> the canonical form of a part's shape bytes: the module answers every vector, byte for byte"
+node "$CORE/tools/canonical.mjs" --wasm "$MODULE" tests/python/packages/libcad/fixtures/canonical.json
 echo "==> damaged files: each read opened, refused, trapped or stopped, and no more of either than its ceiling"
 # The fixtures made for the core, under seeds 1 and 7; cad's sample parts, under seeds 3 and 11 (half as many each).
 own_x=() own_s=() samples_x=() samples_s=()

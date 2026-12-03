@@ -23,6 +23,7 @@
 
 #include "../../include/libcad.h"
 #include "core.hpp"
+#include "../base/canonical.hpp"
 #include "../dxf/dxf.hpp"
 #include "exports.hpp"
 #include "../mesh/file.hpp"
@@ -286,6 +287,16 @@ int32_t cad_open_shape(const uint8_t* data, uint32_t size) {
     cad::AllocationLimit bound(std::max<size_t>(size_t(256) << 20, size_t(std::min<uint64_t>(uint64_t(size) * 64, uint64_t(1) << 30))));
     cad::allow_read(read_budget(size, XBF_TIMES));
     return opened(cad::open_shape(data, size));
+  });
+}
+
+uint8_t* cad_canonical(const uint8_t* data, uint32_t size, uint32_t* out_len) {
+  return guarded<uint8_t*>(nullptr, [&] {
+    if (!data || !size) throw std::invalid_argument("no data");
+    // No kernel reads them: the bytes are walked as bytes, each read held to their end (base/canonical.cpp).
+    std::string bytes(reinterpret_cast<const char*>(data), size);
+    cad::make_canonical(bytes);
+    return result(bytes, out_len);
   });
 }
 

@@ -74,7 +74,7 @@ own test of its reads holds the server's answers through `cad._libcad` to them b
 (`bench/meshes.py`), which `tests/python/packages/cad/engine/test_mesh_conversion.py` holds `cad._libcad.convert` to. `include/libcad.h` is the ABI (version 4, the module's and the
 native library's alike): a host refuses a module of another (`hosts/web/libcad.js`), and the package a library of
 another (`cad/_libcad`), or one that lacks a function the header declares. A function added keeps the number
-(`cad_open_shape`, `cad_unmeshed`, `cad_open_dxf`, `cad_drawing`, `cad_render`, `cad_convert_mesh`, `cad_xbf`, `cad_zip`, `cad_give_mesh`, `cad_part_give`, `cad_parts_lacking`, `cad_parts_keep` and `cad_open_parts` were); a change to what one takes or answers bumps it. Every build exports every
+(`cad_open_shape`, `cad_unmeshed`, `cad_open_dxf`, `cad_drawing`, `cad_render`, `cad_convert_mesh`, `cad_xbf`, `cad_zip`, `cad_give_mesh`, `cad_part_give`, `cad_parts_lacking`, `cad_parts_keep`, `cad_open_parts` and `cad_canonical` were); a change to what one takes or answers bumps it. Every build exports every
 function the header declares.
 
 ## A document from parts
@@ -173,6 +173,39 @@ pair, a rack and pinion, a screw and motions of each kind; and, with no engine, 
 it on every fixture the engine builds too: `tools/describe.py` builds each and writes its description and parts,
 `tools/smoke.py --parts` opens the document from them, and what it answers is the bytes the document read from the
 fixture's `.xbf` answers (`tools/compare.py --exact`).
+
+## The canonical form
+
+The kernel's reader does not keep a rotation or a direction as a file gives it: it makes each again
+(`gp_Trsf::SetValues` scales a location's matrix and makes it orthogonal; a direction is divided by its length, an axis
+system built of two of its three), so the bytes a shape is written in after a read differ from the bytes it was read
+from in their last bits, at every read, and for about one rotated placement in four never come to rest. The canonical
+form of a part's shape bytes is unmoved by that (`cad_canonical`, `cad._libcad.canonical`, the host's `canonical`;
+`src/base/canonical.cpp`, which says the form number by number): the same bytes, with each location's rotation and
+each direction and axis system of an elementary curve, surface or 2D curve re-made from a value snapped to a grid
+2^-40 wide, far coarser than the reader's noise and far finer than anything a part is built to. Everything else stays:
+translations, points, radii, poles, knots, the shapes' table.
+
+- It is one pass over the bytes as bytes, with no kernel and no allocation: measured, 0.2 ms for a part of 350 KB,
+  under half of what the bytes' digest takes.
+- It is the same bytes on every machine: IEEE double `+ - * /` and square root alone, each rounded once, in one
+  written order, with no fused multiply-add. Every build compiles the core with floating-point contraction off
+  (`scripts/flags.sh`, which the module's, the library's and `tools/native.sh`'s builds take), and the source keeps
+  it off and refuses `-ffast-math` besides.
+- Bytes that are no shape bytes of the format (BinTools format 4), that end inside a table, or that hold a kind of
+  location, curve or surface their table has none of are refused in one line, and nothing past their end is read. A
+  group of numbers the form does not define (a direction of length zero, a number that is not finite) stays as its
+  bytes are.
+- The form of bytes the kernel wrote is its own form. Bytes made to hold a number at a chart's edge, or exactly
+  halfway between two grid values, can move once more when the form is taken again.
+
+`tests/python/packages/libcad/fixtures/canonical.json` holds the form: 95 vectors, each bytes and their form or the
+line they are refused in (frames of 0 and 1 and -1, quarter turns, round and random rotations, values halfway between
+grid values and a last bit to each side, the charts' edges, both hands, every kind of curve and surface nested, tables
+cut at every place, counts no table holds, a million curves one within the other, and parts the kernel wrote). The
+native library answers each byte for byte (`tests/python/packages/libcad/test_libcad.py`, `Canonical`, on every
+platform's wheel), and so does the module (`tools/canonical.mjs`, in `scripts/test/test-libcad.sh`). The form is the
+core's alone: no other code computes it, and a change to it is a change to these vectors.
 
 ## A mesh file
 
@@ -498,12 +531,12 @@ checks. Against the exnref encoding the legacy one is 6 % smaller (12.0 MB again
 `scripts/occt-native.sh` builds OCCT natively with the module's configuration (`scripts/occt-config.sh`: the same
 toolkits, OCCT's checks on, no signal conversion), as static libraries of position-independent code with every symbol
 hidden, floating-point contraction off and no window system (no X11, OpenGL, GLES or Direct3D). `scripts/library.sh`
-links the core's sources into one shared library that exports the ABI's 34 functions alone
+links the core's sources into one shared library that exports the ABI's 35 functions alone
 (`CAD_API`, and each platform's linker list): OCCT, the C++ runtime (linked statically) and everything else are local
 to it, so it lives in a process that loads another OCCT, as cad's engine does. On Linux it needs only the C library,
 its maths library and zlib (with zlib compiled in, as every published wheel's is, not zlib: "The wheels"). Measured
 on Linux x86-64 (GCC 13): OCCT's native build takes about 20 minutes on four cores, the library's link under a
-minute; the library is 29.9 MB stripped, and `nm -D` lists the 34 `cad_*`
+minute; the library is 29.9 MB stripped, and `nm -D` lists the 35 `cad_*`
 functions and no other.
 
 The ABI's lengths are 32 bits, so an input past 4 GiB is refused before it is given (`cad._libcad.open`, the page's
@@ -557,6 +590,7 @@ key = cad._libcad.part_give(written)  # a part's shape as its maker wrote it, ke
 cad._libcad.parts_lacking(keys)       # which of these keys name no part kept, in the order given
 cad._libcad.parts_keep(keys)          # every other part kept is let go: how many (one an open document holds lives with it)
 doc = cad._libcad.open_parts(description)   # a document of what document.describe says of a tree and the parts given
+cad._libcad.canonical(written)        # the canonical form of a part's shape bytes ("The canonical form")
 ```
 
 cad's wheel for one platform is built by `scripts/release/wheel_contents.py build OUT [--library FILE] [--platform
@@ -661,7 +695,7 @@ picture comes from the browser's store at 845 ms, before the module is ready, ag
 | `scripts/occt-native.sh`, `scripts/library.sh` | OCCT natively, static; the core linked into `dist/libcad.so` (`.dylib`, `libcad.dll`) |
 | `hosts/web/` | Loading a module in a page, and the Worker that runs it |
 | `hosts/node/` | The same loader reading the module from a file, for the checks |
-| `tools/` | The core on the kernel cad's wheel carries (`native.sh`, the engine's parity bridge), what each build answers (`smoke.py` native, with `--parts` each document opened from the description and parts `describe.py` wrote of its build; `dump.mjs` the module under Node, `drawings.mjs` a DXF's drawing), the comparison (`compare.py`), the checks' fixture models (`fixtures/`, built by `fixtures.sh`) and drawings (`dxf_fixtures.py`), the DXF reader's carried tables (`dxf_tables.py`), a STEP's `.xbf` written by the module (`xbfs.mjs`), what CI holds of each platform's library and wheel (`wheelcheck.py`), profiling |
+| `tools/` | The core on the kernel cad's wheel carries (`native.sh`, the engine's parity bridge), what each build answers (`smoke.py` native, with `--parts` each document opened from the description and parts `describe.py` wrote of its build; `dump.mjs` the module under Node, `drawings.mjs` a DXF's drawing), the comparison (`compare.py`), the checks' fixture models (`fixtures/`, built by `fixtures.sh`) and drawings (`dxf_fixtures.py`), the DXF reader's carried tables (`dxf_tables.py`), a STEP's `.xbf` written by the module (`xbfs.mjs`), the module held to the canonical form's vectors (`canonical.mjs`), what CI holds of each platform's library and wheel (`wheelcheck.py`), profiling |
 | `bench/` | Reference outputs from cad's engine, the browser benchmark, sizes; cad's Python mesh conversion (`meshes.py`); what a version of a model of many parts costs opened from parts (`parts.py`) |
 | `licenses/` | OCCT's licence: the GNU LGPL 2.1 and the Open CASCADE exception, shipped beside every binary; and the notice that the module uses OCCT (`NOTICE.txt`), shipped beside the module |
 

@@ -250,7 +250,7 @@ export class Core {
     return new Doc(this, h);
   }
 
-  /** Open a part's canonical shape bytes by themselves: a document of that one part, index 0, with no structure. */
+  /** Open a part's shape bytes by themselves: a document of that one part, index 0, with no structure. */
   openShape(data) {
     const bytes = data instanceof Uint8Array ? data : new Uint8Array(data);
     const n = bytes.length;
@@ -265,6 +265,28 @@ export class Core {
     });
     if (!h) this.fail("cad_open_shape");
     return new Doc(this, h);
+  }
+
+  /**
+   * The canonical form of a part's shape bytes (include/libcad.h, cad_canonical): the same bytes but for the numbers
+   * the kernel's reader makes again at every read. Bytes that are no shape bytes are refused, by the core's line.
+   */
+  canonical(data) {
+    const bytes = data instanceof Uint8Array ? data : new Uint8Array(data);
+    const n = bytes.length;
+    if (n > MAX_GIVEN) throw new ViewCoreError(`the shape is ${n} bytes, more than the core can be given`);
+    return this.enter(() => {
+      const ptr = this.x.cad_alloc(n) >>> 0;
+      if (!ptr && n) this.fail("cad_alloc");
+      new Uint8Array(this.memory.buffer, ptr, n).set(bytes);
+      const made = this.x.cad_canonical(ptr, n, this.lenPtr) >>> 0;
+      this.x.cad_free(ptr);
+      if (!made) this.fail("cad_canonical");
+      const size = new DataView(this.memory.buffer).getUint32(this.lenPtr, true);
+      const out = new Uint8Array(this.memory.buffer, made, size).slice(); // own buffer
+      this.x.cad_free(made);
+      return out;
+    });
   }
 
   open(fn, data, stem) {

@@ -11,7 +11,7 @@
 //   holds.
 // - A part's shape: the one kept for its key. A document's shape tool gives one shape one label, so a second part of
 //   the same key (parts of one geometry named or painted apart) holds the same shape made again: a topology of its own
-//   over the same geometry, whose canonical bytes are the first's, kept with the geometry for the next document.
+//   over the same geometry, whose shape bytes are the first's, kept with the geometry for the next document.
 //   Both are parts of the one geometry, and share its mesh and its facts.
 #include <algorithm>
 #include <cmath>

@@ -1206,6 +1206,107 @@ class Drawings(unittest.TestCase):
                 self.assertLessEqual(len(quoted.encode()), most, text)
 
 
+class Canonical(unittest.TestCase):
+    """The canonical form of a part's shape bytes (cad_canonical), held to the vectors every build answers
+    (fixtures/canonical.json, which packages/libcad/tools/canonical.mjs holds the module to as well)."""
+
+    @classmethod
+    def setUpClass(cls):
+        said = json.loads((Path(__file__).parent / "fixtures" / "canonical.json").read_text(encoding="utf-8"))
+        cls.vectors = [(vector, cls.given(vector["bytes"])) for vector in said["vectors"]]
+
+    @staticmethod
+    def given(said) -> bytes:
+        """A vector's bytes: hexadecimal, or a list of pieces, each hexadecimal or [times, hexadecimal] repeated."""
+        if isinstance(said, str):
+            return bytes.fromhex(said)
+        return b"".join(bytes.fromhex(piece) if isinstance(piece, str) else bytes.fromhex(piece[1]) * piece[0]
+                        for piece in said)
+
+    def test_every_vector_s_bytes_have_the_canonical_form_the_vector_says_or_are_refused_in_its_line(self):
+        self.assertGreater(len(self.vectors), 90)
+        refused = moved = 0
+        for vector, data in self.vectors:
+            with self.subTest(vector=vector["name"]):
+                if "refused" in vector:
+                    with self.assertRaises(cad._libcad.Refused) as error:
+                        cad._libcad.canonical(data)
+                    self.assertEqual(str(error.exception), vector["refused"])
+                    refused += 1
+                    continue
+                want = bytes.fromhex(vector["canonical"])
+                made = cad._libcad.canonical(data)
+                self.assertEqual(len(made), len(data), "the form moves numbers where they lie, and nothing else")
+                self.assertEqual(hashlib.blake2b(made, digest_size=16).hexdigest(),
+                                 hashlib.blake2b(want, digest_size=16).hexdigest())
+                self.assertEqual(made, want)
+                moved += made != data
+                # The form of the form: itself, but for the vectors that say what a number at a chart's edge or
+                # halfway between two grid values becomes when it is taken again.
+                self.assertEqual(cad._libcad.canonical(made), bytes.fromhex(vector.get("again", vector["canonical"])))
+        self.assertGreater(refused, 50)
+        self.assertGreater(moved, 25)
+
+    def test_the_vectors_answer_the_same_from_threads_at_once(self):
+        wanted = [(data, vector.get("canonical"), vector.get("refused")) for vector, data in self.vectors]
+        wrong = []
+
+        def work():
+            for data, form, line in wanted:
+                try:
+                    made = cad._libcad.canonical(data).hex(), None
+                except cad._libcad.Refused as error:
+                    made = None, str(error)
+                if made != (form, line):
+                    wrong.append(made[1] or "another form")
+
+        threads = [threading.Thread(target=work) for _ in range(THREADS)]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join()
+        self.assertEqual(wrong, [])
+
+    def test_bytes_cut_anywhere_are_refused_in_one_line_or_answered_at_their_length(self):
+        # Every prefix of a part the kernel wrote: none read past its end (a build with a sanitizer says so), each
+        # refused in one line, or, cut after its tables, answered: the form reads no shape.
+        vector, data = next(pair for pair in self.vectors if pair[0]["name"].startswith("a part the kernel wrote"))
+        tables = data.index(b"\nTShapes ")
+        for size in range(len(data)):
+            try:
+                made = cad._libcad.canonical(data[:size])
+            except cad._libcad.Refused as error:
+                self.assertRegex(str(error), r"^the shape bytes [ -~]+$|^no data$")
+                self.assertLess(size, tables + 16)
+                continue
+            self.assertGreater(size, tables)
+            self.assertEqual(made, bytes.fromhex(vector["canonical"])[:size])
+
+    def test_time_grows_with_the_bytes_and_not_faster(self):
+        # One pass: a part's tables a hundred times over take about a hundred times one's.
+        _, data = next(pair for pair in self.vectors if pair[0]["name"].startswith("a part the kernel wrote"))
+        head = b"\nOpen CASCADE Topology V4, (c) Open Cascade\nLocations "
+        self.assertTrue(data.startswith(head))
+        count = re.match(rb"(\d+)\n", data[len(head):]).group(1)
+        end = data.index(b"Curve2ds ")
+        locations = data[len(head) + len(count) + 1:end]
+
+        def blob(times):
+            return head + str(int(count) * times).encode() + b"\n" + locations * times + data[end:]
+
+        def took(times):
+            given, best = blob(times), math.inf
+            for _ in range(3):
+                start = time.perf_counter()
+                cad._libcad.canonical(given)
+                best = min(best, time.perf_counter() - start)
+            return best
+
+        self.assertGreater(int(count), 0)
+        small, large = 20_000, 200_000
+        self.assertLess(took(large), 30 * max(took(small), 1e-4))
+
+
 class Sources(unittest.TestCase):
     def test_a_wheel_names_the_sources_it_was_built_from_and_they_are_this_tree_s(self):
         # scripts/sources.py's digest, which scripts/release/wheel_contents.py build writes into cad's wheel; a

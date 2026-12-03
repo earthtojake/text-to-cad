@@ -110,7 +110,7 @@ std::string mesh_bytes(const std::string& data, std::set<int>* unmeshed = nullpt
 
 // --- the document (document.cpp)
 // What is a function of a part's geometry alone, whichever documents place it and whatever they name or paint it: its
-// shape, its canonical bytes and what is made of them. Parts hold one together (std::shared_ptr), each document its
+// shape, its shape bytes and what is made of them. Parts hold one together (std::shared_ptr), each document its
 // own unless its parts were given by key; its lock is taken by a call that reads or makes what it holds, after the
 // document's (abi.cpp), so calls on two documents holding one take turns on it.
 struct Geometry {
@@ -124,7 +124,7 @@ struct Geometry {
   std::shared_ptr<const std::string> mesh;
   std::set<int> unmeshed;
   std::map<int, std::string> verdicts;
-  // The shape again, each a topology of its own over the same geometry whose canonical bytes are these bytes: what
+  // The shape again, each a topology of its own over the same geometry whose shape bytes are these bytes: what
   // a document's second, third... part of this geometry holds, since a document's shape tool gives one shape one
   // label (description.cpp). Those a document that opened made are kept for the next one, KEPT_AGAIN at most (a
   // document naming the geometry more often makes the further ones for itself), and are let go with the mesh and the
@@ -172,7 +172,7 @@ std::unique_ptr<Document> open_xbf(const uint8_t* data, size_t size, const std::
 // no file: the document a conversion of the description makes (convert.cpp), read as an .xbf's is. Text that is no
 // description, and one naming a part not given, are refused by what they are.
 std::unique_ptr<Document> open_parts(const char* description, size_t size);
-// A part's canonical shape bytes opened by themselves, as the engine hands a part to a process of its own: one part
+// A part's shape bytes opened by themselves, as the engine hands a part to a process of its own: one part
 // (index 0) whose bytes are those given, keyed by their digest; no structure, nothing to export.
 std::unique_ptr<Document> open_shape(const uint8_t* data, size_t size);
 

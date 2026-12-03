@@ -1,5 +1,5 @@
 // document.cpp: an .xbf read as document.Loaded reads it (its prototypes, instances, names, colours and keys),
-// and a part's canonical shape bytes (mesh.shape_bytes, mesh.read_shape).
+// and a part's shape bytes (mesh.shape_bytes, mesh.read_shape).
 #include <algorithm>
 #include <cctype>
 #include <cmath>

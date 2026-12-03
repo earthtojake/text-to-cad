@@ -124,7 +124,8 @@ def _core() -> ctypes.CDLL:
         raise Unavailable(_failed)
     lacking = [name for name in ("cad_open_shape", "cad_open_dxf", *_ANSWERS, "cad_render", "cad_convert_mesh",
                                  "cad_xbf", "cad_zip", "cad_give_mesh", "cad_occt_version", "cad_part_give",
-                                 "cad_parts_lacking", "cad_parts_keep", "cad_open_parts") if not hasattr(lib, name)]
+                                 "cad_parts_lacking", "cad_parts_keep", "cad_open_parts", "cad_canonical")
+               if not hasattr(lib, name)]
     if _TREE is not None and lacking:
         _failed = _stale(found, f"lacks {', '.join(lacking)}, which ABI {ABI} declares")
         raise Unavailable(_failed)
@@ -159,6 +160,8 @@ def _core() -> ctypes.CDLL:
                                  ctypes.c_uint32]
     lib.cad_give_mesh.restype = ctypes.c_int32
     lib.cad_zip.restype = ctypes.c_void_p
+    lib.cad_canonical.argtypes = [ctypes.c_char_p, ctypes.c_uint32, u32p]
+    lib.cad_canonical.restype = ctypes.c_void_p
     lib.cad_part_give.argtypes = [ctypes.c_char_p, ctypes.c_uint32, u32p]
     lib.cad_part_give.restype = ctypes.c_void_p
     lib.cad_parts_lacking.argtypes = [ctypes.c_char_p, ctypes.c_uint32, u32p]
@@ -210,7 +213,7 @@ def open(data: bytes, format: str = "xbf", stem: str = "") -> Document:  # noqa:
 
 
 def open_shape(data: bytes) -> Document:
-    """One part's canonical shape bytes (``Document.shape_bytes``) opened by themselves: a document of that one part,
+    """One part's shape bytes (``Document.shape_bytes``) opened by themselves: a document of that one part,
     index 0, which answers what a part does (its shape bytes are ``data``) and has no structure and no exports."""
     data = bytes(data)
     if len(data) >= 2**32:
@@ -232,6 +235,24 @@ def _keys(keys) -> bytes:
     if len(joined) >= 2**32:
         raise Refused(f"{len(keys)} keys are more than the core can be given")
     return joined
+
+
+def canonical(data: bytes) -> bytes:
+    """The canonical form of a part's shape bytes (include/libcad.h, cad_canonical): the same bytes but for the numbers
+    the kernel's reader makes again at every read, each re-made from a value on a grid, the same on every machine.
+    The form is the library's alone: nothing here computes it. Bytes that are no shape bytes raise ``Refused``."""
+    data = bytes(data)
+    if len(data) >= 2**32:
+        raise Refused(f"the shape bytes are {len(data)} bytes, more than the core can be given")
+    lib = _core()
+    size = ctypes.c_uint32()
+    at = lib.cad_canonical(data, len(data), ctypes.byref(size))
+    if not at:
+        raise _refused(lib.cad_last_error(), "cad_canonical")
+    try:
+        return ctypes.string_at(at, size.value)
+    finally:
+        lib.cad_free(at)
 
 
 def part_give(data: bytes) -> str:
@@ -383,7 +404,7 @@ class Document:
         return self._answer("cad_structure")
 
     def shape_bytes(self, part: int) -> bytes:
-        """A part's canonical shape bytes (BinTools); blake2b-128 of them is its geometry key."""
+        """A part's shape bytes (BinTools); blake2b-128 of them is its geometry key."""
         return self._answer("cad_shape_bytes", _int32(part, "a part"))
 
     def mesh(self, part: int) -> bytes:
