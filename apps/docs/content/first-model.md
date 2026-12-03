@@ -57,17 +57,16 @@ cad run src/bracket.py
 ```text
   src/bracket.xbf (written, 11.8 KB)
   id: 0dc50a92-a21f-5895-a245-ebdeb5352f3b
-  view: http://127.0.0.1:54360/0dc50a92-a21f-5895-a245-ebdeb5352f3b?token=...
 ```
 
-`src/bracket.xbf` is the model's document, which the run saves beside the script: the same file on every run, and the one every `cad` command takes (`cad snapshot src/bracket.xbf bracket.png`). The `view:` line is its page in the viewer, and the `id:` the name that page has. Your port and token will differ.
+`src/bracket.xbf` is the model's document, which the run saves beside the script: the same file on every run, and the one every `cad` command takes (`cad snapshot src/bracket.xbf bracket.png`). The `id:` is the name its page has in the viewer: a run starts no viewer and prints no page link, and `cad viewer src/bracket.xbf` (or `cad viewer` with the id) starts the viewer and opens the page. Your id will differ.
 
 > [!NOTE]
 > The first build downloads the CAD kernel, about 240 MB, and a first model waits for it. It is made once, in a cache folder, and every later build reuses it. [What it needs](/docs/install#what-it-needs) has the sizes, and [Removing](/docs/install#removing) says where the folders are.
 
 ## See it on screen
 
-Your agent shows you the model. In the Codex app, the viewer opens in a CAD tab beside the thread. In every other app the agent opens the page in the app's browser, or gives you the `view:` link to open in yours. You can also run `cad viewer` yourself, which opens the viewer's home. See [the viewer](/docs/viewer).
+Your agent shows you the model. In the Codex app, the viewer opens in a CAD tab beside the thread. In every other app the agent opens the page in the app's browser, or gives you the page's link to open in yours. You can also run `cad viewer` yourself, which opens the viewer's home. See [the viewer](/docs/viewer).
 
 ## Ask for a change
 
@@ -77,7 +76,7 @@ Stay in the same conversation:
 Make the hole 10 mm and the bracket 60 mm long.
 ```
 
-The agent edits the numbers and runs `cad run src/bracket.py` again. The page you have open updates on its own. The server keeps a warm worker for the script and replays every step the edit did not reach, so a small edit rebuilds quickly.
+The agent edits the numbers and runs `cad run src/bracket.py` again. The page you have open, once `cad viewer` has opened it, updates on its own. The server keeps a warm worker for the script and replays every step the edit did not reach, so a small edit rebuilds quickly.
 
 ## Export a file
 

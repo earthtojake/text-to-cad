@@ -17,7 +17,7 @@ named ``latest`` before it clones (there is none: it clones); that one request r
    in uv's bin folder; ``cad --version``; cad's automatic updates on (``cad update auto``) and the plugin's turned on
    by the install command's last step (``cad plugin update auto``); no server started by the install; each program holds our plugin (``text-to-cad@earthtojake``; Gemini CLI: the extension ``text-to-cad`` from
    GitHub at ``latest``) exactly once, copied from the local repository.
-2. cad: ``cad server start``; a box built by ``cad run`` and its page link answering with its token, refused without;
+2. cad: ``cad server start``; a box built by ``cad run`` and its page link (``cad viewer --json``) answering with its token, refused without;
    a file shown by ``cad viewer`` the same way; ``cad doctor`` exit 0.
 3. again: the local repository moved on as a release moves it; the command again: cad found ("Updating cad"), nothing
    newer for it (a person's run asks it, ``cad update``) and no install, each app ``updated``, one copy each, the new
@@ -318,11 +318,13 @@ class Run:
         built = self.computer.must([self.cad_path, "run", "box.py"], cwd=models, echo=echo).out
         if not re.search(r"(?m)^built \S+", built) or not re.search(r"bounds 40\D+20\D+6 mm", built):
             raise rc.Failed(f"cad run box.py built no box:\n{built}")
-        link = re.search(r"(?m)^\s*view:\s+(http://\S+\?token=\S+)", built)
-        if not link:
-            raise rc.Failed(f"cad run box.py printed no view: link with a token:\n{built}")
-        self.page(link[1], "cad run box.py")
-        say("ok    cad server start; cad run box.py built the box; its page answers 200 with its token, 403 without")
+        opened = self.cad("viewer", "--json", "box.xbf", *([] if self.client else ["--api-only"]), cwd=models).out
+        link = json.loads(opened)["documents"][0]["url"]
+        if not re.fullmatch(r"http://\S+\?token=\S+", link):
+            raise rc.Failed(f"cad viewer --json box.xbf gave no page link with a token:\n{opened}")
+        self.page(link, "cad viewer --json box.xbf")
+        say("ok    cad server start; cad run box.py built the box; its page, from cad viewer --json, answers 200 with "
+            "its token, 403 without")
         (models / "part.stl").write_text(STL, encoding="ascii")
         if not self.client:
             say("note  cad viewer not run: these wheels carry no packaged client, which it refuses to start without")

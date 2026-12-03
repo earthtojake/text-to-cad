@@ -36,7 +36,7 @@ credentials, all made from one token:
   client's proxy. Your own clients read it through the server's door and send
   it as a Bearer header.
 - **A link** is what every URL text-to-cad prints or opens carries (`cad_show`'s,
-  `cad viewer`'s, a build's `view:` line, the page it opens in your
+  `cad viewer`'s, the page it opens in your
   browser): `?token=` with an expiry and the token's signature of it. It works
   until you rotate the token (`cad server --rotate-token`, which ends every link
   and every session at once), as a Jupyter server's URL token does; the token is

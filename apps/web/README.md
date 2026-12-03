@@ -121,12 +121,12 @@ export CAD_VIEWER_DIST="$PWD/apps/web/dist"
 cad viewer --host 127.0.0.1 --json [FILE ...]
 ```
 
-The launcher reaches the running engine and its one page (where none runs it says so in one line,
-naming `cad server start`), registers each FILE (an
+The launcher reaches the engine and its one page (starting the viewer where none runs; a start that fails
+is said in one line), registers each FILE (an
 on-disk CAD file, or a share's link, this computer's copy of it) by its id, prints its page's URL
 (`/<id>`, a line each; the home's, `/`, with none), opens the first in the browser, and exits. `--json` prints the launch
 record without opening a browser; `--no-open` prints only the URL. A FILE that is not there (`not_found`), or that is
-no CAD file -- a model's script among them, which `cad run` builds and prints the page of (`wrong_type`) -- is refused
+no CAD file -- a model's script among them, which `cad run` builds and prints the id of (`wrong_type`) -- is refused
 before the engine is asked, exit 2, as an id the engine does not hold is (`not_found`); under `--json` a failure is
 the `cad` command's one `{"ok": false, "error", "reason"}` document on stdout. There is no
 foreground viewer server and no `--detach` or `viewer stop`. `cad server stop` stops
@@ -672,7 +672,7 @@ composer has no camera action: its note to the agent is Quick Edit.
 
 ## Live models
 
-A model's page is `/<id>`, its document's id -- its `.xbf`'s -- which `cad run SCRIPT.py` prints (`view:`), and the
+A model's page is `/<id>`, its document's id -- its `.xbf`'s -- which `cad run SCRIPT.py` prints (`id:`), and the
 page opening that `.xbf` by its path opens. The page reads the document by id (`GET /api/documents/<id>`); it
 never builds or imports a script, and no project lists one. Its ⋯ menu has the document's actions and its script's
 ([Export and job status](#export-and-job-status)), and it is in the project its `.xbf` is in, if any, whose page

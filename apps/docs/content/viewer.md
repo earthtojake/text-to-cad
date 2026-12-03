@@ -7,7 +7,7 @@ The viewer is where you look at what your agent builds. It runs on your computer
 
 ## Opening it
 
-When your agent shows a model, it gives you the model's page or opens it in your app. A model's page is `/<id>` on the viewer's address, and it is the `view:` line that `cad run` prints.
+When your agent shows a model, it gives you the model's page or opens it in your app. A model's page is `/<id>` on the viewer's address, and `cad viewer FILE` (or `cad viewer <id>`) prints it, starting the viewer where none runs. A run starts no viewer and prints only the model's `id:`.
 
 To open the viewer yourself, run:
 
@@ -15,7 +15,7 @@ To open the viewer yourself, run:
 cad viewer
 ```
 
-With no file it opens the home in your browser. With a file it opens that file's page, as in `cad viewer part.step`. With a folder it opens the folder as a project, on the home, as in `cad viewer .`. It prints each page's URL, and `--no-open` prints the URL without opening a browser. One server serves the viewer for your whole computer: `cad server start` starts it and `cad server stop` stops it. With no server running, `cad viewer` says so in one line. A page's link carries a token for your session, so keep it private. If a link has expired or is refused, ask your agent to open the model again.
+With no file it opens the home in your browser. With a file it opens that file's page, as in `cad viewer part.step`. With a folder it opens the folder as a project, on the home, as in `cad viewer .`. It prints each page's URL, and `--no-open` prints the URL without opening a browser. One server serves the viewer for your whole computer: `cad server start` starts it and `cad server stop` stops it. `cad viewer` starts that server where none runs. A page's link carries a token for your session, so keep it private. If a link has expired or is refused, ask your agent to open the model again.
 
 ## What it shows
 

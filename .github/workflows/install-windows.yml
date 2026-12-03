@@ -466,15 +466,17 @@ jobs:
             Fail "cad server status does not name the venv's Python, $py"
           }
 
-      # 5. The page link of a build (step 1's) opens with its token and is refused without it.
+      # 5. The page link of a build's model (step 1's), from `cad viewer --json`, opens with its token and is refused without it.
       - name: The page link and its token
         shell: powershell
         timeout-minutes: 5
         run: |
           . "$env:RUNNER_TEMP\e2e.ps1"
-          $out = Get-Content "$env:RUNNER_TEMP\box-output.txt" -Raw
-          if ($out -notmatch '(?m)^\s*view:\s+(http://\S+\?token=\S+)') { Fail "the build printed no view: link with a token" }
-          $link = $Matches[1]
+          Set-Location (Join-Path $env:RUNNER_TEMP 'models\box')
+          $r = Invoke-Cad viewer --json box.xbf
+          if ($r.Code) { Fail "cad viewer --json box.xbf exited $($r.Code)" }
+          $link = ([string]$r.Text | ConvertFrom-Json).documents[0].url
+          if ($link -notmatch '^http://\S+\?token=\S+$') { Fail "cad viewer --json box.xbf gave no page link with a token" }
           $bare = $link -replace '\?token=.*$', ''
           Write-Host "page: $bare (token elided)"
           $page = Invoke-WebRequest -Uri $link -UseBasicParsing -ErrorAction Stop

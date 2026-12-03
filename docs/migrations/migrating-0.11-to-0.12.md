@@ -31,6 +31,8 @@ while that server runs.
 - **A document lives while its file does.** With a model's `.xbf` gone, its id names nothing, and
   running its script writes the file again. The states `unsaved` and `detached` are gone, and no
   message names a command that builds a document again.
+- **A run starts no viewer and prints no page link**: it builds, writes each model's `.xbf` and prints its `id:`.
+  `cad viewer FILE` (or `cad viewer <id>`) starts the viewer where none runs and opens that model's page.
 - **`cad delete` is removed.** It is answered as any unknown command is: it has no replacement to name. cad has
   no copy of a document to delete: to be rid of one, delete its file.
 - **A run takes a model from its `.xbf` whenever the file holds the model's key**, whoever wrote

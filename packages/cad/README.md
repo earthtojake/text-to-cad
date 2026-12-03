@@ -40,7 +40,7 @@ if __name__ == "__main__":
 ```
 
 ```bash
-cad run arm.py                              # builds it in the engine's warm worker, printing what it wrote and its page
+cad run arm.py                              # builds it in the engine's warm worker, printing what it wrote and its id
 cad export arm.xbf arm.3mf --tolerance 0.01 # a translation of the document it wrote: the format is the suffix's
 cad export arm.xbf arm.glb                  # one destination a command, as cp takes one
 cad snapshot arm.xbf arm.png                # a still of it, drawn in software
@@ -317,8 +317,8 @@ renumbers the list and every citation in the same change.
 19. **A worker per script, one viewer per computer; a tab selects a document at `/<id>`.** *Every
     document.* A script's library starts its worker or joins the one alive, and builds in its own process
     where none can run (**A script's worker**). The viewer is started, detached and never waited for, by
-    `cad mcp`, `cad viewer`, `cad run` and the kept `cad server start`; a newer release's start replaces an
-    older viewer, forward only. Kernel work runs in a worker or in
+    `cad mcp`, `cad viewer` and the kept `cad server start`, and by no run (`cad run` is headless); a newer release's
+    start replaces an older viewer, forward only. Kernel work runs in a worker or in
     the command that asked, never in the viewer. An id is found from its path alone (the engine's
     **Architecture** and **Starting and updating**).
 20. **Operations on documents are the verbs the CLI exposes; process control is the CLI's alone.**
