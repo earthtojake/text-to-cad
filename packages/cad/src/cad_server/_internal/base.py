@@ -1,15 +1,14 @@
 """The base: the one environment models and the engine's kernel processes run in.
 
-The ``cad`` distribution's required dependencies are the core -- the server, the ``cad`` command, the CAD
-Viewer's server --, and the CAD kernel (OCP, build123d and the rest) is its ``build123d`` extra. So an
-installation of the core runs no model itself: the server makes one environment per release, the base, and every
-process that loads the kernel starts from it -- the program ``cad run`` runs, its worker, and the engine's own
-kernel processes (the standby, the documents worker, the meshing and reading pools, the checks processes:
-``kernel``, which the engine is handed as ``cad.engine.places.KERNEL``). The engine's standby stands once it
-exists (``Making.made``), never before.
+The ``cad`` distribution's required dependencies are the core -- the ``cad`` command, the viewer and the CAD
+app --, and the CAD kernel (OCP, build123d and the rest) is its ``build123d`` extra. So an
+installation of the core runs no model itself: cad makes one environment per release, the base, and every
+process that loads the kernel starts from it -- the program ``cad run`` runs, its worker, an export only the kernel
+writes (``cad.engine.api.KERNEL``), and the meshing and reading pools of the viewer and the CAD app (``kernel``,
+which they hand the engine as ``cad.engine.places.KERNEL``).
 
-- **What it is**: ``cad[build123d]`` at the server's release -- or the source tree, or the wheel, it was
-  installed from (``Installation.requirement``) --, made with the person's uv (``find_uv``), on the server's own
+- **What it is**: ``cad[build123d]`` at cad's release -- or the source tree, or the wheel, it was
+  installed from (``Installation.requirement``) --, made with the person's uv (``find_uv``), on cad's own
   Python, unless that is a line newer than the
   one this release runs on (``cad_server._internal.launch.PYTHON``): ``uv tool install cad`` takes whatever Python
   uv finds that meets ``requires-python``, which has no upper bound, and the kernel's wheels come for a new line
@@ -20,7 +19,7 @@ exists (``Making.made``), never before.
   ``pip install 'cad[build123d]==<release>'``, a checkout's development environment) is its own base, and none is
   made.
 - **The key** digests the release, where it installs from, the Python line the base is made on and the platform
-  (``_inputs``) -- never where cad is installed: a server started from one place (uvx's cache, as an agent app
+  (``_inputs``) -- never where cad is installed: a cad started from one place (uvx's cache, as an agent app
   starts it) makes the base that a ``cad`` installed elsewhere (uv's tool folder) of the same release on the same
   Python line then finds and uses. A ``cad`` on another line (pip on a system 3.12) makes its own.
 - **The marker**, ``cad-env.json``, written last, makes it complete: a later use reads the marker
@@ -32,14 +31,11 @@ exists (``Making.made``), never before.
 - **A cooldown keeps nothing of cad's own out**: where a cutoff of the person's uv settings (``exclude-newer``) leaves
   out cad's release itself -- the one this computer runs already -- uv is asked again with it lifted for cad alone
   (``LIFT``), every other package still under it.
-- **Made on first need**, never ahead of it: nothing makes it at install or at the server's start. Every need
-  goes to the server's one making (``MAKING``, ``Making.follow``): the start of a kernel process (``kernel``: a
-  build's worker, a view or an operation that reads a STEP or an xbf or meshes one), and a command's ask over the
-  door (``ensure``'s ``engine``: ``cad run``, an integration's command), which, in an agent's sandbox, could not
-  write the cache folder. Whoever waits hears each line of the making as it comes, from its first: the command
-  that asked and one that asks meanwhile, and the request whose kernel process waits on it (``TOLD``, which the
-  server sets for each request it serves). With no server running, a command that needs it made says the
-  server's one line (``client.NotRunning``): nothing but the server makes it.
+- **Made on first need**, never ahead of it: nothing makes it at install or at a start. A command that needs it
+  (``cad run``, an integration's command, an export only the kernel writes) makes it itself (``ensure``), saying
+  each line of the making as it comes. The viewer and the CAD app make it for their pools in the background
+  (``MAKING``, ``Making.follow``: ``kernel``), each line said to the request whose pool waits on it (``TOLD``, which
+  the viewer sets for each request it serves).
 - **A failed making is remembered** by the engine, in memory alone (``Making.remembered``): its kernel
   processes are told the failure at once rather than making the base again on every request, until a
   failure that can clear by itself has waited (``PASSING``, ``RETRY_SECONDS``), a ``cad run`` asks for the

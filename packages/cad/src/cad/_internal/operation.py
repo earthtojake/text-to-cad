@@ -1,18 +1,18 @@
 """``python -m cad._internal.operation``: one operation of a document type, or of an integration on a file of
-its tool's own, run for the server's command in an environment of the library that holds the integration the
+its tool's own, run for the ``cad`` command in an environment of the library that holds the integration the
 operation needs.
 
-The ``cad`` command runs in the server's environment, which holds no integration but the ones it was
+The ``cad`` command runs in its installation's environment, which holds no integration but the ones it was
 installed with; an operation that needs another (a 3D type's ``dfm``: a mesh's the trimesh integration's,
 a STEP's, an xbf's, a model's and a DXF's build123d's; a board's ``drc``, the kicad integration's) runs
-here instead, in the environment the server made for that integration (``cad[<integration>]`` at its own
+here instead, in the environment cad made for that integration (``cad[<integration>]`` at its own
 release). It reads one request on stdin -- ``{"type", "operation", "args", "kwargs"}``, plain JSON -- calls
 the type's operation (``cad._internal.verbs.operation``, what ``cad.<type>.<operation>`` is an alias of, saying
 nothing of being deprecated) or an integration's own (``type`` its name: ``cad.mujoco.check``) with
 ``(*args, **kwargs)``, and writes one line on stdout: ``{"result": ...}``, the result
 dataclass as data (a ``Path`` as text), or ``{"error": ...}``, the exception's words, with ``"reason"``
 where the exception is the caller's mistake rather than the work's (``REASONS``: an argument refused by name
-``invalid_argument``, a document the engine does not hold ``not_found``), so the server's command says it
+``invalid_argument``, a document the engine does not hold ``not_found``), so the ``cad`` command says it
 as its own call would (exit 2), not as a failure. Anything else the operation says goes to stderr, untouched.
 
 One more job is the library's own: ``{"job": "export", "order"}``, an export a process with no kernel asks of the

@@ -6,9 +6,8 @@ document's file in its own process. What it knows of a model a live worker holds
 (``cad_server.engine.live``), and what it asks of one (its parameters, a preview at other values, what made an
 element) it asks of that worker at its door.
 
-It serves documents over HTTP (``serve``: the viewer's page and the CAD app's ``/mcp``), each file read with the
-native reader and held under one memory budget (``serve.memory_budget``, ``CAD_ENGINE_MEMORY_MB``; past it, or on
-the system's memory-pressure signal, what is held is evicted: ``serve.Server.trim``). It is never stopped by a
+It serves pages over HTTP (``serve``: the viewer's page and the CAD app's ``/mcp``), which read each document's
+files themselves: it reads, meshes and holds no document. It is never stopped by a
 timer: it stops on ``cad stop`` (or a terminate), on cad's own update, when its door is gone and no one can reach
 it (``tend``), and with the machine. Every ``TEND_SECONDS`` it looks after cad's hourly check for a newer release and
 what follows an update (``tend``). Its ``status`` says how many pages it serves are in view (``visible``), which cad's

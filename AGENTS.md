@@ -11,11 +11,11 @@ before a change. Keep it that short. Detail belongs in the document a row below 
 | Path | What it is |
 |---|---|
 | `skills/` | The product: eight agent skills, each a `SKILL.md` and its references. They ship in the plugin as they are |
-| `packages/cad/` | The one Python distribution, `cad`: the library (`src/cad`), the server and the `cad` command (`src/cad_server`, with the plugin's install in the agent apps in `plugin/`), and the CAD app agent apps start, served over stdio (`src/cad_mcp`) |
+| `packages/cad/` | The one Python distribution, `cad`: the library (`src/cad`), the viewer and the `cad` command (`src/cad_server`, with the plugin's install in the agent apps in `plugin/`), and the CAD app agent apps start, served over stdio (`src/cad_mcp`) |
 | `packages/cad-occt/` | `cad-occt`, its own distribution: the C++ core on OCCT that reads a kernel file, built into the page's WebAssembly modules and a native library the Python package `cad_occt` loads; versioned by OCCT's release (its own `VERSION`) |
 | `packages/aliases/` | The distribution's earlier names (`cad-server`, `cad-mcp`, `cadgen`): wheels of metadata that require `cad` |
 | `packages/core/`, `packages/ui/` | Shared JavaScript: `@cad/core` (no React) and `@cad/ui` (the viewer's components) |
-| `apps/web/` | The viewer's React client, which the server serves |
+| `apps/web/` | The viewer's React client, which the viewer serves |
 | `apps/mcp/` | The CAD app the Codex app shows as tabs |
 | `apps/docs/`, `apps/api/` | The site, texttocad.dev (the homepage, and the documentation under `/docs`: a page per skill, the references generated from the code, and `docs/`'s install and migration guides shown as they are), and `api.texttocad.dev` (the version feed, analytics and a failed install's one report) |
 | `apps/share/` | `cad.fun`, the share service: a Cloudflare Worker that keeps a shared document's files (the file and its assets, and a model's source), encrypted, for 7 days, and serves the viewer that opens them and the files as a zip |
@@ -32,7 +32,7 @@ Read the one document for what you are changing, then the link it gives you. Not
 | Changing | Read first |
 |---|---|
 | A skill | [Writing a skill](docs/contributing/writing-a-skill.md) |
-| The library, the server or the `cad` command | [The design laws](packages/cad/README.md#the-design-laws), then the mechanism: the [engine](packages/cad/src/cad_server/engine/README.md) (an index: read the one page it points you to), the [server](packages/cad/src/cad_server/README.md) or the [transport](packages/cad/src/cad_mcp/README.md) |
+| The library, the viewer or the `cad` command | [The design laws](packages/cad/README.md#the-design-laws), then the mechanism: the [engine](packages/cad/src/cad_server/engine/README.md) (an index: read the one page it points you to), the [viewer and the command](packages/cad/src/cad_server/README.md) or the [transport](packages/cad/src/cad_mcp/README.md) |
 | A document type or an integration | [Adding a document type](docs/contributing/adding-a-document-type.md), [adding an integration](docs/contributing/adding-an-integration.md) |
 | An environment variable | Prefer not to add one: an option carries one call's input and a setting a person's choice. A variable is for what a process must know before it starts |
 | The viewer or shared JS | [apps/web](apps/web/README.md), [packages/ui](packages/ui/README.md) (its [design system](packages/ui/docs/design-system.md) binds the tokens, the two scales, the components and touch; its [viewer layout](packages/ui/docs/viewer-ux.md), what goes where and why, and the patterns), [packages/core](packages/core/README.md) |
@@ -72,7 +72,7 @@ Read the one document for what you are changing, then the link it gives you. Not
   a person's behalf change only with a person's explicit approval.
 - A skill runs plain `cad` commands with no version, installs nothing, ships no scripts and imports no
   other skill.
-- Claude Code, Codex and Cursor are first-class: a change to the skills, the plugin, the server or the
+- Claude Code, Codex and Cursor are first-class: a change to the skills, the plugin, the viewer or the
   CAD app keeps all three working.
 
 **Code**
@@ -91,7 +91,7 @@ Read the one document for what you are changing, then the link it gives you. Not
 **Tests**
 
 - Every test runs in CI; one that no job runs is wired in or deleted. No manual-only gates.
-- A test makes its own fixtures in a temporary folder with its own server. It never reads `models/`, but a
+- A test makes its own fixtures in a temporary folder with its own viewer. It never reads `models/`, but a
   policy test may read a source file tracked there.
 - Test a contract once, at the cheapest level that exercises the real path. Await the condition,
   never a fixed sleep. A flaky test is fixed or deleted, never retried.
@@ -115,10 +115,10 @@ Read the one document for what you are changing, then the link it gives you. Not
 ```bash
 uv sync                      # the Python environment, from uv.lock
 npm ci                       # the JavaScript workspaces
-scripts/bundle/bundle.sh     # the viewer and CAD app pages the server serves (needed to open a model's page)
+scripts/bundle/bundle.sh     # the pages the viewer serves, its own and the CAD app's (needed to open a model's page)
 ```
 
-Run a server of your own, never one you did not start, with these set in every command:
+Run a viewer of your own, never one you did not start, with these set in every command:
 
 ```bash
 export CAD_ENGINE_DIR=$PWD/tmp/cad/engine CAD_STATE_DIR=$PWD/tmp/cad/state \

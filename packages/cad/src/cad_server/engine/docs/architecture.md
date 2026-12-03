@@ -8,7 +8,7 @@ joins the one that runs, and returns its URL. It is implemented in `service.py`,
 worker is a process of the script's own, holding its memo and live kernel objects, found through the record on disk
 (**The workers and the viewer**), and the viewer reads what the workers hold from that record alone (law 19). Every
 document is at `/<id>`; a built model's id is its `.xbf`'s.
-The viewer takes its HTTP application -- the viewer's and the CAD app's -- from the server's
+The viewer takes its HTTP application -- the viewer's and the CAD app's -- from `cad_server`'s
 composition root (`service.HTTP_FACTORY`, `cad_server._internal.engine_host`); the library's engine imports
 no application module. Beside the library's own dependencies (numpy) it imports the `build123d`
 extra's -- OCP, build123d, bd_materials, threejs_materials, Pillow (the renderer's rasteriser) and

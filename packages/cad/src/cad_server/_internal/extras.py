@@ -33,11 +33,10 @@ unrelated ``cad`` 1.x is never resolved.
 requirements file is now (``fingerprints``): an edit to a local package is another environment, said in the line
 that makes it; an editable folder is keyed by its metadata alone, its code read as it is; a lock, a project's
 ``pyproject.toml`` and a uv configuration by their contents. The spec of the build123d integration alone, on the
-server's Python, is the base's own (``Spec.default``): ``ensure`` and ``making`` give the base for it.
+cad's own Python, is the base's own (``Spec.default``): ``ensure`` and ``making`` give the base for it.
 
-**Making one** (``ensure``): by the server -- outside any sandbox, its lines followed as it makes it (``{"op":
-"base", "key", "spec"}``, ``making``), never by the command, which with no server running says the server's one
-line -- with uv, as the base is made (``base.make``: offline first, from uv's cache, the base's link mode,
+**Making one** (``ensure``): by the command that needs it, its lines said as it makes it, with uv, as the base is
+made (``base.make``: offline first, from uv's cache, the base's link mode,
 find-links and index settings, a lock for one maker, the marker written last). After uv installs it, the distributions it holds
 are read: one of an integration it was not given (``build123d``, pulled in by a package that depends on
 it) adds that integration's extra, and uv resolves again, so cad's pins decide its version. Once made it is

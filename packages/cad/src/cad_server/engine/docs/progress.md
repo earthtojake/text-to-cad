@@ -99,15 +99,15 @@ terminal, nothing piped (`api.export(progress=)`, `api.snapshot(progress=)` and
 snapshot's frames are the request's, never its document's build: no page is woken by them.
 
 **The page's stream.** A page's event stream (`GET /api/events`, **Wire format**) says a document's files' changes
-as its `document` events, whoever wrote them. Its `build` events, `{"id", "state", "progress", "failure"}`, say a
-STEP's own **import** alone, and the document's read says the same as its `build`: a STEP the
-engine's own reads (an inspection, a snapshot) first read is parsed in a reader process (**The server**), and while
-that runs the viewer says where it is on the same channel (`Server.importing`): frames of kind `import`, `read`
-while the reader parses the file (its detail `<name> (<size>)`), then `collect` with `done` of `total` as the parts'
-shapes are collected (the reader writes its counts to a file the server reads every quarter second while it waits),
-`idle` once the document is in, or `failed` with the reader's error. A page reads a STEP itself, as it reads an
-`.xbf`, so its open reads nothing and waits on no import.
-A file's version is its state (its inode, size, modification time and, but on Windows, change time: `ids.stamp`): the server
+as its `document` events, whoever wrote them. Its `build` events, `{"id", "state", "progress", "failure"}`, and the
+document's read's `build` carry what a `Server`'s own reads say of a STEP's **import** (`Server.importing`): a STEP
+the engine's own reads (an inspection, a snapshot) first read is parsed in a reader process, and while that runs the
+asking process's `Server` holds frames of kind `import`, `read` while the reader parses the file (its detail
+`<name> (<size>)`), then `collect` with `done` of `total` as the parts' shapes are collected (the reader writes its
+counts to a file the asking process reads every quarter second while it waits), `idle` once the document is in, or
+`failed` with the reader's error. The viewer reads no document, so its pages hear none: a page reads a STEP itself,
+as it reads an `.xbf`, so its open reads nothing and waits on no import.
+A file's version is its state (its inode, size, modification time and, but on Windows, change time: `ids.stamp`): the viewer
 looks at them each time the file is asked for and at least twice a second while a page's stream names it (by the
 engine's one watcher), and the page reads the file again when they changed -- whatever program wrote it, a model's run writing
 the xbf it declares among them: no run sends a file's page anything (**Document lifetime**).

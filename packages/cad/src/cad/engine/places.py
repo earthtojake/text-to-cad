@@ -679,7 +679,7 @@ CREATE_BREAKAWAY_FROM_JOB = getattr(subprocess, "CREATE_BREAKAWAY_FROM_JOB", 0x0
 
 
 def windowless() -> dict[str, Any]:
-    """How the engine starts a process -- a worker, a reader, a checks process -- on Windows: with
+    """How the engine starts a process -- a worker, a reader, a check's process -- on Windows: with
     a console of its own and no window (``CREATE_NO_WINDOW``); elsewhere as it is. A console program
     started with no console gets a new one, with a window (#597): a window per process, open as long
     as it lives, and closing one ends it."""
@@ -1030,13 +1030,11 @@ def bytecode_tag() -> str:
     return hashlib.sha256(material.encode()).hexdigest()[:12]
 
 
-# The environment every process of the engine's that loads the kernel runs in -- a model's worker (but
-# one a script names its own Python for: ``contract.interpreter``), the standby, the documents worker,
-# the meshing and reading pools -- as the server makes it
+# The environment the engine's meshing and reading pools run in, as the viewer and the CAD app have it made
 # (``cad_server._internal.base.kernel``: the installation's base): ``KERNEL(make)`` answers
 # ``{"python", "prefix", "path", "own"}``, or None when it is not made and ``make`` is false, and raises,
-# saying why, when it cannot be made. None (no server in this process: a model's own process, a worker):
-# this interpreter's own (``kernel``).
+# saying why, when it cannot be made. None (no ``cad`` program in this process: a model's own process, a
+# worker): this interpreter's own (``kernel``).
 KERNEL: Callable[[bool], dict[str, Any] | None] | None = None
 
 

@@ -2,9 +2,8 @@
 
 A part is meshed once per geometry key, wherever it is placed, from its shape bytes
 (``Source.shape_data``) at the engine's one tolerance (``engine.mesh``), and held in the
-process's mesh cache -- the one the viewer serves from (``serve.MESHES``): a worker's
-patch, its exports and a snapshot it draws all take a key's buffer from there, so a part
-the build meshed for the viewer is not meshed again for a GLB. An export's own tolerance or angle
+process's mesh cache (``serve.MESHES``), so a part one process writes to more than one mesh
+file is meshed once. An export's own tolerance or angle
 (``View.tolerance``, ``View.angle``: a GLB's, an STL's or a 3MF's) meshes each part again to within it,
 for that file alone: the cache holds the engine's tolerance and nothing else. A source that holds its
 parts' meshes already (``Source.meshes``: cad-occt's reference conversion of a mesh file) is not meshed,
