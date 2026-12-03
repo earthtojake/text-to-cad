@@ -216,8 +216,8 @@ def unknown_op(answer: Any) -> bool:
 
 
 class App:
-    """This process's router (``http_app.CadApp``) over a reader of documents of its own (``serve.Server``, no port:
-    nothing listens), and what its sessions share: the app's usage recorder, the sidebar's views (``sidebar.json``),
+    """This process's router (``http_app.CadApp``) over a record of the documents its pages show (``serve.Server``, no
+    port: nothing listens; it reads no document), and what its sessions share: the app's usage recorder, the sidebar's views (``sidebar.json``),
     the leases its views hold on live workers (under ``mcp-<pid>``) and the web viewer's pages, which the viewer service
     serves (``launch``, ``in_browser``, ``browser_opened``)."""
 

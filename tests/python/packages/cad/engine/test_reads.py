@@ -422,7 +422,7 @@ class Reads(unittest.TestCase):
                 text = str(refused.exception)
                 self.assertTrue(text.startswith("no native reader of kernel files in this install ("), text)
                 self.assertIn(said, text)
-                self.assertTrue(text.endswith("the server refuses every read of an .xbf or a STEP and every still of a "
+                self.assertTrue(text.endswith("cad refuses every read of an .xbf or a STEP and every still of a "
                                               "DXF, and the viewer's page still reads them itself"), text)
                 self.assertNotIn(path.name, text)
                 with self.assertRaises(serve.NoNativeReader) as drawing:  # a DXF's still, in the same words
@@ -457,7 +457,7 @@ class Reads(unittest.TestCase):
                         ignore=shutil.ignore_patterns("__pycache__"))
         package = tree / "python" / "cad_occt" / "__init__.py"
         made = tree / "dist" / real.name
-        ending = ("the server refuses every read of an .xbf or a STEP and every still of a DXF, and the viewer's page "
+        ending = ("cad refuses every read of an .xbf or a STEP and every still of a DXF, and the viewer's page "
                   "still reads them itself")
         for case in ("does not load", "another ABI"):
             with self.subTest(case):
