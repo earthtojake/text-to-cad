@@ -16,7 +16,7 @@ ezdxf (build123d's own DXF library, which the DXF export writes and checks a dra
 holds each extra's list (law 3). The application serves the built
 viewer's one page on that listener, every document at `/<id>`. Document routes run in
 process, with no network relay. Kernel reads, a DXF's read for its still, topology, poses and meshes run in
-reader/mesh subprocesses, through cad-occt's library (**The pools**); even an inline-mesh request stays outside the
+reader/mesh subprocesses, through cad-occt's library (**The readers**); even an inline-mesh request stays outside the
 viewer. The viewer's own process imports no kernel and loads no cad-occt library: its installation may have no kernel
 (the wheel's core), and every process that loads the kernel -- a model's worker, a command that exports, inspects,
 checks or draws a file -- or cad-occt's library -- the meshing and reading pools -- runs in an environment that has

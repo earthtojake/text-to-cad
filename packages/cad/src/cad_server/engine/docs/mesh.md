@@ -12,7 +12,7 @@ in corners) and FreeCAD's angular deflection of 28.5 degrees, both absolute
 deflection; every other knob stays at its default). `BRepMesh_IncrementalMesh`
 is used as it is: no check before it, no second pass, no finer retry, no other
 tessellator. This is the engine's mesh, which a snapshot and a mesh export draw. The engine's server meshes a part
-with cad-occt (`cad_occt`, **The pools**), whose native library runs this mesher by this rule on the same OCCT
+with cad-occt (`cad_occt`, **The readers**), whose native library runs this mesher by this rule on the same OCCT
 release and answers the kernel's buffer byte for byte; an export and a worker drawing a document itself mesh with the
 kernel. A page meshes a kernel document itself, in the browser, with cad-occt's WebAssembly build of the same mesher
 and the same constants (**Wire format**), so the two agree to within a few triangles of a large part, and no buffer
@@ -78,7 +78,7 @@ refinement missing symmetric extrema (`BRepBndLib.AddOptimal`); analytic surface
 shapes without faces still use `AddOptimal`. A failed distance measurement is an error.
 
 What the kernel measures of an element is asked for, never extracted ahead (a page measures it in the browser), and
-answered by cad-occt from the part's shape bytes, in a pool process (**The pools**):
+answered by cad-occt from the part's shape bytes, in a pool process (**The readers**):
 `serve.py`'s `/api/doc/<id>/part/<key>/face/<ordinal>`, as `cad inspect` asks it through the door, is its
 area, centroid, surface type, exact bounding box and `BRepCheck` verdict (and a round face's radii), and
 whether the part's tessellation has it (`meshed`: null while the part is not meshed --

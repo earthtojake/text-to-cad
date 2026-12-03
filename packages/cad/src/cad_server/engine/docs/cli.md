@@ -326,7 +326,7 @@ tests' seam, so a suite holds or frees a default of its own and never touches th
 `CAD_ENGINE_MEMO=0` turns memo hits off. `CAD_ENGINE_MESH=processes|inline`
 picks how parts are meshed. The default, `processes`, uses a warm pool of
 processes started with the first inspection's facts or snapshot, each handed one part's shape as bytes,
-largest first, meshed by cad-occt (**The pools**). `inline` meshes one part at a time over the kernel's own threads,
+largest first, meshed by cad-occt (**The readers**). `inline` meshes one part at a time over the kernel's own threads,
 in a kernel process (a worker drawing a document itself). Python
 threads add nothing, because the kernel's mesher holds the interpreter's lock.
 
