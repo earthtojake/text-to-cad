@@ -469,15 +469,15 @@ def unchecked(shapes: Iterable[Any]) -> Iterator[None]:
         TopExp.MapShapes_s(shape, mapped)
         find = mapped.FindKey
         for ordinal in range(1, mapped.Extent() + 1):
-            tshape = find(ordinal).TShape()
-            if tshape.Checked():
-                tshape.Checked(False)
-                cleared.append(tshape)
+            sub = find(ordinal)  # its TShape's flag, read and set through the shape: no TShape handed to Python
+            if sub.Checked():
+                sub.Checked(False)
+                cleared.append(sub)
     try:
         yield
     finally:
-        for tshape in cleared:
-            tshape.Checked(True)
+        for sub in cleared:
+            sub.Checked(True)
         for tshape in held:
             tshape.Free(False)
 
