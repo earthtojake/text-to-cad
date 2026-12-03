@@ -1205,6 +1205,12 @@ class DefaultPrinterTest(unittest.TestCase):
                         refused()
                     self.assertNotIn("--printer", str(raised.exception))
 
+    def test_a_default_in_the_home_folder_is_read_from_it(self) -> None:
+        path = self.threemf(self.SETTINGS)
+        home = {"HOME": str(path.parent), "USERPROFILE": str(path.parent)}
+        with mock.patch.dict(os.environ, {"CAD_PRINTER": f"~/{path.name}", **home}):
+            self.assertEqual(self.options()["build_volume"], "256x256x250")
+
     def test_a_technology_that_is_not_fdm_ignores_it(self) -> None:
         with self.named(self.root / "gone.3mf"):
             for technology in ("sla", "sls"):
@@ -1221,6 +1227,7 @@ class DefaultPrinterTest(unittest.TestCase):
     def test_a_check_of_another_process_reads_nothing(self) -> None:
         with self.named(self.root / "gone.3mf"):
             self.assertIsNone(manufacturing.default_printer("step", "cnc", {}))
+            self.assertIsNone(manufacturing.default_printer("step", None, {}))  # refused for no process instead
             self.assertIsNone(manufacturing.default_printer("dxf", None, {}))
             self.assertIsNone(manufacturing.default_printer("stl", "printing", {"printer": "x.3mf"}))
             resolved = manufacturing.options("step", "cnc", {"axes": 3, "material": "aluminum"})

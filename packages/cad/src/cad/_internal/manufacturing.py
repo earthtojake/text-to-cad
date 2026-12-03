@@ -308,7 +308,8 @@ def default_printer(document_type: str, process: str | None, given: dict[str, An
     if process is None and len(processes_for(document_type)) == 1:
         process = processes_for(document_type)[0]
     if (given.get("printer") is not None or given.get("technology") not in (None, "fdm")
-            or process not in (None, "printing") or (process is None and document_type not in BREP_TYPES)):
+            or process not in (None, "printing")
+            or (process is None and (document_type == "step" or document_type not in BREP_TYPES))):
         return None
     from cad._internal.dfm.printing import default_printer as read
 

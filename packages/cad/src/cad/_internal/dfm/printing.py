@@ -578,7 +578,7 @@ def default_printer() -> dict[str, Any] | None:
     named = os.environ.get(DEFAULT_PRINTER)
     if not named:
         return None
-    return printer_settings(os.path.abspath(named), named_by=DEFAULT_PRINTER)
+    return printer_settings(os.path.abspath(os.path.expanduser(named)), named_by=DEFAULT_PRINTER)
 
 
 def _round_bed_radius(points: list[tuple[float, ...]]) -> float | None:

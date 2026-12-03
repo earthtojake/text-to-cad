@@ -162,6 +162,25 @@ class KeptResultTest(unittest.TestCase):
                 manufacturing.through_engine("xbf", source, None, {}, False)
             self.assertNotIn("printer_settings", check.call_args.args[1])
 
+    def test_with_no_engine_a_declared_check_is_measured_against_the_default_printer(self) -> None:
+        import cad
+        from cad._internal import dfm, manufacturing
+        from cad.build123d import _dfm_check
+        from cad.engine import api
+
+        with tempfile.TemporaryDirectory() as folder:
+            printer, source = Path(folder) / "printer.json", Path(folder) / "part.xbf"
+            printer.write_text(json.dumps({"printable_area": ["0x0", "250x200"], "printable_height": "200"}),
+                               encoding="utf-8")
+            source.touch()
+            with mock.patch.dict(os.environ, {"CAD_PRINTER": str(printer)}), \
+                    mock.patch.object(api, "check", side_effect=api.Unreached("no engine here")), \
+                    mock.patch.object(manufacturing, "_watched", side_effect=manufacturing._measured_here), \
+                    mock.patch.object(_dfm_check, "measure_declared",
+                                      side_effect=dfm.Unmeasured("stub", "measured elsewhere")) as declared:
+                cad.xbf.dfm(source)
+        self.assertEqual(declared.call_args.kwargs["printer_snapshot"]["volume_mm"], [250, 200, 200])
+
     def test_a_check_is_kept_by_its_document_version_and_its_options(self) -> None:
         import build123d as bd
 
