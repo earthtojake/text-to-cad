@@ -205,7 +205,7 @@ RULES: tuple[Rule, ...] = (
     # (packages/libcad/README.md names it), so a change to that code runs it too. Its suite and runner are that job's
     # alone. cad requires libcad: whatever runs the packages reads every kernel file through its library, the wheels
     # carry it and the page reads every model with its module, so a change to the package runs all of that too.
-    Rule(("scripts/test/test-libcad.sh", "tests/python/packages/cad/libcad/**"), select(flags=["libcad"]), final=True),
+    Rule(("scripts/test/test-libcad.sh", "tests/python/packages/libcad/**"), select(flags=["libcad"]), final=True),
     Rule(("packages/libcad/**",), PACKAGE_CONSUMERS | select(flags=["libcad"])),
     Rule(("packages/cad/src/cad/_libcad/**",), select(flags=["libcad"])),  # its loader, which cad carries
     Rule(("packages/libcad/licenses/**",), select(flags=["web_client"])),  # the viewer's asset script ships them

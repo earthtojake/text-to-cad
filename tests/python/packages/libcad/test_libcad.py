@@ -26,7 +26,7 @@ from unittest import mock
 
 import cad._libcad
 
-REPO = Path(__file__).resolve().parents[5]
+REPO = Path(__file__).resolve().parents[4]
 FIXTURES = REPO / "packages" / "libcad" / "tools" / "fixtures"
 MODELS = ("solid", "fixture")
 THREADS = 8

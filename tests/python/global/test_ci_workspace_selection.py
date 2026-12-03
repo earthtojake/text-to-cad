@@ -108,7 +108,7 @@ class EveryTestRunsInCI(unittest.TestCase):
             r"^tests/python/packages/kicad/(.*/)?test_[^/]*\.py$",       # test-kicad.sh
             r"^tests/python/packages/fea/(.*/)?test_[^/]*\.py$",         # test-fea.sh
             r"^tests/python/packages/blender/(.*/)?test_[^/]*\.py$",     # test-blender.sh
-            r"^tests/python/packages/cad/libcad/test_[^/]*\.py$",          # test-libcad.sh
+            r"^tests/python/packages/libcad/test_[^/]*\.py$",          # test-libcad.sh
             r"^tests/python/skills/[^/]+/(.*/)?test_[^/]*\.py$",         # test-python.sh skills
             r"^tests/python/global/test_[^/]*\.py$",                     # test-global.sh
             r"^tests/browser/viewer-e2e\.mjs$",                          # test-viewer-browser.sh
@@ -676,7 +676,7 @@ class ChangesRunWhatCanBreak(unittest.TestCase):
             # cad requires libcad: what runs the packages, and libcad's own job. Its suite is that job's alone.
             "packages/cad/src/cad/_libcad/__init__.py": packages | jobs_on("libcad"),
             "packages/libcad/src/occt/abi.cpp": packages | jobs_on("libcad"),
-            "tests/python/packages/cad/libcad/test_libcad.py": jobs_on("libcad"),
+            "tests/python/packages/libcad/test_libcad.py": jobs_on("libcad"),
             # A runner runs what it feeds.
             "scripts/test/test-js.sh": jobs_on("core_js", "web_ui", "web_client", "mcp"),
             "scripts/test/test-floor.sh": jobs_on("floor"),

@@ -21,7 +21,7 @@
 # and each STEP written as an .xbf (cad_xbf) by the native build, the bytes `cad export FILE.step OUT.xbf` writes, and by
 # the module (tools/xbfs.mjs), which the native build reads back to the same structure, its parts' keys aside. And
 # the package as it ships: its wheel installed into a fresh environment, which answers a document there; its own unit
-# tests (tests/python/packages/cad/libcad/) against the library it installed; and that library held to the native build
+# tests (tests/python/packages/libcad/) against the library it installed; and that library held to the native build
 # as the module is, by the same bars. The module, the native build on the engine's kernel (tools/native.sh) and the
 # wheel (scripts/wheel.sh, the library inside) are built first (packages/libcad/README.md says how; CI's libcad
 # job builds them). Without WHEEL, the module alone is held (a cad release's publish job, which ships it and not the
@@ -102,7 +102,7 @@ print(f"libcad {cad._libcad.__version__} (OCCT {cad._libcad.OCCT_VERSION}) answe
   LIBRARY=$(env -u PYTHONPATH "$VENV_PYTHON" -I -c 'import cad._libcad; print(cad._libcad.library())')
   SITE=$(env -u PYTHONPATH "$VENV_PYTHON" -I -c 'import cad._libcad, pathlib; print(pathlib.Path(cad._libcad.__file__).parent.parent)')
   echo "==> libcad's unit tests, on the library it installed"
-  PYTHONPATH="$SITE:$PYTHONPATH" "$PYTHON_BIN" -m unittest -v tests/python/packages/cad/libcad/test_libcad.py
+  PYTHONPATH="$SITE:$PYTHONPATH" "$PYTHON_BIN" -m unittest -v tests/python/packages/libcad/test_libcad.py
 fi
 
 echo "==> the engine's answers"

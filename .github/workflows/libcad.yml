@@ -33,7 +33,7 @@ on:
     paths:
       - packages/libcad/**
       - packages/cad/src/cad/_libcad/**
-      - tests/python/packages/cad/libcad/**
+      - tests/python/packages/libcad/**
       - .github/workflows/libcad.yml
       - .github/actions/libcad-wasm/**
       - .github/actions/libcad-native/**
@@ -42,7 +42,7 @@ on:
     paths:
       - packages/libcad/**
       - packages/cad/src/cad/_libcad/**
-      - tests/python/packages/cad/libcad/**
+      - tests/python/packages/libcad/**
       - .github/workflows/libcad.yml
       - .github/actions/libcad-wasm/**
       - .github/actions/libcad-native/**
@@ -311,7 +311,7 @@ jobs:
         timeout-minutes: 10
         env:
           CAD_OCCT_FIXTURES: tmp/ci/fixtures
-        run: '"$VENV_PYTHON" -m unittest -v tests/python/packages/cad/libcad/test_libcad.py'
+        run: '"$VENV_PYTHON" -m unittest -v tests/python/packages/libcad/test_libcad.py'
 
       - name: Answer every fixture
         timeout-minutes: 10

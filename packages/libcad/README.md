@@ -125,7 +125,7 @@ Measured on the fixtures' STEPs and a large robot's (249 parts, 363 instances, 2
 each part made direct and keyed by its shape bytes read back, its name, colour, materials and element names, colours
 and materials, the parts and assemblies in the tree's order, the writer record naming the release the host gives
 (`0+unknown` for none; a release is at most 64 of `[0-9A-Za-z.+-]`), saved unchecked with the creation date cad
-fixes. An `.xbf` is refused: its `.xbf` is its own file. Held by `tests/python/packages/cad/libcad/test_libcad.py`
+fixes. An `.xbf` is refused: its `.xbf` is its own file. Held by `tests/python/packages/libcad/test_libcad.py`
 and `scripts/test/test-libcad.sh` (the module's, by `tools/xbfs.mjs`, against the library's and `cad export`'s): of
 a STEP cad wrote, byte for byte `cad export`'s; of one another program wrote, of nested assemblies placed by rotations,
 the same parts, names, colours, materials, tree and keys, read back by the core and by `document.Loaded`, its
@@ -604,7 +604,7 @@ fixtures are the native build's exactly, and of the robot's 3137 faces 3136 are 
 two triangles more inside the same outline, its area 1e-6 apart. A STEP read by the module is held across the C
 maths libraries (`--libm`: a part's geometry moved a last bit counted, everything else held). The package is held as
 it ships: its wheel installed into a fresh environment answers a document there; its unit tests
-(`tests/python/packages/cad/libcad/`: every call, refusals, the damaged files the core refuses before OCCT reads them,
+(`tests/python/packages/libcad/`: every call, refusals, the damaged files the core refuses before OCCT reads them,
 threads each with its own document and on one, against one thread's answers) run on the library it installed; and that
 library is held to the native build by the module's bars, its STEP export byte for byte. Measured on the 13 fixtures,
 each as `.xbf` and as STEP: the package's library answers byte for byte what the engine and `tools/native.sh`'s build

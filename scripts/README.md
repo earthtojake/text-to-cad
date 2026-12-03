@@ -108,7 +108,7 @@ where those files ship, so these scripts are what produces them.
   `packages (Python 3.11 floor)` job, under Xvfb, on a full run: before a release ships, and nightly.
 - `test-libcad.sh MODULE.wasm NATIVE.so [WHEEL]` — libcad held to this checkout's engine on fixtures
   it builds: its module, the core on the engine's kernel and, given its wheel, the wheel installed fresh, its unit
-  tests (`tests/python/packages/cad/libcad/`) and its library (`packages/libcad/README.md` says how each is built).
+  tests (`tests/python/packages/libcad/`) and its library (`packages/libcad/README.md` says how each is built).
   Called by `test.yml`'s `libcad` job, and by `release-publish.yml` on the module built from a release's tree.
 - `test-api.sh` — `npm --prefix apps/api test`: the version feed's and the
   telemetry receiver's tests, which need no install. Called by `test.yml` (`static`, on every
