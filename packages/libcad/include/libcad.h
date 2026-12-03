@@ -5,9 +5,10 @@
  * into one WebAssembly module (wasm32, standalone: it imports WASI alone) and into one native
  * shared library (scripts/library.sh) that exports these functions alone. The rules are cad's Python, the reference:
  * packages/cad/src/cad/_engine/mesh.py (shape bytes, meshing, the XBM2 buffer), mesh_format.py (the buffer's layout),
- * document.py (reading an .xbf: parts, keys, names, placements), kernel/bounds.py (boxes), and, of what cad's server
- * now asks the native library in its pools' processes, the Python it replaced, kept in bench/ (reference.py's reads,
- * facts.py's element facts, groups and measures). It runs in a page (a Worker) and in cad's server.
+ * document.py (reading an .xbf: parts, keys, names, placements), kernel/bounds.py (boxes), and, of what cad's
+ * processes that read a kernel file now ask the native library, the Python it replaced, kept in bench/ (reference.py's
+ * reads, facts.py's element facts, groups and measures). It runs in a page (a Worker) and in those processes: a
+ * document's reader, a command that reads a file itself.
  *
  * Memory. The host hands the core bytes in a buffer it takes with cad_alloc and gives back with cad_free. Every
  * result is a buffer the core allocated: the pointer is returned, its length written to *out_len, and the host
@@ -73,8 +74,8 @@ CAD_API uint8_t *cad_memory(uint32_t *out_len);
  * "document") is what document.Loaded names the document by where its file does not: the file's stem, for an
  * unnamed root or a file of several roots. */
 CAD_API int32_t cad_open_xbf(const uint8_t *data, uint32_t size, const char *stem, uint32_t stem_len);
-/* Read a STEP (AP203/AP214/AP242, its file's bytes) as cad's engine reads and serves the file: a handle > 0, or 0.
- * Its structure, parts (keyed step-<the file's digest>-<the part's label entry>, as serve._read_foreign keys them),
+/* Read a STEP (AP203/AP214/AP242, its file's bytes) as cad's engine reads the file: a handle > 0, or 0.
+ * Its structure, parts (keyed step-<the file's digest>-<the part's label entry>),
  * names, colours, materials, instances and element ordinals are what the engine answers for the same file, so a
  * reference the page shows resolves in `cad inspect FILE.step REF`; a STEP naming another file is refused, and so is
  * one past 640 MB (its read takes about five times its size). `stem` as for cad_open_xbf. */
