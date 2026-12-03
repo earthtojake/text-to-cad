@@ -519,8 +519,8 @@ def _checked_keys(prototypes: list, claims: dict[int, str]) -> None:
     two keep that one key, the one made of both, and share one mesh and one set of facts.
     So does a crafted claim over other geometries, which the key cannot tell from that:
     within its document the parts naming it are one part, drawn and measured as one of
-    them. Across documents the server keeps such a key's mesh and facts by the key and
-    the digest of the bytes it holds for it (``serve._kept_by``; its pool's open parts by
+    them. Across documents a reader keeps such a key's mesh and facts by the key and
+    the digest of the bytes it holds for it (``serve._kept_by``; its open parts by
     their bytes), so two files with one such key are each answered of their own geometry.
     A part the file names no key for keeps its own geometry's."""
     named: dict[str, list] = {}

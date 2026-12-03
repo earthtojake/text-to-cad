@@ -43,7 +43,7 @@ what a terminal and `cad status` print); a page says each in its own language by
 | `snapshot` | `scene` | Making the scene | -- ; a job's pictures of one document say it once |
 | | `draw` | Drawing the picture | pictures drawn, where a job draws several |
 | | `write` | Writing the picture | pictures written, where a job writes several; `detail` the file |
-| `inspect-measure` | `measure` | Measuring parts | parts measured of the document's, as the engine has each (`Server.measure`); `detail` the last one in |
+| `inspect-measure` | `measure` | Measuring parts | parts measured of the document's, as the engine has each (`render.kept.Kept.measured`); `detail` the last one in |
 
 A stage opens with a frame of its own; the frames a stage says as its count moves (a body done, a part
 collected or measured) come at least 100 ms apart (`progress.INTERVAL`), the latest held one sent when

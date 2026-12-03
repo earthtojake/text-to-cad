@@ -331,26 +331,7 @@ tests' seam, so a suite holds or frees a default of its own and never touches th
 `CAD_ENGINE_MEMO=0` turns memo hits off. A document's parts are meshed by its reader, on threads, by cad-occt
 (**The readers**).
 
-A served document stays in memory. The viewer reads its file once, and again when its bytes change: a build in
-the script's worker rewrites the model's `.xbf`, and the page that shows it reads the new one, as it reads any file
-another program wrote.
-
-A served STEP is read in a reader process of the viewer's, never in the viewer
-(the XCAF reader's working memory is many times its result's, and its allocator
-keeps it): one read per process, the next process started and warm meanwhile,
-answering the structure and each part's shape bytes, which are all the viewer
-keeps. Reads that come while one is under way (a board's part models: 22 files at once on
-KiCad's "video" demo) are read beside it by up to three helper processes (`serve.READERS`: four
-reads at once at most, and never every core), each reading up to 16 files before it goes: only
-files of at most 8 MB (what such a parse leaves in a process is about 100 MB), never under memory
-pressure, and the helpers go once no read has been under way for 10 seconds, so with no page
-reading the viewer's children are what they were. A larger file waits for the one reader. Measured
-on a 10-core Mac, that board's 22 models: 19.0 s to read one at a time in fresh processes, 3.0 s
-so. The read is held by the file's bytes, so the same bytes served again --
-the file touched, copied, or put back -- are not parsed again while the viewer
-lives, and a part's key is made from those bytes and its label, so its mesh is
-not made again either. A STEP is read outside the server's lock (every other
-document is served meanwhile), and one rewritten while it is served is read
-again in the background: the page keeps the old version until the new one is
-in. Its structure says how long the parse took and which process made it
-(`read`: `{seconds, process}`).
+The viewer holds no document. A page reads its file's bytes itself, and again when they change: a build in the
+script's worker rewrites the model's `.xbf`, and the page that shows it reads the new one, as it reads any file
+another program wrote. A command's own read of an `.xbf` or a STEP is its file's reader's (**The readers**):
+one process per file, which holds it between versions and reads a STEP's bytes again only when they change.

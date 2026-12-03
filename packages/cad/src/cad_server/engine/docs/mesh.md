@@ -78,8 +78,8 @@ refinement missing symmetric extrema (`BRepBndLib.AddOptimal`); analytic surface
 shapes without faces still use `AddOptimal`. A failed distance measurement is an error.
 
 What the kernel measures of an element is asked for, never extracted ahead (a page measures it in the browser), and
-answered by cad-occt from the part's shape bytes, in a pool process (**The readers**):
-`serve.py`'s `/api/doc/<id>/part/<key>/face/<ordinal>`, as `cad inspect` asks it through the door, is its
+answered by cad-occt from the part's shape bytes, by the file's reader (**The readers**, `serve._topology_fact`):
+a face, as `cad inspect` asks it, is its
 area, centroid, surface type, exact bounding box and `BRepCheck` verdict (and a round face's radii), and
 whether the part's tessellation has it (`meshed`: null while the part is not meshed --
 an inspection meshes nothing);
@@ -123,27 +123,16 @@ animations (the structure's `animations`: each name and duration), and a model's
 `query="structure"` (`--query structure`) is the same without its bounds, volume and masses, and
 measures nothing: the lists alone.
 
-**What an inspection costs.** It meshes nothing: it reads the file in its own process, with no server, through
-a reader of its own (`api._reader`, a `serve.Server` with no port: an `.xbf` read by cad-occt in process, a STEP in
-a reader process as every STEP is; `Server.read`), which sends no part to the mesher, where a page's read sends every part not held
-yet, as it is about to ask for them all. What it measures of a part as a whole -- its volume, its
-solids, how many of them are inside out (`inverted`) and its box in its own frame (cad-occt's `vc_measure`)
--- are the part's facts, kept by its geometry
-key beside its tessellation (`serve.FactCache`), under the same memory budget and evicted after the
-tessellations (**Document lifetime**), and written nowhere: a memo of them beside the document or
-in the cache folder would be a derived file (law 2).
-They are measured once, whichever document or version holds the part, so an edit measures only
-the parts whose key it changed. An inspection's own reader measures them in its process, by cad-occt, and keeps
-them for that process alone. The engine's `/api/doc/<id>/volumes` (`?keys=K,...` for some) answers every part's
-at once: the parts no one measured yet go to the pool together, in batches of about a megabyte of shape bytes (`serve.FACT_BYTES`: a light document is one
-job, a heavy one spread over the pool where a snapshot started it, else over two processes at most,
-`serve.FACT_PROCESSES_COLD`, so an inspection with no page open starts no more), each in the pool's
-queue for facts, which a free process takes before any mesh waiting (**The engine server and its
-workers**). A summary that finds a part's facts missing waits for them: no figure is guessed. Its
-`measure` count is the engine's: the door's read of the facts, asked with `progress`, says each
-part's as it comes in -- the ones held at once, the rest as the pool answers their batches -- ahead
-of its answer. Measuring is lazy: a document is measured when an inspection first asks for its
-facts (a summary, a part's or an assembly's ref), and a build of a document no inspection has asked
-of reads nothing, measures nothing and starts no pool process. The command
+**What an inspection costs.** It meshes nothing: it is read by the file's reader (**The readers**: `render/kept.py`'s
+`Kept`, its `inspected` structure), which sends no part to the mesher. What it measures of a part as a whole -- its
+volume, its solids, how many of them are inside out (`inverted`) and its box in its own frame (cad-occt's
+`vc_measure`) -- are the part's facts, kept by its geometry key (`serve._kept_by`) in the reader's memory, and
+written nowhere: a memo of them beside the document or in the cache folder would be a derived file (law 2).
+They are measured once, whichever version holds the part, so an edit measures only the parts whose key it changed,
+on threads, by cad-occt. A summary that finds a part's facts missing waits for them: no figure is guessed. Its
+`measure` count is the reader's (`Kept.measured`), said for each part as it comes in -- the ones held at once, the
+rest as they are measured -- ahead of its answer. Measuring is lazy: a document is measured when an inspection first
+asks for its facts (a summary, a part's or an assembly's ref), and a build of a document no inspection has asked
+of reads nothing and measures nothing. The command
 parses the ref and places what it names in its own process with no kernel: the element-name grammar
 it reads is `refs.ELEMENT_NAME`.

@@ -15,10 +15,10 @@ release.
 Status: a prototype on a branch. The viewer reads kernel documents through the module
 (`packages/core/src/lib/xbf/viewCore.js`), which cad's server serves the page from this package (`cad_occt.modules()`,
 below): an install holds one copy of it, this package's, and the `cad` wheel none. cad requires `cad-occt`, pinned to
-exactly this `VERSION`, and its server answers what it reads of an `.xbf` or a STEP through `cad_occt`: a document's
-structure and parts, a part's mesh and unmeshed faces, an element's facts and a part's measures, each in a process of
-its pools that imports `cad_occt` and no kernel (`packages/cad/src/cad/engine/serve.py`'s `_read_document`,
-`_read_foreign`, `_meshed`, `_topology_fact`, `_measured`). In development it is installed from the tree (a `uv`
+exactly this `VERSION`, and it answers what it reads of an `.xbf` or a STEP through `cad_occt`: a document's
+structure and parts, a part's mesh and unmeshed faces, an element's facts and a part's measures, each in the file's
+reader, a process that imports `cad_occt` and no kernel (`packages/cad/src/cad/engine/render/stills.py`'s
+`read_shapes`, `mesh_parts`, `measure_part`, and `serve.py`'s `_topology_fact`). In development it is installed from the tree (a `uv`
 workspace member), and finds the library `scripts/library.sh` built into `dist/`; without one, its first read is
 refused in one line naming that script. An install with no library to read with -- that checkout, a platform whose
 wheel carries the module alone, a library that does not load there (the loader's reason) or that speaks another ABI (a
@@ -146,7 +146,7 @@ closes.
 
 `vc_open_dxf` (a worker's `open` with `format: "dxf"`; `cad_occt.open(data, format="dxf")`) reads a DXF, ASCII or
 binary, and draws its modelspace when it opens; `vc_drawing` answers the drawing, JSON: schema 4, which
-`include/viewcore.h` defines whole. cad's stills of a DXF draw it, read in its server's reader process (`serve.py`'s
+`include/viewcore.h` defines whole. cad's stills of a DXF draw it, read in the process that draws them (`serve.py`'s
 `_read_drawing`); the viewer's DXF pane draws it in the page: the file's bytes, read as a kernel document's are, opened
 in an instance of their own and let go once the drawing is in hand (`@cad/core`'s `lib/drawing2d/drawingDocument.js`;
 the server's `drawing` route, cad's `drawing_payload` through ezdxf, schema 3, is gone). cad's test of this reader

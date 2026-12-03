@@ -3,7 +3,7 @@ the renderer -- a structure (prototypes, instances, a tree) and a part buffer pe
 (``mesh.Mesh``, XBM2) -- so a mesh file or a robot is drawn by the documents' own path
 (``render/service.py``'s ``Held``): the look, the modes, the camera fit, the grid, clip,
 Explode, Preview, the annotation and the size are theirs. A DXF is a drawing, which cad-occt reads
-(``serve.Server.drawing``) and ``render/drawing.py`` draws; a board and a schematic are drawn by their
+(``serve._read_drawing``) and ``render/drawing.py`` draws; a board and a schematic are drawn by their
 own (``render/board.py``, ``render/schematic.py``).
 
 The structure's numbers are millimetres whatever the file's unit, and each reader says what one of

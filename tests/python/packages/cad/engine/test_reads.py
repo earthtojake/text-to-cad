@@ -135,7 +135,7 @@ def read_step(path: Path, made_of: str | None = None) -> dict:
 
 
 def compact(value) -> bytes:
-    """What the server writes of a JSON answer (``Server.json``)."""
+    """A JSON answer as it is sent: compact, its keys in the order they were made."""
     return json.dumps(value, separators=(",", ":")).encode()
 
 

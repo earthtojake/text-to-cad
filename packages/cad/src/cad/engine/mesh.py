@@ -38,12 +38,12 @@ verdict, the mesher's own status first (``GetStatusFlags`` of the part's mesh, e
 
 A part is meshed from its binary shape bytes (``shape_bytes``: geometry only, at the
 identity), read into a fresh shape: the mesh is a function of those bytes alone -- the same
-wherever they are meshed, in this process or in a pool process handed them -- never of a
+wherever they are meshed, in this process or in another handed them -- never of a
 triangulation some earlier call left on the shape, and the caller's shape is not written
 to. (A topological copy is not enough: measured on a large document, a copy and the bytes
 read back meshed 65 of 987 parts with other triangles on some planar faces. Nor is the
 round trip idempotent: bytes read and written again differ, and so can their mesh. So a
-caller hands a pool process the bytes, never a shape made from them.) The bytes are those
+caller hands another process the bytes, never a shape made from them.) The bytes are those
 of the part as its document reads it back: a build's live shape is written and read once
 first, so a worker and a daemon that only read the xbf mesh one key from the same bytes.
 
