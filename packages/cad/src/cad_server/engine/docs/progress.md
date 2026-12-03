@@ -4,7 +4,7 @@ A page of [the engine's documentation](../README.md). A name in bold in parenthe
 
 Every job the engine runs says where it is in one **progress event** (`progress.py`), and nothing
 in a model says it: the engine reports what it runs, by name. A job is a build, an import (a STEP a
-page first opens), an export, a snapshot, or a measurement (`inspect`'s summary, a volume per part):
+page reads, which the page says itself), an export, a snapshot, or a measurement (`inspect`'s summary, a volume per part):
 
 ```json
 {"kind": "build", "stage": "body", "job": "hand.py::hand", "outputs": ["/abs/XBF/hand.xbf"],
@@ -36,8 +36,7 @@ what a terminal and `cad status` print); a page says each in its own language by
 | | `names` | Naming elements | -- |
 | | `document` | Making the document | -- |
 | | `write` | Writing files | files written of the model's; `detail` the file |
-| `import` | `read` | Importing model | -- ; `detail` the file and its size |
-| | `collect` | Collecting parts | parts collected of the file's |
+| `import` | `read` | Importing model | -- ; the page's own, while it reads a STEP |
 | `export` | `read` | Reading the document | -- ; `detail` the file (a held document reads nothing) |
 | | `write` | Writing files | destinations written of them all; `detail` the file |
 | `snapshot` | `scene` | Making the scene | -- ; a job's pictures of one document say it once |
@@ -46,7 +45,7 @@ what a terminal and `cad status` print); a page says each in its own language by
 | `inspect-measure` | `measure` | Measuring parts | parts measured of the document's, as the engine has each (`render.kept.Kept.measured`); `detail` the last one in |
 
 A stage opens with a frame of its own; the frames a stage says as its count moves (a body done, a part
-collected or measured) come at least 100 ms apart (`progress.INTERVAL`), the latest held one sent when
+measured) come at least 100 ms apart (`progress.INTERVAL`), the latest held one sent when
 the interval is up, so a job of a thousand small steps sends a frame an interval and a job's last
 state is always its last frame. The end of a job is no stage: it is the job's answer on the same
 channel -- a build's report, the page's `building` null, the verb's `wrote` line, an operation's

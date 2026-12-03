@@ -24,7 +24,7 @@ test("every stage of the engine's progress event is said in every language, by i
   // in the locales; a policy test holds the two to each other. Here: each key reads as words in every
   // language, never as the key or as English, and an update line carries the count in flight.
   const keys = Object.keys(en).filter(key => key.startsWith("progress."));
-  assert.ok(keys.length >= 13, keys);
+  assert.ok(keys.length >= 12, keys);
   for (const locale of LOCALES) {
     const t = translator(locale);
     for (const key of keys) {

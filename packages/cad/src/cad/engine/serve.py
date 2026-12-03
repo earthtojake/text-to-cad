@@ -3,7 +3,7 @@
 **The server** (``Server``) reads, meshes and holds no document. A page reads a document's bytes itself (an
 ``.xbf``'s or a STEP's file, a preview's ``.xbf``: ``cad_server.viewer``'s document routes) and derives what it draws
 from them; the viewer's application, and the CAD app's, hold a server to know each file by its id (``add``,
-``remember``, ``file_of``: ``ids.file_id``, a model's its ``.xbf``'s), each build (``build_of``), each preview a page
+``remember``, ``file_of``: ``ids.file_id``, a model's its ``.xbf``'s), each preview a page
 asked for (``keep_preview``, ``preview_source``) and each document a page shows (``watch``, ``in_page``), and to wake
 the pages' streams when any of it moves (``changed``, ``generation``). The engine's own reads of a document's file
 -- an inspection, a still, an export -- are its reader's (``cad.engine.readers``: one process per document file,
@@ -566,9 +566,6 @@ class Server:
         self.opening: dict[str, float] = {}
         self.shown: dict[str, int] = {}
         self.generation = 0
-        # Per document (its id), its build: the last progress frame of the build writing it
-        # now, the last build of it that failed, and a count that moves with either (``build_of``).
-        self.builds: dict[str, dict[str, Any]] = {}
         # The listener a page reads the server over: the daemon's (``http_factory``, the engine's one
         # authenticated listener), or none: a server of its own (a test's) binds nothing.
         self.http: Any = None
@@ -696,21 +693,6 @@ class Server:
             self.generation += 1
             self.changed.notify_all()
 
-
-    def build_of(self, ident: str) -> dict[str, Any]:
-        """A document's build, by its id: ``building``, ``failed`` and their ``progress`` count."""
-        with self.load_lock:
-            return dict(self.builds.get(ident) or {"building": None, "failed": None, "progress": 0})
-
-    def importing(self, ident: str, frame: dict[str, Any] | None, failed: dict[str, Any] | None = None) -> None:
-        """What the document's page hears on the build's channel (``build_of``): a frame (a progress event,
-        ``progress.py``) while a build or an import of it runs, None once it is done, or ``failed``
-        (``{"model", "error", "progress"}``). Its pages are woken."""
-        with self.load_lock:
-            state = self.builds.setdefault(ident, {"building": None, "failed": None, "progress": 0})
-            state.update(building=frame, failed=failed, progress=state["progress"] + 1)
-        self._changed()
-
     def watch(self, ident: str, page: bool = False) -> None:
         """Document ``ident`` watched (law 18: its worker kept), until ``unwatch``: by a browser page (``page``),
         which shows it there (``in_page``), or by an app's view."""
@@ -771,7 +753,7 @@ class Server:
         """The ids of documents watched now (``watch``: a page's event stream, an app's view) or in the last LIVE
         seconds, or synced in them.
 
-        This lock is independent of the builds' (``load_lock``) and the workers': retirement must not wait for either, nor
+        This lock is independent of the documents' (``load_lock``) and the workers': retirement must not wait for either, nor
         take their locks in the opposite order.
         """
         now = time.monotonic()
