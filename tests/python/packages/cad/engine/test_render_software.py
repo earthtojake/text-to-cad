@@ -113,7 +113,8 @@ class SoftwareStillTest(unittest.TestCase):
                 self.assertGreater(first["timings"]["meshed"], 0)
                 self.assertEqual(len(self.parts(spare)), first["timings"]["meshed"])
                 self.assertEqual(len(list((spare / "stills").glob("light-*.env"))), 1, "the light kept there too")
-                self.assertEqual(spare.stat().st_mode & 0o777, 0o700, "this user's alone")
+                if os.name != "nt":  # Windows gives a folder no such mode: there it is the user's own temporary folder's
+                    self.assertEqual(spare.stat().st_mode & 0o777, 0o700, "this user's alone")
                 again = self.holder().update()
                 self.assertEqual(again["meshed"], 0, "the second read of the file takes the parts kept there")
         self.assertEqual(sorted(path.name for path in cache.iterdir()), ["parts", "stills"], "nothing written")
