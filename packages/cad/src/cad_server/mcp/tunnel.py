@@ -34,10 +34,9 @@ each part named by its token. The page checks each part's ``etag`` against its f
 two parts is read again.
 
 The view core's files (``/cad-occt/``: its manifest, its WebAssembly module, which reads every model, ``.xbf``
-and STEP in the page and draws every DXF, and the texts that go with it) are served here too, from the viewer's
-build, as the web viewer serves them beside its page (files of the page, ``cad-occt/``): the CAD app's page
-reads them through the call as it reads the API, the module a range at a time as any long body, and keeps the
-module itself.
+and STEP in the page and draws every DXF, and the texts that go with it) are files of the viewer's build, which the
+router serves beside its page as it serves the web viewer's (``CadApp._serve_dist``): the CAD app's page reads them
+through the call as it reads the API, the module a range at a time as any long body, and keeps the module itself.
 """
 
 from __future__ import annotations
@@ -54,8 +53,8 @@ _ALLOWED_METHODS = frozenset({"GET", "HEAD", "POST", "PUT", "PATCH", "DELETE"})
 _API_PREFIX = "/api/"
 # Beside the API, the CAD app's module (``GET /app``), which a card's shell loads through its host.
 _APP_ROUTE = "/app"
-# And the view core's files, beside the viewer's page (the module docstring).
-_VIEW_CORE_ROUTE = "/cad-occt/"
+# And the view core's files, the viewer's build's beside its page (the module docstring).
+_VIEW_CORE_PREFIX = "/cad-occt/"
 # The routes whose effect belongs to the host: a view copies through its host's frame, never
 # through the server's clipboard. (The page's link, ``local/link``, is the card's too: its Copy link.)
 _HOST_EFFECT_ROUTES = frozenset({"/api/local/clipboard"})
@@ -113,9 +112,9 @@ class ViewerTunnel:
         path = url_norm.request_pathname(url)
         if method not in _ALLOWED_METHODS:
             return _result(405, {"allow": ", ".join(sorted(_ALLOWED_METHODS)), "content-length": "0"}, b"")
-        if path.startswith(_VIEW_CORE_ROUTE):
-            return self._view_core(method, path[len(_VIEW_CORE_ROUTE):], headers)
-        if not (path.startswith(_API_PREFIX) or path == _APP_ROUTE) or path in _HOST_EFFECT_ROUTES:
+        if path.startswith(_VIEW_CORE_PREFIX) and method not in ("GET", "HEAD"):
+            return _result(405, {"allow": "GET, HEAD", "content-length": "0"}, b"")
+        if not (path.startswith((_API_PREFIX, _VIEW_CORE_PREFIX)) or path == _APP_ROUTE) or path in _HOST_EFFECT_ROUTES:
             return _result(404, {"content-type": "text/plain; charset=utf-8"}, b"Not found")
         if len(body) > MAX_REQUEST_BODY_BYTES:
             return _result(400, {"content-type": "application/json; charset=utf-8"}, b'{"ok":false,"error":"request body too large"}')
@@ -141,26 +140,4 @@ class ViewerTunnel:
         if handler.close_connection:
             return _result(502, {"content-type": "application/json; charset=utf-8"},
                            b'{"ok":false,"error":"the file changed or could not be read completely"}')
-        return _result(handler.status, handler.headers, handler.wfile.getvalue())
-
-    def _view_core(self, method: str, name: str, headers: dict[str, str]) -> dict[str, Any]:
-        """A file of the view core (the viewer's build's ``cad-occt/``), the part of it a GET's range asks for. Sent
-        ``no-store``: the page keeps the module itself, since no browser cache sees what the call carries."""
-        import os
-
-        from cad_server.viewer.main import resolve_dist_dir
-
-        if method not in ("GET", "HEAD"):
-            return _result(405, {"allow": "GET, HEAD", "content-length": "0"}, b"")
-        byte_range = {key.lower(): value for key, value in headers.items()}.get("range") if method == "GET" else None
-        handler = Captured()
-        response = Response(handler, head_only=method == "HEAD", byte_range=byte_range)
-        dist = resolve_dist_dir("")
-        path = os.path.join(dist, "cad-occt", name) if dist and name and "/" not in name and "\\" not in name \
-            and name not in (".", "..") else ""
-        if not path or not os.path.isfile(path):
-            return _result(404, {"content-type": "text/plain; charset=utf-8"}, b"Not found")
-        kind = "application/json" if name.endswith(".json") else "application/wasm" if name.endswith(".wasm") \
-            else "text/plain; charset=utf-8"
-        response.stream_file(path, os.stat(path), kind)
         return _result(handler.status, handler.headers, handler.wfile.getvalue())
