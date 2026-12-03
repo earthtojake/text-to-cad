@@ -1,8 +1,9 @@
 # Migrating from 0.11 to 0.12
 
-This guide covers what changes for a person and for a program that talks to the cad server when cad
-stops keeping a record of each document, and when every command and the library's functions become a verb,
-then a file. A document is its file: cad keeps one small library file (the project folders, the files you
+This guide covers what changes for a person and for a program that talks to cad when the cad server gives
+way to a worker per script, a reader per document file and a viewer that only serves pages; when cad stops
+keeping a record of each document; and when every command and the library's functions become a verb, then a
+file. A document is its file: cad keeps one small library file (the project folders, the files you
 opened or pinned) and nothing else about a document. Nothing needs doing by hand: the first start of the new
 release carries what it can and removes the rest; a command line of 0.11 says what to type now, and a script
 of 0.11 keeps running, with a warning for each spelling it should change, but for the few changes that end
@@ -13,9 +14,9 @@ Each change names its tier of the compatibility law ([law 14](../design/laws.md#
 
 ## Your data (tier 3)
 
-The first start reads the records 0.11 kept in the state folder (`documents/`, `recents/`) once,
-writes `library.json` there, and removes them. `cad server status` says what it did in one line
-while that server runs.
+The first process of 0.12 that reads the library (the viewer as it starts, or a command) reads the records
+0.11 kept in the state folder (`documents/`, `recents/`) once, writes `library.json` there, and removes them.
+Where the viewer carried them, `cad status` says what it did in one line while it runs.
 
 | 0.11 | Now |
 | --- | --- |
@@ -26,21 +27,25 @@ while that server runs.
 | A file that was already gone | Not carried |
 | An `.xbf` written by cadgen 0.8.0 or earlier (format `xbf/8` or older) | Refused in one line, which names its format and what to do: run its model's script again. An `xbf/8` without its script can be converted once with 0.11, the last release that reads it: `cad xbf export OLD.xbf NEW.xbf`. Every `.xbf` written since 0.8.1 (`xbf/9`) opens as before |
 
-## Documents and the server (tier 1)
+## Documents, workers and the viewer (tier 1)
 
 - **A document lives while its file does.** With a model's `.xbf` gone, its id names nothing, and
   running its script writes the file again. The states `unsaved` and `detached` are gone, and no
   message names a command that builds a document again.
+- **Builds need no server.** A script's library starts its own worker, or joins the one alive, and builds in its own
+  process where none can run. `cad server start` starts the viewer alone and says so; the viewer builds, reads and
+  meshes no document.
 - **A run starts no viewer and prints no page link**: it builds, writes each model's `.xbf` and prints its `id:`.
-  `cad viewer FILE` (or `cad viewer <id>`) starts the viewer where none runs and opens that model's page.
+  `cad viewer FILE` (or `cad viewer <id>`) starts the viewer where none runs and opens that model's page. A model's
+  handle has no page either: its `url` is `None`.
 - **`cad delete` is removed.** It is answered as any unknown command is: it has no replacement to name. cad has
   no copy of a document to delete: to be rid of one, delete its file.
 - **A run takes a model from its `.xbf` whenever the file holds the model's key**, whoever wrote
   the file last. 0.11 built again when the file was not the one the server had written.
 - **A script moved to another folder is a new document**, with the id of its `.xbf` there. Moved
   together with its `.xbf`, it is taken from that file; moved alone, it is built.
-- **The first run after the server restarts says no "was ..." line** under its report: what it
-  compares against is kept in memory.
+- **The first run in a new worker says no "was ..." line** under its report: what it compares
+  against is kept in the worker's memory.
 - **`made_by` is read from the `.xbf`.** A build writes what made each element in the file, so `cad inspect DOC
   REF` answers `made_by` with no worker running, after a restart and on another computer the file and its source
   were shared to. Its `file` is where that source is beside the `.xbf` now, its `line` where the call is in that
@@ -50,10 +55,16 @@ while that server runs.
   to have it written. A worker no longer answers `{"op": "where"}`.
 - **`CAD_ENGINE_MEMORY_MB` and `CAD_ENGINE_MESH` are read by nothing.** The viewer holds no document and meshes no
   part, so it has no memory budget to set and no meshing to choose: a document's reader meshes its parts. The
-  viewer's status keeps `serving.memory` and its keys, with `budget` null and every count 0.
-- **`cad server status`** lists `live`, `building`, `failed` and `held` documents, and no command
-  beside any. With `--json`, the key `identity` is gone and `library` says what the first start
-  carried.
+  viewer's status keeps `serving.memory` and its keys, with `budget` null and every count 0. Nor are
+  `CAD_ENGINE_STANDBY` (no worker is kept waiting for a script), `CAD_ENGINE_CHECKS` (a manufacturing or
+  interference check is measured in a process the asking command starts, not in a pool) and `CAD_VIEWER_WARM`
+  (`cad viewer` warms nothing).
+- **`cad status`** (`cad server status` runs it) lists the viewer, each script's worker with what it is doing, and
+  each document's reader; nothing running is a line, never a failure. With `--json` it is `{"viewer", "workers",
+  "cap", "readers", "readerCap"}`, where `viewer` is the viewer's own answer (its `identity` gone, its `library`
+  saying what it carried) or `null`; 0.11's answer of the server, with its documents, is gone. **`cad stop`**
+  (`cad server stop` runs it) asks every worker and reader to stop and stops the viewer; `--workers` leaves the
+  viewer running.
 
 ## A document's reader (tier 1)
 
@@ -62,8 +73,8 @@ while that server runs.
   no kernel. A document named by its id is read from its file the same way; an id whose file is not found here is
   refused in one line naming its `.xbf`. No command asks a build's worker for a still, an inspection or an export any more. The
   answers are the same bytes as before.
-- **`cad status` lists the readers** (`readers   N of M`, a line each: its file, process, state, memory, idle
-  time); with `--json`, `readers` and `readerCap`. `cad stop` (and `--workers`) stops them, and cad's update stops
+- **`cad status` lists the readers** where any runs (`readers   N of M`, a line each: its file, process, state,
+  memory, idle time); with `--json`, `readers` and `readerCap`. `cad stop` (and `--workers`) stops them, and cad's update stops
   them before it switches. A reader exits after 20 idle minutes (`CAD_READER_IDLE_SECONDS`), at most
   `CAD_ENGINE_READERS` run at once (the processor count), and `CAD_READER=0` reads every file in the command's own
   process instead.
@@ -95,8 +106,10 @@ A spelling 0.11 had runs nothing now: it answers in one line with the one that d
 | `cad kicad_pcb drc BOARD`, `cad kicad_sch erc SCHEMATIC` | `cad kicad drc BOARD`, `cad kicad erc SCHEMATIC` |
 | `cad kicad_pcb export BOARD --to KIND -o DIR`, a schematic's the same | `cad export BOARD DST [--as KIND]`: DST a file by its suffix (`board.step`, `board.glb`, `outline.dxf`, `board.xml` for the IPC-2581, `pos.csv --as pos`), or a folder (ending in `/`) or a `.zip` for the Gerbers, drill files, ODB++ or PDF (`fab/gerbers/ --as gerbers`); a schematic's `.pdf`, `.net`, `.csv`, or its SVGs into a folder or a `.zip` |
 | `cad model <operation> ...` | the verb above |
-| `cad status`, `cad stop` | `cad server status`, `cad server stop` |
-| bare `cad server` | `cad server start` (`--foreground` runs it in that process) |
+| `cad server status`, `cad server stop` | `cad status`, `cad stop`: the old spellings still run them, saying the new one in a line on stderr |
+| `cad server start` | `cad viewer` to open a page; `cad server start` is kept, and starts the viewer alone (`--foreground` runs it in that process) |
+| bare `cad server` | `cad viewer`, `cad status` or `cad stop`, which its one line names |
+| `python -m cad_server.cli.<type> <operation> ...` | `python -m cad_server.cli.<verb> ...` (`export`, `inspect`, `snapshot`, `dfm`, `fea`), as `cad <verb>`; there is no module of a type's |
 | `cad orcaslicer presets\|complete` | none: OrcaSlicer's own command line slices a project saved from its app as it is |
 | `cad serve DOC` | `cad viewer DOC`; `cad serve` is answered as any unknown command is |
 | `cad export <id> arm.step` | `cad export arm.xbf arm.step` (the id still works) |
@@ -216,7 +229,7 @@ before its replacement ships: `cad setup --engine-update`, `cad plugin update` a
 - **A KiCad board and a schematic are plotted in the page**, from the files of their project, on the engine's page,
   the CAD app's and a share's alike: the view is drawn again when the `.kicad_pro` or any sheet is saved, and a Quick
   Edit of either carries no snapshot packet. A sheet outside the schematic's folder (`../common/power.kicad_sch`) is
-  drawn as before where the server opens it (a KiCad sheet the hierarchy names); files opened in the page itself
+  drawn as before where the viewer opens it (a KiCad sheet the hierarchy names); files opened in the page itself
   hold none past their folder, and draw such a sheet as not there.
 - **A board is drawn flat; its 3D view is gone.** Display has no 2D/3D Mode and the key 3 does nothing; a board's
   Preview is the bare board, lit, its faces the 2D pictures. To see the board with its parts' 3D models, export it
@@ -230,11 +243,10 @@ before its replacement ships: `cad setup --engine-update`, `cad plugin update` a
   drawn as it was saved, or not at all. Fill the zones in KiCad (`B`) and save, or refill and save them with KiCad's
   own command line: `cad run kicad-cli pcb drc --refill-zones --save-board BOARD.kicad_pcb` (which writes its DRC
   report too). `CAD_KICAD_REFILL`, which turned 0.11's refill off, is gone and read by nothing.
-- **A board's export downloads** are KiCad's of the board as saved, as in 0.11 (its pours the file's: no export
-  refills them). A download kept from an earlier export of the same board is answered again only for the same board
-  and project file and the same KiCad (cad's release and its `kicode`), where 0.11's key was the board, its project
-  file and rules, and cad's plotting code: the first export after an update runs KiCad again, and a change to the
-  board's `.kicad_dru` alone no longer does.
+- **Export is the page's own, written in the page from the file.** A model's, an `.xbf`'s or a STEP's offers
+  STEP, STL, 3MF, GLB and XBF, with no DXF; a GLB's, an STL's or a 3MF's the other two mesh kinds. A board, a
+  schematic, a drawing and a robot have no Export in the menu: `cad export` writes theirs (a board's, KiCad's of the
+  board as saved: its pours the file's, which no export refills).
 
 ## cad's own update
 
@@ -277,10 +289,10 @@ release and reloads into its page. A program that read the engine's routes reads
 | `PATCH /api/v1/documents` | `POST /api/home` with `{"action", "id"}`: `star`, `unstar` (0.11's `pin`, `unpin`), `opened`, `picture` (0.11's `thumbnail`, with the `version` it was read at) and `count`. `remove` is gone: nothing a page asks forgets a file that is there |
 | `POST /api/v1/documents`, `GET /api/v1/documents?path=`, `GET /api/v1/documents/<id>` | `GET /api/documents?path=<absolute path>`, `GET /api/documents/<id>`: a document's one read for every type -- its files, each with its size and version, its build, a model's parameters with whether a preview may set them, its `exports` and what this computer knows of it -- in place of the envelope. A 404 is `{"error", "hint", "path"?}` |
 | `/api/v1/documents/<kind>/<id>/source`, `.../project`, `.../source?name=`, a DXF's `drawing` | `GET /api/documents/<id>/file?name=`: each file its read lists, by that name, its version in `x-cad-version`. A KiCad board's files are the board and the `.kicad_pro` beside it, a schematic's every sheet and its root's project file, read and plotted by the page itself |
-| `GET /api/v1/documents/<id>/version?after=` | `GET /api/events?doc=<id>`: the document's `document` and `build` events as they change, beside the home's places, export jobs, the engine's facts and the settings, on one stream a page |
+| `GET /api/v1/documents/<id>/version?after=` | `GET /api/events?doc=<id>`: the document's `document` and `build` events as they change, beside the home's places, the engine's facts and the settings, on one stream a page |
 | `GET /api/v1/documents/<id>/thumbnail` | `GET /api/documents/<id>/thumbnail` |
 | `POST /api/v1/documents/xbf/<id>/preview` | `POST /api/documents/<id>/preview`, answered with the preview's read; the preview's file is read by `file?name=` under its own id. 0.11's `POST /api/v1/documents/model/<id>/parameters` is gone with the Params tab's Save: no route writes a model's code |
-| `POST /api/v1/documents/<id>/exports`, `GET /api/v1/exports[/<job>[/file]]` | `POST /api/documents/<id>/exports` with `source: {"doc", "revision"}` (the read's `version`), `GET /api/exports[/<job>[/file]]`; a job is heard on the event stream (`export`) |
+| `POST /api/v1/documents/<id>/exports`, `GET /api/v1/exports[/<job>[/file]]` | Gone: the page writes its exports itself, and the viewer runs no export job. An `export` the event stream is asked to watch is refused, by a `refused` event |
 | `POST /api/v1/projects`, `DELETE /api/v1/projects/<id>` | `POST /api/projects`, `DELETE /api/projects/<id>` |
 | `GET\|PUT /api/v1/settings` | `GET\|PUT /api/settings`, which gains `notices`, `{"dismissed": [<notice id>, ...]}`: the notices the person dismissed, added to by `PUT` and never taken from |
 | `/api/v1/local/reveal`, `clipboard`, `pick`, `activity`, `link`, `open-in`, `open` | The same under `/api/local`. Open in offers the operating system's own handler only for the kinds listed for it (text, PDF, images, other CAD tools' files, cad's own formats but KiCad's), never for code, a model's script included (`default: false`), and on Linux only where `xdg-open` is installed; `POST /api/local/open` refuses what is not offered, and an app that cannot be started, with 400 (it was 500). `folder` and `files` are gone |
