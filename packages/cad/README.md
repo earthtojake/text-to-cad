@@ -3,8 +3,8 @@
 The library: CAD models written as Python, imported as `cad`, built by the engine (`cad.engine`) into live XCAF documents and the files those models
 declare (XBF, STEP, GLB, STL, 3MF, DXF). The same distribution, `cad`, holds the server (imported as
 `cad_server`): the computer's one viewer, which serves the documents a script's worker builds, with the CAD
-Viewer, the CAD app's MCP endpoint and the `cad` command that runs them all; and the stdio transport
-an agent app starts (`cad_mcp`, run as `cad mcp`). The server ships what is not Python: the CAD
+Viewer and the `cad` command that runs them all; and the CAD app an agent app starts, served over MCP on stdio by a
+process of its own (`cad_mcp`, run as `cad mcp`). The server ships what is not Python: the CAD
 Viewer's client and the CAD app page, which it serves, built from their JavaScript packages and
 bundled in at build time (the JS *source* never ships). Snapshots are drawn in software, never in a browser. This
 file holds the laws of all three parts.
@@ -107,8 +107,8 @@ launcher for the engine’s one page, every document at `/<id>`, every file read
 as a project); a file shared for anyone with its link to open and to download (`cad share`: the file with the assets its
 viewing reads, uploaded to the share service, which the hosted viewer reads as the viewer does, and of a model, unless
 `--no-source`, the source its build record names, which no page reads; `cad import`: a share's files and source
-written into a folder, nothing run); CAD beside an agent's chat (`cad mcp`: a stateless stdio peer of the engine’s
-HTTP MCP endpoint, with tools and the app page owned by the engine); the URDF and SRDF checks; a MuJoCo model's
+written into a folder, nothing run); CAD beside an agent's chat (`cad mcp`: the CAD app's tools and page, served over MCP on
+stdio by a process of its own, which reads documents as the viewer does); the URDF and SRDF checks; a MuJoCo model's
 check (`cad.mujoco.check`: an MJCF compiled by MuJoCo's own compiler, what collides as what, its contact excludes); a 3D
 document's manufacturing check (`cad.dfm(source, process="cnc"|"sheet"|"molding"|"printing")`:
 exact geometry measured by the build123d integration, a mesh by trimesh, judged against general, cited rules); a
@@ -154,7 +154,7 @@ disagree, the engine's pages are right about what the code does.
 | Document | What it is for | Go there when |
 |---|---|---|
 | The server's README, `src/cad_server/README.md` | The server's shape, its commands, cad's own update and where it keeps things | changing a command, the server's folders or the update |
-| The transport's README, `src/cad_mcp/README.md` | What `cad mcp` does between an agent app and the server | changing how an agent app reaches the server |
+| The CAD app's README, `src/cad_mcp/README.md` | What `cad mcp` does, serving the CAD app to an agent app | changing how an agent app reaches CAD |
 | The engine's README, `src/cad_server/engine/README.md`, and the pages it indexes in `docs/` beside it | The engine, a page per mechanism: models, the workers and the viewer, the door, document lifetime, progress, the viewer and the snapshot, exports, kinematics, materials, imports, the mesh, the wire format, sharing, element names, references, the memo, the build closure and a model's parameters. Read the index, then the one page | changing anything a build, an export, a snapshot or a served document does |
 
 ## The design laws
@@ -195,8 +195,8 @@ renumbers the list and every citation in the same change.
    only it is installed. The server (`cad_server`: the viewer service, the commands, telemetry)
    imports the library's kernel-free modules and never the kernel or an integration's code that needs its
    extra (law 27).
-   The transport (`cad_mcp`) is the standard library, the engine's client and the server's MCP
-   protocol, and loads no kernel. The server reaches into the library, never the other way: its
+   The CAD app's process (`cad_mcp`) is the standard library, the library's kernel-free modules and the
+   server's, and loads no kernel. The server reaches into the library, never the other way: its
    telemetry is an observer the engine calls with plain facts. Inside the server two things are known
    in one place each: the app that hosts cad, in its MCP adapter (`cad_server/mcp/`); and the agent
    apps, the plugin and its skills, in `cad_server/plugin/` (the table of apps, how the plugin is

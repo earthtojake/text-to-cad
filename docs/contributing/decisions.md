@@ -258,8 +258,8 @@ kept.
 **Decision.** cad and the plugin update separately. A global install of cad updates itself, on by
 default (`cad update auto off` stops it). `cad update` updates cad now, with or without a server running
 and with automatic
-updates off too, and touches nothing else. The viewer and the CAD app show an update button while a
-global install is behind a newer release, automatic updates on or off: a click is
+updates off too, and touches nothing else. The viewer shows an update button while a
+global install is behind a newer release (the CAD app never does: it runs at its plugin's release), automatic updates on or off: a click is
 the same request as `cad update`, which updates in place and restarts in
 one step (or only restarts, where the release is installed already); an update that failed, automatic or
 not, says why in the viewer's alert card, in plain words, and what to do, with `cad update` to copy,

@@ -3,12 +3,13 @@
 The page an agent host renders for CAD: the same `@cad/ui` FileViewer and
 renderers `apps/web` composes (`cadRenderers`: every format the viewer opens, a KiCad board and
 schematic among them, and the file handler's extensions with them: `cad_server/mcp/server.py`'s
-`EXTENSIONS`), behind a different host — an MCP Apps bridge instead of an HTTP origin. The computer's engine serves its tools, page resource and HTTP routes.
-`cad mcp` is the stateless stdio shim that agent hosts launch (Codex's plugin line runs it as
-`uvx --isolated --no-config --managed-python --python 3.14 cad@<VERSION> mcp`): it starts that
-engine once, as `cad server start` does, then forwards JSON-RPC to `/mcp` using its token. Each shim
-negotiates a separate MCP session. Closing a shim releases that session and leaves
-the engine, its workers and other clients alive.
+`EXTENSIONS`), behind a different host — an MCP Apps bridge instead of an HTTP origin.
+`cad mcp`, which agent hosts launch (Codex's plugin line runs it as
+`uvx --isolated --no-config --managed-python --python 3.14 cad@<VERSION> mcp`), serves its tools, page resource and
+HTTP routes itself, over MCP on stdio, at its own release, with a router of its own that reads documents as the
+viewer does (`cad_mcp/README.md` in `packages/cad/src`). As it begins it starts the computer's viewer, detached and
+never waited for. Each `cad mcp` is one MCP session; closing it ends that session and leaves the viewer, the workers
+and other clients alive.
 
 Which apps are offered CAD's tools, and how, `initialize` decides (`cad_server/mcp/host.py`). **Browser
 first**: the CAD server ships to, and offers tools to, one app, the Codex app, the only one whose CAD view
@@ -21,7 +22,7 @@ its connection completes, and its instructions name the `cad` command
 
 The Codex app, `codex exec` and the `codex` terminal UI all greet the server as `codex-mcp-client`, and from
 0.169 the app declares the `io.modelcontextprotocol/ui` extension (`codex exec` may too: unmeasured), so
-neither the name nor the declaration tells them apart. The shim reads which program started it from its
+neither the name nor the declaration tells them apart. `cad mcp` reads which program started it from its
 parent processes: the Codex app's `codex app-server` shows tabs, while `codex exec` and the terminal UI show
 none and are offered no tools, whatever they declare.
 
@@ -32,12 +33,12 @@ none and are offered no tools, whatever they declare.
 | Codex where the launcher cannot be read (Windows, a wrapper) | either | tabs; a call whose turn says `exec` is answered as below, by opening the browser, before anything declared |
 | Every other app (Cursor, the Claude apps, Gemini CLI, Grok Build, ...) | anything | no tools |
 
-Known limit, not fixed: on Windows the shim cannot read its parent processes, so the `codex` terminal UI there
+Known limit, not fixed: on Windows `cad mcp` cannot read its parent processes, so the `codex` terminal UI there
 is taken for the app and offered tabs it cannot show (a turn of `codex exec` is still told by its own metadata).
 Its CAD calls answer, but no tab opens; the skills' web link still shows the model.
 
-The shim takes `app-server` anywhere on Codex's command line for the app server (`codex --log-dir DIR
-app-server` among them: Codex has options whose values it spells apart that the shim does not list); the Codex
+`cad mcp` takes `app-server` anywhere on Codex's command line for the app server (`codex --log-dir DIR
+app-server` among them: Codex has options whose values it spells apart that it does not list); the Codex
 app's own Electron processes (`Codex --type=...`) name no subcommand and are never it.
 
 To add an app back: verify its CAD view in the real app, then add its manifest's server entry and its name
@@ -65,26 +66,26 @@ so its capability would have to ride elsewhere.
   data URL of at most 8192 characters (or an `https:` URL), so never the tools' `currentColor` SVG. The agent opens a tab once
   (`cad_open`) and drives it (`cad_show`). These remain separate because the host mounts
   the UI from static tool metadata: adding that metadata to `cad_show` would mount a new
-  view on updates too. A conditional server result cannot promise host-side tab reuse. Codex starts one `cad mcp` shim per
-  thread. Each connects to a separate engine session, so an unnamed view belongs to that thread.
+  view on updates too. A conditional server result cannot promise host-side tab reuse. Codex starts one `cad mcp` per
+  thread, each its own session, so an unnamed view belongs to that thread.
 
 A Codex call made in a turn that shows no app (`x-codex-turn-metadata.turn_trigger: exec`, which the 0.163 app
 server's binary sends) never loads this page: its `cad_show` and `cad_open` open the model's page in this
-machine's viewer, `/<id>` (the file registered by its id, as a launch registers it), started if none runs
+machine's viewer, `/<id>` (the file registered by its id, as a launch registers it)
 (`cad_server/mcp/browser.py`), in the person's browser through an owner-only redirect file
 (`cad_mcp/browser.py`), and answer with the page's URL for the agent to give the person: "opened in your
 browser at <url>". The host's stdio process (`cad mcp`) makes that open, in the agent's own environment (its
-`BROWSER`, its display), from the page the engine's answer names (`_meta["dev.texttocad/open"]`, stripped
-before the host sees it), and tells the engine whether it opened before the host has the answer
-(`notifications/dev.texttocad/opened`); the engine, which runs in the environment of whatever started it,
-never opens a browser for a tool. Where a browser page already reads that document (the engine's
-`Server.in_page`: a version read within the last 90 seconds, or a browser the stdio process said it opened
+`BROWSER`, its display), from the page its session's answer names (`_meta["dev.texttocad/open"]`, stripped
+before the host sees it), and tells its session, and through it the viewer, whether it opened before the host has the
+answer (`notifications/dev.texttocad/opened`); the viewer, which runs in the environment of whatever started it,
+never opens a browser for a tool. Where a browser page already reads that document (the viewer's
+`Server.in_page`, asked through its door: a version read within the last 90 seconds, or a browser the stdio process said it opened
 on it in the last 30), it opens nothing and answers "already open in your browser at <url>"; an open that
 failed counts for nothing, so the next `cad_show` opens the page again. Where no browser can be opened from
 the stdio process (no display), it answers with the URL alone, as it does a client with no stdio process (a
 direct HTTP client): "nothing was opened".
 A tab is claimed only on evidence. Strongest first: a view that called back; the call's own metadata (an
-exec turn), which comes before anything the host declared; the host the shim found among its parent
+exec turn), which comes before anything the host declared; the host `cad mcp` found among its parent
 processes (exactly as started: `KERN_PROCARGS2` on macOS, `/proc` on Linux, nothing on Windows), and, where
 that says nothing, the extension the host declares; and last the name. A Codex client with nothing but its
 name gets Codex's catalog, and its `cad_open` says the tab opens with that answer where the app shows CAD
@@ -135,8 +136,8 @@ CAD's tools.
 | --- | --- | --- | --- |
 | Codex (codex-cli 0.169.0-alpha.11.1, measured 2026-11-14) | 30 s where the server config sets no `startup_timeout_sec`; ours (`codex.mcp.json`, and the OpenAI directory's ZIP made from it) sets 300 | a turn never waits for MCP servers; a server answered late (9 s and 25 s tried) has its tools added to the running turn | not acted on for the rest of a turn: a list answered empty stays empty in that turn |
 
-So `cad mcp` answers `initialize` within 20 seconds, inside Codex's 30, whether or not the server has
-finished starting; a tool call made before it has is answered with a line saying it is starting. The
+So `cad mcp` answers `initialize` itself, at once: the viewer and the base it starts on a thread it never waits
+for. The
 repository's `codex.mcp.json` sets `startup_timeout_sec` to 300, so the copies from `latest` and `main`
 and the OpenAI ZIP (`scripts/release/plugin_zip.py`) leave uvx time for a first fetch. An older
 release's `--startup-timeout N` is taken and ignored.
@@ -334,7 +335,7 @@ list CAD twice in the Code tab.
   The fetch is a distinct function, so workers are handed bytes rather than URLs.
 - **No reply a host cannot read.** A reply is one JSON-RPC message, its body
   base64 (4/3 of its size), and a host that caps one message closes the
-  connection past the cap, disconnecting its shim and views: the MCP
+  connection past the cap, disconnecting its `cad mcp` and views: the MCP
   TypeScript SDK's stdio reader caps it at 10 MiB unless a host sets more
   (Claude Code 16 MiB, Claude Desktop 32 MiB). So no `cad_http` reply carries
   more than 4 MiB of body (`TUNNEL_REPLY_MAX_BYTES`), a message under 5.6 MB,
@@ -452,23 +453,13 @@ list CAD twice in the Code tab.
   cannot wait out it says: a model that did not finish
   loading, a view out of sight that did not answer.
 
-## The update button
+## No update button
 
-The view shows the update button the browser viewer shows (`@cad/ui/update`, [the web README](../web/README.md)),
-outermost in its navbar, while a global install of cad is behind a newer release of its own major: its launch carries
-what the engine last knew (`update` in its description, `auto_update.button`, null where cad cannot update itself), so
-it draws with the view, then as the engine says it changed (its `engine` events, on the sync). A click (the download
-icon, "Update") is, at once,
-`POST /api/local/update` through
-`cad_http`, the same request as `cad update`. While the update runs the view
-asks where it is; the server restarts onto the new release, and the four failed syncs that would say the plugin stopped say
-nothing then (the shim opens a new session with the server that comes back). Once a server of another release
-answers, the view loads that release's app in its own place (`host/release.ts`, the shell's `reload`), which says it
-is updated, once, and suggests restarting the host app, which reads a release's skills only as a session starts; a
-view whose shell is from before `reload` says CAD was updated instead. A failed update is the viewer's alert card,
-as in the browser (`CadViewer`'s `alert`), from the server's record; its X puts it away on the server, through
-`cad_http`, behind its icon in the navbar.
-The project's notices for this cad (`notices` in the same description) are said in that view too, one at a time,
+The view never offers an update: `cad mcp` serves it at the plugin's release, whatever release the computer's viewer
+runs, so its launch and its engine events carry `update` as null (the router's `updates` off), and the shell's update
+button (`@cad/ui/update`) never draws. The browser viewer keeps its button ([the web README](../web/README.md)). A
+new release reaches the app with its plugin, whose next `cad mcp` serves it.
+The project's notices for this cad (`notices` in the view's description) are said in that view, one at a time,
 after a failure on screen, as in the browser: their words as text, Learn more to their link (opened through the
 host), and Dismiss, which the person's settings keep (`/api/settings`' `notices`, through `cad_http`), so a notice
 dismissed in a view is dismissed in every view of both apps.
@@ -551,25 +542,20 @@ home's list scrolls clear of it (`--cad-host-bottom-inset`). The view's corner (
 flat view's zoom) stands at the top-right in every host and presentation, the bottom row
 Quick Edit's: the composer and the sidebar's chat button float at the bottom, clear of it.
 
-## Engine transport
+## Transport
 
-The engine exposes authenticated Streamable HTTP at `/mcp`. Its door (`cad.engine.door`: a
-named pipe on POSIX, a localhost port and token file on Windows) supplies the endpoint and
-token; the shim sends Bearer authentication.
-Initialize creates an opaque `Mcp-Session-Id`, which accompanies subsequent POSTs
-and DELETE. Requests negotiate a supported MCP protocol revision. JSON replies need
-no SSE stream, so GET returns 405. Missing sessions return 400; expired sessions 404.
-When the engine restarts or a session's idle hour passes, the shim opens a new session
-with the host's own initialize and sends again only the request the engine refused
-unseen (404, a 403 from an engine whose token is not this shim's, or a refused connection);
-the host never reconnects. Views start over with the new session, and
-mutations are never replayed. The app capability does not: the shim makes one for its host
-and gives it to every session it opens, so the views the host shows sync again with the new
-session at their next call. Only a view from before the host restarted the shim carries one
-no session takes.
-Host-specific capability corrections live in the stdio transport (`cad_mcp/shim.py`). Every document's changes come
-with the view's sync (what it watches), so no request of the page waits in a host call slot. The engine has no
-host-specific timing rule. Codex's manifest launches `cad mcp`.
+`cad mcp` answers the host's JSON-RPC on stdio with the protocol core (`cad_server/mcp/core.py`). Every document's
+changes come with the view's sync (what it watches), so no request of the page waits in a host call slot; there is no
+host-specific timing rule. Host-specific capability corrections live in `cad_mcp/serve.py`. Codex's manifest
+launches `cad mcp`.
+
+The viewer keeps an authenticated Streamable HTTP route at `/mcp` for earlier releases' stdio relays, answered by
+the same core, a core per session. Its door (`cad.engine.door`: a named pipe on POSIX, a localhost port and token file
+on Windows) supplies the endpoint and token; a relay sends Bearer authentication. Initialize creates an opaque
+`Mcp-Session-Id`, which accompanies subsequent POSTs and DELETE. Requests negotiate a supported MCP protocol
+revision. JSON replies need no SSE stream, so GET returns 405. Missing sessions return 400; expired sessions 404, and
+such a relay opens a new session with the host's own initialize, giving it the app capability it gave the one before
+(`_meta["dev.texttocad/transport"].app`), so the views its host shows sync on.
 
 ## Develop
 

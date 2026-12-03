@@ -1,7 +1,8 @@
 # cad_server
 
 The CAD server and the `cad` command, part of the `cad` distribution: the viewer service, one per computer, that
-serves CAD documents to pages with no kernel of its own, and the CAD app's MCP endpoint on its listener; the
+serves CAD documents to pages with no kernel of its own; the CAD app's MCP core, which `cad mcp` serves over
+stdio and the viewer's `/mcp` route answers earlier releases' relays with; the
 environment the CAD kernel runs in; cad's own update; and the command that runs them all.
 
 Models are written against the library, `cad`, which the server imports without its CAD kernel: the kernel
@@ -40,8 +41,10 @@ cad_server/
                          #   where the plugin comes from and what is ours (source), what a person's
                          #   terminal is shown (terminal), and one run under its lock (run); reached
                          #   only by `cad plugin`
-  mcp/                   # the engine's MCP endpoint: its JSON-RPC vocabulary (protocol),
-                         #   engine sessions (http), tools and launches (server), which apps are
+  mcp/                   # the CAD app's MCP: its JSON-RPC vocabulary (protocol), the core
+                         #   that answers a connection's messages with no transport (core),
+                         #   the viewer's /mcp route for earlier releases' relays (http),
+                         #   tools and launches (server), which apps are
                          #   offered tools and how (host: the Codex app alone), open views and the
                          #   agent's requests for them (views), sidebar views shared by
                          #   every process serving the app, in a file (sidebar), the engine's one router reached in process as each session's
@@ -107,10 +110,11 @@ cad_server/
   --rotate-token` replaces the page token. No command needs the viewer but `cad viewer`. On Windows, `cad server
   start` names any uv folder in an app's private copy of AppData, and says to delete it in File Explorer (a delete
   from inside that app does not reach it).
-- **`cad mcp`**: the CAD app's stdio transport an agent app starts (Codex's plugin line). It starts the
-  viewer once, as `cad viewer` does. Run from uv's cache on a computer with no global cad, it
-  installs one first (`_internal/tool_install.py`) and uses that cad's server
-  ([the transport's README](../cad_mcp/README.md)).
+- **`cad mcp`**: the CAD app an agent app starts (Codex's plugin line), served over MCP on stdio by this
+  process itself, at its own release, over a router of its own. As it begins it starts the viewer, detached and
+  never waited for, and makes the base, on a thread of its own. Run from uv's cache on a computer with no global
+  cad, it installs one first (`_internal/tool_install.py`) and starts that cad's viewer
+  ([its README](../cad_mcp/README.md)).
 - **`cad run`**: a program exactly as `uv run` runs it, with cad pinned at this release and the
   integrations its imports use (`_internal/extras.py`, `_internal/scan.py`), in an environment the engine
   makes. It starts the viewer where none runs, detached: never waited for, and silent where it cannot start.

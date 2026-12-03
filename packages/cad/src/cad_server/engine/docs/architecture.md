@@ -100,14 +100,13 @@ engine folder's, 0.8's), `another cad-server (<name>, pid N)` (the words the cod
 
 **Starting and updating.** One server a device, in one engine folder, whatever release runs it: the layout of 0.11.11
 and earlier, kept as it was, with one state folder and one cache folder (`cad.engine.places`). Only `cad viewer`
-starts it (and `cad mcp`, which starts it so, then serves the CAD app over stdio; `cad server start` is the earlier
-spelling, kept): a newer release's start replaces an
-older release's server, an older one joins a newer server that runs (`client.start`, `cad_mcp.shim.start_server`). A
-`cad mcp` that is not the global `cad` installed on the computer (Codex's plugin line runs it from uvx's cache) starts
-none of its own: it runs the installed cad's `cad server start` and joins the server that leaves, whatever the two
-releases are, so the server is always the one that updates itself. Where no global cad is installed, one run from uv's
-cache installs it first (`cad_server._internal.tool_install`: `uv tool install cad`, PyPI's newest, never
-`--force`).
+starts it and waits for it (`cad server start` is the earlier spelling, kept): a newer release's start replaces an
+older release's server, an older one joins a newer server that runs (`client.start`). `cad mcp` and `cad run` start it
+too, detached and never waited for. A `cad mcp` that is not the global `cad` installed on the computer (Codex's plugin
+line runs it from uvx's cache) starts the installed cad's by that cad's own `cad server start`, whatever the two
+releases are, so the viewer is always the one that updates itself (`cad_mcp.serve.viewer_command`). Where no global
+cad is installed, one run from uv's cache installs it first (`cad_server._internal.tool_install`: `uv tool install
+cad`, PyPI's newest, never `--force`).
 Every other command, `cad run` and a model run directly among them, needs no viewer: a build runs in its script's
 worker, and a command reads its file itself. A model's own process -- the library -- starts none. No client starts
 another release's viewer beside the device's: a viewer runs on until `cad stop`, an update, or its door going. Each installation's bytecode is its own (`places.bytecode_tag`).
@@ -137,7 +136,7 @@ repairs the environment where it does not, installing it again whole where only 
 cuts short says cad updated itself while it ran (`client._cut_short`). Meanwhile a command that finds no server
 waits for the next (`client.SWITCHING`), and a server of the release being left starts none in its place
 (`service.main`, `auto_update.leaving`); a `cad server start` that fails asks for the update before it gives up; a
-start never replaces a newer server, it joins it (`client.start`, `cad_mcp.shim.start_server`). With `cad plugin
+start never replaces a newer server, it joins it (`client.start`). With `cad plugin
 update auto` on, the server, at its start and at each tending, whatever is in flight, runs `cad plugin install` (which updates the
 plugin in each agent app with that app's own command, with 15 minutes at most) once where its cad is newer than the
 release that command last went well in every app for, however it got newer (`_internal/plugin_catch_up.py`), then
@@ -208,52 +207,52 @@ takes the new token as it starts again. `cad status` says the
 port and where it came from: the default, `--port`, `CAD_ENGINE_PORT`, or `rolled from 3245
 because <name> (pid N) holds it`.
 
-The injected application also serves `/mcp`, the Streamable HTTP MCP transport
-(2025-11-25 and the previously supported protocol revisions). Initialization returns
-an opaque `Mcp-Session-Id`. Every subsequent request identifies that session;
-DELETE releases it, and a missing/expired session must initialize again (the stdio shim
-does so for its host). JSON replies
-are used; GET returns 405 because this server has no unsolicited SSE events.
-Each session owns its tool server, view registry and immutable UI resource, and nothing of the viewer's:
-`cad_http`, the page's requests of the viewer's routes, dispatches in process into the engine's one
-application, the browser page's, as the session's own caller (its usage recorder, its agent's folder,
-a brief hold of a call). It is app-only, as `cad_sync` is, and absent where
-no page is drawn: no agent reaches a viewer route. `cad_sync` carries the engine's events of what
-a view watches since its cursor (the ones a page's event stream carries), and those documents stay
-watched while it syncs. Launch results carry the app
-capability (the stdio peer's, one for its host, which every session it opens is given) in UI-only `_meta["dev.texttocad/httpToken"]`, never content, structured
-content or the resource. The page sends it in `x-cad-app`; the server checks it
-before dispatch and strips it, and refuses a call without it, before any route is
-answered. This is an MCP host/model boundary, not a sandbox against the
-local authenticated host, which already has the installation's file authority.
-Page protocol 10 requires the capability, on `cad_http` and on the page's own `cad_sync`; older
-pages must reopen. Sidebar views alone are shared, through
-one file under a lock (`mcp/sidebar.json` in the engine's folder, `cad_server/mcp/sidebar.py`), so every process serving the app sees the
-same views; thread views remain session-local. The host's stdio process
-proxies JSON-RPC and owns no page, tool implementation, document list or view state.
-Its one act of its own is a text host's browser open: the engine runs in the environment of
-whatever started it (another agent's shell, another `BROWSER`, no display), so it never opens a
-browser for a `cad_show`. The stdio process says at initialize that it opens one, and whether its
-environment can (`_meta["dev.texttocad/transport"].browser`, `{"refusal": null | "<why not>"}`);
-the engine's `cad_show` answer then carries the page in `_meta["dev.texttocad/open"]`
-(`{"url", "said", "failed"}`), which the stdio process opens through an owner-only redirect file
-with `webbrowser` (its own `BROWSER`) and strips, saying why not in place of `said` where no
-browser opens. Before it answers the host, it tells the engine on its session whether the page
-opened: the notification `notifications/dev.texttocad/opened`, `{"url", "opened"}`, which the
-transport hands the session's tool server (`cad_server.mcp.server.Server.notify`). The engine records
-nothing as it asks; the page counts as open in the person's browser (`serve.Server.in_page`'s 30
-seconds) only from the peer's word that it opened. The first word on a page that session's peer
-was asked to open settles the ask, so a failed open records nothing and the next `cad_show` opens
-the page again, and a word on any other page, from any client, is ignored. A client that declared
-no such peer is given the URL in words, and nothing opens.
-Host differences stay at the boundary (law 19): the stdio process translates host capabilities, the app
-page keeps its reads (a file a range at a time, its sync) short enough for the host's tool-call slots, and the engine's request
-handlers act on declared capabilities, never on a host's identity.
-Quiet MCP sessions expire after an hour. The host's
-stdio process holds the engine from its start while the host runs (**The door**), under a name it
-opens its sessions with: it ends them itself at its input's end and on SIGTERM, and when its hold's
-connection drops -- the process gone, killed before it could say so -- the engine ends every session
+**The CAD app.** `cad mcp`, which an agent app starts, serves the app over MCP on its standard input and output in
+a process of its own, at its own release (the plugin's), whatever the viewer's is (`cad_mcp.serve`). Every message is
+answered by the protocol core (`cad_server.mcp.core.Core`: a message in, the messages that answer it out, no stream
+and no socket), over a router of that process's own (`http_app.CadApp` over a `serve.Server` with no listener): the
+page's requests, `cad_http`, dispatch in process into it as the session's own caller (its usage recorder, its
+agent's folder), and it reads a document's bytes, the view core's files beside the page and the models live workers
+hold (`engine.live`, from the record) as the viewer does. It never offers an update: no update button on its page, no
+update line for its agent. What only the viewer has it asks through the door: a web viewer page's link (`viewer`), a
+card's Copy link (the page token, `http`) and whether a browser page shows a model (`page`). A launch that finds
+no viewer waits for the one it started only while that start may still be under way, then says so in one line.
+
+The injected application also serves `/mcp`, the Streamable HTTP MCP transport (2025-11-25 and the previously
+supported protocol revisions), kept for earlier releases' stdio relays, which post every message there: each
+session's messages go to a core of its own. Initialization returns an opaque `Mcp-Session-Id`. Every subsequent
+request identifies that session; DELETE releases it, and a missing/expired session must initialize again (an earlier
+relay does so for its host). JSON replies are used; GET returns 405 because this server has no unsolicited SSE
+events. Quiet sessions there expire after an hour; a relay names its hold in its initialize
+(`_meta["dev.texttocad/transport"].holder`), and when that hold's connection drops the engine ends every session
 opened under that name, or once its running operations finish (`Sessions.release`).
+
+Each session owns its tool server, view registry and immutable UI resource. `cad_http` is app-only, as `cad_sync`
+is, and absent where no page is drawn: no agent reaches a router's route. `cad_sync` carries the router's events of
+what a view watches since its cursor (the ones a page's event stream carries), and those documents stay watched while
+it syncs. Launch results carry the app capability (one for each `cad mcp`'s session, or the one an earlier relay names
+for its host, which every session it opens is given) in UI-only `_meta["dev.texttocad/httpToken"]`, never content,
+structured content or the resource. The page sends it in `x-cad-app`; the server checks it before dispatch and strips
+it, and refuses a call without it, before any route is answered. This is an MCP host/model boundary, not a sandbox
+against the local authenticated host, which already has the installation's file authority. Page protocol 10
+requires the capability, on `cad_http` and on the page's own `cad_sync`; older pages must reopen. Sidebar views alone
+are shared, through one file under a lock (`mcp/sidebar.json` in the engine's folder, `cad_server/mcp/sidebar.py`),
+so every process serving the app sees the same views; thread views remain session-local.
+
+A text host's browser open is `cad mcp`'s own act, in the agent app's environment: the viewer runs in the
+environment of whatever started it (another agent's shell, another `BROWSER`, no display), so it never opens a
+browser for a `cad_show`. The session is told at initialize that its transport opens one, and whether its
+environment can (`_meta["dev.texttocad/transport"].browser`, `{"refusal": null | "<why not>"}`); the `cad_show` answer
+then carries the page in `_meta["dev.texttocad/open"]` (`{"url", "said", "failed"}`), which `cad mcp` opens through
+an owner-only redirect file with `webbrowser` (its own `BROWSER`) and strips, saying why not in place of `said` where
+no browser opens. Before it answers the host, it tells the session whether the page opened: the notification
+`notifications/dev.texttocad/opened`, `{"url", "opened"}` (`cad_server.mcp.server.Server.notify`), and the viewer
+then counts the page as open in the person's browser (`serve.Server.in_page`'s 30 seconds; its `page` op). The first
+word on a page that session asked to open settles the ask, so a failed open records nothing and the next `cad_show`
+opens the page again, and a word on any other page, from any client, is ignored. A client that declared no such
+transport is given the URL in words, and nothing opens. Host differences stay at the boundary (law 19): `cad mcp`
+translates host capabilities, the app page keeps its reads (a file a range at a time, its sync) short enough for the
+host's tool-call slots, and the request handlers act on declared capabilities, never on a host's identity.
 A card's `cad_sync` renews the lease on its served document's worker.
 
 The viewer launcher (`cad viewer`) owns no reload watcher or process-reuse probe. It

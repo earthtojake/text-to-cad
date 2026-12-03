@@ -50,7 +50,7 @@ stays in the address, which the page gives one where it has none (`GET /api/loca
 link is the same text at every launch until the token is rotated.
 
 `cad server stop` stops the whole engine, including its workers and
-MCP sessions. Closing a page, a Vite process or a host's stdio shim does not stop it.
+MCP sessions. Closing a page, a Vite process or a host's `cad mcp` does not stop it.
 Python source edits require restarting your own test engine. There is no viewer
 server process, source re-exec, detached launch log or per-port shutdown route.
 

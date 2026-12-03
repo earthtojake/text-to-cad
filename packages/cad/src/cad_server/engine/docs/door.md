@@ -62,8 +62,9 @@ engine; its connections' pipes are in the `clients/` folder beside them. The 0.1
   through the door too (`{"op": "read"}`, `serve.Server.read`, answered in process), so a
   sandboxed shell needs no socket at all. A read of the parts' facts asked with `"progress": true`
   sends `{"progress": {done, total, key}}` lines as each part's comes in, before its answer. The
-  HTTP listener serves pages, the CAD app and the stdio MCP peer, which run outside any shell's
-  sandbox.
+  HTTP listener serves pages, which run outside any shell's sandbox, and `/mcp` for earlier releases'
+  relays. Whether a page shows a document is asked through the door (`{"op": "page", "document"}`, with
+  `"opening": true` once a browser was opened on it: `{"ok": true, "shown"}`), by `cad mcp`.
 - **Trust.** The door changes no boundary: the engine's folder is the user's own and closed to
   everyone else (`places.folder_refusal`), `clients/` is made `0700`, and every pipe is `0600`, so
   the viewer serves whoever can make files in that folder: its owner, as the socket did. It
@@ -110,13 +111,10 @@ started where it may not bind a loopback port (`service._can_listen`, before it 
 take its lock writes why beside its lock (`engine.failed`, `places.failure_path`) and exits 1;
 the client that started it says that reason at once, never after a timeout.
 
-**A hold.** `cad mcp`, the stdio peer an agent host starts, connects to the engine as it starts
-(starting it once, as `cad viewer` does) and holds it (`client.hold`, `{"op": "hold"}`: a connection the
-viewer answers and keeps until its client goes) for as long as the host runs it. While any hold
-is open, the engine runs: an update's drain does not wait on a hold, and the host's next request
-holds the new release's engine (**Starting and updating**). So a sandboxed shell an agent host runs
-finds an engine whenever the host runs. An engine that goes while
-held (`cad stop`, a crash) is held again at the host's next request where one of its release
-or a newer one runs, and never started again: a stop is obeyed. A hold names the host it serves (`{"op": "hold", "host": "codex"}`, as `cad_server.mcp.host.family`
+**A hold.** An earlier release's stdio relay, which an agent host started as `cad mcp`, holds the engine
+(`client.hold`, `{"op": "hold"}`: a connection the viewer answers and keeps until its client goes) for as long as the
+host runs it, and names its hold in the sessions it opens on `/mcp`, which end with it. While any hold is open, the
+engine runs: an update's drain does not wait on a hold. This release's `cad mcp` holds nothing: it starts the viewer
+as it begins and serves the CAD app itself. A hold names the host it serves (`{"op": "hold", "host": "codex"}`, as `cad_server.mcp.host.family`
 names it), and `cad status --json` says how many hold it (`holders`), per host (`hosts`), and the
 environment it runs in (`prefix`): the current installation's, which `cad doctor` names.

@@ -11,7 +11,7 @@ before a change. Keep it that short. Detail belongs in the document a row below 
 | Path | What it is |
 |---|---|
 | `skills/` | The product: eight agent skills, each a `SKILL.md` and its references. They ship in the plugin as they are |
-| `packages/cad/` | The one Python distribution, `cad`: the library (`src/cad`), the server and the `cad` command (`src/cad_server`, with the plugin's install in the agent apps in `plugin/`), and the stdio transport agent apps start (`src/cad_mcp`) |
+| `packages/cad/` | The one Python distribution, `cad`: the library (`src/cad`), the server and the `cad` command (`src/cad_server`, with the plugin's install in the agent apps in `plugin/`), and the CAD app agent apps start, served over stdio (`src/cad_mcp`) |
 | `packages/cad-occt/` | `cad-occt`, its own distribution: the C++ core on OCCT that reads a kernel file, built into the page's WebAssembly modules and a native library the Python package `cad_occt` loads; versioned by OCCT's release (its own `VERSION`) |
 | `packages/aliases/` | The distribution's earlier names (`cad-server`, `cad-mcp`, `cadgen`): wheels of metadata that require `cad` |
 | `packages/core/`, `packages/ui/` | Shared JavaScript: `@cad/core` (no React) and `@cad/ui` (the viewer's components) |

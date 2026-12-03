@@ -39,8 +39,9 @@ which takes each model's document whole from its `.xbf` where its key is unchang
 store**).
 
 **The viewer** (`cad_server.engine.service`, started by `cad mcp`, `cad viewer`, `cad run` and the kept
-`cad server start`) is one process per computer that serves the pages and the CAD app on port 3245 and loads no
-kernel. It knows the live models from the record alone (`cad_server.engine.live`): a document a live worker lists is
+`cad server start`) is one process per computer that serves the pages on port 3245 (and `/mcp`, for earlier
+releases' relays) and loads no kernel; `cad mcp` serves the CAD app in a process of its own, which knows the live
+models the same way. It knows the live models from the record alone (`cad_server.engine.live`): a document a live worker lists is
 that worker's while its `.xbf` is the file that worker's build wrote (the state the worker recorded of it), its page
 reads its `.xbf` as it reads any file, and a page that shows it holds a lease on the worker while it does. Once
 another process rewrites that `.xbf` (git, a sync folder, a copy), the document is that file, for every verb and the
