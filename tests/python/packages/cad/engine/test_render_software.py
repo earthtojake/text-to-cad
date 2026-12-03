@@ -99,8 +99,11 @@ class SoftwareStillTest(unittest.TestCase):
         self.addCleanup(cache.chmod, 0o755)
         temporary = Path(tempfile.mkdtemp(prefix="runtime-", dir=self.folder))
         temporary.chmod(0o700)
-        with mock.patch.dict(os.environ, {"CAD_CACHE_DIR": str(cache), "XDG_RUNTIME_DIR": str(temporary)}), \
-                mock.patch.dict(core._KEPT, clear=True):
+        # The user's temporary folder by each platform's rule (``places.spare_cache_dir``): the runtime folder's, and
+        # on Windows the temporary folder itself.
+        with mock.patch.dict(os.environ, {"CAD_CACHE_DIR": str(cache), "XDG_RUNTIME_DIR": str(temporary),
+                                          "TMP": str(temporary), "TEMP": str(temporary)}), \
+                mock.patch.object(tempfile, "tempdir", str(temporary)), mock.patch.dict(core._KEPT, clear=True):
             from cad.engine.serve import MeshCache
 
             with mock.patch("cad.engine.serve.MESHES", MeshCache()):  # a fresh process's
