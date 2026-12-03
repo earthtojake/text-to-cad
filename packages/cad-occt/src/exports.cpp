@@ -1,5 +1,5 @@
 // exports.cpp: an OCCT document's STL, 3MF and GLB, each written by the mesh writers (mesh/) from the document's
-// parts, meshed at the engine's one tolerance.
+// parts, meshed at cad's one tolerance.
 #include <map>
 #include <set>
 

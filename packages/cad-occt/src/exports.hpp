@@ -1,4 +1,4 @@
-// exports.hpp: an OCCT document handed to the mesh writers (mesh/scene.hpp): each part's tessellation at the engine's
+// exports.hpp: an OCCT document handed to the mesh writers (mesh/scene.hpp): each part's tessellation at cad's
 // one tolerance, meshed once per part and read as arrays (export/mesh.py's meshes).
 #pragma once
 

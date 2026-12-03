@@ -539,7 +539,7 @@ picture comes from the browser's store at 845 ms, before the module is ready, ag
 | `hosts/web/` | Loading a module in a page, and the Worker that runs it |
 | `hosts/node/` | The same loader reading the module from a file, for the checks |
 | `tools/` | The core on the kernel cad's wheel carries (`native.sh`, the engine's parity bridge), what each build answers (`smoke.py` native, `dump.mjs` the module under Node, `drawings.mjs` a DXF's drawing), the comparison (`compare.py`), the checks' fixture models (`fixtures/`, built by `fixtures.sh`) and drawings (`dxf_fixtures.py`), the DXF reader's carried tables (`dxf_tables.py`), what CI holds of each platform's library and wheel (`wheelcheck.py`), profiling |
-| `bench/` | Reference outputs from cad's engine and its mesh conversion (`meshes.py`), the browser benchmark, sizes |
+| `bench/` | Reference outputs from cad's engine, the browser benchmark, sizes; cad's Python mesh conversion (`meshes.py`) |
 | `licenses/` | OCCT's licence: the GNU LGPL 2.1 and the Open CASCADE exception, shipped beside every binary; and the notice that the module uses OCCT (`NOTICE.txt`), shipped beside the module |
 
 ## Building and checking
