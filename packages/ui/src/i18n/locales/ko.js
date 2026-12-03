@@ -239,7 +239,7 @@ export default {
   "settings.sharing": "링크로 공유",
   "settings.sharingInfo": "에이전트가 모델을 업로드해 링크가 있는 누구나 열 수 있게 합니다. 끄면 아무것도 업로드되지 않습니다.",
   "settings.autoUpdate": "자동 업데이트",
-  "settings.autoUpdateInfo": "cad의 새 릴리스가 나올 때마다 설치합니다.",
+  "settings.autoUpdateInfo": "cad의 새 릴리스를 매시간 확인하고, 실행 중인 cad 명령과 화면에 보이는 뷰어 페이지가 없을 때 설치합니다.",
   "settings.version": "버전",
   "settings.releaseNotes": "릴리스 노트",
   "settings.open": "열기",

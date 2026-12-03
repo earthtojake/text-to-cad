@@ -239,7 +239,7 @@ export default {
   "settings.sharing": "リンクで共有",
   "settings.sharingInfo": "エージェントがモデルをアップロードし、リンクを知っている人なら誰でも開けるようにします。オフにすると何もアップロードされません。",
   "settings.autoUpdate": "自動アップデート",
-  "settings.autoUpdateInfo": "cad の新しいリリースが出るたびにインストールします。",
+  "settings.autoUpdateInfo": "cad の新しいリリースを1時間ごとに確認し、cad のコマンドが実行中でなく、ビューアーのページも表示されていないときにインストールします。",
   "settings.version": "バージョン",
   "settings.releaseNotes": "リリースノート",
   "settings.open": "開く",

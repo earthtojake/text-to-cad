@@ -240,7 +240,7 @@ export default {
   "settings.sharing": "透過連結分享",
   "settings.sharingInfo": "允許你的代理上傳模型，產生任何拿到連結的人都能開啟的連結。關閉後不會上傳任何內容。",
   "settings.autoUpdate": "自動更新",
-  "settings.autoUpdateInfo": "cad 每有新版本推出就安裝。",
+  "settings.autoUpdateInfo": "cad 每小時檢查一次新版本，並在沒有 cad 指令執行、也沒有正在顯示的檢視器頁面時安裝。",
   "settings.version": "版本",
   "settings.releaseNotes": "版本資訊",
   "settings.open": "開啟",

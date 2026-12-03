@@ -240,7 +240,7 @@ export default {
   "settings.sharing": "通过链接分享",
   "settings.sharingInfo": "允许你的智能体上传模型，生成任何拿到链接的人都能打开的链接。关闭后不会上传任何内容。",
   "settings.autoUpdate": "自动更新",
-  "settings.autoUpdateInfo": "cad 每有新版本发布就安装。",
+  "settings.autoUpdateInfo": "cad 每小时检查一次新版本，并在没有 cad 命令运行、也没有正在显示的查看器页面时安装。",
   "settings.version": "版本",
   "settings.releaseNotes": "发行说明",
   "settings.open": "打开",

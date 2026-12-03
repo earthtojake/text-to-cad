@@ -251,7 +251,7 @@ export default {
   "settings.sharing": "Share by link",
   "settings.sharingInfo": "Lets your agent upload a model for a link anyone with it can open. Off, nothing is uploaded.",
   "settings.autoUpdate": "Automatic updates",
-  "settings.autoUpdateInfo": "Install each new release of cad as it comes out.",
+  "settings.autoUpdateInfo": "Check for a new release of cad every hour and install it once no cad command runs and no viewer page is in view.",
   "settings.version": "Version",
   "settings.releaseNotes": "Release notes",
   "settings.open": "Open",

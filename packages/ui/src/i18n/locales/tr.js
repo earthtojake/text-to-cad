@@ -245,7 +245,7 @@ export default {
   "settings.sharing": "Bağlantıyla paylaş",
   "settings.sharingInfo": "Ajanınızın bir modeli, bağlantıya sahip herkesin açabileceği şekilde yüklemesine izin verir. Kapalıyken hiçbir şey yüklenmez.",
   "settings.autoUpdate": "Otomatik güncellemeler",
-  "settings.autoUpdateInfo": "cad'in her yeni sürümünü çıktığında yükler.",
+  "settings.autoUpdateInfo": "cad'in yeni bir sürümünü saatte bir arar ve çalışan bir cad komutu ya da ekranda görünen bir görüntüleyici sayfası yokken yükler.",
   "settings.version": "Sürüm",
   "settings.releaseNotes": "Sürüm notları",
   "settings.open": "Aç",
