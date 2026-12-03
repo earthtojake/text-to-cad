@@ -87,6 +87,8 @@ jobs:
         with:
           name: real-install-wheels
           path: ${{ runner.temp }}/wheels/*.whl
+          if-no-files-found: error
+          retention-days: 1
 
       # The bundle cad's wheel carries, for the job that builds cad's wheel for its own system.
       - name: Keep the bundle for the programs' jobs
@@ -94,8 +96,6 @@ jobs:
         with:
           name: real-install-bundle
           path: packages/cad/src/cad/_static
-          if-no-files-found: error
-          retention-days: 1
           if-no-files-found: error
           retention-days: 1
 
