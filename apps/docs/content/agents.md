@@ -19,7 +19,7 @@ The [install command](/docs/install) finds the apps on your computer and install
 | [Antigravity](/docs/install#antigravity), [Devin CLI](/docs/install#devin-cli), [Factory Droid](/docs/install#factory-droid), [GitHub Copilot CLI](/docs/install#github-copilot-cli), [Kimi Code](/docs/install#kimi-code), [Muse](/docs/install#muse), [Pi](/docs/install#pi), [Qwen Code](/docs/install#qwen-code) | the plugin: the skills | a link |
 | [Other agents](/docs/install#other-agents) | the skills alone, copied into the agent's skills folder | a link |
 
-All of them run the same `cad` command and the same server on your computer, so a model built from one app is the model another app shows.
+All of them run the same `cad` command on your computer, and a model is its file, so a model built from one app is the model another app shows.
 
 ## Where the viewer appears
 

@@ -52,7 +52,7 @@ The agent builds the script with the `cad` command:
 cad run src/bracket.py
 ```
 
-`cad run` works like `uv run`, so the script's own packages come from its header. It needs the server running, which your agent starts with `cad server start`. It prints how the model built, then the lines that matter to you:
+`cad run` works like `uv run`, so the script's own packages come from its header. It prints how the model built, then the lines that matter to you:
 
 ```text
   src/bracket.xbf (written, 11.8 KB)
@@ -76,11 +76,11 @@ Stay in the same conversation:
 Make the hole 10 mm and the bracket 60 mm long.
 ```
 
-The agent edits the numbers and runs `cad run src/bracket.py` again. The page you have open, once `cad viewer` has opened it, updates on its own. The server keeps a warm worker for the script and replays every step the edit did not reach, so a small edit rebuilds quickly.
+The agent edits the numbers and runs `cad run src/bracket.py` again. The page you have open, once `cad viewer` has opened it, updates on its own. cad keeps a warm worker for the script and replays every step the edit did not reach, so a small edit rebuilds quickly.
 
 ## Export a file
 
-A run writes one file, `src/bracket.xbf` beside the script: the model's own document, which the server holds too. Other formats are made when you ask:
+A run writes one file, `src/bracket.xbf` beside the script: the model's own document. Other formats are made when you ask:
 
 ```text
 Export the bracket as a STEP file and an STL.

@@ -52,7 +52,7 @@ Each run checks one file and collects every finding. `--strict` fails on warning
 
 MuJoCo's model-health findings include contacts at rest, mass counted twice, a suspect scale (millimetres read as metres) and joints outside their range at rest. They are cleared before any physics is tuned.
 
-`cad snapshot` and `cad snapshot` draw a robot at a pose (`--pose '{"shoulder_pitch": 30}'` takes degrees). For an MJCF, `cad run mujoco-studio --model path/to/scene.xml` starts MuJoCo Studio and prints the URL to open.
+`cad snapshot` of a URDF or an SRDF draws a robot at a pose (`--pose '{"shoulder_pitch": 30}'` takes degrees). For an MJCF, `cad run mujoco-studio --model path/to/scene.xml` starts MuJoCo Studio and prints the URL to open.
 
 ## What it needs
 

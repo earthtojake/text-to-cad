@@ -232,8 +232,8 @@ schematic's sheet, its project file and every other sheet its hierarchy names (`
 each by its path from the document's folder; it reads each (`GET /api/documents/<id>/file?name=`, its version in
 `x-cad-version`), a file it read before at its version from the page's memory, and the page's KiCad reader plots them
 (`@cad/core`'s `lib/kicad/kicadDocument.js`; the payload is its `docs/plot-payload.md`). A save of any of them is the
-document's next version on the event stream, which the page plots again. Its Export is the document's
-(`POST /api/documents/<id>/exports`: KiCad's files of it).
+document's next version on the event stream, which the page plots again. It has no Export in the page: `cad export`
+writes KiCad's files of it.
 
 `cad snapshot` draws a drawing in software in the engine (`engine/render/drawing.py`), as the pane draws it: from above,
 fitted, hairlines in their pens, on white paper (every snapshot is light).
