@@ -176,9 +176,11 @@ class ProjectsTest(unittest.TestCase):
         folders, files, truncated = scan(str(self.work), entries=3)
         self.assertEqual((truncated, len(folders) + len(files) <= 3), (True, True), "a folder of more entries than it reads")
         # Its time up as the folder is read: what was read by then; and up as its files are named: those named by then.
-        ticks = iter([0.0, 5.0])
+        # The clock at its start, then past its time at every look after: the folder is read in the system's order,
+        # so a file may be read before the time is up, and naming it looks at the clock once more.
+        ticks = iter([0.0])
         with mock.patch.object(walker_module, "WALK_CLOCK_ENTRIES", 2):
-            folders, files, truncated = scan(str(self.work), seconds=1.0, clock=lambda: next(ticks))
+            folders, files, truncated = scan(str(self.work), seconds=1.0, clock=lambda: next(ticks, 5.0))
         self.assertEqual((truncated, len(folders) + len(files) <= 1), (True, True))
         ticks = iter([0.0, 5.0])
         self.assertEqual(scan(str(self.work), seconds=1.0, clock=lambda: next(ticks)), (whole[0], [], True))
