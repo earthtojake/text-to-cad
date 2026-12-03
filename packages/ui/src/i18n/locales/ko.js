@@ -508,7 +508,6 @@ export default {
   "progress.build.document": "문서 만드는 중",
   "progress.build.write": "파일 쓰는 중",
   "progress.import.read": "모델 가져오는 중",
-  "progress.import.collect": "부품 수집 중",
   "progress.export.read": "문서 읽는 중",
   "progress.export.write": "파일 쓰는 중",
   "progress.snapshot.scene": "장면 만드는 중",

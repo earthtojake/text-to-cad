@@ -434,7 +434,6 @@ export default {
   "progress.build.document": "Belge hazırlanıyor",
   "progress.build.write": "Dosyalar yazılıyor",
   "progress.import.read": "Model içe aktarılıyor",
-  "progress.import.collect": "Parçalar toplanıyor",
   "progress.export.read": "Belge okunuyor",
   "progress.export.write": "Dosyalar yazılıyor",
   "progress.snapshot.scene": "Sahne hazırlanıyor",

@@ -440,7 +440,6 @@ export default {
   "progress.build.document": "Making the document",
   "progress.build.write": "Writing files",
   "progress.import.read": "Importing model",
-  "progress.import.collect": "Collecting parts",
   "progress.export.read": "Reading the document",
   "progress.export.write": "Writing files",
   "progress.snapshot.scene": "Making the scene",

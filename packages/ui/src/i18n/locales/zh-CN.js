@@ -509,7 +509,6 @@ export default {
   "progress.build.document": "正在生成文档",
   "progress.build.write": "正在写入文件",
   "progress.import.read": "正在导入模型",
-  "progress.import.collect": "正在收集零件",
   "progress.export.read": "正在读取文档",
   "progress.export.write": "正在写入文件",
   "progress.snapshot.scene": "正在生成场景",

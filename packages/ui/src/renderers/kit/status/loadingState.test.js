@@ -57,8 +57,6 @@ test("the engine's progress event is named by its key, for every kind, counted w
     { label: "progress.build.write", detail: "hand.step", counts: "1/2", percent: 50, connectionLost: null });
   assert.deepEqual(loadingProgress(event("import", "read", 0, null, "tom.step (48.2 MB)")),
     { label: "progress.import.read", detail: "tom.step (48.2 MB)", counts: "", percent: null, connectionLost: null });
-  assert.deepEqual(loadingProgress(event("import", "collect", 120, 628)),
-    { label: "progress.import.collect", detail: "", counts: "120/628", percent: 19, connectionLost: null });
   assert.equal(loadingProgress(event("export", "write", 0, 3, "arm.glb")).label, "progress.export.write");
   assert.equal(loadingProgress(event("snapshot", "draw", 0, null)).label, "progress.snapshot.draw");
   assert.deepEqual(loadingProgress(event("inspect-measure", "measure", 37, 256, "peg")),

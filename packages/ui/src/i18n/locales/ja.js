@@ -508,7 +508,6 @@ export default {
   "progress.build.document": "ドキュメントを作成しています",
   "progress.build.write": "ファイルを書き込んでいます",
   "progress.import.read": "モデルをインポートしています",
-  "progress.import.collect": "パーツを収集しています",
   "progress.export.read": "ドキュメントを読み込んでいます",
   "progress.export.write": "ファイルを書き込んでいます",
   "progress.snapshot.scene": "シーンを作成しています",

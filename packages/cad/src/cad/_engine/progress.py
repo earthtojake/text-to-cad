@@ -1,7 +1,7 @@
 """Where a job is: one progress event for every job the engine runs, said by the engine alone.
 
 Nothing in a model says it: the engine reports what it runs, by name. A job is a build, an import
-(a STEP a page first opens), an export, a snapshot, a measurement (``inspect``'s summary, a volume
+(a STEP a page reads, which the page says itself), an export, a snapshot, a measurement (``inspect``'s summary, a volume
 per part), and every one says where it is in
 frames of one shape, the **progress event**::
 
@@ -19,7 +19,7 @@ stage -- a body's function, the file being written, an import's file and its siz
 sentence and never a model's own words; ``done`` of ``total`` counts the stage's units where it
 has any (``total`` null where they cannot be counted: a build's bodies, whose ``done`` still
 counts), and ``elapsedMs`` counts from the job's start. A stage opens with a frame of its own; the
-frames a stage says as its count moves (a body done, a part collected or measured) come at least
+frames a stage says as its count moves (a body done, a part measured) come at least
 ``INTERVAL`` apart, the latest held one sent when the interval is up (or with the next frame), so
 a thousand small steps send a frame an interval and a job's last state is always its last frame.
 The end of a job is no stage: it is the job's answer on the same channel (a build's report, the
@@ -37,9 +37,8 @@ a body of its own, said where it begins and where it ends by its function's name
 count of bodies done moves when one ends; a body the memo replays still begins and ends, a
 placement of one this build already made says nothing, and a body that raises says no end); its
 result collected and its elements named ``names``; its XCAF document made ``document``; and each
-file written ``write``, the file's name its detail, counted of the model's files. An import says
-``read`` while its reader parses the file and ``collect`` as each part's shape is collected,
-counted. An export says ``read`` while it reads a file source and ``write`` for each destination,
+file written ``write``, the file's name its detail, counted of the model's files. An import is the page's own, ``read`` while it reads a STEP; the
+engine says none. An export says ``read`` while it reads a file source and ``write`` for each destination,
 counted, the file's name its detail. A snapshot says ``scene`` while the document is served, meshed
 and its scene made, ``draw`` while the frame is drawn, and ``write`` as the picture is written. A
 measurement says ``measure``, counted as the engine has each part's facts: the ones it holds at
@@ -69,7 +68,7 @@ __all__ = ["INTERVAL", "KINDS", "STAGES", "Bar", "Progress", "building", "curren
 STAGES: dict[str, dict[str, str]] = {
     "build": {"load": "Loading the script", "body": "Building geometry", "names": "Naming elements",
               "document": "Making the document", "write": "Writing files"},
-    "import": {"read": "Importing model", "collect": "Collecting parts"},
+    "import": {"read": "Importing model"},
     "export": {"read": "Reading the document", "write": "Writing files"},
     "snapshot": {"scene": "Making the scene", "draw": "Drawing the picture", "write": "Writing the picture"},
     "inspect-measure": {"measure": "Measuring parts"},
@@ -230,7 +229,7 @@ class Progress:
             self._emit(force=True)
 
     def counted(self, done: int, total: int | None = None, detail: str | None = None) -> None:
-        """The stage's count moved (a part collected, a part measured): a frame, held to the
+        """The stage's count moved (a file written, a part measured): a frame, held to the
         interval; ``detail`` replaces the stage's where given."""
         with self.lock:
             self.count = [int(done), None if total is None else int(total)]
