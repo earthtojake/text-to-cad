@@ -1340,6 +1340,16 @@ class Serving:
                 break
             if job is not None:
                 self.run(job)
+        if os.name == "nt":
+            # Its standard output and error are its folder's stderr.log, which Windows removes from no process that
+            # holds it open: the null device from here, or its folder would stay, counted as starting for a while.
+            try:
+                null = os.open(os.devnull, os.O_WRONLY)
+                os.dup2(null, 1)
+                os.dup2(null, 2)
+                os.close(null)
+            except OSError:
+                pass
         self.held.let_go()
 
 
