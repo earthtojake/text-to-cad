@@ -159,7 +159,7 @@ output; an OUT is refused (`--out DIR` names the folder). Every job is checked b
 out of range, two outputs at one path, a file that is not there: refused by name, every file left as
 it was), and a picture that fails writes none of the job's: every picture is staged beside its
 output and moved into place only when all are drawn, and a failed snapshot leaves every existing picture as it was. A file's pictures in a row are drawn
-from one read of it, daemon or not.
+from one read of it.
 Each picture's line says the file it wrote; `--json` prints `{"ok": true, "pictures": [what each drew,
 its `output` the file]}`.
 

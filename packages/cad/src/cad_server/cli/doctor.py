@@ -2,7 +2,7 @@
 its installer made and the release installed there: ``_install``), its data folder, its cache folder and how much ``cad cache prune`` would free
 there, whether the CAD kernel environment is made (``cad_server._internal.base``) and loads -- where it is not, the
 environment ``cad run`` made for a program that a build ran in, if one was (``extras.last_with_kernel``) --, where each
-integration's operations run, whether the server runs and its release, and cad's own update
+integration's operations run, whether the viewer runs and its release, and cad's own update
 (``cad_server._internal.auto_update``: the switches, whether this cad is a global install and by which installer, and
 whether an update can begin at all, ``blocked``; the newest release PyPI, as last read, names, and when it was last
 asked for; the uv the update runs; and the last
@@ -64,7 +64,7 @@ def build_parser(prog: str = "cad doctor"):
 
     parser = command_parser(prog=prog, description="Report this cad: its release, its data and cache folders and what "
                                                    "`cad cache prune` would free, the CAD kernel environment and the "
-                                                   "integrations', and the server. It changes nothing. Exit 1 when "
+                                                   "integrations', and the viewer. It changes nothing. Exit 1 when "
                                                    "the CAD kernel is installed and does not load.")
     parser.add_argument("--check", action="store_true", help="the same report")
     parser.add_argument("--json", action="store_true", help="the report as one JSON document: each check's name, "
@@ -416,7 +416,7 @@ def _kernel() -> dict:
 
 
 def _reader() -> tuple[str, str]:
-    """The native reader the server reads an .xbf or a STEP with: libcad's library, loaded in a fresh interpreter,
+    """The native reader a command reads an .xbf or a STEP with: libcad's library, loaded in a fresh interpreter,
     never here (``serve.no_native_reader``'s ``load``). An install without one (the wheel of the page's module alone, a
     checkout before its build, a library that does not load here or speaks another ABI) is a warning, said in the
     words each read it refuses says."""

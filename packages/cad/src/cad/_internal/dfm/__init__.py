@@ -41,11 +41,9 @@ bends) is named in the report's ``not_measured`` (``{family: why}``), its rules 
 saying so once (``families_not_measured``, a fact). A family a report simply lacks, where a rule that applies
 reads it, was not measured (``measurement_failed``).
 
-**No stopping from inside.** A measurement runs to its end or its process ends: a check the engine runs is
-measured in one of its checks processes, which holds nothing of anyone's, and the engine stops one by killing
-that process -- a check past its time or its memory, one nobody waits for, the engine stopping. A check its
-caller measures is measured in a process of its own that the caller holds to the same limits from outside and
-kills past them (``manufacturing._watched``). Nothing here asks a measurement to stop.
+**No stopping from inside.** A measurement runs to its end or its process ends: a check of a file is measured in
+a process of its own that its caller holds to a check's limits from outside and kills past them
+(``manufacturing._watched``). Nothing here asks a measurement to stop.
 """
 
 from __future__ import annotations

@@ -1775,7 +1775,7 @@ def stop() -> bool:
 #     error     why it failed, or None: {type (the error's class, ``module.Name`` or a builtin's name; None
 #               when no error says), frames ([{file, line, function}], innermost last), engine (raised in
 #               the engine's own code, or its worker's), refused (the engine refused the request by name),
-#               here (raised in this process, as against told by the daemon or a report), part (a snapshot's
+#               here (raised in this process, as against told by a worker, the kernel's process or a report), part (a snapshot's
 #               refusal: the part of the request it named, ``SnapshotRefused.part``; where it named one)}
 #     source    export, snapshot: what it read -- "xbf", "step", "glb", "stl", "threemf", "dxf", "urdf",
 #               "srdf", "model" (a script's model) or "other"
@@ -1787,7 +1787,7 @@ def stop() -> bool:
 
 observers: list[Callable[[dict[str, Any]], None]] = []
 
-_HEARD = threading.local()  # what the daemon's answers said while a verb ran in this thread (``_heard``)
+_HEARD = threading.local()  # what other processes' answers said while a verb ran in this thread (``_heard``)
 _ENGINE = os.path.dirname(os.path.abspath(__file__)) + os.sep
 _SUFFIXES = {".xbf": "xbf", ".step": "step", ".stp": "step", ".glb": "glb", ".stl": "stl", ".3mf": "threemf",
              ".dxf": "dxf", ".urdf": "urdf", ".srdf": "srdf", ".kicad_pcb": "kicad_pcb",
@@ -1805,7 +1805,7 @@ _Verb = TypeVar("_Verb", bound=Callable[..., Any])
 
 
 def _heard(name: str, value: Any) -> None:
-    """Something the daemon answered while a verb runs in this thread: kept for its facts."""
+    """Something a worker or the kernel's process answered while a verb runs in this thread: kept for its facts."""
     heard = getattr(_HEARD, "facts", None)
     if heard is not None and value is not None:
         heard[name] = value
@@ -1849,7 +1849,7 @@ def _tell(verb: str, args: tuple, kwargs: dict[str, Any], heard: dict[str, Any],
 def _facts(verb: str, args: tuple, kwargs: dict[str, Any], heard: dict[str, Any], result: Any,
            error: BaseException | None, seconds: float) -> dict[str, Any]:
     """What one verb did (the table above), from its arguments, what it returned or raised, and what the
-    daemon's answers said meanwhile (``_heard``)."""
+    other processes' answers said meanwhile (``_heard``)."""
     from cad._engine import model
 
     if verb == "build":
