@@ -1032,23 +1032,10 @@ def held(script: Path | None = None, name: str | None = None) -> Any:
     return export.Source.built(written.kept.doc, written.tree, written.declared)
 
 
-def taken(script: Path, name: str) -> bytes | None:
-    """The bytes model ``name`` of ``script`` was taken from its ``.xbf`` with, while this
-    process holds it as taken (``_previous``), else the xbf bytes its build made of it (a model that
-    declares an xbf: ``_Written.xbf``); None for any other, or one it holds none of. A document read
-    is never written again (**Build closure**): what is asked of it whole is these bytes."""
-    written = _WRITTEN.get(f"{canonical(script)}::{name}")
-    if written is None:
-        return None
-    return written.data if written.data is not None else written.xbf
-
-
 # The held documents this process read last, by their bytes' digest and name: an export, a snapshot
 # and an inspection of one document after another read its bytes once, as a file's read is held.
 _HELD_KEPT = 4
 _HELD: "dict[tuple[str, str, str], Any]" = {}
-# The held documents' bytes read so far (``held_source``, none kept): what a manufacturing check counts as read.
-held_reads = 0
 
 
 def held_source(payload: bytes, name: str, origin: dict[str, Any] | None = None) -> Any:
@@ -1064,8 +1051,6 @@ def held_source(payload: bytes, name: str, origin: dict[str, Any] | None = None)
            json.dumps(origin, sort_keys=True, separators=(",", ":")))
     found = _HELD.pop(key, None)
     if found is None:
-        global held_reads
-        held_reads += 1
         try:
             found = _read_held(payload, name, (origin or {}).get("path"))
         except DocumentCompatibilityError:

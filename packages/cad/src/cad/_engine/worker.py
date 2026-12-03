@@ -20,27 +20,19 @@ A worker whose resident memory alone is over the workers' memory cap after a bui
 default a quarter of the machine's memory: ``rss_cap_mb``) is retired: its reports say so (``retired``) and it goes
 once it has answered; its documents are their ``.xbf`` files from then on, and the next build starts a fresh one.
 
-A request may carry bytes after its line (``{"bytes": N}``, the frame's form): an export of a
-document's bytes (``{"document", "name"}``: the whole document's xbf bytes, as a ``result`` request with
-``whole`` answers them) reads them as an on-disk xbf, so the documents worker exports, inspects and draws it, kinematics and
-all, with no worker of its script started.
-
-A ``build`` or ``export`` request carries its caller's environment (``env``), and the worker adopts it
+A ``build`` request carries its caller's environment (``env``), and the worker adopts it
 before it runs (``adopt``): its ``os.environ`` becomes the caller's, but for what started this
 interpreter (``places.RESTARTS``, which a request shares with its worker or is given another) and
 what the worker set for itself. A run is the script in its caller's environment, as under
 ``python SCRIPT``; the worker is the interpreter, kept warm across them.
 
-A ``result`` request with ``document`` reads the bytes after its line (an ``.xbf``'s, a shape's handed
-over) as ``export`` does a held document's: its structure and shape bytes, as a built document's.
-
-A ``{"id", "op": "preview", "script", "name", "values", "digest", "cwd", "env"}`` request asks for
-one model of the script at other values of its declared parameters, which a page is trying
-(``build.preview``): built in this worker's memo and answered with its structure, and its document as an
-``.xbf``'s bytes after the line, which the page reads -- never kept, never written,
-never said as a build's progress (no page but the one that asked sees it). Its refusals (``ParameterRefused``:
-the script's bytes are not the ones the last run read) are answered ``{"id", "done": {"ok": false, "code",
-"error", "hint"}}``.
+A ``{"op": "preview", "document", "values"}`` request asks for one model of the script at other values of its
+declared parameters, which a page is trying (``previewing``, ``build.preview``): checked against the parameters
+the last build recorded for that document, built in this worker's memo, in the working folder and environment of
+that build, and answered ``{"done": ...}`` with its document as an ``.xbf``'s bytes after the line, which the page
+reads -- never kept, never written, never said as a build's progress (no page but the one that asked sees it).
+Values that change nothing are answered with no preview (``"preview": null``); a refusal (``ParameterRefused``,
+or ``busy`` while a build runs or waits) is answered ``{"failed", "code", "hint"}``.
 
 A build runs with the cyclic collector off, and the worker collects once it is idle: the memo
 keeps every live result of the last builds, millions of objects, and a full collection walks
@@ -270,9 +262,8 @@ CHECK_SECONDS = 1800.0
 
 def check_limits(cap: Callable[[], float | None] = rss_cap_mb) -> tuple[
         float | None, Callable[[], float | None], tuple[str, ...]]:
-    """What one manufacturing check may take before whoever watches its process stops it -- the engine, of a
-    check in one of its checks processes, or a caller that measures one itself in a process it starts
-    (``cad._internal.manufacturing``): the seconds it may measure (None: no limit),
+    """What one manufacturing check may take before the caller that measures it in a process it starts
+    (``cad._internal.manufacturing``) stops it: the seconds it may measure (None: no limit),
     ``CAD_ENGINE_CHECK_SECONDS``, by default ``CHECK_SECONDS``; its process's resident memory in MiB, asked each
     time it is looked at (None: no limit), ``CAD_ENGINE_CHECK_RSS_MB``, by default ``cap()`` -- the memory the
     engine holds all its processes to together (``rss_cap_mb``: ``CAD_ENGINE_WORKER_RSS_MB``), which one check
@@ -347,14 +338,9 @@ def resident_of(pid: int | None) -> float | None:
         return None
 
 
-def request_cap(request: dict[str, Any]) -> float | None:
-    """The memory cap a request holds this process to: the one the request carries (``rssCapMb``; None: no cap); a request with none, this process's own (``rss_cap_mb``)."""
-    return request["rssCapMb"] if "rssCapMb" in request else rss_cap_mb()
-
-
 def retirement(reports: list[dict[str, Any]], resident: float | None, cap: float | None) -> bool:
     """After a build: this worker's resident memory (``resident``) against its cap (``cap``,
-    ``request_cap``). Over it, each report says so (``retired``) and the worker is retired: it
+    ``rss_cap_mb``). Over it, each report says so (``retired``) and the worker is retired: it
     goes once it has answered, and the next build is a fresh worker's -- a
     restart, which takes a model's xbf when nothing changed."""
     if resident is None or cap is None or resident <= cap:
@@ -616,202 +602,12 @@ def _stat(path: Path) -> tuple[int, int, int] | None:
     return found.st_ino, found.st_size, found.st_mtime_ns
 
 
-def _result(request: dict[str, Any]) -> tuple[dict[str, Any], bytes]:
-    """A ``result`` request: the document of a model this worker built, as its structure and each
-    part's shape bytes (``[key, size]`` in ``shapes``, the bytes after the line in order)."""
-    from cad._engine import build as engine_build
-
-    if request.get("document"):
-        # The bytes of a document no worker holds (an .xbf's, a shape's handed over): read as a file's are.
-        source = engine_build.held_source(request.get("payload") or b"", str(request.get("name") or "document"))
-    else:
-        source = engine_build.held(Path(request["script"]), request["name"])
-    if source is None:
-        raise engine_build.BuildError(f"no model named {request['name']!r} is built in this worker")
-    keys = [prototype["key"] for prototype in source.structure["prototypes"]]
-    data = [source.shape_data(key) for key in keys]
-    from cad._engine import previous
-
-    _writer, closure = previous.read_record(source.xcaf)
-    answer = {"structure": source.structure, "closure": json.loads(closure) if closure else None,
-              "shapes": [[key, len(part)] for key, part in zip(keys, data)],
-              "placements": [[list(path), matrix] for path, matrix in source.locals().items()]}
-    if request.get("whole"):
-        # A check's: the whole document as the xbf bytes ``@xbf('….xbf')`` writes, after the shapes -- for
-        # one taken from its .xbf, the bytes it was taken with (a read is never written).
-        from cad._engine import document
-
-        whole = (None if request.get("document") else engine_build.taken(Path(request["script"]), request["name"])) \
-            or document.to_bytes(source.xcaf, source.shapes.values())
-        answer["xbf"] = len(whole)
-        data.append(whole)
-    return answer, b"".join(data)
-
-
-def _preview(request: dict[str, Any]) -> tuple[dict[str, Any], bytes]:
-    """A ``preview`` request: one model at other values of its parameters (``build.preview``)."""
-    from cad._engine import build as engine_build
-    from cad._engine.parameters import ParameterRefused
-
-    values = request.get("values")
-    if not isinstance(values, dict):
-        raise ValueError("a preview names its values: {name: number}")
-    cwd = request.get("cwd")
-    try:
-        return engine_build.preview(Path(request["script"]), str(request["name"]), values,
-                                    cwd=Path(cwd) if cwd else None, digest=request.get("digest"))
-    except ParameterRefused as refused:
-        return {"ok": False, "code": refused.code, "error": str(refused), "hint": refused.hint}, b""
-
-
-# --- a manufacturing check, in a checks process ---------------------------------------------------------
-
-
-# The files a checks process holds, by path: each the digest of the bytes it read, their source and their size,
-# the most recent last. A file is read once while its bytes stay as they were, whatever its modification time
-# says, and a new digest replaces the old one's. Held to ``_FILES_KEPT`` files and ``KEPT_BYTES`` of them (their
-# bytes on disk, the size a read source takes in memory is said by), and dropped whole when the process is over
-# its memory cap (``shed``).
-_FILES: "dict[str, tuple[str, Any, int]]" = {}
-_FILES_KEPT = 4
-# The bytes each of a checks process's memos of what a check read holds at most (``_FILES``, ``_DOCUMENTS``):
-# one larger is read for its check and not kept.
-KEPT_BYTES = 256 * 2**20
-
-
-def _bounded(memo: "dict[str, Any]", count: int, size: Callable[[Any], int]) -> None:
-    """``memo`` held to ``count`` entries and ``KEPT_BYTES`` of them (``size`` of each), the least recently
-    used (the first) going first."""
-    while memo and (len(memo) > count or sum(size(held) for held in memo.values()) > KEPT_BYTES):
-        memo.pop(next(iter(memo)))
-
-
-def shed() -> None:
-    """What this checks process holds of the checks it measured, dropped: the files and documents it read
-    (``_FILES``, ``_DOCUMENTS``)."""
-    _FILES.clear()
-    _DOCUMENTS.clear()
-
-
-def resident_after_check(cap: float | None) -> float | None:
-    """A checks process's resident memory after a check (``resident_mb``): over its cap (``cap``), what it read
-    for checks is dropped first (``shed``) and it is measured again after a collection, so it is retired only
-    for what it cannot let go."""
-    resident = resident_mb()
-    if resident is not None and cap is not None and resident > cap:
-        shed()
-        gc.collect()
-        resident = resident_mb()
-    return resident
-
-
-def _file(path: Path) -> tuple[Any, str | None, bool]:
-    """A STEP's or an xbf's file as a source, read once while its bytes stay as they were (``_FILES``), the
-    digest of the bytes it was read from -- None where they changed while it was read, so nothing is measured
-    of them -- and whether it was read now."""
-    import hashlib
-
-    from cad._engine import document, export
-
-    def digest() -> str:
-        found = hashlib.blake2b(digest_size=20)
-        with open(path, "rb") as handle:
-            for block in iter(lambda: handle.read(1 << 20), b""):
-                found.update(block)
-        return found.hexdigest()
-
-    before = digest()
-    held = _FILES.pop(str(path), None)
-    if held is not None and held[0] == before:
-        _FILES[str(path)] = held
-        return held[1], before, False
-    source = export.Source.from_loaded(document.Loaded(path))
-    if digest() != before:
-        return source, None, True  # rewritten while it was read: no version of the file is what was read
-    try:
-        size = path.stat().st_size
-    except OSError:
-        size = KEPT_BYTES + 1
-    if size <= KEPT_BYTES:
-        _FILES[str(path)] = (before, source, size)
-        _bounded(_FILES, _FILES_KEPT, lambda row: row[2])
-    return source, before, True
-
-
-# The held documents' bytes a checks process holds, by their id: each the version it was sent at (the
-# daemon's generation of it), its source and its bytes' size, the most recent last. A version read once: a
-# new one replaces it. Held to ``_DOCUMENTS_KEPT`` and ``KEPT_BYTES``, and shed with ``_FILES``.
-_DOCUMENTS: "dict[str, tuple[str, Any, int]]" = {}
-_DOCUMENTS_KEPT = 4
-
-
-def _document(spec: dict[str, Any], payload: bytes) -> tuple[Any, bool]:
-    """A held document's bytes as a source (``build.held_source``), read once per version (``_DOCUMENTS``)
-    where the request says its version, and whether they were read now."""
-    from cad._engine import build as engine_build
-
-    ident, version = str(spec["document"]), spec.get("version")
-    held = _DOCUMENTS.pop(ident, None)
-    if held is not None and version is not None and held[0] == version:
-        _DOCUMENTS[ident] = held
-        return held[1], False
-    reads = engine_build.held_reads
-    source = engine_build.held_source(payload, str(spec.get("name") or "document"), origin=spec.get("origin"))
-    if version is not None and len(payload) <= KEPT_BYTES:
-        _DOCUMENTS[ident] = (str(version), source, len(payload))
-        _bounded(_DOCUMENTS, _DOCUMENTS_KEPT, lambda row: row[2])
-    return source, engine_build.held_reads != reads
-
-
-def _check(request: dict[str, Any]) -> dict[str, Any]:
-    """An ``export`` request with ``check``: the document it names -- the bytes of one the engine holds
-    (``document``, read once per version: ``_document``) or a STEP's or an xbf's file (``_file``) -- checked in
-    memory (its integration's ``held``). Answers ``{"reports": [], "files": [], "checked"}``, the ``checked``
-    saying the release that measured it, what measures here (``measures``), whether it read the document anew
-    (``read``) and, for a file, the digest of the bytes it measured -- or, where they changed while it read
-    them, ``changed`` and nothing measured: no version of the file is those bytes. A caller of other code or
-    libraries than this process's is answered with no ``checked``, nothing measured."""
-    from cad._engine import export
-    from cad._engine.contract import measures_for, measuring, release
-    from cad.registry import interference_check, manufacturing_check
-
-    spec = request["source"]
-    check = request["check"]
-    mine = measuring()
-    if not measures_for(check.get("measures"), mine):
-        # Another code or library than the caller's: nothing measured, and the caller measures it its own way.
-        return {"reports": [], "files": [], "release": release(), "measures": mine}
-    said = {"release": release(), "measures": mine}
-    read = Path(spec["path"]).name if "path" in spec else None  # how a reading failure names it
-    digest, fresh = None, False
-    try:
-        if "document" in spec:
-            source, fresh = _document(spec, request.get("payload") or b"")
-        elif "path" in spec:
-            source, digest, fresh = _file(Path(spec["path"]))
-            if digest is None:
-                return {"reports": [], "files": [], "checked": {**said, "read": True, "digest": None, "changed": True}}
-        else:
-            raise export.ExportRefused("a check reads a document the engine holds or a STEP's or an xbf's file")
-    except export.ExportRefused:
-        raise
-    except Exception as error:  # noqa: BLE001 - a document that does not read is the check's answer
-        checked = {"unmeasured": {"code": "document_unreadable",
-                                  "message": f"failed to read {read or 'the document'}: {error}"}}
-    else:
-        # A check is its family's to measure: an interference check's (``cad._internal.interference``), else a manufacturing one's.
-        measurer = interference_check() if check.get("process") == "interference" else manufacturing_check()
-        checked = measurer.held(source, check, read)
-    return {"reports": [], "files": [], "checked": {**checked, **said, "read": fresh,
-                                                    **({"digest": digest} if "path" in spec else {})}}
-
-
 def refusal(error: BaseException) -> dict[str, str]:
     """A refusal's type, carried beside its words: a ``ValueError`` (an ``ExportRefused``, a
     ``SnapshotRefused``, a ``KinematicsError``, ...) answered as ``kind``, ``module:name``, so the
     caller raises it as that type (``api._failed``) and a refused export or snapshot is refused the
-    same through the daemon as in the caller's own process (``daemon=False``), with the part of the
-    request a snapshot's refusal named (``part``: ``SnapshotRefused.part``). Anything else is no
+    same from the kernel's environment (``cad._internal.operation``) as in the caller's own process, with the part
+    of the request a snapshot's refusal named (``part``: ``SnapshotRefused.part``). Anything else is no
     refusal: its words alone."""
     if not isinstance(error, ValueError):
         return {}
