@@ -78,10 +78,9 @@ class SnapshotTest(unittest.TestCase):
         self.assertEqual((report["width"], report["height"], report["camera"]), (320, 240, "iso"))
         self.assertEqual((report["parts"], report["instances"], report["unmeshed"], report["renderer"]),
                          (2, 3, {}, "software"))
-        # Drawn in this process in software: the file read and meshed (or read back from the cache), then drawn.
+        # Drawn in this process in software: the file read, its parts meshed (or read back from the cache), then drawn.
         timings = report["timings"]
-        read = ("readMs", "meshMs") if timings["cache"] == "made" else ()
-        for stage in ("hashMs", *read, "holdMs", "sceneMs", "presentMs", "frameMs", "drawMs", "softwareMs", "renderMs",
+        for stage in ("readMs", "keyMs", "meshMs", "holdMs", "sceneMs", "presentMs", "frameMs", "drawMs", "softwareMs", "renderMs",
                       "totalMs"):
             self.assertIsInstance(timings[stage], int, stage)
         with Image.open(out) as image:

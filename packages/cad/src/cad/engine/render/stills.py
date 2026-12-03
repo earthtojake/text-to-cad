@@ -1,6 +1,8 @@
-"""A still drawn in the process that asks for it: the file read and meshed by cad-occt here, or what the cache kept of
-it read back, and the picture drawn by the software renderer (``core.CoreScene``, through ``service.Held``): no other
-process, no OpenGL, no display.
+"""A still drawn in the process that asks for it: the file read by cad-occt here, each part's mesh taken from the
+parts kept on disk by its geometry key or meshed here, and the picture drawn by the software renderer
+(``core.CoreScene``, through ``service.Held``): no OpenGL, no display. A B-rep document's stills are its reader's
+(``cad.engine.readers``), which draws them by the same component (``kept.Kept``); this is what a reader, and the
+command that reaches none, draws by.
 
 **What is drawn so** (``draw_each``): every still of a file -- an ``.xbf`` or a STEP, a mesh file or a robot its
 reader reads (``formats.read``: numpy, zip and XML, Pillow; no kernel), and a DXF (``drawing.py``). What is not drawn
@@ -8,38 +10,28 @@ is refused in one line before anything is written (``snapshot.SnapshotRefused``)
 words; a still past what the renderer draws (``core.samples_for``); Preview seen from under its floor
 (``core.PREVIEW_REFUSED``); and an install where cad-occt does not load.
 
-**The cache** (``read_document``): what a document's read made -- its structure as a page reads it, each part's
-mesh and the faces its mesher left without triangles -- kept on disk under the cache folder's folder for the file
-(``places.cache_dir() / "documents" / <its id> / "stills"``), one file a version, named by the digest of the file's
-bytes and of the reader that read them (cad-occt's version, sources and library, the tessellation, ``FORMAT``). A
-still of a file unchanged reads it back and meshes nothing; a file changed is read and meshed again, its parts at once
-on threads (each part's mesh the same bytes alone or not), and kept. Written beside its place and moved over it
-(``atomic_replace``), so two commands at once each write a whole one and a reader never sees half of one. A file's
-folder keeps its ``KEEP`` versions used last (a version read back is marked used: its modification time); the rest go
-as one is written. ``cad cache prune`` removes a file's folder once its file is gone, or once nothing in it was written
-for 30 days (``cad_server.cli.cache``).
+**The read** (``read_shapes``, ``mesh_parts``): a document -- an ``.xbf`` or a STEP -- read by cad-occt, its structure
+as a page reads it and each part's shape bytes by its geometry key; the parts whose meshes are kept nowhere meshed at
+once on threads (each part's mesh the same bytes alone or not). What is kept of it is each part's mesh, by its key, in
+the cache folder (``kept.Parts``: ``parts/``): a file another version of which was drawn before meshes only its parts
+that are new, and a file unchanged meshes nothing. ``_reader`` names what reads and meshes, so a part kept by another
+reader is never read back.
 """
 
 from __future__ import annotations
 
 import concurrent.futures
-import hashlib
 import json
 import os
-import struct
 import threading
 import time
 from pathlib import Path
 from typing import Any
 
-__all__ = ["FORMAT", "KEEP", "draw_each", "read_document"]
+__all__ = ["FORMAT", "draw_each", "mesh_parts", "meshed_structure", "read_shapes"]
 
-#: The kept file's own format: a change to what it holds is another number, so no earlier one is read.
+#: What the reader's name holds of the read itself: a change to what a part's kept mesh means is another number.
 FORMAT = 1
-#: The versions of a file whose reads its folder keeps.
-KEEP = 2
-MAGIC = b"CADSTILL"
-_HEAD = struct.Struct("<8sII")  # magic, FORMAT, the header's JSON length; the meshes follow, end to end
 
 DOCUMENTS = (".xbf", ".step", ".stp")
 DRAWING = ".dxf"
@@ -52,7 +44,7 @@ def _refused(text: str) -> Exception:
     return SnapshotRefused(text, part="source")
 
 
-# --- the cache -------------------------------------------------------------------------------------------------
+# --- the read --------------------------------------------------------------------------------------------------
 
 
 def _reader() -> bytes:
@@ -70,143 +62,6 @@ def _reader() -> bytes:
     named = [FORMAT, cad_occt.__version__, cad_occt.SOURCES, stat and stat.st_size, stat and stat.st_mtime_ns,
              TESSELLATION, VERSION]
     return json.dumps(named).encode("utf-8")
-
-
-def folder_of(path: Path, root: Path | None = None) -> Path:
-    """Where the cache keeps the reads of the file at ``path``: in the cache folder, or in ``root`` laid out as it is
-    (the spare one, ``places.spare_cache_dir``)."""
-    from cad.engine.ids import file_id
-    from cad.engine.places import cache_dir
-
-    return (cache_dir() if root is None else root) / "documents" / file_id(path) / "stills"
-
-
-def _load(kept: Path) -> tuple[dict[str, Any], dict[str, bytes]] | None:
-    """A kept read: its structure and each part's mesh by key; None where there is none, or none whole."""
-    try:
-        data = kept.read_bytes()
-    except OSError:
-        return None
-    try:
-        magic, form, length = _HEAD.unpack_from(data)
-        if magic != MAGIC or form != FORMAT:
-            return None
-        header = json.loads(data[_HEAD.size:_HEAD.size + length])
-        at = _HEAD.size + length
-        buffers: dict[str, bytes] = {}
-        for key, size in header["meshes"]:
-            buffers[key] = data[at:at + size]
-            at += size
-        if at != len(data):
-            return None
-        return header["structure"], buffers
-    except (struct.error, ValueError, KeyError, TypeError):
-        return None
-
-
-def _keep(kept: Path, structure: dict[str, Any], buffers: dict[str, bytes]) -> bool:
-    """A read kept at ``kept``, written whole beside it and moved over it; then the folder's oldest past ``KEEP``
-    removed. False, and nothing kept, where the folder cannot be written."""
-    from cad.engine.atomic_replace import replace_atomic, staging
-
-    header = json.dumps({"structure": structure, "meshes": [[key, len(data)] for key, data in buffers.items()]},
-                        separators=(",", ":")).encode("utf-8")
-    try:
-        kept.parent.mkdir(parents=True, exist_ok=True)
-        with staging(kept) as temporary:
-            with open(temporary, "wb") as handle:
-                handle.write(_HEAD.pack(MAGIC, FORMAT, len(header)))
-                handle.write(header)
-                for data in buffers.values():
-                    handle.write(data)
-            replace_atomic(temporary, kept)
-    except OSError:
-        return False
-    _bound(kept.parent)
-    return True
-
-
-def _bound(folder: Path) -> None:
-    """The folder's ``KEEP`` reads used last kept, the others removed."""
-    found = []
-    try:
-        with os.scandir(folder) as entries:
-            for entry in entries:
-                if entry.name.endswith(".still") and entry.is_file(follow_symlinks=False):
-                    try:
-                        found.append((entry.stat(follow_symlinks=False).st_mtime_ns, entry.path))
-                    except OSError:
-                        continue
-    except OSError:
-        return
-    for _when, path in sorted(found, reverse=True)[KEEP:]:
-        try:
-            os.remove(path)
-        except OSError:
-            pass
-
-
-def _used(kept: Path) -> None:
-    """A kept read marked used: its modification time now, so the folder keeps it (``_bound``) and the folder reads
-    as written (``cad cache prune``)."""
-    try:
-        os.utime(kept)
-    except OSError:
-        pass
-
-
-def read_document(path: Path) -> tuple[dict[str, Any], dict[str, bytes], dict[str, Any]]:
-    """The document at ``path`` (an ``.xbf`` or a STEP) as a still draws it: its structure as a page reads it
-    (each part with the faces its mesher left without triangles), each part's mesh by its key, and how it was come by
-    (``timings``: ``hashMs``, then ``cache`` "kept" or ``readMs`` and ``meshMs`` and "made"). Read back from the cache
-    where the file's bytes were read before, else read and meshed by cad-occt here and kept: in the cache folder, or
-    where it refuses the write (a sandbox's), in the spare one (``places.spare_cache_dir``), which is read after it."""
-    clock = time.perf_counter()
-    where = Path(path).resolve()
-    with open(where, "rb") as handle:
-        stat = os.fstat(handle.fileno())
-        data = handle.read()
-    digest = hashlib.blake2b(data, digest_size=20).hexdigest()
-    kept_as = hashlib.blake2b(_reader() + b"\0" + where.suffix.lower().encode() + b"\0" + digest.encode(),
-                              digest_size=20).hexdigest()
-    from cad.engine.ids import stamp
-    from cad.engine.places import make_spare_cache_dir, spare_cache_dir
-
-    version = stamp(stat)
-    kept = folder_of(where) / f"{kept_as}.still"
-    spare = folder_of(where, spare_cache_dir()) / kept.name
-    timings: dict[str, Any] = {"hashMs": round((time.perf_counter() - clock) * 1000)}
-    for place in (kept, spare):
-        found = _load(place)
-        if found is not None:
-            structure, buffers = found
-            _used(place)
-            timings["cache"] = "kept"
-            break
-    else:
-        structure, buffers = _read(where, data, digest, version, (stamp(stat), stat.st_size), timings)
-        if not _keep(kept, structure, buffers) and make_spare_cache_dir() is not None:
-            _keep(spare, structure, buffers)
-        timings["cache"] = "made"
-    structure = {**structure, "path": str(where), "version": version}  # this file's, where its bytes were another's
-    return structure, buffers, timings
-
-
-def _read(where: Path, data: bytes, digest: str, version: str, state: tuple[str, int],
-          timings: dict[str, Any]) -> tuple[dict[str, Any], dict[str, bytes]]:
-    """``data``, the file at ``where``, read by cad-occt and each part meshed, on threads: the structure as the
-    page reads it and each part's mesh by key. A file cad-occt refuses is refused in the engine's words."""
-    import cad_occt  # noqa: F401 - loaded before the read is timed, as it always was
-
-    from cad.engine import serve  # noqa: F401
-
-    clock = time.perf_counter()
-    structure, shapes = read_shapes(where, data, digest, state)
-    timings["readMs"] = round((time.perf_counter() - clock) * 1000)
-    clock = time.perf_counter()
-    made = mesh_parts(where, shapes)
-    timings["meshMs"] = round((time.perf_counter() - clock) * 1000)
-    return meshed_structure(structure, made), {key: buffer for key, (buffer, _unmeshed) in made.items()}
 
 
 def read_shapes(where: Path, data: bytes, digest: str, state: tuple[str, int]) -> tuple[dict[str, Any], dict[str, bytes]]:
@@ -338,8 +193,13 @@ def _drawn_here(document: Path, stills: list[Any], suffix: str) -> list[tuple[by
     held: Any = Held(document)
     started = time.perf_counter()
     if suffix in DOCUMENTS:
-        structure, buffers, timings = read_document(document)
-        held.hold(structure, buffers)
+        from cad.engine.render.kept import Kept, Parts
+
+        kept = Kept(document, parts=Parts())
+        update = kept.update()
+        held = kept.held
+        timings = {key: update[key] for key in ("readMs", "keyMs", "meshMs", "sceneMs") if key in update}
+        timings["meshed"], timings["reused"] = update["meshed"], update["reused"]
     elif suffix == DRAWING:
         from cad.engine.formats import FormatError
         from cad.engine.render.drawing import Held as Drawing

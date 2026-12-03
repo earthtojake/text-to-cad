@@ -4,7 +4,8 @@ versions of the file.
 
 **A version** (``Kept.update``): the file at its path now, read by cad-occt (``stills.read_shapes``: its structure
 as a page reads it and each part's shape bytes, by key), unless it is in the state last read (``ids.stamp``), when
-nothing is read. A part's key names its geometry, so a part whose key it held already is not meshed again: its mesh is
+nothing is read, or its bytes are those last read (their digest, taken only when the state changed), when nothing is
+parsed. A part's key names its geometry, so a part whose key it held already is not meshed again: its mesh is
 taken from memory (``meshes``: the process's one mesh cache, ``serve.MESHES``, unless another is given -- the
 kernel's mesher and cad-occt's make a part's mesh the same bytes, so whichever made it is the one), else from the parts kept on disk (``Parts``), and
 only the parts whose keys are new are meshed (``stills.mesh_parts``, at once on threads), then kept in both. The
@@ -23,10 +24,12 @@ baked texels, and the bytes it was read back from: about 40 MB); ``idle`` (or ``
 thread and gives both back, the light kept in the cache folder first, so the next still reads it back from there.
 
 **The parts on disk** (``Parts``): each part's mesh and the faces its mesher left without triangles, one file a part
-under the cache folder (``parts/<reader>/<two>/<digest of the key>.part``), its reader the digest of cad-occt's
-version, sources and library and the tessellation (``stills._reader``), so a mesh is read back only by the reader
-that would make it. Written whole beside its place and moved over it; a file not whole, or of another key, is no
-mesh. A process that starts with them meshes no part one before it meshed. Nothing removes them yet.
+under the cache folder (``parts/<reader>/<two>/<digest of the key>.part``; where the cache folder refuses the write,
+the spare one, ``places.spare_cache_dir``), its reader the digest of cad-occt's version, sources and library and the
+tessellation (``stills._reader``), so a mesh is read back only by the reader that would make it. Written whole beside
+its place and moved over it; a file not whole, or of another key, is no mesh. A process that starts with them meshes no
+part one before it meshed. ``cad cache prune`` removes another reader's folders, and the parts used longest ago past
+``PARTS_BYTES`` (``cad_server.cli.cache``).
 """
 
 from __future__ import annotations
@@ -52,20 +55,38 @@ class Parts:
     ``parts``), in the folder of this process's reader."""
 
     def __init__(self, root: Path | None = None) -> None:
-        from cad.engine.places import cache_dir
+        from cad.engine.places import cache_dir, spare_cache_dir
         from cad.engine.render.stills import _reader
 
-        reader = hashlib.blake2b(_reader(), digest_size=10).hexdigest()
-        self.folder = (Path(root) if root is not None else cache_dir() / "parts") / reader
+        self.reader = hashlib.blake2b(_reader(), digest_size=10).hexdigest()
+        self.folder = (Path(root) if root is not None else cache_dir() / "parts") / self.reader
+        # Where the cache folder refuses the write (a sandbox's), the spare one, laid out as it is.
+        self.spare = spare_cache_dir() / "parts" / self.reader if root is None else None
 
-    def path(self, key: str) -> Path:
+    def path(self, key: str, folder: Path | None = None) -> Path:
         named = hashlib.blake2b(key.encode("utf-8"), digest_size=20).hexdigest()
-        return self.folder / named[:2] / f"{named}.part"
+        return (folder or self.folder) / named[:2] / f"{named}.part"
 
     def get(self, key: str) -> tuple[bytes, dict[str, str]] | None:
-        """Part ``key``'s mesh and the faces its mesher left without triangles; None where none is kept whole."""
+        """Part ``key``'s mesh and the faces its mesher left without triangles, from the cache folder, else the spare
+        one; None where none is kept whole. One read is marked used (``places.used``: ``cad cache prune`` removes the
+        parts used longest ago first)."""
+        from cad.engine.places import used
+
+        for folder in (self.folder, self.spare):
+            if folder is None:
+                continue
+            path = self.path(key, folder)
+            found = self._read(path, key)
+            if found is not None:
+                used(path)
+                return found
+        return None
+
+    @staticmethod
+    def _read(path: Path, key: str) -> tuple[bytes, dict[str, str]] | None:
         try:
-            data = self.path(key).read_bytes()
+            data = path.read_bytes()
         except OSError:
             return None
         try:
@@ -81,38 +102,49 @@ class Parts:
             return None
 
     def put(self, key: str, buffer: bytes, unmeshed: dict[str, str]) -> bool:
-        """Part ``key``'s mesh kept, written whole beside its place and moved over it. False where it cannot be."""
+        """Part ``key``'s mesh kept, written whole beside its place and moved over it: in the cache folder, else the
+        spare one. False where neither can be written."""
         from cad.engine.atomic_replace import replace_atomic, staging
+        from cad.engine.places import make_spare_cache_dir
 
-        path = self.path(key)
         header = json.dumps({"key": key, "bytes": len(buffer), "unmeshed": unmeshed},
                             separators=(",", ":")).encode("utf-8")
-        try:
-            path.parent.mkdir(parents=True, exist_ok=True)
-            with staging(path) as temporary:
-                with open(temporary, "wb") as handle:
-                    handle.write(_HEAD.pack(MAGIC, FORMAT, len(header)))
-                    handle.write(header)
-                    handle.write(buffer)
-                replace_atomic(temporary, path)
-        except OSError:
-            return False
-        return True
+        for folder in (self.folder, self.spare):
+            if folder is None or (folder is self.spare and make_spare_cache_dir() is None):
+                continue
+            path = self.path(key, folder)
+            try:
+                path.parent.mkdir(parents=True, exist_ok=True)
+                with staging(path) as temporary:
+                    with open(temporary, "wb") as handle:
+                        handle.write(_HEAD.pack(MAGIC, FORMAT, len(header)))
+                        handle.write(header)
+                        handle.write(buffer)
+                    replace_atomic(temporary, path)
+            except OSError:
+                continue
+            return True
+        return False
 
 
 class Kept:
     """The document at ``path`` held for reading (the module docstring): ``update`` takes the file's version now,
     ``draw`` draws stills of it, ``idle`` gives back what its stills allocated, ``close`` lets go of its scenes too. ``parts``: the parts kept on disk (``Parts``),
-    or None for none; ``meshes``: the meshes in memory (a ``serve.MeshCache``; the process's own by default). Not for
-    two threads at once."""
+    or None for none; ``meshes``: the meshes in memory (a ``serve.MeshCache``; the process's own by default);
+    ``prune``: the meshes of parts neither this version nor the one before holds dropped from them at each version (a
+    holder's own cache, as a document's reader keeps it). Not for two threads at once."""
 
-    def __init__(self, path: str | os.PathLike, *, parts: Parts | None = None, meshes: Any = None) -> None:
+    def __init__(self, path: str | os.PathLike, *, parts: Parts | None = None, meshes: Any = None,
+                 prune: bool = False) -> None:
         from cad.engine.render.service import Held
         from cad.engine.serve import MESHES
 
         self.path = Path(path).resolve()
         self.parts = parts
         self.meshes = MESHES if meshes is None else meshes
+        self.prune = prune
+        self.digest: str | None = None  # of the bytes last read
+        self.last: set[str] = set()  # the keys of the version before
         self.version: str | None = None
         self.structure: dict[str, Any] | None = None  # as a page reads it, each part's unmeshed faces with it
         self.shapes: dict[str, bytes] = {}  # each part's shape bytes, by key
@@ -139,8 +171,13 @@ class Kept:
                         "reused": {"memory": len(self.shapes), "disk": 0}}
             data = handle.read()
         step = self.path.suffix.lower() != ".xbf"
-        digest = hashlib.blake2b(data, digest_size=20).hexdigest() if step else ""
-        structure, shapes = read_shapes(self.path, data, digest, (version, stat.st_size))
+        digest = hashlib.blake2b(data, digest_size=20).hexdigest()
+        if digest == self.digest and self.structure is not None:
+            # The same bytes in another state (touched, copied over): what is held is this version.
+            self.version = version
+            return {"changed": False, "parts": len(self.shapes), "meshed": 0,
+                    "reused": {"memory": len(self.shapes), "disk": 0}, "readMs": _ms(clock, time.perf_counter())}
+        structure, shapes = read_shapes(self.path, data, digest if step else "", (version, stat.st_size))
         read = time.perf_counter()
         made: dict[str, tuple[bytes, dict[str, str]]] = {}
         memory = disk = 0
@@ -169,7 +206,10 @@ class Kept:
         structure = {**meshed_structure(structure, made), "path": str(self.path), "version": version}
         held = self.held.hold(structure, {key: buffer for key, (buffer, _unmeshed) in made.items()})
         done = time.perf_counter()
-        self.version, self.structure, self.shapes = version, structure, shapes
+        if self.prune:
+            keeping = set(shapes) | set(self.shapes)
+            self.meshes.drop([key for key in self.meshes.keys() if key not in keeping])
+        self.version, self.structure, self.shapes, self.digest = version, structure, shapes, digest
         return {"changed": True, "parts": len(shapes), "meshed": len(meshed), "reused": {"memory": memory, "disk": disk},
                 "groups": {"made": held["made"], "kept": held["kept"]},
                 "readMs": _ms(clock, read), "keyMs": _ms(read, keyed), "meshMs": _ms(keyed, meshing),

@@ -969,42 +969,25 @@ def _job_scope(document: Path, outputs: list[Path], progress: Callable[[dict[str
 
 def _still(document: Path, out: Path, still: Still, daemon: bool, source: Any, started: float,
            progress: Callable[[dict[str, Any]], None] | None = None) -> dict[str, Any]:
-    """A still drawn by the software renderer and written: a file read here (``render/stills.py``), a build's
-    document held in this process meshed here first (``service.draw_here_each``), a document named by its id drawn
-    by the engine's worker that holds it (``api._exported``), as it draws a build's, else its file where this process
-    finds it (``_id_file``). The answer is the PNG's bytes;
-    this writes the one file. Its stages are said as the picture reaches them (``progress.py``): the worker's frames
-    relayed to ``progress``, this process's said by itself (``_job_scope``), and ``write`` as the file is written."""
+    """A still drawn by the software renderer and written: a document named by its id is its file first
+    (``_id_file``), and a B-rep document's file (an ``.xbf``, a STEP) is drawn by its reader (``readers.draw``: this
+    process's own read of it where no reader can be had); a mesh file, a robot or a drawing is read here
+    (``render/stills.py``); a build's document held in this process (``source``) is meshed here first
+    (``service.draw_here_each``). The answer is the PNG's bytes; this writes the one file. Its stages are said as the
+    picture reaches them (``progress.py``): this process's job's, and ``write`` as the file is written."""
     from cad.engine.progress import say
 
     with _job_scope(document, [out], progress):
-        if by_id(document) and source is None:
-            from cad.engine import api
-
-            spec = api._source(str(document))
-            if daemon:
-                try:
-                    drawn = api._exported({"op": "export", "source": spec, "destinations": [],
-                                           "draw_still": {"out": str(out), "still": still.as_json()},
-                                           "cwd": os.getcwd()}, spec, lambda _text: None, daemon, progress)["drawn"]
-                    return {**drawn, "document": str(document)}  # the id it was named by, not the worker's stand-in
-                except Exception as error:
-                    if not api.unheld(error):
-                        raise
-            # An id no worker holds a document of: its file, where this process finds it, drawn here in software.
-            filed = _id_file(document)
-            if filed is None:
-                raise SnapshotRefused(f"{os.fspath(document)} is a document id no worker holds and whose file is not "
-                                      "found here: name its .xbf instead", part="source")
-            [(data, report)] = _drawn(filed, [still], None)
-            say("write", detail=out.name)
-            return _written(document, out, data, report, started)
-        [(data, report)] = _drawn(document, [still], source)
+        filed = _id_file_or_refused(document) if by_id(document) and source is None else document
+        [(data, report)] = _drawn(filed, [still], source, daemon)
         # A build's document held in memory, no file of it (``draw``), is served under a name made from
         # ``out``: a path no file is at, which the report never names.
         stand_in = source is not None and getattr(source, "path", None) is None
         say("write", detail=out.name)
-        return _written(document, out, data, report, started, named=None if stand_in else str(document))
+        found = _written(filed, out, data, report, started, named=None if stand_in else str(filed))
+        if filed is not document:
+            found["document"] = os.fspath(document)  # what was drawn, by the id it was named by
+        return found
 
 
 def _id_file(document: Path) -> Path | None:
@@ -1015,9 +998,19 @@ def _id_file(document: Path) -> Path | None:
     return api._file_or_none(os.fspath(document))
 
 
-def _drawn(document: Path, stills: list[Still], source: Any) -> list[tuple[bytes, dict[str, Any]]]:
-    """The stills of one document drawn in this process by the software renderer: each one's PNG bytes and report.
-    A file is read here (``stills.draw_each``); a build's document held in memory (``source``) is meshed here first
+def _id_file_or_refused(document: Path) -> Path:
+    """The file of the document an id names (``_id_file``); refused where this process finds none."""
+    filed = _id_file(document)
+    if filed is None:
+        raise SnapshotRefused(f"{os.fspath(document)} is a document id whose file is not found here: name its .xbf "
+                              "instead", part="source")
+    return filed
+
+
+def _drawn(document: Path, stills: list[Still], source: Any, daemon: bool = True) -> list[tuple[bytes, dict[str, Any]]]:
+    """The stills of one document drawn by the software renderer: each one's PNG bytes and report. A B-rep document's
+    file by its reader (``readers.draw``; ``daemon=False``, in this process by the same component, ``readers.here``);
+    any other file read here (``stills.draw_each``); a build's document held in memory (``source``) meshed here first
     (``service.draw_here_each``). What its reader cannot read is refused in its words."""
     from cad.engine.formats import FormatError
 
@@ -1026,6 +1019,10 @@ def _drawn(document: Path, stills: list[Still], source: Any) -> list[tuple[bytes
             from cad.engine.render.service import draw_here_each
 
             return draw_here_each(document, stills, source=source)
+        from cad.engine import readers
+
+        if document.suffix.lower() in readers.DOCUMENTS:
+            return readers.draw(document, stills) if daemon else readers.here(document, stills)
         from cad.engine.render.stills import draw_each
 
         return draw_each(document, stills)
@@ -1338,11 +1335,12 @@ def draw_pictures(pictures: list[tuple[Path, Path, Still]], *, daemon: bool = Tr
 def _draw_staged(staged: list[tuple[Path, Path, Path, Still]], daemon: bool,
                  progress: Callable[[dict[str, Any]], None] | None = None) -> list[dict[str, Any]]:
     """Each picture of a job drawn into its staged file (``draw_pictures``): a file's pictures in a row drawn from one
-    read of it (``_drawn``); a document named by its id, each by the engine (``_still``)."""
-    if any(by_id(document) for document, _out, _stage, _shown in staged):
-        return [_still(document, stage, still, daemon, None, time.perf_counter(), progress)
-                for document, _out, stage, still in staged]
+    read of it (``_drawn``), a document named by its id its file's (``_id_file``)."""
     from cad.engine.progress import say
+
+    named = {document: _id_file_or_refused(document) for document, _out, _stage, _shown in staged if by_id(document)}
+    staged = [(named.get(document, document), out, stage, still) for document, out, stage, still in staged]
+    ids = {filed: ident for ident, filed in named.items()}
 
     drawn: list[dict[str, Any]] = []
     at = 0
@@ -1355,10 +1353,12 @@ def _draw_staged(staged: list[tuple[Path, Path, Path, Still]], daemon: bool,
         started = time.perf_counter()
         at += len(group)
         with _job_scope(document, [out for _document, out, _stage, _shown in group], progress):
-            answers = _drawn(document, [still for _document, _out, _stage, still in group], None)
+            answers = _drawn(document, [still for _document, _out, _stage, still in group], None, daemon)
             for index, ((_document, out, stage, _shown), (data, report)) in enumerate(zip(group, answers)):
                 say("write", detail=out.name, count=[index, len(group)] if len(group) > 1 else None)
                 drawn.append(_written(document, stage, data, report, started))
+                if document in ids:
+                    drawn[-1]["document"] = os.fspath(ids[document])  # what was drawn, by the id it was named by
     return drawn
 
 

@@ -1,0 +1,139 @@
+"""A document's reader (`engine/readers.py`, `engine/reading.py`): one process per document file, in the record beside
+the workers, that draws a file's stills byte for byte as the asking process draws them (`stills.draw_each`), takes a
+new version of the file by meshing only its new parts, is listed and asked to go as a worker is, and is retired the
+least recently used first past the readers' cap; where none can be had, the asking process draws the same stills."""
+
+from __future__ import annotations
+
+import os
+import shutil
+import tempfile
+import time
+import unittest
+from pathlib import Path
+from unittest import mock
+
+from cad.engine.snapshot import Still
+from tests.python.support.render_stills import SIZE, build
+from tests.python.packages.cad.engine.test_render_kept import TWO
+
+
+class ReadersTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.folder = Path(tempfile.mkdtemp(prefix="readers-")).resolve()
+        cls.versions = []
+        for radius in (6, 8):
+            (cls.folder / f"r{radius}").mkdir()
+            cls.versions.append(build(cls.folder / f"r{radius}", TWO.replace("RADIUS", str(radius)), "two"))
+
+    @classmethod
+    def tearDownClass(cls) -> None:
+        shutil.rmtree(cls.folder, ignore_errors=True)
+
+    def setUp(self) -> None:
+        self.work = Path(tempfile.mkdtemp(prefix="work-", dir=self.folder))
+        engine = Path(tempfile.mkdtemp(prefix="re-", dir="/tmp" if os.name != "nt" else None))
+        patch = mock.patch.dict(os.environ, {"CAD_CACHE_DIR": str(self.work / "cache"), "CAD_ENGINE_DIR": str(engine),
+                                             "CAD_READER": "", "CAD_ENGINE_READERS": ""})
+        patch.start()
+        self.addCleanup(shutil.rmtree, engine, True)
+        self.addCleanup(patch.stop)
+        self.addCleanup(self.stop)
+        self.document = self.work / "two.xbf"
+
+    def stop(self) -> None:
+        from cad.engine import readers, record
+
+        readers.retire_all()
+        deadline = time.monotonic() + 20
+        while record.alive(kind=record.READERS) and time.monotonic() < deadline:
+            time.sleep(0.05)
+
+    def put(self, version: int, document: Path | None = None) -> None:
+        document = document or self.document
+        staged = document.with_name("staged.xbf")
+        shutil.copyfile(self.versions[version], staged)
+        os.replace(staged, document)
+
+    def stills(self) -> list[Still]:
+        return [Still(size=SIZE), Still(display={"mode": "wireframe"}, camera="top", size=SIZE)]
+
+    def assertSameAsHere(self, drawn, document: Path | None = None) -> None:
+        from cad.engine.render.stills import draw_each
+
+        theirs = draw_each(document or self.document, self.stills())
+        for index, ((data, report), (their_data, their_report)) in enumerate(zip(drawn, theirs)):
+            with self.subTest(still=index):
+                self.assertEqual(data, their_data)
+                self.assertEqual({key: value for key, value in report.items() if key != "timings"},
+                                 {key: value for key, value in their_report.items() if key != "timings"})
+
+    def test_a_reader_draws_as_the_asking_process_does_and_takes_a_new_version_by_its_new_parts(self) -> None:
+        from cad.engine import readers
+
+        self.put(0)
+        drawn = readers.draw(self.document, self.stills())
+        self.assertIsNone(readers.last_reason)
+        [reader] = readers.listed()
+        self.assertEqual((reader["path"], reader["parts"]), (str(self.document), 2))
+        self.assertSameAsHere(drawn)
+        self.put(1)
+        drawn = readers.draw(self.document, self.stills())
+        self.assertEqual(drawn[0][1]["timings"]["meshed"], 1, "the part whose key is new alone")
+        self.assertEqual(drawn[0][1]["timings"]["reused"], {"memory": 1, "disk": 0})
+        self.assertSameAsHere(drawn)
+        [again] = readers.listed()
+        self.assertEqual(again["pid"], reader["pid"], "the same reader")
+        self.assertEqual(again["requests"], 2)
+
+    def test_where_no_reader_is_had_the_asking_process_draws_the_same(self) -> None:
+        from cad.engine import readers
+
+        self.put(0)
+        with mock.patch.dict(os.environ, {"CAD_READER": "0"}):
+            drawn = readers.draw(self.document, self.stills())
+        self.assertEqual(readers.last_reason, "CAD_READER=0")
+        self.assertEqual(readers.listed(), [])
+        self.assertSameAsHere(drawn)
+
+    def test_a_file_the_reader_refuses_is_refused_in_its_words(self) -> None:
+        from cad.engine import readers
+        from cad.engine.snapshot import SnapshotRefused
+
+        self.document.write_bytes(b"no document")
+        with self.assertRaises(SnapshotRefused) as refused:
+            readers.draw(self.document, self.stills())
+        self.assertIn("two.xbf", str(refused.exception))
+        self.assertEqual(len(readers.listed()), 1, "the reader stays, for the file's next version")
+
+    def test_past_the_cap_the_least_recently_used_reader_goes(self) -> None:
+        from cad.engine import readers
+
+        other = self.work / "other.xbf"
+        self.put(0)
+        self.put(1, other)
+        with mock.patch.dict(os.environ, {"CAD_ENGINE_READERS": "1"}):
+            readers.draw(self.document, self.stills()[:1])
+            [first] = readers.listed()
+            readers.draw(other, self.stills()[:1])
+            deadline = time.monotonic() + 20
+            while len(readers.listed()) > 1 and time.monotonic() < deadline:
+                time.sleep(0.05)
+        [left] = readers.listed()
+        self.assertEqual(left["path"], str(other))
+        self.assertNotEqual(left["pid"], first["pid"])
+
+    def test_retired_a_reader_leaves_nothing_in_the_record(self) -> None:
+        from cad.engine import places, readers
+
+        self.put(0)
+        readers.draw(self.document, self.stills()[:1])
+        self.assertEqual(len(readers.retire_all()), 1)
+        self.stop()
+        self.assertEqual(readers.listed(), [])
+        self.assertEqual([path.name for path in places.readers_dir().iterdir() if path.is_dir()], [])
+
+
+if __name__ == "__main__":
+    unittest.main()

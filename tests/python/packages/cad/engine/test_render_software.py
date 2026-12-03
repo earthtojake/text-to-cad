@@ -1,5 +1,5 @@
 """cadgen's stills drawn in software (`engine/render/core.py`, `engine/render/stills.py`): the file read and meshed by
-cad-occt in this process, kept in the cache and read back, and each picture drawn by cad-occt's renderer, with no
+cad-occt in this process, each part's mesh kept in the cache by its key and read back, and each picture drawn by cad-occt's renderer, with no
 display and no OpenGL. The material fixture draws as its golden pictures (`render_golden/`, one set for every
 platform: the renderer draws the same bytes on each; at most 1.5% of the pixels more than 32 levels from every golden
 pixel within one). What it does not draw is refused in one line before anything is drawn. Also the files no document
@@ -47,11 +47,17 @@ class SoftwareStillTest(unittest.TestCase):
         patch.start()
         self.addCleanup(patch.stop)
 
-    def kept(self) -> list[Path]:
-        from cad.engine.render.stills import folder_of
+    def parts(self, root: Path | None = None) -> list[Path]:
+        """The parts' meshes kept on disk (``kept.Parts``), in the cache folder or ``root``'s."""
+        from cad.engine.places import cache_dir
 
-        found = folder_of(self.document)
-        return sorted(found.glob("*.still")) if found.is_dir() else []
+        return sorted(((root or cache_dir()) / "parts").rglob("*.part"))
+
+    def holder(self):
+        from cad.engine.render.kept import Kept, Parts
+        from cad.engine.serve import MeshCache
+
+        return Kept(self.document, parts=Parts(), meshes=MeshCache())  # as a fresh process holds it
 
     def test_the_material_fixture_draws_as_its_golden_pictures(self) -> None:
         from cad.engine.render.stills import draw_each
@@ -64,42 +70,30 @@ class SoftwareStillTest(unittest.TestCase):
                 self.assertEqual((report["renderer"], report["width"], report["height"]), ("software", *SIZE))
                 share = mismatch(drawn(data, SIZE), golden(name))
                 self.assertLessEqual(share, 0.015, f"{name}: {share:.1%} of its pixels are not the golden's")
-        self.assertEqual(answers[0][1]["timings"]["cache"], "made")
+        self.assertIn("meshed", answers[0][1]["timings"])
 
-    def test_a_file_unchanged_is_read_back_and_one_changed_is_read_again(self) -> None:
-        from cad.engine.render.stills import KEEP, read_document
-
-        structure, buffers, timings = read_document(self.document)
-        self.assertEqual(timings["cache"], "made")
-        self.assertIn("meshMs", timings)
-        [first] = self.kept()
-        again, kept_buffers, timings = read_document(self.document)
-        self.assertEqual(timings["cache"], "kept")
-        self.assertNotIn("meshMs", timings, "nothing meshed")
-        self.assertEqual((again, kept_buffers), (structure, buffers))
-        os.utime(self.document)  # touched, the same bytes: read back, as this version of the file
-        touched, _buffers, timings = read_document(self.document)
-        self.assertEqual(timings["cache"], "kept")
-        self.assertNotEqual(touched["version"], structure["version"])
-        self.assertEqual(self.kept(), [first])
+    def test_each_part_s_mesh_is_kept_by_its_key_and_a_fresh_read_meshes_none_it_kept(self) -> None:
+        first = self.holder().update()
+        self.assertEqual((first["meshed"], first["reused"]["disk"]), (first["parts"], 0))
+        self.assertEqual(len(self.parts()), first["parts"])
+        again = self.holder().update()
+        self.assertEqual((again["meshed"], again["reused"]["disk"]), (0, first["parts"]), "nothing meshed")
         original = self.document.read_bytes()
         self.addCleanup(self.document.write_bytes, original)
-        for turn in range(KEEP + 1):  # other bytes each time, read again; the folder holds the KEEP used last
-            self.document.write_bytes(original + b"\0" * (turn + 1))
-            _structure, _buffers, timings = read_document(self.document)
-            self.assertEqual(timings["cache"], "made", turn)
-        self.assertEqual(len(self.kept()), KEEP)
-        self.assertNotIn(first, self.kept(), "the version used longest ago goes first")
+        self.document.write_bytes(original + b"\0")  # other bytes, the same parts: their meshes are kept
+        changed = self.holder().update()
+        self.assertEqual((changed["meshed"], changed["reused"]["disk"]), (0, first["parts"]))
+        self.assertEqual(len(self.parts()), first["parts"])
 
     def test_a_cache_folder_that_refuses_writes_keeps_them_in_the_user_s_temporary_folder(self) -> None:
         from cad.engine.places import spare_cache_dir
         from cad.engine.render import core
-        from cad.engine.render.stills import draw_each, folder_of, read_document
+        from cad.engine.render.stills import draw_each
 
         # A cache folder a sandbox lets the command read but not write: read-only, and (since the superuser writes
         # through a mode) its folders' places taken by files, so every write under it fails.
         cache = Path(tempfile.mkdtemp(prefix="read-only-", dir=self.folder))
-        for name in ("documents", "stills"):
+        for name in ("parts", "stills"):
             (cache / name).write_bytes(b"")
         cache.chmod(0o555)
         self.addCleanup(cache.chmod, 0o755)
@@ -107,53 +101,43 @@ class SoftwareStillTest(unittest.TestCase):
         temporary.chmod(0o700)
         with mock.patch.dict(os.environ, {"CAD_CACHE_DIR": str(cache), "XDG_RUNTIME_DIR": str(temporary)}), \
                 mock.patch.dict(core._KEPT, clear=True):
-            spare = spare_cache_dir()
-            self.assertEqual(spare, temporary / "cad-cache")
-            [(_data, first)] = draw_each(self.document, [Still({}, size=SIZE)])
-            self.assertEqual(first["timings"]["cache"], "made")
-            self.assertEqual(len(list(folder_of(self.document, spare).glob("*.still"))), 1)
-            self.assertEqual(len(list((spare / "stills").glob("light-*.env"))), 1, "the light kept there too")
-            self.assertEqual(spare.stat().st_mode & 0o777, 0o700, "this user's alone")
-            _structure, _buffers, again = read_document(self.document)
-            self.assertEqual(again["cache"], "kept", "the second still of the file is read back")
-            self.assertNotIn("meshMs", again)
-        self.assertEqual(sorted(path.name for path in cache.iterdir()), ["documents", "stills"], "nothing written")
+            from cad.engine.serve import MeshCache
 
-    def test_two_reads_at_once_each_keep_a_whole_file(self) -> None:
-        from cad.engine.render.stills import _keep, _load, read_document
+            with mock.patch("cad.engine.serve.MESHES", MeshCache()):  # a fresh process's
+                spare = spare_cache_dir()
+                self.assertEqual(spare, temporary / "cad-cache")
+                [(_data, first)] = draw_each(self.document, [Still({}, size=SIZE)])
+                self.assertGreater(first["timings"]["meshed"], 0)
+                self.assertEqual(len(self.parts(spare)), first["timings"]["meshed"])
+                self.assertEqual(len(list((spare / "stills").glob("light-*.env"))), 1, "the light kept there too")
+                self.assertEqual(spare.stat().st_mode & 0o777, 0o700, "this user's alone")
+                again = self.holder().update()
+                self.assertEqual(again["meshed"], 0, "the second read of the file takes the parts kept there")
+        self.assertEqual(sorted(path.name for path in cache.iterdir()), ["parts", "stills"], "nothing written")
 
+    def test_two_writers_of_one_part_at_once_each_keep_a_whole_file(self) -> None:
+        from cad.engine.render.kept import Parts
+
+        parts = Parts()
         start = threading.Barrier(2)
-
-        def read(_turn: int):
-            start.wait()
-            return read_document(self.document)
-
-        with concurrent.futures.ThreadPoolExecutor(2) as threads:
-            first, second = threads.map(read, range(2))
-        self.assertEqual(first[:2], second[:2])
-        [kept] = self.kept()
-        self.assertEqual(os.listdir(kept.parent), [kept.name], "no writer's staging left behind")
-        structure, buffers = _load(kept)
-        self.assertEqual(buffers, first[1])
+        data = bytes(range(256)) * 64
 
         def write(_turn: int) -> None:
             start.wait()
             for _ in range(10):
-                _keep(kept, structure, buffers)
+                parts.put("a-key", data, {})
 
         with concurrent.futures.ThreadPoolExecutor(2) as threads:
             list(threads.map(write, range(2)))
-        self.assertEqual(_load(kept), (structure, buffers))
-        self.assertEqual(os.listdir(kept.parent), [kept.name])
+        self.assertEqual(parts.get("a-key"), (data, {}))
+        self.assertEqual(os.listdir(parts.path("a-key").parent), [parts.path("a-key").name], "no staging left behind")
 
-    def test_a_kept_file_cut_short_is_read_again(self) -> None:
-        from cad.engine.render.stills import read_document
-
-        read_document(self.document)
-        [kept] = self.kept()
-        kept.write_bytes(kept.read_bytes()[:-1])
-        _structure, _buffers, timings = read_document(self.document)
-        self.assertEqual(timings["cache"], "made")
+    def test_a_kept_part_cut_short_is_meshed_again(self) -> None:
+        first = self.holder().update()
+        cut = self.parts()[0]
+        cut.write_bytes(cut.read_bytes()[:-1])
+        again = self.holder().update()
+        self.assertEqual((again["meshed"], again["reused"]["disk"]), (1, first["parts"] - 1))
 
     def test_the_look_s_light_is_kept_for_the_next_process_and_draws_the_same(self) -> None:
         from cad.engine.places import cache_dir
@@ -181,11 +165,14 @@ class SoftwareStillTest(unittest.TestCase):
             self.assertIsNotNone(core._kept_light())
 
     def test_a_part_s_mesh_is_the_same_bytes_meshed_on_threads(self) -> None:
-        from cad.engine.render.stills import read_document
+        from cad.engine.ids import stamp
+        from cad.engine.render.stills import mesh_parts, read_shapes
 
         from tests.python.support.render_stills import served
 
-        structure, buffers, _timings = read_document(self.document)
+        stat = self.document.stat()
+        structure, shapes = read_shapes(self.document, self.document.read_bytes(), "", (stamp(stat), stat.st_size))
+        buffers = {key: buffer for key, (buffer, _unmeshed) in mesh_parts(self.document, shapes).items()}
         served_structure, served_buffers = served(self.document)
         self.assertEqual(sorted(buffers), sorted(served_buffers))
         for key, data in buffers.items():

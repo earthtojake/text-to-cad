@@ -23,6 +23,7 @@ export CAD_ENGINE_STANDBY=0
 # A script's worker a test's build starts exits after two idle minutes, not twenty: a suite starts hundreds, each in a
 # record folder of its own test (``cad.engine.worker.IDLE_SECONDS``). Its own tests set it.
 export CAD_WORKER_IDLE_SECONDS=120
+export CAD_READER_IDLE_SECONDS=120
 # A test's process that dies in native code (a worker's access violation as it loads the kernel)
 # prints its Python stack before it goes: workers inherit it from the run, so the model log the
 # client prints, and so the failing test's output, says where.

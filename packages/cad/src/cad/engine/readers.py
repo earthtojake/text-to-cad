@@ -1,0 +1,202 @@
+"""A document's reader, from the caller's side: the one route every read of a B-rep document file (an ``.xbf``, a
+``.step`` or ``.stp``) takes, by path or by id (an id is its file first, ``api._file_of``).
+
+A reader is one process per document (``cad.engine.reading``), kept in the record beside the scripts' workers
+(``record.READERS``) and reached as a worker is (``workers``: the same admission, start, door, dial and retirement).
+Its key (``key``) is the digest of the file's canonical path (``ids.canonical``), the Python it runs in, that
+Python's environment and the library's release. It runs cad's own code in the Python of the installation the caller
+belongs to (``interpreter``): the ``cad`` command's own, and, for a program's process in an environment the
+installation made (``places.HOME``: a model's script ``cad run`` runs), that installation's -- never the program's
+environment, so the command and a program meet the same reader.
+
+``ask(path, message)`` dials the document's reader and, where none answers, starts one (an admission first: room
+under the readers' cap, ``record.reader_cap``, the least recently used idle reader nobody watches asked to retire),
+then asks it. It answers None where no reader can be had, why kept in ``last_reason``: ``CAD_READER=0``, a process
+that is a reader or a worker itself, a record folder refused, a start or a door that fails, a reader gone before it
+answered. The caller then reads the file itself, in its own process, with the same component (``here``): that is the
+only other way, and it draws the same bytes.
+
+``draw(path, stills)`` is a still's: each still's PNG bytes and report, drawn by the reader (``snapshot``), which
+returns the bytes; the caller writes the file.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import os
+import sys
+from pathlib import Path
+from typing import Any, Callable
+
+from cad.engine import places, record
+
+__all__ = ["OPT_OUT", "DOCUMENTS", "ask", "draw", "here", "interpreter", "key", "last_reason", "listed", "reach",
+           "retire_all"]
+
+# ``CAD_READER=0`` reads every document in the asking process, with no reader.
+OPT_OUT = "CAD_READER"
+# The files a reader holds: the B-rep documents cad-occt reads.
+DOCUMENTS = (".xbf", ".step", ".stp")
+# The module a reader runs as.
+MODULE = "cad.engine.reading"
+
+# Why the last ``ask`` of this process reached no reader; None when it reached one.
+last_reason: str | None = None
+
+
+def interpreter() -> tuple[str, str, dict[str, str]]:
+    """The Python a reader runs in, its environment's folder, and the environment it starts in (the module docstring):
+    this process's own, unless it runs in an environment the installation made (``places.HOME``), where the
+    installation's, its library's folder first on ``PYTHONPATH`` where that environment would not find it."""
+    from cad.engine.workers import child_environment
+
+    env = child_environment()
+    home = places.HOME
+    if home and os.path.isfile(str(home.get("executable"))):
+        python, prefix, root = str(home["executable"]), str(home["prefix"]), str(home["root"])
+        inside = os.path.normcase(os.path.realpath(prefix)).rstrip(os.sep) + os.sep
+        if os.path.normcase(os.path.realpath(root)).startswith(inside):
+            env.pop("PYTHONPATH", None)  # the program's own: never the reader's
+        else:
+            env["PYTHONPATH"] = root
+        return python, prefix, env
+    return sys.executable, sys.prefix, env
+
+
+def key(path: str | os.PathLike, python: str | None = None, prefix: str | None = None) -> str:
+    """The key of ``path``'s reader (the module docstring): 16 hexadecimal characters."""
+    from cad.engine.ids import canonical
+    from cad.engine.previous import version
+
+    if python is None or prefix is None:
+        python, prefix, _env = interpreter()
+    material = "\0".join(["reader", canonical(path), os.path.realpath(python), prefix, version()])
+    return hashlib.sha256(material.encode("utf-8", "surrogatepass")).hexdigest()[:16]
+
+
+def _none(reason: str) -> None:
+    global last_reason
+    last_reason = reason
+    return None
+
+
+def reach(path: str | os.PathLike, *, start: bool = True) -> Any:
+    """``path``'s reader (a ``workers.Worker``: its connection): the one alive, else one started (``start``) and
+    awaited; None where none can be had, why kept in ``last_reason``."""
+    from cad.engine import workers
+
+    global last_reason
+    last_reason = None
+    if os.environ.get(OPT_OUT, "").strip() == "0":
+        return _none(f"{OPT_OUT}=0")
+    if os.environ.get("CAD_ENGINE_READER") == "1" or os.environ.get("CAD_ENGINE_WORKER") == "1":
+        return _none("a reader or a worker reads in its own process")
+    path = Path(path).resolve()
+    if not path.is_file():
+        return _none("no file")
+    refusal = workers._record_folder()
+    if refusal is not None:
+        return _none(refusal)
+    python, prefix, env = interpreter()
+    item = record.entry(key(path, python, prefix), record.READERS)
+    try:
+        record.sweep(kind=record.READERS)
+    except OSError as error:
+        return _none(f"the record folder is refused: {error.strerror or error}")
+    found = workers._dial(item)
+    if found is not None or not start:
+        return found
+    try:
+        admitted = record.admit(item.key, kind=record.READERS)
+        if admitted.retire is not None:
+            workers.retire(admitted.retire)
+        process = workers.spawn(path, item, module=MODULE, python=python, env=env)
+    except OSError as error:
+        return _none(f"no reader could start: {error.strerror or error}")
+    found = workers.awaited(item, process, "reader")
+    if found is None:
+        _none(workers.last_reason or "no reader answered")
+    return found
+
+
+def ask(path: str | os.PathLike, message: dict[str, Any],
+        on_progress: Callable[[dict[str, Any]], None] = lambda _frame: None) -> tuple[dict[str, Any], bytes] | None:
+    """``message`` asked of ``path``'s reader (``reach``), each progress frame before its answer given to
+    ``on_progress``: its answer and the bytes after it. None where no reader can be had, or the one reached goes
+    before it answers (``retiring``, or gone), and a second, started then, too: the caller reads the file itself."""
+    from cad.engine.workers import WorkerLost
+
+    for _attempt in range(2):
+        reader = reach(path)
+        if reader is None:
+            return None
+        with reader:
+            try:
+                answer, data = reader.request(message, lambda frame: on_progress(frame.get("progress") or {}))
+            except WorkerLost as error:
+                _none(f"the reader went before it answered: {error}")
+                continue
+        if answer.get("code") == "retiring":
+            _none("the reader was going")
+            continue
+        return answer, data
+    return None
+
+
+def here(path: Path, stills: list[Any]) -> list[tuple[bytes, dict[str, Any]]]:
+    """The stills of the document at ``path`` drawn in this process, by the reader's own component
+    (``stills.draw_each``)."""
+    from cad.engine.render.stills import draw_each
+
+    return draw_each(path, stills)
+
+
+def draw(path: Path, stills: list[Any]) -> list[tuple[bytes, dict[str, Any]]]:
+    """Each of ``stills`` (``snapshot.Still``) of the document at ``path`` drawn by its reader -- else in this process
+    (``here``) --: the PNG's bytes and the report, as ``stills.draw_each`` draws them. Its stages are this process's
+    job's (``progress.say``). What the reader refuses is refused in its words (``snapshot.SnapshotRefused``)."""
+    from cad.engine.progress import say
+    from cad.engine.snapshot import SnapshotRefused
+
+    def said(frame: dict[str, Any]) -> None:
+        if frame.get("stage"):
+            say(str(frame["stage"]), **{name: frame[name] for name in ("detail", "count") if name in frame})
+
+    found = ask(path, {"op": "snapshot", "stills": [still.as_json() for still in stills]}, said)
+    if found is None:
+        return here(path, stills)
+    answer, data = found
+    if "done" not in answer:
+        if answer.get("code") == "refused":
+            raise SnapshotRefused(str(answer.get("failed")), part=str(answer.get("part") or "source"))
+        raise RuntimeError(f"the document's reader failed:\n{answer.get('failed')}")
+    drawn, at = [], 0
+    for report, length in zip(answer["done"]["reports"], answer["done"]["lengths"]):
+        drawn.append((data[at:at + length], report))
+        at += length
+    return drawn
+
+
+def listed() -> list[dict[str, Any]]:
+    """Every live reader, as ``cad status`` lists it (``workers`` alike): its key, process, file, Python and release,
+    state, memory, how long since it was used, whether a page watches it, its file's version and parts."""
+    import time
+
+    now = time.time()
+    found = []
+    for seen in record.alive(now, record.READERS):
+        made = seen.entry.record() or {}
+        found.append({"key": seen.entry.key, "pid": made.get("pid"), "path": made.get("path"),
+                      "python": made.get("python"), "release": made.get("release"), "state": seen.state.get("state"),
+                      "rssMb": seen.state.get("rssMb"), "watched": seen.watched,
+                      "idle": round(max(0.0, now - float(seen.state.get("lastUsed") or now)), 1),
+                      "version": seen.state.get("version"), "parts": seen.state.get("parts"),
+                      "requests": seen.state.get("requests")})
+    return found
+
+
+def retire_all() -> list[str]:
+    """Every live reader asked to retire (``workers.retire``): the keys of those that answered."""
+    from cad.engine.workers import retire_all as retire_every
+
+    return retire_every(record.READERS)

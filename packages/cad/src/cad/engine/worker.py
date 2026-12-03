@@ -583,26 +583,19 @@ def _export(request: dict[str, Any], log: Callable[[str], None]) -> dict[str, An
         drawn = snapshot.draw(source, out, **options)
         files.append({"path": str(out), "kind": "png", "bytes": drawn["bytes"],
                       "seconds": round(time.perf_counter() - clock, 4)})
-    if request.get("draw_still"):
-        from cad.engine.snapshot import Still, _still
-
-        options = request["draw_still"]
-        out = Path(options["out"])
-        drawn = _still(source.path or out.with_suffix(".xbf"), out, Still.from_json(options["still"]),
-                       False, source, time.perf_counter())
     return {"reports": built, "files": files, "drawn": drawn}
 
 
 def job_progress(send: Callable[[dict[str, Any]], None], request: dict[str, Any], *,
                  cwd: str | None = None) -> Any:
     """An ``export`` request's progress (``progress.py``), each frame to ``send``: a snapshot's for a
-    request that draws (``draw``, ``draw_still``), an export's otherwise, named for what it is of --
+    request that draws (``draw``), an export's otherwise, named for what it is of --
     a model as its report names it (``script::function``), a held document by its name, a file by
     its name -- and the files it writes (its destinations, or its picture)."""
     from cad.engine.progress import Progress
 
     source = request["source"]
-    drawing = request.get("draw") or request.get("draw_still")
+    drawing = request.get("draw")
     said = Progress(send, kind="snapshot" if drawing else "export", script=source.get("script"),
                     cwd=cwd or request.get("cwd"))
     if source.get("script"):
@@ -847,14 +840,14 @@ OTHER_ENV = "other_env"
 RETIRING = "retiring"
 
 
-def idle_seconds() -> float:
+def idle_seconds(variable: str = IDLE_VARIABLE, default: float = IDLE_SECONDS) -> float:
     """How long this worker waits idle and unwatched before it exits: ``CAD_WORKER_IDLE_SECONDS`` (a number of zero
-    or more), else ``IDLE_SECONDS``."""
+    or more), else ``IDLE_SECONDS``; another member of the record, by its own ``variable`` and ``default``."""
     try:
-        value = float(os.environ.get(IDLE_VARIABLE, "").strip() or "nan")
+        value = float(os.environ.get(variable, "").strip() or "nan")
     except ValueError:
         value = float("nan")
-    return value if value >= 0 else IDLE_SECONDS
+    return value if value >= 0 else default
 
 
 class _Job:
@@ -1051,27 +1044,16 @@ class Serving:
         print(self.said_cache, file=sys.stderr, flush=True)
 
     def watch_ceiling(self) -> None:
-        """A build past the memory ceiling (``memory_ceiling_mb``), read twice ``CEILING_SECONDS`` apart, stops the
-        worker: its state says so (``overMemory``, an ``over_memory`` outcome), and it exits ``OVER_MEMORY``. A
-        build runs in native code nothing interrupts, and one that runs away takes the machine."""
-        from cad.engine.profiling import quiet
+        """A build past the memory ceiling stops the worker (``watch_ceiling``): its state says so (``overMemory``,
+        an ``over_memory`` outcome), and it exits ``OVER_MEMORY``."""
 
-        ceiling = memory_ceiling_mb()
-        if ceiling is None:
-            return
-        over = 0
-        held = quiet()
-        while True:
-            time.sleep(CEILING_SECONDS)
-            with held:  # read only once a profiled build's profile is recorded (``profiling``)
-                used = footprint_mb(os.getpid()) if self.busy else None
-            over = over + 1 if used is not None and used > ceiling else 0
-            if over >= 2:
-                print(f"cad: the build passed the memory ceiling ({used:.0f} MB of {ceiling:.0f} MB, "
-                      "CAD_ENGINE_WORKER_CEILING_MB): the worker stops", file=sys.stderr, flush=True)
-                self.set(overMemory=True, outcome={"failed": "over_memory", "at": time.time(),
-                                                   "error": "over_memory"})
-                os._exit(OVER_MEMORY)
+        def stop(used: float, ceiling: float) -> None:
+            print(f"cad: the build passed the memory ceiling ({used:.0f} MB of {ceiling:.0f} MB, "
+                  "CAD_ENGINE_WORKER_CEILING_MB): the worker stops", file=sys.stderr, flush=True)
+            self.set(overMemory=True, outcome={"failed": "over_memory", "at": time.time(), "error": "over_memory"})
+            os._exit(OVER_MEMORY)
+
+        watch_ceiling(lambda: self.busy, stop)
 
     # --- the door ------------------------------------------------------------------------------------------
 
@@ -1301,31 +1283,9 @@ class Serving:
     # --- idle ------------------------------------------------------------------------------------------------
 
     def tend(self, pressure: Any) -> bool:
-        """An idle worker's look around, every ``TEND_SECONDS``: its memory written; whether it goes now -- asked
-        to, its record gone, idle ``idle`` seconds with no lease watching it, or first in the memory rule's order
-        (``record.shed_order``)."""
-        from cad.engine import record
-
-        resident = resident_mb()
-        with self.lock:
-            old = self.state.get("rssMb")
-        if resident is not None and (old is None or abs(resident - old) >= 1):
-            self.set(rssMb=round(resident))
-        if self.retiring.is_set() or (self.folder / record.RETIRING).exists():
-            return True  # asked to, or marked by an admission that could not ask
-        if not (self.folder / record.RECORD).exists():
-            return True  # its record removed (its folder with it): nobody can reach it
-        now = time.time()
-        if now - float(self.snapshot().get("lastUsed") or now) >= self.idle and not self.held.entry.watched(now):
-            return True
-        cap = rss_cap_mb()
-        if cap is None:
-            return False
-        try:
-            under = pressure()
-        except Exception:  # noqa: BLE001 - a signal that cannot be read is no pressure
-            under = False
-        return any(each.key == self.key for each in record.shed_order(record.survey(now), cap, under))
+        """An idle worker's look around, every ``TEND_SECONDS``: its memory written; whether it goes now
+        (``goes``)."""
+        return goes(self, pressure)
 
     def leave(self) -> None:
         """Gone: no request taken, what is in the line answered, and the entry let go (its folder removed)."""
@@ -1351,6 +1311,56 @@ class Serving:
             except OSError:
                 pass
         self.held.let_go()
+
+
+def watch_ceiling(busy: Callable[[], bool], stop: Callable[[float, float], None]) -> None:
+    """A member of the record past the memory ceiling (``memory_ceiling_mb``) while ``busy``, read twice
+    ``CEILING_SECONDS`` apart, stopped: ``stop(used, ceiling)``, which ends the process. Its work runs in native code
+    nothing interrupts, and one that runs away takes the machine. Returns at once where there is no ceiling."""
+    from cad.engine.profiling import quiet
+
+    ceiling = memory_ceiling_mb()
+    if ceiling is None:
+        return
+    over = 0
+    held = quiet()
+    while True:
+        time.sleep(CEILING_SECONDS)
+        with held:  # read only once a profiled build's profile is recorded (``profiling``)
+            used = footprint_mb(os.getpid()) if busy() else None
+        over = over + 1 if used is not None and used > ceiling else 0
+        if over >= 2 and used is not None:
+            stop(used, ceiling)
+
+
+def goes(member: Any, pressure: Any, kind: str = "workers") -> bool:
+    """An idle member's look around (a worker's ``Serving``, a document's reader), every ``TEND_SECONDS``: its memory
+    written to its state; whether it goes now -- asked to (``member.retiring``, or marked by an admission), its record
+    gone, idle ``member.idle`` seconds with no lease watching it, or first in the memory rule's order among its
+    ``kind`` (``record.shed_order``). ``member`` has ``held``, ``folder``, ``key``, ``lock``, ``state``, ``set``,
+    ``snapshot``, ``retiring`` and ``idle``, as ``Serving`` has."""
+    from cad.engine import record
+
+    resident = resident_mb()
+    with member.lock:
+        old = member.state.get("rssMb")
+    if resident is not None and (old is None or abs(resident - old) >= 1):
+        member.set(rssMb=round(resident))
+    if member.retiring.is_set() or (member.folder / record.RETIRING).exists():
+        return True  # asked to, or marked by an admission that could not ask
+    if not (member.folder / record.RECORD).exists():
+        return True  # its record removed (its folder with it): nobody can reach it
+    now = time.time()
+    if now - float(member.snapshot().get("lastUsed") or now) >= member.idle and not member.held.entry.watched(now):
+        return True
+    cap = rss_cap_mb()
+    if cap is None:
+        return False
+    try:
+        under = pressure()
+    except Exception:  # noqa: BLE001 - a signal that cannot be read is no pressure
+        under = False
+    return any(each.key == member.key for each in record.shed_order(record.survey(now, kind), cap, under))
 
 
 def last_words(text: Any) -> str:

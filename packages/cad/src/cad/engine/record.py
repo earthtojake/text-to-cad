@@ -5,6 +5,7 @@ watches it, in the folder every process of cad finds (``places.engine_dir``, thi
 <root>/
   registry.lock            held for an admission, a sweep, a claim or a let-go, never longer
   workers/<key>/           one per live worker (``places.workers_dir``)
+  readers/<key>/           one per live document reader (``places.readers_dir``), laid out as a worker's
     lock                   held by the worker for its whole life: alive iff held
     door, clients/         its door (``door.open_at``); on Windows ``port``, its loopback port and token
     record.json            what it is, written once (``Held.write``)
@@ -29,6 +30,10 @@ watches is asked to retire; where there is none the cap is exceeded rather than 
 first, never the last worker and never a busy one: each member works the order out from
 the same files (``survey``), and those in it retire themselves.
 
+Each function takes the ``kind`` of member it is of: ``WORKERS`` (a script's worker, ``cad.engine.workers``) by
+default, or ``READERS`` (a document's reader, ``cad.engine.readers``), each in a folder of its own under the same
+registry lock, counted, swept and ranked for memory among its own kind alone.
+
 The standard library alone: a model's worker reads it in the script's own environment.
 """
 
@@ -49,10 +54,13 @@ from typing import Any, Iterable, Iterator
 from cad.engine import places
 from cad.engine.atomic_replace import RETRY_DELAYS_SECONDS, replace_atomic
 
-__all__ = ["LEASE_SECONDS", "STARTING_SECONDS", "Admit", "Entry", "Held", "Lease", "Seen",
-           "admit", "alive", "claim", "entries", "entry", "ids_append", "ids_lookup", "ids_said", "read_json", "shed_order", "survey",
+__all__ = ["LEASE_SECONDS", "READERS", "STARTING_SECONDS", "WORKERS", "Admit", "Entry", "Held", "Lease", "Seen",
+           "admit", "alive", "claim", "entries", "entry", "ids_append", "ids_lookup", "ids_said", "read_json", "reader_cap", "shed_order", "survey",
            "sweep", "worker_cap", "write_json"]
 
+# The kinds of member the record keeps, each in its own folder (``_members``).
+WORKERS = "workers"
+READERS = "readers"
 LOCK = "lock"
 RECORD = "record.json"
 STATE = "state.json"
@@ -100,17 +108,26 @@ class Entry:
             return False
 
 
-def entry(key: str) -> Entry:
-    """The worker entry named ``key``; ``ValueError`` for a key that is no folder's name."""
+def _members(kind: str) -> Path:
+    """The folder of the record's members of ``kind`` (``WORKERS``, ``READERS``)."""
+    if kind == WORKERS:
+        return places.workers_dir()
+    if kind == READERS:
+        return places.readers_dir()
+    raise ValueError(f"the record keeps workers and readers, not {kind!r}")
+
+
+def entry(key: str, kind: str = WORKERS) -> Entry:
+    """The entry of ``kind`` named ``key``; ``ValueError`` for a key that is no folder's name."""
     if not _NAME.fullmatch(key):
         raise ValueError(f"an entry's key is a folder's name, not {key!r}")
-    return Entry(key, places.workers_dir() / key)
+    return Entry(key, _members(kind) / key)
 
 
-def entries() -> list[Entry]:
-    """Every worker entry whose folder is there, live or not, sorted by key."""
+def entries(kind: str = WORKERS) -> list[Entry]:
+    """Every entry of ``kind`` whose folder is there, live or not, sorted by key."""
     try:
-        with os.scandir(places.workers_dir()) as listed:
+        with os.scandir(_members(kind)) as listed:
             found = [Entry(item.name, Path(item.path)) for item in listed
                      if _NAME.fullmatch(item.name) and item.is_dir(follow_symlinks=False)]
     except OSError:
@@ -225,17 +242,18 @@ def _remove(item: Entry) -> None:
     shutil.rmtree(item.folder, ignore_errors=True)
 
 
-def sweep(now: float | None = None) -> list[str]:
-    """Every dead entry removed (``_alive``), and crash logs older than ``CRASH_LOG_SECONDS``: the keys removed."""
+def sweep(now: float | None = None, kind: str = WORKERS) -> list[str]:
+    """Every dead entry of ``kind`` removed (``_alive``), and crash logs older than ``CRASH_LOG_SECONDS``: the keys
+    removed."""
     now = time.time() if now is None else now
     removed: list[str] = []
     with _registry():
-        for item in entries():
+        for item in entries(kind):
             if not _alive(item, now):
                 _remove(item)
                 removed.append(item.key)
         try:
-            with os.scandir(places.workers_dir()) as listed:
+            with os.scandir(_members(kind)) as listed:
                 logs = [each for each in listed if each.name.endswith(".crash.log")]
         except OSError:
             logs = []
@@ -272,11 +290,11 @@ class Held:
                 shutil.rmtree(self.entry.folder, ignore_errors=True)
 
 
-def claim(key: str) -> Held | None:
-    """The worker entry ``key`` taken by this process for its life: its folder made (where an admission
+def claim(key: str, kind: str = WORKERS) -> Held | None:
+    """The entry ``key`` of ``kind`` taken by this process for its life: its folder made (where an admission
     has not made it), its lock taken, and a dead holder's record, state and retirement cleared. None when
     another process holds it."""
-    item = entry(key)
+    item = entry(key, kind)
     with _registry():
         item.folder.mkdir(parents=True, exist_ok=True, mode=0o700)
         handle = places.lock(item.folder / LOCK)
@@ -300,6 +318,15 @@ def worker_cap() -> int:
     return given if given > 0 else (os.cpu_count() or 1)
 
 
+def reader_cap() -> int:
+    """The live document readers' cap: ``CAD_ENGINE_READERS``, else the computer's cores."""
+    try:
+        given = int(os.environ.get("CAD_ENGINE_READERS", "").strip() or 0)
+    except ValueError:
+        given = 0
+    return given if given > 0 else (os.cpu_count() or 1)
+
+
 @dataclass(frozen=True)
 class Admit:
     """An admission's answer: the worker it asked to retire (None for none), and whether it exceeded the cap
@@ -315,18 +342,19 @@ def _retiring(item: Entry) -> bool:
     return (item.state() or {}).get("state") == "retiring"
 
 
-def admit(key: str, *, cap: int | None = None, now: float | None = None) -> Admit:
+def admit(key: str, *, cap: int | None = None, now: float | None = None, kind: str = WORKERS) -> Admit:
     """Room for the worker ``key`` is about to start, decided under ``registry.lock``: its folder made, so the
     next admission counts it as starting. Below the cap (``worker_cap``) nothing else changes. At the cap, the
     least recently used idle worker nobody watches is marked to retire, which the caller asks of it; with none,
-    the cap is exceeded rather than retire a watched or busy one (``over``)."""
-    cap = worker_cap() if cap is None else cap
+    the cap is exceeded rather than retire a watched or busy one (``over``). Members of ``kind`` alone are counted
+    (``READERS``: under ``reader_cap``, unless ``cap`` says)."""
+    cap = (worker_cap() if kind == WORKERS else reader_cap()) if cap is None else cap
     now = time.time() if now is None else now
-    own = entry(key)
+    own = entry(key, kind)
     with _registry():
         if own.folder.exists() and not _alive(own, now):
             _remove(own)
-        live = [item for item in entries()
+        live = [item for item in entries(kind)
                 if item.key != key and not _retiring(item) and _alive(item, now)]
         own.folder.mkdir(parents=True, exist_ok=True, mode=0o700)
         os.utime(own.folder)  # starting from now (``STARTING_SECONDS``)
@@ -356,22 +384,22 @@ class Seen:
     watched: bool
 
 
-def survey(now: float | None = None) -> list[Seen]:
-    """Every entry with a record, as it is now: what ``shed_order`` ranks. Read without a lock."""
+def survey(now: float | None = None, kind: str = WORKERS) -> list[Seen]:
+    """Every entry of ``kind`` with a record, as it is now: what ``shed_order`` ranks. Read without a lock."""
     now = time.time() if now is None else now
-    return [Seen(item, item.state() or {}, item.watched(now)) for item in entries()
+    return [Seen(item, item.state() or {}, item.watched(now)) for item in entries(kind)
             if (item.folder / RECORD).exists()]
 
 
-def alive(now: float | None = None) -> list[Seen]:
+def alive(now: float | None = None, kind: str = WORKERS) -> list[Seen]:
     """Every entry whose process lives now (its lock held, or admitted and starting), as ``survey`` sees it: what
     another process reads to find the documents a worker holds. Empty where the record cannot be read."""
     now = time.time() if now is None else now
-    if not places.workers_dir().is_dir():
-        return []  # no worker ever started here: nothing to read, and no registry made to read it
+    if not _members(kind).is_dir():
+        return []  # none ever started here: nothing to read, and no registry made to read it
     try:
         with _registry():
-            found = [item for item in entries() if (item.folder / RECORD).exists() and _alive(item, now)]
+            found = [item for item in entries(kind) if (item.folder / RECORD).exists() and _alive(item, now)]
     except OSError:
         return []
     return [Seen(item, item.state() or {}, item.watched(now)) for item in found]

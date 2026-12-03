@@ -124,11 +124,12 @@ def _serve_arguments(serve: argparse.ArgumentParser) -> None:
 
 
 def _status_arguments(status: argparse.ArgumentParser) -> None:
-    status.add_argument("--json", action="store_true", help="the viewer's and the workers' state as JSON")
+    status.add_argument("--json", action="store_true", help="the viewer's, the workers' and the readers' state as JSON")
 
 
 def _stop_arguments(stop: argparse.ArgumentParser) -> None:
-    stop.add_argument("--workers", action="store_true", help="stop the workers alone, and leave the viewer running")
+    stop.add_argument("--workers", action="store_true",
+                      help="stop the workers and the documents' readers alone, and leave the viewer running")
     stop.add_argument("--json", action="store_true", help="what was stopped as JSON")
 
 
@@ -291,8 +292,8 @@ def _snapshot(args: argparse.Namespace, prog: str = "cad snapshot") -> int:
 
 
 def _snapshot_held(args: argparse.Namespace, prog: str) -> int:
-    """``cad snapshot ID OUT.png``: the document the engine holds of that id, drawn from the
-    memory of the worker holding it (``api.snapshot``); nothing is built."""
+    """``cad snapshot ID OUT.png``: the document of that id, its file drawn by its reader as a file's still is
+    (``api.snapshot``); nothing is built."""
     from cad.engine import api, snapshot
 
     try:
@@ -902,9 +903,9 @@ def plain(text: str) -> str:
 
 def _status(args: argparse.Namespace, _prog: str) -> int:
     """``cad status``: what runs -- the viewer (its page's address, process, release, how long it has run) and each
-    script's worker the record lists (``engine.live.LiveModels.models``: its script, state, memory, how long since
-    it was used, whether a page watches it). Read from the record and the viewer's door; nothing is started, and
-    nothing running is a line, never a failure."""
+    script's worker the record lists (``engine.live.LiveModels.models``: its script, state, memory, how long since it
+    was used, whether a page watches it), and each document's reader (``readers.listed``: its file, the same). Read
+    from the record and the viewer's door; nothing is started, and nothing running is a line, never a failure."""
     from cad.engine import record
     from cad.engine.client import request, sweep
     from cad_server.engine.live import LiveModels
@@ -912,19 +913,24 @@ def _status(args: argparse.Namespace, _prog: str) -> int:
     from cad.engine import places
 
     _told_swept(sweep(stop=False))
-    if places.workers_dir().is_dir():  # a record to read: its dead entries removed first; none, nothing made
-        try:
-            record.sweep()
-        except OSError:
-            pass
+    for kind, folder in ((record.WORKERS, places.workers_dir()), (record.READERS, places.readers_dir())):
+        if folder.is_dir():  # a record to read: its dead entries removed first; none, nothing made
+            try:
+                record.sweep(kind=kind)
+            except OSError:
+                pass
     viewer = request({"op": "status"}, start=False)
     if isinstance(viewer, dict) and not viewer.get("ok", True):
         viewer = None
     workers = LiveModels().models()
+    from cad.engine.readers import listed
+
+    readers = listed()
     if args.json:
-        print(json.dumps({"viewer": viewer, "workers": workers, "cap": record.worker_cap()}, indent=2))
+        print(json.dumps({"viewer": viewer, "workers": workers, "cap": record.worker_cap(), "readers": readers,
+                          "readerCap": record.reader_cap()}, indent=2))
     else:
-        print(status_text(viewer, workers, record.worker_cap()))
+        print(status_text(viewer, workers, record.worker_cap(), readers, record.reader_cap()))
     return 0
 
 
@@ -935,12 +941,14 @@ def _told_swept(swept: dict[str, list[str]]) -> None:
 
 
 def _stop(args: argparse.Namespace, prog: str) -> int:
-    """``cad stop``: every script's worker asked to retire (it finishes what it is doing, then exits), and the
-    viewer stopped, whatever release runs it; ``--workers``, the workers alone."""
-    from cad.engine import workers
+    """``cad stop``: every script's worker and every document's reader asked to retire (each finishes what it is
+    doing, then exits), and the viewer stopped, whatever release runs it; ``--workers``, the workers and the readers
+    alone."""
+    from cad.engine import readers, workers
     from cad.engine.client import sweep
 
     retired = workers.retire_all()
+    read = readers.retire_all()
     swept: dict[str, list[str]] = {"stopped": [], "removed": []}
     if not args.workers:
         try:
@@ -949,13 +957,15 @@ def _stop(args: argparse.Namespace, prog: str) -> int:
             raise Failed(str(error)) from None
         _told_swept(swept)
     if args.json:
-        print(json.dumps({"ok": True, "stopped": swept["stopped"], "workers": retired}, indent=2))
+        print(json.dumps({"ok": True, "stopped": swept["stopped"], "workers": retired, "readers": read}, indent=2))
         return 0
     for address in swept["stopped"]:
         print(f"stopped the viewer at {address}")
     if retired:
         print(f"asked {len(retired)} worker{'' if len(retired) == 1 else 's'} to stop")
-    if not swept["stopped"] and not retired:
+    if read:
+        print(f"asked {len(read)} document reader{'' if len(read) == 1 else 's'} to stop")
+    if not swept["stopped"] and not retired and not read:
         print("nothing was running")
     return 0
 
@@ -1002,11 +1012,12 @@ def workers_text(workers: list[dict[str, Any]], cap: Any) -> str:
     return f"workers   {len(workers)} of {cap}"
 
 
-def status_text(viewer: dict[str, Any] | None, workers: list[dict[str, Any]], cap: Any) -> str:
+def status_text(viewer: dict[str, Any] | None, workers: list[dict[str, Any]], cap: Any,
+                readers: list[dict[str, Any]] | None = None, reader_cap: Any = None) -> str:
     """``cad status``'s lines: the viewer -- where it serves, its process and release, how long it has run, the apps
     that hold it -- or that none runs; then the workers against their cap and a line per worker: its script, its
     state (a build's last progress frame where it builds), its memory, how long since it was used and whether a page
-    watches it."""
+    watches it; then, where any runs, the documents' readers against their cap, a line each: its file, the same."""
     from cad_server._internal.launch import COMMAND
 
     lines = []
@@ -1044,6 +1055,14 @@ def status_text(viewer: dict[str, Any] | None, workers: list[dict[str, Any]], ca
             doing = f"building {describe(frame)}"
         lines.append(f"  {name:<{width}}  {str(worker.get('pid')):>6}  {doing}  {_gb(worker.get('rssMb')):>7}  "
                      f"idle {_span(worker.get('idle'))}" + ("  watched" if worker.get("watched") else ""))
+    if readers:
+        lines.append(f"readers   {len(readers)} of {reader_cap}")
+        names = [Path(str(reader.get("path"))).name for reader in readers]
+        width = max((len(name) for name in names), default=0)
+        for reader, name in zip(readers, names):
+            lines.append(f"  {name:<{width}}  {str(reader.get('pid')):>6}  {reader.get('state') or ''}  "
+                         f"{_gb(reader.get('rssMb')):>7}  idle {_span(reader.get('idle'))}"
+                         + ("  watched" if reader.get("watched") else ""))
     return "\n".join(lines)
 
 
@@ -1060,9 +1079,9 @@ VERBS: dict[str, tuple[str, Callable[..., Any], Callable[[argparse.Namespace, st
                 "sequences, animations, parameters and declared files -- then its build closure (its source, modules, inputs "
                 "and key); or what one thing a ref names is and what made it. Nothing is built or meshed",
                 _inspect_arguments, _inspect),
-    "status": ("what runs: the viewer, and each script's worker with what it is doing", _status_arguments,
-               _status),
-    "stop": ("stop every script's worker and the viewer", _stop_arguments, _stop),
+    "status": ("what runs: the viewer, each script's worker with what it is doing, and each document's reader",
+               _status_arguments, _status),
+    "stop": ("stop every script's worker, every document's reader and the viewer", _stop_arguments, _stop),
 }
 
 
