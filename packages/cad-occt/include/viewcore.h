@@ -118,6 +118,14 @@ VC_API uint8_t *vc_mesh(int32_t doc, int32_t part, uint32_t *out_len);
  * it is not. */
 VC_API uint8_t *vc_unmeshed(int32_t doc, int32_t part, uint32_t *out_len);
 
+/* A part's mesh given rather than made: the XBM2 buffer vc_mesh answers of it (the same part's, kept by its host
+ * from an earlier answer) and the faces it leaves without triangles as vc_unmeshed answers them (JSON; empty for {}).
+ * The exports (vc_stl, vc_3mf, vc_glb), vc_mesh and vc_unmeshed answer from it until the part's mesh is let go. A
+ * buffer whose arrays lie outside it, an index past its nodes, or a face's range past its indices is refused by name
+ * (vc_last_error), the part left as it was. 1 given, 0 refused. */
+VC_API int32_t vc_give_mesh(int32_t doc, int32_t part, const uint8_t *data, uint32_t size, const char *unmeshed,
+                            uint32_t unmeshed_len);
+
 /* One element's facts, JSON: mesh.Topology(bytes).face/edge/vertex(ordinal). What a pick asks. */
 VC_API uint8_t *vc_fact(int32_t doc, int32_t part, int32_t kind, int32_t ordinal, uint32_t *out_len);
 

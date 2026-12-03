@@ -73,7 +73,7 @@ own test of its reads holds the server's answers through `cad_occt` to them byte
 (`bench/meshes.py`), which `tests/python/packages/cad/engine/test_mesh_conversion.py` holds `cad_occt.convert` to. `include/viewcore.h` is the ABI (version 4, the module's and the
 native library's alike): a host refuses a module of another (`hosts/web/viewcore.js`), and the package a library of
 another (`python/cad_occt`), or one that lacks a function the header declares. A function added keeps the number
-(`vc_open_shape`, `vc_unmeshed`, `vc_open_dxf`, `vc_drawing`, `vc_render`, `vc_convert_mesh`, `vc_xbf` and `vc_zip` were); a change to what one takes or answers bumps it. Every build exports every
+(`vc_open_shape`, `vc_unmeshed`, `vc_open_dxf`, `vc_drawing`, `vc_render`, `vc_convert_mesh`, `vc_xbf`, `vc_zip` and `vc_give_mesh` were); a change to what one takes or answers bumps it. Every build exports every
 function the header declares.
 
 ## A mesh file
