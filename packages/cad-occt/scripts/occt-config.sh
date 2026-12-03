@@ -3,7 +3,7 @@
 #
 # The sources, each pinned by its commit: OCCT at the tag VERSION names (scripts/version.sh --tag), whose commit is
 # OCCT_COMMIT (bumping OCCT's release in VERSION is bumping this beside it), and zlib, compiled into the native
-# library (the 3MF's deflate), at the tag Emscripten's zlib port is, which the modules link. scripts/fetch.sh clones
+# library (the 3MF's deflate and inflate), at the tag Emscripten's zlib port is, which the modules link. scripts/fetch.sh clones
 # them; every build refuses, in one line, a checkout at another commit (check_commit), so a tag moved upstream builds
 # nothing.
 OCCT_COMMIT=b8f597c677811d1f9f4d8a97f5ae2825c0353a42

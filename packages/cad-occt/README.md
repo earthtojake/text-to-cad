@@ -622,8 +622,8 @@ GNU LGPL 2.1 with the Open CASCADE exception 1.0 (`MIT AND LGPL-2.1-only WITH OC
 licence): whatever ships the module or the library also ships those two texts (`licenses/`, OCCT's own files at tag
 `V8_0_1`) and a notice that it uses Open CASCADE Technology, and offers OCCT's source (tag `V8_0_1`, unchanged) with
 the build scripts here, from where the binary is offered. They also link zlib (Emscripten's port in the module, the
-system's or a checkout's in the library, for the 3MF's deflate), under the zlib licence, which asks nothing of a
-binary. No script changes OCCT's source. `scripts/core.sh` and `scripts/library.sh` put the texts beside their
+system's or a checkout's in the library, for the 3MF's deflate and inflate), under the zlib licence, which asks
+nothing of a binary. No script changes OCCT's source. `scripts/core.sh` and `scripts/library.sh` put the texts beside their
 output in `dist/` (and `modules()` the notice beside the module there); the wheel carries the texts and the notice
 beside the library, beside the module and in its metadata, and cad's server serves them beside the module wherever it
 serves the module (the viewer's page, the CAD app's tunnel), refusing to serve a module without them. The viewer's

@@ -13,7 +13,7 @@
 # WASI alone (src/wasi_only.cpp answers the few non-WASI calls OCCT's linked code names), exporting every vc_*
 # function and its memory; Binaryen then optimizes it, given the module's features by name (README.md,
 # "In the page", says which browsers they ask for): with -all it would also write proposals' encodings that engines
-# do not parse. zlib (the 3MF's deflate) is Emscripten's port, which Emscripten downloads; where it cannot,
+# do not parse. zlib (the 3MF's deflate and inflate) is Emscripten's port, which Emscripten downloads; where it cannot,
 # ZLIB_SRC=DIR names a checkout of github.com/madler/zlib (the port's tag, v1.4 for Emscripten 7.0.1), whose sources
 # are compiled here instead.
 set -euo pipefail
@@ -34,7 +34,7 @@ if [ -n "${ZLIB_SRC:-}" ]; then
   check_commit zlib "$ZLIB_SRC" "$ZLIB_COMMIT"
   ZLIB=(-I"$ZLIB_SRC")
   mkdir -p "$OBJ/zlib"
-  for source in adler32 crc32 deflate trees zutil; do
+  for source in adler32 crc32 deflate trees zutil inflate inftrees inffast; do
     emcc -O2 -c "$ZLIB_SRC/$source.c" -o "$OBJ/zlib/$source.o"
   done
 fi

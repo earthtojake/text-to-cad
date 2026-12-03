@@ -10,7 +10,7 @@
 # C++17, -O2, floating-point contraction off), OCCT's checks on (no No_Exception), no signal conversion, no plugins. The
 # library exports the ABI's functions alone (include/viewcore.h's VC_API, and the linker's export list besides):
 # everything else is local, OCCT's (built hidden) and the C++ runtime's (linked statically) included, so it shares
-# nothing with another OCCT or C++ runtime in the same process. zlib (the 3MF's deflate) is the system's, or, with
+# nothing with another OCCT or C++ runtime in the same process. zlib (the 3MF's deflate and inflate) is the system's, or, with
 # ZLIB_SRC=DIR (a checkout of github.com/madler/zlib), compiled in. Each system's recipe: Linux (GCC or Clang; the C++
 # runtime static, so the library needs the C library, its maths library and, with ZLIB_SRC, nothing else); macOS
 # (Apple's Clang, for MACOS_DEPLOYMENT_TARGET, occt-config.sh, and later; the system's libc++; ad-hoc signed last, since
@@ -42,7 +42,7 @@ if [ -n "${ZLIB_SRC:-}" ]; then
   check_commit zlib "$ZLIB_SRC" "$ZLIB_COMMIT"
   ZLIB=(-I"$ZLIB_SRC") LINK_ZLIB=()
   mkdir -p "$OBJ/zlib"
-  for source in adler32 crc32 deflate trees zutil; do
+  for source in adler32 crc32 deflate trees zutil inflate inftrees inffast; do
     "$CC" -O2 -fPIC -fvisibility=hidden ${SYSTEM[@]+"${SYSTEM[@]}"} -c "$ZLIB_SRC/$source.c" -o "$OBJ/zlib/$source.o"
     LINK_ZLIB+=("$OBJ/zlib/$source.o")
   done
