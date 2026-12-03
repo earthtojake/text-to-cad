@@ -1,16 +1,21 @@
 """The models the viewer shows live, read from the record a real script's worker keeps (``engine.live``): a
 document a live worker lists is that worker's -- its file, its state and its parameters asked of it, a look at
 other values built by it, a page's watch a lease on it -- and once the worker is gone the same id is its file
-alone, with nothing to ask and no parameters to show."""
+alone, with nothing to ask and no parameters to show. A document's build is read from the same record
+(``builds``): under way with its stages, failed with what failed until a build of it succeeds, and nothing once
+the worker that said it is gone."""
 
 from __future__ import annotations
 
+import os
+import signal
 import tempfile
 import textwrap
+import threading
 import unittest
 from pathlib import Path
 
-from tests.python.packages.cad.engine.test_worker_channel import WorkerCase, awaited
+from tests.python.packages.cad.engine.test_worker_channel import GATED, WorkerCase, alive, awaited
 
 PLATE = """\
     import build123d as bd
@@ -118,6 +123,118 @@ class LiveModelsTest(WorkerCase):
         with self.assertRaises(ParameterRefused) as refused:
             previews.preview(ident, {"width": 30}, "page-1")
         self.assertEqual(refused.exception.code, "no_worker")
+
+
+RAISES = """\
+    import build123d as bd
+    from cad import model
+
+
+    @model("plate.xbf")
+    def plate():
+        raise ValueError("the plate is too thin")
+"""
+
+
+class BuildsTest(WorkerCase):
+    """A document's build as the viewer reads it from the record (``builds``), against a real worker."""
+
+    def gated(self) -> tuple[Path, str, threading.Thread, list]:
+        """A gated model's build started on a thread of its own, and awaited at its body."""
+        from cad._engine import api
+        from cad._engine.ids import file_id
+        from cad_server.engine.live import builds
+
+        script = self.script("gated", GATED)
+        ident = file_id(script.parent / "gated.xbf")
+        answers: list = []
+
+        def run() -> None:
+            try:
+                answers.append(api.build_script(script, progress=False))
+            except Exception as error:  # noqa: BLE001 - the test asserts what the build said
+                answers.append(error)
+
+        thread = threading.Thread(target=run, daemon=True)
+        thread.start()
+        self.addCleanup(thread.join, 60)
+        self.addCleanup((script.parent / "gate").touch)
+        awaited(lambda: builds([ident])[ident]["state"] == "building", what="the build said under way")
+        return script, ident, thread, answers
+
+    def test_a_build_under_way_is_said_with_its_stage_and_is_idle_once_it_answered(self) -> None:
+        from cad_server.engine.live import builds
+
+        script, ident, thread, answers = self.gated()
+        build = builds([ident, "elsewhere"])
+        self.assertEqual(build["elsewhere"], {"id": "elsewhere", "state": "idle", "progress": None, "failure": None})
+        frame = build[ident]["progress"]
+        self.assertEqual((frame["kind"], frame["stage"]), ("build", "body"))
+        self.assertTrue(frame["job"].endswith("gated.py::gated"), frame["job"])  # as the run's folder names it
+        self.assertEqual(frame["outputs"], [str(script.parent / "gated.xbf")])
+        (script.parent / "gate").touch()
+        thread.join(60)
+        self.assertTrue(answers[0].ok, answers)
+        self.assertEqual(builds([ident])[ident]["state"], "idle")
+
+        # A run that changes nothing says no build once it has answered.
+        from cad._engine import api
+
+        self.assertTrue(api.build_script(script, progress=False).ok)
+        self.assertEqual(builds([ident])[ident], {"id": ident, "state": "idle", "progress": None, "failure": None})
+
+    def test_a_worker_killed_under_a_build_leaves_no_build_said(self) -> None:
+        from cad._engine import record
+        from cad_server.engine.live import builds
+
+        _script, ident, thread, answers = self.gated()
+        [seen] = record.alive()
+        pid = seen.entry.record()["pid"]
+        os.kill(pid, getattr(signal, "SIGKILL", signal.SIGTERM))
+        awaited(lambda: not alive(pid), what="the worker gone")
+        self.assertEqual(builds([ident])[ident]["state"], "idle")
+        thread.join(60)
+        self.assertIsInstance(answers[0], Exception, "the run says its worker went")
+        record.sweep()
+
+    def test_a_failed_build_is_said_with_what_failed_until_one_succeeds(self) -> None:
+        from cad._engine import api
+        from cad._engine.ids import file_id
+        from cad_server.engine.live import builds
+
+        # A model whose first build fails: its document is said failed, with the model's error, its own to correct.
+        script = self.script("plate", textwrap.dedent(RAISES))
+        ident = file_id(script.parent / "plate.xbf")
+        self.assertFalse(api.build_script(script, progress=False).ok)
+        build = builds([ident])[ident]
+        self.assertEqual(build["state"], "failed")
+        failure = build["failure"]
+        self.assertTrue(failure["model"].endswith("plate.py::plate"), failure["model"])
+        self.assertIs(failure["reportable"], False)
+        self.assertIn("ValueError: the plate is too thin", failure["error"])
+        self.assertEqual((failure["progress"]["stage"], failure["progress"]["job"]), ("body", failure["model"]))
+
+        script.write_text(textwrap.dedent(PLATE), encoding="utf-8")
+        self.assertTrue(api.build_script(script, progress=False).ok)
+        self.assertEqual(builds([ident])[ident]["state"], "idle", "a build that succeeds clears it")
+
+        # A script that no longer loads fails every document it built, with no report of a model.
+        script.write_text("import build123d as bd\n\ndef broken(:\n", encoding="utf-8")
+        self.assertFalse(api.build_script(script, progress=False).ok)
+        failure = builds([ident])[ident]["failure"]
+        self.assertIn("SyntaxError", failure["error"])
+        self.assertEqual(failure["progress"]["stage"], "load")
+
+        # Nor does a script that defines no model, which its worker answers with no report at all.
+        script.write_text("import build123d as bd\n", encoding="utf-8")
+        with self.assertRaises(api.EngineError):
+            api.build_script(script, progress=False)
+        failure = builds([ident])[ident]["failure"]
+        self.assertIn("defines no model", failure["error"])
+
+        script.write_text(textwrap.dedent(PLATE), encoding="utf-8")
+        self.assertTrue(api.build_script(script, progress=False).ok)
+        self.assertEqual(builds([ident])[ident]["state"], "idle")
 
 
 if __name__ == "__main__":

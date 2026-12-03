@@ -13,7 +13,7 @@ user's alone (`places.engine_dir`; `CAD_ENGINE_DIR` moves it). Each live worker 
 `workers/`: a lock it holds for its whole life (alive while held, never judged by a signal), its door, what it is
 (`record.json`, written once), what it does now (`state.json`, written by it alone: its state, its memory, when it
 was last used, the progress of a build under way, how its last build ended and the documents its runs built, by
-id, each with its `.xbf`, name and generation), and the leases of whoever watches it (`watch/<holder>.lease`,
+id, each with its `.xbf`, name and generation, and what failed of one its last run failed), and the leases of whoever watches it (`watch/<holder>.lease`,
 renewed by the file's time, `LEASE_SECONDS`). Every write is atomic, and a reader takes a missing or broken file as
 unknown. A dead worker's folder is removed by the next sweep, its last log kept beside the entries for a day. Every
 build that writes a model's `.xbf` adds its id and path to `ids.jsonl`, so an id is found with nothing running
@@ -44,7 +44,8 @@ store**).
 releases' relays) and loads no kernel; `cad mcp` serves the CAD app in a process of its own, which knows the live
 models the same way. It knows the live models from the record alone (`cad_server.engine.live`): a document a live worker lists is
 that worker's while its `.xbf` is the file that worker's build wrote (the state the worker recorded of it), its page
-reads its `.xbf` as it reads any file, and a page that shows it holds a lease on the worker while it does. Once
+reads its `.xbf` as it reads any file, a page that shows it holds a lease on the worker while it does, and hears its
+build under way or failed from the worker's `state.json` (**The page's stream**). Once
 another process rewrites that `.xbf` (git, a sync folder, a copy), the document is that file, for every verb and the
 page alike, until its script's next run writes it again. What a page asks of a
 model beyond its file -- its parameters, a preview at other values, what made an element -- goes to the worker that

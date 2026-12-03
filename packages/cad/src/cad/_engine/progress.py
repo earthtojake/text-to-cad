@@ -45,12 +45,11 @@ and its scene made, ``draw`` while the frame is drawn, and ``write`` as the pict
 measurement says ``measure``, counted as the engine has each part's facts: the ones it holds at
 once, the rest as its reader measures them (``render.kept.Kept.measured``).
 
-Whoever runs the job takes the frames (``building``): a worker sends them over its pipe and its
-daemon passes them on (``daemon``), the daemon sends a snapshot's as it draws, a server sends an
-import's to the document's pages (``serve.Server.importing``); a terminal draws them as a bar
-(``Bar``, one line per change); the build's ``--json`` report holds each model's last
-(``Progress.attach``). Nothing is written to disk, and no frame is ever a guess: a stage is said
-where the job reaches it, never on a timer.
+Whoever runs the job takes the frames (``building``): a script's worker sends a build's to the run
+that asked and keeps the latest in its ``state.json`` in the record, where the viewer reads it for
+the document's pages; a terminal draws them as a bar (``Bar``, one line per change); the build's
+``--json`` report holds each model's last (``Progress.attach``). No frame is ever a guess: a stage
+is said where the job reaches it, never on a timer.
 """
 
 from __future__ import annotations

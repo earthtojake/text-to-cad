@@ -97,6 +97,39 @@ class AStream(unittest.TestCase):
         self.fixture = EngineFixture()
         self.addCleanup(self.fixture.close)
 
+    def test_a_build_a_workers_record_says_is_its_documents_build_event_and_in_its_read(self) -> None:
+        from cad._engine import record
+        from cad._engine.api import told_error
+        from cad._engine.ids import stamp
+
+        path, read = self.fixture.document("part.xbf", b"XBF")
+        ident = read["id"]
+        stream = self.fixture.events(docs=[ident])
+        self.addCleanup(stream.close)
+        stream.until(lambda name, data: name == "settings")
+        # A worker's entry, held by this process as a worker holds its own: alive while its lock is held.
+        held = record.claim("worker-test")
+        held.write(record.RECORD, {"pid": os.getpid(), "script": str(self.fixture.base / "part.py")})
+        frame = {"kind": "build", "stage": "body", "job": "part.py::part", "outputs": [str(path)], "detail": "rib",
+                 "done": 2, "total": None, "elapsedMs": 40}
+        held.write(record.STATE, {"state": "building", "progress": frame, "documents": {}})
+        building = {"state": "building", "progress": frame, "failure": None}
+        self.assertEqual(stream.until(lambda name, data: name == "build")[1], {"id": ident, **building})
+        self.assertEqual(self.fixture.request("GET", f"/api/documents/{ident}")[1]["build"], building)
+
+        error = "Traceback (the model's frames):\nValueError: the plate is too thin"
+        failed = {"model": "part.py::part", "error": error, "progress": frame, "told": told_error({"error": error})}
+        held.write(record.STATE, {"state": "idle", "progress": None, "documents": {ident: {
+            "xbf": str(path), "version": stamp(os.stat(path)), "name": "part", "generation": "g", "failed": failed}}})
+        said = stream.until(lambda name, data: name == "build" and data["state"] != "building")[1]
+        self.assertEqual(said, {"id": ident, "state": "failed", "progress": None, "failure": {
+            "model": "part.py::part", "error": error, "progress": frame, "reportable": False}})
+
+        held.let_go()  # the worker gone: what it said goes with it
+        self.assertEqual(stream.until(lambda name, data: name == "build")[1],
+                         {"id": ident, "state": "idle", "progress": None, "failure": None})
+        self.assertNotIn("build", self.fixture.request("GET", f"/api/documents/{ident}")[1])
+
     def test_its_first_events_are_the_current_state_and_a_file_changed_is_a_document_event(self) -> None:
         path, read = self.fixture.document("part.step", b"ISO-10303-21;")
         stream = self.fixture.events(docs=[read["id"]], homes=["recents"])
@@ -330,28 +363,6 @@ class AStreamsFirstState(unittest.TestCase):
         stream = self.fixture.events(docs=[read["id"]])
         self.addCleanup(stream.close)
         self.assertEqual(stream.until(lambda name, data: name == "document")[1], {"id": read["id"], "gone": True})
-
-    def test_an_import_told_while_the_watcher_looks_is_said_at_once(self) -> None:
-        _path, read = self.fixture.document("part.xbf", b"XBF")
-        ident, engine = read["id"], self.fixture.engine
-        stream = self.fixture.events(docs=[ident])
-        self.addCleanup(stream.close)
-        stream.until(lambda name, data: name == "settings")
-        looking, go = threading.Event(), threading.Event()
-        real = watcher_module.look
-
-        def held(path):
-            looking.set()
-            go.wait(PATIENCE)
-            return real(path)
-
-        with mock.patch.object(watcher_module, "look", held):
-            self.fixture.app.watcher.looked_at = float("-inf")  # its next look states its paths: it is held there
-            self.fixture.app.watcher.poke()
-            self.assertTrue(looking.wait(PATIENCE))
-            engine.importing(ident, {"kind": "import", "stage": "Reading part"})  # told while it looks
-            go.set()
-            self.assertEqual(stream.until(lambda name, data: name == "build")[1]["state"], "building")
 
     def test_a_slow_look_holds_up_no_other_page_and_no_settings_change(self) -> None:
         slowpath, slow = self.fixture.document("slow.step", b"ISO-10303-21;")
