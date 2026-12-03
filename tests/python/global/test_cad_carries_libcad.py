@@ -8,7 +8,6 @@ import importlib.util
 import json
 import re
 import subprocess
-import sys
 import tomllib
 import unittest
 import zipfile
@@ -106,7 +105,7 @@ class APlatformWheel(unittest.TestCase):
         with temporary_directory(prefix="cad-sdist-") as temp:
             stage = Path(temp) / "cad"
             self.contents.stage_package(REPO_ROOT / "packages/cad", stage)
-            built = subprocess.run([sys.executable, "-m", "build", "--outdir", str(Path(temp) / "out"), str(stage)],
+            built = subprocess.run(self.contents.wheel_command(stage, Path(temp) / "out"),
                                    capture_output=True, text=True, timeout=600)
             self.assertNotEqual(built.returncode, 0, built.stdout[-2000:])
             self.assertIn("cad's wheel carries libcad's native library", built.stdout + built.stderr)

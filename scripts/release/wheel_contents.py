@@ -8,8 +8,9 @@
         scripts/library.sh left in its dist/ for this system), every page's module its scripts/core.sh left there,
         laid out with their manifest and OCCT's licence texts and notice beside them (cad/_libcad/_modules.py), the
         texts again in licenses/, and the digest of the core's sources (scripts/sources.py) as SOURCES -- then built
-        (`python -m build --wheel`, else `uv build --wheel`) and tagged py3-none-TAG (a manylinux tag the library's
-        build holds to, say), else this machine's platform. The source tree is never written. Prints the wheel.
+        (`python -m build --wheel`, else `uv build --wheel`, else `pip wheel`) and tagged py3-none-TAG (a manylinux
+        tag the library's build holds to, say), else this machine's platform. The source tree is never written.
+        Prints the wheel.
 """
 
 from __future__ import annotations
@@ -92,6 +93,17 @@ def lay_core(core: Path, library: Path, dist: Path = LIBCAD / "dist") -> None:
     (core / "SOURCES").write_text(sources.digest() + "\n", encoding="utf-8")
 
 
+def wheel_command(source: Path, out: Path, options: list[str] = ()) -> list[str]:
+    """The command that builds SOURCE's wheel into OUT, with each of OPTIONS as a build backend setting: `python -m
+    build` where this interpreter has it, else uv where it is on PATH, else pip, which every Python carries."""
+    settings = [f"--config-settings={option}" for option in options]
+    if importlib.util.find_spec("build") is not None:
+        return [sys.executable, "-m", "build", "--wheel", "--outdir", str(out), *settings, str(source)]
+    if shutil.which("uv"):
+        return ["uv", "build", "--wheel", "--out-dir", str(out), *settings, str(source)]
+    return [sys.executable, "-m", "pip", "wheel", "--no-deps", "--wheel-dir", str(out), *settings, str(source)]
+
+
 def build(out: Path, library: Path | None, platform: str | None, dist: Path = LIBCAD / "dist") -> Path:
     """cad's wheel for one platform, built from a staged copy with the core laid in (see the module)."""
     library = library or dist / NATIVE.get(sys.platform, NATIVE["linux"])
@@ -102,13 +114,7 @@ def build(out: Path, library: Path | None, platform: str | None, dist: Path = LI
         lay_core(stage / "src" / "cad" / "_libcad", library, dist)
         before = set(out.glob("cad-*.whl"))
         options = [f"--build-option=--plat-name={platform}"] if platform else []
-        if importlib.util.find_spec("build") is not None:
-            command = [sys.executable, "-m", "build", "--wheel", "--outdir", str(out),
-                       *(f"-C{option}" for option in options), str(stage)]
-        else:
-            command = ["uv", "build", "--wheel", "--out-dir", str(out), *(f"-C{option}" for option in options),
-                       str(stage)]
-        done = subprocess.run(command, capture_output=True, text=True)
+        done = subprocess.run(wheel_command(stage, out, options), capture_output=True, text=True)
         if done.returncode != 0:
             raise ValueError(f"cad's wheel did not build:\n{(done.stdout + done.stderr)[-4000:]}")
     built = sorted(set(out.glob("cad-*.whl")) - before) or sorted(out.glob("cad-*.whl"))
