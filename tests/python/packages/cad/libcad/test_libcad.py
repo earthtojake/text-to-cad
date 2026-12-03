@@ -13,8 +13,8 @@ import hashlib
 import json
 import math
 import os
-import struct
 import shutil
+import struct
 import subprocess
 import sys
 import tempfile
@@ -207,6 +207,39 @@ class CadOcct(unittest.TestCase):
                 part.fact(0, "face", 100000)
         with self.assertRaisesRegex(cad._libcad.Refused, "no data"):
             cad._libcad.open_shape(b"")
+
+    def test_a_part_s_mesh_given_is_what_its_exports_write_and_a_buffer_that_does_not_hold_together_is_refused(self):
+        # A host that meshed a document's parts before (each part's shape bytes alone, on threads) gives them: the
+        # exports are the bytes the document writes meshing them itself, and they are written from what was given.
+        for format in ("xbf", "step"):
+            with self.subTest(format=format), self.open(format=format) as doc:
+                kinds = ("stl", "3mf", "glb")
+                own = [doc.export(kind) for kind in kinds]
+                count = len(json.loads(doc.structure())["prototypes"])
+                meshes = []
+                for index in range(count):
+                    with cad._libcad.open_shape(doc.shape_bytes(index)) as part:
+                        meshes.append((part.mesh(0), part.unmeshed(0).decode()))
+                with self.open(format=format) as given:
+                    for index, (mesh, unmeshed) in enumerate(meshes):
+                        given.give_mesh(index, mesh, unmeshed)
+                    self.assertEqual([given.export(kind) for kind in kinds], own)
+                    self.assertEqual(given.mesh(0), meshes[0][0])
+                with self.open(format=format) as other:
+                    other.give_mesh(0, meshes[1][0])  # another part's mesh: what is written is what was given
+                    self.assertNotEqual(other.export("stl"), own[0])
+        with self.open() as doc:
+            mesh = doc.mesh(0)
+            header = list(struct.unpack_from("<20I", mesh))
+            past = bytearray(mesh)
+            struct.pack_into("<I", past, header[10], header[2])  # the first index: one past the nodes
+            for refused, said in ((b"not a mesh", "not a mesh buffer"), (mesh[:header[11]], "cut short"),
+                                  (bytes(past), "past its nodes")):
+                with self.subTest(said=said), self.assertRaisesRegex(cad._libcad.Refused, said):
+                    doc.give_mesh(0, refused)
+            with self.assertRaisesRegex(cad._libcad.Refused, "ordinal"):
+                doc.give_mesh(0, mesh, '{"face": "no"}')
+            self.assertEqual(doc.mesh(0), mesh, "a refused mesh leaves the part's own")
 
     def test_a_stem_is_given_and_a_named_root_keeps_its_name(self):
         for format in ("xbf", "step"):

@@ -13,6 +13,7 @@
 #include <memory>
 #include <mutex>
 #include <new>
+#include <set>
 #include <stdexcept>
 #include <string>
 
@@ -353,6 +354,52 @@ uint8_t* cad_mesh(int32_t doc, int32_t index, uint32_t* out_len) {
     // Kept on the part: its exports read it again, and its whole table checks the faces it left unmeshed.
     Held held(doc);
     return result(cad::part_mesh(part(*held, index)), out_len);
+  });
+}
+
+int32_t cad_give_mesh(int32_t doc, int32_t index, const uint8_t* data, uint32_t size, const char* unmeshed,
+                     uint32_t unmeshed_len) {
+  return guarded<int32_t>(0, [&] {
+    if (!data || size < 80 || std::memcmp(data, "XBM2", 4) != 0) throw std::invalid_argument("not a mesh buffer");
+    // The writers read its arrays where its header says they are (mesh_arrays): each held to the buffer, every index
+    // to its nodes and every face's range to its indices, so a buffer of another's is refused, never read past.
+    uint32_t header[20];
+    std::memcpy(header, data, 80);
+    const uint64_t nodes = header[2], nindices = header[3], nfaces = header[4];
+    const uint64_t spans[4][2] = {{header[8], nodes * 12}, {header[9], nodes * 12}, {header[10], nindices * 4},
+                                  {header[11], nfaces * 12}};
+    for (const auto& [at, length] : spans)
+      if (at % 4 || at + length > size) throw std::invalid_argument("the mesh buffer is cut short");
+    const uint8_t* indices = data + header[10];
+    for (uint64_t i = 0; i < nindices; ++i) {
+      uint32_t found;
+      std::memcpy(&found, indices + i * 4, 4);
+      if (found >= nodes) throw std::invalid_argument("the mesh buffer indexes past its nodes");
+    }
+    const uint8_t* faces = data + header[11];
+    for (uint64_t f = 0; f < nfaces; ++f) {
+      uint32_t range[3];
+      std::memcpy(range, faces + f * 12, 12);
+      if (uint64_t(range[1]) + range[2] > nindices) throw std::invalid_argument("the mesh buffer's faces run past it");
+    }
+    std::map<int, std::string> verdicts;
+    std::set<int> faced;
+    const cad::Value said = cad::Value::parse(unmeshed && unmeshed_len ? std::string(unmeshed, unmeshed_len) : "{}");
+    if (said.kind != cad::Value::OBJECT) throw std::invalid_argument("the unmeshed faces are no JSON object");
+    for (const auto& [ordinal, verdict] : said.keys) {
+      if (verdict.kind != cad::Value::STRING || ordinal.empty() || ordinal.size() > 9 ||
+          ordinal.find_first_not_of("0123456789") != std::string::npos)
+        throw std::invalid_argument("the unmeshed faces are not each an ordinal and what is said of it");
+      verdicts[std::stoi(ordinal)] = verdict.text;
+      faced.insert(std::stoi(ordinal));
+    }
+    Held held(doc);
+    cad::Part& p = part(*held, index);
+    p.mesh.assign(reinterpret_cast<const char*>(data), size);
+    p.unmeshed = std::move(faced);
+    p.verdicts = std::move(verdicts);
+    p.meshed = true;
+    return int32_t(1);
   });
 }
 

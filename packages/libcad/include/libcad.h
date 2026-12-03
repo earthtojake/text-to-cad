@@ -118,6 +118,14 @@ CAD_API uint8_t *cad_mesh(int32_t doc, int32_t part, uint32_t *out_len);
  * it is not. */
 CAD_API uint8_t *cad_unmeshed(int32_t doc, int32_t part, uint32_t *out_len);
 
+/* A part's mesh given rather than made: the XBM2 buffer cad_mesh answers of it (the same part's, kept by its host
+ * from an earlier answer) and the faces it leaves without triangles as cad_unmeshed answers them (JSON; empty for {}).
+ * The exports (cad_stl, cad_3mf, cad_glb), cad_mesh and cad_unmeshed answer from it until the part's mesh is let go. A
+ * buffer whose arrays lie outside it, an index past its nodes, or a face's range past its indices is refused by name
+ * (cad_last_error), the part left as it was. 1 given, 0 refused. */
+CAD_API int32_t cad_give_mesh(int32_t doc, int32_t part, const uint8_t *data, uint32_t size, const char *unmeshed,
+                            uint32_t unmeshed_len);
+
 /* One element's facts, JSON: mesh.Topology(bytes).face/edge/vertex(ordinal). What a pick asks. */
 CAD_API uint8_t *cad_fact(int32_t doc, int32_t part, int32_t kind, int32_t ordinal, uint32_t *out_len);
 

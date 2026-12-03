@@ -73,7 +73,7 @@ own test of its reads holds the server's answers through `cad._libcad` to them b
 (`bench/meshes.py`), which `tests/python/packages/cad/engine/test_mesh_conversion.py` holds `cad._libcad.convert` to. `include/libcad.h` is the ABI (version 4, the module's and the
 native library's alike): a host refuses a module of another (`hosts/web/libcad.js`), and the package a library of
 another (`cad/_libcad`), or one that lacks a function the header declares. A function added keeps the number
-(`cad_open_shape`, `cad_unmeshed`, `cad_open_dxf`, `cad_drawing`, `cad_render`, `cad_convert_mesh`, `cad_xbf` and `cad_zip` were); a change to what one takes or answers bumps it. Every build exports every
+(`cad_open_shape`, `cad_unmeshed`, `cad_open_dxf`, `cad_drawing`, `cad_render`, `cad_convert_mesh`, `cad_xbf`, `cad_zip` and `cad_give_mesh` were); a change to what one takes or answers bumps it. Every build exports every
 function the header declares.
 
 ## A mesh file

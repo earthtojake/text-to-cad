@@ -137,7 +137,7 @@ def _core() -> ctypes.CDLL:
         _failed = _stale(found, f"speaks ABI {speaks}, and this package speaks ABI {ABI}")
         raise Unavailable(_failed)
     lacking = [name for name in ("cad_open_shape", "cad_open_dxf", *_ANSWERS, "cad_render",
-                                    "cad_convert_mesh", "cad_xbf", "cad_zip") if not hasattr(lib, name)]
+                                    "cad_convert_mesh", "cad_xbf", "cad_zip", "cad_give_mesh") if not hasattr(lib, name)]
     if lacking:
         _failed = _stale(found, f"lacks {', '.join(lacking)}, which ABI {ABI} declares")
         raise Unavailable(_failed)
@@ -167,6 +167,9 @@ def _core() -> ctypes.CDLL:
     lib.cad_xbf.argtypes = [ctypes.c_int32, ctypes.c_char_p, ctypes.c_uint32, u32p]
     lib.cad_xbf.restype = ctypes.c_void_p
     lib.cad_zip.argtypes = [ctypes.c_char_p, ctypes.c_uint32, u32p]
+    lib.cad_give_mesh.argtypes = [ctypes.c_int32, ctypes.c_int32, ctypes.c_char_p, ctypes.c_uint32, ctypes.c_char_p,
+                                 ctypes.c_uint32]
+    lib.cad_give_mesh.restype = ctypes.c_int32
     lib.cad_zip.restype = ctypes.c_void_p
     _loaded = lib
     return lib
@@ -319,6 +322,19 @@ class Document:
         """The faces a part's mesh leaves without triangles, JSON: each ordinal (as text) with what the mesher and the
         checker say of it; ``{}`` for none."""
         return self._answer("cad_unmeshed", _int32(part, "a part"))
+
+    def give_mesh(self, part: int, mesh: bytes, unmeshed: str = "{}") -> None:
+        """A part's mesh given rather than made (include/libcad.h, cad_give_mesh): the XBM2 buffer ``mesh`` answered
+        of the same part before, and the faces it leaves without triangles as ``unmeshed`` answered them (JSON). The
+        exports, ``mesh`` and ``unmeshed`` answer from it. A buffer that does not hold together raises ``Refused``."""
+        if not self._closer.alive:
+            raise Refused("the document is closed")
+        mesh = bytes(mesh)
+        if len(mesh) >= 2**32:
+            raise Refused(f"the mesh is {len(mesh)} bytes, more than the core can be given")
+        said = unmeshed.encode("utf-8")
+        if not self._lib.cad_give_mesh(self._handle, _int32(part, "a part"), mesh, len(mesh), said, len(said)):
+            raise _refused(self._lib.cad_last_error(), "cad_give_mesh")
 
     def fact(self, part: int, kind: str, ordinal: int) -> bytes:
         """One element's facts, JSON: ``kind`` face, edge or vertex."""
