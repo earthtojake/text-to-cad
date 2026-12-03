@@ -12,7 +12,7 @@ snapshot can draw.
 - [Mesh files, robots and drawings](#mesh-files-robots-and-drawings)
 
 `cad snapshot SRC OUT.png` draws SRC as the viewer draws it, rendered in software, into a
-PNG: one command, one picture. SRC is a model's id (the document the server holds, as it is:
+PNG: one command, one picture. SRC is a model's id (its `.xbf`, as it is:
 nothing is built), a document file (`.xbf`, `.step`), a mesh (`.stl`, `.3mf`, `.glb`), a robot
 (`.urdf`, `.srdf`) or a drawing (`.dxf`). A script is never a source, and SRC is a whole document,
 never a ref into one (`model.xbf#bracket`): `--display '{"isolated": ["bracket"]}'` draws one part alone.

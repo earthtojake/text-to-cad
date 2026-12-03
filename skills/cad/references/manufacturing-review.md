@@ -73,7 +73,7 @@ why nothing was judged, not that the part fails.
   had no figure for (`rule_partly_judged`: its `refs`), or no rule with a limit here
   (`rules_none_evaluated`). Or the check did not run to its end: past half an hour or its memory
   limit (`over_time`, `over_memory`: check a smaller part, or raise the limit the message names),
-  the server stopped, or the model built again under it (`superseded`): run it again. A check the server stopped has no findings: `--json`
+  the process measuring it stopped, or the model built again under it (`superseded`): run it again. A check that stopped has no findings: `--json`
   is `{"ok": false, "error": ..., "reason": ..., "status": "not_checked"}`, and stderr says
   `NOT CHECKED (<reason>)` and why. A part that fails and was not wholly checked is `FAILED`, its
   line ending `; not checked: <code> xN`.

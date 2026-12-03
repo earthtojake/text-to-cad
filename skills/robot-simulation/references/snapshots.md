@@ -1,6 +1,6 @@
 # Snapshots
 
-`cad snapshot` and `cad snapshot` draw the robot to a PNG still, as the viewer shows
+`cad snapshot` draws the robot (a URDF or an SRDF) to a PNG still, as the viewer shows
 it. An MJCF has no snapshot: it is MuJoCo's own file, which no `cad` command draws
 ([an MJCF](#an-mjcf), below).
 

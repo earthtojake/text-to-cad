@@ -72,7 +72,7 @@ fingers = [part for path, part in leaves(doc, paths=True) if path[-2:] == ("hand
 
 ## References
 
-A ref names a part, an assembly or one element of a document by the server's own
+A ref names a part, an assembly or one element of a document by the engine's own
 names, resolved in the document as the latest run left it:
 
 ```text
@@ -147,7 +147,7 @@ each feature that made it out of another: `f:plate.body.6;M:plate.relief` is fac
 
 ### A picked element in a model's body
 
-A ref resolves in the server (`cad inspect`, the viewer), never in a model: a body selects
+A ref resolves outside the model (`cad inspect`, the viewer), never in a model: a body selects
 from the live shape it is building with build123d, by what the element is. To change what a person
 picked, read the ref's answer and either edit the code its `made_by` names or pick the same element
 in the body:
@@ -178,7 +178,7 @@ def bracket():
 - an element: its kind, number, name and canonical ref; the kernel's facts (a face's area,
   centroid, surface type, exact box and radius; an edge's length, curve type, class and endpoints;
   a vertex's position); and `made_by`: the feature that made it, its operation, and the function,
-  file and line of the call;
+  file and line of the call, and whether that file `changed` since the build;
 - a part or an assembly: its volume, its world bounds, and its mass at each part's material
   density, the parts that have no material under `unweighed`; one part, its material, density and
   placement too.
@@ -193,14 +193,14 @@ $ cad inspect model.xbf "bracket/face 7"
   "surface": "cylinder",
   "radius": 4.0,
   "made_by": {"feature": "bracket_body.body_dedanl", "operation": "cut", "function": "bracket_body",
-              "file": "/work/src/bracket.py", "line": 8},
+              "file": "/work/src/bracket.py", "line": 8, "changed": false},
   ...
 }
 ```
 
 The bore's wall is face 1 of the cylinder `hole`, modified by the cut whose result `body` took.
-`made_by` comes from the worker that built the document: it is `null` once that worker has retired
-(the summary's `state` reads `file`, not `live`), and running the script again brings it back. Another
+`made_by` is read from the `.xbf`, which its build wrote it in, with or without a worker: its `file` and
+`line` are where the call is in that source now. Another
 file's element has none: a file names no model, but a model's own `.xbf` is the model. A ref of several selectors answers a list; one that
 names nothing is refused (exit 2) with the nearest names.
 
@@ -340,7 +340,7 @@ FAILED hinge: 1 pair of parts share volume (2 parts at 2 poses, the boxes of 2 p
 
 A part given a material ([materials](build123d-modeling.md#colour-and-materials)) is weighed by
 `cad inspect model.xbf OWNER`. A script that needs every part's density (a link's mass summed
-from its parts) asks the server, which transfers no solid:
+from its parts) reads the document's structure, which loads no solid:
 
 ```python
 import cad

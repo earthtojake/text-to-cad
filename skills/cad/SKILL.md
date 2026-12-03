@@ -9,7 +9,7 @@ metadata:
 # CAD modeling and inspection
 
 A model is a Python function that returns a build123d shape. Running its script builds it in
-text-to-cad's server, which holds the result as a document: the page the person has open follows
+a worker cad keeps warm for that script, into a document: the page the person has open follows
 every run, and every command (inspect, snapshot, export, check) acts on that document by its `.xbf`.
 Files are exports, written when asked.
 
@@ -44,8 +44,8 @@ https://github.com/earthtojake/text-to-cad
 A project written for an earlier version may need changes; the migration guides say what:
 https://github.com/earthtojake/text-to-cad/tree/main/docs/migrations
 
-Every command goes through one server: start it once with `cad server start` (`status`, `stop`); a
-command that finds none says so. `cad run script.py` is `uv run` with cad's library and the
+Nothing needs starting first: a run starts its script's worker, and `cad viewer` the viewer (`cad status`
+says what runs, `cad stop` stops it). `cad run script.py` is `uv run` with cad's library and the
 integrations the script imports added, so a script header names only its own extra packages, never
 cad ([environments](references/environments.md)). A
 build outlives the shell's time limit: run the same command again and it joins the build in progress.
@@ -92,24 +92,22 @@ built src/bracket.py::bracket cold in 2.76s: bodies 1 run; 6 misses, 0 hits; bod
   parts 1 · bounds 40 × 20 × 6 mm · joints 0 · sequences 0
   src/bracket.xbf (written, 11.8 KB)
   id: 0dc50a92-a21f-5895-a245-ebdeb5352f3b
-  view: http://127.0.0.1:<port>/<id>?token=<token>
 ```
 
-Each call prints how its model built, what it holds, the `.xbf` the run saves it as and its page,
-`view:`. That `.xbf` is the model's document, the same file on every run: give it to every command,
+Each call prints how its model built, what it holds, the `.xbf` the run saves it as and its `id:`. That `.xbf` is the model's document, the same file on every run: give it to every command,
 and give the person the page once ([Show the model](#show-the-model)).
 
 - **A model function takes no arguments.** Dimensions are arguments of a plain helper, and each
-  configuration is a `@xbf` of its own. Calling one returns a handle: `.id`, `.url`, `.shape`, `.export(...)`.
-- **Running the script is the rebuild**, and it saves each model as `<name>.xbf` beside it. The
-  server replays whatever an edit did not reach, so reruns are cheap; `@memo` marks a stage of seconds of kernel work, or a body several models share
+  configuration is a `@xbf` of its own. Calling one returns a handle: `.id`, `.shape`, `.export(...)`.
+- **Running the script is the rebuild**, and it saves each model as `<name>.xbf` beside it. Its
+  worker replays whatever an edit did not reach, so reruns are cheap; `@memo` marks a stage of seconds of kernel work, or a body several models share
   ([what a run runs](references/model-contract.md#what-a-run-runs)). Keep the calls under
   `if __name__ == "__main__":` so other scripts can import the models.
 - **An assembly calls its parts**: its body takes each part's shape (`plate().shape`), places and
   labels it, and returns a `Compound`. Each part keeps its own document. After editing a part, run the
   assembly's script.
 - **Use `import build123d as bd`, attribute-style.** The import is lazy, so the kernel loads in the
-  server; `from build123d import Box` or a module-level `bd.Color(...)` loads it in the script.
+  worker; `from build123d import Box` or a module-level `bd.Color(...)` loads it in the script.
 - **Labels name parts** in every reference, check and export. Colours are sRGB hex
   (`part.color = "#4a6fa5"`); a material gives a part density and a look
   (`from bd_materials import metals`, `part.material = metals.aluminum()`:
@@ -223,8 +221,8 @@ skill's; slicing a print, the print3d skill's.
 ## Show the model
 
 Show the person each model you create or change as soon as its first run succeeds, and any model
-or file they ask to see. A model's page is the `view:` line its run prints, and a file's is the `url`
-that `cad viewer --json FILE [FILE ...]` prints for it (never guess the port). Once per project,
+or file they ask to see. A page, a model's (by its `.xbf`) or a file's, is the `url` that
+`cad viewer --json FILE [FILE ...]` prints for it (never guess the port). Once per project,
 before the first page you show from it, run `cad viewer --json FOLDER` with the project's folder: it
 opens that folder as a project, so the person reaches its other models and files from any one of
 them. Show a page with the first of these you have:

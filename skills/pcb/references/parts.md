@@ -41,7 +41,7 @@ KiCad's library has no model for many parts a case is built round (keyboard swit
 Eurorack jacks, 9 mm pots, several LEDs and USB-C receptacles): draw each from its datasheet with the cad
 skill, export it as STEP into the project (`board.3dshapes/`), and name it in the project's copy of the
 footprint as `${KIPRJMOD}/board.3dshapes/<name>.step`. Check its offset, scale and rotation in the board's
-3D view.
+GLB export.
 
 ## A new footprint
 
