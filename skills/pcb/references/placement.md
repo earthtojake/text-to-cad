@@ -13,18 +13,18 @@ unreachable pad afterwards.
 ## Decide where each part goes
 
 Every rule here serves a small current loop, a short sensitive connection, or a pad a track can still
-reach. Where a rule and that purpose disagree on a board, follow the purpose; where a datasheet's layout
-notes or the vendor's reference layout disagree with either, follow them: a ground pad tied to one pin, a
-via to one layer only and a length limit are requirements.
+reach. Where a rule and that purpose disagree on a board, follow the purpose. The datasheet's layout notes
+and the vendor's reference layout outrank both: when they call for a ground pad joined to a single pin, a
+via that reaches only one layer, or a length limit, that is a requirement.
 
-Read the schematic first ([its netlist](schematic.md#read-it)): note each part's job and the pin or part it
-serves. Where a pin is on the package comes from the board's pads (the footprint's `definition.pads`), never
-from how the sheet draws the symbol. Use the parts the schematic gives and add none: no ferrite, capacitor
-or via pattern that neither the schematic nor the vendor's reference design has. Where the documents leave
-a choice open, make it, say it is your inference, and go on.
+Read the schematic first ([its netlist](schematic.md#read-it)): for each part, note what it does and which
+pin or part it is there for. Where a pin is on the package comes from the board's pads (the footprint's
+`definition.pads`), never from how the sheet draws the symbol. Place only the schematic's parts: a ferrite,
+a capacitor or a via pattern that the schematic and the vendor's reference design both lack is not yours to
+add. A choice the documents do not settle is yours: decide, say that you inferred it, and go on.
 
-Rank the connections by how little length each bears, and place in that order, while the space at the
-pins is free:
+Rank the connections by how little length each bears, and place in that order, so the shortest get the
+room at the pins first:
 
 1. What the mechanics fix: connectors, buttons, LEDs, mounting holes, an antenna and its keep-out, anything
    the enclosure locates. These go first and are locked. A horizontal connector sits at a board edge with
@@ -32,47 +32,49 @@ pins is free:
    board.kicad_pcb tmp/board.glb`).
 2. What the vendor fixes, and the high-frequency paths: an RF network, a regulator's hot loop, a ground
    tied to one pin.
-3. Decoupling and filter capacitors, each at its own pin, supply pad toward the pin, even when a
-   neighbour's escape then needs a bend or a via. With a capacitor for every supply pin, each pin gets its
+3. Decoupling and filter capacitors, each at its own pin with its supply pad the nearer one, even if a
+   neighbour's escape must then bend or take a via. With a capacitor for every supply pin, each pin gets its
    own, on whichever side of the package it is; with fewer, neighbouring pins share as the vendor groups them.
 4. Crystals and their load capacitors.
-5. Bulk capacitors, series resistors, ferrites, pull-ups: near what they serve, clear of the above.
+5. Bulk capacitors, ferrites, series resistors and pull-ups: close to the part each serves, clear of the
+   above.
 6. Everything that tolerates distance.
 
 Keep the parts on one side, and ask the person before putting any on the other.
 
-Choose each large IC's rotation and position by where its pins must go: pins to a fixed part (a connector,
-the RF port) face it, pins that leave the area face the edge they leave by, pins with local parts face room
-for them. Score all four rotations and keep the best. The distance to a fixed part is the length of what
-sits between: an RF pin is its matching network's length from the port. When the network does not fit, move
-the IC rather than stretch the links between its parts; when the IC cannot move, keep the network together,
-take the extra length in the port's track, and say so.
+A large IC's position and rotation follow from where its pins have to go: those wired to a fixed part (a
+connector, the RF port) face that part, those whose tracks leave the area face the edge they leave by, and
+those with local parts face room for them. Score all four rotations and keep the best. The distance to a
+fixed part is the length of what sits between: an RF pin is its matching network's length from the port.
+When the network does not fit, move the IC rather than stretch the links between its parts; if the IC has
+to stay where it is, keep the network together, take the extra length in the port's track, and say so.
 
 When a part that must be close cannot reach its pin, move what holds the space and tolerates distance (a
 bulk capacitor, a resistor, a crystal, the IC itself), never the close part. Parts competing for one region
-(round a regulator, at neighbouring pins) are placed as one group, and the orders compared. Before moving a
-critical part off its pin, try at least two alternatives (another rotation, the other side of a neighbour,
-swapping two parts at adjacent pins), measure each, and keep the one with the shortest worst gap that still
-leaves every pad a way out. Report what could not be satisfied, and why.
+(round a regulator, at neighbouring pins) are placed as one group, and the orders compared. Before a
+critical part gives up its place at the pin, measure two or more other arrangements (the part turned, the
+part on a neighbour's far side, two parts at adjacent pins exchanged) and keep whichever has the smallest
+worst gap with a way out left for every pad. Report what could not be satisfied, and why.
 
 Where it most often goes wrong:
 
-- **Parts at neighbouring pins.** Two parts side by side, each in line with its pin, fit only when their
-  courtyard widths add up to no more than twice the pin pitch. Stagger them, push one out by its own
-  length, or swap which pin gets the nearer place.
+- **Two parts at adjacent pins.** Each can sit in line with its own pin, beside the other, only if the two
+  courtyard widths together are at most twice the pin pitch. Otherwise stagger them, set one a part's
+  length further out, or give the nearer place to the other pin.
 - **A switch pin beside the regulated pin**, usual where the DC/DC converter is inside the IC. The inductor
   joins the two, and the output capacitor belongs at the regulated pin. Laid along the pin row, the
   inductor keeps both pads near their pins; turned across it, it pushes its output pad, and the capacitor
   behind that, away.
-- **A matching network.** The series parts go in schematic order on one line from the RF pin to the port,
-  each shunt's signal pad on that line in a gap between them: a shunt set beside a series pad needs a
-  branch track back to the line, which the part values never allowed for. A ground the vendor ties to
-  one pin or one layer still wins: put the ground pad there, bring the signal pad as near the line as the
-  courtyards let it, and report the branch. Count the gaps before setting the IC's distance from the port.
+- **A matching network.** The series parts go in schematic order along a single line between the RF pin
+  and the port, each shunt's signal pad on that line in a gap between them: put a shunt next to a series
+  pad instead and it wants a branch track back to the line, which the part values never allowed for. A
+  ground the vendor ties to one pin or one layer still wins: put the ground pad there, bring the signal pad
+  as near the line as the courtyards let it, and report the branch. Count the gaps before fixing how far
+  the IC sits from the port.
 - **A two-pad part across two pins** (a crystal, a flying capacitor). Each pin's track adds to its load
-  capacitance, so the two gaps should be nearly equal: rotate, mirror or slide the part to even them,
-  trading a little length for balance, not much. On a four-pad crystal the signal pads are diagonal, so
-  measure all four rotations.
+  capacitance, so keep the two gaps close to equal: rotate, mirror or slide the part to even them,
+  trading a little length for balance, not much. A crystal with four pads has its signal pads on a
+  diagonal, so measure all four rotations.
 - **A row of capacitors with a part beyond it.** Its tracks need a gap through the row: leave one while
   placing the row.
 
@@ -85,14 +87,15 @@ position judged from a plot is easily a few tenths of a millimetre out, half a s
 
 - **A channel** wherever a track passes between parts: a track's width and a clearance each side.
 - **A clear front** before each fine-pitch row, deep enough for its tracks to spread before they turn.
-  Put nothing in front of a pin it does not connect to unless that pin can leave at 45°.
-- **A via site** beside each ground pad of a decoupler, crystal or shunt that returns to a plane: a
-  via's diameter plus its clearance to other nets. Where the vendor ties that pad elsewhere, add no via.
-- **Courtyards apart.** Touching passes DRC; leave a gap where a track or via must pass between.
+  Keep a part out of the front of any pin it has no connection to, unless the pin can still leave at 45°.
+- **A via site** next to the ground pad of every decoupler, crystal and shunt that returns to a plane: a
+  via's diameter plus its clearance to other nets. If the vendor joins that pad somewhere else, add no via.
+- **Courtyards apart.** Touching passes DRC; wherever a track or a via has to go between two parts, leave
+  it a gap.
 - **In line with the pin, not across the row,** so both neighbours keep a straight way out.
 
-When a short critical connection and an escaping track want the same space, keep the critical part and say
-what the escape needs instead (a bend, a via, another edge).
+Where an escaping track and a short critical connection compete for one space, the critical part stays:
+say what the escape needs instead (a bend, a via, another edge).
 
 ## Move, then check
 
@@ -139,8 +142,8 @@ DRC then warns `lib_footprint_mismatch` ("does not match copy in library") on a 
 
 After each group:
 
-- **DRC.** `cad kicad drc board.kicad_pcb`: fix every courtyard, clearance and edge error.
-  Unconnected items are expected until routing.
+- **DRC.** `cad kicad drc board.kicad_pcb`: clear all courtyard, clearance and board-edge errors.
+  Until the board is routed, unconnected items are normal.
 - **Your own measurements.** A check script reading the saved board measures each pin to its part,
   each ground pad's via site and each crystal's gaps ([layout's list](layout.md#a-property-check)).
 - **The ratsnest**, DRC's unconnected items, each a line between two pads
@@ -152,5 +155,5 @@ and vias where they were, and those now cross other pads (`shorting_items` at th
 nets' copper round it before the move (`b.remove_items(...)`), and route them again after.
 
 A placement that passes these checks has its distances, order and lanes right. It does not tune an RF
-match or prove a regulator stable or a clock within its budget, and a hard placement is no proof that the
-board cannot be routed.
+match or prove a regulator stable or a clock within its budget, and a placement that was hard to reach
+does not show the board unroutable.
