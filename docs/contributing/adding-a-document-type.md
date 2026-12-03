@@ -55,9 +55,7 @@ guide records what the types so far needed, and is no template for the next.
 - [ ] **The viewer.** A renderer for its view in `packages/ui/src/renderers/` (or an existing one's
       registration), listed in `cadRenderers` (`packages/ui/src/cad-viewer/OffscreenPicture.tsx`) and
       designed as [Designing its viewer](#designing-its-viewer) says; its icon
-      (`packages/core/src/lib/renderCapabilities.js` reads the view); and, for a view the server
-      resolves, the route its kind answers (`cad_server/viewer/http_app.py` reads `_VIEW_ROUTES` by
-      view).
+      (`packages/core/src/lib/renderCapabilities.js` reads the view).
 - [ ] **The receiver.** A new kind crosses the analytics wire: add it to `apps/api/src/events.mjs`
       in a new schema version; `tests/python/global/test_telemetry_vocabulary_sync.py` holds the two
       together.
@@ -101,7 +99,7 @@ The steps:
 2. **Support every standard tool that applies to the type**: Select (its picks are the type's refs,
    shown as chips), Draw, Measure, Display (the navbar's shared card, with the type's rows), and its panel's tabs (a
    tree, layers).
-3. **Keep parity with the server** where it draws the type: `cad snapshot` draws the same view server-side
+3. **Keep parity with `cad snapshot`** where it draws the type: it draws the same view in software
    (not a KiCad board's or schematic's, whose still is KiCad's own plot, `cad run kicad-cli pcb export png`), and
    the renderer listed in `cadRenderers` also draws the home's picture of a model, off screen
    (`OffscreenPicture`).
@@ -174,5 +172,5 @@ runs KiCad's own command, `kicad-cli`. Where each item of the two checklists lan
 8. **Tests and CI**: board fixtures written by the tests, the commands' refusals, the reader's goldens
    (`scripts/generated/kicad-goldens.mjs`), the edit's lifecycle with the server
    and KiPy stood in for, and a CI job (`kicad`, `scripts/test/test-kicad.sh`) that makes the
-   environment of `cad[kicad]` as the server does and runs the real round trip and every export in
+   environment of `cad[kicad]` as cad does and runs the real round trip and every export in
    it, its cost stated in the pull request.

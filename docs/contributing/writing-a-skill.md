@@ -144,7 +144,7 @@ scripts/bench/skill_ab.py --base main --task cad-part     # one task
 ```
 
 It lays out, under `tmp/skill-ab`, one folder per task and skill set (the baseline ref's and the
-working tree's), each with its own copy of the skills, its fixtures, a server of its own and a
+working tree's), each with its own copy of the skills, its fixtures, cad's folders of its own and a
 `BRIEF.md`. Then:
 
 1. **Run one fresh agent per folder** on its `BRIEF.md`, on a model weaker than the one that wrote the
