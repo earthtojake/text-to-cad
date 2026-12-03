@@ -456,7 +456,7 @@ list CAD twice in the Code tab.
 ## No update button
 
 The view never offers an update: `cad mcp` serves it at the plugin's release, whatever release the computer's viewer
-runs, so its launch and its engine events carry `update` as null (the router's `updates` off), and the shell's update
+runs, so its launch and its `engine` events carry `update` as null (the router's `updates` off), and the shell's update
 button (`@cad/ui/update`) never draws. The browser viewer keeps its button ([the web README](../web/README.md)). A
 new release reaches the app with its plugin, whose next `cad mcp` serves it.
 The project's notices for this cad (`notices` in the view's description) are said in that view, one at a time,

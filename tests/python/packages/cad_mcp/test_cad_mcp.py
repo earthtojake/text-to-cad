@@ -1,4 +1,4 @@
-"""``cad mcp`` as an agent app runs it: real processes, on engine, state and cache folders of the test's own, with
+"""``cad mcp`` as an agent app runs it: real processes, on state, cache and record folders of the test's own, with
 the viewer service running there. One protocol core answers the same conversation over stdio and over the viewer's
 ``/mcp`` route; two ``cad mcp`` processes share the sidebar's views (``sidebar.json``); and a text host's ``cad_show``
 opens the browser from ``cad mcp``'s own environment once, the viewer telling it the page is open after."""

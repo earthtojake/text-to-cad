@@ -224,7 +224,7 @@ session's messages go to a core of its own. Initialization returns an opaque `Mc
 request identifies that session; DELETE releases it, and a missing/expired session must initialize again (an earlier
 relay does so for its host). JSON replies are used; GET returns 405 because this server has no unsolicited SSE
 events. Quiet sessions there expire after an hour; a relay names its hold in its initialize
-(`_meta["dev.texttocad/transport"].holder`), and when that hold's connection drops the engine ends every session
+(`_meta["dev.texttocad/transport"].holder`), and when that hold's connection drops the viewer ends every session
 opened under that name, or once its running operations finish (`Sessions.release`).
 
 Each session owns its tool server, view registry and immutable UI resource. `cad_http` is app-only, as `cad_sync`

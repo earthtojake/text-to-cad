@@ -111,10 +111,10 @@ started where it may not bind a loopback port (`service._can_listen`, before it 
 take its lock writes why beside its lock (`engine.failed`, `places.failure_path`) and exits 1;
 the client that started it says that reason at once, never after a timeout.
 
-**A hold.** An earlier release's stdio relay, which an agent host started as `cad mcp`, holds the engine
+**A hold.** An earlier release's stdio relay, which an agent host started as `cad mcp`, holds the viewer
 (`client.hold`, `{"op": "hold"}`: a connection the viewer answers and keeps until its client goes) for as long as the
 host runs it, and names its hold in the sessions it opens on `/mcp`, which end with it. While any hold is open, the
-engine runs: an update's drain does not wait on a hold. This release's `cad mcp` holds nothing: it starts the viewer
+viewer runs: an update's drain does not wait on a hold. This release's `cad mcp` holds nothing: it starts the viewer
 as it begins and serves the CAD app itself. A hold names the host it serves (`{"op": "hold", "host": "codex"}`, as `cad_server.mcp.host.family`
 names it), and `cad status --json` says how many hold it (`holders`), per host (`hosts`), and the
 environment it runs in (`prefix`): the current installation's, which `cad doctor` names.
