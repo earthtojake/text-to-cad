@@ -250,7 +250,7 @@ describe('a view\'s one call each second', () => {
       sync.subscribe({}, ({ event }) => heard.push(event));
       sync.run(stop.signal);
       await vi.advanceTimersByTimeAsync(0);
-      expect(asked[0].watch).toEqual({ documents: [], places: [], exports: [] });
+      expect(asked[0].watch).toEqual({ documents: [], places: [] });
       expect(heard).toEqual(['engine', 'settings']);
       stop.abort();
     } finally { vi.useRealTimers(); }
@@ -301,7 +301,7 @@ describe('a view\'s one call each second', () => {
       // A subscriber gone: what only it watched is no longer sent, and its events no longer heard.
       stopA();
       await vi.advanceTimersByTimeAsync(SYNC_MS);
-      expect(sent.at(-1)!.watch).toEqual({ documents: [], places: ['recents'], exports: [] });
+      expect(sent.at(-1)!.watch).toEqual({ documents: [], places: ['recents'] });
       stopB();
       await vi.advanceTimersByTimeAsync(SYNC_MS);
       expect(sent.at(-1)!.watch).toBeUndefined();
@@ -321,29 +321,26 @@ describe('a view\'s subscribers, as the engine answers them', () => {
   /** The engine's watcher, as the sync reaches it: a cursor for the same watch answers only changes since; none, what each is now. */
   function engine() {
     const version: Record<string, string> = { X: 'v1', Y: 'v1' };
-    const jobs: Record<string, string> = { j1: 'running', j2: 'running' };
     const changed: { seq: number; event: EngineEvent }[] = [];
     const sent: SyncRequest[] = [];
     let seq = 0;
     const documentOf = (id: string): EngineEvent => ({ event: 'document', data: { id, version: version[id] } });
-    const exportOf = (id: string): EngineEvent => ({ event: 'export', data: { id, state: jobs[id] } });
     return {
       sent,
       rebuild(id: string, next: string) { version[id] = next; changed.push({ seq: ++seq, event: documentOf(id) }); },
-      job(id: string, state: string) { jobs[id] = state; changed.push({ seq: ++seq, event: exportOf(id) }); },
       sync: vi.fn(async (request: SyncRequest): Promise<SyncReply> => {
         sent.push(structuredClone(request));
         if (!request.watch) return { requests: [] };
-        const { documents, places, exports } = request.watch;
+        const { documents, places } = request.watch;
         const watchError = [...documents.filter(id => !(id in version)).map(name => ({ kind: 'document', name, error: `no document ${name}` })),
           ...places.filter(place => place !== 'recents').map(name => ({ kind: 'place', name, error: `no place ${name}` }))];
         const good = documents.filter(id => id in version);
-        const named = JSON.stringify([good, exports]);
+        const named = JSON.stringify(good);
         const [at, of] = (request.cursor ?? '').split('|');
         const events = request.cursor && of === named
-          ? changed.filter(change => change.seq > Number(at) && ((change.event.event === 'document' && good.includes(String(change.event.data.id)))
-            || (change.event.event === 'export' && exports.includes(String(change.event.data.id))))).map(change => change.event)
-          : [{ event: 'engine', data: { release: 'r' } }, ...good.map(documentOf), ...exports.map(exportOf)];
+          ? changed.filter(change => change.seq > Number(at) && change.event.event === 'document'
+            && good.includes(String(change.event.data.id))).map(change => change.event)
+          : [{ event: 'engine', data: { release: 'r' } }, ...good.map(documentOf)];
         return { requests: [], events, cursor: `${seq}|${named}`, ...(watchError.length ? { watchError } : {}) };
       }),
     };
@@ -374,30 +371,29 @@ describe('a view\'s subscribers, as the engine answers them', () => {
     } finally { vi.useRealTimers(); }
   });
 
-  it('an export job is heard only by who names it; a name the engine refuses is told once to who named it, and no longer sent', async () => {
+  it('a document is heard only by who names it; a name the engine refuses is told once to who named it, and no longer sent', async () => {
     vi.useFakeTimers();
     try {
       const fake = engine();
       const stop = new AbortController();
       const sync = createViewSync(fake, { id: 'v', surface: 'tab', model: () => null }, { show() {}, capture: async () => new Blob(), state: () => ({}) });
       sync.run(stop.signal);
-      const exporting: SyncEvent[] = [], viewing: SyncEvent[] = [];
-      sync.subscribe({ exports: ['j1'] }, event => exporting.push(event));
+      const other: SyncEvent[] = [], viewing: SyncEvent[] = [];
+      sync.subscribe({ documents: ['Y'] }, event => other.push(event));
       sync.subscribe({ documents: ['X', 'gone'], places: ['nowhere'] }, event => viewing.push(event));
       await vi.advanceTimersByTimeAsync(SYNC_MS * 2);
-      fake.job('j1', 'ready');
-      fake.job('j2', 'ready');
+      fake.rebuild('Y', 'v2');
       fake.rebuild('X', 'v2');
       await vi.advanceTimersByTimeAsync(SYNC_MS * 2);
-      expect(exporting.filter(event => event.event === 'export').map(event => event.data)).toEqual([{ id: 'j1', state: 'running' }, { id: 'j1', state: 'ready' }]);
-      expect(viewing.some(event => event.event === 'export')).toBe(false);
+      expect(other.filter(event => event.event === 'document').map(event => event.data)).toEqual([{ id: 'Y', version: 'v1' }, { id: 'Y', version: 'v2' }]);
+      expect(viewing.some(event => event.event === 'document' && event.data.id === 'Y')).toBe(false);
       // The good names are heard; each refused one is told once, and the sync stops sending it.
       expect(versions(viewing)).toEqual(['v1', 'v2']);
       expect(viewing.filter(event => event.event === 'refused').map(event => event.data)).toEqual([
         { kind: 'document', name: 'gone', error: 'no document gone' }, { kind: 'place', name: 'nowhere', error: 'no place nowhere' }]);
-      expect(fake.sent.at(-1)!.watch).toEqual({ documents: ['X'], places: [], exports: ['j1'] });
+      expect(fake.sent.at(-1)!.watch).toEqual({ documents: ['X', 'Y'], places: [] });
       // Engine-wide events are everyone's.
-      expect(exporting.some(event => event.event === 'engine') && viewing.some(event => event.event === 'engine')).toBe(true);
+      expect(other.some(event => event.event === 'engine') && viewing.some(event => event.event === 'engine')).toBe(true);
       stop.abort();
     } finally { vi.useRealTimers(); }
   });

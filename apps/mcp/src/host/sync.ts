@@ -22,20 +22,16 @@ export interface ViewSyncHandlers {
   connection?(connected: boolean, refused?: string): void;
 }
 
-/**
- * What a subscriber watches: documents by id, places of the home (`recents`, `projects`, `project/<id>[/<path>]`), and
- * export jobs by id (the engine's one set of jobs is every view's and page's: a job is heard only where it is named).
- */
+/** What a subscriber watches: documents by id, and places of the home (`recents`, `projects`, `project/<id>[/<path>]`). */
 export interface Watched {
   documents?: readonly string[];
   places?: readonly string[];
-  exports?: readonly string[];
 }
 
 /**
- * What a subscriber hears: one of the engine's events (`engine`, `document`, `build`, `home`, `export`, `settings`), or
- * `refused` -- `{kind: 'document' | 'place' | 'export', name, error}`, once -- where the engine refused a name it watches
- * (an id that is no document's, a place that is none, a job it does not hold), which the sync then no longer sends;
+ * What a subscriber hears: one of the engine's events (`engine`, `document`, `build`, `home`, `settings`), or
+ * `refused` -- `{kind: 'document' | 'place', name, error}`, once -- where the engine refused a name it watches
+ * (an id that is no document's, a place that is none), which the sync then no longer sends;
  * `{kind: 'watch', error}` where it refused what the view watches as a whole.
  */
 export type SyncEvent = EngineEvent | { event: 'refused'; data: { kind: string; name?: string; error: string } };
@@ -43,7 +39,7 @@ export type SyncEvent = EngineEvent | { event: 'refused'; data: { kind: string; 
 export interface ViewSync {
   /**
    * Hear the engine's events of what `watched` names, as a page's event stream carries them: `document` and `build`
-   * of each document it names, `home` of each place, `export` of each job, and `engine` and `settings` whatever it
+   * of each document it names, `home` of each place, and `engine` and `settings` whatever it
    * names; and `refused` of a name the engine refused (`SyncEvent`). First what each is now (what an earlier
    * subscriber already heard, at once; the rest with the next sync), then each change, once, as it is then. The
    * returned function stops it. Every subscriber shares the view's one call a second: what they name together is
@@ -59,16 +55,16 @@ export interface ViewSync {
 /** What a capture's picture that could not be sent twice is answered with instead (a host that refuses a long message). */
 export const UNSENT_PICTURE = 'the picture could not be sent to CAD\'s server: make the view smaller, then capture again';
 
-type Kind = 'documents' | 'places' | 'exports';
-const KINDS: readonly Kind[] = ['documents', 'places', 'exports'];
+type Kind = 'documents' | 'places';
+const KINDS: readonly Kind[] = ['documents', 'places'];
 /** A refused name's kind as the server says it, by what a subscriber names it in. */
-const REFUSED_KIND: Record<string, Kind> = { document: 'documents', place: 'places', export: 'exports' };
+const REFUSED_KIND: Record<string, Kind> = { document: 'documents', place: 'places' };
 
 interface Subscriber { names: Record<Kind, ReadonlySet<string>>; onEvent(event: SyncEvent): void }
 
-/** The thing an event says the state of: one document's files or build, a place, an export job, or the engine's own. */
+/** The thing an event says the state of: one document's files or build, a place, or the engine's own. */
 function subjectOf({ event, data }: EngineEvent): string {
-  if (event === 'document' || event === 'build' || event === 'export') return `${event}\u0000${String(data.id)}`;
+  if (event === 'document' || event === 'build') return `${event}\u0000${String(data.id)}`;
   if (event === 'home') return `home\u0000${String(data.place)}`;
   return event;
 }
@@ -76,7 +72,6 @@ function subjectOf({ event, data }: EngineEvent): string {
 /** What an event is of, as a subscriber names it, or null for one every subscriber hears (`engine`, `settings`). */
 function namedBy({ event, data }: EngineEvent): [Kind, string] | null {
   if (event === 'document' || event === 'build') return ['documents', String(data.id)];
-  if (event === 'export') return ['exports', String(data.id)];
   if (event === 'home') return ['places', String(data.place)];
   return null;
 }
@@ -157,7 +152,7 @@ export function createViewSync(server: Pick<Server, 'sync'>,
 
   /** Every name the subscribers watch together, refused ones too, by kind. */
   function named(): Record<Kind, Set<string>> {
-    const names = { documents: new Set<string>(), places: new Set<string>(), exports: new Set<string>() };
+    const names = { documents: new Set<string>(), places: new Set<string>() };
     for (const subscriber of subscribers) for (const kind of KINDS) subscriber.names[kind].forEach(name => names[kind].add(name));
     return names;
   }
@@ -167,7 +162,7 @@ export function createViewSync(server: Pick<Server, 'sync'>,
     if (!subscribers.size) return null;
     const names = named();
     const sent = (kind: Kind) => [...names[kind]].filter(name => !refused.has(refusedKey(kind, name))).sort();
-    return { documents: sent('documents'), places: sent('places'), exports: sent('exports') };
+    return { documents: sent('documents'), places: sent('places') };
   }
 
   function heard(events: readonly EngineEvent[]) {
@@ -200,8 +195,8 @@ export function createViewSync(server: Pick<Server, 'sync'>,
 
   return {
     subscribe(watched, onEvent) {
-      const subscriber: Subscriber = { names: { documents: new Set(watched.documents ?? []), places: new Set(watched.places ?? []),
-        exports: new Set(watched.exports ?? []) }, onEvent };
+      const subscriber: Subscriber = { names: { documents: new Set(watched.documents ?? []), places: new Set(watched.places ?? []) },
+        onEvent };
       subscribers.add(subscriber);
       cursor = null;
       // What is known already, at once; what is not comes with the next sync, which is now.

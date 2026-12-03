@@ -70,15 +70,14 @@ The event stream is `text/event-stream`: no length, `cache-control: no-store`, `
 written whole as it comes and never compressed, a comment line (`: `) after `15` seconds with none, which a reader
 ignores. Each event is `event: <name>` and `data: <one line of JSON>`. The stream names what its page shows -- each
 `doc` an id (a preview's among them), each `home` a place (**The home**: `recents`, `starred`, `projects`,
-`project/<id>` or `project/<id>/<path below its root>`), each `export` a job by its id: one
-engine's jobs are every page's and CAD app view's, so a stream hears of the jobs it names alone -- and is its own
+`project/<id>` or `project/<id>/<path below its root>`) -- and is its own
 subscription: no session is kept of it, and what it names is watched while it is open, every document as a page's
 (**The workers and the viewer**: a watched model keeps its worker; a
 browser page's stream shows its documents in a page). Its first events are the current state of what it names, looked at afresh as it
 opens, in this order; then each change as it comes, each subject once at its latest state, never a backlog. A `doc`
 whose file is gone is `gone` and is looked for at the path it had: its listing comes when the file is back. A name
 the stream cannot watch is left out and said once among its first events (`refused`), as the CAD app's sync says
-it, so an engine started again since a page named a job of the one before refuses that job alone. A page that connects again reads the
+it: an `export`, which an earlier release's page names, is always refused. A page that connects again reads the
 current state again. It ends when its page leaves (the engine looks at the connection twice a second) and when the
 engine stops.
 
@@ -102,9 +101,9 @@ starts with the first stream and stops with the last. A caller that cannot hold 
 (`CadApp.events_since(documents, places, exports, cursor)`, over `Watcher.since`): `{"events": [{"event", "data"}],
 "cursor"}`, what it names now when it gives no cursor (the stream's first events), else what changed of it since the
 cursor it gave, and the cursor to give next; a name that is none (an id that is no document's, a place that is none,
-a job this engine does not hold) is left out, the rest answered, and said in `refused`, `[{"kind": "document" |
+any export job) is left out, the rest answered, and said in `refused`, `[{"kind": "document" |
 "place" | "export", "name", "error"}]`. A cursor is opaque and this engine's own: one of another engine or of an
-earlier start, one it never gave, or one given for other documents, places or jobs reads as none, the current state of
+earlier start, one it never gave, or one given for other documents or places reads as none, the current state of
 all it names. What it names stays watched for ten seconds after each read. The watcher's thread, and every look it
 makes for a caller's read, run as no caller: what it finds is every reader's.
 

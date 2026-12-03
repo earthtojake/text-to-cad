@@ -1,6 +1,6 @@
-// A page's one stream of its engine's events (`GET /api/events?doc=<id>&home=<place>&export=<job>`, server-sent
+// A page's one stream of its engine's events (`GET /api/events?doc=<id>&home=<place>`, server-sent
 // events): the events port (`CadEventsPort`) of a page that can hold a connection open (the web's). Every subscription
-// names documents, places and export jobs, or nothing (the engine's facts, the settings and the connection alone, which
+// names documents and places, or nothing (the engine's facts, the settings and the connection alone, which
 // every stream says); the stream names them all, and is opened again when what they name changes. It is closed
 // while the page is hidden (a browser gives an origin few connections, and a hidden page needs none) and opened again
 // when it is shown: so the viewer counts the streams open as the pages in view (its status's `visible`), which cad's own
@@ -9,7 +9,7 @@
 // again, waiting longer each time, and every subscriber is told it went (`connection`, `{ connected: false }`; with
 // `refused: true` where an engine answers and refuses this page's token) and that it came back (`{ connected: true }`),
 // before the state it then says. A name the engine does not watch (a
-// document, a place or a job that is none -- a job of an engine before a restart) it says among the stream's first
+// document or a place that is none) it says among the stream's first
 // events (`refused`, `{ kind, name, error }`): that is told to the subscribers naming it (a later one at once), and
 // the name is left out of the stream's next address while one does. A stream the engine refuses whole (a 400: an
 // address it cannot read, which an EventSource cannot say) is asked once more as a plain request to hear why: every
@@ -19,7 +19,7 @@
 import { normalizeViewerOrigin, viewerOriginUrl } from '../lib/origin.js';
 
 /** The engine's events a stream says (`docs/wire-format.md` of cad's engine). */
-export const ENGINE_EVENTS = Object.freeze(['engine', 'document', 'build', 'home', 'export', 'settings']);
+export const ENGINE_EVENTS = Object.freeze(['engine', 'document', 'build', 'home', 'settings']);
 /** How long a stream the engine refused or closed waits before it is opened again, the nth time in a row. */
 export const STREAM_RETRY_MS = Object.freeze([1000, 2000, 5000, 10000]);
 // EventSource's readyState once it has given up (it tries again by itself while CONNECTING).
@@ -27,7 +27,7 @@ const CLOSED = 2;
 
 const subjectOf = ({ event, data }) => `${event}\u0000${data?.id ?? data?.place ?? ''}`;
 // What a subscription names, by the kind a refusal names it as.
-const NAMED = Object.freeze({ document: 'documents', place: 'places', export: 'exports' });
+const NAMED = Object.freeze({ document: 'documents', place: 'places' });
 const names = (watched, kind) => watched[NAMED[kind]] || [];
 
 /**
@@ -71,15 +71,13 @@ export function createEventStream({ origin = '', EventSource: Source = globalThi
   function wanted() {
     const documents = new Set();
     const places = new Set();
-    const exports = new Set();
     for (const { watched } of subscriptions) {
       for (const id of watched.documents || []) documents.add(String(id));
       for (const place of watched.places || []) places.add(String(place));
-      for (const job of watched.exports || []) exports.add(String(job));
     }
     // A refused name no subscriber names any more is forgotten (a later one asks again); one still named is left out.
     for (const [key, { data }] of refusedNames) {
-      const set = { document: documents, place: places, export: exports }[data.kind];
+      const set = { document: documents, place: places }[data.kind];
       if (!set?.has(String(data.name))) refusedNames.delete(key);
       else set.delete(String(data.name));
     }
@@ -89,7 +87,6 @@ export function createEventStream({ origin = '', EventSource: Source = globalThi
     const query = new URLSearchParams();
     for (const id of [...documents].sort()) query.append('doc', id);
     for (const place of [...places].sort()) query.append('home', place);
-    for (const job of [...exports].sort()) query.append('export', job);
     return viewerOriginUrl(origin, query.size ? `/api/events?${query}` : '/api/events');
   }
 
@@ -164,17 +161,6 @@ export function createEventStream({ origin = '', EventSource: Source = globalThi
     }
   }
 
-  /**
-   * Whether the stream open at `held` serves what `next` names: the same documents and places, and every export job
-   * of `next` (a job no longer followed, finished or let go, costs nothing to keep named; opening the stream again to
-   * drop it would tear down every document's watch on each export's end).
-   */
-  function serves(held, next) {
-    const [open, asked] = [held, next].map(url => new URL(url, 'http://stream.invalid').searchParams);
-    const same = key => JSON.stringify(open.getAll(key)) === JSON.stringify(asked.getAll(key));
-    return same('doc') && same('home') && asked.getAll('export').every(job => open.getAll('export').includes(job));
-  }
-
   /** The stream as what is subscribed and the page's visibility want it: opened, opened again, or closed. */
   function settle() {
     scheduled = false;
@@ -183,7 +169,6 @@ export function createEventStream({ origin = '', EventSource: Source = globalThi
     if (refusal && refusal.address === next) return;
     refusal = null;
     if (next === address && (source || timer !== null)) return;
-    if (next && source && serves(address, next)) return;
     if (!next) { close(); return; }
     if (timer !== null && next === address) return;
     open(next);
@@ -200,8 +185,8 @@ export function createEventStream({ origin = '', EventSource: Source = globalThi
     get open() { return Boolean(source); },
     subscribe(watched, onEvent) {
       if (disposed) return () => {};
-      const subscription = { watched: { documents: [...(watched?.documents || [])], places: [...(watched?.places || [])],
-        exports: [...(watched?.exports || [])] }, onEvent };
+      const subscription = { watched: { documents: [...(watched?.documents || [])], places: [...(watched?.places || [])] },
+        onEvent };
       subscriptions.add(subscription);
       // What the stream already said is said to this one too; a stream opened again for it says it all anyway.
       const known = [...latest.values()];
