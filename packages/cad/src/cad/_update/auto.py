@@ -384,11 +384,39 @@ def tidy(windows: bool = os.name == "nt") -> list[str]:
 # --- the last attempt -------------------------------------------------------------------------------------------------
 
 
-def last(path: Path | None = None) -> dict[str, Any] | None:
-    """The last attempt (``{"release", "from", "at", "outcome", ...}``), or None."""
+class Unreadable(OSError):
+    """A file that is there but could not be read, though it was tried for about a second (``_read``): on Windows, one
+    another process holds open as it replaces it. Not the same as no file."""
+
+
+READ_PAUSES = (0.05, 0.1, 0.2, 0.3, 0.35)  # the waits between the reads of a file that is refused: about a second
+
+
+def _read(path: Path) -> Any:
+    """The JSON kept in ``path``; None where there is no file, or it holds none (a file no release wrote), or it
+    cannot be opened for a reason that will not pass. Where the read is refused (``PermissionError``: on Windows, a
+    sharing violation or access denied while another process replaces the file, ``_keep``) it is read again after
+    each of ``READ_PAUSES``; ``Unreadable`` where it is refused still."""
+    for pause in (*READ_PAUSES, None):
+        try:
+            return json.loads(path.read_text(encoding="utf-8"))
+        except PermissionError as error:
+            if pause is None:
+                raise Unreadable(f"{path} cannot be read now: {error}") from error
+            time.sleep(pause)
+        except (OSError, ValueError):
+            return None
+
+
+def last(path: Path | None = None, *, strict: bool = False) -> dict[str, Any] | None:
+    """The last attempt (``{"release", "from", "at", "outcome", ...}``), or None where there is none. A record that
+    cannot be read just now (``Unreadable``, after a second of tries) is none too, or, ``strict``, raises it: a
+    reader that begins something on finding none (``_claim``) must not take it for none."""
     try:
-        found = json.loads((path or _data() / RECORD).read_text(encoding="utf-8"))
-    except (OSError, ValueError):
+        found = _read(path or _data() / RECORD)
+    except Unreadable:
+        if strict:
+            raise
         return None
     ok = isinstance(found, dict) and isinstance(found.get("release"), str) and isinstance(found.get("at"), (int, float))
     return found if ok else None
@@ -409,18 +437,21 @@ def _count(value: Any) -> int:
     return value if type(value) is int and value >= 0 else 0
 
 
-def tries(now: float | None = None) -> dict[str, Any]:
+def tries(now: float | None = None, *, strict: bool = False) -> dict[str, Any]:
     """The tries (``TRIED``): ``tried``, each release's automatic tries by the release they were for (``{release:
     {"tries", "first", "at", "cause"}}``: how many, when the first and the last began, why the last did not install
     it), the ``KEPT`` newest; ``recent``, when each attempt of the last ``DAY`` began, of every release, typed ones too;
     and ``seen``, the last attempt they count. The last attempt (``RECORD``) is counted in where they do not count it
     yet: one a release before them began, which keeps none of them, by the tries its record names (``_counted``). Kept
     by release and apart from the record, which every release writes whole: a server of another release, an earlier
-    one too, never sets a release's count back. Never raises."""
+    one too, never sets a release's count back. Where the tries or the record cannot be read just now
+    (``Unreadable``) they count as none, or, ``strict``, it raises. Never raises otherwise."""
     now = time.time() if now is None else now
     try:
-        kept = json.loads((_data() / TRIED).read_text(encoding="utf-8"))
-    except (OSError, ValueError):
+        kept = _read(_data() / TRIED)
+    except Unreadable:
+        if strict:
+            raise
         kept = None
     kept = kept if isinstance(kept, dict) else {}
     tried = kept.get("tried") if isinstance(kept.get("tried"), dict) else {}
@@ -430,7 +461,7 @@ def tries(now: float | None = None) -> dict[str, Any]:
                        for name, entry in tried.items() if isinstance(name, str) and isinstance(entry, dict)},
              "recent": [at for at in kept.get("recent") or () if _time(at)] if isinstance(kept.get("recent"), list)
              else [], "seen": kept.get("seen") if _time(kept.get("seen")) else None}
-    return _counted(found, last(), now)
+    return _counted(found, last(strict=strict), now)
 
 
 def _counted(book: dict[str, Any], found: dict[str, Any] | None, now: float) -> dict[str, Any]:
@@ -779,7 +810,8 @@ def _claim(*, release: str, wanted: str, version: str, automatic: bool) -> tuple
     this order. Where an attempt is underway, of whatever release (``underway``), ``(UNDERWAY, that attempt)``, marked
     ``asked`` first where a person asks (not ``automatic``): its worker then waits for no page in view. Else,
     for an automatic update whose ``wanted`` is not to be tried now (``next_try``, ``given_up``: another process began
-    one since the check), ``(NOT_YET, {})``; else the attempt before counted where it was not, as it stands (``event``,
+    one since the check), ``(NOT_YET, {})``, as where the record or the tries cannot be read just now (``Unreadable``: on Windows, another
+    process is replacing it, and one that cannot be seen is not known to be none, so nothing is begun); else the attempt before counted where it was not, as it stands (``event``,
     ``wait`` false: this one takes its place in the record), and this one kept as underway,
     its worker's first beat its begin, in its ``WAITING`` phase: ``(BEGUN, this attempt)``, and in the tries (``TRIED``) among the day's attempts
     and, automatic, as one more try of ``wanted`` (a typed one spends none: its record's ``tries`` is the try it would
@@ -794,7 +826,10 @@ def _claim(*, release: str, wanted: str, version: str, automatic: bool) -> tuple
     counted: Any = None
     with state(folder):
         now = time.time()
-        found = underway(now)
+        try:
+            found = underway(now, strict=True)
+        except Unreadable:
+            return NOT_YET, {}
         if found is not None:
             if not automatic and found.get("asked") is not True:
                 found = {**found, "asked": True}
@@ -803,10 +838,12 @@ def _claim(*, release: str, wanted: str, version: str, automatic: bool) -> tuple
                 except OSError:
                     pass  # joined all the same: its worker waits for the pages as it did
             return UNDERWAY, found
-        book = tries(now)
+        try:
+            book, before = tries(now, strict=True), last(strict=True)
+        except Unreadable:
+            return NOT_YET, {}
         if automatic and (next_try(wanted, book, now) is not None or given_up(wanted, book)):
             return NOT_YET, {}
-        before = last()
         if before is not None and not before.get("reported"):
             counted = event(before, wait=False)
         entry = book["tried"].get(wanted) or {}
@@ -943,10 +980,11 @@ def asked(*, pypi: Callable[[], dict[str, Any] | None] | None = None) -> dict[st
         return {"failed": f"could not look for an update: {type(error).__name__}: {error}"}
 
 
-def underway(now: float | None = None) -> dict[str, Any] | None:
+def underway(now: float | None = None, *, strict: bool = False) -> dict[str, Any] | None:
     """The attempt underway now, of any release: the last one, not ended and still believed (``believed``: a worker
-    that died ends nothing, and stops beating). None where none is."""
-    found = last()
+    that died ends nothing, and stops beating). None where none is; where the record cannot be read just now, none
+    too, or, ``strict``, ``Unreadable`` (``last``)."""
+    found = last(strict=strict)
     if found is None or found.get("outcome") != "underway":
         return None
     return found if believed(found, time.time() if now is None else now) else None

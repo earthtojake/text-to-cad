@@ -749,6 +749,76 @@ class RecordTest(Case):
                     self.assertEqual(auto_update.due(now=10.0), "0.2.0")
 
 
+class UnreadableRecordTest(Case):
+    """A record another process is replacing cannot be read for a moment on Windows (``PermissionError``: a sharing
+    violation or access denied): that is not the record's being none, which would let a second attempt begin."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        patch = mock.patch.object(auto_update, "READ_PAUSES", (0.0, 0.0, 0.0))  # the waits are not what is tested
+        patch.start()
+        self.addCleanup(patch.stop)
+        self.kept = {"release": "0.2.0", "wanted": "0.2.0", "from": "0.1.0", "at": time.time(), "tries": 1,
+                     "beat": time.time(), "outcome": "underway", "phase": auto_update.WAITING, "asked": False}
+        auto_update._keep(self.state / auto_update.RECORD, self.kept)
+        self.reads = 0
+
+    def refused(self, times: int | None, error: OSError):
+        """``Path.read_text`` of the record failing ``times`` reads (every read: None) with ``error``."""
+        real = Path.read_text
+
+        def read_text(path, *args, **kwargs):
+            if path.name == auto_update.RECORD:
+                self.reads += 1
+                if times is None or self.reads <= times:
+                    raise error
+            return real(path, *args, **kwargs)
+
+        return mock.patch.object(Path, "read_text", read_text)
+
+    def test_a_record_refused_once_is_read_again_and_found(self) -> None:
+        with self.refused(1, PermissionError(5, "Access is denied")):
+            self.assertEqual(auto_update.last(), self.kept)
+            self.assertEqual(self.reads, 2, "refused once, then read")
+        self.reads = 0
+        with self.refused(2, PermissionError(32, "The process cannot access the file")):
+            self.assertEqual(auto_update.underway()["at"], self.kept["at"])
+
+    def test_a_record_refused_throughout_is_none_to_a_reader_and_unreadable_to_a_strict_one(self) -> None:
+        with self.refused(None, PermissionError(5, "Access is denied")):
+            self.assertIsNone(auto_update.last())
+            self.assertIsNone(auto_update.underway())
+            with self.assertRaises(auto_update.Unreadable):
+                auto_update.last(strict=True)
+            with self.assertRaises(auto_update.Unreadable):
+                auto_update.tries(strict=True)
+
+    def test_a_record_refused_throughout_begins_no_second_attempt(self) -> None:
+        for automatic in (True, False):
+            with self.subTest(automatic=automatic), self.refused(None, PermissionError(5, "Access is denied")), \
+                    mock.patch.object(auto_update.subprocess, "Popen") as popen:
+                self.assertEqual(auto_update._claim(release="0.2.0", wanted="0.2.0", version="0.1.0",
+                                                    automatic=automatic), (auto_update.NOT_YET, {}))
+                self.assertIsNone(auto_update.trigger("0.2.0", automatic=automatic))
+                popen.assert_not_called()
+            self.assertEqual(auto_update.last(), self.kept, "the attempt underway is left as it was")
+
+    def test_a_record_refused_once_joins_the_attempt_underway_and_begins_none(self) -> None:
+        with self.refused(1, PermissionError(5, "Access is denied")):
+            said, found = auto_update._claim(release="0.2.0", wanted="0.2.0", version="0.1.0", automatic=False)
+        self.assertEqual((said, found["at"]), (auto_update.UNDERWAY, self.kept["at"]))
+
+    def test_no_record_is_none_as_before(self) -> None:
+        (self.state / auto_update.RECORD).unlink()
+        with self.refused(None, FileNotFoundError(2, "No such file")):
+            self.assertIsNone(auto_update.last())
+            self.assertIsNone(auto_update.last(strict=True))
+            self.assertIsNone(auto_update.underway(strict=True))
+            self.assertEqual(self.reads, 3, "each read once: a missing file is not read again")
+        said, found = auto_update._claim(release="0.2.0", wanted="0.2.0", version="0.1.0", automatic=True)
+        self.assertEqual((said, found["tries"]), (auto_update.BEGUN, 1))
+
+
 class ScheduleTest(Case):
     """The automatic update's schedule, on a clock of the test's own (no waiting): each release tried again after
     1, 2, 4, 8, 16, then 24 hours, never given up on; at most ``DAILY`` attempts in a day, of every release; kept by
