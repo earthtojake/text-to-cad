@@ -1,5 +1,5 @@
 """cad's stills drawn in software (`engine/render/core.py`, `engine/render/stills.py`): the file read and meshed by
-cad-occt in this process, kept in the cache and read back, and each picture drawn by cad-occt's renderer, with no
+libcad in this process, kept in the cache and read back, and each picture drawn by libcad's renderer, with no
 display and no OpenGL. The material fixture draws as its golden pictures (`render_golden/`, one set for every
 platform: the renderer draws the same bytes on each; at most 1.5% of the pixels more than 32 levels from every golden
 pixel within one). What it does not draw is refused in one line before anything is drawn. Also the files no document
@@ -30,7 +30,7 @@ def golden(name: str) -> np.ndarray:
 
 
 class SoftwareStillTest(unittest.TestCase):
-    """The material fixture, read by cad-occt here and drawn in software."""
+    """The material fixture, read by libcad here and drawn in software."""
 
     @classmethod
     def setUpClass(cls) -> None:

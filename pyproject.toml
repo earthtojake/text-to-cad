@@ -10,14 +10,14 @@
 # cad, the one distribution. Its aliases (packages/aliases) are not members: each pins cad at its own release,
 # cad-server carries a second `cad` command, nothing in development imports them, and the release builds each
 # alone with `python -m build`.
-# cad-occt (packages/cad-occt), cad's reader of kernel files, which cad requires: a member, so `uv sync` installs it
+# libcad (packages/libcad), cad's reader of kernel files, which cad requires: a member, so `uv sync` installs it
 # editable from the tree, its native library and modules the ones its scripts built into its dist/.
-members = ["packages/cad", "packages/cad-occt"]
+members = ["packages/cad", "packages/libcad"]
 exclude = ["packages/aliases/*"]
 
 [tool.uv.sources]
 cad = { workspace = true }
-cad-occt = { workspace = true }
+libcad = { workspace = true }
 
 [dependency-groups]
 # What `uv sync` installs by default.

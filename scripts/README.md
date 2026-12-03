@@ -106,10 +106,10 @@ where those files ship, so these scripts are what produces them.
   `uv run scripts/test/test-floor.sh`), or a `PYTHON_BIN` of that line; another is refused in one line. A call that Python's standard library lacks parses there
   and fails only when it runs, so only running the suites holds the floor. Called by `test.yml`'s
   `packages (Python 3.11 floor)` job, under Xvfb, on a full run: before a release ships, and nightly.
-- `test-cad-occt.sh MODULE.wasm NATIVE.so [WHEEL]` — cad-occt held to this checkout's engine on fixtures
+- `test-libcad.sh MODULE.wasm NATIVE.so [WHEEL]` — libcad held to this checkout's engine on fixtures
   it builds: its module, the core on the engine's kernel and, given its wheel, the wheel installed fresh, its unit
-  tests (`tests/python/packages/cad_occt`) and its library (`packages/cad-occt/README.md` says how each is built).
-  Called by `test.yml`'s `cad-occt` job, and by `release-publish.yml` on the module built from a release's tree.
+  tests (`tests/python/packages/cad/libcad/`) and its library (`packages/libcad/README.md` says how each is built).
+  Called by `test.yml`'s `libcad` job, and by `release-publish.yml` on the module built from a release's tree.
 - `test-api.sh` — `npm --prefix apps/api test`: the version feed's and the
   telemetry receiver's tests, which need no install. Called by `test.yml` (`static`, on every
   change) and `deploy-api.yml`.
@@ -123,9 +123,9 @@ where those files ship, so these scripts are what produces them.
   (the checks' measuring modules, loaded from the wheel); installs the same wheels as the uv tool
   the install command makes (`uv tool install cad`, offered them above PyPI's newest), where
   `cad update auto` and `cad plugin update auto` answer, and as an updater of 0.10.0 to 0.11.11
-  brings a release; each beside the cad-occt wheel cad requires (`--cad-occt DIR`, else `DIR/cad-occt`, else built
-  from what `packages/cad-occt/dist` holds); and the page's module, its manifest and texts asked of the installed
-  server and the CAD app's tunnel, the module's digest the cad-occt wheel's. Called by `test.yml` and
+  brings a release; each beside the libcad wheel cad requires (`--libcad DIR`, else `DIR/libcad`, else built
+  from what `packages/libcad/dist` holds); and the page's module, its manifest and texts asked of the installed
+  server and the CAD app's tunnel, the module's digest the libcad wheel's. Called by `test.yml` and
   `release-publish.yml`.
 - `rehearse-update.py [ROUTE ...] [--old RELEASE]` — rehearses cad's updates on private computers (each its
   own home, state, engine, cache and `cad` command folders), with real uv and real servers. `self`: cad, a uv
@@ -177,7 +177,7 @@ where those files ship, so these scripts are what produces them.
   verifies reuse, the engine serving a tiny test-owned STEP and the bundled client
   drawing it. Called by `test.yml`'s `viewer-e2e` job.
 - `viewer-damaged-xbf.mjs` — a damaged copy of an engine document that the view core traps on as it opens it
-  (seeded mutations, as `packages/cad-occt/tools/mutate.mjs` makes them), for the browser gates' failures gate.
+  (seeded mutations, as `packages/libcad/tools/mutate.mjs` makes them), for the browser gates' failures gate.
 - `test-viewer-browser.sh` — creates tiny inputs and owns its temporary project,
   engine daemon and viewer. Requires a bundled viewer and npm Playwright Chromium
   (`npx --no-install playwright install chromium`). Runs the format and camera
@@ -251,9 +251,9 @@ where those files ship, so these scripts are what produces them.
   modules of `cad`, `cad_server` and `cad_mcp`, the engine's page and environment image,
   the engine's README and its pages and `_runtime/{viewer,mcp}` with each page's third-party notice, and
   nothing else at the top of `_runtime`, and the runtime with bytes identical to the bundled
-  source; that no engine test golden ships, and no page module (the view core is cad-occt's). The only gate on
-  package data, which fails quietly. And that `cad` requires exactly `cad-occt==packages/cad-occt/VERSION`, whose
-  wheel it builds beside them in their `cad-occt` folder (`packages/cad-occt/scripts/wheel.sh`, which needs the
+  source; that no engine test golden ships, and no page module (the view core is libcad's). The only gate on
+  package data, which fails quietly. And that `cad` requires exactly `libcad==packages/libcad/VERSION`, whose
+  wheel it builds beside them in their `libcad` folder (`packages/libcad/scripts/wheel.sh`, which needs the
   library and the module its `dist/` holds) and holds to carrying the page's module its manifest names, loaded as the
   page loads it, the notice and OCCT's licence texts beside it, and the tree's sources' digest. `CAD_KEEP_WHEEL=1`
   keeps the wheels in `CAD_WHEEL_OUT_DIR`. Called by `test.yml` and `release-publish.yml`.

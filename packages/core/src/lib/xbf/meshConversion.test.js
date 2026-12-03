@@ -1,7 +1,7 @@
 // The mesh conversion's wrapper over an instance's exports (meshConversion.js), against a stand-in of the ABI's
-// calls over a real WebAssembly.Memory: what it hands vc_convert_mesh (the file, its two kinds, its name), the answer
+// calls over a real WebAssembly.Memory: what it hands cad_convert_mesh (the file, its two kinds, its name), the answer
 // copied out in its own buffer, every allocation freed, the core's refusal said in its own line, a trapped instance
-// entered no more. The module itself converts under cad-occt's checks (packages/cad-occt/tools/meshes.mjs, which calls
+// entered no more. The module itself converts under libcad's checks (packages/libcad/tools/meshes.mjs, which calls
 // this wrapper on the real module).
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -10,7 +10,7 @@ import { MESH_FORMATS, MeshConversionError, convertMesh } from "./meshConversion
 
 const text = bytes => new TextDecoder().decode(bytes);
 
-/** A stand-in instance: a bump allocator over one page of memory, and vc_convert_mesh as `convert` answers it. */
+/** A stand-in instance: a bump allocator over one page of memory, and cad_convert_mesh as `convert` answers it. */
 function standIn(convert) {
   const memory = new WebAssembly.Memory({ initial: 1, maximum: 4 });
   const live = new Map();
@@ -28,10 +28,10 @@ function standIn(convert) {
   };
   const exports = {
     memory,
-    vc_alloc: alloc,
-    vc_free: at => { assert.ok(live.delete(at), `freed ${at}, which was not allocated`); },
-    vc_last_error: () => error,
-    vc_convert_mesh(data, size, from, to, name, nameLength, outLength) {
+    cad_alloc: alloc,
+    cad_free: at => { assert.ok(live.delete(at), `freed ${at}, which was not allocated`); },
+    cad_last_error: () => error,
+    cad_convert_mesh(data, size, from, to, name, nameLength, outLength) {
       const given = { data: bytes().slice(data, data + size), from: cstr(from), to: cstr(to),
         name: text(bytes().subarray(name, name + nameLength)) };
       calls.push(given);

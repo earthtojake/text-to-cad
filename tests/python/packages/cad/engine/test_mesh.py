@@ -22,10 +22,10 @@ from tests.python.support.http_listener import listener
 
 
 def core_answer(data: bytes, answer: str, *args):
-    """What cad-occt answers of a part's shape bytes (the engine's facts, ``serve._topology_fact``'s): parsed."""
-    import cad_occt
+    """What libcad answers of a part's shape bytes (the engine's facts, ``serve._topology_fact``'s): parsed."""
+    import cad._libcad
 
-    with cad_occt.open_shape(data) as part:
+    with cad._libcad.open_shape(data) as part:
         return json.loads(getattr(part, answer)(0, *args))
 
 

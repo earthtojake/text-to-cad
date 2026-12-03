@@ -95,7 +95,7 @@ def platform_of(system: str, machine: str) -> str:
 class Operation:
     """One operation a type implements: what it does, the integration it needs (None: our own code alone), and
     whether a program that calls it needs none of its own (``engine``: ``cad.engine.api``'s verbs, which read the
-    file with cad-occt and run what needs the kernel in a process of the kernel's environment); else it runs in
+    file with libcad and run what needs the kernel in a process of the kernel's environment); else it runs in
     the calling process, with that integration."""
 
     name: str

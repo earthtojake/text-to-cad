@@ -23,8 +23,8 @@ protocol relationship never imports Python or discovers an interpreter.
   resolved of it, and the bytes the engine made — never source, never a build (a robot description is resolved in
   the page from its files, by the engine's former resolver ported and held to its record: below). A
   kernel document (a model's `.xbf`, an `.xbf`, or a STEP) is its file's bytes (a STEP's own), read in the page by
-  the view core (`lib/xbf/viewCore.js`, the WebAssembly module
-  `packages/cad-occt` builds): its structure and one buffer per part derived from those bytes
+  the view core (`lib/xbf/libcad.js`, the WebAssembly module
+  `packages/libcad` builds): its structure and one buffer per part derived from those bytes
   (`lib/xbf/xbfDocument.js`), with its mechanism, its configurations and motions
   as definitions, and per occurrence what its appearance resolves to (material,
   finish, base colour, opacity). A DXF is its file's bytes too, drawn in the page by the same core
@@ -136,7 +136,7 @@ src/
                    #   fileCache.js, its changes from a host's events port: eventStream.js
                    #   is the web's), localFiles.js (one document read from a set of
                    #   files, with no engine: files in hand or a share's), share.js (a
-                   #   share opened by its link); viewcore.js: a kernel document's
+                   #   share opened by its link); libcad.js: a kernel document's
                    #   exports made in the page (a share's, a file's)
   prompt/          # typed context bundles, identity/targets and pure serialization, and
                    #   snapshotPacket (a Quick Edit's snapshot packet, made in the page)
@@ -263,9 +263,9 @@ none. An engine's client reads it by the engine's document routes (`client/engin
 through the page's one bounded memory of files keyed by document, name and version (`client/fileCache.js`, with the
 host's store behind it where it gives one: `store`), its changes heard from the host's events port (`events`: the
 web's one stream per tab, `client/eventStream.js`; the CAD app's sync); a share's and a file's in hand never change.
-The core is one per client (`createViewCoreAt`, `lib/xbf/viewCore.js`): its module is beside the page
-(`/cad-occt/manifest.json`, naming the module by its digest, `cad-occt.<16 hex>.wasm`, and its SHA-256: cad's server
-serves them from the cad-occt package, the share service from the viewer's build, which puts a copy there), read with
+The core is one per client (`createViewCoreAt`, `lib/xbf/libcad.js`): its module is beside the page
+(`/libcad/manifest.json`, naming the module by its digest, `libcad.<16 hex>.wasm`, and its SHA-256: cad's server
+serves them from the libcad package, the share service from the viewer's build, which puts a copy there), read with
 the client's fetch, so the CAD app reads it through its tunnel a range at a time. Its HTTP adapter owns the protocol;
 renderers consume documents and what their readers make of them.
 
@@ -275,11 +275,11 @@ database, its entries named by the core's build and by what they were derived fr
 geometry key and tessellation, its groups by its geometry key, a structure by the `.xbf`'s SHA-256 -- and let go
 oldest-used first past 512 MB; where IndexedDB is refused (an opaque-origin frame, a private window) in memory,
 for the page's life. A document read again meshes nothing it meshed before. A DXF is read alike
-(`loadDrawingDocument(document, { core })`): its own file's `read`, then the core opens it in an instance of its own (`vc_open_dxf`, its
-budget the module's for a DXF's read) and answers its drawing (`vc_drawing`, schema 4), and lets it go; the drawing
+(`loadDrawingDocument(document, { core })`): its own file's `read`, then the core opens it in an instance of its own (`cad_open_dxf`, its
+budget the module's for a DXF's read) and answers its drawing (`cad_drawing`, schema 4), and lets it go; the drawing
 is kept by the file's SHA-256, so the same bytes are drawn again without the core. An element's facts and a part's
 groups are asked of the core when a person asks (the document's `facts(key, kind, ordinal)`, `groups(key)`). The
-core runs in Workers (`viewCore.js`): the first holds every open document and answers picks; a document's parts
+core runs in Workers (`libcad.js`): the first holds every open document and answers picks; a document's parts
 are meshed by as many as there are parts waiting, up to one fewer than the device's cores (at most 4; one on a
 device of 2 GB or less), each of which lets the document go when its parts are done. A browser that cannot run it
 (no WebAssembly, a Worker or a module refused) has the document refused with one error saying so

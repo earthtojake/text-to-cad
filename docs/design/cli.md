@@ -182,7 +182,7 @@ that names no file is refused with the command that builds it again, `cad run <t
 and `x.py::fn` are refused as any other file that is no document is.
 
 Every build runs in its script's worker, or in its own process where none can run (**A script's worker**).
-`export`, `inspect`, `snapshot`, `dfm`, `fea` and `share` read the file in the command's own process (cad-occt),
+`export`, `inspect`, `snapshot`, `dfm`, `fea` and `share` read the file in the command's own process (libcad),
 running what needs the kernel in a process of the installation's base, and need nothing running. `cad viewer`, `cad mcp`
 and the kept `cad server start` start the viewer where none runs, detached: `cad mcp` never waits on it and says
 nothing where it cannot start. `cad run` starts none: it is headless. `cad status` and `cad stop` never start one, nor does an MCP host closing its
@@ -330,7 +330,7 @@ tests' seam, so a suite holds or frees a default of its own and never touches th
 `CAD_ENGINE_MEMO=0` turns memo hits off. `CAD_ENGINE_MESH=processes|inline`
 picks how parts are meshed. The default, `processes`, uses a warm pool of
 processes started with the first inspection's facts or snapshot, each handed one part's shape as bytes,
-largest first, meshed by cad-occt (**The readers**). `inline` meshes one part at a time over the kernel's own threads,
+largest first, meshed by libcad (**The readers**). `inline` meshes one part at a time over the kernel's own threads,
 in a kernel process (a worker drawing a document itself). Python
 threads add nothing, because the kernel's mesher holds the interpreter's lock.
 

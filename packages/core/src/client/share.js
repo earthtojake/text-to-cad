@@ -29,7 +29,7 @@
 // answers for the manifest (a share it has none of, a refusal) is the host's read's own failure, passed on as it is.
 
 import { LOCAL_DOCUMENT_KINDS, openLocalDocument } from './localFiles.js';
-import { viewCoreBudget } from '../lib/xbf/viewCore.js';
+import { viewCoreBudget } from '../lib/xbf/libcad.js';
 
 /** The one format this reader reads: a share's manifest of another is refused, as a damaged link. */
 export const SHARE_FORMAT = 'cad-share/3';

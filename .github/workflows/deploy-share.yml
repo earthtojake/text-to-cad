@@ -65,7 +65,7 @@ jobs:
       # another run's), OCCT from the cache its pins key, or built when the cache has none.
       - name: Build the view core's module
         timeout-minutes: 70
-        uses: ./.github/actions/cad-occt-modules
+        uses: ./.github/actions/libcad-wasm
 
       - name: Build the viewer
         env:

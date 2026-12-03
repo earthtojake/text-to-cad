@@ -11,14 +11,14 @@ keys, colours, materials and element names, its instances with world matrices, i
 for each part already meshed (a snapshot's) the faces its mesher left without triangles (``unmeshed``) with
 ``BRepCheck``'s verdict on each (``unmeshedCheck``);
 ``GET /api/doc/<id>/part/<key>/face|edge|vertex/<ordinal>`` is what the kernel measures
-of that element, now (cad-occt's, ``_topology_fact``), and, of a model's document, ``made_by``: the
+of that element, now (libcad's, ``_topology_fact``), and, of a model's document, ``made_by``: the
 element's name, the feature that made it, its operation, and the function, file and line of
 that feature's call, asked of the worker that built the document (``provenance``) -- never read
 from a file, so a document served cold, with no live worker that built it, answers null; a file's
 answers no ``made_by``, since a file names no model, whichever model's run wrote it;
 ``GET /api/doc/<id>/volumes[?keys=K,...]`` is every part's facts as a whole (or those named), by key -- its
 volume in cubic millimetres, what its mass is weighed from, its solids and its box in its own frame
-(cad-occt's ``vc_measure``) -- each measured once and kept by its geometry key (``FactCache``), a document's parts
+(libcad's ``cad_measure``) -- each measured once and kept by its geometry key (``FactCache``), a document's parts
 measured together in batches (``Server.measure``). The structure carries the document's mechanism as
 ``kinematics`` (``mechanism.block``). The server binds no listener of its own: these routes are answered in
 process (``route``), through the door alone.
@@ -32,7 +32,7 @@ key).
 
 **A STEP is read in a reader process, held by its bytes.** OCCT's XCAF reader works in many
 times the memory of what it makes and its allocator keeps most of it, so the server never
-parses a ``.step``/``.stp`` itself: a reader process of its own does (``_read_foreign``, cad-occt's read of the
+parses a ``.step``/``.stp`` itself: a reader process of its own does (``_read_foreign``, libcad's read of the
 file's bytes, as every read of a pool's process is: the section below the pools; one
 read per process, the next one started and warm meanwhile) and answers the structure and each
 part's shape bytes, which are all the server keeps. Reads asked while one is under way (a board's
@@ -54,15 +54,15 @@ parses the file, its detail the file and its size, then ``collect`` with ``done`
 the parts' shapes are collected (the reader writes its counts to a file the server reads while it
 waits) -- and nothing once the document is in, or what failed.
 
-**A DXF's still draws what cad-occt reads of it, read in a reader process too** (``drawing``,
+**A DXF's still draws what libcad reads of it, read in a reader process too** (``drawing``,
 ``_read_drawing``): by the reader, or by a helper beside a read under way, by the same rules as a STEP's
-read; its answer is the drawing's JSON (``vc_drawing``) and the file's state, handed to what draws it
+read; its answer is the drawing's JSON (``cad_drawing``) and the file's state, handed to what draws it
 (``render/drawing.py``), and nothing of it is held here.
 
 Meshing runs off the request's thread (``Mesher``), for a snapshot (``mesh_all``) and a part's
 ``unmeshed`` faces: by default on a pool of processes started as an inspection's facts or a snapshot need
 them (never by a build alone, nor by a page, which meshes in itself), and kept warm, each handed one part's
-shape bytes, which it meshes with cad-occt (``_meshed``); or ``inline`` (``CAD_ENGINE_MESH=inline``, a kernel
+shape bytes, which it meshes with libcad (``_meshed``); or ``inline`` (``CAD_ENGINE_MESH=inline``, a kernel
 process's own server), one part after another on one thread, each spread over the kernel's own threads. A
 document's parts go to the pool largest first, by their shape bytes (of face count, bounding diagonal and bytes, the
 bytes predicted a part's mesh time best), each meshed on one thread of its process: a whole document's wall is set
@@ -207,7 +207,7 @@ FACT_PROCESSES_COLD = 2
 
 
 class FactCache:
-    """What the kernel measures of each part as a whole, by geometry key (cad-occt's ``vc_measure``: its volume, how many
+    """What the kernel measures of each part as a whole, by geometry key (libcad's ``cad_measure``: its volume, how many
     solids it has, its box in its own frame; plain numbers, ``Server.facts``). Each is made once by the pool and
     shared by every document and version that holds
     the part, as its tessellation is. Held under the daemon's one memory budget (``size``, each entry
@@ -598,7 +598,7 @@ def _prepared(name: str) -> dict[str, Any]:
 def _timed(shape: Any, parallel: bool) -> tuple[bytes, dict[int, str], float]:
     """One part meshed (a shape, or its ``mesh.shape_bytes``) by the kernel in this process: its buffer, its unmeshed
     faces, and the seconds it took. ``inline`` meshing's, in a kernel process's own thread; a pool's process meshes
-    with cad-occt (``_meshed``)."""
+    with libcad (``_meshed``)."""
     from cad.engine.mesh import mesh_shape
 
     started = time.perf_counter()
@@ -606,19 +606,19 @@ def _timed(shape: Any, parallel: bool) -> tuple[bytes, dict[int, str], float]:
     return found.to_bytes(), found.unmeshed, time.perf_counter() - started
 
 
-# --- what a pool's process answers: cad-occt -------------------------------------------------
+# --- what a pool's process answers: libcad -------------------------------------------------
 #
-# A pool's process -- the reader, its helpers, the meshing pool -- answers through cad-occt (``cad_occt``), the one
+# A pool's process -- the reader, its helpers, the meshing pool -- answers through libcad (``cad._libcad``), the one
 # implementation of what is read from a kernel file or a drawing, which the viewer's page runs too: a document's read,
-# a part's mesh, an element's facts, a part's measures and a DXF's drawing, each from bytes. It imports cad-occt and no kernel; the server
-# never loads cad-occt's library itself (law 3), so a file whose read ends a process natively (OCCT on damaged
-# bytes) costs that process alone, which its pool reports. Every answer is plain data, with cad-occt's refusals
-# made the server's own (``_unread``, ``_element``): no object of cad-occt's crosses into the server.
+# a part's mesh, an element's facts, a part's measures and a DXF's drawing, each from bytes. It imports libcad and no kernel; the server
+# never loads libcad's library itself (law 3), so a file whose read ends a process natively (OCCT on damaged
+# bytes) costs that process alone, which its pool reports. Every answer is plain data, with libcad's refusals
+# made the server's own (``_unread``, ``_element``): no object of libcad's crosses into the server.
 
 
 def no_native_reader(*, load: bool = False) -> str | None:
     """Why this install reads no kernel file natively, in the server's one line, or None where it does. A platform no
-    ``cad-occt`` wheel of its own serves installs the wheel of the page's module alone; a checkout has none before its
+    ``libcad`` wheel of its own serves installs the wheel of the page's module alone; a checkout has none before its
     ``scripts/library.sh`` runs; a library may not load here (another architecture, a system library missing) or be a
     build from an earlier core (another ABI). Then every read of an ``.xbf`` or a STEP, and of a DXF for its still, is
     refused in these words, of the install and never of a file, and the server's start and ``cad doctor`` say it once. The library is found, never
@@ -626,24 +626,24 @@ def no_native_reader(*, load: bool = False) -> str | None:
     and doctor's, loads it in a fresh interpreter of this one's (``_loads``); without it, a load that failed in this
     process (a pool's, as it read) is said."""
     try:
-        import cad_occt
+        import cad._libcad
     except ImportError as error:
-        return f"no native reader of kernel files in this install (cad-occt does not import: {plain(error)})"
-    reason = cad_occt.unavailable() or (_loads(Path(cad_occt.__file__).parent.parent) if load else None)
+        return f"no native reader of kernel files in this install (libcad does not import: {plain(error)})"
+    reason = cad._libcad.unavailable() or (_loads(Path(cad._libcad.__file__).parent.parent) if load else None)
     if reason is None:
         return None
     return (f"no native reader of kernel files in this install ({reason}): the server refuses every read of an .xbf "
             "or a STEP and every still of a DXF, and the viewer's page still reads them itself")
 
 
-# What a fresh interpreter runs to load cad-occt's library (``_loads``), the folder it is imported from last on its
+# What a fresh interpreter runs to load libcad's library (``_loads``), the folder it is imported from last on its
 # path: its one line, or nothing.
-_LOADS = "import sys\nsys.path.append(sys.argv[1])\nimport cad_occt\nprint(cad_occt.unavailable(load=True) or '')"
+_LOADS = "import sys\nsys.path.append(sys.argv[1])\nimport cad._libcad\nprint(cad._libcad.unavailable(load=True) or '')"
 
 
 def _loads(found: Path) -> str | None:
-    """Why cad-occt's library does not load, as a fresh interpreter of this one's finds by loading it
-    (``cad_occt.unavailable(load=True)``), the package found as this process finds it, else in ``found`` (the folder
+    """Why libcad's library does not load, as a fresh interpreter of this one's finds by loading it
+    (``cad._libcad.unavailable(load=True)``), the package found as this process finds it, else in ``found`` (the folder
     this process imported it from), or None where it loads or could not be asked (no process started, or one that took too long): a library
     that ends the process that loads it is said by how that process ended."""
     import subprocess
@@ -657,7 +657,7 @@ def _loads(found: Path) -> str | None:
     if done.returncode == 0:
         return done.stdout.strip().splitlines()[-1] if done.stdout.strip() else None
     lines = [line.strip() for line in done.stderr.splitlines() if line.strip()]
-    return (f"cad-occt's native library ended the process that loaded it "
+    return (f"libcad's native library ended the process that loaded it "
             f"({lines[-1] if lines else f'exit status {done.returncode}'})")
 
 
@@ -667,19 +667,19 @@ class NoNativeReader(ValueError):
 
 
 def _meshed(data: bytes) -> tuple[bytes, dict[int, str], float]:
-    """One part meshed from its shape bytes by cad-occt: its buffer (``mesh_format``'s XBM2), the faces it left
+    """One part meshed from its shape bytes by libcad: its buffer (``mesh_format``'s XBM2), the faces it left
     without triangles with what is said of each (``mesh.Mesh.unmeshed``), and the seconds it took. A pool process's
     job."""
-    import cad_occt
+    import cad._libcad
 
     started = time.perf_counter()
     try:
-        with cad_occt.open_shape(data) as part:
+        with cad._libcad.open_shape(data) as part:
             buffer = part.mesh(0)
             unmeshed = {int(ordinal): said for ordinal, said in json.loads(part.unmeshed(0)).items()}
-    except cad_occt.Unavailable:
+    except cad._libcad.Unavailable:
         raise NoNativeReader(no_native_reader()) from None
-    except cad_occt.Refused as error:
+    except cad._libcad.Refused as error:
         raise RuntimeError(str(error)) from None
     finally:
         if len(data) > GIVE_BACK_BYTES // 8:  # a mesh takes tens of times its part's bytes, all freed by now
@@ -706,14 +706,14 @@ def exit_with_parent() -> None:
 
 def _helper_ready() -> None:
     """A pool process's start (reading, meshing): it exits with its parent (``exit_with_parent``) and imports
-    cad-occt, so its first job waits on nothing."""
+    libcad, so its first job waits on nothing."""
     exit_with_parent()
-    import cad_occt  # noqa: F401
+    import cad._libcad  # noqa: F401
 
 
 def _ready() -> bool:
-    """A meshing process's first job, every process of a warm pool started at once: cad-occt imported."""
-    import cad_occt  # noqa: F401
+    """A meshing process's first job, every process of a warm pool started at once: libcad imported."""
+    import cad._libcad  # noqa: F401
 
     return True
 
@@ -884,7 +884,7 @@ def _triangles(data: bytes) -> int:
 
 
 # Kernel jobs return only serializable values. Daemon request threads never own kernel objects. The parts a pool
-# process holds open in cad-occt, by what it opened (a digest of the shape bytes it was given, never the key it was
+# process holds open in libcad, by what it opened (a digest of the shape bytes it was given, never the key it was
 # asked by: where a file's key claims fail, ``document._checked_keys`` gives several geometries one derived key), the
 # most recent last (``_part``): a part's picks and its measures share one read of its bytes. Each is held with its shape bytes' size: an open part with its facts asked takes about 8.2
 # times its shape bytes resident (measured: 159 MB for 19.4 MB, 80 MB for 9.7 MB), so the parts held are bounded by
@@ -921,14 +921,14 @@ def shape_bytes(shape, **kwargs):
 
 
 def _unread(path: Path, error: Exception) -> ValueError:
-    """cad-occt's refusal of a file (``cad_occt.Refused``, its core's one line) as the server says it, in the words
+    """libcad's refusal of a file (``cad._libcad.Refused``, its core's one line) as the server says it, in the words
     and the type the engine's own reader said it in (``document.NoXbf``, a refusal of the caller's input, its module
     the standard library's alone; ``document._read``), and a document of another format as the engine's reader
     refuses it (``document.DocumentCompatibilityError``, in ``document.unsupported``'s words): what a page and
-    ``cad inspect`` show. A refusal of the install (``cad_occt.Unavailable``) is said of it, never of the file."""
-    import cad_occt
+    ``cad inspect`` show. A refusal of the install (``cad._libcad.Unavailable``) is said of it, never of the file."""
+    import cad._libcad
 
-    if isinstance(error, cad_occt.Unavailable):
+    if isinstance(error, cad._libcad.Unavailable):
         return NoNativeReader(no_native_reader())
     said = str(error)
     if said.startswith("cannot read the xbf: it was written in "):  # a document of another format: the engine's words
@@ -951,7 +951,7 @@ def _unread(path: Path, error: Exception) -> ValueError:
 
 
 def _as_loaded(found: dict[str, Any], path: Path, version: tuple[str, int]) -> dict[str, Any]:
-    """cad-occt's structure of a file (``vc_structure``) as ``document.Loaded.structure()`` writes it: its name, where
+    """libcad's structure of a file (``cad_structure``) as ``document.Loaded.structure()`` writes it: its name, where
     the file lives and the state read (``path``, ``version``) and its units first, then the rest in the core's order,
     which is the engine's; without the tessellation (the server's own, ``mesh_format.TESSELLATION``) and without the
     build closure, which the server reads from an ``.xbf``'s head (``_closed``)."""
@@ -963,9 +963,9 @@ def _as_loaded(found: dict[str, Any], path: Path, version: tuple[str, int]) -> d
 
 
 def _read_document(path: str) -> tuple:
-    """An ``.xbf`` read by cad-occt: its structure (``_as_loaded``), its version (the file's state, as it was when its
+    """An ``.xbf`` read by libcad: its structure (``_as_loaded``), its version (the file's state, as it was when its
     bytes were read), each part's shape bytes by key, and each key's name. A reader process's job."""
-    import cad_occt
+    import cad._libcad
 
     where = Path(path).resolve()
     stat = where.stat()
@@ -973,28 +973,28 @@ def _read_document(path: str) -> tuple:
     shapes: dict[str, bytes] = {}
     names: dict[str, str] = {}
     try:
-        with cad_occt.open(data, format="xbf", stem=where.stem) as doc:
+        with cad._libcad.open(data, format="xbf", stem=where.stem) as doc:
             found = json.loads(doc.structure())
             for prototype in found["prototypes"]:
                 shapes[prototype["key"]] = doc.shape_bytes(prototype["index"])
                 names[prototype["key"]] = prototype["name"]
-    except cad_occt.Refused as error:
+    except cad._libcad.Refused as error:
         raise _unread(where, error) from None
     version = (stamp(stat), stat.st_size)
     return _as_loaded(found, where, version), version, shapes, names
 
 
 def _part(key: str, data: bytes) -> Any:
-    """Part ``key`` opened in cad-occt from its shape bytes, held for the next fact of the same bytes: the bytes
+    """Part ``key`` opened in libcad from its shape bytes, held for the next fact of the same bytes: the bytes
     identify it, not the key, so one key asked of two geometries answers each its own. ``PARTS_HELD`` parts and
     ``PARTS_BYTES`` of their shape bytes at most, the oldest let go first, and only this one under memory pressure."""
-    import cad_occt
+    import cad._libcad
 
     global _PRESSURE
     opened = hashlib.blake2b(data, digest_size=16).digest()  # what it is, whatever key it was asked by
     found = _PARTS.get(opened)
     if found is None:
-        found = _PARTS[opened] = (cad_occt.open_shape(data), len(data))
+        found = _PARTS[opened] = (cad._libcad.open_shape(data), len(data))
     _PARTS.move_to_end(opened)
     if _PRESSURE is None:
         _PRESSURE = Pressure.from_environment()
@@ -1018,17 +1018,17 @@ def _let_go_parts() -> None:
 
 
 def _topology_fact(key: str, data: bytes, method: str, args: tuple) -> Any:
-    """What cad-occt measures of a part from its shape bytes: one element's facts (``method`` face, edge or vertex,
+    """What libcad measures of a part from its shape bytes: one element's facts (``method`` face, edge or vertex,
     ``args`` its ordinal) or the part's as a whole (``measured``), as plain data. An ordinal past the part's elements
     is a ``KeyError`` saying so; another refusal a ``RuntimeError``. A pool process's job."""
-    import cad_occt
+    import cad._libcad
 
     try:
         part = _part(key, data)
         answer = part.measure(0) if method == "measured" else part.fact(0, method, *args)
-    except cad_occt.Unavailable:
+    except cad._libcad.Unavailable:
         raise NoNativeReader(no_native_reader()) from None
-    except cad_occt.Refused as error:
+    except cad._libcad.Refused as error:
         said = str(error)
         raise (KeyError(said) if said.startswith("the part has no ") else RuntimeError(said)) from None
     return json.loads(answer)
@@ -1062,7 +1062,7 @@ def _held(key: str) -> str:
 
 
 def _measured(batch: list[tuple[str, bytes]]) -> list[tuple[str, dict[str, Any]]]:
-    """A batch of parts, each measured as a whole from its shape bytes by cad-occt (``vc_measure``): a pool
+    """A batch of parts, each measured as a whole from its shape bytes by libcad (``cad_measure``): a pool
     process's job, one per batch of a document's parts (``Server.measure``). A part the process holds open (its
     picks') is measured from that read, its faces' boxes made once."""
     return [(key, _topology_fact(key, data, "measured", ())) for key, data in batch]
@@ -1117,13 +1117,13 @@ def _import_counts(path: str | None) -> dict[str, int] | None:
 
 
 def _read_foreign(path: str, digest: str, progress: str | None = None) -> dict[str, Any]:
-    """A STEP read into a document by cad-occt in a reader process (the module docstring): its structure
+    """A STEP read into a document by libcad in a reader process (the module docstring): its structure
     (``_as_loaded``), named by the file's stem where its file names it by none (several free shapes), each part's
-    shape bytes by a key made from the file's bytes and the part's label (``step-<digest>-<entry>``: cad-occt keys
+    shape bytes by a key made from the file's bytes and the part's label (``step-<digest>-<entry>``: libcad keys
     each part so from the bytes it read, which must be the bytes ``digest`` was made of), the seconds the read took
     and the process that made it. A reader process's job. ``progress``: where it says how many parts it has
     collected (``_ImportProgress``)."""
-    import cad_occt
+    import cad._libcad
 
     started = time.perf_counter()
     where = Path(path).resolve()
@@ -1132,14 +1132,14 @@ def _read_foreign(path: str, digest: str, progress: str | None = None) -> dict[s
     report = _ImportProgress(progress)
     shapes: dict[str, bytes] = {}
     try:
-        with cad_occt.open(data, format="step", stem=where.stem) as doc:
+        with cad._libcad.open(data, format="step", stem=where.stem) as doc:
             found = json.loads(doc.structure())
             prototypes = found["prototypes"]
             report.say(0, len(prototypes))
             for index, prototype in enumerate(prototypes, 1):
                 shapes[prototype["key"]] = doc.shape_bytes(prototype["index"])
                 report.say(index, len(prototypes), final=index == len(prototypes))
-    except cad_occt.Refused as error:
+    except cad._libcad.Refused as error:
         raise _unread(where, error) from None
     if any(not key.startswith(f"step-{digest[:20]}-") for key in shapes):
         raise ValueError(f"{where} changed while it was read; read it again")
@@ -1151,20 +1151,20 @@ def _read_foreign(path: str, digest: str, progress: str | None = None) -> dict[s
 
 
 def _read_drawing(path: str) -> tuple[bytes, dict[str, tuple[int, int]]]:
-    """A DXF drawn by cad-occt (``vc_drawing``: its modelspace flattened, schema 4, JSON, the bytes as the core wrote
+    """A DXF drawn by libcad (``cad_drawing``: its modelspace flattened, schema 4, JSON, the bytes as the core wrote
     them) and the file's state when its bytes were read (``formats.files_of``'s, by its path): what a still of it draws
     (``render/drawing.py``). A reader process's job (``Server.drawing``). A file the core does not read as a DXF is a
     ``formats.FormatError`` in its one line; a refusal of the install is said of it (``NoNativeReader``)."""
-    import cad_occt
+    import cad._libcad
 
     where = Path(path).resolve()
     stat = where.stat()
     data = where.read_bytes()
     try:
-        with cad_occt.open(data, format="dxf") as drawing:
+        with cad._libcad.open(data, format="dxf") as drawing:
             payload = drawing.drawing()
-    except cad_occt.Refused as error:
-        if isinstance(error, cad_occt.Unavailable):
+    except cad._libcad.Refused as error:
+        if isinstance(error, cad._libcad.Unavailable):
             raise NoNativeReader(no_native_reader()) from None
         from cad.engine.formats import FormatError
 
@@ -1645,7 +1645,7 @@ class Server:
                       {prototype["key"]: prototype["name"] for prototype in structure["prototypes"]})
 
     def drawing(self, path: Path | str) -> tuple[bytes, dict[str, tuple[int, int]]]:
-        """The DXF at ``path`` drawn by cad-occt in a reader process (``_read_drawing``), as a STEP is read: by the
+        """The DXF at ``path`` drawn by libcad in a reader process (``_read_drawing``), as a STEP is read: by the
         reader, or beside a read under way by a helper (``_reading``). Its drawing's JSON and the file's state read,
         for a still of it (``render/drawing.py``); nothing is kept here."""
         path = Path(path)
@@ -2051,7 +2051,7 @@ class Server:
             return set(self.watchers) | self.synced.keys()
 
     def element(self, key: str, data: bytes, method: str, args: tuple = ()) -> Any:
-        """What cad-occt measures of a part from its shape bytes (``_topology_fact``): in a pool process, in its
+        """What libcad measures of a part from its shape bytes (``_topology_fact``): in a pool process, in its
         ``FACT`` queue ahead of every mesh waiting, for the daemon's server (no kernel work in its threads); in this
         process for a server of its own (a still's, a test's)."""
         if self.isolated:
@@ -2062,7 +2062,7 @@ class Server:
 
     def measure(self, doc: Served, keys: Any = None, *, wait: bool = True,
                 counted: Callable[[int, int, str], None] | None = None) -> dict[str, Any]:
-        """Each part's facts as a whole (cad-occt's ``vc_measure``: its volume, solids and box in its own
+        """Each part's facts as a whole (libcad's ``cad_measure``: its volume, solids and box in its own
         frame), by its key: of ``keys`` of ``doc``, else of every part it holds. From the memo by
         geometry key (``facts``); a part no one measures yet is measured now, the document's together
         in batches of about ``FACT_BYTES`` of shape bytes (``_batches``; at most ``FACT_PROCESSES_COLD``

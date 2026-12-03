@@ -1,5 +1,5 @@
-"""Every still drawn by cad-occt's software renderer (``cad_occt.render``: ``vc_render`` in its
-``include/viewcore.h``), in the process that asks for it: no OpenGL, no display, no other process.
+"""Every still drawn by libcad's software renderer (``cad._libcad.render``: ``cad_render`` in its
+``include/libcad.h``), in the process that asks for it: no OpenGL, no display, no other process.
 
 ``CoreScene`` is ``occt.Scene`` drawn: the same decisions -- what ``show`` shows (``Scene.plan``), the camera ``frame``
 fits (``Scene.aim`` keeps it), the clip's plane and its caps' colours (``clip.cut``, ``clip.cap_colour``), the grid's
@@ -153,13 +153,13 @@ def _linear(value: Any) -> list[float]:
 
 
 def render(scene: dict[str, Any], payloads: list[bytes]) -> tuple[bytes, float]:
-    """``scene`` drawn by cad-occt's renderer, its payloads in order: the picture's bytes as its ``format`` asks, and
+    """``scene`` drawn by libcad's renderer, its payloads in order: the picture's bytes as its ``format`` asks, and
     the seconds it drew for."""
-    import cad_occt
+    import cad._libcad
 
     started = time.perf_counter()
     scene = {**scene, "payloads": [len(data) for data in payloads]}
-    data = cad_occt.render(json.dumps(scene, separators=(",", ":")), b"".join(payloads))
+    data = cad._libcad.render(json.dumps(scene, separators=(",", ":")), b"".join(payloads))
     return data, time.perf_counter() - started
 
 
@@ -594,9 +594,9 @@ def _look_environment(payloads: _Payloads) -> dict[str, Any]:
 
 #: The light the renderer makes of the look's environment, kept between processes in the cache folder
 #: (``cache_dir() / "stills" / "light-<name>.env"``): the environment's cube map and each specular texel the stills
-#: have baked of it, as cad-occt keeps it (its ``"environment"`` format). A process that reads it back neither decodes
+#: have baked of it, as libcad keeps it (its ``"environment"`` format). A process that reads it back neither decodes
 #: the image nor makes the cube map, and bakes only the texels no still asked for before; what it draws is the same.
-#: Named by the digest of what it is made from: cad-occt (``stills._reader``), the image and the code that decodes it,
+#: Named by the digest of what it is made from: libcad (``stills._reader``), the image and the code that decodes it,
 #: and ``LIGHT``'s own number. One is kept: a new one written removes the others.
 LIGHT = 1
 _LIGHT_GUARD = threading.Lock()

@@ -5,7 +5,7 @@ A page of [the engine's documentation](README.md). A name in bold in parentheses
 ## Viewer exports
 
 The browser's Export action writes the displayed document in the page itself, by the view core
-(`@cad/core`'s `createViewCoreExports`, cad-occt's module): a kernel document -- a STEP, a model's `.xbf`, a model
+(`@cad/core`'s `createViewCoreExports`, libcad's module): a kernel document -- a STEP, a model's `.xbf`, a model
 held by its id -- as STEP, STL, 3MF and GLB, and an `.xbf` as its own bytes (`original`). Its source is the file's
 bytes the page read, nothing else: no part, no pose, and nothing of the view -- selection, visibility, Clip, Explode,
 Preview -- is an input. A posed or partial file is a function in the model's code. The viewer service runs no export
@@ -44,13 +44,13 @@ changed or new one fails in one line naming the folder and its mode.
   once some are written: the earlier files stay, and the error says which were written and which not
   (`export.ExportIncomplete`, told by its cause's type), an export that failed (exit 1), never a
   refusal. An export runs in the calling process, which reads the file: a STEP, an STL, a 3MF or a
-  GLB of an `.xbf` or a STEP at the default mesh, and nothing drawn, is written by cad-occt there
+  GLB of an `.xbf` or a STEP at the default mesh, and nothing drawn, is written by libcad there
   (`api._by_occt`: the same bytes as the kernel's writers); every other export by the kernel's
   writers (`worker._export`) -- in the calling process where it holds the kernel, else in a process
   of the kernel's environment (`api._by_kernel`, `cad._internal.operation`'s `export` job: for the
   `cad` command, the installation's base).
 - **A mesh file is a source of the other mesh kinds**: `cad export part.stl part.3mf`, any
-  pair of GLB, STL and 3MF either way. cad-occt's core converts it whole (`cad_occt.convert`, from
+  pair of GLB, STL and 3MF either way. libcad's core converts it whole (`cad._libcad.convert`, from
   `export.prepare`): it reads the file as a document of its own kind -- triangles, with the parts,
   names, colours and placements its format carries, each part's mesh the file's own (never meshed
   again, never cached) -- and writes it with the same STL, 3MF and GLB writers a document's

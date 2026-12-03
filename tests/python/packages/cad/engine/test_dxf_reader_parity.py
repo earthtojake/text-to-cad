@@ -1,8 +1,8 @@
-"""cad-occt's DXF reader (vc_drawing, schema 4) held to ezdxf on drawings this test writes: to ezdxf's own path of each
+"""libcad's DXF reader (cad_drawing, schema 4) held to ezdxf on drawings this test writes: to ezdxf's own path of each
 curve. (It held the core to the viewer's pane's earlier payload too, ezdxf's drawing add-on's, until the pane drew by
 the core and that payload was gone.)
 
-The drawings: cad-occt's DXF fixtures (``packages/cad-occt/tools/dxf_fixtures.py``, one per family of what a DXF holds,
+The drawings: libcad's DXF fixtures (``packages/libcad/tools/dxf_fixtures.py``, one per family of what a DXF holds,
 written by ezdxf), a drawing cad's own DXF export writes (lines, arcs, circles, ellipses, splines: ``export.dxf._emit``)
 and an engineering sheet's (``eng_drawing._render_sheet``: dimensions, leaders, text, linetypes).
 
@@ -28,10 +28,10 @@ from tests.python.support.paths import add_repo_path
 
 add_repo_path("packages/cad/src")
 
-import cad_occt  # noqa: E402
+import cad._libcad  # noqa: E402
 
 REPO = Path(__file__).resolve().parents[5]
-FIXTURES = REPO / "packages" / "cad-occt" / "tools" / "dxf_fixtures.py"
+FIXTURES = REPO / "packages" / "libcad" / "tools" / "dxf_fixtures.py"
 BAR = 1e-3  # of the drawing's size
 
 # Where the core departs from ezdxf on purpose: (drawing, entity kind, the check it is excused from: "paths", against
@@ -165,7 +165,7 @@ class DxfReaderParity(unittest.TestCase):
         paths += [cls.folder / "export.dxf", cls.folder / "sheet.dxf"]
         cls.drawings = {}
         for path in paths:
-            with cad_occt.open(path.read_bytes(), format="dxf") as drawing:
+            with cad._libcad.open(path.read_bytes(), format="dxf") as drawing:
                 core = json.loads(drawing.drawing())
             cls.drawings[path.stem] = (core, path)
 

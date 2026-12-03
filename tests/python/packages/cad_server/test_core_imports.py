@@ -167,7 +167,7 @@ MARKED = {"macOS arm64": "(sys_platform == 'darwin' and platform_machine == 'arm
 # The library's required dependencies, as modules, which any of its code may import.
 REQUIRED = {"numpy"}
 # The library's packages that are neither an integration nor a document type: the engine and the internals.
-INFRASTRUCTURE = {"engine", "_internal"}
+INFRASTRUCTURE = {"engine", "_internal", "_libcad"}
 # Its top-level modules: the registry, the shared result types, and @eng_drawing (open: a future pdf type).
 MODULES = {"registry", "results", "eng_drawing"}
 

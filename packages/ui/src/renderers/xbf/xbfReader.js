@@ -21,7 +21,7 @@ export const openingProgress = file => {
  * `previous`, so only the parts the edit changed are meshed and every other keeps its buffer and the geometry built
  * over it. A preview is read with the document's parts and the preview's before it, and with the document's word on
  * its parameters (it has none of its own). Its value is `{ document, scene }`, released by `releaseXbf`.
- * @param {import("@cad/core/lib/xbf/viewCore.js").ViewCore} core
+ * @param {import("@cad/core/lib/xbf/libcad.js").ViewCore} core
  * @returns {import("../workspace/document.js").DocumentReader<{ document: object, scene: object }>}
  */
 export function xbfReader(core) {

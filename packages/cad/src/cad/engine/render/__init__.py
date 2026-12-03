@@ -1,4 +1,4 @@
-"""cad's stills, every one drawn by cad-occt's software renderer (``cad_occt.render``) in the
+"""cad's stills, every one drawn by libcad's software renderer (``cad._libcad.render``) in the
 process that asks for it: an engine document from the engine's own meshes (the XBM buffers ``mesh.py``
 writes), a file no document (a mesh file, a robot) from the buffers its reader made (``formats/``), and a
 DXF as a drawing. ``cad snapshot`` draws every kind through it; no OpenGL, no display, no render process.

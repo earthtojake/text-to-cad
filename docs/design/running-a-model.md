@@ -229,7 +229,7 @@ Python.
 
 Every other process of the engine's that loads the kernel runs the base's Python (`places.kernel`,
 which the distribution makes as `places.KERNEL`): a model's worker but one in its script's own Python, the
-process of a command that exports, inspects, checks or draws a file, and the meshing and reading pools (which load cad-occt's
+process of a command that exports, inspects, checks or draws a file, and the meshing and reading pools (which load libcad's
 library, the base's as cad requires it, and no kernel: **The readers**), whose spawned
 processes start on the base's own import path, which the marker records (`serve._spawn_in`). **It is made on
 first need**, for any cad of its release: a release just installed, or a base that was removed. The viewer starts and

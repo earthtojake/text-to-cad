@@ -10,7 +10,7 @@ resolution-markers = [
 [manifest]
 members = [
     "cad",
-    "cad-occt",
+    "libcad",
 ]
 
 [manifest.dependency-groups]
@@ -136,7 +136,7 @@ name = "cad"
 version = "0.11.22"
 source = { editable = "packages/cad" }
 dependencies = [
-    { name = "cad-occt" },
+    { name = "libcad" },
     { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
     { name = "numpy", version = "2.5.5", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
     { name = "pillow" },
@@ -190,7 +190,7 @@ requires-dist = [
     { name = "bpy", marker = "(python_full_version == '3.13.*' and platform_machine == 'arm64' and sys_platform == 'darwin' and extra == 'blender') or (python_full_version == '3.13.*' and platform_machine == 'x86_64' and sys_platform == 'linux' and extra == 'blender') or (python_full_version == '3.13.*' and sys_platform == 'win32' and extra == 'blender')", specifier = "==5.2.3" },
     { name = "build123d", marker = "extra == 'build123d'", specifier = ">=0.13.0,<0.14" },
     { name = "cad-ccx", marker = "extra == 'calculix'", specifier = "==2.23.0" },
-    { name = "cad-occt", editable = "packages/cad-occt" },
+    { name = "libcad", editable = "packages/libcad" },
     { name = "cadquery-ocp-novtk", marker = "extra == 'build123d'", specifier = ">=8.0,<8.1" },
     { name = "coacd", marker = "(platform_machine == 'arm64' and sys_platform == 'darwin' and extra == 'coacd') or (platform_machine == 'aarch64' and sys_platform == 'linux' and extra == 'coacd') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra == 'coacd') or (platform_machine == 'AMD64' and sys_platform == 'win32' and extra == 'coacd')", specifier = ">=1.0.14,<1.1" },
     { name = "ezdxf", marker = "extra == 'build123d'" },
@@ -227,8 +227,8 @@ wheels = [
 ]
 
 [[package]]
-name = "cad-occt"
-source = { editable = "packages/cad-occt" }
+name = "libcad"
+source = { editable = "packages/libcad" }
 
 [[package]]
 name = "cadquery-ocp-novtk"

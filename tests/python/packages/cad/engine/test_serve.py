@@ -458,7 +458,7 @@ class InspectionReadTest(unittest.TestCase):
         self.server = Server(mesh_mode="inline", http_factory=listener)
         self.server.start()
         self.addCleanup(self.server.stop)
-        # cad-occt's measure, standing in (``serve._topology_fact``, in this process for a server of its own): a part
+        # libcad's measure, standing in (``serve._topology_fact``, in this process for a server of its own): a part
         # measured as a whole, each counted.
         self.kernel = kernel = mock.Mock(side_effect=kernel_facts)
 

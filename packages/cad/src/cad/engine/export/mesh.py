@@ -7,7 +7,7 @@ patch, its exports and a snapshot it draws all take a key's buffer from there, s
 the build meshed for the viewer is not meshed again for a GLB. An export's own tolerance or angle
 (``View.tolerance``, ``View.angle``: a GLB's, an STL's or a 3MF's) meshes each part again to within it,
 for that file alone: the cache holds the engine's tolerance and nothing else. A source that holds its
-parts' meshes already (``Source.meshes``: cad-occt's reference conversion of a mesh file) is not meshed,
+parts' meshes already (``Source.meshes``: libcad's reference conversion of a mesh file) is not meshed,
 and nothing is cached.
 
 A part's look, per triangle group: its painted faces' colours and materials, and its own

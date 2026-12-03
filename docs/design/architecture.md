@@ -16,14 +16,14 @@ ezdxf (build123d's own DXF library, which the DXF export writes and checks a dra
 holds each extra's list (law 3). The application serves the built
 viewer's one page on that listener, every document at `/<id>`. Document routes run in
 process, with no network relay: they send a document's files, and the page reads every one -- a model's `.xbf`, a
-STEP -- itself, with cad-occt's WebAssembly module beside it (`vc_open_step`, `vc_open_xbf`), and writes its exports
+STEP -- itself, with libcad's WebAssembly module beside it (`cad_open_step`, `cad_open_xbf`), and writes its exports
 there too (**Exports**). A command's kernel reads, a DXF's read for its still, topology, poses and meshes run in
-reader/mesh subprocesses of that command's, through cad-occt's library (**The readers**). The viewer's own process
-imports no kernel and loads no cad-occt library, and of the processes it starts only one loads that library: the
+reader/mesh subprocesses of that command's, through libcad's library (**The readers**). The viewer's own process
+imports no kernel and loads no libcad library, and of the processes it starts only one loads that library: the
 fresh interpreter that checks, once at its start, that the library loads on this install (`serve.no_native_reader`,
 which says it once where it does not). Its installation may have no kernel
 (the wheel's core), and every process that loads the kernel -- a model's worker, a command that exports, inspects,
-checks or draws a file -- or cad-occt's library -- the meshing and reading pools -- runs in an environment that has
+checks or draws a file -- or libcad's library -- the meshing and reading pools -- runs in an environment that has
 it (**Running a
 model**): the base, or the Python a script was run with, for that script's worker. If Python cannot
 start those processes (on Windows, a loader refusing `_multiprocessing.pyd`), they die as they start in

@@ -60,9 +60,9 @@ and assets, so the app does not scan another package's source.
 - **Document boundary**: everything renders from the file. A model and an `.xbf` render from their `.xbf`, a
   STEP from its own bytes, each read through the viewer
   (`GET /api/documents?path=`, then `GET /api/documents/<id>/file?name=`, [docs/backend.md](docs/backend.md))
-  and read in the page by the view core (`@cad/core`'s `lib/xbf/viewCore.js`: the WebAssembly module
-  `packages/cad-occt` builds, beside the page at `/cad-occt/`, which cad's server serves from the cad-occt package;
-  this build writes a copy into its `cad-occt/`, `scripts/viewcoreAssets.mjs`, for what serves the build itself, the
+  and read in the page by the view core (`@cad/core`'s `lib/xbf/libcad.js`: the WebAssembly module
+  `packages/libcad` builds, beside the page at `/libcad/`, which cad's server serves from the libcad package;
+  this build writes a copy into its `libcad/`, `scripts/libcadAssets.mjs`, for what serves the build itself, the
   share service and the dev server, and cad's wheel leaves it out), which derives the
   structure (names, colours, materials, the mechanism) and one buffer per part -- and every other
   format from its own bytes or what the server resolved from them. The viewer never

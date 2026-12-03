@@ -1,6 +1,6 @@
 /**
  * 2D drawing rendering, shared by the viewer's DXF pane and the headless
- * snapshot bundle. A drawing in (the view core's `vc_drawing`, `drawingDocument.js`), Canvas 2D out.
+ * snapshot bundle. A drawing in (the view core's `cad_drawing`, `drawingDocument.js`), Canvas 2D out.
  *
  * Nothing here knows what DXF is: the view core already flattened the file into
  * primitives, and this is the half that turns those primitives into pixels.

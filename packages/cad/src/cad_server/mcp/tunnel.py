@@ -33,7 +33,7 @@ own ``etag``; a preview's ``.xbf``, which the engine holds in memory, a part at 
 each part named by its token. The page checks each part's ``etag`` against its first's: a body that changed between
 two parts is read again.
 
-The view core's files (``/cad-occt/``: its manifest, its WebAssembly module, which reads every model, ``.xbf``
+The view core's files (``/libcad/``: its manifest, its WebAssembly module, which reads every model, ``.xbf``
 and STEP in the page and draws every DXF, and the texts that go with it) are files of the viewer's build, which the
 router serves beside its page as it serves the web viewer's (``CadApp._serve_dist``): the CAD app's page reads them
 through the call as it reads the API, the module a range at a time as any long body, and keeps the module itself.
@@ -54,7 +54,7 @@ _API_PREFIX = "/api/"
 # Beside the API, the CAD app's module (``GET /app``), which a card's shell loads through its host.
 _APP_ROUTE = "/app"
 # And the view core's files, the viewer's build's beside its page (the module docstring).
-_VIEW_CORE_PREFIX = "/cad-occt/"
+_VIEW_CORE_PREFIX = "/libcad/"
 # The routes whose effect belongs to the host: a view copies through its host's frame, never
 # through the server's clipboard. (The page's link, ``local/link``, is the card's too: its Copy link.)
 _HOST_EFFECT_ROUTES = frozenset({"/api/local/clipboard"})

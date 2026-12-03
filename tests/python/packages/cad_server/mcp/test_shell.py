@@ -59,13 +59,13 @@ class ShellTest(unittest.TestCase):
 
 
     def test_the_view_core_reaches_the_card_through_its_call_a_range_at_a_time(self) -> None:
-        # The view core of the viewer's build (its ``cad-occt/``), its module longer than one reply carries.
+        # The view core of the viewer's build (its ``libcad/``), its module longer than one reply carries.
         module = bytes(range(256)) * (5 * 1024 * 1024 // 256 + 3)  # repetitive: it compresses, as a module does
         build = Path(self.page) / "viewer"
-        folder = build / "cad-occt"
+        folder = build / "libcad"
         folder.mkdir(parents=True)
         (build / "index.html").write_text("<!doctype html>", encoding="utf-8")
-        name = f"cad-occt.{hashlib.sha256(module).hexdigest()[:16]}.wasm"
+        name = f"libcad.{hashlib.sha256(module).hexdigest()[:16]}.wasm"
         (folder / name).write_bytes(module)
         (folder / "manifest.json").write_text(json.dumps({"module": {"wasm": name, "sha256": hashlib.sha256(module).hexdigest(),
                                                                      "bytes": len(module)}}), encoding="utf-8")
@@ -74,7 +74,7 @@ class ShellTest(unittest.TestCase):
         # The router's own files of the viewer's build, which it serves the web viewer's page and the card alike.
         self.app.dist_dir = os.path.abspath(build)
         tunnel = self.tunnel()
-        manifest = tunnel.serve(method="GET", url="http://cad.invalid/cad-occt/manifest.json",
+        manifest = tunnel.serve(method="GET", url="http://cad.invalid/libcad/manifest.json",
                                 headers={"Range": f"bytes=0-{tunnel_max() - 1}"}, body=b"")
         self.assertEqual(manifest["status"], 200, manifest)
         self.assertEqual(json.loads(base64.b64decode(manifest["body"]))["module"],
@@ -83,7 +83,7 @@ class ShellTest(unittest.TestCase):
         parts, offset, etag = [], 0, None
         while offset < len(module):
             last = min(len(module), offset + tunnel_max()) - 1
-            part = tunnel.serve(method="GET", url=f"http://cad.invalid/cad-occt/{name}",
+            part = tunnel.serve(method="GET", url=f"http://cad.invalid/libcad/{name}",
                                 headers={"Range": f"bytes={offset}-{last}"}, body=b"")
             self.assertEqual(part["status"], 206, part["headers"])
             self.assertEqual(part["headers"]["content-type"], "application/wasm")
@@ -100,20 +100,20 @@ class ShellTest(unittest.TestCase):
         self.assertEqual(len(parts), 2)
         self.assertEqual(b"".join(parts), module)
         for text in ("NOTICE.txt", "LICENSE_LGPL_21.txt", "OCCT_LGPL_EXCEPTION.txt"):
-            answer = tunnel.serve(method="GET", url=f"http://cad.invalid/cad-occt/{text}", headers={}, body=b"")
+            answer = tunnel.serve(method="GET", url=f"http://cad.invalid/libcad/{text}", headers={}, body=b"")
             self.assertEqual((answer["status"], base64.b64decode(answer["body"])),
                              (200, (folder / text).read_bytes()), text)
-        for refused in ("cad-occt.wasm", "missing.wasm", "../index.html", "sub/cad-occt.wasm", ".hidden"):
-            answer = tunnel.serve(method="GET", url=f"http://cad.invalid/cad-occt/{refused}", headers={}, body=b"")
+        for refused in ("libcad.wasm", "missing.wasm", "../index.html", "sub/libcad.wasm", ".hidden"):
+            answer = tunnel.serve(method="GET", url=f"http://cad.invalid/libcad/{refused}", headers={}, body=b"")
             self.assertEqual(answer["status"], 404, refused)
-        self.assertEqual(tunnel.serve(method="POST", url=f"http://cad.invalid/cad-occt/{name}", headers={}, body=b"")["status"], 405)
+        self.assertEqual(tunnel.serve(method="POST", url=f"http://cad.invalid/libcad/{name}", headers={}, body=b"")["status"], 405)
 
     def test_without_a_module_the_card_s_view_core_is_not_found(self) -> None:
         build = Path(self.page) / "bare"
         build.mkdir()
         (build / "index.html").write_text("<!doctype html>", encoding="utf-8")
         self.app.dist_dir = os.path.abspath(build)
-        answer = self.tunnel().serve(method="GET", url="http://cad.invalid/cad-occt/manifest.json", headers={}, body=b"")
+        answer = self.tunnel().serve(method="GET", url="http://cad.invalid/libcad/manifest.json", headers={}, body=b"")
         self.assertEqual(answer["status"], 404)
 
 

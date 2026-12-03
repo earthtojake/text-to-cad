@@ -218,8 +218,8 @@ A 2D drawing is read in the PAGE, as a kernel document is: the server derives no
 file, is 400, and a missing file 404), reads its bytes
 (`GET /api/documents/<id>/file?name=`, the version they are in `x-cad-version` and their `etag`, as a kernel
 document's), and follows its next version on the event stream; the view core in the page draws them
-(cad-occt's `vc_open_dxf` and `vc_drawing`, schema 4: `@cad/core`'s `lib/drawing2d/drawingDocument.js`). The
-drawing's shape is cad-occt's to define (its `include/viewcore.h`): coordinates in modelspace, y up; `color: null`
+(libcad's `cad_open_dxf` and `cad_drawing`, schema 4: `@cad/core`'s `lib/drawing2d/drawingDocument.js`). The
+drawing's shape is libcad's to define (its `include/libcad.h`): coordinates in modelspace, y up; `color: null`
 the default pen; five primitive shapes and `text`, each string laid out by the core's own font metrics; and
 `skipped`, what the drawing holds and does not draw. No route draws a drawing on the server: its `drawing` is a 404
 naming the routes a DXF has.

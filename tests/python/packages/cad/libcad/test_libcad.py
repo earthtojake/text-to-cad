@@ -1,0 +1,883 @@
+"""cad._libcad, the package as a wheel installs it, against its native library: every call, refusals, threads; and a
+DXF's drawing (``Drawings``), on DXF texts the tests write here, ASCII and binary.
+
+Run by scripts/test/test-libcad.sh with the installed wheel on the path. The fixtures are built here, in a folder
+of their own, by this checkout's engine (two of the core's fixture models, each as .xbf and as STEP), or, where
+CAD_OCCT_FIXTURES names a folder, read from it (MODEL.xbf and MODEL.step, as packages/libcad/tools/fixtures.sh
+writes them): a platform with no engine of its own tests its wheel on Linux's (.github/workflows/libcad.yml).
+"""
+from __future__ import annotations
+
+import gc
+import hashlib
+import json
+import math
+import os
+import struct
+import shutil
+import subprocess
+import sys
+import tempfile
+import textwrap
+import threading
+import unittest
+from pathlib import Path
+from unittest import mock
+
+import cad._libcad
+
+REPO = Path(__file__).resolve().parents[5]
+FIXTURES = REPO / "packages" / "libcad" / "tools" / "fixtures"
+MODELS = ("solid", "fixture")
+THREADS = 8
+
+
+def answers(doc: cad._libcad.Document) -> list[bytes]:
+    """Everything a document answers, in one order: its structure, each part's every answer, its exports."""
+    structure = doc.structure()
+    out = [structure]
+    for part in range(len(json.loads(structure)["prototypes"])):
+        out += [doc.shape_bytes(part), doc.mesh(part), doc.unmeshed(part), doc.elements(part), doc.groups(part),
+                doc.measure(part), doc.fact(part, "face", 1), doc.fact(part, "edge", 1), doc.fact(part, "vertex", 1)]
+    out += [doc.export(format) for format in ("step", "stl", "3mf", "glb")]
+    return out
+
+
+def foreign_step(path: Path, roots: int) -> None:
+    """A STEP another program writes (OCCT's XCAF writer, as is): a box and a pin, named (one name not ASCII) and
+    coloured, an assembly placing each by a rotation about a slanted axis, placed twice by the root, one component
+    coloured its own; with ``roots`` 2, a second free part beside it."""
+    from OCP.BRepPrimAPI import BRepPrimAPI_MakeBox, BRepPrimAPI_MakeCylinder
+    from OCP.gp import gp_Ax1, gp_Dir, gp_Pnt, gp_Trsf, gp_Vec
+    from OCP.Quantity import Quantity_Color, Quantity_TOC_RGB
+    from OCP.STEPCAFControl import STEPCAFControl_Writer
+    from OCP.STEPControl import STEPControl_AsIs
+    from OCP.TCollection import TCollection_ExtendedString
+    from OCP.TDataStd import TDataStd_Name
+    from OCP.TDocStd import TDocStd_Document
+    from OCP.TopLoc import TopLoc_Location
+    from OCP.XCAFDoc import XCAFDoc_ColorSurf, XCAFDoc_DocumentTool
+
+    def placed(angle, axis, move):
+        turn, shift = gp_Trsf(), gp_Trsf()
+        turn.SetRotation(gp_Ax1(gp_Pnt(0, 0, 0), gp_Dir(*axis)), angle)
+        shift.SetTranslation(gp_Vec(*move))
+        return TopLoc_Location(shift.Multiplied(turn))
+
+    doc = TDocStd_Document(TCollection_ExtendedString("XmlXCAF"))
+    shapes, colors = XCAFDoc_DocumentTool.ShapeTool_s(doc.Main()), XCAFDoc_DocumentTool.ColorTool_s(doc.Main())
+    named = lambda label, text: TDataStd_Name.Set_s(label, TCollection_ExtendedString(text, True))
+    box = shapes.AddShape(BRepPrimAPI_MakeBox(10, 20, 30).Shape(), False)
+    named(box, "Bloc é")
+    colors.SetColor(box, Quantity_Color(0.2, 0.4, 0.6, Quantity_TOC_RGB), XCAFDoc_ColorSurf)
+    pin = shapes.AddShape(BRepPrimAPI_MakeCylinder(4, 15).Shape(), False)
+    named(pin, "pin")
+    inner = shapes.NewShape()
+    named(inner, "inner")
+    colors.SetColor(shapes.AddComponent(inner, pin, placed(0.7, (1, 2, 3), (5, -3, 2))),
+                    Quantity_Color(0.9, 0.1, 0.1, Quantity_TOC_RGB), XCAFDoc_ColorSurf)
+    shapes.AddComponent(inner, box, placed(1.1, (0, 1, 1), (40, 0, 0)))
+    top = shapes.NewShape()
+    named(top, "top")
+    shapes.AddComponent(top, inner, placed(0.3, (1, 0, 0), (0, 50, 7)))
+    shapes.AddComponent(top, inner, placed(2.0, (0, 0, 1), (-20, 0, 0)))
+    shapes.AddComponent(top, box, placed(0.0, (0, 0, 1), (0, 0, 0)))
+    if roots == 2:
+        named(shapes.AddShape(BRepPrimAPI_MakeBox(3, 3, 3).Shape(), False), "lone")
+    shapes.UpdateAssemblies()
+    writer = STEPCAFControl_Writer()
+    writer.SetNameMode(True)
+    writer.SetColorMode(True)
+    if not writer.Transfer(doc, STEPControl_AsIs) or writer.Write(str(path)) != 1:
+        raise AssertionError(f"could not write {path}")
+
+
+class CadOcct(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.work = Path(tempfile.mkdtemp(prefix="libcad-test-"))
+        given = os.environ.get("CAD_OCCT_FIXTURES")
+        if given:
+            cls.files = {(model, format): (Path(given) / f"{model}.{format}").read_bytes()
+                         for model in MODELS for format in ("xbf", "step")}
+            return
+        env = {**os.environ, "CAD_ENGINE_DIR": str(cls.work / "cad/engine"), "CAD_STATE_DIR": str(cls.work / "cad/state"),
+               "CAD_CACHE_DIR": str(cls.work / "cad/cache"), "CAD_UPDATE_CHECK": "0"}
+
+        def run(*args):
+            done = subprocess.run([sys.executable, *args], cwd=cls.work, env=env, capture_output=True, text=True)
+            if done.returncode:
+                raise AssertionError(f"{' '.join(args)}: {done.stdout}{done.stderr}")
+
+        cls.cad = lambda *args: run("-m", "cad_server.cli", *args)
+        for name in os.listdir(FIXTURES):
+            shutil.copy(FIXTURES / name, cls.work / name)
+        cls.files = {}
+        try:
+            cls.cad("server", "start")
+            for model in MODELS:
+                run(f"{model}.py")
+                cls.cad("export", f"{model}.xbf", f"{model}.step")
+                cls.files[model, "xbf"] = (cls.work / f"{model}.xbf").read_bytes()
+                cls.files[model, "step"] = (cls.work / f"{model}.step").read_bytes()
+        finally:
+            subprocess.run([sys.executable, "-m", "cad_server.cli", "stop"], cwd=cls.work, env=env,
+                           capture_output=True)
+
+    @classmethod
+    def tearDownClass(cls):
+        shutil.rmtree(cls.work, ignore_errors=True)
+
+    def open(self, model="fixture", format="xbf"):
+        return cad._libcad.open(self.files[model, format], format=format, stem=model)
+
+    def test_its_versions_are_occts(self):
+        self.assertRegex(cad._libcad.__version__, r"^\d+\.\d+\.\d+\.\d+$")
+        self.assertEqual(cad._libcad.OCCT_VERSION, cad._libcad.__version__.rsplit(".", 1)[0])
+        self.assertEqual(cad._libcad.ABI, 4)
+        self.assertIsNotNone(cad._libcad.library())
+
+    def test_the_modules_are_the_manifests(self):
+        folder = cad._libcad.modules()
+        listed = json.loads((folder / "manifest.json").read_text(encoding="utf-8"))["modules"]
+        self.assertEqual([module["wasm"] for module in listed], ["libcad.wasm"])
+        for module in listed:
+            data = (folder / module["wasm"]).read_bytes()
+            self.assertEqual(data[:4], b"\0asm")
+            self.assertEqual((hashlib.sha256(data).hexdigest(), len(data)), (module["sha256"], module["bytes"]))
+        # OCCT's licence texts and the notice go wherever the modules go.
+        for text in ("LICENSE_LGPL_21.txt", "OCCT_LGPL_EXCEPTION.txt", "NOTICE.txt"):
+            carried, held = (path.read_bytes().replace(b"\r\n", b"\n")
+                             for path in (folder / text, REPO / "packages/libcad/licenses" / text))
+            self.assertEqual(carried, held, text)
+
+    def test_a_checkout_s_modules_are_its_dist_laid_out_and_refused_before_one_is_built(self):
+        tree = self.work / "checkout"
+        (tree / "dist").mkdir(parents=True)
+        shutil.copytree(REPO / "packages/libcad/licenses", tree / "licenses")
+        with mock.patch.object(cad._libcad, "_TREE", tree):
+            with self.assertRaises(cad._libcad.Refused) as refused:
+                cad._libcad.modules()
+            self.assertEqual(str(refused.exception),
+                             f"libcad's page module is not built in {tree}: its scripts/core.sh builds it into dist/")
+            for build in (b"\0asm first", b"\0asm built again"):
+                (tree / "dist" / "libcad.wasm").write_bytes(build)
+                self.assertEqual(cad._libcad.modules(), tree / "dist")
+                listed = json.loads((tree / "dist" / "manifest.json").read_text(encoding="utf-8"))
+                module = {"wasm": "libcad.wasm", "sha256": hashlib.sha256(build).hexdigest(), "bytes": len(build)}
+                self.assertEqual(listed, {"modules": [module]}, "the manifest is the module's as it is")
+            for text in ("LICENSE_LGPL_21.txt", "OCCT_LGPL_EXCEPTION.txt", "NOTICE.txt"):
+                self.assertEqual((tree / "dist" / text).read_bytes(), (tree / "licenses" / text).read_bytes())
+
+    def test_every_call_answers(self):
+        for format in ("xbf", "step"):
+            with self.subTest(format=format), self.open(format=format) as doc:
+                structure = json.loads(doc.structure())
+                self.assertEqual(len(structure["prototypes"]), 2)
+                self.assertEqual(doc.mesh(0)[:4], b"XBM2")
+                for answer in (doc.elements(0), doc.groups(0), doc.measure(0), doc.fact(0, "face", 1)):
+                    json.loads(answer)
+                self.assertEqual(json.loads(doc.unmeshed(0)), {}, "every face of a fixture's part meshes")
+                self.assertTrue(doc.shape_bytes(0))
+                self.assertTrue(doc.export("step").startswith(b"ISO-10303-21;"))
+                stl = doc.export("stl")
+                self.assertEqual(len(stl), 84 + 50 * int.from_bytes(stl[80:84], "little"))
+                self.assertEqual(doc.export("3mf")[:2], b"PK")
+                self.assertEqual(doc.export("glb")[:4], b"glTF")
+
+    def test_a_part_s_shape_bytes_open_by_themselves_and_answer_as_its_document_does(self):
+        for model in MODELS:
+            for format in ("xbf", "step"):
+                with self.subTest(model=model, format=format), self.open(model, format) as doc:
+                    for index in range(len(json.loads(doc.structure())["prototypes"])):
+                        data = doc.shape_bytes(index)
+                        with cad._libcad.open_shape(data) as part:
+                            self.assertEqual(part.shape_bytes(0), data)
+                            for answer in ("mesh", "unmeshed", "elements", "groups", "measure"):
+                                self.assertEqual(getattr(part, answer)(0), getattr(doc, answer)(index), answer)
+                            for kind in ("face", "edge", "vertex"):
+                                self.assertEqual(part.fact(0, kind, 1), doc.fact(index, kind, 1), kind)
+        with self.open() as doc, cad._libcad.open_shape(doc.shape_bytes(0)) as part:
+            for refused in (part.structure, lambda: part.export("stl"), lambda: part.export("step")):
+                with self.assertRaisesRegex(cad._libcad.Refused, "shape bytes alone"):
+                    refused()
+            with self.assertRaisesRegex(cad._libcad.Refused, "has no part 1"):
+                part.mesh(1)
+            with self.assertRaisesRegex(cad._libcad.Refused, "the part has no face 100000"):
+                part.fact(0, "face", 100000)
+        with self.assertRaisesRegex(cad._libcad.Refused, "no data"):
+            cad._libcad.open_shape(b"")
+
+    def test_a_stem_is_given_and_a_named_root_keeps_its_name(self):
+        for format in ("xbf", "step"):
+            with self.subTest(format=format), cad._libcad.open(self.files["solid", format], format, stem="pièce") as doc:
+                self.assertEqual(json.loads(doc.structure())["name"], "bracket")
+
+    def needs_cad(self) -> None:
+        """Skips where the package is tested alone, on the fixtures it was given: no cad is installed beside it."""
+        if os.environ.get("CAD_OCCT_FIXTURES"):
+            self.skipTest("the fixtures were given: no cad here writes an .xbf of a STEP")
+
+    def cad_xbf(self, step: Path) -> bytes:
+        """The .xbf `cad export STEP OUT.xbf` writes of ``step``, by this checkout's cad."""
+        self.needs_cad()
+        out = step.with_name(f"{step.stem}-cad.xbf")
+        type(self).cad("export", str(step), str(out))
+        return out.read_bytes()
+
+    def test_a_step_s_xbf_is_the_bytes_cad_export_writes(self):
+        self.needs_cad()
+        from cad.engine.previous import version
+
+        for model in MODELS:
+            with self.subTest(model=model), self.open(model, "step") as doc:
+                self.assertEqual(doc.xbf(version()), self.cad_xbf(self.work / f"{model}.step"))
+
+    def test_a_foreign_step_s_xbf_reads_back_as_cad_export_s_does(self):
+        """A STEP cad did not write, of nested assemblies placed by rotations, named and coloured, and of two roots: its
+        .xbf is cad's in meaning. Its placements are the file's own, where cad's Python works each out again from its
+        parent's inverse: they differ from its in the last bits only."""
+        self.needs_cad()
+        from cad.engine import document
+        from cad.engine.previous import version
+
+        for roots in (1, 2):
+            step = self.work / f"foreign-{roots}.step"
+            foreign_step(step, roots)
+            written = self.cad_xbf(step)
+            with self.subTest(roots=roots), cad._libcad.open(step.read_bytes(), "step", stem=step.stem) as doc:
+                made = doc.xbf(version())
+                read = json.loads(doc.structure())
+            (self.work / "core.xbf").write_bytes(made)
+            (self.work / "cad.xbf").write_bytes(written)
+            core, ours = (document.Loaded(self.work / name).structure() for name in ("core.xbf", "cad.xbf"))
+            for structure in (core, ours):
+                for held in ("path", "version"):
+                    structure.pop(held, None)
+            core_matrices, cad_matrices = ([instance.pop("matrix") for instance in each["instances"]] for each in (core, ours))
+            self.assertEqual(core, ours)
+            self.assertEqual(len(core_matrices), len(cad_matrices))
+            for mine, theirs in zip(core_matrices, cad_matrices):
+                self.assertLess(max(abs(a - b) for a, b in zip(mine, theirs)), 1e-12)
+            with cad._libcad.open(made, "xbf", stem=step.stem) as again:
+                self.assertEqual([p["name"] for p in json.loads(again.structure())["prototypes"]],
+                                 [p["name"] for p in read["prototypes"]])
+
+    def test_an_xbf_is_its_own_file_and_a_release_is_one(self):
+        with self.open("solid", "xbf") as doc, self.assertRaisesRegex(cad._libcad.Refused, r"^the document is an \.xbf already"):
+            doc.xbf()
+        with self.open("solid", "step") as doc:
+            with self.assertRaisesRegex(cad._libcad.Refused, "is not a release"):
+                doc.xbf("0.12 beta")
+            self.assertIn(b"cadgen.engine xbf/9 (cadgen 0+unknown)", doc.xbf())
+
+    def test_what_the_core_refuses_is_refused_in_one_line(self):
+        xbf = self.files["fixture", "xbf"]
+        cases = {
+            "cut short": lambda: cad._libcad.open(xbf[: len(xbf) // 2]),
+            "another file": lambda: cad._libcad.open(b"no document at all"),
+            "the reader refused it": lambda: cad._libcad.open(b"ISO-10303-21;\nHEADER;\n", format="step"),
+            # A document cad wrote in another format, as cad 0.8.0 saved it.
+            "it was written in xbf/8 by cadgen 0.8.0, and this cad reads xbf/9 alone: ": lambda: cad._libcad.open(
+                (REPO / "tests/python/packages/cad/engine/fixtures/xbf8_materials.xbf").read_bytes()),
+        }
+        for said, call in cases.items():
+            with self.subTest(said=said), self.assertRaisesRegex(cad._libcad.Refused, said) as refused:
+                call()
+            self.assertNotIn("\n", str(refused.exception))
+        # The same file, its writer record's release made a terminal's escapes, a line's ends or words (bytes of the
+        # same length, so the record's size is as written): said to be unreadable, never quoted.
+        earlier = (REPO / "tests/python/packages/cad/engine/fixtures/xbf8_materials.xbf").read_bytes()
+        for release in (b"\x1b[31m", b"\n\n\n\n\n", b"a b c"):
+            with self.subTest(release=release), self.assertRaises(cad._libcad.Refused) as refused:
+                cad._libcad.open(earlier.replace(b"(cadgen 0.8.0)", b"(cadgen " + release + b")"))
+            # Up to the remedy's command, which the engine's refusal names and its own test holds.
+            self.assertRegex(str(refused.exception), "^cannot read the xbf: it was written in xbf/8 by an unnamed release "
+                             r"\(an unreadable writer record\), and this cad reads xbf/9 alone: run its model's script "
+                             r"again to write it in xbf/9, or convert the file with cad 0\.11 \([^\x00-\x1f]+\)$")
+        with self.open() as doc:
+            with self.assertRaisesRegex(cad._libcad.Refused, "has no part 9"):
+                doc.mesh(9)
+            with self.assertRaises(cad._libcad.Refused):
+                doc.fact(0, "face", 100000)
+            with self.assertRaises(ValueError):
+                doc.fact(0, "solid", 1)
+            with self.assertRaises(ValueError):
+                doc.export("dxf")
+            self.assertTrue(doc.structure())  # a refusal leaves the document as it was
+        with self.assertRaisesRegex(cad._libcad.Refused, "closed"):
+            doc.structure()
+        with self.assertRaises(ValueError):
+            cad._libcad.open(xbf, format="iges")
+
+    def test_a_refusal_s_line_outlives_a_collection_and_the_calls_after_it(self):
+        # The error a caller reads belongs to the call that failed: a collection that closes a document (Python's
+        # finalizer, cad_close, on this very thread), or a call that succeeds, between the failure and cad_last_error
+        # leaves it as it was.
+        lib = cad._libcad._core()
+        lost = self.open()
+        cycle = [lost]
+        cycle.append(cycle)  # freed by a collection alone, so its finalizer runs inside gc.collect()
+        del lost
+        with self.open() as kept:
+            handle = lib.cad_open_xbf(b"no document at all", 18, None, 0)
+            self.assertEqual(handle, 0)
+            said = lib.cad_last_error()
+            del cycle
+            self.assertGreater(gc.collect(), 0)
+            kept.structure()
+            self.assertEqual(lib.cad_last_error(), said)
+        self.assertEqual(lib.cad_last_error(), said)
+        self.assertIn(b"another file", said)
+        # And the package's own refusal says it: read with the call, whatever runs before it is raised.
+        with self.assertRaisesRegex(cad._libcad.Refused, "another file"):
+            cad._libcad.open(b"no document at all")
+
+    def test_a_damaged_file_the_core_refuses_is_refused_not_crashed(self):
+        # What the core refuses before OCCT reads a byte (refuse_unwhole): an .xbf cut short anywhere, or not one. A
+        # file damaged inside its data is OCCT's to read, and can end the process natively (README.md, "Damaged files").
+        for model in MODELS:
+            xbf = self.files[model, "xbf"]
+            for size in (3, 11, 20, 27, 100, len(xbf) // 3, len(xbf) // 2, len(xbf) - 1):
+                with self.subTest(model=model, size=size), self.assertRaisesRegex(cad._libcad.Refused, "cut short"):
+                    cad._libcad.open(xbf[:size])
+            damaged = bytearray(xbf)
+            damaged[0] ^= 0xFF
+            with self.assertRaisesRegex(cad._libcad.Refused, "another file"):
+                cad._libcad.open(bytes(damaged))
+        with self.open() as doc:  # and the library reads on
+            self.assertTrue(doc.structure())
+
+    def test_threads_answer_what_one_thread_does(self):
+        cases = [(model, format) for model in MODELS for format in ("xbf", "step")]
+        alone = {}
+        for model, format in cases:
+            with self.open(model, format) as doc:
+                alone[model, format] = answers(doc)
+        got, failed = {}, []
+
+        def run(i):
+            case = cases[i % len(cases)]
+            try:
+                with self.open(*case) as doc:
+                    got[i] = (case, answers(doc))
+            except Exception as error:  # noqa: BLE001 - reported below
+                failed.append(f"{case}: {error!r}")
+
+        threads = [threading.Thread(target=run, args=(i,)) for i in range(THREADS)]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join()
+        self.assertEqual(failed, [])
+        self.assertEqual(len(got), THREADS)
+        for case, result in got.values():
+            self.assertEqual(result, alone[case], case)
+
+    def test_reads_answer_the_same_under_a_decimal_comma_locale(self):
+        # A host process may set a locale whose decimal point is a comma (setlocale's LC_NUMERIC moves strtod's and
+        # printf's): every document and drawing answers what it answers in the C locale, byte for byte (the core's
+        # numbers are the C locale's, src/base/numbers.hpp). In a process of its own, since the locale is the process's.
+        # Skipped where no such locale can be set: none installed, and none made (Linux's localedef, into a folder of
+        # its own, LOCPATH naming it).
+        folder = self.work / "locale"
+        folder.mkdir(exist_ok=True)
+        names = []
+        for (model, format), data in self.files.items():
+            (folder / f"{model}.{format}").write_bytes(data)
+            names.append(f"{model}.{format}")
+        (folder / "drawing.dxf").write_bytes(dxf(entities=[line("1", (0.125, 0), (1.5, 2.75)), [
+            (0, "TEXT"), (5, "2"), (8, "0"), (10, 0.5), (20, 0.25), (30, 0), (40, 2.5), (1, "1,5 or 1.5"), (50, 12.5)]]))
+        names.append("drawing.dxf")
+        child = textwrap.dedent("""
+            import faulthandler, hashlib, json, locale, sys
+            from pathlib import Path
+            faulthandler.enable()  # a crash, and a call that never returns, say where they were
+            faulthandler.dump_traceback_later(120, exit=True)
+            import cad._libcad
+            sys.path.insert(0, sys.argv[1])
+            from test_libcad import answers
+
+            def everything():
+                found = {}
+                for name in sys.argv[4:]:
+                    data, format = (Path(sys.argv[2]) / name).read_bytes(), name.rsplit(".", 1)[1]
+                    with cad._libcad.open(data, format=format, stem=name.split(".")[0]) as doc:
+                        found[name] = hashlib.sha256(b"".join([doc.drawing()] if format == "dxf" else answers(doc))).hexdigest()
+                return found
+
+            before = everything()
+            try:
+                chosen = locale.setlocale(locale.LC_ALL, sys.argv[3])
+            except locale.Error:
+                print(json.dumps({"locale": None}))
+                raise SystemExit
+            point = locale.localeconv()["decimal_point"]
+            print(json.dumps({"locale": chosen, "point": point, "before": before, "after": everything()}))
+        """)
+        candidates = ["de_DE.UTF-8", "de_DE.utf8", "fr_FR.UTF-8", "de_DE", "de-DE", "German_Germany.1252"]
+        env = dict(os.environ)
+        made = self.work / "locales"
+        if sys.platform.startswith("linux") and shutil.which("localedef"):
+            made.mkdir(exist_ok=True)
+            subprocess.run(["localedef", "-i", "de_DE", "-f", "UTF-8", str(made / "de_DE.UTF-8")], capture_output=True)
+            if (made / "de_DE.UTF-8").is_dir():
+                env["LOCPATH"] = str(made)
+                candidates.insert(0, "de_DE.UTF-8")
+        for name in candidates:
+            run = subprocess.run([sys.executable, "-c", child, str(Path(__file__).parent), str(folder), name, *names],
+                                 capture_output=True, text=True, env=env, timeout=300)
+            self.assertEqual(run.returncode, 0, f"{name}: {run.stdout}{run.stderr}")
+            found = json.loads(run.stdout.strip().splitlines()[-1])
+            if found["locale"] and found["point"] == ",":
+                break
+        else:
+            self.skipTest(f"no decimal-comma locale can be set here (tried {', '.join(candidates)})")
+        self.assertEqual(found["after"], found["before"], found["locale"])
+
+    def test_a_document_and_a_drawing_each_refuse_what_the_other_answers(self):
+        with self.open() as doc, self.assertRaisesRegex(cad._libcad.Refused, "not a drawing"):
+            doc.drawing()
+        with cad._libcad.open(dxf(entities=[line("1", (0, 0), (1, 0))]), format="dxf") as drawing:
+            for call in (drawing.structure, lambda: drawing.mesh(0), lambda: drawing.export("stl")):
+                with self.assertRaisesRegex(cad._libcad.Refused, "DXF drawing .* answers cad_drawing alone"):
+                    call()
+
+    def test_threads_on_one_document_take_turns(self):
+        with self.open() as doc:
+            alone = answers(doc)
+            results, threads = [], [threading.Thread(target=lambda: results.append(answers(doc))) for _ in range(4)]
+            for thread in threads:
+                thread.start()
+            for thread in threads:
+                thread.join()
+        self.assertEqual(results, [alone] * 4)
+
+    def still(self, **changes):
+        """A scene of the fixture's first part that reaches every step of a still: PBR under an environment with a
+        shadow, the part cut by a plane and capped, its edges, see-through triangles over it, a line over everything."""
+        with self.open() as doc:
+            mesh = doc.mesh(0)
+        nodes, = struct.unpack_from("<I", mesh, 8)
+        first, = struct.unpack_from("<I", mesh, 32)
+        points = [struct.unpack_from("<3f", mesh, first + 12 * i) for i in range(nodes)]
+        low = [min(p[k] for p in points) for k in range(3)]
+        high = [max(p[k] for p in points) for k in range(3)]
+        centre = [(a + b) / 2 for a, b in zip(low, high)]
+        reach = max(b - a for a, b in zip(low, high))
+        sky = b"".join(struct.pack("<3f", 0.2 + 0.1 * (x % 4), 0.3 + 0.05 * y, 0.5) for y in range(8) for x in range(16))
+        quad = [(low[0], low[1], centre[2]), (high[0], low[1], centre[2]), (high[0], high[1], centre[2]),
+                (low[0], high[1], centre[2])]
+        positions = b"".join(struct.pack("<3f", *p) for p in quad)
+        indices = struct.pack("<6I", 0, 1, 2, 0, 2, 3)
+        stroke = struct.pack("<6f", *low, *high)
+        payloads = [mesh, sky, positions, indices, stroke, struct.pack("<I", 2)]
+        scene = {
+            "width": 97, "height": 61, "samples": 4, "format": "rgba", "background": [0.9, 0.9, 0.92],
+            "payloads": [len(p) for p in payloads], "meshes": [0],
+            "light": {"lights": [{"direction": [-0.4, -0.3, -1], "intensity": 2.5, "shadow": {"resolution": 256}}],
+                      "environment": {"payload": 1, "width": 16, "height": 8, "specularSize": 4,
+                                      "specularSamples": 16}},
+            "clip": [0, 1, 0, -centre[1]],
+            "camera": {"projection": "perspective", "eye": [centre[0] + 2 * reach, centre[1] - 2.5 * reach,
+                                                            centre[2] + 1.5 * reach],
+                       "target": centre, "up": [0, 0, 1], "fov": 35},
+            "draw": [{"faces": 0, "color": [0.6, 0.5, 0.3], "metallic": 0.4, "roughness": 0.35, "offset": [1, 1]},
+                     {"cap": 0, "color": [0.8, 0.2, 0.2]},
+                     {"edges": 0, "color": [0.05, 0.05, 0.05], "width": 1.5},
+                     {"triangles": {"positions": 2, "indices": 3}, "color": [0.2, 0.4, 0.9, 0.4], "layer": "top"},
+                     {"lines": {"positions": 4, "counts": 5}, "color": [0, 0, 0], "width": 2, "layer": "topmost",
+                      "clip": False}],
+        }
+        scene.update(changes)
+        return json.dumps(scene), b"".join(payloads)
+
+    def test_a_still_is_drawn_in_the_format_asked(self):
+        scene, payloads = self.still()
+        rgba = cad._libcad.render(scene, payloads)
+        self.assertEqual(len(rgba), 97 * 61 * 4)
+        self.assertEqual(set(rgba[3::4]), {255}, "a still is opaque")
+        self.assertGreater(len(set(zip(rgba[0::4], rgba[1::4], rgba[2::4]))), 50, "the part is drawn, shaded")
+        png = cad._libcad.render(self.still(format="png")[0], payloads)
+        self.assertEqual(png[:8], b"\x89PNG\r\n\x1a\n")
+        self.assertEqual(struct.unpack(">II", png[16:24]), (97, 61))
+        depth = struct.unpack(f"<{97 * 61}f", cad._libcad.render(self.still(format="depth")[0], payloads))
+        self.assertTrue(all(0 <= d <= 1 for d in depth))
+        self.assertIn(1.0, depth, "where nothing is drawn")
+        self.assertLess(min(depth), 1.0, "where the part is")
+
+    def test_a_still_is_the_same_bytes_at_any_number_of_threads(self):
+        _scene, payloads = self.still()
+        alone = cad._libcad.render(self.still(threads=1)[0], payloads)
+        for threads in (2, 3, 4, 0):
+            with self.subTest(threads=threads):
+                self.assertEqual(cad._libcad.render(self.still(threads=threads)[0], payloads), alone)
+        # ... and so again at the default eight samples, Phong-lit and orthographic, behind a backdrop
+        phong = {"light": None, "phong": {"ambient": 0.3, "specular": 0.2, "shininess": 0.5,
+                                          "lights": [{"direction": [-0.4, -0.3, -1]}]}}
+        scene = json.loads(self.still(**phong)[0])
+        del scene["light"], scene["samples"]
+        scene["camera"] = {**scene["camera"], "projection": "orthographic", "height": 1.0}
+        scene["camera"].pop("fov")
+        scene["draw"][0] = {"faces": 0, "color": [0.6, 0.5, 0.3], "shading": "phong"}
+        scene["payloads"].append(3 * 4 * 2)
+        scene["backdrop"] = {"payload": len(scene["payloads"]) - 1, "width": 4, "height": 2}
+        backdrop = bytes(range(24))
+        drawn = {threads: cad._libcad.render(json.dumps({**scene, "threads": threads}), payloads + backdrop)
+                 for threads in (1, 4)}
+        self.assertEqual(drawn[4], drawn[1])
+
+    def test_stills_drawn_at_once_from_threads_are_each_ones_alone(self):
+        scene, payloads = self.still(threads=2)
+        alone = cad._libcad.render(scene, payloads)
+        got, failed = [], []
+
+        def run():
+            try:
+                got.append(cad._libcad.render(scene, payloads))
+            except Exception as error:  # noqa: BLE001 - reported below
+                failed.append(repr(error))
+
+        threads = [threading.Thread(target=run) for _ in range(4)]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join()
+        self.assertEqual(failed, [])
+        self.assertEqual(got, [alone] * 4)
+
+    def test_the_environment_kept_draws_what_its_image_drew(self):
+        scene, payloads = self.still()
+        drawn = cad._libcad.render(scene, payloads)
+        asked = json.loads(scene)
+        kept = cad._libcad.render(json.dumps({**asked, "format": "environment"}), payloads)
+        self.assertEqual(kept[:8], b"VCENV001")
+        self.assertEqual(cad._libcad.render(json.dumps({**asked, "format": "environment", "unless": len(kept)}), payloads),
+                         b"", "nothing baked since it was kept")
+
+        def lit_by(data, name, **changes):
+            environment = {key: value for key, value in asked["light"]["environment"].items()
+                           if key not in ("payload", "width", "height")}
+            environment.update(kept=len(asked["payloads"]), name=name, **changes)
+            again = {**asked, "payloads": asked["payloads"] + [len(data)],
+                     "light": {**asked["light"], "environment": environment}}
+            return cad._libcad.render(json.dumps(again), payloads + data)
+
+        self.assertEqual(lit_by(kept, "the sky, kept"), drawn)
+        for at, (data, changes, words) in enumerate((
+                (kept[:-3], {}, "environment kept is"), (b"VCENV000" + kept[8:], {}, "no environment"),
+                (kept, {"specularSize": 3}, "another environment's"), (kept + b"\0", {}, "another environment's"),
+                (kept, {"name": ""}, "has no name"))):
+            with self.subTest(words=words), self.assertRaisesRegex(cad._libcad.Refused, words):
+                lit_by(data, **{"name": f"the sky, broken {at}", **changes})
+
+    def test_a_scene_out_of_range_is_refused_by_what_it_asks(self):
+        scene, payloads = self.still()
+        asked = json.loads(scene)
+        for change, words in (({"width": None}, "width"), ({"samples": 3}, "samples"),
+                              ({"width": 20000}, "width"), ({"format": "tiff"}, "picture as tiff"),
+                              ({"threads": -1}, "threads"), ({"meshes": [9]}, "payload"),
+                              ({"draw": [{"faces": 3, "color": [1, 1, 1]}]}, "mesh it has not"),
+                              ({"camera": None}, "camera")):
+            with self.subTest(change=change), self.assertRaisesRegex(cad._libcad.Refused, words):
+                cad._libcad.render(json.dumps({key: value for key, value in {**asked, **change}.items()
+                                            if value is not None}), payloads)
+        with self.assertRaisesRegex(cad._libcad.Refused, "longer than what came with it"):
+            cad._libcad.render(scene, payloads[:-1])
+        with self.assertRaises(cad._libcad.Refused):
+            cad._libcad.render("{not json", b"")
+        self.assertEqual(len(cad._libcad.render(scene, payloads)), 97 * 61 * 4, "and the library draws on")
+
+
+# --- DXF texts, written here ------------------------------------------------------------------------------------------
+
+
+def group(pairs) -> str:
+    return "".join(f"{code}\n{value}\n" for code, value in pairs)
+
+
+def dxf(entities=(), header=(), tables=(), blocks=(), objects=(), version="AC1027") -> bytes:
+    """A DXF of these entities (each a list of group code and value pairs, its 0 first), UTF-8."""
+    out = [(0, "SECTION"), (2, "HEADER"), (9, "$ACADVER"), (1, version), *header, (0, "ENDSEC")]
+    if tables:
+        out += [(0, "SECTION"), (2, "TABLES"), *[pair for table in tables for pair in table], (0, "ENDSEC")]
+    if blocks:
+        out += [(0, "SECTION"), (2, "BLOCKS"), *[pair for block in blocks for pair in block], (0, "ENDSEC")]
+    out += [(0, "SECTION"), (2, "ENTITIES"), *[pair for entity in entities for pair in entity], (0, "ENDSEC")]
+    if objects:
+        out += [(0, "SECTION"), (2, "OBJECTS"), *[pair for o in objects for pair in o], (0, "ENDSEC")]
+    out += [(0, "EOF")]
+    return group(out).encode("utf-8")
+
+
+def binary(text: bytes, encoding: str = "cp1252") -> bytes:
+    """The same tags as a binary DXF (R2000 on: a group code in two bytes, then its value by its type), its strings
+    in `encoding` (a release before R2007 writes its code page's)."""
+    lines = text.decode("utf-8").split("\n")
+    out = bytearray(b"AutoCAD Binary DXF\r\n\x1a\x00")
+    for at in range(0, len(lines) - 1, 2):
+        code, value = int(lines[at]), lines[at + 1]
+        out += struct.pack("<h", code)
+        if 10 <= code < 60 or 110 <= code < 150 or 210 <= code < 240 or 1010 <= code < 1060:
+            out += struct.pack("<d", float(value))
+        elif 60 <= code < 80 or 170 <= code < 180 or 270 <= code < 290 or 370 <= code < 390 or 400 <= code < 410:
+            out += struct.pack("<h", int(value))
+        elif 90 <= code < 100 or 420 <= code < 430 or 440 <= code < 460:
+            out += struct.pack("<i", int(value))
+        elif 290 <= code < 300:
+            out += struct.pack("<B", int(value))
+        else:
+            out += value.encode(encoding) + b"\0"
+    return bytes(out)
+
+
+def line(handle, a, b, layer="0", codes=()):
+    return [(0, "LINE"), (5, handle), (8, layer), *codes, (10, a[0]), (20, a[1]), (30, 0), (11, b[0]), (21, b[1]), (31, 0)]
+
+
+def table(name, *records):
+    return [(0, "TABLE"), (2, name), *[pair for record in records for pair in record], (0, "ENDTAB")]
+
+
+def drawn(data: bytes) -> dict:
+    with cad._libcad.open(data, format="dxf") as drawing:
+        return json.loads(drawing.drawing())
+
+
+def handled(payload, handle):
+    return [p for p in payload["primitives"] if p["entity"] == handle]
+
+
+class Drawings(unittest.TestCase):
+    """A DXF read by the core (include/libcad.h, cad_open_dxf and cad_drawing): schema 4."""
+
+    def test_each_kind_draws_what_it_is(self):
+        entities = [
+            line("10", (0, 0), (10, 0)),
+            [(0, "CIRCLE"), (5, "11"), (8, "0"), (10, 5), (20, 5), (30, 0), (40, 2)],
+            [(0, "ARC"), (5, "12"), (8, "0"), (10, 0), (20, 0), (30, 0), (40, 1), (50, 0), (51, 90)],
+            [(0, "LWPOLYLINE"), (5, "13"), (8, "0"), (90, 3), (70, 0), (10, 0), (20, 10), (42, 1), (10, 2), (20, 10),
+             (10, 4), (20, 10)],
+            [(0, "ELLIPSE"), (5, "14"), (8, "0"), (10, 0), (20, 20), (30, 0), (11, 4), (21, 0), (31, 0), (40, 0.5),
+             (41, 0), (42, 2 * math.pi)],
+            [(0, "SPLINE"), (5, "15"), (8, "0"), (70, 8), (71, 3), (72, 8), (73, 4), (74, 0), *[(40, k) for k in
+             (0, 0, 0, 0, 1, 1, 1, 1)], (10, 0), (20, 30), (30, 0), (10, 1), (20, 32), (30, 0), (10, 3), (20, 32),
+             (30, 0), (10, 4), (20, 30), (30, 0)],
+            [(0, "SPLINE"), (5, "16"), (8, "0"), (70, 8), (71, 3), (74, 3), (11, 10), (21, 30), (31, 0), (11, 12),
+             (21, 32), (31, 0), (11, 14), (21, 30), (31, 0)],
+            [(0, "POINT"), (5, "17"), (8, "0"), (10, 7), (20, 7), (30, 0)],
+            [(0, "SOLID"), (5, "18"), (8, "0"), (10, 0), (20, 40), (30, 0), (11, 2), (21, 40), (31, 0), (12, 0), (22, 42),
+             (32, 0), (13, 2), (23, 42), (33, 0)],
+            [(0, "TEXT"), (5, "19"), (8, "0"), (10, 0), (20, 50), (30, 0), (40, 2), (1, "%%c10 %%d")],
+            [(0, "MTEXT"), (5, "1A"), (8, "0"), (10, 0), (20, 60), (30, 0), (40, 1), (41, 0), (71, 1),
+             (1, "one\\Ptwo")],
+        ]
+        payload = drawn(dxf(entities=entities))
+        self.assertEqual(payload["schemaVersion"], 4)
+        self.assertEqual(payload["skipped"], {})
+        kinds = {h: [p["type"] for p in handled(payload, h)] for h in ("10", "11", "12", "13", "14", "15", "16", "17",
+                                                                       "18", "19", "1A")}
+        self.assertEqual(kinds, {"10": ["lines"], "11": ["path"], "12": ["path"], "13": ["path"], "14": ["path"],
+                                 "15": ["path"], "16": ["path"], "17": ["point"], "18": ["filled-polygon"],
+                                 "19": ["text"], "1A": ["text", "text"]})
+        self.assertEqual(handled(payload, "10")[0]["geometry"], [[0, 0, 10, 0]])
+        circle = handled(payload, "11")[0]["geometry"]
+        self.assertEqual(circle[0], ["M", 7, 5])
+        self.assertEqual([c[0] for c in circle], ["M", "C", "C", "C", "C", "Z"])
+        self.assertEqual(handled(payload, "12")[0]["geometry"][-1][-2:], [0, 1])  # a quarter turn, ending at 90 degrees
+        self.assertEqual(handled(payload, "15")[0]["geometry"], [["M", 0, 30], ["C", 1, 32, 3, 32, 4, 30]])
+        self.assertEqual(handled(payload, "16")[0]["geometry"][0], ["M", 10, 30])  # through its fit points
+        self.assertEqual(handled(payload, "16")[0]["geometry"][-1][-2:], [14, 30])
+        text = handled(payload, "19")[0]
+        self.assertEqual((text["text"], text["height"], text["transform"]), ("\u00d810 \u00b0", 2, [1, 0, 0, 1, 0, 50]))
+        self.assertEqual(payload["fonts"], [{"family": "DejaVu Sans", "weight": 400, "italic": False}])
+        self.assertEqual([t["text"] for t in handled(payload, "1A")], ["one", "two"])
+        self.assertEqual(payload["entities"][1], {"handle": "11", "type": "CIRCLE", "layer": "0", "center": [5, 5],
+                                                  "radius": 2})
+
+    def test_text_is_measured_by_the_carried_metrics(self):
+        # DejaVu Sans's advances against its cap height (1493 units): "H" is 1540 units.
+        payload = drawn(dxf(entities=[[(0, "TEXT"), (5, "20"), (8, "0"), (10, 0), (20, 0), (30, 0), (40, 1.493),
+                                       (1, "HH")], [(0, "TEXT"), (5, "21"), (8, "0"), (10, 0), (20, 0), (30, 0),
+                                       (40, 1), (72, 2), (11, 10), (21, 0), (31, 0), (1, "H")]]))
+        self.assertEqual(handled(payload, "20")[0]["width"], 3.08)
+        right = handled(payload, "21")[0]
+        self.assertEqual(right["transform"][4], round(10 - 1540 / 1493, 4))  # right-aligned on its alignment point
+
+    def test_binary_reads_as_its_ascii(self):
+        text = dxf(entities=[line("30", (0, 0), (3, 4)), [(0, "CIRCLE"), (5, "31"), (8, "0"), (10, 1), (20, 1),
+                                                           (30, 0), (40, 0.5)],
+                             [(0, "TEXT"), (5, "32"), (8, "0"), (10, 0), (20, 0), (30, 0), (40, 1), (1, "Grüße")]],
+                   header=[(9, "$INSUNITS"), (70, 1)], version="AC1015")
+        self.assertEqual(drawn(binary(text)), drawn(text))
+        self.assertEqual(drawn(text)["units"], {"insunits": 1, "name": "Inches", "toMillimetres": 25.4})
+        with self.assertRaisesRegex(cad._libcad.Refused, "cut short"):
+            drawn(binary(text)[:-40])
+
+    def test_strings_are_read_in_their_code_page(self):
+        def text_of(data):
+            return [p["text"] for p in drawn(data)["primitives"]]
+
+        entity = [(0, "TEXT"), (5, "40"), (8, "0"), (10, 0), (20, 0), (30, 0), (40, 1), (1, "VALUE")]
+        r12 = group([(0, "SECTION"), (2, "HEADER"), (9, "$ACADVER"), (1, "AC1009"), (9, "$DWGCODEPAGE"),
+                     (3, "{page}"), (0, "ENDSEC"), (0, "SECTION"), (2, "ENTITIES"), *entity, (0, "ENDSEC"),
+                     (0, "EOF")])
+        cases = {("ANSI_1252", "Grüße °"): "Grüße °", ("ANSI_1251", "Привет"): "Привет",
+                 ("ANSI_1250", "Łódź"): "Łódź"}
+        for (page, value), expected in cases.items():
+            data = r12.replace("{page}", page).replace("VALUE", value).encode(f"cp{page[5:]}")
+            with self.subTest(page=page):
+                self.assertEqual(text_of(data), [expected])
+        self.assertEqual(text_of(dxf(entities=[[*entity[:-1], (1, "\\U+2300 12")]])), ["\u2300 12"])
+        self.assertEqual(text_of(dxf(entities=[[*entity[:-1], (1, "ø 12")]], version="AC1021")), ["ø 12"])
+
+    def test_pens_layers_and_linetypes(self):
+        tables = [table("LTYPE", [(0, "LTYPE"), (5, "50"), (2, "DASHED"), (70, 0), (3, "__ __"), (72, 65), (73, 2),
+                                  (40, 0.75), (49, 0.5), (74, 0), (49, -0.25), (74, 0)]),
+                  table("LAYER", [(0, "LAYER"), (2, "RED"), (70, 0), (62, 1), (6, "CONTINUOUS")],
+                        [(0, "LAYER"), (2, "OFF"), (70, 0), (62, -2), (6, "CONTINUOUS")],
+                        [(0, "LAYER"), (2, "FROZEN"), (70, 1), (62, 3), (6, "CONTINUOUS")],
+                        [(0, "LAYER"), (2, "TRUE"), (70, 0), (62, 5), (420, 0x0AC81E), (6, "CONTINUOUS")])]
+        entities = [line("60", (0, 0), (10, 0), "RED"), line("61", (0, 1), (10, 1), "OFF"),
+                    line("62", (0, 2), (10, 2), "FROZEN"), line("63", (0, 3), (10, 3), "TRUE"),
+                    line("64", (0, 4), (10, 4), "UNDEFINED"), line("65", (0, 5), (10, 5), codes=[(62, 7)]),
+                    line("66", (0, 6), (10, 6), codes=[(62, 30)]), line("67", (0, 7), (10, 7), codes=[(6, "DASHED")])]
+        payload = drawn(dxf(entities=entities, tables=tables))
+        colours = {p["entity"]: p["color"] for p in payload["primitives"]}
+        self.assertEqual(colours, {"60": "#ff0000", "63": "#0ac81e", "64": None, "65": None, "66": "#ff7f00",
+                                   "67": None})
+        dashes = handled(payload, "67")[0]["geometry"]
+        self.assertEqual(dashes[:2], [[0, 7, 0.5, 7], [0.75, 7, 1.25, 7]])
+        self.assertEqual(len(dashes), 14)
+        self.assertEqual(payload["layers"][0], {"name": "RED", "color": "#ff0000", "entities": 1})
+
+    def test_a_block_is_drawn_where_each_insert_places_it(self):
+        blocks = [[(0, "BLOCK"), (5, "70"), (8, "0"), (2, "MARK"), (70, 2), (10, 1), (20, 0), (30, 0), (3, "MARK"),
+                   *line("71", (1, 0), (2, 0))[0:0], (0, "LINE"), (5, "71"), (8, "0"), (62, 0), (10, 1), (20, 0),
+                   (30, 0), (11, 2), (21, 0), (31, 0), (0, "ATTDEF"), (5, "72"), (8, "0"), (10, 0), (20, 0), (30, 0),
+                   (40, 1), (1, ""), (3, "NAME?"), (2, "NAME"), (70, 0), (0, "ENDBLK"), (5, "73"), (8, "0")]]
+        entities = [[(0, "INSERT"), (5, "80"), (8, "0"), (62, 1), (66, 1), (2, "MARK"), (10, 10), (20, 10), (30, 0),
+                     (41, 2), (42, 2), (50, 90)],
+                    [(0, "ATTRIB"), (5, "81"), (8, "0"), (10, 10), (20, 12), (30, 0), (40, 1), (1, "PUMP"),
+                     (2, "NAME"), (70, 0)],
+                    [(0, "SEQEND"), (5, "82"), (8, "0")],
+                    [(0, "INSERT"), (5, "83"), (8, "0"), (2, "MARK"), (10, 0), (20, 0), (30, 0), (70, 3), (71, 2),
+                     (44, 5), (45, 5)],
+                    [(0, "INSERT"), (5, "84"), (8, "0"), (2, "NOWHERE"), (10, 0), (20, 0), (30, 0)]]
+        payload = drawn(dxf(entities=entities, blocks=blocks))
+        placed = handled(payload, "80")[0]
+        self.assertEqual((placed["geometry"], placed["color"]), ([[10, 10, 10, 12]], "#ff0000"))  # BYBLOCK: the insert's
+        self.assertEqual(handled(payload, "81")[0]["text"], "PUMP")  # its attribute, named by its own handle
+        self.assertEqual(len(handled(payload, "83")), 6)  # a grid of 3 by 2
+        self.assertEqual(payload["skipped"], {"INSERT of a block the file does not define": 1})
+        self.assertEqual(payload["entities"][0], {"handle": "80", "type": "INSERT", "layer": "0", "block": "MARK"})
+
+    def test_an_xclip_boundary_cuts_what_its_insert_draws(self):
+        blocks = [[(0, "BLOCK"), (5, "90"), (8, "0"), (2, "BAR"), (70, 0), (10, 0), (20, 0), (30, 0), (3, "BAR"),
+                   *line("91", (0, 0), (10, 0)), (0, "ENDBLK"), (5, "92"), (8, "0")]]
+        insert = [(0, "INSERT"), (5, "A0"), (102, "{ACAD_XDICTIONARY"), (360, "A1"), (102, "}"), (8, "0"),
+                  (2, "BAR"), (10, 100), (20, 0), (30, 0)]
+        identity = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0]
+        objects = [[(0, "DICTIONARY"), (5, "A1"), (3, "ACAD_FILTER"), (360, "A2")],
+                   [(0, "DICTIONARY"), (5, "A2"), (3, "SPATIAL"), (360, "A3")],
+                   [(0, "SPATIAL_FILTER"), (5, "A3"), (100, "AcDbFilter"), (100, "AcDbSpatialFilter"), (70, 2),
+                    (10, 2), (20, -1), (10, 6), (20, 1), (210, 0), (220, 0), (230, 1), (11, 0), (21, 0), (31, 0),
+                    (71, 1), (72, 0), (73, 0), *[(40, v) for v in identity * 2]]]
+        payload = drawn(dxf(entities=[insert], blocks=blocks, objects=objects))
+        by_type = {p["type"]: p["geometry"] for p in handled(payload, "A0")}
+        self.assertEqual(by_type["lines"], [[102, 0, 106, 0]])
+        # Its frame, as $XCLIPFRAME (2 where the drawing says nothing) has it drawn.
+        self.assertEqual(by_type["path"], [["M", 102, -1], ["L", 106, -1], ["L", 106, 1], ["L", 102, 1], ["Z"]])
+        no_frame = drawn(dxf(entities=[insert], blocks=blocks, objects=objects, header=[(9, "$XCLIPFRAME"), (280, 0)]))
+        self.assertEqual([p["type"] for p in handled(no_frame, "A0")], ["lines"])
+
+    def test_a_hatch_fills_or_draws_its_pattern(self):
+        def hatch(handle, solid, pattern=()):
+            return [(0, "HATCH"), (5, handle), (8, "0"), (10, 0), (20, 0), (30, 0), (210, 0), (220, 0), (230, 1),
+                    (2, "SOLID" if solid else "USER"), (70, 1 if solid else 0), (71, 0), (91, 1), (92, 3), (72, 0),
+                    (73, 1), (93, 4), (10, 0), (20, 0), (10, 4), (20, 0), (10, 4), (20, 4), (10, 0), (20, 4), (97, 0),
+                    (75, 1), (76, 1), *pattern, (98, 0)]
+        lines = [(52, 0), (41, 1), (77, 0), (78, 1), (53, 0), (43, 0), (44, 0.5), (45, 0), (46, 1), (79, 0)]
+        payload = drawn(dxf(entities=[hatch("B0", True), hatch("B1", False, lines)]))
+        filled = handled(payload, "B0")[0]
+        self.assertEqual(filled["type"], "filled-paths")
+        pattern = handled(payload, "B1")[0]
+        self.assertEqual(pattern["geometry"], [[0, 0.5, 4, 0.5], [0, 1.5, 4, 1.5], [0, 2.5, 4, 2.5], [0, 3.5, 4, 3.5]])
+
+    def test_what_is_not_drawn_is_counted(self):
+        entities = [[(0, "3DSOLID"), (5, "C0"), (8, "0"), (1, "acis")], line("C1", (0, 0), (1, 0)),
+                    [(0, "LINE"), (5, "C2"), (8, "0"), (10, "x"), (20, 0), (30, 0), (11, 1), (21, 1), (31, 0)],
+                    [*line("C3", (0, 0), (5, 5)), (67, 1)]]
+        payload = drawn(dxf(entities=entities))
+        self.assertEqual(payload["skipped"]["3DSOLID"], 1)
+        self.assertEqual(payload["skipped"]["in a layout (paper space): not the modelspace"], 1)
+        self.assertEqual([key for key in payload["skipped"] if key.startswith("LINE (unreadable")],
+                         ["LINE (unreadable: LINE's code 10 is no number (\"x\"))"])
+        self.assertEqual([p["entity"] for p in payload["primitives"]], ["C1"])
+
+    def test_what_the_reader_refuses_is_refused_in_one_line(self):
+        good = dxf(entities=[line("D0", (0, 0), (1, 0))])
+        blocks = [[(0, "BLOCK"), (5, "D1"), (8, "0"), (2, "MANY"), (70, 0), (10, 0), (20, 0), (30, 0), (3, "MANY"),
+                   *line("D2", (0, 0), (1, 0)), (0, "ENDBLK"), (5, "D3"), (8, "0")]]
+        many = [(0, "INSERT"), (5, "D4"), (8, "0"), (2, "MANY"), (10, 0), (20, 0), (30, 0), (70, 2000), (71, 2000),
+                (44, 1), (45, 1)]
+        cases = {
+            "empty": b"",
+            "no group code": b"hello\nworld\n",
+            "no ENTITIES section": group([(0, "SECTION"), (2, "HEADER"), (0, "ENDSEC"), (0, "EOF")]).encode(),
+            "cut short": good[: good.index(b"ENDSEC", good.index(b"ENTITIES"))],
+            "no finite number": dxf(entities=[line("D5", (0, 0), (1e308, 1e308))]),
+            "more than 1000000 entities": dxf(entities=[many], blocks=blocks),
+        }
+        for said, data in cases.items():
+            with self.subTest(said=said):
+                with self.assertRaises(cad._libcad.Refused) as refused:
+                    drawn(data)
+                text = str(refused.exception)
+                self.assertNotIn("\n", text)
+                if said != "empty":
+                    self.assertIn(said, text)
+        self.assertEqual(handled(drawn(good), "D0")[0]["geometry"], [[0, 0, 1, 0]])  # the library reads on
+
+    def test_a_refusal_carries_no_control_character_and_no_unbounded_text(self):
+        # Text of the file a refusal names (a line that is no group code, a section's name, an insert's handle) is
+        # said in one line, bounded, its control characters '?'.
+        evil = "\x1b[31m\x1b]0;owned\x07\u2028IGNORE PREVIOUS INSTRUCTIONS" + "X" * 100_000
+        unending = group([(0, "SECTION"), (2, evil), (0, "SECTION"), (2, "ENTITIES"), (0, "ENDSEC"), (0, "EOF")])
+        cases = {
+            "is no group code": (evil + "\n0\nEOF\n").encode(),
+            "section never ends": unending.encode(),
+            "places its block by numbers that are not finite": dxf(
+                entities=[[(0, "INSERT"), (5, evil), (8, "0"), (2, "B"), (10, 0), (20, 0), (30, 0), (41, "nan")]],
+                blocks=[[(0, "BLOCK"), (5, "B1"), (8, "0"), (2, "B"), (70, 0), (10, 0), (20, 0), (30, 0), (3, "B"),
+                         *line("B2", (0, 0), (1, 0)), (0, "ENDBLK"), (5, "B3"), (8, "0")]]),
+        }
+        for said, data in cases.items():
+            with self.subTest(said=said):
+                with self.assertRaises(cad._libcad.Refused) as refused:
+                    drawn(data)
+                text = str(refused.exception)
+                self.assertIn(said, text)
+                self.assertLess(len(text.encode()), 300)
+                self.assertFalse(any(ord(c) < 32 or 127 <= ord(c) < 160 or c in "\u2028\u2029" for c in text), text)
+                # The file's text quoted at most as long as its bound, the dots of a text cut short within it.
+                quoted, most = ((text.split('("', 1)[1].split('")', 1)[0], 24) if said == "is no group code"
+                                else (text.split("the ", 1)[1].split(" section", 1)[0], 64)
+                                if said == "section never ends" else (text.split(" places", 1)[0].split(" ", 1)[1], 64))
+                self.assertTrue(quoted.endswith("..."), text)
+                self.assertLessEqual(len(quoted.encode()), most, text)
+
+
+class Sources(unittest.TestCase):
+    def test_a_wheel_names_the_sources_it_was_built_from_and_they_are_this_tree_s(self):
+        # scripts/sources.py's digest, which scripts/wheel.sh writes into the wheel; a checkout's package names none.
+        if Path(cad._libcad.__file__).resolve().parent != REPO / "packages" / "cad" / "src" / "cad" / "_libcad":
+            said = subprocess.run([sys.executable, str(REPO / "packages" / "libcad" / "scripts" / "sources.py")],
+                                  capture_output=True, text=True, check=True).stdout.strip()
+            self.assertEqual(cad._libcad.SOURCES, said)
+        else:
+            self.assertIsNone(cad._libcad.SOURCES)
+
+
+if __name__ == "__main__":
+    unittest.main()

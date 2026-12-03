@@ -7,10 +7,10 @@ test("a client's documents are the engine's, read with its fetch under its origi
   const fetch = async (url) => {
     const address = new URL(url);
     asked.push(address.pathname + address.search);
-    if (address.pathname === '/cad-occt/manifest.json') {
-      return Response.json({ module: { wasm: 'cad-occt.0123456789abcdef.wasm', sha256: 'ab'.repeat(32) } });
+    if (address.pathname === '/libcad/manifest.json') {
+      return Response.json({ module: { wasm: 'libcad.0123456789abcdef.wasm', sha256: 'ab'.repeat(32) } });
     }
-    if (address.pathname.startsWith('/cad-occt/')) return new Response(`module ${address.pathname}`);
+    if (address.pathname.startsWith('/libcad/')) return new Response(`module ${address.pathname}`);
     return Response.json({ id: 'abc123', kind: 'step', name: 'a.step', version: 'd1', files: [{ name: 'a.step', size: 2, version: 'f1' }], exports: ['stl'] });
   };
   const client = createCadClient({ origin: 'http://cad.invalid', fetch });
@@ -19,7 +19,7 @@ test("a client's documents are the engine's, read with its fetch under its origi
   assert.deepEqual(asked, ['/api/documents?path=%2Fm%2Fa.step'], 'one read, by its path, under the client\'s origin');
   // Named by the bytes it fetched (never by what the manifest says of them): the module's, by the client's fetch.
   const core = client.viewCore();
-  const module = Buffer.from(await crypto.subtle.digest('SHA-256', new TextEncoder().encode('module /cad-occt/cad-occt.0123456789abcdef.wasm'))).toString('hex');
+  const module = Buffer.from(await crypto.subtle.digest('SHA-256', new TextEncoder().encode('module /libcad/libcad.0123456789abcdef.wasm'))).toString('hex');
   assert.equal(await core.id(), module, "the core is the page's module, its manifest read with the client's fetch under its origin");
   assert.equal(client.viewCore(), core, 'one core for every document of a client');
   assert.equal(document.watch, undefined, 'a client given no events port hears no change');

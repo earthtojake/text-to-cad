@@ -74,7 +74,7 @@ interface CadDocumentParameters {
   versions, its own first: a picture or a count is kept by its own file's.
 - **A share and files in hand** (`openFilesDocument`, `client/localFiles.js`; `openShare`, `openLocalDocument`): the
   files of a set, each version its SHA-256, read once each; no `watch`, no `build`; a kernel document's exports made
-  in the page by the view core (`client/viewcore.js`); a model's parameters are its file's own, read only, which its
+  in the page by the view core (`client/libcad.js`); a model's parameters are its file's own, read only, which its
   reader reads from it. The service over it (`CadFilesClient`) is that one document's `documents`.
 
 ## The page's memory of files, and the store behind it

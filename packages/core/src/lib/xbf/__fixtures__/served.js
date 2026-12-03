@@ -8,7 +8,7 @@
 /** A stand-in `.xbf` of `structure`: what `fakeCore` reads it back as. */
 export const fixtureXbf = structure => new TextEncoder().encode(`xbf:${JSON.stringify(structure)}`);
 const structureOf = bytes => JSON.parse(new TextDecoder().decode(bytes).slice("xbf:".length));
-/** A stand-in `.dxf` whose drawing is `payload` (a `vc_drawing` answer): what `fakeCore` draws it as. */
+/** A stand-in `.dxf` whose drawing is `payload` (a `cad_drawing` answer): what `fakeCore` draws it as. */
 export const fixtureDxf = payload => new TextEncoder().encode(`dxf:${typeof payload === "string" ? payload : JSON.stringify(payload)}`);
 
 // The look's environment image: 1 x 1, radiance 1 (RGBE 255, 255, 255, e 128), as a test's page provides it

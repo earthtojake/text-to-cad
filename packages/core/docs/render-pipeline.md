@@ -69,7 +69,7 @@ The stages keep ownership narrow:
   is then in front of it at every pixel; stepped back alike, the two were decided pixel by pixel by
   how each one's triangles rounded their depth, in shards.
 - `captureModel` draws the scene headless and returns its pictures, with no filesystem
-  writes. The engine's stills are cad-occt's software renderer's (`cad snapshot`); this headless
+  writes. The engine's stills are libcad's software renderer's (`cad snapshot`); this headless
   scene is what the headless snapshot page drives.
 
 ## Modules

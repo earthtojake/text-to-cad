@@ -28,13 +28,13 @@ OURS = {"cad", "cadgen", "cad_server", "cad_mcp"}
 # so no module drives a browser.
 LIBRARIES = {"OCP", "build123d", "bd_materials", "threejs_materials", "numpy", "PIL"}
 # By module, what one imports beyond those: ezdxf, build123d's own DXF library, which the DXF
-# export writes and checks a drawing with (the viewer's DXF pane draws in the page, by cad-occt's module); and
-# cad-occt, a required dependency, whose library the server's pools read kernel files and a still's DXF through
+# export writes and checks a drawing with (the viewer's DXF pane draws in the page, by libcad's module); and
+# libcad, a required dependency, whose library the server's pools read kernel files and a still's DXF through
 # (``serve.py``'s jobs, in those processes alone), a file's still is read, meshed and drawn by in software
 # (``render/stills.py``, ``render/core.py``), a verb's default STEP, STL, 3MF and GLB are written by (``api.py``), and
 # a mesh file is written as another by (``export/__init__.py``).
-BESIDES = {"export/dxf.py": {"ezdxf"}, "serve.py": {"cad_occt"}, "render/stills.py": {"cad_occt"},
-           "render/core.py": {"cad_occt"}, "api.py": {"cad_occt"}, "export/__init__.py": {"cad_occt"}}
+BESIDES = {"export/dxf.py": {"ezdxf"}, "serve.py": {"cad._libcad"}, "render/stills.py": {"cad._libcad"},
+           "render/core.py": {"cad._libcad"}, "api.py": {"cad._libcad"}, "export/__init__.py": {"cad._libcad"}}
 
 
 def library_files() -> list[Path]:
@@ -73,7 +73,7 @@ class StandaloneTest(unittest.TestCase):
                     if node.module in OURS:
                         names = [f"{node.module}.{alias.name}" for alias in node.names]
                 for name in names:
-                    if ours_beyond_the_engine(name):
+                    if ours_beyond_the_engine(name) and name not in BESIDES.get(path.relative_to(ENGINE).as_posix(), ()):
                         offenders.append(f"{path.relative_to(ENGINE)}: {name}")
                 if isinstance(node, ast.Call) and getattr(node.func, "attr", getattr(node.func, "id", "")) in (
                         "import_module", "__import__"):

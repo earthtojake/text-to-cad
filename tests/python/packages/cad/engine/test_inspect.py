@@ -249,12 +249,12 @@ class SummaryTextTest(unittest.TestCase):
         from cad.engine.api import _summary
         import json
 
-        import cad_occt
+        import cad._libcad
 
         from cad.engine.mesh import shape_bytes
 
-        def measured(data: bytes) -> dict:  # a part's measures as the server asks them, of cad-occt
-            with cad_occt.open_shape(data) as part:
+        def measured(data: bytes) -> dict:  # a part's measures as the server asks them, of libcad
+            with cad._libcad.open_shape(data) as part:
                 return json.loads(part.measure(0))
         from cad_server.engine.cli import summary_text
 

@@ -1,6 +1,0 @@
-cad-occt.wasm uses Open CASCADE Technology (OCCT) 8.0.1, under the GNU Lesser General Public
-License version 2.1 (LICENSE_LGPL_21.txt, beside this file) with the Open CASCADE exception version 1.0
-(OCCT_LGPL_EXCEPTION.txt, beside this file). OCCT's source, tag V8_0_1, unchanged, is at
-https://github.com/Open-Cascade-SAS/OCCT; the view core's own source (MIT) and the scripts that build the
-module from that source are in text-to-cad's packages/cad-occt. You may modify the view core and relink it
-with a modified OCCT.

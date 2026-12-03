@@ -801,16 +801,16 @@ def publish(wheels: Path, version: str, out: Path, *, replace: dict[str, bytes] 
             commands: bool = True, requires: list[str] | None = None) -> list[Path]:
     """Every wheel of one release in ``wheels`` (cad's and its aliases': cad-server, cad-mcp, cadgen) written into
     ``out`` as release ``version`` (``rewrite``; ``replace``, ``commands`` and ``requires`` apply to cad's own wheel),
-    and beside them, as it is, the cad-occt wheel cad requires, from ``wheels``' ``cad-occt`` folder (where
-    scripts/release/check-wheel-contents.sh and tests/python/support/machine.py leave it): cad-occt is its own
+    and beside them, as it is, the libcad wheel cad requires, from ``wheels``' ``libcad`` folder (where
+    scripts/release/check-wheel-contents.sh and tests/python/support/machine.py leave it): libcad is its own
     distribution, at its own version, which no release of cad's restamps. The wheels written."""
     found = sorted(Path(wheels).glob("*.whl"))
     releases = {path.name.split("-")[1] for path in found}
     if len(releases) != 1 or not any(path.name.startswith("cad-") for path in found):
         raise Failed(f"{wheels}: expected the wheels of one release, cad's among them: {[path.name for path in found]}")
-    occt = sorted((Path(wheels) / "cad-occt").glob("cad_occt-*.whl"))
+    occt = sorted((Path(wheels) / "libcad").glob("libcad-*.whl"))
     if not occt:
-        raise Failed(f"{wheels}: no cad-occt wheel in its cad-occt folder, which cad requires")
+        raise Failed(f"{wheels}: no libcad wheel in its libcad folder, which cad requires")
     out.mkdir(parents=True, exist_ok=True)
     for wheel in occt:
         shutil.copy2(wheel, out / wheel.name)

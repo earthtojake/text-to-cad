@@ -1262,7 +1262,7 @@ class NoXbf(ValueError):
 
 class DocumentCompatibilityError(ValueError):
     """A document cad wrote in a format other than the one this engine reads (``previous.FORMAT``): refused in
-    ``unsupported``'s words, by this reader and by cad-occt's alike. Its module is the standard library's alone, as
+    ``unsupported``'s words, by this reader and by libcad's alike. Its module is the standard library's alone, as
     ``NoXbf``'s is: a reader process raises it and imports no kernel."""
 
 
@@ -2028,7 +2028,7 @@ def _writer() -> str:
 
 # The writer record cad writes (``WRITER``), read by its grammar alone: a format of at most six digits and a release of
 # at most 64 of ``[0-9A-Za-z.+-]``. Nothing else a record holds is ever said: a file's text in a refusal could end its
-# line, move a terminal's cursor or run to megabytes. cad-occt's reader reads it by the same grammar
+# line, move a terminal's cursor or run to megabytes. libcad's reader reads it by the same grammar
 # (``refuse_other_format``).
 _WRITTEN = re.compile(r"cadgen\.engine xbf/([0-9]+) \(cadgen ")
 _RELEASE = re.compile(r"([0-9A-Za-z.+-]{1,64})\)")
@@ -2048,8 +2048,8 @@ def written_format(writer: str | None) -> str | None:
 
 def unsupported(name: str, writer: str | None) -> str:
     """The one line a document cad wrote in another format is refused in, ``name`` its file's: the format found,
-    the release that wrote it, the format read, and what the person can do. cad-occt's reader says it in the same
-    words (its ``src/document.cpp``, ``refuse_other_format``), which ``serve._unread`` puts after the same name. A
+    the release that wrote it, the format read, and what the person can do. libcad's reader says it in the same
+    words (its ``src/occt/document.cpp``, ``refuse_other_format``), which ``serve._unread`` puts after the same name. A
     format before this one is written anew by its model's script; ``xbf/8``, the one before ``xbf/9``, is also
     converted without its script by cad 0.11's ``cad xbf export``, the last release that read it. A later format
     is a later release's. A format or a release past the record's grammar is said to be unreadable, never quoted."""

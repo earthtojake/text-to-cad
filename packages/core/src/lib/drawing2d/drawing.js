@@ -1,6 +1,6 @@
 /**
  * A DXF's drawing, batched once and then drawn many times: what the view core reads a `.dxf` into in the page
- * (`packages/cad-occt`'s `vc_drawing`, schema 4, which `include/viewcore.h` defines whole; `drawingDocument.js`
+ * (`packages/libcad`'s `cad_drawing`, schema 4, which `include/libcad.h` defines whole; `drawingDocument.js`
  * reads it).
  *
  * The core flattens a `.dxf` into five primitive shapes (`point`, `lines`,
@@ -47,7 +47,7 @@
  */
 
 /**
- * The payload shape this module understands: the view core's (`vc_drawing`'s `schemaVersion`). Schema 4 is the
+ * The payload shape this module understands: the view core's (`cad_drawing`'s `schemaVersion`). Schema 4 is the
  * pane's schema 3 with `skipped` (what the drawing holds and does not draw, by what it is) and text laid out by the
  * core's own metrics.
  */

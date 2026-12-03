@@ -18,7 +18,7 @@ _CONTROL = re.compile("[\x00-\x1f\x7f-\x9f\u2028\u2029\u200e\u200f\u202a-\u202e\
 def plain(text: Any, most: int = 1024) -> str:
     """Text a file holds, or a file's name, as a refusal or a log line may carry it: one line of at most ``most``
     characters, each control character a ``?``, and a text cut short ending ``...``. A refusal is one line, bounded,
-    and never carries a control character, whatever a file held (cad-occt's core says its own the same way, its
+    and never carries a control character, whatever a file held (libcad's core says its own the same way, its
     ``one_line``)."""
     text = _CONTROL.sub("?", str(text))
     return text if len(text) <= most else text[:most] + "..."

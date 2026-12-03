@@ -85,7 +85,7 @@ cad_server/
                          #   (installations, releases, proxy, arrival)
   _runtime/              # BUILT: the viewer client and the CAD app page -- produced when
                          #   the wheel is packaged, never committed, never edited; no view core,
-                         #   which is cad-occt's
+                         #   which is libcad's
 ```
 
 ## Commands

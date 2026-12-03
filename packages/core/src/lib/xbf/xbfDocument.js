@@ -1,5 +1,5 @@
 // A kernel document -- a model's `.xbf`, a bare `.xbf`, a STEP -- read in the page: its file's bytes, then
-// everything the viewer draws and asks of it derived from them by the view core in this page (`viewCore.js`): its structure (prototypes with their names, geometry keys, colours and element names by ordinal;
+// everything the viewer draws and asks of it derived from them by the view core in this page (`libcad.js`): its structure (prototypes with their names, geometry keys, colours and element names by ordinal;
 // instances with world matrices; the tree; the mechanism; the parameters) and one XBM2 buffer per prototype, read
 // as views over the core's bytes (`xbm.js`), and, when a person asks, an element's facts and a part's groups. The
 // viewer's xbf renderer and the parity bench's headless stage both load through here, so they draw the same bytes.
@@ -18,7 +18,7 @@
 import { createXbfCache } from "./xbfCache.js";
 import { xbfPageLook } from "./xbfLook.js";
 import { readXbmPart, xbmUnmeshedFaces } from "./xbm.js";
-import { VIEW_CORE_UNREADABLE } from "./viewCore.js";
+import { VIEW_CORE_UNREADABLE } from "./libcad.js";
 
 // Derived parts are written to the cache as they come: a write as soon as this many wait, or this long after the
 // first of them, so a page closed soon after it drew a document has kept nearly all of it.
@@ -177,7 +177,7 @@ export function xbfLiveOf(document) {
  * them, the look its regular modes are drawn in.
  *
  * @param {import("../../client/types.js").CadDocument} document  The document (an `.xbf`, a STEP), whatever its backend.
- * @param {{ core: import("./viewCore.js").ViewCore, previous?: XbfDocument | { structure: object, parts: Map<string, object> } | null,
+ * @param {{ core: import("./libcad.js").ViewCore, previous?: XbfDocument | { structure: object, parts: Map<string, object> } | null,
  *   cache?: object | null, signal?: AbortSignal, look?: (() => Promise<object>) | null,
  *   live?: { parameters: object[] | null } | null,
  *   onProgress?: (progress: { phase: string, done: number, total: number }) => void,

@@ -1,7 +1,7 @@
 """The files no document that the stills draw (`engine/formats`, `render/drawing.py`): each kind read
 into what a renderer holds -- a mesh file's parts, colours, materials and placements; a GLB's node
 tree, materials and base colour texture, read with numpy and Pillow; a robot posed by the viewer's forward kinematics; a
-DXF's pens and curves, as cad-occt reads it -- and each drawn as its golden picture.
+DXF's pens and curves, as libcad reads it -- and each drawn as its golden picture.
 
 The fixtures are made here, small: a binary and an ASCII STL, a 3MF of colour groups, base
 materials and components, a GLB of a node tree, two materials and a base colour texture, a URDF
@@ -646,8 +646,8 @@ class MaterialWithoutBdMaterialsTest(FixtureTest):
                 self.assertEqual(material_of(entry), reference)
 
     def test_a_glb_look_reads_its_colour_without_bd_materials(self) -> None:
-        # cad's Python reading of a GLB's looks, kept as cad-occt's reference (its bench/meshes.py).
-        sys.path.insert(0, str(Path(__file__).resolve().parents[5] / "packages" / "cad-occt" / "bench"))
+        # cad's Python reading of a GLB's looks, kept as libcad's reference (its bench/meshes.py).
+        sys.path.insert(0, str(Path(__file__).resolve().parents[5] / "packages" / "libcad" / "bench"))
         from meshes import _look_color
 
         look = {"type": "RangeMaterial",
@@ -919,7 +919,7 @@ class RobotTest(FixtureTest):
 
 class DxfTest(FixtureTest):
     def test_a_dxf_is_drawn_in_its_pens_and_what_it_does_not_draw_is_said(self) -> None:
-        """A still's DXF is what cad-occt reads of it, read in a reader process of a server's (here, of this test's own)
+        """A still's DXF is what libcad reads of it, read in a reader process of a server's (here, of this test's own)
         and flattened for OCCT and the painter: each pen's strokes, its fills, its strings and its points, and what it
         holds and does not draw said as a warning."""
         from cad.engine.render.drawing import flattened
@@ -1163,7 +1163,7 @@ class DaemonFileTest(unittest.TestCase):
                          {".port", ".lock"} if os.name == "nt" else {".door", ".lock", "clients"})
 
     def test_a_drawing_is_drawn_in_the_command_as_it_is_drawn_here(self) -> None:
-        # A DXF's drawing is read by cad-occt in the command's own process and drawn there, the picture a snapshot
+        # A DXF's drawing is read by libcad in the command's own process and drawn there, the picture a snapshot
         # drawn with daemon=False draws; a file the core does not read as a DXF is refused in the core's one line,
         # of the file.
         (self.folder / "plate.dxf").write_text(DXF, encoding="ascii")

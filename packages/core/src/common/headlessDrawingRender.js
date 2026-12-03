@@ -1,5 +1,5 @@
 /**
- * A drawing job on the parity page: a DXF's drawing (the view core's `vc_drawing`, schema 4), on a 2D
+ * A drawing job on the parity page: a DXF's drawing (the view core's `cad_drawing`, schema 4), on a 2D
  * canvas, as a PNG (`cad snapshot` draws by OCCT in the engine).
  *
  * This is the headless page's half of the viewer's DXF pane, and deliberately shares its

@@ -690,12 +690,12 @@ class Pictures(unittest.TestCase):
         from cad.engine import api
 
         out = self.directory / "undrawn"
-        with mock.patch.object(api, "snapshot", side_effect=RuntimeError("cad-occt is not installed here")):
+        with mock.patch.object(api, "snapshot", side_effect=RuntimeError("libcad is not installed here")):
             result = solve(self.step, out, self.study, pictures=True)
         self.assertEqual(result.pictures, ())
         self.assertEqual(sorted(path.name for path in out.iterdir()), ["result.glb", "result.json", "result.vtu"])
         (note,) = notes(result)
-        self.assertIn("no pictures were drawn (cad-occt is not installed here)", note)
+        self.assertIn("no pictures were drawn (libcad is not installed here)", note)
         self.assertTrue(result.ok)
 
 

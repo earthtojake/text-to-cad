@@ -349,9 +349,9 @@ list CAD twice in the Code tab.
   (`if-range: <etag>`) and is cut from the body the first part kept, never by
   running the route again.
 - **The view core comes through the call too.** A model, an `.xbf`, a STEP and a drawing (a DXF) are read in the
-  page by the view core, a WebAssembly module in Workers (`@cad/core`'s `lib/xbf/viewCore.js`): its manifest and module are the
-  engine's (`GET /cad-occt/manifest.json`, then the module it names, `/cad-occt/cad-occt.<digest>.wasm`, and the
-  notice and licence texts beside it, which the engine serves from the cad-occt package, as the viewer's page has
+  page by the view core, a WebAssembly module in Workers (`@cad/core`'s `lib/xbf/libcad.js`): its manifest and module are the
+  engine's (`GET /libcad/manifest.json`, then the module it names, `/libcad/libcad.<digest>.wasm`, and the
+  notice and licence texts beside it, which the engine serves from the libcad package, as the viewer's page has
   them), read through `cad_http` a range at a time as any long body (the module is 13.6 MB, four parts), compiled in the page and handed to the Workers, which the build inlines as blob modules as it does every
   other. The document's file comes the same way (`GET /api/documents/<id>/file?name=`), and is kept in the
   frame's IndexedDB by its document, name and version, so it is sent once a version. The kernel needs two things of the host's frame

@@ -3,7 +3,7 @@
 // goes through its tunnel). A document is its read: its id, kind, name, files and version, and what only a live engine
 // knows of it -- a file's import under way, its parameters while a live worker holds the model (and the preview at
 // other values), what this computer knows of it. Its exports are the page's own: each file written here, by the view
-// core, from the document's file (`viewcore.js`), whatever the engine is doing.
+// core, from the document's file (`libcad.js`), whatever the engine is doing.
 // Its files' bytes go through the page's one memory of them (`fileCache.js`), by the document's id, the file's name
 // and its version, with the host's store behind it where it gives one. It changes, and says so, through the host's
 // events port (`CadEventsPort`: the web's stream, the CAD app's sync): `watch` hears its versions, its build and the
@@ -13,7 +13,7 @@ import { requestViewerJson, serverErrorMessage, ViewerRequestError } from './req
 import { normalizeViewerOrigin, viewerOriginUrl } from '../lib/origin.js';
 import { isDocumentId } from '../lib/cadRefs.js';
 import { createFileCache } from './fileCache.js';
-import { createViewCoreExports } from './viewcore.js';
+import { createViewCoreExports } from './libcad.js';
 import { xbfStem } from '../lib/xbf/xbfDocument.js';
 
 /** The engine's document routes. */
@@ -275,11 +275,11 @@ export function createEngineDocuments({ origin = '', fetch: fetchImpl = globalTh
 
 /**
  * A mesh file's exports to the other mesh kinds (an STL, a 3MF or a GLB, each as the other two), written in the page
- * by the view core's mesh conversion (`vc_convert_mesh`, `lib/xbf/meshConversion.js`'s `convertMesh`), as `cad export
+ * by the view core's mesh conversion (`cad_convert_mesh`, `lib/xbf/meshConversion.js`'s `convertMesh`), as `cad export
  * part.stl part.3mf` writes them; null for any other kind, or where the page has no view core.
  * @param {string} kind the document's kind (`stl`, `3mf`, `glb`) @param {string} _name the document's name
  * @param {string} file its file's name, which a refusal says @param {Function} readFile its file's bytes
- * @param {(() => ReturnType<typeof import('../lib/xbf/viewCore.js').createViewCore>) | null | undefined} viewCore
+ * @param {(() => ReturnType<typeof import('../lib/xbf/libcad.js').createViewCore>) | null | undefined} viewCore
  */
 export function meshConversion(kind, _name, file, readFile, viewCore) {
   if (!viewCore || !['stl', '3mf', 'glb'].includes(kind)) return null;

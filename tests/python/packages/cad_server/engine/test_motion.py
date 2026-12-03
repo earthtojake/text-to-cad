@@ -638,7 +638,7 @@ class GlbTest(_Folder):
         elementwise operations in index order (``engine/arithmetic.py``), never with BLAS or LAPACK, whose kernel (and
         so whose order of summing, and whether it fuses a multiply into its add) the CPU picks; so the export is the
         same bytes with every one of those entry points refusing, and no mirrored module spells one, ``@`` included.
-        cad-occt's core writes the same bytes from the same arithmetic (``scripts/test/test-cad-occt.sh``)."""
+        libcad's core writes the same bytes from the same arithmetic (``scripts/test/test-libcad.sh``)."""
         import ast
         import inspect
         from unittest import mock

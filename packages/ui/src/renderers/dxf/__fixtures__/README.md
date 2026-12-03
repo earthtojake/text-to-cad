@@ -3,7 +3,7 @@
 `sample.dxf` is a 100 x 60 mm drawing carrying one of each thing the renderer
 has to get right: default-pen line-work, a red circle, a solid hatch with an
 island, TEXT, and a bulged LWPOLYLINE. `sample.drawing.json` is exactly the drawing the view core
-makes of it (cad-occt's `vc_drawing`, schema 4) — what the UI's browser tests hand the page's
+makes of it (libcad's `cad_drawing`, schema 4) — what the UI's browser tests hand the page's
 stand-in for the core (`@cad/core`'s `lib/xbf/__fixtures__/served.js`, `fixtureDxf`), so they need
 neither Python nor the module.
 

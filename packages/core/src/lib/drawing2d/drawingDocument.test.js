@@ -6,7 +6,7 @@ import test from "node:test";
 
 import { fakeCore, fixtureDxf } from "../xbf/__fixtures__/served.js";
 import { createXbfCache } from "../xbf/xbfCache.js";
-import { VIEW_CORE_UNAVAILABLE, VIEW_CORE_UNREADABLE } from "../xbf/viewCore.js";
+import { VIEW_CORE_UNAVAILABLE, VIEW_CORE_UNREADABLE } from "../xbf/libcad.js";
 import { DRAWING_SCHEMA_VERSION } from "./drawing.js";
 import { loadDrawingDocument } from "./drawingDocument.js";
 

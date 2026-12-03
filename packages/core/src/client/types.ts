@@ -35,8 +35,8 @@ export interface CadConsent { share: boolean; reason: 'default' | 'untold' | 'ch
 export interface CadWhatsNew { seen: string[]; release: string | null }
 export interface CadRequestOptions { signal?: AbortSignal }
 /**
- * A DXF's drawing as the view core makes it in the page (`packages/cad-occt`'s `vc_drawing`, schema 4, which its
- * `include/viewcore.h` defines whole; `lib/drawing2d/drawingDocument.js` reads it): its modelspace, flattened to
+ * A DXF's drawing as the view core makes it in the page (`packages/libcad`'s `cad_drawing`, schema 4, which its
+ * `include/libcad.h` defines whole; `lib/drawing2d/drawingDocument.js` reads it): its modelspace, flattened to
  * five primitive shapes and its text, placed, in DXF coordinates with y UP. `color: null` is the default pen,
  * painted with the theme's foreground; `bounds: null` is a drawing with nothing in it; `skipped`, what it holds and
  * does not draw.
@@ -215,7 +215,7 @@ export interface CadService {
   /** The host's events port its documents are heard on; none where they never change. */
   readonly events?: CadEventsPort | null;
   /** The page's view core this service's documents are read by (its module beside the page, read with its fetch), made once. */
-  viewCore(): import('../lib/xbf/viewCore.js').ViewCore;
+  viewCore(): import('../lib/xbf/libcad.js').ViewCore;
   dispose(): void;
 }
 /** A local engine's CAD service (`createCadClient`), at its origin. */
@@ -306,7 +306,7 @@ export interface CadClientOptions {
   /** Reads of documents the host holds already (the CAD app's launch carries its document's), each taken by its first open. */
   given?: { take(ref: string): object | null } | null;
   /** The view core a test stands in (every document of the client is read by it). */
-  viewCore?: import('../lib/xbf/viewCore.js').ViewCore | null;
+  viewCore?: import('../lib/xbf/libcad.js').ViewCore | null;
   /** Keep the view core's module in the browser's store: a client whose fetch the browser's HTTP cache does not see. */
   keepViewCore?: boolean;
   /** The cad release the page was built from, which an `.xbf` it writes of a STEP names as its writer ("" for none). */

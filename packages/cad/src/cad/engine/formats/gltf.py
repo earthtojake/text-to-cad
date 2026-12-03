@@ -6,8 +6,8 @@ name, and the engine's KHR extensions (``look_extensions``). The stills' GLB rea
 GLB's frame is the viewer's: glTF's Y-up turned Z up (``_Z_UP``).
 
 Compressed geometry (``KHR_draco_mesh_compression``, ``EXT_meshopt_compression``) and buffers outside the file are
-refused by name: their numbers are not in what is read. A mesh file converted to another is cad-occt's core's to read
-(``cad_occt.convert``)."""
+refused by name: their numbers are not in what is read. A mesh file converted to another is libcad's core's to read
+(``cad._libcad.convert``)."""
 
 from __future__ import annotations
 

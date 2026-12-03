@@ -118,7 +118,7 @@ with tempfile.TemporaryDirectory(prefix="cv-") as temporary:
                 # the bundled view core, the module the build carries, reads and draws them.
                 source = f"/api/documents/{opened['documents'][0]['id']}/file"
                 with page.expect_response(lambda response: urlsplit(response.url).path == source and response.ok, timeout=120000), \
-                        page.expect_response(lambda response: re.fullmatch(r"/cad-occt/cad-occt\.[0-9a-f]{16}\.wasm",
+                        page.expect_response(lambda response: re.fullmatch(r"/libcad/libcad\.[0-9a-f]{16}\.wasm",
                                                                            urlsplit(response.url).path) and response.ok,
                                              timeout=120000):
                     page.goto(opened["url"])

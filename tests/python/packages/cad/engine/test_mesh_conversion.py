@@ -1,8 +1,8 @@
-"""Mesh to mesh in cad-occt's core (``cad_occt.convert``): every pair of an STL, a 3MF and a GLB, held byte for byte
-to what cad's Python wrote of the same file (``packages/cad-occt/bench/meshes.py``, the reference: the readers and
+"""Mesh to mesh in libcad's core (``cad._libcad.convert``): every pair of an STL, a 3MF and a GLB, held byte for byte
+to what cad's Python wrote of the same file (``packages/libcad/bench/meshes.py``, the reference: the readers and
 the document a conversion was written from before the core took it over, and cad's own STL, 3MF and GLB writers).
 
-The fixtures are cad-occt's (``packages/cad-occt/tools/mesh_fixtures.py``): binary and ASCII STLs, a grid past the
+The fixtures are libcad's (``packages/libcad/tools/mesh_fixtures.py``): binary and ASCII STLs, a grid past the
 triangles a crease is computed for, 3MFs of named, coloured, repeated, inch-sized and triangle-painted parts with display
 properties and rotated components, and GLBs of named meshes in two materials, of normals and a textured material, and
 of a rotated, scaled node tree with a strip and an animation. A GLB's textures and animations are carried by neither.
@@ -17,13 +17,13 @@ import tempfile
 import unittest
 from pathlib import Path
 
-import cad_occt
+import cad._libcad
 
 REPO = Path(__file__).resolve().parents[5]
-sys.path.insert(0, str(REPO / "packages" / "cad-occt" / "bench"))
+sys.path.insert(0, str(REPO / "packages" / "libcad" / "bench"))
 import meshes as reference  # noqa: E402 - cad's Python conversion, the reference the core is held to
 
-_SPEC = importlib.util.spec_from_file_location("mesh_fixtures", REPO / "packages" / "cad-occt" / "tools" / "mesh_fixtures.py")
+_SPEC = importlib.util.spec_from_file_location("mesh_fixtures", REPO / "packages" / "libcad" / "tools" / "mesh_fixtures.py")
 fixtures = importlib.util.module_from_spec(_SPEC)
 _SPEC.loader.exec_module(fixtures)  # the fixtures, and the builders of the files refused here
 
@@ -44,7 +44,7 @@ class ConversionTestCase(unittest.TestCase):
         """The reference's file and the core's, of ``source`` as ``to``."""
         out = self.folder / f"{source.stem}-{source.suffix[1:]}.{to}"
         reference.convert(source, out)
-        return out.read_bytes(), cad_occt.convert(source.read_bytes(), KINDS[source.suffix], to, name=source.name)
+        return out.read_bytes(), cad._libcad.convert(source.read_bytes(), KINDS[source.suffix], to, name=source.name)
 
 
 class EveryPairIsTheReferences(ConversionTestCase):
@@ -74,8 +74,8 @@ class RefusalsAreTheReferences(ConversionTestCase):
             expected = ""
         except Exception as error:  # noqa: BLE001 - the reference's refusal, whatever its type
             expected = str(error)
-        with self.assertRaises(cad_occt.Refused) as caught:
-            cad_occt.convert(path.read_bytes(), KINDS[path.suffix], to, name=path.name)
+        with self.assertRaises(cad._libcad.Refused) as caught:
+            cad._libcad.convert(path.read_bytes(), KINDS[path.suffix], to, name=path.name)
         return expected, str(caught.exception)
 
     def test_each_refusal_is_said_as_the_reference_says_it(self) -> None:

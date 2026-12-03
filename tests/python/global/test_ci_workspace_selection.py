@@ -65,20 +65,20 @@ def jobs_for(*paths: str) -> set[str]:
 def jobs_on(*flags: str) -> set[str]:
     """The jobs on these flags, and the view core's module build wherever one of them takes its modules."""
     if set(flags) & set(selector.CAD_OCCT_CONSUMERS):
-        flags = (*flags, "cad_occt_build")
+        flags = (*flags, "libcad_build")
     return {job for job in GATED if condition(job) in flags}
 
 
 # The jobs that call a workflow whose jobs take the view core's modules.
 CALLS_TAKING_MODULES = {job for job, body in JOBS.items()
                         if (found := re.search(r"(?m)^    uses: \./(\.github/workflows/[\w-]+\.yml)$", body))
-                        and "./.github/actions/cad-occt-modules" in (REPO_ROOT / found[1]).read_text(encoding="utf-8")}
-# The jobs that take the view core's modules from the run (`.github/actions/cad-occt-modules`), but the one that
+                        and "./.github/actions/libcad-wasm" in (REPO_ROOT / found[1]).read_text(encoding="utf-8")}
+# The jobs that take the view core's modules from the run (`.github/actions/libcad-wasm`), but the one that
 # builds them for it.
-MODULE_TAKERS = {job for job, body in JOBS.items() if "./.github/actions/cad-occt-modules" in body} - {"cad-occt-build"}
-# The jobs that take cad-occt's native library (`.github/actions/cad-occt-library`), which the run's cad-occt-build
+MODULE_TAKERS = {job for job, body in JOBS.items() if "./.github/actions/libcad-wasm" in body} - {"libcad-build"}
+# The jobs that take libcad's native library (`.github/actions/libcad-native`), which the run's libcad-build
 # links for every system they run on.
-LIBRARY_TAKERS = {job for job, body in JOBS.items() if "./.github/actions/cad-occt-library" in body} - {"cad-occt-build"}
+LIBRARY_TAKERS = {job for job, body in JOBS.items() if "./.github/actions/libcad-native" in body} - {"libcad-build"}
 
 
 def a_test_in(folder: str) -> str:
@@ -108,7 +108,7 @@ class EveryTestRunsInCI(unittest.TestCase):
             r"^tests/python/packages/kicad/(.*/)?test_[^/]*\.py$",       # test-kicad.sh
             r"^tests/python/packages/fea/(.*/)?test_[^/]*\.py$",         # test-fea.sh
             r"^tests/python/packages/blender/(.*/)?test_[^/]*\.py$",     # test-blender.sh
-            r"^tests/python/packages/cad_occt/test_[^/]*\.py$",          # test-cad-occt.sh
+            r"^tests/python/packages/cad/libcad/test_[^/]*\.py$",          # test-libcad.sh
             r"^tests/python/skills/[^/]+/(.*/)?test_[^/]*\.py$",         # test-python.sh skills
             r"^tests/python/global/test_[^/]*\.py$",                     # test-global.sh
             r"^tests/browser/viewer-e2e\.mjs$",                          # test-viewer-browser.sh
@@ -164,7 +164,7 @@ class EveryTestRunsInCI(unittest.TestCase):
         whole = selector.outputs(selector.EVERYTHING)
         self.assertEqual({platform: len(json.loads(whole[f"{platform}_shards"])) for platform in selector.SHARDS},
                          selector.SHARDS)
-        for job in jobs_on("packages") - {"cad-occt-build"}:
+        for job in jobs_on("packages") - {"libcad-build"}:
             with self.subTest(job=job):
                 self.assertRegex(JOBS[job], r"shard: \$\{\{ fromJSON\(needs\.changes\.outputs\.\w+_shards\) \}\}")
                 self.assertIn("CAD_TEST_SHARD: ${{ matrix.shard }}", JOBS[job])
@@ -241,7 +241,7 @@ class TheWorkflowFollowsTheSelector(unittest.TestCase):
                 # The selection first; a job that takes the view core's modules, or calls a workflow that does, the
                 # job that builds them for the run too.
                 takers = MODULE_TAKERS | CALLS_TAKING_MODULES | LIBRARY_TAKERS
-                needs = r"\[changes, cad-occt-build\]" if job in takers else "changes"
+                needs = r"\[changes, libcad-build\]" if job in takers else "changes"
                 self.assertRegex(JOBS[job], rf"(?m)^    needs: {needs}$")
                 self.assertEqual(len(re.findall(r"(?m)^    if: ", JOBS[job])), 1)
                 self.assertIn(condition(job), flags)
@@ -260,47 +260,47 @@ class TheWorkflowFollowsTheSelector(unittest.TestCase):
                 if "scripts/bundle/bundle.sh --clean" in step or "npm run build -w @cad/web" in step:
                     with self.subTest(workflow=name, step=step.splitlines()[0]):
                         self.assertIn("CAD_VIEWCORE: required", step)
-                        self.assertTrue(any("./.github/actions/cad-occt-modules" in before for before in steps[:at]))
+                        self.assertTrue(any("./.github/actions/libcad-wasm" in before for before in steps[:at]))
         for job in MODULE_TAKERS | CALLS_TAKING_MODULES | LIBRARY_TAKERS:
             with self.subTest(job=job):
                 self.assertIn(condition(job), selector.CAD_OCCT_CONSUMERS)
-        self.assertEqual(condition("cad-occt-build"), "cad_occt_build")
+        self.assertEqual(condition("libcad-build"), "libcad_build")
         for flag in selector.CAD_OCCT_CONSUMERS:
             with self.subTest(flag=flag):
                 chosen = (selector.select(flags=[flag]) if flag in selector.FLAGS
                           else selector.select(packages=[PACKAGES]) if flag == "packages" else selector.select(skills=[SKILLS]))
                 outputs = selector.outputs(chosen)
-                self.assertIn(outputs["cad_occt_build"], (True, "true"))
+                self.assertIn(outputs["libcad_build"], (True, "true"))
 
-    def test_every_job_that_installs_cad_takes_cad_occt_s_library_first(self):
-        # cad requires cad-occt, whose native library every read of a kernel file loads: a job that installs this
+    def test_every_job_that_installs_cad_takes_libcad_s_library_first(self):
+        # cad requires libcad, whose native library every read of a kernel file loads: a job that installs this
         # tree's Python packages or wheels, or rehearses an install of them, takes the library before it runs anything,
-        # here the run's (cad-occt-build's), never a build of its own in a job timed for its tests. static installs
+        # here the run's (libcad-build's), never a build of its own in a job timed for its tests. static installs
         # nothing.
         for job, body in JOBS.items():
             installs = ("./.github/actions/setup-deps" in body and 'python: "false"' not in body) or "uv sync" in body \
                 or "rehearse-update.py" in body
             if installs and not re.search(r"(?m)^    uses: ", body):
                 with self.subTest(job=job):
-                    self.assertIn("./.github/actions/cad-occt-library", body)
-        self.assertNotIn("cad-occt-library", JOBS["static"])
+                    self.assertIn("./.github/actions/libcad-native", body)
+        self.assertNotIn("libcad-native", JOBS["static"])
         for job in LIBRARY_TAKERS:
             with self.subTest(job=job):
-                takes = re.findall(r"uses: \./\.github/actions/cad-occt-library\n((?:        .*\n)*)", JOBS[job])
+                takes = re.findall(r"uses: \./\.github/actions/libcad-native\n((?:        .*\n)*)", JOBS[job])
                 self.assertTrue(takes)
                 self.assertTrue(all("from: run" in take for take in takes))
         for name in (*REHEARSALS, "release-publish.yml"):
             with self.subTest(workflow=name):
-                self.assertIn("./.github/actions/cad-occt-library", (WORKFLOWS / name).read_text(encoding="utf-8"))
+                self.assertIn("./.github/actions/libcad-native", (WORKFLOWS / name).read_text(encoding="utf-8"))
 
-    def test_the_run_links_cad_occt_s_library_for_every_system_its_jobs_take_it_on(self):
-        # cad-occt-build links the library once a system, each a leg of its own (`from: here`), and hands it to the run;
+    def test_the_run_links_libcad_s_library_for_every_system_its_jobs_take_it_on(self):
+        # libcad-build links the library once a system, each a leg of its own (`from: here`), and hands it to the run;
         # a job on a system it has no leg for would find none. The runners a taker names (its own, its matrix's, or
         # those of the jobs of a workflow it calls that take the library) are among the legs'.
-        build = JOBS["cad-occt-build"]
+        build = JOBS["libcad-build"]
         legs = set(re.findall(r"(?m)^            runner: (\S+)$", build))
         self.assertTrue({"ubuntu-latest", "macos-latest", "windows-latest"} <= legs, legs)
-        self.assertRegex(build, r"uses: \./\.github/actions/cad-occt-library\n        with:\n          from: here\n")
+        self.assertRegex(build, r"uses: \./\.github/actions/libcad-native\n        with:\n          from: here\n")
 
         def runners(text: str) -> set[str]:
             named = set(re.findall(r"(?m)^    runs-on: ([\w.-]+)$", text))
@@ -313,17 +313,17 @@ class TheWorkflowFollowsTheSelector(unittest.TestCase):
             if called:
                 text = (REPO_ROOT / called[1]).read_text(encoding="utf-8")
                 bodies = re.findall(r"^  [a-z][\w-]*:\n(.*?)(?=^  [a-z][\w-]*:\n|\Z)", text.split("\njobs:\n", 1)[1], re.M | re.S)
-                found = set().union(*(runners(body) for body in bodies if "./.github/actions/cad-occt-library" in body))
+                found = set().union(*(runners(body) for body in bodies if "./.github/actions/libcad-native" in body))
             else:
                 found = runners(JOBS[job])
             with self.subTest(job=job):
                 self.assertTrue(found)
                 self.assertLessEqual(found, legs)
 
-    def test_cad_occt_s_scripts_are_linked_by_one_action(self):
-        # OCCT's native build and the library's link (packages/cad-occt/scripts) run from the one action, in every
-        # workflow that needs the library, cad-occt's own wheels included: no workflow's step calls them itself.
-        action = (REPO_ROOT / ".github/actions/cad-occt-library/action.yml").read_text(encoding="utf-8")
+    def test_libcad_s_scripts_are_linked_by_one_action(self):
+        # OCCT's native build and the library's link (packages/libcad/scripts) run from the one action, in every
+        # workflow that needs the library, libcad's own wheels included: no workflow's step calls them itself.
+        action = (REPO_ROOT / ".github/actions/libcad-native/action.yml").read_text(encoding="utf-8")
         for script in ("scripts/occt-native.sh", "scripts/library.sh"):
             self.assertIn(script, action)
             for workflow in sorted(WORKFLOWS.glob("*.yml")):
@@ -331,7 +331,7 @@ class TheWorkflowFollowsTheSelector(unittest.TestCase):
                     code = [line for line in workflow.read_text(encoding="utf-8").splitlines()
                             if not line.lstrip().startswith("#")]
                     self.assertNotIn(script, "\n".join(code))
-        self.assertIn("./.github/actions/cad-occt-library", (WORKFLOWS / "cad-occt.yml").read_text(encoding="utf-8"))
+        self.assertIn("./.github/actions/libcad-native", (WORKFLOWS / "libcad.yml").read_text(encoding="utf-8"))
 
     def test_no_step_runs_on_a_flag(self):
         # A green job ran all of itself. A step may wait on a list being there to run (a runner
@@ -673,10 +673,10 @@ class ChangesRunWhatCanBreak(unittest.TestCase):
                 # ...and what a command says while the update switches releases.
                 "cli/update.py", "cli/server.py", "_internal/cli_errors.py")},
             "packages/cad/src/cad/engine/client.py": packages | jobs_on("installer"),
-            # cad requires cad-occt: what runs the packages, and cad-occt's own job. Its suite is that job's alone.
-            "packages/cad-occt/python/cad_occt/__init__.py": packages | jobs_on("cad_occt"),
-            "packages/cad-occt/src/viewcore.cpp": packages | jobs_on("cad_occt"),
-            "tests/python/packages/cad_occt/test_cad_occt.py": jobs_on("cad_occt"),
+            # cad requires libcad: what runs the packages, and libcad's own job. Its suite is that job's alone.
+            "packages/cad/src/cad/_libcad/__init__.py": packages | jobs_on("libcad"),
+            "packages/libcad/src/occt/abi.cpp": packages | jobs_on("libcad"),
+            "tests/python/packages/cad/libcad/test_libcad.py": jobs_on("libcad"),
             # A runner runs what it feeds.
             "scripts/test/test-js.sh": jobs_on("core_js", "web_ui", "web_client", "mcp"),
             "scripts/test/test-floor.sh": jobs_on("floor"),
@@ -700,7 +700,7 @@ class ChangesRunWhatCanBreak(unittest.TestCase):
             self.assertEqual(route(f"apps/docs/src/lib/docs/{copy}.generated.json")["packages_tests"],
                              f"{PACKAGES}/{test}")
         # The floor is the release tier's alone: no change to the packages selects it.
-        self.assertFalse((jobs_on("floor") & packages) - {"cad-occt-build"})
+        self.assertFalse((jobs_on("floor") & packages) - {"libcad-build"})
 
 
 if __name__ == "__main__":

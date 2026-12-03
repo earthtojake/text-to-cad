@@ -4,8 +4,8 @@ set -euo pipefail
 # Build the server's non-Python runtime INTO ITS PACKAGE (packages/cad/src/cad_server/_runtime).
 #
 # The server ships two things it does not write in Python: the viewer's built client
-# (`cad viewer` serves it), with the view core beside its page (`cad-occt/` in the viewer's build:
-# its WebAssembly module, manifest and licence texts, apps/web/scripts/viewcoreAssets.mjs), served
+# (`cad viewer` serves it), with the view core beside its page (`libcad/` in the viewer's build:
+# its WebAssembly module, manifest and licence texts, apps/web/scripts/libcadAssets.mjs), served
 # as any other file of the page, and the one-file CAD app an agent host renders (`cad-mcp`
 # serves it). (The headless page of the viewer's scene
 # is not one of them: the engine's snapshots are drawn in software, so lib/snapshot_runtime.sh builds that
@@ -42,7 +42,7 @@ VIEWER_PACKAGE_MANAGER="${CAD_VIEWER_PACKAGE_MANAGER:-}"
 # failure this catches before a wheel carries the hole to a user. Each page ships beside it the
 # third-party notice its build wrote of the packages it inlines (THIRD_PARTY_LICENSES.txt,
 # @cad/core/third-party-licenses): shipping them in a wheel is redistribution.
-VIEWER_OUTPUTS=(index.html THIRD_PARTY_LICENSES.txt cad-occt/manifest.json)
+VIEWER_OUTPUTS=(index.html THIRD_PARTY_LICENSES.txt libcad/manifest.json)
 MCP_OUTPUTS=(shell.html app.js THIRD_PARTY_LICENSES.txt)
 
 MODE="write"

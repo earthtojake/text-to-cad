@@ -2,9 +2,9 @@
 A DXF block is drawn once for every insert of it and every cell of a MINSERT's grid, and a glTF
 node or a 3MF object is placed once for every parent that lists it, so a few hundred bytes can
 name an exponential drawing or build; each reader counts what it expands and refuses a file past
-its bound before it holds what it would draw (a DXF's reader is cad-occt's, whose bound this holds
-the still to). The mesh readers -- the stills', and cad-occt's core's, which converts a mesh file
-(``cad_occt.convert``) -- share the bounds of a document's
+its bound before it holds what it would draw (a DXF's reader is libcad's, whose bound this holds
+the still to). The mesh readers -- the stills', and libcad's core's, which converts a mesh file
+(``cad._libcad.convert``) -- share the bounds of a document's
 assembly (``document.MAX_OCCURRENCES``, ``document.MAX_ASSEMBLY_DEPTH``). A 3MF is a zip, so what
 a read unpacks from it is bounded too: its entries, its parts' bytes in all, and how far a large
 part unpacks past the bytes it is stored in. A STEP is read as the file it is: one that names
@@ -28,7 +28,7 @@ SRC = add_sources()  # the three packages' sources, as PYTHONPATH names them
 
 from cad.engine import document  # noqa: E402
 from cad.engine.formats import FormatError, glb, threemf  # noqa: E402
-import cad_occt  # noqa: E402
+import cad._libcad  # noqa: E402
 
 
 class FolderTest(unittest.TestCase):
@@ -67,7 +67,7 @@ def grid(path: Path, columns: int, rows: int) -> Path:
 
 
 class DxfExpansionTest(FolderTest):
-    """A still's DXF is read by cad-occt in a reader process (``serve._read_drawing``, run here in this process): its
+    """A still's DXF is read by libcad in a reader process (``serve._read_drawing``, run here in this process): its
     bound is the core's (1,000,000 entities placed), said as the still's refusal of the file, in one line."""
 
     def drawn(self, path: Path):
@@ -231,13 +231,13 @@ class ThreeMfUnpackTest(FolderTest):
 
 
 def converted(path: Path) -> int:
-    """The triangles of ``path`` as cad-occt's core converts it to an STL (``cad_occt.convert``)."""
-    data = cad_occt.convert(path.read_bytes(), path.suffix[1:], "stl", name=path.name)
+    """The triangles of ``path`` as libcad's core converts it to an STL (``cad._libcad.convert``)."""
+    data = cad._libcad.convert(path.read_bytes(), path.suffix[1:], "stl", name=path.name)
     return struct.unpack_from("<I", data, 80)[0]
 
 
 class CoreMeshBoundsTest(FolderTest):
-    """cad-occt's core, which converts a mesh file, reads it within the same bounds: a shared GLB node or 3MF object
+    """libcad's core, which converts a mesh file, reads it within the same bounds: a shared GLB node or 3MF object
     placed once per parent, up to the assembly's bounds (``document.MAX_OCCURRENCES``, ``document.MAX_ASSEMBLY_DEPTH``,
     which the core holds as its own numbers), and a 3MF's package unpacked within ``threemf``'s bounds, each refused by name in
     one bounded line."""
@@ -254,13 +254,13 @@ class CoreMeshBoundsTest(FolderTest):
     def test_shared_nodes_past_the_occurrence_bound_are_refused(self) -> None:
         for path in self.shared(10, 6):  # a million placements
             with self.subTest(path.suffix):
-                with self.assertRaisesRegex(cad_occt.Refused, f"more than {document.MAX_OCCURRENCES} occurrences"):
+                with self.assertRaisesRegex(cad._libcad.Refused, f"more than {document.MAX_OCCURRENCES} occurrences"):
                     converted(path)
 
     def test_a_tree_past_the_depth_bound_is_refused(self) -> None:
         for path in self.shared(1, document.MAX_ASSEMBLY_DEPTH + 4):
             with self.subTest(path.suffix):
-                with self.assertRaisesRegex(cad_occt.Refused, f"deeper than {document.MAX_ASSEMBLY_DEPTH} levels"):
+                with self.assertRaisesRegex(cad._libcad.Refused, f"deeper than {document.MAX_ASSEMBLY_DEPTH} levels"):
                     converted(path)
 
     def test_a_package_within_the_bounds_converts(self) -> None:
@@ -268,12 +268,12 @@ class CoreMeshBoundsTest(FolderTest):
 
     def test_a_large_part_packed_far_past_the_ratio_is_refused(self) -> None:
         path = package(self.folder / "dense.3mf", padding=threemf.RATIO_FROM * 2)  # spaces pack about a thousand to one
-        with self.assertRaisesRegex(cad_occt.Refused, "unpacks to more than"):
+        with self.assertRaisesRegex(cad._libcad.Refused, "unpacks to more than"):
             converted(path)
 
     def test_a_package_of_too_many_entries_is_refused(self) -> None:
         path = package(self.folder / "many.3mf", extra=threemf.MAX_ENTRIES + 1)
-        with self.assertRaisesRegex(cad_occt.Refused, f"more than {threemf.MAX_ENTRIES} entries"):
+        with self.assertRaisesRegex(cad._libcad.Refused, f"more than {threemf.MAX_ENTRIES} entries"):
             converted(path)
 
     def test_text_the_package_holds_reaches_a_refusal_in_one_bounded_line(self) -> None:
@@ -294,7 +294,7 @@ class CoreMeshBoundsTest(FolderTest):
                 with zipfile.ZipFile(path, "w") as found:
                     for name, text in entries.items():
                         found.writestr(name, text)
-                with self.assertRaises(cad_occt.Refused) as refused:
+                with self.assertRaises(cad._libcad.Refused) as refused:
                     converted(path)
                 text = str(refused.exception)
                 self.assertIn(said, text)

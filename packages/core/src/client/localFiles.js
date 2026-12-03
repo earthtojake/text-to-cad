@@ -22,12 +22,12 @@
 // never written or transferred), each read from the set once. Nothing changes after (no `watch`, no
 // `build`): its version is its own file's of a kernel document, else a digest of its files' paths and versions. A
 // kernel document's exports, and a mesh file's as the other mesh kinds, are made in the page by the view core
-// (`viewcore.js`); a kernel document's parameters are the file's own,
+// (`libcad.js`); a kernel document's parameters are the file's own,
 // read only, which its reader reads from it (no `parameters`: nothing here can build a preview). The viewer's CAD
 // service over it (`openLocalDocument`) is that one document's `documents`, from those files alone.
 
-import { createViewCoreAt } from '../lib/xbf/viewCore.js';
-import { createViewCoreExports } from './viewcore.js';
+import { createViewCoreAt } from '../lib/xbf/libcad.js';
+import { createViewCoreExports } from './libcad.js';
 import { xbfDigest, xbfStem } from '../lib/xbf/xbfDocument.js';
 import { RobotReadError, resolveRobotDescription, robotFileSet } from '../lib/urdf/robotDescription.js';
 import { folderOf, joinPath, normalizePath, posixName } from '../lib/urdf/meshReference.js';

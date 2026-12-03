@@ -10,7 +10,7 @@ the sheet, as the pane paints it (``paint_ink``), and Measure's dimensions over 
 camera to turn, no grid, clip, Explode or Preview, and no display at all: those are refused by name
 before anything is drawn.
 
-What is drawn is what cad-occt reads of the file (``vc_drawing``, schema 4: the drawing the pane draws),
+What is drawn is what libcad reads of the file (``cad_drawing``, schema 4: the drawing the pane draws),
 read in the process that draws it (``serve._read_drawing``). A drawing is held as a document is
 (``Held``): ``open`` reads and flattens the drawing (``flattened``), and ``draw`` frames it and draws it
 (``Canvas``): its fills covered on the paper pixel by pixel (``covered``: each pixel its centre covers,
@@ -39,7 +39,7 @@ PLAN_KEYS = frozenset({"position", "target", "up", "orthographicHalfHeight"})
 PLAN_TOLERANCE = 1e-6  # how far off straight down, or off +Y up, a plan view may be: rounding, never a tilt
 TEXT_LINE_HEIGHT = 1.25  # a text mark's line pitch, of its words' size (``marks.js``)
 CAP_PER_EM = 0.7  # a face's cap height in ems, where the face does not say (the pane's fallback)
-DESCENT = 0.2853  # a drawing string's box below its baseline, of its cap height (vc_drawing's)
+DESCENT = 0.2853  # a drawing string's box below its baseline, of its cap height (cad_drawing's)
 POINT_RADIUS = 1.6  # a point's dot, in pixels of the picture (``DRAWING_POINT_RADIUS_CSS_PX``)
 # How far a flattened curve may stray from the curve, of the drawing's size: a hundred-thousandth, so a
 # drawing's own window zoomed a hundred times still shows its curves round within a pixel.
@@ -95,7 +95,7 @@ def refusals(still: Any, name: str) -> None:
 
 @dataclass
 class Drawing:
-    """A drawing (``vc_drawing``'s JSON, read) as OCCT and the painter draw it: each pen's strokes as polylines
+    """A drawing (``cad_drawing``'s JSON, read) as OCCT and the painter draw it: each pen's strokes as polylines
     (``strokes``: by pen, ``#rrggbb`` or None for the default, its points (P, 2) and each polyline's count), its fills
     as triangles ((M, 3, 2) and a pen), its strings (the drawing's text primitives) and the faces they are set in, its
     points (x, y and a pen); its bounds (the drawing's), the entities that drew and the layers drawn on, and what it
@@ -229,7 +229,7 @@ def covered(rings: list[np.ndarray], width: int, height: int) -> np.ndarray:
 
 
 def flattened(payload: dict[str, Any]) -> Drawing:
-    """A drawing's JSON (``vc_drawing``, schema 4), read, as OCCT and the painter draw it (``Drawing``): its segments
+    """A drawing's JSON (``cad_drawing``, schema 4), read, as OCCT and the painter draw it (``Drawing``): its segments
     and paths stroked, curves flattened within ``FLATNESS`` of its size (``_paths``); its filled paths and polygons
     as the rings each fills together (``_rings``); a segment of no length a point; its strings and points as they are."""
     bounds = payload.get("bounds")
@@ -301,7 +301,7 @@ class Held:
         self.warnings: list[str] = []
 
     def open(self) -> dict[str, Any]:
-        """The drawing held: the file read by cad-occt here (``serve._read_drawing``), flattened."""
+        """The drawing held: the file read by libcad here (``serve._read_drawing``), flattened."""
         from cad.engine.serve import _read_drawing
 
         started = time.perf_counter()
@@ -383,7 +383,7 @@ def _linear(colour: str) -> list[float]:
 
 class Canvas:
     """A drawing framed on a picture of ``width`` x ``height`` (``centre`` in the drawing, ``scale`` pixels a unit),
-    drawn by cad-occt's renderer each time its frame is asked: the paper and the fills under everything -- each pixel
+    drawn by libcad's renderer each time its frame is asked: the paper and the fills under everything -- each pixel
     a fill covers by its centre (``covered``) in its pen, the later fill over the earlier -- as the frame's backdrop,
     and each pen's strokes over them, a pixel wide, aliased (one sample a pixel), as a 2D CAD viewer draws hairlines."""
 

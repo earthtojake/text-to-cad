@@ -20,7 +20,7 @@ import { applySceneRig, renderWithSceneRig, sceneRigFor } from "../viewer/sceneR
 import { createXbfCache } from "./xbfCache.js";
 import { loadXbfDocument, placeXbfFacts, xbfLiveOf, xbfLiveStructure } from "./xbfDocument.js";
 import { ENGINE_ENVIRONMENT, engine as served, fakeCore } from "./__fixtures__/served.js";
-import { VIEW_CORE_UNREADABLE } from "./viewCore.js";
+import { VIEW_CORE_UNREADABLE } from "./libcad.js";
 import { ENGINE_LOOK } from "./look.generated.js";
 import { parseXbfLook, provideXbfLookEnvironment, xbfLookRig, xbfLookSurface, xbfLookXrayRig, xbfLookXraySurface } from "./xbfLook.js";
 import { XBF_EDGE_CLASS, readXbmPart, xbmTriangleFaceRows, xbmUnmeshedFaces } from "./xbm.js";

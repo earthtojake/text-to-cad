@@ -1,8 +1,8 @@
 """What the DXF engine writes is what the Viewer and the CLI can draw.
 
 Two halves of one product: the engine's DXF export (``cad.engine.export.dxf``)
-writes drawings through build123d's ``ExportDXF``, and the view core (cad-occt's
-``vc_open_dxf`` and ``vc_drawing``, the module's drawing the native library's byte for byte)
+writes drawings through build123d's ``ExportDXF``, and the view core (libcad's
+``cad_open_dxf`` and ``cad_drawing``, the module's drawing the native library's byte for byte)
 is what the Viewer's DXF pane draws them by, in the page, from the file's bytes. An entity
 the engine emits and the drawing does not carry simply vanishes from the picture: a
 hole that is cut but not shown, which is the worst kind of silence in a cut file.
@@ -64,7 +64,7 @@ def _emitted_entity_types() -> collections.Counter:
 
 
 def _payload_for_emitted_drawing() -> dict:
-    import cad_occt
+    import cad._libcad
 
     document = _emitted_document()
     # A fresh temp directory of its own: the drawing is made of the file's bytes, as
@@ -72,7 +72,7 @@ def _payload_for_emitted_drawing() -> dict:
     with tempfile.TemporaryDirectory(prefix="cadgen-emitted-dxf-") as tmp:
         path = Path(tmp) / "coverage.dxf"
         document.saveas(path)
-        with cad_occt.open(path.read_bytes(), format="dxf") as drawing:
+        with cad._libcad.open(path.read_bytes(), format="dxf") as drawing:
             return json.loads(drawing.drawing())
 
 

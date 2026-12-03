@@ -1,4 +1,4 @@
-"""Mesh to mesh: a GLB, an STL or a 3MF exported to either of the other two (cad-occt's ``convert``).
+"""Mesh to mesh: a GLB, an STL or a 3MF exported to either of the other two (libcad's ``convert``).
 
 Each fixture is a few triangles written here by hand: a 10 mm cube as a binary STL, a 3MF of two
 named, coloured objects (one placed twice), a GLB of two named meshes in two materials. Each pair
@@ -28,7 +28,7 @@ from tests.python.support.paths import add_sources
 
 SRC = add_sources()  # the three packages' sources, as PYTHONPATH names them
 REPO = Path(__file__).resolve().parents[5]
-sys.path.insert(0, str(REPO / "packages" / "cad-occt" / "bench"))
+sys.path.insert(0, str(REPO / "packages" / "libcad" / "bench"))
 import meshes as reference  # noqa: E402 - a mesh file read as a document, to see what a conversion wrote
 
 CORNERS = np.array([[0, 0, 0], [10, 0, 0], [10, 10, 0], [0, 10, 0], [0, 0, 10], [10, 0, 10], [10, 10, 10], [0, 10, 10]],

@@ -134,27 +134,27 @@ class HostGate(HttpLayerTestCase):
 
     def test_the_view_core_is_a_file_of_the_page_its_module_named_by_its_content_sent_immutable(self):
         module = b"\x00asm\x01\x00\x00\x00"
-        name = f"cad-occt.{hashlib.sha256(module).hexdigest()[:16]}.wasm"
-        folder = Path(self.fixture.dist, "cad-occt")
+        name = f"libcad.{hashlib.sha256(module).hexdigest()[:16]}.wasm"
+        folder = Path(self.fixture.dist, "libcad")
         folder.mkdir(exist_ok=True)
         (folder / name).write_bytes(module)
         (folder / "manifest.json").write_text(json.dumps({"module": {"wasm": name}}), encoding="utf-8")
         (folder / "NOTICE.txt").write_text("Open CASCADE Technology\n", encoding="utf-8")
-        status, headers, body = self.fixture.request("GET", f"/cad-occt/{name}")
+        status, headers, body = self.fixture.request("GET", f"/libcad/{name}")
         self.assertEqual((status, body), (200, module))
         self.assertEqual(headers["content-type"], "application/wasm")
         self.assertEqual(headers["cache-control"], "public, max-age=31536000, immutable")
         self.assertNotIn("content-encoding", headers)
-        status, headers, body = self.fixture.request("GET", "/cad-occt/manifest.json")
+        status, headers, body = self.fixture.request("GET", "/libcad/manifest.json")
         self.assertEqual((status, json.loads(body)["module"]["wasm"]), (200, name))
-        for path in ("/cad-occt/manifest.json", "/cad-occt/NOTICE.txt", "/assets/app.js"):
+        for path in ("/libcad/manifest.json", "/libcad/NOTICE.txt", "/assets/app.js"):
             _, plain, _ = self.fixture.request("GET", path)
             self.assertEqual(plain["cache-control"], "no-store", path)
         # HEAD: the headers alone.
-        status, headers, body = self.fixture.request("HEAD", f"/cad-occt/{name}")
+        status, headers, body = self.fixture.request("HEAD", f"/libcad/{name}")
         self.assertEqual((status, headers["content-length"], body), (200, str(len(module)), b""))
         # A module the build does not hold is a 404, never the page.
-        status, _, _ = self.fixture.request("GET", "/cad-occt/cad-occt.0123456789abcdef.wasm")
+        status, _, _ = self.fixture.request("GET", "/libcad/libcad.0123456789abcdef.wasm")
         self.assertEqual(status, 404)
 
     def test_the_sanitised_name_is_interpolated_not_the_raw_header(self):

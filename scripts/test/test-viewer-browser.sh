@@ -392,7 +392,7 @@ bar_id="$("$PYTHON" -c 'import sys; from cad.engine.ids import file_id; print(fi
 mkdir -p "$project/.fail" && cp "$project/smoke.xbf" "$project/.fail/late.xbf"
 # And a damaged copy the view core traps on as it opens it (the engine only remembers an .xbf it is given: the page
 # reads its bytes), mutated as the core's own damaged-file tool mutates them, by the module the page is served.
-if ! node "$SCRIPT_DIR/viewer-damaged-xbf.mjs" "$("$PYTHON" -c 'import cad_occt; print(cad_occt.modules() / "cad-occt.wasm")')" "$project/smoke.xbf" \
+if ! node "$SCRIPT_DIR/viewer-damaged-xbf.mjs" "$("$PYTHON" -c 'import cad._libcad; print(cad._libcad.modules() / "libcad.wasm")')" "$project/smoke.xbf" \
      "$project/.fail/damaged.xbf" >"$log" 2>&1; then
   echo "FAIL: no damaged engine document for the failures gate" >&2
   sed 's/^/    /' "$log" >&2
@@ -457,13 +457,13 @@ fi
 # The share gate's share: the model, shared by its .xbf with `cad share --yes` as a person's agent shares one,
 # against this checkout's share service run locally (apps/share/serve.mjs: the Worker itself, over Node's http, with
 # stand-ins for its bucket and limiter), which serves the viewer's build as its deploy does: the one the bundle made
-# (apps/web/dist), with the view core beside the page, which the server's runtime leaves to cad-occt. The command runs
+# (apps/web/dist), with the view core beside the page, which the server's runtime leaves to libcad. The command runs
 # while the engine runs, which keeps the person's agreement and the share's record; the gate opens what it printed,
 # the engine stopped.
 share_args=()
 if [ -z "$only_gate" ] || [ "$only_gate" = share ] || [ "$only_gate" = step-share ] || [ "$only_gate" = dxf-share ]; then
   share_assets="$REPO_ROOT/apps/web/dist"
-  if [ ! -f "$share_assets/cad-occt/manifest.json" ]; then
+  if [ ! -f "$share_assets/libcad/manifest.json" ]; then
     echo "FAIL: the viewer's build at $share_assets has no view core beside its page; run scripts/bundle/bundle.sh" >&2
     exit 1
   fi

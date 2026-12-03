@@ -431,7 +431,7 @@ async function formatGate() {
 
 /**
  * A mesh file's Export offers the other two mesh kinds and nothing else, each file converted from the mesh in the page by
- * the view core (vc_convert_mesh) and checked by its bytes: a 3MF's package, a GLB's container.
+ * the view core (cad_convert_mesh) and checked by its bytes: a 3MF's package, a GLB's container.
  */
 async function meshExportGate(page, fixture) {
   const check = {
@@ -644,7 +644,7 @@ async function dxfShareGate() {
 /**
  * A DXF held in the page, opened with no engine (`openLocalDocument`, the local-files host): the renderers' harness
  * (`packages/ui`'s, `?local=`) over the file, its view core the real one beside the page -- the engine's own
- * `/cad-occt/` relayed, its Worker the module's web host -- and no CAD API answered at all. Then a robot held in the
+ * `/libcad/` relayed, its Worker the module's web host -- and no CAD API answered at all. Then a robot held in the
  * page the same way, its description and its link mesh: resolved in the page and drawn, its Links and Joints the view's.
  */
 async function localDxfGate() {
@@ -652,7 +652,7 @@ async function localDxfGate() {
   const folder = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), "viewer-local-"));
   const http = await import("node:http");
   const base = args.url.replace(/\/$/, "");
-  const hosts = path.join(REPO, "packages/cad-occt/hosts/web");
+  const hosts = path.join(REPO, "packages/libcad/hosts/web");
   const css = fs.readFileSync(path.join(REPO, "packages/ui/dist/styles.css"));
   const file = "smoke.dxf";
   // The files held in the page now, as the fixture server lists them (`/local/files.json`).
@@ -673,12 +673,12 @@ async function localDxfGate() {
         const local = held.find((name) => url.pathname === `/local/${name}`);
         if (local) return send("application/octet-stream", fs.readFileSync(path.join(root, ...local.split("/"))));
         // The module's web host, as the page's build bundles it beside the page.
-        const host = /^\/cad-occt\/hosts\/web\/(viewcore|worker)\.js$/.exec(url.pathname);
+        const host = /^\/libcad\/hosts\/web\/(viewcore|worker)\.js$/.exec(url.pathname);
         if (host) return send("text/javascript", fs.readFileSync(path.join(hosts, `${host[1]}.js`)));
         // And what its Worker imports from the core's sources (the mesh conversion), at the path its import names.
         if (/^\/core\/src\/lib\/xbf\/\w+\.js$/.test(url.pathname)) return send("text/javascript", fs.readFileSync(path.join(REPO, "packages", url.pathname)));
         // The view core's manifest and module, as every page has them beside it: the engine's, relayed.
-        if (url.pathname.startsWith("/cad-occt/")) {
+        if (url.pathname.startsWith("/libcad/")) {
           const relayed = await fetch(`${base}${url.pathname}`, { headers: { Authorization: `Bearer ${process.env.VIEWER_TEST_TOKEN || ""}` } });
           response.statusCode = relayed.status;
           return send(relayed.headers.get("content-type") || "application/octet-stream", Buffer.from(await relayed.arrayBuffer()));
@@ -710,7 +710,7 @@ async function localDxfGate() {
       results.push({ format: "local", coverage: drawn });
       const load = await page.evaluate(() => { const l = window.__cadDrawingLoad; return l && { cached: l.cached, opened: l.core.stats.opened }; });
       if (!load || load.opened !== 1) failures.push(`local: not drawn by the page's view core: ${JSON.stringify(load)}`);
-      if (!asked.some((pathname) => /^\/cad-occt\/cad-occt\.[0-9a-f]{16}\.wasm$/.test(pathname))) failures.push(`local: the page fetched no module (${asked.join(", ")})`);
+      if (!asked.some((pathname) => /^\/libcad\/libcad\.[0-9a-f]{16}\.wasm$/.test(pathname))) failures.push(`local: the page fetched no module (${asked.join(", ")})`);
       if (asked.some((pathname) => pathname.startsWith("/one/"))) failures.push("local: the pane over the file asked an engine");
       await boxAll(page, canvas);
       await pickedOutline(pane, "local");
@@ -2144,7 +2144,7 @@ async function kernelShare(file) {
       stl: bytes => bytes.length >= 134 && bytes.length === 84 + 50 * bytes.readUInt32LE(80),
       threemf: bytes => bytes.toString("latin1", 0, 2) === "PK" && bytes.includes(Buffer.from("3D/3dmodel.model")),
       glb: bytes => JSON.stringify(glbNames(bytes)) === JSON.stringify(engine.glb),
-      // A STEP's .xbf, written in the page by the view core (vc_xbf): a BinXCAF document's file.
+      // A STEP's .xbf, written in the page by the view core (cad_xbf): a BinXCAF document's file.
       ...(step ? { xbf: bytes => bytes.toString("latin1", 0, 7) === "BINFILE" } : {}),
     };
     for (const format of Object.keys(check)) {
@@ -2183,7 +2183,7 @@ async function kernelShare(file) {
           const post = self.postMessage.bind(self);
           self.postMessage = (message, transfer) => post(message?.ok && message.result instanceof Uint8Array
             && String.fromCharCode(...message.result.subarray(0, 4)) === "glTF"
-            ? { id: message.id, ok: false, error: "vc_export_bytes: out of budget: writing the document needs more than its budget", budget: true } : message, transfer);
+            ? { id: message.id, ok: false, error: "cad_export_bytes: out of budget: writing the document needs more than its budget", budget: true } : message, transfer);
         });
       }
       await page.keyboard.press("Escape");

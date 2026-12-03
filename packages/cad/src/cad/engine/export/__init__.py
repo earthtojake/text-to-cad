@@ -4,8 +4,8 @@
 file of ``kind`` (``KINDS``: ``xbf``, ``step``, ``glb``, ``stl``, ``threemf``, ``dxf``, ``mjcf``, ``urdf``) from a
 document: a ``Source`` -- the document a build made, held in the worker's memory
 (``Source.built``), or one read from an ``.xbf`` or a ``.step`` (``Source.read``); or a mesh
-file (``.glb``, ``.stl``, ``.3mf``), which cad-occt's core writes as another with no kernel
-(``cad_occt.convert``: ``prepare``). A
+file (``.glb``, ``.stl``, ``.3mf``), which libcad's core writes as another with no kernel
+(``cad._libcad.convert``: ``prepare``). A
 derived file a decorator declares and a file ``cad export`` asks for are the same
 call, so the same document writes the same bytes.
 
@@ -344,7 +344,7 @@ class Source:
     def read(cls, path: Any) -> "Source":
         """A document read from its file (``document.load``: held while the file stays as it
         was): an ``.xbf``, or a ``.step``/``.stp`` read into a document first; or a mesh file,
-        named and not read (``mesh``: its kind), which ``prepare`` hands to cad-occt's core whole."""
+        named and not read (``mesh``: its kind), which ``prepare`` hands to libcad's core whole."""
         path = Path(path)
         suffix = path.suffix.lower()
         if suffix in MESHES:
@@ -746,10 +746,10 @@ def prepare(document: Any, kind: str | None, path: Any, tolerance: float | None 
 
 
 def _converted(source: Path, kind: str) -> Callable[[Path], None]:
-    """A mesh file written as ``kind`` by cad-occt's core (``cad_occt.convert``: its parts, names, placements, units,
+    """A mesh file written as ``kind`` by libcad's core (``cad._libcad.convert``: its parts, names, placements, units,
     colours and display materials, no kernel), its bytes made now, so a file the core refuses is refused before any
     file of the export is written; what writes them at a path."""
-    import cad_occt
+    import cad._libcad
 
     try:
         data = source.read_bytes()
@@ -757,9 +757,9 @@ def _converted(source: Path, kind: str) -> Callable[[Path], None]:
         raise ExportRefused(f"{source.name} does not read: {error.strerror or error}") from None
     to = {"threemf": "3mf"}.get(kind, kind)
     try:
-        made = cad_occt.convert(data, {".3mf": "3mf"}.get(source.suffix.lower(), source.suffix.lower()[1:]), to,
+        made = cad._libcad.convert(data, {".3mf": "3mf"}.get(source.suffix.lower(), source.suffix.lower()[1:]), to,
                                 name=source.name)
-    except cad_occt.Refused as error:  # the file's own refusal, or an install with no native core to convert with
+    except cad._libcad.Refused as error:  # the file's own refusal, or an install with no native core to convert with
         raise ExportRefused(str(error)) from None
     return lambda target: Path(target).write_bytes(made)
 

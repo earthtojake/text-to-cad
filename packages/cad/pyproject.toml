@@ -37,15 +37,15 @@ dependencies = [
   # names the same range because it imports numpy itself.
   "numpy>=2,<3",
   # Pillow. The viewer's DXF pane drew with ezdxf, whose drawing add-on imports it, in the server's
-  # own process, then in a kernel process; the page draws it now, by cad-occt's module. No module of
+  # own process, then in a kernel process; the page draws it now, by libcad's module. No module of
   # the server's imports Pillow (Recents keep the PNGs a page sends, unread), and whether the core
   # still needs it is its own change: until then it stays.
   "pillow",
   # The reader of kernel files: what the server reads of an .xbf or a STEP (its structure, a part's shape bytes,
-  # mesh, facts and measures) is answered by cad-occt's native library, in processes of the server's own, on every
+  # mesh, facts and measures) is answered by libcad's native library, in processes of the server's own, on every
   # install, with no kernel environment. Pinned exactly, to its VERSION (OCCT's release and its build on it), which a
   # policy test holds.
-  "cad-occt==8.0.1.2",
+  "libcad==8.0.1.2",
 ]
 
 [project.optional-dependencies]

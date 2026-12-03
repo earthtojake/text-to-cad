@@ -1,4 +1,4 @@
-"""A still drawn in the process that asks for it: the file read and meshed by cad-occt here, or what the cache kept of
+"""A still drawn in the process that asks for it: the file read and meshed by libcad here, or what the cache kept of
 it read back, and the picture drawn by the software renderer (``core.CoreScene``, through ``service.Held``): no other
 process, no OpenGL, no display.
 
@@ -6,12 +6,12 @@ process, no OpenGL, no display.
 reader reads (``formats.read``: numpy, zip and XML, Pillow; no kernel), and a DXF (``drawing.py``). What is not drawn
 is refused in one line before anything is written (``snapshot.SnapshotRefused``): a file its reader refuses, in its
 words; a still past what the renderer draws (``core.samples_for``); Preview seen from under its floor
-(``core.PREVIEW_REFUSED``); and an install where cad-occt does not load.
+(``core.PREVIEW_REFUSED``); and an install where libcad does not load.
 
 **The cache** (``read_document``): what a document's read made -- its structure as a page reads it, each part's
 mesh and the faces its mesher left without triangles -- kept on disk under the cache folder's folder for the file
 (``places.cache_dir() / "documents" / <its id> / "stills"``), one file a version, named by the digest of the file's
-bytes and of the reader that read them (cad-occt's version, sources and library, the tessellation, ``FORMAT``). A
+bytes and of the reader that read them (libcad's version, sources and library, the tessellation, ``FORMAT``). A
 still of a file unchanged reads it back and meshes nothing; a file changed is read and meshed again, its parts at once
 on threads (each part's mesh the same bytes alone or not), and kept. Written beside its place and moved over it
 (``atomic_replace``), so two commands at once each write a whole one and a reader never sees half of one. A file's
@@ -56,18 +56,18 @@ def _refused(text: str) -> Exception:
 
 
 def _reader() -> bytes:
-    """What names the reader that read a file, for its kept read's digest: cad-occt's version and sources, its
+    """What names the reader that read a file, for its kept read's digest: libcad's version and sources, its
     library's size and time (a checkout's library built again is another reader), and the tessellation."""
-    import cad_occt
+    import cad._libcad
 
     from cad.engine.mesh_format import TESSELLATION, VERSION
 
-    library = cad_occt.library()
+    library = cad._libcad.library()
     try:
         stat = os.stat(library) if library is not None else None
     except OSError:
         stat = None
-    named = [FORMAT, cad_occt.__version__, cad_occt.SOURCES, stat and stat.st_size, stat and stat.st_mtime_ns,
+    named = [FORMAT, cad._libcad.__version__, cad._libcad.SOURCES, stat and stat.st_size, stat and stat.st_mtime_ns,
              TESSELLATION, VERSION]
     return json.dumps(named).encode("utf-8")
 
@@ -159,7 +159,7 @@ def read_document(path: Path) -> tuple[dict[str, Any], dict[str, bytes], dict[st
     """The document at ``path`` (an ``.xbf`` or a STEP) as a still draws it: its structure as a page reads it
     (each part with the faces its mesher left without triangles), each part's mesh by its key, and how it was come by
     (``timings``: ``hashMs``, then ``cache`` "kept" or ``readMs`` and ``meshMs`` and "made"). Read back from the cache
-    where the file's bytes were read before, else read and meshed by cad-occt here and kept: in the cache folder, or
+    where the file's bytes were read before, else read and meshed by libcad here and kept: in the cache folder, or
     where it refuses the write (a sandbox's), in the spare one (``places.spare_cache_dir``), which is read after it."""
     clock = time.perf_counter()
     where = Path(path).resolve()
@@ -194,22 +194,22 @@ def read_document(path: Path) -> tuple[dict[str, Any], dict[str, bytes], dict[st
 
 def _read(where: Path, data: bytes, digest: str, version: str, state: tuple[str, int],
           timings: dict[str, Any]) -> tuple[dict[str, Any], dict[str, bytes]]:
-    """``data``, the file at ``where``, read by cad-occt and each part meshed, on threads: the structure as the
-    page reads it and each part's mesh by key. A file cad-occt refuses is refused in the engine's words."""
-    import cad_occt
+    """``data``, the file at ``where``, read by libcad and each part meshed, on threads: the structure as the
+    page reads it and each part's mesh by key. A file libcad refuses is refused in the engine's words."""
+    import cad._libcad
 
     from cad.engine import serve
 
     clock = time.perf_counter()
     step = where.suffix.lower() != ".xbf"
     try:
-        with cad_occt.open(data, format="step" if step else "xbf", stem=where.stem) as doc:
+        with cad._libcad.open(data, format="step" if step else "xbf", stem=where.stem) as doc:
             found = json.loads(doc.structure())
             shapes = {p["key"]: doc.shape_bytes(p["index"]) for p in found["prototypes"]}
-    except (cad_occt.Refused, cad_occt.Unavailable) as error:  # in the words every other verb says it in
+    except (cad._libcad.Refused, cad._libcad.Unavailable) as error:  # in the words every other verb says it in
         raise _refused(str(serve._unread(where, error))) from None
     if step and any(not key.startswith(f"step-{digest[:20]}-") for key in shapes):
-        raise _refused(f"{where.name}: cad-occt keyed its parts by another file's bytes")
+        raise _refused(f"{where.name}: libcad keyed its parts by another file's bytes")
     structure = serve._as_loaded(found, where, state)
     if not step:
         structure = serve._closed(structure, where)
@@ -217,14 +217,14 @@ def _read(where: Path, data: bytes, digest: str, version: str, state: tuple[str,
     clock = time.perf_counter()
 
     def meshed(shape: bytes) -> tuple[bytes, dict[str, str]]:
-        with cad_occt.open_shape(shape) as part:  # a part of its own: parts are meshed at once, a document's in turn
+        with cad._libcad.open_shape(shape) as part:  # a part of its own: parts are meshed at once, a document's in turn
             return part.mesh(0), json.loads(part.unmeshed(0))
 
     keys = list(shapes)
     try:
         with concurrent.futures.ThreadPoolExecutor(max(1, min(len(keys), os.cpu_count() or 1))) as threads:
             made = dict(zip(keys, threads.map(meshed, [shapes[key] for key in keys])))
-    except cad_occt.Refused as error:
+    except cad._libcad.Refused as error:
         raise _refused(f"{where.name}: {error}") from None
     timings["meshMs"] = round((time.perf_counter() - clock) * 1000)
     prototypes = []
@@ -290,14 +290,14 @@ def draw_held(document: Path, structure: dict[str, Any], buffers: dict[str, byte
 
 
 def _readable() -> None:
-    """Refused in one line where cad-occt, whose renderer draws every still, cannot be loaded here."""
+    """Refused in one line where libcad, whose renderer draws every still, cannot be loaded here."""
     try:
-        import cad_occt
+        import cad._libcad
     except ImportError:
-        raise _refused("a still is drawn by cad-occt's renderer, and cad-occt is not installed here") from None
-    why = cad_occt.unavailable()
+        raise _refused("a still is drawn by libcad's renderer, and libcad is not installed here") from None
+    why = cad._libcad.unavailable()
     if why is not None:
-        raise _refused(f"a still is drawn by cad-occt's renderer, which does not load here: {why}")
+        raise _refused(f"a still is drawn by libcad's renderer, which does not load here: {why}")
 
 
 def _drawn_here(document: Path, stills: list[Any], suffix: str) -> list[tuple[bytes, dict[str, Any]]]:

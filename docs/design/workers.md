@@ -53,9 +53,9 @@ release's start replaces it (**Starting and updating**). Every 30 seconds it ten
 workers and commands left in the spool, ends previews nobody reads and checks for a newer release.
 
 **The readers.** What is read of a kernel file outside a worker -- an `.xbf`'s or a STEP's structure and each part's
-shape bytes, a part's mesh, an element's facts, a part's measures -- is answered by cad-occt (`cad_occt`, the
+shape bytes, a part's mesh, an element's facts, a part's measures -- is answered by libcad (`cad._libcad`, the
 distribution cad requires), loaded in reader processes alone (`serve.Mesher`, and a STEP's reader with its helpers),
-each importing `cad_occt` and no kernel, in the base's environment (**Running a model**). A command that inspects or
+each importing `cad._libcad` and no kernel, in the base's environment (**Running a model**). A command that inspects or
 draws starts the processes its jobs need; the viewer starts a reader only to import a STEP a page opened. A damaged
 file can end such a process natively: the read is reported failed, the next process starts afresh and
 serves every other document. Their memory counts toward neither of the workers' caps.

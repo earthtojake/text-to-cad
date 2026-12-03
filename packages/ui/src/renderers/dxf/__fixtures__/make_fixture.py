@@ -1,5 +1,5 @@
 """Write the DXF renderer's browser-test fixture: one tiny drawing, and the
-drawing the view core makes of it (cad-occt's ``vc_drawing``, schema 4: what the page
+drawing the view core makes of it (libcad's ``cad_drawing``, schema 4: what the page
 draws a DXF by, through the module, and the native library answers byte for byte).
 
 The drawing is deliberately one of each thing the renderer has to get right:
@@ -31,7 +31,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-import cad_occt
+import cad._libcad
 import ezdxf
 
 HERE = Path(__file__).resolve().parent
@@ -103,7 +103,7 @@ def build_layered_document() -> ezdxf.document.Drawing:
 
 def drawn(dxf_path: Path) -> dict:
     """The drawing the view core makes of the DXF at ``dxf_path``."""
-    drawing = cad_occt.open(dxf_path.read_bytes(), format="dxf")
+    drawing = cad._libcad.open(dxf_path.read_bytes(), format="dxf")
     try:
         return json.loads(drawing.drawing())
     finally:

@@ -296,12 +296,12 @@ bytes a path; 200 characters a name.
 - Any other path: the viewer's own files (scripts, styles, images), else `404`. A file is served
   without the Worker, so it carries `X-Robots-Tag` by the `_headers` that `build.mjs` writes beside
   the viewer.
-- `/cad-occt/`: the view core the page reads every model and draws every DXF with, from the viewer's build (which has no Python, so it
-  cannot take cad-occt's wheel as cad's server does): `manifest.json`, the module `cad-occt.<16 hex>.wasm` that
-  `packages/cad-occt/scripts/core.sh` built in the deploy's own run (`.github/actions/cad-occt-modules`), copied into
-  `apps/web/dist/cad-occt/` by the viewer's build under `CAD_VIEWCORE=required` (`apps/web/scripts/viewcoreAssets.mjs`)
+- `/libcad/`: the view core the page reads every model and draws every DXF with, from the viewer's build (which has no Python, so it
+  cannot take libcad's wheel as cad's server does): `manifest.json`, the module `libcad.<16 hex>.wasm` that
+  `packages/libcad/scripts/core.sh` built in the deploy's own run (`.github/actions/libcad-wasm`), copied into
+  `apps/web/dist/libcad/` by the viewer's build under `CAD_VIEWCORE=required` (`apps/web/scripts/libcadAssets.mjs`)
   and from there into `viewer/` here, and beside it the notice and OCCT's licence texts, the files of
-  `packages/cad-occt/licenses` that cad-occt's wheel carries too: the module goes with them or the build fails. The
+  `packages/libcad/licenses` that libcad's wheel carries too: the module goes with them or the build fails. The
   module is sent immutable (`_headers`), named by its digest; the manifest as any file.
 - Every HTML answer carries `Referrer-Policy: no-referrer`, `X-Content-Type-Options: nosniff` and a
   content security policy that lets the page reach its own origin only:

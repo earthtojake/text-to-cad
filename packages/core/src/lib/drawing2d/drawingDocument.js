@@ -1,5 +1,5 @@
 // A DXF read in the page: its file's bytes, then its drawing -- what the 2D view draws (`drawing.js`) -- made of them
-// by the view core in this page (`../xbf/viewCore.js`: `vc_open_dxf`, then `vc_drawing`, schema 4), as a kernel
+// by the view core in this page (`../xbf/libcad.js`: `cad_open_dxf`, then `cad_drawing`, schema 4), as a kernel
 // document's structure and parts are (`../xbf/xbfDocument.js`). Where the bytes come from is the document's
 // (`CadDocument`, whatever its backend: an engine's file, a share's, a file in hand): its own file's `read`. Nothing
 // here parses a URL or a DXF.
@@ -9,7 +9,7 @@
 // so the same bytes opened again are drawn without the core.
 
 import { cacheOf, xbfDigest, xbfStem } from "../xbf/xbfDocument.js";
-import { VIEW_CORE_UNREADABLE } from "../xbf/viewCore.js";
+import { VIEW_CORE_UNREADABLE } from "../xbf/libcad.js";
 import { DRAWING_SCHEMA_VERSION } from "./drawing.js";
 
 /** A drawing the page could not use (an answer of the core's that is no drawing it reads): refused as unreadable. */
@@ -40,7 +40,7 @@ function drawingOf(bytes, strict = false) {
 /**
  * @typedef {object} DrawingDocument
  * @property {{ doc: string, kind: string }} source  The document it was read as: its id and kind.
- * @property {object} payload  The drawing (`vc_drawing`, schema 4), which `prepareDrawing` batches.
+ * @property {object} payload  The drawing (`cad_drawing`, schema 4), which `prepareDrawing` batches.
  * @property {string} version  The document's version it was read at (else its bytes' digest).
  * @property {string} digest  The SHA-256 of the `.dxf` it was read from.
  * @property {{ sourceMs: number, drawingMs: number, sourceBytes: number, drawingBytes: number, cached: boolean }} load
@@ -52,7 +52,7 @@ function drawingOf(bytes, strict = false) {
  * bytes, else the core's. A page whose policy refuses the core is told so before the bytes are fetched.
  *
  * @param {import("../../client/types.js").CadDocument} document  The DXF, whatever its backend.
- * @param {{ core: import("../xbf/viewCore.js").ViewCore, cache?: object | null, signal?: AbortSignal,
+ * @param {{ core: import("../xbf/libcad.js").ViewCore, cache?: object | null, signal?: AbortSignal,
  *   onProgress?: (progress: { phase: string, done: number, total: number }) => void,
  *   onRead?: (read: { version: string, bytes: number }) => void }} options  `core`: the page's view core, which reads it.
  * @returns {Promise<DrawingDocument>}

@@ -626,7 +626,7 @@ def resolve_structure(structure: dict[str, Any], ref: str, document: Path | None
 
 
 def placed_facts(facts: dict[str, Any], matrix: list[float]) -> dict[str, Any]:
-    """An element's facts (cad-occt's ``vc_fact``, measured in its part's frame) with their points
+    """An element's facts (libcad's ``cad_fact``, measured in its part's frame) with their points
     where the occurrence stands: ``matrix`` its placement, 4x4 column-major as the structure
     holds it. A box is the box of its placed corners (the exact box, where the placement only
     moves it)."""

@@ -8,8 +8,8 @@ preview's `.xbf`) and derives what it draws from them in the browser with the vi
 kernel), and hears what changes on its event stream (`/api/events`, **Wire format**), which the engine's one watcher
 feeds. The engine's server (`serve.py`) binds no listener of its own: its documents are served only through the
 viewer's. Reading a document for a page reads nothing of it in the engine.
-The view core comes from the same listener, beside the page at `/cad-occt/`: the module the viewer's build carries in
-its own files (`cad-occt/`, named by its digest and sent as immutable, the page's manifest naming it), with OCCT's
+The view core comes from the same listener, beside the page at `/libcad/`: the module the viewer's build carries in
+its own files (`libcad/`, named by its digest and sent as immutable, the page's manifest naming it), with OCCT's
 licence texts and the notice beside it, served as static files as the rest of the page is; the CAD app's page reads
 the same files through its tunnel. A file the build does not hold there is a 404.
 The engine's own XBF/STEP reads (an inspection's, a snapshot's), a DXF's read for its still and geometry facts run in
@@ -51,7 +51,7 @@ its own build, read once for the page, and the document's scene brings them as i
 and surface rule (the bundled `@cad/core`'s `lib/xbf/xbfLook.js`), which the viewer's viewport and the snapshot
 page put up in place of the theme's. Preview is drawn as any file's is.
 
-`cad snapshot` writes PNG images drawn in software (cad-occt's renderer), and no video. `--preview` (a job's `"preview": true`,
+`cad snapshot` writes PNG images drawn in software (libcad's renderer), and no video. `--preview` (a job's `"preview": true`,
 `snapshot(preview=True)`) draws the viewer's Preview in place of a display mode, by the same raster: the
 model in its materials under the viewer's rig (`photographicStudioRig.js`: its key from the same direction
 at the same strength, shadowing the model, and the look's `studio.hdr` -- the viewer's room and softboxes --
@@ -67,8 +67,8 @@ ambient occlusion and no reflection in the floor; glass is drawn at its preview 
 reflections read lighter on a polished metal. The first Preview of a document bakes its light (seconds).
 
 `cad snapshot` draws a document as the viewer does, in the look the viewer resolves for the same display settings:
-a file's still in the command's own process, read and meshed by cad-occt (or read back from the cache) and drawn by
-cad-occt's software renderer (**How a still is drawn**, below); a build's document held in this process's memory is
+a file's still in the command's own process, read and meshed by libcad (or read back from the cache) and drawn by
+libcad's software renderer (**How a still is drawn**, below); a build's document held in this process's memory is
 meshed by a server of this process and drawn by the same renderer; a document named by its id by the engine's worker
 that holds it, the same way. Every snapshot is
 light -- a 3D document on the look's flat backdrop (`#f0f4f9`; the shaded studio sweep is Preview's,
@@ -180,10 +180,10 @@ performs DRC, ERC and the exports, each fetching kicode on its first need.
 
 **How a still is drawn.** Every still -- an `.xbf`, a STEP, a mesh file, a robot, a DXF -- is drawn in software in
 the process that asks for it: no other process, no OpenGL, no display, no OCP (`render/stills.py`, `render/core.py`).
-An `.xbf` or a STEP is read by cad-occt there and its parts meshed at once on threads (each part's mesh the same
+An `.xbf` or a STEP is read by libcad there and its parts meshed at once on threads (each part's mesh the same
 bytes alone or not); what the read made -- the structure as a page reads it, each part's mesh, the faces left
 without triangles -- is kept in the cache folder's folder for the file (`documents/<id>/stills/`, one file a version
-named by the digest of the file's bytes and of the reader: cad-occt's version, sources and library, the
+named by the digest of the file's bytes and of the reader: libcad's version, sources and library, the
 tessellation), written whole beside its place and moved over it, so two commands at once each keep a whole one; a
 file's folder keeps the two versions used last, and `cad cache prune` removes it by its rules. A file unchanged is
 read back and nothing is meshed. Where the cache folder refuses the write (a command in a sandbox that lets it
@@ -198,7 +198,7 @@ A mesh file or a robot is read by its reader (`formats/`: numpy, and Pillow for 
 picture is one scene (`render/occt.py`'s `Scene`, the decisions: the modes, the camera fit, clip and caps, grid,
 Explode, the pose, hidden and isolated parts, the ink and the measurements, Preview's studio, floor, shadow and
 tone, a transparent or flat backdrop, `renderScale`, the padding and the tight frame; `render/core.py`'s
-`CoreScene`, the renderer's numbers), described as one scene and drawn by `cad_occt.render` (`vc_render`:
+`CoreScene`, the renderer's numbers), described as one scene and drawn by `cad._libcad.render` (`cad_render`:
 rasterized at 8 samples a pixel and brought down, in bands of rows on the cores the machine has, the same bytes on
 any of them). A GLB's base colour texture is drawn in every lit view, Preview's too, sampled at its `TEXCOORD`
 repeated; Parts paints over it. The light the renderer makes of the look's environment (its cube map, and each
@@ -209,8 +209,8 @@ folder above; the PNG is deflated in pieces on threads, the same bytes on any nu
 goldens holds for every platform (`render_golden/`, `test_render_software.py`).
 
 What it refuses, each in one line before anything is written (`snapshot.SnapshotRefused`): a picture past 2^26
-samples (its size times `renderScale`, squared, past 8192 x 8192: lower the size or `renderScale`); a file cad-occt
-does not read, in the words every other verb says it in; cad-occt missing or not loading here; a document id
+samples (its size times `renderScale`, squared, past 8192 x 8192: lower the size or `renderScale`); a file libcad
+does not read, in the words every other verb says it in; libcad missing or not loading here; a document id
 no worker holds whose file this process does not find (name its `.xbf` instead). A document named by its id is its
 file, found by the `cad` command's lookup (`api.LOCATE`: the library, a live worker's record, the path its build
 recorded), drawn in this process.
@@ -253,8 +253,8 @@ asked by an earlier `cad` (`op: "draw"`) -- answers in one line that the command
   group state over that. `--pose` names an SRDF group state (`group/name`, or a name one group
   has), or gives joint values (degrees, metres) over the opening pose; an unknown joint, a joint
   that is no control and a value past its limits are refused by name.
-- **A drawing** (`.dxf`) is drawn as the viewer's DXF pane draws it, from what cad-occt reads of it
-  (`vc_drawing`, read in the command's own process, `serve._read_drawing`) and drawn by the software
+- **A drawing** (`.dxf`) is drawn as the viewer's DXF pane draws it, from what libcad reads of it
+  (`cad_drawing`, read in the command's own process, `serve._read_drawing`) and drawn by the software
   renderer (`render/drawing.py`): from above, fitted with its 16 px
   margin, its strokes (linetypes dashed, hatch patterns, leaders with their arrowheads, blocks clipped
   by their XCLIP) one pixel wide in their pens (ACI 7 the look's ink), its fills flat, its points dots,

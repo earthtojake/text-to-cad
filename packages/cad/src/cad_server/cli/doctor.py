@@ -415,7 +415,7 @@ def _kernel() -> dict:
 
 
 def _reader() -> tuple[str, str]:
-    """The native reader the server reads an .xbf or a STEP with: cad-occt's library, loaded in a fresh interpreter,
+    """The native reader the server reads an .xbf or a STEP with: libcad's library, loaded in a fresh interpreter,
     never here (``serve.no_native_reader``'s ``load``). An install without one (the wheel of the page's module alone, a
     checkout before its build, a library that does not load here or speaks another ABI) is a warning, said in the
     words each read it refuses says."""
@@ -424,9 +424,9 @@ def _reader() -> tuple[str, str]:
     lacking = no_native_reader(load=True)
     if lacking is not None:
         return WARNING, lacking
-    import cad_occt
+    import cad._libcad
 
-    return OK, f"cad-occt {cad_occt.__version__} ({cad_occt.library()})"
+    return OK, f"libcad {cad._libcad.__version__} ({cad._libcad.library()})"
 
 
 def _probe_kernel(python: str | None = None) -> tuple[str, str]:

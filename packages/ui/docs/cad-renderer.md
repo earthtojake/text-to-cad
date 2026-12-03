@@ -52,7 +52,7 @@ renderer hands its list to the shell, which configures the view-settings store
 (`configure({ features })`) and Display's settings from it, and to its Explode and Clip
 tools. The headless snapshot page (core's `common/renderMeshScene.js`) resolves a job
 of each family under the same rule; `cad snapshot` itself draws every family in software in the
-engine (cad-occt's renderer).
+engine (libcad's renderer).
 
 **Tools.** The strip draws the list it is handed: `{ id, label, icon, active,
 disabled, onSelect, description?, menu? }` — a press is a tool's only action; a tool with
@@ -451,7 +451,7 @@ where the drawing has a Layers tab, kind `drawing`), Quick Edit's bar at the bot
 - **The picture is made in the PAGE, as a kernel document's is** (`dxf/drawingReader.js`, read through
   [the document hook](#a-document-on-screen-the-document-hook)): the host's documents say where the file comes from
   (an engine's, a share's, a file in hand), the page reads its bytes, and the view core in a Worker
-  draws them (`@cad/core`'s `lib/drawing2d/drawingDocument.js`: cad-occt's `vc_open_dxf`, then `vc_drawing`, schema
+  draws them (`@cad/core`'s `lib/drawing2d/drawingDocument.js`: libcad's `cad_open_dxf`, then `cad_drawing`, schema
   4) — text placed by the core's own font metrics, dimensions exploded, hatches filled, blocks placed — into five
   primitive shapes and `text` in DXF coordinates, y up. **This renderer never parses DXF.** The drawing is kept in
   the browser by the file's digest, so the same bytes reopen without the core. The core's deadlines, its memory

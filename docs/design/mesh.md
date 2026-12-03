@@ -12,9 +12,9 @@ in corners) and FreeCAD's angular deflection of 28.5 degrees, both absolute
 deflection; every other knob stays at its default). `BRepMesh_IncrementalMesh`
 is used as it is: no check before it, no second pass, no finer retry, no other
 tessellator. This is the engine's mesh, which a snapshot and a mesh export draw. The engine's server meshes a part
-with cad-occt (`cad_occt`, **The readers**), whose native library runs this mesher by this rule on the same OCCT
+with libcad (`cad._libcad`, **The readers**), whose native library runs this mesher by this rule on the same OCCT
 release and answers the kernel's buffer byte for byte; an export and a worker drawing a document itself mesh with the
-kernel. A page meshes a kernel document itself, in the browser, with cad-occt's WebAssembly build of the same mesher
+kernel. A page meshes a kernel document itself, in the browser, with libcad's WebAssembly build of the same mesher
 and the same constants (**Wire format**), so the two agree to within a few triangles of a large part, and no buffer
 of the engine's is a page's. A face it leaves
 without triangles is left out and named: the part's structure, as the engine's own reads answer it once a snapshot
@@ -78,14 +78,14 @@ refinement missing symmetric extrema (`BRepBndLib.AddOptimal`); analytic surface
 shapes without faces still use `AddOptimal`. A failed distance measurement is an error.
 
 What the kernel measures of an element is asked for, never extracted ahead (a page measures it in the browser), and
-answered by cad-occt from the part's shape bytes, in a pool process (**The readers**):
+answered by libcad from the part's shape bytes, in a pool process (**The readers**):
 `serve.py`'s `/api/doc/<id>/part/<key>/face/<ordinal>`, as `cad inspect` asks it through the door, is its
 area, centroid, surface type, exact bounding box and `BRepCheck` verdict (and a round face's radii), and
 whether the part's tessellation has it (`meshed`: null while the part is not meshed --
 an inspection meshes nothing);
 `.../edge/<ordinal>` its length, curve type, class, faces and endpoints (and a
 circle's radius and sweep); `.../vertex/<ordinal>` its position;
-a part's groups (cad-occt's `vc_groups`, which a page asks) how a pick of one face or edge grows, as a STEP's
+a part's groups (libcad's `cad_groups`, which a page asks) how a pick of one face or edge grows, as a STEP's
 selector table says: each face's tangent group (faces joined across tangent edges of one
 solid) and each edge's chain (edges that run on through a shared vertex). An element of a model's document also answers `made_by`: the element's name, the feature that made
 it (its name's last step), that feature's operation, the function, file and line
@@ -124,16 +124,16 @@ animations (the structure's `animations`: each name and duration), and a model's
 measures nothing: the lists alone.
 
 **What an inspection costs.** It meshes nothing: it reads the file in its own process, with no server, through
-a reader of its own (`api._reader`, a `serve.Server` with no port: an `.xbf` read by cad-occt in process, a STEP in
+a reader of its own (`api._reader`, a `serve.Server` with no port: an `.xbf` read by libcad in process, a STEP in
 a reader process as every STEP is; `Server.read`), which sends no part to the mesher, where a page's read sends every part not held
 yet, as it is about to ask for them all. What it measures of a part as a whole -- its volume, its
-solids, how many of them are inside out (`inverted`) and its box in its own frame (cad-occt's `vc_measure`)
+solids, how many of them are inside out (`inverted`) and its box in its own frame (libcad's `cad_measure`)
 -- are the part's facts, kept by its geometry
 key beside its tessellation (`serve.FactCache`), under the same memory budget and evicted after the
 tessellations (**Document lifetime**), and written nowhere: a memo of them beside the document or
 in the cache folder would be a derived file (law 2).
 They are measured once, whichever document or version holds the part, so an edit measures only
-the parts whose key it changed. An inspection's own reader measures them in its process, by cad-occt, and keeps
+the parts whose key it changed. An inspection's own reader measures them in its process, by libcad, and keeps
 them for that process alone. The engine's `/api/doc/<id>/volumes` (`?keys=K,...` for some) answers every part's
 at once: the parts no one measured yet go to the pool together, in batches of about a megabyte of shape bytes (`serve.FACT_BYTES`: a light document is one
 job, a heavy one spread over the pool where a snapshot started it, else over two processes at most,

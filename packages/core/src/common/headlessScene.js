@@ -17,7 +17,7 @@ import { buildMeshScene } from "../lib/render/meshScene.js";
 import { loadRobotDocument } from "../lib/urdf/loadRobot.js";
 import { createRobotScene } from "../lib/urdf/robotScene.js";
 import { isKitScene, sceneFramingBounds } from "../lib/viewer/sceneContract.js";
-import { createViewCoreAt } from "../lib/xbf/viewCore.js";
+import { createViewCoreAt } from "../lib/xbf/libcad.js";
 import { ENGINE_LOOK } from "../lib/xbf/look.generated.js";
 import { loadXbfDocument } from "../lib/xbf/xbfDocument.js";
 import { xbfLookOf } from "../lib/xbf/xbfLook.js";
@@ -103,7 +103,7 @@ const ROBOT_FAMILY = Object.freeze({
   release: () => {}
 });
 
-// The view core of this page: its module beside the page (`cad-occt/`), as the viewer's.
+// The view core of this page: its module beside the page (`libcad/`), as the viewer's.
 let headlessCore = null;
 // The look, by the engine that serves the job's document: the viewer's record of it (`ENGINE_LOOK`) and its environment
 // image, which this page's build does not hold, read from that engine (`GET /api/look/environment`) once.

@@ -34,7 +34,7 @@ document comes from. An engine's document is one read (`GET /api/documents/<id>`
 range at a time), with what the engine knows live of it (its `build`, its `parameters`). A share's is the file its
 packs hold, and a file in the page's hands (the local-files host, `openLocalDocument`) its own bytes; neither has
 `watch`. The view core in the page
-(`lib/xbf/viewCore.js`, a WebAssembly module of OCCT in Workers) derives the structure (prototypes with their
+(`lib/xbf/libcad.js`, a WebAssembly module of OCCT in Workers) derives the structure (prototypes with their
 names, geometry keys, colours and element names by ordinal; instances with world matrices; the tree; the
 mechanism; the parameters) and one XBM2 buffer per prototype, its parts spread over the core's Workers
 (`loadXbfDocument`, core's `lib/xbf/xbfDocument.js`), beside the page's own look (`xbfPageLook`: @cad/core's
@@ -43,8 +43,8 @@ asked for it). A part the browser's cache holds
 (by its geometry key and tessellation, `lib/xbf/xbfCache.js`) is read from it, and a structure by the `.xbf`'s
 digest: a document opened again meshes nothing. The viewport reads "Reading model", then "Loading geometry" with
 the parts in and the parts to come, and the scene is built once they are all in (`createXbfScene`).
-Every part is drawn at the engine's tessellation, by the engine's rule (the core's `vc_mesh`). A DXF is opened the
-same way and drawn by the same core (`vc_drawing`, core's `lib/drawing2d/drawingDocument.js`), its drawing kept by
+Every part is drawn at the engine's tessellation, by the engine's rule (the core's `cad_mesh`). A DXF is opened the
+same way and drawn by the same core (`cad_drawing`, core's `lib/drawing2d/drawingDocument.js`), its drawing kept by
 the file's digest; the viewport reads "Reading drawing". What the
 kernel measures of an element is asked of the core when a person asks (the document's `facts`), never
 extracted ahead.

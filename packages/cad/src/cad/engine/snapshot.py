@@ -1,8 +1,8 @@
 """``cad snapshot SRC OUT.png``: a picture of a document or of a file the viewer opens, drawn by
-cad-occt's software renderer (``render/core.py``) as the viewer draws it: no OpenGL, no display, no
+libcad's software renderer (``render/core.py``) as the viewer draws it: no OpenGL, no display, no
 render process. One dispatcher by SRC's suffix:
 
-- ``.xbf``, ``.step``: a document, read and meshed by cad-occt in the process that asks, what it
+- ``.xbf``, ``.step``: a document, read and meshed by libcad in the process that asks, what it
   made kept in the cache (``render/stills.py``); a model's own document, which ``Model.snapshot``
   and ``cadgen.snapshot(model, ...)`` draw, meshed from its worker's memory over its one mesh cache
   (``render/service.py``); a document named by its id, by the engine's worker that holds it, else its file

@@ -1,17 +1,17 @@
-"""The engine's reads answer through cad-occt what its Python answered: each of the five jobs a pool's processes run
+"""The engine's reads answer through libcad what its Python answered: each of the five jobs a pool's processes run
 (``serve._read_document``, ``_read_foreign``, ``_topology_fact``, ``_measured``, ``_meshed``) held, on fixtures made
-here, to the engine's own Python read of the same bytes (``packages/cad-occt/bench/reference.py``'s ``document`` and
+here, to the engine's own Python read of the same bytes (``packages/libcad/bench/reference.py``'s ``document`` and
 ``foreign``, ``mesh.mesh_shape``, and ``facts.Topology`` beside them, what ``mesh.Topology`` was), byte for byte: the bytes themselves (shape bytes, a mesh's
 buffer), and what the server serializes as its compact JSON (``Server.json``: a structure, a fact, a part's
 measures) compared as those bytes. One thing is held otherwise, a part's material records (``material``,
-``faceMaterials``): cad-occt answers each as the file holds it, its keys in the file's order, where the engine's
+``faceMaterials``): libcad answers each as the file holds it, its keys in the file's order, where the engine's
 Python rebuilt it (``document.material_json``) in bd_materials' field order, so they are compared as values. The
 fixtures: a model of parameters, frames, painted faces, materials and declared masses, and one of a mechanism with
 states, a motion, repeated parts and a parameter, each as its ``.xbf`` and its STEP; the first's ``.xbf`` with no
 writer record, as another program's; a STEP of several roots; and a part with a face its mesher leaves without
 triangles. A document cad wrote in another format (``xbf/8``, saved by its release; the same relabelled ``xbf/7`` and
 ``xbf/10``) is refused by both readers in the same words. And the jobs as a pool's process runs them, which imports
-cad-occt and no kernel."""
+libcad and no kernel."""
 
 from __future__ import annotations
 
@@ -28,7 +28,7 @@ from cad.engine import serve
 from cad.engine.mesh import mesh_shape, shape_bytes
 
 REPO = Path(__file__).resolve().parents[5]
-sys.path.insert(0, str(REPO / "packages" / "cad-occt" / "bench"))
+sys.path.insert(0, str(REPO / "packages" / "libcad" / "bench"))
 import reference  # noqa: E402 - the engine's Python reads, the reference the core is held to
 from facts import Topology  # noqa: E402 - and its Python facts, likewise
 
@@ -366,22 +366,22 @@ class Reads(unittest.TestCase):
         self.assertIn("written in xbf/0008 by cadgen 0.8.0, and", said["zeros"])
 
     def test_an_install_without_a_native_reader_says_so_of_itself_never_of_the_file(self) -> None:
-        # A platform whose cad-occt wheel carries the page's module alone (and a checkout before its library is built):
+        # A platform whose libcad wheel carries the page's module alone (and a checkout before its library is built):
         # each read (a DXF's for its still among them) is refused in the install's words, the same cad doctor and the server's start say once.
         from unittest import mock
 
-        import cad_occt
+        import cad._libcad
         from cad_server.cli import doctor
 
         path = self.folder / "plate.xbf"
         drawn = self.folder / "plate.dxf"
         drawn.write_text("0\nSECTION\n2\nENTITIES\n0\nENDSEC\n0\nEOF\n", encoding="ascii")
-        for tree, said in ((None, "this cad-occt wheel carries no native library for "),
-                           (Path("/checkout/cad-occt"), f"native library is not built in {Path('/checkout/cad-occt')}: "
+        for tree, said in ((None, "this libcad wheel carries no native library for "),
+                           (Path("/checkout/libcad"), f"native library is not built in {Path('/checkout/libcad')}: "
                                                          "its scripts/library.sh builds it into dist/")):
-            with self.subTest(tree=tree), mock.patch.object(cad_occt, "_loaded", None), \
-                    mock.patch.object(cad_occt, "_failed", None), mock.patch.object(cad_occt, "_TREE", tree), \
-                    mock.patch.object(cad_occt, "library", lambda: None):
+            with self.subTest(tree=tree), mock.patch.object(cad._libcad, "_loaded", None), \
+                    mock.patch.object(cad._libcad, "_failed", None), mock.patch.object(cad._libcad, "_TREE", tree), \
+                    mock.patch.object(cad._libcad, "library", lambda: None):
                 with self.assertRaises(serve.NoNativeReader) as refused:
                     serve._read_document(str(path))
                 text = str(refused.exception)
@@ -402,26 +402,28 @@ class Reads(unittest.TestCase):
     def test_a_library_that_does_not_load_or_speaks_another_abi_is_said_of_the_install_never_of_the_file(self) -> None:
         # A library no loader here takes (another architecture's bytes) and a stale build (another ABI than the
         # package's): each is the install's, said in one line by each read, and by cad doctor, which loads the library
-        # in a fresh interpreter -- here a checkout of cad-occt of this test's making, its package a copy of this one.
+        # in a fresh interpreter -- here a checkout of libcad of this test's making, its package a copy of this one.
         import os
         from unittest import mock
 
-        import cad_occt
+        import cad._libcad
         from cad_server.cli import doctor
 
-        real = cad_occt.library()
+        real = cad._libcad.library()
         self.assertIsNotNone(real)
         path = self.folder / "plate.xbf"
         # As the package names its tree (its own file's path, resolved): on Windows a temporary folder's path can be a
         # short name (RUNNER~1) that the resolved one spells in full.
-        tree = Path(tempfile.mkdtemp(prefix="cad-occt-tree-")).resolve()
-        self.addCleanup(shutil.rmtree, tree, True)
+        root = Path(tempfile.mkdtemp(prefix="libcad-tree-")).resolve()
+        self.addCleanup(shutil.rmtree, root, True)
+        tree, source = root / "packages" / "libcad", root / "packages" / "cad" / "src"
+        tree.mkdir(parents=True)
         (tree / "include").mkdir()
-        (tree / "include" / "viewcore.h").write_text("", encoding="utf-8")
+        (tree / "include" / "libcad.h").write_text("", encoding="utf-8")
         (tree / "dist").mkdir()
-        shutil.copytree(Path(cad_occt.__file__).parent, tree / "python" / "cad_occt",
+        shutil.copytree(Path(cad._libcad.__file__).parents[1], source / "cad",
                         ignore=shutil.ignore_patterns("__pycache__"))
-        package = tree / "python" / "cad_occt" / "__init__.py"
+        package = source / "cad" / "_libcad" / "__init__.py"
         made = tree / "dist" / real.name
         ending = ("the server refuses every read of an .xbf or a STEP and every still of a DXF, and the viewer's page "
                   "still reads them itself")
@@ -429,23 +431,23 @@ class Reads(unittest.TestCase):
             with self.subTest(case):
                 if case == "does not load":
                     made.write_bytes(b"no library of this platform's\n" * 64)
-                    here, there = (made, cad_occt.ABI), f"cad-occt's native library {real.name} does not load: "
+                    here, there = (made, cad._libcad.ABI), f"libcad's native library {real.name} does not load: "
                 else:
                     shutil.copyfile(real, made)
                     package.write_text(package.read_text(encoding="utf-8").replace(
-                        f"\nABI = {cad_occt.ABI}\n", "\nABI = 999\n"), encoding="utf-8")
+                        f"\nABI = {cad._libcad.ABI}\n", "\nABI = 999\n"), encoding="utf-8")
                     here = (real, 999)
-                    there = (f"cad-occt's native library {real.name} speaks ABI {cad_occt.ABI}, and this package speaks "
+                    there = (f"libcad's native library {real.name} speaks ABI {cad._libcad.ABI}, and this package speaks "
                              f"ABI 999: it was built from another core (its scripts/library.sh in {tree} builds it "
                              "again)")
                 # Each read, in the process that loads the library: refused of the install, the file unnamed.
-                with mock.patch.object(cad_occt, "_loaded", None), mock.patch.object(cad_occt, "_failed", None), \
-                        mock.patch.object(cad_occt, "library", lambda: here[0]), \
-                        mock.patch.object(cad_occt, "ABI", here[1]):
+                with mock.patch.object(cad._libcad, "_loaded", None), mock.patch.object(cad._libcad, "_failed", None), \
+                        mock.patch.object(cad._libcad, "library", lambda: here[0]), \
+                        mock.patch.object(cad._libcad, "ABI", here[1]):
                     with self.assertRaises(serve.NoNativeReader) as refused:
                         serve._read_document(str(path))
                     text = str(refused.exception)
-                    self.assertTrue(text.startswith("no native reader of kernel files in this install (cad-occt's "
+                    self.assertTrue(text.startswith("no native reader of kernel files in this install (libcad's "
                                                     "native library "), text)
                     self.assertTrue(text.endswith(ending), text)
                     self.assertNotIn(path.name, text)
@@ -454,8 +456,8 @@ class Reads(unittest.TestCase):
                     self.assertEqual(str(meshing.exception), text)
                     self.assertEqual(serve.no_native_reader(), text)  # said by each read after, never loaded again
                 # cad doctor, and the server's start, load it in a fresh interpreter, never their own: said there too.
-                with mock.patch.object(cad_occt, "_failed", None), mock.patch.dict(
-                        os.environ, {"PYTHONPATH": os.pathsep.join([str(tree / "python"), *sys.path])}):
+                with mock.patch.object(cad._libcad, "_failed", None), mock.patch.dict(
+                        os.environ, {"PYTHONPATH": os.pathsep.join([str(source), *sys.path])}):
                     self.assertIsNone(serve.no_native_reader())  # found, never loaded without asking
                     state, said = doctor._reader()
                 self.assertEqual(state, doctor.WARNING, said)
@@ -640,7 +642,7 @@ class Reads(unittest.TestCase):
         self.assertEqual(compact(pool.submit(serve._measured, [(key, data)]).result()[0][1]),
                          compact(Topology(data).measured()))
         loaded = pool.submit(eval, "sorted(__import__('sys').modules)").result()
-        self.assertIn("cad_occt", loaded)
+        self.assertIn("cad._libcad", loaded)
         self.assertEqual([name for name in loaded if name.split(".")[0] in ("OCP", "build123d", "numpy")], [])
         self.assertNotIn("cad.engine.document", loaded)
         self.assertNotIn("cad.engine.mesh", loaded)

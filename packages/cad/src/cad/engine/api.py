@@ -12,7 +12,7 @@
 
 A build goes to the script's own worker (``workers``), which does the work and keeps what it made in memory for the
 next call; ``export``, ``inspect`` and ``check`` read the document's file in the calling
-process (cad-occt), and run what needs the kernel in a process of the kernel's environment. No verb builds
+process (libcad), and run what needs the kernel in a process of the kernel's environment. No verb builds
 source text: a script's models build when called by the script (``python model.py``), each call
 returning the document's handle (``Document``), or from Python by ``Model.build()`` (``build_script``,
 the debug seam), a ``Report``. ``hand_over`` makes a document of a shape a program holds
@@ -766,7 +766,7 @@ def _exported(order: dict[str, Any], spec: dict[str, Any], shown: Callable[[str]
               progress: Callable[[dict], None] | None = None, *, held: Any = None) -> dict:
     """An ``export`` request (``worker._export``'s) answered by this process, reading the file: a document named by
     its handle or its id is its file (``_file_of``), read as it is and never built. A STEP, an STL, a 3MF or a GLB of
-    an ``.xbf`` or a STEP at the default mesh, and nothing drawn, is written by cad-occt in this process
+    an ``.xbf`` or a STEP at the default mesh, and nothing drawn, is written by libcad in this process
     (``_by_occt``), the same bytes as the kernel writes; every other export by the kernel's writers -- in this process
     where it holds the kernel (or needs none: a mesh file's), else in a process of the kernel's environment
     (``_by_kernel``: for the ``cad`` command, the installation's base). ``daemon=False`` says the same: the work is
@@ -871,11 +871,11 @@ def kernel_python() -> str:
 
 def _by_occt(order: dict[str, Any], shown: Callable[[str], None],
              progress: Callable[[dict], None] | None) -> dict | None:
-    """An export of a file cad-occt writes as the kernel's writers do (``cad_occt.Document.export``): an ``.xbf``'s or
+    """An export of a file libcad writes as the kernel's writers do (``cad._libcad.Document.export``): an ``.xbf``'s or
     a STEP's, to STEP, STL, 3MF or GLB, at the default mesh, nothing drawn; read once, each destination landed whole
     and only where its bytes differ (``atomic_replace.put``). What each file's writer says of it -- the faces of a part
     meshed without triangles, the parts whose texture maps a look leaves out -- is said as the kernel's export says it
-    (``export.Prepared.land``). None for any other export, or where cad-occt does not read here: the kernel's."""
+    (``export.Prepared.land``). None for any other export, or where libcad does not read here: the kernel's."""
     from cad.engine.export import LOOKS, SOURCES, kind_of
 
     path = Path(order["source"]["path"])
@@ -885,10 +885,10 @@ def _by_occt(order: dict[str, Any], shown: Callable[[str], None],
             or any(kind_of(target) not in _OCCT for target in destinations)):
         return None
     try:
-        import cad_occt
+        import cad._libcad
     except ImportError:
         return None
-    if cad_occt.unavailable() is not None:
+    if cad._libcad.unavailable() is not None:
         return None
     from cad.engine import progress as progressing
     from cad.engine.atomic_replace import put
@@ -904,8 +904,8 @@ def _by_occt(order: dict[str, Any], shown: Callable[[str], None],
         say("read", detail=path.name)
         data = path.read_bytes()
         try:
-            document = cad_occt.open(data, format="step" if path.suffix.lower() != ".xbf" else "xbf", stem=path.stem)
-        except cad_occt.Refused as error:
+            document = cad._libcad.open(data, format="step" if path.suffix.lower() != ".xbf" else "xbf", stem=path.stem)
+        except cad._libcad.Refused as error:
             raise _unread(path, error) from None
         with document:
             structure = json.loads(document.structure())
@@ -931,7 +931,7 @@ def _by_occt(order: dict[str, Any], shown: Callable[[str], None],
     return {"reports": [], "files": files, "drawn": None}
 
 
-# What cad-occt writes, by the export's kind: its own name for each.
+# What libcad writes, by the export's kind: its own name for each.
 _OCCT = {"step": "step", "stl": "stl", "threemf": "3mf", "glb": "glb"}
 
 
@@ -1428,7 +1428,7 @@ def _inspected(source: Any, ref: str | None, query: str | None, progress: Callab
     version = None
 
     def get(route: str, counted: Callable[[int, int, str], None] | None = None) -> Any:
-        # Read in this process, from the file: cad-occt measures each part (``Server.read``, as a page's read is
+        # Read in this process, from the file: libcad measures each part (``Server.read``, as a page's read is
         # answered). ``counted``: a read of the parts' facts hears each part's as it is measured (``Server.measure``).
         status, body = reader.read(f"/api/doc/{ident}{route}", counted, fresh=True, version=version)
         if 200 <= status < 300:
@@ -1515,9 +1515,9 @@ _READER: list[Any] = []
 
 
 def _reader() -> Any:
-    """This process's reader of documents (``serve.Server``, no port, no page): an ``.xbf`` read by cad-occt here
+    """This process's reader of documents (``serve.Server``, no port, no page): an ``.xbf`` read by libcad here
     (``serve._read_document``), a STEP in a reader process as every STEP is (``Server._read_step``), each part's facts
-    measured here by cad-occt; kept for the process, so a second read of an unchanged file reads nothing again."""
+    measured here by libcad; kept for the process, so a second read of an unchanged file reads nothing again."""
     if _READER:
         return _READER[0]
     from cad.engine import serve

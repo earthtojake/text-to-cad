@@ -133,36 +133,36 @@ jobs:
             echo "Nothing to publish: version $current_version is not past $latest_tag."
           fi
 
-      # cad requires cad-occt at exactly packages/cad-occt/VERSION, which cad-occt's own workflow (cad-occt.yml)
-      # publishes, first (docs/contributing/releases.md, "cad-occt"): a release whose pin PyPI does not hold, with a
+      # cad requires libcad at exactly packages/libcad/VERSION, which libcad's own workflow (libcad.yml)
+      # publishes, first (docs/contributing/releases.md, "libcad"): a release whose pin PyPI does not hold, with a
       # wheel for each of the five platforms cad installs on, would install nowhere, so it stops here, before anything.
-      - name: Check PyPI holds the cad-occt cad requires
+      - name: Check PyPI holds the libcad cad requires
         if: steps.gate.outputs.should_publish == 'true'
         run: |
-          python3 - "$(tr -d '[:space:]' < packages/cad-occt/VERSION)" <<'PY'
+          python3 - "$(tr -d '[:space:]' < packages/libcad/VERSION)" <<'PY'
           import json, sys, urllib.error, urllib.request
           version = sys.argv[1]
           platforms = ("manylinux_2_28_x86_64", "manylinux_2_28_aarch64", "macosx_11_0_arm64", "macosx_11_0_x86_64",
                        "win_amd64")
           try:
-              with urllib.request.urlopen(f"https://pypi.org/pypi/cad-occt/{version}/json", timeout=60) as answer:
+              with urllib.request.urlopen(f"https://pypi.org/pypi/libcad/{version}/json", timeout=60) as answer:
                   files = [entry["filename"] for entry in json.load(answer)["urls"]]
           except urllib.error.HTTPError as error:
-              sys.exit(f"::error::PyPI holds no cad-occt {version} ({error.code}), which cad requires: publish it first "
-                       "with the cad-occt wheels workflow")
+              sys.exit(f"::error::PyPI holds no libcad {version} ({error.code}), which cad requires: publish it first "
+                       "with the libcad wheels workflow")
           missing = [tag for tag in platforms if not any(name.endswith(f"-py3-none-{tag}.whl") for name in files)]
           if missing:
-              sys.exit(f"::error::PyPI's cad-occt {version} has no wheel for {', '.join(missing)}: {sorted(files)}")
-          print(f"PyPI holds cad-occt {version}: {', '.join(sorted(files))}")
+              sys.exit(f"::error::PyPI's libcad {version} has no wheel for {', '.join(missing)}: {sorted(files)}")
+          print(f"PyPI holds libcad {version}: {', '.join(sorted(files))}")
           PY
 
-      # ...and built from this tree's sources: every cad-occt wheel carries the digest of the sources it was built from
-      # (packages/cad-occt/scripts/sources.py), so a release whose page's module is built from this tree never pins a
-      # cad-occt whose native library was built from other sources under the same version.
-      - name: Check PyPI's cad-occt is built from this tree's sources
+      # ...and built from this tree's sources: every libcad wheel carries the digest of the sources it was built from
+      # (packages/libcad/scripts/sources.py), so a release whose page's module is built from this tree never pins a
+      # libcad whose native library was built from other sources under the same version.
+      - name: Check PyPI's libcad is built from this tree's sources
         if: steps.gate.outputs.should_publish == 'true'
         run: >-
-          python3 packages/cad-occt/scripts/sources.py --pypi --require
+          python3 packages/libcad/scripts/sources.py --pypi --require
           --tags manylinux_2_28_x86_64,manylinux_2_28_aarch64,macosx_11_0_arm64,macosx_11_0_x86_64,win_amd64
 
       # Only a deploy key may update the install branches (docs/contributing/releases.md, "Repository settings"),
@@ -282,39 +282,39 @@ jobs:
       # here writes to git -- the wheel is the release asset. CAD_RELEASE names the
       # version this build releases, so the Viewer and the CAD app it bundles show it as it is;
       # any other build shows where it came from (`-dev.<commit>`, @cad/ui/build-id).
-      # The view core's module, which the page reads every model with: the Test call's (its cad-occt-build), else, where
+      # The view core's module, which the page reads every model with: the Test call's (its libcad-build), else, where
       # the gate found the tree tested and Test did not run, built here -- OCCT from the cache its pins key, or built
       # when the cache has none, so a release never waits on a warm cache, only longer without one.
       - name: Take the view core's module
         timeout-minutes: 70
-        uses: ./.github/actions/cad-occt-modules
+        uses: ./.github/actions/libcad-wasm
         with:
           occt: "true"
 
-      # cad's engine, which the step below holds the module to, reads every .xbf and STEP through cad-occt's native
-      # library: the Test call's (its cad-occt-build), else, where the gate found the tree tested and Test did not run,
+      # cad's engine, which the step below holds the module to, reads every .xbf and STEP through libcad's native
+      # library: the Test call's (its libcad-build), else, where the gate found the tree tested and Test did not run,
       # linked here -- OCCT from the cache its pins key, or built when the cache has none.
-      - name: Take cad-occt's library
+      - name: Take libcad's library
         timeout-minutes: 60
-        uses: ./.github/actions/cad-occt-library
+        uses: ./.github/actions/libcad-native
 
       # The module built from this release's tree, whichever way it came (the Test call's, or linked above where the
-      # gate found the tree tested in an earlier run), which the pinned cad-occt's wheels carry, built from the same
+      # gate found the tree tested in an earlier run), which the pinned libcad's wheels carry, built from the same
       # sources (the gate holds them to the tree's), and this release's server serves the page: held to this release's
-      # engine as test.yml's cad-occt job holds it, the parity, the bars and the damaged files
-      # (scripts/test/test-cad-occt.sh), on these bytes, before anything is published.
+      # engine as test.yml's libcad job holds it, the parity, the bars and the damaged files
+      # (scripts/test/test-libcad.sh), on these bytes, before anything is published.
       - name: Hold the shipped view core to the engine
         timeout-minutes: 35
         run: |
           libs=$(python -c 'import sysconfig; print(sysconfig.get_paths()["purelib"])')/cadquery_ocp_novtk.libs
-          packages/cad-occt/tools/native.sh "$RUNNER_TEMP/occt-wasm/include/opencascade" "$libs" "$RUNNER_TEMP/cad-occt-engine.so"
-          scripts/test/test-cad-occt.sh packages/cad-occt/dist/cad-occt.wasm "$RUNNER_TEMP/cad-occt-engine.so"
+          packages/libcad/tools/native.sh "$RUNNER_TEMP/occt-wasm/include/opencascade" "$libs" "$RUNNER_TEMP/libcad-engine.so"
+          scripts/test/test-libcad.sh packages/libcad/dist/libcad.wasm "$RUNNER_TEMP/libcad-engine.so"
 
       - name: Bundle production outputs
         env:
           CAD_RELEASE: ${{ needs.gate.outputs.version }}
           # A page without the view core opens no model: the release's build of the page fails without its module
-          # (which cad's wheel leaves out: the server serves cad-occt's).
+          # (which cad's wheel leaves out: the server serves libcad's).
           CAD_VIEWCORE: required
         run: scripts/bundle/bundle.sh --clean
 
@@ -372,19 +372,19 @@ jobs:
       # into a fresh venv with no repo on the path: the front door, the viewer verb, the shim's command
       # and the doctor all answer (0.10's doctor takes no skill folder). test-installed.sh then drives the same wheels through a
       # real build.
-      # With cad-occt, which cad requires, as PyPI holds it (the gate checked it is there).
+      # With libcad, which cad requires, as PyPI holds it (the gate checked it is there).
       - name: Install the built wheels and exercise them
         run: |
-          python3 -m pip download --quiet --no-deps --only-binary :all: --dest "$RUNNER_TEMP/cad-occt" \
-            "cad-occt==$(tr -d '[:space:]' < packages/cad-occt/VERSION)"
+          python3 -m pip download --quiet --no-deps --only-binary :all: --dest "$RUNNER_TEMP/libcad" \
+            "libcad==$(tr -d '[:space:]' < packages/libcad/VERSION)"
           python3 -m venv "$RUNNER_TEMP/install-test"
           "$RUNNER_TEMP/install-test/bin/python" -m pip install --quiet --no-deps dist/cad-[0-9]*.whl \
-            dist/cad_server-*.whl dist/cad_mcp-*.whl "$RUNNER_TEMP"/cad-occt/cad_occt-*.whl
+            dist/cad_server-*.whl dist/cad_mcp-*.whl "$RUNNER_TEMP"/libcad/libcad-*.whl
           (cd "$RUNNER_TEMP" && "$RUNNER_TEMP/install-test/bin/cad" --help >/dev/null)
           (cd "$RUNNER_TEMP" && "$RUNNER_TEMP/install-test/bin/cad" viewer --help >/dev/null)
           (cd "$RUNNER_TEMP" && "$RUNNER_TEMP/install-test/bin/cad-mcp" --help >/dev/null)
           "$RUNNER_TEMP/install-test/bin/cad" doctor
-          scripts/test/test-installed.sh --wheels dist --cad-occt "$RUNNER_TEMP/cad-occt"
+          scripts/test/test-installed.sh --wheels dist --libcad "$RUNNER_TEMP/libcad"
 
       # The paranoid half of the same question check-wheel-contents.sh answers, asked of
       # the wheel that actually ships rather than one rebuilt in scratch: the runtime is
