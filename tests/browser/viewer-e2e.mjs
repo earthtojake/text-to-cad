@@ -675,6 +675,8 @@ async function localDxfGate() {
         // The module's web host, as the page's build bundles it beside the page.
         const host = /^\/cad-occt\/hosts\/web\/(viewcore|worker)\.js$/.exec(url.pathname);
         if (host) return send("text/javascript", fs.readFileSync(path.join(hosts, `${host[1]}.js`)));
+        // And what its Worker imports from the core's sources (the mesh conversion), at the path its import names.
+        if (/^\/core\/src\/lib\/xbf\/\w+\.js$/.test(url.pathname)) return send("text/javascript", fs.readFileSync(path.join(REPO, "packages", url.pathname)));
         // The view core's manifest and module, as every page has them beside it: the engine's, relayed.
         if (url.pathname.startsWith("/cad-occt/")) {
           const relayed = await fetch(`${base}${url.pathname}`, { headers: { Authorization: `Bearer ${process.env.VIEWER_TEST_TOKEN || ""}` } });
