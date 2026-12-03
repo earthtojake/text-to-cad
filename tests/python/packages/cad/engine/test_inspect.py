@@ -100,7 +100,8 @@ class SummaryTest(unittest.TestCase):
         lines = shown.stdout.splitlines()
         ident = lines[0].split()[-1]
         self.assertEqual(lines[0], f"hinge  {ident}")
-        self.assertEqual(lines[1], f"state       file {xbf}")
+        # The script above left a live worker holding the model, so its file is the model it holds.
+        self.assertRegex(lines[1], r"^state       live, built \d+s ago$")
         self.assertEqual(lines[2:19], [
             "parts       2 in hinge",
             "bounds      210 x 60 x 30 mm, from (-50, -30, 0)",

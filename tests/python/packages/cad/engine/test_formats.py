@@ -40,7 +40,7 @@ import numpy as np
 from cad.engine import formats
 from cad.engine.formats.buffer import buffer, feature_edges
 from cad.engine.snapshot import SnapshotRefused, Still, parse_display, snapshot
-from tests.python.support import engine_daemon
+from tests.python.support import viewer_service
 from tests.python.support.paths import SOURCE_PATH
 
 GOLDEN = Path(__file__).resolve().parent / "formats_golden"
@@ -1140,7 +1140,7 @@ class DaemonFileTest(unittest.TestCase):
 
         self.cli = cli
         self.addCleanup(cli, "stop")
-        engine_daemon.start(env)
+        viewer_service.start(env)
 
     def snapshot(self, out: str) -> dict:
         done = self.cli("snapshot", "part.stl", out, "--width", "200", "--height", "150", "--json")
@@ -1185,10 +1185,10 @@ class DaemonFileTest(unittest.TestCase):
 
 def setUpModule() -> None:
     # The registry and cache of every engine this module starts are its own, never the developer's
-    # (``engine_daemon.isolate``); each test still names its own engine folder.
-    from tests.python.support import engine_daemon
+    # (``viewer_service.isolate``); each test still names its own engine folder.
+    from tests.python.support import viewer_service
 
-    engine_daemon.isolate(unittest.addModuleCleanup)
+    viewer_service.isolate(unittest.addModuleCleanup)
 
 
 if __name__ == "__main__":

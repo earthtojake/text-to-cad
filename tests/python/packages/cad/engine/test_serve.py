@@ -123,7 +123,7 @@ class ServeTest(unittest.TestCase):
         ident = fresh.add(self.folder / "XBF/rack.xbf")
         self.assertEqual(Path(fresh.file_of(ident)), (self.folder / "XBF/rack.xbf").resolve())
         fresh.watch(ident, page=True)  # a page's stream names it
-        self.assertEqual((fresh.served, fresh.model_loaders), ({}, {}), "known by its id, read by no one")
+        self.assertEqual(fresh.served, {}, "known by its id, read by no one")
 
     def test_a_served_document_is_read_again_after_a_rebuild(self) -> None:
         before = self.structure()
@@ -434,21 +434,14 @@ PLATE = "a0000000-0000-5000-8000-0000000000aa"
 IDENTITY = [1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0]
 
 
-def registered(server: Server, parts: dict[str, bytes], version: int = 1) -> list[int]:
-    """A model document of ``parts`` (each key's shape bytes) registered with ``server`` as a build
-    registers one, a part placed once each; the versions its worker was asked for, as it is asked."""
+def held_plate(server: Server, parts: dict[str, bytes], version: int = 1) -> None:
+    """A model document of ``parts`` (each key's shape bytes) held by ``server`` as a build's is, a part
+    placed once each."""
     keys = list(parts)
     structure = {"name": "plate", "version": f"v{version}", "path": PLATE, "id": PLATE, "tree": {"name": "plate"},
                  "prototypes": [{"key": key, "name": key} for key in keys],
                  "instances": [{"prototype": at, "path": f"plate/{key}", "matrix": IDENTITY} for at, key in enumerate(keys)]}
-    asked: list[int] = []
-
-    def load() -> tuple:
-        asked.append(version)
-        return structure, dict(parts)
-
-    server.register_model(PLATE, "plate", load, version)
-    return asked
+    server.put(PLATE, structure, dict(parts))
 
 
 def kernel_facts(data: bytes) -> dict:
@@ -459,9 +452,7 @@ def kernel_facts(data: bytes) -> dict:
 class InspectionReadTest(unittest.TestCase):
     """What ``cad inspect`` reads through the engine's door (``Server.read``): a structure that
     sends no part to the mesher, and each part's facts measured once by its geometry key -- an edit
-    measures only the parts whose key is new. Measuring is lazy: a build of a document no inspection
-    measured reads and measures nothing; once one has, each later build's new parts are measured
-    before anyone asks."""
+    measures only the parts whose key is new."""
 
     def setUp(self) -> None:
         self.server = Server(mesh_mode="inline", http_factory=listener)
@@ -484,7 +475,7 @@ class InspectionReadTest(unittest.TestCase):
         return json.loads(body)
 
     def test_an_inspection_s_structure_meshes_nothing_and_no_read_does(self) -> None:
-        registered(self.server, {"k1": b"one", "k2": b"two"})
+        held_plate(self.server, {"k1": b"one", "k2": b"two"})
         with mock.patch.object(self.server, "_submit") as meshing:
             self.assertEqual([p["key"] for p in self.read("")["prototypes"]], ["k1", "k2"])
             self.assertEqual(sorted(self.read("/volumes")), ["k1", "k2"])
@@ -493,12 +484,12 @@ class InspectionReadTest(unittest.TestCase):
             meshing.assert_not_called()  # a page meshes in itself: no read sends a part to the engine's mesher
 
     def test_a_part_is_measured_once_by_its_key_and_an_edit_measures_only_the_new_one(self) -> None:
-        registered(self.server, {"k1": b"one", "k2": b"three"})
+        held_plate(self.server, {"k1": b"one", "k2": b"three"})
         self.assertEqual(self.read("/volumes"), {"k1": kernel_facts(b"one"), "k2": kernel_facts(b"three")})
         self.assertEqual(self.read("/volumes?keys=k2"), {"k2": kernel_facts(b"three")})
         self.assertEqual(self.read("/volumes?keys=k1"), {"k1": kernel_facts(b"one")})
         self.assertEqual(self.kernel.call_count, 2, "each part measured once, however often it is asked")
-        registered(self.server, {"k1": b"one", "k3": b"seven"}, version=2)  # the next build: k2 became k3
+        held_plate(self.server, {"k1": b"one", "k3": b"seven"}, version=2)  # the next build: k2 became k3
         self.assertEqual(sorted(self.read("/volumes")), ["k1", "k3"])
         self.assertEqual([call.args[0] for call in self.kernel.call_args_list], [b"one", b"three", b"seven"])
         refused = self.server.read(f"/api/doc/{PLATE}/volumes?keys=k1,nope")
@@ -509,38 +500,9 @@ class InspectionReadTest(unittest.TestCase):
         self.server.trim(0)
         self.assertEqual((self.server.facts.size, self.server.facts.get("k1")), (0, None), "and evicted under it")
 
-    def test_only_an_inspected_document_is_measured_after_its_build_and_only_its_new_keys(self) -> None:
-        asked = registered(self.server, {"k1": b"one"})
-        self.read("")  # a structure (``--query structure``) asks for no facts: no inspection of them
-        self.assertIsNone(self.server.measure_later([PLATE]), "no inspection measured it: left alone")
-        self.assertEqual((asked, self.kernel.call_count), ([1], 0), "read once, by the structure; measured never")
-        self.assertEqual(sorted(self.read("/volumes")), ["k1"])  # the first inspection measures what it asks
-        self.assertEqual(self.kernel.call_count, 1)
-        asked = registered(self.server, {"k1": b"one", "k2": b"three"}, version=2)
-        later = self.server.measure_later([PLATE])
-        later.join(60)
-        self.assertEqual(asked, [2], "read at its new version, once")
-        self.assertEqual([call.args[0] for call in self.kernel.call_args_list], [b"one", b"three"], "k2 alone, at once")
-        self.assertEqual(sorted(self.read("/volumes")), ["k1", "k2"])
-        self.assertEqual(self.kernel.call_count, 2, "the inspection after the build finds both measured")
-
-    def test_a_build_s_documents_wait_for_its_worker_to_settle_and_are_measured_once(self) -> None:
-        # A program calls its models one after another: what its builds made is read once the worker
-        # settles (the daemon's word), never between two of its builds.
-        registered(self.server, {"k1": b"one"})
-        self.read("/volumes?keys=k1")  # inspected: its facts asked for
-        asked = registered(self.server, {"k1": b"one", "k2": b"three"}, version=2)
-        settled = threading.Event()
-        later = self.server.measure_later([PLATE], settled=settled.is_set)
-        self.assertIsNone(self.server.measure_later([PLATE], settled=settled.is_set), "one waits for it already")
-        self.assertEqual(asked, [], "nothing is read while the worker has not settled")
-        settled.set()
-        later.join(60)
-        self.assertEqual((asked, self.kernel.call_count), ([2], 2))
-
 
 class PoolFactsTest(unittest.TestCase):
-    """The daemon's server measures a document's parts on its pool, in batches of about
+    """A server measures a document's parts on its pool, in batches of about
     ``FACT_BYTES`` -- spread over the pool a page warmed, else over ``FACT_PROCESSES_COLD`` -- in the
     facts queue; a part asked while its batch waits is not measured again."""
 
@@ -559,7 +521,7 @@ class PoolFactsTest(unittest.TestCase):
         self.addCleanup(mock.patch.stopall)
 
     def test_a_pending_batch_is_shared_and_each_key_is_measured_once(self) -> None:
-        registered(self.server, {"big": b"b" * (2 * FACT_BYTES), "mid": b"m" * FACT_BYTES, "small": b"s" * 10})
+        held_plate(self.server, {"big": b"b" * (2 * FACT_BYTES), "mid": b"m" * FACT_BYTES, "small": b"s" * 10})
         doc = self.server.document(PLATE)
         self.assertEqual(self.server.measure(doc, wait=False), {}, "nothing measured yet")
         # No page warmed the pool: the batches start two processes at most, never the whole pool.
@@ -578,7 +540,7 @@ class PoolFactsTest(unittest.TestCase):
         self.assertEqual(self.server.measure(doc, ["small"]), {"small": kernel_facts(b"s" * 10)})
         self.assertEqual(len(self.batches), serve.FACT_PROCESSES_COLD)
         # A pool a page warmed takes them spread over all its processes.
-        registered(self.server, {"a": b"a" * FACT_BYTES, "b": b"b" * FACT_BYTES, "c": b"c" * FACT_BYTES}, version=2)
+        held_plate(self.server, {"a": b"a" * FACT_BYTES, "b": b"b" * FACT_BYTES, "c": b"c" * FACT_BYTES}, version=2)
         with mock.patch.object(type(self.server.mesher), "warm", new_callable=mock.PropertyMock, return_value=True):
             self.server.measure(self.server.document(PLATE), wait=False)
         self.assertEqual([len(batch) for _fn, batch, _p, _f in self.batches[serve.FACT_PROCESSES_COLD:]], [1, 1, 1])
@@ -586,7 +548,7 @@ class PoolFactsTest(unittest.TestCase):
     def test_a_waiting_read_is_told_each_part_as_its_batch_comes_in(self) -> None:
         # The summary's count is the engine's: nothing until the pool answers a batch, then each part
         # of it; parts held already, at once.
-        registered(self.server, {"big": b"b" * (2 * FACT_BYTES), "mid": b"m" * FACT_BYTES, "small": b"s" * 10})
+        held_plate(self.server, {"big": b"b" * (2 * FACT_BYTES), "mid": b"m" * FACT_BYTES, "small": b"s" * 10})
         doc = self.server.document(PLATE)
         self.server.measure(doc, wait=False)  # the batches handed to the pool: [big], [mid, small]
         told: list[tuple] = []
@@ -677,7 +639,7 @@ class PoolStopTest(unittest.TestCase):
         # A process at work when the engine stops -- on Windows, loading the kernel, its watch thread held off
         # meanwhile (``exit_with_parent``) -- once outlived the engine's stop and its test's folder. Here the
         # parent lives on, so only the stop can end it.
-        from tests.python.support import engine_daemon
+        from tests.python.support import viewer_service
 
         mesher = serve.Mesher("processes", workers=1)
         self.addCleanup(mesher.stop)
@@ -689,7 +651,7 @@ class PoolStopTest(unittest.TestCase):
             time.sleep(0.05)
         mesher.stop()
         deadline = time.monotonic() + 30
-        while engine_daemon._alive(pid):
+        while viewer_service._alive(pid):
             self.assertLess(time.monotonic(), deadline, "the stop ended the busy pool process")
             time.sleep(0.05)
 

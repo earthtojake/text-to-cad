@@ -168,7 +168,7 @@ def _unretained(report: dict[str, Any]) -> list[str]:
 
 def _waited(report: dict[str, Any], how: str) -> str:
     """The end of the run line of a build that waited for its script's running one (``waited``,
-    ``Daemon.behind``): what it did with what that build left, ``how`` (``took``, ``replayed``,
+    ``Service.behind``): what it did with what that build left, ``how`` (``took``, ``replayed``,
     ``ran after``) the build of which script, waited how long for. Nothing for one that did not wait."""
     waited = report.get("waited")
     if not waited:

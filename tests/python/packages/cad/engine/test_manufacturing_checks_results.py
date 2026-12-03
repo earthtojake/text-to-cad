@@ -300,40 +300,26 @@ class KeptResultTest(unittest.TestCase):
         self.assertEqual(folder.names(f"documents/{c}"), [], "never served, and removed")
         self.assertIsNone(Disk(lambda: None).get(a, "r", "cnc"), "no cache folder: nothing on disk")
 
-    def test_the_store_is_bounded_and_holds_one_version_of_a_document(self) -> None:
-        from cad_server.engine.checks import Checks
-
-        store = Checks(limit=2, budget=10_000)
-        store.keep("model:a", "v1", "cnc", {"x": 1})
-        store.keep("model:a", "v1", "sheet", {"x": 2})
-        self.assertEqual(store.get("model:a", "v1", "cnc"), {"x": 1})
-        self.assertIsNone(store.get("model:a", "v2", "sheet"), "another version is no result")
-        self.assertIsNone(store.get("model:a", "v1", "cnc"), "the old version's results went with the ask")
-        for name in ("one", "two", "three"):
-            store.keep(f"file:{name}", "d", "cnc", {"x": name})
-        self.assertEqual((store.status()["held"], store.get("file:one", "d", "cnc")), (2, None))
-
     def test_a_wiped_or_sealed_cache_folder_keeps_nothing_and_says_nothing(self) -> None:
         """The half-written files a stopped engine left are swept as the folder is listed; a result gone since (its
         folder wiped) leaves the index as it is asked for; and a folder that takes no write keeps nothing, with
         nothing remembered of it."""
         from cad.engine.checks import Disk
-        from cad_server.engine.checks import Checks
         from cad_server.engine.state import Folder
 
         root = Path(tempfile.mkdtemp(prefix="engine-dfm-wiped-"))
         self.addCleanup(shutil.rmtree, root, True)
         cache = Folder(root / "cache")
-        store = Checks(folder=lambda: cache)
+        store = Disk(lambda: cache)
         a, b = str(uuid.uuid4()), str(uuid.uuid4())
-        store.keep(f"model:{a}", "v", "cnc", {"x": 1}, (a, "r"))
-        store.keep("file:2:3", "d", "cnc", {"x": 2}, (b, "d"))
-        self.assertEqual(store.status()["disk"]["held"], 2)
+        store.keep(a, "r", "cnc", {"x": 1})
+        store.keep(b, "d", "cnc", {"x": 2})
+        self.assertEqual(store.status()["held"], 2)
 
         shutil.rmtree(cache.path("documents"))  # a person wiping the cache folder
-        self.assertIsNone(store.disk.get(a, "r", "cnc"))
-        self.assertIsNone(store.disk.get(b, "d", "cnc"))
-        self.assertEqual(store.status()["disk"]["held"], 0, "gone with its folder: out of the index as it is asked for")
+        self.assertIsNone(store.get(a, "r", "cnc"))
+        self.assertIsNone(store.get(b, "d", "cnc"))
+        self.assertEqual(store.status()["held"], 0, "gone with its folder: out of the index as it is asked for")
 
         sealed = {"on": True}
 
@@ -358,23 +344,28 @@ class KeptResultTest(unittest.TestCase):
         """A result is kept under its check, its release and its library's code -- another code is another
         check -- with what measured it beside it, served to a caller its measurer measures for: never one of
         another library's version, always one with no kernel, which names no library."""
+        from cad.engine.checks import Disk, key
         from cad.engine.contract import measures_for
-        from cad_server.engine.checks import Checks
+        from cad_server.engine.state import Folder
 
         other = {**MEASURES, "code": "other"}
         newer = {**MEASURES, "libraries": {**MEASURES["libraries"], "build123d": "0.13.1"}}
         bare = {**MEASURES, "libraries": {}}
-        keys = {Checks.key({"type": "step", "token": "t"}, "1.0.0", measures["code"])
+        keys = {key({"type": "step", "token": "t"}, "1.0.0", measures["code"])
                 for measures in (MEASURES, other, newer, bare)}
         self.assertEqual(len(keys), 2, "the code alone of what measures it")
-        self.assertEqual(Checks.key({"type": "step", "token": "a", "measures": other}, "1.0.0", "c0de"),
-                         Checks.key({"type": "step", "token": "b"}, "1.0.0", "c0de"), "never its token or own")
+        self.assertEqual(key({"type": "step", "token": "a", "measures": other}, "1.0.0", "c0de"),
+                         key({"type": "step", "token": "b"}, "1.0.0", "c0de"), "never its token or own")
         self.assertTrue(measures_for(MEASURES, MEASURES) and measures_for(bare, MEASURES))
         self.assertFalse(measures_for(other, MEASURES) or measures_for(newer, MEASURES) or measures_for(None, MEASURES))
-        store = Checks()
-        store.keep("model:a", "v1", "k", {"x": 1}, by=MEASURES)
-        self.assertEqual(store.get("model:a", "v1", "k", serves=lambda by: measures_for(bare, by)), {"x": 1})
-        self.assertIsNone(store.get("model:a", "v1", "k", serves=lambda by: measures_for(newer, by)))
+        root = Path(tempfile.mkdtemp(prefix="engine-dfm-by-"))
+        self.addCleanup(shutil.rmtree, root, True)
+        folder = Folder(root)
+        store = Disk(lambda: folder)
+        ident = str(uuid.uuid4())
+        store.keep(ident, "v1", "k", {"x": 1}, MEASURES)
+        result, by = store.get(ident, "v1", "k")
+        self.assertEqual((result, measures_for(bare, by), measures_for(newer, by)), ({"x": 1}, True, False))
 
     def test_what_measures_is_the_code_as_it_loaded_and_the_b_rep_checks_libraries(self) -> None:
         """Taken when a check is first asked, never as ``cad.engine`` is imported, of every source file -- a

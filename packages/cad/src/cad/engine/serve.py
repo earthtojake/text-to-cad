@@ -204,8 +204,6 @@ FACT_BYTES = 1 << 20
 # process, and each holds a kernel's memory for as long as the engine runs -- an inspection starts these few,
 # never the whole pool.
 FACT_PROCESSES_COLD = 2
-# How often a build's documents waiting to be measured ask whether its worker has settled (``measure_later``).
-MEASURE_POLL = 0.1
 
 
 class FactCache:
@@ -1285,29 +1283,20 @@ class Server:
         # The page token its HTTP application admits (``daemon.bind``: the installation's, kept
         # across restarts), or None: the application makes one of its own.
         self.token = token
-        # Every document by its id (``ids.file_id``: a file's, a model's its ``.xbf``'s). A model a worker holds,
-        # registered but not opened yet is a loader (its name, its load and its version) until
-        # a page asks for it.
+        # Every document by its id (``ids.file_id``: a file's, a model's its ``.xbf``'s).
         self.served: dict[str, Served] = {}
-        self.model_loaders: dict[str, tuple[str, Callable, int]] = {}
         # Every on-disk file a page or a launcher opened, by its id: its canonical path (``remember``).
         # Process memory only: what a page's ``/<id>`` names and an evicted file is read again
         # from, under the same id; never a record on disk.
         self.files: dict[str, str] = {}
-        self.model_versions: dict[str, int] = {}
-        self.model_locks: dict[str, threading.Lock] = {}
         # The daemon's server and a worker's snapshot serve from the process's one cache
         # (``MESHES``); a server of its own (a test's) holds its own.
         self.cache = cache if cache is not None else MeshCache()
         # Each part's facts as a whole, by its key (``measure``): the server's own, under its budget.
         self.facts = FactCache()
-        # The documents whose facts an inspection has asked for and waited on, by id (``measure``): a
-        # later build of one has its new parts measured before anyone asks (``measure_later``); a
-        # document none asked of is never read or measured after its build. In memory alone: an
-        # engine started afresh measures a document again at its next inspection.
+        # The documents whose facts an inspection has asked for and waited on, by id (``measure``). In memory
+        # alone.
         self.inspected: set[str] = set()
-        # The model documents waiting to be measured after their build (``measure_later``).
-        self.measuring: set[str] = set()
         # The one memory budget (bytes) over the documents and the tessellations held, or None:
         # a server of its own (a worker's snapshot, a test's) keeps the cache's own cap.
         self.budget = budget
@@ -1316,29 +1305,24 @@ class Server:
         self.trim_lock = threading.Lock()
         self.evictions = 0
         self.pressure = Pressure()
-        # Told after each trim under pressure: the daemon's supervisor sheds its processes too
-        # (``Supervisor.shed``).
+        # Told after each trim under pressure.
         self.pressed: Callable[[], Any] = lambda: None
         self.stopping = threading.Event()
         # The path of the file of an id this server was not named (its application's: the library's, a project
         # folder's), known as a file from then on (``remember``) and read when it is asked for; None for an id
         # that names nothing. A server of its own (a test's) knows the files it was named alone.
         self.locate: Callable[[str], str | None] = self.file_of
-        # Asked before a model is served from its worker (``document``): the daemon's ``models.Models.held``, which
-        # lets go of a model whose ``.xbf`` is gone or another process wrote (``forget_model``), its file the document
-        # from then on, read as any file is. A server of its own (a test's) serves a model while it is registered.
-        self.model_held: Callable[[str], Any] = lambda _ident: None
-        # What the live worker that built a model document recorded of its parameters at the generation served
-        # (the daemon's ``models.Models.live``: where each is spelled in the code), else None: none for a server of
-        # its own (a test's), whose documents no daemon built.
+        # What the live worker that built a model document recorded of its parameters (the viewer's
+        # ``engine.live.LiveModels.parameters``: where each is spelled in the code), else None: none for a server of
+        # its own (a command's, a test's), which asks no worker.
         self.parameters: Callable[[str, Any], dict[str, Any] | None] = lambda _ident, _version: None
-        # A page's look at a model at other values of its parameters (the daemon's ``parameters.Previewing``),
+        # A page's look at a model at other values of its parameters (the viewer's ``engine.live.Previews``),
         # None for a server of its own; and the previews it made, each held here for the page that asked
         # (``keep_preview``), by an id of its own (``<id>~preview-<token>``) that no listing, no version and no
         # export names: its version and its document as an ``.xbf``'s bytes, which its page reads
         # (``preview_source``) and nothing else, and when each was last read.
         self.preview_parameters: Callable[[str, Any, Any], dict[str, Any]] | None = None
-        # A person's update of cad from the viewer's update button (the daemon's ``Daemon.update``, as ``cad update``
+        # A person's update of cad from the viewer's update button (the viewer's ``Service.update``, as ``cad update``
         # asks it; ``False``: begun nothing, where one waits to begin), None for a server of its own (a test's).
         self.update: Callable[[bool], dict[str, Any]] | None = None
         # What looks at this server's documents for the pages' event streams, its application's (the server's
@@ -1356,9 +1340,9 @@ class Server:
         self.touch = touch
         self.clients_active = lambda: False
         self.on_close = lambda: None
-        # A hold's client gone (``Daemon.hold``), by the name it held with: its MCP sessions end.
+        # A hold's client gone (``Service.hold``), by the name it held with: its MCP sessions end.
         self.on_hold_end: Callable[[str], None] = lambda _holder: None
-        # What a drain waits for beside the daemon's own work (``daemon.Daemon.working``): the application's
+        # What a drain waits for beside the daemon's own work (``service.Service.working``): the application's
         # exports and agents' MCP calls in flight, as the distribution's application says.
         self.clients_working: Callable[[], bool] = lambda: False
         self.provenance = provenance
@@ -1522,7 +1506,7 @@ class Server:
     def holds(self, ident: str) -> bool:
         """Whether a document of this id is served, or registered to be (a live model's), or is a
         file this server read once, read again when asked (``document``)."""
-        return ident in self.served or ident in self.model_loaders or ident in self.files
+        return ident in self.served or ident in self.files
 
     def path_of(self, ident: str) -> Path | str:
         """The path of a file served, or the id of a model served or registered."""
@@ -1530,8 +1514,6 @@ class Server:
             found = self.served.get(ident)
             if found is not None:
                 return found.path
-            if ident in self.model_loaders:
-                return ident
             raise KeyError(ident)
 
     def remember(self, path: Path | str) -> str:
@@ -1551,23 +1533,12 @@ class Server:
             found = str(served.path)
         return found
 
-    def register_model(self, ident: str, label: str, load: Callable, version: int) -> str:
-        """A live model's document, by its id, opened on demand: ``load`` asks its worker.
-        ``label`` names it (its function's name)."""
-        with self.load_lock:
-            self.model_loaders[ident] = (label, load, version)
-            self.model_locks.setdefault(ident, threading.Lock())
-        self._changed()
-        return ident
-
-    def forget_model(self, ident: str) -> None:
-        """What this server holds of document ``ident`` forgotten: its served copy, its loader, the file it knew it by."""
+    def forget(self, ident: str) -> None:
+        """What this server holds of document ``ident`` forgotten: its served copy and the file it knew it by."""
         with self.load_lock:
             self.files.pop(ident, None)
             self.served.pop(ident, None)
             self.inspected.discard(ident)
-            self.model_loaders.pop(ident, None)
-            self.model_versions.pop(ident, None)
             self.used.pop(ident, None)
         self._changed()
 
@@ -1635,7 +1606,6 @@ class Server:
                     if total <= target:
                         break
                     doc = self.served.pop(ident)
-                    self.model_versions.pop(ident, None)
                     self.used.pop(ident, None)
                     self.evictions += 1
                     total -= doc.size
@@ -1855,26 +1825,7 @@ class Server:
         """The document as the server holds it, read from its file again only when some
         other process rewrote the file (and no build is writing it now). A STEP is read
         again in the background (the module docstring): until it is in, this is the last.
-        A fresh read for inspection waits for a changed STEP instead. A model's ``.xbf`` that is not the one its
-        run left is that file from then on (``model_held``)."""
-        if ident in self.model_loaders:
-            self.model_held(ident)
-        if ident in self.model_loaders:
-            # No kernel work on the HTTP thread: the loader asks the owning worker, and one no
-            # worker holds any more says so (``NotHeld``): nothing is run to bring it back.
-            with self.model_locks[ident]:
-                _label, load, version = self.model_loaders[ident]
-                with self.load_lock:
-                    doc = self.served.get(ident) if self.model_versions.get(ident) == version else None
-                    if doc is not None:
-                        self.used[ident] = next(self.uses)
-                if doc is None:
-                    structure, shapes = load()
-                    with self.load_lock:  # held at its version before it can be evicted
-                        doc = self.served[self.put(ident, structure, shapes, grow=False)]
-                        self.model_versions[ident] = version
-                    self._grown(ident)
-            return doc
+        A fresh read for inspection waits for a changed STEP instead."""
         if ident not in self.served and ident in self.files:
             self._load(ident, Path(self.files[ident]))  # a file first read, or evicted and read again: reading runs no code
         with self.load_lock:
@@ -2010,9 +1961,8 @@ class Server:
         from cad.engine import parameters
 
         found = dict(doc.structure)
-        model = doc.ident in self.model_loaders
-        live = None  # a document served from its ``.xbf`` is a model's no live worker holds (``no_worker``)
-        if model:
+        live = None  # a file no live worker holds a build of (``no_worker``)
+        if isinstance(doc.path, Path) and doc.path.suffix.lower() == ".xbf":
             try:
                 live = self.parameters(doc.ident, doc.version)
             except Exception:  # noqa: BLE001 - what no worker can say is said not writable, never a failed read
@@ -2026,34 +1976,6 @@ class Server:
                              "unmeshedCheck": {str(ordinal): text for ordinal, text in sorted(unmeshed.items())}}
             prototypes.append(prototype)
         return found
-
-    def building(self, frame: dict[str, Any], documents: list[str]) -> None:
-        """A build's progress frame (``progress.py``, a progress event of kind ``build``): each served
-        model document among ``documents`` (the ones the build is building) is being built, as the
-        frame says, and its pages are woken. A file the frame's ``outputs`` name is no document of
-        the build's."""
-        with self.load_lock:
-            hit = self._ids(documents)
-            for ident in hit:
-                state = self.builds.setdefault(ident, {"building": None, "failed": None, "progress": 0})
-                state.update(building=frame, failed=None, progress=state["progress"] + 1)
-        if hit:
-            self._changed()
-
-    def built(self, outcomes: dict[str, dict[str, Any] | None]) -> None:
-        """Builds that answered: per model document they built (its id), None when its model built,
-        else what failed (``{"model", "error", "reportable", "progress"}``; ``reportable``: a mistake in
-        cadgen's own code, the daemon's ``_reportable``). Those served are built
-        no longer; their pages are woken."""
-        hit = False
-        with self.load_lock:
-            for text, failed in outcomes.items():
-                for ident in self._ids([text]):
-                    state = self.builds.setdefault(ident, {"building": None, "failed": None, "progress": 0})
-                    state.update(building=None, failed=failed, progress=state["progress"] + 1)
-                    hit = True
-        if hit:
-            self._changed()
 
     def build_of(self, ident: str) -> dict[str, Any]:
         """A served document's build, by its id: ``building``, ``failed`` and their ``progress`` count."""
@@ -2149,7 +2071,7 @@ class Server:
         own -- and each part once, however many ask. ``wait``: answered once every one is in, and
         ``counted(done, total, key)`` told as they come in: the ones held already at once, then each
         as the pool answers its batch (the summary's ``inspect-measure`` count) -- and the document is
-        an inspected one from then on (``inspected``, ``measure_later``); else answered with those held
+        an inspected one from then on (``inspected``); else answered with those held
         now. A part the document does not hold is a ``KeyError``."""
         wanted = list(dict.fromkeys(doc.shapes if keys is None else keys))
         unknown = [key for key in wanted if key not in doc.shapes]
@@ -2250,47 +2172,6 @@ class Server:
                 measuring.set_exception(error)
         self._grown()
 
-    def measure_later(self, idents: list[str], settled: Callable[[], bool] | None = None) -> threading.Thread | None:
-        """Model documents a build just registered (their ids) that an inspection has measured before
-        (``inspected``), measured again before anyone asks: each one read at its new version off the
-        build's thread (``document``: the read its page's next look makes), and its parts not
-        measured yet -- those whose geometry key the build changed -- sent to the pool's facts queue,
-        ahead of queued meshes (``measure``). A document no inspection measured is left alone:
-        nothing is read or measured and no pool process starts for it; its first inspection measures
-        what it asks for. It waits first until ``settled`` says so (the daemon's: the build's worker
-        free a moment, no request waiting for it), so the read never delays the next build of a
-        program calling its models one after another. A document already waiting here is measured
-        once, at the version it has then. The thread that reads and measures them, or None when there
-        are none."""
-        with self.load_lock:
-            known = [ident for ident in dict.fromkeys(idents) if ident in self.model_loaders
-                     and ident in self.inspected and ident not in self.measuring]
-            self.measuring.update(known)
-        if not known or self.stopping.is_set():
-            with self.load_lock:
-                self.measuring.difference_update(known)
-            return None
-
-        def measure() -> None:
-            try:
-                while settled is not None and not settled():
-                    if self.stopping.wait(MEASURE_POLL):
-                        return
-                for ident in known:
-                    with self.load_lock:
-                        self.measuring.discard(ident)  # a build from now on waits for its own turn
-                    try:
-                        self.measure(self.document(ident), wait=False)
-                    except Exception:  # noqa: BLE001 - what is not measured now is measured when asked
-                        continue
-            finally:
-                with self.load_lock:
-                    self.measuring.difference_update(known)
-
-        thread = threading.Thread(target=measure, name="cad-measure-later", daemon=True)
-        thread.start()
-        return thread
-
     # --- meshing ---------------------------------------------------------------------
 
     def _submit(self, key: str, data: bytes, mode: str | None) -> concurrent.futures.Future:
@@ -2360,7 +2241,7 @@ class Server:
         try:
             ident = parts[2] if len(parts) >= 3 else ""
             if parts[:2] == ["api", "doc"] and ident in self.files and not os.path.isfile(self.files[ident]):
-                self.forget_model(ident)  # its file is gone: the id names nothing, whatever a worker holds
+                self.forget(ident)  # its file is gone: the id names nothing
             if parts[:2] == ["api", "doc"] and is_id(ident) and not self.holds(ident) and self.locate(ident) is None:
                 raise NotHeld(f"no document {ident} is held")
             if parts[:2] == ["api", "doc"] and self.holds(ident):
@@ -2402,8 +2283,8 @@ class Server:
         if kind == "face":
             unmeshed = self._unmeshed(doc, key)
             found["meshed"] = None if unmeshed is None else ordinal not in unmeshed
-        if doc.ident in self.model_loaders:
-            found["made_by"] = self.made_by(doc, key, kind, ordinal)  # a file names no model: none
+        if isinstance(doc.path, Path) and doc.path.suffix.lower() == ".xbf":
+            found["made_by"] = self.made_by(doc, key, kind, ordinal)  # a model's, where a live worker built it
         self.json(handler, found)
 
     def made_by(self, doc: Served, key: str, kind: str, ordinal: int) -> dict[str, Any] | None:

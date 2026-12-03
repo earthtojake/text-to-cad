@@ -312,8 +312,6 @@ def prestart(script: str | os.PathLike, python: str, env: dict[str, str] | None 
     """``script``'s worker started by the interpreter ``python`` (an environment's, ``cad run``'s), in ``env``
     (this process's by default): a short process of that Python's that starts it as ``reach`` would, and none
     of it waited for. Nothing is said where it cannot start: the program's own first build then starts one."""
-    if (env if env is not None else os.environ).get("CAD_SEAM_S1", "").strip() == "1":
-        return  # seam S1: the running server builds the run's models (``api.SEAM_S1``)
     try:
         subprocess.Popen([python, "-P", "-m", __name__, "--start", os.path.abspath(script)],
                          stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,

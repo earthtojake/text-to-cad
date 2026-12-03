@@ -28,9 +28,9 @@ class ProfilingTest(unittest.TestCase):
         # A warm worker keeps its cwd open on Windows. Stop this class's own engine
         # before removing any fixture directory; all cases still share its warm daemon.
         cls.addClassCleanup(stop)
-        from tests.python.support import engine_daemon
+        from tests.python.support import viewer_service
 
-        engine_daemon.start()
+        viewer_service.start()
 
     def setUp(self) -> None:
         self.folder = self.root / self._testMethodName
@@ -165,7 +165,7 @@ class QuietTest(unittest.TestCase):
 
 def setUpModule() -> None:
     # The registry and cache of every engine this module starts are its own, never the developer's
-    # (``engine_daemon.isolate``); each test still names its own engine folder.
-    from tests.python.support import engine_daemon
+    # (``viewer_service.isolate``); each test still names its own engine folder.
+    from tests.python.support import viewer_service
 
-    engine_daemon.isolate(unittest.addModuleCleanup)
+    viewer_service.isolate(unittest.addModuleCleanup)

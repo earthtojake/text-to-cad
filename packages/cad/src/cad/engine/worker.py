@@ -4,52 +4,21 @@ Started as ``python -P -m cad.engine.worker --serve KEY SCRIPT`` it is a script'
 ``Serving``): the script's runs reach it through the record (``cad.engine.workers``), at its door, and it serves
 their builds, previews and questions until it goes (``docs/running-a-model.md``'s **A script's worker**).
 
-Started with no ``--serve`` it is the running server's (seam S1, below until that server goes).
+A request is one JSON object, ``{"op", ...}``, sent at the worker's door (``cad.engine.door``); the answers are
+frames: a JSON object and, when it has ``bytes``, exactly that many bytes after it. A build is answered by ``log``
+frames while it builds and ``progress`` frames saying where it is (``progress.py``: each stage, and each body a build
+runs), then one ``done`` (the build's reports) or ``failed`` (with ``kind`` where it is a refusal: ``refusal``; with
+``type`` where it is a failure said in words alone, a file not written: ``frames.failed_type``). A file the build
+writes is sent nowhere: a page serving it reads it from the disk, as it reads any file another program wrote. What
+the model prints goes to the worker's log.
 
-The daemon starts one per script and talks to it over the worker's stdin and its
-original stdout. A request is one JSON object per line: ``{"id", "op": "build", "script",
-"functions", "cwd", "run", "env"}`` (``run``: the calling process's run, ``build.build``; ``env``: its
-environment, ``adopt``). The answers are frames: a JSON object on one line and, when it has
-``bytes``, exactly that many bytes after it. A build is answered by ``{"id", "log"}`` frames while it
-builds and ``{"id", "progress"}`` frames saying where it is (``progress.py``: each stage, and each
-body a build runs), then one ``{"id", "done", "rssMb"}`` (the build's reports, and the worker's
-resident memory after it, in MiB; ``"retire": true`` too when it is over its cap, ``retirement``)
-or ``{"id", "failed"}`` (with ``kind`` where it is a refusal: ``refusal``; with ``type`` where it is a
-failure said in words alone, a file not written: ``frames.failed_type``). A file the build writes
-is sent nowhere: a page serving it as a file reads it from the disk, as it reads any file another
-program wrote. What the model prints goes to the worker's stderr, which the daemon passes on. The
-worker exits when its stdin closes: the daemon's supervisor closes it to retire the worker
-(``cad_server.engine.supervisor``, which speaks this protocol to every process the daemon starts).
-Its first frame, ``{"ready": pid, "rssMb"}``, says it is up and its resident memory then.
+A ``{"op": "where", "document", "key", "kind", "ordinal"}`` request asks what made one element of a document this
+worker built (``build.made_by``): it is answered at once, during a build too, from the last build that named the
+document, so a page asking about an element never waits on a build.
 
-A worker started with ``--standby`` is the daemon's standby: it loads the kernel before it says it is
-ready (``load_kernel``) and builds nothing until a build takes it, when the daemon sends
-``{"op": "adopt", "home"}`` -- the folder a fresh worker of that script would have started in, where
-a request with no ``cwd`` runs -- and the build after it; it answers nothing to the adoption.
-
-A ``{"id", "op": "where", "doc", "key", "kind", "ordinal"}`` request asks what made one
-element of a document this worker built (``doc``, its id) (``build.made_by``): it is answered at once,
-``{"id", "where": {...} | null}``, by the thread that reads the requests -- during a
-build too, from the last build that named the document -- so a page asking about an
-element never waits on a build.
-
-An ``export`` request with ``check`` (``{"type", "process", "resolved", "candidates", "given", "token"}``,
-``api.check``) and no destinations is a manufacturing check, which the daemon asks of its checks processes
-alone -- this program started for a slot of the daemon's pool, never a model's worker -- of a file (``path``)
-or of the bytes of a document the engine holds (``document``, its bytes after the line), measured in memory
-(``_check``: the integration ``cad.registry.manufacturing_check`` names) and answered ``{"id", "done":
-{"checked": ...}}``. Nothing stops a check from within: the daemon holds it to its limits from outside and
-kills the process of one it stops, which holds nothing but what it read for checks. A checks process over its
-memory cap after a check drops what it read (``shed``) and, still over it, is retired as a worker is after a
-build.
-
-A worker whose resident memory alone is over the workers' memory cap after a build
-(``CAD_ENGINE_WORKER_RSS_MB``, by default a quarter of the machine's memory, which the daemon holds
-all its processes to together: ``Supervisor.shed``; each request carries the daemon's,
-``rssCapMb``, so a run's own environment never moves it: ``request_cap``) is retired: its reports
-say so (``retired``), its answer says ``retire``, and the daemon closes its stdin: its documents are their
-``.xbf`` files from then on (``models.Models.drain``). The daemon starts a fresh one for
-the next build, a restart: a model whose xbf holds its closure unchanged is taken in seconds.
+A worker whose resident memory alone is over the workers' memory cap after a build (``CAD_ENGINE_WORKER_RSS_MB``, by
+default a quarter of the machine's memory: ``rss_cap_mb``) is retired: its reports say so (``retired``) and it goes
+once it has answered; its documents are their ``.xbf`` files from then on, and the next build starts a fresh one.
 
 A request may carry bytes after its line (``{"bytes": N}``, the frame's form): an export of a
 document's bytes (``{"document", "name"}``: the whole document's xbf bytes, as a ``result`` request with
@@ -203,8 +172,8 @@ def _memory_status() -> Any:
 
 
 def rss_cap_mb() -> float | None:
-    """The resident memory the daemon's workers, its standby and its checks processes may hold
-    together (``Supervisor.shed``), and so one of them alone after a build or a frame:
+    """The resident memory the scripts' workers may hold together (``record.shed_order``), and so one of them
+    alone after a build or a frame:
     ``CAD_ENGINE_WORKER_RSS_MB`` (``0`` for no cap), else a quarter of the machine's memory, at
     least 2 GiB. None: no cap."""
     given = os.environ.get("CAD_ENGINE_WORKER_RSS_MB", "").strip()
@@ -277,8 +246,7 @@ def footprint_mb(pid: int) -> float | None:
 
 
 def memory_ceiling_mb() -> float | None:
-    """The memory one busy process of the daemon may reach before the daemon stops its work
-    (``Supervisor.overrun``): a build runs in native code, which nothing of its own interrupts, and
+    """The memory one busy worker may reach before it stops its work (``Serving.watch_ceiling``): a build runs in native code, which nothing of its own interrupts, and
     left alone one that runs away takes the machine. ``CAD_ENGINE_WORKER_CEILING_MB`` (``0`` for
     none), else half the machine's memory, at least 4 GiB. None: no ceiling."""
     given = os.environ.get("CAD_ENGINE_WORKER_CEILING_MB", "").strip()
@@ -380,15 +348,14 @@ def resident_of(pid: int | None) -> float | None:
 
 
 def request_cap(request: dict[str, Any]) -> float | None:
-    """The memory cap a request holds this process to: the daemon's, which each request of its
-    carries (``rssCapMb``; None: no cap); a request with none, this process's own (``rss_cap_mb``)."""
+    """The memory cap a request holds this process to: the one the request carries (``rssCapMb``; None: no cap); a request with none, this process's own (``rss_cap_mb``)."""
     return request["rssCapMb"] if "rssCapMb" in request else rss_cap_mb()
 
 
 def retirement(reports: list[dict[str, Any]], resident: float | None, cap: float | None) -> bool:
     """After a build: this worker's resident memory (``resident``) against its cap (``cap``,
-    ``request_cap``). Over it, each report says so (``retired``) and the worker is retired: the
-    daemon drains and stops it once it has answered, and the next build is a fresh worker's -- a
+    ``request_cap``). Over it, each report says so (``retired``) and the worker is retired: it
+    goes once it has answered, and the next build is a fresh worker's -- a
     restart, which takes a model's xbf when nothing changed."""
     if resident is None or cap is None or resident <= cap:
         return False
@@ -515,7 +482,7 @@ def _export(request: dict[str, Any], log: Callable[[str], None]) -> dict[str, An
     source_spec = request["source"]
     built: list[dict[str, Any]] = []
     if "id" in source_spec:
-        # The daemon names a held document's worker or bytes (``Daemon.document``); in this process, none is.
+        # A document named by its id is its file, which the caller reads (``api._file_of``); here, none is held.
         raise export.ExportRefused(f"no document {source_spec['id']} is held in this process: a document id is "
                                    "the engine's, read through its server")
     if "document" in source_spec:
@@ -561,7 +528,7 @@ def _export(request: dict[str, Any], log: Callable[[str], None]) -> dict[str, An
                 raise export.ExportRefused(why)
     if request.get("expected") and "document" not in source_spec:
         from cad.engine.export.viewer import check
-        check(source, request["expected"])  # a held document's revision is the daemon's to check
+        check(source, request["expected"])  # a held document's revision is checked where it is held
     from cad.engine.progress import say
 
     destinations = [Path(destination) for destination in request["destinations"]]
@@ -1006,8 +973,8 @@ class Serving:
         self.door: Any = None
         self.said_cache: str | None = None
         self.state: dict[str, Any] = {"state": "starting", "lastUsed": time.time(), "rssMb": None,
-                                      "kernelLoaded": False, "progress": None, "outcome": None, "queued": 0,
-                                      "documents": {}, "parameters": {}, "overMemory": False}
+                                      "kernelLoaded": False, "progress": None, "outcome": None, "builds": 0,
+                                      "queued": 0, "documents": {}, "parameters": {}, "overMemory": False}
         self.written = 0.0
 
     # --- its state ------------------------------------------------------------------------------------------
@@ -1283,7 +1250,7 @@ class Serving:
             self.builds_waiting -= 1
         # Its state first, then the answer: a caller answered reads the state the build left.
         self.set(state=RETIRING if self.retiring.is_set() else "idle", progress=None, lastUsed=time.time(),
-                 documents=self.book.documents(), parameters=self.book.parameters())
+                 documents=self.book.documents(), parameters=self.book.parameters(), builds=self.built)
         self.drain()
         send(answer)
         try:
@@ -1451,192 +1418,9 @@ def main() -> int:
     argv = sys.argv[1:]
     if argv[:1] == ["--serve"] and len(argv) == 3:
         return serve(argv[1], argv[2])
-    # seam S1: the stdin protocol below is the old server's, which still starts its own workers and standby.
-    os.environ["CAD_ENGINE_WORKER"] = "1"
-    from cad.engine.contract import measuring
-
-    measuring()  # what measures its checks: its code as it starts, before anything a check measures with loads
-    protocol = os.fdopen(os.dup(1), "wb")
-    os.dup2(2, 1)  # the model's prints go where the daemon reads logs from
-    sys.stdout = sys.stderr
-    # The daemon's requests come on a handle of the worker's own, and standard input is the null
-    # device (``places.standard_input_aside``): on Windows a model's first import would otherwise wait
-    # for the daemon's next request, which waits for the build -- a worker that never builds. And a
-    # model reading its input reads none of the protocol.
-    from cad.engine.places import standard_input_aside
-
-    asked = os.fdopen(standard_input_aside(), "rb")
-
-    lock = threading.Lock()
-
-    def send(message: dict[str, Any], payload: bytes = b"") -> None:
-        with lock:  # a frame is whole: the build's thread and the reader's both send
-            frames.write(protocol, message, payload)
-
-    from cad.engine.build import BuildError, build, made_by
-    from cad.engine.export import ExportIncomplete
-    from cad.engine.profiling import quiet
-    from cad.engine.progress import Progress, building
-
-    def progress(ident: Any, **where: Any) -> Progress:
-        """A build request's progress, each frame sent as ``{"id", "progress"}`` (``progress.py``)."""
-        return Progress(lambda frame: send({"id": ident, "progress": frame}), **where)
-
-    requests: "queue.Queue[dict[str, Any] | None]" = queue.Queue()
-
-    def read() -> None:
-        """Every request as it comes: a ``where`` answered here and now, the rest queued
-        for the build loop."""
-        try:
-            for line in asked:
-                if not line.strip():
-                    continue
-                with quiet():  # a request read while a build is profiled waits for the profile (``profiling``)
-                    request = json.loads(line)
-                    if request.get("bytes"):
-                        request["payload"] = asked.read(int(request["bytes"]))
-                    if request.get("op") == "where":
-                        try:
-                            found = made_by(request["doc"], request["key"], request["kind"], int(request["ordinal"]))
-                        except Exception:  # noqa: BLE001 - a question it cannot answer is answered with nothing
-                            found = None
-                        send({"id": request.get("id"), "where": found})
-                    else:
-                        requests.put(request)
-        finally:
-            requests.put(None)
-
-    # A request runs in its folder (its ``cwd``, else the one this worker started in: its script's),
-    # so a model's relative reads resolve as before; between requests the worker stands in the
-    # engine's own folder where it is this user's alone (``places.folder_refusal``), else the
-    # temporary folder, so an idle worker holds no project folder open (on Windows, a folder a
-    # process stands in cannot be renamed or deleted) and never stands in a folder others write.
-    home, neutral = os.getcwd(), _neutral_folder()
-    os.chdir(neutral)
-    own = kept()
-
-    def leave() -> None:
-        try:
-            os.chdir(neutral)
-        except OSError:
-            pass
-
-    if "--standby" in sys.argv[1:]:
-        load_kernel()
-    resident = resident_mb()
-    send({"ready": os.getpid(), "rssMb": None if resident is None else round(resident)})
-    gc.disable()
-    threading.Thread(target=read, daemon=True).start()
-    owed = False  # a collection, since the last request answered
-    while True:
-        if owed:
-            try:
-                request = requests.get(timeout=COLLECT_IDLE)
-            except queue.Empty:
-                clock = time.perf_counter()
-                gc.collect()  # idle: the cycles the last builds left
-                owed = False
-                send({"collected": round(time.perf_counter() - clock, 4)})
-                continue
-        else:
-            request = requests.get()
-        if request is None:
-            break
-        ident = request.get("id")
-        op = request.get("op")
-        if op in ("export", "result", "preview"):
-            try:
-                adopt(request.get("env"), own)
-                cwd = request.get("cwd")
-                os.chdir(cwd or home)
-                if op == "export" and request.get("check"):
-                    # A manufacturing check, measured in memory; over the cap after it, retired as after a build.
-                    from cad.engine.export import ExportRefused
-
-                    try:
-                        done = _check(request)
-                    except ExportRefused:
-                        raise  # a request that names nothing to check: refused by its type, below
-                    except Exception as error:  # noqa: BLE001 - the check's own failure: its words, not its stack
-                        traceback.print_exc()  # the stack on this process's stderr, never in the answer
-                        send({"id": ident, "failed": f"{type(error).__name__}: {error}"})
-                    else:
-                        cap = request_cap(request)
-                        resident = resident_after_check(cap)
-                        retire = resident is not None and cap is not None and resident > cap
-                        send({"id": ident, "done": done, "rssMb": None if resident is None else round(resident),
-                              **({"retire": True} if retire else {})})
-                elif op == "export":
-                    # An export's frames, or a snapshot's for a request that draws (``job_progress``).
-                    said = job_progress(lambda frame: send({"id": ident, "progress": frame}), request, cwd=cwd)
-                    with building(said):
-                        done = _export(request, lambda text: send({"id": ident, "log": text}))
-                    said.attach(done.get("reports") or [])
-                    cap = request_cap(request)
-                    resident = resident_after_build(cap)
-                    # Said in its reports, and to the daemon (``retire``), which retires it.
-                    retire = bool(done.get("reports")) and retirement(done["reports"], resident, cap)
-                    send({"id": ident, "done": done, "rssMb": None if resident is None else round(resident),
-                          **({"retire": True} if retire else {})})
-                elif op == "preview":
-                    answer, payload = _preview(request)
-                    resident = resident_mb()
-                    send({"id": ident, "done": answer, "rssMb": None if resident is None else round(resident)}, payload)
-                else:
-                    answer, payload = _result(request)
-                    send({"id": ident, "done": answer}, payload)
-            except (BuildError, ValueError, OSError) as error:
-                # A refusal by its type and part; a failure (a file not written, a BuildError) by its type.
-                send({"id": ident, "failed": str(error), **(refusal(error) or frames.failed_type(error))})
-            except ExportIncomplete as error:  # an export that wrote some files: what failed, by its cause's type
-                send({"id": ident, "failed": str(error), **error.failed_type()})
-            except BaseException as error:  # noqa: BLE001 - the worker answers every request
-                send({"id": ident, "failed": "".join(traceback.format_exception(type(error), error,
-                                                                                error.__traceback__))})
-                if isinstance(error, (KeyboardInterrupt, SystemExit)):
-                    return 1
-            finally:
-                leave()
-            owed = True
-            continue
-        if op == "adopt":
-            home = str(request.get("home") or home)  # the standby, taken: its script's folder from now on
-            continue
-        if op != "build":
-            send({"id": ident, "failed": f"unknown request {op!r}"})
-            continue
-        try:
-            adopt(request.get("env"), own)
-            cwd = request.get("cwd")
-            os.chdir(cwd or home)
-            script = Path(request["script"])
-            # Where the build is, frame by frame; each report holds its model's last.
-            said = progress(ident, script=script, cwd=cwd)
-            with building(said):
-                said.load()
-                kernel(lambda text: send({"id": ident, "notice": text}))
-                reports = build(script, request.get("functions") or None,
-                                log=lambda text: send({"id": ident, "log": text}), cwd=Path(cwd) if cwd else None,
-                                verify=bool(request.get("verify")), profile=bool(request.get("profile")),
-                                run=request.get("run"), take=bool(request.get("take")))
-            said.attach(reports)
-            cap = request_cap(request)
-            resident = resident_after_build(cap)
-            # Said in its reports, and to the daemon (``retire``), which drains it, then retires it.
-            retire = retirement(reports, resident, cap)
-            # Its memory now, which the daemon's status shows (``rssMb``).
-            send({"id": ident, "done": reports, "rssMb": None if resident is None else round(resident),
-                  **({"retire": True} if retire else {})})
-        except BuildError as error:
-            send({"id": ident, "failed": str(error), **frames.failed_type(error)})
-        except BaseException as error:  # noqa: BLE001 - the worker answers every request
-            send({"id": ident, "failed": "".join(traceback.format_exception(type(error), error, error.__traceback__))})
-            if isinstance(error, (KeyboardInterrupt, SystemExit)):
-                return 1
-        finally:
-            leave()
-        owed = True  # answered: the cycles the build left, collected once idle
-    return 0
+    print("usage: python -P -m cad.engine.worker --serve KEY SCRIPT (a script's worker, started by cad itself)",
+          file=sys.stderr)
+    return 2
 
 
 if __name__ == "__main__":

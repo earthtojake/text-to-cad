@@ -398,7 +398,7 @@ class BuildTest(EngineCase):
         # default's name; @model over a given path both files.
         self.assertEqual(_files(self.folder), {"frame.py", "plate.xbf", "peg.step", "pin.xbf", "pin.stl",
                                                "arm.xbf", "STEP/arm.step"})
-        self.assertEqual(reports["peg"]["warnings"], ["peg saves no .xbf (no @xbf): once the CAD server restarts, "
+        self.assertEqual(reports["peg"]["warnings"], ["peg saves no .xbf (no @xbf): once its worker is gone, "
                                                       "its next run builds it again from scratch; add @xbf to save it"])
         self.assertTrue(all("warnings" not in reports[name] for name in reports if name != "peg"), "@xbf: none")
         self.assertEqual(document.Loaded(self.folder / "plate.xbf").structure()["name"], "plate")

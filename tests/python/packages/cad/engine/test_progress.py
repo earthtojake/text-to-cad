@@ -18,7 +18,7 @@ import time
 import unittest
 from pathlib import Path
 from unittest import mock
-from tests.python.support import engine_daemon
+from tests.python.support import viewer_service
 from tests.python.support.paths import add_sources
 
 SRC = add_sources()  # the three packages' sources, as PYTHONPATH names them
@@ -372,18 +372,19 @@ if __name__ == "__main__":
 """
 
 
-class DaemonProgressTest(unittest.TestCase):
-    """Frames from a slow build in a worker, as each reader takes them."""
+class WorkerProgressTest(unittest.TestCase):
+    """Frames from a slow build in a worker, as each reader takes them: its caller, frame by frame, and ``cad
+    status``, from the worker's record."""
 
     def setUp(self) -> None:
         self.folder = Path(tempfile.mkdtemp(prefix="engine-progress-")).resolve()
         self.state = Path(tempfile.mkdtemp(prefix="eng-", dir="/tmp" if os.name != "nt" else None)).resolve()
-        self.env = engine_daemon.watched({**os.environ, "PYTHONPATH": str(SRC), "CAD_ENGINE_DIR": str(self.state),
+        self.env = viewer_service.watched({**os.environ, "PYTHONPATH": str(SRC), "CAD_ENGINE_DIR": str(self.state),
                                           "CAD_STATE_DIR": str(self.state / "state"),
                                           "CAD_CACHE_DIR": str(self.state / "cache"),
                                           "CAD_LAUNCHER_DIR": str(self.state / "bin"),
                                           "CAD_ENGINE_MESH": "inline"}, self.addCleanup)
-        # This process asks the test's daemon what it holds (``busy``), never starting one.
+        # This process reads the test's record of workers (``busy``), never starting anything.
         self.enterContext(mock.patch.dict(os.environ, {"CAD_ENGINE_DIR": str(self.state)}))
         self.addCleanup(self._stop)
 
@@ -393,7 +394,7 @@ class DaemonProgressTest(unittest.TestCase):
         shutil.rmtree(self.state, ignore_errors=True)
 
     def cli(self, *args: str) -> subprocess.CompletedProcess:
-        return engine_daemon.run([sys.executable, "-m", "cad_server.engine", *args], cwd=self.folder, env=self.env)
+        return viewer_service.run([sys.executable, "-m", "cad_server.engine", *args], cwd=self.folder, env=self.env)
 
     def write(self, size: int = 2, last: str = "lid", fail: bool = False) -> None:
         """The slow model: three bodies, each waiting on its gate file, and a fourth named ``last``."""
@@ -414,14 +415,14 @@ class DaemonProgressTest(unittest.TestCase):
     def _reap(process: subprocess.Popen) -> None:
         if process.poll() is None:
             process.kill()
-        engine_daemon.reap(process)
+        viewer_service.reap(process)
 
     def busy(self) -> dict | None:
-        """The busy worker's last frame, as ``cad server status`` has it."""
-        from cad.engine.client import request
+        """The building worker's last frame, as ``cad status`` has it (``engine.live.LiveModels.models``)."""
+        from cad_server.engine.live import LiveModels
 
-        status = request({"op": "status"}, start=False) or {}
-        return next((worker.get("progress") for worker in status.get("workers", []) if worker.get("busy")), None)
+        return next((worker.get("progress") for worker in LiveModels().models() if worker.get("state") == "building"),
+                    None)
 
     def test_a_slow_build_s_frames_reach_status_in_order_and_its_report_holds_the_last(self) -> None:
         self.write()
@@ -429,7 +430,7 @@ class DaemonProgressTest(unittest.TestCase):
 
         def frame_named(name: str) -> dict | None:
             if building.poll() is not None:
-                out, err = engine_daemon.communicate(building, self.env)
+                out, err = viewer_service.communicate(building, self.env)
                 self.fail(f"build exited with {building.returncode} before the frame naming {name}\n"
                           f"stdout:\n{out}\nstderr:\n{err}")
             frame = self.busy()
@@ -441,10 +442,10 @@ class DaemonProgressTest(unittest.TestCase):
             seen.append((frame["stage"], frame["done"], frame["total"], frame["detail"]))
             if name == "two":
                 text = self.cli("status").stdout
-                self.assertIn("building slow.py::slow · Building geometry · two", text)
+                self.assertRegex(text, r"\n  slow\.py +\d+  building Building geometry · two ")
             (self.folder / f"{name}.go").touch()
         self.assertEqual(seen, [("body", 0, None, "one"), ("body", 1, None, "two"), ("body", 2, None, "three")])
-        out, err = engine_daemon.communicate(building, self.env)
+        out, err = viewer_service.communicate(building, self.env)
         self.assertEqual(building.returncode, 0, err)
         report = json.loads(out.strip().splitlines()[-1])
         last = report["progress"]
@@ -457,7 +458,7 @@ class DaemonProgressTest(unittest.TestCase):
         for name in ("one", "two", "three"):
             (self.folder / f"{name}.go").touch()
         failed = self.start()
-        out, _err = engine_daemon.communicate(failed, self.env)
+        out, _err = viewer_service.communicate(failed, self.env)
         report = json.loads(out.strip().splitlines()[-1])
         self.assertFalse(report["ok"])
         self.assertEqual((report["progress"]["stage"], report["progress"]["detail"]), ("body", "seal"))
@@ -469,13 +470,12 @@ class DaemonProgressTest(unittest.TestCase):
         probe = textwrap.dedent("""
             import json, os
             from pathlib import Path
-            from cad.engine.client import request
+            from cad.engine import api
             frames = []
-            answer = request({"op": "build", "script": str(Path("slow.py").resolve()), "cwd": os.getcwd(),
-                              "env": dict(os.environ)}, on_progress=frames.append)
-            print(json.dumps({"ok": all(report["ok"] for report in answer["done"]), "frames": frames}))
+            report = api.build_script(Path("slow.py").resolve(), progress=frames.append)
+            print(json.dumps({"ok": report.ok, "frames": frames}))
         """)
-        done = engine_daemon.run([sys.executable, "-c", probe], cwd=self.folder, env=self.env)
+        done = viewer_service.run([sys.executable, "-c", probe], cwd=self.folder, env=self.env)
         self.assertEqual(done.returncode, 0, done.stderr)
         found = json.loads(done.stdout.strip().splitlines()[-1])
         self.assertTrue(found["ok"])
@@ -495,82 +495,18 @@ class DaemonProgressTest(unittest.TestCase):
         for name in ("one", "two", "three"):
             (self.folder / f"{name}.go").touch()
         running = self.start("slow.py")
-        _out, err = engine_daemon.communicate(running, self.env)
+        _out, err = viewer_service.communicate(running, self.env)
         self.assertEqual(running.returncode, 0, err)
         self.assertIn("wrote XBF/slow.xbf", err)
         self.assertFalse({"\r", "▕", "✓"} & set(err), err)
 
-    def test_a_page_watching_a_model_hears_its_build_s_progress_its_xbf_s_page_being_the_model_s(self) -> None:
-        from urllib.parse import parse_qs, urlsplit
-
-        from tests.python.support.event_stream import Events
-        from tests.python.support.ids import model_id
-
-        self.write()
-        for name in ("one", "two", "three"):
-            (self.folder / f"{name}.go").touch()
-        first = self.start("slow.py")
-        engine_daemon.communicate(first, self.env)
-        self.assertEqual(first.returncode, 0)
-
-        def watched(document: str) -> tuple[str, Events]:
-            """The page of ``document`` (its id, its path) and its event stream, as the page holds it."""
-            served = self.cli("serve", document)
-            self.assertEqual(served.returncode, 0, served.stderr)
-            page = urlsplit(served.stdout.strip())
-            token = parse_qs(page.query)["token"][0]
-            ident = page.path.strip("/")
-            stream = Events(page.port, f"/api/events?doc={ident}", headers={"Authorization": f"Bearer {token}"})
-            self.addCleanup(stream.close)
-            return ident, stream
-
-        ident, model = watched(model_id(self.folder / "slow.py", "slow", xbf="XBF/slow.xbf"))  # the model's page
-        same, file = watched("XBF/slow.xbf")  # its .xbf, opened by its path: the model's page too
-        self.assertEqual(same, ident, "its .xbf's page is the model's")
-        version = model.until(lambda name, data: name == "document")[1]["version"]
-        file.until(lambda name, data: name == "document")
-
-        def heard(stream: Events, wanted) -> dict:
-            """The first ``build`` event ``wanted(data)`` holds of; the document's version stands until then."""
-            deadline = time.monotonic() + 120
-            while True:
-                name, data = stream.next(deadline)
-                if name == "document":
-                    self.assertEqual(data["version"], version, "the version moves only when the build is done")
-                elif name == "build" and wanted(data):
-                    return data
-
-        self.write(size=4)
-        building = self.start("slow.py")
-        said = heard(model, lambda data: (data.get("progress") or {}).get("detail") == "one")
-        self.assertEqual((said["state"], said["progress"]["kind"], said["progress"]["job"]), ("building", "build", "slow.py::slow"))
-        self.assertIn(str(self.folder / "XBF" / "slow.xbf"), said["progress"]["outputs"])
-        heard(file, lambda data: (data.get("progress") or {}).get("detail") == "one")  # its .xbf's page hears it too
-        for name in ("one", "two", "three"):
-            (self.folder / f"{name}.go").touch()
-        model.until(lambda name, data: name == "document" and data["version"] != version, patience=120)
-        engine_daemon.communicate(building, self.env)
-        self.assertEqual(building.returncode, 0)
-        # A build that fails says so to the model's page, and where it was, whichever way it was opened.
-        self.write(size=5, last="seal", fail=True)
-        for name in ("one", "two", "three"):
-            (self.folder / f"{name}.go").touch()
-        failed = self.start("slow.py")
-        for stream in (model, file):
-            failure = stream.until(lambda name, data: name == "build" and data["state"] == "failed", patience=120)[1]["failure"]
-            self.assertEqual(failure["model"], "slow.py::slow")
-            self.assertIn("RuntimeError: no", failure["error"])
-            self.assertEqual(failure["progress"]["detail"], "seal")
-        engine_daemon.communicate(failed, self.env)
-        self.assertEqual(failed.returncode, 1)
-
 
 def setUpModule() -> None:
     # The registry and cache of every engine this module starts are its own, never the developer's
-    # (``engine_daemon.isolate``); each test still names its own engine folder.
-    from tests.python.support import engine_daemon
+    # (``viewer_service.isolate``); each test still names its own engine folder.
+    from tests.python.support import viewer_service
 
-    engine_daemon.isolate(unittest.addModuleCleanup)
+    viewer_service.isolate(unittest.addModuleCleanup)
 
 
 if __name__ == "__main__":

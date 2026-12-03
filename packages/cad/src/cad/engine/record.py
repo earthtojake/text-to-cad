@@ -50,7 +50,7 @@ from cad.engine import places
 from cad.engine.atomic_replace import RETRY_DELAYS_SECONDS, replace_atomic
 
 __all__ = ["LEASE_SECONDS", "STARTING_SECONDS", "Admit", "Entry", "Held", "Lease", "Seen",
-           "admit", "claim", "entries", "entry", "ids_append", "ids_lookup", "read_json", "shed_order", "survey",
+           "admit", "alive", "claim", "entries", "entry", "ids_append", "ids_lookup", "ids_said", "read_json", "shed_order", "survey",
            "sweep", "worker_cap", "write_json"]
 
 LOCK = "lock"
@@ -363,6 +363,20 @@ def survey(now: float | None = None) -> list[Seen]:
             if (item.folder / RECORD).exists()]
 
 
+def alive(now: float | None = None) -> list[Seen]:
+    """Every entry whose process lives now (its lock held, or admitted and starting), as ``survey`` sees it: what
+    another process reads to find the documents a worker holds. Empty where the record cannot be read."""
+    now = time.time() if now is None else now
+    if not places.workers_dir().is_dir():
+        return []  # no worker ever started here: nothing to read, and no registry made to read it
+    try:
+        with _registry():
+            found = [item for item in entries() if (item.folder / RECORD).exists() and _alive(item, now)]
+    except OSError:
+        return []
+    return [Seen(item, item.state() or {}, item.watched(now)) for item in found]
+
+
 def _number(value: Any) -> float:
     return float(value) if isinstance(value, (int, float)) and not isinstance(value, bool) else 0.0
 
@@ -430,6 +444,12 @@ def _ids() -> Iterator[dict[str, Any]]:
             yield found
 
 
+def ids_said() -> dict[str, dict[str, Any]]:
+    """Every id a build said, with the last line it said of it: its ``path``, and where the build said them, the
+    ``parts`` its file held at ``version`` (``ids.stamp``)."""
+    return {found["id"]: found for found in _ids()}
+
+
 def ids_lookup(ident: str) -> str | None:
     """The path ``ident`` names (``ids.file_id``'s canonical path), as last said; None for an id never said."""
     path = None
@@ -439,12 +459,14 @@ def ids_lookup(ident: str) -> str | None:
     return path
 
 
-def ids_append(ident: str, path: str) -> None:
-    """``ident`` said to name ``path``, appended under ids.lock where it names another path or none yet."""
+def ids_append(ident: str, path: str, parts: int | None = None, version: str | None = None) -> None:
+    """``ident`` said to name ``path`` (its file holding ``parts`` part occurrences at ``version``, where they are
+    known), appended under ids.lock where that is not the last line said of it."""
+    said = {"id": ident, "path": path, **({"parts": parts, "version": version} if parts is not None else {})}
     with _exclusive(places.engine_dir() / IDS_LOCK):
-        if ids_lookup(ident) == path:
+        if ids_said().get(ident) == said:
             return
-        line = json.dumps({"id": ident, "path": path}, separators=(",", ":")).encode("utf-8") + b"\n"
+        line = json.dumps(said, separators=(",", ":")).encode("utf-8") + b"\n"
         with open(places.engine_dir() / IDS, "a+b") as file:
             file.seek(0, os.SEEK_END)
             if file.tell():

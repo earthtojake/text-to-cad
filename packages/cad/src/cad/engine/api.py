@@ -10,8 +10,8 @@
     params(source, **values) -> dict (a model's parameters written into its script, the model built again)
     status() / stop()
 
-A build goes through the daemon (``client``), so the warm worker of the script does the work and keeps what it
-made in memory for the next call; ``export``, ``inspect`` and ``check`` read the document's file in the calling
+A build goes to the script's own worker (``workers``), which does the work and keeps what it made in memory for the
+next call; ``export``, ``inspect`` and ``check`` read the document's file in the calling
 process (cad-occt), and run what needs the kernel in a process of the kernel's environment. No verb builds
 source text: a script's models build when called by the script (``python model.py``), each call
 returning the document's handle (``Document``), or from Python by ``Model.build()`` (``build_script``,
@@ -294,6 +294,16 @@ def _handed_bytes(shape: Any, name: str, animations: Any) -> bytes:
     return document.to_bytes(doc, [part.shape for part in tree.parts])
 
 
+def _occurrences(path: Path) -> int | None:
+    """The part occurrences of the document at ``path``, as its structure lists them; None where it cannot be read."""
+    from cad.engine import document
+
+    try:
+        return len(document.Loaded(path).structure().get("instances") or [])
+    except Exception:  # noqa: BLE001 - a count left unsaid, never a failed save
+        return None
+
+
 def _beside(frame: Any, path: Any) -> Path:
     """``path`` as a shape's file is written: relative to the calling script's folder (``frame``'s file), or the working
     folder where there is no script."""
@@ -345,18 +355,13 @@ def hand_over(shape: Any, name: Any, *, animations: Any = None, frame: Any = Non
     ident = file_id(saved)
     data = _handed_bytes(shape, name, animations)
     url = None
-    if _seam_s1():  # seam S1: handed to the running server too, which registers it (``SEAM_S1``)
-        import base64
-
-        answer = _ask({"op": "shape", "id": ident, "name": name, "scope": scope, "program": _program(),
-                       "cwd": os.getcwd(), "xbf": base64.b64encode(data).decode("ascii"), "saved": str(saved),
-                       **_interpreter()})
-        url = (answer.get("done") or {}).get("url")
     # Written here, as a build's .xbf is, only where it differs or is missing.
     from cad.engine.atomic_replace import put
 
     saved.parent.mkdir(parents=True, exist_ok=True)
     put(saved, lambda temporary: temporary.write_bytes(data), compare=True)
+    _record_ids([{"ok": True, "id": ident, "source": {"xbf": str(saved)},
+                  "delta": {"parts": {"now": _occurrences(saved)}}}])
     report = {"ok": True, "model": name, "id": ident, "url": url,
               "source": {"script": scope, "name": name, "xbf": str(saved)}, "kind": "shape", "bytes": len(data)}
     if frame is not None and frame.f_globals.get("__name__") == "__main__":
@@ -480,10 +485,7 @@ def _built(script: Path, functions: list[str] | None, *, verify: bool = False, p
 
     waiting = bar.around(told) if bar is not None else told
     try:
-        if daemon and _seam_s1():
-            answer = _old_build(script, functions, cwd, verify, profile, shown, waiting, frames, log)
-        else:
-            answer = _in_worker(script, functions, cwd, verify, profile, shown, waiting, frames) if daemon else None
+        answer = _in_worker(script, functions, cwd, verify, profile, shown, waiting, frames) if daemon else None
         if answer is None:
             if daemon:
                 _alone(waiting)
@@ -493,7 +495,31 @@ def _built(script: Path, functions: list[str] | None, *, verify: bool = False, p
     finally:
         if bar is not None:
             bar.close()
+    _record_ids(reports)
     return reports, fresh, time.perf_counter() - started
+
+
+def _record_ids(reports: list[dict[str, Any]]) -> None:
+    """Each document a build or a save wrote, its id beside its file (``record.ids_append``), where a later command
+    finds it by id (``LOCATE``: ``cad snapshot <id>``, ``cad inspect <id>``) with nothing running. Never fails."""
+    from cad.engine import record
+    from cad.engine.ids import stamp
+
+    def each(rows: list[dict[str, Any]]):
+        for row in rows or []:
+            if isinstance(row, dict):
+                yield row
+                yield from each(row.get("children") or [])
+
+    for report in each(reports):
+        xbf = (report.get("source") or {}).get("xbf")
+        if report.get("ok") and report.get("id") and isinstance(xbf, str) and os.path.isabs(xbf):
+            parts = ((report.get("delta") or {}).get("parts") or {}).get("now")
+            try:
+                version = stamp(os.stat(xbf)) if type(parts) is int else None
+                record.ids_append(report["id"], xbf, parts if version else None, version)
+            except (OSError, ValueError):
+                pass
 
 
 def _here(script: Path, functions: list[str] | None, cwd: Path, verify: bool, profile: bool,
@@ -555,44 +581,6 @@ def _in_worker(script: Path, functions: list[str] | None, cwd: Path, verify: boo
             return None
         raise _failed(answer)
     return answer
-
-
-# seam S1: ``CAD_SEAM_S1=1`` sends a run's builds and its shapes handed over to the running server, as before
-# a script had a worker of its own, for the suites of that server's pages and verbs, which read what its builds
-# registered. Nothing else sets it.
-SEAM_S1 = "CAD_SEAM_S1"
-
-
-def _seam_s1() -> bool:
-    return os.environ.get(SEAM_S1, "").strip() == "1"
-
-
-def _old_build(script: Path, functions: list[str] | None, cwd: Path, verify: bool, profile: bool,
-               shown: Callable[[str], None], waiting: Callable[[str], None], frames: Any,
-               log: Callable[[str], None] | None) -> dict[str, Any]:
-    """seam S1: the build asked of the running server, as before (``SEAM_S1``)."""
-    streamed = False  # the worker's stderr, shown as it came
-
-    def relay(message: dict[str, Any]) -> None:
-        nonlocal streamed
-        if message.get("stream") in ("waiting", "notice"):
-            waiting(message["log"])
-            return
-        streamed = streamed or (log is not None and message.get("stream") == "model")
-        shown(message["log"] if message.get("stream") == "model" else f"  {message['log']}")
-
-    order = {"op": "build", "script": str(script), "functions": functions, "cwd": str(cwd), "verify": verify,
-             "profile": profile, "run": _run(), "program": _program(), **_interpreter()}
-    try:
-        return _ask(order, relay, frames)
-    except EngineError as error:
-        from cad.engine.client import WORKER_STDERR
-
-        if not streamed or WORKER_STDERR not in str(error):
-            raise
-        again = EngineError(str(error).partition(WORKER_STDERR)[0])
-        again.raised = error.raised
-        raise again from None
 
 
 # Whether this process said why it builds alone (``_alone``): once, per process.
@@ -766,16 +754,8 @@ def _exported(order: dict[str, Any], spec: dict[str, Any], shown: Callable[[str]
     (``_by_occt``), the same bytes as the kernel writes; every other export by the kernel's writers -- in this process
     where it holds the kernel (or needs none: a mesh file's), else in a process of the kernel's environment
     (``_by_kernel``: for the ``cad`` command, the installation's base). ``daemon=False`` says the same: the work is
-    this process's either way. Its progress frames go to ``progress`` where one is given (``progress.py``). A still
-    of a document no file here holds (``snapshot``: an order with ``draw`` or ``draw_still``) is drawn where
-    ``snapshot`` sends it, untouched here."""
-    if daemon and (order.get("draw") is not None or order.get("draw_still") is not None):
-        done = _ask(order, lambda message: shown(message["log"]), progress)["done"]
-        _heard("reports", done.get("reports"))
-        failed = [report for report in done.get("reports") or [] if not report.get("ok")]
-        if failed:
-            raise EngineError(failed[0].get("error") or f"the build of {failed[0].get('model')} failed")
-        return done
+    this process's either way, a still (an order with ``draw`` or ``draw_still``) as any other. Its progress frames go
+    to ``progress`` where one is given (``progress.py``)."""
     if "id" in spec:
         path = _file_of(spec["id"], held)
         if path is None:
@@ -1251,7 +1231,8 @@ def _snapshot(source: Any, out: Path, *, display: Any, camera: Any, grid: bool, 
         order = {"op": "export", "source": spec, "destinations": [], "draw": draw,
                  "cwd": str(source.cwd) if isinstance(source, Document) else os.getcwd()}
         try:
-            found = _exported(order, spec, lambda _text: None, daemon, progress)["drawn"]
+            found = _exported(order, spec, lambda _text: None, daemon, progress,
+                              held=source if isinstance(source, Document) else None)["drawn"]
         except Exception as error:
             filed = _file_or_none(plain) if plain is not None and unheld(error) else None
             if filed is None:
@@ -1746,20 +1727,20 @@ def _summary(structure: dict[str, Any], path: Path | str, get: Callable[..., Any
 
 
 def status() -> dict[str, Any] | None:
-    """The daemon's workers and served documents; None when no daemon runs."""
+    """What the viewer serves and the workers it sees (its door's ``status``); None when no viewer runs."""
     from cad.engine.client import request
 
     return request({"op": "status"}, start=False)
 
 
 def stop() -> bool:
-    """Stop the daemon, and wait until it is gone. False when none was running."""
+    """Stop the viewer, and wait until it is gone. False when none was running."""
     from cad.engine.client import request, wait_gone
 
     if request({"op": "stop"}, start=False) is None:
         return False
     if not wait_gone():
-        raise EngineError("the engine daemon did not exit")
+        raise EngineError("the cad viewer did not exit")
     return True
 
 

@@ -64,18 +64,18 @@ class ViewerExportHttpTest(unittest.TestCase):
         environment.start()
         self.addCleanup(environment.stop)
         self.addCleanup(self.stop_engine)
-        from tests.python.support import engine_daemon
+        from tests.python.support import viewer_service
 
-        engine_daemon.start()
+        viewer_service.start()
 
     def stop_engine(self):
         from cad.engine.client import request, wait_gone
-        from tests.python.support import engine_daemon
+        from tests.python.support import viewer_service
 
         answer = request({"op": "pid"}, start=False)
         request({"op": "stop"}, start=False)
         self.assertTrue(wait_gone(30), "test engine must release its Windows working directories")
-        self.assertTrue(engine_daemon.await_exit(answer["pid"] if answer else None),
+        self.assertTrue(viewer_service.await_exit(answer["pid"] if answer else None),
                         "the stopped engine leaves the test's folder")
 
     def test_live_model_export_through_authenticated_session_and_worker(self):
@@ -83,7 +83,6 @@ class ViewerExportHttpTest(unittest.TestCase):
         import json
         import urllib.request
         import urllib.error
-        from urllib.parse import urlparse, parse_qs
         from cad.engine import api
         from cad.engine.client import request
 
@@ -95,8 +94,7 @@ class ViewerExportHttpTest(unittest.TestCase):
                               'def export_http():\n    return bd.Box(2, 3, 4)\n', encoding='utf-8')
             built = api.build_script(script, ['export_http'])
             self.assertEqual(list(built.files), [str(root / 'export_http.xbf')])
-            url = urlparse(built.models[0]['url'])
-            doc = url.path.strip('/')
+            doc = built.models[0]['id']
             session = request({'op': 'viewer', 'start': str(root), 'api_only': True})
             self.assertTrue(session.get('ok'), session)
 
@@ -253,10 +251,10 @@ class ViewerExportHttpTest(unittest.TestCase):
 
 def setUpModule() -> None:
     # The registry and cache of every engine this module starts are its own, never the developer's
-    # (``engine_daemon.isolate``); each test still names its own engine folder.
-    from tests.python.support import engine_daemon
+    # (``viewer_service.isolate``); each test still names its own engine folder.
+    from tests.python.support import viewer_service
 
-    engine_daemon.isolate(unittest.addModuleCleanup)
+    viewer_service.isolate(unittest.addModuleCleanup)
 
 
 if __name__ == "__main__":

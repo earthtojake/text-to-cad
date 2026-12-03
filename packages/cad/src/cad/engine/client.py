@@ -34,9 +34,9 @@ DAEMON_MODULE = "cad_server._internal.engine_daemon"
 # status to tell it from a Python traceback.
 WORKER_STDERR = "\nWorker stderr (last 16384 characters):\n"
 # The command that starts the server, and the one line a client says where none answers.
-START = f"{COMMAND} server start"
-NOT_RUNNING = f"the {COMMAND} server is not running: run `{START}`"
-SANDBOXED = (f"the {COMMAND} server is not running, and this shell's sandbox cannot start one: run `{START}` outside "
+START = f"{COMMAND} viewer"
+NOT_RUNNING = f"the {COMMAND} viewer is not running: run `{START}`"
+SANDBOXED = (f"the {COMMAND} viewer is not running, and this shell's sandbox cannot start it: run `{START}` outside "
              "the sandbox, and every later command finds it running")
 # How long a start waits for a server of another release to go once told to stop: an agent app gives the server
 # line that starts one 30 seconds in all, and one that ends its workers and pools has been seen to take more than
@@ -44,7 +44,7 @@ SANDBOXED = (f"the {COMMAND} server is not running, and this shell's sandbox can
 STOP_SECONDS = 20.0
 # What a start says where the server it told to stop is still going after that: it is on its way, and the start
 # after it finds room.
-STOPPING = (f"the {COMMAND} server of an earlier release was told to stop and is still stopping: run `{START}` again "
+STOPPING = (f"the {COMMAND} viewer of an earlier release was told to stop and is still stopping: run `{START}` again "
             "in a few seconds")
 START_SECONDS = 60.0
 # The release a ``cad`` command holds the server it reaches to: its own, which the command line sets
@@ -96,11 +96,11 @@ class OtherRelease(ConnectionError):
 def _other(theirs: str | None, mine: str) -> str:
     """``OtherRelease``'s line: this release, the server's -- one of 0.11.11 or earlier names none -- and the ways on."""
     if theirs is None:
-        return f"{COMMAND} here is {mine}; the running server is an earlier release's: run `{START}` to run {mine}'s server"
+        return f"{COMMAND} here is {mine}; the running viewer is an earlier release's: run `{START}` to run {mine}'s"
     if newer(theirs, mine):  # a start joins a newer server: installing is the one way on
-        return f"{COMMAND} here is {mine}; the running server is {theirs}: install {COMMAND} {theirs}"
-    return (f"{COMMAND} here is {mine}; the running server is {theirs}: install {COMMAND} {theirs}, or run `{START}` "
-            f"to run {mine}'s server")
+        return f"{COMMAND} here is {mine}; the running viewer is {theirs}: install {COMMAND} {theirs}"
+    return (f"{COMMAND} here is {mine}; the running viewer is {theirs}: install {COMMAND} {theirs}, or run `{START}` "
+            f"to run {mine}'s")
 
 
 def _joined(release: str | None) -> str:
@@ -477,7 +477,7 @@ def wait_gone(timeout: float = 60.0, endpoint: places.Endpoint | None = None, *,
 
 def hold(*, start: bool = True, host: Callable[[], str | None] | None = None,
          holder: str | None = None) -> Connection | None:
-    """A hold on the server (``Daemon.hold``): while the connection returned stays open, the engine does not stop
+    """A hold on the server (``Service.hold``): while the connection returned stays open, the engine does not stop
     for idleness. Reading it waits until the engine goes (its end of file). With none running, ``NotRunning`` -- or
     None, with ``start`` false (``connect``). ``host()``, asked once the engine answers, names the agent host the
     holder serves (its ``status`` counts it); ``holder``, the name its MCP sessions are opened under, which end when

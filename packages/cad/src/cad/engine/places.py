@@ -141,7 +141,7 @@ def appdata_cache_dir() -> Path | None:
 
 def appdata_engine_dir() -> Path | None:
     """Where 0.10.0's clients look for the engine on Windows, ``cad-engine`` in the temporary folder: the
-    engine writes its port file there too for one release (``cad_server.engine.daemon``), so a CAD app's
+    engine writes its port file there too for one release (``cad_server.engine.service``), so a CAD app's
     server of 0.10.0 still running finds it; None elsewhere, or where ``CAD_ENGINE_DIR`` names the folder."""
     return Path(tempfile.gettempdir()) / "cad-engine" if WINDOWS and not os.environ.get("CAD_ENGINE_DIR") else None
 
@@ -1038,7 +1038,7 @@ KERNEL: Callable[[bool], dict[str, Any] | None] | None = None
 def kernel(make: bool = True) -> dict[str, Any] | None:
     """The environment the engine's kernel processes run in (``KERNEL``): ``{"python", "prefix", "path",
     "own"}`` -- ``prefix``: the environment, which a build in its caller's Python is told from (the
-    server's ``Daemon.caller``); ``own``: this interpreter's environment, whose engine folder a process
+    server's ``Service.caller``); ``own``: this interpreter's environment, whose engine folder a process
     started there is given and whose import path a spawned process is handed as it is -- or None when it
     is not made and ``make`` is false. ``serve.KernelProcessesUnavailable`` when it cannot be made, saying
     why and with the cause the server gave its refusal (its ``cause``, else ``other``): no kernel process starts

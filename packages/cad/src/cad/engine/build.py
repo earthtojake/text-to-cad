@@ -777,7 +777,7 @@ def _unsaved(model: Any, report: dict[str, Any]) -> None:
     run's lines do (``said.describe``), since no restart of the engine finds its document."""
     if model.xbf is None:
         report.setdefault("warnings", []).append(
-            f"{model.name} saves no .xbf (no @xbf): once the CAD server restarts, its next run builds it again "
+            f"{model.name} saves no .xbf (no @xbf): once its worker is gone, its next run builds it again "
             "from scratch; add @xbf to save it")
 
 

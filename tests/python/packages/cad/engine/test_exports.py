@@ -560,9 +560,8 @@ class BuildFilesTest(unittest.TestCase):
 
     def test_a_verb_given_a_declared_file_reads_the_file_and_consults_no_model(self) -> None:
         """A declared file is an export of its model, never a tie to it: ``cad export
-        <declared>.xbf out.step`` reads the file as a file document, in the documents worker, though
-        the worker that built the model holds its document -- the same STEP, no model consulted."""
-        from cad_server.engine import daemon
+        <declared>.xbf out.step`` reads the file as a file document, though the worker that built the
+        model holds its document -- the same STEP, no model consulted."""
         from cad.engine import worker
 
         script = self.write("plate.py", """
@@ -585,11 +584,6 @@ class BuildFilesTest(unittest.TestCase):
         self.assertTrue(any(line.startswith("read plate.xbf in ") for line in said), said)
         translate(engine_build.held(script, "plate"), None, self.folder / "model.step")
         self.assertEqual((self.folder / "file.step").read_bytes(), (self.folder / "model.step").read_bytes())
-        # The daemon sends a file path to the documents worker, never to the worker that wrote it.
-        engine = daemon.Daemon()
-        self.addCleanup(engine.supervisor.stop)
-        self.assertEqual(engine._routed({"source": {"path": str(declared)}, "cwd": str(self.folder)}),
-                         ("documents", str(self.folder), None))
 
     def test_a_derived_decorator_alone_writes_its_own_file_alone(self) -> None:
         script = self.write("solo.py", """

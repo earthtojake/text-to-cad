@@ -323,7 +323,7 @@ class MemoTest(MemoCase):
                 pass
 
         with mock.patch("cad.engine.workers.reach", lambda *_args, **_kwargs: Worker()), \
-                mock.patch.dict(os.environ, {"CAD_SEAM_S1": "0"}), contextlib.redirect_stdout(io.StringIO()):
+                contextlib.redirect_stdout(io.StringIO()):
             probe.build(verify=True)
             probe.build()
             probe.build(verify=True)
