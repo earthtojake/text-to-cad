@@ -1,9 +1,11 @@
-// What the page derives from a document with the view core, kept in the browser by what it was derived from, so
+// The page's own store of what it derives from a document with the view core -- its memory, then the browser's -- so
 // that a document opened again, another version of it, a preview or a share of the same geometry reads it instead
-// of deriving it again: a part's mesh by its geometry key and tessellation, a part's groups by its geometry key, a
-// whole document's structure by the SHA-256 of its `.xbf` and the name it is read under. Every entry is named under
-// the core that made it (`core`, its module's SHA-256), so a core of another build never reads an entry this one
-// made, and an entry of an earlier one ages out.
+// of deriving it again: a part's mesh by its geometry key and tessellation, a part's groups by its geometry key, an
+// element's facts by its part's key, a whole document's structure by its file's version and the name it is read
+// under (`xbfDocument.js`), a drawing by its file's digest. These are the two nearest of the places a kernel
+// document's pieces are looked for in (`derivedStore.js`, which says the others). Every entry is named under the
+// core that made it (`core`, its module's SHA-256), so a core of another build never reads an entry this one made,
+// and an entry of an earlier one ages out.
 //
 // The store is IndexedDB, one database for every document, which outlives a reload and a closed tab and is the
 // browser's to evict under pressure; within it, entries are let go oldest-used first once they hold more than
@@ -21,6 +23,9 @@ const VERSION = 1;
 export const XBF_CACHE_BUDGET_BYTES = 512 * 2 ** 20;
 /** What the page's memory holds at most, for every cache of the page together, where there is no store (or beside it, for this page's reads). */
 export const XBF_MEMORY_BUDGET_BYTES = 192 * 2 ** 20;
+// An entry read is marked used again only once its mark is this old: the order entries go in needs no finer one, and
+// a document read again from the store (hundreds of megabytes of parts) writes none of them back to say so.
+const USED_GRAIN_MS = 60 * 60_000;
 
 const sizeOf = value => (value instanceof ArrayBuffer ? value.byteLength : ArrayBuffer.isView(value) ? value.byteLength
   : typeof value === "string" ? value.length * 2 : 1024);
@@ -117,8 +122,8 @@ export function createXbfCache({ core, indexedDB = globalThis.indexedDB ?? null,
       const at = now();
       const values = await Promise.all(keys.map(key => request(store.get(key)).then(entry => {
         if (!entry) return undefined;
-        // Used now: the last to go.
-        if (entry.used !== at) store.put({ ...entry, used: at });
+        // Used now: the last to go (`USED_GRAIN_MS`; a clock set back marks it too).
+        if (Math.abs(at - entry.used) >= USED_GRAIN_MS) store.put({ ...entry, used: at });
         return entry.value;
       })));
       await finished(transaction);
@@ -173,22 +178,29 @@ export function createXbfCache({ core, indexedDB = globalThis.indexedDB ?? null,
 
   return {
     stats,
-    /** Each of `ids`' values of `kind`, in order: undefined for one not held. */
-    async getMany(kind, ids) {
+    /**
+     * Each of `ids`' values of `kind`, in order (`values`: undefined for one not held), and where each was found
+     * (`from`: `"memory"`, the page's own, or `"browser"`, its store).
+     */
+    async find(kind, ids) {
       const keys = ids.map(id => name(kind, id));
       const values = keys.map(key => memory.get(key));
+      const from = values.map(value => (value === undefined ? undefined : "memory"));
       const missing = keys.flatMap((key, index) => (values[index] === undefined ? [index] : []));
       if (missing.length) {
         const found = await readStored(missing.map(index => keys[index]));
         missing.forEach((index, at) => {
           if (found[at] === undefined) return;
           values[index] = found[at];
+          from[index] = "browser";
           memory.put(keys[index], found[at]);
         });
       }
       for (const value of values) { if (value === undefined) stats.misses += 1; else stats.hits += 1; }
-      return values;
+      return { values, from };
     },
+    /** Each of `ids`' values of `kind`, in order: undefined for one not held. */
+    async getMany(kind, ids) { return (await this.find(kind, ids)).values; },
     async get(kind, id) { return (await this.getMany(kind, [id]))[0]; },
     /** Keep `value` (an ArrayBuffer, or anything structured clone takes) as `kind` `id`; written in the background. */
     put(kind, id, value) {

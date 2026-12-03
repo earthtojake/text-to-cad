@@ -30,8 +30,10 @@ export default function PrivacyPolicyPage() {
             process your work on your computer and do not send it to us. The pages that show a file -- the
             viewer, the CAD app and a share’s page on cad.fun -- read it in your browser, and keep what they work
             out from it (and, in the CAD app, the file itself) in that browser’s own storage, up to 512 MiB, the
-            longest unused going first, so a file opened again is shown without that work; a share’s page also
-            keeps there the language you choose in it. None of that is sent anywhere.
+            longest unused going first, so a file opened again is shown without that work; the viewer on your
+            computer also keeps what its pages work out in text-to-cad’s cache folder there, so another browser on
+            that computer shows the file without that work too; a share’s page also keeps in the browser’s storage
+            the language you choose in it. None of that is sent anywhere.
           </li>
           <li>
             <strong>Telemetry: usage counts and crash reports, when it is on.</strong> text-to-cad’s

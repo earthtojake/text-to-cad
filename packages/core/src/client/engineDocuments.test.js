@@ -313,3 +313,26 @@ test('the read kept is ONE: the next keep replaces it, an open of another docume
   assert.equal((await documents.open(ID)).version, 'doc-2');
   assert.equal(asked.length, 8);
 });
+
+test("a kernel document carries the host's store of what pages derive of it; a preview and any other kind carry none", async () => {
+  const derived = { name: 'disk', read: async () => [], write: async () => {} };
+  const held = `${ID}~preview-0123456789abcdef`;
+  const reads = {
+    [`/api/documents/${ID}`]: { ...READ, parameters: [{ name: 'wall', value: 2, writable: true, reason: null, source: 'bracket.py' }] },
+    '/api/documents?path=%2Fm%2Fgear.step': { ...READ, id: ID.replace('6f', '7a'), kind: 'step', name: 'gear.step', files: [{ name: 'gear.step', size: 3, version: 's-1' }] },
+    '/api/documents?path=%2Fm%2Fboard.kicad_pcb': { ...READ, id: ID.replace('6f', '7b'), kind: 'kicad_pcb', name: 'board.kicad_pcb', files: [{ name: 'board.kicad_pcb', size: 3, version: 'b-1' }] },
+  };
+  const { fetch } = engine((address, options) => (options.method === 'POST'
+    ? Response.json({ preview: { id: held, kind: 'xbf', name: 'bracket.xbf', version: 'p-1', files: [{ name: 'bracket.xbf', size: 3, version: 'p-1' }] } })
+    : Response.json(reads[address.pathname + address.search])));
+  const documents = createEngineDocuments({ origin: 'http://one.test', fetch, derived });
+  const model = await documents.open(ID);
+  assert.equal(model.derived, derived, 'an .xbf: the store its host gave');
+  assert.equal((await documents.open('/m/gear.step')).derived, derived, 'a STEP too');
+  assert.equal('derived' in await documents.open('/m/board.kicad_pcb'), false, 'a board derives nothing with the view core');
+  const { document: preview } = await model.parameters.preview({ wall: 3 });
+  assert.equal(preview.id, held);
+  assert.equal('derived' in preview, false, "a preview's pieces are this page's alone, and go with it");
+  // A host that gives none: the browser's own store alone.
+  assert.equal('derived' in await createEngineDocuments({ origin: 'http://one.test', fetch }).open(ID), false);
+});

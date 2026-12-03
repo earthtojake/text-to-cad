@@ -499,14 +499,16 @@ async function robotReachGate() {
 }
 
 /**
- * A kernel document is read in the page: the engine is asked for its read and its `.xbf` alone (`file`), the view core
- * meshes every part the first time, and the same document opened again in another page of the browser, the first closed the
- * moment it drew, meshes nothing: its structure and parts are the browser's cache's (IndexedDB).
+ * A kernel document is read in the page: the engine is asked for its read and its file alone (`file`; what the page
+ * derives of it is looked for in, and put to, the viewer's store, which is no document route), the view core meshes
+ * every part the first time, and the same document opened again in another page of the browser, the first closed the
+ * moment it drew, meshes nothing: its structure and parts are the browser's cache's (IndexedDB). Another browser, which
+ * has none of that cache, reads them from the viewer's disk cache without reading the file (`diskReadGate`).
  */
 async function kernelReadGate(fixture, context, page, routes) {
   const asked = [...routes].filter((route) => route !== "read" && route !== "file");
-  if (asked.length) failures.push(`${fixture.format}: the page asked the engine for ${asked.join(", ")}: it reads the .xbf alone`);
-  if (!routes.has("file")) failures.push(`${fixture.format}: the page never read the document's .xbf`);
+  if (asked.length) failures.push(`${fixture.format}: the page asked the engine for ${asked.join(", ")}: it reads the document's file alone`);
+  if (!routes.has("file")) failures.push(`${fixture.format}: the page never read the document's file`);
   const first = await page.evaluate(() => { const l = window.__cadXbfLoad; return l && { derived: l.derived.length, cached: l.cached.length }; });
   if (!first?.derived) failures.push(`${fixture.format}: the first open meshed nothing (${JSON.stringify(first)})`);
   // A person who opens it, looks and closes the tab at once: the page has kept what it meshed by then.
@@ -527,6 +529,60 @@ async function kernelReadGate(fixture, context, page, routes) {
     }
   } finally {
     await again.close();
+  }
+  await diskReadGate(fixture);
+}
+
+/**
+ * What a page derived of a kernel document is on the viewer's disk for the next browser: one browser (a context of
+ * its own, which has no other's cache) opens the document and stays until every piece it derived is put
+ * (`PUT /api/derived`); the next reads its structure and every part from the disk (`POST /api/derived`), asks for no
+ * file and opens nothing in the view core.
+ */
+async function diskReadGate(fixture) {
+  const summary = () => {
+    const l = window.__cadXbfLoad;
+    return l && { derived: l.derived.length, cached: l.cached.length, from: l.from, structureFrom: l.structureFrom,
+      opened: l.opened, sourceBytes: l.sourceBytes, meshes: l.core.stats.meshes };
+  };
+  const visit = async (settle) => {
+    const { context, page, errors } = await newPage();
+    const asked = { files: 0, puts: 0, done: 0, refused: [] };
+    page.on("request", (request) => {
+      const url = new URL(request.url());
+      if (/\/api\/documents\/[^/]+\/file$/.test(url.pathname)) asked.files += 1;
+      if (url.pathname === "/api/derived" && request.method() === "PUT") asked.puts += 1;
+    });
+    const ended = (request) => { if (new URL(request.url()).pathname === "/api/derived" && request.method() === "PUT") asked.done += 1; };
+    page.on("requestfinished", ended);
+    page.on("requestfailed", ended);
+    page.on("response", (response) => {
+      if (new URL(response.url()).pathname === "/api/derived" && !response.ok()) asked.refused.push(response.status());
+    });
+    try {
+      await openFile(page, fixture.file);
+      const load = await page.evaluate(summary);
+      // Every piece this page derived is on its way to the disk by the time it drew: wait for the last put's answer.
+      // (Held for several looks running: a put's end and the next one's start are told apart.)
+      let settled = 0;
+      if (settle) await until(() => (settled = asked.done === asked.puts ? settled + 1 : 0) >= 4, `${fixture.format}: the page's puts to the viewer's store to end`, 30_000);
+      if (asked.refused.length) failures.push(`${fixture.format}: the viewer's store refused the page (${asked.refused.join(", ")})`);
+      if (errors.length) failures.push(`${fixture.format}: ${errors.join(" | ")}`);
+      return { load, asked };
+    } finally {
+      await context.close();
+    }
+  };
+  const first = await visit(true);
+  const total = (first.load?.derived || 0) + (first.load?.cached || 0);
+  if (!first.load || first.load.from.memory || first.load.from.browser) {
+    failures.push(`${fixture.format}: a new browser read from a cache it does not have: ${JSON.stringify(first.load)}`);
+  }
+  const next = await visit(false);
+  const load = next.load;
+  if (!load || load.derived || load.meshes || load.opened || load.sourceBytes || next.asked.files || load.structureFrom !== "disk"
+    || load.from.disk !== total || load.cached !== total || !total) {
+    failures.push(`${fixture.format}: another browser did not read it from the viewer's disk cache: ${JSON.stringify({ load, asked: next.asked, total })}`);
   }
 }
 

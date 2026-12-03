@@ -39,9 +39,11 @@ names, geometry keys, colours and element names by ordinal; instances with world
 mechanism; the parameters) and one XBM2 buffer per prototype, its parts spread over the core's Workers
 (`loadXbfDocument`, core's `lib/xbf/xbfDocument.js`), beside the page's own look (`xbfPageLook`: @cad/core's
 record of the engine's and the environment image the page's build holds, which its host provides once; no engine is
-asked for it). A part the browser's cache holds
-(by its geometry key and tessellation, `lib/xbf/xbfCache.js`) is read from it, and a structure by the `.xbf`'s
-digest: a document opened again meshes nothing. The viewport reads "Reading model", then "Loading geometry" with
+asked for it). Each piece is looked for before it is derived (core's `lib/xbf/derivedStore.js`): in the page's
+memory, in the browser's cache (`lib/xbf/xbfCache.js`), then in the document's own store where it has one (a local
+viewer's disk cache), a part by its geometry key and tessellation and a structure by its file's version. The file is
+read and the core opened only for a piece none of them holds: a document opened again meshes nothing, and one whose
+every piece is held is shown without its file being read. The viewport reads "Reading model", then "Loading geometry" with
 the parts in and the parts to come, and the scene is built once they are all in (`createXbfScene`).
 Every part is drawn at the engine's tessellation, by the engine's rule (the core's `cad_mesh`). A DXF is opened the
 same way and drawn by the same core (`cad_drawing`, core's `lib/drawing2d/drawingDocument.js`), its drawing kept by

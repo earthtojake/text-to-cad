@@ -146,6 +146,22 @@ export interface CadDocument {
   readonly parameters?: CadDocumentParameters;
   readonly exports?: CadDocumentExports;
   readonly local?: CadDocumentLocal;
+  /** Where what pages derive of it is kept beside the browser's own store, where its backend has such a place. */
+  readonly derived?: CadDerivedStore;
+}
+/**
+ * A store of what pages derive of kernel documents (an `.xbf`'s or a STEP's structure, a part's mesh, a part's groups,
+ * an element's facts), which a backend may give beside the browser's own (`lib/xbf/derivedStore.js` looks in it after
+ * them, and before the page derives a piece): a local viewer's disk cache (`engineDerived.js`). Each backend writes
+ * its own. A piece is its bytes, named by the module that derived it (`producer`, its SHA-256), its kind and its id.
+ * `read` answers each of `ids`' pieces in order, undefined for one not held; `write`, where a page may write there,
+ * keeps the pieces a page derived, in the background. Neither may fail a document's read: a store that cannot answer
+ * answers nothing. `name` is the place, as a page's record of a read says it (`"disk"`).
+ */
+export interface CadDerivedStore {
+  readonly name: string;
+  read(producer: string, kind: string, ids: readonly string[], options?: CadRequestOptions): Promise<(ArrayBuffer | undefined)[]>;
+  write?(producer: string, kind: string, entries: readonly (readonly [string, ArrayBuffer])[]): Promise<void>;
 }
 /**
  * Where a page's documents come from (a local engine, a share, files in hand): `open` one by its id, or by its
@@ -295,6 +311,8 @@ export interface CadClientOptions {
   store?: CadFileStore | null;
   /** Reads of documents the host holds already (the CAD app's launch carries its document's), each taken by its first open. */
   given?: { take(ref: string): object | null } | null;
+  /** The host's store of what pages derive of kernel documents (the web viewer's: its viewer's disk cache); none: the browser's alone. */
+  derived?: CadDerivedStore | null;
   /** The view core a test stands in (every document of the client is read by it). */
   viewCore?: import('../lib/xbf/libcad.js').ViewCore | null;
   /** Keep the view core's module in the browser's store: a client whose fetch the browser's HTTP cache does not see. */

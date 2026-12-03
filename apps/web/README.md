@@ -242,9 +242,11 @@ ids): they change with the build, so the service computes them from the `index.h
 - **Warm work survives navigation.** The app retains one client across navigation, so the
   caches keyed to its resources stay valid across file switches. A kernel document's structure and meshes are
   the page's (the view core's, in Workers): the browser keeps them in IndexedDB by what they were derived from
-  (a part by its geometry key, a structure by its `.xbf`'s digest), under 512 MB, oldest-used first out, so
+  (a part by its geometry key, a structure by its file's version), under 512 MB, oldest-used first out, so
   reopening a document, in this tab or another, meshes nothing again; a browser that keeps no site data keeps
-  them for the page's life. A STEP's refs and exports are the engine's, read by the
+  them for the page's life. The viewer keeps them on disk too, in the cache folder (`/api/derived`, which the
+  web's client is given as its documents' store, `host/cadClient.js`), so another browser, another profile and a
+  viewer on another port read them instead of deriving them, as they read the meshes a `cad` command made. A STEP's refs and exports are the engine's, read by the
   file's reader; the page reads the STEP's bytes itself.
   Inactive WebGL scenes are released, and a file's view (its camera, Display
   settings and pose) is kept for the file on screen, which a refresh brings

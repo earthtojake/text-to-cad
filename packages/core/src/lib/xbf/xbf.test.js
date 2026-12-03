@@ -85,7 +85,9 @@ test("a document is its .xbf, read once, and one mesh per part key, however many
   assert.deepEqual(asked, ["abc123.xbf"], "its own file is read, once: nothing else, no look");
   assert.deepEqual(core.asked.filter(([op]) => op === "mesh").map(([, index]) => index).sort(), [0, 1], "three instances, two parts");
   assert.deepEqual(core.opened.map(({ stem }) => stem), ["abc123"], "opened once, under its file's stem");
-  assert.match(document.digest, /^[0-9a-f]{64}$/);
+  assert.match(core.opened[0].digest, /^[0-9a-f]{64}$/, "by its bytes' digest, which the core names it by");
+  assert.deepEqual([document.load.opened, document.load.sourceBytes, document.load.structureFrom], [true, core.opened[0].bytes, "core"]);
+  assert.deepEqual(document.load.from, { memory: 0, browser: 0, disk: 0, core: 2 });
   assert.deepEqual(document.source, { doc: "abc123", kind: "xbf", file: "abc123.xbf", fileVersion: STRUCTURE.version });
   document.release();
   assert.equal(core.held, 0, "the core lets the document go with it");
@@ -126,7 +128,7 @@ test("a new version meshes the parts it changed and keeps the rest, buffers and 
   assert.equal(disposed, 1, "the last holder releases it");
 });
 
-test("a document read keeps nothing only its read needed, and one let go holds neither its bytes nor its parts", async () => {
+test("a document read keeps nothing only its read needed, and one let go holds neither its parts nor its core document", async () => {
   // What a read reports to: a document that kept its callback would keep whatever that reaches (a page's version
   // before, its scene), however many versions on. Counted after a full collection (`queryObjects`), not waited on.
   class Listener { report() {} }
@@ -135,18 +137,19 @@ test("a document read keeps nothing only its read needed, and one let go holds n
   const v1 = await read(first, { cache: null, onProgress: reporting(new Listener()) });
   const v2 = await read(engine(), { cache: null, previous: v1, onProgress: reporting(new Listener()) });
   assert.equal(queryObjects(Listener), 0, "neither version keeps the callback its read reported to");
-  assert.ok(v1.bytes.byteLength > 0);
+  assert.deepEqual([v1.parts.size, first.core.held], [2, 1]);
+  assert.equal("bytes" in v1, false, "the file's bytes are the core's while it holds the document, never the page's document's");
   v1.release();
-  assert.deepEqual([v1.bytes, v1.parts.size, first.core.held], [null, 0, 0], "let go: no bytes, no parts, no core document");
+  assert.deepEqual([v1.parts.size, first.core.held], [0, 0], "let go: no parts, no core document");
   assert.equal(v2.parts.size, 2, "the version after keeps the parts it shares");
   v2.release();
 });
 
 test("a part is kept and cached by the tessellation it was meshed at: one of another is meshed again", async () => {
   const cache = createXbfCache({ core: "by-tessellation", indexedDB: null });
-  const coarse = engine({ structure: { ...STRUCTURE, tessellation: "0.5-28.5" } });
+  const coarse = engine({ structure: { ...STRUCTURE, tessellation: "0.5-28.5", version: "coarse" } });
   const v1 = await read(coarse, { cache });
-  const fine = engine({ structure: { ...STRUCTURE, tessellation: "0.25-28.5" } });
+  const fine = engine({ structure: { ...STRUCTURE, tessellation: "0.25-28.5", version: "fine" } });
   const v2 = await read(fine, { previous: v1, cache });
   assert.deepEqual(v2.load.kept, [], "a core of another tessellation: every part meshed again");
   assert.deepEqual(v2.load.cached, [], "and none read from the cache");
@@ -155,19 +158,45 @@ test("a part is kept and cached by the tessellation it was meshed at: one of ano
   v2.release();
 });
 
-test("what the core derived is kept in the browser: a document opened again meshes nothing, and still answers picks", async () => {
+test("what the core derived is kept in the browser: a document opened again reads no file and opens nothing until a pick nothing holds", async () => {
   const first = engine();
   const cache = createXbfCache({ core: "kept-in-browser", indexedDB: null });
   const v1 = await read(first, { cache });
   v1.release();
   const again = engine({ core: first.core });
   first.core.asked.length = 0;
-  const v2 = await read(again, { cache });
-  assert.equal(v2.load.structureCached, true, "its structure, by the .xbf's digest");
+  first.core.opened.length = 0;
+  const reads = [];
+  const v2 = await read(again, { cache, onRead: read => reads.push(read) });
+  assert.equal(v2.load.structureCached, true, "its structure, by its file's version and the name it is read under");
   assert.deepEqual(v2.load.cached.sort(), [PLATE.key, PEG.key].sort(), "every part, by its geometry key");
+  assert.deepEqual([v2.load.structureFrom, v2.load.from], ["memory", { memory: 2, browser: 0, disk: 0, core: 0 }]);
   assert.deepEqual(first.core.asked, [], "the core derived nothing");
-  assert.deepEqual(await v2.facts(PEG.key, "edge", 2), { kind: "edge", ordinal: 2, area: 12.5 }, "a pick is the core's, as ever");
-  assert.equal(first.core.held, 1, "which holds the document for it");
+  assert.deepEqual([again.asked, first.core.opened, reads, first.core.held], [[], [], [], 0], "its file was not read, and the core holds nothing");
+  assert.deepEqual([v2.load.opened, v2.load.sourceBytes, v2.load.sourceMs], [false, 0, 0]);
+  // Listening for the core's failure of it opens nothing either.
+  const stop = v2.onCoreFailure(() => {});
+  await new Promise(resolve => setTimeout(resolve, 5));
+  assert.deepEqual([again.asked, first.core.held], [[], 0]);
+  stop();
+  // The first thing nothing holds reads the file and opens it, once, however many ask at once.
+  const picks = await Promise.all([v2.facts(PEG.key, "edge", 2), v2.facts(PEG.key, "edge", 2), v2.facts(PEG.key, "face", 1)]);
+  assert.deepEqual(picks[0], { kind: "edge", ordinal: 2, area: 12.5 }, "a pick is the core's");
+  assert.deepEqual([again.asked, first.core.opened.length, first.core.held], [["abc123.xbf"], 1, 1], "which reads the file and holds the document for it");
+  assert.deepEqual(first.core.asked, [["fact", 1, "edge", 2], ["fact", 1, "face", 1]], "each element asked once");
+  // An element's facts and a part's groups are pieces too: asked again (the same part in a document read later), they
+  // are the store's, and that document is never opened for them.
+  assert.deepEqual(await v2.groups(PLATE.key), { faces: {}, edges: {} });
+  await cache.flush();
+  const later = engine({ core: first.core });
+  first.core.asked.length = 0;
+  const v2b = await read(later, { cache });
+  assert.deepEqual(await v2b.facts(PEG.key, "edge", 2), { kind: "edge", ordinal: 2, area: 12.5 });
+  assert.deepEqual(await v2b.groups(PLATE.key), { faces: {}, edges: {} });
+  assert.deepEqual([later.asked, first.core.asked, first.core.held], [[], [], 1], "read from the store: the file not read, the core not asked");
+  await v2b.facts(PEG.key, "vertex", 1);
+  assert.deepEqual([later.asked, first.core.asked], [["abc123.xbf"], [["fact", 1, "vertex", 1]]], "one not asked before is the core's");
+  v2b.release();
   // The same geometry in another document (an edit of the plate alone): the peg is read from the cache.
   const edited = structuredClone(STRUCTURE);
   edited.version = "2-2";
@@ -182,14 +211,169 @@ test("what the core derived is kept in the browser: a document opened again mesh
   assert.equal(first.core.held, 0);
 });
 
+/**
+ * A document's own store of derived pieces (`CadDerivedStore`: a stand-in for a viewer's disk cache), over `held`
+ * (by `producer/kind/id`): each read and write it was asked in `asked`; with no `write` where a page may only read it.
+ */
+function diskStore({ held = new Map(), writes = true } = {}) {
+  const asked = [];
+  return {
+    asked, held, name: "disk",
+    async read(producer, kind, ids) {
+      asked.push(["read", kind, [...ids]]);
+      return ids.map(id => held.get(`${producer}/${kind}/${id}`));
+    },
+    ...(writes ? { async write(producer, kind, entries) {
+      asked.push(["write", kind, entries.map(([id]) => id)]);
+      for (const [id, bytes] of entries) held.set(`${producer}/${kind}/${id}`, bytes);
+    } } : {}),
+  };
+}
+let browsers = 0;
+/** Another browser's store: a cache of its own, which holds nothing any other read. */
+const browser = () => createXbfCache({ core: `browser-${(browsers += 1)}`, indexedDB: null });
+/** A fixture engine whose document carries `disk` as its own store. */
+const engineWith = (disk, options = {}) => {
+  const made = engine(options);
+  made.served.derived = disk;
+  return made;
+};
+
+test("a document's own store is looked in after the browser's and takes what the page derives: another browser reads no file and meshes nothing", async () => {
+  const disk = diskStore();
+  const first = engineWith(disk);
+  const producer = await first.core.id();
+  const mesh = key => `${key}@${STRUCTURE.tessellation ?? ""}`;
+  const v1 = await read(first, { cache: browser() });
+  assert.deepEqual([v1.load.structureFrom, v1.load.from, v1.load.opened], ["core", { memory: 0, browser: 0, disk: 0, core: 2 }, true]);
+  await new Promise(resolve => setTimeout(resolve, 150));
+  assert.deepEqual([...disk.held.keys()].sort(), [`${producer}/structure/${STRUCTURE_ID}`, `${producer}/mesh/${mesh(PLATE.key)}`,
+    `${producer}/mesh/${mesh(PEG.key)}`].sort(), "under the module that derived them: the structure and each part's mesh");
+  assert.deepEqual(disk.asked.filter(([op]) => op === "read"), [["read", "structure", [STRUCTURE_ID]], ["read", "mesh", [mesh(PLATE.key), mesh(PEG.key)]]],
+    "asked once for the structure and once for the parts, before the file was read");
+  v1.release();
+  // Another browser, the same module: every piece is the disk's, so the file is not read and the core opens nothing.
+  const second = engineWith(disk, { core: first.core });
+  first.core.asked.length = 0;
+  first.core.opened.length = 0;
+  disk.asked.length = 0;
+  const mine = browser();
+  const v2 = await read(second, { cache: mine });
+  assert.deepEqual([v2.load.structureFrom, v2.load.from, v2.load.opened, v2.load.cached.sort()],
+    ["disk", { memory: 0, browser: 0, disk: 2, core: 0 }, false, [PLATE.key, PEG.key].sort()]);
+  assert.deepEqual([second.asked, first.core.opened, first.core.asked], [[], [], []]);
+  assert.deepEqual(disk.asked.map(([op]) => op), ["read", "read"], "read, and nothing written back to the place that held it");
+  assert.deepEqual(v2.parts.get(PEG.key).mesh.positions, readXbmPart(partBytes(PEG.key)).positions, "the same mesh, read from its bytes");
+  v2.release();
+  // What the disk gave is that browser's own from then on: read again there, the disk is asked nothing.
+  await mine.flush();
+  disk.asked.length = 0;
+  const v3 = await read(engineWith(disk, { core: first.core }), { cache: mine });
+  assert.deepEqual([v3.load.structureFrom, v3.load.from, disk.asked], ["memory", { memory: 2, browser: 0, disk: 0, core: 0 }, []]);
+  v3.release();
+});
+
+test("each piece is looked for on its own: an edit's document reads the parts a store holds and opens for the rest alone", async () => {
+  const disk = diskStore();
+  // One core for every read here (one module), which meshes the edited plate too.
+  const first = engineWith(disk, { parts: { "edited-plate": partBytes(PLATE.key) } });
+  const producer = await first.core.id();
+  (await read(first, { cache: browser() })).release();
+  await new Promise(resolve => setTimeout(resolve, 150));
+  // An edit of the plate alone, read in another browser: its structure is new (its file's version is), the peg's mesh
+  // is the disk's, and the plate's is the core's -- which is then the disk's too, and the peg's is not written again.
+  const edited = structuredClone(STRUCTURE);
+  edited.version = "2-2";
+  edited.prototypes[0].key = "edited-plate";
+  const second = engineWith(disk, { structure: edited, core: first.core });
+  first.core.asked.length = 0;
+  disk.asked.length = 0;
+  const v2 = await read(second, { cache: browser() });
+  assert.deepEqual([v2.load.structureFrom, v2.load.cached, v2.load.derived, v2.load.from], ["core", [PEG.key], ["edited-plate"], { memory: 0, browser: 0, disk: 1, core: 1 }]);
+  assert.deepEqual(first.core.asked, [["structure"], ["mesh", 0]], "the core derived what nothing held, and no more");
+  await new Promise(resolve => setTimeout(resolve, 150));
+  assert.deepEqual(disk.asked.filter(([op]) => op === "write"), [["write", "structure", ["xbf:2-2:abc123"]], ["write", "mesh", [`edited-plate@${STRUCTURE.tessellation ?? ""}`]]]);
+  // An element's facts and a part's groups are kept there as their JSON, and are another browser's without the core.
+  assert.deepEqual(await v2.facts(PEG.key, "edge", 2), { kind: "edge", ordinal: 2, area: 12.5 });
+  assert.deepEqual(await v2.groups(PEG.key), { faces: {}, edges: {} });
+  await new Promise(resolve => setTimeout(resolve, 20));
+  assert.deepEqual(JSON.parse(new TextDecoder().decode(disk.held.get(`${producer}/fact/${PEG.key}/edge/2`))), { kind: "edge", ordinal: 2, area: 12.5 });
+  assert.ok(disk.held.has(`${producer}/groups/${PEG.key}`));
+  v2.release();
+  const third = engineWith(disk, { structure: edited, core: first.core });
+  first.core.asked.length = 0;
+  const v3 = await read(third, { cache: browser() });
+  assert.deepEqual(await v3.facts(PEG.key, "edge", 2), { kind: "edge", ordinal: 2, area: 12.5 });
+  assert.deepEqual(await v3.groups(PEG.key), { faces: {}, edges: {} });
+  assert.deepEqual([third.asked, first.core.asked, v3.load.opened], [[], [], false], "the file never read");
+  v3.release();
+});
+
+test("a store a page may not write to is read alone; one that fails, or a core that cannot be named, is as none", async () => {
+  // Read-only (as a share's would be): what it holds is read, what the page derives stays the browser's.
+  const seeded = diskStore();
+  const seeding = engineWith(seeded);
+  (await read(seeding, { cache: browser() })).release();
+  await new Promise(resolve => setTimeout(resolve, 150));
+  const readOnly = diskStore({ held: new Map([...seeded.held].filter(([name]) => !name.includes(`/mesh/${PEG.key}`))), writes: false });
+  const second = engineWith(readOnly, { core: seeding.core });
+  seeding.core.asked.length = 0;
+  const v2 = await read(second, { cache: browser() });
+  assert.deepEqual([v2.load.structureFrom, v2.load.from], ["disk", { memory: 0, browser: 0, disk: 1, core: 1 }]);
+  assert.deepEqual(seeding.core.asked, [["mesh", 1]]);
+  assert.deepEqual(readOnly.asked.map(([op]) => op), ["read", "read"]);
+  v2.release();
+  // A store that fails is a miss, never the document's error.
+  const failing = { name: "disk", read: async () => { throw new Error("the viewer is away"); }, write: async () => { throw new Error("away"); } };
+  const third = engineWith(failing);
+  const v3 = await read(third, { cache: browser() });
+  assert.deepEqual([v3.load.derived.length, v3.load.from.core, v3.parts.size], [2, 2, 2]);
+  v3.release();
+  // A core whose module cannot be named has no pieces to ask a document's store for: it is not asked.
+  const unnamed = engine();
+  unnamed.core.id = async () => { throw new Error("no manifest"); };
+  const untouched = diskStore();
+  unnamed.served.derived = untouched;
+  const v4 = await read(unnamed, { cache: browser() });
+  assert.deepEqual([v4.parts.size, untouched.asked], [2, []]);
+  v4.release();
+});
+
+test("a file its backend gives no version is opened every time, its structure kept nowhere; what was meshed before a part failed is kept", async () => {
+  const cache = browser();
+  const unversioned = () => {
+    const made = engine();
+    made.served.files = [{ ...made.served.files[0], version: "" }];
+    return made;
+  };
+  (await read(unversioned(), { cache })).release();
+  const again = unversioned();
+  const v2 = await read(again, { cache });
+  assert.deepEqual([v2.load.structureCached, v2.load.opened, again.asked, v2.load.cached.sort()], [false, true, ["abc123.xbf"], [PLATE.key, PEG.key].sort()],
+    "nothing says its bytes are the ones a structure was derived from: read again; its parts are named by their geometry, and kept");
+  v2.release();
+  // A read that fails part way keeps the parts it meshed: the next read meshes the rest alone.
+  const partial = browser();
+  let failed = false;
+  const core = fakeCore({ partOf: key => { if (key === PEG.key && !failed) { failed = true; throw new Error("the core stopped"); } return partBytes(key); } });
+  await assert.rejects(read(engine({ core }), { cache: partial }), /the core stopped/);
+  await partial.flush();
+  core.asked.length = 0;
+  const mended = await read(engine({ core }), { cache: partial });
+  assert.deepEqual([mended.load.cached, mended.load.derived], [[PLATE.key], [PEG.key]]);
+  assert.deepEqual(core.asked, [["mesh", 1]]);
+  mended.release();
+});
+
 /** A fixture core whose open document answers `change(document)`'s methods in place of its own. */
 const alteredCore = change => {
   const core = fakeCore({ partOf: partBytes });
   const open = core.open.bind(core);
   return Object.assign(core, { open: async (...args) => ({ ...(await open(...args)), ...change(await open(...args)) }) });
 };
-const keptStructures = async cache => (await cache.get("structure", `xbf:${(await read(engine(), { cache: null })).digest}:abc123`)
-  .catch(() => undefined));
+// What a document's structure is kept under: its file's version and the name it is read under.
+const STRUCTURE_ID = `xbf:${STRUCTURE.version}:abc123`;
+const keptStructures = async cache => (await cache.get("structure", STRUCTURE_ID).catch(() => undefined));
 
 test("a structure the core wrote a non-finite number in refuses the document, as the core's refusals are, and is never cached", async () => {
   const cache = createXbfCache({ core: "nan-structure", indexedDB: null });
@@ -220,13 +404,21 @@ test("a part whose buffer holds a non-finite number refuses the document and is 
   // A structure the cache holds that does not read (a store from an older page, a torn write) is the core's to answer.
   const torn = createXbfCache({ core: "torn", indexedDB: null });
   const good = engine();
-  const id = `xbf:${(await read(good, { cache: null })).digest}:abc123`;
-  await torn.put("structure", id, new TextEncoder().encode('{"prototypes":'));
-  good.core.asked.length = 0;
+  await torn.put("structure", STRUCTURE_ID, new TextEncoder().encode('{"prototypes":').buffer);
   const again = await read(good, { cache: torn });
   assert.equal(again.load.structureCached, false);
   assert.deepEqual(good.core.asked[0], ["structure"]);
+  assert.deepEqual(JSON.parse(new TextDecoder().decode(await torn.get("structure", STRUCTURE_ID))).prototypes.length, 2, "and the core's takes its place");
   again.release();
+  // A part a store holds that does not read is the core's to mesh again, and the others are still the store's.
+  const mixed = createXbfCache({ core: "torn-part", indexedDB: null });
+  (await read(engine(), { cache: mixed })).release();
+  await mixed.put("mesh", `${PEG.key}@${STRUCTURE.tessellation ?? ""}`, bad);
+  const patched = engine();
+  const mended = await read(patched, { cache: mixed });
+  assert.deepEqual([mended.load.cached, mended.load.derived, mended.load.structureCached], [[PLATE.key], [PEG.key], true]);
+  assert.deepEqual(patched.core.asked, [["mesh", 1]], "opened for the one part, which alone it meshed");
+  mended.release();
 });
 
 test("a document's structure keeps the parameters its file records as they are: what a live worker says of them is the page's to join", async () => {

@@ -58,14 +58,16 @@ export function movedDocument(name) {
  * The documents of the engine at `origin`, each request made with `fetch`. `events`: the host's events port, without
  * which a document has no `watch`; `store`: the host's store of file bytes behind the page's memory of them; `given`:
  * the reads its host holds already (the CAD app's launch carries its document's), each taken by the first open of its
- * document instead of asking the engine, so that open's first request is for its bytes.
+ * document instead of asking the engine, so that open's first request is for its bytes; `derived`: the host's store of
+ * what pages derive of kernel documents (`engineDerived.js`), which each document that is one carries (a preview
+ * never: what is derived of it is this page's alone, and goes with it).
  * @param {{ origin?: string, fetch?: typeof fetch, events?: import('./types.js').CadEventsPort | null,
  *   store?: import('./types.js').CadFileStore | null, given?: { take(ref: string): object | null } | null,
- *   cache?: ReturnType<typeof createFileCache> }} [options]
+ *   derived?: import('./types.js').CadDerivedStore | null, cache?: ReturnType<typeof createFileCache> }} [options]
  * @returns {import('./types.js').CadDocuments & { cache: ReturnType<typeof createFileCache> }}
  */
 export function createEngineDocuments({ origin = '', fetch: fetchImpl = globalThis.fetch, events = null, store = null, given = null,
-  cache = createFileCache({ store }), viewCore = null, release = '' } = {}) {
+  derived = null, cache = createFileCache({ store }), viewCore = null, release = '' } = {}) {
   origin = normalizeViewerOrigin(origin);
   const at = path => viewerOriginUrl(origin, path);
   const page = pageToken();
@@ -199,6 +201,7 @@ export function createEngineDocuments({ origin = '', fetch: fetchImpl = globalTh
       ...(rows && !isPreview ? { parameters: Object.freeze({ rows, preview: (values, options) => preview(id, values, options) }) } : {}),
       ...(exports ? { exports } : {}),
       ...(local ? { local: Object.freeze({ path: text(local.path), project: record(local.project) }) } : {}),
+      ...(derived && !isPreview && (kind === 'xbf' || kind === 'step') ? { derived } : {}),
     });
   }
 

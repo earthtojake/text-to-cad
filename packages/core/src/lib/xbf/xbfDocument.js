@@ -1,8 +1,17 @@
-// A kernel document -- a model's `.xbf`, a bare `.xbf`, a STEP -- read in the page: its file's bytes, then
-// everything the viewer draws and asks of it derived from them by the view core in this page (`libcad.js`): its structure (prototypes with their names, geometry keys, colours and element names by ordinal;
-// instances with world matrices; the tree; the mechanism; the parameters) and one XBM2 buffer per prototype, read
-// as views over the core's bytes (`xbm.js`), and, when a person asks, an element's facts and a part's groups. The
+// A kernel document -- a model's `.xbf`, a bare `.xbf`, a STEP -- read in the page: everything the viewer draws and
+// asks of it -- its structure (prototypes with their names, geometry keys, colours and element names by ordinal;
+// instances with world matrices; the tree; the mechanism; the parameters), one XBM2 buffer per prototype, read as
+// views over its bytes (`xbm.js`), and, when a person asks, an element's facts and a part's groups -- each a piece
+// the page looks for where it may be held already (`derivedStore.js`: the page's memory, the browser's store, the
+// document's own store) and derives with the view core in this page (`libcad.js`) only where none holds it. The
 // viewer's xbf renderer and the parity bench's headless stage both load through here, so they draw the same bytes.
+//
+// THE DOCUMENT IS OPENED ON NEED. Only the view core reads the document's file, and the page reads the file for it
+// alone: at the first piece nothing holds (a structure not derived before, a part to mesh, a fact or a part's groups
+// not asked before), an export, or a harness's `ready`. A document whose every piece is held is drawn without its file
+// being read, and one of whose parts a few are missing is opened for those. Its structure is named by its own file's
+// version, as its backend names it (`CadDocumentFile.version`: what says the bytes are these), so it is found before
+// the file is read; a file its backend gives no version is opened every time.
 //
 // Where the bytes come from is the document's (`CadDocument`, whatever its backend: an engine's, a share's, files in
 // hand): its own file's `read` and the version it is. What a live worker says of its parameters is the page's to
@@ -11,19 +20,23 @@
 //
 // A part is derived once per geometry key: a new version of the document (or a preview, or the same geometry in
 // another document) reads the parts whose keys it has not held and keeps the rest, buffers and the geometry built
-// over them, as FreeCAD recomputes only the objects an edit touched; and what is derived is kept in the browser by
-// what it was derived from (`xbfCache.js`), so a document opened again meshes nothing it meshed before. Beside the
-// document, the page's own look of the regular display modes (`xbfLook.js`'s `xbfPageLook`, the same for every host).
+// over them, as FreeCAD recomputes only the objects an edit touched; and what is derived is kept by what it was
+// derived from, so a document opened again meshes nothing it meshed before. Beside the document, the page's own look
+// of the regular display modes (`xbfLook.js`'s `xbfPageLook`, the same for every host).
 
+import { createDerivedStore, derivedJsonBytes, derivedJsonValue } from "./derivedStore.js";
 import { createXbfCache } from "./xbfCache.js";
 import { xbfPageLook } from "./xbfLook.js";
 import { readXbmPart, xbmUnmeshedFaces } from "./xbm.js";
 import { VIEW_CORE_UNREADABLE } from "./libcad.js";
 
-// Derived parts are written to the cache as they come: a write as soon as this many wait, or this long after the
-// first of them, so a page closed soon after it drew a document has kept nearly all of it.
+// Derived parts are kept as they come: a write as soon as this many wait, or this long after the first of them, so a
+// page closed (or ended by its browser) while it meshed a document has kept nearly all it meshed, and the next open
+// of it meshes the rest.
 const CACHE_BATCH = 8;
 const CACHE_WAIT_MS = 100;
+// Parts are looked for this many at a time, so a document of thousands says how far it is as they come.
+const FIND_BATCH = 128;
 
 /**
  * The name the engine gives a document's file (`Path(file).stem`): its base name without its last suffix -- what a
@@ -118,38 +131,42 @@ export function cacheOf(core) {
 /**
  * @typedef {object} XbfDocument
  * @property {{ doc: string, kind: string, file: string, fileVersion: string }} source  The document it was read as:
- *   its id and kind, and its own file's name and version (the bytes it read).
+ *   its id and kind, and its own file's name and version.
  * @property {object} structure  The core's structure, with the version.
  * @property {string} version
- * @property {string} digest  The SHA-256 of the `.xbf` it was read from.
- * @property {Uint8Array | null} bytes  That `.xbf`; none once it is let go.
  * @property {Map<string, ReturnType<typeof createPart>>} parts  By geometry key.
  * @property {object} look  The look of the regular display modes (`xbfLookOf`).
  * @property {(key: string, kind: "face" | "edge" | "vertex", ordinal: number) => Promise<object>} facts
  *   What the kernel measures of one element of a part (`placeXbfFacts` places them).
  * @property {(key: string) => Promise<{ faces: Record<string, number>, edges: Record<string, number> }>} groups
  * @property {(format: string) => Promise<Uint8Array>} exportBytes  The document as a STEP, an STL, a 3MF or a GLB.
- * @property {() => Promise<void>} ready  Settles once the core holds the document (a pick needs it).
- * @property {{ derived: string[], cached: string[], kept: string[], fetched: string[], sourceMs: number,
- *   structureMs: number, partsMs: number, bytes: number, structureCached: boolean }} load
- *   `derived`: the parts the core meshed; `cached`: read from the browser's cache; `kept`: held by `previous`;
- *   `fetched`: every part not kept (`derived` and `cached`).
+ * @property {() => Promise<void>} ready  Opens the document in the core, and settles once the core holds it.
+ * @property {{ derived: string[], cached: string[], kept: string[], fetched: string[],
+ *   from: { memory: number, browser: number, disk: number, core: number }, opened: boolean, sourceMs: number,
+ *   sourceBytes: number, structureMs: number, partsMs: number, bytes: number, structureCached: boolean,
+ *   structureFrom: string }} load
+ *   `derived`: the parts the core meshed; `cached`: read from a store; `kept`: held by `previous`; `fetched`: every
+ *   part not kept (`derived` and `cached`); `from`: how many of the parts not kept each place gave (`core`: meshed);
+ *   `structureFrom`: the place that gave the structure; `opened`: whether the read opened the document in the core
+ *   (`sourceMs`, `sourceBytes`: its file read for that, 0 where it was not).
  * @property {() => void} release  Let go of its parts (the last holder disposes their geometry) and its core document.
  */
 
 /**
- * Read a kernel document: its own file's bytes (`document.read`), its structure, then every part it holds that
- * `previous` (an earlier version of the same document, or any document read by the same core) does not; and, beside
- * them, the look its regular modes are drawn in.
+ * Read a kernel document: its structure, then every part it holds that `previous` (an earlier version of the same
+ * document, or any document read by the same core) does not, each from the nearest place that holds it
+ * (`derivedStore.js`) and from the view core, which reads the document's own file (`document.read`), only where none
+ * does; and, beside them, the look its regular modes are drawn in.
  *
  * @param {import("../../client/types.js").CadDocument} document  The document (an `.xbf`, a STEP), whatever its backend.
  * @param {{ core: import("./libcad.js").ViewCore, previous?: XbfDocument | { structure: object, parts: Map<string, object> } | null,
  *   cache?: object | null, signal?: AbortSignal, look?: (() => Promise<object>) | null,
  *   onProgress?: (progress: { phase: string, done: number, total: number }) => void,
  *   onRead?: (read: { version: string, bytes: number }) => void }} options
- *   `core`: the page's view core, which reads it; `look`: the look, where it is not the page's
- *   (`xbfPageLook`), null for none; `onProgress`: `read` while the bytes come (bytes done and to come), `geometry`
- *   with the parts in and to come.
+ *   `core`: the page's view core, which reads it; `cache`: the page's own store of what it derives (`cacheOf(core)`
+ *   where not given, null for none); `look`: the look, where it is not the page's
+ *   (`xbfPageLook`), null for none; `onProgress`: `read` while the file's bytes come (bytes done and to come), where
+ *   the core is to open it, `geometry` with the parts in and to come; `onRead`: the file was read for the core.
  * @returns {Promise<XbfDocument>}
  */
 export async function loadXbfDocument(document, { core, previous = null, cache, signal, look: lookOf = xbfPageLook, onProgress, onRead } = {}) {
@@ -160,39 +177,29 @@ export async function loadXbfDocument(document, { core, previous = null, cache, 
   const looked = Promise.resolve().then(() => (lookOf ? lookOf() : null));
   // Read beside the document; a failure of it is reported once the structure is in.
   looked.catch(() => {});
-  // A page whose policy refuses the core is told so before the document's bytes are fetched.
+  // A page whose policy refuses the core is told so before anything of the document is asked for.
   const refused = await core.blocked?.();
   if (refused) throw refused;
-  const kept = await (cache === undefined ? cacheOf(core) : cache);
-  onProgress?.({ phase: "read", done: 0, total: own.size || 0 });
-  const bytes = await document.read(own.name, { signal, onProgress: (done, total) => onProgress?.({ phase: "read", done, total }) });
-  // The version read, before anything is derived of it: a reader whose read fails after this knows which one failed.
-  onRead?.({ version: String(document.version || ""), bytes: bytes.byteLength });
-  const sourceMs = performance.now() - started;
-  const digest = await xbfDigest(bytes);
+  const kept = await storeOf(core, cache, document.derived);
   // The name it is read under: its file's stem, by the engine's rule (a STEP's unnamed roots are named by it).
   const stem = xbfStem(document.name || own.name);
   // A STEP is read as its own bytes.
   const format = document.kind === "step" ? "step" : "xbf";
-  // The core holds the document from now until it is released: a pick asks it, so it is opened at once, beside
-  // whatever the cache already holds.
-  const inCore = coreDocument(core, bytes, { digest, stem, format, signal });
-  const open = inCore.open;
+  const inCore = coreDocument(core, document, own, { stem, format });
+  // The document in the core, for this read: its file read (and said, as it comes) at the first call.
+  const open = () => inCore.open({ signal, onProgress, onRead });
   const letCoreGo = inCore.letGo;
-  const structureId = `${format}:${digest}:${stem}`;
-  let structureCached = false;
-  let first;
-  // What the cache held is read as the core's answer is, and one that does not read is the core's to answer again.
-  let parsed = structureOf(await kept?.get("structure", structureId).catch(() => undefined));
-  if (parsed) {
-    structureCached = true;
-    // Opened all the same, so the first pick does not wait for the core to start: not awaited here.
-    open().catch(() => {});
-  } else {
+  const aborted = () => { letCoreGo(); return signal.reason ?? new DOMException("aborted", "AbortError"); };
+  const structureId = own.version ? `${format}:${own.version}:${stem}` : "";
+  // What a store held is read as the core's answer is, and one that does not read is the core's to answer again.
+  const held = structureId && kept ? await kept.find("structure", [structureId], { signal }) : null;
+  if (signal?.aborted) throw aborted();
+  let parsed = structureOf(held?.values[0]);
+  const structureFrom = parsed ? held.from[0] : "core";
+  if (!parsed) {
     let structureBytes;
     try {
-      first = await open();
-      structureBytes = await first.structureBytes();
+      structureBytes = await (await open()).structureBytes();
     } catch (error) {
       letCoreGo();
       throw error;
@@ -203,17 +210,18 @@ export async function loadXbfDocument(document, { core, previous = null, cache, 
       letCoreGo();
       throw unreadable(stem, `its structure is not one (${error.message})`, error);
     }
-    // Kept only once it is read and checked: a cache never holds what the page could not use.
-    kept?.put("structure", structureId, structureBytes);
+    // Kept only once it is read and checked: a store never holds what the page could not use.
+    if (structureId) kept?.put("structure", structureId, exact(structureBytes));
   }
-  if (signal?.aborted) { letCoreGo(); throw signal.reason ?? new DOMException("aborted", "AbortError"); }
-  const structure = { ...parsed, version: String(document.version || digest) };
+  if (signal?.aborted) throw aborted();
+  const structure = { ...parsed, version: String(document.version || own.version || "") };
   const structureMs = performance.now() - started;
 
   const parts = new Map();
   const derived = [];
   const cached = [];
   const keptKeys = [];
+  const from = { memory: 0, browser: 0, disk: 0, core: 0 };
   // A part is named to the core by its prototype's index, to everything else by its geometry key.
   const indexOf = new Map();
   for (const prototype of structure.prototypes) if (!indexOf.has(String(prototype.key))) indexOf.set(String(prototype.key), prototype.index);
@@ -224,8 +232,8 @@ export async function loadXbfDocument(document, { core, previous = null, cache, 
   const same = String(previous?.structure?.tessellation ?? "") === tessellation;
   let missing = [];
   for (const key of wanted) {
-    const held = same ? previous?.parts?.get(key) : undefined;
-    if (held) { parts.set(key, held.retain()); keptKeys.push(key); } else missing.push(key);
+    const before = same ? previous?.parts?.get(key) : undefined;
+    if (before) { parts.set(key, before.retain()); keptKeys.push(key); } else missing.push(key);
   }
   let done = keptKeys.length;
   let partBytes = 0;
@@ -238,42 +246,53 @@ export async function loadXbfDocument(document, { core, previous = null, cache, 
   };
   try {
     if (missing.length && kept) {
-      const found = await kept.getMany("mesh", missing.map(meshId)).catch(() => missing.map(() => undefined));
       const still = [];
-      missing.forEach((key, at) => {
-        const buffer = found[at];
-        if (!(buffer instanceof ArrayBuffer)) { still.push(key); return; }
-        try { parts.set(key, createPart(key, buffer).retain()); } catch { still.push(key); return; }
-        cached.push(key);
-        partBytes += buffer.byteLength;
-        done += 1;
-      });
+      for (let at = 0; at < missing.length; at += FIND_BATCH) {
+        const keys = missing.slice(at, at + FIND_BATCH);
+        const found = await kept.find("mesh", keys.map(meshId), { signal });
+        if (signal?.aborted) throw signal.reason ?? new DOMException("aborted", "AbortError");
+        keys.forEach((key, index) => {
+          const buffer = found.values[index];
+          if (!(buffer instanceof ArrayBuffer)) { still.push(key); return; }
+          // One that does not read (a torn write, another page's) is the core's to mesh again.
+          try { parts.set(key, createPart(key, buffer).retain()); } catch { still.push(key); return; }
+          cached.push(key);
+          from[found.from[index]] = (from[found.from[index]] || 0) + 1;
+          partBytes += buffer.byteLength;
+          done += 1;
+        });
+        progress();
+      }
       missing = still;
-      progress();
     }
     if (missing.length) {
-      const meshing = first || await open();
+      const meshing = await open();
       const writes = [];
       let timer = null;
       const flush = () => { clearTimeout(timer); timer = null; if (writes.length) kept?.putMany("mesh", writes.splice(0)); };
-      await Promise.all(missing.map(async (key) => {
-        const buffer = await meshing.mesh(indexOf.get(key), { signal });
-        let part;
-        try {
-          part = createPart(key, buffer);
-        } catch (error) {
-          throw unreadable(stem, `its part ${key} is not a mesh (${error.message})`, error);
-        }
-        parts.set(key, part.retain());
-        derived.push(key);
-        partBytes += buffer.byteLength;
-        done += 1;
-        writes.push([meshId(key), buffer]);
-        if (writes.length >= CACHE_BATCH) flush();
-        else timer ??= setTimeout(flush, CACHE_WAIT_MS);
-        progress();
-      }));
-      flush();
+      try {
+        await Promise.all(missing.map(async (key) => {
+          const buffer = await meshing.mesh(indexOf.get(key), { signal });
+          let part;
+          try {
+            part = createPart(key, buffer);
+          } catch (error) {
+            throw unreadable(stem, `its part ${key} is not a mesh (${error.message})`, error);
+          }
+          parts.set(key, part.retain());
+          derived.push(key);
+          from.core += 1;
+          partBytes += buffer.byteLength;
+          done += 1;
+          writes.push([meshId(key), buffer]);
+          if (writes.length >= CACHE_BATCH) flush();
+          else timer ??= setTimeout(flush, CACHE_WAIT_MS);
+          progress();
+        }));
+      } finally {
+        // What was meshed before a part failed, or the read was given up, is kept all the same: the next read has it.
+        flush();
+      }
     }
   } catch (error) {
     releaseAll();
@@ -288,36 +307,88 @@ export async function loadXbfDocument(document, { core, previous = null, cache, 
   }
   return heldDocument({
     source: { doc: String(document.id || ""), kind: String(document.kind || ""), file: own.name, fileVersion: String(own.version || "") },
-    structure, digest, bytes, parts, look, indexOf, kept, inCore,
-    load: { derived, cached, kept: keptKeys, fetched: [...derived, ...cached], sourceMs: Math.round(sourceMs),
+    structure, parts, look, indexOf, kept, inCore,
+    load: { derived, cached, kept: keptKeys, fetched: [...derived, ...cached], from, opened: inCore.asked,
+      sourceMs: Math.round(inCore.read.ms), sourceBytes: inCore.read.bytes,
       structureMs: Math.round(structureMs), partsMs: Math.round(performance.now() - partsStarted), bytes: partBytes,
-      sourceBytes: bytes.byteLength, structureCached },
+      structureCached: structureFrom !== "core", structureFrom },
   });
 }
 
+/** `bytes` as a buffer of exactly them (a piece is kept as an `ArrayBuffer`): its own where it is one already. */
+const exact = bytes => (bytes instanceof ArrayBuffer ? bytes
+  : bytes.byteOffset === 0 && bytes.byteLength === bytes.buffer.byteLength ? bytes.buffer
+    : bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength));
+
 /**
- * The core's hold of a document read: opened at its first need, and let go at once where it is open, else as soon
- * as it is. The bytes are handed to the core once and not kept here: the core keeps what it reads while it holds it.
+ * The places what `core` derives of `document` is looked for and kept in (`createDerivedStore`): the page's own
+ * store (`cache`; the one made for `core` where not given, none for null), then the document's (`remote`); null
+ * where there is neither.
  */
-function coreDocument(core, bytes, options) {
-  let unread = bytes;
+async function storeOf(core, cache, remote) {
+  const own = await (cache === undefined ? cacheOf(core) : cache);
+  if (!remote) return own ? createDerivedStore({ producer: "", cache: own }) : null;
+  // The document's store keeps a piece under the module that derived it: a core that cannot be named has none there.
+  const producer = await Promise.resolve().then(() => core.id()).catch(() => "");
+  return own || producer ? createDerivedStore({ producer, cache: own, remote: producer ? remote : null }) : null;
+}
+
+/**
+ * The core's hold of a document: its own file read, and opened in the core, at its first need (`open`), and let go
+ * at once where it is open, else as soon as it is. The bytes are handed to the core and not kept here: the core
+ * keeps what it reads while it holds it. A read of the file that fails (its backend away for a moment) is asked
+ * again at the next need; what the core refuses of the bytes it refuses for as long as this holds them.
+ */
+function coreDocument(core, document, own, { stem, format }) {
   let opened = null;
   let handle = null;
   let letGo = false;
+  // Listeners for the core's failure of it, told once it is open: one that never opens fails nothing.
+  const attaching = new Set();
+  const read = { ms: 0, bytes: 0 };
   return {
-    open() {
+    /** What reading the file took, where it was read. */
+    read,
+    /** Whether anything asked for the document in the core. */
+    get asked() { return opened !== null; },
+    /** `signal`, `onProgress` and `onRead` are the first caller's: the read it starts is the one every caller awaits. */
+    open({ signal, onProgress, onRead } = {}) {
       if (opened) return opened;
-      opened = core.open(unread, options).then((found) => {
+      let unread = true;
+      const mine = (async () => {
+        const began = performance.now();
+        onProgress?.({ phase: "read", done: 0, total: own.size || 0 });
+        const bytes = await document.read(own.name, { signal, ...(onProgress ? { onProgress: (done, total) => onProgress({ phase: "read", done, total }) } : {}) });
+        unread = false;
+        // The version read, before anything is derived of it: a reader whose read fails after this knows which one failed.
+        onRead?.({ version: String(document.version || ""), bytes: bytes.byteLength });
+        read.ms = performance.now() - began;
+        read.bytes = bytes.byteLength;
+        const digest = await xbfDigest(bytes);
+        const found = await core.open(bytes, { digest, stem, format, signal });
         // A document let go before the core had it open lets the core's go the moment it is.
         if (letGo) { found.release(); throw new DOMException("The document was let go.", "AbortError"); }
-        return (handle = found);
-      });
-      unread = null;
-      return opened;
+        handle = found;
+        for (const attach of attaching) attach(found);
+        attaching.clear();
+        return found;
+      })();
+      opened = mine;
+      mine.catch(() => { if (unread && opened === mine && !letGo) opened = null; });
+      return mine;
+    },
+    /** `listener(error)` if the core's reader of the document fails, from when it is open; answers how to stop. */
+    onFail(listener) {
+      let stop = null;
+      let gone = false;
+      const attach = (found) => { if (!gone) stop = found.onFail?.(listener) || null; };
+      if (handle) attach(handle); else attaching.add(attach);
+      return () => { gone = true; attaching.delete(attach); stop?.(); };
     },
     letGo() {
       if (letGo) return;
       letGo = true;
+      attaching.clear();
       if (handle) handle.release();
     },
   };
@@ -326,20 +397,36 @@ function coreDocument(core, bytes, options) {
 /**
  * The document the page holds once it is read (`XbfDocument`), made apart from its read so that it keeps nothing the
  * read alone needed (the read's progress, the `previous` it kept parts of): a page that holds one version holds no
- * earlier one through it. Let go, it holds neither its bytes, its parts nor the facts it was asked.
+ * earlier one through it. Let go, it holds neither its parts nor the facts it was asked.
  */
-function heldDocument({ source, structure, digest, bytes, parts, look, load, indexOf, kept, inCore }) {
-  const open = inCore.open;
+function heldDocument({ source, structure, parts, look, load, indexOf, kept, inCore }) {
+  const open = () => inCore.open();
   // Facts and groups, by geometry key: an element's facts are the same in every document that holds its part.
   const facts = new Map();
-  let file = bytes;
+  const groups = new Map();
   let released = false;
+  /** A piece that is a value (`kind` `id`): what a store holds of it, else what `derive` answers of the document in the core, then kept. */
+  async function valueOf(kind, id, derive) {
+    const known = derivedJsonValue(await kept?.get(kind, id).catch(() => undefined));
+    if (known) return known;
+    const found = await derive(await open());
+    if (found && typeof found === "object") kept?.put(kind, id, derivedJsonBytes(found));
+    return found;
+  }
+  /** One asking of `id` at a time, held while the document is; a failure is asked again. */
+  function once(asked, id, ask) {
+    let held = asked.get(id);
+    if (!held) {
+      held = ask();
+      asked.set(id, held);
+      held.catch(() => { if (asked.get(id) === held) asked.delete(id); });
+    }
+    return held;
+  }
   return {
     source,
     structure,
     version: structure.version,
-    digest,
-    get bytes() { return file; },
     parts,
     look,
     load,
@@ -347,31 +434,19 @@ function heldDocument({ source, structure, digest, bytes, parts, look, load, ind
       if (!["face", "edge", "vertex"].includes(kind)) return Promise.reject(new Error(`no ${kind} facts: an element is a face, an edge or a vertex`));
       if (!indexOf.has(String(key))) return Promise.reject(Object.assign(new Error(`no part ${key} in this document`), { status: 404 }));
       const id = `${key}/${kind}/${Number(ordinal)}`;
-      let held = facts.get(id);
-      if (!held) {
-        held = open().then(found => found.fact(indexOf.get(String(key)), kind, Number(ordinal)));
-        facts.set(id, held);
-        held.catch(() => { if (facts.get(id) === held) facts.delete(id); });
-      }
-      return held;
+      return once(facts, id, () => valueOf("fact", id, found => found.fact(indexOf.get(String(key)), kind, Number(ordinal))));
     },
-    async groups(key) {
-      if (!indexOf.has(String(key))) throw Object.assign(new Error(`no part ${key} in this document`), { status: 404 });
-      const known = await kept?.get("groups", String(key)).catch(() => undefined);
-      if (known) return known;
-      const found = await (await open()).groups(indexOf.get(String(key)));
-      kept?.put("groups", String(key), found);
-      return found;
+    groups(key) {
+      if (!indexOf.has(String(key))) return Promise.reject(Object.assign(new Error(`no part ${key} in this document`), { status: 404 }));
+      return once(groups, String(key), () => valueOf("groups", String(key), found => found.groups(indexOf.get(String(key)))));
     },
     async exportBytes(format) { return (await open()).exportBytes(format); },
-    /** `listener(error)` if the page's reader of this document fails (its bytes trapped it, it stopped twice). */
-    onCoreFailure(listener) {
-      let stop = () => {};
-      let gone = false;
-      open().then((found) => { if (!gone) stop = found.onFail?.(listener) || stop; }, () => {});
-      return () => { gone = true; stop(); };
-    },
-    /** Once the core holds the document: what a first pick waits for. */
+    /**
+     * `listener(error)` if the page's reader of this document fails (its bytes trapped it, it stopped twice), from
+     * when the core holds it: nothing is opened to listen.
+     */
+    onCoreFailure: listener => inCore.onFail(listener),
+    /** Opens the document in the core where nothing has yet, and settles once the core holds it. */
     ready: () => open().then(() => undefined),
     release() {
       if (released) return;
@@ -379,7 +454,7 @@ function heldDocument({ source, structure, digest, bytes, parts, look, load, ind
       for (const part of parts.values()) part.release();
       parts.clear();
       facts.clear();
-      file = null;
+      groups.clear();
       inCore.letGo();
     }
   };
