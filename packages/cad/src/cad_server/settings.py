@@ -5,7 +5,8 @@ answers -- nothing cad's code holds them, and an update keeps them. Deleting the
 The file is one JSON object with a section per feature, each owned by the module that uses it
 (``telemetry``: whether usage stats and crash reports are sent, and the install's random id,
 ``cad_server/analytics.py``; ``language``: the language a person chose for the CAD views,
-``cad_server/language.py``; ``background``: the model area's Background, ``{"mode": "light"|"dark"|"system"}``,
+``cad_server/language.py``; ``theme``: the CAD views' theme, ``{"mode": "system"|"light"|"dark"}``, none until
+chosen, ``cad_server/theme.py``; ``background``: the model area's Background, ``{"mode": "light"|"dark"|"system"}``,
 ``cad_server/background.py``; ``navigation``: the control a 3D view's corner turns the camera with,
 ``{"gizmo": "axes"|"cube"}``, ``cad_server/navigation.py``; ``grid``: whether its 3D views show the floor grid,
 ``{"show": true|false}``, ``cad_server/grid.py``; ``whats_new``: the releases whose What's new dialog the person has seen,
