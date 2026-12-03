@@ -191,7 +191,8 @@ class _Pose:
         self.labels = sorted(kinematics["asBuilt"])
         rest = {label: mechanism._as_tuple(value) for label, value in kinematics["asBuilt"].items()}
         self.sizes = [len(rest[label]) for label in self.labels]
-        self.unrest = [inverse(matrix) for matrix in mechanism.link_worlds(kinematics, rest)]
+        self.worlds = mechanism.LinkWorlds(kinematics)
+        self.unrest = [inverse(matrix) for matrix in self.worlds(rest)]
         self.tables = []
         for track in self.tracks:
             times = np.array([when for when, _values in track.keys], dtype=float)
@@ -222,9 +223,7 @@ class _Pose:
     def deltas(self, t: float) -> list[np.ndarray]:
         found = self.held.get(t)
         if found is None:
-            from cad._engine import mechanism
-
-            worlds = mechanism.link_worlds(self.kinematics, self.values(t))
+            worlds = self.worlds(self.values(t))
             found = self.held[t] = [matmul(now, unrest) for now, unrest in zip(worlds, self.unrest)]
         return found
 

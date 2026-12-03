@@ -551,6 +551,33 @@ class GlbTest(_Folder):
         self.assertEqual([clip["name"] for clip in _glb(out)[0]["animations"]], ["slide"])
         self.assertEqual(out.read_bytes(), (self.folder / "pair.glb").read_bytes())
 
+    def test_a_pose_works_its_mechanism_s_frames_out_once_however_often_the_bake_samples_it(self) -> None:
+        """The ``pose`` channel's every sample is each pair's motion and the products along the chain
+        (``mechanism.LinkWorlds``, made once per animation): no frame is read or inverted again per sample."""
+        from unittest import mock
+
+        from cad._engine.export import translate
+
+        self.channels()
+        made, sampled = [], []
+        real = mechanism.LinkWorlds
+
+        class Counted(real):  # type: ignore[misc, valid-type]
+            def __init__(self, kinematics: dict) -> None:
+                made.append(self)
+                super().__init__(kinematics)
+
+            def __call__(self, values: dict) -> list:
+                sampled.append(values)
+                return super().__call__(values)
+
+        out = self.folder / "again.glb"
+        with mock.patch.object(mechanism, "LinkWorlds", Counted):
+            translate(self.folder / "XBF/channels.xbf", None, out)
+        self.assertEqual(out.read_bytes(), (self.folder / "channels.glb").read_bytes())
+        self.assertEqual(len(made), 1, "one animation with a pose: its frames worked out once")
+        self.assertGreater(len(sampled), 20, "the bake samples the pose many times")
+
     def test_a_declared_glb_bakes_every_path_and_interpolation_within_the_tolerance(self) -> None:
         self.channels()
         out = self.folder / "channels.glb"
