@@ -141,13 +141,17 @@ class QuietTest(unittest.TestCase):
             with quiet():
                 elsewhere()
 
-        def held(thread: threading.Thread) -> bool:  # the thread stands at quiet's door
+        door = other.__code__.co_firstlineno + 1  # its `with quiet():`, which waits in the lock, running no Python
+
+        def at_door(thread: threading.Thread) -> bool:
             frame = sys._current_frames().get(thread.ident)
-            while frame is not None:
-                if frame.f_code.co_name == "quiet":
-                    return True
-                frame = frame.f_back
-            return False
+            return frame is not None and frame.f_code is other.__code__ and frame.f_lineno == door
+
+        def held(thread: threading.Thread) -> bool:  # the thread stands at quiet's door, and stays there
+            if not at_door(thread):
+                return False
+            time.sleep(0.05)
+            return at_door(thread) and not ran
 
         with Profile(project=Path(__file__).parent) as measured:
             recording[0] = True

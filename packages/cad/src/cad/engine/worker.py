@@ -963,6 +963,7 @@ class Serving:
         self.busy = False
         self.retiring = threading.Event()
         self.kernel_ready = threading.Event()
+        self.loader: threading.Thread | None = None  # the thread that loads the kernel (``load``)
         self.listener: Callable[[dict[str, Any]], None] | None = None
         self.built = 0
         self.home = os.path.dirname(script)
@@ -1030,9 +1031,13 @@ class Serving:
             self.set(kernelLoaded=_KERNEL_LOADED, **({"state": "idle"} if starting else {}))
 
     def kernel(self, say: Callable[[str], None]) -> None:
+        """The kernel loaded before a build (``load``), a long load said once, and its thread gone: what it does
+        after the kernel is ready (its state written) would be booked against a profiled build (``profiling``)."""
         if not self.kernel_ready.wait(KERNEL_PATIENCE):
             say(KERNEL_NOTICE)
             self.kernel_ready.wait()
+        if self.loader is not None:
+            self.loader.join()
 
     def cache(self) -> None:
         """Where the cache folder refuses this process (a sandbox's), its cache in the record's own folder from now
@@ -1054,13 +1059,17 @@ class Serving:
         """A build past the memory ceiling (``memory_ceiling_mb``), read twice ``CEILING_SECONDS`` apart, stops the
         worker: its state says so (``overMemory``, an ``over_memory`` outcome), and it exits ``OVER_MEMORY``. A
         build runs in native code nothing interrupts, and one that runs away takes the machine."""
+        from cad.engine.profiling import quiet
+
         ceiling = memory_ceiling_mb()
         if ceiling is None:
             return
         over = 0
+        held = quiet()
         while True:
             time.sleep(CEILING_SECONDS)
-            used = footprint_mb(os.getpid()) if self.busy else None
+            with held:  # read only once a profiled build's profile is recorded (``profiling``)
+                used = footprint_mb(os.getpid()) if self.busy else None
             over = over + 1 if used is not None and used > ceiling else 0
             if over >= 2:
                 print(f"cad: the build passed the memory ceiling ({used:.0f} MB of {ceiling:.0f} MB, "
@@ -1387,7 +1396,8 @@ def serve(key: str, script: str) -> int:
         print(f"cad: the worker's door could not open: {error}", file=sys.stderr, flush=True)
         return 1
     serving.cache()
-    threading.Thread(target=serving.load, name="cad-kernel", daemon=True).start()
+    serving.loader = threading.Thread(target=serving.load, name="cad-kernel", daemon=True)
+    serving.loader.start()
     threading.Thread(target=serving.watch_ceiling, name="cad-ceiling", daemon=True).start()
     pressure = _pressure()
     gc.disable()

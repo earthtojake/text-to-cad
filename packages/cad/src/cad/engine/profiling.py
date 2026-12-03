@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import contextlib
 import cProfile
 import os
 import pstats
@@ -16,18 +15,26 @@ LIMIT = 20
 # cProfile records every thread's calls on one stack (Python 3.12+ profiles through sys.monitoring,
 # which is the interpreter's, not a thread's): a call another thread makes while a build is profiled is
 # booked against the build's frames, and a function then shows more self time than cumulative time --
-# 0.0 cumulative beside 0.12 s self, once. So while a profile records, the worker's own other threads
-# (its progress throttle, its request reader) wait at ``quiet`` before they run any Python, and the
-# kernel's load notice (``worker.kernel``) is joined before a build starts.
+# 0.0 cumulative beside 0.12 s self, once. A thread that is inside a Python call when a profile starts, or
+# that starts during one, unbalances its stack the same way: every later call of a function it left open
+# counts as a recursive one, with no cumulative time. So while a profile records, the worker's own other
+# threads (its request reader, its memory ceiling's watch) wait at ``quiet`` before they run any Python, the
+# progress throttle starts no thread (``recording``), and the threads that load the kernel and say so
+# (``worker.kernel``) are joined before a build starts.
 _RECORDING = threading.RLock()  # a profiled build inside a profiled build (one thread) records on
+_DEPTH = threading.local()
 
 
-@contextlib.contextmanager
-def quiet():
-    """Around Python work a thread other than the build's does: held off while a profile records.
-    Taken before any other lock the work takes, so it never waits holding one the build needs."""
-    with _RECORDING:
-        yield
+def quiet() -> threading.RLock:
+    """Around Python work a thread other than the build's does: held off while a profile records. The lock
+    itself, so waiting for it runs no Python of its own, and a thread that waits on it again and again can take
+    it once. Taken before any other lock the work takes, so it never waits holding one the build needs."""
+    return _RECORDING
+
+
+def recording() -> bool:
+    """Whether this thread's build is being profiled now."""
+    return getattr(_DEPTH, "value", 0) > 0
 
 
 class Profile:
@@ -47,6 +54,7 @@ class Profile:
 
     def __enter__(self) -> Profile:
         _RECORDING.acquire()
+        _DEPTH.value = getattr(_DEPTH, "value", 0) + 1
         self.started = time.perf_counter()
         self.profiler.enable()
         return self
@@ -54,6 +62,7 @@ class Profile:
     def __exit__(self, *exc_info: Any) -> None:
         self.profiler.disable()
         self.seconds = time.perf_counter() - self.started
+        _DEPTH.value -= 1
         _RECORDING.release()
 
     def report(self) -> dict[str, Any]:

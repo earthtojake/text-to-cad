@@ -145,13 +145,17 @@ class Progress:
 
     def _emit(self, force: bool = False) -> None:
         """Send where the job is; a count's frames (not ``force``) ``INTERVAL`` apart, a held one
-        sent when the interval is up. Call with ``lock`` held."""
+        sent when the interval is up -- or, while the build is profiled, which a thread started under it
+        would upset (``profiling``), with the next frame past the interval or as the job closes. Call with
+        ``lock`` held."""
+        from cad.engine.profiling import recording
+
         if self.closed:
             return
         now = time.monotonic()
         if not force and now - self.sent < INTERVAL:
             self.held = True
-            if self.timer is None:
+            if self.timer is None and not recording():
                 self.timer = threading.Timer(INTERVAL - (now - self.sent), self._flush)
                 self.timer.daemon = True
                 self.timer.start()
