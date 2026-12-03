@@ -4,14 +4,15 @@ cad's is held by, the engine's record's and the state folder's alike. The standa
 from __future__ import annotations
 
 import contextlib
+import errno
 import sys
-import time
 from collections.abc import Callable, Iterator
 from pathlib import Path
 
-# How often Windows asks again for a lock another process holds. Its own wait (``msvcrt.LK_LOCK``) asks once a second,
-# so a lock held for a moment would cost each process that meets it a second.
-_WINDOWS_ASKS_AGAIN = 0.02
+# What msvcrt.locking raises when LK_LOCK gives up: it tries ten times, a second apart. That second is not free to
+# shorten: asked for again every 20 ms, the state folder's lock let two processes started together each begin an
+# update (``auto_update._claim``), where the second joins the first's.
+_WINDOWS_GAVE_UP = {getattr(errno, "EDEADLOCK", errno.EDEADLK), errno.EDEADLK, errno.EACCES}
 
 
 @contextlib.contextmanager
@@ -30,13 +31,14 @@ def exclusive(lock_path: Path, *, waiting: Callable[[], None] | None = None) -> 
             except OSError:
                 if waiting is not None:
                     waiting()
-                while True:  # for good, as flock below waits
-                    time.sleep(_WINDOWS_ASKS_AGAIN)
+                while True:
                     try:
-                        msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
+                        msvcrt.locking(handle.fileno(), msvcrt.LK_LOCK, 1)
                         break
-                    except PermissionError:  # held still; any other refusal is raised
-                        pass
+                    except OSError as error:
+                        # LK_LOCK gives up after ten seconds; flock below waits for good, so this does too.
+                        if error.errno not in _WINDOWS_GAVE_UP:
+                            raise
             try:
                 yield
             finally:
