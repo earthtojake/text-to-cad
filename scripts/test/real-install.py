@@ -15,7 +15,7 @@ named ``latest`` before it clones (there is none: it clones); that one request r
 
 1. install: exit 0 and every line the app phase prints; cad installed as a uv tool at this run's release, its command
    in uv's bin folder; ``cad --version``; cad's automatic updates on (``cad update auto``) and the plugin's turned on
-   by the install command's last step (``cad plugin update auto``); no server started by the install; each program holds our plugin (``text-to-cad@earthtojake``; Gemini CLI: the extension ``text-to-cad`` from
+   by the install command's last step (``cad plugin update auto``); nothing started by the install; each program holds our plugin (``text-to-cad@earthtojake``; Gemini CLI: the extension ``text-to-cad`` from
    GitHub at ``latest``) exactly once, copied from the local repository.
 2. cad: ``cad server start``; a box built by ``cad run`` and its page link (``cad viewer --json``) answering with its token, refused without;
    a file shown by ``cad viewer`` the same way; ``cad doctor`` exit 0.
@@ -248,7 +248,7 @@ class Run:
 
     def installed(self, ran: rc.Ran) -> None:
         """What the install command's cad step left (step 1, see the module): cad a uv tool at this run's release, its
-        command in uv's bin folder, its environment this run's wheel, both switches on, and no server started."""
+        command in uv's bin folder, its environment this run's wheel, both switches on, and nothing started."""
         c = self.computer
         if "Installing cad with uv. The first run downloads it, which takes a minute." not in ran.lines():
             raise rc.Failed("the install command did not install cad")
@@ -273,11 +273,12 @@ class Run:
                     + self.cad("plugin", "update", "auto", "status").lines())
         if switches[-2:] != ["update auto: on", PLUGIN_SWITCH]:
             raise rc.Failed(f"cad update auto status and cad plugin update auto status said {switches}")
-        status = self.cad("server", "status", "--json").out.strip().splitlines()[-1:]
-        if status != ["null"]:
-            raise rc.Failed(f"the install command started a server: {status}")
+        said = self.cad("status", "--json").out  # stdout and stderr together: the answer is its one JSON object
+        status = json.loads(said[said.find("{"):])
+        if status["viewer"] is not None or status["workers"]:
+            raise rc.Failed(f"the install command started something: {status}")
         say(f"ok    cad {VERSION}: a uv tool in the computer ({len(files)} modules, the wheel's), its command in uv's "
-            "bin folder, cad --version, both switches on, no server started")
+            "bin folder, cad --version, both switches on, nothing started")
 
     def tool(self) -> dict | None:
         """uv's tool ``cad`` in the computer: its version, its environment, its ``cad`` command; None with none."""
