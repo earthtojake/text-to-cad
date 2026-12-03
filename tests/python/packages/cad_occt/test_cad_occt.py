@@ -43,6 +43,55 @@ def answers(doc: cad_occt.Document) -> list[bytes]:
     return out
 
 
+def foreign_step(path: Path, roots: int) -> None:
+    """A STEP another program writes (OCCT's XCAF writer, as is): a box and a pin, named (one name not ASCII) and
+    coloured, an assembly placing each by a rotation about a slanted axis, placed twice by the root, one component
+    coloured its own; with ``roots`` 2, a second free part beside it."""
+    from OCP.BRepPrimAPI import BRepPrimAPI_MakeBox, BRepPrimAPI_MakeCylinder
+    from OCP.gp import gp_Ax1, gp_Dir, gp_Pnt, gp_Trsf, gp_Vec
+    from OCP.Quantity import Quantity_Color, Quantity_TOC_RGB
+    from OCP.STEPCAFControl import STEPCAFControl_Writer
+    from OCP.STEPControl import STEPControl_AsIs
+    from OCP.TCollection import TCollection_ExtendedString
+    from OCP.TDataStd import TDataStd_Name
+    from OCP.TDocStd import TDocStd_Document
+    from OCP.TopLoc import TopLoc_Location
+    from OCP.XCAFDoc import XCAFDoc_ColorSurf, XCAFDoc_DocumentTool
+
+    def placed(angle, axis, move):
+        turn, shift = gp_Trsf(), gp_Trsf()
+        turn.SetRotation(gp_Ax1(gp_Pnt(0, 0, 0), gp_Dir(*axis)), angle)
+        shift.SetTranslation(gp_Vec(*move))
+        return TopLoc_Location(shift.Multiplied(turn))
+
+    doc = TDocStd_Document(TCollection_ExtendedString("XmlXCAF"))
+    shapes, colors = XCAFDoc_DocumentTool.ShapeTool_s(doc.Main()), XCAFDoc_DocumentTool.ColorTool_s(doc.Main())
+    named = lambda label, text: TDataStd_Name.Set_s(label, TCollection_ExtendedString(text, True))
+    box = shapes.AddShape(BRepPrimAPI_MakeBox(10, 20, 30).Shape(), False)
+    named(box, "Bloc é")
+    colors.SetColor(box, Quantity_Color(0.2, 0.4, 0.6, Quantity_TOC_RGB), XCAFDoc_ColorSurf)
+    pin = shapes.AddShape(BRepPrimAPI_MakeCylinder(4, 15).Shape(), False)
+    named(pin, "pin")
+    inner = shapes.NewShape()
+    named(inner, "inner")
+    colors.SetColor(shapes.AddComponent(inner, pin, placed(0.7, (1, 2, 3), (5, -3, 2))),
+                    Quantity_Color(0.9, 0.1, 0.1, Quantity_TOC_RGB), XCAFDoc_ColorSurf)
+    shapes.AddComponent(inner, box, placed(1.1, (0, 1, 1), (40, 0, 0)))
+    top = shapes.NewShape()
+    named(top, "top")
+    shapes.AddComponent(top, inner, placed(0.3, (1, 0, 0), (0, 50, 7)))
+    shapes.AddComponent(top, inner, placed(2.0, (0, 0, 1), (-20, 0, 0)))
+    shapes.AddComponent(top, box, placed(0.0, (0, 0, 1), (0, 0, 0)))
+    if roots == 2:
+        named(shapes.AddShape(BRepPrimAPI_MakeBox(3, 3, 3).Shape(), False), "lone")
+    shapes.UpdateAssemblies()
+    writer = STEPCAFControl_Writer()
+    writer.SetNameMode(True)
+    writer.SetColorMode(True)
+    if not writer.Transfer(doc, STEPControl_AsIs) or writer.Write(str(path)) != 1:
+        raise AssertionError(f"could not write {path}")
+
+
 class CadOcct(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -163,6 +212,58 @@ class CadOcct(unittest.TestCase):
         for format in ("xbf", "step"):
             with self.subTest(format=format), cad_occt.open(self.files["solid", format], format, stem="pièce") as doc:
                 self.assertEqual(json.loads(doc.structure())["name"], "bracket")
+
+    def cad_xbf(self, step: Path) -> bytes:
+        """The .xbf `cad export STEP OUT.xbf` writes of ``step``, by this checkout's cad."""
+        if os.environ.get("CAD_OCCT_FIXTURES"):
+            self.skipTest("the fixtures were given: no cad here writes an .xbf of a STEP")
+        out = step.with_name(f"{step.stem}-cad.xbf")
+        type(self).cad("export", str(step), str(out))
+        return out.read_bytes()
+
+    def test_a_step_s_xbf_is_the_bytes_cad_export_writes(self):
+        from cad.engine.previous import version
+
+        for model in MODELS:
+            with self.subTest(model=model), self.open(model, "step") as doc:
+                self.assertEqual(doc.xbf(version()), self.cad_xbf(self.work / f"{model}.step"))
+
+    def test_a_foreign_step_s_xbf_reads_back_as_cad_export_s_does(self):
+        """A STEP cad did not write, of nested assemblies placed by rotations, named and coloured, and of two roots: its
+        .xbf is cad's in meaning. Its placements are the file's own, where cad's Python works each out again from its
+        parent's inverse: they differ from its in the last bits only."""
+        from cad.engine import document
+        from cad.engine.previous import version
+
+        for roots in (1, 2):
+            step = self.work / f"foreign-{roots}.step"
+            foreign_step(step, roots)
+            written = self.cad_xbf(step)
+            with self.subTest(roots=roots), cad_occt.open(step.read_bytes(), "step", stem=step.stem) as doc:
+                made = doc.xbf(version())
+                read = json.loads(doc.structure())
+            (self.work / "core.xbf").write_bytes(made)
+            (self.work / "cad.xbf").write_bytes(written)
+            core, cad = (document.Loaded(self.work / name).structure() for name in ("core.xbf", "cad.xbf"))
+            for structure in (core, cad):
+                for held in ("path", "version"):
+                    structure.pop(held, None)
+            core_matrices, cad_matrices = ([instance.pop("matrix") for instance in each["instances"]] for each in (core, cad))
+            self.assertEqual(core, cad)
+            self.assertEqual(len(core_matrices), len(cad_matrices))
+            for mine, theirs in zip(core_matrices, cad_matrices):
+                self.assertLess(max(abs(a - b) for a, b in zip(mine, theirs)), 1e-12)
+            with cad_occt.open(made, "xbf", stem=step.stem) as again:
+                self.assertEqual([p["name"] for p in json.loads(again.structure())["prototypes"]],
+                                 [p["name"] for p in read["prototypes"]])
+
+    def test_an_xbf_is_its_own_file_and_a_release_is_one(self):
+        with self.open("solid", "xbf") as doc, self.assertRaisesRegex(cad_occt.Refused, r"^the document is an \.xbf already"):
+            doc.xbf()
+        with self.open("solid", "step") as doc:
+            with self.assertRaisesRegex(cad_occt.Refused, "is not a release"):
+                doc.xbf("0.12 beta")
+            self.assertIn(b"cadgen.engine xbf/9 (cadgen 0+unknown)", doc.xbf())
 
     def test_what_the_core_refuses_is_refused_in_one_line(self):
         xbf = self.files["fixture", "xbf"]
