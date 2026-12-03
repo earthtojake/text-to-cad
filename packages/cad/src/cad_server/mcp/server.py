@@ -730,20 +730,22 @@ class Server:
         launch["browser"] = link
 
     def _model_path(self, value: Any) -> str:
-        """An existing CAD file, from the absolute path a caller named; or a document the engine holds,
-        from its id: a model's id stays itself, a file's is its path. Nothing is built."""
+        """An existing CAD file, from the absolute path a caller named, or from a document's id: the file the router
+        finds for it as every command finds one (``projects.locate``: a file it was named, the library's, a live
+        worker's ``.xbf`` or the one a build said of the id in the record, a project folder's), with nothing running.
+        Nothing is built."""
         if not isinstance(value, str) or not value.strip():
             raise ToolFailed('Name the model in "source": a CAD file\'s absolute path (a model\'s .xbf, which running '
                              "its script writes).", "no_path")
         from cad.engine.ids import is_id
 
         if is_id(value):
-            from cad.engine.client import request
-
-            answer = request({"op": "document", "id": value}, start=False)
-            if not answer or "failed" in answer:
-                raise ToolFailed((answer or {}).get("failed") or f"no document {value} is held", "no_file")
-            return answer["document"].get("path") or value
+            app = self.app
+            with app.serving(self.caller):
+                found = app._file_of(value)
+            if found is None:
+                raise ToolFailed(f"no document {value} is held", "no_file")
+            return found
         path = local_path(value)
         if not os.path.isabs(path):
             raise ToolFailed(f"{value} is not an absolute path: name the model by its absolute path{no_drive(path)}.",
