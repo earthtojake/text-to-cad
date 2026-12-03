@@ -100,7 +100,7 @@ NETWORK = re.compile(r"error sending request|network was disabled|dns error|tcp 
 # What uv says when the system refuses it a file it writes (its cache, the environment): a sandbox's.
 DENIED = re.compile(r"Operation not permitted|Permission denied|Access is denied|os error (?:1|13)\)")
 WHAT = "the CAD kernel environment"
-# A folder of wheels uv reads beside its index for every cadgen it installs (``--find-links``): a test's
+# A folder of wheels uv reads beside its index for every cad it installs (``--find-links``): a test's
 # seam, a local release a test publishes there, never a setting of a person's.
 FIND_LINKS_ENV = "CAD_UPDATE_FIND_LINKS"
 # The variables of uv's that say how it resolves -- its indexes, find-links, strategy, credentials' provider,
@@ -611,7 +611,7 @@ def find_uv(environ: dict[str, str] | None = None, windows: bool = os.name == "n
 @dataclass(frozen=True)
 class Recipe:
     """What makes an environment with uv (``make``): the Python of its virtual environment, what is
-    installed in it, and the words said of it. ``release`` and ``source`` are the cadgen it installs, as
+    installed in it, and the words said of it. ``release`` and ``source`` are the cad it installs, as
     an installation names them (``Installation``): a release on the index (``source`` None) is asked for
     again with its index page fetched anew when uv's cached page predates it."""
 
@@ -990,12 +990,12 @@ def _stopped(code: int | None) -> str | None:
 
 
 def failure(step: list[str], said: str, recipe: Recipe, code: int | None = None) -> str:
-    """Why uv could not make an environment (``recipe``'s), in one line of cadgen's (``_failure``)."""
+    """Why uv could not make an environment (``recipe``'s), in one line of cad's (``_failure``)."""
     return _failure(step, said, recipe, code)[0]
 
 
 def _failure(step: list[str], said: str, recipe: Recipe, code: int | None = None) -> tuple[str, str]:
-    """Why uv could not make an environment (``recipe``'s), in one line of cadgen's that says what to do, and
+    """Why uv could not make an environment (``recipe``'s), in one line of cad's that says what to do, and
     its cause (``Refused.cause``): a signal that ended it (``code``, its exit status: it gave no reason, and the
     last line it printed is none: ``killed``); a file the system denies it (a sandbox's: ``denied``); the
     network it needs once (``network``); a Python it cannot use (``python``); a package a cutoff of uv's settings

@@ -46,7 +46,7 @@ export function useGlbAnimation(document, requestRender) {
     setState(next);
   }, []);
   // At rest for every document, before the person plays it.
-  // Every clip opens looping: a clip is its motion once (a cadgen GLB's is), and the player repeats it.
+  // Every clip opens looping: a clip is its motion once (a cad GLB's is), and the player repeats it.
   useLayoutEffect(() => {
     clock.resetAnimationClock();
     update({ ...REST, activeClipId: clips[0]?.id || "" });

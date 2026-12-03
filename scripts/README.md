@@ -24,12 +24,12 @@ None of it is committed: the directory is gitignored end to end and the wheel is
 where those files ship, so these scripts are what produces them.
 
 - `bundle.sh` — the one entry point: stamps derived version metadata
-  (`release/sync-version.mjs`), then runs `cadgen-runtime.sh`. `--check` builds
+  (`release/sync-version.mjs`), then runs `pages.sh`. `--check` builds
   the runtime and asserts every required output exists, and checks the derived
   metadata (which IS committed) rather than writing it. `--clean` removes the
   `_runtime` tree first. Called by `test.yml`, `release-publish.yml`,
   `check-builds.sh`, the pre-commit hook.
-- `cadgen-runtime.sh` — builds the two runtime stages: `--viewer` (vite build of
+- `pages.sh` — builds the two runtime stages: `--viewer` (vite build of
   `apps/web`) and `--mcp` (vite build of `apps/mcp`: `shell.html`, the shell a host keeps, and `app.js`,
   the app it loads from the engine), first removing any entry under `_runtime` that no stage builds, and saying so.
   `--print-outputs` lists the directories a bundle always produces; `--check` builds them and asserts each stage's
@@ -65,7 +65,7 @@ where those files ship, so these scripts are what produces them.
   — and a PATH that holds no test fails the run. `CAD_TEST_SHARD=I/N` runs one
   shard of each suite's files: CI splits a whole run over two jobs on Linux and
   three on Windows.
-  - `--select` picks one group: `cadgen` (the package suites, viewer backend
+  - `--select` picks one group: `packages` (the package suites, viewer backend
     included; CI's `packages` jobs), `viewer` (that backend alone, ~11 s), `skills` (every skill's
     suite), `all` (the default).
   - `--print-weights` prints one `WEIGHT<TAB>path<TAB>seconds` line per slow file
@@ -331,7 +331,7 @@ where those files ship, so these scripts are what produces them.
   symlink anywhere, no `.gitattributes` rule that rewrites files at checkout or
   changes the archive (so no LFS), every tracked file under 5 MiB, no skill
   reaching into a repo root; then `bundle.sh --check` unless the workflow
-  already bundled; then every path `cadgen-runtime.sh --print-outputs` names
+  already bundled; then every path `pages.sh --print-outputs` names
   exists and holds no symlink. `--tree-only` stops after the tree rules, which
   need no runtime, so `static` runs them for every change.
   Called by `test.yml`, `release-publish.yml`, the pre-commit hook path. The

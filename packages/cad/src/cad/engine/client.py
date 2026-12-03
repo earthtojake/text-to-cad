@@ -215,7 +215,7 @@ def _not_started(code: int) -> ConnectionError:
 # ``CAD_TELEMETRY`` (the distribution's ``cad_server.analytics.ENVIRONMENT``). The daemon serves
 # every later client, so it is one of the "processes started for others" that go by the
 # person's saved choice, never by the switch of whichever client happened to start it. The
-# engine imports nothing of cadgen (law 3), so it carries the names here rather than importing them.
+# engine imports nothing of cad (law 3), so it carries the names here rather than importing them.
 _PER_PROCESS_TELEMETRY = ("DO_NOT_TRACK", "CAD_TELEMETRY")
 
 

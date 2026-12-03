@@ -134,7 +134,7 @@ Run the smallest check that covers the change, then the broader one before hand-
 | Changed | Run |
 |---|---|
 | Anything, before the first push | `scripts/test/test-global.sh` (policy tests, under a minute) |
-| Python | `scripts/test/test-python.sh <test files>`; `--select cadgen\|viewer\|skills\|all` for a suite |
+| Python | `scripts/test/test-python.sh <test files>`; `--select packages\|viewer\|skills\|all` for a suite |
 | Shared JS or the viewer | `npm run build:packages`, then `scripts/test/test-js.sh --select core\|ui\|web\|mcp\|all` |
 | What the bundlers consume | `scripts/bundle/bundle.sh --check` |
 | The docs site, the API, the share service | `npm --prefix apps/docs run check`, `npm --prefix apps/api test`, `npm --prefix apps/share test` |

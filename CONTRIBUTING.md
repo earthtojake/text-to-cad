@@ -79,7 +79,7 @@ display.
 
 ```bash
 sudo apt-get install -y libgl1 fonts-dejavu-core
-scripts/test/test-python.sh --select cadgen
+scripts/test/test-python.sh --select packages
 ```
 
 ### Windows

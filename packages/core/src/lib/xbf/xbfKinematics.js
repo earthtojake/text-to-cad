@@ -1,4 +1,4 @@
-// A cadgen engine document's mechanism as a page poses it: the structure's `kinematics` block
+// A cad engine document's mechanism as a page poses it: the structure's `kinematics` block
 // (`cad/engine/mechanism.py`, `block`), which the engine harvests from the model's build123d
 // joints. Its links are the instances that move as one, its pairs join two links with a frame on
 // each (4x4, column-major, in its link's frame, coinciding at value 0), and link 2 stands at

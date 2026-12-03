@@ -77,7 +77,7 @@ PROTOCOL = 11
 _PROTOCOL_VERSIONS = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
 _RESOURCE_NOT_FOUND = -32002
 # The formats every surface opens, as the agent is told them and as a host's file handler offers them: a
-# cadgen engine document (XBF) among them, and a KiCad board and schematic.
+# cad engine document (XBF) among them, and a KiCad board and schematic.
 EXTENSIONS = sorted(set(VIEWER_EXTENSIONS))
 # File formats alone, by their own names: a model's file is an XBF.
 FORMATS = ", ".join(entry.title for entry in DOCUMENT_TYPES.values())
@@ -219,7 +219,7 @@ def _attention_block(lines: list[str]) -> str:
 
 # The tools 0.11.10 removed, each answered by name with the `cad` command that does its work now: a session
 # opened before the update still lists them, and its agent reads this, not a bare "unknown tool". Never
-# listed (``tools``); counted as any call naming no tool of cadgen's (``_refused``). Goes at the next minor release.
+# listed (``tools``); counted as any call naming no tool of cad's (``_refused``). Goes at the next minor release.
 _REMOVED_TOOLS = {
     "cad_export": "The cad_export tool was removed in cad 0.11.10. Export with the cad command instead: "
                   "`cad export <file> <out>` for a CAD file, a model by its .xbf, its format by <out>'s suffix; "
@@ -539,13 +539,13 @@ class Server:
         listed = any(tool["name"] == name for tool in self.tools())
         handler = getattr(self, f"_tool_{name}", None) if listed else None
         if handler is None and isinstance(name, str) and name in _REMOVED_TOOLS:
-            self._refused(name, "bad_request")  # the caller's stale list: as a name cadgen has no tool by
+            self._refused(name, "bad_request")  # the caller's stale list: as a name cad has no tool by
             return _text(_REMOVED_TOOLS[name], error=True)
         if handler is None:
-            self._refused(name, "no_view")  # a tool of cadgen's this host was not listed: a view it does not show
+            self._refused(name, "no_view")  # a tool of cad's this host was not listed: a view it does not show
             raise RpcError(INVALID_PARAMS, f"unknown tool {name!r}")
         started = time.monotonic()
-        ok, reason = False, "bug"  # anything a handler raises but ToolFailed is cadgen's own (``handle`` reports it)
+        ok, reason = False, "bug"  # anything a handler raises but ToolFailed is cad's own (``handle`` reports it)
         try:
             if name in _AGENT_TOOLS:
                 self._arguments(name, arguments)
@@ -577,7 +577,7 @@ class Server:
             from cad.engine.serve import KernelProcessesUnavailable
 
             if not isinstance(error, KernelProcessesUnavailable):
-                raise  # cadgen's own bug: ``handle`` reports it, and the host gets an internal error
+                raise  # cad's own bug: ``handle`` reports it, and the host gets an internal error
             # The machine refused the engine's kernel processes (no kernel environment, or a pool it would not
             # start). The agent reads that and its cause as the tool's result; the call is counted as failed for
             # it (``no_kernel``), and the failure reported once, with its frames and cause (``_first_report``).
@@ -603,8 +603,8 @@ class Server:
 
     def _refused(self, name: Any, reason: str) -> None:
         """A call answered with an error before any tool ran, counted all the same (``cad_server/analytics.py``): one
-        naming a tool of cadgen's -- in this host's catalog or another's -- as that tool's call failed for
-        ``reason``; any other as ``cad_unknown``'s (``UNKNOWN_TOOL``), for a call no tool of cadgen's could read
+        naming a tool of cad's -- in this host's catalog or another's -- as that tool's call failed for
+        ``reason``; any other as ``cad_unknown``'s (``UNKNOWN_TOOL``), for a call no tool of cad's could read
         (``bad_request``): never by the name the host sent."""
         from cad_server.analytics import UNKNOWN_TOOL
 

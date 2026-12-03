@@ -11,8 +11,8 @@ a short bounded ladder; then the file is copied sideways under a name the server
 seen, whose handle nothing holds, and the ladder runs once more on the copy. Any other error,
 and a ``5`` with no file at the target, surfaces at once. Off Windows this is ``os.replace``.
 
-It is cadgen's own policy (``cad._internal.atomic_replace``, whose docstring has the
-measurements) kept in the engine because the engine imports nothing of cadgen outside itself.
+It is cad's own policy (``cad._internal.atomic_replace``, whose docstring has the
+measurements) kept in the engine because the engine imports nothing of cad outside itself.
 
 A writer that is killed leaves its staging folder behind (nothing runs its ``finally``): the next
 writer of that target removes it once it is an hour old (``_sweep``).

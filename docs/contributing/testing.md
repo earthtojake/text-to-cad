@@ -99,7 +99,7 @@ two it leaves out.
 
 5. **Write it for every platform it runs on.** The packages' suites run on Windows too, and before a
    release on Python 3.11, the packages' floor, to whose grammar
-   `tests/python/global/test_cadgen_python_floor_syntax.py` holds every test file. Most Windows
+   `tests/python/global/test_python_floor_syntax.py` holds every test file. Most Windows
    failures are a pull request's own new test, not the code under test: build paths with `pathlib` or
    `os.path`, never a POSIX literal; compare text read from a file or a process with its line endings
    normalised; start a command through the interpreter or the resolved executable, never a bare name
@@ -349,7 +349,7 @@ The page's module is cad-occt's, built by `packages/cad-occt/scripts/core.sh`, a
 its page (`apps/web/scripts/viewcoreAssets.mjs`: `cad-occt/`, the page's manifest, the module by its digest's name,
 the notice and OCCT's licence texts). The viewer serves it from its build as static files, the module as immutable,
 as the share service's deploy, its runner in the browser gates (which serves `apps/web/dist`) and the dev server
-do; the bundled runtime keeps it (`scripts/bundle/cadgen-runtime.sh`). Before the module is built, the page's
+do; the bundled runtime keeps it (`scripts/bundle/pages.sh`). Before the module is built, the page's
 request for it is a 404 and the page says it cannot read models. `check-wheel-contents.sh` fails a cad-occt wheel
 that lacks the module its manifest names, the texts or the tree's sources' digest; `test-installed.sh` fetches the manifest and the module from the installed server and through the CAD app's
 tunnel and holds the module's digest to the cad-occt wheel's manifest.

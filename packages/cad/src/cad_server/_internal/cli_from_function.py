@@ -383,7 +383,7 @@ def report_failure(
     exception the one-line ``[tool] FAILED: ...`` report. Its class sets the exit
     status: 2 for an argument refused by name, 1 for a failure.
 
-    A failure that is a mistake in cadgen's own code, not the person's or one cadgen
+    A failure that is a mistake in cad's own code, not the person's or one cad
     raised on purpose, is also a crash telemetry reports (``cad_server.analytics.report``,
     kept with the command's counts). Reporting it changes nothing here.
     """

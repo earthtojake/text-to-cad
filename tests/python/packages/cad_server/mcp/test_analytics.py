@@ -463,7 +463,7 @@ class ServerCountsTest(_Tmp):
             self.assertTrue(self.call(server, "cad_open", arguments)["isError"])
         self.assertTrue(self.call(server, "cad_screenshot", {"view": "cad-1-gone"})["isError"])  # no viewer in this thread
         with mock.patch.object(Server, "_tool_cad_view", side_effect=KeyError("secret")), self.assertRaises(KeyError):
-            self.call(server, "cad_view", {})  # cadgen's own bug: a crash, and a reason
+            self.call(server, "cad_view", {})  # cad's own bug: a crash, and a reason
         self.assertTrue(server.analytics.flush())
         [payload] = sent
         failures = {(event["tool"], event["reason"]): event["count"] for event in payload["events"] if event["name"] == "tool_failure"}
@@ -479,8 +479,8 @@ class ServerCountsTest(_Tmp):
         self.assertIn({"name": "tool_failure", "tool": "cad_show", "reason": "other", "count": 1}, sent[-1]["events"])
 
     def test_a_call_no_tool_answered_is_a_failed_call_never_by_a_name_cadgen_has_no_tool_by(self) -> None:
-        # Answered with an error before any tool runs, each is counted all the same: a tool of cadgen's this host was
-        # not listed (a text host shows no views) as its own, no view; a name cadgen has no tool by, or none at all,
+        # Answered with an error before any tool runs, each is counted all the same: a tool of cad's this host was
+        # not listed (a text host shows no views) as its own, no view; a name cad has no tool by, or none at all,
         # as `cad_unknown`'s -- never the host's string; arguments that are no object as that tool's bad request.
         server, sent = self.serve(client="some-agent")
         self.assertTrue(server.text, "no extension, no known launcher: a text host")
@@ -925,7 +925,7 @@ class BeforeTelemetryTest(_Tmp):
         self.assertEqual((status(path=self.path)["sharing"], status(path=self.path)["reason"]), (True, "default"))
 
     def test_a_no_here_also_stops_an_older_cadgen_and_deletes_what_it_sent(self) -> None:
-        # A plugin not yet updated runs 0.7.x beside this cadgen (`uvx cad telemetry off` runs the newest) and
+        # A plugin not yet updated runs 0.7.x beside this cad (`uvx cad telemetry off` runs the newest) and
         # reads only `analytics`: its yes would go on sending, under an id this no deletes too.
         self.legacy({"choice": "on", "disclosure": 1, "by": "app", "decidedAt": 1, "id": "old", "salt": "0" * 64})
         asked: list[str] = []
@@ -933,7 +933,7 @@ class BeforeTelemetryTest(_Tmp):
         self.assertEqual(asked, ["old"])
         kept = json.loads(self.path.read_text(encoding="utf-8"))["analytics"]
         self.assertEqual((kept["choice"], "id" in kept, "salt" in kept), ("off", False, False))  # what 0.7.x reads as no
-        # Where no earlier cadgen answered, none of its settings is written.
+        # Where no earlier cad answered, none of its settings is written.
         alone = self.tmp / "alone.json"
         choose(False, by="cli", path=alone)
         self.assertNotIn("analytics", json.loads(alone.read_text(encoding="utf-8")))

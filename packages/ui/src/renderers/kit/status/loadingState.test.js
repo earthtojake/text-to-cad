@@ -69,7 +69,7 @@ test("the engine's progress event is named by its key, for every kind, counted w
 });
 
 test("a file being imported reads as importing, and a cold open's meshing as meshing", () => {
-  // The import's build, as cadgen labels its phases: reading the file, collecting its parts
+  // The import's build, as cad labels its phases: reading the file, collecting its parts
   // (counted), storing them.
   assert.equal(loadingProgress({ phase: "compile" }).label, "Importing model");
   assert.equal(loadingProgress({ phase: "generate", label: "Importing STEP", detail: "Reading moonwatch.step (120.3 MB)" }).label, "Importing model");
@@ -86,7 +86,7 @@ test("a file being imported reads as importing, and a cold open's meshing as mes
   // "Reading model" is a read; a wait with nothing to say is opening.
   assert.equal(loadingProgress(null).label, "Opening model");
   assert.equal(loadingProgress({ phase: "waiting", label: "Waiting for build status" }).label, "Opening model");
-  // cadgen meshing what its store lacked, against reading meshes it already had.
+  // cad meshing what its store lacked, against reading meshes it already had.
   assert.deepEqual(loadingProgress({ phase: "meshing", label: "Meshing parts", done: 37, total: 256, determinate: true }),
     { label: "Meshing parts", detail: "", counts: "37/256", percent: 14, connectionLost: null });
   assert.equal(loadingProgress({ phase: "geometry", label: "Loading geometry", done: 37, total: 256, determinate: true }).label, "Loading geometry");

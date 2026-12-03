@@ -225,7 +225,7 @@ test("only an engine document has edges; Clip cuts every 3D file and Explode an 
   assert.deepEqual(view("dxf"), ["solid", false, false, false], "a drawing is no scene to cut");
 });
 
-// A GLB on the snapshot's stage, as the parity page holds it (`headlessScene.js`): cadgen's export
+// A GLB on the snapshot's stage, as the parity page holds it (`headlessScene.js`): cad's export
 // of two boxes, a 20 mm base and a 10 mm rider beside it (`lib/render/fixtures/README.md`).
 const glbJob = (extra = {}) => ({ resolved: { kind: "glb", url: "/__render_asset/pair.glb", inputPath: "/models/pair.glb" }, ...extra });
 

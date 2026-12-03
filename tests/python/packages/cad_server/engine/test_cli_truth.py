@@ -25,7 +25,7 @@ from tests.python.support.paths import add_sources
 SRC = add_sources()  # the three packages' sources, as PYTHONPATH names them
 
 # Two models in one script, so one worker builds both: ``box``, a part placed off the origin, and
-# ``bad``, which fails once the script says so. cadgen is imported first, so its lazy kernel binds
+# ``bad``, which fails once the script says so. cad is imported first, so its lazy kernel binds
 # ``build123d`` (an editable install has no ``.pth`` to do it sooner).
 SCRIPT = """
 from cad import xbf

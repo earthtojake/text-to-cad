@@ -1,4 +1,4 @@
-// Explode of an engine document, pinned to one layout for the viewer and cadgen's stills.
+// Explode of an engine document, pinned to one layout for the viewer and cad's stills.
 //
 // `__fixtures__/explode.json` holds, for two documents the engine served -- the material fixture
 // (`tests/python/packages/cad/engine/test_materials.py`'s bench) and the corpus's motorbike --
@@ -8,7 +8,7 @@
 // this scene over the served part buffers themselves. A part here is two nodes at its box's corners:
 // the box the scene measures, so the carriers stand where they stood over the real meshes. It holds
 // too the layout's nested branch, which an xbf scene does not reach (it hands the layout no
-// hierarchy), over a set of records with one. cadgen's stills port the layout to Python
+// hierarchy), over a set of records with one. cad's stills port the layout to Python
 // (`cad/engine/render/explode.py`) and are held to this same file
 // (`tests/python/packages/cad/engine/test_render_explode.py`), so the two explode alike: a
 // deliberate change to the layout changes the fixture's offsets, and the port follows it.

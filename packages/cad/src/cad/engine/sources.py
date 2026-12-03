@@ -22,7 +22,7 @@ its code can come from: its file and, followed through their import statements -
 ``import`` and ``from ... import`` anywhere in a file, a function's own included -- each
 first-party module and package they name, as the module search path finds it. A module
 is first-party as the trace counts a frame (not the standard library, not an installed
-package, not cadgen).
+package, not cad).
 
 Reached source files are hashed from their bytes; their imports and dynamic spots are
 parsed once per digest; a code object is read once per

@@ -1,4 +1,4 @@
-"""The one atomic rename every file cadgen writes outside the engine goes through.
+"""The one atomic rename every file cad writes outside the engine goes through.
 
 The settings, the model library, the channel record, the telemetry spool and batches, a Quick
 Edit packet: each is written to a temp file and renamed into place, so a reader never sees a

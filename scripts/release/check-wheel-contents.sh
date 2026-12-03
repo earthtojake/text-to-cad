@@ -22,7 +22,7 @@ set -euo pipefail
 # from its sdist (`python -m build`), so each is built that way too and must hold exactly the files of the
 # wheel built from source: a file the sdist leaves out (the .pth, the runtime) ships missing otherwise. Reusing setuptools'
 # build/lib can retain obsolete hashed viewer chunks even after the source bundle removed them.
-# The viewer client is NOT committed (scripts/bundle/cadgen-runtime.sh --viewer writes it
+# The viewer client is NOT committed (scripts/bundle/pages.sh --viewer writes it
 # right before the build), so this is the only gate proving it made the wheel.
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -285,7 +285,7 @@ runtime_count="$(grep -c '^cad_server/_runtime/' "$listing" || true)"
 # The runtime is exactly the stages the bundler builds: an entry beside them (a folder a retired
 # stage left in a checkout, which package-data ships whole) is a file the wheel carries that
 # nothing builds, and the byte comparison below would pass it, since it is in the source too.
-expected_runtime="$("$REPO_ROOT/scripts/bundle/cadgen-runtime.sh" --print-outputs | sed 's|.*/||' | sort -u)"
+expected_runtime="$("$REPO_ROOT/scripts/bundle/pages.sh" --print-outputs | sed 's|.*/||' | sort -u)"
 shipped_runtime="$(sed -n 's|^cad_server/_runtime/\([^/]*\).*|\1|p' "$listing" | sort -u)"
 if [ "$shipped_runtime" != "$expected_runtime" ]; then
   echo "The cad wheel's cad_server/_runtime holds $(echo $shipped_runtime); the bundler builds $(echo $expected_runtime)." >&2

@@ -444,7 +444,7 @@ test("GLB mesh data preserves cadOccurrenceId node extras", async () => {
   assert.equal(meshData.parts[0].occurrenceId, "o1.2");
   assert.equal(meshData.parts[0].primitiveIndex, 0);
   // An occurrence id is an identity NAMESPACE and says NOTHING about orientation. It was
-  // once read as "already CAD space", which skipped the correction for every GLB cadgen
+  // once read as "already CAD space", which skipped the correction for every GLB cad
   // wrote (both presets stamp the id) and rendered them on their side.
   assert.deepEqual(cadVertices(meshData), CONVERTED_TO_CAD);
 });

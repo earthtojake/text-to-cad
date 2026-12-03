@@ -1,4 +1,4 @@
-"""cadgen's stills drawn in software (`engine/render/core.py`, `engine/render/stills.py`): the file read and meshed by
+"""cad's stills drawn in software (`engine/render/core.py`, `engine/render/stills.py`): the file read and meshed by
 cad-occt in this process, kept in the cache and read back, and each picture drawn by cad-occt's renderer, with no
 display and no OpenGL. The material fixture draws as its golden pictures (`render_golden/`, one set for every
 platform: the renderer draws the same bytes on each; at most 1.5% of the pixels more than 32 levels from every golden

@@ -4,7 +4,7 @@
 // (`cad-occt.<16 hex>.wasm`, so it is served as immutable) and its SHA-256, which the page reads (never from a cache)
 // before it reads a kernel document (`@cad/core`'s `createViewCoreAt`; the module's Worker is bundled with the page's
 // scripts). Whatever serves the build serves this folder as any other file of it: the share service, which deploys
-// this build, the dev server, and cad's viewer and the CAD app, from cad's runtime (scripts/bundle/cadgen-runtime.sh
+// this build, the dev server, and cad's viewer and the CAD app, from cad's runtime (scripts/bundle/pages.sh
 // keeps it). The module links Open CASCADE Technology, so its licence goes with it: the notice,
 // the GNU LGPL 2.1 and the Open CASCADE exception (packages/cad-occt/licenses, the files cad-occt's wheel carries too).
 //

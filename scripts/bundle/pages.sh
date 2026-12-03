@@ -55,7 +55,7 @@ ANY_STAGE=0
 usage() {
   cat <<'EOF'
 Usage:
-  scripts/bundle/cadgen-runtime.sh [--check] [--clean] [--print-outputs] [stages...]
+  scripts/bundle/pages.sh [--check] [--clean] [--print-outputs] [stages...]
 
 Builds the server's packaged runtime assets into packages/cad/src/cad_server/_runtime.
 None of it is committed; the wheel is where it ships.

@@ -28,7 +28,7 @@ folder holding nothing but
 this run's interpreter registered as its current installation (``viewer_service.register``: the
 installation whose engine a client starts, where with none it starts none), so
 nothing a test starts reaches a developer's cadgen 0.7 store, their library, their
-installations or their ``cadgen`` command; a record or a library's entry that this run's cadgen writes in the
+installations or their ``cad`` command; a record or a library's entry that this run's cad writes in the
 developer's own state folder anyway, or that command written, fails the run, named with the test
 that was running (``person_places``, ``the_run_s``). The run's files share one bytecode folder
 (``PYTHONPYCACHEPREFIX``), so the CAD kernel's libraries are compiled once a run, not once a file.
@@ -157,7 +157,7 @@ def load_file(loader: unittest.TestLoader, path: str, top: str) -> unittest.Test
     return loader.loadTestsFromModule(module)
 
 
-# What a person's cadgen registers in its state folder: engines' records and the page token
+# What a person's cad registers in its state folder: engines' records and the page token
 # (``cad_server.engine.state``) and installations' records (``cad_server._internal.installations``), a file
 # each, and the library's entries (``cad_server.engine.library``: a project's folder, a file opened, pinned or
 # built), each one named ``<state>/library.json#<section>/<id>``. A name ending ``.tmp`` is a write in flight
@@ -364,9 +364,9 @@ def engine_answers(top: str, door: str) -> bool:
     return found.stdout.strip() == "yes"
 
 
-# Where the developer keeps what their own cadgen registers, which no test may write (every file has
+# Where the developer keeps what their own cad registers, which no test may write (every file has
 # folders of its own): the state folder (``cad.engine.places.state_dir``, every version's data within)
-# and the ``cadgen`` command (``cad_server._internal.installations.proxy_path``), as this run's
+# and the ``cad`` command (``cad_server._internal.installations.proxy_path``), as this run's
 # environment names them and as the platform does where nothing names them; and the name this run's engines give their records
 # there (``places.NAME``: one engine a device, so one record).
 _PERSON_PLACES = (
@@ -383,9 +383,9 @@ _PERSON_PLACES = (
 
 
 def person_places(top: str) -> tuple[list[str], list[str], str]:
-    """The developer's own state folders and ``cadgen`` commands, and the name this run's engines
-    record themselves by there (``_PERSON_PLACES``), as cadgen names them. The run cannot start where
-    cadgen cannot say."""
+    """The developer's own state folders and ``cad`` commands, and the name this run's engines
+    record themselves by there (``_PERSON_PLACES``), as cad names them. The run cannot start where
+    cad cannot say."""
     found = _engine_python(top, _PERSON_PLACES)
     if found.returncode:
         raise SystemExit(f"unittest_files: cadgen cannot say where the developer's state is:\n{found.stderr}")
@@ -400,11 +400,11 @@ def _within(path: str, folders: list[str]) -> bool:
 
 
 def the_run_s(where: str, engine: str, top: str) -> bool:
-    """Whether what appeared at ``where`` says it is this run's cadgen's, not another one the
+    """Whether what appeared at ``where`` says it is this run's cad's, not another one the
     developer ran meanwhile: an engine's record named as this run's engines name theirs (``engine``),
     and the page token; an installation's record, or a library's entry, that names a folder of this
     run's -- its interpreter's environment, its temporary folder, the checkout (but ``models/``, which no
-    test reads, and the worktrees in ``.claude/``); the ``cadgen`` command, and anything that says
+    test reads, and the worktrees in ``.claude/``); the ``cad`` command, and anything that says
     nothing of itself."""
     library, _, entry = where.partition("#")
     folder, name = os.path.split(where)
@@ -552,8 +552,8 @@ def run_files(files: list[str], top: str, jobs: int, verbose: bool, print_weight
     durations: list[tuple[str, float]] = []
     failed_modules: list[str] = []
     unparsed: list[str] = []
-    # A test never writes where the developer's own cadgen keeps its state (``person_places``): what
-    # this run's cadgen writes there anyway (``the_run_s``) -- looked for as each file ends, and once
+    # A test never writes where the developer's own cad keeps its state (``person_places``): what
+    # this run's cad writes there anyway (``the_run_s``) -- looked for as each file ends, and once
     # more as the run does -- fails the run, named with the tests its files say were running then
     # (``OUTSIDE``), else with the files that were, and is left as it is.
     *places, engine = person_places(top)
@@ -615,7 +615,7 @@ def run_files(files: list[str], top: str, jobs: int, verbose: bool, print_weight
             futures = {}
             for index, path in enumerate(files):
                 # A state folder and a command folder of its own too: the library (its projects
-                # and Recents), the installations and the ``cadgen`` command are the
+                # and Recents), the installations and the ``cad`` command are the
                 # developer's, never a test's. Its state folder registers the file's interpreter as its
                 # current installation, as an installation registers itself: a client starts no engine
                 # with none.
@@ -684,8 +684,8 @@ def run_files(files: list[str], top: str, jobs: int, verbose: bool, print_weight
     if leaked:
         sys.stderr.write("a test started an engine where nothing named its folder, and left it running (stopped now):\n"
                          + "".join(f"  {where}\n" for where in leaked))
-    # On CI no cadgen but the tests' runs, so all that appeared is theirs; beside a developer's own,
-    # what says it is another cadgen's (``the_run_s``) is said and left alone.
+    # On CI no cad but the tests' runs, so all that appeared is theirs; beside a developer's own,
+    # what says it is another cad's (``the_run_s``) is said and left alone.
     appeared = sorted(set(outside) | set(seen_in))
     tests_wrote = [where for where in appeared if os.environ.get("CI") == "true" or the_run_s(where, engine, top)]
     if tests_wrote:

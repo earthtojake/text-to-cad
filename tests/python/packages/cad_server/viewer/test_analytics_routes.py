@@ -184,7 +184,7 @@ class ViewerAnalyticsTest(unittest.TestCase):
         crash = {"where": "page", "type": "TypeError", "handled": False,
                  "frames": [{"file": "index-Bx3k2.js", "function": "Kt", "line": 1, "column": 48213}]}
         for activity in ({"quickEdit": True}, {"crash": crash},
-                         {"crash": {**crash, "message": "reading 'secret'"}},  # not one cadgen would make: dropped
+                         {"crash": {**crash, "message": "reading 'secret'"}},  # not one cad would make: dropped
                          {"crash": {**crash, "where": "tool"}}):  # a page speaks only for a page
             self.assertEqual(self.request("POST", "/api/local/activity", activity)[0], 204)
         # A route that breaks for no reason its caller gave is the server's crash; a bad request is not.

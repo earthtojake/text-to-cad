@@ -1,4 +1,4 @@
-"""The engine's rename waits out a Windows handle about to close and nothing else, as cadgen's
+"""The engine's rename waits out a Windows handle about to close and nothing else, as cad's
 own does (``tests/python/packages/cad/test_atomic_replace.py`` holds that policy)."""
 
 from __future__ import annotations

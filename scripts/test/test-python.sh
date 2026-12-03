@@ -6,7 +6,7 @@ set -euo pipefail
 #   scripts/test/test-python.sh [--keep-going] [--select GROUP] [--print-weights] [PATH...]
 #
 # --select picks one group instead of all of them:
-#   cadgen   the packages' suites: the library's, the server's (the viewer backend included)
+#   packages the packages' suites: the library's, the server's (the viewer backend included)
 #            and the shim's (92% of the time)
 #   viewer   the viewer backend alone (tests/python/packages/cad_server/viewer)
 #   skills   every skill's suite
@@ -46,8 +46,8 @@ while [ "$#" -gt 0 ]; do
 done
 
 case "$SELECT" in
-  all|cadgen|viewer|skills) ;;
-  *) echo "test-python.sh: --select wants all|cadgen|viewer|skills, not '$SELECT'" >&2; exit 2 ;;
+  all|packages|viewer|skills) ;;
+  *) echo "test-python.sh: --select wants all|packages|viewer|skills, not '$SELECT'" >&2; exit 2 ;;
 esac
 
 failed_suites=()
@@ -76,7 +76,7 @@ cd "$REPO_ROOT"
 # runner that reaches every pull request. Windows matters most of all for the viewer: path
 # handling, locks, subprocesses and file URLs are precisely the class of bug that has only ever
 # shown up there.
-if [ "$SELECT" = "all" ] || [ "$SELECT" = "cadgen" ]; then
+if [ "$SELECT" = "all" ] || [ "$SELECT" = "packages" ]; then
   run_suite "cad (the library) Python tests" "tests/python/packages/cad" "${PACKAGE_SOURCES[@]}"
   run_suite "cad-server Python tests" "tests/python/packages/cad_server" "${PACKAGE_SOURCES[@]}"
   run_suite "cad-mcp (the shim) Python tests" "tests/python/packages/cad_mcp" "${PACKAGE_SOURCES[@]}"

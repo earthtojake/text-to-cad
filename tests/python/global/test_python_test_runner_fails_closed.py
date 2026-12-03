@@ -122,7 +122,7 @@ class PythonTestRunnerFailsClosed(unittest.TestCase):
                 stub.write_text(f"#!/usr/bin/env bash\nexit {code}\n", encoding="utf-8")
                 stub.chmod(0o755)
             hung, failed = (subprocess.run(
-                ["bash", str(REPO_ROOT / "scripts/test/test-python.sh"), "--keep-going", "--select", "cadgen"],
+                ["bash", str(REPO_ROOT / "scripts/test/test-python.sh"), "--keep-going", "--select", "packages"],
                 cwd=REPO_ROOT, env={**os.environ, "PYTHON_BIN": str(Path(tmp) / name), "CAD_TEST_JOBS": "1"},
                 capture_output=True, text=True, check=False) for name in ("hangs", "fails"))
         self.assertEqual(hung.returncode, 1, hung.stdout + hung.stderr)

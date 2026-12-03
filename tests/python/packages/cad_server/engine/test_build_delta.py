@@ -24,7 +24,7 @@ from tests.python.support.paths import add_sources
 SRC = add_sources()  # the three packages' sources, as PYTHONPATH names them
 
 # A row of ``COUNT`` 10 mm cubes, 20 mm apart, each with a hole of radius ``HOLE`` (none at 0) and
-# coloured ``COLOR`` (none when None); ``FAIL`` makes the body raise. cadgen is imported
+# coloured ``COLOR`` (none when None); ``FAIL`` makes the body raise. cad is imported
 # first, so its lazy kernel binds ``build123d``.
 SCRIPT = """
 import json

@@ -4,7 +4,7 @@
 #
 #   scripts/bundle/lib/snapshot_runtime.sh [OUT_DIR]   (default: tmp/bench/snapshot-page)
 #
-# Nothing cadgen ships loads it -- cadgen's snapshots are drawn by cad-occt's software renderer, and
+# Nothing cad ships loads it -- cad's snapshots are drawn by cad-occt's software renderer, and
 # the wheel does not carry this page. It is built from the same @cad/core entrypoint the viewer
 # uses, so its picture, driven in a headless Chromium, is the viewport's: one to set beside a
 # still by hand.

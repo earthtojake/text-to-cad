@@ -22,7 +22,7 @@ platform is not this. A command can fail on any import, and it says nothing
 about a module it cannot name the cause for.
 
 ``native_load_hint`` is the wider one, for a caller that knows the failed
-import was a native module cadgen itself needed. The engine's kernel processes
+import was a native module cad itself needed. The engine's kernel processes
 are one such case (``engine.serve.KernelProcessesUnavailable``): on Windows a
 pool needs ``_multiprocessing.pyd``, and a refused load of it once failed
 ``cad_show`` on a machine where every other module loaded. The cause has the

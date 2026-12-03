@@ -32,7 +32,7 @@ from typing import Any
 
 __all__ = ["NAMESPACE", "canonical", "check_name", "derived_id", "file_id", "is_id", "stamp"]
 
-# cadgen's namespace for derived ids: written once, never changed.
+# cad's namespace for derived ids: written once, never changed.
 NAMESPACE = uuid.UUID("ad198b15-841c-4d1f-81be-6aa78d2737c0")
 
 WINDOWS = sys.platform == "win32"

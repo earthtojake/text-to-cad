@@ -1,4 +1,4 @@
-"""No cadgen entry point restarts the interpreter to pin ``PYTHONHASHSEED``.
+"""No cad entry point restarts the interpreter to pin ``PYTHONHASHSEED``.
 
 There used to be one, and it cost a whole second interpreter on every cold
 drawing build. Drawing bytes were content-addressed while ezdxf's emitted order

@@ -1,6 +1,6 @@
 """What the library counts for telemetry, told to the server's telemetry where the server installed it.
 
-The library sends nothing and keeps nothing: a drawing made, and a mistake of cadgen's own code met making
+The library sends nothing and keeps nothing: a drawing made, and a mistake of cad's own code met making
 one, are handed to ``TELEMETRY`` -- the server's ``cad_server.analytics``, which its commands install here
 (``cad_server._internal.engine_telemetry.install``) -- and dropped where none is installed: a model's own
 process, in the CAD kernel environment, has only the library. Neither ever fails, nor changes, what it
@@ -16,7 +16,7 @@ TELEMETRY: Any = None
 
 
 def report(error: BaseException, where: str, **options: Any) -> None:
-    """A mistake of cadgen's own code, told to the server's telemetry (``analytics.report``). Never raises."""
+    """A mistake of cad's own code, told to the server's telemetry (``analytics.report``). Never raises."""
     if TELEMETRY is None:
         return
     try:

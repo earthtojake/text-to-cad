@@ -1592,7 +1592,7 @@ def _placed(structure: dict[str, Any], hit: Any, boxes: dict[str, Any]) -> dict[
 
 def _no_closure(path: Path) -> str:
     """Why a STEP holds no build closure: the format carries none (an xbf does, law 1), whoever wrote
-    it -- cadgen's own export among them -- and what to inspect instead."""
+    it -- cad's own export among them -- and what to inspect instead."""
     from cad.engine.said import COMMAND
 
     return (f"{path.name} holds no build closure: a STEP file carries none, only an .xbf does; inspect the model's "

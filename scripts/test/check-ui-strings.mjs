@@ -20,7 +20,7 @@
 // chords (`NON_LANGUAGE`). Anything else that must stay as written is one line of
 // `UI_STRINGS_ALLOWLIST` — a file, the text, and why — and a line that no longer matches anything
 // fails too, so the list never outlives what it excuses. An exception's message is no label: what
-// a viewer throws is a diagnostic, said as written, like cadgen's own words.
+// a viewer throws is a diagnostic, said as written, like cad's own words.
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';

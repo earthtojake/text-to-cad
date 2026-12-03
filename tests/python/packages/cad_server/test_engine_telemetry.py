@@ -1,6 +1,6 @@
 """The engine counted (``cad_server/_internal/engine_telemetry.py``): the daemon counts each model build it
 answers -- kind ``model``, how it ended, a failure only where the system or the machine caused it, its workers'
-health, cadgen's own crashes -- for the person who asked it; the server's observer of ``cad.engine.api``, which its
+health, cad's own crashes -- for the person who asked it; the server's observer of ``cad.engine.api``, which its
 commands append, counts each export and snapshot, never a build. Each is kept in the spool, and a command or the
 daemon starts the sender (``telemetry_send``, process ``cli``) when nothing has taken the spool for a window.
 Nothing is counted where the asker's environment says no, nor in a model's own process, which runs where only the
@@ -79,7 +79,7 @@ class EngineTelemetryTest(unittest.TestCase):
         self.assertEqual(reason({**model, "type": "ModuleNotFoundError"}), "missing_module")
         self.assertEqual(reason({**model, "type": "RuntimeError", "engine": True}), "export_error")  # a file it wrote
         self.assertEqual(reason(error(None, engine=True, refused=True)), "refused")
-        # A mistake in cadgen's own code, as its worker answered it: a bug, and a crash named cadgen's way.
+        # A mistake in cad's own code, as its worker answered it: a bug, and a crash named cad's way.
         from cad.engine import api
 
         lines, start = inspect.getsourcelines(api._heard)

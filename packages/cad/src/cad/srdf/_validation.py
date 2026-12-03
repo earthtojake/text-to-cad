@@ -5,7 +5,7 @@ state names links and joints that must exist in the paired URDF, with the right
 kinds and values. So validation is inherently cross-file, and the bulk of it is
 here rather than in :mod:`cad.srdf._source`, which only reads the SRDF itself.
 
-Lived in the srdf skill's cli.py until the validators moved into cadgen, where it
+Lived in the srdf skill's cli.py until the validators moved into cad, where it
 was ~600 lines of cross-validation wedged behind an argparse front end.
 """
 
@@ -83,10 +83,10 @@ def resolve_paired_urdf(robot_name: str, *, srdf_dir: Path, result: FindingsRepo
 
 
 def read_urdf_robot(urdf_path: Path, result: FindingsReport) -> dict[str, object] | None:
-    """Read the paired URDF through cadgen's real URDF reader.
+    """Read the paired URDF through cad's real URDF reader.
 
     This used to hand-parse <robot> here, because the skill-isolation rule meant the srdf
-    skill could not import the urdf skill's source module. Both live in cadgen now, so the
+    skill could not import the urdf skill's source module. Both live in cad now, so the
     duplicate is gone and SRDF validation sees exactly the URDF the URDF validator sees --
     including the tree, cycle and mimic checks the local copy only approximated.
 

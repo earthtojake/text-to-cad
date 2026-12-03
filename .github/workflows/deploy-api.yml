@@ -1,6 +1,6 @@
 name: Deploy API
 
-# Deploys api.texttocad.dev -- cadgen's version feed and its telemetry receiver (apps/api) -- to its
+# Deploys api.texttocad.dev -- cad's version feed and its telemetry receiver (apps/api) -- to its
 # own Vercel project, whenever main changes it. Nothing about it is tied to a release: the feed reads
 # PyPI and names a release once every file of it there is an hour old, unless the project holds it back
 # (CAD_HELD_RELEASES; apps/api/README.md), and the receiver reads every schema any release

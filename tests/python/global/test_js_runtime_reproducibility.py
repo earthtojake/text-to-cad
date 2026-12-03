@@ -25,9 +25,9 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parents[3]
 
 VIEWER_DIR = REPO_ROOT / "apps" / "web"
-# The resolver lives with the viewer client's bundle stage: the cadgen runtime
+# The resolver lives with the viewer client's bundle stage: the cad runtime
 # bundler builds the client into the wheel (--viewer), so it owns the choice.
-VIEWER_BUNDLER = REPO_ROOT / "scripts" / "bundle" / "cadgen-runtime.sh"
+VIEWER_BUNDLER = REPO_ROOT / "scripts" / "bundle" / "pages.sh"
 CADJS_RUNNER = REPO_ROOT / "packages" / "core" / "scripts" / "run-tests.mjs"
 TEST_RUNNERS = (
     CADJS_RUNNER,

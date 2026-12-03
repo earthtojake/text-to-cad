@@ -1,4 +1,4 @@
-"""Every rename cadgen makes retries the Windows errors that are worth retrying.
+"""Every rename cad makes retries the Windows errors that are worth retrying.
 
 A file is written to a temp file and renamed into place. On a Windows SMB share that rename can
 lose to ``WinError 32`` -- the redirector still holds the handle Python just closed (issue #241:

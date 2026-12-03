@@ -450,7 +450,7 @@ class TabServerTest(_Session):
                     self.assertIn("removed in cad 0.11.10", text["text"])
                     self.assertIn(command, text["text"])
                     self.assertNotIn("skill", text["text"])
-        # Counted as the caller's call naming no tool of cadgen's, never as the system's failure.
+        # Counted as the caller's call naming no tool of cad's, never as the system's failure.
         self.assertEqual({call.args for call in counted.call_args_list}, {("cad_unknown", False, "bad_request")})
         with self.assertRaisesRegex(RpcError, "unknown tool 'cad_render'") as refused:
             self.server.handle("tools/call", {"name": "cad_render", "arguments": {}}, context)
@@ -754,7 +754,7 @@ class TabServerTest(_Session):
         self.assertNotIn("Application Control", json.dumps(sent))
 
     def test_a_step_and_an_engine_document_are_shown_and_the_agent_is_told_so(self) -> None:
-        # The page draws both from what the cadgen engine serves of them (``cad_server.viewer.xbf``).
+        # The page draws both from what the cad engine serves of them (``cad_server.viewer.xbf``).
         tools = {tool["name"]: tool for tool in self.server.handle("tools/list", {}, None)["tools"]}
         self.assertIn("(XBF, STEP, STL, GLB, 3MF, DXF, URDF, SRDF, KiCad PCB, KiCad schematic)", tools["cad_open"]["description"])
         self.assertIn("(XBF, STEP, STL, GLB, 3MF, DXF, URDF, SRDF, KiCad PCB, KiCad schematic)", self.initialized["instructions"])

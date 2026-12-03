@@ -1,9 +1,9 @@
-"""Where cadgen's non-Python runtime assets live.
+"""Where cad's non-Python runtime assets live.
 
-cadgen serves JavaScript it does not write in Python: the viewer's built client
+cad serves JavaScript it does not write in Python: the viewer's built client
 (``cad viewer`` serves it) and the CAD app page (``cad-mcp`` serves it). They ship
 inside the distribution under ``cad_server/_runtime``, and can be pointed elsewhere for
-development. Nothing cadgen runs needs Node.
+development. Nothing cad runs needs Node.
 
 **Every resolver here is CALL-TIME.** Nothing at import time touches the filesystem: the
 viewer's long-lived server must import light, and a page that needs an asset asks for
@@ -11,7 +11,7 @@ it at the moment it needs it, with an actionable message if it is absent.
 
 In a source checkout the Viewer resolves to ``apps/web/dist``. An installed wheel has
 no source tree and falls through to its bundled ``_runtime`` copy: a checkout is the exact
-layout that builds cadgen (``checkout_root``), never a folder found above an installation.
+layout that builds cad (``checkout_root``), never a folder found above an installation.
 """
 
 from __future__ import annotations
@@ -46,7 +46,7 @@ def runtime_build_hint(path: Path | str, *, overridable: bool = True) -> str:
     message has to say which one this is. In a SOURCE CHECKOUT ``_runtime`` is built
     rather than committed -- nothing in the repository carries it, and a clone that has
     never bundled simply has no directory -- so the fix is to run the bundler. In an
-    INSTALLED cadgen the wheel carries it and its absence is a packaging regression, so
+    INSTALLED cad the wheel carries it and its absence is a packaging regression, so
     the fix is to reinstall.
     """
     if _in_source_checkout():
@@ -66,7 +66,7 @@ def runtime_build_hint(path: Path | str, *, overridable: bool = True) -> str:
 
 
 def checkout_root() -> Path | None:
-    """The repository this cadgen is imported out of, or None: only the exact layout that
+    """The repository this cad is imported out of, or None: only the exact layout that
     builds it -- this file at ``<root>/packages/cad/src/cad_server/assets.py``, with
     ``<root>/packages/core`` beside it. An installed wheel, wherever it sits, matches nothing
     here: no folder above an installation is ever taken for a checkout."""
@@ -80,7 +80,7 @@ def checkout_root() -> Path | None:
 
 
 def _in_source_checkout() -> bool:
-    """True when this cadgen is being imported out of the repository that builds it
+    """True when this cad is being imported out of the repository that builds it
     (``checkout_root``). A wheel matches nothing here.
     """
     return checkout_root() is not None

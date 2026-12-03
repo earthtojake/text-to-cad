@@ -1,7 +1,7 @@
 """The Python test runner (``scripts/test/unittest_files.py``): each file in an interpreter of its
 own, with an engine directory of its own, a viewer started there before it runs only where the file uses the
 viewer fixture (``cad viewer``'s own start: a command starts none), and a viewer the file left there stopped
-after it; a test that writes where the developer's own cadgen keeps its state fails the run, by name."""
+after it; a test that writes where the developer's own cad keeps its state fails the run, by name."""
 
 from __future__ import annotations
 
@@ -87,7 +87,7 @@ class PythonTestRunnerIsolation(unittest.TestCase):
         self.assertNotEqual(engines[0], engines[1])
         self.assertEqual(Path(engines[0]).parent, Path(engines[1]).parent)
         self.assertFalse(Path(engines[0]).parent.exists(), "the run's folder goes with it")
-        # Never the developer's 0.7 store, library, installations or ``cadgen`` command.
+        # Never the developer's 0.7 store, library, installations or ``cad`` command.
         for name in ("CAD_CACHE_DIR", "CAD_STATE_DIR", "CAD_LAUNCHER_DIR"):
             folders = [env[name] for _argv, env in calls]
             self.assertEqual([Path(folder).parent for folder in folders], [Path(engine).parent for engine in engines])
@@ -156,7 +156,7 @@ class DefaultEngineGuard(unittest.TestCase):
 
 
 class PersonStateGuard(unittest.TestCase):
-    """A test never writes where the developer's own cadgen keeps its state: what appears there
+    """A test never writes where the developer's own cad keeps its state: what appears there
     during the run fails it, named with the test running then, else with the file that just ended."""
 
     def test_a_file_a_test_adds_to_the_developer_s_library_fails_the_run_by_the_test_s_name(self):

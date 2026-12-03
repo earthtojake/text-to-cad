@@ -227,7 +227,7 @@ class Manifest(unittest.TestCase):
                        "cad_server.cli.serve",
                        "cad_server.cli.orcaslicer"):
             with self.subTest(module=module), self.assertRaises(ModuleNotFoundError), warnings.catch_warnings():
-                warnings.simplefilter("ignore", FutureWarning)  # cadgen's deprecation, not this test's subject
+                warnings.simplefilter("ignore", FutureWarning)  # cad's deprecation, not this test's subject
                 importlib.import_module(module)
 
     def _dispatch(self, *argv: str) -> tuple[int, str, str]:

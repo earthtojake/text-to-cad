@@ -24,7 +24,7 @@ LOCALES: tuple[str, ...] = ("en", "zh-CN", "zh-TW", "ja", "ko", "tr")
 
 def read(*, path: Path | None = None) -> dict[str, str | None]:
     """The person's language (``{"locale": "zh-CN"}``), or ``{"locale": None}`` for Automatic. A
-    settings file that cannot be read now, or a locale this cadgen does not speak, reads as
+    settings file that cannot be read now, or a locale this cad does not speak, reads as
     Automatic."""
     try:
         kept = read_section(SECTION, path=path)

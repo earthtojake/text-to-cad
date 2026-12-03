@@ -83,7 +83,7 @@ class KernelLoadHintTest(unittest.TestCase):
             self.assertIsNone(kernel_load_hint(_import_error(REFUSED)))
 
     def test_the_wider_hint_names_any_refused_native_module_and_keeps_ocp_s(self) -> None:
-        # For a native module cadgen itself needed (the engine's pool needs _multiprocessing.pyd).
+        # For a native module cad itself needed (the engine's pool needs _multiprocessing.pyd).
         refused = _import_error("DLL load failed while importing _multiprocessing: Access is denied.", "_multiprocessing")
         text = "\n".join(native_load_hint(refused, platform="win32") or ())
         self.assertIn("_multiprocessing", text)

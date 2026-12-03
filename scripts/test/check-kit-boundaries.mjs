@@ -201,7 +201,7 @@ export function checkViewFrame(repo, { frame = VIEW_FRAME, parts = VIEW_FRAME_PA
 // ONE SCENE BUILDER PER FILE FAMILY, TWO CALLERS. The OCCT parity bench's headless page
 // (`HEADLESS_SCENE`) and the viewer's renderer for a family draw that family's files with
 // the same core module: the same loader, the same builder, the same look and the same
-// player (a robot's pose is cadgen's articulation, played by `common/articulation.js` in
+// player (a robot's pose is cad's articulation, played by `common/articulation.js` in
 // both). So each shared piece is imported by BOTH from ONE module, is defined
 // nowhere else, and the headless render path imports no mesh flattener of its own — a
 // still that drew a GLB, a mesh or a robot its own way is exactly what this stops.

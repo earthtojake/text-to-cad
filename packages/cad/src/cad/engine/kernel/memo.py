@@ -119,7 +119,7 @@ answer; its answer is kept on the first shape's record (``_Made.answers``), for 
 the memo holds that shape, and handed back, as a new object, when the same key is asked of
 the very same TShapes (``_ask``, ``_analyse``). A query of a shape no operation made, or
 with an argument no key names, runs and keeps nothing; with the memo off every query runs.
-Its own kernel calls are cadgen's, so a run's trace is the same whether it was answered or
+Its own kernel calls are cad's, so a run's trace is the same whether it was answered or
 ran. An OCCT analysis the memo answered has not run: anything asked of it but the answers
 kept runs it first, as it was given then (``_materialize``).
 
@@ -890,7 +890,7 @@ def _answer(made: _Made, key: tuple, others: tuple, kept: Any) -> None:
 
 
 def _queried(state: "_Run", compute: Callable[[], Any]) -> Any:
-    """``compute()``, a query run: its own kernel calls are cadgen's, no feature and no
+    """``compute()``, a query run: its own kernel calls are cad's, no feature and no
     entry (``_decoding``), so a run's trace is the same whether its queries ran or were
     answered."""
     _STATS["queries_run"] += 1
@@ -2966,7 +2966,7 @@ def _hit(state: _Run, entry: "_Entry", kind: str, function: Any, args: tuple, kw
 
 
 def _decoding(decode: Callable[[], Any], state: _Run) -> Any:
-    """``decode()``, its own kernel calls cadgen's: none is a feature or an entry."""
+    """``decode()``, its own kernel calls cad's: none is a feature or an entry."""
     state.depth += 1
     try:
         return decode()

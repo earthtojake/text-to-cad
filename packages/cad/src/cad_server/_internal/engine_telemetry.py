@@ -1,6 +1,6 @@
 """The engine's verbs, and the model builds the workers ran, counted for telemetry (``cad_server/analytics.py``).
 
-The engine counts nothing and imports nothing of cadgen (its law 3). After each build, export and
+The engine counts nothing and imports nothing of cad (its law 3). After each build, export and
 snapshot it calls the functions in ``cad.engine.api.observers`` with a plain dict of what the verb
 did (``api._facts``). ``observe`` is the server's: appended by the server's commands (``install``: the
 ``cad`` command, the engine's own) the moment the engine's verbs are imported, never sooner, so a
@@ -30,8 +30,8 @@ events (``analytics.EVENTS``):
   ``declared_mesh``, a model's ``drawing``) are usage, not CAD failing, and are not counted;
 - ``health``: a warm worker started for a build, an export or a snapshot, one that died under the work, one
   retired over its memory cap after it -- each told by the one answer it came with, so counted once;
-- ``exception``: a mistake in cadgen's own code a worker answered with, or a file it could not write
-  failed for (``analytics.told_signature``, where ``build``); one raised here, when no ``cadgen``
+- ``exception``: a mistake in cad's own code a worker answered with, or a file it could not write
+  failed for (``analytics.told_signature``, where ``build``); one raised here, when no ``cad``
   command runs this process to report it (where ``command``, as the command's own report says it); a
   worker that died, its exit status (``analytics.died``); and the kernel environment a build, an
   export or a snapshot found could not be made, once per making that failed (``first_report``).
@@ -229,7 +229,7 @@ def _snapshot_failure(facts: dict[str, Any], error: dict[str, Any] | None, outco
     """Why a snapshot failed (``analytics.SNAPSHOT_FAILURES``), decided of the error the verb told: the model it
     draws did not build (``input_error``); a request refused, or a file not there (``bad_request``, ``no_file``); a
     failure its type names (``analytics.FAILED_TYPES``: no kernel process the engine could start, ``no_kernel``,
-    wherever it was raised -- this process, or a worker's traceback); cadgen's mistake (``bug``); a time, a memory or a file run out; else the picture was not
+    wherever it was raised -- this process, or a worker's traceback); cad's mistake (``bug``); a time, a memory or a file run out; else the picture was not
     drawn (``render_error``)."""
     from cad_server import analytics
 

@@ -1,19 +1,19 @@
 """Structural invariants for ``cad_server.viewer``.
 
-The viewer server is part of cadgen, so cadgen's own modules are fair game. What
+The viewer server is part of cad, so cad's own modules are fair game. What
 must never happen is the CAD KERNEL loading into the server:
 
 * ``cad viewer`` has to start in the time ``cad --help`` does. An OCP or
   build123d import at module scope anywhere in the package costs seconds and
   ~300MB before the first request.
 * The long-lived server must not hold a kernel it never uses. A STEP or an
-  ``.xbf`` is read, meshed and measured by the cadgen engine, in its daemon and
+  ``.xbf`` is read, meshed and measured by the cad engine, in its daemon and
   the processes it starts (``documents.py`` dispatches directly to its
   HTTP); no viewer module names a build entry point.
 
 Both are checked twice: on the AST (so the offender is named by file and line)
 and on ``sys.modules`` after importing the package (so a kernel import that
-hides behind a helper cadgen module is still caught).
+hides behind a helper cad module is still caught).
 """
 
 from __future__ import annotations
@@ -29,7 +29,7 @@ import cad_server.viewer
 
 PACKAGE_DIR = Path(cad_server.viewer.__file__).resolve().parent
 
-# The kernel and its wrappers. ezdxf and shapely are cadgen dependencies too,
+# The kernel and its wrappers. ezdxf and shapely are cad dependencies too,
 # but they are cheap and not what this fence is about; the kernel is.
 KERNEL_ROOTS = frozenset({"OCP", "build123d", "cadquery"})
 

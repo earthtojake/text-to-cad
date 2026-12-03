@@ -325,7 +325,7 @@ class PreviousTest(unittest.TestCase):
         first = self.cold()
         writer = document._writer().encode()
         release = previous.version().encode()
-        # Another cadgen release in the writer's words: information, as in the closure; the file
+        # Another cad release in the writer's words: information, as in the closure; the file
         # is taken.
         other_release = writer.replace(b"(cadgen " + release, b"(cadgen " + b"9" * len(release))
         self.restart()

@@ -58,7 +58,7 @@ const args = parseArgs(process.argv.slice(2));
 const diagnosticDir = args.out || process.env.VIEWER_TEST_DIAGNOSTICS_DIR || "";
 const root = path.resolve(args.dir || ".");
 // One fixture per LOAD PATH: a mesh, a 2D drawing, a robot description, and the two
-// documents the cadgen engine serves -- a STEP and an engine document (.xbf) -- read through
+// documents the cad engine serves -- a STEP and an engine document (.xbf) -- read through
 // the viewer and drawn by one renderer.
 const fixtures = [
   // `tools` is the file's own tool strip; unavailable tools are hidden. A `threeD` view has the navbar's Display
@@ -71,7 +71,7 @@ const fixtures = [
   // drawn by the view core in the page as a kernel document is read (`drawn`).
   { format: "dxf", file: "smoke.dxf", parts: false, drawn: true, tools: ["Select", "Draw", "Measure"], sections: ["Layers"], threeD: false, minCoverage: 0.003 },
   { format: "urdf", file: "smoke.urdf", parts: false, tools: ["Select", "Draw", "Measure", "Clip"], sections: ["Links"], threeD: true },
-  // A cadgen engine document: its .xbf served by the engine, read by the view core in the page, and picked,
+  // A cad engine document: its .xbf served by the engine, read by the view core in the page, and picked,
   // measured and laid out as a STEP's is, with a STEP's pick menus on Select's and Measure's chevrons.
   { format: "xbf", file: "smoke.xbf", parts: true, kernel: true,
     tools: ["Select", "Filter: everything", "Draw", "Measure", "Measure filter: everything", "Clip"], sections: ["Model"], threeD: true },
@@ -149,7 +149,7 @@ async function newPage() {
         errors.push(`a relative file reached ${parsed.pathname}: ${file}`);
       }
     }
-    // The page reads its own origin alone: a document the cadgen engine serves is read through
+    // The page reads its own origin alone: a document the cad engine serves is read through
     // the page's own origin (`/api/...`), never from the engine's own port.
     if (["http:", "https:"].includes(parsed.protocol) && parsed.origin !== viewerOrigin) {
       errors.push(`a request to another origin: ${request.method()} ${url} (${request.resourceType()})`);

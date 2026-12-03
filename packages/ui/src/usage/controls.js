@@ -65,7 +65,7 @@ export const CONTROLS = Object.freeze(/** @type {const} */ ([
   'preview_floor_finish', 'preview_reset',
   // A model's routines (the playbar, in the tools view and Preview), and its Position.
   'animation_play', 'animation_clip', 'animation_speed', 'animation_loop',
-  // Autoplay, gone: kept so the page, cadgen and the receiver stay one list (released clients still send it).
+  // Autoplay, gone: kept so the page, cad and the receiver stay one list (released clients still send it).
   'animation_autoplay', 'animation_release',
   'position_joint', 'position_preset', 'position_reset', 'position_knob',
   // A model's Params tab: on screen (a control that stays on, its seconds counted), a preview of other values built,

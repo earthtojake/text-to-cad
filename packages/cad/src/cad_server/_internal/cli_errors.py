@@ -18,10 +18,10 @@ usage errors through it, and ``wants_json`` is the one reading of a command line
 unknown command, a crash past every command's own report).
 
 **The compact report.** A generated command's verb that raises would otherwise reach the interpreter as
-a long traceback whose one useful line -- the exception -- comes last, under the launcher's and cadgen's
+a long traceback whose one useful line -- the exception -- comes last, under the launcher's and cad's
 frames. What a caller needs is the failure and where it was raised, so that is what is printed without
 ``--json`` (``report_cli_error``). ``--verbose`` still prints the full traceback: when the fault IS in
-cadgen, the internal frames are the point.
+cad, the internal frames are the point.
 """
 
 from __future__ import annotations
@@ -206,7 +206,7 @@ def report_cli_error(
 ) -> int:
     """Print ``exc`` as a CLI failure and return the exit code (always 1).
 
-    Under ``verbose`` this is the raw traceback, unchanged -- a cadgen bug needs its own
+    Under ``verbose`` this is the raw traceback, unchanged -- a cad bug needs its own
     frames. Otherwise it is the exception and the frame that raised it.
 
     ``verbose_hint`` is whether the caller ACCEPTS ``--verbose``: a command whose

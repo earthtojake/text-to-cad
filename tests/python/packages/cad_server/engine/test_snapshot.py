@@ -756,7 +756,7 @@ class SnapshotTest(unittest.TestCase):
                              height=150, daemon=False)
         self.assertEqual((drawn.width, drawn.height), (200, 150))
         self.drawn(folder / "stand.png", (200, 150))
-        # The importing program's own bytecode of stand.py (``_model``: Python's import) is not cadgen's.
+        # The importing program's own bytecode of stand.py (``_model``: Python's import) is not cad's.
         self.assertEqual(sorted(path.name for path in folder.rglob("*") if path.is_file() and "__pycache__" not in path.parts),
                          ["stand.glb", "stand.png", "stand.py"])
 

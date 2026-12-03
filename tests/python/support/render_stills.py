@@ -1,4 +1,4 @@
-"""What the tests of cadgen's stills share (``tests/python/packages/cad/engine/test_render*.py``, and the
+"""What the tests of cad's stills share (``tests/python/packages/cad/engine/test_render*.py``, and the
 server's snapshot tests): the picture size, the material fixture, a document built and served in this process,
 and a picture read and matched against another."""
 

@@ -115,10 +115,10 @@ export function robotVisualParts(robot, meshesByUrl) {
 // occurrence token the node carries (`o:4b1f9e2a7c03`). Those are identity, not something
 // a person wrote, and an inventory of them is noise -- so they are what this rejects.
 //
-// It is NOT "the name equals the id". cadgen's own GLB writer stamps each node's
+// It is NOT "the name equals the id". cad's own GLB writer stamps each node's
 // cadOccurrenceId extra with the node's authored name, so every part of every GLB this
 // repo writes arrives with name === id === occurrenceId (`elbow_pitch_link:color0`).
-// Reading that as "unnamed" left a robot built from cadgen meshes with no components at
+// Reading that as "unnamed" left a robot built from cad meshes with no components at
 // all, which is every robot in the corpus.
 const SYNTHETIC_OBJECT_NAME = /^(?:[a-z0-9]+:\d+|o:[0-9a-f]{12}|(?:mesh|node)_\d+(?:_\d+)*)$/i;
 

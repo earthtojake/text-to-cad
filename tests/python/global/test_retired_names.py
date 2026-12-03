@@ -19,7 +19,7 @@ REPO = Path(__file__).resolve().parents[3]
 
 #: name -> (its pattern, the paths allowed to spell it).
 RETIRED: dict[str, tuple[str, tuple[str, ...]]] = {
-    "cadgen in scripts, selectors and test names": (r"cadgen-runtime|--select[ =]cadgen|test_cadgen_python_floor", ("",)),
+    "cadgen in scripts, selectors and test names": (r"cadgen-runtime|--select[ =]cadgen|test_cadgen_python_floor", ()),
     "cad_server": (r"(?<![\w])cad_server(?![\w])", ("",)),
     "cad_mcp": (r"(?<![\w])cad_mcp(?![\w])", ("",)),
     "cad.engine": (r"(?<![\w.])cad[./]engine(?![\w])", ("",)),

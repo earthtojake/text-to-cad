@@ -1,4 +1,4 @@
-"""Every `python -m`-invokable cadgen CLI module must actually run when invoked.
+"""Every `python -m`-invokable cad CLI module must actually run when invoked.
 
 A module that defines a top-level ``main()`` but has no ``__main__`` guard
 exits 0 silently under ``python -m`` — the caller gets a success code and no

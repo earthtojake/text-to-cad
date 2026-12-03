@@ -1,4 +1,4 @@
-"""cadgen's engine: models built in a warm worker, kept as XCAF documents.
+"""cad's engine: models built in a warm worker, kept as XCAF documents.
 
 A model is a parameterless function returning a build123d shape::
 

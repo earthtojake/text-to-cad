@@ -3,7 +3,7 @@
 ``packages/cad/src/cad_server/_runtime`` is built, never committed, so the ordinary state
 of a fresh clone is that it does not exist. Every failure downstream of that is opaque --
 a page 404ing on its own script -- so what reaches for it answers with the fix instead,
-and the fix differs by where cadgen is running from: a checkout builds, an installation
+and the fix differs by where cad is running from: a checkout builds, an installation
 reinstalls.
 
 The assertion is on the ACTIONABLE half of the message, not its wording: what must never
@@ -63,7 +63,7 @@ class ExplicitRuntimeAssets(unittest.TestCase):
 
     def test_an_installation_never_takes_a_folder_above_it_for_a_checkout(self):
         # A wheel installed under any folder (a venv inside some project, a tool directory): an
-        # apps/web or apps/mcp build in a folder above it is not this cadgen's, and is never served.
+        # apps/web or apps/mcp build in a folder above it is not this cad's, and is never served.
         from cad_server.mcp import ui
 
         with tempfile.TemporaryDirectory() as tmp:

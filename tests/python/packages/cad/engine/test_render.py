@@ -1,4 +1,4 @@
-"""cadgen's stills as a document held and drawn (`engine/render/service.py`'s `Held`, by the software renderer):
+"""cad's stills as a document held and drawn (`engine/render/service.py`'s `Held`, by the software renderer):
 the authored camera, the modes' rules, refusals, Preview's studio, and a new version that keeps what it shares
 with the last. The golden pictures of the material fixture (`render_golden/*.png`, which `ROWS` names) are
 `test_render_software.py`'s, as is Clip's cap; each material reaching a face's draw is

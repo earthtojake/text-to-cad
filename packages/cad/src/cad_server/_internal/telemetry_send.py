@@ -92,7 +92,7 @@ def start_now(path: Path | None = None, *, now: float | None = None,
 
 
 def _oldest(spool: Path) -> float | None:
-    """When the spool's oldest line was kept (its ``at``; the file's time for a line an older cadgen kept with
+    """When the spool's oldest line was kept (its ``at``; the file's time for a line an older cad kept with
     none), or ``None`` for no spool."""
     import json
 

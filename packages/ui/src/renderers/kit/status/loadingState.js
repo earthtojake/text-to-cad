@@ -5,13 +5,13 @@ function stageFraction(progress) {
   return progressFraction(progress);
 }
 
-// A file cadgen is importing: the compile that reads its bytes, whose phases cadgen labels
+// A file cad is importing: the compile that reads its bytes, whose phases cad labels
 // as importing. The word a CAD user knows from opening a file anywhere else.
 function importing(hint) {
   return /\bcompil|\bimport/.test(hint);
 }
 
-// The phases a cadgen build once reported before the engine's progress event (below); the page emits
+// The phases a cad build once reported before the engine's progress event (below); the page emits
 // none of them.
 const BUILD_PHASES = new Set(["load", "body", "names", "document", "write", "generate", "package", "components", "finalize", "mesh"]);
 
@@ -35,7 +35,7 @@ export function loadingProgress(progress, { finding = false, preparing = false }
     : importing(hint) ? "Importing model"
     // A model script running: every phase of its build, the parts it stores included.
     : BUILD_PHASES.has(phase) ? "Building model"
-    // cadgen is meshing parts the store did not hold (a cold open); a warm open only reads them.
+    // cad is meshing parts the store did not hold (a cold open); a warm open only reads them.
     : phase === "meshing" ? "Meshing parts"
     : phase === "read" ? "Reading model"
     : /geometry|mesh|surface|tessellat/.test(hint) ? "Loading geometry"

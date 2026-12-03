@@ -87,7 +87,7 @@ def tearDownModule() -> None:
 
 def _env() -> dict[str, str]:
     # Point the child at THIS checkout's source so the contract is tested against the code
-    # under review, not against whatever cadgen the interpreter happens to have (in a
+    # under review, not against whatever cad the interpreter happens to have (in a
     # worktree, that is another branch's).
     env = dict(os.environ)
     env["PYTHONPATH"] = os.pathsep.join([SOURCE_PATH, *filter(None, [WATCHED.get("PYTHONPATH"), env.get("PYTHONPATH")])])
@@ -115,7 +115,7 @@ ROBOT_URDF = """<?xml version="1.0"?>
 
 
 def run(*args: str) -> subprocess.CompletedProcess:
-    # Every verb lives behind the one cadgen front door.
+    # Every verb lives behind the one cad front door.
     return subprocess.run([sys.executable, "-m", "cad_server.cli", *args], cwd=REPO, capture_output=True, text=True,
                           encoding="utf-8", check=False, env=_env())
 

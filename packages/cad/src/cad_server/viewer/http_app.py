@@ -1533,7 +1533,7 @@ class CadApp:
     def _consent(self, share=None) -> dict:
         """The app menu's Share anonymous usage data toggle: whether usage stats are shared (``share``,
         the key a change names too) and why, and, from the person's click, their answer, which changes it whenever. Nothing asks: telemetry is on by default once a
-        ``cadgen`` command has said so (``cad_server/analytics.py``)."""
+        ``cad`` command has said so (``cad_server/analytics.py``)."""
         from cad_server.analytics import PRIVACY_URL
 
         changed = self.analytics.choose(share, by=self.consent_by) if isinstance(share, bool) else None

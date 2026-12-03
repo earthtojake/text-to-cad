@@ -5,7 +5,7 @@ A **feature** is one call of a patched kernel construction (``kernel_memo``)
 made from the model's own code: the operation, the innermost first-party
 frame that called it (the file, relative to the model's folder, the line and
 the enclosing function) and the features that made the shapes it was given. A
-call with no first-party frame on the stack is cadgen's own and is not a
+call with no first-party frame on the stack is cad's own and is not a
 feature; a call nested inside another feature's operation belongs to that
 feature. A feature is named by the author's name for its result, within a part,
 among the features the part descends from -- those that made it and, transitively,
@@ -197,7 +197,7 @@ VERTEX, EDGE, FACE = 0, 1, 2
 _HERE = Path(__file__).resolve().parent
 # A kernel call reached through the engine's own machinery before any model frame
 # (a file it reads, a document it builds) is the engine's, not the model's: no
-# feature. The rest of cadgen, a library a model may call, counts as build123d does.
+# feature. The rest of cad, a library a model may call, counts as build123d does.
 _ENGINE = _HERE.parent
 _OWN = (_ENGINE,)
 # The functions a model calls (``cad.engine.model``: its decorators, ``read_step``,
@@ -493,7 +493,7 @@ class Trace:
         function, assignment, assigner)``, the file relative to the model's folder, the
         assignment the call runs in (``_execution``: which execution of the statement and
         the names it assigns), or None, and the caller that assignment is made in, when it
-        is not the frame's own (``_returned``), or None; None when the call is cadgen's own
+        is not the frame's own (``_returned``), or None; None when the call is cad's own
         (one of its internal frames comes first) or no model code is on the stack."""
         frame = sys._getframe(1)
         below = None
@@ -517,7 +517,7 @@ class Trace:
 
     def called_by_model(self) -> bool:
         """Whether the call being made is the model's own, as ``frame`` tells it -- the
-        innermost first-party frame of the stack is the model's, not cadgen's -- with nothing
+        innermost first-party frame of the stack is the model's, not cad's -- with nothing
         recorded of the statement it runs in."""
         frame = sys._getframe(1)
         while frame is not None:
@@ -2155,8 +2155,8 @@ def _lowers(explorer: Any, elements: Any, named: Callable[[int, int], bool], kin
 
 
 def _classify(filename: str) -> str:
-    """``"model"`` for first-party source, ``"own"`` for cadgen's internal
-    frames, ``"other"`` for everything skipped (build123d, cadgen's public
+    """``"model"`` for first-party source, ``"own"`` for cad's internal
+    frames, ``"other"`` for everything skipped (build123d, cad's public
     helpers, the memo itself, the standard library)."""
     if not filename or filename.startswith("<"):
         return "other"
@@ -2174,7 +2174,7 @@ def _classify(filename: str) -> str:
 @functools.lru_cache(maxsize=65536)
 def _first_party(path: Path) -> bool:
     """A ``.py`` file of the model's own: not the standard library, not an installed
-    package, not cadgen (a library a model calls counts as build123d does)."""
+    package, not cad (a library a model calls counts as build123d does)."""
     return path.suffix == ".py" and not any(root == path or root in path.parents for root in _library_roots())
 
 
@@ -2191,7 +2191,7 @@ def first_party_file(filename: str) -> bool:
 
 @functools.cache
 def _library_roots() -> tuple[Path, ...]:
-    """The folders whose ``.py`` files are libraries, never a model's: cadgen's, this interpreter's
+    """The folders whose ``.py`` files are libraries, never a model's: cad's, this interpreter's
     standard library and installed packages (``sysconfig``'s, its own and its base interpreter's,
     and ``site``'s), and every installed-packages folder or archive on the module search path. Never
     a whole environment: a project may live inside its own virtual environment's folder (``python

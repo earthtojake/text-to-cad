@@ -3,7 +3,7 @@
 ``cad_server/_internal/open_in_blender.py`` is not run by our Python: ``apps.open_file`` starts a person's own
 Blender with it (``--python``), so it runs on whatever Python that Blender bundles, with nothing of cad's installed.
 It says it supports Blender 2.80 and later, and 2.80 bundles Python 3.7 (2.93 and 3.0: 3.9). The packages' own floor
-(``test_cadgen_python_floor_syntax.py``, read from ``requires-python``) is not this file's, and a file can parse on
+(``test_python_floor_syntax.py``, read from ``requires-python``) is not this file's, and a file can parse on
 an old grammar yet die there at import: ``def f(x: str | None)`` is valid syntax on 3.7 and a TypeError on 3.9 when
 the function is defined. So, for this one file:
 

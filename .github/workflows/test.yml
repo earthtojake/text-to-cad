@@ -255,7 +255,7 @@ jobs:
           # TESTS is a space-separated list of repo paths: split on purpose.
           # shellcheck disable=SC2086
           xvfb-run -a -s "-screen 0 1920x1080x24 +extension GLX" \
-            scripts/test/test-python.sh --select cadgen $TESTS
+            scripts/test/test-python.sh --select packages $TESTS
 
       - name: Run the packages' suites
         env:
@@ -264,7 +264,7 @@ jobs:
         run: |
           # shellcheck disable=SC2086
           xvfb-run -a -s "-screen 0 1920x1080x24 +extension GLX" \
-            scripts/test/test-python.sh --select cadgen --print-weights $TESTS
+            scripts/test/test-python.sh --select packages --print-weights $TESTS
 
   # Why Windows runs at all: four of five user-reported bugs in one stretch were Windows-only
   # (#260, #266, #267, #269) and every one passed CI -- the coverage existed, the runner did
@@ -322,7 +322,7 @@ jobs:
           TESTS: ${{ needs.changes.outputs.changed_tests }}
         run: |
           # shellcheck disable=SC2086
-          scripts/test/test-python.sh --keep-going --select cadgen $TESTS
+          scripts/test/test-python.sh --keep-going --select packages $TESTS
         shell: bash
 
       # --keep-going: report every failing suite in one round trip rather than one per
@@ -333,7 +333,7 @@ jobs:
           CAD_TEST_SHARD: ${{ matrix.shard }}
         run: |
           # shellcheck disable=SC2086
-          scripts/test/test-python.sh --keep-going --select cadgen --print-weights $TESTS
+          scripts/test/test-python.sh --keep-going --select packages --print-weights $TESTS
         shell: bash
 
   # ---- release tier: a full run, or a change to the thing itself ---------------------------------

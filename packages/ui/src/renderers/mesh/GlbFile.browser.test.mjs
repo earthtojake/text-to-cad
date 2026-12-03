@@ -11,7 +11,7 @@ import { pressInPreview } from '../harness/preview.mjs';
 import { chromium } from 'playwright';
 import { PNG } from 'pngjs';
 
-// Fixtures, served from memory: cadgen's exports of two boxes with authored colours (core's
+// Fixtures, served from memory: cad's exports of two boxes with authored colours (core's
 // `lib/render/fixtures`), static and with the clip that slides one of them from its rest pose,
 // a GLB with no node and one whose triangle's buffer is a file beside it, made here, and bytes that are not a GLB at all.
 const CORE_FIXTURES = join(dirname(createRequire(import.meta.url).resolve('@cad/core/lib/render/glbMeshData.js')), 'fixtures');

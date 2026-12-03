@@ -1,8 +1,8 @@
-"""The URDF/SRDF VALIDATION family in cadgen must stay stdlib-pure.
+"""The URDF/SRDF VALIDATION family in cad must stay stdlib-pure.
 
 These modules are deliberately extraction-ready: robot-description validation is a
 text/XML problem, not a CAD-kernel problem, and keeping the family free of
-OCP/build123d/numpy is what preserves the option of breaking it back out of cadgen
+OCP/build123d/numpy is what preserves the option of breaking it back out of cad
 (or running it in an environment without the heavy dependency set). A heavy import
 added in passing would silently destroy that property — every suite would still
 pass, because the test environment has the kernel installed.
