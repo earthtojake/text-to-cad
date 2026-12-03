@@ -37,6 +37,7 @@ from typing import Any
 import xml.etree.ElementTree as ET
 
 import numpy as np
+from cad.engine.arithmetic import matmul
 from cad.engine.said import plain, quoted
 
 __all__ = ["Model", "ThreeMfError", "read_3mf"]
@@ -367,7 +368,7 @@ def read_3mf(path: Path) -> Model:
                 target = _attribute(component, "path")
                 part = posixpath.normpath(posixpath.join(posixpath.dirname("/" + name), target)).lstrip("/") \
                     if target else name
-                place(part, str(component.get("objectid")), matrix @ _transform(str(component.get("transform") or "")),
+                place(part, str(component.get("objectid")), matmul(matrix, _transform(str(component.get("transform") or ""))),
                       (*at, index), (*trail, (name, ident)))
 
         resources(start)

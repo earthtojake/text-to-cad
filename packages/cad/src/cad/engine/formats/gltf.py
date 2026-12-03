@@ -32,6 +32,8 @@ from typing import Any
 
 import numpy as np
 
+from cad.engine.arithmetic import matmul
+
 # The container's constants as the engine's GLB writer declares them.
 from cad.engine.export.glb import BIN_CHUNK, JSON_CHUNK, MAGIC
 
@@ -177,6 +179,13 @@ def _local(node: dict[str, Any]) -> np.ndarray:
     return matrix
 
 
+def _determinant(matrix: np.ndarray) -> float:
+    """The determinant of a 4x4's upper 3x3, by cofactors along its first row: a plain product and sum, the same on
+    every computer (``arithmetic``), where LAPACK's is its CPU's."""
+    (a, b, c), (d, e, f), (g, h, i) = (row[:3] for row in np.asarray(matrix, float)[:3].tolist())
+    return a * (e * i - f * h) - b * (d * i - f * g) + c * (d * h - e * g)
+
+
 def _triangles(mode: int, corners: np.ndarray) -> np.ndarray:
     """A primitive's indices as triangles: a list (4), a strip (5) or a fan (6)."""
     if mode == 4:
@@ -304,7 +313,7 @@ def _read(path: Path, gltf: dict[str, Any], buffers: list[bytes]) -> Read:
     meshes = gltf.get("meshes") or []
     materials = [material_of(entry or {}) for entry in gltf.get("materials") or []]
     z_up = any(str(((node or {}).get("extras") or {}).get("cadUpAxis") or "").lower() == "z" for node in nodes)
-    frame = _MILLIMETRES if z_up else _Z_UP @ _MILLIMETRES
+    frame = _MILLIMETRES if z_up else matmul(_Z_UP, _MILLIMETRES)
     scenes = gltf.get("scenes") or []
     if scenes:
         roots = list((scenes[int(gltf.get("scene", 0))] or {}).get("nodes") or [])
@@ -367,7 +376,7 @@ def _read(path: Path, gltf: dict[str, Any], buffers: list[bytes]) -> Read:
         if visited > MAX_OCCURRENCES:
             raise GltfError(f"{path.name}: its node tree names more than {MAX_OCCURRENCES} occurrences")
         node = nodes[index] or {}
-        world = parent @ _local(node)
+        world = matmul(parent, _local(node))
         if "mesh" in node:
             mesh = int(node["mesh"])
             name = str(node.get("name") or "") or str((meshes[mesh] or {}).get("name") or "") or f"node{index}"
@@ -380,7 +389,7 @@ def _read(path: Path, gltf: dict[str, Any], buffers: list[bytes]) -> Read:
     # Each part's scale, when every placement of it shares one: moved into its points.
     scales: dict[int, float] = {}
     for index, matrix, _name in placed:
-        scale = float(np.cbrt(abs(np.linalg.det(matrix[:3, :3])))) or 1.0
+        scale = float(np.cbrt(abs(_determinant(matrix)))) or 1.0
         held = scales.get(index, scale)
         scales[index] = scale if math.isclose(held, scale, rel_tol=1e-9) else math.nan
     rigid = []
