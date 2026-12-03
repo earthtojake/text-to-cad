@@ -60,7 +60,7 @@ class TasksTest(unittest.TestCase):
                 continue
             with self.subTest(task=name), temporary_directory(prefix="skill-ab-seed-") as folder:
                 work = Path(folder)
-                # A seeded task copies its fixtures (none is built from a model, which takes a server).
+                # A seeded task copies its fixtures (none is built from a model, which takes the kernel).
                 self.assertFalse(any("=>" in fixture for fixture in task["fixtures"]))
                 skill_ab.lay_fixtures(task, work, work, seed=False)
                 copied = {path.name: path.read_text(encoding="utf-8") for path in work.iterdir()}
