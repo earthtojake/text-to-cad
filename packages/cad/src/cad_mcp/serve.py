@@ -209,6 +209,12 @@ def ask_viewer(message: dict[str, Any]) -> dict[str, Any] | None:
     return answer if isinstance(answer, dict) else None
 
 
+def unknown_op(answer: Any) -> bool:
+    """Whether ``answer`` is a viewer's refusal of a request it does not know, as every release's door words it
+    (``{"failed": "unknown request '<op>'"}``)."""
+    return isinstance(answer, dict) and str(answer.get("failed") or "").startswith("unknown request")
+
+
 class App:
     """This process's router (``http_app.CadApp``) over a reader of documents of its own (``serve.Server``, no port:
     nothing listens), and what its sessions share: the app's usage recorder, the sidebar's views (``sidebar.json``),
@@ -243,6 +249,10 @@ class App:
         server.locate = lambda ident: locate(ident, server, router.library, router.projects)
         self.router = router
         self.stopping = threading.Event()
+        # The documents this process opened a browser on, for a viewer of a release with no ``page`` op
+        # (``in_browser``), which cannot say whether a page shows one.
+        self.opened_here: set[str] = set()
+        self.opened_lock = threading.Lock()
         server.start()
         threading.Thread(target=self._tend, name="cad-mcp-tend", daemon=True).start()
 
@@ -291,12 +301,20 @@ class App:
         return {"link": link, "expires": int(link.partition(".")[0])}
 
     def in_browser(self, model: str) -> bool:
-        """Whether a page of the viewer shows ``model`` now (its ``page`` op); False where none runs or it cannot say."""
+        """Whether a page of the viewer shows ``model`` now (its ``page`` op); False where none runs or it cannot say.
+        A viewer of an earlier release, which refuses the op as one it does not know (``unknown_op``), cannot say:
+        then ``model`` counts as shown once this process opened a browser on it, so each is opened once."""
         answer = ask_viewer({"op": "page", "document": model})
+        if unknown_op(answer):
+            with self.opened_lock:
+                return model in self.opened_here
         return bool(answer and answer.get("shown") is True)
 
     def browser_opened(self, model: str) -> None:
-        """The viewer told that a browser was opened on ``model``'s page, which counts as shown there until it reads it."""
+        """The viewer told that a browser was opened on ``model``'s page, which counts as shown there until it reads it;
+        and this process remembers it, for a viewer that cannot be told (``in_browser``)."""
+        with self.opened_lock:
+            self.opened_here.add(model)
         ask_viewer({"op": "page", "document": model, "opening": True})
 
     def opened(self, params: dict[str, Any]) -> Any:

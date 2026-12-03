@@ -25,7 +25,8 @@ What it does on its own:
 - **Serves the CAD app at its own release**, the plugin's, whatever release the viewer runs. The app is never offered
   an update: its page has no update button and its agent no update line.
 - **Asks the viewer for what only it has**: a web viewer page's link (`cad_show` in an app that shows no views), a
-  card's Copy link, and whether a browser page shows a model (its `page` op). Where no viewer answers, a launch waits
+  card's Copy link, and whether a browser page shows a model (its `page` op; a viewer of an earlier release, which
+  has none, cannot say, so this process opens the browser on each model once). Where no viewer answers, a launch waits
   for the one it started only while that start may still be under way, then answers in one line.
 - **Opens the person's browser** where a `cad_show` in an app that shows no views asks, in the app's own environment,
   and tells its session whether it opened.
