@@ -16,7 +16,8 @@
 # where every outcome is opened, refused or trapped -- never an answer that is no JSON, a module past 320 MiB or a
 # crashed thread -- and no more of the reads trap, or hang past 10 s, than the ceilings allow (MOST_*, SAMPLE_*); and
 # drawings (tools/dxf_fixtures.py, written by ezdxf): each drawn by the module and by the package's library, the same
-# bytes, then mutated as the documents are, none trapping or hanging (MOST_*_DXF). And
+# bytes, then mutated as the documents are, none trapping or hanging (MOST_*_DXF); and mesh files
+# (tools/mesh_fixtures.py), each converted to the other two kinds by the module and the native build, the same bytes. And
 # the package as it ships: its wheel installed into a fresh environment, which answers a document there; its own unit
 # tests (tests/python/packages/cad_occt) against the library it installed; and that library held to the native build
 # as the module is, by the same bars. The module, the native build on the engine's kernel (tools/native.sh) and the
@@ -203,3 +204,32 @@ for name in sys.argv[2:]:
 fi
 echo "==> damaged drawings: each read opened or refused, none trapped or hung"
 mutate "$MODULE" dxf 120 1,7 "$MOST_TRAPS_DXF" "$MOST_HANGS_DXF" "$WORK"/dxf/*.dxf
+echo "==> mesh files: each fixture converted to the other two kinds by the module and by the native build, the same bytes"
+"$PYTHON_BIN" "$CORE/tools/mesh_fixtures.py" "$WORK/meshes" >/dev/null
+node "$CORE/tools/meshes.mjs" --wasm "$MODULE" --out "$WORK/meshes-module" "$WORK"/meshes/*
+mkdir -p "$WORK/meshes-native"
+"$PYTHON_BIN" -I -c '
+import ctypes, pathlib, sys
+lib = ctypes.CDLL(sys.argv[1])
+lib.vc_convert_mesh.restype = ctypes.c_void_p
+lib.vc_convert_mesh.argtypes = [ctypes.c_char_p, ctypes.c_uint32, ctypes.c_char_p, ctypes.c_char_p, ctypes.c_char_p,
+                                ctypes.c_uint32, ctypes.POINTER(ctypes.c_uint32)]
+lib.vc_last_error.restype = ctypes.c_char_p
+lib.vc_free.argtypes = [ctypes.c_void_p]
+out = pathlib.Path(sys.argv[2])
+for name in sys.argv[3:]:
+    path = pathlib.Path(name)
+    source = path.suffix[1:].lower()
+    for to in ("stl", "3mf", "glb"):
+        if to == source:
+            continue
+        data, said, size = path.read_bytes(), path.name.encode(), ctypes.c_uint32()
+        at = lib.vc_convert_mesh(data, len(data), source.encode(), to.encode(), said, len(said), ctypes.byref(size))
+        target = out / f"{path.name}.{to}"
+        if not at:
+            (out / f"{target.name}.refused").write_text(lib.vc_last_error().decode() + "\n")
+            continue
+        target.write_bytes(ctypes.string_at(at, size.value))
+        lib.vc_free(at)
+' "$NATIVE" "$WORK/meshes-native" "$WORK"/meshes/*
+diff -r "$WORK/meshes-module" "$WORK/meshes-native"
