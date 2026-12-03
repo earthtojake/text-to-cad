@@ -764,7 +764,7 @@ class RunWithTest(unittest.TestCase):
                                                encoding="utf-8")
         done = self.run_("newer.py")
         self.assertEqual((done.returncode, done.stderr.strip()),
-                         (1, f"cad run: newer.py requires Python >=3.99, and the server's is "
+                         (1, f"cad run: newer.py requires Python >=3.99, and cad's is "
                              f"{'.'.join(map(str, sys.version_info[:3]))}"))
 
 
