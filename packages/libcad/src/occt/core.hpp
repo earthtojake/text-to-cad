@@ -71,6 +71,7 @@ constexpr const char* TESSELLATION = "0.25-28.5";
 std::string write_shape(const TopoDS_Shape& shape);           // mesh._write
 std::string shape_bytes(const TopoDS_Shape& shape);           // mesh.shape_bytes(shape, read=True)
 TopoDS_Shape read_shape(const std::string& data);             // mesh.read_shape
+TopoDS_Shape read_shape(const uint8_t* data, size_t size);    // the same, of bytes read where they lie
 
 // --- the B-rep's facts (topology.cpp)
 std::vector<TopoDS_Face> unique_faces(const NCollection_List<TopoDS_Shape>& owners);
@@ -155,6 +156,23 @@ std::unique_ptr<Document> open_xbf(const uint8_t* data, size_t size, const std::
 // A part's canonical shape bytes opened by themselves, as the engine hands a part to a process of its own: one part
 // (index 0) whose bytes are those given, keyed by their digest; no structure, nothing to export.
 std::unique_ptr<Document> open_shape(const uint8_t* data, size_t size);
+
+// --- parts given by key (parts.cpp)
+// The geometries the library was given (cad_part_give) and keeps for the documents cad_open_parts opens, by geometry
+// key, across documents and for the process: a part given stays until cad_parts_keep lets it go, and one a document
+// still holds then lives on, with its mesh, while that document does, the one a later give of it finds again.
+// A part's shape as its maker wrote it and nothing has read, read once here: its geometry key. One already held stays.
+std::string give_part(const uint8_t* data, size_t size);
+// Keys end to end, 32 hexadecimal characters each: the list of them; text that is none is refused.
+std::vector<std::string> keys_of(const char* text, size_t size);
+// Which of `keys` name no part given and kept, in the order given.
+std::vector<std::string> parts_lacking(const std::vector<std::string>& keys);
+// Lets go of every given part `keys` does not name: how many.
+size_t keep_parts(const std::vector<std::string>& keys);
+// The part given under `key`, or none.
+std::shared_ptr<Geometry> given_part(const std::string& key);
+// What the given parts hold that can be made again (a mesh buffer, a topology), let go where no call is in one: how many.
+size_t let_go_given();
 
 // The file's bytes as a stream, read where they lie: a document is not copied again for its reader.
 struct Bytes : std::streambuf {

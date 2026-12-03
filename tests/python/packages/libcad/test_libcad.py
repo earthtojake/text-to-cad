@@ -9,6 +9,7 @@ writes them): a platform with no engine of its own tests its wheel on Linux's (.
 """
 from __future__ import annotations
 
+import ctypes
 import gc
 import hashlib
 import json
@@ -210,6 +211,78 @@ class CadOcct(unittest.TestCase):
             with self.assertRaisesRegex(cad._libcad.Refused, "ordinal"):
                 doc.give_mesh(0, mesh, '{"face": "no"}')
             self.assertEqual(doc.mesh(0), mesh, "a refused mesh leaves the part's own")
+
+    def shapes(self, model="fixture"):
+        """Every part's shape bytes of a fixture: shapes to give, whatever key each is kept by."""
+        with self.open(model) as doc:
+            return [doc.shape_bytes(part) for part in range(len(json.loads(doc.structure())["prototypes"]))]
+
+    def test_a_part_given_is_kept_by_its_key_until_no_list_names_it(self):
+        self.addCleanup(cad._libcad.parts_keep, [])
+        cad._libcad.parts_keep([])
+        shapes = self.shapes() + self.shapes("solid")
+        keys = [cad._libcad.part_give(shape) for shape in shapes]
+        for key in keys:
+            self.assertRegex(key, "^[0-9a-f]{32}$")
+        self.assertEqual(len(set(keys)), len(set(shapes)), "a key a geometry")
+        self.assertEqual([cad._libcad.part_give(shape) for shape in shapes], keys, "given again, kept by the same key")
+        other = "0123456789abcdef" * 2
+        self.assertEqual(cad._libcad.parts_lacking(keys), [])
+        self.assertEqual(cad._libcad.parts_lacking([other, keys[0], other[::-1]]), [other, other[::-1]])
+        self.assertEqual(cad._libcad.parts_lacking([]), [])
+        # Every part the list does not name is let go, and no other: a key named that was never given is no part.
+        self.assertEqual(cad._libcad.parts_keep([keys[0], other]), len(set(keys)) - 1)
+        self.assertEqual(cad._libcad.parts_lacking(keys), [key for key in keys if key != keys[0]])
+        self.assertEqual(cad._libcad.parts_keep([keys[0]]), 0)
+        self.assertEqual(cad._libcad.parts_keep([]), 1)
+        self.assertEqual(cad._libcad.parts_lacking(keys), keys)
+        self.assertEqual(cad._libcad.part_give(shapes[0]), keys[0], "given after it was let go: the same key")
+
+    def test_what_is_no_part_or_no_key_is_refused_in_one_line_and_lets_nothing_go(self):
+        self.addCleanup(cad._libcad.parts_keep, [])
+        key = cad._libcad.part_give(self.shapes("solid")[0])
+        for data in (b"", b"no shape at all", self.files["solid", "xbf"]):
+            with self.subTest(data=data[:16]), self.assertRaises(cad._libcad.Refused) as refused:
+                cad._libcad.part_give(data)
+            self.assertNotIn("\n", str(refused.exception))
+        for keys in (["0123"], [key.upper()], [key[:-1] + "g"], [b"0" * 32], key):
+            with self.subTest(keys=keys):
+                with self.assertRaises(ValueError):
+                    cad._libcad.parts_lacking(keys)
+                with self.assertRaises(ValueError):
+                    cad._libcad.parts_keep(keys)
+        # The library's own refusal, of text the package would not hand it: said in one line, and nothing is let go.
+        lib, size = cad._libcad._core(), ctypes.c_uint32()
+        for text in (b"0123", key.upper().encode(), (key[:-1] + "g").encode()):
+            with self.subTest(text=text):
+                self.assertIsNone(lib.cad_parts_lacking(text, len(text), ctypes.byref(size)))
+                self.assertEqual(lib.cad_last_error(), b"the keys are not 32 hexadecimal characters each, end to end")
+                self.assertEqual(lib.cad_parts_keep(text, len(text)), 0)
+        self.assertEqual(cad._libcad.parts_lacking([key]), [])
+
+    def test_threads_giving_the_same_parts_at_once_keep_one_of_each(self):
+        self.addCleanup(cad._libcad.parts_keep, [])
+        cad._libcad.parts_keep([])
+        shapes = self.shapes() + self.shapes("solid")
+        alone = [cad._libcad.part_give(shape) for shape in shapes]
+        cad._libcad.parts_keep([])
+        got, failed = {}, []
+
+        def run(i):
+            try:
+                keys = [cad._libcad.part_give(shape) for shape in (shapes if i % 2 else shapes[::-1])]
+                got[i] = (keys if i % 2 else keys[::-1], cad._libcad.parts_lacking(alone))
+            except Exception as error:  # noqa: BLE001 - reported below
+                failed.append(repr(error))
+
+        threads = [threading.Thread(target=run, args=(i,)) for i in range(THREADS)]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join()
+        self.assertEqual(failed, [])
+        self.assertEqual(got, {i: (alone, []) for i in range(THREADS)})
+        self.assertEqual(cad._libcad.parts_keep([]), len(set(alone)), "one part a key, however many gave it")
 
     def test_a_stem_is_given_and_a_named_root_keeps_its_name(self):
         for format in ("xbf", "step"):

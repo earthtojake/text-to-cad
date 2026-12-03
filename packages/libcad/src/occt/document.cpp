@@ -129,6 +129,15 @@ TopoDS_Shape read_shape(const std::string& data) {
   return shape;
 }
 
+TopoDS_Shape read_shape(const uint8_t* data, size_t size) {
+  Bytes bytes(reinterpret_cast<const char*>(data), size);
+  std::istream stream(&bytes);
+  classic(stream);
+  TopoDS_Shape shape;
+  BinTools::Read(shape, stream);
+  return shape;
+}
+
 // --- labels -----------------------------------------------------------------------------------
 
 std::string utf8(const TCollection_ExtendedString& text) {

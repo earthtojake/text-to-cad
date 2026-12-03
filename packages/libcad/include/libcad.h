@@ -85,6 +85,20 @@ CAD_API int32_t cad_open_step(const uint8_t *data, uint32_t size, const char *st
  * cad_shape_bytes, cad_mesh, cad_unmeshed, cad_fact, cad_groups, cad_elements and cad_measure; it has no structure and no
  * exports, which it refuses. */
 CAD_API int32_t cad_open_shape(const uint8_t *data, uint32_t size);
+/* Parts the library is given and keeps by geometry key, for the process and whichever documents are open.
+ * cad_part_give hands over one part: its shape at the identity as its maker wrote it and nothing has read (BinTools
+ * format 4, no triangulation). The library reads it once, as a document's reader reads the part out of a file, and
+ * answers its geometry key (32 hexadecimal characters, `out_len` of them, cad_free): the blake2b-128 of the shape
+ * bytes cad_shape_bytes answers of it. A part already held stays the one held, with what was made of it. NULL with
+ * cad_last_error() for bytes that are no shape. */
+CAD_API char *cad_part_give(const uint8_t *data, uint32_t size, uint32_t *out_len);
+/* Which of `keys` (32 hexadecimal characters each, end to end, `keys_len` bytes) name a part the library does not
+ * hold: a JSON list of them, in the order given (cad_free). NULL with cad_last_error() for text that is no keys. */
+CAD_API char *cad_parts_lacking(const char *keys, uint32_t keys_len, uint32_t *out_len);
+/* Lets go of every given part `keys` (as for cad_parts_lacking; none for every part) does not name, and answers how
+ * many it let go of. A part an open document holds lives on, with its mesh, until that document is closed, and given
+ * again before then is that one. 0 too, with cad_last_error(), for text that is no keys: nothing is let go. */
+CAD_API uint32_t cad_parts_keep(const char *keys, uint32_t keys_len);
 /* Read a DXF (ASCII or binary, R12 to R2018) from memory and draw its modelspace: a handle > 0, or 0. The drawing is
  * made when it opens, so what refuses it refuses the open: a file whose structure does not read (no group code where
  * one must be, a section cut short, no ENTITIES section), a coordinate that is no finite number or past 1e12 drawing
