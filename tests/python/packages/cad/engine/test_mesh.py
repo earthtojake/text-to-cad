@@ -10,15 +10,13 @@ import shutil
 import tempfile
 import textwrap
 import unittest
-import urllib.request
 from pathlib import Path
 
 import numpy as np
 
 from cad.engine import build as engine_build
 from cad.engine import mesh
-from cad.engine.serve import Server
-from tests.python.support.http_listener import listener
+from cad.engine.serve import MeshCache
 
 
 def core_answer(data: bytes, answer: str, *args):
@@ -228,51 +226,47 @@ class FactsTest(unittest.TestCase):
         script.write_text(textwrap.dedent(MODEL), encoding="utf-8")
         reports = engine_build.build(script, ["plate"], cwd=cls.folder)
         assert reports[-1]["ok"], reports
-        cls.server = Server(mesh_mode="inline", http_factory=listener)
-        cls.server.start()
-        cls.ident = cls.server.add(cls.folder / "XBF/plate.xbf")
+        # The document as its reader holds it (``render.kept.Kept``): read, and each part meshed.
+        from cad.engine.render.kept import Kept
+
+        cls.kept = Kept(cls.folder / "XBF/plate.xbf", meshes=MeshCache())
+        cls.kept.update()
 
     @classmethod
     def tearDownClass(cls) -> None:
-        cls.server.stop()
+        cls.kept.close()
         shutil.rmtree(cls.folder, ignore_errors=True)
 
-    def get(self, path: str) -> bytes:
-        with urllib.request.urlopen(self.server.url + path, timeout=120) as response:
-            return response.read()
-
     def meshed(self, key: str) -> bytes:
-        """The part's mesh as a snapshot draws it: the engine's mesher's (``mesh_all``), held by its key."""
-        self.server.mesh_all(self.server.document(self.ident), None)
-        return self.server.cache.get(key)
+        """The part's mesh as a still draws it: the reader's, held by its key."""
+        return self.kept.meshes.get(key)
 
     def test_a_part_is_meshed_at_the_one_deflection(self) -> None:
-        key = json.loads(self.get(f"/api/doc/{self.ident}"))["prototypes"][0]["key"]
+        key = self.kept.structure["prototypes"][0]["key"]
         # The box and the crossed face beside it: 6.5 x 2 x 3.
         self.assertAlmostEqual(mesh.Mesh.from_bytes(self.meshed(key)).linear, (6.5 + 2 + 3) / 300 * mesh.DEVIATION,
                                places=6)
 
     def test_the_structure_names_the_unmeshed_face_and_why(self) -> None:
-        key = json.loads(self.get(f"/api/doc/{self.ident}"))["prototypes"][0]["key"]
-        self.meshed(key)
-        prototype = json.loads(self.get(f"/api/doc/{self.ident}"))["prototypes"][0]
+        prototype = self.kept.structure["prototypes"][0]
         self.assertEqual(prototype["unmeshed"], [7])
         self.assertRegex(prototype["unmeshedCheck"]["7"], r"^BRepMesh: [^;]*SelfIntersectingWire[^;]*; BRepCheck: ")
-        face = json.loads(self.get(f"/api/doc/{self.ident}/part/{key}/face/7"))
-        self.assertFalse(face["meshed"])
+        face = self.kept.fact(prototype["key"], "face", 7)
         self.assertIn("SelfIntersectingWire", face["check"])
 
     def test_facts_are_measured_on_request(self) -> None:
-        key = json.loads(self.get(f"/api/doc/{self.ident}"))["prototypes"][0]["key"]
+        key = self.kept.structure["prototypes"][0]["key"]
         part = mesh.Mesh.from_bytes(self.meshed(key))
-        faces = [json.loads(self.get(f"/api/doc/{self.ident}/part/{key}/face/{o}")) for o in range(1, 7)]
+        faces = [self.kept.fact(key, "face", o) for o in range(1, 7)]
         self.assertEqual(sorted(round(f["area"], 9) for f in faces), [2.0, 2.0, 3.0, 3.0, 6.0, 6.0])
         self.assertEqual({f["surface"] for f in faces}, {"plane"})
-        self.assertTrue(all(f["check"] == "valid" and f["meshed"] for f in faces))
+        self.assertTrue(all(f["check"] == "valid" for f in faces))
+        self.assertFalse(set(range(1, 7)) & set(self.kept.structure["prototypes"][0].get("unmeshed", [])),
+                         "each meshed: the reader's structure names no one of them unmeshed")
         first = faces[0]
         self.assertTrue(all(abs(a - b) < 1e-6 for a, b in zip(first["centroid"], np.mean(
             [first["box"]["min"], first["box"]["max"]], axis=0))))
-        edges = [json.loads(self.get(f"/api/doc/{self.ident}/part/{key}/edge/{o}")) for o in range(1, 13)]
+        edges = [self.kept.fact(key, "edge", o) for o in range(1, 13)]
         self.assertEqual(sorted(round(e["length"], 9) for e in edges), [1.0] * 4 + [2.0] * 4 + [3.0] * 4)
         self.assertEqual({(e["curve"], e["class"]) for e in edges}, {("line", "feature")})
         for edge in edges:
@@ -280,11 +274,10 @@ class FactsTest(unittest.TestCase):
             self.assertAlmostEqual(float(np.linalg.norm(end - start)), edge["length"], places=9)
         # The vertex table and the kernel agree on where every vertex is.
         for ordinal, x, y, z in part.vertices[:8]:
-            vertex = json.loads(self.get(f"/api/doc/{self.ident}/part/{key}/vertex/{int(ordinal)}"))
+            vertex = self.kept.fact(key, "vertex", int(ordinal))
             self.assertTrue(np.allclose(vertex["position"], [x, y, z], atol=1e-6))
-        with self.assertRaises(urllib.error.HTTPError) as missing:
-            self.get(f"/api/doc/{self.ident}/part/{key}/edge/999")
-        self.assertEqual(missing.exception.code, 404)
+        with self.assertRaisesRegex(KeyError, "the part has no "):
+            self.kept.fact(key, "edge", 999)
 
 
 SOLIDS = """
@@ -354,20 +347,15 @@ class SurfaceFactsTest(unittest.TestCase):
         script = folder / "solids.py"
         script.write_text(textwrap.dedent(SOLIDS), encoding="utf-8")
         self.assertTrue(engine_build.build(script, ["solids"], cwd=folder)[-1]["ok"])
-        server = Server(mesh_mode="inline", http_factory=listener)
-        server.start()
-        self.addCleanup(server.stop)
-        ident = server.add(folder / "XBF/solids.xbf")
+        from cad.engine.render.kept import Kept
 
-        def get(path: str) -> dict:
-            with urllib.request.urlopen(server.url + path, timeout=120) as response:
-                return json.loads(response.read())
+        kept = Kept(folder / "XBF/solids.xbf", meshes=MeshCache())
 
         expected = {"cylinder": {"cylinder": 4 * math.pi, "plane": math.pi}, "sphere": {"sphere": 16 * math.pi},
                     "torus": {"torus": 20 * math.pi ** 2}, "cone": {"cone": None, "plane": None}}
         found = {}
-        for prototype in get(f"/api/doc/{ident}")["prototypes"]:
-            faces = [get(f"/api/doc/{ident}/part/{prototype['key']}/face/{o}") for o in range(1, 4)
+        for prototype in kept.inspected()["prototypes"]:
+            faces = [kept.fact(prototype["key"], "face", o) for o in range(1, 4)
                      if o <= {"cylinder": 3, "sphere": 1, "torus": 1, "cone": 3}[prototype["name"]]]
             for face in faces:
                 self.assertEqual(face["check"], "valid", face)
@@ -382,13 +370,13 @@ class SurfaceFactsTest(unittest.TestCase):
                 for name, value in radii.get(face["surface"], {}).items():
                     self.assertAlmostEqual(face[name], value, places=6)
             if prototype["name"] == "cylinder":
-                circles = [get(f"/api/doc/{ident}/part/{prototype['key']}/edge/{o}") for o in range(1, 4)]
+                circles = [kept.fact(prototype["key"], "edge", o) for o in range(1, 4)]
                 circles = [edge for edge in circles if edge["curve"] == "circle"]
                 self.assertEqual(len(circles), 2)
                 for edge in circles:
                     self.assertAlmostEqual(edge["radius"], 1, places=6)
                     self.assertAlmostEqual(edge["sweepRadians"], 2 * math.pi, places=6)
-                groups = core_answer(server.shape_of(server.document(ident), prototype["key"]), "groups")
+                groups = core_answer(kept.shapes[prototype["key"]], "groups")
                 self.assertEqual(set(groups), {"faces", "edges"})
                 self.assertEqual(len(groups["faces"]), 3)
             found[prototype["name"]] = sorted({face["surface"] for face in faces})

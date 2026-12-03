@@ -6,15 +6,12 @@ from __future__ import annotations
 
 import json
 import os
-import re
 import shutil
 import subprocess
 import sys
 import tempfile
 import textwrap
 import unittest
-import urllib.error
-import urllib.request
 import uuid
 from pathlib import Path
 
@@ -206,38 +203,26 @@ class StampTest(unittest.TestCase):
                 self.assertNotEqual(ids.stamp(self.state(mtime=1_700_000_000_000_000_001)), ids.stamp(changed))
 
 
-class ServedByIdTest(unittest.TestCase):
+class KnownByIdTest(unittest.TestCase):
     def setUp(self) -> None:
         from cad.engine.serve import Server
-        from tests.python.support.http_listener import listener
 
         self.folder = Path(tempfile.mkdtemp(prefix="engine-ids-"))
         self.addCleanup(shutil.rmtree, self.folder, ignore_errors=True)
-        self.server = Server(mesh_mode="inline", http_factory=listener)
+        self.server = Server()
         self.addCleanup(self.server.stop)
 
-    def test_the_page_s_document_route_serves_by_id(self) -> None:
-        path = self.folder / "part.xbf"
-        ident = self.server.put(path, {"version": "one", "prototypes": [], "name": "part"}, {})
-        self.assertEqual(ident, file_id(path))
-        self.server.start()
-        with urllib.request.urlopen(f"{self.server.url}/api/doc/{ident}", timeout=30) as response:  # noqa: S310
-            self.assertEqual(json.loads(response.read())["version"], "one")
-        self.assertEqual(self.server.listing(), [{"id": ident, "path": canonical(path)}])
-        with self.assertRaises(urllib.error.HTTPError) as refused:
-            urllib.request.urlopen(f"{self.server.url}/api/doc/{file_id(self.folder / 'other.xbf')}", timeout=30)  # noqa: S310
-        self.assertEqual(refused.exception.code, 404)
-
-    def test_a_symlinked_file_opened_two_ways_is_one_served_document(self) -> None:
+    def test_a_symlinked_file_opened_two_ways_is_one_known_document(self) -> None:
         path = self.folder / "part.xbf"
         link = self.folder / "alias.xbf"
         try:
             link.symlink_to(path)
         except OSError as error:
             self.skipTest(f"no symlinks here: {error}")
-        ident = self.server.put(path, {"version": "one", "prototypes": []}, {})
-        self.assertEqual(self.server.put(link, {"version": "two", "prototypes": []}, {}), ident)
-        self.assertEqual([row["id"] for row in self.server.listing()], [ident])
+        ident = self.server.remember(path)
+        self.assertEqual(ident, file_id(path))
+        self.assertEqual(self.server.remember(link), ident)
+        self.assertEqual([row["id"] for row in self.server.listing(every=True)], [ident])
         self.assertEqual(canonical(canonical(link)), canonical(link), "a canonical path is its own spelling")
         self.assertEqual(self.server._ids([str(link)]), [ident], "a build writing the link names the one document")
 

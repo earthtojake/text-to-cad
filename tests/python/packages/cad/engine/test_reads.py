@@ -545,23 +545,22 @@ class Reads(unittest.TestCase):
 
     def test_parts_painted_apart_share_one_mesh_and_one_measure(self) -> None:
         # A real file's parts of one geometry painted apart: the copy's bytes are not the first's, so their key is made
-        # of both (``document._checked_keys``), and the server meshes and measures each such key once.
+        # of both (``document._checked_keys``), and the document's reader meshes and measures each such key once.
         import hashlib
 
-        from cad.engine.serve import Server
+        from cad.engine.render.kept import Kept
 
         path = self.build("apart", APART)
-        server = Server(mesh_mode="inline")
-        self.addCleanup(server.stop)
-        doc = server.document(server.add(path))
-        prototypes = server.structure(doc)["prototypes"]
+        kept = Kept(path, meshes=serve.MeshCache())
+        self.addCleanup(kept.close)
+        prototypes = kept.inspected()["prototypes"]
         keys = {prototype["key"] for prototype in prototypes}
         self.assertEqual((len(prototypes), len(keys)), (4, 2), "two geometries, each painted twice")
-        self.assertTrue(all(hashlib.blake2b(server.shape_of(doc, key), digest_size=16).hexdigest() != key for key in keys),
+        self.assertTrue(all(hashlib.blake2b(kept.shapes[key], digest_size=16).hexdigest() != key for key in keys),
                         "each key made of a part and its copy")
-        self.assertEqual(server.mesh_all(doc, None)["meshed"], 2)
-        self.assertEqual(sorted(server.measure(doc)), sorted(keys))
-        self.assertEqual((len(server.cache.keys()), len(server.facts.items)), (2, 2))
+        self.assertEqual(kept.update()["meshed"], 2)
+        self.assertEqual(sorted(kept.measured()), sorted(keys))
+        self.assertEqual((len(kept.meshes.keys()), len(kept.facts)), (2, 2))
 
     def test_a_step_reads_as_the_engine_read_it(self) -> None:
         for path in self.steps:
@@ -616,14 +615,15 @@ class Reads(unittest.TestCase):
         self.assertGreater(counted, 400)
 
     def test_a_part_s_measures_are_the_engine_s(self) -> None:
-        batch = list(self.parts.items())
-        found = serve._measured(batch)
-        self.assertEqual([key for key, _facts in found], [key for key, _data in batch])
-        for key, facts in found:
-            self.assertEqual(compact(facts), compact(Topology(self.parts[key]).measured()), key)
-        serve._PARTS.clear()  # measured from a fresh read too, not only from one its picks made
-        for key, facts in serve._measured(batch):
-            self.assertEqual(compact(facts), compact(Topology(self.parts[key]).measured()), key)
+        # As a document's reader measures each part (``render.stills.measure_part``), and as one its picks opened
+        # (``serve._topology_fact``).
+        from cad.engine.render.stills import measure_part
+
+        for key, data in self.parts.items():
+            want = compact(Topology(data).measured())
+            self.assertEqual(compact(measure_part(data)), want, key)
+            self.assertEqual(compact(serve._topology_fact(key, data, "measured", ())), want, key)
+        serve._let_go_parts()
 
     def test_a_pool_s_process_answers_the_same_and_imports_no_kernel(self) -> None:
         pool = serve._process_pool(1, initializer=serve._helper_ready)
@@ -637,7 +637,7 @@ class Reads(unittest.TestCase):
         self.assertEqual(pool.submit(serve._meshed, data).result()[0], mesh_shape(data, parallel=False).to_bytes())
         self.assertEqual(compact(pool.submit(serve._topology_fact, key, data, "face", (1,)).result()),
                          compact(Topology(data).face(1)))
-        self.assertEqual(compact(pool.submit(serve._measured, [(key, data)]).result()[0][1]),
+        self.assertEqual(compact(pool.submit(serve._topology_fact, key, data, "measured", ()).result()),
                          compact(Topology(data).measured()))
         loaded = pool.submit(eval, "sorted(__import__('sys').modules)").result()
         self.assertIn("cad_occt", loaded)

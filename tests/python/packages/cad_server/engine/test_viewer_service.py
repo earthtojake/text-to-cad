@@ -17,7 +17,6 @@ from pathlib import Path
 from unittest import mock
 
 from tests.python.support import viewer_service
-from tests.python.support.http_listener import listener
 from tests.python.support.paths import add_sources
 
 SRC = add_sources()
@@ -1075,10 +1074,14 @@ class InstallationTest(unittest.TestCase):
 class ListenTest(unittest.TestCase):
     def test_a_taken_port_is_refused_by_name_and_leaves_no_pool_or_recorder_behind(self) -> None:
         import socket
+        from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
         from unittest import mock
 
         from cad_server._internal import engine_host
         from cad_server.engine import service
+
+        def listener(_server, host: str, port: int) -> ThreadingHTTPServer:  # a plain listener, which the bind fails
+            return ThreadingHTTPServer((host, port), BaseHTTPRequestHandler)
 
         taken = socket.socket()
         self.addCleanup(taken.close)
