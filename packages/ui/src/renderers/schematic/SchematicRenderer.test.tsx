@@ -198,8 +198,8 @@ it('opens on the root sheet, read with the index, drawn in the theme, its panel 
   expect([...pane.querySelectorAll<HTMLElement>('[data-flat-panel-section="nets"] [data-schematic-row]')].map(row => row.dataset.schematicRow))
     .toEqual(['net:/MID', 'net:+5V', 'net:GND', 'net:VOUT', 'group:unconnected']);
   expect(pane.querySelector('[data-schematic-row="part:R1"]')).toBeNull();
-  // Its Export is KiCad's: the PDF, the SVGs, the netlist and the BOM.
-  expect(exportChoices({ file: '/models/divider.kicad_sch', planar: false }).map(choice => choice.format)).toEqual(['pdf', 'svg', 'netlist', 'bom']);
+  // The page writes no export of it.
+  expect(exportChoices({ file: '/models/divider.kicad_sch' })).toEqual([]);
   expect((await controllerOf(view)).readState().schematicDisplay).toEqual({ sheet: '/', border: true });
   view.dispose();
 });
@@ -485,13 +485,11 @@ it("a sheet that would not read leaves the sheet on screen, the refusal beside i
   view.dispose();
 });
 
-it("a schematic the engine reads offers its document's Export, at the version on screen", async () => {
+it("a schematic publishes no Export: the page writes none of a schematic, `cad export` writes KiCad's", async () => {
   const published: any[] = [];
   const view = await open({ exports: shown => published.push(shown) });
   await onSheet(view.pane, '/');
-  await waitFor(() => expect(published.at(-1)).toBeTruthy());
-  const shown = published.at(-1);
-  expect([shown.doc, shown.revision, shown.file, [...shown.exports.formats]]).toEqual(['sch', 'one', '/models/divider.kicad_sch', ['pdf', 'svg', 'netlist', 'bom']]);
+  expect(published.filter(Boolean)).toEqual([]);
   view.dispose();
 });
 

@@ -14,7 +14,6 @@ import {
   BOARD_DISPLAY_DEFAULTS, boardDisplayAirwires, boardDrawView, boardMirrorX, boardPalette, boardPlanProjection, marksInPlan, nextBoardOthers, planToSheet,
   selectBoardMode
 } from "@cad/core/lib/plot2d/index.js";
-import { useExportView } from "../../export/context.js";
 import { useViewerHost } from "../../host/context.js";
 import { useViewerMobile } from "../../file-viewer/responsive.js";
 import { annotationAt, withGroups } from "../../annotation/geometry.js";
@@ -145,12 +144,6 @@ function BoardSurface({ view, data }) {
     kept: message => t("board.text.message_the_existing_board_remains_visible", { message }) }), [t]);
   const alert = useMemo(() => documentAlert(load, { name: workspace.modelKey || file, t, words }),
     [load, workspace.modelKey, file, t, words]);
-  // Export writes the board as its files are at the version on screen, the document's own jobs (KiCad's files of it);
-  // a document with none (a share's, the files in hand) offers none.
-  const exportView = useMemo(() => shown && load.document?.exports && !host.environment.compact ? {
-    doc: load.document.id, revision: load.version, file: view.file.path, name: view.file.name, exports: load.document.exports
-  } : null, [shown, load.document, load.version, host.environment.compact, view.file.path, view.file.name]);
-  useExportView(exportView);
   // The viewport's theme (`kit/look/useViewportTheme.js`): the person's Background, whatever the app's light or dark.
   // The picture — its paper, its strokes, the marks over it — is drawn in its scheme; the chrome keeps the app's.
   const viewport = useViewportTheme(workspace.services.preferences, workspace.services.onPreferenceChange);

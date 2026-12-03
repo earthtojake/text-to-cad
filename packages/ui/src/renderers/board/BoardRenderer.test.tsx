@@ -1392,20 +1392,15 @@ it("a later version the reader refuses leaves the board on screen, the refusal b
   view.dispose();
 });
 
-it("a board the engine reads offers its document's Export, at the version on screen", async () => {
-  const published: any[] = [];
-  const view = await open('blinky.kicad_pcb', { exports: (shown: any) => published.push(shown) });
-  await opened(view.pane);
-  await waitFor(() => expect(published.at(-1)).toBeTruthy());
-  const shown = published.at(-1);
-  expect([shown.doc, shown.revision, shown.file, shown.name, [...shown.exports.formats]]).toEqual(['board', 'p1', '/models/blinky.kicad_pcb', 'blinky.kicad_pcb', ['gerbers', 'pdf']]);
-  view.dispose();
-  cleanup();
-  const shared: any[] = [];
-  const share = await open('blinky.kicad_pcb', { shared: true, exports: (shown: any) => shared.push(shown) });
-  await opened(share.pane);
-  expect(shared.filter(Boolean)).toEqual([]);
-  share.dispose();
+it("a board publishes no Export, whoever reads it: the page writes none of a board, `cad export` writes KiCad's", async () => {
+  for (const shared of [false, true]) {
+    const published: any[] = [];
+    const view = await open('blinky.kicad_pcb', { shared, exports: (shown: any) => published.push(shown) });
+    await opened(view.pane);
+    expect(published.filter(Boolean)).toEqual([]);
+    view.dispose();
+    cleanup();
+  }
 });
 
 it("a reader stopped at its deadline is said as such, in the page's language, with the seconds it ran", async () => {

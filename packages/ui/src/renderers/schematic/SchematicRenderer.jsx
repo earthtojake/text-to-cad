@@ -9,7 +9,6 @@ import { screenToModel } from "@cad/core/lib/drawing2d/index.js";
 import { boardPlanProjection, planToSheet } from "@cad/core/lib/plot2d/index.js";
 import { drawSchematicOverlay } from "@cad/core/lib/schematic2d/schematicOverlay.js";
 import { buildSchematicRefToken, canonicalSheetPath, parseSchematicRefSelector, splitSchematicRefSelectors } from "@cad/core/lib/schematicRefs.js";
-import { useExportView } from "../../export/context.js";
 import { useViewerHost } from "../../host/context.js";
 import { useViewerMobile } from "../../file-viewer/responsive.js";
 import { annotationAt, withGroups } from "../../annotation/geometry.js";
@@ -137,12 +136,6 @@ function SchematicSurface({ view, data }) {
       message: words.kept(t("schematic.text.sheet_could_not_be_read", { sheet: unread.name, reason: unread.reason })),
       details: `File: ${workspace.modelKey || file}\nSheet: ${unread.sheet}\nOperation: plotting\n${unread.reason}` } : null }),
   [load, unread?.sheet, unread?.name, unread?.reason, workspace.modelKey, file, t, words]);
-  // Export writes the schematic as its files are at the version on screen, the document's own jobs (KiCad's files of
-  // it); a document with none (a share's, the files in hand) offers none.
-  const exportView = useMemo(() => shown && load.document?.exports && !host.environment.compact ? {
-    doc: load.document.id, revision: load.version, file: view.file.path, name: view.file.name, exports: load.document.exports
-  } : null, [shown, load.document, load.version, host.environment.compact, view.file.path, view.file.name]);
-  useExportView(exportView);
   const canonicalPick = useCallback(id => index?.resolve(id)?.selector, [index]);
   const [restoredIsolation] = useState(() => readIsolation(stored.renderer.isolated?.selectors));
   const isolation = useIsolation({ index, restored: restoredIsolation, canonical: canonicalPick });
