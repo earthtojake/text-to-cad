@@ -95,8 +95,8 @@ engine folder's, 0.8's), `another cad-server (<name>, pid N)` (the words the cod
 **Starting and updating.** One server a device, in one engine folder, whatever release runs it: the layout of 0.11.11
 and earlier, kept as it was, with one state folder and one cache folder (`cad._state.places`). Only `cad viewer`
 starts it and waits for it (`cad server start` is the earlier spelling, kept): a newer release's start replaces an
-older release's server, an older one joins a newer server that runs (`client.start`). `cad mcp` and `cad run` start it
-too, detached and never waited for. A `cad mcp` that is not the global `cad` installed on the computer (Codex's plugin
+older release's server, an older one joins a newer server that runs (`client.start`). `cad mcp` starts it too,
+detached and never waited for. A `cad mcp` that is not the global `cad` installed on the computer (Codex's plugin
 line runs it from uvx's cache) starts the installed cad's by that cad's own `cad server start`, whatever the two
 releases are, so the viewer is always the one that updates itself (`cad_mcp.serve.viewer_command`). Where no global
 cad is installed, one run from uv's cache installs it first (`cad_server._internal.tool_install`: `uv tool install

@@ -85,9 +85,9 @@ added the byte SHA-256s and the dependencies, and took the names out; the schema
 model builds once, cleanly, and writes the new record.
 
 **Document compatibility.** The engine reads `xbf/9` alone (`previous.FORMAT`), which every release since 0.8.1
-writes. A document cad wrote in another format, an earlier one or a later one, is refused in one line, by the
-server's reader and the kernel's alike (`document.check_format`, `DocumentCompatibilityError`, exit 2): it names
-the file, the format found and the release that wrote it, the format read, and what to do -- for an earlier format,
+writes. A document cad wrote in another format, an earlier one or a later one, is refused in one line, by a
+document's reader (libcad) and the kernel alike (`document.check_format`, `DocumentCompatibilityError`, exit 2): it
+names the file, the format found and the release that wrote it, the format read, and what to do -- for an earlier format,
 run the model's script again, which writes it in the current format (an `xbf/8` is also converted without its
 script by release 0.11, the last that read it: `cad xbf export OLD.xbf NEW.xbf`); for a later one, update cad
 (`cad update`). Nothing is converted in memory, and the file is never touched. A document another program wrote (no
