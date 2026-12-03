@@ -468,4 +468,30 @@ uint8_t* cad_convert_mesh(const uint8_t* data, uint32_t size, const char* from, 
   });
 }
 
+uint8_t* cad_zip(const uint8_t* entries, uint32_t size, uint32_t* out_len) {
+  return guarded<uint8_t*>(nullptr, [&] {
+    if (!entries && size) throw std::invalid_argument("no entries");
+    // Each entry end to end: its name's length (u32, little-endian), its name, its text's length, its text.
+    std::vector<std::pair<std::string, std::string>> named;
+    size_t at = 0;
+    auto piece = [&](const char* what) {
+      if (size - at < 4) throw std::invalid_argument(std::string("a zip's entries end inside ") + what + "'s length");
+      const uint32_t length = uint32_t(entries[at]) | uint32_t(entries[at + 1]) << 8 | uint32_t(entries[at + 2]) << 16 |
+                              uint32_t(entries[at + 3]) << 24;
+      at += 4;
+      if (size - at < length) throw std::invalid_argument(std::string("a zip's entries end inside ") + what);
+      std::string text(reinterpret_cast<const char*>(entries + at), length);
+      at += length;
+      return text;
+    };
+    while (at < size) {
+      std::string name = piece("a name");
+      if (name.empty() || name.size() > 0xFFFF) throw std::invalid_argument("a zip entry's name is empty or too long");
+      named.emplace_back(std::move(name), piece("a text"));
+    }
+    if (named.empty() || named.size() > 0xFFFF) throw std::invalid_argument("a zip holds 1 to 65535 entries");
+    return result(cad::zip_file(named), out_len);
+  });
+}
+
 }  // extern "C"

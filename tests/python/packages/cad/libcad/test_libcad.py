@@ -435,6 +435,21 @@ class CadOcct(unittest.TestCase):
             self.skipTest(f"no decimal-comma locale can be set here (tried {', '.join(candidates)})")
         self.assertEqual(found["after"], found["before"], found["locale"])
 
+    def test_a_zip_holds_its_texts_as_written_and_refuses_no_entry(self):
+        import io
+        import zipfile
+
+        texts = [("[Content_Types].xml", "<Types/>"), ("3D/3dmodel.model", "<model>é" + "<v/>" * 500 + "</model>")]
+        packed = cad._libcad.zip(texts)
+        with zipfile.ZipFile(io.BytesIO(packed)) as archive:
+            self.assertIsNone(archive.testzip())
+            self.assertEqual([(entry.filename, entry.date_time, entry.compress_type) for entry in archive.infolist()],
+                             [(name, (1980, 1, 1, 0, 0, 0), zipfile.ZIP_DEFLATED) for name, _text in texts])
+            self.assertEqual([archive.read(name).decode("utf-8") for name, _text in texts], [text for _name, text in texts])
+        self.assertEqual(cad._libcad.zip(texts), packed)
+        with self.assertRaisesRegex(cad._libcad.Refused, "1 to 65535 entries"):
+            cad._libcad.zip([])
+
     def test_a_document_and_a_drawing_each_refuse_what_the_other_answers(self):
         with self.open() as doc, self.assertRaisesRegex(cad._libcad.Refused, "not a drawing"):
             doc.drawing()
