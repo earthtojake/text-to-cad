@@ -3,7 +3,7 @@ title: cad
 description: The cad skill writes parts, assemblies, mechanisms and DXF profiles as build123d scripts, builds them live in the viewer, exports files on request and checks whether a part can be machined, cut and bent, molded or 3D printed.
 ---
 
-The `cad` skill turns a request for a part or an assembly into a Python script written with build123d, a Python library for B-rep CAD (solid models described by their faces and edges). The server builds it into a model you see live in the viewer, saves it as an `.xbf` beside the script, and writes other files when you ask.
+The `cad` skill turns a request for a part or an assembly into a Python script written with build123d, a Python library for B-rep CAD (solid models described by their faces and edges). `cad run` builds it into a model you see live in the viewer, saves it as an `.xbf` beside the script, and writes other files when you ask.
 
 ## What it makes
 
@@ -50,7 +50,7 @@ if __name__ == "__main__":
 cad run src/bracket.py
 ```
 
-Each call in `__main__` prints how its model built, the `.xbf` the run saves it as and its `id:`; `cad viewer src/bracket.xbf` opens its page. That `.xbf` is the model's document, the same file on every run, so the open page follows it. A warm worker in the server keeps every kernel operation the script ran: a comment re-runs nothing, and a changed dimension re-runs only what reads it. Your agent checks each change with `cad snapshot src/bracket.xbf tmp/review.png` and an `assert` on the dimensions you gave, and resolves a face you picked in the viewer with `cad inspect`.
+Each call in `__main__` prints how its model built, the `.xbf` the run saves it as and its `id:`; `cad viewer src/bracket.xbf` opens its page. That `.xbf` is the model's document, the same file on every run, so the open page follows it. A warm worker keeps every kernel operation the script ran: a comment re-runs nothing, and a changed dimension re-runs only what reads it. Your agent checks each change with `cad snapshot src/bracket.xbf tmp/review.png` and an `assert` on the dimensions you gave, and resolves a face you picked in the viewer with `cad inspect`.
 
 A number you are likely to tune, such as a wall, a fit or a hole count, can be declared as a parameter at the top of the script, with its range and unit: `WALL = xbf.param("wall", 2.0, min=1, max=5, unit="mm")`. The viewer's Params tab lists the model's parameters: change one there to see the model at that value, and Quick Edit sends the values you chose to your agent, which edits the numbers in the script and runs it.
 
