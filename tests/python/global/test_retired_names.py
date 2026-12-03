@@ -1,0 +1,102 @@
+"""A retired name is spelled only where it is history or a contract with an earlier release.
+
+Each row names one retired spelling and the few paths still allowed to spell it: the forwarders earlier releases run
+(``packages/cad/src/cad_server/``), the alias finders (``cad/_compat/``, ``src/cadgen/``), the published aliases
+(``packages/aliases/``), the migration guides, and what the version feed and the telemetry receiver read
+(``apps/api/``). Current code, tests and documents use the current name, so a reader of the tree tells the current
+design from its history by where a name stands. An entry ending in ``/`` allows a folder, any other a file; ``""``
+allows every path, for a row whose move has not happened yet.
+"""
+
+from __future__ import annotations
+
+import re
+import subprocess
+import unittest
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parents[3]
+
+#: name -> (its pattern, the paths allowed to spell it).
+RETIRED: dict[str, tuple[str, tuple[str, ...]]] = {
+    "cadgen in scripts, selectors and test names": (r"cadgen-runtime|--select[ =]cadgen|test_cadgen_python_floor", ("",)),
+    "cad_server": (r"(?<![\w])cad_server(?![\w])", ("",)),
+    "cad_mcp": (r"(?<![\w])cad_mcp(?![\w])", ("",)),
+    "cad.engine": (r"(?<![\w.])cad[./]engine(?![\w])", ("",)),
+    "cad_occt": (r"(?<![\w])cad_occt(?![\w])", ("",)),
+    "cad-occt": (r"(?<![\w-])cad-occt(?![\w])", ("",)),
+    "viewcore": (r"(?<![\w])(?:viewcore|viewCore|ViewCore|view_core)", ("",)),
+    "vc_ and VC_": (r"(?<![\w])(?:vc_[a-z]|VC_[A-Z])", ("",)),
+    "_runtime": (r"(?<![\w])_runtime(?![\w])", ("",)),
+    # Split, so that no test that reads this file takes it for one that names an engine's folder.
+    "CAD_ENGINE_ folder": (r"(?<![\w])CAD_ENGINE_" r"DIR(?![\w])", ("",)),
+    "CAD_ENGINE_PORT": (r"(?<![\w])CAD_ENGINE_(?:DEFAULT_)?PORT(?![\w])", ("",)),
+    "CAD_ENGINE_WORKER*": (r"(?<![\w])CAD_ENGINE_WORKER(?:S|_RSS_MB|_CEILING_MB)?(?![\w])", ("",)),
+    "CAD_ENGINE_CHECK_*": (r"(?<![\w])CAD_ENGINE_CHECK_(?:SECONDS|RSS_MB)(?![\w])", ("",)),
+    "CAD_VIEWCORE and CAD_OCCT_*": (r"(?<![\w])CAD_(?:VIEWCORE|OCCT_\w+)(?![\w])", ("",)),
+}
+
+BINARY = {".png", ".jpg", ".jpeg", ".gif", ".ico", ".hdr", ".wasm", ".glb", ".stl", ".3mf", ".step", ".stp", ".xbf",
+          ".zip", ".woff", ".woff2", ".ttf", ".otf", ".pdf", ".gz", ".bin", ".webp", ".mp4", ".brep", ".dxf"}
+
+
+def _allowed(path: str, allowed: tuple[str, ...]) -> bool:
+    return any(entry == "" or path == entry or (entry.endswith("/") and path.startswith(entry)) for entry in allowed)
+
+
+def _texts() -> dict[str, str]:
+    """Every tracked text file but this one, which spells each name in its table."""
+    listed = subprocess.run(["git", "-C", str(REPO), "ls-files", "-z"], capture_output=True, text=True, check=True)
+    texts = {}
+    for name in listed.stdout.split("\0"):
+        path = REPO / name
+        if not name or Path(name).suffix.lower() in BINARY or not path.is_file() or path == Path(__file__).resolve():
+            continue
+        data = path.read_bytes()
+        if b"\0" in data[:8192]:
+            continue
+        texts[name] = data.decode("utf-8", errors="replace")
+    return texts
+
+
+class RetiredNames(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.texts = _texts()
+
+    def test_no_retired_name_outside_its_allowed_paths(self) -> None:
+        self.assertGreater(len(self.texts), 1000, "the sweep read almost no file")
+        for name, (pattern, allowed) in RETIRED.items():
+            found = re.compile(pattern)
+            with self.subTest(name=name):
+                spelled = sorted(path for path, text in self.texts.items()
+                                 if not _allowed(path, allowed) and found.search(text))
+                self.assertEqual(spelled, [], f"{name} is retired: use the current name")
+
+    def test_each_allowed_path_is_there(self) -> None:
+        # An entry whose path moved or went away allows nothing, and hides that the table is stale.
+        for name, (_, allowed) in RETIRED.items():
+            for entry in allowed:
+                if entry == "":
+                    continue
+                with self.subTest(name=name, entry=entry):
+                    self.assertTrue((REPO / entry).exists(), "an allowed path that is not there")
+
+    def test_the_patterns_find_the_names(self) -> None:
+        samples = {"cadgen in scripts, selectors and test names": "scripts/bundle/cadgen-runtime.sh",
+                   "cad_server": "import cad_server.cli", "cad_mcp": "cad_mcp.shim", "cad.engine": "cad.engine.places",
+                   "cad_occt": "import cad_occt", "cad-occt": "packages/cad-occt", "viewcore": "viewcore.h",
+                   "vc_ and VC_": "vc_open", "_runtime": "cad_server/_runtime/", "CAD_ENGINE_ folder": "CAD_ENGINE_" "DIR=x",
+                   "CAD_ENGINE_PORT": "CAD_ENGINE_PORT", "CAD_ENGINE_WORKER*": "CAD_ENGINE_WORKERS",
+                   "CAD_ENGINE_CHECK_*": "CAD_ENGINE_CHECK_SECONDS", "CAD_VIEWCORE and CAD_OCCT_*": "CAD_OCCT_PLATFORM"}
+        self.assertEqual(set(samples), set(RETIRED))
+        for name, sample in samples.items():
+            with self.subTest(name=name):
+                self.assertRegex(sample, RETIRED[name][0])
+        self.assertNotRegex("cad._engine.places", RETIRED["cad.engine"][0])
+        self.assertNotRegex("CAD_ENGINE_MEMO", RETIRED["CAD_ENGINE_WORKER*"][0])
+        self.assertNotRegex("snapshot_runtime.sh", RETIRED["_runtime"][0])
+
+
+if __name__ == "__main__":
+    unittest.main()
