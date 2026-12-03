@@ -241,7 +241,7 @@
   }
 }
 
-/* The navbar's logo (`ViewerNavbar.jsx`: the way home, or the app menu's button where the host has no home): the C
+/* The navbar's logo (`ViewerNavbar.jsx`: the way home, or the button that opens Settings where the host has no home): the C
  * mark, 16px, the same over the home and over a document. */
 .cad-navbar-mark { display: block; width: 16px; height: 16px; max-width: none; user-select: none; -webkit-user-drag: none; }
 

@@ -15,7 +15,7 @@ after(() => rm(temporary, { recursive: true, force: true }));
 const { version } = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8'));
 let builds = 0;
 
-/** The version this Viewer's app menu shows when Vite builds it with `env`: its config's `define`, through the page's links. */
+/** The version this Viewer's Settings shows when Vite builds it with `env`: its config's `define`, through the page's links. */
 async function shownVersion(env) {
   const saved = process.env.CAD_RELEASE;
   if (env.CAD_RELEASE === undefined) delete process.env.CAD_RELEASE;

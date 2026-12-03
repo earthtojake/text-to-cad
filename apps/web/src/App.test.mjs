@@ -132,7 +132,7 @@ test('the web host hands the viewer its documents, its workspace and the browser
     assert.deepEqual(Object.keys(viewer().host.navigation), ['openBeside']);
     assert.equal(viewer().host.navigation.openBeside.kind, 'tab');
 
-    // The appearance is the tab's, resolved against the OS; its control is the app menu's Theme row.
+    // The appearance is the tab's, resolved against the OS; its control is Settings' Theme row.
     assert.equal(viewer().shell.colorScheme.preference, 'system');
     assert.equal(viewer().host.environment.colorScheme, 'light');
     await act(() => dark());
@@ -165,7 +165,7 @@ test('the web host hands the viewer its documents, its workspace and the browser
     await new Promise(resolve => setImmediate(resolve));
     assert.deepEqual(calls.filter(([url]) => url === '/api/local/activity').map(([, , body]) => body),
       [{ quickEdit: true }, { controls: [{ control: 'display_xray', count: 1, seconds: 0 }] }, { touched: true }]);
-    // The app menu: Telemetry, the person's setting on the engine; nothing asks for it.
+    // Settings: Telemetry, the person's setting on the engine; nothing asks for it.
     assert.deepEqual(viewer().shell.appSettings.map(setting => [setting.label, setting.checked]), [['Telemetry', false]]);
     assert.equal(viewer().notice, undefined);
     await act(() => viewer().shell.appSettings[0].onCheckedChange(false));

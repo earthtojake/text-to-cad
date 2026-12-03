@@ -170,7 +170,7 @@ it('draws the navbar over every file, named by its name, and over the home with 
   expect((screen.getByRole('button', { name: 'Forward' }) as HTMLButtonElement).disabled).toBe(true);
   await userEvent.setup().click(screen.getByRole('button', { name: 'Back' }));
   expect(back).toHaveBeenCalledOnce();
-  // Over the home the logo goes to Recents, and opens no menu: the app's menu is the home's (Settings, in its sidebar).
+  // Over the home the logo goes to Recents, and opens no menu: Settings is the home's (the cog in its sidebar).
   await userEvent.setup().click(screen.getByRole('button', { name: 'Home' }));
   expect([home.mock.calls.length, screen.queryByRole('menu')]).toEqual([1, null]);
 });

@@ -47,7 +47,7 @@ The record is `{ version, settings, files }`:
 
 | Kept | Where | What |
 | --- | --- | --- |
-| Tab settings | `settings` | `toolStack` (the tool stack's resizable panels' sizes and its folded panels, `kit/tools/toolStackLayout.js`; the view's panel is the file's, below), `appearance` (System, Light or Dark; System until the person picks), `library` (the home's documents as a grid or a list, `layout`, and their order, `sort`: last activity, name, last viewed or last edited; and its sidebar, `panel`, as the person left it). An `explorer` an earlier release kept (the folder its name menu's Files was last in) and a `viewportBackground` (the Background, the person's now: below) are read as nothing. |
+| Tab settings | `settings` | `toolStack` (the tool stack's resizable panels' sizes and its folded panels, `kit/tools/toolStackLayout.js`; the view's panel is the file's, below), `appearance` (System, Light or Dark: the copy of the person's theme the first paint reads, below; System until it is known), `library` (the home's documents as a grid or a list, `layout`, and their order, `sort`: last activity, name, last viewed or last edited; and its sidebar, `panel`, as the person left it). An `explorer` an earlier release kept (the folder its name menu's Files was last in) and a `viewportBackground` (the Background, the person's now: below) are read as nothing. |
 | File views | `files[[absolute file path, renderer id]]` | The file's view ([fileView.js](../../../packages/ui/src/renderers/kit/shell/fileView.js)): `camera` (the renderer's own — a scene's pose, lens and projection, restored in place of the open-time fit; a flat view's plane transform with the pane it was framed in), `display` (the Display settings, Clip and Explode included), `preview` (Preview's Render settings: lighting, background, floor, part colours), `playback` (the playback settings: Orbit's speed and — once chosen in the playbar's Playback settings — the Speed and Loop the routine plays with, unset meaning the routine's own; kept between leaving and re-entering Preview; defaults Orbit at 1× (an old record's Autoplay is dropped); whether Preview orbits is not kept) and `renderer`, the renderer's own slices, each behind the signature it was written against: an engine document's (an `.xbf`'s, a STEP's) expanded rows, hidden parts and isolated assemblies, and its pose; a robot's joint values and hidden components; a board's Display and what it isolates. Beside them `panel`, the view's panel ([filePanel.js](../../../packages/ui/src/file-viewer/filePanel.js)), whatever the renderer: open or closed once the person has chosen (unset, it follows the view: open where the model keeps 640px beside it, a view 856px wide or more with the 216px panel, collapsed below; set, it holds at any width), its width (200 to 480px, a stored width outside them read as the bound) and its tab, each unset until changed (a record from when the view had a right panel may hold `right`, `rightWidth` and `sections`, and one from when \ alone hid everything `hidden`: each read as nothing), written by the panel itself and kept in the record by the file viewer whatever the renderer writes. A slice whose signature no longer matches the file on screen is dropped; the camera, the display and the playback are always kept. Only the file on screen has a view in the record: leaving it — for another file, or for the home — sets its view aside in the page's memory, never in `sessionStorage` (`CadViewer`'s `files.retain`, after the view's last write as it unmounts), so showing it again in the same page opens it as it was left, and a reload of the tab, which shows the same file, brings the file on screen's view back; a file left is back at the defaults once the page that left it has gone. |
 
 | Not kept | Every open starts it afresh |
@@ -63,7 +63,8 @@ The record is `{ version, settings, files }`:
 Appearance applies before the first paint: the inline script in
 [index.html](../index.html) reads the same key and applies `settings.appearance`
 to the document, so a tab left in Dark never paints light and flips. A new tab
-has no record and follows the OS. The page's starting frame (`src/StartingView.tsx`, while the server
+has no record and follows the OS until the person's theme is read; the page then writes that theme into the record,
+so a tab's copy follows the choice made in any view. The page's starting frame (`src/StartingView.tsx`, while the server
 is asked what it is) reads the panel choice from the tab record, and the viewport Background from the person's settings
 as soon as the engine answers them (System, the app's theme, until then).
 
@@ -83,22 +84,29 @@ never written again.
 
 ## The person's settings
 
-What a person chooses for every view is theirs, not a tab's or a browser's: the language chosen in the app menu, whether
-usage stats are sent, the releases whose What's new they have seen, the project's notices they dismissed, and Display's
-Background, Navigation and Show grid (System, the axis balls and the grid shown until they choose). The
+What a person chooses for every view is theirs, not a tab's or a browser's: what they choose in Settings (the theme,
+the Background, Navigation and Show grid, the language, whether usage stats are sent, whether sharing is on, whether
+cad updates itself), the releases whose What's new they have seen and the project's notices they dismissed. The theme
+is none until they choose (the system's), the Background, Navigation and Show grid System, the axis balls and the grid
+shown. The
 engine keeps them in the person's settings file (`settings.json` in its state folder), which every view of both apps
 reads through `GET /api/settings` once and writes through `PUT /api/settings` (`@cad/core`'s `Workspace.settings`,
 the shared shell's), hearing a change made elsewhere on its events (`settings`): a choice made in one view, in the browser or in the CAD app, holds in every view, across reloads
 and restarts. A notice dismissed or a What's new seen is only ever added to what is kept, so two views putting back
 what they read never undo each other. Settings that cannot be read show a notice again; nothing fails.
 
+The theme was the tab's alone before it was the person's (`settings.appearance` in the tab record). Once a page has
+read the person's settings and they hold no theme, a tab whose record holds Light or Dark gives it to them, once; a
+person who chose already keeps theirs, and the tab's copy then follows it. An engine of an earlier release, which
+keeps no theme, leaves the theme the tab's.
+
 ## localStorage
 
 Nothing goes in localStorage: a value that depends on a file, a tab or a person's
 choice belongs in the tab record. One exception: a share's page has no server to keep
 the person's own settings (`settings.json`, the same for every CAD view where there is an
-engine), so it keeps Display's Background, Navigation and Show grid for the page alone, and the language chosen in the
-app menu in this browser's
+engine), so its theme is the tab's (the tab record's `appearance`), it keeps the Background, Navigation and Show grid for the
+page alone, and the language chosen in Settings in this browser's
 localStorage, under `text-to-cad:language` (`src/host/browserLanguage.js`): the same for every
 share this browser opens, as the server's is for every view.
 

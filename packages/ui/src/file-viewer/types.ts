@@ -178,7 +178,7 @@ export interface AppSetting {
   onCheckedChange: (checked: boolean) => void;
 }
 /**
- * The person's colour scheme: System, Light or Dark, in the app menu. The host keeps
+ * The person's colour scheme: System, Light or Dark, Settings' Theme. The host keeps
  * it and resolves System (the web against the OS, the CAD app against its host's theme).
  */
 export interface ColorSchemeSetting {
@@ -325,7 +325,7 @@ export interface FileViewerProps {
     /**
      * The host's home, shown with no file: a page of its own under the navbar, which has there the logo, its sidebar's
      * toggle (which the home says, `panelToggles.js`), Back and Forward and the host's actions. The host's links
-     * and the app's menu are the panel's foot's (`PanelFoot.jsx`), which the home's sidebar ends in.
+     * and Settings are the panel's foot's (`PanelFoot.jsx`), which the home's sidebar ends in.
      */
     home?: ReactNode;
     loading?: ReactNode;

@@ -107,7 +107,7 @@ src/
   annotation/        the drawing tool's (Draw: freehand and shapes) session, toolbar and ink geometry (its 3D ink is renderers/kit/tools/annotate)
   cad-viewer/        CadViewer (FileViewer + the six CAD renderers + the home), and a CAD client as a FileSource
   file-viewer/       FileViewer, typed source/renderer contracts, the document lifecycle hook
-    navigation/     the navbar, the app menu and its links, the file menu
+    navigation/     the navbar, Settings and the links, the file menu
   library/           a host's home: its places (Recents, Starred, each project) and their documents, to open again, and their pictures
   search/            the search of every document (⌘K), over a document and the home
   renderers/
@@ -163,7 +163,7 @@ const renderers = [createDxfRenderer({ client, preferences }), createMeshRendere
 
 Public entry points include `/host`, `/file-viewer`, `/tab-store`, `/navigation`,
 `/renderers/dxf`, `/renderers/mesh`, `/renderers/robot`, `/renderers/xbf`, `/renderers/workspace`, `/file-viewer/presentation`,
-`/cad-viewer`, `/catalog`, `/links`, `/library`, `/consent` (the app menu's Telemetry row and its state), `/whats-new` (the What's new dialog, its notes and when it shows), `/update` (the update button, `useUpdate` behind it, a failed update as the viewer's alert, `updateAlert`: its words by its cause, and the project's notices in the same card, their dismissals kept in the person's settings, `noticeAlert`), `/i18n` (the locales and the translation hook), `/i18n/locale` (which locale a person reads in, with no dictionary: for a page that says a few words before anything else loads), `/build-id` (what a Vite config names the build with), `/utils`, `/primitives/*`,
+`/cad-viewer`, `/catalog`, `/links`, `/library`, `/consent` (Settings' Telemetry row and its state), `/whats-new` (the What's new dialog, its notes and when it shows), `/update` (the update button, `useUpdate` behind it, a failed update as the viewer's alert, `updateAlert`: its words by its cause, and the project's notices in the same card, their dismissals kept in the person's settings, `noticeAlert`), `/i18n` (the locales and the translation hook), `/i18n/locale` (which locale a person reads in, with no dictionary: for a page that says a few words before anything else loads), `/build-id` (what a Vite config names the build with), `/utils`, `/primitives/*`,
 `/shell` (what every page with an engine does alike over its `Workspace`: the person's settings, cad's update, the
 appearance, and the host's ports the engine answers), `/tokens.css`, and `/styles.css`. `/catalog` (a document's
 `FileSource` over the CAD service, the file menu's actions over the workspace, and the one spelling of an absolute path: `normalizePath`, `baseName`,
@@ -353,9 +353,9 @@ The navbar leads, on every page, with the logo (the C mark, over the home and ov
 way home wherever the host has a home: a link to it where the host gives it an address, a button otherwise, with a
 hint saying so. The panel's toggle follows it, over a file with a panel and over the home, so the logo never moves. The app's links — GitHub, Discord and Send
 feedback (a new issue titled "Feedback: " where the host has a tracker) — are icons in the panel's foot, the row at
-the bottom of the sidebar on the home and over a document, beside Settings, a cog whose menu holds the person's
-settings (Language, Telemetry, Theme) and, in gray, the version and who made it. A host with no home (a view
-that shows one file alone) has no foot, and there the logo opens the app's menu with all of it. Where the host keeps the view's own history (the CAD
+the bottom of the sidebar on the home and over a document, beside Settings, a cog that opens the person's settings in a dialog of sections (Appearance, Language, Privacy,
+Updates, About: [Settings](docs/viewer-ux.md#settings)). A host with no home (a view that shows one file alone) has
+no foot, and there the logo opens Settings, the links in its About. Where the host keeps the view's own history (the CAD
 app's views), Back and Forward follow on a desktop (a phone has no room for them), disabled where they have nowhere to go. It names the
 project the file is in (a folder tile on a phone) and the file (no glyph), and offers its ⋯ menu (Copy path; Open in new
 tab where the host can open a page beside; Open in,

@@ -173,7 +173,7 @@ async function open(name = 'blinky.kicad_pcb', { strict = false, systemBackgroun
     promptContext: { getSnapshot: () => DESTINATION, subscribe: () => noop, deliver: async () => ({ status: 'copied', partIds: [] }) },
   };
   let latest: any = state;
-  // The person's theme, switched as the app menu's Theme switches it: a new environment for the view.
+  // The person's theme, switched as Settings' Theme switches it: a new environment for the view.
   let setScheme: (scheme: 'light' | 'dark') => void = noop;
   function Pane() {
     const [state, setState] = useState<any>(latest);

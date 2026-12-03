@@ -33,13 +33,13 @@ export interface PromptSubject {
   resource?: ResourceRef;
 }
 /**
- * What the app menu links to — the running version (its release notes), the source and the
+ * What Settings and the panel's foot link to — the running version (its release notes), the source and the
  * community — and how a link is followed. Build it with
  * `viewerLinks` (`@cad/ui/links`), which fills in the defaults.
  */
 export interface ViewerLinks {
   /**
-   * The version this host runs, as the app menu shows it and a new issue names it: `0.7.4` for the
+   * The version this host runs, as Settings' About shows it and a new issue names it: `0.7.4` for the
    * release's own build, `0.7.4-dev.<build>` for a custom build of it (`viewerLinks`' `build`).
    */
   version: string;
@@ -48,7 +48,7 @@ export interface ViewerLinks {
   github: string;
   discord: string;
   /**
-   * Where a person opens a new issue (GitHub's `issues/new`): the app menu's Send feedback (over
+   * Where a person opens a new issue (GitHub's `issues/new`): Send feedback (over
    * every file and on the home) and an alert's Report Issue fill one in for them to finish, through GitHub's `title`, `labels`
    * and `body` parameters: a title begun ("Feedback: ", "Issue: ") and, for Report Issue, the
    * `bug` label. Empty: none of them is offered.

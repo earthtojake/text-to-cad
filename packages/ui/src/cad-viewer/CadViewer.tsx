@@ -85,7 +85,7 @@ export interface CadViewerProps {
   /** What the view shows, once it is read: a document, or the home at a place, by the name the person reads (a host titles its page with it). */
   onShown?(shown: ViewerShown): void;
   /**
-   * What the host's shell shows (`@cad/ui/shell`'s `useViewerShell().viewer`): the app menu's Theme, Language and
+   * What the host's shell shows (`@cad/ui/shell`'s `useViewerShell().viewer`): Settings' Theme, Language and
    * on/off rows (Settings' cog, in the sidebar's foot on the home and over a document; the logo's menu in a view with
    * no home); the update button, the navbar's last control; a failed update or a notice in the viewer's alert card,
    * the one every error is said in (over every file, after the file's own card, which wins, and over the home); and

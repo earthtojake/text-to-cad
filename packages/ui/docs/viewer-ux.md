@@ -19,15 +19,17 @@ around it are few, and each stands in the same place for every file.
 | **Panel**, over the picture's left edge | Over a file: its structure (Model, Links, Parts, Nets, Layers), then what the file declares (Params, Joints, Animation), and one search over its trees. Over the home: its places. At its foot on both: the app's links (GitHub, Discord, X, Send feedback) and Settings | Tools, how the picture is drawn, what is selected; over a file, other documents | It is where the page on screen is read: a file's structure and its own settings, the home's places. One panel on both pages: over a file it floats, so opening it moves nothing, and a fit frames the model as if it were shut; on the home it leaves the rest of the view to the place. The app's own links and settings have one place, its foot, the same on the home and over a document |
 | **Tool strip**, top centre of the view | The file's own tools, and under it the row of the tool in hand | View controls (Display, Preview, projection, zoom), a tool the file cannot use | Tools are used most, so they stay in reach, in the same place and order in every file |
 | **The corner**, top right of the view | Camera navigation only: a 3D view's axis balls (their yellow centre ball Home) or view cube, the person's choice; one "100%" zoom menu on a flat view | Display settings, tools, +/− buttons | The corner is where the picture is looked at from. A setting or a tool there would mix moving the camera with changing the picture |
-| **Display card**, under the navbar at the right | How the picture is drawn: Projection, Style, Background, Show grid, and a board's Side and Mode | A camera reset, anything changed often | One place for every file type, so a person always finds it. It is changed now and then, so it waits behind a button |
+| **Display card**, under the navbar at the right | How this file is drawn: Projection, Style, a board's Side, and Show grid where the host keeps no grid of the person's | A camera reset, anything changed often, the person's own settings (Settings') | One place for every file type, so a person always finds it. It is changed now and then, so it waits behind a button |
+| **Settings**, a large dialog over the page | The person's own settings, the same in every file and view: Appearance (Theme, Background, Navigation, Show grid), Language, Privacy, Updates, About | A file's own settings, actions, a way to another page | One place for what follows the person; a dialog because it is visited rarely and holds more than a menu can |
 | **Quick Edit**, bottom centre | The note to the agent, what it carries (picks, ink) as chips, and Copy, Queue, Send | Settings, tools | Always there, so it is where the eye left it. The bottom of the view is its alone |
 | **Preview**, the whole view | The model presented: its own bar (the name, Settings, Exit), its Settings card, its playbar | Tools, the panel, the corner, Quick Edit | A mode of the whole view, not a setting of it: the picture alone, as it will be seen |
 
 These reasons decide the cases the table does not:
 
-- **How the picture is drawn lives in one place for every file type**: the Display card, opened by the same cube in the
-  same place. A model's projection and style, a board's side, mode and style, and any file's Background are its rows,
-  so a person who changed the Background on a model finds it again on a drawing.
+- **How the file is drawn lives in one place for every file type**: the Display card, opened by the same cube in the
+  same place. A model's projection and style, and a board's side and style, are its rows. What follows the person
+  everywhere (the Background, the Navigation, Show grid) is Settings', so a file's card holds only that file's; a
+  drawing and a schematic, which have nothing of their own, have no Display.
 - **The corner is only for navigating the camera.** Its zoom menu holds zoom commands and nothing else. Zoom to fit is
   already F, a double-click on empty space and an item of every menu, so there are no +/−. The axis balls' Home, their
   yellow centre ball, turns the camera as the other balls do, so it is the gizmo's own, not a button of the corner's.
@@ -97,8 +99,8 @@ frosted surface ([The frosted surface](design-system.md#the-frosted-surface)).
   menu. Why: the mark in a page's corner is where people press to go home, and a menu there hid the way behind a
   second press.
 - **A host with no home** (a view that shows one file alone, as the CAD app's file handler does) has no foot in its
-  panel ([The panel's foot](#the-panels-foot)), so there the logo opens the app menu itself, with no hint, and the
-  menu holds everything: nothing is offered twice.
+  panel ([The panel's foot](#the-panels-foot)), so there the logo opens Settings itself, with no hint, and its About
+  holds the links too: nothing is offered twice.
 - **The project's name** is a real link where the host gives the project's page an address (the web page): a plain
   click shows it in this view, and ⌘ or Ctrl and a click, a middle click or the link's own menu open it in a new tab. It
   truncates as the row narrows down to 80px; under that, and always on a phone, it is a control-sized folder tile named
@@ -144,11 +146,10 @@ frosted surface ([The frosted surface](design-system.md#the-frosted-surface)).
 - Display and Preview are control-sized tiles (28px; 36px on a phone) 2px apart, the plain cube and the play triangle ([Icons](design-system.md#icons)):
   muted at rest, Display in the accent fill while its card is open, tooltips below (none on a phone). In Preview the
   navbar is hidden, and Preview's own bar stands in its place.
-- **The app menu** is Settings, the cog in the panel's foot ([The panel's foot](#the-panels-foot)): Language, the
-  host's switches (Telemetry) and Theme, then a muted footer with the version. Send feedback, GitHub and
-  Discord are icons beside it, not items. In a host with no home it is the logo's, and holds those three too. Its rows
-  come from the host; settings rows keep it open. A file's view settings are never here, and neither is a way to
-  another page: the logo goes home, and the search is a key and a document's ⋯.
+- **Settings** is the cog in the panel's foot ([The panel's foot](#the-panels-foot), [Settings](#settings)). Send
+  feedback, GitHub and Discord are icons beside it, not rows. In a host with no home the logo opens it, and its About
+  holds those three too. A file's view settings are never there, and neither is a way to another page: the logo goes
+  home, and the search is a key and a document's ⋯.
 - **The ⋯ file menu**, from the document itself outwards: Copy path, Copy link; where it opens: Open in new tab (from
   an app's frame, Open in browser, left out where Open in's Browser already is it), Open in ▸ (Browser, the file
   manager, the source's apps, each export's apps, then Default app unless the host says the OS's own handler is not
@@ -488,14 +489,14 @@ rule below holds on both pages, but where the home's is said apart; "the view" i
 - **At its left, the app's links**, each an icon with its name in a hint above it: GitHub and Discord (each only
   where the host gives that link), then Send feedback (the round chat bubble: a new issue on the host's tracker).
   A press opens the link the host's way. Muted at rest, the foreground under the pointer.
-- **At its right corner, Settings**, a cog, which opens the app menu upward: Language, the host's switches
-  (Telemetry), Theme, and the version. The cog is lit while its menu is open.
+- **At its right corner, Settings**, a cog, which opens the Settings dialog ([Settings](#settings)), the focus back on
+  the cog as it closes. The cog is lit while the dialog is open.
 - **On the panel's lines**: the first icon and the cog's stand on the two insets, as the head's icons do. At the
   panel's narrowest (200px) the row fits; links that would not fit wrap upward, and the cog keeps its corner.
 - **A tab's own actions row** (Params' Reset) stays in the scroller, directly over the foot's rule, flush
   against it wherever the tab is scrolled ([A tab's actions](design-system.md#a-tabs-actions)).
 - **Only where the host has a home.** There the logo is the way home, so the links and Settings need a place of their
-  own. A host with no home keeps them in the logo's menu and its panel has no foot; a document whose view has no
+  own. A host with no home opens Settings from its logo, the links in its About, and its panel has no foot; a document whose view has no
   panel has none either, and the home is one press away.
 - Why here, and why in a document's panel, which otherwise holds only the file: the app's own links and settings have
   one place, the bottom of the sidebar, the same on the home and over a document, so a person finds them without
@@ -562,41 +563,72 @@ rule below holds on both pages, but where the home's is said apart; "the view" i
 
 ### The Display card
 
-- **The button.** Display is one navbar button for every file type, just left of Preview: the plain cube, a toggle
-  (pressed while the card is open), no chevron, tooltip "Display". Why: one place and one icon for how the picture is
-  drawn, beside Preview, keeping the picture itself clear.
+- **The button.** Display is one navbar button for every file type that has settings of its own, just left of
+  Preview: the plain cube, a toggle (pressed while the card is open), no chevron, tooltip "Display". Why: one place and
+  one icon for how the file is drawn, beside Preview, keeping the picture itself clear. A drawing and a schematic have
+  none: their one view setting, the Background, is the person's.
 - **The card** (`DisplaySettings.jsx`, on `SettingsCard.jsx`) is titled "Display". It docks 4px under the navbar and
   4px from the view's right edge and slides in from the right as the peek does from the left. It is at least 288px
   wide on a desktop, so every dropdown is half its row, and 320px on a phone, and grows to fit a value rather than cut it off
   ([The settings cards](design-system.md#the-settings-cards)).
-- **Rows**: no section headings, one hairline between two sections. **Above it, the file's own**: kept with the
-  file's view in this tab, put back by Reset. **Below it, the person's**: the same in every file and every CAD view,
-  kept in their settings (`settings.json`, beside the language), never touched by Reset, in the order Background,
-  Navigation, Show grid. Why: a person can tell at a glance which choices follow them and which stay with the file.
+- **Rows**: the file's own alone, one section, kept with the file's view in this tab and put back by Reset. The
+  person's (Background, Navigation, Show grid: the same in every file and every CAD view) are Settings' Appearance.
+  Why: a choice that follows the person is made once, in one place, and a file's card never mixes it with the file's.
 
-  | File | The file's rows | The person's rows |
-  |---|---|---|
-  | 3D: STEP, .xbf, GLB, STL, 3MF, robot | Projection, Style | Background, Navigation, Show grid |
-  | KiCad board | Side, Style | Background |
-  | Drawing (DXF), schematic | none | Background, with no hairline and no Reset |
+  | File | Rows |
+  |---|---|
+  | 3D: STEP, .xbf, GLB, STL, 3MF, robot | Projection, Style; Show grid where the host keeps no grid of the person's |
+  | KiCad board | Side, Style |
+  | Drawing (DXF), schematic | no Display |
 
 - Projection, the row changed most, leads a 3D file's card: Orthographic first (the default), then Perspective.
-- A 3D file's Navigation: Axis balls (the default), then View cube, each with its glyph: the control in its corner. Show
-  grid is the person's too, on by default. Where the host keeps neither, the row is not there, or (the grid) is the
-  file's own.
+- Show grid is the person's (Settings'), on by default; where the host keeps none (a share's page), it is the file's
+  own row here.
 - A 3D file's Style: Solid (the default: shaded, with CAD edges), Shaded, Parts, X-ray, Hidden line, Wireframe, each
   where the file can draw it. A STEP assembly has all six, a STEP part all but Parts, and a file without CAD edges
   (STL, 3MF, GLB, robot) Solid, plus Parts where it has several. Render is Preview's, never a Style.
 - A board's Style: Board, Copper, Assembly, Placement (KiCad's presets), and a disabled "Custom" while the Layers tab's
-  eyes have left the preset; choosing a preset goes back to it. Background offers System (the default), Light and Dark.
+  eyes have left the preset; choosing a preset goes back to it.
 - **Reset**, at the bottom right, puts the file's settings back to what a file opened for the first time gets (3D:
-  Orthographic, Solid; a board: Top, Board). It never touches the person's rows, the same in every
-  file and every viewer. It is off while nothing differs.
+  Orthographic, Solid; a board: Top, Board). It never touches the person's settings. It is off
+  while nothing differs.
 - **No camera reset row.** The camera comes back by Zoom to fit (F, a double-click on empty space, the view's menu,
   the zoom menu) and by the axis balls' Home (the yellow centre ball) or the cube's home corner. Why: a second reset beside Reset would read as the same thing.
 - **Behaviour.** A change applies at once (a costly one is prepared behind the frame on screen, `viewUpdatePlan.js`).
   The card stays open while the person works. Its button, its X, Escape (focus back to the button), another file and
   Preview close it; on a phone, so does a press outside the card and its button. It is never kept open across a reload.
+
+### Settings
+
+The person's own settings, the same in every file and every view, in one dialog (`navigation/SettingsDialog.jsx`, its
+rows as data in `navigation/settingsSections.js`), opened by the cog in the panel's foot, or by the logo in a host with
+no home.
+
+- **The card**: 85% of the window each way, at most 60rem by 44rem, centred over the page dimmed; a phone's is the whole
+  window. Its header is the title and an X over a hairline. No footer: a change is made, and kept, as it is made.
+- **At its left** (a quarter of its width), a search, then the sections, each a glyph and a name, a hairline between
+  their groups and a soft fill on the one shown: Appearance and Language; Privacy and Updates; About. On a phone the
+  sections are a row under the search.
+- **At its right**, the section's name and its rows, a hairline between them, under sub-headings where a section has
+  more than one kind of row. A row is a label, one muted sentence saying what it does, and ONE control: a switch, a
+  segmented control, a dropdown or a link out.
+
+  | Section | Rows |
+  |---|---|
+  | Appearance | Interface: Theme (System, Light, Dark). Model view: Background (System, Light, Dark), Navigation (Axis balls, View cube), Show grid |
+  | Language | Language: Automatic (naming what it infers), then each language in its own name |
+  | Privacy | Telemetry; Share by link (where the engine says) |
+  | Updates | Automatic updates (only where cad updates itself: a global install, the check on; never in the CAD app) |
+  | About | Version and its Release notes; in a host with no home, Send feedback, GitHub and Discord |
+
+- A row is there only where the host keeps that setting, and a section with no row is left out. A share's page has no
+  engine: Theme is its tab's, Language this browser's, and the Model view's rows hold for the page alone.
+- **The search** narrows every section to the rows whose label or sentence holds its words, each under its section's
+  name; Enter takes the first row's control, and Escape in it empties it before it closes the dialog.
+- **Keys**: the dialog holds the focus until it closes, and gives it back to what opened it; Escape closes it. The
+  sections are one Tab stop, ↑ and ↓ (← and → on a phone), Home and End showing the section reached. It opens on its
+  search, but on a phone, where the keyboard is not raised. Where motion is not welcome it does not zoom in or out.
+- **Not here**: a file's own settings (Display's), actions, and a way to another page.
 
 ### Quick Edit
 
@@ -666,14 +698,14 @@ The bar where a person writes a note to their agent about what is on screen (`Qu
 
 | File | Panel tabs | Strip | Display card | Corner | Preview |
 |---|---|---|---|---|---|
-| STEP, .xbf | Model; Params (where it declares parameters); Joints (movable joints, its motion on top) or Motion (motions without joints) | Select ⌄, Draw, Measure ⌄, Explode (an assembly), Clip | Projection, Style (six for an assembly, five for a part) │ Background, Navigation, Show grid | Axis balls or cube | Yes |
-| GLB | Model (its nodes); Animation (where it has animations) | Select, Draw, Measure, Explode (two or more rigid parts), Clip | Projection, Style (Solid; Parts where it has several) │ Background, Navigation, Show grid | Axis balls or cube | Yes |
+| STEP, .xbf | Model; Params (where it declares parameters); Joints (movable joints, its motion on top) or Motion (motions without joints) | Select ⌄, Draw, Measure ⌄, Explode (an assembly), Clip | Projection, Style (six for an assembly, five for a part) | Axis balls or cube | Yes |
+| GLB | Model (its nodes); Animation (where it has animations) | Select, Draw, Measure, Explode (two or more rigid parts), Clip | Projection, Style (Solid; Parts where it has several) | Axis balls or cube | Yes |
 | STL | Model (its bodies) | Select, Draw, Clip | As a GLB | Axis balls or cube | Yes |
 | 3MF | Model (its objects) | Select, Draw, Measure, Clip | As a GLB | Axis balls or cube | Yes |
 | URDF, SRDF | Links; Joints (drivable joints) | Select ⌄ (while it can be posed), Draw, Measure, Clip | As a GLB | Axis balls or cube | Yes |
-| KiCad board | Parts, Nets, Layers | Select ⌄, Draw, Measure | Side, Style │ Background | Zoom | Yes |
-| KiCad schematic | Parts, Nets; Hierarchy (more than one sheet) | Select ⌄, Draw, Measure | Background | Zoom | No |
-| DXF | Layers | Select, Draw, Measure | Background | Zoom | No |
+| KiCad board | Parts, Nets, Layers | Select ⌄, Draw, Measure | Side, Style | Zoom | Yes |
+| KiCad schematic | Parts, Nets; Hierarchy (more than one sheet) | Select ⌄, Draw, Measure | none | Zoom | No |
+| DXF | Layers | Select, Draw, Measure | none | Zoom | No |
 
 - ⌄ marks a tool with a menu ([Select's menu](#selects-menu)); │ is the card's hairline. A STEP opens as an engine
   document, the same view as an .xbf ([cad-renderer.md](cad-renderer.md#engine-document-renderer)).
@@ -1053,7 +1085,8 @@ Draw is the one drawing tool: ink on the model, for a note to the agent ([its me
 
 ## Settings memory
 
-The server keeps Background and Language across viewers. Each viewer keeps its own tab and file state
+The server keeps the person's settings (Settings': Theme, Background, Navigation, Show grid, Language, and the host's
+switches) across viewers. Each viewer keeps its own tab and file state
 (the web page in sessionStorage, the CAD app in memory).
 
 - **Tab-wide**: the appearance (System, Light or Dark; a new tab follows the system), the home's layout and its Sort,
@@ -1067,10 +1100,11 @@ The server keeps Background and Language across viewers. Each viewer keeps its o
   gives one back when its file is shown again. A file not yet shown opens fitted, at the defaults.
 - **Never kept**: the tool in hand (every open starts in Select), the selection, measurements, ink, an open card, menu
   or peek, the phone's sheet, Orbit, where a routine was, and the home's search and its kind's chip.
-- **The person's own settings** (the language, the telemetry switch, the What's new already seen, the Background, the
-  Navigation and Show grid) are the host's, kept in `settings.json` in the state folder and the same everywhere. The
-  app menu (Settings, in the panel's foot) changes the first three, and Display's card the other three; a file's view
-  settings are never there.
+- **The person's own settings** (the theme, the language, the telemetry and sharing switches, automatic updates, the
+  What's new already seen, the Background, the Navigation and Show grid) are the host's, kept in `settings.json` in the
+  state folder and the same everywhere. Settings changes them all but What's new; a file's view settings are never
+  there. The tab's record keeps a copy of the theme for the page's first paint; a theme an earlier release kept only in
+  the tab is carried over to the person's settings once, where they have chosen none.
 
 ## Keyboard
 
@@ -1113,7 +1147,7 @@ A file shown in a page of its own takes the keyboard where nothing else has it, 
 - **Which side**: above the strip's tools and Quick Edit's buttons; below Draw's row, the effects' Resets, the zoom,
   the navbar's Display and Preview, the "Not live" mark, the logo ("Home") and Preview's bar; to the right of the panel toggle; above the
   icons of the panel's foot.
-- **No hint** where the control says what it is: the logo where it opens the app menu, Back, Forward, the project's name, the name, the ⋯, the X
+- **No hint** where the control says what it is: the logo where it opens Settings, Back, Forward, the project's name, the name, the ⋯, the X
   on a chip or a card, Play/Pause, the scrubber, the Playback menu, Clip's axis, Colour, Clear, and buttons with words.
   Exit preview is the one X with a hint; the project's folder tile names its project in one, and a search row's Open
   in new tab says so in one. A finger never raises a hint, and the navbar's Display and Preview have none on a phone.
@@ -1185,7 +1219,11 @@ A file shown in a page of its own takes the keyboard where nothing else has it, 
 - **The app menu on the logo, where there is a home.** It put the way home behind a second press. The logo goes
   home; the links and Settings are the foot of the sidebar, on the home and over a document.
 - **Settings as a row of words, with the links inside its menu.** Three links one press deep in a menu named for
-  something else; they are icons in the foot, and the cog's menu holds settings alone.
+  something else; they are icons in the foot, and Settings holds settings alone.
+- **Settings as a dropdown menu.** It grew past what a menu holds (a theme, a language, switches of three kinds, the
+  version), had no room for a sentence saying what a switch does, and could not be searched. It is a dialog of
+  sections. **The person's Background, Navigation and Show grid in each file's Display card**, under a hairline: the
+  same three rows repeated on every file, beside what belonged to that file alone; they are Settings' Appearance.
 - **A project as one flat grid of everything below it, a tree, or a setting or switch between ways.** A flat grid
   lost where each file was; a tree is a second way to see one folder; a switch asks the person to choose how to look
   before they look. A project's page is one folder of it, and the search is where levels are flattened.

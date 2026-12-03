@@ -58,7 +58,7 @@ holds.
 
 | Step | Desktop | Phone | Used for |
 | --- | --- | --- | --- |
-| `text-tiny` | 11/16 | 13/18 | tooltips, key hints, small metadata (the zoom's percentage, the app menu's version) |
+| `text-tiny` | 11/16 | 13/18 | tooltips, key hints, small metadata (the zoom's percentage) |
 | `text-xs` | 12/16 | 14/20 | Quick Edit's bar and chips, sub-toolbars, the update status, every menu, list and context menu, toasts |
 | `text-ui` | 13/20 | 15/20 | the navbar and file name, dialogs and the search, the Home, Quick Edit's note, the loading line, status screens; `text-sm` and `text-base` are aliases |
 | `text-heading` | 15/20, 600 | 17/22, 600 | the one heading: the Home's title (at medium weight, 500, set where it is drawn), the CAD app's notice |
@@ -144,7 +144,7 @@ Only the rule under the panel's tabs and a menu's separators run full width. A s
 
 ## Colour
 
-The app's theme (System, Light or Dark, from the app menu) colours the chrome. The viewport's scheme (Display's
+The app's theme (System, Light or Dark, Settings' Theme) colours the chrome. The viewport's scheme (Settings'
 Background) colours the picture and what belongs to it.
 
 ### The palette
@@ -178,8 +178,8 @@ blue-grey in dark, over a canvas a step deeper in each.
   `--brand`); its glyph is a download arrow, or a restart arrow where a release is installed and
   only the restart is left, never words. `--brand-icon` is at least 3:1 on the pressed fill and on white;
   `--brand-text` is darker, for text, as that blue reads dark and odd on a glyph.
-- **A link in the chrome** (the app menu's version) is muted `text-tiny` that turns the foreground and
-  underlined under the pointer or keyboard focus. A slider's colours are its own `--slider-*` tokens.
+- **A link in the chrome** is muted `text-tiny` that turns the foreground and underlined under the pointer or
+  keyboard focus; a link out from a row of Settings is an outline button, its words and a ↗. A slider's colours are its own `--slider-*` tokens.
 - **One blue, in three strengths, for the chrome and the model alike.** What is focused, picked or in hand is blue,
   and every blue that says so is one of these; nothing else is blue but the logo and what a file draws in its own
   colours (a board's layers, a render look's lights and palettes, the X/Y/Z axes, the measurements' series).
@@ -239,7 +239,7 @@ layout, never a surface. Why: chrome reads as chrome over any canvas, light or d
 | Docked chrome | `bg-sidebar` | opaque, a 1px rule on its inner edge | the navbar, a tab's actions row, the Home's sidebar |
 | Frosted chrome | `globals.css`, "The frosted surface" | `--frost-tint` at `--frost-panel`, a 3px blur, a 1px rule on its inner edge | the docked panel, a phone's sheet (its frost layer), Preview's bar |
 | Floating chrome | `FLOATING_CHROME_SURFACE_CLASS` | the popover colour at 90%, a border, `shadow-md`, `backdrop-blur-sm` | the strip, sub-toolbars, the tool stack, Quick Edit's bar, the bar over picked ink, Preview's playbar |
-| Popups | `FLOATING_SURFACE_CLASS` | the popover colour at 95%, a border, `shadow-sm`, `backdrop-blur-md` | dropdown lists, tool menus, the app menu, the view's menu, chip lists, the search card (a card's 10px corners) |
+| Popups | `FLOATING_SURFACE_CLASS` | the popover colour at 95%, a border, `shadow-sm`, `backdrop-blur-md` | dropdown lists, tool menus, the view's menu, chip lists, the search card (a card's 10px corners) |
 | Cards | `PANEL_PEEK_CARD_CLASS`, `SettingsCard` | opaque `bg-sidebar`, a border, `shadow-md`, 10px corners | the panel's peek, the Display card, Preview's Settings |
 | On the picture | the picture's scheme | the zoom: the foreground at 6% (10% under the pointer, 14% open), haloed; the update status: the background at 95% | the corner's zoom, the update status |
 
@@ -289,7 +289,7 @@ The view's layers, bottom to top (`kit/shell/ViewFrame.jsx`). New chrome joins o
   eased in (`PANEL_PEEK_OUT_MS`), as a transform, and is gone at its end or after 180ms. Its classes live only in
   `file-viewer/panelPeek.js`. Pinning a peek is instant. Why: every card moves alike, and nobody waits for one.
 - **Popups** fade and zoom in as shadcn's do (150ms; dialogs 200ms). A popup that a quick second tap must reach
-  closes with no exit animation (the value dropdown, tool menus, the app menu, chip lists). Colours, a chevron's turn
+  closes with no exit animation (the value dropdown, tool menus, chip lists). Colours, a chevron's turn
   (100ms) and a switch's thumb ease.
 - **Progress may move; decoration may not.** An indeterminate bar slides (1.15s a pass), the update status's spinner
   turns and placeholder rows pulse gently. A loading screen has no animated mark or model. Preview's cover and bar
@@ -411,9 +411,8 @@ no label (the Home's Sort), is a ghost button opening a `DropdownMenu`, its list
 
 ### Menus
 
-- **A menu of actions is a `DropdownMenu`**: the file's ⋯, the app menu (opened upward from Settings' cog in the
-  panel's foot, the cog lit while it is open), the view's menu, a tab's overflow, a tool's
-  chevron and the zoom. A tree row's right-click menu is `ContextMenu`, with the same items. A picker drawn as a toolbar
+- **A menu of actions is a `DropdownMenu`**: the file's ⋯, the view's menu, a tab's overflow, a tool's
+  chevron and the zoom. Settings is not a menu: it is a dialog ([Dialogs and sheets](#dialogs-and-sheets)). A tree row's right-click menu is `ContextMenu`, with the same items. A picker drawn as a toolbar
   tile (Draw's colour and stroke, Clip's axis, Preview's routines) keeps its tile and opens a `DropdownMenu`.
 - **The menu** is `rounded-md` with 6px of padding (`p-1.5`, on both scales: its items are the row, 28 or 36), at
   least 8rem wide, 6px from its trigger (`MENU_GAP_PX`, `DropdownMenuContent`'s default, which no menu sets again) and
@@ -515,8 +514,8 @@ the playback scrubber import the slider primitive. Why: no site brings its own s
 - **On or off is a `Switch`**: shadcn's, 24 × 14 (36 × 20 on a phone), the primary colour when on and the muted
   foreground at 35% when off, at its row's right end. **A section that turns on and off carries its switch on its
   heading row** and folds to the heading alone while off (Preview's Orbit and Floor).
-- **In a menu, on or off is a checkbox item**: a tick at the right, the menu kept open. The app menu's host settings
-  draw a 14px box at their row's right end, filled with the primary colour while on.
+- **In a menu, on or off is a checkbox item**: a tick at the right, the menu kept open. Outside a menu (Settings'
+  rows, a settings card) it is a `Switch`.
 - `Checkbox` (`primitives/checkbox.jsx`) is shadcn's box at `--cad-check`; no viewer surface draws one today.
 
 ### Chips
@@ -546,8 +545,8 @@ so the two look and move alike.
   the control column at least half; controls are 24px (36 on a phone), 8px apart.
 - **Sections** are parted by one hairline, never a line between rows. A section heading is the foreground at medium
   weight; the Display card has none. Under a heading a label is short ("Opacity"), its accessible name whole. The
-  Display card's two sections are always the file's own settings over the person's (kept in `settings.json`, the same
-  in every file and view: Background, Navigation, Show grid), so where a choice is kept is where it stands.
+  Display card holds the file's own settings alone, one section; the person's (kept in `settings.json`, the same in
+  every file and view) are Settings', so where a choice is kept is where it stands.
 - **Reset** is a ghost button at the bottom right, the control tall, its text ending on the inset, off while nothing
   differs. What it puts back: [The Display card](viewer-ux.md#the-display-card),
   [Camera, animation and Preview](viewer-ux.md#camera-animation-and-preview).
@@ -581,8 +580,8 @@ the pinned panel, the peek and the phone's sheet. What it holds and why it is th
 - **The links at the left**, a link each (`<a>`, opened the host's way): GitHub and Discord as their marks
   (`navigation/brandMarks.jsx`, one colour, the text's), then Send feedback, lucide's `MessageCircle`. Links that do
   not fit wrap upward.
-- **The cog at the right corner**, lucide's `Settings`, is the app menu's trigger: on the accent fill while the menu
-  is open, the menu above it, its right edge on the cog's. It never wraps and never moves.
+- **The cog at the right corner**, lucide's `Settings`, opens Settings: on the accent fill while the dialog is open,
+  the focus back on it as the dialog closes. It never wraps and never moves.
 - **Under a tab's actions.** A tab's sticky actions row ends flush on the foot's rule. The foot's own background is
   the panel's (a peek's card shows through).
 
@@ -609,6 +608,16 @@ with one).
 - **Dialogs** are shadcn's `Dialog` and `AlertDialog` as shipped, on `text-ui`: one centred card, at most 28rem and
   1rem in from the window's sides, 24px in, `rounded-lg`, over a black overlay at 50%. A dialog has no corner X; it
   closes by its own buttons, Escape or a press outside. The viewer's is What's new.
+- **Settings** (`file-viewer/navigation/SettingsDialog.jsx`) is the one large dialog: the same `Dialog`, 85% of the
+  window each way at most 60rem by 44rem (a phone's the whole window, square), no padding of its own. A header the
+  control + 20 tall, the title at `text-heading` and an X (the icon button: the control square, a muted glyph) over a
+  hairline. At its left a column (a quarter, 13rem to 16rem) under a hairline at its right: the search (`Input`), then
+  the sections as rows the control + 4 tall, a glyph and a name, the one shown on the accent fill, a hairline between
+  their groups; no uppercase heading. At its right a `ScrollArea`: the section's name at `text-heading` (medium), its
+  sub-headings muted at medium weight, then its rows: the control + 24 tall at least, a label over a muted `text-xs`
+  sentence at the left and ONE control at the right (`Switch`, `SegmentedControl`, `ValueDropdown`, or an outline
+  button for a link out), a hairline under each but the last. No footer. Why a dialog: what is visited rarely and holds
+  sections, sentences and a search does not fit a menu, and a dialog's focus trap and Escape are the platform's.
 - **The search** (`search/DocumentSearch.tsx`) is Radix's dialog with no overlay: a card near the page's top, at most
   35rem and 1rem in from the sides, on the popups' surface with a card's 10px corners, its input row and its keys'
   line (on the chrome's colour) the control + 16 and + 8 tall, parted from the results by a full-width rule. On a phone
@@ -678,6 +687,7 @@ transitions and drawn sizes, not class names, and a test of a layout that is gon
 | --- | --- |
 | `designSystem.test.js` | the type tokens at both scales, no 10px step, no `text-[Npx]` and no stylesheet font size; no window breakpoint in chrome; every chrome scroll region a `ScrollArea`; menus at `text-xs` on the row, 6px in and 6px off their trigger, tooltips at `text-tiny`; the Home's three sizes (the title's step at a weight of its own, the body's, no `text-tiny`), its sidebar out of the panel's one size and no font in its stylesheet rules, its place on the panel's inset; the navbar's row; rows padded by the row primitive alone; only `SliderField` and the scrubber import the slider |
 | `lib/scale.test.js` | `scale.js` equals the stylesheet's tokens, at both scales |
+| `file-viewer/navigation/SettingsDialog.test.tsx` | Settings' sections and their groups, a row only where the host keeps its setting, one control a row and each writing its setting, the search by label and sentence (Enter, Escape), the sections' keys, the focus held and given back, a phone's whole-window card |
 | `styles/canvas.test.js` | core's written-out colours equal the tokens, and every view's canvas is `--canvas` |
 | `kit/look/sceneColors.test.js` | no view hard-codes a selection, hover or box blue |
 | `file-viewer/panelPeek.test.js` | the slide's classes carry its duration constants; the fallback outlasts the slide |
@@ -689,7 +699,7 @@ transitions and drawn sizes, not class names, and a test of a layout that is gon
 | … "the type scale and the strip's proportions, as drawn" | the 40px strip of 28px tiles, the 32px head with its rule under the strip, panel and menu text 12/16, the navbar 13/20, a tooltip 11/16 |
 | … "a toolbar button under the pointer is seen…", "Preview's bar takes the backdrop's ink…" | hover fills and ink read on their surface |
 | … "three tabs and the search fit the 216px panel…", "Display's card is the peek card's mirror…" | the tab budget; the card's top, gaps and 12px inset, its 288px width, its dropdowns one width, nothing cut |
-| `library/ModelLibrary.browser.test.mjs` | the Home's sidebar as the panel: 216px on the panel's surface and inset, its 28px rows and the marked place, pushing while pinned and gone collapsed, its peek card 4px in, its grip's bounds, a phone's sheet; the panel's foot under its full-width rule, its tiles on the inset, fitting at 200px, the cog's menu over it; the logo as a link home and no "Home" in the navbar; the place's title (its h1) in one row the control tall with Sort and the layout centred on it at its right, the content 16px under it, on the 16px inset on every side, the row staying one row on a narrow page and a phone (the title cut first, then Sort its glyph alone); the layout's segmented control (its track and faces); Sort as one ghost control, its glyph and chevron 8px from its edges, its chevron muted at full strength, its hover and open fill; a menu 6px off its trigger and 6px in; a card and a place as real links; the ring round the document just left, in view; as drawn, on a desktop and a phone: the three sizes (title 15/20 and 17/22 medium, body 13/20 and 15/20, the chip's step) and nothing else; a project's top page's Recent, one row of the cards' grid (five at 1440px) in the listing's columns, its labels 8px over what they label, a resize changing how many stand across and a search replacing it; a card's corners, inset, 3:2 picture and chip, 16px between cards, a folder as a tile of the cards' family, the list's header (Name, Type, Last viewed, Last edited) and its control + 16 rows, a place's one muted line; a file that is no document as a 46px tile of that family in a grid of its own 16px under the cards (its ⋯ at its right end, there under the pointer and in focus, always on a phone), a row after the documents' in the list, a press on either opening it in an app; Import as one button where the system's chooser takes either, else a menu of two; a phone's 36px controls, chips and options |
+| `library/ModelLibrary.browser.test.mjs` | the Home's sidebar as the panel: 216px on the panel's surface and inset, its 28px rows and the marked place, pushing while pinned and gone collapsed, its peek card 4px in, its grip's bounds, a phone's sheet; the panel's foot under its full-width rule, its tiles on the inset, fitting at 200px, the cog opening Settings (centred, its caps, a Theme change shown at once, the focus back on the cog; a phone's the whole window); the logo as a link home and no "Home" in the navbar; the place's title (its h1) in one row the control tall with Sort and the layout centred on it at its right, the content 16px under it, on the 16px inset on every side, the row staying one row on a narrow page and a phone (the title cut first, then Sort its glyph alone); the layout's segmented control (its track and faces); Sort as one ghost control, its glyph and chevron 8px from its edges, its chevron muted at full strength, its hover and open fill; a menu 6px off its trigger and 6px in; a card and a place as real links; the ring round the document just left, in view; as drawn, on a desktop and a phone: the three sizes (title 15/20 and 17/22 medium, body 13/20 and 15/20, the chip's step) and nothing else; a project's top page's Recent, one row of the cards' grid (five at 1440px) in the listing's columns, its labels 8px over what they label, a resize changing how many stand across and a search replacing it; a card's corners, inset, 3:2 picture and chip, 16px between cards, a folder as a tile of the cards' family, the list's header (Name, Type, Last viewed, Last edited) and its control + 16 rows, a place's one muted line; a file that is no document as a 46px tile of that family in a grid of its own 16px under the cards (its ⋯ at its right end, there under the pointer and in focus, always on a phone), a row after the documents' in the list, a press on either opening it in an app; Import as one button where the system's chooser takes either, else a menu of two; a phone's 36px controls, chips and options |
 | `primitives/segmented-control.test.tsx` | the segmented control's pressed state, its one Tab stop and its keys, and its measures from the scale's tokens |
 | `scripts/test/check-ui-strings.mjs`, `i18n/i18n.test.mjs` | no English literal in the chrome; the locales mirror `en.js` |
 | `tests/python/global/test_document_links.py` | every relative link and `#anchor` in these docs lands on a heading |
