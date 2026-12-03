@@ -2,8 +2,10 @@
 (``cad.engine.record``), never from a build of its own. The viewer loads no kernel and builds nothing.
 
 A script's worker writes, in its ``state.json``, each model document its last runs built (``documents``: the
-document's id, its ``.xbf``, its name and its generation) and how its last build ended (``outcome``). A document
-id a live worker lists is that worker's: its file is the ``.xbf`` it names, which a page reads as it reads any file
+document's id, its ``.xbf`` and the state its build left it in, its name and its generation) and how its last build
+ended (``outcome``). A document id a live worker lists is that worker's while that ``.xbf`` is in that state (another
+process's rewrite of it makes the document that file): its file is the ``.xbf`` it names, which a page reads as it
+reads any file
 (``file_of``), and a page that shows it keeps the worker alive by a lease in the worker's ``watch/`` folder
 (``watch``, renewed while the page shows it). A document no live worker lists is its file alone, found where a build
 said its id (``record.ids_lookup``) or where the library knows it.
@@ -54,12 +56,15 @@ class LiveModels:
 
     @staticmethod
     def holding(ident: str) -> tuple[record.Seen, dict[str, Any]] | None:
-        """The live worker that lists document ``ident`` and its row there (``{xbf, name, generation}``), or None."""
+        """The live worker that lists document ``ident`` and its row there (``{xbf, version, name, generation}``), or
+        None. A document is its worker's while its ``.xbf`` is the file that worker's build wrote (``version``): once
+        another process rewrote it, the document is that file, as a page that follows the file on disk shows it, until
+        its script's next run writes it again."""
         for seen in record.alive():
             if seen.state.get("state") == record.RETIRING:
                 continue
             row = (seen.state.get("documents") or {}).get(ident)
-            if isinstance(row, dict) and isinstance(row.get("xbf"), str):
+            if isinstance(row, dict) and isinstance(row.get("xbf"), str) and _written(row):
                 return seen, row
         return None
 
@@ -228,6 +233,17 @@ def know_built(library: Any, notes: Any) -> None:
                 notes.count(path, said["parts"], said["version"])
     except OSError:
         pass  # a library or a record it cannot read now: read again on the next look
+
+
+def _written(row: dict[str, Any]) -> bool:
+    """Whether the ``.xbf`` a worker's row names is the file its build wrote: the same state (``ids.stamp``), or no
+    file there at all (a model document whose file went is still its worker's)."""
+    from cad.engine.ids import stamp
+
+    try:
+        return stamp(os.stat(row["xbf"])) == row.get("version")
+    except OSError:
+        return True
 
 
 LIVE = LiveModels()

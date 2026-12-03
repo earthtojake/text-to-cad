@@ -21,6 +21,7 @@ a script under way the same way.
 from __future__ import annotations
 
 import contextlib
+import os
 import secrets
 import threading
 from pathlib import Path
@@ -110,6 +111,16 @@ def durable(recorded: Any) -> bool:
     return isinstance(recorded, str) and bool(recorded) and not recorded.startswith(_TOKEN)
 
 
+def _version(xbf: str) -> str | None:
+    """The state of the ``.xbf`` a build wrote, as its build left it (``ids.stamp``), or None where it is not there."""
+    from cad.engine.ids import stamp
+
+    try:
+        return stamp(os.stat(xbf))
+    except OSError:
+        return None
+
+
 class Book:
     """What a worker holds of each model document its builds made, by its id: its ``.xbf``, name and script, its
     generation (a token of its build's own, kept by a build of the same revision: nothing changed), the facts its
@@ -137,12 +148,14 @@ class Book:
                         report["delta"] = delta(facts, None)
                     continue
                 recorded = revision(report, rows)
+                version = _version(source["xbf"])
                 with self.lock:
                     old = self.rows.get(ident) or {}
                     if facts is None and old.get("revision") == recorded:
                         facts = old.get("facts")
                     same = bool(old) and old.get("revision") == recorded and durable(recorded)
-                    self.rows[ident] = {"xbf": source["xbf"], "name": source.get("name"), "script": source.get("script"),
+                    self.rows[ident] = {"xbf": source["xbf"], "version": version, "name": source.get("name"),
+                                        "script": source.get("script"),
                                         "generation": old["generation"] if same else secrets.token_hex(8),
                                         "revision": recorded, "facts": facts,
                                         "rows": rows if isinstance(rows, list) else None, LAST_RUN: last}
@@ -150,10 +163,11 @@ class Book:
                     report["delta"] = delta(facts, old.get("facts"))
 
     def documents(self) -> dict[str, dict[str, Any]]:
-        """Each document as ``state.json`` says it: ``{xbf, name, generation}``."""
+        """Each document as ``state.json`` says it: ``{xbf, version, name, generation}``, its ``version`` the state of
+        the ``.xbf`` as its build left it (``ids.stamp``): another process's rewrite of the file is another."""
         with self.lock:
-            return {ident: {"xbf": row["xbf"], "name": row["name"], "generation": row["generation"]}
-                    for ident, row in self.rows.items()}
+            return {ident: {"xbf": row["xbf"], "version": row["version"], "name": row["name"],
+                            "generation": row["generation"]} for ident, row in self.rows.items()}
 
     def parameters(self, ident: str | None = None) -> Any:
         """The parameters' rows of document ``ident`` (``{script, name, rows, generation}``, None for a document

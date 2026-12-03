@@ -247,8 +247,6 @@ class XbfStoreTest(store_fixtures.StoreCase):
         self.assertEqual(answer("POST", "/api/home", {"action": "opened", "id": ident})[0], 200)
         self.assertEqual(self.cli("inspect", ident).returncode, 0)
 
-    @unittest.skip("a live worker's record names the .xbf it wrote, not that file's version: another process's "
-                   "rewrite of it still reads as the worker's")
     def test_a_live_model_whose_xbf_another_process_rewrote_is_that_file_until_its_script_runs_again(self) -> None:
         ident = self.write("cube")
         self.run_script("cube")
