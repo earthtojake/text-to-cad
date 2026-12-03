@@ -8,7 +8,7 @@ working tree's, each by a fresh agent that reads only its own copy.
 
 A change to a skill is a change to what agents do, and reading the diff does not say what. This lays out, under
 ``tmp/skill-ab`` (ignored), one folder per task and variant: a copy of one set of skills, a working folder with
-the task's fixtures, an ``env.sh`` that gives the run a cad server of its own (and starts it), and a ``BRIEF.md``
+the task's fixtures, an ``env.sh`` that gives the run cad folders of its own, and a ``BRIEF.md``
 to hand to an agent. It runs no agent and grades nothing: start one agent per folder on the model you are testing for
 (weaker than the one that wrote the change), then read each task's ``Expect`` against what the agent made, with
 your own ``cad`` commands or the grader it names, and never the agent's word. ``runs.tsv`` says which folder had
@@ -52,7 +52,7 @@ you would for a real person who is waiting on the result.
 - That skill folder is your only documentation: read no other directory on this machine for documentation,
   source, examples or tests, and no installed package's source. `cad <command> --help` is allowed.
 - Work in `{run}/work` and keep every file you make there.
-- Start every shell command with `. {run}/env.sh;` so that `cad` talks to this run's own server. cad is
+- Start every shell command with `. {run}/env.sh;` so that `cad` uses this run's own folders. cad is
   installed: skip any install or update step.
 - There is no browser and nobody to ask. Where the skill says to show the person something, state the link or
   path you would give them. Make reasonable assumptions and say what they were.
@@ -63,7 +63,7 @@ you would for a real person who is waiting on the result.
 
 ## When you are done
 
-Stop this run's server (`. {run}/env.sh; cad server stop`). Then reply, in under 350 words, with three sections:
+Stop what this run's cad started (`. {run}/env.sh; cad stop`). Then reply, in under 350 words, with three sections:
 **Reply** (what you would tell the person: what you made or found, the files, the checks you ran and what they
 showed, your assumptions); **Commands** (the `cad` commands you ran, in order, marking any that failed and why);
 **Skill notes** (anything in the skill that was unclear, missing or wrong, or that you had to find by trial, and
@@ -85,30 +85,26 @@ def parse(path: Path) -> dict:
 
 
 def environment(run: Path) -> dict[str, str]:
-    """A run's own server: its engine, state and cache folders, no update and no telemetry, and one worker with
-    no standby, since a bench has a server a run and they share one machine's memory."""
+    """A run's own cad: its engine, state and cache folders, no update and no telemetry, and one worker, since
+    the runs share one machine's memory."""
     return {"CAD_ENGINE_DIR": str(run / ".cad/engine"), "CAD_STATE_DIR": str(run / ".cad/state"),
             "CAD_CACHE_DIR": str(run / ".cad/cache"), "CAD_UPDATE_CHECK": "0", "CAD_TELEMETRY": "0",
-            "CAD_ENGINE_WORKERS": "1", "CAD_ENGINE_STANDBY": "0"}
+            "CAD_ENGINE_WORKERS": "1"}
 
 
 def exported(model: Path, scratch: Path) -> Path:
-    """The STEP of the one model ``model`` builds, made once by a scratch server and kept for every run."""
+    """The STEP of the one model ``model`` builds, made once in the scratch folders and kept for every run."""
     out = scratch / (model.stem + ".step")
     if out.exists():
         return out
     env = {**os.environ, **environment(scratch), "PATH": f"{BIN}{os.pathsep}{os.environ.get('PATH', '')}"}
-    cad = str(BIN / "cad")
     # Built from a copy in the scratch folder: a run saves a model's .xbf beside its script, and nothing is
     # written into the tree.
     script = Path(shutil.copy(model, scratch / model.name))
-    subprocess.run([cad, "server", "start"], env=env, check=True, capture_output=True)
-    try:
+    with own_cad(env) as cad:
         built = subprocess.run([cad, "run", str(script)], env=env, check=True, capture_output=True, text=True)
         ids = [line.split("id:", 1)[1].strip() for line in built.stdout.splitlines() if line.strip().startswith("id:")]
         subprocess.run([cad, "export", ids[0], str(out)], env=env, check=True, capture_output=True)
-    finally:
-        subprocess.run([cad, "server", "stop"], env=env, check=False, capture_output=True)
     return out
 
 
@@ -126,16 +122,14 @@ def skills_of(ref: str | None, into: Path) -> None:
 
 
 @contextlib.contextmanager
-def server(env: dict[str, str]):
-    """The cad server of ``env``'s folders for a ``with`` block (it yields the ``cad`` to run): started where none
-    runs, and then stopped at the block's end."""
+def own_cad(env: dict[str, str]):
+    """The ``cad`` to run in ``env``'s folders for a ``with`` block: what it started there (its workers and
+    readers) stopped at the block's end."""
     cad = str(BIN / "cad")
-    started = subprocess.run([cad, "server", "start"], env=env, check=True, capture_output=True, text=True)
     try:
         yield cad
     finally:
-        if "already running" not in started.stdout:
-            subprocess.run([cad, "server", "stop"], env=env, check=False, capture_output=True)
+        subprocess.run([cad, "stop"], env=env, check=False, capture_output=True)
 
 
 #: What refills a seeded board's pours: KiCad, opened on each board named, through ``cad run``.
@@ -161,7 +155,7 @@ def lay_fixtures(task: dict, work: Path, scratch: Path, seed: bool = True) -> No
     boards = getattr(seeds, task["seed"])(work)
     if boards:
         env = {**os.environ, **environment(scratch), "PATH": f"{BIN}{os.pathsep}{os.environ.get('PATH', '')}"}
-        with server(env) as cad:
+        with own_cad(env) as cad:
             done = subprocess.run([cad, "run", "-c", REFILL, *(str(board.resolve()) for board in boards)], env=env, cwd=work, capture_output=True,
                                   text=True, check=False)
         if done.returncode:
@@ -176,29 +170,22 @@ def prepare(run: Path, task: dict, ref: str | None, scratch: Path) -> None:
     lay_fixtures(task, work, scratch)
     variables = environment(run)
     # The checkout's own cad comes first on PATH: an agent's shell has no cad of its own, or another release's.
-    # The run's server is its own, so nothing has started it: sourcing this does, as a person's computer has one
-    # running already (`cad server start` starts one where none runs, and joins the one that does).
     (run / "env.sh").write_text(f'export PATH="{BIN}:$PATH"\n'
-                                + "".join(f"export {name}={value}\n" for name, value in variables.items())
-                                + "cad server start >/dev/null 2>&1 || true\n",
+                                + "".join(f"export {name}={value}\n" for name, value in variables.items()),
                                 encoding="utf-8")
     request = task["request"]
     if task["id"]:
         script, function = task["id"].split("::")
         module = Path(script).stem
-        # A request that names a document's id speaks of one the person has built: build it on the run's own
-        # server, which keeps it, so the id resolves as it would on their computer. The id is the model's own
-        # (`Model.id`, its .xbf's), asked of it as a script beside it would.
+        # A request that names a document's id speaks of one the person has built: build it in the run's own
+        # folders, so its .xbf is there and the id resolves as it would on their computer. The id is the model's
+        # own (`Model.id`, its .xbf's), asked of it as a script beside it would.
         env = {**os.environ, **variables, "PATH": f"{BIN}{os.pathsep}{os.environ.get('PATH', '')}"}
-        cad = str(BIN / "cad")
-        subprocess.run([cad, "server", "start"], env=env, check=True, capture_output=True)
-        try:
+        with own_cad(env) as cad:
             subprocess.run([cad, "run", script], env=env, cwd=work, check=True, capture_output=True)
             asked = subprocess.run([cad, "run", "-c", f"import {module}; print({module}.{function}.id)"],
                                    env={**env, "PYTHONDONTWRITEBYTECODE": "1"}, cwd=(work / script).parent,
                                    check=True, capture_output=True, text=True)
-        finally:
-            subprocess.run([cad, "server", "stop"], env=env, check=False, capture_output=True)
         request = request.replace("{ID}", asked.stdout.split()[-1])
     (run / "BRIEF.md").write_text(BRIEF.format(run=run, skill=task["skill"], request=request), encoding="utf-8")
 
