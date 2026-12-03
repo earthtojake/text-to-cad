@@ -1016,7 +1016,9 @@ def typed_update(box: Box, was: str, target: str, *, server: bool | None = True,
     updated to <target>`` (then ``also``) on stdout, exit 0. The step may go unsaid where the update was over before
     the command looked. ``repaired``: the update leaves no cad that runs and the worker installs it again whole, so the
     command says so on stderr (``AGAIN``) and waits for its end; on Windows it says so and exits 1 (``REPAIRING``).
-    None: either that or no repair. The record, ``installed`` and typed."""
+    That too may go unsaid: the command looks twice a second, and an install from uv's cache can be over between two
+    looks (the caller reads the repair in the worker's log; ``cad update``'s own tests hold what it says of each
+    phase it sees). None: either that or no repair. The record, ``installed`` and typed."""
     began = time.time()
     done = box.run([box.cad(), "update"], check=False, timeout=SECONDS + 60)
     step = f"cad: updating cad {was} to {named or f'cad {target}'}"
@@ -1027,7 +1029,7 @@ def typed_update(box: Box, was: str, target: str, *, server: bool | None = True,
     said = [line for line in said if not again or line != AGAIN]
     if repaired is not False and WINDOWS and done.returncode == 1 and REPAIRING in done.stderr:
         pass  # the repair's, where the command must leave: the record says how it ended
-    elif (repaired is True and not again) or (done.returncode, done.stdout.strip().splitlines()) != (
+    elif (done.returncode, done.stdout.strip().splitlines()) != (
             0, [f"cad {was} updated to {target}", *also]) or said not in (*steps, []):
         raise Failed(f"{box.label}: cad update exited {done.returncode}:\n{done.stdout}\n{done.stderr}\n{box.said()}")
     record = updated(box, target, after=began - 1)
