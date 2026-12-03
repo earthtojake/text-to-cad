@@ -538,6 +538,10 @@ never touches uv's cache by itself.
 
 ## What it needs
 
+- One of the systems cad has a wheel for: Linux on x86_64 or aarch64 with glibc 2.28 or later (manylinux_2_28;
+  not musl, as on Alpine), macOS 11 or later on Apple silicon or Intel, or Windows on x86_64. cad carries its
+  file reader, a native library, in that wheel, and publishes no source distribution, so an install anywhere else
+  (Windows on Arm, 32-bit systems, FreeBSD) finds no cad to install and fails.
 - A network connection to install cad, and again the first time a model is built or a STEP or DXF is
   opened, when cad fetches the CAD kernel (OCP and build123d). cad itself is about 130 MB on disk; the kernel about 620 MB.
 - On Linux, the system's OpenGL library, `libGL.so.1` (the `libgl1` package on Debian and Ubuntu).

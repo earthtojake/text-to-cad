@@ -73,6 +73,10 @@ Where the viewer carried them, `cad status` says what it did in one line while i
   no kernel. A document named by its id is read from its file the same way; an id whose file is not found here is
   refused in one line naming its `.xbf`. No command asks a build's worker for a still, an inspection or an export any more. The
   answers are the same bytes as before.
+- **cad installs on five systems, from a wheel of each**: Linux x86_64 and aarch64 (glibc 2.28 or later),
+  macOS 11 or later on arm64 and x86_64, and Windows x86_64. Each wheel carries the reader's native library, and
+  cad publishes no source distribution, so an install on any other system finds no cad to install and fails
+  ([What it needs](../install.md#what-it-needs)).
 - **`cad status` lists the readers** where any runs (`readers   N of M`, a line each: its file, process, state,
   memory, idle time); with `--json`, `readers` and `readerCap`. `cad stop` (and `--workers`) stops them, and cad's update stops
   them before it switches. A reader exits after 20 idle minutes (`CAD_READER_IDLE_SECONDS`), at most
