@@ -20,7 +20,7 @@ ANGULAR = math.radians(28.5)
 TESSELLATION = f"{DEVIATION:g}-{math.degrees(ANGULAR):g}"
 
 # The rules a part's facts are made by (libcad's ``cad_fact`` and ``cad_measure``), by number: whatever keeps facts (the
-# engine's ``FactCache``) keeps them by it too, so facts made by other rules are never answered.
+# document's reader, ``render.kept.Kept``) keeps them by it too, so facts made by other rules are never answered.
 # 2: the part's box is the union of its faces' boxes, areas, centroids and volumes are integrated adaptively, and a
 # face's checker verdict is in the part's whole table only where its mesh left the face without triangles.
 FACTS_VERSION = 2

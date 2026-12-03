@@ -165,19 +165,17 @@ class SoftwareStillTest(unittest.TestCase):
             self.assertIsNotNone(core._kept_light())
 
     def test_a_part_s_mesh_is_the_same_bytes_meshed_on_threads(self) -> None:
+        # Each part meshed at once on threads by libcad, against the kernel's mesher, one part after another.
         from cad._engine.ids import stamp
+        from cad._engine.mesh import mesh_shape
         from cad._engine.render.stills import mesh_parts, read_shapes
-
-        from tests.python.support.render_stills import served
 
         stat = self.document.stat()
         structure, shapes = read_shapes(self.document, self.document.read_bytes(), "", (stamp(stat), stat.st_size))
         buffers = {key: buffer for key, (buffer, _unmeshed) in mesh_parts(self.document, shapes).items()}
-        served_structure, served_buffers = served(self.document)
-        self.assertEqual(sorted(buffers), sorted(served_buffers))
+        self.assertEqual(sorted(buffers), sorted({p["key"] for p in structure["prototypes"]}))
         for key, data in buffers.items():
-            self.assertEqual(data, served_buffers[key], key)
-        self.assertEqual([p["key"] for p in structure["prototypes"]], [p["key"] for p in served_structure["prototypes"]])
+            self.assertEqual(data, mesh_shape(shapes[key], parallel=False).to_bytes(), key)
 
     def test_what_it_does_not_draw_is_said_before_anything_is_drawn(self) -> None:
         from cad._engine.render.stills import draw_each

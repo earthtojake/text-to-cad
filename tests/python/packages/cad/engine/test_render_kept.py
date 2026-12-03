@@ -1,7 +1,7 @@
 """A document held in memory for reading (`engine/render/kept.py`): a version of the file meshes only the parts whose
 geometry keys are new, a file in the state held reads nothing, the parts kept on disk let a fresh holder mesh nothing
-it meshed before, and every still drawn from it is the same bytes as a file's still drawn in the process that asks
-(`stills.draw_each`)."""
+it meshed before, every still drawn from it is the same bytes as a file's still drawn in the process that asks
+(`stills.draw_each`), and an inspection's reads mesh nothing and measure each part once by its geometry."""
 
 from __future__ import annotations
 
@@ -203,6 +203,33 @@ class KeptTest(unittest.TestCase):
         with self.assertRaises(SnapshotRefused):
             kept.update()
         self.assertEqual(kept.version, held)
+
+    def test_an_inspection_meshes_nothing_and_measures_each_part_once_by_its_geometry(self) -> None:
+        # What ``cad inspect`` reads: a structure that sends no part to the mesher, and each part's facts measured
+        # once by its geometry key, told as they come in -- an edit measures only the parts whose key is new.
+        from cad._engine.render import stills
+
+        self.put(0)
+        kept = self.kept()
+        measure = mock.Mock(side_effect=stills.measure_part)
+        told: list[tuple] = []
+        with mock.patch.object(stills, "measure_part", measure), mock.patch.object(stills, "mesh_parts") as meshing:
+            keys = [p["key"] for p in kept.inspected()["prototypes"]]
+            self.assertEqual(sorted(kept.measured(counted=lambda *said: told.append(said))), sorted(keys))
+            self.assertEqual(([done for done, _total, _key in told], {key for _done, _total, key in told}),
+                             ([1, 2], set(keys)))
+            told.clear()
+            block, peg = keys
+            self.assertEqual(sorted(kept.measured([peg], counted=lambda *said: told.append(said))), [peg])
+            self.assertEqual(told, [(1, 1, peg)], "every part held: the whole count at once")
+            self.assertEqual(measure.call_count, 2, "each part measured once, however often it is asked")
+            self.put(1)  # the next build: the peg's geometry is new, the block's is not
+            now = [p["key"] for p in kept.inspected()["prototypes"]]
+            self.assertEqual((now[0], sorted(kept.measured())), (block, sorted(now)))
+            self.assertEqual(measure.call_count, 3, "the new peg alone")
+            with self.assertRaises(KeyError):
+                kept.measured([block, "nope"])
+            meshing.assert_not_called()
 
     def test_a_step_changed_is_meshed_whole(self) -> None:
         from cad._engine.api import export

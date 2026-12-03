@@ -90,18 +90,16 @@ import time
 import weakref
 from collections import OrderedDict
 from dataclasses import dataclass, field
-from http.server import BaseHTTPRequestHandler
 from pathlib import Path
 from typing import Any, Callable
-from urllib.parse import parse_qs, unquote, urlparse
 
 from cad._engine.atomic_replace import replace_atomic
 from cad._engine.said import plain
 
-__all__ = ["FactCache", "MeshCache", "NotHeld", "Pressure", "Served", "Server", "memory_budget"]
+__all__ = ["MeshCache", "NotHeld", "Pressure", "Served", "Server", "memory_budget"]
 
 from cad._engine.addresses import document_id, key as document_key
-from cad._engine.ids import canonical, file_id, is_id, stamp
+from cad._engine.ids import canonical, file_id, stamp
 
 # How long a document stays watched after its last watch ended or its last sync: a page's stream reconnecting, an
 # app's view between two syncs.
@@ -198,78 +196,6 @@ class MeshCache:
 # The process's one mesh cache: the daemon's server serves from it, and in a worker a
 # build's exports and a snapshot it draws take a part's buffer from it.
 MESHES = MeshCache()
-
-# A document's parts measured as one batch takes about this many of their shape bytes (``Server.measure``):
-# a light document is one job, a heavy one is spread over the pool (the bytes predict a part's time best).
-FACT_BYTES = 1 << 20
-# How many batches a document's facts take at most while no snapshot has warmed the pool: each starts a
-# process, and each holds a kernel's memory for as long as the engine runs -- an inspection starts these few,
-# never the whole pool.
-FACT_PROCESSES_COLD = 2
-
-
-class FactCache:
-    """What the kernel measures of each part as a whole, by geometry key (libcad's ``cad_measure``: its volume, how many
-    solids it has, its box in its own frame; plain numbers, ``Server.facts``). Each is made once by the pool and
-    shared by every document and version that holds
-    the part, as its tessellation is. Held under the daemon's one memory budget (``size``, each entry
-    counted as its JSON) and evicted with the tessellations (``Server.trim``): it is made again when
-    asked."""
-
-    def __init__(self) -> None:
-        self.items: "OrderedDict[str, Any]" = OrderedDict()
-        self.sizes: dict[str, int] = {}
-        self.size = 0
-        self.lock = threading.Lock()
-        self.pending: dict[str, concurrent.futures.Future] = {}  # each key being made now
-
-    def get(self, key: str) -> Any:
-        with self.lock:
-            found = self.items.get(key)
-            if found is not None:
-                self.items.move_to_end(key)
-            return found
-
-    def put(self, key: str, facts: Any) -> None:
-        with self.lock:
-            self._put(key, facts)
-
-    def _put(self, key: str, facts: Any) -> None:
-        if key in self.items:
-            self.items.move_to_end(key)
-            return
-        self.items[key] = facts
-        self.sizes[key] = len(key) + (len(facts) if isinstance(facts, bytes) else
-                                      len(json.dumps(facts, separators=(",", ":"))))
-        self.size += self.sizes[key]
-
-    def oldest(self) -> list[str]:
-        """The keys held, the least recently used first."""
-        with self.lock:
-            return list(self.items)
-
-    def evict(self, key: str) -> int:
-        """Forget one part's facts: the bytes they were counted as."""
-        with self.lock:
-            if self.items.pop(key, None) is None:
-                return 0
-            size = self.sizes.pop(key, 0)
-            self.size -= size
-            return size
-
-
-def _batches(parts: list[tuple[str, bytes]], most: int) -> list[list[tuple[str, bytes]]]:
-    """Parts (``(key, shape bytes)``) in batches of about ``FACT_BYTES`` each, at most ``most`` of them,
-    the largest dealt first to the lightest batch."""
-    total = sum(len(data) for _key, data in parts)
-    count = max(1, min(most, len(parts), -(-total // FACT_BYTES)))
-    batches: list[list[tuple[str, bytes]]] = [[] for _ in range(count)]
-    sizes = [0] * count
-    for key, data in sorted(parts, key=lambda part: -len(part[1])):
-        at = sizes.index(min(sizes))
-        batches[at].append((key, data))
-        sizes[at] += len(data)
-    return [batch for batch in batches if batch]
 
 
 # --- the memory budget ---------------------------------------------------------------------
@@ -1042,7 +968,7 @@ _GEOMETRY_KEY = re.compile(r"[0-9a-f]{32}")
 
 
 def _kept_by(key: str, data: bytes) -> str:
-    """What the server keeps a part of a file's mesh and facts by (``MeshCache``, ``FactCache``), from its key and the
+    """What a part of a file's mesh and facts are kept by (``MeshCache``, ``render.kept.Kept``'s facts), from its key and the
     shape bytes the document holds for it (``data``): its key, where the key is the digest of those bytes (a part
     keyed by its own geometry: every part of a good file but those below) or names no geometry by digest (a STEP's);
     else -- a key a file's claims made of several geometries (``document._checked_keys``) -- the key and the digest
@@ -1056,18 +982,11 @@ def _kept_by(key: str, data: bytes) -> str:
 
 
 def _held(key: str) -> str:
-    """What a part's facts are kept by (``FactCache``): what its mesh is kept by (``_kept_by``) and the rules they are
+    """What a part's facts are kept by (``render.kept.Kept``'s): what its mesh is kept by (``_kept_by``) and the rules they are
     made by (``mesh.FACTS_VERSION``), so facts made by other rules are never answered."""
     from cad._engine.mesh_format import FACTS_VERSION
 
     return f"{key}@facts{FACTS_VERSION}"
-
-
-def _measured(batch: list[tuple[str, bytes]]) -> list[tuple[str, dict[str, Any]]]:
-    """A batch of parts, each measured as a whole from its shape bytes by libcad (``cad_measure``): a pool
-    process's job, one per batch of a document's parts (``Server.measure``). A part the process holds open (its
-    picks') is measured from that read, its faces' boxes made once."""
-    return [(key, _topology_fact(key, data, "measured", ())) for key, data in batch]
 
 
 # --- a STEP's reader process ----------------------------------------------------------------
@@ -1293,11 +1212,6 @@ class Server:
         # The daemon's server and a worker's snapshot serve from the process's one cache
         # (``MESHES``); a server of its own (a test's) holds its own.
         self.cache = cache if cache is not None else MeshCache()
-        # Each part's facts as a whole, by its key (``measure``): the server's own, under its budget.
-        self.facts = FactCache()
-        # The documents whose facts an inspection has asked for and waited on, by id (``measure``). In memory
-        # alone.
-        self.inspected: set[str] = set()
         # The one memory budget (bytes) over the documents and the tessellations held, or None:
         # a server of its own (a worker's snapshot, a test's) keeps the cache's own cap.
         self.budget = budget
@@ -1538,7 +1452,6 @@ class Server:
         with self.load_lock:
             self.files.pop(ident, None)
             self.served.pop(ident, None)
-            self.inspected.discard(ident)
             self.used.pop(ident, None)
         self._changed()
 
@@ -1555,20 +1468,20 @@ class Server:
             return found
 
     def memory(self) -> dict[str, Any]:
-        """What the budget counts: the documents' bytes, the tessellations', the parts' facts' and the budget's."""
+        """What the budget counts: the documents' bytes, the tessellations', the parts' facts' (none held here: 0)
+        and the budget's."""
         with self.load_lock:
             documents = sum(doc.size for doc in self.served.values())
         return {"budget": self.budget, "documents": documents, "meshes": self.cache.size,
-                "facts": self.facts.size, "evictions": self.evictions}
+                "facts": 0, "evictions": self.evictions}
 
     # --- the memory budget -------------------------------------------------------------
 
     def holding(self) -> int:
-        """The bytes held under the budget: every served document's, every tessellation's and every part's
-        facts'."""
+        """The bytes held under the budget: every served document's and every tessellation's."""
         with self.load_lock:
             documents = sum(doc.size for doc in self.served.values())
-        return documents + self.cache.size + self.facts.size
+        return documents + self.cache.size
 
     def _grown(self, spare: str | None = None) -> None:
         """Something was put: past the budget, what is held is evicted (``trim``), never ``spare``
@@ -1578,8 +1491,8 @@ class Server:
 
     def trim(self, target: int, spare: str | None = None) -> list[str]:
         """Evict from memory until what is held is ``target`` bytes or less (the engine's **Document
-        lifetime**): tessellations first, least recently used first, then the parts' facts, then documents,
-        least recently used first -- never a document a page watches, nor its tessellations or facts, nor
+        lifetime**): tessellations first, least recently used first, then documents, least recently used
+        first -- never a document a page watches, nor its tessellations, nor
         ``spare``.
         Every document is read again from where it is kept (a file from its file, a model's from its worker,
         or its ``.xbf`` once no worker holds it). The ids evicted."""
@@ -1593,12 +1506,11 @@ class Server:
                 spared = {self.served[ident].held.get(key, key) for ident in kept if ident in self.served
                           for key in self.served[ident].shapes}
             total = self.holding()
-            for held in (self.cache, self.facts):
-                for key in held.oldest():
-                    if total <= target:
-                        break
-                    if key.split("@", 1)[0] not in spared:  # a part's facts' key names the part first (``_held``)
-                        total -= held.evict(key)
+            for key in self.cache.oldest():
+                if total <= target:
+                    break
+                if key not in spared:
+                    total -= self.cache.evict(key)
             with self.load_lock:
                 order = sorted((ident for ident in self.served if ident not in kept),
                                key=lambda ident: self.used.get(ident, 0))
@@ -1953,29 +1865,6 @@ class Server:
             raise KeyError(f"no shape for part {key}")
         return found
 
-    def structure(self, doc: Served) -> dict[str, Any]:
-        """The document's structure, each part held with the faces its mesher left
-        without triangles (``unmeshed``, ordinals) and ``BRepCheck``'s verdict on each, and the
-        parameters it records (``parameters.served``: ``[]`` for none), each said writable only where
-        the live worker that built a model's document recorded where the code spells its value."""
-        from cad._engine import parameters
-
-        found = dict(doc.structure)
-        live = None  # a file no live worker holds a build of (``no_worker``)
-        if isinstance(doc.path, Path) and doc.path.suffix.lower() == ".xbf":
-            try:
-                live = self.parameters(doc.ident, doc.version)
-            except Exception:  # noqa: BLE001 - what no worker can say is said not writable, never a failed read
-                live = None
-        found["parameters"] = parameters.served(doc.structure.get("parameters"), live=live)
-        found["prototypes"] = prototypes = []
-        for prototype in doc.structure["prototypes"]:
-            unmeshed = self._unmeshed(doc, prototype["key"])
-            if unmeshed is not None:
-                prototype = {**prototype, "unmeshed": sorted(unmeshed),
-                             "unmeshedCheck": {str(ordinal): text for ordinal, text in sorted(unmeshed.items())}}
-            prototypes.append(prototype)
-        return found
 
     def build_of(self, ident: str) -> dict[str, Any]:
         """A served document's build, by its id: ``building``, ``failed`` and their ``progress`` count."""
@@ -2050,128 +1939,6 @@ class Server:
             self.synced = {ident: at for ident, at in self.synced.items() if now - at < LIVE}
             return set(self.watchers) | self.synced.keys()
 
-    def element(self, key: str, data: bytes, method: str, args: tuple = ()) -> Any:
-        """What libcad measures of a part from its shape bytes (``_topology_fact``): in a pool process, in its
-        ``FACT`` queue ahead of every mesh waiting, for the daemon's server (no kernel work in its threads); in this
-        process for a server of its own (a still's, a test's)."""
-        if self.isolated:
-            return self.mesher.run(_topology_fact, key, data, method, args, priority=FACT).result()
-        return _topology_fact(key, data, method, args)
-
-    # --- the parts' facts --------------------------------------------------------------
-
-    def measure(self, doc: Served, keys: Any = None, *, wait: bool = True,
-                counted: Callable[[int, int, str], None] | None = None) -> dict[str, Any]:
-        """Each part's facts as a whole (libcad's ``cad_measure``: its volume, solids and box in its own
-        frame), by its key: of ``keys`` of ``doc``, else of every part it holds. From the memo by
-        geometry key (``facts``); a part no one measures yet is measured now, the document's together
-        in batches of about ``FACT_BYTES`` of shape bytes (``_batches``; at most ``FACT_PROCESSES_COLD``
-        of them while no snapshot has warmed the pool) -- each a job in the pool's
-        facts queue, ahead of every mesh, or in this process for a server of its
-        own -- and each part once, however many ask. ``wait``: answered once every one is in, and
-        ``counted(done, total, key)`` told as they come in: the ones held already at once, then each
-        as the pool answers its batch (the summary's ``inspect-measure`` count) -- and the document is
-        an inspected one from then on (``inspected``); else answered with those held
-        now. A part the document does not hold is a ``KeyError``."""
-        wanted = list(dict.fromkeys(doc.shapes if keys is None else keys))
-        unknown = [key for key in wanted if key not in doc.shapes]
-        if unknown:
-            raise KeyError(f"no part {unknown[0]}")
-        if wait:
-            with self.load_lock:
-                self.inspected.add(doc.ident)
-        found: dict[str, Any] = {}
-        waiting: dict[str, concurrent.futures.Future] = {}
-        fresh: list[str] = []
-        try:
-            kept = {key: self.held_as(doc, key) for key in wanted}  # each part's facts by what it is (``_kept_by``)
-        except KeyError as error:
-            raise KeyError(f"no shape for part {error.args[0]}") from None
-        with self.facts.lock:
-            for key in wanted:
-                held = self.facts.items.get(_held(kept[key]))
-                if held is not None:
-                    self.facts.items.move_to_end(_held(kept[key]))
-                    found[key] = held
-                    continue
-                measuring = self.facts.pending.get(_held(kept[key]))
-                if measuring is None:
-                    measuring = self.facts.pending[_held(kept[key])] = concurrent.futures.Future()
-                    fresh.append(key)
-                waiting[key] = measuring
-        if fresh:
-            self._measure(doc, fresh)
-        if not wait:
-            return found
-
-        def tell(key: str) -> None:
-            nonlocal counted
-            if counted is not None:
-                try:
-                    counted(len(found), len(wanted), key)
-                except Exception:  # noqa: BLE001 - saying how far it is never fails the measurement
-                    counted = None
-
-        if found:
-            tell(next(reversed(found)))
-        by_future = {measuring: key for key, measuring in waiting.items()}
-        for measuring in concurrent.futures.as_completed(by_future):
-            found[by_future[measuring]] = measuring.result()
-            tell(by_future[measuring])
-        return {key: found[key] for key in wanted}
-
-    def _measure(self, doc: Served, keys: list[str]) -> None:
-        """Parts ``keys`` of ``doc``, which this call alone measures (``measure``): each one's future
-        settled with its facts, or with why it could not be. Each is measured and held as what it is
-        (``held_as``)."""
-        try:
-            parts = [(self.held_as(doc, key), self.shape_of(doc, key)) for key in keys]
-        except BaseException as error:  # noqa: BLE001 - a part with no shape: every asker hears why
-            self._measured([doc.held.get(key, key) for key in keys], None, error)
-            return
-        if not self.isolated:
-            for key, data in parts:
-                try:
-                    facts = self.element(key, data, "measured")  # its faces' boxes made once, with its picks'
-                except BaseException as error:  # noqa: BLE001 - the kernel's refusal is the asker's answer
-                    self._measured([key], None, error)
-                    continue
-                self._measured([key], [(key, facts)])
-            return
-        spread = self.mesher.workers if self.mesher.warm else min(self.mesher.workers, FACT_PROCESSES_COLD)
-        for batch in _batches(parts, spread):
-            batch_keys = [key for key, _data in batch]
-            future = self.mesher.run(_measured, batch, priority=FACT)
-
-            def settle(done: concurrent.futures.Future, batch_keys: list[str] = batch_keys) -> None:
-                if done.cancelled():
-                    self._measured(batch_keys, None, concurrent.futures.CancelledError())
-                elif done.exception() is not None:
-                    self._measured(batch_keys, None, done.exception())
-                else:
-                    self._measured(batch_keys, done.result())
-
-            future.add_done_callback(settle)
-
-    def _measured(self, keys: list[str], found: list[tuple[str, dict[str, Any]]] | None,
-                  error: BaseException | None = None) -> None:
-        """A batch measured (``found``), or not (``error``): held by what each part is (``keys``: ``held_as``), and
-        every asker answered."""
-        facts = dict(found or [])
-        with self.facts.lock:
-            settled = [(key, self.facts.pending.pop(_held(key), None)) for key in keys]
-            if error is None:
-                for key in keys:
-                    self.facts._put(_held(key), facts[key])
-        for key, measuring in settled:
-            if measuring is None:
-                continue
-            if error is None:
-                measuring.set_result(facts[key])
-            else:
-                measuring.set_exception(error)
-        self._grown()
-
     # --- meshing ---------------------------------------------------------------------
 
     def _submit(self, key: str, data: bytes, mode: str | None) -> concurrent.futures.Future:
@@ -2229,126 +1996,3 @@ class Server:
                              "median": round(each[len(each) // 2], 4) if each else 0.0,
                              "slowest": [[name, round(seconds, 4)] for seconds, name in timings[:5]]}}
 
-    # --- routes ----------------------------------------------------------------------
-
-    def route(self, handler: BaseHTTPRequestHandler) -> None:
-        """A read in the engine's own vocabulary (the module docstring), answered onto ``handler``: what the engine's
-        own clients read through the door (``read``: a document's structure, its parts' facts, an element's), every
-        one a GET."""
-        parsed = urlparse(handler.path)
-        parts = [unquote(part) for part in parsed.path.removeprefix("/").split("/")] if parsed.path != "/" else []
-        query = parse_qs(parsed.query)
-        try:
-            ident = parts[2] if len(parts) >= 3 else ""
-            if parts[:2] == ["api", "doc"] and ident in self.files and not os.path.isfile(self.files[ident]):
-                self.forget(ident)  # its file is gone: the id names nothing
-            if parts[:2] == ["api", "doc"] and is_id(ident) and not self.holds(ident) and self.locate(ident) is None:
-                raise NotHeld(f"no document {ident} is held")
-            if parts[:2] == ["api", "doc"] and self.holds(ident):
-                doc = self.document(ident, fresh=getattr(handler, "fresh", False))
-                version = getattr(handler, "version", None)
-                if version is not None and version != doc.version:
-                    return self.error(handler, 409, f"{doc.path} changed during inspection; inspect it again")
-                if len(parts) == 3:
-                    return self.json(handler, self.structure(doc))
-                if len(parts) == 4 and parts[3] == "volumes":
-                    # Each part's facts as a whole, by key: every part's, or the ``keys`` named; a read
-                    # through the door told how far it is as they come in (``read``'s ``counted``).
-                    given = (query.get("keys") or [""])[0]
-                    keys = [key for key in given.split(",") if key] if given else None
-                    if keys is not None and any(key not in doc.shapes for key in keys):
-                        return self.error(handler, 404, "no such part")
-                    return self.json(handler, self.measure(doc, keys, counted=getattr(handler, "counted", None)))
-                if len(parts) == 7 and parts[3] == "part" and parts[5] in ("face", "edge", "vertex") \
-                        and parts[6].isdigit():
-                    if parts[4] not in doc.shapes:
-                        return self.error(handler, 404, "no such part")
-                    return self.fact(handler, doc, parts[4], parts[5], int(parts[6]))
-            self.error(handler, 404, "not found")
-        except (BrokenPipeError, ConnectionResetError):
-            pass
-        except NotHeld as error:  # no worker, no file
-            self.error(handler, 404, str(error))
-        except ValueError as error:  # a body or query not of its shape, a document that does not read
-            self.error(handler, 400, str(error))
-        except Exception as error:  # noqa: BLE001 - a request's failure is its answer
-            self.error(handler, 500, f"{type(error).__name__}: {error}")
-
-    def fact(self, handler: BaseHTTPRequestHandler, doc: Served, key: str, kind: str, ordinal: int) -> None:
-        """What the kernel measures of one face, edge or vertex of a part, now."""
-        try:
-            found = self.element(key, self.shape_of(doc, key), kind, (ordinal,))
-        except KeyError as error:
-            return self.error(handler, 404, str(error.args[0]))
-        if kind == "face":
-            unmeshed = self._unmeshed(doc, key)
-            found["meshed"] = None if unmeshed is None else ordinal not in unmeshed
-        if isinstance(doc.path, Path) and doc.path.suffix.lower() == ".xbf":
-            found["made_by"] = self.made_by(doc, key, kind, ordinal)  # a model's, from the record its file holds
-        self.json(handler, found)
-
-    def made_by(self, doc: Served, key: str, kind: str, ordinal: int) -> dict[str, Any] | None:
-        """What made an element of an ``.xbf`` served, by the name the served version gives it, from the record
-        the model's build wrote in the file (``provenance.made_by``): None for an element with no name, or a file
-        with no record of it."""
-        prototype = next((p for p in doc.structure["prototypes"] if p["key"] == key), None)
-        name = None if prototype is None else (prototype.get(f"{kind}Names") or {}).get(str(ordinal))
-        if not name:
-            return None
-        from cad._engine import provenance
-
-        try:
-            return provenance.made_by(doc.path, key, name, doc.structure.get("closure"))
-        except Exception:  # noqa: BLE001 - provenance never fails the facts
-            return None
-
-    # --- responses -------------------------------------------------------------------
-
-    def read(self, path: str, counted: Callable[[int, int, str], None] | None = None, *,
-             fresh: bool = False, version: str | None = None) -> tuple[int, bytes]:
-        """A document read (``GET /api/doc/<id>...``) answered in process: its status and body. What a
-        client of the daemon asks through its door (``inspect``), so a shell that may not open a
-        loopback socket reads it all the same. ``counted``: a read of the parts' facts
-        (``.../volumes``) tells it each part's as it comes in (``measure``). ``fresh`` waits for a
-        rewritten STEP, and ``version`` refuses to read facts from a different revision."""
-        import io
-
-        class Reading:
-            headers: dict[str, str] = {}
-
-            def __init__(self) -> None:
-                self.path = path
-                self.counted = counted
-                self.fresh, self.version = fresh, version
-                self.status = 200
-                self.rfile = io.BytesIO()
-                self.wfile = io.BytesIO()
-
-            def send_response(self, status: int) -> None:
-                self.status = status
-
-            def send_header(self, _name: str, _value: str) -> None:
-                pass
-
-            def end_headers(self) -> None:
-                pass
-
-        reading = Reading()
-        self.touch()
-        self.route(reading)  # type: ignore[arg-type]
-        return reading.status, reading.wfile.getvalue()
-
-    def json(self, handler: BaseHTTPRequestHandler, payload: Any) -> None:
-        self.send(handler, 200, json.dumps(payload, separators=(",", ":")).encode(), "application/json")
-
-    def error(self, handler: BaseHTTPRequestHandler, status: int, text: str) -> None:
-        self.send(handler, status, json.dumps({"error": text}).encode(), "application/json")
-
-    def send(self, handler: BaseHTTPRequestHandler, status: int, data: bytes, kind: str) -> None:
-        handler.send_response(status)
-        handler.send_header("Content-Type", kind)
-        handler.send_header("Content-Length", str(len(data)))
-        handler.send_header("Cache-Control", "no-store")
-        # No Access-Control-* header: no page reads these routes; the engine's own clients read them through the door.
-        handler.end_headers()
-        handler.wfile.write(data)

@@ -112,14 +112,13 @@ def build(folder: Path, source: str, name: str) -> Path:
 
 
 def served(document: Path) -> tuple[dict, dict[str, bytes]]:
-    """The document as the engine serves it, and every part's buffer, meshed in this process."""
-    from cad._engine.serve import Server
+    """The document as its reader holds it (``render.kept.Kept``), and every part's buffer, meshed in this process."""
+    from cad._engine.render.kept import Kept
+    from cad._engine.serve import MeshCache
 
-    server = Server(mesh_mode="inline")
+    kept = Kept(document, meshes=MeshCache())
     try:
-        doc = server.document(server.add(document))
-        server.mesh_all(doc, None)
-        structure = server.structure(doc)
-        return structure, {p["key"]: server.cache.get(server.held_as(doc, p["key"])) for p in structure["prototypes"]}
+        kept.update()
+        return kept.structure, {p["key"]: kept.meshes.get(p["key"]) for p in kept.structure["prototypes"]}
     finally:
-        server.stop()
+        kept.close()

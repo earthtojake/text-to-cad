@@ -26,7 +26,6 @@ import numpy as np
 
 from cad._engine import build as engine_build
 from cad._engine import document, mechanism
-from cad._engine.serve import Server
 
 HINGE = """
 import build123d as bd
@@ -333,17 +332,14 @@ class HingeTest(_Folder):
         self.assertNotEqual((self.folder / "rest.png").read_bytes(), (self.folder / "raised.png").read_bytes())
 
     def test_a_document_is_posed_by_its_mechanism_and_a_bad_pose_is_refused(self) -> None:
-        # What a snapshot at a pose draws (``mechanism.posed_structure``, of the structure the engine serves its
-        # own reads): the instances where the mechanism places them, and a pose that names a joint wrong refused.
+        # What a snapshot at a pose draws (``mechanism.posed_structure``, of the structure the document's reader
+        # reads): the instances where the mechanism places them, and a pose that names a joint wrong refused.
         from cad._engine.mechanism import KinematicsError, posed_structure
+        from cad._engine.render.kept import Kept
+        from cad._engine.serve import MeshCache
 
         self.hinge()
-        server = Server(mesh_mode="inline")
-        self.addCleanup(server.stop)
-        ident = server.add(self.folder / "XBF/hinge.xbf")
-        status, body = server.read(f"/api/doc/{ident}")
-        self.assertEqual(status, 200, body)
-        plain = json.loads(body)
+        plain = json.loads(json.dumps(Kept(self.folder / "XBF/hinge.xbf", meshes=MeshCache()).inspected()))
         self.assertEqual(plain["kinematics"]["asBuilt"], {"elbow": 30.0})
         posed = posed_structure(plain, {"elbow": 90})
         self.assertEqual(posed["instances"][0]["matrix"], plain["instances"][0]["matrix"])

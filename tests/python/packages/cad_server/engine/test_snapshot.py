@@ -14,12 +14,9 @@ import sys
 import tempfile
 import textwrap
 import unittest
-import urllib.error
-import urllib.request
 from pathlib import Path
 
 from cad._engine import build as engine_build
-from cad._engine.serve import Server
 from cad._engine.snapshot import (
     SnapshotRefused,
     authored,
@@ -29,7 +26,6 @@ from cad._engine.snapshot import (
     parse_measurements,
     snapshot,
 )
-from tests.python.support.http_listener import listener
 from tests.python.support.paths import add_sources
 
 SRC = add_sources()  # the three packages' sources, as PYTHONPATH names them
@@ -798,25 +794,6 @@ def _model(script: Path, name: str):
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return getattr(module, name)
-
-
-class AccessTest(unittest.TestCase):
-    """The engine's own routes name no reader of another origin: no page reads them (the engine's own clients read
-    them through the door), and no origin, a page on this machine's included, is named as a reader."""
-
-    def test_no_page_of_another_origin_is_named_a_reader(self) -> None:
-        server = Server(mesh_mode="inline", http_factory=listener)
-        server.start()
-        self.addCleanup(server.stop)
-        path = "/api/doc/6f1c2a4e-1b2c-5d3e-8f4a-0123456789ab"  # a document read: of none held, its 404 as any answer
-        for origin in ("http://127.0.0.1:3245", "http://localhost:5173", "https://example.com", "null"):
-            with self.subTest(origin=origin):
-                request = urllib.request.Request(f"{server.url}{path}", headers={"Origin": origin})
-                with self.assertRaises(urllib.error.HTTPError) as answered:
-                    urllib.request.urlopen(request, timeout=60)
-                with answered.exception as answer:
-                    self.assertEqual(answer.status, 404)
-                    self.assertEqual([name for name in answer.headers if name.lower().startswith("access-control-")], [])
 
 
 if __name__ == "__main__":
