@@ -1,5 +1,6 @@
 /** Package-owned contracts for the shared navigation primitives. */
 import type { ComponentType, ReactNode } from "react";
+import type { ViewerHost } from "../../host/types.js";
 
 /* -------------------------------------------------------------------- */
 /* The file menu                                                         */
@@ -55,7 +56,7 @@ export function fuzzyMatch(
 /**
  * The one navbar, over a file and over a host's home (with no file). Left: the panel's toggle, over a file with a panel
  * and over the home, whose sidebar is the same panel; the logo, the way home where the host has a home (`onHome`: a
- * link where the home has an address, `homeHref`) and the app's menu's button (`AppMenu`, `menu`) where it has none;
+ * link where the home has an address, `homeHref`) and Settings' button (`SettingsDialog`, `menu`) where it has none;
  * Back and Forward where the host keeps the view's history (`history`), the project the document is in
  * (`project`: its name, muted, then a slash, which goes to the home at it: a link where it has an address; a folder tile
  * in a narrow row and on a phone), the open file's name, with no glyph, and its ⋯ (Copy path, Copy link, Open in new tab,
@@ -70,10 +71,11 @@ export const ViewerNavbar: ComponentType<{
   /** The home's own address, where the host gives it one: the logo is then a real link (a modified click is the browser's). */
   homeHref?: string | null;
   /**
-   * The app's menu (the host's links and the person's settings), which the logo opens where the host has no home. A
+   * Settings (the host's links and the person's settings), which the logo opens where the host has no home. A
    * host with a home keeps it in the panel's foot (`../PanelFoot.jsx`), at the bottom of the sidebar.
    */
-  menu?: { links?: import("../../host/types.js").ViewerLinks; appSettings?: readonly import("../types.js").AppSetting[]; colorScheme?: import("../types.js").ColorSchemeSetting; language?: import("../types.js").LanguageSetting; platform?: string } | null;
+  menu?: { links?: import("../../host/types.js").ViewerLinks; appSettings?: readonly import("../types.js").AppSetting[]; colorScheme?: import("../types.js").ColorSchemeSetting; language?: import("../types.js").LanguageSetting;
+    display?: { background?: ViewerHost["background"]; navigation?: ViewerHost["navigationGizmo"]; grid?: ViewerHost["showGrid"] } | null; platform?: string } | null;
   /** The view's own history, where the host keeps one: Back and Forward, each disabled where there is nowhere to go. */
   history?: import("../types.js").ViewerHistory | null;
   /** The open file, by its absolute path. */
@@ -119,23 +121,21 @@ export const ViewerNavbar: ComponentType<{
 }>;
 
 /**
- * The app's menu: the person's settings (Language, `appSettings`, Theme), Send feedback, GitHub and Discord (unless
- * `outward` is false), then the version and who made it. `trigger` is the button that opens it: the cog in the panel's
- * foot (`../PanelFoot.jsx`), which opens it upward (`side: "top"`) with the settings alone (the links are icons beside
- * it), or the navbar's logo where the host has no home.
+ * Settings: the person's own settings, the same in every file and view, in one large dialog (`settingsSections.js`:
+ * Appearance, Language, Privacy, Updates, About), each change kept as it is made. `trigger` is the button that opens it
+ * and has the focus back as it closes: the cog in the panel's foot (`../PanelFoot.jsx`), or the navbar's logo where the
+ * host has no home, where `outward` puts the links out (Send feedback, GitHub, Discord) among About's rows.
  */
-export const AppMenu: ComponentType<{
+export const SettingsDialog: ComponentType<{
   trigger: import("react").ReactElement;
-  side?: "top" | "bottom";
-  align?: "start" | "end";
-  /** The menu's name, where its trigger names it ("Settings"); "Menu" without. */
-  label?: string;
-  /** Whether it lists the links out (Send feedback, GitHub, Discord); false where they are drawn beside its trigger. */
+  /** Whether About lists the links out (Send feedback, GitHub, Discord); false where they are drawn beside its trigger. */
   outward?: boolean;
   links?: import("../../host/types.js").ViewerLinks;
   appSettings?: readonly import("../types.js").AppSetting[];
   colorScheme?: import("../types.js").ColorSchemeSetting;
   language?: import("../types.js").LanguageSetting;
+  /** The person's Background, Navigation and Show grid, as the host keeps them (`ViewerHost`'s): Appearance's rows. */
+  display?: { background?: ViewerHost["background"]; navigation?: ViewerHost["navigationGizmo"]; grid?: ViewerHost["showGrid"] } | null;
   platform?: string;
 }>;
 

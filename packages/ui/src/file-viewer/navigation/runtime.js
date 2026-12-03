@@ -11,7 +11,7 @@
  */
 export { EmptyState, StatusAction } from "./EmptyState.jsx";
 export { ViewerNavbar } from "./ViewerNavbar.jsx";
-export { AppMenu } from "./AppMenu.jsx";
+export { SettingsDialog } from "./SettingsDialog.jsx";
 export { DiscordMark, GitHubMark } from "./brandMarks.jsx";
 export { ENTRY_ACTIONS, entryMenu, fileManagerName, fileOpenMenu, fileOpener, openInMenu, revealLabel } from "./entry-menu.js";
 export { fuzzyMatch } from "./fuzzy.js";

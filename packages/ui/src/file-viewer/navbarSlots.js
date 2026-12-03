@@ -28,13 +28,13 @@ export const NavbarViewSlotContext = createContext(/** @type {HTMLElement | null
 export const useNavbarViewSlot = () => useContext(NavbarViewSlotContext);
 
 /**
- * The app's menu where the panel's foot holds it (`PanelFoot.jsx`: the bottom of the sidebar, on the home and over a
- * document): its content (the host's links, the person's settings: `AppMenu`'s props), which the file viewer hands
- * down where the host has a home. Null where the host has no home (its logo opens the menu), where there is nothing
- * to put in it, and outside a file viewer: no foot.
- * @type {import("react").Context<{ links?: object, appSettings?: readonly object[], colorScheme?: object, language?: object, platform?: string } | null>}
+ * Settings where the panel's foot holds its cog (`PanelFoot.jsx`: the bottom of the sidebar, on the home and over a
+ * document): its content (the host's links, the person's settings: `SettingsDialog`'s props), which the file viewer
+ * hands down where the host has a home. Null where the host has no home (its logo opens Settings), where there is
+ * nothing to put in it, and outside a file viewer: no foot.
+ * @type {import("react").Context<{ links?: object, appSettings?: readonly object[], colorScheme?: object, language?: object, display?: object | null, platform?: string } | null>}
  */
 export const AppMenuContext = createContext(/** @type {any} */ (null));
 
-/** The app's menu's content, for the panel's foot; null where there is none. */
+/** Settings' content, for the panel's foot; null where there is none. */
 export const useAppMenu = () => useContext(AppMenuContext);

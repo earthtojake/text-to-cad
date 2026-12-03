@@ -320,7 +320,7 @@ test("the sidebar's grip sets its width between 200 and 480px, the place taking 
   } finally { await again.context.close(); }
 });
 
-test("the sidebar ends in the panel's foot under a full-width rule: the host's links as icon tiles at its left, Settings' cog at its right corner, its menu opening upward", async () => {
+test("the sidebar ends in the panel's foot under a full-width rule: the host's links as icon tiles at its left, Settings' cog at its right corner, which opens Settings", async () => {
   const { context, page } = await home("", { width: 1440, height: 420 });
   try {
     const side = await box(page.locator(SIDEBAR));
@@ -353,24 +353,34 @@ test("the sidebar ends in the panel's foot under a full-width rule: the host's l
     // The places scroll over the foot; it does not move, and they end at its rule.
     await page.locator(`${SIDEBAR} [data-panel-scroller]`).evaluate((node) => { node.scrollTop = node.scrollHeight; });
     assert.deepEqual([(await box(foot)).y, (await box(page.locator(`${SIDEBAR} [data-slot="scroll-area"]`))).bottom], [at.y, at.y]);
-    // The cog opens what is left of the app's menu, upward: the person's settings and the version; no links in it.
-    const cog = foot.getByRole("button", { name: "Settings" });
+    // The cog opens Settings: a large card centred over the page dimmed, its search to hand; the person's settings in
+    // its sections, the version in About, no links (they are the foot's).
+    // By its mark: while Settings is up, the page under it is hidden from assistive technology.
+    const cog = foot.locator("[data-app-settings]");
     await cog.click();
-    const menu = page.getByRole("menu", { name: "Settings" });
-    await menu.waitFor();
+    const dialog = page.getByRole("dialog", { name: "Settings" });
+    await dialog.waitFor();
     await still(page);
-    const shown = await box(menu);
-    assert.ok(shown.bottom <= boxes[3].y && shown.y >= 0 && shown.x >= 0, `the menu stands over the cog: ${JSON.stringify(shown)}`);
-    assert.deepEqual([await menu.getAttribute("data-side"), await cog.getAttribute("aria-expanded"), (await style(cog, "backgroundColor"))[0]], ["top", "true", await token(page, "--accent")]);
-    assert.deepEqual(await menu.locator('[role^="menuitem"]').evaluateAll((items) => items.map((item) => item.textContent || item.getAttribute("aria-label"))),
-      ["Telemetry", "System", "Light", "Dark"]);
-    assert.match(await menu.locator("[data-menu-footer]").textContent(), /^v0\.7\.4/);
-    // A setting turns without closing it; Escape closes it, the focus back on the cog.
-    await menu.getByRole("menuitemcheckbox", { name: "Telemetry" }).click();
-    assert.equal(await menu.getByRole("menuitemcheckbox", { name: "Telemetry" }).getAttribute("aria-checked"), "true");
+    const card = await box(dialog);
+    assert.deepEqual([Math.round(card.width), Math.round(card.height), Math.round(card.x + card.width / 2), Math.round(card.y + card.height / 2)],
+      [960, Math.round(420 * 0.85), 720, 210], `the card is centred, 85% of the window at most 60rem by 44rem: ${JSON.stringify(card)}`);
+    assert.deepEqual([await cog.getAttribute("aria-expanded"), await page.evaluate(() => document.activeElement?.getAttribute("aria-label"))], ["true", "Search settings"]);
+    assert.deepEqual(await dialog.getByRole("tab").allTextContents(), ["Appearance", "Privacy", "About"]);
+    // A setting that shows: Theme's Dark darkens the page and the card itself, at once, the card staying open.
+    assert.equal(await page.evaluate(() => document.documentElement.classList.contains("dark")), false);
+    const light = (await style(dialog, "backgroundColor"))[0];
+    await dialog.locator('[data-setting="theme"]').getByRole("button", { name: "Dark" }).click();
+    await page.waitForFunction(() => document.documentElement.classList.contains("dark"));
+    await still(page);
+    const dark = (await style(dialog, "backgroundColor"))[0];
+    assert.deepEqual([dark !== light, dark, await dialog.isVisible()], [true, await token(page, "--background"), true]);
+    // About: the version.
+    await dialog.getByRole("tab", { name: "About" }).click();
+    assert.match(await dialog.locator('[data-setting="version"]').textContent(), /v0\.7\.4/);
+    assert.equal(await dialog.locator('[data-setting="github"], [data-setting="discord"], [data-setting="feedback"]').count(), 0);
+    // Escape closes it, the focus back on the cog.
     await page.keyboard.press("Escape");
-    await menu.waitFor({ state: "detached" });
-    // The menu gives the focus back a task after it unmounts: awaited, never read at once.
+    await dialog.waitFor({ state: "detached" });
     await page.waitForFunction((node) => node === document.activeElement, await cog.elementHandle());
   } finally { await context.close(); }
   // At the sidebar's narrowest, 200px, the row still fits on one line, the cog in its corner.
@@ -399,7 +409,7 @@ test("on a phone the sidebar is the panel's sheet under the navbar, ending in th
     assert.deepEqual([at.x, at.y, at.width, at.bottom], [0, navbar.bottom, 320, 844]);
     assert.deepEqual([(await style(page.locator('[data-slot="sheet-overlay"]'), "backgroundColor"))[0], await page.locator(TOGGLE).getAttribute("aria-expanded")], ["rgba(0, 0, 0, 0)", "true"]);
     // The same places at a finger's size, and the foot at its bottom under its rule: the links and the cog, each a
-    // finger's 36px, the cog's menu over it.
+    // finger's 36px.
     assert.equal((await box(sheet.locator('[data-place="pinned"]'))).height, 36);
     const foot = sheet.locator("[data-app-foot]");
     assert.deepEqual([(await box(foot)).x, (await box(foot)).right, (await box(foot)).bottom, (await style(foot, "borderTopWidth"))[0]], [0, 320 - 1, 844, "1px"]);
@@ -408,16 +418,16 @@ test("on a phone the sidebar is the panel's sheet under the navbar, ending in th
     const row = foot.getByRole("button", { name: "Settings" });
     assert.deepEqual([(await box(row)).height, (await box(row)).bottom], [36, 844 - 8]);
     await row.tap();
-    const menu = page.getByRole("menu", { name: "Settings" });
-    await menu.waitFor();
-    // What iOS does next: the tapped row takes focus, at the tap's click; the menu a tap opened stays open.
-    await row.evaluate((node) => node.focus());
+    const dialog = page.getByRole("dialog", { name: "Settings" });
+    await dialog.waitFor();
     await still(page);
-    assert.equal(await row.getAttribute("data-state"), "open", "still open once its cog has focus");
-    assert.ok((await box(menu)).bottom <= (await box(row)).y, "the menu opens upward");
+    // A phone's Settings is the whole window, its sections a row under its search; the keyboard is not raised.
+    const whole = await box(dialog);
+    assert.deepEqual([whole.x, whole.y, whole.width, whole.height, await page.evaluate(() => document.activeElement?.getAttribute("type"))], [0, 0, 390, 844, null]);
+    assert.equal(await dialog.getByRole("tablist").getAttribute("aria-orientation"), "horizontal");
     await page.keyboard.press("Escape");
-    await menu.waitFor({ state: "detached" });
-    assert.equal(await sheet.count(), 1, "Escape closed the menu, not the sheet under it");
+    await dialog.waitFor({ state: "detached" });
+    assert.equal(await sheet.count(), 1, "Escape closed Settings, not the sheet under it");
     // A place chosen is shown, and the sheet gives the page back; the toggle shuts it too, and nothing was kept.
     await sheet.locator('[data-place="project:gearbox"]').tap();
     await sheet.waitFor({ state: "detached" });

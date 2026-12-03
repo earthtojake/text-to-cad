@@ -333,13 +333,17 @@ export function FileViewer({ file, name, filePath = null, host, renderers, state
       },
     } : null;
   }, [path, onDisk, perform, appsOf, openApp, host.fileActions?.platform, fileMenuItems, onError, project, onImportFolder, openBeside, neighbours, usage, t, onSearch, appearance.platform]);
-  // The app's menu: the host's links and the person's settings. Where the host has a home they are the panel's foot's
+  // Settings: the host's links and the person's settings. Where the host has a home they are the panel's foot's
   // (`PanelFoot.jsx`, fed through `AppMenuContext`: the bottom of the sidebar, on the home and over a document), and
   // the navbar's logo is the way home, a link where the host gives the home an address; where it has none (a view
-  // that shows one file alone), the logo opens the menu and there is no foot, so nothing is offered twice.
-  const menu = useMemo(() => host.links || appSettings?.length || colorScheme || language
-    ? { links: host.links, appSettings, colorScheme, language, platform: appearance.platform } : null,
-    [host.links, appSettings, colorScheme, language, appearance.platform]);
+  // that shows one file alone), the logo opens Settings and there is no foot, so nothing is offered twice.
+  // Settings' Appearance holds the person's Background, Navigation and Show grid too, where the host keeps them.
+  const display = useMemo(() => (host.background || host.navigationGizmo || host.showGrid
+    ? { background: host.background ?? null, navigation: host.navigationGizmo ?? null, grid: host.showGrid ?? null } : null),
+  [host.background, host.navigationGizmo, host.showGrid]);
+  const menu = useMemo(() => host.links || appSettings?.length || colorScheme || language || display
+    ? { links: host.links, appSettings, colorScheme, language, display, platform: appearance.platform } : null,
+    [host.links, appSettings, colorScheme, language, display, appearance.platform]);
   const goHome = host.navigation.home;
   const homeHref = useMemo(() => (goHome ? host.navigation.hrefOf?.({ home: { view: "recents" } }) ?? null : null), [goHome, host.navigation.hrefOf]);
   const homeMenu = goHome ? menu : null;

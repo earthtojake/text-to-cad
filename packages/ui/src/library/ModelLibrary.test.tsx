@@ -111,7 +111,7 @@ async function menu(name: string) {
 }
 const items = (open: HTMLElement) => within(open).getAllByRole('menuitem').map(item => item.textContent);
 
-it('starts with its bar (the search at the right, no name of its own), its places at the left, and the place on screen under its title, with no wordmark or links (the app menu\'s)', async () => {
+it('starts with its bar (the search at the right, no name of its own), its places at the left, and the place on screen under its title, with no wordmark or links (the panel\'s foot\'s)', async () => {
   render(<ModelLibrary library={library([])} onLayoutChange={() => {}} onSortChange={() => {}} />);
   await screen.findByText('Nothing here yet');
   // With no navbar over it, the page's own bar: the search, and no heading: the place's title says where the person is.
@@ -1635,18 +1635,21 @@ it('Escape puts a peek of the sidebar away before it goes back to the document j
   } finally { vi.useRealTimers(); home.restore(); }
 });
 
-// The sidebar's foot: the host's links as icons at its left and Settings' cog at its right corner, which opens what is
-// left of the app's menu (`AppMenu`); the file viewer hands the home both where the host has a home.
+// The sidebar's foot: the host's links as icons at its left and Settings' cog at its right corner, which opens the
+// Settings dialog (`SettingsDialog`); the file viewer hands the home both where the host has a home.
 const foot = (surface: HTMLElement) => surface.querySelector<HTMLElement>('[data-app-foot]')!;
-const cog = (surface: HTMLElement) => within(foot(surface)).getByRole('button', { name: 'Settings' });
+// By its mark: while Settings is up, the page under it is hidden from assistive technology.
+const cog = (surface: HTMLElement) => foot(surface).querySelector<HTMLElement>('[data-app-settings]')!;
 const footLinks = (surface: HTMLElement) => [...foot(surface).querySelectorAll<HTMLAnchorElement>('[data-app-foot-links] a')];
 async function settings(surface: HTMLElement) {
-  await act(async () => { fireEvent.pointerDown(cog(surface), { button: 0, ctrlKey: false, pointerType: 'mouse' }); });
-  return screen.findByRole('menu', { name: 'Settings' });
+  await act(async () => { fireEvent.click(cog(surface)); });
+  return screen.findByRole('dialog', { name: 'Settings' });
 }
-const menuRows = (menu: HTMLElement) => [...menu.querySelectorAll('[role^="menuitem"]')].map(item => item.textContent || item.getAttribute('aria-label'));
+// The dialog's sections, and the rows of the one shown.
+const dialogRows = (dialog: HTMLElement) => [within(dialog).getAllByRole('tab').map(tab => tab.textContent),
+  [...dialog.querySelectorAll('[data-setting]')].map(row => row.getAttribute('data-setting'))];
 
-it("ends its sidebar in a row of icons, pinned: the host's links at the left (GitHub, Discord, then Send feedback), each followed the host's way, and Settings' cog at the right, whose menu holds the settings alone", async () => {
+it("ends its sidebar in a row of icons, pinned: the host's links at the left (GitHub, Discord, then Send feedback), each followed the host's way, and Settings' cog at the right, whose dialog holds the settings and the version", async () => {
   const reports: { control: string; count: number; seconds: number }[][] = [];
   const opened: string[] = [];
   const home = page({ width: 1200, report: counts => reports.push(counts),
@@ -1662,23 +1665,25 @@ it("ends its sidebar in a row of icons, pinned: the host's links at the left (Gi
     expect(footLinks(side).map(link => link.getAttribute('href')!.replace(/\?.*/, '')))
       .toEqual(['https://github.com/earthtojake/text-to-cad', 'https://discord.gg/x', 'https://github.com/earthtojake/text-to-cad/issues/new']);
     expect([foot(side).lastElementChild === cog(side), cog(side).closest('[data-app-foot-links]'), cog(side).getAttribute('aria-haspopup'), cog(side).querySelectorAll('svg').length,
-      [...footLinks(side), cog(side)].every(tile => tile.className.split(' ').includes('size-control'))]).toEqual([true, null, 'menu', 1, true]);
+      [...footLinks(side), cog(side)].every(tile => tile.className.split(' ').includes('size-control'))]).toEqual([true, null, 'dialog', 1, true]);
     await userEvent.setup().hover(footLinks(side)[1]);
     expect((await screen.findByRole('tooltip')).textContent).toBe('Discord');
-    // A press follows the link as the app menu's item did: through the host where it opens links itself; Send feedback is counted.
+    // A press follows the link: through the host where it opens links itself; Send feedback is counted.
     expect(fireEvent.click(footLinks(side)[0])).toBe(false);
     expect(fireEvent.click(footLinks(side)[2])).toBe(false);
     await waitFor(() => expect(opened.map(url => url.replace(/\?.*/, ''))).toEqual(['https://github.com/earthtojake/text-to-cad', 'https://github.com/earthtojake/text-to-cad/issues/new']));
     expect(new URL(opened[1]).searchParams.get('title')).toBe('Feedback: ');
-    // The cog opens the app's menu with what is left: the person's settings and the version; no links, no way home, no search.
-    const menu = await settings(side);
-    expect([menu.hasAttribute('data-app-menu'), menuRows(menu), menu.querySelector('[data-link="github"], [data-link="discord"], [data-link="feedback"]'),
-      menu.querySelector('[data-menu-footer]')?.textContent, cog(side).getAttribute('data-state')])
-      .toEqual([true, ['Telemetry', 'System', 'Light', 'Dark'], null, 'v0.7.4', 'open']);
+    // The cog opens Settings: the person's settings and the version; the links are the foot's alone, so About has none.
+    const dialog = await settings(side);
+    expect([dialogRows(dialog), cog(side).getAttribute('data-state')]).toEqual([[['Appearance', 'Privacy', 'About'], ['theme']], 'open']);
+    await act(async () => { fireEvent.click(within(dialog).getByRole('button', { name: 'Dark' })); });
+    await act(async () => { fireEvent.click(within(dialog).getByRole('tab', { name: 'About' })); });
+    expect(dialogRows(dialog)[1]).toEqual(['version']);
+    expect(dialog.querySelector('[data-setting="version"]')!.textContent).toContain('v0.7.4');
     // A setting turns without closing it.
-    await act(async () => { fireEvent.click(within(menu).getByRole('menuitemcheckbox', { name: 'Telemetry' })); });
-    await act(async () => { fireEvent.click(within(menu).getByRole('menuitemradio', { name: 'Dark' })); });
-    expect([home.share.mock.calls, home.theme.mock.calls, Boolean(document.querySelector('[data-app-menu]'))]).toEqual([[[false]], [['dark']], true]);
+    await act(async () => { fireEvent.click(within(dialog).getByRole('tab', { name: 'Privacy' })); });
+    await act(async () => { fireEvent.click(within(dialog).getByRole('switch', { name: 'Telemetry' })); });
+    expect([home.share.mock.calls, home.theme.mock.calls, Boolean(document.querySelector('[data-settings-dialog]'))]).toEqual([[[false]], [['dark']], true]);
     home.view.unmount();
     expect(reported(reports)).toEqual({ feedback: 1, theme_dark: 1 });
   } finally { home.restore(); cleanup(); }
@@ -1690,7 +1695,7 @@ it("ends its sidebar in a row of icons, pinned: the host's links at the left (Gi
   } finally { some.restore(); cleanup(); }
 });
 
-it("has the same foot in the peek and in a phone's sheet; a peek stays up while Settings' menu is, and through a press in it", async () => {
+it("has the same foot in the peek and in a phone's sheet; a peek stays up while Settings is, and through a press in it", async () => {
   const home = page({ width: 1200, panel: { open: false } });
   try {
     await screen.findByRole('button', { name: 'Open loose.step' });
@@ -1699,12 +1704,12 @@ it("has the same foot in the peek and in a phone's sheet; a peek stays up while 
     act(() => { vi.advanceTimersByTime(PANEL_PEEK_DELAY_MS); });
     expect([where(home)[0], footLinks(home.sidebar()!).map(link => link.getAttribute('aria-label')), cog(home.sidebar()!).getAttribute('aria-label')])
       .toEqual(['peek', ['GitHub', 'Discord', 'Send feedback'], 'Settings']);
-    act(() => { fireEvent.pointerDown(cog(home.sidebar()!), { button: 0, ctrlKey: false, pointerType: 'mouse' }); });
+    act(() => { fireEvent.click(cog(home.sidebar()!)); });
     fireEvent.pointerLeave(home.toggle(), mouse);
     act(() => { vi.advanceTimersByTime(PANEL_PEEK_LEAVE_MS * 4); });
-    expect([where(home)[0], Boolean(document.querySelector('[data-app-menu]'))]).toEqual(['peek', true]);
-    // A press in that menu (it stands outside the sidebar, over the page) is no press on the page: the peek stays.
-    act(() => { fireEvent.pointerDown(document.querySelector('[data-app-menu] [role="menuitemcheckbox"]')!, { button: 0, pointerType: 'mouse' }); });
+    expect([where(home)[0], Boolean(document.querySelector('[data-settings-dialog]'))]).toEqual(['peek', true]);
+    // A press in that dialog (it stands outside the sidebar, over the page) is no press on the page: the peek stays.
+    act(() => { fireEvent.pointerDown(document.querySelector('[data-settings-dialog] [role="tab"]')!, { button: 0, pointerType: 'mouse' }); });
     act(() => { vi.advanceTimersByTime(PANEL_PEEK_EXIT_FALLBACK_MS); });
     expect(where(home)[0]).toBe('peek');
   } finally { vi.useRealTimers(); home.restore(); cleanup(); }
@@ -1716,7 +1721,7 @@ it("has the same foot in the peek and in a phone's sheet; a peek stays up while 
     const sheet = await waitFor(() => { const found = document.querySelector<HTMLElement>('[data-panel-sheet]'); expect(found).not.toBeNull(); return found!; });
     expect([foot(sheet).previousElementSibling?.getAttribute('data-slot'), footLinks(sheet).map(link => link.getAttribute('aria-label'))])
       .toEqual(['scroll-area', ['GitHub', 'Discord', 'Send feedback']]);
-    expect(menuRows(await settings(sheet))).toEqual(['Telemetry', 'System', 'Light', 'Dark']);
+    expect(dialogRows(await settings(sheet))).toEqual([['Appearance', 'Privacy', 'About'], ['theme']]);
   } finally { phone.restore(); cleanup(); }
 });
 
