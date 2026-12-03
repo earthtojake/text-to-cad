@@ -4,15 +4,17 @@ A page of [the design documentation](README.md). A name in bold in parentheses, 
 
 Kernel work runs in two places: a model script's own worker, which builds its models and keeps their memo warm
 between runs (**A script's worker**), and the command that asked, which exports a file or measures it in its own
-process. A document's file is read by its reader -- one process per `.xbf` or STEP, holding it between its versions,
-with no kernel -- for a still, an inspection and an export at the default mesh (**The readers**, below). No process builds for another, and nothing
+process. A document is read for a still, an inspection and an export at the default mesh by the process that holds
+it: a model's by the script's worker whose build made it (**What a worker reads**, below), any other file by its
+reader -- one process per `.xbf` or STEP, holding it between its versions, with no kernel (**The readers**, below).
+No process builds for another, and nothing
 runs a server for them: every process of cad finds the workers and the readers in one record on disk.
 
 **The record** (`cad._engine.record`, whose docstring is the mechanism) is a folder in the temporary folder, this
 user's alone (`places.engine_dir`; `CAD_RUNTIME_DIR` moves it). Each live worker has a folder of its own under
 `workers/`: a lock it holds for its whole life (alive while held, never judged by a signal), its door, what it is
 (`record.json`, written once), what it does now (`state.json`, written by it alone: its state, its memory, when it
-was last used, the progress of a build under way, how its last build ended and the documents its runs built, by
+was last used, the progress of a build under way, how its last build ended, the reads it has answered and the documents its runs built, by
 id, each with its `.xbf`, name and generation, and what failed of one its last run failed), and the leases of whoever watches it (`watch/<holder>.lease`,
 renewed by the file's time, `LEASE_SECONDS`). Every write is atomic, and a reader takes a missing or broken file as
 unknown. A dead worker's folder is removed by the next sweep, its last log kept beside the entries for a day. Every
@@ -42,7 +44,7 @@ store**).
 **The viewer** (`cad._viewer.service`, started by `cad mcp`, `cad viewer` and the kept
 `cad server start`, never by `cad run`) is one process per computer that serves the pages on port 3245 (and `/mcp`, for earlier
 releases' relays) and loads no kernel; `cad mcp` serves the CAD app in a process of its own, which knows the live
-models the same way. It knows the live models from the record alone (`cad._viewer.live`): a document a live worker lists is
+models the same way. It knows the live models from the record alone (`cad._viewer.live`, by `cad._engine.documents`, which routes a command's read by the same answer): a document a live worker lists is
 that worker's while its `.xbf` is the file that worker's build wrote (the state the worker recorded of it), its page
 reads its `.xbf` as it reads any file, and a page that shows it holds a lease on the worker while it does; it hears
 nothing of a build, only the file a build writes (**The page's stream**). Once
@@ -54,8 +56,26 @@ Parameters tab (**Parameters**). The viewer has no idle exit: it runs until `cad
 release's start replaces it (**Starting and updating**). Every 30 seconds it tends: it drains the telemetry the
 workers and commands left in the spool, ends previews nobody reads and checks for a newer release.
 
-**The readers.** Every still, every inspection and every export at the default mesh (to STEP, GLB, STL or 3MF) of an
-`.xbf` or a STEP, by its path or by an id (an id is its
+**What a worker reads.** A still, an inspection, an element's facts and an export at the default mesh of a model's
+`.xbf`, by its path or by its id, are asked of the script's worker that holds its document, where one does
+(`cad._engine.documents`: a live worker of this release that lists the document's id, while its `.xbf` is the file
+that worker's build left, as the viewer knows a live model), as that worker's `read` request (`worker.Serving.read`).
+The worker reads the document with libcad from the bytes its build serialised for the `.xbf`
+(`render.kept.Kept.take`), opening no file and asking the kernel nothing, and holds it as a reader holds a file's
+version: each part's mesh by its geometry key, each part's facts, the stills' scene, the next build's document
+meshing only its new parts. It answers the same reads by the same code (`cad._engine.holding`), the same bytes a
+reader of the file answers. A read waits its turn in the worker's one line, so one asked while a build runs is
+answered once that build is, of the document that build made, and it keeps the worker in use as a build does. What it
+holds for reading is the worker's own memory, under the workers' caps; idle five seconds, it gives back what its
+stills allocated. A read a model's own code asks while its build runs (a body that inspects another model of its
+script) is answered inside the worker, never at its door, whose line that build holds; and a process a worker or a
+reader started asks no worker, and reads the file itself. Where the `.xbf` is no longer the file the build left
+(another process rewrote it), or the worker is going or gone, the document is its file, read by the file's reader.
+The document's kernel work is its file's reader's (**The reader's kernel process**). Where libcad does not load in
+the worker's environment, the read is refused in the words that say so.
+
+**The readers.** Every other still, inspection and export at the default mesh (to STEP, GLB, STL or 3MF) of an
+`.xbf` or a STEP -- a file no live worker's build left as it is --, by its path or by an id (an id is its
 file first), is asked of that file's reader (`cad._engine.readers`, the caller's side; `cad._engine.reading`, the
 reader's; `cad._engine.holding`, the reads it answers of the document it holds): one process per document file, its key the digest of the file's canonical path, the Python it runs in
 and cad's release. It lives in the same record, under `readers/` (`record.READERS`): its own folder, the lock it
@@ -80,8 +100,7 @@ viewer.
 
 Where no reader can be had -- `CAD_READER=0`, a record folder refused, a start or a door that fails, a reader that
 goes before it answers twice, or a process that is itself a reader or a worker -- the command reads the file in its
-own process with the same component, the same bytes. No command asks a build's worker for a still, an inspection or
-an export.
+own process with the same component, the same bytes; with `CAD_READER=0` it asks no worker either.
 
 **The reader's kernel process.** What of a document needs the kernel -- the manufacturing check (`cad dfm`), the
 interference check (`cad inspect --interference`), the joint stops (`--ranges`) and an export by the kernel's
@@ -131,7 +150,7 @@ readers   1 of 10
 ```
 
 A worker's line is its script, its process, its state (a build's last progress frame while it builds,
-**Progress**), its memory, how long since it was used and whether a page watches it. With nothing running it says
+**Progress**; `reading` while it answers a read), its memory, how long since it was used and whether a page watches it. With nothing running it says
 `viewer    not running` and `workers   0 of N`. A reader's line is its file, its process, its state, its memory and
 how long since it was used; with none running there is no `readers` line (`--json` lists `readers` and `readerCap`
 always). `cad stop` stops the viewer and asks every worker and every reader to retire.

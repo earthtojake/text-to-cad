@@ -168,6 +168,14 @@ class Book:
                             "generation": row["generation"], "failed": row.get("failed")}
                     for ident, row in self.rows.items()}
 
+    def held(self, ident: str) -> dict[str, Any] | None:
+        """What a read of document ``ident`` needs of its row (``worker.Serving.read``): its ``xbf``, the
+        ``version`` its build left that file in, and the ``script`` and ``name`` of the model that made it; None for
+        a document none of this worker's builds made."""
+        with self.lock:
+            row = self.rows.get(ident)
+            return None if row is None else {name: row.get(name) for name in ("xbf", "version", "script", "name")}
+
     def parameters(self, ident: str | None = None) -> Any:
         """The parameters' rows of document ``ident`` (``{script, name, rows, generation}``, None for a document
         with none or none held); with no ``ident``, how many each document records."""

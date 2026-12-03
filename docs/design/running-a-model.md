@@ -170,8 +170,9 @@ Its record is a folder of the record folder (`places.engine_dir`, in the tempora
 `workers/<key>/` holds its lock (alive while held: `cad._engine.record`), its door (a FIFO pair on POSIX, a
 loopback port with a token of its own on Windows: `cad._engine.door`), `record.json` (written once: its pid,
 script, Python, release), `state.json` (written as it goes: `state` -- `starting`, `idle`, `building`,
-`previewing`, `retiring` --, `lastUsed`, `rssMb`, `kernelLoaded`, a build's last `progress`, the last
-`outcome`, `queued`, its `documents`, the parameters each records and `overMemory`), the leases of those that
+`previewing`, `reading`, `retiring` --, `lastUsed`, `rssMb`, `kernelLoaded`, a build's last `progress`, the last
+`outcome`, `queued`, its `documents`, the parameters each records, `overMemory`, the `reads` it has answered and
+whether what they allocated is given back, `released`), the leases of those that
 watch it (`watch/<holder>.lease`) and `stderr.log`. **Reaching it** (`workers.reach`): the dead entries swept,
 its door dialled, and where none answers, a start: an admission (`record.admit`: at the count cap, the least
 recently used idle worker nobody watches is asked to retire), then the process, detached so that it outlives
@@ -186,9 +187,10 @@ What it answers, one frame each way (`cad._engine.frames`):
 | `{"op": "state"}` | `{"done": state.json}` |
 | `{"op": "parameters", "document"}` | `{"done": {script, name, rows, generation}}`, or null |
 | `{"op": "preview", "document", "values"}` | `{"done": ...}` and the `.xbf`'s bytes; refused `busy` while a build runs or waits (**Parameters**) |
+| `{"op": "read", "document", "read"}` | what is read of a document its builds hold (`read`: a `snapshot`, an `inspect` or an `export` request, as a document's reader takes it): `progress` frames, then `{"done": ...}` and the bytes after it; `not_held` for a document that is not its build's as the file is now (**What a worker reads**) |
 | `{"op": "retire"}` | `{"done": {}}`; it goes once its line is done |
 
-Builds and previews run one at a time, in the order asked; `state`, `parameters` and `retire` are
+Builds, previews and reads run one at a time, in the order asked; `state`, `parameters` and `retire` are
 answered at once, during a build too. A caller that goes is dropped: its build finishes and updates the state.
 What the model prints is said line by line to `stderr.log` (1 MiB, rotated once) and to the run that asked,
 which prints it as its own. **It goes** when asked (`retire`), when idle twenty minutes with no lease younger

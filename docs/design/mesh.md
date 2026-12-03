@@ -11,8 +11,9 @@ in corners) and FreeCAD's angular deflection of 28.5 degrees, both absolute
 `EnableControlSurfaceDeflectionAllSurfaces` set (analytic faces held to the
 deflection; every other knob stays at its default). `BRepMesh_IncrementalMesh`
 is used as it is: no check before it, no second pass, no finer retry, no other
-tessellator. This is the engine's mesh, which a snapshot and a mesh export draw. A document's reader meshes a part
-with libcad (`cad._libcad`, **The readers**), whose native library runs this mesher by this rule on the same OCCT
+tessellator. This is the engine's mesh, which a snapshot and a mesh export draw. A document's reader, and a script's
+worker answering what is read of its document, mesh a part
+with libcad (`cad._libcad`, **The readers**, **What a worker reads**), whose native library runs this mesher by this rule on the same OCCT
 release and answers the kernel's buffer byte for byte; an export and a worker drawing a document itself mesh with the
 kernel. A page meshes a kernel document itself, in the browser, with libcad's WebAssembly build of the same mesher
 and the same constants (**Wire format**), so the two agree to within a few triangles of a large part, and no buffer
@@ -78,7 +79,8 @@ refinement missing symmetric extrema (`BRepBndLib.AddOptimal`); analytic surface
 shapes without faces still use `AddOptimal`. A failed distance measurement is an error.
 
 What the kernel measures of an element is asked for, never extracted ahead (a page measures it in the browser), and
-answered by libcad from the part's shape bytes, by the file's reader (**The readers**, `serve._topology_fact`):
+answered by libcad from the part's shape bytes, by the process that holds the document (its script's worker, else
+the file's reader: **What a worker reads**, **The readers**, `serve._topology_fact`):
 a face, as `cad inspect` asks it, is its
 area, centroid, surface type, exact bounding box and `BRepCheck` verdict (and a round face's radii) -- an inspection meshes nothing;
 `.../edge/<ordinal>` its length, curve type, class, faces and endpoints (and a
@@ -121,14 +123,15 @@ animations (the structure's `animations`: each name and duration), and a model's
 `query="structure"` (`--query structure`) is the same without its bounds, volume and masses, and
 measures nothing: the lists alone.
 
-**What an inspection costs.** It meshes nothing: it is read by the file's reader (**The readers**: `render/kept.py`'s
+**What an inspection costs.** It meshes nothing: it is read by the process that holds the document, its script's
+worker or the file's reader (**What a worker reads**, **The readers**: `render/kept.py`'s
 `Kept`, its `inspected` structure), which sends no part to the mesher. What it measures of a part as a whole -- its
 volume, its solids, how many of them are inside out (`inverted`) and its box in its own frame (libcad's
-`cad_measure`) -- are the part's facts, kept by its geometry key (`serve._kept_by`) in the reader's memory, and
+`cad_measure`) -- are the part's facts, kept by its geometry key (`serve._kept_by`) in that process's memory, and
 written nowhere: a memo of them beside the document or in the cache folder would be a derived file (law 2).
 They are measured once, whichever version holds the part, so an edit measures only the parts whose key it changed,
 on threads, by libcad. A summary that finds a part's facts missing waits for them: no figure is guessed. Its
-`measure` count is the reader's (`Kept.measured`), said for each part as it comes in -- the ones held at once, the
+`measure` count is that process's (`Kept.measured`), said for each part as it comes in -- the ones held at once, the
 rest as they are measured -- ahead of its answer. Measuring is lazy: a document is measured when an inspection first
 asks for its facts (a summary, a part's or an assembly's ref), and a build of a document no inspection has asked
 of reads nothing and measures nothing. The command

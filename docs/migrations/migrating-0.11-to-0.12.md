@@ -71,7 +71,9 @@ Where the viewer carried them, `cad status` says what it did in one line while i
 - **A still, an inspection and an export at the default mesh of an `.xbf` or a STEP are read by that file's reader**: one process per document
   file, which holds it between its versions, takes a new version by meshing only the parts that changed, and loads
   no kernel. A document named by its id is read from its file the same way; an id whose file is not found here is
-  refused in one line naming its `.xbf`. No command asks a build's worker for a still, an inspection or an export any more. The
+  refused in one line naming its `.xbf`. A model's `.xbf` as its last run left it is read by its script's worker
+  where that worker is alive, from the document its build made, asked at the worker's own door and never through
+  the viewer; once another program rewrites the file, or the worker has gone, it is read by the file's reader. The
   answers are the same bytes as before.
 - **cad installs on five systems, from a wheel of each**: Linux x86_64 and aarch64 (glibc 2.28 or later),
   macOS 11 or later on arm64 and x86_64, and Windows x86_64. Each wheel carries the reader's native library, and

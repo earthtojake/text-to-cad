@@ -174,7 +174,8 @@ builds wrote, and its page and every verb by its id read those from then on. Not
 nothing is written.
 
 **Memory.** The viewer holds no document: a page reads a document's file and derives its view in the browser. What a
-command reads of a document is held by its file's reader (**The readers**), its parts' meshes kept by geometry key
+command reads of a document is held by the process that reads it -- the script's worker that built it (**What a
+worker reads**), else its file's reader (**The readers**) --, its parts' meshes kept by geometry key
 in the cache folder and its parts' facts in its memory, and a reader goes when it has been idle. Workers are
 processes of their own, held together to the workers' memory cap (**The workers and the viewer**), which is halved
 under the operating system's memory-pressure signal (`serve.Pressure`):

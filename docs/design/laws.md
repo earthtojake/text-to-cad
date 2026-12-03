@@ -272,10 +272,11 @@ renumbers the list and every citation in the same change.
     where none can run (**A script's worker**). The viewer is started, detached and never waited for, by
     `cad mcp`, `cad viewer` and the kept `cad server start`, and by no run (`cad run` is headless); a newer release's
     start replaces an older viewer, forward only. Kernel work runs in a worker or in
-    the command that asked, never in the viewer. A document's file (an `.xbf`, a STEP) is read for a still, an
-    inspection or an export at the default mesh by its reader, one process per file and no kernel, else by the
-    command that asked; never by a build's
-    worker. An id is found from its path alone (the design page **Architecture**, **Starting and updating** and **The
+    the command that asked, never in the viewer. A document is read for a still, an
+    inspection or an export at the default mesh by the process that holds it: a model's by its script's worker,
+    from the document its build made, while its `.xbf` is the file that build left; any other file (an `.xbf`, a
+    STEP) by its reader, one process per file and no kernel; else by the
+    command that asked. An id is found from its path alone (the design page **Architecture**, **Starting and updating** and **The
     workers and the viewer**).
 20. **Operations on documents are the verbs the CLI exposes; process control is the CLI's alone.**
     *Every document.* What is done to a document is a verb, one function of the library's root
@@ -378,8 +379,9 @@ renumbers the list and every citation in the same change.
 ## Inspection
 
 `cad inspect` and `cad.inspect()` read existing files -- a model's document is its `.xbf` (`cad inspect arm.xbf`,
-`cad.inspect(handle)`) -- by the file's reader, one process per document file that holds it between its versions
-(else in their own process, the same answers), with no server and no build's worker; the command takes a
+`cad.inspect(handle)`) -- by the process that holds the document: its script's worker while the `.xbf` is the file
+that worker's build left, else the file's reader, one process per document file that holds it between its versions
+(else in their own process, the same answers), with no server and nothing built; the command takes a
 share's link too, for this computer's copy of it (the design page **Sharing**). They never execute source to obtain a
 missing model or write its declared outputs. A model with no `.xbf` requires an explicit build. With no reference,
 `cad inspect` prints what the document holds -- its state, parts, bounds, volume (and a part
@@ -390,7 +392,8 @@ both as data; `--query structure`, the same with nothing measured: no bounds, vo
 `--query closure`, and `cad.inspect()` with no reference, the closure alone).
 For an XBF file, the summary and structure include that same saved closure.
 With a reference it returns geometry facts. No form meshes a part, and a part's volume and box
-are measured once and kept by its geometry, in the reader's memory alone. `--interference` and `--ranges` need the
+are measured once and kept by its geometry, in the memory of the process that read it alone (the worker's, or the
+reader's). `--interference` and `--ranges` need the
 kernel, and run in a process of the kernel's environment, not the reader.
 An inspection of a changed STEP waits for the new file to be read. If it changes between
 reading the structure and measuring it, inspect it again.

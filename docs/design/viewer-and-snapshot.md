@@ -67,7 +67,9 @@ ambient occlusion and no reflection in the floor; glass is drawn at its preview 
 reflections read lighter on a polished metal. The first Preview of a document bakes its light (seconds).
 
 `cad snapshot` draws a document as the viewer does, in the look the viewer resolves for the same display settings:
-an `.xbf`'s or a STEP's still by the file's reader -- one process per document file, which holds it between its
+an `.xbf`'s or a STEP's still by the process that holds the document -- its script's worker, for a model's `.xbf`
+as that worker's build left it (**What a worker reads**), else the file's reader, one process per document file,
+which holds it between its
 versions (**A document's reader**, below) -- else in the command's own process by the same component; a mesh file's,
 a robot's or a drawing's in the command's own process; each drawn by libcad's software renderer (**How a still is
 drawn**, below). A build's document held in this process's memory and in no file is meshed by a server of this
@@ -179,7 +181,9 @@ or schematic either: the page plots each itself, from the project's files the vi
 (nothing refills them). Viewing a board needs no KiCad: KiCad's own CLI (kicode's, the `kicad` integration's)
 performs DRC, ERC and the exports, each fetching kicode on its first need.
 
-**A document's reader.** Every read of an `.xbf` or a STEP -- a still, an inspection, an export at the default mesh --
+**A document's reader.** A read of an `.xbf` or a STEP -- a still, an inspection, an export at the default mesh --
+that no script's worker answers (**What a worker reads**: a model's `.xbf` is read by the worker whose build left
+it, from the document that build made, by this same component)
 is asked of that file's
 reader (`_engine/readers.py`, `_engine/reading.py`; the reads it answers, `_engine/holding.py`): one process per document file, keyed by the file's canonical path,
 the Python it runs in and cad's release, kept in the record beside the scripts' workers
@@ -199,12 +203,11 @@ from the cache folder by the next still --, the parts its facts opened, and the 
 `readerCap`), `cad stop` stops them, and cad's update stops them before it switches. At most `CAD_ENGINE_READERS`
 (else the processor count) live at once, the least recently used idle one asked to go to make room. Where no reader
 can be had (`CAD_READER=0`, a record folder refused, a start that fails, a process that is itself a reader or a
-worker) the command reads the file in its own process with the same component, the same bytes. No command asks a
-build's worker for a still, an inspection or an export.
+worker) the command reads the file in its own process with the same component, the same bytes.
 
 **How a still is drawn.** Every still -- an `.xbf`, a STEP, a mesh file, a robot, a DXF -- is drawn in software: no
-OpenGL, no display, no OCP (`render/kept.py`, `render/stills.py`, `render/core.py`); an `.xbf` or a STEP by its
-reader, every other file in the process that asks. An `.xbf` or a STEP is read by libcad and its parts meshed on
+OpenGL, no display, no OCP (`render/kept.py`, `render/stills.py`, `render/core.py`); an `.xbf` or a STEP by the
+process that holds it (its script's worker, or its reader), every other file in the process that asks. An `.xbf` or a STEP is read by libcad and its parts meshed on
 threads (each part's mesh the same bytes alone or not); each part's mesh and the faces its mesher left without
 triangles are kept in the cache folder by the part's geometry key (`parts/<reader>/`, the reader the digest of
 libcad's sources and library, cad's release and the tessellation), written whole beside its place and moved over it,
@@ -237,7 +240,7 @@ samples (its size times `renderScale`, squared, past 8192 x 8192: lower the size
 does not read, in the words every other verb says it in; libcad missing or not loading here; a document id
 whose file this process does not find (name its `.xbf` instead). A document named by its id is its file, found by
 the `cad` command's lookup (`api.LOCATE`: the library, a live worker's record, the path its build recorded), drawn by
-that file's reader.
+the process that holds it: its worker, else that file's reader.
 What Preview does not draw -- the model seen from under the floor -- is refused in one line naming the regular
 views (`core.PREVIEW_REFUSED`). A viewer service of an earlier release asked to draw by a later `cad` -- or a later viewer service
 asked by an earlier `cad` (`op: "draw"`) -- answers in one line that the command draws it in its own process.
@@ -295,7 +298,7 @@ asked by an earlier `cad` (`op: "draw"`) -- answers in one line that the command
   (the drawing's `skipped`: an image's picture, paper space, a 3D solid) is named in a warning,
   `not drawn: ...`, and a file the core does not read as a DXF is refused in its one line.
 
-`SRC` may be a document's id too: it is drawn from its file, by that file's reader, and nothing is built. From
+`SRC` may be a document's id too: it is drawn as its file is, by the worker that holds it or that file's reader, and nothing is built. From
 Python, `cad.snapshot(handle, ...)` and `handle.snapshot(...)` draw the document a model call returned from its
 file, the same way (a shape the program holds and saved to no file, in the program's process); `cad.snapshot(model, ...)`
 with the decorated function itself builds it first, writing what the model declares (law 10), and

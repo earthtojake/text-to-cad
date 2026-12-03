@@ -833,7 +833,8 @@ def kernel_python() -> str:
 def _by_occt(order: dict[str, Any], shown: Callable[[str], None],
              progress: Callable[[dict], None] | None) -> dict | None:
     """An export of a file libcad writes as the kernel's writers do (``cad._libcad.Document.export``): an ``.xbf``'s or
-    a STEP's, to STEP, STL, 3MF or GLB, at the default mesh, nothing drawn: read once and written by the file's reader
+    a STEP's, to STEP, STL, 3MF or GLB, at the default mesh, nothing drawn: read once and written by the process that
+    holds the document, its script's worker or the file's reader
     (``readers.export``: else by the same component here, ``occt_exports``), which answers the bytes; each destination
     landed here whole and only where its bytes differ (``atomic_replace.put``). What each file's writer says of it is
     said as the kernel's export says it (``export.Prepared.land``). None for any other export, or where libcad does
@@ -1499,8 +1500,9 @@ def _inspected(source: Any, ref: str | None, query: str | None, progress: Callab
     file = path if isinstance(path, Path) else _held_file(path, handle)
     ident = document_id(key(file))
     version = None
-    # Every read of a B-rep document's file is its reader's (``readers``), else the same reads of the same holder in
-    # this process (``_held_here``), from then on for the rest of this inspection.
+    # Every read of a B-rep document's file is asked of the process that holds it, its script's worker or its reader
+    # (``readers.ask``), else the same reads of the same holder are made in this process (``_held_here``), from then
+    # on for the rest of this inspection.
     routed = [True]
 
     def get(what: str, counted: Callable[[int, int, str], None] | None = None, **asked: Any) -> Any:
@@ -1570,9 +1572,10 @@ def _inspected(source: Any, ref: str | None, query: str | None, progress: Callab
 
 def _inspected_by_reader(file: Path, request: dict[str, Any],
                          counted: Callable[[int, int, str], None] | None) -> tuple[Any] | None:
-    """What an inspection reads of the document at ``file`` (``holding.inspect``'s ``request``) asked of its reader
-    (``readers.ask``, its ``inspect``), ``counted`` told each part's facts as the reader measures them: the answer,
-    alone in a tuple. None where no reader can be had: the caller reads it itself. What the reader refuses is refused
+    """What an inspection reads of the document at ``file`` (``holding.inspect``'s ``request``) asked of the process
+    that holds it, its script's worker or its reader
+    (``readers.ask``, its ``inspect``), ``counted`` told each part's facts as that process measures them: the answer,
+    alone in a tuple. None where neither can be had: the caller reads it itself. What the reader refuses is refused
     as a ref that names nothing is (``refs.RefError``)."""
     from cad._engine import readers, refs
 

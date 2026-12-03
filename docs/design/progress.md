@@ -87,9 +87,11 @@ says where it was; a worker that dies during a build fails it with where it was 
 
 **An export's, a snapshot's and a measurement's stages** reach their caller the same way. An export
 runs under a job of kind `export` in the command's own process (`worker.job_progress`): `read` as the document's
-file is read, then `write` for each destination -- said by the file's reader, where it reads and writes it, and relayed
+file is read, then `write` for each destination -- said by the process that reads and writes it for the command
+(the worker that holds the document, or the file's reader), and relayed
 as the command's own. A snapshot's are three: `scene` while the document is read, meshed and its scene made, `draw`
-while the frame is drawn, `write` as the PNG is written -- the first two said by the file's reader where it draws it
+while the frame is drawn, `write` as the PNG is written -- the first two said by the worker that holds the document
+or the file's reader, where one draws it
 (`readers.draw`), else by the command's own process (`render.stills.draw_each`, `render.service.draw_here_each`). A measurement's are `inspect`'s summary
 measuring a volume per part, in the process that asks (`api._summary`). `cad export`, `cad
 snapshot` and `cad inspect` draw them as `python model.py` draws a build's: the one bar, on a

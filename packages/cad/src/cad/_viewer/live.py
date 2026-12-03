@@ -4,7 +4,8 @@
 A script's worker writes, in its ``state.json``, each model document its last runs built (``documents``: the
 document's id, its ``.xbf`` and the state its build left it in, its name and its generation) and how its last build
 ended (``outcome``). A document id a live worker lists is that worker's while that ``.xbf`` is in that state (another
-process's rewrite of it makes the document that file): its file is the ``.xbf`` it names, which a page reads as it
+process's rewrite of it makes the document that file; ``cad._engine.documents.holding``, which a command's read of
+the document is routed by too): its file is the ``.xbf`` it names, which a page reads as it
 reads any file
 (``file_of``), and a page that shows it keeps the worker alive by a lease in the worker's ``watch/`` folder
 (``watch``, renewed while the page shows it). A document no live worker lists is its file alone, found where a build
@@ -29,7 +30,7 @@ import time
 from collections import OrderedDict
 from typing import Any
 
-from cad._engine import record
+from cad._engine import documents, record
 
 __all__ = ["LIVE", "LiveModels", "PREVIEW_IDLE", "Previews"]
 
@@ -60,16 +61,9 @@ class LiveModels:
     @staticmethod
     def holding(ident: str) -> tuple[record.Seen, dict[str, Any]] | None:
         """The live worker that lists document ``ident`` and its row there (``{xbf, version, name, generation}``), or
-        None. A document is its worker's while its ``.xbf`` is the file that worker's build wrote (``version``): once
-        another process rewrote it, the document is that file, as a page that follows the file on disk shows it, until
-        its script's next run writes it again."""
-        for seen in record.alive():
-            if seen.state.get("state") == record.RETIRING:
-                continue
-            row = (seen.state.get("documents") or {}).get(ident)
-            if isinstance(row, dict) and isinstance(row.get("xbf"), str) and _written(row):
-                return seen, row
-        return None
+        None: the engine's own answer (``documents.holding``), by which a command's read of the document finds that
+        worker too."""
+        return documents.holding(ident)
 
     def holds(self, ident: str) -> bool:
         return self.holding(ident) is not None
@@ -228,17 +222,6 @@ def know_built(library: Any, notes: Any) -> None:
                 notes.count(path, said["parts"], said["version"])
     except OSError:
         pass  # a library or a record it cannot read now: read again on the next look
-
-
-def _written(row: dict[str, Any]) -> bool:
-    """Whether the ``.xbf`` a worker's row names is the file its build wrote: the same state (``ids.stamp``), or no
-    file there at all (a model document whose file went is still its worker's)."""
-    from cad._engine.ids import stamp
-
-    try:
-        return stamp(os.stat(row["xbf"])) == row.get("version")
-    except OSError:
-        return True
 
 
 LIVE = LiveModels()
