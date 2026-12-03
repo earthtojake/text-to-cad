@@ -41,7 +41,8 @@ colours, materials, frames and declarations, placements, the tree, the mechanism
 parameters, the build closure); reading a STEP as the engine reads and serves the file (`src/step_read.cpp`, below);
 meshing a part by cad's rule into the XBM2 buffer, one element's facts and a part's groups (what a pick asks), a
 part's whole table, a part's measures, and the whole document exported as `cad export` writes it: STEP (OCCT's STEP
-writer, then cad's settling of its bytes), STL, 3MF and GLB (`src/step.cpp`, and the mesh writers in `src/mesh/`, which `src/exports.cpp` hands a document to); and
+writer, then cad's settling of its bytes), STL, 3MF and GLB (`src/step.cpp`, and the mesh writers in `src/mesh/`, which `src/exports.cpp` hands a document to); a
+mesh file (an STL, binary or ASCII, a 3MF or a GLB) converted into another of the three (`vc_convert_mesh`, below); and
 reading a DXF into the drawing a 2D view draws (`src/dxf_*.cpp`, below), which cad's stills of a DXF and the viewer's
 DXF pane draw by; and drawing a still in software (`vc_render`, `src/render.cpp`): a scene of meshes, edges, a clip
 plane and its cap, lines, see-through triangles, PBR under an environment with a shadow map, or Phong, drawn with no
@@ -58,7 +59,7 @@ text of the file it names (`src/text.hpp`).
 
 What the browser must compute, and what cad's server reads of a kernel file, belongs here. In cad's Python, as now:
 building and rebuilding models (build123d), writing the `.xbf`, the server and its caches, sharing, the command line,
-every check, every integration (KiCad, MuJoCo, FEA, DFM), the exports `cad export` writes, and a still's scene (what
+every check, every integration (KiCad, MuJoCo, FEA, DFM), the exports `cad export` writes but a mesh file's, and a still's scene (what
 it draws, from where, in what light: `vc_render` draws it); a model's worker reads and meshes with
 the kernel it holds.
 
@@ -67,11 +68,29 @@ block), `kernel/bounds.py`, `step_style.py`, `export/tree.py` and the writers in
 the server no longer computes in Python, the engine's reads as its Python made them (`bench/reference.py`'s `document`
 and `foreign`) and a part's facts (`bench/facts.py`, once `mesh.Topology`) are kept here as the reference, and cad's
 own test of its reads holds the server's answers through `cad_occt` to them byte for byte
-(`tests/python/packages/cad/engine/test_reads.py`). `include/viewcore.h` is the ABI (version 4, the module's and the
+(`tests/python/packages/cad/engine/test_reads.py`); so is cad's conversion of a mesh file as its Python made it
+(`bench/meshes.py`), which `tests/python/packages/cad/engine/test_mesh_conversion.py` holds `cad_occt.convert` to. `include/viewcore.h` is the ABI (version 4, the module's and the
 native library's alike): a host refuses a module of another (`hosts/web/viewcore.js`), and the package a library of
 another (`python/cad_occt`), or one that lacks a function the header declares. A function added keeps the number
-(`vc_open_shape`, `vc_unmeshed`, `vc_open_dxf`, `vc_drawing` and `vc_render` were); a change to what one takes or answers bumps it. Every build exports every
+(`vc_open_shape`, `vc_unmeshed`, `vc_open_dxf`, `vc_drawing`, `vc_render` and `vc_convert_mesh` were); a change to what one takes or answers bumps it. Every build exports every
 function the header declares.
+
+## A mesh file
+
+`vc_convert_mesh` (`cad_occt.convert`; the page's `convertMesh`, beside `packages/core`'s view core) writes an STL, a
+3MF or a GLB as another of the three, no document opened and no kernel used: what `cad export part.stl part.3mf` writes,
+which calls it. Its readers (`src/mesh/read_stl.cpp`, `read_3mf.cpp`, `read_glb.cpp`) read the file into one form
+(`src/mesh/file.hpp`: each part's points, triangles, normals, faces, name, colour and display material, and each
+placement and the tree, in millimetres), and the writers the document's exports are written by write it
+(`src/mesh/file.cpp`, the writers' arrays and a GLB's normals where the file has none). The 3MF reader reads the
+package's zip and the model's XML itself, within the bounds cad's Python read them in. `tests/python/global/
+test_cad_occt_kernel_free.py` holds `src/mesh/` to no OCCT header, included directly or through another file.
+
+Held to cad's Python conversion (`bench/meshes.py`) byte for byte on a binary and an ASCII STL, a 3MF of named and
+coloured parts placed twice, the same in inches, a 3MF painted triangle by triangle (colour groups, display properties,
+a slicer's default, rotated components), GLBs of named meshes in two materials, of normals and a textured material, of
+a rotated, scaled node tree with a strip and an animation, and a grid past the triangles a crease is computed for;
+and refused in the same words where it refuses. A GLB's textures and animations are not carried, by either.
 
 ## A STEP
 
@@ -365,12 +384,12 @@ checks. Against the exnref encoding the legacy one is 6 % smaller (12.0 MB again
 `scripts/occt-native.sh` builds OCCT natively with the module's configuration (`scripts/occt-config.sh`: the same
 toolkits, OCCT's checks on, no signal conversion), as static libraries of position-independent code with every symbol
 hidden, floating-point contraction off and no window system (no X11, OpenGL, GLES or Direct3D). `scripts/library.sh`
-links the core's sources into one shared library that exports the ABI's 26 functions alone
+links the core's sources into one shared library that exports the ABI's 27 functions alone
 (`VC_API`, and each platform's linker list): OCCT, the C++ runtime (linked statically) and everything else are local
 to it, so it lives in a process that loads another OCCT, as cad's engine does. On Linux it needs only the C library,
 its maths library and zlib (with zlib compiled in, as every published wheel's is, not zlib: "The wheels"). Measured
 on Linux x86-64 (GCC 13): OCCT's native build takes about 20 minutes on four cores, the library's link under a
-minute; the library is 29.9 MB stripped, and `nm -D` lists the 26 `vc_*`
+minute; the library is 29.9 MB stripped, and `nm -D` lists the 27 `vc_*`
 functions and no other.
 
 The ABI's lengths are 32 bits, so an input past 4 GiB is refused before it is given (`cad_occt.open`, the page's
@@ -510,7 +529,7 @@ picture comes from the browser's store at 845 ms, before the module is ready, ag
 |---|---|
 | `VERSION` | The package's version: OCCT's release, then its build number (`scripts/version.sh`) |
 | `include/viewcore.h` | The C ABI |
-| `src/` | The core |
+| `src/` | The core; `src/mesh/`, what has no kernel in it: the mesh writers, and a mesh file's readers |
 | `scripts/occt-config.sh` | OCCT's configuration and the toolkits the core links, for every build; the commits OCCT and zlib are built from |
 | `scripts/fetch.sh` | OCCT or zlib cloned at the commit `occt-config.sh` pins |
 | `scripts/sources.py` | The digest of the sources the binaries and the package are built from, which the wheel carries (`cad_occt.SOURCES`) |
@@ -520,7 +539,7 @@ picture comes from the browser's store at 845 ms, before the module is ready, ag
 | `hosts/web/` | Loading a module in a page, and the Worker that runs it |
 | `hosts/node/` | The same loader reading the module from a file, for the checks |
 | `tools/` | The core on the kernel cad's wheel carries (`native.sh`, the engine's parity bridge), what each build answers (`smoke.py` native, `dump.mjs` the module under Node, `drawings.mjs` a DXF's drawing), the comparison (`compare.py`), the checks' fixture models (`fixtures/`, built by `fixtures.sh`) and drawings (`dxf_fixtures.py`), the DXF reader's carried tables (`dxf_tables.py`), what CI holds of each platform's library and wheel (`wheelcheck.py`), profiling |
-| `bench/` | Reference outputs from cad's engine, the browser benchmark, sizes |
+| `bench/` | Reference outputs from cad's engine and its mesh conversion (`meshes.py`), the browser benchmark, sizes |
 | `licenses/` | OCCT's licence: the GNU LGPL 2.1 and the Open CASCADE exception, shipped beside every binary; and the notice that the module uses OCCT (`NOTICE.txt`), shipped beside the module |
 
 ## Building and checking
