@@ -60,6 +60,13 @@ Where the viewer carried them, `cad status` says what it did in one line while i
   `CAD_ENGINE_STANDBY` (no worker is kept waiting for a script), `CAD_ENGINE_CHECKS` (a manufacturing or
   interference check is measured in a process the asking command starts, not in a pool) and `CAD_VIEWER_WARM`
   (`cad viewer` warms nothing).
+- **`CAD_WORKER_RSS_MB` (and its earlier spelling `CAD_ENGINE_WORKER_RSS_MB`) is read by nothing.** The workers'
+  memory is no longer held to a cap together: each worker is held to its own ceiling alone (`CAD_WORKER_CEILING_MB`,
+  as before), goes after a build that leaves it holding more than three quarters of it, and otherwise stays warm until
+  it has been idle 20 minutes or a start at the cap on workers (`CAD_WORKERS`) needs its place. No worker goes for
+  what the others hold, and a build's report no longer says `retired: the workers held more than their ... cap
+  together`. A manufacturing check's memory limit, which that variable set where `CAD_CHECK_RSS_MB` did not, is
+  `CAD_CHECK_RSS_MB` alone (default unchanged: a quarter of the machine's memory, at least 2 GiB).
 - **`cad status`** (`cad server status` runs it) lists the viewer, each script's worker with what it is doing, and
   each document's reader; nothing running is a line, never a failure. With `--json` it is `{"viewer", "workers",
   "cap", "readers", "readerCap"}`, where `viewer` is the viewer's own answer (its `identity` gone, its `library`

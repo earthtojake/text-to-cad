@@ -2,8 +2,8 @@
 manufacturing check, an interference check, the joint stops, an export by the kernel's writers -- asked of its reader,
 which starts one process in the kernel's environment on the first such request and keeps it: a second check of the same
 version starts none and reads nothing, a new version is read once. It is kept past the stills' release and goes at its
-own idle and when its reader is killed, and its memory is given back before any reader is retired. An export is held to
-no memory limit, as it was in a process of its own. Its answers are the asking process's own."""
+own idle and when its reader is killed. An export is held to no memory limit, as it was in a process of its own. Its
+answers are the asking process's own."""
 
 from __future__ import annotations
 
@@ -195,20 +195,6 @@ class KernelChildTest(unittest.TestCase):
                          r"nothing was measured")
         after = self.check()
         self.assertEqual((after["started"], after["loaded"]), (1, 1))
-
-    def test_a_reader_s_kernel_process_is_given_back_before_any_reader_retires(self) -> None:
-        from cad._engine import record
-
-        def seen(key: str, rss: float, kernel: float | None, used: float) -> record.Seen:
-            return record.Seen(entry=record.Entry(key, Path(key)), state={"state": "idle", "rssMb": rss,
-                                                                          "kernelMb": kernel, "lastUsed": used},
-                               watched=False)
-
-        readers = [seen("a", 100, 500, 1.0), seen("b", 100, None, 2.0), seen("c", 100, None, 3.0)]
-        self.assertTrue(record.over(readers, 600, False))
-        self.assertEqual(record.shed_order(readers, 600, False), [], "the kernel process goes, no reader")
-        self.assertEqual([entry.key for entry in record.shed_order(readers, 250, False)], ["a"])
-        self.assertFalse(record.over(readers, 800, False))
 
     def test_each_kernel_answer_is_the_asking_process_s_own(self) -> None:
         import cad

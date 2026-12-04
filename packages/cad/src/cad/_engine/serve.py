@@ -20,8 +20,7 @@ answers through libcad and loads no kernel; where this install has no native rea
 install (``no_native_reader``).
 
 **Memory** (``MeshCache``, ``MESHES``): a process's part tessellations by geometry key, under one cap; and the
-operating system's memory-pressure signal (``Pressure``), which the workers' memory rule and the viewer's service
-watch. Beside them, two refusals every side raises by type: an id that names no document (``NotHeld``) and kernel
+operating system's memory-pressure signal (``Pressure``), which the viewer's service watches. Beside them, two refusals every side raises by type: an id that names no document (``NotHeld``) and kernel
 processes that cannot start (``KernelProcessesUnavailable``).
 """
 
@@ -109,8 +108,7 @@ MESHES = MeshCache()
 
 # --- memory pressure -----------------------------------------------------------------------
 #
-# The operating system's memory-pressure signal, which the workers' memory rule halves its cap under and the viewer's
-# service watches (``Pressure``), and under which a process answering a part's facts holds only that part (``_part``).
+# The operating system's memory-pressure signal, which the viewer's service watches (``Pressure``), and under which a process answering a part's facts holds only that part (``_part``).
 
 
 class Pressure:
@@ -122,7 +120,7 @@ class Pressure:
     cgroup's ``memory.pressure``, else ``/proc/pressure/memory``: ``some avg10`` past ``PSI_SOME``).
     None of them anywhere else, or unreadable: never under pressure.
     ``simulate`` is the test hook: it answers in place of the system's signal and wakes the poller.
-    ``CAD_ENGINE_PRESSURE`` is its form for another process, a worker (``from_environment``):
+    ``CAD_ENGINE_PRESSURE`` is its form for another process (``from_environment``):
     ``0`` never under pressure, ``1`` always, unset measured; any other value is refused."""
 
     PSI_SOME = 10.0
@@ -143,7 +141,7 @@ class Pressure:
 
     @classmethod
     def from_environment(cls, environ: Any = None) -> "Pressure":
-        """Another process's signal (a worker's): ``simulate``d as ``CAD_ENGINE_PRESSURE`` says (``override``)."""
+        """Another process's signal: ``simulate``d as ``CAD_ENGINE_PRESSURE`` says (``override``)."""
         found = cls()
         found.simulate(cls.override(os.environ if environ is None else environ))
         return found

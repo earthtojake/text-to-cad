@@ -1,8 +1,8 @@
 """A script's worker over its door (``cad._engine.worker --serve``, ``cad._engine.workers``), against a real worker
 process: a build and its relayed prints, no read answered (a ``read`` is an unknown request), ``cad run``'s prestart where the worker answers already, one line of builds in the order asked, a preview and a ``parameters``
-question answered while a build runs, ``retire``, the exit of an idle worker nobody watches, the memory rule a worker
-asks after its build (alone over the cap it stays warm, near its memory ceiling it goes), the memory ceiling, the
-pages freed handed back after the writer only while idle, a crash, the line a build with no worker says, and a build
+question answered while a build runs, ``retire``, the exit of an idle worker nobody watches, a worker's memory as its
+own (idle workers stay whatever they hold together; near its memory ceiling after its build one goes), the memory
+ceiling, the pages freed handed back after the writer only while idle, a crash, the line a build with no worker says, and a build
 of another environment refused. Every test's record is a folder of its own,
 and its teardown retires every worker there and fails on any left."""
 
@@ -292,21 +292,29 @@ class LeaveTest(WorkerCase):
         lease.drop()
         awaited(lambda: not record.entries() and not alive(worker.pid), what="the idle worker gone")
 
-    def test_a_worker_alone_over_the_memory_cap_stays_after_its_build_and_builds_warm_again(self) -> None:
+    def test_idle_workers_stay_warm_whatever_the_workers_hold_together(self) -> None:
         from cad._engine import record, worker as serving
 
-        script = self.script("lone")
-        worker = self.reached(script, CAD_WORKER_RSS_MB="1")
-        first, _ = worker.request(self.order(worker, script))
-        [item] = record.entries()
-        stamped = (item.state() or {}).get("lastUsed")
+        # Beside them a member that says it holds ten terabytes, idle and used last: no total of the workers' memory
+        # is a reason for either of the two to go.
+        held = record.claim("f" * 16)
+        self.addCleanup(held.let_go)
+        held.write(record.RECORD, {"format": "cad worker/1", "pid": os.getpid()})
+        held.write(record.STATE, {"state": "idle", "rssMb": 10_000_000, "lastUsed": time.time() + 3600})
+        scripts = [self.script("one"), self.script("two")]
+        workers = [self.reached(script, CAD_WORKERS="8") for script in scripts]  # the count no reason either
+        first = [worker.request(self.order(worker, script))[0] for worker, script in zip(workers, scripts)]
+        items = [each for each in record.entries() if each.key != held.entry.key]
+        self.assertEqual(len(items), 2)
+        stamped = max(float((item.state() or {}).get("lastUsed") or 0) for item in items)
         awaited(lambda: time.time() - stamped > 1 + 2 * serving.TEND_SECONDS, what="two looks around")
-        second, _ = worker.request(self.order(worker, script))
-        for answer in (first, second):
+        self.assertTrue(all(alive(worker.pid) for worker in workers))
+        second = [worker.request(self.order(worker, script))[0] for worker, script in zip(workers, scripts)]
+        for answer in (*first, *second):
             self.assertTrue(all(report["ok"] and "retired" not in report for report in answer["done"]), answer)
-        self.assertEqual([first["worker"]["fresh"], second["worker"]["fresh"]], [True, False])
-        self.assertTrue(alive(worker.pid))
-        self.assertEqual([each.key for each in record.entries()], [item.key])
+        self.assertEqual([answer["worker"]["fresh"] for answer in (*first, *second)], [True, True, False, False])
+        self.assertEqual(sorted(each.key for each in record.entries()),
+                         sorted([held.entry.key, *(item.key for item in items)]))
 
     def test_a_worker_alone_near_its_memory_ceiling_after_its_build_goes_and_says_so(self) -> None:
         from cad._engine import record, workers
@@ -356,85 +364,67 @@ class LeaveTest(WorkerCase):
 
 
 class AfterBuildTest(unittest.TestCase):
-    """The rule a worker asks once its build is answered (``worker.sheds``), itself idle and just used: near its memory
-    ceiling it goes, alone or not; otherwise the workers' memory rule decides."""
+    """The rule a member asks of its own memory, and of no other's: once its build is answered (``worker.retirement``)
+    or idle (``worker.goes``), near its memory ceiling it goes, alone or not; under it, it stays."""
 
-    def test_a_worker_goes_after_its_build_only_where_the_rule_puts_it_in_its_order(self) -> None:
-        from cad._engine.record import Entry, Seen
-        from cad._engine.worker import retirement, sheds
-
-        mine = Entry("mine", Path("mine"))
-
-        def seen(key: str, state: str = "idle", rss: float = 100, watched: bool = False) -> Seen:
-            return Seen(Entry(key, Path(key)), {"state": state, "rssMb": rss, "lastUsed": 1.0}, watched)
-
-        table = [
-            # (the record's workers, this one's memory after its build, cap, pressure, whether it goes)
-            ([], 5000, 1000, False, False),                                      # alone: the last worker stays
-            ([seen("mine", state="building", rss=9000)], 5000, 1000, True, False),  # its own build's state not read
-            ([seen("old", rss=600)], 900, 1000, False, False),                   # the older one goes, enough
-            ([seen("old", rss=50)], 5000, 1000, False, False),                   # both idle: the last stays
-            ([seen("busy", state="previewing", rss=600)], 900, 1000, False, True),  # its memory for a preview running
-            ([seen("busy", state="previewing", rss=600)], 300, 1000, False, False),  # under the cap together
-            ([seen("busy", state="previewing", rss=600)], 300, 1000, True, True),  # half of it under pressure
-            ([seen("kept", rss=600, watched=True)], 900, 1000, False, True),     # unwatched before watched
-            ([seen("ending", state="building", rss=600)], 900, 1000, False, False),  # seen idle: the older, first
-            ([seen("ending", state="building", rss=600, watched=True)], 900, 1000, False, True),  # watched: after
-            ([seen("going", state="retiring", rss=900)], 900, 1000, False, False),  # a retiring one counts nothing
-            ([seen("busy", state="previewing", rss=600)], None, 1000, False, False),  # its memory unknown
-            ([seen("busy", state="previewing", rss=600)], 900, None, False, False),  # no cap
-        ]
-        for others, resident, cap, pressure, expected in table:
-            with self.subTest(others=[each.entry.key for each in others], resident=resident, cap=cap):
-                self.assertIs(sheds(mine, resident, cap, pressure, False, others), expected)
-        reports = [{"ok": True}]
-        self.assertFalse(retirement(reports, 5000, 1000, None, lambda _resident: False))
-        self.assertEqual(reports, [{"ok": True}])
-        self.assertTrue(retirement(reports, 900, 1000, None, lambda resident: resident == 900))
-        self.assertEqual(reports[0]["retired"], "the workers held more than their 1000 MB cap together "
-                                                "(CAD_WORKER_RSS_MB), this one 900 MB after the build, and it was the "
-                                                "one to go: the next build starts a fresh one")
-
-    def test_a_worker_near_its_ceiling_after_its_build_goes_even_alone(self) -> None:
-        from cad._engine.record import Entry
-        from cad._engine.worker import CEILING_SHARE, retirement, sheds
+    def test_a_worker_near_its_ceiling_after_its_build_goes_and_says_so(self) -> None:
+        from cad._engine.worker import CEILING_SHARE, retirement
 
         self.assertEqual(CEILING_SHARE, 0.75, "the next build has a quarter of the ceiling to grow in")
-        mine = Entry("mine", Path("mine"))
         table = [
-            # (this one's memory after its build, cap, ceiling, whether it goes), alone
-            (3500, 4000, 8000, False),   # a 166 MB document's worker on a 16 GB machine: it stays warm
-            (3500, 1000, 8000, False),   # over the cap alone: the last worker stays
-            (6000, 1000, 8000, False),   # three quarters exactly: a quarter left
-            (6100, 1000, 8000, True),    # past three quarters: the next build might pass the ceiling
-            (6100, None, 8000, True),    # with no cap too
-            (9000, 1000, None, False),   # no ceiling, no such rule
-            (None, 1000, 8000, False),   # its memory unknown
+            # (this one's memory after its build, ceiling, whether it goes)
+            (3500, 8000, False),   # a 166 MB document's worker on a 16 GB machine: it stays warm
+            (6000, 8000, False),   # three quarters exactly: a quarter left
+            (6100, 8000, True),    # past three quarters: the next build might pass the ceiling
+            (9000, None, False),   # no ceiling, no such rule
+            (None, 8000, False),   # its memory unknown
         ]
-        for resident, cap, ceiling, expected in table:
-            with self.subTest(resident=resident, cap=cap, ceiling=ceiling):
-                self.assertIs(sheds(mine, resident, cap, False, False, [], ceiling), expected)
+        for resident, ceiling, expected in table:
+            with self.subTest(resident=resident, ceiling=ceiling):
+                reports = [{"ok": True}, {"ok": True}]
+                self.assertIs(retirement(reports, resident, ceiling), expected)
+                if not expected:
+                    self.assertEqual(reports, [{"ok": True}, {"ok": True}])
         reports = [{"ok": True}, {"ok": True}]
-        self.assertTrue(retirement(reports, 6100, 1000, 8000, lambda _resident: True))
+        self.assertTrue(retirement(reports, 6100, 8000))
         said = ("this worker held 6100 MB after the build, more than three quarters of its 8000 MB memory ceiling "
                 "(CAD_WORKER_CEILING_MB), which the next build could pass: the next build starts a fresh one")
         self.assertEqual([report["retired"] for report in reports], [said, said])
 
-    def test_of_two_workers_whose_builds_end_together_at_most_one_goes(self) -> None:
-        from cad._engine.record import Entry, Seen
-        from cad._engine.worker import sheds
+    def test_an_idle_member_goes_near_its_own_ceiling_and_never_while_it_works(self) -> None:
+        from cad._engine import record
+        from cad._engine.worker import goes, resident_mb
 
-        first, second = Entry("first", Path("first")), Entry("second", Path("second"))
+        class Member:
+            """A member as ``goes`` reads one, in a folder of its own with its record written."""
 
-        def building(entry: Entry, watched: bool = False) -> Seen:
-            return Seen(entry, {"state": "building", "rssMb": 600, "lastUsed": time.time() - 5}, watched)
+            def __init__(self, folder: Path, ceiling: float | None, busy: bool = False, taking: bool = False) -> None:
+                self.folder, self.ceiling, self.busy, self.taking = folder, ceiling, busy, taking
+                self.held = mock.Mock()
+                self.held.entry.watched.return_value = False
+                self.key, self.idle = folder.name, 3600.0
+                self.lock, self.retiring = threading.Lock(), threading.Event()
+                self.state = {"state": "idle", "lastUsed": time.time(), "rssMb": None}
 
-        # Each over the cap only beside the other, each reading the record while the other still says it builds.
-        for watched in ((False, False), (True, False), (False, True)):
-            with self.subTest(watched=watched):
-                goes = [sheds(first, 600, 1000, False, watched[0], [building(second, watched[1])]),
-                        sheds(second, 600, 1000, False, watched[1], [building(first, watched[0])])]
-                self.assertLessEqual(sum(goes), 1, "never the last worker")
+            def set(self, **fields) -> None:
+                self.state.update(fields)
+
+            def snapshot(self) -> dict:
+                return dict(self.state)
+
+        with tempfile.TemporaryDirectory() as folder:
+            (Path(folder) / record.RECORD).write_text("{}", encoding="utf-8")
+            held = resident_mb()
+            self.assertIsNotNone(held)
+            small, large = held / 2, held * 100
+            self.assertTrue(goes(Member(Path(folder), small)), "past three quarters of its ceiling, idle")
+            self.assertFalse(goes(Member(Path(folder), large)), "under it: it stays")
+            self.assertFalse(goes(Member(Path(folder), None)), "no ceiling, no such rule")
+            self.assertFalse(goes(Member(Path(folder), small, busy=True)), "never while it reads or builds")
+            self.assertFalse(goes(Member(Path(folder), small, taking=True)), "nor while it takes a version")
+            member = Member(Path(folder), large)
+            goes(member)
+            self.assertIsInstance(member.state["rssMb"], int, "its memory written to its state")
 
 
 class GiveBackTest(unittest.TestCase):

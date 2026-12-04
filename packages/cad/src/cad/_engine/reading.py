@@ -53,8 +53,10 @@ back (``Holding.idle``: the renderer's frame samples and the process's light, th
 heap's free pages on Linux, the version before's among them); ``KERNEL_IDLE_SECONDS`` after its kernel process's last job (or its own idle, where that is shorter), that
 process is ended; ``IDLE_SECONDS`` after its last request (``CAD_READER_IDLE_SECONDS``), with no
 lease watching it, it exits. It goes too as a worker goes (``worker.goes``): asked to (``retire``, ``cad stop``,
-cad's update), marked by an admission past the readers' cap, its record gone, or first in the memory rule's order
-among the readers; and past the memory ceiling while it reads (``worker.watch_ceiling``), exiting ``OVER_MEMORY``.
+cad's update), marked by an admission past the readers' cap, its record gone, or holding more than three quarters of
+its memory ceiling once a read or a version it took is done (``worker.near_ceiling``), so the next reader starts with
+room; and past the memory ceiling while it reads (``worker.watch_ceiling``), exiting ``OVER_MEMORY``. No other
+reader's memory is read.
 It never takes the lock the ``cad`` commands hold.
 """
 
@@ -77,7 +79,7 @@ KERNEL_IDLE_SECONDS = 300.0
 # Idle this long and unwatched, a reader exits: ``CAD_READER_IDLE_SECONDS`` where its start's environment sets it.
 IDLE_SECONDS = 20 * 60.0
 IDLE_VARIABLE = "CAD_READER_IDLE_SECONDS"
-# How often an idle reader looks at its memory, the other readers' and its idleness.
+# How often an idle reader looks at its memory and its idleness.
 TEND_SECONDS = 1.0
 # Its exit past its memory ceiling.
 OVER_MEMORY = 70
@@ -122,7 +124,7 @@ class Reading:
         from cad._engine.previous import version
         from cad._engine.render.kept import Kept, Parts
         from cad._engine.serve import MeshCache
-        from cad._engine.worker import idle_seconds
+        from cad._engine.worker import idle_seconds, memory_ceiling_mb
 
         self.held, self.key, self.path = held, key, Path(path)
         self.folder: Path = held.entry.folder
@@ -131,6 +133,8 @@ class Reading:
         self.serial = threading.Lock()  # one request that reads at a time
         self.retiring = threading.Event()
         self.idle = idle_seconds(IDLE_VARIABLE, IDLE_SECONDS)
+        # The memory ceiling its reads are held to (``worker.watch_ceiling``), of the environment it started in.
+        self.ceiling = memory_ceiling_mb()
         # What it holds: its one document, and its kernel process, none until a kernel request needs it.
         self.holding = Holding(self.retiring.set)
         self.kept = self.holding.hold(str(self.path), Kept(self.path, parts=Parts(), meshes=MeshCache(), prune=True,
@@ -452,14 +456,17 @@ class Reading:
 
     # --- idle --------------------------------------------------------------------------------------------------
 
-    def tend(self, pressure: Any) -> bool:
-        """An idle reader's look around, every ``TEND_SECONDS``: what its stills allocated given back once it has
-        been idle ``RELEASE_SECONDS``; its kernel process once its last job was ``KERNEL_IDLE_SECONDS`` ago (its own
-        idle, where that is shorter), and first under the memory rule (``shed_kernel``); whether it goes now
+    def tend(self) -> bool:
+        """An idle reader's look around, every ``TEND_SECONDS``: its kernel process's memory written (``kernelMb``);
+        what its stills allocated given back once it has been idle ``RELEASE_SECONDS``; its kernel process once its
+        last job was ``KERNEL_IDLE_SECONDS`` ago (its own idle, where that is shorter); whether it goes now
         (``worker.goes``)."""
         from cad._engine.worker import goes
 
-        self.shed_kernel(pressure)
+        kernel = self.child.resident()
+        old = self.snapshot().get("kernelMb")
+        if (kernel is None) != (old is None) or (kernel is not None and abs(kernel - old) >= 1):
+            self.set(kernelMb=None if kernel is None else round(kernel))
         if self.child.process is not None and time.monotonic() - self.child.used >= min(KERNEL_IDLE_SECONDS, self.idle):
             with self.serial:
                 if not self.busy:
@@ -471,29 +478,7 @@ class Reading:
                     _trimmed()
                     self.released = True
             self.set(released=True)
-        return goes(self, pressure, record.READERS)
-
-    def shed_kernel(self, pressure: Any) -> None:
-        """Its kernel process's memory written to its state (``kernelMb``), and the process ended, idle, where the
-        processes of the memory rule hold more than its cap (``record.over``): what a reader's kernel process holds
-        goes before any reader is retired (``record.shed_order`` counts it apart)."""
-        from cad._engine.worker import rss_cap_mb
-
-        kernel = self.child.resident()
-        if kernel is not None and not self.busy:
-            cap = rss_cap_mb()
-            try:
-                under = bool(pressure()) if cap is not None else False
-            except Exception:  # noqa: BLE001 - a signal that cannot be read is no pressure
-                under = False
-            if cap is not None and record.over(record.survey(time.time(), record.READERS), cap, under):
-                with self.serial:
-                    if not self.busy:
-                        self.end_kernel()
-                        kernel = None
-        old = self.snapshot().get("kernelMb")
-        if (kernel is None) != (old is None) or (kernel is not None and abs(kernel - old) >= 1):
-            self.set(kernelMb=None if kernel is None else round(kernel))
+        return goes(self)
 
     def end_kernel(self) -> None:
         """Its kernel process ended, where it has one, its state saying so first (``kernelMb``)."""
@@ -534,7 +519,7 @@ def serve(key: str, path: str) -> int:
     out, exits 0), opens its door, and serves until it goes."""
     os.environ["CAD_ENGINE_READER"] = "1"
     from cad._engine import door
-    from cad._engine.worker import _neutral_folder, _pressure, memory_ceiling_mb, watch_ceiling
+    from cad._engine.worker import _neutral_folder, watch_ceiling
 
     held = record.claim(key, record.READERS)
     if held is None:
@@ -563,11 +548,10 @@ def serve(key: str, path: str) -> int:
         reading.set(overMemory=True)
         os._exit(OVER_MEMORY)
 
-    threading.Thread(target=watch_ceiling, args=(lambda: reading.busy or reading.taking, stop, memory_ceiling_mb()),
+    threading.Thread(target=watch_ceiling, args=(lambda: reading.busy or reading.taking, stop, reading.ceiling),
                      name="cad-ceiling", daemon=True).start()
-    pressure = _pressure()
     while not reading.retiring.wait(TEND_SECONDS):
-        if reading.tend(pressure):
+        if reading.tend():
             break
     reading.leave()
     sys.stderr.flush()

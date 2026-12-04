@@ -24,7 +24,6 @@ EARLIER = {
     "CAD_VIEWER_PORT": "CAD_ENGINE_PORT",
     "CAD_VIEWER_DEFAULT_PORT": "CAD_ENGINE_DEFAULT_PORT",
     "CAD_WORKERS": "CAD_ENGINE_WORKERS",
-    "CAD_WORKER_RSS_MB": "CAD_ENGINE_WORKER_RSS_MB",
     "CAD_WORKER_CEILING_MB": "CAD_ENGINE_WORKER_CEILING_MB",
     "CAD_IN_WORKER": "CAD_ENGINE_WORKER",
     "CAD_CHECK_SECONDS": "CAD_ENGINE_CHECK_SECONDS",
@@ -86,15 +85,13 @@ class EachReaderReadsTheEarlierSpelling(unittest.TestCase):
                 self.assertRaisesRegex(ValueError, r"^CAD_VIEWER_PORT='no' is not a port$"):
             service.environment_port()
 
-    def test_the_workers_cap_memory_and_ceiling(self) -> None:
+    def test_the_workers_cap_and_ceiling(self) -> None:
         from cad._engine import record, worker
 
-        with only(CAD_ENGINE_WORKERS="3", CAD_ENGINE_WORKER_RSS_MB="5000", CAD_ENGINE_WORKER_CEILING_MB="6000"):
+        with only(CAD_ENGINE_WORKERS="3", CAD_ENGINE_WORKER_CEILING_MB="6000"):
             self.assertEqual(record.worker_cap(), 3)
-            self.assertEqual(worker.rss_cap_mb(), 5000.0)
             self.assertEqual(worker.memory_ceiling_mb(), 6000.0)
-        with only(CAD_ENGINE_WORKER_RSS_MB="0", CAD_ENGINE_WORKER_CEILING_MB="0"):
-            self.assertIsNone(worker.rss_cap_mb())
+        with only(CAD_ENGINE_WORKER_CEILING_MB="0"):
             self.assertIsNone(worker.memory_ceiling_mb())
 
     def test_a_manufacturing_check_s_limits(self) -> None:

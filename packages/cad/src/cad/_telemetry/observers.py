@@ -29,8 +29,8 @@ events (``analytics.EVENTS``):
 - ``feature``: an export or a snapshot posing joints (``kinematics``). A build's features (``assembly``,
   ``declared_mesh``, a model's ``drawing``) are usage, not CAD failing, and are not counted;
 - ``health``: a warm worker started for a build, an export or a snapshot, one that died under the work, one
-  retired for memory after it (the workers' memory rule, or near its ceiling) -- each told by the one answer it came
-  with, so counted once;
+  retired for memory after it (near its memory ceiling) -- each told by the one answer it came with, so counted
+  once;
 - ``exception``: a mistake in cad's own code a worker answered with, or a file it could not write
   failed for (``analytics.told_signature``, where ``build``); one raised here, when no ``cad``
   command runs this process to report it (where ``command``, as the command's own report says it); and a

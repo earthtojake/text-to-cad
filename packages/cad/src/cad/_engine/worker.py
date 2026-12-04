@@ -12,16 +12,13 @@ runs), then one ``done`` (the build's reports) or ``failed`` (with ``kind`` wher
 writes is sent nowhere: a page serving it reads it from the disk, as it reads any file another program wrote. What
 the model prints goes to the worker's log.
 
-Once a build is answered, the worker asks the workers' memory rule (``record.shed_order``: their resident memory
-together over ``CAD_WORKER_RSS_MB``, by default a quarter of the machine's memory, ``rss_cap_mb``) whether it goes,
-as an idle worker asks it every ``TEND_SECONDS``, itself idle and just used (``sheds``). Where it does, its reports
-say so (``retired``) and it goes once it has answered; its documents are their ``.xbf`` files from then on, and the
-next build starts a fresh one. The rule keeps the last worker, so one alone stays warm over the cap: retiring it
-would give back memory no other worker needs, and its next build would run every body again. While it builds, the
-memory ceiling holds it (``memory_ceiling_mb``), and a build that passes it fails; so a worker that holds more than
-three quarters of its ceiling once its build is answered goes too, alone or not (``CEILING_SHARE``), and the next
-build, a fresh worker's, always has a quarter of the ceiling to grow in. A worker of a 166 MB document holds about
-3.5 GB between its edits, under the 6 GB that is three quarters of a 16 GB machine's 8 GB ceiling: it stays warm.
+A worker's memory is its own, never weighed against the other workers': while it builds, the memory ceiling holds
+it (``memory_ceiling_mb``), and a build that passes it fails; so a worker that holds more than three quarters of its
+ceiling once its build is answered goes (``near_ceiling``, ``CEILING_SHARE``), its reports saying so (``retired``),
+and the next build, a fresh worker's, always has a quarter of the ceiling to grow in. Its documents are their
+``.xbf`` files from then on. Otherwise it stays warm until it is idle (``IDLE_SECONDS``) or the count of workers
+needs its place (``record.admit``). A worker of a 166 MB document holds about 3.5 GB between its edits, under the
+6 GB that is three quarters of a 16 GB machine's 8 GB ceiling: it stays warm.
 
 A ``build`` request carries its caller's environment (``env``), and the worker adopts it
 before it runs (``adopt``): its ``os.environ`` becomes the caller's, but for what started this
@@ -61,8 +58,8 @@ resident beside the others' and adds to the next build's peak. A worker of a
 166 MB document holds 3.5 GB between its edits so, not 4.5, and its edits peak about 0.8 GB lower
 (measured). The next build takes again, as page faults, what it touches of what was given back: a
 fraction of a second.
-Only a worker the memory rule would retire after a build collects first, inside the build's answer,
-and measures again: the rule judges what the worker holds, not the cycles it has yet to collect.
+Only a worker near its ceiling after a build collects first, inside the build's answer, and measures
+again: the rule judges what the worker holds, not the cycles it has yet to collect.
 """
 
 from __future__ import annotations
@@ -78,7 +75,7 @@ import threading
 import time
 import traceback
 from pathlib import Path
-from typing import Any, Callable, Iterable
+from typing import Any, Callable
 
 from cad._engine import frames
 
@@ -92,7 +89,7 @@ COLLECT_IDLE = 0.5
 # it has already looked at takes 2 to 3.
 KERNEL_PATIENCE = 5.0
 KERNEL_NOTICE = "loading the CAD kernel for the first time in this environment, up to a minute"
-# --- the worker's memory cap ----------------------------------------------------------------------
+# --- the worker's memory --------------------------------------------------------------------------
 
 
 def resident_mb() -> float | None:
@@ -131,7 +128,7 @@ def resident_mb() -> float | None:
             counters = Counters()
             counters.cb = ctypes.sizeof(Counters)
             # Typed: the current process's pseudo-handle is -1, a HANDLE; passed as a C int the call
-            # fails, and a Windows worker had no memory cap.
+            # fails, and a Windows worker had no memory ceiling.
             current = ctypes.windll.kernel32.GetCurrentProcess
             current.restype = wintypes.HANDLE
             info = ctypes.windll.psapi.GetProcessMemoryInfo
@@ -184,20 +181,9 @@ def _memory_status() -> Any:
     return status if ask(ctypes.byref(status)) else None
 
 
-def rss_cap_mb() -> float | None:
-    """The resident memory the scripts' workers may hold together (``record.shed_order``):
-    ``CAD_WORKER_RSS_MB`` (``0`` for no cap), else a quarter of the machine's memory, at
-    least 2 GiB. None: no cap."""
-    from cad._compat import env
-
-    given = (env.get("CAD_WORKER_RSS_MB") or "").strip()
-    if given:
-        try:
-            value = float(given)
-        except ValueError:
-            value = -1.0
-        if value >= 0:
-            return value or None
+def check_memory_mb() -> float | None:
+    """The resident memory one manufacturing check may reach by default (``check_limits``): a quarter of the
+    machine's memory, at least 2 GiB. None where the machine will not say."""
     physical = _physical_mb()
     return None if physical is None else max(physical / 4, 2048.0)
 
@@ -259,13 +245,13 @@ def footprint_mb(pid: int) -> float | None:
     return None
 
 
-# After a build a worker holding more than this share of its memory ceiling goes, alone or not (``sheds``): the next
-# build, a fresh worker's, then always has a quarter of the ceiling to grow in before it is stopped.
+# After a build a worker holding more than this share of its memory ceiling goes (``near_ceiling``), and so does an
+# idle reader: the next build or read, a fresh process's, then always has a quarter of the ceiling to grow in.
 CEILING_SHARE = 0.75
 
 
 def near_ceiling(resident: float | None, ceiling: float | None) -> bool:
-    """Whether a worker holding ``resident`` MiB after a build holds more than ``CEILING_SHARE`` of its memory
+    """Whether a member holding ``resident`` MiB after its work holds more than ``CEILING_SHARE`` of its memory
     ``ceiling`` (``memory_ceiling_mb``); never where there is no ceiling or its memory is unknown."""
     return resident is not None and ceiling is not None and resident > ceiling * CEILING_SHARE
 
@@ -295,15 +281,14 @@ def memory_ceiling_mb() -> float | None:
 CHECK_SECONDS = 1800.0
 
 
-def check_limits(cap: Callable[[], float | None] = rss_cap_mb) -> tuple[
+def check_limits(cap: Callable[[], float | None] = check_memory_mb) -> tuple[
         float | None, Callable[[], float | None], tuple[str, ...]]:
     """What one manufacturing check may take before the caller that measures it in a process it starts
     (``cad._internal.manufacturing``) stops it: the seconds it may measure (None: no limit),
     ``CAD_CHECK_SECONDS``, by default ``CHECK_SECONDS``; its process's resident memory in MiB, asked each
-    time it is looked at (None: no limit), ``CAD_CHECK_RSS_MB``, by default ``cap()`` -- the memory the
-    engine holds all its processes to together (``rss_cap_mb``: ``CAD_WORKER_RSS_MB``), which one check
-    alone never takes; ``0`` for no limit; and what is said of a setting that is no number of zero or more,
-    for which the default holds."""
+    time it is looked at (None: no limit), ``CAD_CHECK_RSS_MB``, by default ``cap()`` (``check_memory_mb``: a
+    quarter of the machine's memory); ``0`` for no limit; and what is said of a setting that is no number of zero
+    or more, for which the default holds."""
     from cad._compat import env
 
     notes: list[str] = []
@@ -375,59 +360,28 @@ def resident_of(pid: int | None) -> float | None:
         return None
 
 
-def sheds(entry: Any, resident: float | None, cap: float | None, pressure: bool, watched: bool,
-          others: Iterable[Any], ceiling: float | None = None) -> bool:
-    """Whether this worker goes once its build is answered: ``entry``, idle and just used, holding ``resident`` MiB,
-    watched or not, beside ``others`` (the record's workers as ``record.survey`` sees them; this one's own state there,
-    a build's, is not read). It goes, alone or not, where it holds more than three quarters of its memory ``ceiling``
-    (``near_ceiling``; None: no such rule), so the next build has a quarter of the ceiling to grow in; and where the
-    workers' memory rule (``record.shed_order``, under ``cap``, halved under ``pressure``) puts it in its order, never
-    as the last worker. Another worker that says it builds is seen as it will be once its build is answered, idle as
-    of its last use, judging itself by this same rule: of two workers whose builds end together, each over the cap
-    only beside the other, at most one goes, where each taking the other, busy, for the one that stays would retire
-    both."""
-    from cad._engine import record
-
-    if near_ceiling(resident, ceiling):
-        return True
-    if resident is None or cap is None:
+def retirement(reports: list[dict[str, Any]], resident: float | None, ceiling: float | None) -> bool:
+    """After a build: whether this worker, holding ``resident`` MiB, goes: where it holds more than three quarters of
+    its memory ``ceiling`` (``near_ceiling``), alone or not. Where it does, each report says so (``retired``) and the
+    worker is retired: it goes once it has answered, and the next build is a fresh worker's -- a restart, which takes
+    a model's xbf when nothing changed. No other worker's memory is read: a worker under its own ceiling stays."""
+    if not near_ceiling(resident, ceiling):
         return False
-    mine = record.Seen(entry, {"state": record.IDLE, "rssMb": resident, "lastUsed": time.time()}, watched)
-    members = [record.Seen(each.entry, {**each.state, "state": record.IDLE}, each.watched)
-               if each.state.get("state") == "building" else each
-               for each in others if each.entry.key != entry.key]
-    return any(each.key == entry.key for each in record.shed_order([*members, mine], cap, pressure))
-
-
-def retirement(reports: list[dict[str, Any]], resident: float | None, cap: float | None, ceiling: float | None,
-               goes: Callable[[float], bool]) -> bool:
-    """After a build: whether this worker, holding ``resident`` MiB, goes (``goes``, ``sheds``: near its memory
-    ``ceiling``, or by the workers' memory rule under ``cap``, ``rss_cap_mb``). Where it does, each report says so
-    (``retired``) and the worker is retired: it goes once it has answered, and the next build is a fresh worker's --
-    a restart, which takes a model's xbf when nothing changed."""
-    if resident is None or not goes(resident):
-        return False
-    if near_ceiling(resident, ceiling):
-        said = (f"this worker held {resident:.0f} MB after the build, more than three quarters of its {ceiling:.0f} MB "
-                "memory ceiling (CAD_WORKER_CEILING_MB), which the next build could pass: the next build starts a "
-                "fresh one")
-    elif cap is not None:
-        said = (f"the workers held more than their {cap:.0f} MB cap together (CAD_WORKER_RSS_MB), this one "
-                f"{resident:.0f} MB after the build, and it was the one to go: the next build starts a fresh one")
-    else:
-        return False
+    said = (f"this worker held {resident:.0f} MB after the build, more than three quarters of its {ceiling:.0f} MB "
+            "memory ceiling (CAD_WORKER_CEILING_MB), which the next build could pass: the next build starts a "
+            "fresh one")
     for report in reports:
         report["retired"] = said
     return True
 
 
-def resident_after_build(goes: Callable[[float], bool]) -> float | None:
-    """This worker's resident memory after a build (``resident_mb``), measured again after a
-    collection where the memory rule would retire it holding that much (``goes``): the cycles the build and the
-    uncollected ones before it left are not what the worker holds. Otherwise nothing is collected here: that is
-    paid once the worker is idle (the module docstring)."""
+def resident_after_build(ceiling: float | None) -> float | None:
+    """This worker's resident memory after a build (``resident_mb``), measured again after a collection where it
+    would be near its ``ceiling`` holding that much (``near_ceiling``): the cycles the build and the uncollected ones
+    before it left are not what the worker holds. Otherwise nothing is collected here: that is paid once the worker
+    is idle (the module docstring)."""
     resident = resident_mb()
-    if resident is not None and goes(resident):
+    if near_ceiling(resident, ceiling):
         gc.collect()
         resident = resident_mb()
     return resident
@@ -686,7 +640,7 @@ def refusal(error: BaseException) -> dict[str, str]:
 # start's environment sets it (``idle_seconds``).
 IDLE_SECONDS = 20 * 60.0
 IDLE_VARIABLE = "CAD_WORKER_IDLE_SECONDS"
-# How often an idle worker looks at its memory, the others' and its idleness.
+# How often an idle worker looks at its memory and its idleness.
 TEND_SECONDS = 2.0
 # How often a build's memory is read.
 CEILING_SECONDS = 1.0
@@ -816,8 +770,6 @@ class Serving:
         self.builds_waiting = 0
         self.busy = False
         self.retiring = threading.Event()
-        # The system's memory-pressure signal the memory rule halves its cap under (``_pressure``; ``serve`` sets it).
-        self.pressure: Callable[[], bool] = lambda: False
         self.kernel_ready = threading.Event()
         self.loader: threading.Thread | None = None  # the thread that loads the kernel (``load``)
         self.listener: Callable[[dict[str, Any]], None] | None = None
@@ -1106,11 +1058,9 @@ class Serving:
                                 cwd=Path(cwd) if cwd else None, verify=bool(request.get("verify")),
                                 profile=bool(request.get("profile")), run=request.get("run"), take=True)
             said.attach(reports)
-            cap = rss_cap_mb()
-            resident = resident_after_build(self.sheds(cap))
-            # The record read again once the collection is paid: what the other workers say now.
-            if retirement(reports, resident, cap, self.ceiling, self.sheds(cap)):
-                self.retiring.set()  # near its ceiling, or in the memory rule's order: it answers, then goes
+            resident = resident_after_build(self.ceiling)
+            if retirement(reports, resident, self.ceiling):
+                self.retiring.set()  # near its ceiling: it answers, then goes
             self.book.built(reports, request)
             self.built += 1
             answer = {"done": reports, "worker": {"pid": os.getpid(), "fresh": fresh}, "release": self.release}
@@ -1205,26 +1155,10 @@ class Serving:
 
     # --- idle ------------------------------------------------------------------------------------------------
 
-    def tend(self, pressure: Any) -> bool:
+    def tend(self) -> bool:
         """An idle worker's look around, every ``TEND_SECONDS``: its memory written; whether it goes now
         (``goes``)."""
-        return goes(self, pressure)
-
-    def sheds(self, cap: float | None) -> Callable[[float], bool]:
-        """Whether this worker goes once its build is answered, holding so much (``sheds``): near its memory ceiling
-        (``self.ceiling``), or by the memory rule under ``cap``, the record's workers, this one's lease and the
-        system's memory pressure read once, here."""
-        if cap is None:
-            return lambda resident: near_ceiling(resident, self.ceiling)
-        from cad._engine import record
-
-        now = time.time()
-        others, watched = record.survey(now), self.held.entry.watched(now)
-        try:
-            under = bool(self.pressure())
-        except Exception:  # noqa: BLE001 - a signal that cannot be read is no pressure
-            under = False
-        return lambda resident: sheds(self.held.entry, resident, cap, under, watched, others, self.ceiling)
+        return goes(self)
 
     def leave(self) -> None:
         """Gone: no request taken, what is in the line answered, nothing more handed on, and the entry let go (its
@@ -1269,12 +1203,14 @@ def watch_ceiling(busy: Callable[[], bool], stop: Callable[[float, float], None]
             stop(used, ceiling)
 
 
-def goes(member: Any, pressure: Any, kind: str = "workers") -> bool:
+def goes(member: Any) -> bool:
     """An idle member's look around (a worker's ``Serving``, a document's reader), every ``TEND_SECONDS``: its memory
     written to its state; whether it goes now -- asked to (``member.retiring``, or marked by an admission), its record
-    gone, idle ``member.idle`` seconds with no lease watching it, or first in the memory rule's order among its
-    ``kind`` (``record.shed_order``). ``member`` has ``held``, ``folder``, ``key``, ``lock``, ``state``, ``set``,
-    ``snapshot``, ``retiring`` and ``idle``, as ``Serving`` has."""
+    gone, idle ``member.idle`` seconds with no lease watching it, or holding more than three quarters of its own
+    memory ceiling (``member.ceiling``, ``near_ceiling``), so the next build or read, a fresh process's, has room to
+    grow, judged only while it neither reads nor takes a version. No other member's memory is read. ``member`` has
+    ``held``, ``folder``, ``key``, ``lock``, ``state``, ``set``, ``snapshot``, ``retiring``, ``idle``, ``busy`` and
+    ``ceiling``, as ``Serving`` has."""
     from cad._engine import record
 
     resident = resident_mb()
@@ -1289,14 +1225,7 @@ def goes(member: Any, pressure: Any, kind: str = "workers") -> bool:
     now = time.time()
     if now - float(member.snapshot().get("lastUsed") or now) >= member.idle and not member.held.entry.watched(now):
         return True
-    cap = rss_cap_mb()
-    if cap is None:
-        return False
-    try:
-        under = pressure()
-    except Exception:  # noqa: BLE001 - a signal that cannot be read is no pressure
-        under = False
-    return any(each.key == member.key for each in record.shed_order(record.survey(now, kind), cap, under))
+    return not (member.busy or getattr(member, "taking", False)) and near_ceiling(resident, member.ceiling)
 
 
 def last_words(text: Any) -> str:
@@ -1304,23 +1233,11 @@ def last_words(text: Any) -> str:
     return lines[-1] if lines else ""
 
 
-def _pressure() -> Callable[[], bool]:
-    """The memory-pressure signal the memory rule halves its cap under: ``CAD_ENGINE_PRESSURE`` where set, else
-    the system's (``serve.Pressure``)."""
-    from cad._engine.serve import Pressure
-
-    try:
-        signal = Pressure.from_environment() if os.environ.get(Pressure.ENVIRONMENT, "").strip() else Pressure()
-    except ValueError:
-        signal = Pressure()
-    return signal.under
-
-
 def serve(key: str, script: str) -> int:
     """``python -P -m cad._engine.worker --serve KEY SCRIPT``: the worker of the record's entry ``KEY``, for the
     script ``SCRIPT`` (``cad._engine.workers``). It takes its entry (``record.claim``: another holding it that is not
     on its way out, exits 0), opens its door before it loads the kernel, and serves until it goes: asked to, idle and
-    unwatched, shed for memory, or past its memory ceiling. Each build and preview runs in one line, in the order
+    unwatched, near its memory ceiling once idle, or past it while it builds. Each build and preview runs in one line, in the order
     asked; a ``state``, a ``parameters``, a ``where`` and a ``retire`` are answered at once, during a build too."""
     os.environ["CAD_IN_WORKER"] = "1"
     from cad._engine import document, door, record
@@ -1351,7 +1268,6 @@ def serve(key: str, script: str) -> int:
     serving.loader = threading.Thread(target=serving.load, name="cad-kernel", daemon=True)
     serving.loader.start()
     threading.Thread(target=serving.watch_ceiling, name="cad-ceiling", daemon=True).start()
-    pressure = serving.pressure = _pressure()
     from cad._engine.serve import _give_back
 
     gc.disable()
@@ -1365,7 +1281,7 @@ def serve(key: str, script: str) -> int:
                 _give_back()  # and the pages they freed (the module docstring)
                 owed = False
                 continue
-            if serving.kernel_ready.is_set() and serving.tend(pressure):
+            if serving.kernel_ready.is_set() and serving.tend():
                 break
             continue
         if job is None:

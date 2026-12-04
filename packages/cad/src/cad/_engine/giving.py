@@ -15,8 +15,8 @@ the file (``reading``).
 **How** (``Giver``): on a thread of the worker's own (``cad-give``), never the line's, so a build asked meanwhile
 runs at once and its run is answered first; per file only the newest version waits, and one the next build rewrote
 before its turn is the reader's to refuse (``stale``). The thread dials the file's reader, or, where none is alive,
-starts one where there is room (``readers.begin``: under the readers' cap, asking none to retire, and under the
-memory rule's; with no room nothing is handed, and the file is read by the reader the next read starts), asks what
+starts one where there is room (``readers.begin``: under the readers' cap, asking none to retire; with no room
+nothing is handed, and the file is read by the reader the next read starts), asks what
 it ``lacking`` of the version (a reader just started holds nothing, and reads the file, which is it), and sends
 the description with the parts it lacks, each in libcad's canonical form (``cad._libcad.canonical``: the reader keeps
 it with no second read), in ``take``, or first in ``parts`` frames of ``PARTS_BYTES`` or ``PARTS_COUNT`` parts at most

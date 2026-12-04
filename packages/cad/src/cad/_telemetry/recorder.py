@@ -549,7 +549,7 @@ CONTROLS = frozenset({
 CONTROL_COUNT = 10_000
 CONTROL_SECONDS = 3_600
 # The engine daemon's warm workers: started (each imports the CAD kernel), crashed (died mid-build), recycled
-# (retired over their memory cap), and builds refused for want of memory (none: the engine refuses nothing).
+# (retired near their memory ceiling after a build), and builds refused for want of memory (none: the engine refuses nothing).
 HEALTH = ("workers", "crashes", "recycles", "refusals")
 # How a computer got to a version (``arrival``, schema 11's): the route -- an updater of 0.10.0 to 0.11.11 running
 # the version's hidden ``cad setup --engine-update`` (``updater``), or ``cad setup`` itself, which the install script

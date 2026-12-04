@@ -206,14 +206,11 @@ Builds and previews run one at a time, in the order asked; `state`, `parameters`
 answered at once, during a build too. A caller that goes is dropped: its build finishes and updates the state.
 What the model prints is said line by line to `stderr.log` (1 MiB, rotated once) and to the run that asked,
 which prints it as its own. **It goes** when asked (`retire`), when idle twenty minutes with no lease younger
-than 90 s watching it (`worker.IDLE_SECONDS`, `CAD_WORKER_IDLE_SECONDS`), when the memory rule puts it first
-(`record.shed_order`, every 2 s while idle and once a build is answered, itself idle then and just used: the
-workers' resident memory together over `CAD_WORKER_RSS_MB`, half of it under memory pressure, the least recently
-used unwatched first, never a busy one and never the last, so a worker alone over the cap stays warm, one whose
-build is answered seeing another that builds as idle as of its last use, so two whose builds end together never
-both go; a build after which it goes says so, `retired`), once a build is answered where it holds more than three quarters of its memory
-ceiling, alone or not, so the next build has a quarter of it to grow in (`worker.CEILING_SHARE`; `retired` too),
-and past the memory ceiling of one build (`CAD_WORKER_CEILING_MB`, read twice a second apart: its state says
+than 90 s watching it (`worker.IDLE_SECONDS`, `CAD_WORKER_IDLE_SECONDS`), when a start at the cap on workers
+asks it to (`record.admit`: the least recently used idle one nobody watches), once a build is answered where it
+holds more than three quarters of its memory ceiling, alone or not, so the next build has a quarter of it to grow in
+(`worker.CEILING_SHARE`; the build's report says so, `retired`; idle past a preview, the same), and past the memory
+ceiling of one build (`CAD_WORKER_CEILING_MB`, read twice a second apart: its state says
 `overMemory` and it exits 70; the run says the worker passed its memory ceiling). A worker that exits under a build is said
 with the last lines it printed (`workers.WorkerLost`); a build is never asked twice.
 

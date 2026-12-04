@@ -91,10 +91,8 @@ port refuses no FIFO, so on POSIX the door works there.
   marks the least recently used idle worker nobody watches to retire (its `retiring` file), and with none it
   exceeds the cap rather than retire a watched or busy one. A holder watches an entry by a lease,
   `watch/<holder>.lease`, whose time is its last renewal: one younger than 90 seconds watches
-  (`record.Lease`). Over the memory cap, each idle worker ranks the same files the same way (`record.shed_order`):
-  the workers nobody watches, then the watched, least recently used first, never a busy
-  one and never the last worker, and the shortest run of that order that brings the total under the cap
-  retires.
+  (`record.Lease`). Memory is each worker's own: none goes for what the others hold, only near its own
+  memory ceiling (**The workers and the viewer**).
 - **An id's path.** `ids.jsonl` in the same folder lists each id with its file's path, a JSON line each,
   appended under `ids.lock` (`record.ids_append`); the last line for an id says its path (`record.ids_lookup`).
 

@@ -32,6 +32,8 @@ RETIRED: dict[str, tuple[str, tuple[str, ...]]] = {
     "CAD_ENGINE_ folder": (r"(?<![\w])CAD_ENGINE_" r"DIR(?![\w])", ("docs/migrations/", "models/", "packages/cad/src/cad/_compat/env.py", "tests/python/packages/cad/compat/test_env.py", "scripts/test/rehearse-update.py", "scripts/test/real-install.py", "scripts/test/real_computer.py")),
     "CAD_ENGINE_PORT": (r"(?<![\w])CAD_ENGINE_(?:DEFAULT_)?PORT(?![\w])", ("docs/migrations/", "models/", "packages/cad/src/cad/_compat/env.py", "tests/python/packages/cad/compat/test_env.py", "scripts/test/rehearse-update.py", "scripts/test/real-install.py", "scripts/test/real_computer.py", "packages/cad/src/cad/_viewer/service.py", "packages/cad/src/cad/_cli/engine_verbs.py")),
     "CAD_ENGINE_WORKER*": (r"(?<![\w])CAD_ENGINE_WORKER(?:S|_RSS_MB|_CEILING_MB)?(?![\w])", ("docs/migrations/", "models/", "packages/cad/src/cad/_compat/env.py", "tests/python/packages/cad/compat/test_env.py", "scripts/test/rehearse-update.py", "scripts/test/real-install.py", "scripts/test/real_computer.py", "skills/")),
+    # The workers' memory held together: read by nothing since 0.12, each worker held to its own ceiling alone.
+    "CAD_WORKER_RSS_MB": (r"(?<![\w])CAD_WORKER_RSS_MB(?![\w])", ("docs/migrations/",)),
     "CAD_ENGINE_CHECK_*": (r"(?<![\w])CAD_ENGINE_CHECK_(?:SECONDS|RSS_MB)(?![\w])", ("docs/migrations/", "models/", "packages/cad/src/cad/_compat/env.py", "tests/python/packages/cad/compat/test_env.py", "scripts/test/rehearse-update.py", "scripts/test/real-install.py", "scripts/test/real_computer.py")),
     "CAD_VIEWCORE and CAD_OCCT_*": (r"(?<![\w])CAD_(?:VIEWCORE|OCCT_\w+)(?![\w])", ("",)),
 }
@@ -88,13 +90,15 @@ class RetiredNames(unittest.TestCase):
                    "cad_occt": "import cad_occt", "cad-occt": "packages/cad-occt", "viewcore": "viewcore.h",
                    "vc_ and VC_": "vc_open", "_runtime": "cad_server/_runtime/", "CAD_ENGINE_ folder": "CAD_ENGINE_" "DIR=x",
                    "CAD_ENGINE_PORT": "CAD_ENGINE_PORT", "CAD_ENGINE_WORKER*": "CAD_ENGINE_WORKERS",
-                   "CAD_ENGINE_CHECK_*": "CAD_ENGINE_CHECK_SECONDS", "CAD_VIEWCORE and CAD_OCCT_*": "CAD_OCCT_PLATFORM"}
+                   "CAD_WORKER_RSS_MB": "CAD_WORKER_RSS_MB=0", "CAD_ENGINE_CHECK_*": "CAD_ENGINE_CHECK_SECONDS",
+                   "CAD_VIEWCORE and CAD_OCCT_*": "CAD_OCCT_PLATFORM"}
         self.assertEqual(set(samples), set(RETIRED))
         for name, sample in samples.items():
             with self.subTest(name=name):
                 self.assertRegex(sample, RETIRED[name][0])
         self.assertNotRegex("cad._engine.places", RETIRED["cad.engine"][0])
         self.assertNotRegex("CAD_ENGINE_MEMO", RETIRED["CAD_ENGINE_WORKER*"][0])
+        self.assertNotRegex("CAD_WORKER_CEILING_MB", RETIRED["CAD_WORKER_RSS_MB"][0])
         self.assertNotRegex("snapshot_runtime.sh", RETIRED["_runtime"][0])
 
 

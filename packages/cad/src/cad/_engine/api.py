@@ -1886,8 +1886,8 @@ def stop() -> bool:
 #               {ok, cached (its xbf taken whole: ``cache.used``), children (models it called), parts,
 #               files (the kinds it wrote or kept)}
 #     worker    the warm worker's part: {fresh (started for it -- an export's or a snapshot's, the one it ran
-#               in, never a model's it called first; None when no answer said), retired (over
-#               its memory cap after it), died (True when it died under the work, else
+#               in, never a model's it called first; None when no answer said), retired (near
+#               its memory ceiling after it), died (True when it died under the work, else
 #               None)}
 #     error     why it failed, or None: {type (the error's class, ``module.Name`` or a builtin's name; None
 #               when no error says), frames ([{file, line, function}], innermost last), engine (raised in

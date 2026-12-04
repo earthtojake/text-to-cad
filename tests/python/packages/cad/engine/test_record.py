@@ -1,6 +1,6 @@
 """The record (``cad._engine.record``): its atomic files, liveness by a held lock and the sweep of the dead, the
 count rule's admission (in one process, and two processes admitting at once) and its room, taken where nothing
-need make way, the memory rule's order, leases by their age, and the id -> path list. Every record is a temporary
+need make way, leases by their age, and the id -> path list. Every record is a temporary
 folder of the test's own (``CAD_RUNTIME_DIR``, its state and cache folders beside it)."""
 
 from __future__ import annotations
@@ -19,7 +19,7 @@ from unittest import mock
 
 from cad._state import places
 from cad._engine import record
-from cad._engine.record import Entry, Seen
+from cad._engine.record import Entry
 
 
 class RecordCase(unittest.TestCase):
@@ -198,38 +198,6 @@ class Count(RecordCase):
         self.assertEqual({each.key for each in record.entries()}, {"0" * 16, "a" * 16, "b" * 16})
 
 
-def seen(key: str, state: str = "idle", rss: float = 100, used: float = 0, watched: bool = False) -> Seen:
-    return Seen(Entry(key, Path(key)), {"state": state, "rssMb": rss, "lastUsed": used}, watched)
-
-
-class Memory(unittest.TestCase):
-    def test_the_order_that_brings_memory_under_the_cap(self) -> None:
-        old = seen("old", rss=200, used=10)
-        new = seen("new", rss=200, used=500)
-        kept = seen("kept", rss=200, used=1, watched=True)
-        busy = seen("busy", state="building", rss=900, used=0)
-        going = seen("going", state="retiring", rss=5000)
-        everyone = [kept, new, busy, old, going]
-        table = [
-            # (workers, cap, pressure, who goes): retiring workers count for nothing
-            (everyone, 1600, False, []),                       # 1500 is under 1600
-            (everyone, 1400, False, ["old"]),                  # unwatched, oldest first: 1300
-            (everyone, 1200, False, ["old", "new"]),           # 1100
-            (everyone, 1000, False, ["old", "new", "kept"]),   # then the watched: 900, the busy one stays
-            (everyone, 1600, True, ["old", "new", "kept"]),    # half the cap under pressure: never there
-            ([kept, new], 100, False, ["new"]),                # never the last worker: the watched stays
-            ([old, new], 100, False, ["old"]),                 # nor the most recently used of the unwatched
-            ([busy, old], 100, False, ["old"]),                # the busy one is left: no last-worker rule
-        ]
-        for members, cap, pressure, expected in table:
-            with self.subTest(cap=cap, pressure=pressure, members=[each.entry.key for each in members]):
-                self.assertEqual([each.key for each in record.shed_order(members, cap, pressure)], expected)
-
-    def test_a_state_with_no_numbers_counts_for_nothing(self) -> None:
-        odd = Seen(Entry("odd", Path("odd")), {"rssMb": "lots", "lastUsed": None}, False)
-        self.assertEqual(record.shed_order([odd, seen("w", rss=50)], 60, False), [])
-
-
 class Leases(RecordCase):
     def test_a_lease_watches_while_it_is_younger_than_its_age_and_not_once_dropped(self) -> None:
         held = self.worker("d" * 16)
@@ -249,11 +217,11 @@ class Leases(RecordCase):
         with self.assertRaises(ValueError):
             record.Lease(held.entry.folder, "../x")
 
-    def test_a_survey_reads_every_member_with_a_record(self) -> None:
+    def test_the_living_are_read_with_their_state_and_lease(self) -> None:
         held = self.worker("e" * 16, rss=42)
         record.Lease(held.entry.folder, "viewer").renew()
         record.admit("f" * 16, cap=8)  # starting: no record yet
-        found = record.survey()
+        found = record.alive()
         self.assertEqual([(each.entry.key, each.state["rssMb"], each.watched) for each in found],
                          [("e" * 16, 42, True)])
 

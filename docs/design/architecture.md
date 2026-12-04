@@ -55,7 +55,7 @@ A page watches a document (law 18) while its event stream names it, or once it c
 a lease in that worker's `watch/` folder, renewed while the page watches it (`LiveModels.watch`). To admit a new
 script at the worker-count cap, the least recently used unwatched idle worker is asked to retire; when every idle
 worker is watched, the new worker starts past the cap instead: a build never waits on an open page, and never costs
-one its warm worker. The workers' memory cap retires a watched worker only when no unwatched one is left to retire.
+one its warm worker. No other worker's memory retires one: a worker goes for its own, near its memory ceiling.
 A retired worker's documents stay served: each is its `.xbf`, which its page reads as any file
 (**Document lifetime**).
 

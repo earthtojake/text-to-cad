@@ -24,15 +24,14 @@ never a signal: a process a sandbox cannot signal is still seen. An entry's fold
 ``sweep`` removes. Admissions, sweeps, claims and let-gos each hold ``registry.lock`` for the moment they look
 and change, so none sees another half done.
 
-Two rules decide who goes. The count (``admit``): at the cap, the least recently used idle worker nobody
-watches is asked to retire; where there is none the cap is exceeded rather than retire one watched. Memory
-(``shed_order``): over the cap, the workers nobody watches, then the watched ones, the least recently used
-first, never the last worker and never a busy one: each member works the order out from
-the same files (``survey``), and those in it retire themselves.
+One rule decides who goes for another's sake, the count (``admit``): at the cap, the least recently used idle
+worker nobody watches is asked to retire; where there is none the cap is exceeded rather than retire one watched.
+Memory is each member's own: its ceiling, and what it holds after its work (``worker``), never weighed against the
+others'.
 
 Each function takes the ``kind`` of member it is of: ``WORKERS`` (a script's worker, ``cad._engine.workers``) by
 default, or ``READERS`` (a document's reader, ``cad._engine.readers``), each in a folder of its own under the same
-registry lock, counted, swept and ranked for memory among its own kind alone.
+registry lock, counted and swept among its own kind alone.
 
 The standard library alone: a model's worker reads it in the script's own environment.
 """
@@ -48,7 +47,7 @@ import shutil
 import time
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Iterable, Iterator
+from typing import Any, Iterator
 
 from cad._state import places
 from cad._engine.atomic_replace import RETRY_DELAYS_SECONDS, replace_atomic
@@ -56,7 +55,7 @@ from cad._engine.file_lock import exclusive
 
 __all__ = ["LEASE_SECONDS", "LEAVING_SECONDS", "READERS", "STARTING_SECONDS", "WORKERS", "Admit", "Entry", "Held",
            "Lease", "Seen", "admit", "alive", "claim", "entries", "entry", "ids_append", "ids_lookup", "ids_said",
-           "read_json", "reader_cap", "shed_order", "survey", "sweep", "worker_cap", "write_json"]
+           "read_json", "reader_cap", "sweep", "worker_cap", "write_json"]
 
 # The kinds of member the record keeps, each in its own folder (``_members``).
 WORKERS = "workers"
@@ -395,28 +394,22 @@ def room(key: str, *, cap: int | None = None, now: float | None = None, kind: st
         return True
 
 
-# --- memory -------------------------------------------------------------------------------------------------
+# --- the living ---------------------------------------------------------------------------------------------
 
 
 @dataclass(frozen=True)
 class Seen:
-    """A live member as the memory rule sees it: its entry, its ``state.json`` and whether a lease watches it."""
+    """A live member as another process reads it: its entry, its ``state.json`` and whether a lease watches it."""
 
     entry: Entry
     state: dict[str, Any]
     watched: bool
 
 
-def survey(now: float | None = None, kind: str = WORKERS) -> list[Seen]:
-    """Every entry of ``kind`` with a record, as it is now: what ``shed_order`` ranks. Read without a lock."""
-    now = time.time() if now is None else now
-    return [Seen(item, item.state() or {}, item.watched(now)) for item in entries(kind)
-            if (item.folder / RECORD).exists()]
-
-
 def alive(now: float | None = None, kind: str = WORKERS) -> list[Seen]:
-    """Every entry whose process lives now (its lock held, or admitted and starting), as ``survey`` sees it: what
-    another process reads to find the documents a worker holds. Empty where the record cannot be read."""
+    """Every entry whose process lives now (its lock held, or admitted and starting), each with its state and whether
+    a lease watches it: what another process reads to find the documents a worker holds. Empty where the record
+    cannot be read."""
     now = time.time() if now is None else now
     if not _members(kind).is_dir():
         return []  # none ever started here: nothing to read, and no registry made to read it
@@ -430,45 +423,6 @@ def alive(now: float | None = None, kind: str = WORKERS) -> list[Seen]:
 
 def _number(value: Any) -> float:
     return float(value) if isinstance(value, (int, float)) and not isinstance(value, bool) else 0.0
-
-
-def _held_mb(seen: Seen) -> float:
-    """What a member holds: its own memory and its kernel process's (a reader's, ``kernelMb``)."""
-    return _number(seen.state.get("rssMb")) + _number(seen.state.get("kernelMb"))
-
-
-def over(states: Iterable[Seen], cap_mb: float, pressure: bool) -> bool:
-    """Whether the members (``states``, retiring ones counting for nothing) hold more than ``cap_mb`` (half of it
-    under ``pressure``), their kernel processes with them: where they do, a reader's kernel process goes
-    (``reading.Reading.shed_kernel``) before ``shed_order`` retires any member."""
-    limit = cap_mb / 2 if pressure else cap_mb
-    return sum(_held_mb(each) for each in states if each.state.get("state", IDLE) != "retiring") > limit
-
-
-def shed_order(states: Iterable[Seen], cap_mb: float, pressure: bool) -> list[Entry]:
-    """Who retires so the workers' memory comes under ``cap_mb`` (half of it under ``pressure``): the shortest
-    run of this ranking that does it -- workers nobody watches, then watched ones, each the least recently used
-    first -- or all of it where none does. A worker busy (any state but idle) or retiring already is never in it,
-    and the last worker never: one is left. Retiring workers count for nothing. A reader's kernel process
-    (``kernelMb``) is given back before anyone retires (``over``): where they alone take the total over, nobody
-    does. Pure: every worker works out the same order from the same files."""
-    members = [each for each in states if each.state.get("state", IDLE) != "retiring"]
-    limit = cap_mb / 2 if pressure else cap_mb
-    total = sum(_number(each.state.get("rssMb")) for each in members)
-    if total <= limit:
-        return []
-    total += sum(_number(each.state.get("kernelMb")) for each in members)
-    ranked = sorted((each for each in members if each.state.get("state", IDLE) == IDLE),
-                    key=lambda each: (each.watched, _number(each.state.get("lastUsed")), each.entry.key))
-    if ranked and len(ranked) == len(members):
-        ranked.pop()  # the last worker stays
-    order: list[Entry] = []
-    for each in ranked:
-        if total <= limit:
-            break
-        order.append(each.entry)
-        total -= _held_mb(each)
-    return order
 
 
 # --- leases -------------------------------------------------------------------------------------------------

@@ -117,35 +117,12 @@ def describe(report: dict[str, Any], wall: float, fresh: bool | None) -> str:
         if (report.get("cache") or {}).get("changed"):
             line += f"\n  rebuilt: {report['cache']['reason']}"
         line += "".join(f"\n  not retained: {text}" for text in _unretained(report))
-    line += _cold(report) if fresh else ""
     if report.get("retired"):
         listed.append(f"retired: {report['retired']}")
     return (line + "".join(f"\n  {text}" for text in listed) + children
             + "".join(f"\n  warning: kinematics: {text}" for text in report.get("kinematics", {}).get("warnings", ()))
             + "".join(f"\n  warning: {text}" for text in report.get("warnings") or ())
             + _verified(report.get("verify")))
-
-
-# Why the engine retired a script's worker (the supervisor's reasons), as the next run's line says it.
-_RETIRED = {
-    "RSS": "the engine's processes were over their memory cap (CAD_WORKER_RSS_MB, read when the engine starts)",
-    "pressure": "the system was short of memory",
-    "LRU": "the engine was at its count of workers, and this one was the least recently used",
-    "exited": "it exited (the system ends a process when memory runs out)",
-}
-
-
-def _cold(report: dict[str, Any]) -> str:
-    """Under a cold run's line, why its script's last worker went (``cold``: the engine's note of its
-    retirement, ``{reason, ago}``), so a build that took minutes where the last took seconds says what
-    cost it its warm worker. Nothing for a script that had none."""
-    cold = report.get("cold")
-    if not cold:
-        return ""
-    ago = int(cold.get("ago") or 0)
-    span = f"{ago}s" if ago < 60 else f"{ago // 60}m" if ago < 3600 else f"{ago // 3600}h{ago % 3600 // 60:02d}m"
-    reason = _RETIRED.get(cold.get("reason"), f"retired ({cold.get('reason')})")
-    return f"\n  cold: this script's worker went {span} ago: {reason}"
 
 
 # The bodies' reasons a build's lines give before they count the rest (``_unretained``).

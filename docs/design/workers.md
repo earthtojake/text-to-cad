@@ -20,29 +20,24 @@ unknown. A dead worker's folder is removed by the next sweep, its last log kept 
 build that writes a model's `.xbf` adds its id and path to `ids.jsonl`, so an id is found with nothing running
 (**An id's path**).
 
-**Caps.**
+**Caps.** A worker's memory is its own: no rule weighs one worker's against the others', so none ever goes for what
+the others hold, and two whose builds end together decide nothing about each other.
 
 - **A count.** At most `CAD_WORKERS` workers are alive (default: the machine's cores). A start at the cap
   asks the least recently used idle worker nobody watches to retire; where every idle one is watched, the cap is
-  exceeded rather than retire one (`record.admit`).
-- **Memory.** The workers' resident memory is held to `CAD_WORKER_RSS_MB` together (default: a quarter of the
-  machine's memory, at least 2 GiB; `0` for none). Over it, the workers nobody watches go first, then the watched
-  ones, the least recently used first, never the last worker and never a busy one: each works the order out from the
-  same files (`record.shed_order`) and those in it retire themselves. A worker works it out once its build is
-  answered too, itself idle and just used, another that builds seen as it will be once its own build is answered,
-  idle as of its last use (so of two whose builds end together, each over the cap only beside the other, one goes at
-  most): where it is in the order it goes once it has answered, and its report says so (`retired`). Alone it never
-  is: the order keeps the last worker, so a lone worker's memo stays warm over the cap, held while it builds by the
-  ceiling below. Idle after a request, and once it has written what a page reads of a version with no build or
-  preview under way or waiting (else at the idle point after that build: a trim holds the allocator a build waits
-  on), a worker hands back to the system the pages its allocator freed (glibc keeps them resident otherwise, each
-  thread's apart: about 1 GB of the worker of a 166 MB document), so the memory it says is what it holds.
+  exceeded rather than retire one (`record.admit`). A busy worker is never asked.
 - **A ceiling on a busy worker.** A build in native code cannot stop itself, so a worker past `CAD_WORKER_CEILING_MB`
   (default: half the machine's memory, at least 4 GiB; `0` for none) stops its own work: the build fails as one out
-  of memory, saying at what size and past which setting. So a worker that holds more than three quarters of its
-  ceiling once its build is answered goes too, alone or not, and says so (`retired`): the next build, a fresh
-  worker's, always has a quarter of the ceiling to grow in. A worker of a 166 MB document holds about 3.5 GB between
-  its edits, well under three quarters of a 16 GB machine's 8 GB: it stays warm.
+  of memory, saying at what size and past which setting.
+- **Near its ceiling, it goes after its build.** A worker that holds more than three quarters of its ceiling once
+  its build is answered goes, alone or not, and its report says so (`retired`; idle, past a preview, it goes the
+  same way): the next build, a fresh worker's, always has a quarter of the ceiling to grow in. A worker of a 166 MB
+  document holds about 3.5 GB between its edits, well under three quarters of a 16 GB machine's 8 GB: it stays warm.
+- **Its freed pages given back.** Idle after a request, and once it has written what a page reads of a version with
+  no build or preview under way or waiting (else at the idle point after that build: a trim holds the allocator a
+  build waits on), a worker hands back to the system the pages its allocator freed (glibc keeps them resident
+  otherwise, each thread's apart: about 1 GB of the worker of a 166 MB document), so the memory it says is what it
+  holds.
 - **Idle.** A worker nobody watches exits after `CAD_WORKER_IDLE_SECONDS` without a request (20 minutes). A
   document a page watches keeps its worker, and its file's reader where one is alive (never one started for it: a
   lease in each's `watch/`), and no timer retires either (law 18).
@@ -96,9 +91,8 @@ was given (`given`) and its file's reads (`filesRead`); `awaiting` while a read 
 
 **The hand-off.** Once a build is answered, the script's worker hands each document the run asked for whose `.xbf`
 that build wrote on to its file's reader (`cad._engine.giving`): it dials the reader, or, where none is alive,
-starts one where there is room -- under the cap with no reader asked to retire (`record.room`), and the readers under
-the memory rule's cap -- which reads the file, the version the build left; with no room nothing is handed, and the
-next read starts the reader as a read does. It asks the reader what it lacks of the file's version, and sends the
+starts one where there is room -- under the cap with no reader asked to retire (`record.room`) -- which reads the
+file, the version the build left; with no room nothing is handed, and the next read starts the reader as a read does. It asks the reader what it lacks of the file's version, and sends the
 description libcad saved the file of and the parts the reader lacks, each in libcad's canonical form, from the bytes the build gave libcad them in. It runs on a thread of the worker's own,
 never its line: no run waits on it, a build asked meanwhile runs at once, and per file only the newest version waits.
 A model taken whole from its `.xbf` writes nothing and hands nothing; a file another process rewrote since is not
@@ -124,8 +118,9 @@ the parts it `meshed` and the `structure`'s name).
   the least recently used idle reader to retire, and a run's hand-off starts none there.
 - **Memory.** Idle five seconds after a read or a version it took, a reader gives back what its stills and facts
   allocated, and the pages the version before held (about 40 MB left of a reader that drew; about 370 MB given back by
-  one that took a 166 MB document's next version); it counts in the memory order among the readers as a worker does among the workers, and past
-  `CAD_WORKER_CEILING_MB` while it reads it exits, the command reading the file itself.
+  one that took a 166 MB document's next version). Past `CAD_WORKER_CEILING_MB` while it reads it exits, the command
+  reading the file itself; holding more than three quarters of it once a read or a version it took is done, it goes
+  as a worker does after its build, so the next reader starts with room. No other reader's memory is read.
 - **Idle.** A reader exits after `CAD_READER_IDLE_SECONDS` without a request (20 minutes).
 
 Where no reader can be had -- `CAD_READER=0`, a record folder refused, a start or a door that fails, a reader that
@@ -146,15 +141,14 @@ leash, so it exits with its reader however that goes. It is the memory to watch:
 model read (the reader beside it about 45 MB), more with a large one. It is kept five minutes after its last job
 (`reading.KERNEL_IDLE_SECONDS`, or the reader's own idle where that is shorter), so the next check after an edit, a run
 and a look finds it warm, while the stills' memory goes after five seconds; then it goes (the reader alone then,
-about 40 MB). It goes too when its reader goes, and first under the memory rule:
-a reader's `state.json` says its kernel process's memory apart (`kernelMb`), and where the readers hold more than
-their cap that is given back before any reader is retired. What a check still costs with it: the kernel's start and
+about 40 MB). It goes too when its reader goes. A reader's `state.json` says its kernel process's memory apart
+(`kernelMb`). What a check still costs with it: the kernel's start and
 the file's read are paid once per version, the measure each time -- a check of a new version measures the whole
 document (each part's process, every pair, every joint), keeping no part's result from the version before; the same
 check of the same bytes is answered from disk before any process is asked. With no reader the command runs it as it
 did: a check in a process of its own, an export and the joint stops in the kernel's environment, or here where this
 process holds the kernel. `cad fea` runs as it did. The viewer reads no kernel file: a page reads its file's bytes
-itself. A damaged file can end a reader natively: the read is reported failed, and the next reader starts afresh. Their memory counts toward neither of the workers' caps.
+itself. A damaged file can end a reader natively: the read is reported failed, and the next reader starts afresh. Their memory counts toward none of the workers' rules.
 
 A worker runs each request in that request's folder (its script's, or the caller's), so a model's relative reads
 resolve as under `python SCRIPT`, and stands in the temporary folder between requests: an idle worker holds no

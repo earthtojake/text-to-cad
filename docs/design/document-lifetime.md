@@ -181,16 +181,16 @@ derived of its bytes (its note, its kept checks), which is the file's whether or
 A file in a project's folder stays on its folder's page: the folder lists it. An
 unsupported document format or a failed saved-format conversion preserves the file (**Document compatibility**).
 
-**Drain.** A worker that retires -- the count cap's least recently used, replaced for another environment, over the
-memory cap, idle -- or dies takes nothing with it but its memo: its documents are their `.xbf` files, which its
+**Drain.** A worker that retires -- the count cap's least recently used, replaced for another environment, near its
+memory ceiling, idle -- or dies takes nothing with it but its memo: its documents are their `.xbf` files, which its
 builds wrote, and its page and every verb by its id read those from then on. Nothing is taken from the worker, and
 nothing is written.
 
 **Memory.** The viewer holds no document: a page reads a document's file and derives its view in the browser. What a
 command reads of a document is held by its file's reader (**The readers**), its parts' meshes kept by geometry key
 in the cache folder and its parts' facts in its memory, and a reader goes when it has been idle. Workers are
-processes of their own, held together to the workers' memory cap (**The workers and the viewer**), which is halved
-under the operating system's memory-pressure signal (`serve.Pressure`):
+processes of their own, each held to its own memory ceiling (**The workers and the viewer**). A process answering a
+part's facts holds only that part under the operating system's memory-pressure signal (`serve.Pressure`):
 
 - macOS: `sysctlbyname("kern.memorystatus_vm_pressure_level")`, 1 normal, 2 warning, 4 critical;
   warning and critical are pressure. It is the level `DISPATCH_SOURCE_TYPE_MEMORYPRESSURE`

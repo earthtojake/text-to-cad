@@ -141,12 +141,10 @@ def _started(path: Path, item: record.Entry, python: str, env: dict[str, str]) -
 
 def begin(path: str | os.PathLike) -> Any:
     """``path``'s reader started behind a build's answer (``giving``), where none is alive or starting and there is
-    room: under the readers' cap with no reader asked to retire (``record.room``), and the readers under the memory
-    rule's cap (``record.over``, as a reader looks at it). In the environment a command's start gives it, never
-    marked a worker's (``CAD_IN_WORKER`` and its earlier spelling taken out), so the reader and its kernel process
-    are the same whoever started them. Its connection, or None."""
+    room: under the readers' cap with no reader asked to retire (``record.room``). In the environment a command's
+    start gives it, never marked a worker's (``CAD_IN_WORKER`` and its earlier spelling taken out), so the reader and
+    its kernel process are the same whoever started them. Its connection, or None."""
     from cad._engine import workers
-    from cad._engine.worker import _pressure, rss_cap_mb
 
     path = Path(path).resolve()
     if workers._record_folder() is not None:
@@ -159,9 +157,6 @@ def begin(path: str | os.PathLike) -> Any:
     item = record.entry(key(path, python, prefix), record.READERS)
     try:
         record.sweep(kind=record.READERS)
-        cap = rss_cap_mb()
-        if cap is not None and record.over(record.survey(kind=record.READERS), cap, bool(_pressure()())):
-            return None
         if not record.room(item.key, kind=record.READERS):
             return None
     except OSError:
