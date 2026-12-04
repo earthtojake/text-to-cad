@@ -1,8 +1,8 @@
-/** What the storage routes share: their storage, who may call them, and a commit's outcome as an answer. */
+/** What the storage routes share: their storage, their caller's account, and a commit's outcome as an answer. */
 
 import { json, refuse } from "../http";
 import { HostedStorage, type Committed } from "../storage";
-import type { Context, Handler } from "../worker";
+import type { Context } from "../worker";
 
 /** The storage a request reads and commits through, its entries' links on the request's origin. */
 export function storageOf(context: Context): HostedStorage {
@@ -12,18 +12,6 @@ export function storageOf(context: Context): HostedStorage {
 /** The signed-in caller's account: a route's handler runs only once the router has found one. */
 export function accountOf(context: Context): string {
   return context.caller!.account;
-}
-
-/** `handler`, taken only with a bearer token: the browser's session cookie reads documents, and nothing else of the
- * API's storage. */
-export function bearer(handler: Handler): Handler {
-  return (context) => {
-    if (context.caller?.via !== "bearer") {
-      return refuse("unauthorized", "Send Authorization: Bearer <token>: cad login, or a token in CAD_TOKEN.", {},
-                    { "WWW-Authenticate": "Bearer" });
-    }
-    return handler(context);
-  };
 }
 
 /** A commit's outcome as the API answers it: `201` made or `200` a new revision, the file's entry; or its refusal. */

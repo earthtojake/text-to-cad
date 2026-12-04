@@ -3,7 +3,6 @@
 import { refuse } from "../http";
 import { ID, legacyPage, legacyZip } from "../legacy/share";
 import type { Route } from "../worker";
-import { bearer } from "./common";
 import { documentManifest, documentPack, documentZip } from "./documents";
 import { deleteFile, fileContent, getFile, listFiles, putFile } from "./files";
 import { missingPacks, putPack } from "./packs";
@@ -12,25 +11,25 @@ import { newUpload, putUpload } from "./uploads";
 
 /** `/v1/files`, `/v1/packs`, `/v1/uploads`, `/v1/documents` and `/v1/shares`, and a share's zip. */
 export const STORAGE_ROUTES: Route[] = [
-  { path: "/v1/files", methods: { GET: { access: "cad:read", handler: bearer(listFiles) } } },
+  { path: "/v1/files", methods: { GET: { access: "cad:read", handler: listFiles } } },
   // Before the file's own route, whose name would take `/content` too.
-  { path: "/v1/files/:name+/content", methods: { GET: { access: "cad:read", handler: bearer(fileContent) } } },
+  { path: "/v1/files/:name+/content", methods: { GET: { access: "cad:read", handler: fileContent } } },
   { path: "/v1/files/:name+", methods: {
-    GET: { access: "cad:read", handler: bearer(getFile) },
-    PUT: { access: "cad:build", handler: bearer(putFile) },
-    DELETE: { access: "cad:build", handler: bearer(deleteFile) },
+    GET: { access: "cad:read", handler: getFile },
+    PUT: { access: "cad:build", handler: putFile },
+    DELETE: { access: "cad:build", handler: deleteFile },
   } },
-  { path: "/v1/packs/missing", methods: { POST: { access: "cad:build", handler: bearer(missingPacks) } } },
-  { path: "/v1/packs/:pack", methods: { PUT: { access: "cad:build", handler: bearer(putPack) } } },
-  { path: "/v1/uploads", methods: { POST: { access: "cad:build", handler: bearer(newUpload) } } },
+  { path: "/v1/packs/missing", methods: { POST: { access: "cad:build", handler: missingPacks } } },
+  { path: "/v1/packs/:pack", methods: { PUT: { access: "cad:build", handler: putPack } } },
+  { path: "/v1/uploads", methods: { POST: { access: "cad:build", handler: newUpload } } },
   { path: "/v1/uploads/:token", methods: { PUT: { access: "public", handler: putUpload } } },
-  // The page's reads: a bearer token or the browser's session.
-  { path: "/v1/documents/:id/manifest", methods: { GET: { access: "cad:read", handler: documentManifest } } },
-  { path: "/v1/documents/:id/packs/:pack", methods: { GET: { access: "cad:read", handler: documentPack } } },
-  { path: "/v1/documents/:id/zip", methods: { GET: { access: "cad:read", handler: documentZip } } },
+  // The page's reads: a bearer token or the browser's session. Every other route here is a bearer token's.
+  { path: "/v1/documents/:id/manifest", methods: { GET: { access: "cad:read", cookie: true, handler: documentManifest } } },
+  { path: "/v1/documents/:id/packs/:pack", methods: { GET: { access: "cad:read", cookie: true, handler: documentPack } } },
+  { path: "/v1/documents/:id/zip", methods: { GET: { access: "cad:read", cookie: true, handler: documentZip } } },
   { path: "/v1/shares", methods: {
-    GET: { access: "cad:read", handler: bearer(listShares) },
-    POST: { access: "cad:build", handler: bearer(makeShare) },
+    GET: { access: "cad:read", handler: listShares },
+    POST: { access: "cad:build", handler: makeShare },
   } },
   // Public: a share's reads, and the earlier service's reads, deletes (by their own secret) and uploads (410). A
   // share's delete asks who calls itself.

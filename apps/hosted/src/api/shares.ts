@@ -154,8 +154,9 @@ export async function shareZipPage(context: Context): Promise<Response> {
 export async function deleteShare(context: Context): Promise<Response> {
   const share = await shareOf(context, context.params.id);
   if (!share) return legacyDelete(context.request, context.env, context.params.id);
+  // A public route's caller is a bearer token's: the router's `who` takes no cookie here.
   const caller = await context.who();
-  if (!caller || caller.via !== "bearer") {
+  if (!caller) {
     return refuse("unauthorized", "Sign in to cad.fun first: cad login, or a token in CAD_TOKEN.", {},
                   { "WWW-Authenticate": "Bearer" });
   }

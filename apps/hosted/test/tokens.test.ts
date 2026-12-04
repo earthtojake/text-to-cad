@@ -114,9 +114,11 @@ describe("personal tokens", () => {
 });
 
 describe("scopes", () => {
-  // Two routes of the real router and the real authenticator: one that reads, one that changes.
+  // Routes of the real router and the real authenticator: one that reads, also by the browser's session, one that
+  // reads by a bearer token alone, and one that changes.
   const routes: Route[] = [
-    { path: "/v1/read", methods: { GET: { access: "cad:read", handler: () => new Response("read") } } },
+    { path: "/v1/read", methods: { GET: { access: "cad:read", cookie: true, handler: () => new Response("read") } } },
+    { path: "/v1/list", methods: { GET: { access: "cad:read", handler: () => new Response("listed") } } },
     { path: "/v1/build", methods: { POST: { access: "cad:build", handler: () => new Response("built") } } },
   ];
   const handle = router(routes, authenticate);
@@ -147,9 +149,11 @@ describe("scopes", () => {
       expect(await status("/v1/read", "GET", bearer), token.slice(0, 12)).toBe(read);
       expect(await status("/v1/build", "POST", bearer), token.slice(0, 12)).toBe(build);
     }
-    // The browser's session reads every route, and changes none but its own.
+    // The browser's session reads a route that takes the cookie, no other, and changes none but its own.
     const cookie = { Cookie: `cad_session=${browser.cookies.get("cad_session")}`, Origin: "https://cad.fun" };
     expect(await status("/v1/read", "GET", cookie)).toBe(200);
+    expect(await status("/v1/list", "GET", cookie)).toBe(401);
+    expect(await status("/v1/list", "GET", { Authorization: `Bearer ${both.token}` })).toBe(200);
     expect(await status("/v1/build", "POST", cookie)).toBe(401);
     // A credential not taken is no caller, and never falls back to the cookie.
     expect(await status("/v1/read", "GET", { ...cookie, Authorization: "Bearer nope" })).toBe(401);

@@ -3,8 +3,8 @@
  * the methods it answers, each method with who may call it. The router answers what no route takes -- 404 for a
  * path no route has, 405 (with `Allow`) for a method its route has not -- asks who calls where a route needs an
  * account (401 for no one, 403 for a credential without the route's scope), and gives every answer the headers every
- * answer carries. The browser's session cookie signs in a read of any route, and a change only on a route that takes
- * a session; such a route takes nothing else.
+ * answer carries. The browser's session cookie signs in only where a route takes it: a read of a route that takes
+ * the cookie, and a route that takes a session (and nothing else).
  */
 
 import { LEGACY_ROUTES, STORAGE_ROUTES } from "./api/routes";
@@ -26,20 +26,30 @@ export interface Context {
   url: URL;
   params: Record<string, string>;
   caller: Caller | null;
-  /** Asks who calls, for a public route that takes a caller where one comes (a share's delete). */
+  /** Asks who calls (once a request, taken as the router takes a caller), for a public route that takes a caller
+   * where one comes (a share's delete). */
   who: () => Promise<Caller | null>;
 }
 
 export type Handler = (context: Context) => Response | Promise<Response>;
 
 /** Who may call a method: anyone (`public`), any signed-in caller (`account`), one whose credential carries a
- * scope, or only the browser signed in, by its session cookie (`session`). */
+ * scope, or only the browser signed in, by its session cookie (`session`). Elsewhere a caller is a bearer token's,
+ * but on a read marked `cookie`. */
 export type Access = "public" | "account" | "session" | Scope;
+
+/** A method of a route: who may call it, and what answers. `cookie` lets the browser's session cookie sign in a read
+ * as well as a bearer token (a page's reads); a `session` route takes the cookie alone. */
+export interface Method {
+  access: Access;
+  handler: Handler;
+  cookie?: true;
+}
 
 export interface Route {
   /** `/v1/files/:name+/content`: a `:word` is one segment, a `:word+` one or more, joined by `/`. */
   path: string;
-  methods: Partial<Record<string, { access: Access; handler: Handler }>>;
+  methods: Partial<Record<string, Method>>;
 }
 
 /** The service's routes. */
@@ -115,12 +125,15 @@ export function router(routes: Route[], who: Authenticate = authenticate) {
         }
         params[name] = texts.join("/");
       }
+      // Who calls, asked once: the session cookie is a caller only on a route that takes a session, and for a read
+      // of one that takes the cookie too.
+      let calling: Promise<Caller | null> | undefined;
+      const asked = () => (calling ??= who(request, env).then((found) => (
+        found?.via === "cookie" && method.access !== "session" && !(method.cookie && READS.has(request.method))
+          ? null : found)));
       let caller: Caller | null = null;
-      const asked = () => who(request, env);
       if (method.access !== "public") {
         caller = await asked();
-        // The cookie signs in a change only where the route takes a session.
-        if (caller?.via === "cookie" && !READS.has(request.method) && method.access !== "session") caller = null;
         if (!caller) {
           return finished(refuse("unauthorized", "Sign in to cad.fun first: cad login, or a token in CAD_TOKEN.",
                                  {}, { "WWW-Authenticate": "Bearer" }));

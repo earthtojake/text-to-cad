@@ -3,8 +3,9 @@ import { env, exports } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
 
 import { LEGACY_ROUTES } from "../src/api/routes";
+import type { Authenticate } from "../src/auth/authenticate";
 import { REFUSALS } from "../src/http";
-import { ROUTES as WORKER_ROUTES, router, type Route } from "../src/worker";
+import { ROUTES as WORKER_ROUTES, router, type Handler, type Route } from "../src/worker";
 import { headerAuthenticate } from "./auth";
 
 const echo = (name: string) => ({ params, caller }: { params: Record<string, string>; caller: unknown }) =>
@@ -18,7 +19,7 @@ const ROUTES: Route[] = [
     PUT: { access: "cad:build", handler: echo("put") },
     DELETE: { access: "cad:build", handler: echo("delete") },
   } },
-  { path: "/v1/account", methods: { GET: { access: "account", handler: echo("account") } } },
+  { path: "/v1/account", methods: { GET: { access: "account", cookie: true, handler: echo("account") } } },
   { path: "/v1/builds/:id", methods: { GET: { access: "cad:read", handler: echo("build") } } },
   { path: "/v1/own", methods: { GET: { access: "session", handler: echo("own") }, POST: { access: "session", handler: echo("own") } } },
 ];
@@ -85,13 +86,41 @@ describe("the router", () => {
     await refusal(await call("/v1/files/a.step", { method: "POST" }), 405, "method_not_allowed");
   });
 
-  it("lets the browser's session read any route, but change only on a route that takes a session, which takes nothing else", async () => {
-    expect((await call("/v1/files/a.step", { session: "a1" })).status).toBe(200);
+  it("lets the browser's session read only a route that takes the cookie, and change only on a route that takes a session, which takes nothing else", async () => {
+    expect(await (await call("/v1/account", { session: "a1" })).json())
+      .toMatchObject({ route: "account", caller: { account: "a1", via: "cookie" } });
+    await refusal(await call("/v1/files/a.step", { session: "a1" }), 401, "unauthorized");
     await refusal(await call("/v1/files/a.step", { method: "PUT", session: "a1" }), 401, "unauthorized");
     expect(await (await call("/v1/own", { method: "POST", session: "a1" })).json())
       .toMatchObject({ route: "own", caller: { account: "a1", via: "cookie" } });
     await refusal(await call("/v1/own", { as: "a1" }), 403, "forbidden");
     await refusal(await call("/v1/own", { method: "POST" }), 401, "unauthorized");
+  });
+
+  it("answers a public route's own question of who calls as it takes a caller, asking once a request", async () => {
+    let asked = 0;
+    const counting: Authenticate = async (request, bindings) => {
+      asked += 1;
+      return headerAuthenticate(request, bindings);
+    };
+    const whoCalls: Handler = async ({ who }) => {
+      const first = await who();
+      await who();
+      return Response.json({ via: first?.via ?? null });
+    };
+    const own = router([
+      { path: "/v1/asks", methods: { GET: { access: "public", handler: whoCalls }, DELETE: { access: "public", handler: whoCalls } } },
+      { path: "/v1/reads", methods: { GET: { access: "public", cookie: true, handler: whoCalls } } },
+    ], counting);
+    const via = async (path: string, method: string, header: [string, string]) => {
+      const answer = await own(new Request(`https://cad.fun${path}`, { method, headers: [header] }), env, createExecutionContext());
+      return (await answer.json<{ via: string | null }>()).via;
+    };
+    expect(await via("/v1/asks", "DELETE", ["Cad-Test-Account", "a1"])).toBe("bearer");
+    expect(asked).toBe(1);
+    expect(await via("/v1/asks", "GET", ["Cad-Test-Session", "a1"])).toBeNull();
+    expect(await via("/v1/asks", "DELETE", ["Cad-Test-Session", "a1"])).toBeNull();
+    expect(await via("/v1/reads", "GET", ["Cad-Test-Session", "a1"])).toBe("cookie");
   });
 
   it("marks every answer, a handler's and a refusal, never indexed and kept by no cache unless it says so", async () => {

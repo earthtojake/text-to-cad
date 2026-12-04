@@ -28,8 +28,10 @@ not (`HEAD` wherever `GET` is), `400 bad_request` for a segment that does not de
 asks `authenticate` (`src/auth/authenticate.ts`: `(request, env) → {account, scopes, via} | null`), and answers
 `401 unauthorized` (with `WWW-Authenticate: Bearer`) for none and `403 forbidden` for a credential without the
 route's scope, or a bearer on a `session` route, before its handler runs; a public route that takes a caller where
-one comes (a share's delete) asks the router's `who` itself. The session cookie is a caller for a request that
-changes something only on a `session` route: everywhere else it reads. `GET /` is a `302` to
+one comes (a share's delete) asks the router's `who` itself, which asks once a request and takes a caller as the
+router does. The session cookie is a caller only where a route takes it: on a `session` route, which takes nothing
+else, and on a read (`GET`, `HEAD`) of a method marked `cookie` (a page's reads: `GET /v1/account` and the
+documents'). Everywhere else a caller is a bearer token's, and the cookie alone is `401`. `GET /` is a `302` to
 `https://www.texttocad.dev`; the routes of signing in are below (`src/auth/routes.ts`), the storage routes are
 `src/api/routes.ts`'s, and the earlier share service's pages come last, since any path of one segment is theirs.
 
@@ -85,7 +87,7 @@ at once. Packs no revision names are not counted, but an account holds at most o
 stored bytes (`PUT /v1/packs` refuses `quota_exceeded` beyond).
 
 **Routes.** Every one of these is the caller's own account's; a bearer token reads and writes them, and the browser's
-session cookie only the documents' reads (`src/api/common.ts`, `bearer`). An `Entry` is `{id, name, kind, bytes,
+session cookie only the documents' reads (their methods marked `cookie`). An `Entry` is `{id, name, kind, bytes,
 revision, created, updated, link, share, made_by}`: `bytes` is its document's own file's size, `link` its private page
 (`<origin>/d/<id>`, null for a module), `share` `{id, link, revision}` or null.
 
@@ -176,7 +178,7 @@ service, never another origin.
 
 **Sessions.** Signing in sets `cad_session` (HttpOnly, Secure, SameSite=Lax), 30 days from its last use, renewed at
 most hourly (D1 `sessions`). It answers for a read from anywhere, and for a change only where `Origin` is the
-service's own. `POST /signout` ends it.
+service's own; the router takes it only where a route does (above). `POST /signout` ends it.
 
 **The authorization server.** `src/auth/provider.ts`: `@cloudflare/workers-oauth-provider` in its
 authorization-server role, issuer `ORIGIN` (`https://cad.fun`), for two protected resources: the API,
