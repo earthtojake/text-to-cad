@@ -84,7 +84,7 @@ CAD_API int32_t cad_open_xbf(const uint8_t *data, uint32_t size, const char *ste
 CAD_API int32_t cad_open_step(const uint8_t *data, uint32_t size, const char *stem, uint32_t stem_len);
 /* A part's shape bytes (what cad_shape_bytes answers) opened by themselves, as cad's engine hands a part to a
  * process of its own: a handle > 0, or 0, of one part, index 0, whose shape bytes are the bytes as given. It answers
- * cad_shape_bytes, cad_mesh, cad_unmeshed, cad_fact, cad_elements and cad_measure; it has no structure and no
+ * cad_shape_bytes, cad_mesh, cad_mesh_within, cad_unmeshed, cad_fact, cad_elements and cad_measure; it has no structure and no
  * exports, which it refuses. */
 CAD_API int32_t cad_open_shape(const uint8_t *data, uint32_t size);
 /* The canonical form of a part's shape bytes (BinTools format 4, as cad_shape_bytes answers them; README.md, "The
@@ -164,6 +164,13 @@ CAD_API uint8_t *cad_shape_bytes(int32_t doc, int32_t part, uint32_t *out_len);
 /* A part's mesh: the XBM2 buffer of mesh_format.Mesh.to_bytes for mesh.mesh_shape(shape_bytes) at cad's
  * tessellation (DEVIATION, ANGULAR), meshed from a fresh shape read from the shape bytes, one thread. */
 CAD_API uint8_t *cad_mesh(int32_t doc, int32_t part, uint32_t *out_len);
+
+/* A part's mesh at an export's own tolerance: the XBM2 buffer of mesh.mesh_shape(shape_bytes, tolerance=, angle=),
+ * meshed at the finer of the part's own linear deflection and `tolerance` (millimetres) with the mesher held to it on
+ * every face, and at the finer of ANGULAR and `angle` (degrees); 0 for either is cad's own. Made for the call alone,
+ * never kept: cad_mesh, cad_unmeshed and the exports answer of the part's own mesh as before. A face it leaves without
+ * triangles is a face of the buffer's table with none. */
+CAD_API uint8_t *cad_mesh_within(int32_t doc, int32_t part, double tolerance, double angle, uint32_t *out_len);
 
 /* The faces the part's mesh (cad_mesh's) leaves without triangles, JSON: mesh.mesh_shape(shape_bytes).unmeshed, each
  * face's ordinal (as text) with what is said of it, the mesher's status for the part first, then the checker's verdict

@@ -105,9 +105,10 @@ void measured(Json& out, const std::string& data, Topology* shared = nullptr);
 
 // --- the mesh (mesh.cpp)
 // mesh.mesh_shape(data, parallel=False).to_bytes(); `unmeshed`, the faces it left without triangles, and `verdicts`,
-// what Mesh.unmeshed says of each: the mesher's status for the part, then the checker's on the face.
+// what Mesh.unmeshed says of each: the mesher's status for the part, then the checker's on the face. `tolerance` and
+// `angle` are an export's own ceilings, mesh_shape's (millimetres, degrees; 0 for none, cad's tessellation).
 std::string mesh_bytes(const std::string& data, std::set<int>* unmeshed = nullptr,
-                       std::map<int, std::string>* verdicts = nullptr);
+                       std::map<int, std::string>* verdicts = nullptr, double tolerance = 0, double angle = 0);
 
 // --- the document (document.cpp)
 // What is a function of a part's geometry alone, whichever documents place it and whatever they name or paint it: its

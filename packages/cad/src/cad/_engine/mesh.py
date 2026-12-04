@@ -18,7 +18,8 @@ linear deflection (``mesh_shape(tolerance=)``, absolute, in millimetres; ``expor
 ceiling: a part whose own deflection is finer keeps it, so a tolerance never makes a part coarser
 than the viewer draws it (most of a robot's parts are small enough that a quarter per cent of them is
 finer than a twentieth of a millimetre), and its own angular deflection (``angle``, in degrees, at most
-``ANGULAR``), either alone. Such a part is meshed for that file and never cached. The call goes
+``ANGULAR``), either alone. Such a part is meshed for that file and never cached; libcad meshes it so too, the same
+bytes (``cad_mesh_within``), which an export's parts are meshed by on threads. The call goes
 through ``IMeshTools_Parameters`` with one knob set besides:
 ``EnableControlSurfaceDeflectionAllSurfaces``, which holds analytic faces (torus, sphere,
 cone) to the deflection -- measured across nine large documents, from 1.5-2x the deflection to

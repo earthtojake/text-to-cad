@@ -64,7 +64,8 @@ text of the file it names (`src/base/text.hpp`).
 What the browser must compute, and what cad's server reads of a kernel file, belongs here. In cad's Python, as now:
 building and rebuilding models (build123d), writing the `.xbf`, the server and its caches, sharing, the command line,
 every check, every integration (KiCad, MuJoCo, FEA, DFM), every export but a STEP, an STL, a 3MF or a GLB at the engine's
-mesh and a mesh file's (an `.xbf`, a DXF, a robot description, a mesh at its own tolerance or angle), and a still's scene (what
+mesh and a mesh file's (an `.xbf`, a DXF, a robot description, a mesh at its own tolerance or angle, whose parts this
+core meshes: `cad_mesh_within`), and a still's scene (what
 it draws, from where, in what light: `cad_render` draws it); a model's worker reads and meshes with
 the kernel it holds.
 
@@ -77,7 +78,7 @@ own test of its reads holds the server's answers through `cad._libcad` to them b
 (`bench/meshes.py`), which `tests/python/packages/cad/engine/test_mesh_conversion.py` holds `cad._libcad.convert` to. `include/libcad.h` is the ABI (version 4, the module's and the
 native library's alike): a host refuses a module of another (`hosts/web/libcad.js`), and the package a library of
 another (`cad/_libcad`), or one that lacks a function the header declares. A function added keeps the number
-(`cad_open_shape`, `cad_unmeshed`, `cad_open_dxf`, `cad_drawing`, `cad_render`, `cad_convert_mesh`, `cad_xbf`, `cad_zip`, `cad_give_mesh`, `cad_part_give`, `cad_parts_lacking`, `cad_parts_keep`, `cad_open_parts`, `cad_canonical`, `cad_part_give_canonical`, `cad_parts_lacking_canonical`, `cad_parts_keep_canonical` and `cad_xbf_parts` were); a change to what one takes or answers bumps it. Every build exports every
+(`cad_open_shape`, `cad_unmeshed`, `cad_open_dxf`, `cad_drawing`, `cad_render`, `cad_convert_mesh`, `cad_xbf`, `cad_zip`, `cad_give_mesh`, `cad_part_give`, `cad_parts_lacking`, `cad_parts_keep`, `cad_open_parts`, `cad_canonical`, `cad_part_give_canonical`, `cad_parts_lacking_canonical`, `cad_parts_keep_canonical`, `cad_xbf_parts` and `cad_mesh_within` were); a change to what one takes or answers bumps it. Every build exports every
 function the header declares.
 
 ## A document from parts
@@ -672,12 +673,12 @@ checks. Against the exnref encoding the legacy one is 6 % smaller (12.0 MB again
 `scripts/occt-native.sh` builds OCCT natively with the module's configuration (`scripts/occt-config.sh`: the same
 toolkits, OCCT's checks on, no signal conversion), as static libraries of position-independent code with every symbol
 hidden, floating-point contraction off and no window system (no X11, OpenGL, GLES or Direct3D). `scripts/library.sh`
-links the core's sources into one shared library that exports the ABI's 38 functions alone
+links the core's sources into one shared library that exports the ABI's 39 functions alone
 (`CAD_API`, and each platform's linker list): OCCT, the C++ runtime (linked statically) and everything else are local
 to it, so it lives in a process that loads another OCCT, as cad's engine does. On Linux it needs only the C library,
 its maths library and zlib (with zlib compiled in, as every published wheel's is, not zlib: "The wheels"). Measured
 on Linux x86-64 (GCC 13): OCCT's native build takes about 20 minutes on four cores, the library's link under a
-minute; the library is 29.9 MB stripped, and `nm -D` lists the 38 `cad_*`
+minute; the library is 29.9 MB stripped, and `nm -D` lists the 39 `cad_*`
 functions and no other.
 
 The ABI's lengths are 32 bits, so an input past 4 GiB is refused before it is given (`cad._libcad.open`, the page's
@@ -724,6 +725,7 @@ cad._libcad.library()        # the native library's path, None in a checkout bef
 doc = cad._libcad.open(data, format="xbf" | "step", stem="")      # raises cad._libcad.Refused(the core's line)
 part = cad._libcad.open_shape(doc.shape_bytes(i))   # one part's shape bytes by themselves: part 0, no structure, no export
 doc.structure(); doc.shape_bytes(i); doc.mesh(i); doc.unmeshed(i); doc.fact(i, "face" | "edge" | "vertex", ordinal)
+doc.mesh_within(i, tolerance=0.02, angle=None)   # a part meshed at an export's own tolerance and angle, never kept
 doc.elements(i); doc.measure(i); doc.export("step" | "stl" | "3mf" | "glb"); doc.close()   # or with
 doc.xbf(release="")       # an opened STEP's .xbf, as `cad export FILE.step OUT.xbf` writes it
 cad._libcad.render(scene, payloads)   # a still: the scene's JSON and its payloads end to end (include/libcad.h, cad_render)

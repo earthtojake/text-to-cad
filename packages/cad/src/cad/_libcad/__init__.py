@@ -128,7 +128,7 @@ def _core() -> ctypes.CDLL:
                                  "cad_xbf", "cad_zip", "cad_give_mesh", "cad_occt_version", "cad_part_give",
                                  "cad_parts_lacking", "cad_parts_keep", "cad_open_parts", "cad_canonical",
                                  "cad_part_give_canonical", "cad_parts_lacking_canonical", "cad_parts_keep_canonical",
-                                 "cad_xbf_parts")
+                                 "cad_xbf_parts", "cad_mesh_within")
                if not hasattr(lib, name)]
     if _TREE is not None and lacking:
         _failed = _stale(found, f"lacks {', '.join(lacking)}, which ABI {ABI} declares")
@@ -150,6 +150,8 @@ def _core() -> ctypes.CDLL:
     for name in _PARTS:
         getattr(lib, name).argtypes = [ctypes.c_int32, ctypes.c_int32, u32p]
     lib.cad_fact.argtypes = [ctypes.c_int32, ctypes.c_int32, ctypes.c_int32, ctypes.c_int32, u32p]
+    lib.cad_mesh_within.argtypes = [ctypes.c_int32, ctypes.c_int32, ctypes.c_double, ctypes.c_double, u32p]
+    lib.cad_mesh_within.restype = ctypes.c_void_p
     for name in (*_EXPORTS.values(), "cad_drawing"):
         getattr(lib, name).argtypes = [ctypes.c_int32, u32p]
     lib.cad_render.argtypes = [ctypes.c_char_p, ctypes.c_uint32, ctypes.c_char_p, ctypes.c_uint32, u32p]
@@ -428,7 +430,7 @@ class Document:
         self._handle = handle
         self._closer = weakref.finalize(self, lib.cad_close, handle)
 
-    def _answer(self, name: str, *args: int) -> bytes:
+    def _answer(self, name: str, *args: float) -> bytes:
         if not self._closer.alive:
             raise Refused("the document is closed")
         size = ctypes.c_uint32()
@@ -451,6 +453,12 @@ class Document:
     def mesh(self, part: int) -> bytes:
         """A part's mesh, an XBM2 buffer, at cad's tessellation."""
         return self._answer("cad_mesh", _int32(part, "a part"))
+
+    def mesh_within(self, part: int, tolerance: float | None = None, angle: float | None = None) -> bytes:
+        """A part's mesh, an XBM2 buffer, at an export's own ``tolerance`` (mm) and ``angle`` (degrees), each a ceiling
+        on cad's own (None for cad's): ``mesh.mesh_shape(shape_bytes, tolerance=, angle=)``, made for this call alone
+        (include/libcad.h, cad_mesh_within). A face it leaves without triangles has none in the buffer's face table."""
+        return self._answer("cad_mesh_within", _int32(part, "a part"), float(tolerance or 0.0), float(angle or 0.0))
 
     def unmeshed(self, part: int) -> bytes:
         """The faces a part's mesh leaves without triangles, JSON: each ordinal (as text) with what the mesher and the
