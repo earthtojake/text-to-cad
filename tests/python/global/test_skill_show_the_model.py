@@ -40,11 +40,13 @@ class ShowTheModelTest(unittest.TestCase):
         self.assertIn("open the page there yourself", text)
         self.assertIn("3. Neither, and the person is at this computer: give them the link", text)
         # A person not at this computer (a cloud sandbox's, or one on a phone) opens no link of its: the model is
-        # shared, and the share's view link given, again after each change, the first share agreed to first.
-        self.assertIn("4. They are not (you run in a cloud sandbox, or they are on a phone): share it, `cad share FILE`",
-                      text)
-        self.assertIn("share it again after each change", text)
-        self.assertIn("run it again with\n   `--yes` once they have", text)
+        # pushed and shared, and the share's view link given, again after each change, the first share agreed to
+        # first. A board, a schematic and a robot description are refused by `cad push`: the section says so.
+        self.assertIn("4. They are not (you run in a cloud sandbox, or they are on a phone): share it, `cad push FILE "
+                      "--share`\n   (a model's `.xbf`) or `cad run --share SCRIPT.py`", text)
+        self.assertIn("share it\n   again after each change", text)
+        self.assertIn("run it again with `--yes` once they have", text)
+        self.assertIn("A board, a schematic or a robot\n   description is not shared from `cad`", text)
         self.assertIn("The page follows every run", text)
         self.assertRegex(text, r"`cad viewer")
         # Of the app's tools, only `cad_show` is named, and outside the section only beside `cad viewer` or as a
