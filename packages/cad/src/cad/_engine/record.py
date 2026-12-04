@@ -374,6 +374,27 @@ def admit(key: str, *, cap: int | None = None, now: float | None = None, kind: s
         return Admit(victim)
 
 
+def room(key: str, *, cap: int | None = None, now: float | None = None, kind: str = READERS) -> bool:
+    """Whether the member ``key`` of ``kind`` may start where nothing must make way for it, decided under
+    ``registry.lock``: where none of that key is alive or starting and the live members are under the cap
+    (``reader_cap``, unless ``cap`` says), its folder made, as ``admit`` makes it, and True; else nothing changes and
+    False. Never asks another to retire: what a build starts behind its answer (``giving``) takes only free room."""
+    cap = (worker_cap() if kind == WORKERS else reader_cap()) if cap is None else cap
+    now = time.time() if now is None else now
+    own = entry(key, kind)
+    with _registry():
+        if own.folder.exists():
+            if _alive(own, now):
+                return False
+            _remove(own)
+        live = [item for item in entries(kind) if item.key != key and not _retiring(item) and _alive(item, now)]
+        if len(live) >= cap:
+            return False
+        own.folder.mkdir(parents=True, exist_ok=True, mode=0o700)
+        os.utime(own.folder)  # starting from now (``STARTING_SECONDS``)
+        return True
+
+
 # --- memory -------------------------------------------------------------------------------------------------
 
 

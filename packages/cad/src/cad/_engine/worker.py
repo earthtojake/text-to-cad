@@ -32,7 +32,12 @@ or ``busy`` while a build runs or waits) is answered ``{"failed", "code", "hint"
 
 A worker builds and answers no read: a still, an inspection, an element's facts or an export of a document its build
 wrote is its file's, read by that file's reader (``cad._engine.readers``), and any other request is answered
-``{"failed": "unknown request ..."}``.
+``{"failed": "unknown request ..."}``. Once a build is answered, each document it wrote is handed on to its file's
+reader, started where none is alive and there is room (``giving``: the description libcad saved it of and the parts
+the reader lacks), on a thread of its own, so the reader holds the new version with no file read and no build waits
+on it; its state says what came of each (``handed``). Then, on another thread, at the lowest priority and only while
+no build or preview runs or waits, it writes what a page reads of that version where the viewer's store answers it:
+the mesh of each part the build made new, and the document's structure (``giving.Writer``; its state's ``pieces``).
 
 A build runs with the cyclic collector off, and the worker collects once it is idle: the memo
 keeps every live result of the last builds, millions of objects, and a full collection walks
@@ -743,6 +748,7 @@ class Serving:
     worker** for the requests and the record it keeps."""
 
     def __init__(self, held: Any, key: str, script: str) -> None:
+        from cad._engine.giving import Giver
         from cad._engine.previewing import Book
         from cad._engine.previous import version
 
@@ -769,7 +775,11 @@ class Serving:
         self.said_cache: str | None = None
         self.state: dict[str, Any] = {"state": "starting", "lastUsed": time.time(), "rssMb": None,
                                       "kernelLoaded": False, "progress": None, "outcome": None, "builds": 0,
-                                      "queued": 0, "documents": {}, "parameters": {}, "overMemory": False}
+                                      "queued": 0, "documents": {}, "parameters": {}, "overMemory": False,
+                                      "handed": {}, "pieces": {}}
+        # What its builds wrote, handed on to each file's reader once the run is answered, and what a page reads of
+        # it written while the worker is idle (``giving``).
+        self.giver = Giver(self.handed, self.wrote, self.idle_now)
 
     # --- its state ------------------------------------------------------------------------------------------
 
@@ -934,11 +944,34 @@ class Serving:
             except ParameterRefused as refused:
                 send({"failed": str(refused), "code": refused.code, "hint": refused.hint})
 
+    def handed(self, row: Any, outcome: str) -> None:
+        """What came of handing a document on (``giving``), in its state's ``handed``: by file, the version and the
+        outcome."""
+        with self.lock:
+            handed = dict(self.state.get("handed") or {})
+        handed[row.path] = {"version": row.version, "outcome": outcome}
+        self.set(handed=handed)
+
+    def wrote(self, row: Any, did: dict[str, Any]) -> None:
+        """What was written for a page of a version handed on (``giving.Writer``), in its state's ``pieces``: by file,
+        the version, how many parts it meshed and the structure's name (None for none)."""
+        with self.lock:
+            pieces = dict(self.state.get("pieces") or {})
+        pieces[row.path] = {"version": row.version, **did}
+        self.set(pieces=pieces)
+
+    def idle_now(self) -> bool:
+        """Whether no build or preview runs or waits."""
+        with self.lock:
+            return not self.busy and self.builds_waiting == 0 and not self.waiting and self.jobs.empty()
+
     def retire(self) -> None:
-        """Asked to go: no request taken from now on, the door closed, and the worker gone once the line is done."""
+        """Asked to go: no request taken from now on, the door closed, nothing more handed on, and the worker gone
+        once the line is done."""
         if self.retiring.is_set():
             return
         self.retiring.set()
+        self.giver.stop()
         self.set(state="retiring")
         if self.door is not None:
             self.door.close()
@@ -1040,6 +1073,14 @@ class Serving:
                  documents=self.book.documents(), parameters=self.book.parameters(), builds=self.built)
         self.drain()
         send(answer)
+        from cad._engine import document, giving
+
+        made = document.fresh()  # the parts this build gave libcad first
+        if "done" in answer and not self.retiring.is_set():
+            try:
+                self.giver.give(giving.rows(reports, made))
+            except Exception:  # noqa: BLE001 - a document not handed on is read from its file
+                traceback.print_exc()
         try:
             from cad._engine import api
 
@@ -1079,6 +1120,9 @@ class Serving:
             send({"failed": "".join(traceback.format_exception(type(error), error, error.__traceback__))})
         finally:
             self.busy = False
+            from cad._engine import document
+
+            document.fresh()  # a preview's parts are handed on to nobody
             self.set(state=RETIRING if self.retiring.is_set() else "idle", lastUsed=time.time())
 
     # --- idle ------------------------------------------------------------------------------------------------
@@ -1089,8 +1133,10 @@ class Serving:
         return goes(self, pressure)
 
     def leave(self) -> None:
-        """Gone: no request taken, what is in the line answered, and the entry let go (its folder removed)."""
+        """Gone: no request taken, what is in the line answered, nothing more handed on, and the entry let go (its
+        folder removed)."""
         self.retiring.set()
+        self.giver.stop()
         self.set(state=RETIRING)
         if self.door is not None:
             self.door.close()
@@ -1182,8 +1228,9 @@ def serve(key: str, script: str) -> int:
     unwatched, shed for memory, or past its memory ceiling. Each build and preview runs in one line, in the order
     asked; a ``state``, a ``parameters``, a ``where`` and a ``retire`` are answered at once, during a build too."""
     os.environ["CAD_IN_WORKER"] = "1"
-    from cad._engine import door, record
+    from cad._engine import document, door, record
 
+    document.note_fresh()  # the parts each build makes, handed on to its files' readers (``giving``)
     held = record.claim(key)
     if held is None:
         return 0  # another start took it: that one answers

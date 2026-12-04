@@ -586,6 +586,76 @@ async function diskReadGate(fixture) {
   }
 }
 
+// The built gate's script: a model of two parts no other gate's document holds.
+const STAND = `import build123d as bd
+from cad import xbf
+
+
+@xbf("stand.xbf")
+def stand():
+    post = bd.Cylinder(3.7, 31)
+    post.label = "post"
+    foot = bd.Pos(0, 0, -17.5) * bd.Box(22.2, 22.2, 4)
+    foot.label = "foot"
+    return bd.Compound(children=[post, foot], label="stand")
+
+
+if __name__ == "__main__":
+    stand()
+`;
+
+/**
+ * A model a run built is read from the disk alone, by a browser that holds nothing of it and after no other page:
+ * behind its run's answer, the script's worker writes the mesh of each part its build made and the document's
+ * structure where the viewer's store answers a page (`POST /api/derived`, by the page's own names), so the page asks
+ * for no file, opens nothing in its view core and meshes nothing.
+ */
+async function builtGate() {
+  const folder = path.join(root, ".built");
+  fs.mkdirSync(folder, { recursive: true });
+  fs.writeFileSync(path.join(folder, "stand.py"), STAND);
+  execFileSync(args.python, ["-m", "cad._cli", "run", "stand.py"], { cwd: folder, encoding: "utf8", timeout: 300_000, stdio: "pipe" });
+  const base = args.url.replace(/\/$/, "");
+  const asking = await newPage();
+  try {
+    const producer = (await (await asking.page.request.get(`${base}/libcad/manifest.json`, { headers: { Connection: "close" } })).json()).module.sha256;
+    // The name a page asks for the structure by: its format, the state the engine's read says the file is in, its stem.
+    const { id: doc } = await (await asking.page.request.get(`${base}/api/documents?path=${encodeURIComponent(path.join(folder, "stand.xbf"))}`, { headers: { Connection: "close" } })).json();
+    const read = await (await asking.page.request.get(`${base}/api/documents/${doc}`, { headers: { Connection: "close" } })).json();
+    const id = `xbf:${read.files[0].version}:stand`;
+    // The structure is written after the meshes: once the store answers it, the worker has written both.
+    for (const end = Date.now() + 60_000; ;) {
+      const answer = await asking.page.request.post(`${base}/api/derived`, { headers: { Connection: "close", "content-type": "application/json", "x-cad-viewer": "1" },
+        data: JSON.stringify({ producer, kind: "structure", ids: [id] }) });
+      const body = await answer.body();
+      if (answer.ok() && body.length > 4 && body.readUInt32LE(0) === body.length - 4) break;
+      if (Date.now() > end) throw new Error("built: timed out waiting for the structure the run's worker writes");
+      await new Promise(resolve => setTimeout(resolve, 100));
+    }
+  } finally {
+    await asking.context.close();
+  }
+  const { context, page, errors } = await newPage();
+  const asked = { files: 0 };
+  page.on("request", (request) => { if (/\/api\/documents\/[^/]+\/file$/.test(new URL(request.url()).pathname)) asked.files += 1; });
+  try {
+    await openFile(page, path.join(".built", "stand.xbf"));
+    const load = await page.evaluate(() => {
+      const l = window.__cadXbfLoad;
+      return l && { derived: l.derived.length, cached: l.cached.length, from: l.from, structureFrom: l.structureFrom, opened: l.opened,
+        sourceBytes: l.sourceBytes, meshes: l.core.stats.meshes, opens: l.core.stats.opened };
+    });
+    if (!load || asked.files || load.opened || load.opens || load.sourceBytes || load.derived || load.meshes
+      || load.structureFrom !== "disk" || load.from.disk !== 2 || load.cached !== 2) {
+      failures.push(`built: a model a run built was not read from the disk alone: ${JSON.stringify({ load, asked })}`);
+    }
+    if (errors.length) failures.push(`built: ${errors.join(" | ")}`);
+  } finally {
+    await context.close();
+  }
+  console.log("  built: a model a run built read from the structure and meshes its worker wrote, no file asked for");
+}
+
 /**
  * A drawing is read in the page as a kernel document is: the engine is asked for its read and its file alone (`file`)
  * and answers no `drawing`; the view core draws it the first time, and the same drawing opened again in another page of
@@ -2404,6 +2474,7 @@ const gates = [
   ["robot-reach", robotReachGate, ["url", "dir"]],
   ["local", localDxfGate, ["url", "dir"]],
   ["live", liveGate, ["url", "dir", "python"]],
+  ["built", builtGate, ["url", "dir", "python"]],
 ];
 
 if (args.only && !gates.some(([name]) => name === args.only)) fail(`unknown --only gate: ${args.only} (${gates.map(([name]) => name).join(", ")})`);

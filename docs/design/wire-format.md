@@ -131,8 +131,10 @@ module's own folder, named by its SHA-256. A mesh is kept by what decides its by
 cad's wheel carries keeps it in the one folder every install on the computer whose module meshes the same bytes
 shares, whatever its release; a page of any other build (a checkout's) in its module's folder. A mesh is looked for
 first among the ones this install's own reader kept (what a still, an export or an inspection meshed), by the part's
-geometry key at the reader's tessellation, so a page meshes no part a command meshed; those are read here and never
-written. `cad cache prune` holds the pages' folders and the reader's to one size together, the least recently used
+geometry key at the reader's tessellation, so a page meshes no part a command meshed, nor one a script's worker
+meshed behind its run; and a structure first among the ones a script's worker wrote there of each `.xbf` its run
+wrote (`structure/xbf:<the file's state>:<its stem>`, [workers.md](workers.md) **What a page reads of a run's
+document**), so a page that opens a model a run built derives nothing; those are read here and never written. `cad cache prune` holds the pages' folders and the reader's to one size together, the least recently used
 first, and removes any other reader's.
 
 **The home.** The home shows one place at a time beside the projects, and reads it in one request

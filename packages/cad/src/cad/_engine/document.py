@@ -476,6 +476,10 @@ def _libcad() -> Any:
 # last: a shape a build or an export names again is neither written nor given again.
 _PART_KEYS: OrderedDict = OrderedDict()
 _PART_KEYS_HELD = 1 << 12
+# Where a process notes them (``note_fresh``: a script's worker), the bytes each part given to libcad since the last
+# ``fresh()`` was written in, by its key: the parts new to the process since then, which its worker hands on once the
+# run is answered (``giving``). None: not noted.
+_FRESH: dict[str, bytes] | None = None
 
 
 def part_key(shape: Any) -> str:
@@ -489,11 +493,31 @@ def part_key(shape: Any) -> str:
         return found[1]
     from cad._engine.mesh import _write
 
-    made = _libcad().part_give(_write(shape), canonical=True)
+    written = _write(shape)
+    made = _libcad().part_give(written, canonical=True)
     _PART_KEYS[key] = (shape, made)
+    if _FRESH is not None:
+        _FRESH.setdefault(made, written)
     while len(_PART_KEYS) > _PART_KEYS_HELD:
         _PART_KEYS.popitem(last=False)
     return made
+
+
+def note_fresh() -> None:
+    """The parts given to libcad here noted from now on, with the bytes each was written in (``fresh``)."""
+    global _FRESH
+    if _FRESH is None:
+        _FRESH = {}
+
+
+def fresh() -> dict[str, bytes]:
+    """The parts given to libcad here since the last call, where they are noted (``note_fresh``): the bytes each was
+    written in, by its key, the caller's from now on. Empty where none are noted."""
+    global _FRESH
+    if _FRESH is None:
+        return {}
+    found, _FRESH = _FRESH, {}
+    return found
 
 
 def keep_parts(keys: Iterable[str]) -> None:
@@ -522,12 +546,18 @@ def given(tree: Tree, stem: str) -> dict[str, Any]:
     return description
 
 
-def saved_bytes(tree: Tree, stem: str, remade: list[int] | None = None) -> bytes:
+def saved_bytes(tree: Tree, stem: str, remade: list[int] | None = None,
+                described: list[tuple[bytes, list[str]]] | None = None) -> bytes:
     """The ``.xbf`` of a tree whose parts are named, as libcad saves it of the tree's description and its parts
     (``given``, ``cad._libcad.xbf_parts``). libcad keeps the document a description of ``stem`` made, and patches it to
     the next description of it; ``remade``, where given, is told how many prototypes' labels the save made (every one
-    where it made it whole)."""
-    return _libcad().xbf_parts(given(tree, stem), remade)
+    where it made it whole); ``described``, where given, the description's JSON as libcad took it (what a document's
+    reader opens the same document of, ``cad._libcad.open_parts``) and the keys of the parts it names, once each."""
+    description = given(tree, stem)
+    text = json.dumps(description, separators=(",", ":"), allow_nan=False).encode("utf-8")
+    if described is not None:
+        described.append((text, list(dict.fromkeys(entry["part"] for entry in description["order"] if "part" in entry))))
+    return _libcad().xbf_parts(text, remade)
 
 
 def part_bytes(shape: Any, writer: str | None) -> bytes:
@@ -1338,7 +1368,9 @@ def _upgrade(doc: Any, name: str, writer: str) -> Any:
     finally:
         # Nothing of the document read is kept: its shapes were keyed for this save alone.
         for part in tree.parts:
-            _PART_KEYS.pop((part.shape.TShape(), part.shape.Orientation()), None)
+            found = _PART_KEYS.pop((part.shape.TShape(), part.shape.Orientation()), None)
+            if found is not None and _FRESH is not None:
+                _FRESH.pop(found[1], None)
     done = read_bytes(data, name)
     found = _WRITTEN.match(writer)
     release = _RELEASE.match(writer, found.end()) if found else None

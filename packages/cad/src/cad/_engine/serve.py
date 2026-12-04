@@ -499,7 +499,7 @@ def reachable_host(host: str) -> str:
 def _closed(structure: dict[str, Any], path: Path, data: bytes | None = None) -> dict[str, Any]:
     """An ``.xbf``'s structure with the build closure its file holds (``previous.scan``: its head alone), as a model's
     document served by its worker carries it: a model's ``.xbf`` no worker holds says what built it. ``data``: the
-    document's bytes where they are in memory (the file's as read, or a document's given from memory), their head
+    document's bytes where they are in memory (the file's as read), their head
     read in place of the file's."""
     if path.suffix.lower() != ".xbf" or structure.get("closure") is not None:
         return structure

@@ -85,7 +85,9 @@ A document also opens with no file: from a description of it and its parts, each
 key (`cad_part_give`, `cad_parts_lacking`, `cad_parts_keep`, `cad_open_parts`; `src/occt/parts.cpp`,
 `src/occt/description.cpp`). It is for a host that builds a model again and again, as cad's engine does: a new version
 names mostly the parts the last one named, so it hands over the few that changed and the description, and nothing is
-written to a file and read back. The document answers every call as the document opened from the `.xbf` the engine
+written to a file and read back. cad's engine opens one so in a document's reader, which a script's worker hands each
+`.xbf` its build wrote on to (`packages/cad/src/cad/_engine/giving.py`, `reading.py`): the reader gives the parts of
+the version it holds, the worker the ones it lacks. The document answers every call as the document opened from the `.xbf` the engine
 saves of the same build answers it, byte for byte: its structure, each part's shape bytes, mesh, unmeshed faces, facts,
 table and measures, and its STEP, STL, 3MF and GLB. Under the canonical rule it is saved as the build's
 `.xbf` too ("Two rules for a part's key"); under the other it is not written, like the file it answers for.

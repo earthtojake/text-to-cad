@@ -28,7 +28,7 @@ import time
 from pathlib import Path
 from typing import Any
 
-__all__ = ["draw_each", "measure_part", "mesh_parts", "meshed_structure", "read_shapes"]
+__all__ = ["draw_each", "measure_part", "mesh_parts", "meshed_structure", "parts_structure", "read_shapes"]
 
 DOCUMENTS = (".xbf", ".step", ".stp")
 DRAWING = ".dxf"
@@ -91,11 +91,12 @@ def read_shapes(where: Path, data: bytes, digest: str, state: tuple[str, int]) -
     return structure, shapes
 
 
-def open_shapes(where: Path, data: bytes, digest: str, state: tuple[str, int]) -> tuple[dict[str, Any], dict[str, bytes], Any]:
+def open_shapes(where: Path, data: bytes, digest: str, state: tuple[str, int],
+                fetch: bool = True) -> tuple[dict[str, Any], dict[str, Any], Any]:
     """``read_shapes``, with the document libcad read left open (``cad._libcad.Document``, the caller's to close): what
     an export writes from without reading the file again. Read from ``data`` alone, an ``.xbf``'s build closure with
-    it (its head's): no file is opened, so ``data`` may be a document's bytes given from memory (``Kept.take``),
-    ``where`` naming it."""
+    it (its head's): no file is opened. Not ``fetch``: each part's index in the document by its key, in place of its
+    shape bytes, which the open document holds (``kept.Shapes``)."""
     import cad._libcad
 
     from cad._engine import serve
@@ -105,7 +106,10 @@ def open_shapes(where: Path, data: bytes, digest: str, state: tuple[str, int]) -
         doc = cad._libcad.open(data, format="step" if step else "xbf", stem=where.stem)
         try:
             found = json.loads(doc.structure())
-            shapes = {p["key"]: doc.shape_bytes(p["index"]) for p in found["prototypes"]}
+            shapes: dict[str, Any] = {}
+            for prototype in found["prototypes"]:
+                if prototype["key"] not in shapes:
+                    shapes[prototype["key"]] = doc.shape_bytes(prototype["index"]) if fetch else prototype["index"]
         except BaseException:
             doc.close()
             raise
@@ -120,14 +124,29 @@ def open_shapes(where: Path, data: bytes, digest: str, state: tuple[str, int]) -
     return structure, shapes, doc
 
 
-def mesh_parts(where: Path, shapes: dict[str, bytes]) -> dict[str, tuple[bytes, dict[str, str]]]:
+def parts_structure(where: Path, document: Any, version: str, closure: str | None) -> dict[str, Any]:
+    """The structure, as a page reads it, of ``document``: one libcad opened of a description and its parts
+    (``cad._libcad.open_parts``) for the ``.xbf`` at ``where`` in the state ``version``, made as a file's is
+    (``open_shapes``), its build closure the description's (``closure``, its text) where a file's is its head's."""
+    from cad._engine import serve
+
+    structure = serve._as_loaded(json.loads(document.structure()), where, (version, 0))
+    return {**structure, "closure": json.loads(closure) if closure else None}
+
+
+def mesh_parts(where: Path, shapes: dict[str, bytes],
+               kept: Any = None) -> dict[str, tuple[bytes, dict[str, str]]]:
     """Each of ``shapes`` (a part's shape bytes, by key) meshed by libcad, at once on threads (each part's mesh the
-    same bytes alone or not): its mesh and the faces its mesher left without triangles, by key. A part libcad
-    refuses is refused in its words, the file at ``where`` named."""
+    same bytes alone or not): its mesh and the faces its mesher left without triangles, by key; or, where ``kept``
+    (a key's mesh kept elsewhere, or None) finds it as its turn comes, that. A part libcad refuses is refused in its
+    words, the file at ``where`` named."""
     import cad._libcad
 
-    def meshed(shape: bytes) -> tuple[bytes, dict[str, str]]:
-        with cad._libcad.open_shape(shape) as part:  # a part of its own: parts are meshed at once, a document's in turn
+    def meshed(key: str) -> tuple[bytes, dict[str, str]]:
+        found = kept(key) if kept is not None else None
+        if found is not None:
+            return found
+        with cad._libcad.open_shape(shapes[key]) as part:  # a part of its own: parts are meshed at once, a document's in turn
             return part.mesh(0), json.loads(part.unmeshed(0))
 
     keys = list(shapes)
@@ -135,7 +154,7 @@ def mesh_parts(where: Path, shapes: dict[str, bytes]) -> dict[str, tuple[bytes, 
         return {}
     try:
         with concurrent.futures.ThreadPoolExecutor(max(1, min(len(keys), os.cpu_count() or 1))) as threads:
-            return dict(zip(keys, threads.map(meshed, [shapes[key] for key in keys])))
+            return dict(zip(keys, threads.map(meshed, keys)))
     except cad._libcad.Refused as error:
         raise _refused(f"{where.name}: {error}") from None
 

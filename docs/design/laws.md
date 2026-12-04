@@ -262,8 +262,8 @@ renumbers the list and every citation in the same change.
     *Pressure-test*: with every integration's environment made, and every request refused, then
     hanging, start the viewer, open a view, call each tool, and run a build, a snapshot and each
     integration's operation: each works, and nothing waits on a request.
-18. **Connected means warm.** *Models.* A document a page watches keeps its worker, and no timer retires
-    it; an unwatched worker exits after 20 idle minutes. Memory retires a watched one only when no other is
+18. **Connected means warm.** *Models.* A document a page watches keeps its worker, and its file's reader
+    where one is alive, and no timer retires either; an unwatched worker exits after 20 idle minutes. Memory retires a watched one only when no other is
     left; the worker-count cap is exceeded rather than retire one. A worker outlives the script that started
     it, and a page closing never stops one (the design page **The workers and the viewer**, **A script's
     worker**).
@@ -275,7 +275,8 @@ renumbers the list and every citation in the same change.
     the command that asked, never in the viewer. A document's file (an `.xbf`, a STEP) is read for a still, an
     inspection or an export at the default mesh by its reader, one process per file and no kernel, else by the
     command that asked; never by a build's
-    worker. An id is found from its path alone (the design page **Architecture**, **Starting and updating** and **The
+    worker, which hands each `.xbf` its build wrote on to that file's reader once the run is answered, starting it where
+    none runs and there is room. An id is found from its path alone (the design page **Architecture**, **Starting and updating** and **The
     workers and the viewer**).
 20. **Operations on documents are the verbs the CLI exposes; process control is the CLI's alone.**
     *Every document.* What is done to a document is a verb, one function of the library's root
@@ -292,8 +293,9 @@ renumbers the list and every citation in the same change.
     the engine's, sends the model's `.xbf` alone, as its last run made it, and of the script and modules its
     build closure names reads only their times, to say those modified since that `.xbf` was written (or since
     the model's last run in its worker, where that is later: a run that takes the `.xbf` whole writes nothing),
-    naming the run that makes the model again. A file document is the disk by definition and is read again when
-    its bytes change. A project's page lists its folder, which is the disk's too, and reads no file of it.
+    naming the run that makes the model again. A worker pushes each document its run wrote on to its file's
+    reader, which takes it only as the version its file is. A file document is the disk by definition and is
+    read again when its bytes change. A project's page lists its folder, which is the disk's too, and reads no file of it.
     *Pressure-test*: build a model, then edit its script, its modules and the files its bodies read
     without running it: every page, command and tool answers as before the edit, and no worker has opened
     a file of the model's code since its run, but a page's preview, which reads the script and refuses

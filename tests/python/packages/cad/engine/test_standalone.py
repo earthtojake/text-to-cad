@@ -33,10 +33,13 @@ LIBRARIES = {"OCP", "build123d", "bd_materials", "threejs_materials", "numpy", "
 # (``serve.py``'s jobs, in those processes alone), a file's still is read, meshed and drawn by in software
 # (``render/stills.py``, ``render/core.py``), a verb's default STEP, STL, 3MF and GLB are written by (``api.py``), and
 # a mesh file is written as another by (``export/__init__.py``), a 3MF is zipped by, whichever writes it
-# (``export/threemf.py``), and a build's parts are keyed and its ``.xbf`` saved by (``document.py``).
+# (``export/threemf.py``), a build's parts are keyed and its ``.xbf`` saved by (``document.py``), and a version a
+# build wrote is handed to its file's reader in the parts' canonical form, meshed and opened for its structure by
+# (``giving.py``) and taken at that reader's door by (``reading.py``).
 BESIDES = {"export/dxf.py": {"ezdxf"}, "serve.py": {"cad._libcad"}, "render/stills.py": {"cad._libcad"},
            "render/core.py": {"cad._libcad"}, "api.py": {"cad._libcad"}, "export/__init__.py": {"cad._libcad"},
-           "export/threemf.py": {"cad._libcad"}, "document.py": {"cad._libcad"}}
+           "export/threemf.py": {"cad._libcad"}, "document.py": {"cad._libcad"}, "giving.py": {"cad._libcad"},
+           "reading.py": {"cad._libcad"}}
 
 
 def library_files() -> list[Path]:

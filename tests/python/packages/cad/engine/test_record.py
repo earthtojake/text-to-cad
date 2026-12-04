@@ -1,7 +1,7 @@
 """The record (``cad._engine.record``): its atomic files, liveness by a held lock and the sweep of the dead, the
-count rule's admission (in one process, and two processes admitting at once), the memory rule's order, leases
-by their age, and the id -> path list. Every record is a temporary folder of the test's own
-(``CAD_RUNTIME_DIR``, its state and cache folders beside it)."""
+count rule's admission (in one process, and two processes admitting at once) and its room, taken where nothing
+need make way, the memory rule's order, leases by their age, and the id -> path list. Every record is a temporary
+folder of the test's own (``CAD_RUNTIME_DIR``, its state and cache folders beside it)."""
 
 from __future__ import annotations
 
@@ -144,6 +144,26 @@ class Count(RecordCase):
         self.worker("2" * 16, state="previewing")
         self.assertEqual(record.admit("3" * 16, cap=2), record.Admit(None, over=True))
         self.assertFalse(any((each.folder / record.RETIRING).exists() for each in record.entries()))
+
+    def reader(self, key: str, last_used: float = 0.0) -> record.Held:
+        """A live, idle reader of this process's: its entry claimed, its state written."""
+        held = record.claim(key, record.READERS)
+        assert held is not None
+        self.addCleanup(held.handle.close)
+        held.write(record.STATE, {"state": "idle", "lastUsed": last_used})
+        return held
+
+    def test_room_below_the_cap_makes_the_folder_and_at_the_cap_retires_none_and_changes_nothing(self) -> None:
+        self.reader("1" * 16, last_used=1)
+        self.assertTrue(record.room("2" * 16, cap=2))
+        self.assertTrue((places.readers_dir() / ("2" * 16)).is_dir(), "its folder is made: it counts as starting")
+        self.assertFalse(record.room("2" * 16, cap=8), "one of its key is starting")
+        self.assertFalse(record.room("3" * 16, cap=2), "the one alive and the one starting fill the cap")
+        self.assertFalse((places.readers_dir() / ("3" * 16)).exists())
+        self.assertFalse(any((each.folder / record.RETIRING).exists() for each in record.entries(record.READERS)),
+                         "no idle reader is asked to make way")
+        admitted = record.admit("3" * 16, cap=2, kind=record.READERS)
+        self.assertEqual(admitted.retire, record.entry("1" * 16, record.READERS), "where an admission retires the idle one")
 
     def test_the_cap_is_the_variable_else_the_cores(self) -> None:
         with mock.patch.dict(os.environ, {"CAD_WORKERS": "3"}):

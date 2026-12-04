@@ -1,7 +1,7 @@
 """The models the viewer shows live, read from the record a real script's worker keeps (``engine.live``): a
 document a live worker lists is that worker's -- its file, its state and its parameters asked of it, a look at
-other values built by it, a page's watch a lease on it -- and once the worker is gone the same id is its file
-alone, with nothing to ask and no parameters to show. The viewer reads no build from the record: a build that
+other values built by it, a page's watch a lease on it and on its file's reader -- and once the worker is gone the
+same id is its file alone, with nothing to ask and no parameters to show. The viewer reads no build from the record: a build that
 fails leaves the document's file as the last good build wrote it, and that file is all its page follows."""
 
 from __future__ import annotations
@@ -75,16 +75,25 @@ class LiveModelsTest(WorkerCase):
         rows = live.parameters(ident)
         self.assertEqual([(row["name"], row["value"]) for row in rows["rows"]], [("width", 10.0)])
 
-        # A page's watch is a lease on the worker that holds the document, let go with the last watch.
+        # A page's watch is a lease on the worker that holds the document, and on its file's reader (the one the
+        # run started behind its answer), let go with the last watch.
+        from cad._engine import readers
+
+        self.addCleanup(readers.retire_all)
+        reader = record.entry(readers.key(xbf), record.READERS)
+        awaited(lambda: any(each.entry.key == reader.key for each in record.alive(kind=record.READERS)), 60.0,
+                "the reader the run started")
         live.watch(ident)
         live.watch(ident)
         [seen] = record.alive()
         lease = seen.entry.folder / record.WATCH / "viewer-test.lease"
+        read_lease = reader.folder / record.WATCH / "viewer-test.lease"
         self.assertTrue(lease.is_file() and seen.watched)
+        self.assertTrue(read_lease.is_file() and reader.watched())
         live.unwatch(ident)
-        self.assertTrue(lease.is_file(), "another page still watches it")
+        self.assertTrue(lease.is_file() and read_lease.is_file(), "another page still watches it")
         live.unwatch(ident)
-        self.assertFalse(lease.exists())
+        self.assertFalse(lease.exists() or read_lease.exists())
 
     def test_a_failed_build_leaves_the_file_its_page_shows_as_it_was(self) -> None:
         from cad._engine import api

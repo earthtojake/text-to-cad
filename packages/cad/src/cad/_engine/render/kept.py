@@ -8,15 +8,18 @@ nothing is read, or its bytes are those last read (their digest, taken only when
 parsed. A part's key names its geometry, so a part whose key it held already is not meshed again: its mesh is
 taken from memory (``meshes``: the process's one mesh cache, ``serve.MESHES``, unless another is given -- the
 kernel's mesher and libcad's make a part's mesh the same bytes, so whichever made it is the one), else from the parts kept on disk (``Parts``), and
-only the parts whose keys are new are meshed (``stills.mesh_parts``, at once on threads), then kept in both. The
+only the parts whose keys are new are meshed (``stills.mesh_parts``, at once on threads; one another process kept on
+disk meanwhile, as a script's worker meshes the parts its run made, is read as its turn comes), then kept in both. The
 stills' ``Held`` takes the version (``Held.hold``): the face groups of every part it shares with the last are kept,
 the new ones made. A STEP's keys are made from its bytes' digest, so a STEP changed is meshed whole. Each update says
 what it did and how long each stage took (``read``, ``key``, ``mesh``, ``scene``).
 
-**A document taken from memory** (``Kept.take``): the process that made a document gives its bytes as an ``.xbf``
-holds them, and the state they are held as, and libcad reads those, no file opened. It is held as a file's version
-is, by the same keys, the same meshes and the same scene, and it stands until another is taken: a look at it
-(``read``) reads nothing, whatever its path holds.
+**A version taken from parts** (``Kept.take``): the document libcad opened of a build's description and the parts
+given to it (``cad._libcad.open_parts``), which answers what the document read from the ``.xbf`` that build wrote
+answers, and the state of that file (``ids.stamp``) it is the version of. Nothing is read of the file. What it holds
+is carried by key: a part it held already keeps its shape bytes, its mesh, its facts and its face groups, and only the
+parts whose keys are new are pulled from the document (their shape bytes). It is held as the file's version is, and
+only while the file is in that state: a look at a file in another state (``read``) reads the file.
 
 An export takes the version's meshes alone (``Kept.mesh``), no scene made; a still after it meshes nothing.
 
@@ -24,7 +27,9 @@ An export takes the version's meshes alone (``Kept.mesh``), no scene made; a sti
 a file's still in the process that asks (``stills.draw_each``): the same picture, byte for byte.
 
 **Memory.** What it holds of a document is its read (each part's shape bytes and the structure), each part's mesh
-and the stills' face groups: about the file's size again in meshes. A still draws on the holder's own thread, and
+and the stills' face groups: about the file's size again in meshes. A holder that keeps its document open (a
+reader's) keeps no shape bytes of its own: each part's are asked of the document as they are needed (``Shapes``),
+libcad's copy the one held. A still draws on the holder's own thread, and
 libcad's renderer keeps the samples of the last frame that thread drew (8 bytes a sample, 8 samples a pixel: 120 MB
 at 1600x1200) for its next still, and the process keeps the look's light as the renderer made it (its cube map and
 baked texels, and the bytes it was read back from: about 40 MB); ``idle`` (or ``draw(..., release=True)``) ends the
@@ -48,12 +53,14 @@ import hashlib
 import json
 import os
 import struct
+import threading
 import time
 from collections import OrderedDict
+from collections.abc import Iterator, Mapping
 from pathlib import Path
 from typing import Any
 
-__all__ = ["Kept", "Parts"]
+__all__ = ["Kept", "Parts", "Shapes"]
 
 #: The part file's own format: a change to what it holds is another number, so no earlier one is read.
 FORMAT = 1
@@ -118,6 +125,19 @@ class Parts:
         except (struct.error, ValueError, TypeError, AttributeError):
             return None
 
+    def has(self, key: str) -> bool:
+        """Whether a file is kept for ``key``, in the cache folder or the spare one (not read: ``get`` checks it)."""
+        return any(folder is not None and self.path(key, folder).is_file() for folder in (self.folder, self.spare))
+
+    def drop(self, key: str) -> None:
+        """What is kept for ``key`` removed, where it is."""
+        for folder in (self.folder, self.spare):
+            if folder is not None:
+                try:
+                    self.path(key, folder).unlink()
+                except OSError:
+                    pass
+
     def put(self, key: str, buffer: bytes, unmeshed: dict[str, str]) -> bool:
         """Part ``key``'s mesh kept, written whole beside its place and moved over it: in the cache folder, else the
         spare one. False where neither can be written."""
@@ -170,14 +190,53 @@ def page_meshes(module: str, carried: str | None) -> str:
     return reader_folder(json.dumps(meshed_by("wasm")).encode("utf-8"))
 
 
+class Shapes(Mapping):
+    """Each part's shape bytes, by key, as the document libcad holds open answers them (``Document.shape_bytes``, of
+    each key's ``index``), fetched as they are asked for: libcad's one copy of them, none kept here. Closed with its
+    document (``close``, the holder's); a part asked of it then is none (a ``KeyError``), so a thread that reads it
+    while another lets the version go finds it gone, never a closed document."""
+
+    def __init__(self, document: Any, index: dict[str, int]) -> None:
+        self.document: Any = document
+        self.index = index
+        self.lock = threading.Lock()
+
+    def __getitem__(self, key: str) -> bytes:
+        at = self.index[key]
+        with self.lock:
+            if self.document is None:
+                raise KeyError(key)
+            return self.document.shape_bytes(at)
+
+    def __iter__(self) -> Iterator[str]:
+        return iter(self.index)
+
+    def __reversed__(self) -> Iterator[str]:
+        return reversed(self.index)
+
+    def __len__(self) -> int:
+        return len(self.index)
+
+    def __contains__(self, key: object) -> bool:
+        return key in self.index
+
+    def close(self) -> None:
+        with self.lock:
+            document, self.document = self.document, None
+        if document is not None:
+            document.close()
+
+
 class Kept:
     """The document at ``path`` held for reading (the module docstring): ``update`` takes the file's version now,
-    or the one given from memory (``take``),
+    or one taken from parts (``take``),
     ``draw`` draws stills of it, ``idle`` gives back what its stills allocated, ``close`` lets go of its scenes too. ``parts``: the parts kept on disk (``Parts``),
     or None for none; ``meshes``: the meshes in memory (a ``serve.MeshCache``; the process's own by default);
     ``prune``: the meshes of parts neither this version nor the one before holds dropped from them at each version (a
     holder's own cache, as a document's reader keeps it); ``open_document``: the document libcad read kept open for
-    ``export`` (a reader's), else closed once read. Not for two threads at once."""
+    ``export`` (a reader's), and each part's shape bytes asked of it as they are needed (``Shapes``: libcad's one copy
+    of them), else closed once read, each part's bytes kept here. Not for two threads at once, but for ``shapes``,
+    which another thread may read as it is (``Shapes``)."""
 
     def __init__(self, path: str | os.PathLike, *, parts: Parts | None = None, meshes: Any = None,
                  prune: bool = False, open_document: bool = False) -> None:
@@ -190,7 +249,8 @@ class Kept:
         self.prune = prune
         self.digest: str | None = None  # of the bytes last read
         self.version: str | None = None
-        self.taken = False  # whether what is held was given from memory (``take``): then no file is read
+        self.held_from: str | None = None  # how the version held came: ``file`` (``read``) or ``parts`` (``take``)
+        self.files_read = 0  # how often the file's bytes were read (``read``)
         self.read_structure: dict[str, Any] | None = None  # as a page reads it, before any part is meshed
         self.structure: dict[str, Any] | None = None  # the same, each part's unmeshed faces with it, once its scene is held
         # Each part's mesh and the faces its mesher left without triangles, by key, once the version is meshed.
@@ -199,7 +259,7 @@ class Kept:
         self.document: Any = None
         self.open_document = open_document  # whether ``document`` is kept: else each version's is closed once read
         self.given: dict[int, bool] = {}  # the parts of ``document`` given their meshes, by index
-        self.shapes: dict[str, bytes] = {}  # each part's shape bytes, by key
+        self.shapes: Mapping[str, bytes] = {}  # each part's shape bytes, by key (``Shapes`` with ``open_document``)
         self.before: set[str] = set()  # what the version before's meshes are kept by (``_kept_by``)
         self.kept_by: dict[str, str] = {}  # what each part's mesh is kept by, by its key, once found
         self.facts: OrderedDict[str, Any] = OrderedDict()  # each part's facts as a whole, by its geometry
@@ -217,8 +277,6 @@ class Kept:
         from cad._engine.render.stills import _readable
 
         _readable()
-        if self.taken:
-            return {"changed": False}  # given from memory: it stands until another is taken (``take``)
         clock = time.perf_counter()
         with open(self.path, "rb") as handle:
             stat = os.fstat(handle.fileno())
@@ -226,22 +284,51 @@ class Kept:
             if version == self.version:
                 return {"changed": False}
             data = handle.read()
+        self.files_read += 1
         return self._held_as(data, version, clock)
 
-    def take(self, data: bytes, version: str) -> dict[str, Any]:
-        """The document given from memory held from now on, nothing meshed (the module docstring): ``data``, its
-        bytes as an ``.xbf`` holds them (what the process that made it serialised), read by libcad as a file's are,
-        and ``version``, the state it is held as (the ``ids.stamp`` of the file those bytes were written to, so what
-        is read of it names the version that file's reads name). No file is opened, here or by ``read`` after it.
-        What it did, as ``read`` says it: ``changed`` False where it holds those bytes already. Refused as ``read``
-        refuses; what is held then stays as it was. What made an element (``fact``'s ``made_by``) is still asked of
-        the file at its path, as of a file's version."""
-        from cad._engine.render.stills import _readable
+    def take(self, document: Any, version: str, closure: str | None = None) -> dict[str, Any]:
+        """The version libcad opened of a description and its parts held from now on, nothing meshed (the module
+        docstring): ``document`` (a ``cad._libcad.Document`` of ``open_parts``, the holder's from now on: kept open
+        with ``open_document``, else closed here), the version of the file at ``path`` in the state ``version``
+        (``ids.stamp``), with the build closure the description says (``closure``, its text). What it did, as
+        ``read`` says it, and ``pulled``: the parts whose shape bytes were taken from the document, the ones it did
+        not hold. What made an element (``fact``'s ``made_by``) is still asked of the file, which that state is of."""
+        from cad._engine.render.stills import _readable, parts_structure
 
         _readable()
-        found = self._held_as(data, version, time.perf_counter())
-        self.taken = True
-        return found
+        clock = time.perf_counter()
+        try:
+            structure = parts_structure(self.path, document, version, closure)
+            index: dict[str, int] = {}
+            for prototype in structure["prototypes"]:
+                index.setdefault(prototype["key"], prototype["index"])
+            shapes: Mapping[str, bytes]
+            if self.open_document:
+                shapes = Shapes(document, index)
+                pulled = sum(1 for key in index if key not in self.shapes)
+                # A part given by its key is that key's geometry: what it held kept by the key alone is carried.
+                carried = {key: by for key, by in self.kept_by.items() if key in index and by == key}
+            else:
+                shapes = {key: self.shapes.get(key) or document.shape_bytes(at) for key, at in index.items()}
+                pulled = sum(1 for key, shape in shapes.items() if self.shapes.get(key) is not shape)
+                carried = {key: by for key, by in self.kept_by.items()
+                           if key in shapes and shapes[key] is self.shapes.get(key)}
+        except BaseException:
+            document.close()
+            raise
+        self._let_go()
+        if not self.open_document:
+            document.close()
+            document = None
+        self.document, self.given = document, {}
+        self.before = set(self.kept_by.values())
+        self.kept_by = carried
+        self.version, self.read_structure, self.shapes, self.digest = version, structure, shapes, None
+        self.held_from = "parts"
+        self.structure = self.made = None  # not meshed yet
+        self.summaries = {}
+        return {"changed": True, "pulled": pulled, "readMs": _ms(clock, time.perf_counter())}
 
     def _held_as(self, data: bytes, version: str, clock: float) -> dict[str, Any]:
         """``data`` in the state ``version`` held from now on, read by libcad unless they are the bytes held
@@ -253,31 +340,42 @@ class Kept:
         if digest == self.digest and self.read_structure is not None:
             # The same bytes in another state (touched, copied over): what is held is this version, its read the
             # same one, saying the state it is in now.
-            self.version = version
+            self.version, self.held_from = version, "file"
             self.read_structure["version"] = version
             if self.structure is not None:
                 self.structure = {**self.structure, "version": version}
             return {"changed": False, "readMs": _ms(clock, time.perf_counter())}
-        structure, shapes, document = open_shapes(self.path, data, digest if step else "", (version, len(data)))
-        if self.document is not None:
-            self.document.close()
-        if not self.open_document:
+        structure, found, document = open_shapes(self.path, data, digest if step else "", (version, len(data)),
+                                                 fetch=not self.open_document)
+        self._let_go()
+        shapes: Mapping[str, bytes] = found
+        if self.open_document:
+            shapes = Shapes(document, found)
+        else:
             document.close()
             document = None
         self.document, self.given = document, {}
         self.before = set(self.kept_by.values())
         self.kept_by = {}
         self.version, self.read_structure, self.shapes, self.digest = version, structure, shapes, digest
+        self.held_from = "file"
         self.structure = self.made = None  # not meshed yet
         self.summaries = {}
         return {"changed": True, "readMs": _ms(clock, time.perf_counter())}
 
+    def _let_go(self) -> None:
+        """The document of the version held closed, its ``Shapes`` with it."""
+        if isinstance(self.shapes, Shapes):
+            self.shapes.close()
+        elif self.document is not None:
+            self.document.close()
+        self.document = None
+
     def state(self) -> str:
-        """The state what is read of the document now is of (``ids.stamp``): its file's, or, given from memory, the
-        one it was taken as."""
+        """The state what is read of the document now is of (``ids.stamp``): its file's."""
         from cad._engine.ids import stamp
 
-        return str(self.version) if self.taken else stamp(self.path.stat())
+        return stamp(self.path.stat())
 
     def mesh(self) -> dict[str, Any]:
         """The file's version now taken (``read``) and each of its parts' meshes found (``made``), no scene made (the
@@ -295,11 +393,12 @@ class Kept:
         shapes = self.shapes
         # Each part's mesh is kept by what the file holds for its key (``serve._kept_by``): a key a file's claims made
         # of several geometries is another file's mesh in no cache, in memory or on disk.
-        by = self.kept_by = {key: _kept_by(key, shape) for key, shape in shapes.items()}
+        carried = self.kept_by
+        by = self.kept_by = {key: carried.get(key) or _kept_by(key, shapes[key]) for key in shapes}
         made: dict[str, tuple[bytes, dict[str, str]]] = {}
         memory = disk = 0
         new: dict[str, bytes] = {}
-        for key, shape in shapes.items():
+        for key in shapes:
             buffer = self.meshes.get(by[key])
             if buffer is not None:
                 made[key] = (buffer, dict(self.meshes.unmeshed(by[key]) or {}))
@@ -310,20 +409,32 @@ class Kept:
                 made[key] = found_on_disk
                 disk += 1
                 continue
-            new[key] = shape
+            new[key] = shapes[key]
         keyed = time.perf_counter()
-        meshed = mesh_parts(self.path, new)
+        # A part another process meshes meanwhile (a script's worker, behind its run: ``giving``) is read, not meshed.
+        late: set[str] = set()
+
+        def kept(key: str) -> tuple[bytes, dict[str, str]] | None:
+            found = self.parts.get(by[key]) if self.parts is not None else None
+            if found is not None:
+                late.add(key)
+            return found
+
+        meshed = mesh_parts(self.path, new, kept)
         made.update(meshed)
         for key, (buffer, unmeshed) in made.items():
             self.meshes.put(by[key], buffer, unmeshed)
         if self.parts is not None:
             for key, (buffer, unmeshed) in meshed.items():
-                self.parts.put(by[key], buffer, unmeshed)
+                if key not in late and not self.parts.has(by[key]):
+                    self.parts.put(by[key], buffer, unmeshed)
+        disk += len(late)
         if self.prune:
             keeping = set(by.values()) | self.before
             self.meshes.drop([key for key in self.meshes.keys() if key not in keeping])
         self.made = made
-        return {"changed": True, "parts": len(shapes), "meshed": len(meshed), "reused": {"memory": memory, "disk": disk},
+        return {"changed": True, "parts": len(shapes), "meshed": len(meshed) - len(late),
+                "reused": {"memory": memory, "disk": disk},
                 "readMs": found.get("readMs", 0), "keyMs": _ms(read, keyed), "meshMs": _ms(keyed, time.perf_counter())}
 
     def update(self) -> dict[str, Any]:
@@ -424,7 +535,10 @@ class Kept:
         for key in wanted:
             if key not in self.shapes:
                 raise KeyError("no such part")
-        by = {key: _held(_kept_by(key, self.shapes[key])) for key in wanted}
+        for key in wanted:
+            if key not in self.kept_by:
+                self.kept_by[key] = _kept_by(key, self.shapes[key])
+        by = {key: _held(self.kept_by[key]) for key in wanted}
         found = {key: self.facts[by[key]] for key in wanted if by[key] in self.facts}
         for key in found:
             self.facts.move_to_end(by[key])
