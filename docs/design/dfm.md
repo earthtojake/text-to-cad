@@ -1524,6 +1524,13 @@ still use their bounding box, and excluded zones are not considered. `volume_ori
 file and boundary used. A file that is no such 3MF or JSON, or has no bed or height, is refused naming
 the file; a preset with `inherits` and no bed holds only its differences, and the refusal says to give a 3MF the
 slicer saved. A technology other than `fdm` refuses it.
+`CAD_PRINTER` names the same kind of file and is used where no `--printer` is given: read once by the command
+that asks for the check (`manufacturing.default_printer`; the engine and its worker never read it), applied by
+`options` to an FDM printing check only, so `--printer`, `--build-volume` and `--nozzle` win and another technology
+ignores it. `printer` then carries `named_by: "CAD_PRINTER"` and `volume_origin` reads `printer NAME (CAD_PRINTER:
+FILE, BOUNDARY)`. A file that cannot be read is refused naming `CAD_PRINTER`, never a quiet fallback to the
+assumed machine, and only by a check that is FDM printing: where the parts declare the process, the refusal
+waits in the snapshot (`refused`) until `options` knows it is one.
 The build volume is the printer's given (`--build-volume` or `--printer`), else a typical machine of the
 technology's (Hubs's: a
 desktop printer for FDM and SLA, `BUILD_VOLUMES`), assumed and said -- and, with none given, the largest machine

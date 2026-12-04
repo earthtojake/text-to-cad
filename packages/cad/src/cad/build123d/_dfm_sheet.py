@@ -579,6 +579,23 @@ def _own_tolerances(face: Any) -> Any:
     return face
 
 
+def _merged_flat(shape: Any) -> Any:
+    """The flat's faces fused and merged where they lie in one plane: every piece is laid into z = 0, but a part
+    read back from a STEP leaves a flange's laid plane tilted some 3e-12 rad (its directions rounded), above the
+    kernel's 1e-12 for one plane, and the flange would stay a face of its own (its outline read as a cutout)."""
+    import build123d as bd
+    from OCP.ShapeUpgrade import ShapeUpgrade_UnifySameDomain
+
+    unify = ShapeUpgrade_UnifySameDomain(shape.wrapped, True, True, True)
+    unify.AllowInternalEdges(False)
+    unify.SetAngularTolerance(1e-9)
+    try:
+        unify.Build()
+    except Exception:  # noqa: BLE001 - as build123d's clean(): the faces as fused
+        return shape
+    return bd.Shape.cast(unify.Shape())
+
+
 def _unslivered(face: Any) -> Any:
     """A flat face without the slivers between a break's projected chords and the skin's exact arc beside it:
     inner wires a few chords' sag wide (twice their area over their length under 0.01 mm)."""
@@ -1969,14 +1986,14 @@ class _Analysis:
             return
         overlap = _overlap(pieces)
         self.overlap = overlap if overlap > 1e-6 * sum(piece.area for piece in pieces) + 1e-6 else 0.0
-        fused = pieces[0].fuse(*pieces[1:], tol=1e-6).clean() if len(pieces) > 1 else pieces[0]
+        fused = _merged_flat(pieces[0].fuse(*pieces[1:], tol=1e-6)) if len(pieces) > 1 else pieces[0]
         if broken:  # the breaks of both skins lie over each other: the overlap is the flanges' and strips' alone
             # face up, as the flanges and the strips are: the far skin's breaks project face down, and a face
             # lying face down is fused beside its neighbours and never joined to them
             broken = [face if face.normal_at().Z > 0.0 else -face for piece in broken for face in piece.faces()]
             try:
                 fused = bd.Compound(children=[_unslivered(face) for face in
-                                              fused.fuse(*broken, tol=2.5 * plane.CHORD_MM).clean().faces()])
+                                              _merged_flat(fused.fuse(*broken, tol=2.5 * plane.CHORD_MM)).faces()])
             except Exception:  # noqa: BLE001 - the skins' outline stands where the breaks do not fuse
                 pass
         faces = fused.faces()

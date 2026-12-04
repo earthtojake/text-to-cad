@@ -13,6 +13,7 @@ from __future__ import annotations
 import contextlib
 import io
 import json
+import os
 import sys
 import tempfile
 import unittest
@@ -300,6 +301,22 @@ class ManufacturingCheckCommand(unittest.TestCase):
         self.assertIn("--samples is a count of at least 1", json.loads(said)["error"])
         self.assertEqual((unasked, json.loads(kept)["reason"]), (2, "invalid_argument"))
         self.assertIn("a STEP keeps no process: give --process cnc", json.loads(kept)["error"])
+
+    def test_without_trimesh_here_the_default_printer_is_judged_before_any_environment(self) -> None:
+        """``CAD_PRINTER``'s nozzle is the one a layer height is judged against, and its unreadable file the
+        command line's mistake, here as in the integration's environment: a refusal makes no environment."""
+        printer = self.folder / "printer.json"
+        printer.write_text(json.dumps({"printable_area": ["0x0", "250x250"], "printable_height": "250",
+                                       "nozzle_diameter": ["0.6"]}), encoding="utf-8")
+        argv = (str(self.box), "--process", "printing", "--layer-height", "0.5", "--json")
+        with mock.patch.object(integration_env, "carries", return_value=False), \
+                mock.patch.object(integration_env, "environment", return_value=sys.executable) as made:
+            with mock.patch.dict(os.environ, {"CAD_PRINTER": str(printer)}):
+                code, _, _ = _run(*argv)
+            with mock.patch.dict(os.environ, {"CAD_PRINTER": str(self.folder / "gone.json")}):
+                refused, said, _ = _run(*argv)
+        self.assertEqual((code, refused, made.call_count), (0, 2, 1))
+        self.assertIn("CAD_PRINTER", json.loads(said)["error"])
 
     def test_a_breps_check_is_measured_by_the_command_in_the_kernels_environment(self) -> None:
         """A B-rep's check is measured by the command itself, reading the file, and never asked of another process

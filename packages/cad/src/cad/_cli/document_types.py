@@ -429,7 +429,7 @@ def _exact_only(document_type: str, argv: list[str]) -> str | None:
 
 def _checked_elsewhere(document_type: str, target: tuple[str, str], integration: str, argv: list[str],
                        prog: str) -> int:
-    from cad._internal.manufacturing import BREP_TYPES, options, through_engine
+    from cad._internal.manufacturing import BREP_TYPES, default_printer, options, through_engine
     from cad.results import CheckFinding, CheckResult
     from cad._envs import integration_env
     from cad._cli.from_function import JSON_FLAG_DEST, _call_arguments, _explicit_option_dests, _verb, generated_parser
@@ -446,7 +446,9 @@ def _checked_elsewhere(document_type: str, target: tuple[str, str], integration:
         # No --process on a model or an xbf: the shared options are refused here, the process's in the
         # integration, which reads the document, takes its parts' declared process and resolves the rest for it;
         # what it refuses comes back with its reason (``integration_env.Refused``), the command line's mistake.
-        options(document_type, keywords.get("process"), given, candidates=bool(keywords.get("candidates")))
+        process = keywords.get("process")
+        options(document_type, process, given, candidates=bool(keywords.get("candidates")),
+                printer_snapshot=default_printer(document_type, process, given))
         if document_type in BREP_TYPES:
             # A B-rep's check is measured from the file in a process of the kernel's environment, or answered from
             # the result kept for the same bytes: never this command's integration environment.

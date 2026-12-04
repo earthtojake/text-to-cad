@@ -1309,7 +1309,7 @@
   "printing: rays cast for the wall-thickness field on a mesh; default 2000.",
   "printing: the layer height in mm, for stair-stepping; default the technology's.",
   "printing: fdm's nozzle diameter in mm; default 0.4.",
-  "printing: a file of the printer's settings -- a 3MF OrcaSlicer or Bambu Studio saved, or a complete machine preset JSON -- for its build volume and nozzle; --build-volume and --nozzle win.",
+  "printing: a file of the printer's settings -- a 3MF OrcaSlicer or Bambu Studio saved, or a complete machine preset JSON -- for its build volume and nozzle; --build-volume and --nozzle win. The CAD_PRINTER environment variable names such a file, used where no --printer is given (an error if unreadable; ignored for a technology other than fdm).",
   "rank the candidates instead: molding the pulls (x, y, z and the part's principal axes), printing the orientations.",
   "a warning fails the check too (exit 1): a gate that takes no recommendation broken.",
   "Print the result as one JSON line on stdout instead of human lines.",
