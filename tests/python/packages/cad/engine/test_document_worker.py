@@ -5,7 +5,7 @@ for; behind its answer it writes each new part's mesh and the document's structu
 reader drawing from those meshes; a still, an inspection, an element's facts and an export at the default mesh are answered by that reader, the
 same bytes the asking process reads from the file, and the worker's state never says it reads; a read asked while a
 build is under way is answered before that build ends, of the file on disk, and the next of the version that build
-handed on; a model's own code that reads another model of its script is answered in the build's own process, from
+handed on; a read asked as a run is answered waits for the version it hands, which its state said first; a model's own code that reads another model of its script is answered in the build's own process, from
 the file; a process a worker started reads the file itself; and a file another process rewrote, or the script's next
 run wrote again, is its reader's as the file is. Every test's record is a folder of its own (``WorkerCase``)."""
 
@@ -245,6 +245,29 @@ class DocumentWorkerTest(WorkerCase):
         drawn = api.snapshot(xbf, self.root / "out" / "plate.png", width=SIZE[0], height=SIZE[1], progress=False)
         self.assertTrue((self.root / "out" / "plate.png").read_bytes().startswith(b"\x89PNG"), drawn)
         self.assertEqual(self.reader_state(xbf)["filesRead"], 1, "no file read for the version handed")
+
+    def test_a_read_asked_as_a_run_is_answered_waits_for_the_version_it_hands_and_reads_no_file(self) -> None:
+        from cad._engine import api, readers, record, workers
+        from cad._engine.ids import stamp
+
+        script = self.built("plate", PLATE.format(x=10))
+        xbf = (script.parent / "plate.xbf").resolve()
+        self.assertEqual(self.handed(script, xbf), "read")
+        item = record.entry(workers.key(script))
+        self.built("plate", PLATE.format(x=12))
+        # The state the answer followed said what the worker hands, and to which reader, until it was handed.
+        state = item.state() or {}
+        self.assertIn("handing", state)
+        said = state["handing"].get(str(xbf)) or (state.get("handed") or {}).get(str(xbf)) or {}
+        self.assertEqual(said.get("version"), stamp(xbf.stat()), state)
+        self.assertIn(said.get("reader", readers.key(xbf)), {readers.key(xbf)})
+        # A read at once is answered of the version handed: no file read for it, however soon it is asked.
+        self.assertEqual(api.inspect(xbf, query="summary", progress=False)["summary"]["bounds"]["size"],
+                         [12.0, 20.0, 12.0])
+        reader = self.reader_state(xbf)
+        self.assertEqual((reader["filesRead"], reader["taken"]), (1, 1), "the version handed, no file read")
+        self.assertEqual(self.handed(script, xbf), "taken")
+        awaited(lambda: not (item.state() or {}).get("handing"), 30.0, "nothing said to be coming once handed")
 
     def test_behind_its_answer_a_run_writes_its_new_parts_meshes_and_the_page_s_structure_which_a_reader_reads(
             self) -> None:

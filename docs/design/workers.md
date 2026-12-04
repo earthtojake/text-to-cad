@@ -13,7 +13,8 @@ user's alone (`places.engine_dir`; `CAD_RUNTIME_DIR` moves it). Each live worker
 `workers/`: a lock it holds for its whole life (alive while held, never judged by a signal), its door, what it is
 (`record.json`, written once), what it does now (`state.json`, written by it alone: its state, its memory, when it
 was last used, the progress of a build under way, how its last build ended and the documents its runs built, by
-id, each with its `.xbf`, name and generation, and what failed of one its last run failed), and the leases of whoever watches it (`watch/<holder>.lease`,
+id, each with its `.xbf`, name and generation, what failed of one its last run failed, and the versions it hands on
+to their files' readers), and the leases of whoever watches it (`watch/<holder>.lease`,
 renewed by the file's time, `LEASE_SECONDS`). Every write is atomic, and a reader takes a missing or broken file as
 unknown. A dead worker's folder is removed by the next sweep, its last log kept beside the entries for a day. Every
 build that writes a model's `.xbf` adds its id and path to `ids.jsonl`, so an id is found with nothing running
@@ -85,8 +86,11 @@ its door as libcad opens it of a build's description and the parts it was given
 ([document-lifetime.md](document-lifetime.md), **A document without its file**; the requests,
 [running-a-model.md](running-a-model.md)). Asked what of a version it lacks (`lacking`), it first gives libcad the
 parts of the version it holds, so it lacks only what changed, and a reader holding nothing reads its file; a version
-it is handed is taken (`take`) only while the file is in that state. A read asked meanwhile waits for it where it
-lacks at most half its parts and its last frame came under two seconds ago, and reads the file otherwise. Its
+it is handed is taken (`take`) only while the file is in that state. A read asked meanwhile, of the file in that
+state, waits for it -- where it comes over a connection lacking at most half its parts, or a live worker's state says
+it hands it this reader (`handing`, **The hand-off**) -- while the connection or the worker lives and the hand-off
+does something at least every minute (`reading.STALL_SECONDS`), and reads the file otherwise: the hand-off refused,
+dropped or failed, its worker gone, or the file another version. Its
 `state.json` says how it holds its version (`held`: `parts` or `file`), the versions it took (`taken`), the parts it
 was given (`given`) and its file's reads (`filesRead`); `awaiting` while a read waits for a version handed.
 
@@ -98,7 +102,10 @@ next read starts the reader as a read does. It asks the reader what it lacks of 
 description libcad saved the file of and the parts the reader lacks, each in libcad's canonical form, from the bytes the build gave libcad them in. It runs on a thread of the worker's own,
 never its line: no run waits on it, a build asked meanwhile runs at once, and per file only the newest version waits.
 A model taken whole from its `.xbf` writes nothing and hands nothing; a file another process rewrote since is not
-handed; `CAD_READER=0` in the run's environment hands nothing. The worker's `state.json` says what came of each
+handed; `CAD_READER=0` in the run's environment hands nothing. The state the worker writes before the run's answer
+says what it will hand (`handing`: by file, the version and the key of the reader it goes to), each dropped once it is
+handed, whatever came of it, and all of them once the worker retires: what a read of that reader waits for, with no
+guess at how long a hand-off takes. The worker's `state.json` says what came of each
 (`handed`: by file, the version and `taken`, `holds`, `read` (a reader started, which read the file), `no room`,
 `lacks parts` or the reader's refusal).
 

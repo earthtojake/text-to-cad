@@ -4,7 +4,8 @@ new version of the file by meshing only its new parts, is listed and asked to go
 least recently used first past the readers' cap; where none can be had, the asking process draws the same stills. A
 version handed at its door (``lacking``, ``parts``, ``take``) is taken as the file's, its unchanged parts given from
 what it held, refused where it is not the file's or a part is not of its key, forgotten where its connection ends
-first, and waited for by a read asked meanwhile where it lacks no more than half its parts."""
+first, and waited for by a read asked meanwhile where it lacks no more than half its parts, or where a live
+script's worker says it hands it that reader, until it is handed, the worker no longer says so or is gone."""
 
 from __future__ import annotations
 
@@ -371,6 +372,83 @@ class ReadersTest(unittest.TestCase):
             theirs = api.inspect(self.document, query="summary", progress=False)
         self.assertEqual(api.inspect(self.document, query="summary", progress=False), theirs)
         self.assertEqual(self.reader_state()["filesRead"], 2, "the file read, the hand-off not awaited")
+
+    def test_a_read_waits_for_the_version_a_live_worker_says_it_hands_until_handed_withdrawn_or_the_worker_goes(
+            self) -> None:
+        import threading
+
+        from cad._engine import api, readers, record
+        from cad._engine.ids import stamp
+
+        from tests.python.packages.cad.engine.test_worker_channel import awaited
+
+        self.put(0)
+        api.inspect(self.document, query="summary", progress=False)
+        [key] = [found["key"] for found in readers.listed()]
+        # A script's worker, as the record shows one: its lock held, its state saying what it hands, and to whom.
+        worker = record.claim("handing-worker")
+        self.addCleanup(lambda: worker is not None and worker.let_go())
+        worker.write(record.RECORD, {"pid": os.getpid()})
+
+        def says(version: str | None, reader: str = key) -> None:
+            worker.write(record.STATE, {"state": "idle", "handing": {} if version is None else {
+                str(self.document): {"version": version, "reader": reader}}})
+
+        def asked() -> tuple[threading.Thread, dict]:
+            read: dict = {}
+            asking = threading.Thread(target=lambda: read.update(summary=api.inspect(self.document, query="summary",
+                                                                                       progress=False)))
+            asking.start()
+            self.addCleanup(asking.join, 60)
+            return asking, read
+
+        def here() -> dict:
+            with mock.patch.dict(os.environ, {"CAD_READER": "0"}):
+                return api.inspect(self.document, query="summary", progress=False)
+
+        # Said before any frame of the hand-off came: the read waits, however long the hand-off takes to begin.
+        self.put(1)
+        says(stamp(self.document.stat()))
+        asking, read = asked()
+        awaited(lambda: self.reader_state()["state"] == "awaiting", 30.0, "the read waiting for the version said")
+        reader = readers.reach(self.document, start=False)
+        self.addCleanup(reader.close)
+        description, closure, parts = self.handing(1)
+        version = stamp(self.document.stat())
+        lacking, _ = reader.request({"op": "lacking", "version": version, "rule": "canonical", "keys": list(parts)})
+        sent = [(part, parts[part]) for part in lacking["done"]["lacking"]]
+        taken, _ = reader.request({"op": "take", "version": version, "closure": closure,
+                                   "description": len(description), "parts": [[part, len(data)] for part, data in sent]},
+                                  payload=description + b"".join(data for _part, data in sent))
+        self.assertTrue(taken["done"]["taken"], taken)
+        asking.join(60)
+        self.assertEqual(read["summary"], here())
+        self.assertEqual((self.reader_state()["filesRead"], self.reader_state()["taken"]), (1, 1),
+                         "answered of the version handed, no file read")
+        # Said of another reader (another installation's): no read here waits for it.
+        self.put(0)
+        says(stamp(self.document.stat()), "0" * 16)
+        self.assertEqual(api.inspect(self.document, query="summary", progress=False), here())
+        self.assertEqual(self.reader_state()["filesRead"], 2)
+        # The worker no longer says so (handed elsewhere, or failed): the waiting read reads the file.
+        self.put(1)
+        says(stamp(self.document.stat()))
+        asking, read = asked()
+        awaited(lambda: self.reader_state()["state"] == "awaiting", 30.0, "the read waiting again")
+        says(None)
+        asking.join(60)
+        self.assertEqual(read["summary"], here())
+        self.assertEqual(self.reader_state()["filesRead"], 3, "the file read")
+        # The worker gone while it said so: the waiting read reads the file.
+        self.put(0)
+        says(stamp(self.document.stat()))
+        asking, read = asked()
+        awaited(lambda: self.reader_state()["state"] == "awaiting", 30.0, "the read waiting once more")
+        worker.let_go()
+        worker = None
+        asking.join(60)
+        self.assertEqual(read["summary"], here())
+        self.assertEqual((self.reader_state()["filesRead"], self.reader_state()["taken"]), (4, 1), "the file read")
 
 
 if __name__ == "__main__":

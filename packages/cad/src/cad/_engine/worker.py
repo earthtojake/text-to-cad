@@ -42,7 +42,8 @@ wrote is its file's, read by that file's reader (``cad._engine.readers``), and a
 ``{"failed": "unknown request ..."}``. Once a build is answered, each document it wrote is handed on to its file's
 reader, started where none is alive and there is room (``giving``: the description libcad saved it of and the parts
 the reader lacks), on a thread of its own, so the reader holds the new version with no file read and no build waits
-on it; its state says what came of each (``handed``). Then, on another thread, at the lowest priority and only while
+on it; the state the run's answer follows says which versions it will hand (``handing``, which a read of the file's
+reader waits for), and it says what came of each (``handed``). Then, on another thread, at the lowest priority and only while
 no build or preview runs or waits, it writes what a page reads of that version where the viewer's store answers it:
 the mesh of each part the build made new, and the document's structure (``giving.Writer``; its state's ``pieces``).
 
@@ -809,6 +810,7 @@ class Serving:
         self.release = version()
         self.book = Book()
         self.lock = threading.Lock()
+        self.saying = threading.Lock()  # what its state says it hands on (``handing``), changed by one thread at a time
         self.jobs: "queue.Queue[_Job | None]" = queue.Queue()
         self.waiting: dict[str, _Job] = {}  # per document, the preview that waits
         self.builds_waiting = 0
@@ -833,7 +835,7 @@ class Serving:
         self.state: dict[str, Any] = {"state": "starting", "lastUsed": time.time(), "rssMb": None,
                                       "kernelLoaded": False, "progress": None, "outcome": None, "builds": 0,
                                       "queued": 0, "documents": {}, "parameters": {}, "overMemory": False,
-                                      "handed": {}, "pieces": {}}
+                                      "handing": {}, "handed": {}, "pieces": {}}
         # What its builds wrote, handed on to each file's reader once the run is answered, and what a page reads of
         # it written while the worker is idle (``giving``).
         self.giver = Giver(self.handed, self.wrote, self.idle_now)
@@ -1003,11 +1005,14 @@ class Serving:
 
     def handed(self, row: Any, outcome: str) -> None:
         """What came of handing a document on (``giving``), in its state's ``handed``: by file, the version and the
-        outcome."""
-        with self.lock:
-            handed = dict(self.state.get("handed") or {})
-        handed[row.path] = {"version": row.version, "outcome": outcome}
-        self.set(handed=handed)
+        outcome; and that version no longer said to be coming (``handing``)."""
+        with self.saying:
+            with self.lock:
+                handed = dict(self.state.get("handed") or {})
+                handing = {path: said for path, said in (self.state.get("handing") or {}).items()
+                           if path != row.path or said.get("version") != row.version}
+            handed[row.path] = {"version": row.version, "outcome": outcome}
+            self.set(handed=handed, handing=handing)
 
     def wrote(self, row: Any, did: dict[str, Any]) -> None:
         """What was written for a page of a version handed on (``giving.Writer``), in its state's ``pieces``: by file,
@@ -1036,7 +1041,8 @@ class Serving:
             return
         self.retiring.set()
         self.giver.stop()
-        self.set(state="retiring")
+        with self.saying:
+            self.set(state="retiring", handing={})
         if self.door is not None:
             self.door.close()
         self.jobs.put(None)
@@ -1131,21 +1137,28 @@ class Serving:
             self.book.failed(failure({"model": frame.get("job") or Path(self.script).name, "error": answer["failed"],
                                       "progress": frame or None}), list(frame.get("outputs") or ()))
             self.set(outcome={"failed": True, "at": time.time(), "error": last_words(answer["failed"])})
-        with self.lock:
-            self.builds_waiting -= 1
-        # Its state first, then the answer: a caller answered reads the state the build left.
-        self.set(state=RETIRING if self.retiring.is_set() else "idle", progress=None, lastUsed=time.time(),
-                 documents=self.book.documents(), parameters=self.book.parameters(), builds=self.built)
-        self.drain()
-        send(answer)
         from cad._engine import document, giving
 
         made = document.fresh()  # the parts this build gave libcad first
+        handing: list[Any] = []
         if "done" in answer and not self.retiring.is_set():
             try:
-                self.giver.give(giving.rows(reports, made))
+                handing = giving.rows(reports, made)
             except Exception:  # noqa: BLE001 - a document not handed on is read from its file
                 traceback.print_exc()
+        with self.lock:
+            self.builds_waiting -= 1
+        # Its state first, then the answer: a caller answered reads the state the build left, and what it hands on
+        # (``handing``), which its files' readers wait for.
+        with self.saying:
+            with self.lock:
+                promised = {**(self.state.get("handing") or {}), **giving.promised(handing)}
+            self.set(state=RETIRING if self.retiring.is_set() else "idle", progress=None, lastUsed=time.time(),
+                     documents=self.book.documents(), parameters=self.book.parameters(), builds=self.built,
+                     handing=promised)
+        self.drain()
+        send(answer)
+        self.giver.give(handing)
         try:
             from cad._engine import api
 
@@ -1218,7 +1231,8 @@ class Serving:
         folder removed)."""
         self.retiring.set()
         self.giver.stop()
-        self.set(state=RETIRING)
+        with self.saying:
+            self.set(state=RETIRING, handing={})
         if self.door is not None:
             self.door.close()
         while True:

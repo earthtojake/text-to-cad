@@ -6,8 +6,11 @@ with no file read (``reading``'s door: ``lacking``, ``parts``, ``take``).
 never their child models) whose ``.xbf`` that build wrote (its report's file ``written``), saved by this process of a
 description (``build.handed``: a model taken whole from its file holds none), whose file is still the size the build
 wrote, and where the run's environment does not say ``CAD_READER=0``: its path, the state the build left the file in
-(``ids.stamp``), the description, the keys of the parts it names, its build closure, and the bytes of the parts this
-build gave libcad first (``document.fresh``).
+(``ids.stamp``), the description, the keys of the parts it names, its build closure, the bytes of the parts this
+build gave libcad first (``document.fresh``) and the key of the file's reader (``readers.key``). The worker's state
+says so before the run is answered (``promised``: its ``handing``, by file, the version and the reader), and drops
+each once it is handed, whatever came of it: a read of that file's reader meanwhile waits for it rather than read
+the file (``reading``).
 
 **How** (``Giver``): on a thread of the worker's own (``cad-give``), never the line's, so a build asked meanwhile
 runs at once and its run is answered first; per file only the newest version waits, and one the next build rewrote
@@ -44,7 +47,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable
 
-__all__ = ["Giver", "Row", "Writer", "hand", "rows", "structure_name", "write"]
+__all__ = ["Giver", "Row", "Writer", "hand", "promised", "rows", "structure_name", "write"]
 
 # The most bytes, and parts, one frame carries; past them the parts go first, in ``parts`` frames.
 PARTS_BYTES = 8 << 20
@@ -61,12 +64,13 @@ class Row:
     keys: list[str]
     closure: str | None
     fresh: dict[str, bytes] = field(default_factory=dict)
+    reader: str = ""  # the key of the file's reader it is handed to (``readers.key``)
 
 
 def rows(reports: list[dict[str, Any]], fresh: dict[str, bytes]) -> list[Row]:
     """What of a build's ``reports`` is handed on (the module docstring); ``fresh`` the parts it gave libcad first, by
     key (``document.fresh``)."""
-    from cad._engine import build
+    from cad._engine import build, readers
     from cad._engine.ids import stamp
 
     if os.environ.get("CAD_READER", "").strip() == "0":
@@ -86,9 +90,16 @@ def rows(reports: list[dict[str, Any]], fresh: dict[str, bytes]) -> list[Row]:
             continue
         if state.st_size != size:
             continue  # rewritten since by another process: the file is the document, its reader's to read
-        found.append(Row(str(Path(xbf).resolve()), stamp(state), description, keys, closure,
-                         {key: fresh[key] for key in keys if key in fresh}))
+        path = str(Path(xbf).resolve())
+        found.append(Row(path, stamp(state), description, keys, closure,
+                         {key: fresh[key] for key in keys if key in fresh}, readers.key(path)))
     return found
+
+
+def promised(found: list[Row]) -> dict[str, dict[str, str]]:
+    """What a worker's state says it will hand of ``found`` (its ``handing``), written before its run is answered: by
+    file, the version and the key of the reader it goes to. A read of that file's reader waits for it (``reading``)."""
+    return {row.path: {"version": row.version, "reader": row.reader} for row in found}
 
 
 def hand(row: Row) -> str:
@@ -99,7 +110,7 @@ def hand(row: Row) -> str:
 
     from cad._engine import readers, record, workers
 
-    reader = workers._dial(record.entry(readers.key(row.path), record.READERS))
+    reader = workers._dial(record.entry(row.reader or readers.key(row.path), record.READERS))
     started = reader is None
     if started:
         reader = readers.begin(row.path)

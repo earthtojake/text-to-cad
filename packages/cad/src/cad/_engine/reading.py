@@ -36,9 +36,14 @@ is in another:
 A refusal says its ``code``: ``stale``, ``no_libcad`` (libcad does not load here), ``key``, ``rule`` (a key rule this
 reader does not take), ``retiring`` or ``refused`` (libcad's line for a description or a part it will not take). A
 connection that ends before its ``take`` leaves the version held as it was. **A read asked while a version is
-handed** finds the file in a state it does not hold: where that state is the one coming, it lacks at most half its
-parts and its last frame came under ``COMING_SECONDS`` ago, the read waits for it and is answered from it; otherwise
-it reads the file (its state ``awaiting`` while it waits). A read never answers a version other than the file's. Its
+handed** finds the file in a state it does not hold (``await_coming``). Where that state is the one coming over a
+connection, lacking at most half its parts, or the one a live script's worker says it hands this reader (its state's
+``handing``, written before its run is answered, by file the version and the reader's key, dropped once handed:
+``giving.promised``), the read waits for it and is answered from it: while the file stays in that state, the
+connection or the worker lives (its lock held) and the hand-off does something at least every ``STALL_SECONDS``.
+Otherwise -- the hand-off refused, dropped or failed, its worker gone, the file another version, a reader holding
+nothing -- it reads the file (its state ``awaiting`` while it waits). A read never answers a version other than the
+file's. Its
 state says how it holds its version
 (``held``: ``parts`` or ``file``), the versions it took (``taken``), the parts it was given (``given``) and how often
 it read its file (``filesRead``).
@@ -77,8 +82,12 @@ TEND_SECONDS = 1.0
 # Its exit past its memory ceiling.
 OVER_MEMORY = 70
 RETIRING = "retiring"
-# A read waits for a version being handed to it only while the hand-off's last frame came this recently.
-COMING_SECONDS = 2.0
+# A read waiting for a version handed to it stops waiting, and reads the file, where the hand-off has done nothing this
+# long: no frame of it answered or under way here (a worker stuck, never one at work, whose state says it hands it).
+STALL_SECONDS = 60.0
+# How often a read waiting for a version a worker says it hands looks at the record and the file again; any frame of
+# the hand-off wakes it at once.
+LOOK_SECONDS = 0.1
 # The key rule a version is handed by: libcad's canonical one.
 RULE = "canonical"
 # The requests that hand it a version (the module docstring).
@@ -131,8 +140,11 @@ class Reading:
         self.taking = False  # a version handed to it is given or opened (``take``): the ceiling watches it too
         self.released = True
         self.door: Any = None
-        # The version handed to it now, if any (``Coming``), under ``arrived``, which wakes the reads waiting on it.
+        # The version handed to it now, if any (``Coming``), the frames of a hand-off it answers now (``handling``) and
+        # how often either changed (``changes``), under ``arrived``, which wakes the reads waiting on them.
         self.coming: Coming | None = None
+        self.handling = 0
+        self.changes = 0
         self.arrived = threading.Condition()
         self.pooled: set[str] = set()  # the parts given to libcad here and not let go of since, by key
         self.state: dict[str, Any] = {"state": "idle", "lastUsed": time.time(), "rssMb": None, "path": str(self.path),
@@ -211,6 +223,7 @@ class Reading:
         """``lacking``, ``parts`` or ``take`` (the module docstring), answered here, on the connection's thread."""
         import cad._libcad
 
+        self._progressed(mine, 1)
         try:
             if self.retiring.is_set():
                 raise Refusal("the reader is retiring", RETIRING)
@@ -241,6 +254,18 @@ class Reading:
             send({"failed": f"{type(error).__name__}: {error}", "code": "error"})
         finally:
             self.taking = False
+            self._progressed(mine, -1)
+
+    def _progressed(self, mine: dict[str, Any], handling: int) -> None:
+        """A frame of a hand-off begun (``handling`` 1) or answered (-1): the version coming over the connection,
+        where there is one, heard from now, and the reads waiting on it woken."""
+        with self.arrived:
+            self.handling += handling
+            coming = mine.get("coming")
+            if coming is not None:
+                coming.last = time.monotonic()
+            self.changes += 1
+            self.arrived.notify_all()
 
     def _stamp(self) -> str | None:
         from cad._engine.ids import stamp
@@ -286,6 +311,7 @@ class Reading:
         mine["coming"] = coming
         with self.arrived:
             self.coming = coming
+            self.changes += 1
             self.arrived.notify_all()
         return {"lacking": lacking, "holds": False}
 
@@ -348,6 +374,7 @@ class Reading:
         with self.arrived:
             if self.coming is not None and self.coming.version == version:
                 self.coming = None
+            self.changes += 1
             self.arrived.notify_all()
         self.set(lastUsed=time.time(), version=self.kept.version, parts=len(self.kept.shapes), held="parts",
                  taken=self.state["taken"] + 1)
@@ -362,6 +389,7 @@ class Reading:
         with self.arrived:
             if self.coming is coming:
                 self.coming = None
+            self.changes += 1
             self.arrived.notify_all()
         if prune:
             import cad._libcad
@@ -371,18 +399,44 @@ class Reading:
             self.pooled = keeping
 
     def await_coming(self) -> None:
-        """A read waits for the version being handed (the module docstring) where the file is in its state, it lacks at
-        most half its parts and its last frame came under ``COMING_SECONDS`` ago; else it goes on at once."""
-        with self.arrived:
-            while True:
-                coming = self.coming
-                if coming is None or coming.version == self.kept.version or 2 * coming.lacking > coming.total:
+        """A read waits for the version of its file being handed, or about to be (the module docstring): while the
+        file is in that version's state and the reader holds another, and either it comes over a connection now,
+        lacking at most half its parts, or a live script's worker says it hands it here (``promised``); never past
+        ``STALL_SECONDS`` with nothing of the hand-off done. Else, or once it is taken, dropped or refused, it goes on
+        at once: the read reads what the file is."""
+        began = time.monotonic()
+        awaiting = False
+        while True:
+            held, version = self.kept.version, self._stamp()
+            if self.retiring.is_set() or held is None or version is None or version == held:
+                return
+            with self.arrived:
+                coming, handling, seen = self.coming, self.handling, self.changes
+            if coming is not None and coming.version == version:
+                if 2 * coming.lacking > coming.total:
                     return
-                left = COMING_SECONDS - (time.monotonic() - coming.last)
-                if left <= 0 or self._stamp() != coming.version:
-                    return
+                since = coming.last
+            elif self.promised(version):
+                since = began
+            else:
+                return
+            if not handling and time.monotonic() - since > STALL_SECONDS:
+                return
+            if not awaiting:
+                awaiting = True
                 self.set(state="awaiting")
-                self.arrived.wait(left)
+            with self.arrived:
+                if self.changes == seen:
+                    self.arrived.wait(LOOK_SECONDS)
+
+    def promised(self, version: str) -> bool:
+        """Whether a live script's worker says it hands version ``version`` of the file to this reader: its state's
+        ``handing`` names it, for this reader's key (``giving.promised``), and its lock is held (``record.alive``)."""
+        for seen in record.alive(kind=record.WORKERS):
+            for said in (seen.state.get("handing") or {}).values():
+                if isinstance(said, dict) and said.get("version") == version and said.get("reader") == self.key:
+                    return True
+        return False
 
     def retire(self) -> None:
         """Asked to go: no request taken from now on, the door closed; it goes once the request it reads is done."""
