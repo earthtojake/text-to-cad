@@ -152,7 +152,9 @@ def begin(path: str | os.PathLike) -> Any:
     if workers._record_folder() is not None:
         return None
     python, prefix, env = interpreter()
-    for name in ("CAD_IN_WORKER", "CAD_ENGINE_WORKER"):
+    from cad._compat.env import EARLIER
+
+    for name in ("CAD_IN_WORKER", EARLIER["CAD_IN_WORKER"]):
         env.pop(name, None)
     item = record.entry(key(path, python, prefix), record.READERS)
     try:
