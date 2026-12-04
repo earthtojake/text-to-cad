@@ -162,11 +162,9 @@ class CadMcpTest(unittest.TestCase):
         for process in (first, second):
             process.result("initialize", CODEX)
         token = first.tool("cad_tab")["_meta"]["dev.texttocad/httpToken"]
-        synced = first.tool("cad_sync", {"view": "s1", "surface": "sidebar", "model": str(self.model),
-                                         "state": {"selection": ["bracket#f1"]}, "focused": True, "app": token})
+        synced = first.tool("cad_sync", {"view": "s1", "surface": "sidebar", "model": str(self.model), "focused": True,
+                                         "app": token})
         self.assertFalse(synced.get("isError"), synced)
-        (view,) = [view for view in second.tool("cad_view")["structuredContent"]["views"] if view["view"] == "s1"]
-        self.assertEqual(view["selection"], ["bracket#f1"])
         # Another model shown there by the second process's agent is taken by the first's page at its next sync.
         other = self.model.with_name("other.stl")
         other.write_bytes(STL)

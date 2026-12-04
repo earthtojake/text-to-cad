@@ -8,8 +8,8 @@ views are the file every process serving the app shares (``sidebar.py``).
 One page serves every surface. The tool that opens a surface returns a *launch* -- a model by its absolute path with
 its document's read, or the home with its lists -- and the page renders it; a view browses from its model's folder,
 so nothing says where it may browse. Once open, a view makes ONE call each second, ``cad_sync``: it says what it
-shows (its model, its selection, whether a person just touched it), what it watches (documents by id, places of the
-home) and its answer to a capture, and gets back the agent's requests and the router's events since its cursor.
+shows (its model, whether a person just touched it) and what it watches (documents by id, places of the home), and
+gets back the agent's shows and the router's events since its cursor.
 Everything else -- its model's files, the view core's module, the library and the home's Open, Reveal, the person's
 analytics answer and language -- it reaches through ``cad_http``, the one router of the process serving the app,
 which every session there shares. No call is held open (``views.py``). Agents name models by absolute path only.
@@ -62,7 +62,7 @@ from . import host
 from .protocol import INVALID_PARAMS, METHOD_NOT_FOUND, RequestContext, RpcError
 from .ui import MIME, RESOURCE_META, AppPage
 from .sidebar import SidebarView
-from .views import CAPTURE_SECONDS, NoAnswer, ViewRegistry
+from .views import ViewRegistry
 
 LOG = logging.getLogger("cad._mcp")
 
@@ -71,8 +71,8 @@ TITLE = "CAD"
 # The launch/view protocol between this server and its page: a launch names a model by its absolute
 # path (`page: viewer`, with its document's read) or the home (`page: home`, with the home's read of Recents), and
 # carries what the page needs to start on it alone (the engine's description, `GET /api/server`'s, with what it does
-# for the page as data); a view makes one call a second (`cad_sync`: the agent's requests, the engine's events since
-# its cursor, its answer to a capture) and reaches the engine's routes through `cad_http`.
+# for the page as data); a view makes one call a second (`cad_sync`: the agent's shows and the engine's events since
+# its cursor) and reaches the engine's routes through `cad_http`.
 PROTOCOL = 11
 _PROTOCOL_VERSIONS = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
 _RESOURCE_NOT_FOUND = -32002
@@ -82,11 +82,8 @@ EXTENSIONS = sorted(set(VIEWER_EXTENSIONS))
 # File formats alone, by their own names: a model's file is an XBF.
 FORMATS = ", ".join(entry.title for entry in DOCUMENT_TYPES.values())
 
-# How long a call that reads a view (cad_view, cad_screenshot) waits for a tab the agent just opened (cad_open) to
-# sync for the first time: the host loads the page, then the page its model. An agent reads a view right after it
-# opened it. A show never waits for one.
-OPENING_SECONDS = 15.0
-# How long after an agent opened a view a read that finds none still waits for it.
+# How long after cad_open a show that finds no view takes the tab it opened to be still opening: the host loads the
+# page, then the page its model. A show never waits for it: the tab shows the model as it first syncs.
 _OPENED_WITHIN = 60.0
 # How many pages a session asked its stdio peer to open are kept until the peer's word on each
 # (``Server.notify``): it answers before its host has the result, so only an ask whose word never
@@ -103,8 +100,7 @@ INSTRUCTIONS = (
     "To show a model, call cad_show with the absolute path of its .xbf (running its script writes it) or of any CAD "
     "file: it switches an open viewer and never opens a tab. "
     "Only when cad_show reports no open viewer, call cad_open, once. "
-    "Viewers follow every rebuild of a model and every save of a file, so never reopen after a rebuild. "
-    "cad_view reports what the user is looking at and has selected; cad_screenshot returns what they see. " + COMMANDS
+    "Viewers follow every rebuild of a model and every save of a file, so never reopen after a rebuild. " + COMMANDS
 )
 
 # What a page opened in the person's browser does after it opens, true of a document and of a file alike.
@@ -159,14 +155,12 @@ def _object(properties: dict[str, Any] | None = None, required: list[str] | None
 _SOURCE = {"type": "string", "description": "A CAD file's absolute path: a model's .xbf, which running its script writes, or any CAD file."}
 # The tools the agent calls with a model or a view, whose arguments are checked against what they take
 # (``_arguments``): the host's own surfaces (``cad_file``, ...) are called with what the host sends.
-_AGENT_TOOLS = ("cad_open", "cad_show", "cad_view", "cad_screenshot")
-_VIEW = {"type": "string", "description": "A view id from cad_view; defaults to the most recently used viewer."}
+_AGENT_TOOLS = ("cad_open", "cad_show")
+_VIEW = {"type": "string", "description": "A view id from an earlier cad_show; defaults to the most recently used viewer."}
 # What a view watches: documents by id, places of the home (``watcher.parse_place``), export jobs by id.
 _WATCH = _object({"documents": {"type": "array", "items": {"type": "string"}},
                   "places": {"type": "array", "items": {"type": "string"}},
                   "exports": {"type": "array", "items": {"type": "string"}}})
-# A view's answer to a capture the agent asked of it: the PNG, base64, or why it could not.
-_CAPTURE = _object({"requestId": {"type": "string"}, "png": {"type": "string"}, "error": {"type": "string"}}, ["requestId"])
 _READ_ONLY = {"readOnlyHint": True, "destructiveHint": False, "openWorldHint": False}
 # The capability a page's launch delivers it, in UI-only result metadata (``_call``). Every one of the page's
 # tools refuses a call without it: a host is asked to keep app-only tools from the model, and the server does not
@@ -217,9 +211,9 @@ def _attention_block(lines: list[str]) -> str:
     return "\n".join([ATTENTION, *(f"- {line}" for line in lines)])
 
 
-# The tools 0.11.10 removed, each answered by name with the `cad` command that does its work now: a session
-# opened before the update still lists them, and its agent reads this, not a bare "unknown tool". Never
-# listed (``tools``); counted as any call naming no tool of cad's (``_refused``). Goes at the next minor release.
+# The tools a release removed, each answered by name with what does its work now: a session opened before the update
+# still lists them, and its agent reads this, not a bare "unknown tool". Never listed (``tools``); counted as any call
+# naming no tool of cad's (``_refused``). 0.11.10's go at the next minor release, 0.12's at the one after.
 _REMOVED_TOOLS = {
     "cad_export": "The cad_export tool was removed in cad 0.11.10. Export with the cad command instead: "
                   "`cad export <file> <out>` for a CAD file, a model by its .xbf, its format by <out>'s suffix; "
@@ -230,6 +224,12 @@ _REMOVED_TOOLS = {
     "cad_inspect": "The cad_inspect tool was removed in cad 0.11.10. Inspect with the cad command instead: "
                    "`cad inspect <file> [ref]` for a CAD file, a model by its .xbf; `cad inspect --help` gives the "
                    "details.",
+    "cad_view": "The cad_view tool was removed in cad 0.12. What the user means comes with their message: the "
+                "references they copy from the viewer or send with Quick Edit. Read one with the cad command: "
+                "`cad inspect <file> <ref>`; `cad inspect --help` gives the details.",
+    "cad_screenshot": "The cad_screenshot tool was removed in cad 0.12. Draw a PNG with the cad command instead: "
+                      "`cad snapshot <file> <out.png>` for a CAD file, a model by its .xbf, or `cad snapshot --job "
+                      "<packet>` for a Quick Edit packet; `cad snapshot --help` gives the details.",
 }
 
 
@@ -489,13 +489,6 @@ class Server:
              "description": ("Show a model in the CAD viewer already open in this thread, switching it if another model "
                              "is showing. Never opens a tab. Reports whether a viewer took it; if none is open, call cad_open."),
              "inputSchema": _object({"source": _SOURCE, "view": _VIEW}, ["source"])},
-            {"name": "cad_view", "title": "Read CAD view", "icons": [ICON], "annotations": _READ_ONLY,
-             "description": ("Describe the CAD viewers open in this thread: each one's model and revision, what the user "
-                             "has selected (as references you can quote back), and the camera."),
-             "inputSchema": _object()},
-            {"name": "cad_screenshot", "title": "Capture CAD view", "icons": [ICON], "annotations": _READ_ONLY,
-             "description": "Capture a PNG of exactly what an open CAD viewer in this thread shows right now.",
-             "inputSchema": _object({"view": _VIEW})},
             *self._page_tools(),
         ]
 
@@ -508,11 +501,11 @@ class Server:
                     "annotations": annotations, "_meta": {"ui": {"visibility": ["app"]}}}
 
         return [
-            app("cad_sync", "CAD sync", "This view's one call each second: what it shows and watches, its answer to a "
-                "capture, and what is waiting for it and what changed since its cursor.",
+            app("cad_sync", "CAD sync", "This view's one call each second: what it shows and watches, and what is "
+                "waiting for it and what changed since its cursor.",
                 _object({"view": {"type": "string"}, "surface": {"type": "string"}, "model": {"type": ["string", "null"]},
-                         "focused": {"type": "boolean"}, "state": {"type": "object"}, "watch": _WATCH,
-                         "cursor": {"type": "string"}, "capture": _CAPTURE, _APP_TOKEN_ARGUMENT: _APP_TOKEN_SCHEMA},
+                         "focused": {"type": "boolean"}, "watch": _WATCH,
+                         "cursor": {"type": "string"}, _APP_TOKEN_ARGUMENT: _APP_TOKEN_SCHEMA},
                         ["view", "surface", _APP_TOKEN_ARGUMENT])),
             # Its library, settings, Reveal and Open in's Browser among them, and the person's telemetry answer,
             # which reaches the receiver off this machine.
@@ -627,8 +620,6 @@ class Server:
         said = _refusal(name, missing, unknown, takes)
         if "source" in missing:
             raise ToolFailed(said, "no_path")
-        if "view" in missing:
-            raise ToolFailed(said, "no_view")
         raise ToolFailed(said, "bad_request")
 
     # launches -----------------------------------------------------------------
@@ -798,25 +789,17 @@ class Server:
 
     # the agent's tools ----------------------------------------------------------
 
-    def _target(self, context: RequestContext, view_id: Any, *, needs_model: bool, sidebar: bool = True) -> Any:
-        """The view the agent means: one it names, else the one a person touched last of its thread's
-        views and, with ``sidebar``, the CAD sidebar's -- which another process serves
-        (``sidebar.py``), so what a person selected there is read and captured there."""
-        return next(iter(self._candidates(context, view_id, needs_model=needs_model, sidebar=sidebar)), None)
-
-    def _candidates(self, context: RequestContext, view_id: Any, *, needs_model: bool, files: bool = False,
-                    sidebar: bool = True) -> list[Any]:
-        own = [view for view in self.views.live(context.meta.get("threadId"))
-               if files or view.surface != "file" or view.id == view_id]
-        touched = [(self.views.wall(view.focused), view) for view in own]
-        if self.tabs and sidebar:
-            touched += [(view.touched, view) for view in self.sidebar_views.live()]
-        views = [view for _, view in sorted(touched, key=lambda pair: pair[0], reverse=True)]
-        if view_id:
-            views = [view for view in views if view.id == view_id]
-        if needs_model:
-            views = [view for view in views if view.model]
-        return views
+    def _target(self, context: RequestContext, view_id: Any) -> Any:
+        """The view the agent means: one it names, of its thread's or the CAD sidebar's -- which another process
+        serves (``sidebar.py``) -- else the one of its thread's a person touched last, a file handler's only where
+        it is named."""
+        own = self.views.live(context.meta.get("threadId"))
+        if not view_id:
+            return next((view for view in own if view.surface != "file"), None)
+        named = [view for view in own if view.id == view_id]
+        if not named and self.tabs:
+            named = [view for view in self.sidebar_views.live() if view.id == view_id]
+        return next(iter(named), None)
 
     def _tool_cad_show(self, arguments, context):
         if self._no_app(context):
@@ -825,10 +808,7 @@ class Server:
         # A model shown goes beside this thread: Codex keeps the sidebar page running while the
         # person is in a thread, so a model sent there lands where nobody is looking. The sidebar
         # takes one only when the agent names its view.
-        def target() -> Any:
-            return self._target(context, arguments.get("view"), needs_model=False, sidebar=bool(arguments.get("view")))
-
-        view = target()
+        view = self._target(context, arguments.get("view"))
         if view is None and self._opened is not None and time.monotonic() - self._opened < _OPENED_WITHIN:
             # The tab cad_open just launched, which the host creates only once that answer arrives: never waited for,
             # it shows the model as it first syncs (``_register``).
@@ -848,8 +828,7 @@ class Server:
                      os.getpid(), [(view.id, view.surface, view.thread_id) for view in self.views.live()] or "none")
             return _text("No CAD viewer is open in this thread. Call cad_open to open one.", {"delivered": 0})
         if not isinstance(view, SidebarView) and view.surface == "file":
-            # The host's file handler shows the file it opened, and only that: the agent reads it
-            # (cad_view names it), but shows nothing in it.
+            # The host's file handler shows the file it opened, and only that: the agent shows nothing in it.
             if view.model == model:
                 return _text(f"That view already shows {model}, and shows each rebuild by itself.", {"delivered": 0, "view": view.id})
             raise ToolFailed(f"That view is the app's own view of {os.path.basename(view.model or '') or 'a file'}, and "
@@ -957,59 +936,11 @@ class Server:
             result["_meta"] = {OPEN: asked}
         return result
 
-    def _tool_cad_view(self, arguments, context):
-        live = self._candidates(context, None, needs_model=False, files=True)
-        if not live:
-            return _text("No CAD viewer is open in this thread.", {"views": []})
-        # What each view last said it shows: a view sends its state whenever it changes, on the
-        # sync it makes each second, so this answers at once without asking any of them.
-        views = [{"view": view.id, "surface": "sidebar" if isinstance(view, SidebarView) else view.surface,
-                  "model": view.model, **view.state} for view in live]
-        return _text(json.dumps({"views": views}, indent=1), {"views": views})
-
-    def _tool_cad_screenshot(self, arguments, context):
-        deadline = time.monotonic() + CAPTURE_SECONDS
-        if self._no_app(context):
-            raise ToolFailed("This app shows no CAD view to capture: render one headless with `cad snapshot`.", "no_view")
-        view = self._target(context, arguments.get("view"), needs_model=True)
-        if view is None and self._opened is not None and time.monotonic() - self._opened < _OPENED_WITHIN:
-            # The tab cad_open just opened: the host is loading it, and it has not synced its model yet.
-            view = self.views.wait(lambda: self._target(context, arguments.get("view"), needs_model=True), timeout=OPENING_SECONDS)
-        if view is not None and not view.model:
-            raise ToolFailed("That viewer shows no model yet.", "no_view")
-        if view is None:
-            raise ToolFailed("No CAD viewer with a model is open in this thread. Open one with cad_open, "
-                             "or render headless with `cad snapshot`.", "no_view")
-        if isinstance(view, SidebarView):
-            reply = self.sidebar_views.ask(view.id, timeout=max(1.0, deadline - time.monotonic()))
-            if reply is None:
-                raise ToolFailed("The CAD sidebar did not answer in time: it may be closed or out of sight. Ask the person to "
-                                 "open it, then capture again.", "timeout")
-            if reply.get("error"):
-                raise ToolFailed(f"The CAD viewer could not capture: {reply['error']}", "view_error")
-        else:
-            try:
-                reply = self.views.ask(view.id, "capture", timeout=max(1.0, deadline - time.monotonic()))
-            except NoAnswer as failure:
-                raise ToolFailed(f"The CAD viewer could not capture: {failure}", failure.reason) from failure
-        png = reply.get("png")
-        if not isinstance(png, str) or not png:
-            raise ToolFailed("The CAD viewer answered without an image.", "view_error")
-        from .tunnel import MAX_REPLY_BYTES
-
-        if len(png) // 4 * 3 > MAX_REPLY_BYTES:
-            # Sent, a message this long could close the host's connection (``tunnel.MAX_REPLY_BYTES``).
-            raise ToolFailed(f"The CAD viewer's picture is {len(png) // 4 * 3 / 1e6:.1f} MB, more than one message to this "
-                             "host may carry. Ask the person to make the view smaller, then capture again.", "too_large")
-        return {"content": [{"type": "image", "data": png, "mimeType": "image/png"},
-                            {"type": "text", "text": f"{view.model} as shown in CAD."}],
-                "structuredContent": {"view": view.id, "model": view.model}}
-
     # the page's tools -----------------------------------------------------------
 
     def _app_only(self, arguments: dict[str, Any]) -> None:
         """Refuse a page tool's call that does not carry this session's app capability: only the
-        page, which the launch's metadata delivered it to, reports a view or answers a capture."""
+        page, which the launch's metadata delivered it to, reports a view."""
         token = arguments.get(_APP_TOKEN_ARGUMENT)
         if not isinstance(token, str) or not secrets.compare_digest(token.encode("utf-8"), self._app_token.encode("utf-8")):
             stale = isinstance(token, str) and bool(token)
@@ -1038,10 +969,9 @@ class Server:
     def _tool_cad_sync(self, arguments, context):
         """A view's one call each second: it reports, the server answers with what waits and what changed.
 
-        Up: the view's model, its state when it changed (what ``cad_view`` reads), ``focused`` when a person just
-        touched it, its answer to a capture the agent asked of it (``capture``), and what it watches (``watch``:
-        documents by id, places of the home, export jobs by id) with the ``cursor`` the last answer gave. Down: the
-        agent's requests for it (``requests``: ``show``, ``capture``), and the engine's events since that cursor
+        Up: the view's model, ``focused`` when a person just touched it (the view a show goes to), and what it watches
+        (``watch``: documents by id, places of the home, export jobs by id) with the ``cursor`` the last answer gave.
+        Down: the agent's requests for it (``requests``: ``show``), and the engine's events since that cursor
         (``events``, the ones a browser page's event stream carries, ``{"event", "data"}`` each) with the next
         ``cursor``: a cursor of another engine, or given for other things watched, reads as none, and the events are
         then what each is now. What it watches stays watched while it syncs (``watcher.LEASE``; law 18: a model's
@@ -1051,32 +981,23 @@ class Server:
         """
         view_id = self._register(arguments, context)
         sidebar = self.tabs and arguments.get("surface") == "sidebar"
-        capture = arguments.get("capture")
-        if isinstance(capture, dict) and isinstance(capture.get("requestId"), str):
-            reply = {key: capture[key] for key in ("png", "error") if isinstance(capture.get(key), str)}
-            # A capture another thread's agent asked of this session's sidebar view goes back to it.
-            if not self.views.reply(capture["requestId"], reply) and self.tabs:
-                self.sidebar_views.answer(capture["requestId"], reply)
-        state = arguments.get("state") if isinstance(arguments.get("state"), dict) else None
         focused = arguments.get("focused") is True
         # Use the agent's tools never see: a person touching the view. (The file on screen is counted
         # as the view adds it to the library, through ``cad_http``.)
         if focused:
             self.analytics.viewed()
-        if state is not None or focused:
-            self.views.report(view_id, model=arguments.get("model"), state=state, focused=focused)
-        if focused and isinstance(arguments.get("model"), str):
-            self._model = arguments["model"]
+            self.views.report(view_id, model=arguments.get("model"))
+            if isinstance(arguments.get("model"), str):
+                self._model = arguments["model"]
         answer: dict[str, Any] = {}
         watch = arguments.get("watch")
         if isinstance(watch, dict):
             answer.update(self._changes(watch, arguments.get("cursor")))
         if sidebar:
-            # Every thread's agent can reach the sidebar (``sidebar.py``): it says what it shows
+            # Every thread's agent can name the sidebar (``sidebar.py``): it says what it shows
             # there, and takes what was left for it.
             view = self.views.view(view_id)
-            self.sidebar_views.publish(view_id, model=view.model if view else arguments.get("model"),
-                                       state=view.state if view else None, touched=focused)
+            self.sidebar_views.publish(view_id, model=view.model if view else arguments.get("model"), touched=focused)
         # Last, so a sync that failed before this point has taken nothing from the queue.
         answer["requests"] = self.views.poll(view_id) + (self.sidebar_views.take(view_id) if sidebar else [])
         return _data(answer)

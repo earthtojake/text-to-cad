@@ -1,6 +1,5 @@
 """The CAD app's sidebar views are one file, ``sidebar.json``, read and changed under a lock: two processes serving
-the same app see the same views, queue requests for each other's and answer each other's captures. The processes
-here are real ones."""
+the same app see the same views and queue requests for each other's. The processes here are real ones."""
 
 from __future__ import annotations
 
@@ -11,7 +10,6 @@ import subprocess
 import sys
 import tempfile
 import threading
-import time
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -24,25 +22,22 @@ from cad._state.file_lock import exclusive  # noqa: E402
 from cad._mcp import views  # noqa: E402
 from cad._mcp.sidebar import SidebarViews, Views, location  # noqa: E402
 
-PAGE = {"model": "/work/arm.xbf", "state": {"model": "/work/arm.xbf", "selection": ["/work/arm.xbf#f:1"]}}
+MODEL = "/work/arm.xbf"
 POSTS = 20
 # A launch is a page's read of a model: kilobytes, so a request that is queued without the lock meets another's.
 PAYLOAD = "x" * 20_000
 
 
 def _page(path: str) -> None:
-    """The sidebar page's own process: it publishes its view, hands what is queued for it to the test, answers a
-    capture, and closes its session when told to."""
+    """The sidebar page's own process: it publishes its view, hands what is queued for it to the test, and closes its
+    session when told to."""
     sidebar = SidebarViews(Views(path))
-    sidebar.publish("s1", model=PAGE["model"], state=PAGE["state"], touched=True)
+    sidebar.publish("s1", model=MODEL, touched=True)
     print("published", flush=True)
-    captured = False
-    while not captured:
-        for request in sidebar.take("s1"):
-            print(json.dumps(request), flush=True)
-            if request["type"] == "capture":
-                sidebar.answer(request["requestId"], {"png": "iVBORw0KGgo="})
-                captured = True
+    while not (requests := sidebar.take("s1")):
+        threading.Event().wait(0.005)
+    for request in requests:
+        print(json.dumps(request), flush=True)
     sys.stdin.readline()
     sidebar.close()
     print("closed", flush=True)
@@ -84,32 +79,28 @@ class SidebarFileTest(unittest.TestCase):
                                           "CAD_CACHE_DIR": str(self.tmp / "cache")}):
             self.assertEqual(location(), Path(os.path.realpath(engine)) / "mcp" / "sidebar.json")
 
-    def test_a_view_another_process_serves_is_read_asked_and_answered_through_the_file(self) -> None:
+    def test_a_view_another_process_serves_is_read_and_shown_in_through_the_file(self) -> None:
         page = self.child("page")
         self.assertEqual(page.stdout.readline().strip(), "published")
         agent = SidebarViews(Views(self.path))
         (view,) = agent.live()
-        self.assertEqual((view.id, view.model, view.state), ("s1", PAGE["model"], PAGE["state"]))
+        self.assertEqual((view.id, view.model), ("s1", MODEL))
         self.assertGreater(view.touched, 0)
         # A model shown: queued here, taken by the page's process on its next sync, once.
         agent.post("s1", {"type": "show", "launch": {"model": "/work/plate.xbf"}})
         shown = json.loads(page.stdout.readline())
         self.assertEqual((shown["type"], shown["launch"]), ("show", {"model": "/work/plate.xbf"}))
-        # A capture: asked here, answered by the page's process on a sync, the answer read here.
-        self.assertEqual(agent.ask("s1", timeout=60), {"png": "iVBORw0KGgo="})
-        self.assertEqual(json.loads(page.stdout.readline())["type"], "capture")
-        self.assertEqual(json.loads(self.path.read_text(encoding="utf-8"))["replies"], {}, "no question is left")
+        self.assertEqual(json.loads(self.path.read_text(encoding="utf-8"))["views"]["s1"]["requests"], [])
         # Its session closing takes its views from every process.
         page.stdin.write("close\n")
         page.stdin.flush()
         self.assertEqual(page.stdout.readline().strip(), "closed")
         self.assertEqual(page.wait(30), 0)
         self.assertEqual(agent.live(), [])
-        self.assertEqual(agent.ask("s1", timeout=1), None, "a view that is gone is asked of no one")
 
     def test_requests_two_processes_queue_at_once_are_all_taken_once_in_order(self) -> None:
         page = SidebarViews(Views(self.path))
-        page.publish("p1", model=None, state=None, touched=False)
+        page.publish("p1", model=None, touched=False)
         posters = [self.child("poster", who) for who in ("a", "b")]
         with exclusive(self.path.with_name("sidebar.lock")):  # each starts its requests as the others do
             for poster in posters:
@@ -128,32 +119,13 @@ class SidebarFileTest(unittest.TestCase):
         now = [1_764_000_000.0]
         store = Views(self.path, clock=lambda: now[0])
         serving, asking = SidebarViews(store), SidebarViews(Views(self.path, clock=lambda: now[0]))
-        serving.publish("gone", model=None, state=None, touched=True)
+        serving.publish("gone", model=None, touched=True)
         asking.post("gone", {"type": "show"})
         now[0] += views.LIVE_SECONDS + 1
-        serving.publish("here", model="/m.xbf", state={"a": 1}, touched=False)
-        self.assertEqual([view.id for view in asking.live()], ["here"])
+        serving.publish("here", model="/m.xbf", touched=False)
+        self.assertEqual([(view.id, view.model) for view in asking.live()], [("here", "/m.xbf")])
         self.assertEqual(serving.take("gone"), [])
         self.assertEqual(serving.live(), [], "a session lists the views of the others")
-        # A capture waits for the answer the view's session gives on a sync, and reads it from the file.
-        answers: list[object] = []
-        for reply in ({"png": "x"}, {"error": "no gl"}):
-            asked = threading.Thread(target=lambda: answers.append(asking.ask("here", timeout=60)), daemon=True)
-            asked.start()
-            (request,) = self.until(lambda: serving.take("here"))
-            self.assertEqual(request["type"], "capture")
-            self.assertTrue(serving.answer(request["requestId"], reply))
-            asked.join(60)
-        # An answer that carries an error is no capture, as a question never answered is none.
-        self.assertEqual(answers, [{"png": "x"}, None])
-
-    def until(self, found, seconds: float = 60.0):
-        """What ``found`` answers once it answers something."""
-        deadline = time.monotonic() + seconds
-        while not (result := found()):
-            self.assertLess(time.monotonic(), deadline, "it did not come")
-            threading.Event().wait(0.005)
-        return result
 
     def test_where_the_file_cannot_be_kept_the_views_are_this_processs_alone(self) -> None:
         blocker = self.tmp / "file"
@@ -161,7 +133,7 @@ class SidebarFileTest(unittest.TestCase):
         store = Views(blocker / "sidebar.json")
         page, agent = SidebarViews(store), SidebarViews(store)
         with self.assertLogs("cad._mcp.sidebar", "WARNING"):
-            page.publish("s1", model="/m.xbf", state=None, touched=True)
+            page.publish("s1", model="/m.xbf", touched=True)
         self.assertEqual([view.id for view in agent.live()], ["s1"])
         agent.post("s1", {"type": "show"})
         self.assertEqual([request["type"] for request in page.take("s1")], ["show"])
@@ -171,13 +143,16 @@ class SidebarFileTest(unittest.TestCase):
         self.path.write_text("{ not json", encoding="utf-8")
         sidebar = SidebarViews(Views(self.path))
         self.assertEqual(sidebar.live(), [])
-        future = {"schema": 1, "seq": 4, "tabs": {"t": 1}, "replies": {}, "views": {
-            "s9": {"owner": "other", "model": None, "state": {}, "seen": 9e12, "focused": 9e12, "requests": [],
-                   "pane": "left"}}}
-        self.path.write_text(json.dumps(future), encoding="utf-8")
-        sidebar.publish("s1", model=None, state=None, touched=False)
+        # Another release's: a key of a later one, and an earlier one's view state and the capture it waits for.
+        other = {"schema": 1, "seq": 4, "tabs": {"t": 1}, "replies": {"r1": {"at": 9e12, "reply": None}}, "views": {
+            "s9": {"owner": "other", "model": None, "state": {"selection": []}, "seen": 9e12, "focused": 9e12,
+                   "requests": [], "pane": "left"}}}
+        self.path.write_text(json.dumps(other), encoding="utf-8")
+        sidebar.publish("s1", model=None, touched=False)
         found = json.loads(self.path.read_text(encoding="utf-8"))
-        self.assertEqual((found["tabs"], found["views"]["s9"]["pane"], sorted(found["views"])), ({"t": 1}, "left", ["s1", "s9"]))
+        self.assertEqual((found["tabs"], found["views"]["s9"]["pane"], found["views"]["s9"]["state"], sorted(found["views"])),
+                         ({"t": 1}, "left", {"selection": []}, ["s1", "s9"]))
+        self.assertEqual(found["replies"], {"r1": {"at": 9e12, "reply": None}})
 
 
 if __name__ == "__main__":

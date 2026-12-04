@@ -209,6 +209,20 @@ kicad-cli`, and read through KiPy inside their edit; the viewer shows them as be
 | `cad.kicad_pcb.inspect(board)`, `cad.kicad_sch.inspect(schematic, ref)` (0.11's spellings of the line above) | Gone: either name raises `ImportError` in one line naming the same |
 | `cad.kicad_pcb.read(board)` (the board's index: its parts, pads, nets, tracks, vias, zones and outline, and `resolve(ref)`), `cad.kicad_pcb.inside(...)` (the even-odd test of its shapes), `cad.kicad_sch.read(schematic)` (the hierarchy's sheets, symbols, pins and nets, and `resolve(ref)`) | Gone: each name raises `ImportError` in one line saying so, and that a board or a schematic is read through KiPy inside its edit: `with kicad_pcb.edit(path) as board:` then `board.get_footprints()`, `board.get_nets()`, `board.get_tracks()`; a schematic's `schematic.get_symbols()`. A block that changes nothing saves nothing, and KiCad's netlist of a schematic is `cad export SCHEMATIC design.net` |
 
+## The CAD app's tools (tier 1)
+
+The CAD app (the CAD tabs in Codex) offers the agent `cad_open` and `cad_show` alone: `cad_view` and `cad_screenshot`
+are gone.
+
+| 0.11 | 0.12 |
+| --- | --- |
+| `cad_view`: the models open in the thread's CAD views, what the person had selected and the camera | What the person means comes with their message: the references they copy from the view or send with Quick Edit, each read with `cad inspect FILE '<ref>'` |
+| `cad_screenshot`: a PNG of what a CAD view showed | `cad snapshot FILE OUT.png`, of a model (its `.xbf`) or any CAD file, and `cad snapshot --job '<packet>'`, each view of a Quick Edit's snapshot packet with what the person drew on it |
+
+A session that started before the update may still list them: a call by either name answers in one line with the
+command that does its work now. The view's own call (`cad_sync`) no longer says what it shows to an agent or answers
+a capture; its page and its server ship together.
+
 ## How long an earlier spelling lasts
 
 A `cad` command or option the skills used is replaced, not kept: its old spelling answers in one line with the

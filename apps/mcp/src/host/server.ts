@@ -6,8 +6,8 @@ import { refusalOf } from './unreachable.js';
  * The launch/view protocol this page speaks with `cad-mcp` (its `PROTOCOL`): a launch names a
  * model by its absolute path (`page: viewer`, with its document's read) or the home (`page: home`, with the home's
  * read of Recents), and carries what the page needs to start on it alone (the engine's description); a view makes one
- * call a second (`cad_sync`: the agent's requests, the engine's events since its cursor, its answer to a capture) and
- * reaches the engine's routes through `cad_http`. Every one of the page's calls carries its app capability (the launch's
+ * call a second (`cad_sync`: the agent's shows and the engine's events since its cursor) and reaches the engine's
+ * routes through `cad_http`. Every one of the page's calls carries its app capability (the launch's
  * `dev.texttocad/httpToken`: `host/capability.ts`): `cad_http` as a header, `cad_sync` as `app`.
  */
 export const PROTOCOL = 11;
@@ -58,24 +58,20 @@ export interface Launch {
    */
   browser?: string;
 }
-/** What the agent asks of a view, which its sync hands it. */
-export type ViewRequest =
-  | { seq: number; type: 'show'; launch: Launch }
-  | { seq: number; type: 'capture'; requestId: string };
+/** What the agent asks of a view, which its sync hands it: a model to show. */
+export interface ViewRequest { seq: number; type: 'show'; launch: Launch }
 /** One of the engine's events, as a page's event stream carries it (`engine`, `document`, `build`, `home`, `export`, `settings`). */
 export interface EngineEvent { event: string; data: Record<string, unknown> }
-/** A view's answer to a capture the agent asked of it: the PNG, base64, or why it could not. */
-export type CaptureAnswer = { requestId: string; png: string } | { requestId: string; error: string };
 export interface HttpReply { status: number; headers: Record<string, string>; body: string }
 /** A view's sync (`cad_sync`): what it says, and what comes back. */
 export interface SyncRequest {
   view: string; surface: string; model: string | null;
-  focused?: boolean; state?: Record<string, unknown>;
+  /** A person just touched the view, or it shows something new: the agent's shows go to it. */
+  focused?: boolean;
   /** What the view watches: documents by id and places of the home; the engine's events of them come back. */
   watch?: { documents: string[]; places: string[] };
   /** The cursor the last answer gave, for the same `watch`. */
   cursor?: string;
-  capture?: CaptureAnswer;
 }
 export interface SyncReply {
   /** What the agent asks of the view. */

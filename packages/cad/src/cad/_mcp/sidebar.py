@@ -1,23 +1,23 @@
 """Sidebar views shared by every process that serves the CAD app, in one file.
 
 The CAD app's sidebar page runs in one thread of the host and syncs through one MCP session; an agent in any other
-thread, in any process, reads what it shows and captures it (``cad_view``, ``cad_screenshot``) and names it to show a
-model in it. So the sidebar's views are not a session's: they are the file ``sidebar.json`` of the engine's folder
-(``location``), read and changed under a lock of its own beside it, so two processes serving the same app see the same
-views. A view is live while it keeps syncing: one not synced for ``views.LIVE_SECONDS`` is forgotten when the file is
-next listed, and what is queued for it with it.
+thread, in any process, names it to show a model in it. So the sidebar's views are not a session's: they are the file
+``sidebar.json`` of the engine's folder (``location``), read and changed under a lock of its own beside it, so two
+processes serving the same app see the same views. A view is live while it keeps syncing: one not synced for
+``views.LIVE_SECONDS`` is forgotten when the file is next listed, and what is queued for it with it.
 
 ::
 
     {"schema": 1, "seq": 7,
-     "views": {"<view id>": {"owner": "<session>", "model": "/abs/arm.xbf", "state": {...}, "seen": 1764000100.5,
+     "views": {"<view id>": {"owner": "<session>", "model": "/abs/arm.xbf", "seen": 1764000100.5,
                              "focused": 1764000100.5, "requests": [{"seq": 7, "type": "show", ...}]}},
-     "replies": {"<request id>": {"at": 1764000100.5, "reply": null}}}
+     "replies": {}}
 
 Times are wall time: another process compares them. A request is queued on a view by ``post`` and handed over, once,
-by ``take`` on the view's next sync (a sync never waits for one). A capture is a request with a reply: ``ask`` queues
-it and waits, watching the file, for the view's session to ``answer`` on a later sync. What a release does not know
-stays in the file as it was read. A file that does not read is no views, and is replaced.
+by ``take`` on the view's next sync (a sync never waits for one). ``replies`` is an earlier release's: one serving the app
+beside this one waits there for a capture's answer. This release asks for none, keeps the key, without which that
+release reads no views, and lets each reply go once it is as old as a view gone. What a release does not know stays in the
+file as it was read. A file that does not read is no views, and is replaced.
 
 ``Views`` is the file; ``SidebarViews`` is one MCP session's use of it: the views that session's page published are
 its own, and its ``live`` lists the others'. With no file (``Views()``) the views are this process's alone, as they are
@@ -30,7 +30,7 @@ import logging
 import threading
 import time
 import uuid
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable
 
@@ -42,8 +42,6 @@ LOG = logging.getLogger(__name__)
 
 SCHEMA = 1
 FILE = "sidebar.json"
-# How often a process waiting for another's answer reads the file: a process of its own is woken at once.
-WATCH_SECONDS = 0.1
 
 
 def location() -> Path:
@@ -59,7 +57,6 @@ def location() -> Path:
 class SidebarView:
     id: str
     model: str | None
-    state: dict[str, Any] = field(default_factory=dict)
     touched: float = 0.0
 
 
@@ -75,7 +72,6 @@ class Views:
         self.clock = clock
         self._memory = _empty()
         self._turn = threading.RLock()
-        self._woken = threading.Condition()
 
     # -- the file ----------------------------------------------------------------
 
@@ -118,14 +114,7 @@ class Views:
                 self._memory = data
             else:
                 write_bytes_atomic(self.path, (json.dumps(data, sort_keys=True) + "\n").encode("utf-8"))
-            with self._woken:
-                self._woken.notify_all()
         return answer
-
-    def _watch(self, seconds: float) -> None:
-        """Wait up to ``seconds`` for a change: one made in this process wakes it, another's is read as it comes."""
-        with self._woken:
-            self._woken.wait(min(seconds, WATCH_SECONDS))
 
     def _expire(self, data: dict[str, Any], now: float) -> None:
         cutoff = now - LIVE_SECONDS
@@ -137,21 +126,18 @@ class Views:
 
     # -- views -------------------------------------------------------------------
 
-    def publish(self, session: str, view_id: str, *, model: str | None, state: dict[str, Any] | None,
-                touched: bool) -> None:
+    def publish(self, session: str, view_id: str, *, model: str | None, touched: bool) -> None:
         """What ``session``'s page says it shows: the view made where it is new (the one a person just opened, so
-        the most recently focused), its model, its state where one was sent, and focused where a person touched it."""
+        the most recently focused), its model, and focused where a person touched it."""
         now = self.clock()
 
         def put(data: dict[str, Any]) -> None:
             self._expire(data, now)
             view = data["views"].get(view_id)
             if view is None:
-                view = data["views"][view_id] = {"model": None, "state": {}, "focused": now, "requests": []}
+                view = data["views"][view_id] = {"model": None, "focused": now, "requests": []}
             view["owner"] = session
             view["model"] = model
-            if state is not None:
-                view["state"] = dict(state)
             view["seen"] = now
             if touched:
                 view["focused"] = now
@@ -181,7 +167,7 @@ class Views:
             data = self._change(lambda found: (self._expire(found, now), found)[1])
         views = [(view.get("focused", 0.0), ident, view) for ident, view in data["views"].items()
                  if view.get("owner") != session]
-        return [SidebarView(ident, view.get("model"), dict(view.get("state") or {}), focused)
+        return [SidebarView(ident, view.get("model"), focused)
                 for focused, ident, view in sorted(views, key=lambda row: row[0], reverse=True)]
 
     def forget(self, view_id: str) -> None:
@@ -209,63 +195,20 @@ class Views:
         """``request`` queued for ``view_id``; whether the view is live to take it."""
         return self._change(lambda data: self._queue(data, view_id, request))
 
-    def ask(self, view_id: str, *, timeout: float = 10.0) -> dict[str, Any] | None:
-        """A capture asked of ``view_id``, waited for up to ``timeout``: its answer; None for a view that is not
-        live, that closed meanwhile, that answered with an error or did not answer in time."""
-        request_id, asked = uuid.uuid4().hex, self.clock()
-
-        def start(data: dict[str, Any]) -> bool:
-            if not self._queue(data, view_id, {"type": "capture", "requestId": request_id}):
-                return False
-            data["replies"][request_id] = {"at": asked, "reply": None}
-            return True
-
-        if not self._change(start):
-            return None
-        deadline = time.monotonic() + timeout
-        try:
-            while True:
-                data = self._read()
-                slot = data["replies"].get(request_id)
-                if isinstance(slot, dict) and slot.get("reply") is not None:
-                    reply = slot["reply"]
-                    break
-                remaining = deadline - time.monotonic()
-                if view_id not in data["views"] or remaining <= 0:
-                    return None
-                self._watch(remaining)
-        finally:
-            self._change(lambda data: data["replies"].pop(request_id, None))
-        return None if reply.get("error") else reply
-
-    def answer(self, request_id: str, reply: dict[str, Any]) -> bool:
-        """``reply`` given to the capture ``request_id``, if it is still waited for."""
-        def give(data: dict[str, Any]) -> bool:
-            slot = data["replies"].get(request_id)
-            if not isinstance(slot, dict):
-                return False
-            slot["reply"] = reply
-            return True
-
-        return self._change(give)
-
 
 class SidebarViews:
     """One MCP session's use of the sidebar's views (``Views``). The views its page publishes are its own; the
-    session's agent reads and asks the others'."""
+    session's agent shows models in the others'."""
 
     def __init__(self, views: Views | None = None) -> None:
         self.views = views if views is not None else Views()
         self.session = uuid.uuid4().hex
 
-    def publish(self, view_id, *, model, state, touched):
-        self.views.publish(self.session, view_id, model=model, state=state, touched=touched)
+    def publish(self, view_id, *, model, touched):
+        self.views.publish(self.session, view_id, model=model, touched=touched)
 
     def take(self, view_id):
         return self.views.take(view_id)
-
-    def answer(self, request_id, reply):
-        return self.views.answer(request_id, reply)
 
     def forget(self, view_id):
         self.views.forget(view_id)
@@ -278,6 +221,3 @@ class SidebarViews:
 
     def post(self, view_id, request):
         self.views.post(view_id, request)
-
-    def ask(self, view_id, *, timeout=10.0):
-        return self.views.ask(view_id, timeout=timeout)

@@ -235,6 +235,7 @@ test('a row id is a UUIDv5, as RFC 9562 makes one', () => {
 
 test("why a tool's calls failed is PostHog's tool_failed, by tool and reason, to break down and add up", async () => {
   const { asked, store } = posthog();
+  // A tool and a reason releases before 0.12 send, read as ever.
   const failure = { name: 'tool_failure', tool: 'cad_screenshot', reason: 'timeout', count: 2 };
   await store.insert(rowsOf({ ...BATCH, schema: 4, events: [failure] }));
   const [event] = asked[0].body.batch;

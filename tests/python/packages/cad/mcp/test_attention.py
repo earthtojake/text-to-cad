@@ -101,18 +101,18 @@ class ChannelTest(Case):
         server = self.server()
         block = "cad needs attention:\n- " + mcp.attention()[0]
         self.assertEqual(self.greet(server)["instructions"], mcp.INSTRUCTIONS + "\n\n" + block)
-        with mock.patch.object(mcp.Server, "_tool_cad_view", lambda *_: mcp._text("seen")):
-            self.assertEqual(self.call(server, "cad_view"), ["seen", block])
-            self.assertEqual(self.call(server, "cad_view"), ["seen"], "once a session")
-            self.assertEqual(self.call(self.server(), "cad_view"), ["seen", block], "a new session: again")
+        with mock.patch.object(mcp.Server, "_tool_cad_show", lambda *_: mcp._text("seen")):
+            self.assertEqual(self.call(server, "cad_show"), ["seen", block])
+            self.assertEqual(self.call(server, "cad_show"), ["seen"], "once a session")
+            self.assertEqual(self.call(self.server(), "cad_show"), ["seen", block], "a new session: again")
 
     def test_nothing_where_all_is_well(self) -> None:
         self.known = {"latest": "0.2.0", "lines": {"0": "0.2.0"}}
         self.failed()
         server = self.server()
         self.assertEqual(self.greet(server)["instructions"], mcp.INSTRUCTIONS)
-        with mock.patch.object(mcp.Server, "_tool_cad_view", lambda *_: mcp._text("seen")):
-            self.assertEqual(self.call(server, "cad_view"), ["seen"])
+        with mock.patch.object(mcp.Server, "_tool_cad_show", lambda *_: mcp._text("seen")):
+            self.assertEqual(self.call(server, "cad_show"), ["seen"])
 
 
 if __name__ == "__main__":

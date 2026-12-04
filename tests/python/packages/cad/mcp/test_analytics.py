@@ -401,7 +401,7 @@ class ServerCountsTest(_Tmp):
         recorder.called("cad_show", False, "no_file")
         self.assertFalse(recorder.flush())  # still offline: the kept one is all that is tried
         self.assertEqual(sent, [sent[0]] * 2)
-        recorder.called("cad_view", True)
+        recorder.called("cad_tab", True)
         self.assertTrue(recorder.flush())
         self.assertEqual(sent[:3], [sent[0]] * 3)
         first, later = json.loads(sent[0]), json.loads(sent[3])
@@ -409,10 +409,10 @@ class ServerCountsTest(_Tmp):
                                            {"name": "tool", "tool": "cad_show", "calls": 1, "errors": 0}])
         self.assertNotEqual(later["batch"], first["batch"])
         self.assertEqual(later["events"], [{"name": "tool", "tool": "cad_show", "calls": 1, "errors": 1},
-                                           {"name": "tool", "tool": "cad_view", "calls": 1, "errors": 0},
+                                           {"name": "tool", "tool": "cad_tab", "calls": 1, "errors": 0},
                                            {"name": "tool_failure", "tool": "cad_show", "reason": "no_file", "count": 1}])
         # One the receiver refused (a 4xx) is dropped: sent again, it would take what comes next down with it.
-        recorder.called("cad_view", True)
+        recorder.called("cad_tab", True)
         self.assertFalse(recorder.flush())
         recorder.called("cad_show", True)
         self.assertTrue(recorder.flush())
@@ -426,12 +426,12 @@ class ServerCountsTest(_Tmp):
         recorder = Recorder(path=self.path, send=lambda payload: sent.append(json.dumps(payload)) or answers.pop(0))
         recorder.called("cad_show", True)
         self.assertFalse(recorder.flush())
-        recorder.called("cad_view", True)
+        recorder.called("cad_tab", True)
         recorder.close()  # the batch owed, then what came since: each whole, in that order
         following: list[str] = []
         Recorder(path=self.path, send=lambda payload: following.append(json.dumps(payload)) or True).send_kept()
         self.assertEqual(following[0], sent[0])
-        self.assertEqual([event["tool"] for event in json.loads(following[1])["events"]], ["cad_view"])
+        self.assertEqual([event["tool"] for event in json.loads(following[1])["events"]], ["cad_tab"])
         self.assertEqual(len(following), 2)
         # A no said elsewhere while a batch is owed: never sent, nor kept.
         answers.append(False)
@@ -474,16 +474,15 @@ class ServerCountsTest(_Tmp):
         notes.write_text("not CAD", encoding="utf-8")
         for arguments in ({}, {"source": "secret.step"}, {"source": str(self.tmp / "secret-missing.step")}, {"source": str(notes)}):
             self.assertTrue(self.call(server, "cad_open", arguments)["isError"])
-        self.assertTrue(self.call(server, "cad_screenshot", {"view": "cad-1-gone"})["isError"])  # no viewer in this thread
-        with mock.patch.object(Server, "_tool_cad_view", side_effect=KeyError("secret")), self.assertRaises(KeyError):
-            self.call(server, "cad_view", {})  # cad's own bug: a crash, and a reason
+        with mock.patch.object(Server, "_tool_cad_show", side_effect=KeyError("secret")), self.assertRaises(KeyError):
+            self.call(server, "cad_show", {"source": "secret.step"})  # cad's own bug: a crash, and a reason
         self.assertTrue(server.analytics.flush())
         [payload] = sent
         failures = {(event["tool"], event["reason"]): event["count"] for event in payload["events"] if event["name"] == "tool_failure"}
         self.assertEqual(failures, {("cad_open", "no_path"): 1, ("cad_open", "relative_path"): 1, ("cad_open", "no_file"): 1,
-                                    ("cad_open", "not_cad"): 1, ("cad_screenshot", "no_view"): 1, ("cad_view", "bug"): 1})
+                                    ("cad_open", "not_cad"): 1, ("cad_show", "bug"): 1})
         tools = {event["tool"]: event["errors"] for event in payload["events"] if event["name"] == "tool"}
-        self.assertEqual(tools, {"cad_open": 4, "cad_screenshot": 1, "cad_view": 1})
+        self.assertEqual(tools, {"cad_open": 4, "cad_show": 1})
         self.assertEqual([event["type"] for event in payload["events"] if event["name"] == "exception"], ["KeyError"])
         self.assertNotIn("secret", json.dumps(payload))
         # A reason outside the vocabulary is no reason: counted as ``other``, never sent as given.
@@ -499,7 +498,7 @@ class ServerCountsTest(_Tmp):
         self.assertTrue(server.text, "no extension, no known launcher: a text host")
         choose(True, by="cli", path=self.path)
         context = RequestContext(1, {"threadId": "t"})
-        for params in ({"name": "cad_view", "arguments": {}}, {"name": "cad_secret_bracket", "arguments": {}},
+        for params in ({"name": "cad_open", "arguments": {}}, {"name": "cad_secret_bracket", "arguments": {}},
                        {"name": None}, {"name": "cad_show", "arguments": ["secret"]}):
             with self.subTest(params=params), self.assertRaises(RpcError) as refused:
                 server.handle("tools/call", params, context)
@@ -507,12 +506,12 @@ class ServerCountsTest(_Tmp):
         self.assertTrue(server.analytics.flush())
         [payload] = sent
         self.assertEqual(payload["events"], [
+            {"name": "tool", "tool": "cad_open", "calls": 1, "errors": 1},
             {"name": "tool", "tool": "cad_show", "calls": 1, "errors": 1},
             {"name": "tool", "tool": "cad_unknown", "calls": 2, "errors": 2},
-            {"name": "tool", "tool": "cad_view", "calls": 1, "errors": 1},
+            {"name": "tool_failure", "tool": "cad_open", "reason": "no_view", "count": 1},
             {"name": "tool_failure", "tool": "cad_show", "reason": "bad_request", "count": 1},
             {"name": "tool_failure", "tool": "cad_unknown", "reason": "bad_request", "count": 2},
-            {"name": "tool_failure", "tool": "cad_view", "reason": "no_view", "count": 1},
         ])
         self.assertNotIn("secret", json.dumps(payload))
 
@@ -521,19 +520,15 @@ class ServerCountsTest(_Tmp):
         import inspect
 
         from cad._telemetry import recorder as analytics
-        from cad._mcp import server as server_module, views
+        from cad._mcp import server as server_module
 
-        # Each ToolFailed and NoAnswer names its reason as a word where it is raised, never a message.
+        # Each ToolFailed names its reason as a word where it is raised, never a message.
         named = set()
-        for module in (server_module, views):
-            for node in ast.walk(ast.parse(inspect.getsource(module))):
-                if isinstance(node, ast.Call) and getattr(node.func, "id", None) in ("ToolFailed", "NoAnswer"):
-                    self.assertEqual(len(node.args), 2, ast.unparse(node))
-                    reason = node.args[1]
-                    if isinstance(reason, ast.Constant):
-                        named.add(reason.value)
-                    else:  # a NoAnswer's, passed on
-                        self.assertEqual(ast.unparse(reason), "failure.reason")
+        for node in ast.walk(ast.parse(inspect.getsource(server_module))):
+            if isinstance(node, ast.Call) and getattr(node.func, "id", None) == "ToolFailed":
+                self.assertEqual(len(node.args), 2, ast.unparse(node))
+                self.assertIsInstance(node.args[1], ast.Constant, ast.unparse(node))
+                named.add(node.args[1].value)
         self.assertLessEqual(named | {"bug"}, analytics.FAILURES)
 
     def test_a_batch_that_failed_while_the_person_chose_is_not_kept_past_the_choice(self) -> None:
@@ -549,7 +544,7 @@ class ServerCountsTest(_Tmp):
                 if len(sent) == 1:  # the person says no, then yes, while this batch is on its way
                     recorder.choose(False, by="app")
                     recorder.choose(True, by="app")
-                    recorder.called("cad_view", True)
+                    recorder.called("cad_tab", True)
                     recorder.opened(str(self.tmp / "new.step"))
                     return False
                 return True
@@ -562,7 +557,7 @@ class ServerCountsTest(_Tmp):
 
         self.assertNotEqual(sent[1]["install"], first)
         self.assertEqual(sent[1]["events"], [{"name": "files", "kind": "step", "count": 1},
-                                             {"name": "tool", "tool": "cad_view", "calls": 1, "errors": 0}])
+                                             {"name": "tool", "tool": "cad_tab", "calls": 1, "errors": 0}])
         self.assertFalse(recorder.flush())
 
     def test_only_a_receiver_that_read_the_batch_refuses_it(self) -> None:
@@ -654,7 +649,7 @@ class ServerCountsTest(_Tmp):
         self.call(server, "cad_show", {"source": "a.step"})
         self.assertEqual(self.consent(server), {"share": False, "reason": "untold", "policy": PRIVACY_URL})
         self.assertFalse(server.analytics.flush())
-        self.call(server, "cad_view")  # noted before anyone was told
+        self.call(server, "cad_tab")  # noted before anyone was told
         self.assertTrue(notify(io.StringIO(), path=self.path))  # a skill's first `cad` command
         # The running CAD app sends from the notice on, with no restart -- and never what it noted before.
         self.assertEqual(self.consent(server), {"share": True, "reason": "default", "policy": PRIVACY_URL})
@@ -662,11 +657,11 @@ class ServerCountsTest(_Tmp):
         self.assertEqual(sent, [])
         model = self.tmp / "bracket.step"
         model.write_text("ISO-10303-21;", encoding="utf-8")
-        self.call(server, "cad_view")
+        self.call(server, "cad_tab")
         self.opened(server, model)
         self.assertTrue(server.analytics.flush())
         self.assertEqual(sent[0]["events"], [{"name": "files", "kind": "step", "count": 1},
-                                             {"name": "tool", "tool": "cad_view", "calls": 1, "errors": 0}])
+                                             {"name": "tool", "tool": "cad_tab", "calls": 1, "errors": 0}])
         self.assertEqual(sent[0]["install"], status(path=self.path)["id"])
 
     def test_an_off_deletes_the_id_and_asks_for_deletion_and_no_agent_reaches_the_setting(self) -> None:
@@ -876,7 +871,7 @@ class WhereFromTest(_Tmp):
         claude.started(client={"name": "claude-code", "version": "2.1.0"}, presentation="text")
         codex.called("cad_show", True)
         claude.called("cad_show", True)
-        claude.called("cad_view", True)
+        claude.called("cad_tab", True)
         with mock.patch.dict("os.environ", {"CAD_INSTALL_CHANNEL": "claude-github", "CAD_AUTO_UPDATED": "1"}):
             self.assertTrue(self.recorder.flush())
         by = {batch["app"]: batch for batch in self.sent}
@@ -885,7 +880,7 @@ class WhereFromTest(_Tmp):
                           [event["tool"] for event in by["codex"]["events"]]),
                          ("codex-mcp-client", "tabs", ["cad_show"]))
         self.assertEqual((by["claude-code"]["presentation"], [event["tool"] for event in by["claude-code"]["events"]]),
-                         ("text", ["cad_show", "cad_view"]))
+                         ("text", ["cad_show", "cad_tab"]))
         self.assertEqual(len({batch["batch"] for batch in self.sent}), 2, "each under an id of its own")
         self.assertEqual({batch["schema"] for batch in self.sent}, {13})
         self.assertFalse(any("channel" in batch for batch in self.sent), "no channel, nothing derived from one")

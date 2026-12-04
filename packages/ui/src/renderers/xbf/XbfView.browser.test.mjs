@@ -43,8 +43,8 @@ test('an engine document reopens with its tree as it was left, and its selection
   await pane.getByRole('button', { name: 'Collapse peg (2)', exact: true }).waitFor();
   assert.deepEqual(await rows(), left);
 
-  // What is selected is what an agent reads of the view (`cad_view`), and what a capture sent to the
-  // chat names: the part's reference, as Copy Prompt copies it.
+  // What is selected is what a capture sent to the chat names: the part's reference, as Copy Prompt
+  // copies it.
   const published = await page.evaluate(() => window.cadHarness.exportViews.length);
   await pane.getByRole('button', { name: 'Select peg', exact: true }).first().click();
   await page.waitForFunction(() => window.cadHarness.a.controller.readState().selection.length === 1);

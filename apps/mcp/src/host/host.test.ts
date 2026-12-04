@@ -5,7 +5,7 @@ import { createBridge, HostError, type ToolResult } from './bridge';
 import { frameClipboard } from './clipboard';
 import { chatReach, createChatPromptContext } from './prompt';
 import { createServer, DOCUMENT_META, readLaunch, ServerError, type EngineEvent, type SyncReply, type SyncRequest, type ViewRequest } from './server';
-import { createViewSync, LOST_AFTER, SYNC_MS, UNSENT_PICTURE, type SyncEvent } from './sync';
+import { createViewSync, LOST_AFTER, SYNC_MS, type SyncEvent } from './sync';
 import { createTunnelFetch, decodeBase64, TUNNEL_ORIGIN, TUNNEL_REPLY_MAX_BYTES } from './tunnel';
 
 /** A host frame: records what the page posts and answers with `respond`. */
@@ -117,36 +117,25 @@ describe('a view\'s one call each second', () => {
   it('answers the agent on its next sync, asks again at once after news, and otherwise once a second; nothing is held', async () => {
     vi.useFakeTimers();
     try {
-      const launch = { protocol: 5, page: 'viewer' as const, model: '/p/b.step' };
-      const { server, requests } = syncing([
-        { requests: [{ seq: 1, type: 'show', launch }, { seq: 2, type: 'capture', requestId: 'c1' }] as ViewRequest[] },
-        { requests: [{ seq: 3, type: 'capture', requestId: 'c2' }] as ViewRequest[] },
-      ]);
+      const show = (seq: number, model: string): ViewRequest => ({ seq, type: 'show', launch: { protocol: 5, page: 'viewer', model } });
+      const { server, requests } = syncing([{ requests: [show(1, '/p/b.step')] }, { requests: [show(2, '/p/c.step')] }]);
       const shown: unknown[] = [];
-      const captures = [new Blob([new Uint8Array([1, 2, 3])], { type: 'image/png' })];
       const stop = new AbortController();
       const sync = createViewSync(server, { id: 'v1', surface: 'tab', model: () => '/p/a.step' }, {
         show: next => shown.push(next.model),
-        capture: async () => { const png = captures.shift(); if (!png) throw new Error('nothing to capture'); return png; },
-        state: () => ({ model: '/p/a.step', selection: ['/p/a.step#bracket/f:bracket.extrude1.3'] }),
       });
       sync.run(stop.signal);
       await vi.advanceTimersByTimeAsync(0);
-      // Each answer rides a sync after it was made, which comes at once, each in its own; then a second's pause.
-      const answered = requests.flatMap(request => request.capture ?? []);
-      expect(answered).toHaveLength(2);
-      expect(answered).toEqual(expect.arrayContaining([
-        { requestId: 'c1', png: encodeBase64(new Uint8Array([1, 2, 3])) }, { requestId: 'c2', error: 'nothing to capture' }]));
-      const count = requests.length;
+      // Each sync that brought a show is followed by the next at once; then a second's pause.
+      expect(shown).toEqual(['/p/b.step', '/p/c.step']);
+      expect(requests).toHaveLength(3);
       await vi.advanceTimersByTimeAsync(SYNC_MS - 1);
-      expect(requests).toHaveLength(count);
+      expect(requests).toHaveLength(3);
       await vi.advanceTimersByTimeAsync(1);
-      expect(requests).toHaveLength(count + 1);
-      // What the view shows goes up once, and again only when it changes; nothing is watched, so no events are asked.
-      expect(requests.map(request => Boolean(request.state))).toEqual([true, ...requests.slice(1).map(() => false)]);
-      expect(requests[0]).toMatchObject({ view: 'v1', surface: 'tab', model: '/p/a.step', state: { selection: ['/p/a.step#bracket/f:bracket.extrude1.3'] } });
+      expect(requests).toHaveLength(4);
+      // The view says what it shows; nothing is watched, so no events are asked.
+      expect(requests[0]).toEqual({ view: 'v1', surface: 'tab', model: '/p/a.step' });
       expect(requests.some(request => 'watch' in request || 'cursor' in request)).toBe(false);
-      expect(shown).toEqual(['/p/b.step']);
       // A touch is said at once; the host's teardown is the last sync.
       sync.focus();
       await vi.advanceTimersByTimeAsync(0);
@@ -155,28 +144,6 @@ describe('a view\'s one call each second', () => {
       const last = requests.length;
       await vi.advanceTimersByTimeAsync(SYNC_MS * 3);
       expect(requests).toHaveLength(last);
-    } finally { vi.useRealTimers(); }
-  });
-
-  it('an answer to a capture whose sync failed goes with the next', async () => {
-    vi.useFakeTimers();
-    try {
-      const sent: SyncRequest[] = [];
-      let failing = 1;
-      const server = { sync: vi.fn(async (request: SyncRequest): Promise<SyncReply> => {
-        sent.push(structuredClone(request));
-        if (sent.length === 1) return { requests: [{ seq: 1, type: 'capture', requestId: 'c1' }] };
-        if (request.capture && failing-- > 0) throw new Error('lost');
-        return { requests: [] };
-      }) };
-      const stop = new AbortController();
-      createViewSync(server, { id: 'v1', surface: 'tab', model: () => null }, {
-        show: () => {}, capture: async () => new Blob([new Uint8Array([7])]), state: () => ({}),
-      }).run(stop.signal);
-      await vi.advanceTimersByTimeAsync(5_000);
-      expect(sent.filter(request => request.capture).map(request => request.capture)).toEqual([
-        { requestId: 'c1', png: encodeBase64(new Uint8Array([7])) }, { requestId: 'c1', png: encodeBase64(new Uint8Array([7])) }]);
-      stop.abort();
     } finally { vi.useRealTimers(); }
   });
 
@@ -192,7 +159,7 @@ describe('a view\'s one call each second', () => {
       const said: boolean[] = [];
       const stop = new AbortController();
       const sync = createViewSync(server, { id: 'v1', surface: 'tab', model: () => null }, {
-        show: () => {}, capture: async () => new Blob(), state: () => ({}),
+        show: () => {},
         connection: connected => said.push(connected),
       });
       // Every subscriber is told too, as every host's events port tells it.
@@ -225,7 +192,7 @@ describe('a view\'s one call each second', () => {
       const said: [boolean, string | undefined][] = [];
       const stop = new AbortController();
       createViewSync(server, { id: 'v1', surface: 'tab', model: () => null }, {
-        show: () => {}, capture: async () => new Blob(), state: () => ({}),
+        show: () => {},
         connection: (connected, refused) => said.push([connected, refused]),
       }).run(stop.signal);
       await vi.advanceTimersByTimeAsync(7_000);
@@ -244,7 +211,7 @@ describe('a view\'s one call each second', () => {
         return { requests: [], events: asked.length === 1 ? [engine, settings] : [], cursor: 'c1' }; }) };
       const stop = new AbortController();
       const sync = createViewSync(server, { id: 'v1', surface: 'tab', model: () => null }, {
-        show: () => {}, capture: async () => new Blob(), state: () => ({}), connection: () => {},
+        show: () => {}, connection: () => {},
       });
       const heard: string[] = [];
       sync.subscribe({}, ({ event }) => heard.push(event));
@@ -270,7 +237,7 @@ describe('a view\'s one call each second', () => {
       }) };
       const stop = new AbortController();
       const sync = createViewSync(server, { id: 'v1', surface: 'tab', model: () => null },
-        { show() {}, capture: async () => new Blob(), state: () => ({}) });
+        { show() {} });
       sync.run(stop.signal);
       await vi.advanceTimersByTimeAsync(0);
       expect(sent[0].watch).toBeUndefined();
@@ -352,7 +319,7 @@ describe('a view\'s subscribers, as the engine answers them', () => {
     try {
       const fake = engine();
       const stop = new AbortController();
-      const sync = createViewSync(fake, { id: 'v', surface: 'tab', model: () => null }, { show() {}, capture: async () => new Blob(), state: () => ({}) });
+      const sync = createViewSync(fake, { id: 'v', surface: 'tab', model: () => null }, { show() {} });
       sync.run(stop.signal);
       const first: SyncEvent[] = [];
       const off = sync.subscribe({ documents: ['X'] }, event => first.push(event));
@@ -376,7 +343,7 @@ describe('a view\'s subscribers, as the engine answers them', () => {
     try {
       const fake = engine();
       const stop = new AbortController();
-      const sync = createViewSync(fake, { id: 'v', surface: 'tab', model: () => null }, { show() {}, capture: async () => new Blob(), state: () => ({}) });
+      const sync = createViewSync(fake, { id: 'v', surface: 'tab', model: () => null }, { show() {} });
       sync.run(stop.signal);
       const other: SyncEvent[] = [], viewing: SyncEvent[] = [];
       sync.subscribe({ documents: ['Y'] }, event => other.push(event));
@@ -394,33 +361,6 @@ describe('a view\'s subscribers, as the engine answers them', () => {
       expect(fake.sent.at(-1)!.watch).toEqual({ documents: ['X', 'Y'], places: [] });
       // Engine-wide events are everyone's.
       expect(other.some(event => event.event === 'engine') && viewing.some(event => event.event === 'engine')).toBe(true);
-      stop.abort();
-    } finally { vi.useRealTimers(); }
-  });
-
-  it('a capture answer whose syncs fail is sent again once, then as words, then let go: the sync and the agent\'s requests go on', async () => {
-    vi.useFakeTimers();
-    try {
-      const sent: SyncRequest[] = [];
-      let asked = 0;
-      const shown: unknown[] = [];
-      // A host that refuses every message carrying an answer, as one that caps a message refuses a large picture.
-      const server = { sync: vi.fn(async (request: SyncRequest): Promise<SyncReply> => {
-        sent.push(structuredClone(request));
-        if (request.capture) throw new Error('message too large');
-        if (asked++ === 0) return { requests: [{ seq: 1, type: 'capture', requestId: 'c1' }] };
-        if (asked === 5) return { requests: [{ seq: 2, type: 'show', launch: { protocol: 10, page: 'viewer', model: '/p/b.step' } }] };
-        return { requests: [] };
-      }) };
-      const stop = new AbortController();
-      createViewSync(server, { id: 'v', surface: 'tab', model: () => null },
-        { show: launch => shown.push(launch.model), capture: async () => new Blob([new Uint8Array([7])]), state: () => ({}) }).run(stop.signal);
-      await vi.advanceTimersByTimeAsync(20_000);
-      expect(sent.flatMap(request => request.capture ?? [])).toEqual([
-        { requestId: 'c1', png: encodeBase64(new Uint8Array([7])) }, { requestId: 'c1', png: encodeBase64(new Uint8Array([7])) },
-        { requestId: 'c1', error: UNSENT_PICTURE }]);
-      expect(shown).toEqual(['/p/b.step']);
-      expect(sent.at(-1)!.capture).toBeUndefined();
       stop.abort();
     } finally { vi.useRealTimers(); }
   });

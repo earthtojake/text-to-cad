@@ -8,7 +8,7 @@
     "listChanged": false
    }
   },
-  "instructions": "CAD shows local CAD models (XBF, STEP, STL, GLB, 3MF, DXF, URDF, SRDF, KiCad PCB, KiCad schematic) in a viewer tab beside the chat. To show a model, call cad_show with the absolute path of its .xbf (running its script writes it) or of any CAD file: it switches an open viewer and never opens a tab. Only when cad_show reports no open viewer, call cad_open, once. Viewers follow every rebuild of a model and every save of a file, so never reopen after a rebuild. cad_view reports what the user is looking at and has selected; cad_screenshot returns what they see. To export a model, inspect it or snapshot it for yourself, run `cad export model.xbf model.step`, `cad inspect model.xbf` or `cad snapshot model.xbf out.png` in a shell, with the model's .xbf or any CAD file's path (`cad inspect part.step`).",
+  "instructions": "CAD shows local CAD models (XBF, STEP, STL, GLB, 3MF, DXF, URDF, SRDF, KiCad PCB, KiCad schematic) in a viewer tab beside the chat. To show a model, call cad_show with the absolute path of its .xbf (running its script writes it) or of any CAD file: it switches an open viewer and never opens a tab. Only when cad_show reports no open viewer, call cad_open, once. Viewers follow every rebuild of a model and every save of a file, so never reopen after a rebuild. To export a model, inspect it or snapshot it for yourself, run `cad export model.xbf model.step`, `cad inspect model.xbf` or `cad snapshot model.xbf out.png` in a shell, with the model's .xbf or any CAD file's path (`cad inspect part.step`).",
   "protocolVersion": "2025-06-18",
   "serverInfo": {
    "icons": [
@@ -180,15 +180,6 @@
     }
    }
   },
-  "cad_screenshot": {
-   "content": [
-    {
-     "text": "No CAD viewer with a model is open in this thread. Open one with cad_open, or render headless with `cad snapshot`.",
-     "type": "text"
-    }
-   ],
-   "isError": true
-  },
   "cad_show": {
    "content": [
     {
@@ -253,17 +244,6 @@
      "surface": "tab",
      "version": "<version>"
     }
-   }
-  },
-  "cad_view": {
-   "content": [
-    {
-     "text": "No CAD viewer is open in this thread.",
-     "type": "text"
-    }
-   ],
-   "structuredContent": {
-    "views": []
    }
   }
  },
@@ -535,7 +515,7 @@
       "type": "string"
      },
      "view": {
-      "description": "A view id from cad_view; defaults to the most recently used viewer.",
+      "description": "A view id from an earlier cad_show; defaults to the most recently used viewer.",
       "type": "string"
      }
     },
@@ -546,59 +526,6 @@
    },
    "name": "cad_show",
    "title": "Show in CAD"
-  },
-  {
-   "annotations": {
-    "destructiveHint": false,
-    "openWorldHint": false,
-    "readOnlyHint": true
-   },
-   "description": "Describe the CAD viewers open in this thread: each one's model and revision, what the user has selected (as references you can quote back), and the camera.",
-   "icons": [
-    {
-     "mimeType": "image/svg+xml",
-     "sizes": [
-      "any"
-     ],
-     "src": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9Ii0wLjg2IC0xLjIgNS41NiA1LjU2IiBmaWxsPSJjdXJyZW50Q29sb3IiPjxwYXRoIGQ9Ik0wIDBIM1YxLjVIMS41VjIuNUgzVjRIMFoiLz48cGF0aCBvcGFjaXR5PSIuNTUiIGQ9Ik0wIDBMLjg0LS44NEgzLjg0TDMgMFpNMS41IDIuNUwyLjM0IDEuNjZIMy44NEwzIDIuNVoiLz48cGF0aCBvcGFjaXR5PSIuMyIgZD0iTTMgMEwzLjg0LS44NFYuNjZMMyAxLjVaTTMgMi41TDMuODQgMS42NlYzLjE2TDMgNFpNMS41IDEuNUwyLjM0LjY2VjEuNjZMMS41IDIuNVoiLz48L3N2Zz4="
-    }
-   ],
-   "inputSchema": {
-    "additionalProperties": false,
-    "properties": {},
-    "type": "object"
-   },
-   "name": "cad_view",
-   "title": "Read CAD view"
-  },
-  {
-   "annotations": {
-    "destructiveHint": false,
-    "openWorldHint": false,
-    "readOnlyHint": true
-   },
-   "description": "Capture a PNG of exactly what an open CAD viewer in this thread shows right now.",
-   "icons": [
-    {
-     "mimeType": "image/svg+xml",
-     "sizes": [
-      "any"
-     ],
-     "src": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9Ii0wLjg2IC0xLjIgNS41NiA1LjU2IiBmaWxsPSJjdXJyZW50Q29sb3IiPjxwYXRoIGQ9Ik0wIDBIM1YxLjVIMS41VjIuNUgzVjRIMFoiLz48cGF0aCBvcGFjaXR5PSIuNTUiIGQ9Ik0wIDBMLjg0LS44NEgzLjg0TDMgMFpNMS41IDIuNUwyLjM0IDEuNjZIMy44NEwzIDIuNVoiLz48cGF0aCBvcGFjaXR5PSIuMyIgZD0iTTMgMEwzLjg0LS44NFYuNjZMMyAxLjVaTTMgMi41TDMuODQgMS42NlYzLjE2TDMgNFpNMS41IDEuNUwyLjM0LjY2VjEuNjZMMS41IDIuNVoiLz48L3N2Zz4="
-    }
-   ],
-   "inputSchema": {
-    "additionalProperties": false,
-    "properties": {
-     "view": {
-      "description": "A view id from cad_view; defaults to the most recently used viewer.",
-      "type": "string"
-     }
-    },
-    "type": "object"
-   },
-   "name": "cad_screenshot",
-   "title": "Capture CAD view"
   },
   {
    "_meta": {
@@ -613,31 +540,13 @@
     "openWorldHint": false,
     "readOnlyHint": true
    },
-   "description": "This view's one call each second: what it shows and watches, its answer to a capture, and what is waiting for it and what changed since its cursor.",
+   "description": "This view's one call each second: what it shows and watches, and what is waiting for it and what changed since its cursor.",
    "inputSchema": {
     "additionalProperties": false,
     "properties": {
      "app": {
       "description": "The view's capability, from its launch's metadata.",
       "type": "string"
-     },
-     "capture": {
-      "additionalProperties": false,
-      "properties": {
-       "error": {
-        "type": "string"
-       },
-       "png": {
-        "type": "string"
-       },
-       "requestId": {
-        "type": "string"
-       }
-      },
-      "required": [
-       "requestId"
-      ],
-      "type": "object"
      },
      "cursor": {
       "type": "string"
@@ -650,9 +559,6 @@
        "string",
        "null"
       ]
-     },
-     "state": {
-      "type": "object"
      },
      "surface": {
       "type": "string"

@@ -102,11 +102,13 @@ presentation on any client, to test the page's tabs outside Codex, or no tools.
 <declared>; launcher: <host>)`, and `a view called back: <app> shows CAD views` at its first call back. The
 log is the viewer service's (`cad server start --foreground`, the kept spelling, shows it in a terminal; a started viewer writes it to its log file).
 
-No tool exports, inspects or draws a picture for the agent: those are the `cad` command's, which the
+No tool exports, inspects, draws a picture or reads a view for the agent: those are the `cad` command's, which the
 agent runs in its shell (`cad export model.xbf model.step`, `cad inspect model.xbf`, `cad snapshot
 model.xbf out.png`, a model by its `.xbf` and any other file by its path), and every presentation's instructions say so
-at initialize, an app offered no tools among them. The three tools
-0.11.10 removed (`cad_export`, `cad_snapshot`, `cad_inspect`) are never listed, but a call by one of those
+at initialize, an app offered no tools among them. What the person means comes with their message: the references
+they copy from the view or send with Quick Edit, which `cad inspect model.xbf '<ref>'` reads. The three tools
+0.11.10 removed (`cad_export`, `cad_snapshot`, `cad_inspect`) and the two 0.12 removed (`cad_view`, which said what a
+view showed and had selected, and `cad_screenshot`, its picture) are never listed, but a call by one of those
 names, from a session that still lists it, answers with the `cad` command that replaced it. No tool builds
 source text: to build a shape, wrap the shape in a decorated function and run its script. The web
 viewer's Export is a browser download; this page has no Export, having no HTTP origin to download from.
@@ -167,9 +169,9 @@ skills' `cad viewer` link, in the browser pane or the browser.
 The server offers no tools to a Claude host that starts it (a config someone wrote by hand, or an
 older entry until Claude Desktop next starts). What was measured of those hosts, for whoever revisits this:
 
-- **The desktop-config server works in the Code tab.** 2026-10-04: its card drew and `cad_view`
-  and `cad_screenshot` answered. 2026-11-09, Claude Desktop 4.23118: the same (the server
-  as releases through 0.11.11 wrote it), and again with `developer_settings.json` at
+- **The desktop-config server works in the Code tab.** 2026-10-04: its card drew and the tools that
+  read it (`cad_view` and `cad_screenshot`, which 0.12 removed) answered. 2026-11-09, Claude Desktop 4.23118: the
+  same (the server as releases through 0.11.11 wrote it), and again with `developer_settings.json` at
   `"allowDevTools": false`. The first card after the app starts can take a while to connect: a
   `cad_view` about 6 s after `cad_show` said it had not reached CAD's server, and at about 20 s it
   answered.
@@ -256,16 +258,17 @@ list CAD twice in the Code tab.
   panel's toggle, the file's name and its ⋯ (no Open in › Browser; File
   info, the file's facts), then at the right the view's Display and Preview; no update button.
   Preview's bar hides the
-  navbar as it does everywhere. Its launch carries no page (`browser`). The agent reads it
-  (`cad_view` lists it) but shows nothing in it: `cad_show` refuses its view, and
+  navbar as it does everywhere. Its launch carries no page (`browser`). The agent shows
+  nothing in it: `cad_show` refuses its view, and
   the page ignores a show that reaches it anyway.
-- **An agent reads the sidebar too, and shows beside its thread.** Each MCP session
+- **An agent shows beside its thread.** Each MCP session
   owns its conversation views. Sidebar views alone are shared across sessions, and across
   the processes that serve the app, in one file, `mcp/sidebar.json` in the viewer service's folder, changed under a
-  lock (`cad/_mcp/sidebar.py`). Selection, requests and capture replies cross sessions through it.
+  lock (`cad/_mcp/sidebar.py`). Requests cross sessions through it.
   `cad_show` targets the thread’s tab unless it names
   the sidebar’s view. A session closing removes its sidebar views; stale views expire
-  by the same heartbeat rule as other views.
+  by the same heartbeat rule as other views. The file keeps the `replies` an earlier release waits on there for a
+  capture, which this one asks none of, so a process of each can serve the app at once.
 - **One request to the network of its own: analytics with consent.** It goes to `api.texttocad.dev`
   (`apps/api`). The tools and the page say nothing of releases.
   Codex, given two plugins that each name a server `cad`, lists one, the one of the plugin whose id sorts first
@@ -342,8 +345,7 @@ list CAD twice in the Code tab.
   for any model: every GET asks for its first 4 MiB as a byte range,
   and a longer body comes back a range at a time, which the tunnel puts together
   for the client. A part of a body that changed meanwhile (its `etag`) fails the
-  read. The server refuses any reply still longer (502), and an agent's
-  screenshot longer than that, rather than send it. 4 MiB loads as fast as 8 MiB
+  read. The server refuses any reply still longer (502) rather than send it. 4 MiB loads as fast as 8 MiB
   did. A file is read a part at a time from the file; a body a route makes in memory (a preview's `.xbf`,
   a viewer service read a route relays) is produced once: each later part names it
   (`if-range: <etag>`) and is cut from the body the first part kept, never by
@@ -425,33 +427,21 @@ list CAD twice in the Code tab.
   and pick of the others behind it, and the MCP Apps standard has no way for a server to tell an open view
   anything: an app-only tool the view polls is its own pattern. So a view syncs (`cad_sync`, `host/sync.ts`),
   answered at once, about once a second (`views.POLL_SECONDS`). Up go what it
-  shows — its model, its state whenever that changed (what `cad_view` reads),
-  that a person just touched it — its answer to a capture, and what it watches: the documents (by id)
+  shows — its model, and that a person just touched it or it shows something new, which makes it the view the agent's
+  next show goes to — and what it watches: the documents (by id)
   and places of the home its subscribers name (`sync.subscribe`; an export job, which the viewer never runs, is refused by name), with the cursor the last
   answer gave, which a subscriber coming or going lets go of, so whoever watches anew hears what each is now.
-  Back come the agent's requests for it (`requests`: `show`, `capture`) and the viewer service's events since that
+  Back come the agent's requests for it (`requests`: `show`) and the viewer service's events since that
   cursor (`events`, the ones the browser page's event stream carries, the current state of each where the
   cursor was for something else; `cursor`), which the sync hands to each subscriber that watches what an event
   is of, each change once. A name
   the viewer service refuses (`watchError`) is told once to the subscribers that named it (a `refused` event) and no
-  longer sent; the rest go on. A capture's answer whose sync failed is sent again once, then as words saying it
-  could not be sent, then let go: a host that refuses a long message never stops the sync. What it watches stays watched while it syncs, so a model's worker stays warm. The
+  longer sent; the rest go on. What it watches stays watched while it syncs, so a model's worker stays warm. The
   document on screen is one: its next versions come back on the sync, which the view reads; so is the home's place
   on screen (its `revision`), which the home reads again only when it moves, and the viewer service's facts and the
-  settings. A sync that brought the agent's requests, or with an answer to send, is followed by the next at once.
+  settings. A sync that brought the agent's requests is followed by the next at once.
   A document the viewer service is still reading answers `202` until it holds it, holding a call a quarter of a second at
   most: nothing holds a call open, and nothing but the sync is asked on a timer.
-
-- **A capture is of the model asked about, once it is drawn.** An agent captures
-  right after it opened a view, showed a model or rebuilt one, so `cad_screenshot`
-  waits rather than refusing: for a tab it just opened (`cad_open`) to sync for the first time
-  (`OPENING_SECONDS`), then for
-  the view to show that model loaded and drawn (`host/capture.ts`,
-  `CAPTURE_SETTLE_MS`), within `views.CAPTURE_SECONDS` in all. A capture asked with
-  a show is of the model shown, never of the one the view is leaving. The PNG, shrunk to fit one message
-  (`fitCapture`), rides whole on the view's next sync (`capture`), at once. What it
-  cannot wait out it says: a model that did not finish
-  loading, a view out of sight that did not answer.
 
 ## No update button
 
@@ -466,6 +456,9 @@ dismissed in a view is dismissed in every view of both apps.
 
 ## Protocol migration
 
+`cad_view` and `cad_screenshot` are removed, and protocol 11 stays: `cad_sync` takes no `state` (what `cad_view` read)
+and no `capture`, and its answer asks no `capture`. Neither side needs what the other no longer sends: the server
+reads neither from a page that sends them, and a page takes only the shows its sync brings.
 Protocol 11 replaces protocol 10: a launch names no `recents`, `projects`, `pick`, `pickAny`, `reveal`, `cadUpdate` or
 `platform`; the viewer service's description rides in the result's `_meta["dev.texttocad/server"]` (what the page does is its
 `capabilities`, as data) and the home's first read in `_meta["dev.texttocad/home"]`; every request the page sends
@@ -496,11 +489,10 @@ values have no reader and cannot hide it. Settings files need no conversion.
 | `bridge.ts` | JSON-RPC 2.0 over `postMessage`: requests, the opening tool's result, host context, teardown; a failed request's `kind` (the host refused it, it timed out, the page closed) |
 | `channel.ts` | whether the host carries the page's calls to its server: what it declared (`serverTools`, `openLinks`), then what its calls showed (`Connection.tsx` shows the view or the notice by it) |
 | `server.ts` | typed calls to the page's two tools, its sync and `cad_http`; the launch, a document's read and the sync's shapes |
-| `capture.ts` | a capture once the view shows the model asked about, loaded and drawn (`captureSettled`, within `CAPTURE_SETTLE_MS`), and the PNG shrunk to fit one reply (`fitCapture`) |
 | `parts.ts` | a `cad_http` reply's body read whole, the one reader the tunnel and the shell share: a long body a range at a time, each later part naming the first's `etag` (`if-range`) and checked to be the next `206` part of that body, and a gzip'd one inflated; it imports nothing, so the shell's bundle stays small |
 | `tunnel.ts` | the `fetch` over `cad_http`, a long body read whole by `parts.ts`, and the CAD client over it (`App.tsx` makes one per view): the library, Open, Reveal and the person's settings among its requests |
 | `prompt.ts` | Quick Edit's chat: `chatReach`, what the host's chat takes, and the prompt port over it — Queue through `ui/update-model-context` (a text block titled `Quick edit · <file>`, its snapshot packet inline, kept until the host clears its model context), Send through `ui/message` — with references as absolute paths (Copy Prompt spells them as copied references are) |
-| `live.ts`, `sync.ts` | the mounted view's live controller (`@cad/ui/host`'s registry), and its sync (`cad_sync`), every second: its state for the agent and its answers to captures, the agent's requests (`show`, `capture`), and the viewer service's events of what its subscribers watch (`subscribe({documents, places, exports}, onEvent)`, each change once, and `refused` for a name the viewer service refused) |
+| `sync.ts` | the view's sync (`cad_sync`), every second: what it shows and that a person touched it, the agent's requests (`show`), and the viewer service's events of what its subscribers watch (`subscribe({documents, places, exports}, onEvent)`, each change once, and `refused` for a name the viewer service refused) |
 | `launched.ts` | the document read the view's latest launch carried, ONE, kept for the view's first open of its document (`take`) within a read's timeout, dropped by an open of another |
 | `crashes.ts` | the page's crashes, kept until the app's workspace takes them (`sendCrashesTo`), the page's one way to the viewer service |
 | `theme.ts` | the document's appearance following the host's theme until the app is up (`followHostTheme`), then the app's alone: the person's Light or Dark holds through any change of the host's context |

@@ -342,7 +342,7 @@ function XbfSurface({ view, data }) {
     state: () => ({ selected: [...selectedRef.current] })
   }), []);
   // The selection in the prompt grammar, as Quick Edit's chips reference it (set below, once they
-  // are made): what a capture sent to the chat names, and what `cad_view` says is selected.
+  // are made): what a capture sent to the chat names.
   const promptReferencesRef = useRef(NO_REFERENCES);
   const promptReferences = useCallback(() => promptReferencesRef.current, []);
   // Escape, as a STEP's: a measurement in progress, then the tool in hand (Select taken up), then

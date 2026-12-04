@@ -259,22 +259,22 @@ home's Import (`pick`), one chooser that takes a file or a folder (`pickAny`, a 
 /api/local/activity`).
 
 **The CAD app's sync.** The CAD app's page holds no stream: it reads the same events on the one call it makes each
-second, `cad_sync` (`cad/_mcp/server.py`), which also carries the agent's requests for the view and the view's
-answer to a capture. Its arguments, each but `view`, `surface` and `app` left out where there is nothing to say:
+second, `cad_sync` (`cad/_mcp/server.py`), which also carries the agent's shows for the view. Its arguments, each
+but `view`, `surface` and `app` left out where there is nothing to say (`focused`: a person just touched the view,
+or it shows something new, so the agent's next show goes to it):
 
 ```json
 {"view": "<the view's id>", "surface": "sidebar | tab | agent | file", "model": "<what it shows: a path, an id> | null",
- "focused": true, "state": {"model": "...", "selection": ["..."], "camera": {}},
+ "focused": true,
  "watch": {"documents": ["<id>"], "places": ["recents | starred | projects | project/<id>[/<path>]"], "exports": ["<job id>"]},
  "cursor": "<the last answer's cursor, given for the same watch>",
- "capture": {"requestId": "<a capture request's id>", "png": "<base64>"},
  "app": "<the view's capability>"}
 ```
 
-`capture` is `{"requestId", "error"}` where the view could not draw one. Its answer:
+Its answer:
 
 ```json
-{"requests": [{"seq": 1, "type": "show", "launch": {}}, {"seq": 2, "type": "capture", "requestId": "<id>"}],
+{"requests": [{"seq": 1, "type": "show", "launch": {}}],
  "events": [{"event": "document", "data": {"id": "<id>", "version": "...", "files": []}}],
  "cursor": "<opaque>",
  "watchError": [{"kind": "document | place | export", "name": "<what it named>", "error": "<why>"}]}
@@ -285,10 +285,8 @@ no cursor or one given for another `watch`, else what changed since), and come o
 the viewer service refuses (an id that is no document's, a place that is none, any export, which names no job) is said in
 `watchError`, one entry each, and the others are watched and answered; a `watch` it cannot read at all is one entry
 `{"kind": "watch", "error"}`. The agent's `requests` come regardless. What it watches stays watched while it syncs.
-A show (`requests`' `launch`) is the page's alone and carries the document's read, `document`. A capture's PNG is at
-most 4 MiB, the most one host message carries with room to spare (the page shrinks the picture to fit), and rides
-whole on the sync after the view drew it; a sync carrying it that fails is sent again once, then the answer is the
-words that it could not be sent, then nothing. A launch (protocol 11) carries what its page starts on, so the page
+A show (`requests`' `launch`) is the page's alone and carries the document's read, `document`. A launch (protocol 11)
+carries what its page starts on, so the page
 asks nothing before it draws: the viewer service's description as it answers this session (what `GET /api/server` answers),
 a document's launch its read, `document` (what `GET /api/documents/<id>` answers), so the page's first request is for
 the document's bytes, and the home's launch its read of Recents (what `GET /api/home?place=recents` answers, every

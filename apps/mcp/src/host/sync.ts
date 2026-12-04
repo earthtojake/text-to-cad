@@ -1,5 +1,4 @@
-import { encodeBase64 } from '@cad/core/client';
-import { ServerError, type CaptureAnswer, type EngineEvent, type Launch, type Server, type ViewRequest } from './server';
+import { ServerError, type EngineEvent, type Launch, type Server } from './server';
 
 /** How often a view syncs with nothing happening (the server's `views.POLL_SECONDS`). */
 export const SYNC_MS = 1_000;
@@ -9,10 +8,6 @@ export const LOST_AFTER = 4;
 export interface ViewSyncHandlers {
   /** The agent asked this view to show a model. */
   show(launch: Launch): void;
-  /** A PNG of exactly what the view shows now. */
-  capture(): Promise<Blob>;
-  /** What the view shows and has selected, for the agent (`cad_view`): sent whenever it changes. */
-  state(): Record<string, unknown>;
   /**
    * Whether the server still answers: false once `LOST_AFTER` syncs in a row have failed (its process
    * has gone, and the host does not start it again on its own), true when one succeeds again. Where
@@ -52,9 +47,6 @@ export interface ViewSync {
   run(signal: AbortSignal): void;
 }
 
-/** What a capture's picture that could not be sent twice is answered with instead (a host that refuses a long message). */
-export const UNSENT_PICTURE = 'the picture could not be sent to CAD\'s server: make the view smaller, then capture again';
-
 type Kind = 'documents' | 'places';
 const KINDS: readonly Kind[] = ['documents', 'places'];
 /** A refused name's kind as the server says it, by what a subscriber names it in. */
@@ -82,15 +74,12 @@ function hears(subscriber: Subscriber, event: EngineEvent): boolean {
 }
 
 /**
- * A view's ONE call to the server, each second (`cad_sync`). Up go what it shows (its model; its
- * state whenever that changed, which is what the agent reads; that a person just touched it), its answer
- * to a capture the agent asked of it, and what its subscribers watch with the cursor the last answer gave.
- * Back come the agent's requests for it and the engine's events since that cursor, which it hands to the
- * subscribers that watch what each is of. Nothing is held open: a host relays every call through a few
- * slots all its views share, and a held one would keep the others' model loads waiting. A sync that
- * brought the agent's requests, or with an answer to send, is followed by the next at once. An answer whose
- * sync failed goes with the next; a picture that failed twice goes as `UNSENT_PICTURE` instead, and an answer
- * that cannot be sent at all is let go, so a host that refuses a long message never stops the sync.
+ * A view's ONE call to the server, each second (`cad_sync`). Up go what it shows (its model; that a person
+ * just touched it, which makes it the view the agent's shows go to) and what its subscribers watch with the
+ * cursor the last answer gave. Back come the agent's shows for it and the engine's events since that cursor,
+ * which it hands to the subscribers that watch what each is of. Nothing is held open: a host relays every
+ * call through a few slots all its views share, and a held one would keep the others' model loads waiting.
+ * A sync that brought the agent's shows is followed by the next at once.
  */
 export function createViewSync(server: Pick<Server, 'sync'>,
   view: { id: string; surface: string; model(): string | null }, handlers: ViewSyncHandlers): ViewSync {
@@ -103,10 +92,7 @@ export function createViewSync(server: Pick<Server, 'sync'>,
   // The cursor the last answer gave, for what was watched then: sent only while the same is watched, and let go
   // whenever a subscriber comes or goes, so whoever watches anew hears what each thing is now.
   let cursor: { at: string; for: string } | null = null;
-  // Captures answered, waiting for the next sync to carry them, each with the syncs that failed to.
-  const answers: { answer: CaptureAnswer; failed: number }[] = [];
   let focused = false;
-  let sentState = '';
   let wake: (() => void) | null = null;
   const wakeNow = () => { const resolve = wake; wake = null; resolve?.(); };
   const pause = (ms: number, signal: AbortSignal) => new Promise<void>(resolve => {
@@ -124,31 +110,6 @@ export function createViewSync(server: Pick<Server, 'sync'>,
     for (const subscriber of [...subscribers]) hand(subscriber, { event: 'connection', data: { connected } });
   };
   const refusedKey = (kind: Kind, name: string) => `${kind}\u0000${name}`;
-
-  async function answer(request: ViewRequest) {
-    if (request.type === 'show') { handlers.show(request.launch); return; }
-    try {
-      const png = await handlers.capture();
-      answers.push({ answer: { requestId: request.requestId, png: encodeBase64(new Uint8Array(await png.arrayBuffer())) }, failed: 0 });
-    } catch (error) {
-      answers.push({ answer: { requestId: request.requestId, error: error instanceof Error ? error.message : String(error) }, failed: 0 });
-    }
-    wakeNow();
-  }
-
-  /** An answer whose sync failed: sent again once; a picture that failed twice, as words; anything else, let go. */
-  function unsent(entry: { answer: CaptureAnswer; failed: number }) {
-    const failed = entry.failed + 1;
-    if (failed < 2) answers.unshift({ answer: entry.answer, failed });
-    else if ('png' in entry.answer) answers.unshift({ answer: { requestId: entry.answer.requestId, error: UNSENT_PICTURE }, failed: 1 });
-  }
-
-  function changedState(): Record<string, unknown> | undefined {
-    try {
-      const state = handlers.state();
-      return JSON.stringify(state) === sentState ? undefined : state;
-    } catch { return undefined; }
-  }
 
   /** Every name the subscribers watch together, refused ones too, by kind. */
   function named(): Record<Kind, Set<string>> {
@@ -229,32 +190,26 @@ export function createViewSync(server: Pick<Server, 'sync'>,
           // Every view syncs, seen or not: a tab in the background is current when it is shown.
           const watch = watching();
           const watched = JSON.stringify(watch);
-          const state = changedState();
           const touched = focused;
           focused = false;
-          const capture = answers.shift();
           try {
             const reply = await server.sync({
               view: view.id, surface: view.surface, model: view.model(),
               ...(touched ? { focused: true } : {}),
-              ...(state ? { state } : {}),
               ...(watch ? { watch, ...(cursor?.for === watched ? { cursor: cursor.at } : {}) } : {}),
-              ...(capture ? { capture: capture.answer } : {}),
             }, { signal });
             if (failures >= LOST_AFTER) connection(true);
             failures = 0;
-            if (state) sentState = JSON.stringify(state);
-            for (const request of reply.requests) void answer(request);
+            for (const request of reply.requests) if (request.type === 'show') handlers.show(request.launch);
             if (watch) {
               cursor = reply.cursor ? { at: reply.cursor, for: watched } : null;
               heard(reply.events ?? []);
               refusedNow(reply.watchError ?? []);
             }
-            // The agent's requests may have more behind them, and an answer waits: ask again at once. Else a second.
-            if (!reply.requests.length && !answers.length) await pause(SYNC_MS, signal);
+            // The agent's requests may have more behind them: ask again at once. Else a second.
+            if (!reply.requests.length) await pause(SYNC_MS, signal);
           } catch (error) {
             if (touched) focused = true;
-            if (capture) unsent(capture);
             if (signal.aborted) return;
             failures += 1;
             if (failures === LOST_AFTER) connection(false, error instanceof ServerError ? error.message : undefined);

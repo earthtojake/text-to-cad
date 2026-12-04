@@ -16,7 +16,7 @@ it('reads again by itself a document whose read failed while the server was away
   vi.useFakeTimers();
   let away = true;
   const server = { sync: vi.fn(async (): Promise<SyncReply> => { if (away) throw new Error('server gone'); return { requests: [] } as unknown as SyncReply; }) };
-  const sync = createViewSync(server, { id: 'v1', surface: 'tab', model: () => ID }, { show: () => {}, capture: async () => new Blob(), state: () => ({}) });
+  const sync = createViewSync(server, { id: 'v1', surface: 'tab', model: () => ID }, { show: () => {} });
   const fetch = vi.fn(async (url: string) => {
     if (url.includes('/file?')) {
       if (away) throw new TypeError('The CAD plugin could not be reached.');

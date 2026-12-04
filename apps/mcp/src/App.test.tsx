@@ -229,37 +229,6 @@ it("the host's file handler keeps the file it opened: a show sent to it changes 
   expect([step().document, viewer.props!.home, viewer.props!.history.controls!.canGoBack()]).toEqual([idOf('/work/a.step'), false, false]);
 });
 
-it("a capture the agent asks with its show is of the model it showed, once that is loaded and drawn: never the one it left, never a refusal while it loads", async () => {
-  const { bridge, server } = host({ displayMode: 'fullscreen' });
-  const replies: ((reply: { requests: unknown[] }) => void)[] = [];
-  // Each sync the view makes: its answer to a capture rides one.
-  const synced: { capture?: unknown }[] = [];
-  server.sync = vi.fn((request: { capture?: unknown }) => { synced.push(request); return new Promise(resolve => { replies.push(resolve); }); });
-  const answered = () => synced.flatMap(request => request.capture ?? []);
-  render(<App bridge={bridge as any} server={server as any} launch={launchOf({ page: 'viewer', model: '/work/a.step' })} />);
-  // A renderer's live controller for `path`, as the shared viewer binds it.
-  const bound = (path: string, loading: boolean) => {
-    const state = { loading, active: true, resource: { kind: 'workspace-file', path } };
-    const unbind = viewer.props!.live!.binding.bind({ readState: () => state, capture: async () => new Blob([path]), thumbnail: async () => new Blob() } as any);
-    return { loaded: () => { state.loading = false; }, unbind };
-  };
-  const a = bound('/work/a.step', false);
-  await act(async () => { replies.shift()!({ requests: [
-    { seq: 1, type: 'show', launch: launchOf({ page: 'viewer', model: '/work/b.step' }) },
-    { seq: 2, type: 'capture', requestId: 'c1' },
-  ] }); });
-  expect(step().document).toBe(idOf('/work/b.step'));
-  a.unbind();
-  const b = bound('/work/b.step', true);
-  await act(async () => {});  // how long it waits while the view loads is captureSettled's (host/capture.test.ts)
-  expect(answered()).toEqual([]);
-  b.loaded();
-  // The next sync carries the answer, once the one in flight is answered.
-  await vi.waitFor(() => expect(replies.length).toBeGreaterThan(0));
-  await act(async () => { replies.shift()!({ requests: [] }); });
-  await vi.waitFor(() => expect(answered()).toEqual([{ requestId: 'c1', png: btoa('/work/b.step') }]));
-});
-
 it('every view has the navbar, the file handler\'s too: the sidebar\'s home, a thread\'s tab, an agent\'s tab and the file handler, with the host\'s controls in it', () => {
   const { bridge, server } = host({ displayMode: 'fullscreen' });
   const page = 'http://127.0.0.1:3245/id-p?token=t';

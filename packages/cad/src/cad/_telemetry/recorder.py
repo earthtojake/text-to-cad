@@ -23,8 +23,8 @@ exits, each batch under an id of its own and stamped with the time it was made:
 - ``tool`` (the CAD app): how many times each CAD tool was called, and how many of those failed -- a call
   naming no tool of cadgen's counted as ``cad_unknown``'s (``UNKNOWN_TOOL``), never by the name it sent;
 - ``tool_failure`` (the CAD app): how many of a tool's calls failed for each reason (``FAILURES``): one
-  word cadgen chose where the call failed -- the caller named no file, or no view; a view that did not
-  answer; the viewer that did not start; cadgen's own bug -- never the failure's message;
+  word cadgen chose where the call failed -- the caller named no file, or no view; the viewer that did not
+  start; cadgen's own bug -- never the failure's message;
 - ``view`` (the apps): how many times a CAD view was touched by a person or switched models --
   time spent looking at a model calls no tool, and is use all the same;
 - ``files`` (the apps): how many distinct models (kind ``model``) and files of each format (``xbf``,
@@ -405,17 +405,18 @@ OUTCOMES = frozenset({"ok", "failed", "crashed", "cancelled"})
 # no file (``no_file``) or a file CAD does not open (``not_cad``); no view, one that is gone or shows no model, or
 # a call to a tool of cadgen's its host was not listed -- a tab's or a view's, where the host shows none
 # (``no_view``); a view that shows its host's file alone (``wrong_view``); arguments the tool could not read, or a
-# call naming no tool of cadgen's (``bad_request``, as ``UNKNOWN_TOOL``'s). The view's: it
-# did not answer in time (``timeout``), answered with an error or without
-# an image (``view_error``), or with one too large for the host (``too_large``). The machine's: the viewer
+# call naming no tool of cadgen's (``bad_request``, as ``UNKNOWN_TOOL``'s). The machine's: the viewer
 # did not start (``no_viewer``), or the engine could start no kernel process for the call -- no kernel environment,
 # a pool the system refused (``no_kernel``, schema 10's; earlier schemas counted it as ``other``; its crash, with its
 # ``cause``, is sent once per failure, ``cad._mcp.server``). cadgen's: anything else it raised (``bug``,
 # reported as an ``exception`` too). ``other``: a failure that named none of these, which no tool names now (releases
 # before the agent operations were removed sent it for an operation's render or read that failed, or the engine not
-# reached; the receiver reads it still), and a reason outside this vocabulary (``Recorder.called``).
+# reached; the receiver reads it still), and a reason outside this vocabulary (``Recorder.called``). Releases before
+# 0.12 also sent a view's capture that failed: one that did not answer in time (``timeout``), answered with an error
+# or without an image (``view_error``), or with one too large for the host (``too_large``); the receiver reads those
+# still, and no tool names them now.
 FAILURES = frozenset({"no_path", "relative_path", "no_file", "not_cad", "no_view", "wrong_view", "bad_request",
-                      "timeout", "view_error", "too_large", "no_viewer", "no_kernel", "bug", "other"})
+                      "no_viewer", "no_kernel", "bug", "other"})
 # Why a build failed (``build_failure``), decided where it failed, never read from its message. The model's: its
 # own code raised (``model_error``), or the CAD kernel or library it called refused what it asked (``kernel_error``:
 # a fillet or a boolean that failed); cadgen refused what the model declared or returned, or what a command was

@@ -12,7 +12,6 @@ import shutil
 import subprocess
 import sys
 import tempfile
-import threading
 import time
 import unittest
 from pathlib import Path
@@ -150,79 +149,6 @@ class _Session(unittest.TestCase):
             data = gzip.decompress(data)
         return reply["status"], json.loads(data) if reply["headers"].get("content-type", "").startswith("application/json") else data
 
-    def poll_as(self, view: str, surface: str, answers: int, model: str | None = None, png: str = "iVBORw0KGgo=") -> threading.Thread:
-        """A view syncing as the page does (every few milliseconds here): its first sync registers it
-        and says what it shows; it answers ``answers`` captures with ``png``, each on the sync after it
-        was asked."""
-        state = {"model": model, "selection": [f"{model}#f:bracket.make_box1.1"]}
-        first = self.call("cad_sync", {"view": view, "surface": surface, "model": model, "state": state})["structuredContent"]["requests"]
-
-        def page() -> None:
-            asked = 0
-            pending = first
-            answer: dict | None = None
-            while asked < answers or answer is not None:
-                sync = {"view": view, "surface": surface, "model": model, **({"capture": answer} if answer else {})}
-                answer = None
-                requests = pending or self.call("cad_sync", sync)["structuredContent"]["requests"]
-                pending = []
-                if not requests:
-                    time.sleep(0.002)
-                for request in requests:
-                    asked += 1
-                    answer = {"requestId": request["requestId"], "png": png}
-
-        viewer = threading.Thread(target=page, daemon=True)
-        viewer.start()
-        return viewer
-
-
-    def waited(self) -> threading.Event:
-        """Set once a call is waiting for a view to sync into being (``ViewRegistry.wait`` found none yet)."""
-        waiting = threading.Event()
-        real = self.server.views.wait
-
-        def wait(found, *, timeout):
-            def looked():
-                result = found()
-                if result is None:
-                    waiting.set()
-                return result
-
-            return real(looked, timeout=timeout)
-
-        patched = mock.patch.object(self.server.views, "wait", wait)
-        patched.start()
-        self.addCleanup(patched.stop)
-        return waiting
-
-    def opens_later(self, view: str, surface: str, model: str) -> threading.Thread:
-        """A view the host is still loading: it syncs for the first time once a call waits for it, then
-        answers one capture."""
-        waiting = self.waited()
-
-        def load() -> None:
-            if waiting.wait(10):
-                self.poll_as(view, surface, 1, model).join(10)
-
-        loading = threading.Thread(target=load, daemon=True)
-        loading.start()
-        self.addCleanup(loading.join, 10)
-        return loading
-
-    def syncs_later(self, view: str, surface: str, model: str) -> threading.Thread:
-        """A tab the host is still loading: its first sync comes once a call waits for it."""
-        waiting = self.waited()
-
-        def load() -> None:
-            if waiting.wait(10):
-                self.call("cad_sync", {"view": view, "surface": surface, "model": model})
-
-        loading = threading.Thread(target=load, daemon=True)
-        loading.start()
-        self.addCleanup(loading.join, 10)
-        return loading
-
 
 class TabServerTest(_Session):
     """Codex: tab surfaces the agent opens once and then drives."""
@@ -267,8 +193,7 @@ class TabServerTest(_Session):
         other = session(self.tmp / "another", page=self.server.page)
         other.handle("initialize", initialize_params({"clientInfo": CODEX}), None)
         context = RequestContext(1, {"threadId": "t"})
-        calls = (("cad_sync", {"view": "v9", "surface": "tab", "state": {"selection": ["forged"]}}),
-                 ("cad_sync", {"view": "v9", "surface": "tab", "capture": {"requestId": "r1", "png": "iVBORw0KGgo="}}))
+        calls = (("cad_sync", {"view": "v9", "surface": "tab"}), ("cad_sync", {"view": "v9", "surface": "tab", "focused": True}))
         for name, arguments in calls:
             for token in (None, "", "guessed", other._app_token):
                 with self.subTest(name=name, token=token):
@@ -286,8 +211,8 @@ class TabServerTest(_Session):
                        if "entrypoints" in value.get("openai/ui", {})}
         self.assertEqual(entrypoints, {"cad_home": "global", "cad_tab": "thread", "cad_file": "file"})
         agent = {name for name, value in meta.items() if value.get("ui", {}).get("visibility") != ["app"]}
-        self.assertEqual(agent, {"cad_open", "cad_show", "cad_view", "cad_screenshot"})
-        # The page's own: its sync, which carries its answer to a capture, and the viewer's routes, which carry the rest.
+        self.assertEqual(agent, {"cad_open", "cad_show"})
+        # The page's own: its sync, and the viewer's routes, which carry the rest.
         page = {name for name, value in meta.items() if value.get("ui", {}).get("visibility") == ["app"]} - set(entrypoints)
         self.assertEqual(page, {"cad_sync", "cad_http"})
         # All but the page's requests (its library, settings and telemetry answer among them) read.
@@ -434,20 +359,22 @@ class TabServerTest(_Session):
         launch = self.launch("cad_file", {"file": {"name": "bracket.stl", "resourceUri": "x"}}, {"openai/resource": {"path": self.bracket}})
         self.assertEqual((launch["surface"], "browser" in launch, "engine" in launch, len(asked)), ("file", False, False, before))
 
-    def test_a_tool_0_11_10_removed_answers_with_its_command_and_is_never_listed(self) -> None:
+    def test_a_tool_a_release_removed_answers_with_its_command_and_is_never_listed(self) -> None:
         # A session opened before the update still holds them: its agent is told the command, not "unknown tool".
         listed = [tool["name"] for tool in self.server.tools()]
         context = RequestContext(1, {"threadId": "t"})
         with mock.patch.object(self.server.analytics, "called") as counted:
-            for name, command in (("cad_export", "`cad export <file> <out>`"),
-                                  ("cad_snapshot", "`cad snapshot <file> <out.png>`"),
-                                  ("cad_inspect", "`cad inspect <file> [ref]`")):
+            for name, release, command in (("cad_export", "0.11.10", "`cad export <file> <out>`"),
+                                           ("cad_snapshot", "0.11.10", "`cad snapshot <file> <out.png>`"),
+                                           ("cad_inspect", "0.11.10", "`cad inspect <file> [ref]`"),
+                                           ("cad_view", "0.12", "`cad inspect <file> <ref>`"),
+                                           ("cad_screenshot", "0.12", "`cad snapshot <file> <out.png>`")):
                 with self.subTest(name=name):
                     self.assertNotIn(name, listed)
                     answered = self.server.handle("tools/call", {"name": name, "arguments": {"source": "x"}}, context)
                     self.assertTrue(answered["isError"])
                     [text] = answered["content"]
-                    self.assertIn("removed in cad 0.11.10", text["text"])
+                    self.assertIn(f"removed in cad {release}.", text["text"])
                     self.assertIn(command, text["text"])
                     self.assertNotIn("skill", text["text"])
         # Counted as the caller's call naming no tool of cad's, never as the system's failure.
@@ -458,10 +385,7 @@ class TabServerTest(_Session):
 
     def test_the_hosts_file_view_shows_the_file_it_opened_and_nothing_the_agent_shows(self) -> None:
         self.call("cad_sync", {"view": "f1", "surface": "file", "model": self.bracket})
-        # The agent reads it by its id...
-        (view,) = self.call("cad_view")["structuredContent"]["views"]
-        self.assertEqual((view["view"], view["surface"]), ("f1", "file"))
-        # ...but shows nothing in it: unnamed, a show finds no viewer; named, it is refused, unless
+        # The agent shows nothing in it: unnamed, a show finds no viewer; named, it is refused, unless
         # the view shows that file already.
         self.assertEqual(self.call("cad_show", {"source": self.loose})["structuredContent"], {"delivered": 0})
         refused = self.call("cad_show", {"source": self.loose, "view": "f1"})
@@ -469,28 +393,6 @@ class TabServerTest(_Session):
         self.assertIn("shows that file alone", refused["content"][0]["text"])
         self.assertEqual(self.call("cad_show", {"source": self.bracket, "view": "f1"})["structuredContent"], {"delivered": 0, "view": "f1"})
         self.assertEqual(self.call("cad_sync", {"view": "f1", "surface": "file", "model": self.bracket})["structuredContent"]["requests"], [])
-
-    def test_the_agent_reads_and_captures_what_the_open_view_shows(self) -> None:
-        self.assertTrue(self.call("cad_screenshot")["isError"])
-        model = self.bracket
-        state = {"model": model, "selection": [f"{model}#f:bracket.make_box1.1"]}
-        viewer = self.poll_as("v1", "tab", 1, model)
-        # What the view said it shows on its sync, answered at once: nothing asks the view.
-        self.assertEqual(self.call("cad_view")["structuredContent"], {"views": [{"view": "v1", "surface": "tab", **state}]})
-        shot = self.call("cad_screenshot")
-        viewer.join(10)
-        self.assertFalse(viewer.is_alive())
-        self.assertEqual(shot["content"][0], {"type": "image", "data": "iVBORw0KGgo=", "mimeType": "image/png"})
-        self.assertEqual(shot["structuredContent"], {"view": "v1", "model": model})
-
-    def test_a_capture_right_after_cad_open_waits_for_the_tab_to_open(self) -> None:
-        # An agent opens a tab and captures it at once, before the host has loaded it: the capture
-        # waits for its first sync rather than saying no viewer is open.
-        self.call("cad_open", {"source": self.bracket})
-        self.opens_later("v1", "agent", self.bracket)
-        shot = self.call("cad_screenshot")
-        self.assertNotIn("isError", shot)
-        self.assertEqual(shot["structuredContent"], {"view": "v1", "model": self.bracket})
 
     def test_the_tunnel_serves_the_viewer_by_absolute_path_and_keeps_the_hosts_effects_the_hosts(self) -> None:
         # A model under a hidden folder, as an agent's worktree is: shown all the same.
@@ -771,9 +673,8 @@ class TabServerTest(_Session):
 
 
 class SidebarAcrossThreadsTest(_Session):
-    """Codex runs the sidebar page in a thread, and a server process, of its own. An agent in any
-    thread reads and captures the sidebar view a person touched last, as it does its own tabs. A
-    model it shows goes beside its thread, though: Codex keeps the sidebar page running while the
+    """Codex runs the sidebar page in a thread, and a server process, of its own. A model an agent in
+    any other thread shows goes beside its thread: Codex keeps the sidebar page running while the
     person is in a thread, so a model sent there lands where nobody is looking (the bug in 0.7.12:
     "open the tom2.step model" reported it shown, and no tab opened). Only a named view reaches it."""
 
@@ -797,52 +698,32 @@ class SidebarAcrossThreadsTest(_Session):
     def sync_sidebar(self, **extra) -> dict:
         return self.on_sidebar("cad_sync", {"view": "s1", "surface": "sidebar", "model": self.model, **extra})
 
-    def test_an_agent_with_no_tab_opens_one_and_reads_and_captures_the_sidebar(self) -> None:
-        self.sync_sidebar(state={"model": self.model, "selection": [f"{self.model}#f:bracket.make_box1.1"]}, focused=True)
+    def test_an_agent_with_no_tab_is_told_to_open_one_and_shows_in_the_sidebar_only_by_name(self) -> None:
+        self.sync_sidebar(focused=True)
         # No tab in this thread: the agent is told to open one, and the sidebar is sent nothing.
         shown = self.call("cad_show", {"source": self.loose})
         self.assertEqual(shown["structuredContent"], {"delivered": 0})
         self.assertIn("call cad_open", shown["content"][0]["text"].lower())
         self.assertEqual(self.sync_sidebar()["requests"], [])
-        # What the sidebar reported, read at once.
-        (view,) = self.call("cad_view")["structuredContent"]["views"]
-        self.assertEqual((view["view"], view["surface"], view["selection"]), ("s1", "sidebar", [f"{self.model}#f:bracket.make_box1.1"]))
         # Named, the sidebar takes another model on its next sync.
         self.assertEqual(self.call("cad_show", {"source": self.loose, "view": "s1"})["structuredContent"],
                          {"delivered": 1, "view": "s1", "sidebar": True})
         (event,) = self.sync_sidebar()["requests"]
         self.assertEqual((event["type"], event["launch"]["model"]), ("show", self.loose))
-        # A capture: the sidebar's session takes the request on a sync, and its answer comes back on the next.
-
-        def page() -> None:
-            for _ in range(1000):
-                for event in self.sync_sidebar()["requests"]:
-                    if event["type"] == "capture":
-                        self.sync_sidebar(capture={"requestId": event["requestId"], "png": "iVBORw0KGgo="})
-                        return
-                time.sleep(0.005)
-
-        viewer = threading.Thread(target=page, daemon=True)
-        viewer.start()
-        shot = self.call("cad_screenshot")
-        viewer.join(10)
-        self.assertEqual(shot["content"][0], {"type": "image", "data": "iVBORw0KGgo=", "mimeType": "image/png"})
 
     def test_a_show_goes_to_the_threads_tab_whatever_was_touched_last(self) -> None:
         with mock.patch.object(self.server.views, "_clock", lambda: time.monotonic() - 1):  # touched a second ago
             self.call("cad_sync", {"view": "t1", "surface": "agent", "model": self.model})
         self.sync_sidebar(focused=True)
-        # The sidebar was touched last, so it is what the agent reads; a model it shows goes to its tab.
-        self.assertEqual(self.call("cad_view")["structuredContent"]["views"][0]["view"], "s1")
+        # The sidebar was touched last; a model the agent shows goes to its tab all the same.
         self.assertEqual(self.call("cad_show", {"source": self.loose})["structuredContent"]["view"], "t1")
         self.assertEqual(self.sync_sidebar()["requests"], [])
         # The sidebar's process sees no thread's tab: only sidebar views are shared.
-        self.assertEqual([view["view"] for view in self.on_sidebar("cad_view", {})["views"]], ["s1"])
+        self.assertEqual(self.on_sidebar("cad_show", {"source": self.loose, "view": "t1"}), {"delivered": 0})
 
     def test_a_sidebar_that_stopped_syncing_is_not_reached(self) -> None:
         self.sync_sidebar(focused=True)
         self.sidebar.sidebar_views.views.clock = lambda: time.time() + 120
-        self.assertEqual(self.call("cad_view")["structuredContent"]["views"], [])
         self.assertEqual(self.call("cad_show", {"source": self.bracket, "view": "s1"})["structuredContent"], {"delivered": 0})
 
     def test_a_requests_sync_hands_it_over_once_and_a_session_closing_removes_its_views(self):
@@ -852,7 +733,7 @@ class SidebarAcrossThreadsTest(_Session):
         self.assertEqual(event["launch"]["model"], self.loose)
         self.assertEqual(self.sync_sidebar()["requests"], [])
         self.sidebar.sidebar_views.close()
-        self.assertEqual(self.call("cad_view")["structuredContent"]["views"], [])
+        self.assertEqual(self.call("cad_show", {"source": self.loose, "view": "s1"})["structuredContent"], {"delivered": 0})
 
 
 class HeadlessCodexTest(_Session):
@@ -1380,13 +1261,6 @@ class TunnelBoundTest(_Session):
         self.assertEqual(len(sizes), 3)
         self.assertLessEqual(max(sizes), MESSAGE_BOUND)
 
-    def test_a_screenshot_longer_than_one_message_is_refused_not_sent(self) -> None:
-        viewer = self.poll_as("v1", "tab", 1, self.bracket, png=base64.b64encode(b"\x89PNG" + bytes(MAX_REPLY_BYTES)).decode("ascii"))
-        shot = self.call("cad_screenshot")
-        viewer.join(10)
-        self.assertTrue(shot["isError"])
-        self.assertIn("more than one message", shot["content"][0]["text"])
-        self.assertLess(len(json.dumps(shot)), 1024)
 
 class TunnelBodyTest(unittest.TestCase):
     """A large JSON body crosses the host's channel gzipped and says so; nothing else changes."""

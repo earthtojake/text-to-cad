@@ -148,10 +148,9 @@ class HttpSessionsTest(unittest.TestCase):
         sessions = {item['id'] for item in info['sessions'] if item['kind'] == 'mcp'}
         self.assertTrue({first.session, second.session} <= sessions)
         token = first.tool('cad_tab')['_meta']['dev.texttocad/httpToken']
-        first.tool('cad_sync', {'view': 'one', 'surface': 'agent', 'model': str(self.model),
-                                'state': {'selection': ['part#f1']}, 'focused': True, 'app': token})
-        self.assertEqual(first.tool('cad_view')['structuredContent']['views'][0]['selection'], ['part#f1'])
-        self.assertEqual(second.tool('cad_view')['structuredContent']['views'], [])
+        first.tool('cad_sync', {'view': 'one', 'surface': 'agent', 'model': str(self.model), 'focused': True, 'app': token})
+        self.assertEqual(first.tool('cad_show', {'source': str(self.model)})['structuredContent']['view'], 'one')
+        self.assertEqual(second.tool('cad_show', {'source': str(self.model)})['structuredContent'], {'delivered': 0})
         # Each host connection has its own capability: another's view reaches nothing here.
         self.assertNotEqual(second.tool('cad_tab')['_meta']['dev.texttocad/httpToken'], token)
         self.assertTrue(second.tool('cad_sync', {'view': 'one', 'surface': 'agent', 'app': token})['isError'])

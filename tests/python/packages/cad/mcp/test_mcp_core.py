@@ -22,7 +22,7 @@ CODEX = {"protocolVersion": "2025-06-18", "clientInfo": {"name": "codex-mcp-clie
          "capabilities": {"extensions": {"io.modelcontextprotocol/ui": {"mimeTypes": ["text/html;profile=mcp-app"]}}}}
 CODEX_APP = {"host": "codex app-server", "renders": True}
 STL = b"solid t\nfacet normal 0 0 1\nouter loop\nvertex 0 0 0\nvertex 1 0 0\nvertex 0 1 0\nendloop\nendfacet\nendsolid t\n"
-TOOLS = ["cad_home", "cad_tab", "cad_file", "cad_open", "cad_show", "cad_view", "cad_screenshot", "cad_sync", "cad_http"]
+TOOLS = ["cad_home", "cad_tab", "cad_file", "cad_open", "cad_show", "cad_sync", "cad_http"]
 
 
 class Analytics:
@@ -116,17 +116,10 @@ class CoreTest(unittest.TestCase):
         filed = self.tool("cad_file", {"file": {"name": "bracket.stl", "resourceUri": "x"}},
                           {"openai/resource": {"path": str(self.model)}})
         self.assertEqual(filed["structuredContent"]["launch"]["model"], str(self.model))
-        # The sidebar's view syncs, and the agent reads it and shows the model in it.
-        synced = self.tool("cad_sync", {"view": "v1", "surface": "agent", "model": str(self.model),
-                                        "state": {"selection": ["bracket#f1"]}, "focused": True, "app": token})
+        # The agent's tab syncs, and the agent shows the model in it.
+        synced = self.tool("cad_sync", {"view": "v1", "surface": "agent", "model": str(self.model), "focused": True, "app": token})
         self.assertEqual(synced["structuredContent"].get("requests", []), [])
-        (view,) = self.tool("cad_view")["structuredContent"]["views"]
-        self.assertEqual(view["selection"], ["bracket#f1"])
         self.assertEqual(self.tool("cad_show", {"source": str(self.model)})["structuredContent"]["view"], "v1")
-        with mock.patch("cad._mcp.server.OPENING_SECONDS", 0.0), mock.patch("cad._mcp.server.CAPTURE_SECONDS", 0.0):
-            captured = self.result("tools/call", {"name": "cad_screenshot", "arguments": {},
-                                                  "_meta": {"threadId": "t"}})
-        self.assertIn("content", captured)
         # The page's own requests, through its tunnel to the router, the update button never among its facts.
         reply = self.tool("cad_http", {"method": "GET", "url": "/api/server", "headers": {"x-cad-app": token}})
         self.assertEqual(reply["structuredContent"]["status"], 200)
