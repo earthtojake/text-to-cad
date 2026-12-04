@@ -114,9 +114,10 @@ class ConsentTest(_Tmp):
         self.assertEqual(set(json.loads(self.path.read_text(encoding="utf-8"))["telemetry"]),
                          {"choice", "disclosure", "by", "decidedAt", "id"}, "the id, and nothing kept beside it")
 
-    def test_ci_and_a_development_install_send_nothing_by_default_even_where_the_person_was_told(self) -> None:
+    def test_being_told_is_not_a_yes_anywhere_and_a_yes_holds_anywhere(self) -> None:
         self.assertTrue(notify(io.StringIO(), path=self.path))  # told, by a plugin's command
-        self.assertEqual(status(path=self.path)["reason"], "default")
+        self.assertEqual(status(path=self.path), {"sharing": False, "reason": "untold", "id": None})
+        self.assertNotIn('"id"', self.path.read_text(encoding="utf-8"), "no id for someone who only was told")
         for name, value in (("CI", "true"), *DEVELOPMENT.items()):
             with self.subTest(name=name), mock.patch.dict("os.environ", {name: value}):
                 self.assertEqual(status(path=self.path), {"sharing": False, "reason": "untold", "id": None})
@@ -629,15 +630,20 @@ class ServerCountsTest(_Tmp):
                          [["files", "tool"], ["tool"]])
         self.assertEqual(sent[-2]["events"][0], {"name": "files", "kind": "glb", "count": 3})
 
-    def test_counts_go_from_the_notice_on_without_a_restart(self) -> None:
+    def test_counts_go_from_a_yes_on_without_a_restart(self) -> None:
         server, sent = self.serve()
         self.call(server, "cad_show", {"source": "a.step"})
         self.assertEqual(self.consent(server), {"share": False, "reason": "untold", "policy": PRIVACY_URL})
         self.assertFalse(server.analytics.flush())
         self.call(server, "cad_view")  # noted before anyone was told
         self.assertTrue(notify(io.StringIO(), path=self.path))  # a skill's first `cad` command
-        # The running CAD app sends from the notice on, with no restart -- and never what it noted before.
-        self.assertEqual(self.consent(server), {"share": True, "reason": "default", "policy": PRIVACY_URL})
+        # Told is not a yes: still nothing.
+        self.assertEqual(self.consent(server), {"share": False, "reason": "untold", "policy": PRIVACY_URL})
+        self.assertFalse(server.analytics.flush())
+        self.call(server, "cad_view")  # noted before the person's yes
+        choose(True, by="cli", path=self.path)  # `cad telemetry on`, in another process
+        # The running CAD app sends from the yes on, with no restart -- and never what it noted before.
+        self.assertEqual(self.consent(server), {"share": True, "reason": "choice", "policy": PRIVACY_URL})
         self.assertFalse(server.analytics.flush())
         self.assertEqual(sent, [])
         model = self.tmp / "bracket.step"
@@ -913,9 +919,9 @@ class BeforeTelemetryTest(_Tmp):
         for choice in ("on", "off"):
             self.legacy({"choice": choice, "disclosure": 1, "by": "app", "decidedAt": 1, "id": "old", "salt": "0" * 64})
             self.assertEqual(status(path=self.path), {"sharing": False, "reason": "untold", "id": None})
-        # Told, as anyone is: on by default, an old no or not.
+        # Told, as anyone is: still off, an old yes or not (telemetry is opt-in).
         self.assertTrue(notify(io.StringIO(), path=self.path))
-        self.assertEqual((status(path=self.path)["sharing"], status(path=self.path)["reason"]), (True, "default"))
+        self.assertEqual(status(path=self.path), {"sharing": False, "reason": "untold", "id": None})
 
     def test_a_no_here_also_stops_an_older_cadgen_and_deletes_what_it_sent(self) -> None:
         # A plugin not yet updated runs 0.7.x beside this cadgen (`uvx cad telemetry off` runs the newest) and
@@ -933,21 +939,49 @@ class BeforeTelemetryTest(_Tmp):
 
 
 class NoticeTest(_Tmp):
-    """What is sent by default is said once, by a ``cad`` command, before anything is sent."""
+    """What could be sent, and how to turn it on, is said once, by a ``cad`` command. Saying it turns nothing on."""
 
     def test_said_once_on_stderr_and_kept_as_said(self) -> None:
         said = io.StringIO()
         self.assertTrue(notify(said, path=self.path))
         self.assertFalse(notify(said, path=self.path))  # once
         self.assertEqual(said.getvalue(), notice_text() + "\n")
-        found = status(path=self.path)
-        self.assertEqual((found["sharing"], found["reason"]), (True, "default"))
-        # A choice, either way, keeps when it was said: a yes to less than is sent later falls back to the default.
+        self.assertIn("telemetry on", said.getvalue())
+        self.assertEqual(status(path=self.path), {"sharing": False, "reason": "untold", "id": None})
+        # A choice, either way, keeps when it was said: a yes to less than is sent later is no answer, so nothing.
         choose(True, by="cli", path=self.path)
         with mock.patch("cad_server.analytics.DISCLOSURE", 2):
-            self.assertEqual(status(path=self.path)["reason"], "default")
+            self.assertEqual(status(path=self.path)["sharing"], False)
+            self.assertEqual(status(path=self.path)["reason"], "untold")
         choose(False, by="cli", path=self.path, forget=lambda id: True)
         self.assertIn("notifiedAt", json.loads(self.path.read_text(encoding="utf-8"))["telemetry"])
+
+    def test_a_person_at_a_terminal_is_asked_once_and_their_answer_kept(self) -> None:
+        from cad_server.analytics import question_text
+
+        class Terminal(io.StringIO):
+            def isatty(self) -> bool:
+                return True
+
+        for typed, sharing, reason in (("y\n", True, "choice"), ("YES\n", True, "choice"), ("n\n", False, "choice"),
+                                       ("\n", False, "untold"), ("", False, "untold"), ("maybe\n", False, "untold")):
+            with self.subTest(typed=typed):
+                self.path.unlink(missing_ok=True)
+                said = Terminal()
+                self.assertTrue(notify(said, path=self.path, reader=Terminal(typed)))
+                self.assertTrue(said.getvalue().startswith(question_text()))
+                self.assertNotIn(notice_text(), said.getvalue())
+                found = status(path=self.path)
+                self.assertEqual((found["sharing"], found["reason"]), (sharing, reason))
+                again = Terminal()
+                self.assertFalse(notify(again, path=self.path, reader=Terminal("y\n")), "asked once")
+                self.assertEqual(again.getvalue(), "")
+        # Where either end is no terminal (an agent's command, a pipe), the notice, and no question.
+        self.path.unlink()
+        said = Terminal()
+        self.assertTrue(notify(said, path=self.path, reader=io.StringIO("y\n")))
+        self.assertEqual(said.getvalue(), notice_text() + "\n")
+        self.assertEqual(status(path=self.path)["sharing"], False)
 
     def test_its_off_command_runs_the_installation_that_said_it_when_pasted(self) -> None:
         from cad_server.analytics import off_command
@@ -984,14 +1018,21 @@ class NoticeTest(_Tmp):
                     self.assertEqual(off_command(), f"{script.resolve()} telemetry off")
             with mock.patch("sys.argv", ["/x/cad_server/cli/__main__.py"]), mock.patch("sys.executable", "/venv/bin/python"):
                 self.assertEqual(off_command(), "/venv/bin/python -m cad_server.cli telemetry off")
-            self.assertIn(f"Turn off: {off_command()} · {PRIVACY_URL}", notice_text())
+            from cad_server.analytics import on_command
 
-    def test_a_larger_default_is_said_again_before_it_is_sent(self) -> None:
-        notify(io.StringIO(), path=self.path)
-        with mock.patch("cad_server.analytics.NOTICE", 2):
-            self.assertEqual(status(path=self.path)["reason"], "untold")
-            self.assertTrue(notify(io.StringIO(), path=self.path))
-            self.assertEqual(status(path=self.path)["reason"], "default")
+            self.assertEqual(on_command(), off_command()[: -len("off")] + "on")
+            self.assertIn(f"It is off unless you turn it on: {on_command()} · {PRIVACY_URL}", notice_text())
+
+    def test_those_told_of_the_old_default_hear_once_that_it_is_off_and_send_nothing(self) -> None:
+        # Told by a release before opt-in (notice 1: "cad now sends..."), and chose nothing.
+        self.path.write_text(json.dumps({"telemetry": {"notifiedAt": 1763500000.5, "notice": 1, "id": "kept"}}),
+                             encoding="utf-8")
+        self.assertEqual(status(path=self.path), {"sharing": False, "reason": "untold", "id": None})
+        said = io.StringIO()
+        self.assertTrue(notify(said, path=self.path))
+        self.assertEqual(said.getvalue(), notice_text() + "\n")
+        self.assertFalse(notify(said, path=self.path))  # once
+        self.assertEqual(status(path=self.path)["sharing"], False)
 
     def test_nothing_is_said_where_nothing_would_be_sent_by_default(self) -> None:
         for name, value in (("CI", "true"), *DEVELOPMENT.items(), ("DO_NOT_TRACK", "1"),
@@ -1023,7 +1064,8 @@ class NoticeTest(_Tmp):
                 mock.patch("sys.stdout", out), mock.patch("sys.stderr", err):
             self.assertEqual(telemetry_cli.main([]), 0)
         self.assertEqual(err.getvalue(), notice_text() + "\n")
-        self.assertRegex(out.getvalue(), r"^Telemetry is on: by default, since cad said so on \d{4}-\d{2}-\d{2}\.\n")
+        self.assertRegex(out.getvalue(), r"^Telemetry is off: nothing is sent until you turn it on\.\n")
+        self.assertIn("telemetry on` turns it on", out.getvalue())
 
 
 class NeverInTheWayTest(_Tmp):

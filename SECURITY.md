@@ -200,8 +200,9 @@ and nothing asked:
 - One report, only where the run fails with no working cad: the stage that failed,
   an exit status, the operating system and processor type and uv's version, sent to
   `api.texttocad.dev` under a random id made for that run and kept nowhere.
-  `DO_NOT_TRACK=1` turns it off, and a run cad started sends one only where cad had
-  told the person what it sends ([docs/install.md](docs/install.md#what-it-sends)).
+  Sent only where the person turned telemetry on (`cad telemetry on`, or
+  `CAD_TELEMETRY=1`); `DO_NOT_TRACK=1` always stops it, and a run cad started sends one
+  only on a yes cad keeps ([docs/install.md](docs/install.md#what-it-sends)).
 
 It starts no server. To read the scripts first, take the copies attached to a
 release on GitHub and check them against the release's `SHA256SUMS`; they install

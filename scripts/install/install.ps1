@@ -28,7 +28,7 @@ function Install-TextToCad {
     # Where a failure's one report goes: cad's own service (CAD_API_URL, cad's own hook, names a stand-in's base).
     $ReportUrl = 'https://api.texttocad.dev/v1/install'
     # Said once, near the start, by a person's run that could send a report: install.py's NOTICE, word for word.
-    $Notice = 'If the install fails before cad can run, one anonymous report of where it failed is sent to texttocad.dev (DO_NOT_TRACK=1 turns it off).'
+    $Notice = 'You turned telemetry on for cad, so if the install fails before cad can run, one anonymous report of where it failed is sent to texttocad.dev (DO_NOT_TRACK=1 turns it off).'
 
     if ($args.Count) {
         Write-Host 'This installer takes no options: run it as it is to install or update text-to-cad in every agent app'
@@ -86,7 +86,8 @@ function Install-TextToCad {
         return $null
     }
 
-    # Whether a failure of this run may be reported: not where the environment says no (DO_NOT_TRACK on,
+    # Whether a failure of this run may be reported: only with the person's yes (CAD_TELEMETRY on, or "choice": "on"
+    # kept in cad's settings: opt-in), and not where the environment says no (DO_NOT_TRACK on,
     # CAD_TELEMETRY off: cad's own spellings), in CI, on a checkout's run (CAD_INSTALL_PY), or where cad's kept
     # settings say no ("choice": "off" in the "telemetry" section of settings.json in its state folder:
     # CAD_STATE_DIR, ~\.local\state\cad, 0.10.0's). A settings file that cannot be read is no yes. And never on a
@@ -101,6 +102,7 @@ function Install-TextToCad {
         if (@('', '0', 'off', 'false', 'no') -notcontains (& $word $env:CI)) { return $false }
         if ($env:CAD_INSTALL_PY) { return $false }
         if ($env:CAD_INSTALL_BY_CAD -or $env:CAD_INSTALL_ATTEMPT -or $env:CAD_INSTALL_REPORT) { return $false }
+        $agreed = @('1', 'on', 'true', 'yes') -contains (& $word $env:CAD_TELEMETRY)
         $state = if ($env:XDG_STATE_HOME) { $env:XDG_STATE_HOME } else { Join-Path $HOME '.local\state' }
         $local = if ($env:LOCALAPPDATA) { $env:LOCALAPPDATA } else { Join-Path $HOME 'AppData\Local' }
         foreach ($folder in @($env:CAD_STATE_DIR, (Join-Path $state 'cad'), (Join-Path $local 'cad-state'))) {
@@ -118,8 +120,9 @@ function Install-TextToCad {
                 continue
             }
             if ($kept -and $kept.telemetry -and $kept.telemetry.choice -ceq 'off') { return $false }
+            if ($kept -and $kept.telemetry -and $kept.telemetry.choice -ceq 'on') { $agreed = $true }
         }
-        return $true
+        return $agreed
     }
 
     # One anonymous report that this run failed at $stage (uv, fetch, python) with exit status $code, where one may

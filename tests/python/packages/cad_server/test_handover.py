@@ -10,7 +10,6 @@ done and the plugin to cad's own retry. A real 0.11.10 handing over to this buil
 
 from __future__ import annotations
 
-import io
 import json
 import os
 import shutil
@@ -347,7 +346,7 @@ class Carrying(State):
 @unittest.skipIf(os.name == "nt", "the stand-ins are scripts run by their #! line")
 class AnAppFailsForGood(PluginRuns):
     """The hand-over on a computer of its own (``PluginRuns``) whose Gemini CLI fails every install (a stand-in, as
-    Gemini CLI 0.70.0 does) and whose Claude Code takes the plugin, the person told what cad sends. The hand-over's
+    Gemini CLI 0.70.0 does) and whose Claude Code takes the plugin, the person having said yes to telemetry. The hand-over's
     own step: the real ``cad plugin install`` of cad's global install, as the hosted install command runs it (handed
     over, marked as a run cad started), then the report that command writes of it, judged by the server. The life of
     that computer's plugin from there: the hand-over done, and counted done; the failed app counted by name by the run
@@ -381,7 +380,7 @@ class AnAppFailsForGood(PluginRuns):
 
     def test_the_hand_over_is_done_and_the_failed_app_is_the_plugin_s_own_retry_s(self) -> None:
         with mock.patch.dict(os.environ, self.environ()):
-            self.assertTrue(analytics.notify(io.StringIO(), path=self.settings))
+            self.assertTrue(analytics.choose(True, by="cli", path=self.settings)["saved"])
         # The hand-over owed, its attempt begun at 1000.0 by a server of release Y.
         install_script.owe(Y, now=900.0)
         installations.point(Y)
