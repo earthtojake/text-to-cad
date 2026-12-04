@@ -13,11 +13,12 @@ regenerate it.
 format `xbf/9`, its parts keyed by the rule of one read: a box of a material, and a
 nested assembly of a painted box and a cylinder of another material (`test_upgrade.py`'s
 `MATERIALS`, saved as `materials.xbf`). libcad reads it by that rule, and the engine's
-kernel reads its upgrade to `xbf/10`; the tests hold both on the bytes the release
-before this format wrote, which this checkout cannot write. Tests read its saved bytes
-and never regenerate it.
+kernel reads its upgrade to `xbf/10` and writes that over the file it read; the tests
+hold both on the bytes the release before this format wrote, which this checkout cannot
+write. Tests read a copy of it in a temporary folder, never the tracked file, and never
+regenerate it.
 
 `xbf9_plate.xbf` is an 11.4 KiB BinXCAF file the same release wrote, with the same
 libraries, in `xbf/9`: a flat plate with four holes and a turned mark
-(`test_upgrade.py`'s `PLATE`), the document a DXF is drawn from. Tests read its saved
-bytes and never regenerate it.
+(`test_upgrade.py`'s `PLATE`), the document a DXF is drawn from. Tests read a copy of
+it, as of `xbf9_materials.xbf`, and never regenerate it.

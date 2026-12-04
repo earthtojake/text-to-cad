@@ -28,7 +28,9 @@ one job, answered in turn in lines on its standard output: an operation (``{"typ
 "path", "check"}``, what ``cad._engine.checks.measure`` measures, answered as ``cad._internal.manufacturing``'s own
 process answers it). Each job's last line is ``{"done"}`` or ``{"failed"}`` with ``loaded``, the documents it read
 from their files (0 where the version it holds was the file as it is: ``cad._engine.document.load``); it holds one
-document's version at a time. Its standard input is its leash: at its end -- its reader gone, however it went --
+document's version at a time. What a job prints to ``sys.stderr`` is said to its caller line by line (``{"log"}``,
+``_told``), as the one-job runner's caller sees it on its own: an ``.xbf`` its read converted in place, one.
+Its standard input is its leash: at its end -- its reader gone, however it went --
 this process exits at once, a job it was running left unanswered.
 """
 
@@ -191,7 +193,8 @@ def serve() -> int:
         held = {key: id(value) for key, value in document._LOADED.items()}
         try:
             if job.get("job") == "export":
-                _exported(job["order"], said, lambda: {"loaded": _loaded(held, path)})
+                with _told(said):
+                    _exported(job["order"], said, lambda: {"loaded": _loaded(held, path)})
             elif job.get("job") == "check":
                 from cad._internal.manufacturing import _measured_line
 

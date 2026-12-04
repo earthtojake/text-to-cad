@@ -45,7 +45,8 @@ the model rather than making every prototype again (packages/libcad/README.md,
 Read back (``Loaded``), a document is its prototypes, its instances with their world
 placements, what each prototype's elements are named, and its mechanism; a STEP the
 engine did not write reads the same way, with the XCAF reader. A document of the format before
-(``previous.EARLIER``) is read as libcad saves the document it describes (``upgraded``), in memory.
+(``previous.EARLIER``) is read as libcad saves the document it describes (``upgraded``), and its file is rewritten
+so on its first read, where it can be written (``opened``); where it cannot, it is upgraded in memory on each read.
 """
 
 from __future__ import annotations
@@ -56,6 +57,7 @@ import math
 import hashlib
 import os
 import re
+import sys
 import threading
 from collections import OrderedDict
 from contextlib import contextmanager
@@ -71,7 +73,7 @@ __all__ = ["Assembly", "Component", "Loaded", "Part", "Tree", "collect", "descri
 
 # The GUID of the attribute that holds a part's geometry key on its label.
 KEY_GUID = "c8f2d4a6-1b3e-4f5a-9c7d-2e8b6a4f0d13"
-# A document upgraded in memory from the format before (``upgraded``), on its main label: the format it was written in
+# A document upgraded from the format before (``upgraded``), on its main label: the format it was written in
 # (``from``), the one it was made (``to``), the writer record that wrote it (``writer``, by its grammar alone; null
 # where that is unreadable) and the one that upgraded it (``by``), and an earlier conversion's record (``previous``).
 MIGRATION_GUID = "7406c53e-8344-4cf2-8b65-6f8708871215"
@@ -752,20 +754,23 @@ def save(doc: Any, path: Path, *, compare: bool) -> tuple[bool, int]:
     left as it is (``atomic_replace.put``). Returns whether the file was written, and its size. Its parts' keys hold
     under the canonical rule however often the kernel read them, so the copy of a file it saves claims what the file
     did."""
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    return put(path, lambda temporary: _saved_as(doc, temporary, path), compare=compare,
+               staged=path.with_suffix(".xbf").name)
+
+
+def _saved_as(doc: Any, temporary: Path, path: Path) -> None:
+    """``doc`` saved at ``temporary`` (an ``.xbf``'s name), the file it will be moved over being ``path``, under the
+    creation date ``WRITTEN_DATE`` (``save``)."""
     from OCP.PCDM import PCDM_StoreStatus
     from OCP.TCollection import TCollection_ExtendedString
 
-    path = Path(path)
-    path.parent.mkdir(parents=True, exist_ok=True)
-
-    def write(temporary: Path) -> None:
-        with _XCAF_LOCK:
-            status = _application().SaveAs(doc, TCollection_ExtendedString(str(temporary), True))
-        if status != PCDM_StoreStatus.PCDM_SS_OK or not temporary.exists():
-            raise OSError(f"could not save {path}: {status}")
-        _fix_date(temporary)
-
-    return put(path, write, compare=compare, staged=path.with_suffix(".xbf").name)
+    with _XCAF_LOCK:
+        status = _application().SaveAs(doc, TCollection_ExtendedString(str(temporary), True))
+    if status != PCDM_StoreStatus.PCDM_SS_OK or not temporary.exists():
+        raise OSError(f"could not save {path}: {status}")
+    _fix_date(temporary)
 
 
 # The creation date the BinXCAF storage driver writes in the file's info section, the
@@ -903,24 +908,21 @@ class Loaded:
     """A document read into memory: an ``.xbf`` through the BinXCAF retrieval driver, a
     ``.step``/``.stp`` through the XCAF reader. Its prototypes are its simple-shape labels,
     each once; its instances are every placement of one, through the assembly tree. An ``.xbf`` of the format
-    before this engine's is read as its upgrade (``upgraded``); ``upgrade=False`` reads it as it is and keys no part,
-    for that upgrade alone (``_described``)."""
+    before this engine's is read as its upgrade (``upgraded``), which is written over its file where it can be
+    (``opened``); ``upgrade=False`` reads it as it is and keys no part, for that upgrade alone (``_described``)."""
 
     digest: str | None = None  # of the bytes it was read from, where its reader had it (``load``)
+    # The state and size of the file of the format before that its read wrote over (``opened``); None for any other.
+    converted: tuple[str, int] | None = None
 
     def __init__(self, path: Path, doc: Any = None, upgrade: bool = True) -> None:
         self.path = Path(path).resolve()
         if doc is None:
-            from cad._engine.ids import stamp
-
-            # The file's state as it was read (``ids.stamp``), and its size.
-            self.version = (stamp(self.path.stat()), self.path.stat().st_size)
-            self.doc = _read(self.path)
+            # The file's state as it was read (``ids.stamp``), and its size: as written, where its read rewrote it.
+            self.doc, self.version, self.converted = opened(self.path, upgrade)
         else:  # read already, from bytes (``read_bytes``): ``path`` names it, and no file is there
             self.version = ("0-0", 0)
-            self.doc = doc
-        if upgrade:
-            self.doc = upgraded(self.doc, self.path.name)
+            self.doc = upgraded(doc, self.path.name) if upgrade else doc
         self.keyed = upgrade
         self.writer = _label_text(self.doc.Main(), WRITER_GUID)  # None for a file this engine did not write
         self.prototypes: list[Prototype] = []
@@ -1219,11 +1221,81 @@ def _animations_listed(resolved: Any) -> list[dict[str, Any]]:
     return [{"name": item.name, "duration": item.duration} for item in (resolved or {}).values()]
 
 
+def opened(path: Path, upgrade: bool = True) -> tuple[Any, tuple[str, int], tuple[str, int] | None]:
+    """The document of the file at ``path`` (an ``.xbf`` or a STEP), ``upgraded`` where ``upgrade``; the file's state
+    (``ids.stamp``) and size as it is once read; and, for an ``.xbf`` of the format before (``previous.EARLIER``)
+    converted in place, the state and size it had before. Its upgrade -- its build closure the one it was built
+    with, its conversion recorded (``_upgrade``) -- is written over the file (``_rewritten``), said in one line on
+    standard error, so every later read opens a document of this engine's format; where the file cannot be written,
+    it is left as it is and its upgrade held in memory alone, made again on its next read."""
+    from cad._engine.ids import stamp
+    from cad._engine.previous import EARLIER, FORMAT
+
+    found = path.stat()
+    version = (stamp(found), found.st_size)
+    doc = _read(path)
+    if not upgrade:
+        return doc, version, None
+    earlier = written_format(_label_text(doc.Main(), WRITER_GUID)) == EARLIER
+    held = _file_digest(path) if earlier else None  # the bytes read, which a rewrite must still find there
+    doc = upgraded(doc, path.name)
+    if not earlier or not _rewritten(doc, path, version, held):
+        return doc, version, None
+    print(f"cad: converted {plain(path.name)} from {EARLIER} to {FORMAT} in place", file=sys.stderr, flush=True)
+    try:
+        now = path.stat()
+    except OSError:
+        return doc, version, version
+    return doc, (stamp(now), now.st_size), version
+
+
+def _rewritten(doc: Any, path: Path, version: tuple[str, int], held: str | None) -> bool:
+    """Whether ``doc``, the upgrade of the ``.xbf`` at ``path``, was written over it (``opened``): saved beside it as
+    the kernel saves a document (``_saved_as``, in ``atomic_replace.staging``), given the file's mode, and moved over
+    it (``atomic_replace.replace_atomic``) only where the file is this user's and writable, and still the one read --
+    its state and size ``version``, its bytes' digest ``held``. A file that is another user's or read-only, in a folder
+    or on a volume that takes no new file, or changed since it was read, is left as it is: nothing that keeps it from
+    being written fails its read."""
+    import stat as modes
+
+    from cad._engine.atomic_replace import replace_atomic, staging
+    from cad._engine.ids import stamp
+
+    try:
+        found = path.stat()
+        if (not found.st_mode & modes.S_IWRITE or not os.access(path, os.W_OK)
+                or (hasattr(os, "getuid") and found.st_uid != os.getuid())):
+            return False
+        with staging(path) as temporary:
+            _saved_as(doc, temporary, path)
+            os.chmod(temporary, modes.S_IMODE(found.st_mode))
+            now = path.stat()
+            if held is None or (stamp(now), now.st_size) != version or _file_digest(path) != held:
+                return False
+            replace_atomic(temporary, path)
+        return True
+    except Exception:  # noqa: BLE001 - a file that cannot be written is read all the same, converted in memory
+        return False
+
+
+def _file_digest(path: Path) -> str | None:
+    """The SHA-256 of the file at ``path``, read in blocks; None where it does not read."""
+    found = hashlib.sha256()
+    try:
+        with open(path, "rb") as handle:
+            for block in iter(lambda: handle.read(1 << 22), b""):
+                found.update(block)
+    except OSError:
+        return None
+    return found.hexdigest()
+
+
 def upgraded(doc: Any, name: str) -> Any:
     """``doc`` in the format this engine reads (``previous.FORMAT``): as it is, where it is of that format or another
     program wrote it (no writer record); one of the format before (``previous.EARLIER``, which releases 0.8.1 to 0.11
-    wrote) made that format in memory (``_upgrade``); one of any other format, earlier or later, refused
-    (``DocumentCompatibilityError``, in ``unsupported``'s words). ``name`` is its file's."""
+    wrote) made that format in memory (``_upgrade``), which a read of its file writes over it (``opened``); one of any
+    other format, earlier or later, refused (``DocumentCompatibilityError``, in ``unsupported``'s words). ``name`` is
+    its file's."""
     from cad._engine.previous import EARLIER, FORMAT
 
     writer = _label_text(doc.Main(), WRITER_GUID)
@@ -1242,9 +1314,10 @@ def _upgrade(doc: Any, name: str, writer: str) -> Any:
     canonical form, and each placement is libcad's canonical one; every name, colour, material, element name,
     declaration, provenance, the mechanism, the animations and the parameters are the document's. Its build closure is
     the one it holds, which names the format it was built in, so running its model's script builds it again; its
-    writer record is this engine's, and a record of the conversion (``MIGRATION_GUID``) says what wrote it. The file it
-    was read from is never written: saving the upgrade is exporting it to another ``.xbf``. A document that does not
-    convert is refused (``DocumentCompatibilityError``), saying why."""
+    writer record is this engine's, and a record of the conversion (``MIGRATION_GUID``) says what wrote it. A read of
+    its file writes it over that file where it can (``opened``); a document read from bytes, which no file holds, is
+    upgraded in memory alone, on each read. A document that does not convert is refused
+    (``DocumentCompatibilityError``), saying why."""
     import json
 
     from OCP.Standard import Standard_GUID

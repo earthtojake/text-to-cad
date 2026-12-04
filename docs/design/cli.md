@@ -186,8 +186,9 @@ Every build runs in its script's worker, or in its own process where none can ru
 document file that the command starts where none runs (**The workers and the viewer**), else read it in the command's
 own process; `dfm`, `fea`, `share` and every other read are the command's own (libcad), running what needs the
 kernel in a process of the installation's base, and need nothing running. An `.xbf` an earlier release wrote in
-`xbf/9` is read by libcad as it is, and by the kernel as its upgrade to `xbf/10`, in memory, its file untouched
-(**Document compatibility**). `cad viewer`, `cad mcp`
+`xbf/9` is read by libcad as it is, and by the kernel as its upgrade to `xbf/10`, which the kernel's first read
+writes over the file, saying so in one line on stderr, and leaves in memory alone only where the file cannot be
+written (**Document compatibility**). `cad viewer`, `cad mcp`
 and the kept `cad server start` start the viewer where none runs, detached: `cad mcp` never waits on it and says
 nothing where it cannot start. `cad run` starts none: it is headless. `cad status` and `cad stop` never start one, nor does an MCP host closing its
 session.

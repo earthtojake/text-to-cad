@@ -61,8 +61,10 @@ made in this process, and a document read is never written: an edit after a rest
 the model.
 
 An explicit build with an older format in its closure is rebuilt from source. A saved document is read in
-``FORMAT``: one of ``EARLIER`` is made that format in memory, its file untouched and its closure the one it holds
-(``document.upgraded``), and one of any other format is refused; its model's script writes either again.
+``FORMAT``: one of ``EARLIER`` is made that format, its closure the one it holds and its conversion recorded
+(``document.upgraded``), and its file is rewritten so on its first read by the kernel, the one document a read writes
+(``document.opened``); a file that cannot be written is left as it is, made that format in memory on each read. One
+of any other format is refused. Its model's script writes either again, since the closure it holds names its format.
 """
 
 from __future__ import annotations
@@ -90,7 +92,8 @@ SCHEMA = "cadgen.engine closure/3"
 # description and parts (packages/libcad/README.md, "Two rules for a part's key").
 FORMAT = "xbf/10"
 # The format before, which releases 0.8.1 to 0.11 wrote: the same document, its parts keyed by the rule of one read.
-# A kernel's read makes one ``FORMAT`` in memory (``document.upgraded``); libcad reads it as it is.
+# A kernel's read makes one ``FORMAT`` (``document.upgraded``) and writes it over its file where it can
+# (``document.opened``); libcad reads it as it is.
 EARLIER = "xbf/9"
 # The libraries a key covers: what decides the geometry and native material payload.
 KEYED_LIBRARIES = ("build123d", "OCP", "bd_materials", "threejs_materials")

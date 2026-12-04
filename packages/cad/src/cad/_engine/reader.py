@@ -556,17 +556,18 @@ def read_step(path: Any) -> Any:
 def read_xbf(path: Any) -> Any:
     """An engine document (``.xbf``) as a build123d compound tree (see the module), read in
     this process: names, colours, materials, painted faces and element names as the document
-    holds them; its mechanism and configurations are not imported."""
+    holds them; its mechanism and configurations are not imported. One of the format before is read as its upgrade,
+    written over its file where it can be (``document.opened``)."""
     from pathlib import Path
 
-    from cad._engine.document import _read
+    from cad._engine.document import opened
 
     path = Path(os.fspath(path))
     refuse_other_file(path, "xbf.read", ".xbf")
     refuse_written(path, "xbf.read")
     if not path.is_file():
         raise FileNotFoundError(f"no document {path}")
-    doc = _read(path)
+    doc, _version, _converted = opened(path)
     header, shapes, locations = describe(doc, step=False, name=path.name)
     return assemble(header, shapes, locations)
 

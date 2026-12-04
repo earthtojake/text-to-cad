@@ -10,8 +10,9 @@ states, a motion, repeated parts and a parameter, each as its ``.xbf`` and its S
 writer record, as another program's; a STEP of several roots; and a part with a face its mesher leaves without
 triangles. A document cad wrote in another format (``xbf/8``, saved by its release; the same relabelled ``xbf/7`` and
 ``xbf/11``) is refused by both readers in the same words; one of ``xbf/9``, the format before, whose keys follow the
-rule of one read (saved by its release), is read by libcad by that rule (the engine's kernel reads its upgrade:
-``test_upgrade``). And the jobs as a pool's process runs them, which imports libcad and no kernel.
+rule of one read (saved by its release), is read by libcad by that rule, as it is, its file left as it was (the
+engine's kernel reads its upgrade and writes it over the file: ``test_upgrade``). And the jobs as a pool's process
+runs them, which imports libcad and no kernel.
 
 And a document libcad opens with no file (``Parts``): from what the engine says of a build's tree
 (``document.describe``) and the tree's parts given by key, held to the document opened from the ``.xbf`` the same
@@ -402,6 +403,8 @@ class Reads(unittest.TestCase):
             with self.assertRaisesRegex(cad._libcad.Refused, r"^the document is an \.xbf already"):
                 once.xbf()
         cad._libcad.parts_keep([], canonical=True)
+        # libcad's read converts nothing: the copy read is the bytes its release wrote, as the tracked file is.
+        self.assertEqual(self.read_once.read_bytes(), READ_ONCE.read_bytes())
 
     def test_a_writer_record_reaches_a_refusal_by_its_grammar_alone(self) -> None:
         # Both readers refuse each in the same one line, bounded, with no control character and nothing of the record

@@ -300,7 +300,8 @@ The engine writes `xbf/10` alone: each part it keeps is given here canonical, by
 the build's own process, whole before the run answers. `cad._libcad.open` still reads an `xbf/9` as it is. The
 engine's kernel reads one as its upgrade (`document.upgraded`): the description of the document it holds, every part
 given here by the canonical rule, opened from parts (`cad_open_parts`) and saved (`cad_xbf`), the `xbf/10` the kernel
-reads in its place, in memory. The description an opened document's `describe` says holds no `"provenance"`: the engine's own, of a
+reads in its place. Its first read writes that document over the file (`document.opened`), so libcad too reads the file
+in `xbf/10` from then on; a file it cannot write is left in `xbf/9` and upgraded in memory on each kernel read. The description an opened document's `describe` says holds no `"provenance"`: the engine's own, of a
 build's tree, says each part's.
 
 What the canonical rule costs beside the other, measured once (`bench/rules.py`: 300 plates turned and placed by

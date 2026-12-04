@@ -335,19 +335,30 @@ def measure(path: str, check: dict[str, Any]) -> dict[str, Any]:
     ``registry.interference_check``; else a manufacturing one's, ``registry.manufacturing_check``). Plain data: the
     integration's answer (``{"measured"}``, ``{"unmeasured"}`` or ``{"refused"}``) with the digest of the bytes it
     measured (``digest``) and what measures here (``by``: ``contract.measuring``) -- or, where the bytes changed
-    while they were read, ``changed`` and nothing measured: no version of the file is what was read."""
+    while they were read, ``changed`` and nothing measured: no version of the file is what was read. A file of the
+    format before that its read converted in place (``document.opened``) is measured as the bytes its read wrote."""
     from cad._engine import document, export
     from cad._engine.contract import measuring
+    from cad._engine.ids import stamp
     from cad.registry import interference_check, manufacturing_check
 
     where = Path(path)
     before = digest(where)
     try:
-        source = export.Source.from_loaded(document.load(where, before))
+        loaded = document.load(where, before)
+        source = export.Source.from_loaded(loaded)
     except Exception as error:  # noqa: BLE001 - a document that does not read is the check's answer
         return {"unmeasured": {"code": "document_unreadable", "message": f"failed to read {where.name}: {error}"},
                 "digest": before, "by": measuring()}
-    if before is None or digest(where) != before:
+    after = digest(where)
+    if after != before and loaded.converted is not None:
+        try:
+            found = where.stat()
+        except OSError:
+            found = None
+        if found is not None and (stamp(found), found.st_size) == loaded.version:
+            before = loaded.digest = after  # the bytes it wrote, which it holds
+    if before is None or after != before:
         return {"changed": True, "digest": None, "by": measuring()}
     measurer = interference_check() if check.get("process") == "interference" else manufacturing_check()
     return {**measurer.held(source, check, where.name), "digest": before, "by": measuring()}

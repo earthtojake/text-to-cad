@@ -34,7 +34,8 @@ read and its canonical form taken. So a worker, the server and an export all mes
 same bytes, however often the file was read and saved on the way. A document another program wrote follows the
 read-once rule: a part's bytes are the ones its shape is written in after exactly one read, which hold only
 while nothing reads them a second time. So does an `xbf/9`, which releases 0.8.1 to 0.11 wrote, as libcad reads
-it; the kernel reads its upgrade to `xbf/10` (**Document compatibility**), whose parts are keyed by
+it; the kernel reads its upgrade to `xbf/10`, which its first read writes over the file (**Document
+compatibility**), whose parts are keyed by
 the canonical rule, so an export the kernel meshes of it meshes the same keys as the model's build does.
 The geometry key is the digest of those bytes, so a
 reader makes a part's key again from the part it read, and takes the key the file

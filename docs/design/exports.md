@@ -35,9 +35,11 @@ changed or new one fails in one line naming the folder and its mode.
   STEP, and from another xbf: a copy of its document (`cad export a.xbf b.xbf`, as `cp` makes one), as a
   model's own document, by its handle, is written to any path but the `.xbf` its model saves it as
   (`export.prepare`: a build's source is `live`). An `xbf/9`, which releases 0.8.1 to 0.11 wrote, is read
-  by the kernel as its upgrade to `xbf/10`, in memory (**Document compatibility**): every
-  export of it is the export of that upgrade, its copy to another `.xbf` the upgrade saved, and its own file
-  is never written. Several destinations read the document
+  by the kernel as its upgrade to `xbf/10` (**Document compatibility**): every export of it is the export
+  of that upgrade, its copy to another `.xbf` the upgrade saved, and the first such read writes the upgrade
+  over its own file, which is left as it is only where it cannot be written. A page's export of the file it
+  showed in `xbf/9` holds to that revision through its conversion (`export.viewer.check`). Several
+  destinations read the document
   once, and every destination is checked before any is written (`export.prepare`, then
   `Prepared.land`, `worker._export`): a kind that can refuse only once it has drawn its file -- a DXF
   (a 3D document, an edge off the plane, a layer name, the drawing checks), a GLB (a motion that does

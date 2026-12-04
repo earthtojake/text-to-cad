@@ -91,20 +91,27 @@ writes, and the format before, `xbf/9` (`previous.EARLIER`), which releases from
 document with its parts' keys by the rule of one read (**Mesh**). libcad reads an `xbf/9` as it is, by that rule (a
 still, an inspection, a STEP, an STL, a 3MF or a GLB at the default mesh). Where the kernel reads one (another
 `.xbf`, a DXF, a robot description, a mesh at another tolerance or angle, a model's `xbf.read`), it reads the file's
-upgrade, made in memory (`document.upgraded`): the document the file describes, read back label by label and saved
-by libcad of that description and its parts as a build's document is, so each part is keyed by the canonical rule,
-and every name, colour, material, element name, declaration, placement, the mechanism and each record are the
-file's. Its build closure is the one it was built with, which names `xbf/9`, so running its model's script builds it
-once and writes it in `xbf/10`, which nothing converts; its writer record is this release's, and a record on its
-main label (`document.MIGRATION_GUID`) names the format and the writer it was upgraded from. The file is never
-written: each read upgrades it again, to the same document, and saving the upgrade is exporting it to another path
-(`cad export old.xbf new.xbf`; over its own file is refused). A document cad wrote in any other format, an earlier
+upgrade (`document.upgraded`): the document the file describes, read back label by label and saved by libcad of that
+description and its parts as a build's document is, so each part is keyed by the canonical rule, and every name,
+colour, material, element name, declaration, placement, the mechanism and each record are the file's. Its build
+closure is the one it was built with, which names `xbf/9`, so running its model's script builds it once and writes
+it in `xbf/10`; its writer record is this release's, and a record on its main label (`document.MIGRATION_GUID`)
+names the format and the writer it was upgraded from. The kernel's first read of the file writes that upgrade over
+it, in place (`document.opened`): staged beside it with its mode and moved over it (`atomic_replace.staging`,
+`replace_atomic`) only while the file is the person's own, writable and still the bytes read (its state, size and
+SHA-256), said in one line on stderr (`cad: converted old.xbf from xbf/9 to xbf/10 in place`), so every later read
+opens a plain `xbf/10` and converts nothing; a model whose `xbf.read` converted it builds once more on its next run
+(`plate.xbf changed`), as for any input whose bytes changed. A file that cannot be written -- read-only, another user's, in a folder
+or on a volume that takes no new file, or changed while it was read -- is left as it is, and each read upgrades it
+again in memory, to the same document; so is a document read from bytes, which no file holds. Saving the upgrade
+elsewhere is exporting it (`cad export old.xbf new.xbf`; over its own file is refused). No earlier release reads the
+file rewritten, and none needs to. A document cad wrote in any other format, an earlier
 one or a later one, is refused in one line, by a document's reader (libcad) and the kernel alike
 (`document.upgraded`, `DocumentCompatibilityError`, exit 2): it names the file, the format found and the release
 that wrote it, the format read, and what to do -- for an earlier format, run the model's script again, which writes
 it in the current format (an `xbf/8` is also converted without its script by release 0.11, the last that read it:
-`cad xbf export OLD.xbf NEW.xbf`); for a later one, update cad (`cad update`). Nothing else is converted in memory,
-and the file is never touched. A document another program wrote (no writer record) is read as it is.
+`cad xbf export OLD.xbf NEW.xbf`); for a later one, update cad (`cad update`). Nothing else is converted, and
+such a file is never touched. A document another program wrote (no writer record) is read as it is.
 
 Saved-document access is separate from build reuse. Explicit source execution compares the
 current format, material libraries and other build inputs with the original build key and
@@ -137,6 +144,7 @@ one unit in the last place apart. Measured on the corpus: an `l_bracket` read an
 is four doubles apart, and `motorbike` read and saved twice is 3,839 bytes apart from
 once (no fixed point). A document holding a body's result read back would drift from the
 cold build's bytes, build after build. So what is written is always made from what this
-process's bodies made, and a document read is never written or patched: the first edit
+process's bodies made, and a document read is never written or patched (but an `xbf/9` converted once,
+**Document compatibility**): the first edit
 after a restart runs the model, and writes the cold build's bytes. A taken document answers
 `made_by` from the record its file holds, as the build that wrote it did.
