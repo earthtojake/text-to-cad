@@ -12,7 +12,7 @@ step; nothing else belongs here (one-off helpers go in `tmp/`).
 | Build it and assert it is complete | `scripts/bundle/bundle.sh --check` |
 | Run code tests | `scripts/test/test.sh` |
 | Run docs checks | `scripts/test/test-docs.sh` |
-| Regenerate every file made from the code (the docs site's references and registry, @cad/core's types and look), or check them | `scripts/generated/regenerate.py`, `scripts/generated/regenerate.py --check` |
+| Regenerate every file made from the code (the docs site's references and registry, @cad/core's types and look, the hosted service's tool catalogue), or check them | `scripts/generated/regenerate.py`, `scripts/generated/regenerate.py --check` |
 | Check the release version and every stamp of it | `scripts/release/check-version.sh` |
 | Check the shipping contract | `scripts/github-workflows/check-builds.sh` |
 | Install this checkout into the agent apps to test it, and go back | `scripts/install/dev_install.py`, `scripts/install/dev_install.py --release` |
@@ -45,8 +45,8 @@ where those files ship, so these scripts are what produces them.
 
 `test/` — test runners.
 
-- `test.sh` — `test-js.sh`, `test-api.sh`, `test-share.sh`, `test-python.sh`, then `test-global.sh`, on one
-  machine, for a local run. It is not CI's coverage: the fea, KiCad and Blender suites, the docs
+- `test.sh` — `test-js.sh`, `test-api.sh`, `test-share.sh`, `test-hosted.sh`, `test-python.sh`, then
+  `test-global.sh`, on one machine, for a local run. It is not CI's coverage: the fea, KiCad and Blender suites, the docs
   check, packaging, the browser suite and the release tier are jobs of `test.yml`, which calls the
   focused runners.
 - `test-js.sh [--select core|ui|ui-units|ui-browser|web|mcp|all]` — builds the required shared exports,
@@ -116,6 +116,9 @@ where those files ship, so these scripts are what produces them.
 - `test-share.sh` — `npm --prefix apps/share test`: the share service's tests (its Worker and
   its local runner), which need no install. Called by `test.yml` (`static`, on every change) and
   `deploy-share.yml`.
+- `test-hosted.sh` — the hosted service's type check and tests (`apps/hosted`), in workerd through
+  Vitest with every binding local and in memory: no account, network or container. Needs the workspace
+  installed (`npm ci --workspace apps/hosted`). Called by `test.yml`'s `hosted` job.
 - `test-installed.sh` — builds the `cad` wheel and its aliases' (or accepts
   `--wheels DIR` to test the exact artifacts already built), installs them together into a
   scratch venv and exercises them from outside the repo, including `cad mcp` serving the
@@ -409,11 +412,12 @@ this edit still BUILD? It no longer has anything to say about the index.
 checkout's sources: the docs site's command and library references (`apps/docs/src/lib/docs/cli-reference.generated.json`,
 `library-reference.generated.json`) and its copy of the registry (`registry.generated.json`), and @cad/core's
 table of document types (`packages/core/src/lib/documentTypes.generated.js`) and copy of the engine's look
-(`packages/core/src/lib/xbf/look.generated.js`), each by its source's own module
+(`packages/core/src/lib/xbf/look.generated.js`), and the hosted service's copy of the verb tools' catalogue
+(`apps/hosted/src/mcp/tools.generated.json`), each by its source's own module
 (`python -m cad._cli.reference --docs`, `cad._internal.reference --docs`, `cad.registry --docs`,
-`cad.registry --js`, `cad._engine.render.look`'s `as_js`), in the Python the test runners take. `--check` writes
-nothing and names each stale file (exit 1). Run by hand after changing a command, a public name of the library, the
-registry or the look, which the tests that hold each file to its source ask for; tested by
+`cad.registry --js`, `cad._engine.render.look`'s `as_js`, `cad._mcp.catalog --json`), in the Python the test runners
+take. `--check` writes nothing and names each stale file (exit 1). Run by hand after changing a command, a public name
+of the library, the registry or the look, which the tests that hold each file to its source ask for; tested by
 `tests/python/global/test_regenerate.py`.
 
 `generated/kicad-goldens.mjs [--check]` — the KiCad reader's golden payloads, made again by the reader itself

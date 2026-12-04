@@ -1,0 +1,46 @@
+{
+ "about": "cad_export runs `cad export SOURCE DST --json`: what it wrote, or its refusal.",
+ "files": {
+  "cube.stl": "solid cube\nfacet normal 0 0 -1\nouter loop\nvertex 0 0 0\nvertex 0 20 0\nvertex 20 20 0\nendloop\nendfacet\nfacet normal 0 0 -1\nouter loop\nvertex 0 0 0\nvertex 20 20 0\nvertex 20 0 0\nendloop\nendfacet\nfacet normal 0 0 1\nouter loop\nvertex 0 0 20\nvertex 20 0 20\nvertex 20 20 20\nendloop\nendfacet\nfacet normal 0 0 1\nouter loop\nvertex 0 0 20\nvertex 20 20 20\nvertex 0 20 20\nendloop\nendfacet\nfacet normal 0 -1 0\nouter loop\nvertex 0 0 0\nvertex 20 0 0\nvertex 20 0 20\nendloop\nendfacet\nfacet normal 0 -1 0\nouter loop\nvertex 0 0 0\nvertex 20 0 20\nvertex 0 0 20\nendloop\nendfacet\nfacet normal 0 1 0\nouter loop\nvertex 0 20 0\nvertex 0 20 20\nvertex 20 20 20\nendloop\nendfacet\nfacet normal 0 1 0\nouter loop\nvertex 0 20 0\nvertex 20 20 20\nvertex 20 20 0\nendloop\nendfacet\nfacet normal -1 0 0\nouter loop\nvertex 0 0 0\nvertex 0 0 20\nvertex 0 20 20\nendloop\nendfacet\nfacet normal -1 0 0\nouter loop\nvertex 0 0 0\nvertex 0 20 20\nvertex 0 20 0\nendloop\nendfacet\nfacet normal 1 0 0\nouter loop\nvertex 20 0 0\nvertex 20 20 0\nvertex 20 20 20\nendloop\nendfacet\nfacet normal 1 0 0\nouter loop\nvertex 20 0 0\nvertex 20 20 20\nvertex 20 0 20\nendloop\nendfacet\nendsolid cube\n"
+ },
+ "exchanges": [
+  {
+   "call": {
+    "name": "cad_export",
+    "arguments": {
+     "source": "{work}/cube.stl",
+     "dst": "{work}/cube.3mf"
+    }
+   },
+   "isError": false,
+   "structuredContent": {
+    "ok": true,
+    "source": "{work}/cube.stl",
+    "files": [
+     {
+      "path": "{work}/cube.3mf",
+      "kind": "threemf",
+      "bytes": "<number>",
+      "seconds": "<number>",
+      "written": true
+     }
+    ]
+   }
+  },
+  {
+   "call": {
+    "name": "cad_export",
+    "arguments": {
+     "source": "{work}/cube.stl",
+     "dst": "{work}/cube.step"
+    }
+   },
+   "isError": true,
+   "structuredContent": {
+    "ok": false,
+    "error": "cube.stl is a mesh: it has no B-rep, and no STEP export is made from one",
+    "reason": "invalid_argument"
+   }
+  }
+ ]
+}

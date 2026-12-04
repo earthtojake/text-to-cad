@@ -62,6 +62,7 @@ two it leaves out.
    | The bundled viewer through the real backend | end to end | `tests/browser/viewer-e2e.mjs`, the one file there | `viewer-e2e` |
    | The version feed, the telemetry receiver | Node test | `apps/api/src/*.test.mjs` | `static` |
    | The share service | Node test | `apps/share/src/*.test.mjs` | `static` |
+   | The hosted service | Vitest in workerd | `apps/hosted/test/*.test.ts` | `hosted` |
 
    `test_ci_workspace_selection.py` lists the names and extensions each runner collects, and fails a
    test file that none does.
@@ -191,6 +192,7 @@ In the table, the packages are `packages/cad`, `packages/aliases` and `scripts/b
 | unit | `js-ui (units)`, `js-ui (browser)` | the UI | The checks, the type check, the Node tests and Vitest; the browser specs, one at a time because each renders WebGL in software |
 | unit | `js-web` | the UI; `apps/web` and what its Markdown links to | The viewer client's type check and units |
 | unit | `js-mcp` | the UI; `apps/mcp` | The CAD app's type check, units and one-file build |
+| unit | `hosted` | `apps/hosted`; the share service's table of names, which its names are held to, and its Worker, which writes the earlier links its tests read | The hosted service's type check, and its Vitest suite in workerd with every binding local and in memory |
 | unit | `docs` | `apps/docs`; `docs/install.md` and `docs/migrations`, which the site shows as they are; `scripts/brand`; the one-line installers, which the site serves | Lint, the Next build, which resolves every link of the documentation, icon verification |
 | platform | `packages (Windows I/3)` | as `packages (Linux)` | The same suites on Windows |
 | integration | `fea` | the packages; its suite | `test-fea.sh`, with netgen and CalculiX installed (the lock's `fea` group) |
@@ -217,8 +219,8 @@ What the table leaves out:
   Markdown under `packages/` and `apps/`. The exceptions are what ships in a wheel
   (`packages/cad/README.md`, its `LICENSE` and the aliases' READMEs: `packaging`) and `apps/web`'s
   Markdown, whose links its tests resolve (`js-web`).
-- `scripts/test/test.sh` is not what CI runs. It chains `test-js.sh`, `test-api.sh`, `test-share.sh`, `test-python.sh`
-  and `test-global.sh` on one machine, and leaves out the suites with a job of their own, the docs
+- `scripts/test/test.sh` is not what CI runs. It chains `test-js.sh`, `test-api.sh`, `test-share.sh`, `test-hosted.sh`,
+  `test-python.sh` and `test-global.sh` on one machine, and leaves out the suites with a job of their own, the docs
   checks, `packaging`, `viewer-e2e` and the release tier.
 
 ### A full run

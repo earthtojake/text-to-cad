@@ -4,7 +4,9 @@ The server answers Codex (its client names itself ``codex-mcp-client``) with tab
 opens once and then drives. ``codex_contract.json`` records that conversation -- initialize, the
 catalog, the resource, and the launches each surface returns -- with the engine's release, the page's
 build and this run's paths replaced by placeholders. A change to Codex's side has to change that file on
-purpose.
+purpose. A verb tool listed as the catalogue gives it (``cad._mcp.catalog``, which ``test_catalog.py`` holds to
+its command's parser) is recorded by its name and ``"catalogue": "local"``, so a command's option changes the
+catalogue alone.
 """
 
 from __future__ import annotations
@@ -17,6 +19,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from cad._mcp.catalog import listed
 from cad._mcp.stdio.transport import initialize_params
 from cad._mcp.protocol import RequestContext
 from cad._mcp.server import Server
@@ -48,9 +51,11 @@ def converse(tmp: Path) -> dict:
     initialized = server.handle("initialize", initialize_params(CODEX_INITIALIZE), None)
     initialized["serverInfo"]["version"] = "<version>"
     uri = server.handle("resources/list", {}, None)["resources"][0]["uri"]
+    verbs = {tool["name"]: tool for tool in listed("local")}
     record = {
         "initialize": initialized,
-        "tools": server.handle("tools/list", {}, None)["tools"],
+        "tools": [{"name": tool["name"], "catalogue": "local"} if verbs.get(tool["name"]) == tool else tool
+                  for tool in server.handle("tools/list", {}, None)["tools"]],
         "resources": server.handle("resources/list", {}, None)["resources"],
         "read": {key: value for key, value in server.handle("resources/read", {"uri": uri}, None)["contents"][0].items()},
         "launches": {

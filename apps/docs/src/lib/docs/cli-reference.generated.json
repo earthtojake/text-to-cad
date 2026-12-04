@@ -887,16 +887,57 @@
    ]
   },
   {
+   "command": "cad login",
+   "summary": "sign in to cad.fun, by a code you allow in a browser",
+   "usage": "cad login [--wait] [--json] [URL]",
+   "description": 89,
+   "arguments": [
+    {
+     "name": "URL",
+     "help": 90,
+     "optional": true
+    }
+   ],
+   "options": [
+    {
+     "flags": [
+      "--wait"
+     ],
+     "help": 91
+    },
+    {
+     "flags": [
+      "--json"
+     ],
+     "help": 92
+    }
+   ]
+  },
+  {
+   "command": "cad logout",
+   "summary": "sign out of cad.fun, the token removed from this computer",
+   "usage": "cad logout [--json]",
+   "description": 93,
+   "options": [
+    {
+     "flags": [
+      "--json"
+     ],
+     "help": 94
+    }
+   ]
+  },
+  {
    "command": "cad mcp",
    "summary": "serve the CAD app to the agent app that starts it, over MCP on stdin and stdout",
    "usage": "cad mcp",
-   "description": 89
+   "description": 95
   },
   {
    "command": "cad plugin",
    "summary": "the plugin in your agent apps: `install` puts it in or updates it; `update auto`: whether cad's updates update it too",
    "usage": "cad plugin {install} ...",
-   "description": 90,
+   "description": 96,
    "arguments": [
     {
      "name": "{install} ...",
@@ -911,7 +952,7 @@
    "command": "cad plugin install",
    "summary": "install the plugin in every agent app found on this computer, or update it there",
    "usage": "cad plugin install",
-   "description": 91
+   "description": 97
   },
   {
    "command": "cad plugin update",
@@ -930,7 +971,7 @@
    "command": "cad plugin update auto",
    "summary": "show or change whether cad's updates update the plugin too",
    "usage": "cad plugin update auto [{status,on,off}]",
-   "description": 92,
+   "description": 98,
    "arguments": [
     {
      "name": "{status,on,off}",
@@ -947,13 +988,13 @@
    "command": "cad run",
    "summary": "run a script (or -m, -c) as uv run does, cad pinned at this device's release with the integrations its imports use",
    "usage": "cad run [uv run's options] SCRIPT.py [ARGS...] | -m MODULE [ARGS...] | -c CODE [ARGS...] | COMMAND [ARGS...]",
-   "description": 93
+   "description": 99
   },
   {
    "command": "cad server",
    "summary": "kept for earlier releases: `cad server start` starts the viewer",
    "usage": "cad server [--rotate-token] [--yes] {start,stop,status} ...",
-   "description": 94,
+   "description": 100,
    "arguments": [
     {
      "name": "{start,stop,status} ...",
@@ -969,14 +1010,14 @@
      "flags": [
       "--rotate-token"
      ],
-     "help": 95
+     "help": 101
     },
     {
      "flags": [
       "-y",
       "--yes"
      ],
-     "help": 96
+     "help": 102
     }
    ]
   },
@@ -984,20 +1025,20 @@
    "command": "cad server start",
    "summary": "start the viewer where it is not running",
    "usage": "cad server start [--port PORT] [--foreground]",
-   "description": 97,
+   "description": 103,
    "options": [
     {
      "flags": [
       "--port"
      ],
      "metavar": "PORT",
-     "help": 98
+     "help": 104
     },
     {
      "flags": [
       "--foreground"
      ],
-     "help": 99
+     "help": 105
     }
    ]
   },
@@ -1029,15 +1070,15 @@
    "command": "cad share",
    "summary": "share a file (a model by its .xbf) by a link anyone can open for 7 days: status, on, off, delete",
    "usage": "cad share FILE [--yes] [--no-source] [--json]\ncad share status|on|off [--json]\ncad share delete FILE|LINK [--yes] [--json]",
-   "description": 100,
+   "description": 106,
    "arguments": [
     {
      "name": "FILE",
-     "help": 101
+     "help": 107
     },
     {
      "name": "FILE|LINK",
-     "help": 102,
+     "help": 108,
      "optional": true
     }
    ],
@@ -1047,13 +1088,13 @@
       "-y",
       "--yes"
      ],
-     "help": 103
+     "help": 109
     },
     {
      "flags": [
       "--no-source"
      ],
-     "help": 104
+     "help": 110
     },
     {
      "flags": [
@@ -1065,15 +1106,15 @@
   },
   {
    "command": "cad status",
-   "summary": "what runs: the viewer, each script's worker and each document's reader",
+   "summary": "what runs: the viewer, each script's worker and each document's reader; who is signed in to cad.fun",
    "usage": "cad status [--json]",
-   "description": 105,
+   "description": 111,
    "options": [
     {
      "flags": [
       "--json"
      ],
-     "help": 106
+     "help": 112
     }
    ]
   },
@@ -1086,13 +1127,13 @@
      "flags": [
       "--workers"
      ],
-     "help": 107
+     "help": 113
     },
     {
      "flags": [
       "--json"
      ],
-     "help": 108
+     "help": 114
     }
    ]
   },
@@ -1100,7 +1141,7 @@
    "command": "cad telemetry",
    "summary": "show or change the usage stats and crash reports CAD sends: status, on, off",
    "usage": "cad telemetry [{status,on,off}]",
-   "description": 109,
+   "description": 115,
    "arguments": [
     {
      "name": "{status,on,off}",
@@ -1117,7 +1158,7 @@
    "command": "cad update",
    "summary": "update cad now to the newest release; `update auto`: whether it does so itself",
    "usage": "cad update\ncad update auto [{status,on,off}]",
-   "description": 110,
+   "description": 116,
    "arguments": [
     {
      "name": "{auto} ...",
@@ -1131,7 +1172,7 @@
    "command": "cad update auto",
    "summary": "show or change whether cad updates itself: status, on, off",
    "usage": "cad update auto [{status,on,off}]",
-   "description": 111,
+   "description": 117,
    "arguments": [
     {
      "name": "{status,on,off}",
@@ -1148,11 +1189,11 @@
    "command": "cad viewer",
    "summary": "open a viewer page, starting the viewer where it is not running",
    "usage": "cad viewer [--host HOST] [--port PORT] [--json] [--no-open] [--dist DIST] [--api-only] [FILE ...]",
-   "description": 112,
+   "description": 118,
    "arguments": [
     {
      "name": "FILE",
-     "help": 113,
+     "help": 119,
      "optional": true,
      "repeatable": true
     }
@@ -1163,39 +1204,39 @@
       "--host"
      ],
      "metavar": "HOST",
-     "help": 114
+     "help": 120
     },
     {
      "flags": [
       "--port"
      ],
      "metavar": "PORT",
-     "help": 115
+     "help": 121
     },
     {
      "flags": [
       "--json"
      ],
-     "help": 116
+     "help": 122
     },
     {
      "flags": [
       "--no-open"
      ],
-     "help": 117
+     "help": 123
     },
     {
      "flags": [
       "--dist"
      ],
      "metavar": "DIST",
-     "help": 118
+     "help": 124
     },
     {
      "flags": [
       "--api-only"
      ],
-     "help": 119
+     "help": 125
     }
    ]
   }
@@ -1290,6 +1331,12 @@
   "the share's link, its files' link (.zip), or its id",
   "where its files go: a folder not there yet, or an empty one (default: ./<its name>); not used for a share this computer made",
   "answer in one JSON object",
+  "Sign in to cad.fun, or to the remote URL names (kept as the remote), by a code you allow in a browser. At a terminal, or with --wait, it waits for you; elsewhere it prints the page and the code and returns, and the next cad login finishes the sign-in. The token is kept in the system's keychain, else in account.json in cad's state folder. CAD_TOKEN, a personal token, wins over it.",
+  "the remote's origin, http(s)://HOST[:PORT]; kept for every later command",
+  "wait for the sign-in where no terminal would",
+  "one JSON object on stdout; the page and code on stderr",
+  "Sign out of cad.fun (the remote): its token revoked there and removed from this computer's keychain and cad's state folder.",
+  "one JSON object on stdout",
   "Serve the CAD app to the agent app that started this process, over MCP on standard input and output. The app starts it; there is nothing to configure.",
   "The plugin in your agent apps: install or update it in every app found on this computer, or say whether cad's own updates update it too.",
   "Install the plugin in every agent app found on this computer, each with that app's own command, or update it where it is installed; then remove the older copies of it there. One line is printed per app. It exits 1 where every app it found failed.",
@@ -1306,7 +1353,7 @@
   "after delete: the file this computer shared, or a share's delete link",
   "share: the person agreed to sharing, kept for this computer; the first share on a computer never asks, and without it is refused, saying what goes; delete: delete without asking, which a terminal asks and nothing else (an agent, a pipe, --json) runs without it",
   "share the document's files alone: not the source that made it (a model's script, modules, the files its build read and its dependency files), which goes by default",
-  "what runs: the viewer, each script's worker with what it is doing, and each document's reader",
+  "what runs: the viewer, each script's worker with what it is doing, and each document's reader; and who is signed in to cad.fun",
   "the viewer's, the workers' and the readers' state as JSON",
   "stop the workers and the documents' readers alone, and leave the viewer running",
   "what was stopped as JSON",

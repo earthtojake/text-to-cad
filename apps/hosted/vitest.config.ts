@@ -1,0 +1,84 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+
+import { cloudflareTest, readD1Migrations } from "@cloudflare/vitest-plugin";
+import { defineConfig } from "vitest/config";
+
+// The local send_email binding writes each mail's text to a file of Miniflare's temporary folder
+// (<tmp>/miniflare-<run>/email/email-text/<message id>.txt). The tests read their mail there through TEST_MAILBOX:
+// `GET ?to=<address>` answers the text of the newest mail of this run that names the address, awaiting it for 5
+// seconds at most, or 404. Each test mails an address of its own.
+const STARTED = Date.now();
+
+function mails(): string[] {
+  const found: string[] = [];
+  for (const run of fs.readdirSync(os.tmpdir())) {
+    if (!run.startsWith("miniflare-")) continue;
+    const folder = path.join(os.tmpdir(), run, "email", "email-text");
+    let names: string[];
+    try {
+      names = fs.readdirSync(folder);
+    } catch {
+      continue;
+    }
+    for (const name of names) found.push(path.join(folder, name));
+  }
+  return found;
+}
+
+function newest(to: string): string | null {
+  let best: { at: number; text: string } | null = null;
+  for (const file of mails()) {
+    try {
+      const at = fs.statSync(file).mtimeMs;
+      if (at < STARTED) continue;
+      const text = fs.readFileSync(file, "utf8");
+      if (text.includes(to) && (!best || at > best.at)) best = { at, text };
+    } catch {
+      continue;
+    }
+  }
+  return best?.text ?? null;
+}
+
+async function mailbox(request: Request): Promise<Response> {
+  const to = new URL(request.url).searchParams.get("to");
+  if (!to) return new Response("name an address: ?to=", { status: 400 });
+  const until = Date.now() + 5000;
+  for (;;) {
+    const text = newest(to);
+    if (text !== null) return new Response(text);
+    if (Date.now() > until) return new Response("no mail", { status: 404 });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
+}
+
+// The tests run in workerd, every binding of wrangler.jsonc local and in memory: no account, no network, no
+// container. The migrations are handed to the tests, which apply them (test/setup.ts). GitHub's and Google's
+// clients are placeholders: their endpoints are answered by the tests' own fetch.
+export default defineConfig(async () => {
+  const migrations = await readD1Migrations(path.join(import.meta.dirname, "migrations"));
+  return {
+    plugins: [
+      cloudflareTest({
+        wrangler: { configPath: "./wrangler.jsonc" },
+        remoteBindings: false,
+        miniflare: {
+          bindings: {
+            TEST_MIGRATIONS: migrations,
+            GITHUB_CLIENT_ID: "test-github-client",
+            GITHUB_CLIENT_SECRET: "test-github-secret",
+            GOOGLE_CLIENT_ID: "test-google-client",
+            GOOGLE_CLIENT_SECRET: "test-google-secret",
+          },
+          serviceBindings: { TEST_MAILBOX: mailbox },
+        },
+      }),
+    ],
+    test: {
+      include: ["test/**/*.test.ts"],
+      setupFiles: ["./test/setup.ts"],
+    },
+  };
+});

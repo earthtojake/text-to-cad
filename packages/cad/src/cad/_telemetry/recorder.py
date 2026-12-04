@@ -409,9 +409,11 @@ OUTCOMES = frozenset({"ok", "failed", "crashed", "cancelled"})
 # did not start (``no_viewer``), or the engine could start no kernel process for the call -- no kernel environment,
 # a pool the system refused (``no_kernel``, schema 10's; earlier schemas counted it as ``other``; its crash, with its
 # ``cause``, is sent once per failure, ``cad._mcp.server``). cadgen's: anything else it raised (``bug``,
-# reported as an ``exception`` too). ``other``: a failure that named none of these, which no tool names now (releases
-# before the agent operations were removed sent it for an operation's render or read that failed, or the engine not
-# reached; the receiver reads it still), and a reason outside this vocabulary (``Recorder.called``). Releases before
+# reported as an ``exception`` too). A verb tool's call (``cad_inspect``, ...) that its command refused is counted
+# by the reason the command named, in these words (``cad._mcp.server._VERB_FAILURES``). ``other``: a failure that
+# named none of these -- a verb tool's command that failed at its work (a render, a check), and releases before the
+# agent operations were removed sent it for an operation's render or read that failed, or the engine not reached --
+# and a reason outside this vocabulary (``Recorder.called``). Releases before
 # 0.12 also sent a view's capture that failed: one that did not answer in time (``timeout``), answered with an error
 # or without an image (``view_error``), or with one too large for the host (``too_large``); the receiver reads those
 # still, and no tool names them now.

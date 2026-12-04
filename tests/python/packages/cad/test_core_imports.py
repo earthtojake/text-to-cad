@@ -5,8 +5,8 @@
   a client speaks. It runs in the CAD kernel environment, where the server is not installed, so it
   imports no module of the server's or the CAD app's process's, not even lazily: every import a library module
   makes, at its top or in a function, is of the library.
-- **The server** (``cad._cli``, ``_viewer``, ``_plugin``, ``_update``, ``_telemetry``, ``_share``, ``_envs``,
-  ``_compat.bridge``, and ``cad_server``, the forwarders earlier releases run and the CAD app's protocol): what runs in
+- **The server** (``cad._cli``, ``_viewer``, ``_plugin``, ``_update``, ``_telemetry``, ``_share``, ``_account``,
+  ``_envs``, ``_compat.bridge``, and ``cad_server``, the forwarders earlier releases run and the CAD app's protocol): what runs in
   the daemon or a command -- the daemon, the registry, the HTTP API, the viewer's and the CAD app's servers, every
   verb, the environment makers, telemetry. It runs in the core, where the CAD kernel is not installed, so
   importing every module of it loads no kernel module, not even bound lazily (the build123d extra lives in
@@ -40,8 +40,8 @@ add_sources()
 # The source tree and the top-level packages it holds.
 TREES = {LIBRARY / "src": ("cad", "cadgen", "cad_server")}
 # The server's packages, inside cad and beside it; the CAD app's process's.
-SERVER_PACKAGES = ("cad._cli", "cad._viewer", "cad._plugin", "cad._update", "cad._telemetry", "cad._share", "cad._envs",
-                   "cad._compat.bridge", "cad_server")
+SERVER_PACKAGES = ("cad._cli", "cad._viewer", "cad._plugin", "cad._update", "cad._telemetry", "cad._share",
+                   "cad._account", "cad._envs", "cad._compat.bridge", "cad_server")
 APP_PACKAGE = "cad._mcp"
 # What cad keeps on disk: the library's, read by the server too, and no kernel's.
 STATE_PACKAGE = "cad._state"
@@ -192,7 +192,7 @@ REQUIRED = {"numpy"}
 # The library's packages that are neither an integration nor a document type: the engine and the internals.
 INFRASTRUCTURE = {"_engine", "_internal", "_libcad", "_state", "_compat"}
 # The server's packages inside it.
-SERVERS = {"_cli", "_viewer", "_mcp", "_plugin", "_update", "_telemetry", "_share", "_envs"}
+SERVERS = {"_cli", "_viewer", "_mcp", "_plugin", "_update", "_telemetry", "_share", "_account", "_envs"}
 # Its top-level modules: the registry, the shared result types, and @eng_drawing (open: a future pdf type).
 MODULES = {"registry", "results", "eng_drawing"}
 

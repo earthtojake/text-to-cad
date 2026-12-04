@@ -211,12 +211,14 @@ class TabServerTest(_Session):
                        if "entrypoints" in value.get("openai/ui", {})}
         self.assertEqual(entrypoints, {"cad_home": "global", "cad_tab": "thread", "cad_file": "file"})
         agent = {name for name, value in meta.items() if value.get("ui", {}).get("visibility") != ["app"]}
-        self.assertEqual(agent, {"cad_open", "cad_show"})
+        self.assertEqual(agent, {"cad_open", "cad_show", "cad_inspect", "cad_snapshot", "cad_export", "cad_dfm"})
         # The page's own: its sync, and the viewer's routes, which carry the rest.
         page = {name for name, value in meta.items() if value.get("ui", {}).get("visibility") == ["app"]} - set(entrypoints)
         self.assertEqual(page, {"cad_sync", "cad_http"})
-        # All but the page's requests (its library, settings and telemetry answer among them) read.
-        self.assertEqual([name for name, tool in tools.items() if not tool["annotations"]["readOnlyHint"]], ["cad_http"])
+        # All but the verb tools that write a file (a snapshot's PNG, an export) and the page's requests (its library,
+        # settings and telemetry answer among them) read.
+        self.assertEqual([name for name, tool in tools.items() if not tool["annotations"]["readOnlyHint"]],
+                         ["cad_snapshot", "cad_export", "cad_http"])
         uri = tools["cad_home"]["_meta"]["ui"]["resourceUri"]
         self.assertRegex(uri, r"^ui://cad/[0-9A-Za-z.+_-]+/[0-9a-f]{16}/app\.html$")
         self.assertEqual(tools["cad_open"]["_meta"]["ui"]["resourceUri"], uri)
@@ -364,10 +366,7 @@ class TabServerTest(_Session):
         listed = [tool["name"] for tool in self.server.tools()]
         context = RequestContext(1, {"threadId": "t"})
         with mock.patch.object(self.server.analytics, "called") as counted:
-            for name, release, command in (("cad_export", "0.11.10", "`cad export <file> <out>`"),
-                                           ("cad_snapshot", "0.11.10", "`cad snapshot <file> <out.png>`"),
-                                           ("cad_inspect", "0.11.10", "`cad inspect <file> [ref]`"),
-                                           ("cad_view", "0.12", "`cad inspect <file> <ref>`"),
+            for name, release, command in (("cad_view", "0.12", "`cad inspect <file> <ref>`"),
                                            ("cad_screenshot", "0.12", "`cad snapshot <file> <out.png>`")):
                 with self.subTest(name=name):
                     self.assertNotIn(name, listed)
@@ -1070,16 +1069,18 @@ class ToolArgumentsTest(unittest.TestCase):
                                                       "view; source is a CAD file's absolute path (a model's .xbf, which "
                                                       "running its script writes).")
 
-    def test_every_host_is_told_the_commands_that_export_inspect_and_snapshot(self) -> None:
-        # No tool exports, inspects or draws a picture for the agent: it learns the commands that do from the
-        # instructions, in every presentation and where it is offered no tools.
-        told = [greet(session(self.tmp / "state", page=AppPage(self.tmp)), client,
-                      presentation=presentation)["instructions"]
-                for client, presentation in CATALOGS.values()]
-        for instructions in told:
-            for command in ("`cad export model.xbf model.step`", "`cad inspect model.xbf`",
-                            "`cad snapshot model.xbf out.png`"):
-                self.assertIn(command, instructions)
+    def test_every_host_is_told_what_exports_inspects_and_snapshots(self) -> None:
+        # The Codex app's agent is told the verb tools, each its command; an app offered no tools, the commands it
+        # runs in its shell.
+        told = {catalog: greet(session(self.tmp / "state", page=AppPage(self.tmp)), client,
+                               presentation=presentation)["instructions"]
+                for catalog, (client, presentation) in CATALOGS.items()}
+        for tool in ("cad_inspect", "cad_snapshot", "cad_export", "cad_dfm"):
+            self.assertIn(tool, told["tabs"])
+        self.assertIn("`cad <verb> --help`", told["tabs"])
+        for command in ("`cad export model.xbf model.step`", "`cad inspect model.xbf`",
+                        "`cad snapshot model.xbf out.png`"):
+            self.assertIn(command, told["none"])
 
 
 class LocalPathTest(unittest.TestCase):

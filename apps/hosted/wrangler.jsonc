@@ -1,0 +1,166 @@
+// The hosted service's Worker, cad-fun (docs/design/hosted.md): every route of cad.fun and mcp.cad.fun. No route or
+// custom domain is attached here: the owner attaches both domains to the deployed Worker in the dashboard.
+//
+// Wrangler's environments inherit no binding, so `staging` names every one again, each its own resource. Every id
+// written as zeros is a placeholder for the id the Cloudflare account gives the resource when it is made, the
+// machine's image among them; the tests run every binding locally and need none.
+//
+// Secrets, never written here: GITHUB_CLIENT_ID, GITHUB_CLIENT_SECRET, GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET,
+// EXPORT_KEY, COOKIE_KEY.
+{
+  "name": "cad-fun",
+  "main": "src/worker.ts",
+  "compatibility_date": "2026-11-01",
+  // An MCP client may name itself by the address of its metadata document, which the authorization server fetches:
+  // never from Cloudflare's own zones' origins (the provider refuses those documents without the flag).
+  "compatibility_flags": ["global_fetch_strictly_public"],
+  "workers_dev": true,
+  "preview_urls": false,
+
+  // The viewer's built client, copied in before a deploy and never committed. The Worker answers the API, the
+  // sign-in and account pages, the documents' and shares' pages and every HTML file; any other path that is a file
+  // is served as it is.
+  "assets": {
+    "directory": "./viewer",
+    "binding": "ASSETS",
+    "html_handling": "none",
+    "not_found_handling": "none",
+    "run_worker_first": ["/v1/*", "/oauth/*", "/.well-known/*", "/signin*", "/signout", "/device", "/account", "/d/*",
+                         "/s/*", "/x/*", "/*.html"]
+  },
+
+  // One Account object an account: its build queue, its machine's lease, its meters and waits. One Builder an
+  // account: the machine its builds and reads run on.
+  "durable_objects": {
+    "bindings": [
+      { "name": "ACCOUNT", "class_name": "Account" },
+      { "name": "BUILDER", "class_name": "Builder" }
+    ]
+  },
+  "migrations": [
+    { "tag": "v1", "new_sqlite_classes": ["Account", "Builder"] }
+  ],
+  "containers": [
+    {
+      "class_name": "Builder",
+      "image": "registry.cloudflare.com/00000000000000000000000000000000/cad-builder:0",
+      "instance_type": "standard-1",
+      "max_instances": 100
+    }
+  ],
+  // The tests and a plain `wrangler dev` start no container (Docker is not needed); `wrangler dev
+  // --enable-containers` runs the machine's image locally.
+  "dev": { "enable_containers": false },
+
+  // Accounts, their sign-ins, files, revisions, packs, shares, builds and usage (migrations/).
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "cad-fun",
+      "database_id": "00000000-0000-0000-0000-000000000000",
+      "migrations_dir": "migrations"
+    }
+  ],
+  // The authorization server's grants and tokens, device records, email codes and upload tokens.
+  "kv_namespaces": [
+    { "binding": "OAUTH_KV", "id": "00000000000000000000000000000000" }
+  ],
+  // FILES: a/<account>/p/<pack>, a/<account>/m/<file>/<revision>, x/<export>/<name> (a lifecycle rule deletes x/
+  // after a day). SHARES: the earlier share service's bucket, read and deleted from only.
+  "r2_buckets": [
+    { "binding": "FILES", "bucket_name": "cad-fun" },
+    { "binding": "SHARES", "bucket_name": "cad-shares" }
+  ],
+  // Sign-in codes, from login@cad.fun.
+  "send_email": [
+    { "name": "MAIL", "allowed_sender_addresses": ["login@cad.fun"] }
+  ],
+  // An account's requests, 600 a minute; its builds, 30 a minute; sign-ins, 10 a minute an address; reads of shares
+  // and of the earlier service's links, 120 a minute an address.
+  "ratelimits": [
+    { "name": "LIMIT_ACCOUNT", "namespace_id": "47301", "simple": { "limit": 600, "period": 60 } },
+    { "name": "LIMIT_BUILDS", "namespace_id": "47302", "simple": { "limit": 30, "period": 60 } },
+    { "name": "LIMIT_SIGNIN", "namespace_id": "47303", "simple": { "limit": 10, "period": 60 } },
+    { "name": "LIMIT_PUBLIC", "namespace_id": "47304", "simple": { "limit": 120, "period": 60 } }
+  ],
+  // Daily: the pack sweep, the account-deletion sweep, export rows past a day.
+  "triggers": { "crons": ["17 4 * * *"] },
+
+  // Who may make an account (`allowlist`: only an address in D1's allowlist; or `open`), the service's two origins
+  // (the authorization server's issuer, and the MCP server's), and the free tier's limits. A limit that is no
+  // positive number is the default.
+  "vars": {
+    "SIGNUP": "allowlist",
+    "ORIGIN": "https://cad.fun",
+    "MCP_ORIGIN": "https://mcp.cad.fun",
+    "FREE_BUILDER_SECONDS": "18000",
+    "FREE_STORED_BYTES": "1073741824",
+    "BUILD_SECONDS": "300",
+    "IDLE_SECONDS": "90",
+    "MAX_BUILD_BYTES": "268435456",
+    "MAX_PACK_BYTES": "8388608"
+  },
+
+  // The Worker logs nothing of a request, and Cloudflare's own record of each one is off.
+  "observability": {
+    "enabled": true,
+    "logs": { "invocation_logs": false }
+  },
+
+  "env": {
+    "staging": {
+      "name": "cad-fun-staging",
+      "durable_objects": {
+        "bindings": [
+          { "name": "ACCOUNT", "class_name": "Account" },
+          { "name": "BUILDER", "class_name": "Builder" }
+        ]
+      },
+      "containers": [
+        {
+          "class_name": "Builder",
+          "image": "registry.cloudflare.com/00000000000000000000000000000000/cad-builder:0",
+          "instance_type": "standard-1",
+          "max_instances": 10
+        }
+      ],
+      "d1_databases": [
+        {
+          "binding": "DB",
+          "database_name": "cad-fun-staging",
+          "database_id": "00000000-0000-0000-0000-000000000000",
+          "migrations_dir": "migrations"
+        }
+      ],
+      "kv_namespaces": [
+        { "binding": "OAUTH_KV", "id": "00000000000000000000000000000000" }
+      ],
+      "r2_buckets": [
+        { "binding": "FILES", "bucket_name": "cad-fun-staging" },
+        { "binding": "SHARES", "bucket_name": "cad-shares-staging" }
+      ],
+      "send_email": [
+        { "name": "MAIL", "allowed_sender_addresses": ["login@cad.fun"] }
+      ],
+      "ratelimits": [
+        { "name": "LIMIT_ACCOUNT", "namespace_id": "47311", "simple": { "limit": 600, "period": 60 } },
+        { "name": "LIMIT_BUILDS", "namespace_id": "47312", "simple": { "limit": 30, "period": 60 } },
+        { "name": "LIMIT_SIGNIN", "namespace_id": "47313", "simple": { "limit": 10, "period": 60 } },
+        { "name": "LIMIT_PUBLIC", "namespace_id": "47314", "simple": { "limit": 120, "period": 60 } }
+      ],
+      "triggers": { "crons": ["17 4 * * *"] },
+      // The custom domains the owner attaches to the staging Worker.
+      "vars": {
+        "SIGNUP": "allowlist",
+        "ORIGIN": "https://staging.cad.fun",
+        "MCP_ORIGIN": "https://mcp.staging.cad.fun",
+        "FREE_BUILDER_SECONDS": "18000",
+        "FREE_STORED_BYTES": "1073741824",
+        "BUILD_SECONDS": "300",
+        "IDLE_SECONDS": "90",
+        "MAX_BUILD_BYTES": "268435456",
+        "MAX_PACK_BYTES": "8388608"
+      }
+    }
+  }
+}

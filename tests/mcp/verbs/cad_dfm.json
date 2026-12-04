@@ -1,0 +1,72 @@
+{
+ "about": "cad_dfm runs `cad dfm SOURCE --json`: the check's verdict, its findings and what it measured, or its refusal.",
+ "files": {
+  "cube.stl": "solid cube\nfacet normal 0 0 -1\nouter loop\nvertex 0 0 0\nvertex 0 20 0\nvertex 20 20 0\nendloop\nendfacet\nfacet normal 0 0 -1\nouter loop\nvertex 0 0 0\nvertex 20 20 0\nvertex 20 0 0\nendloop\nendfacet\nfacet normal 0 0 1\nouter loop\nvertex 0 0 20\nvertex 20 0 20\nvertex 20 20 20\nendloop\nendfacet\nfacet normal 0 0 1\nouter loop\nvertex 0 0 20\nvertex 20 20 20\nvertex 0 20 20\nendloop\nendfacet\nfacet normal 0 -1 0\nouter loop\nvertex 0 0 0\nvertex 20 0 0\nvertex 20 0 20\nendloop\nendfacet\nfacet normal 0 -1 0\nouter loop\nvertex 0 0 0\nvertex 20 0 20\nvertex 0 0 20\nendloop\nendfacet\nfacet normal 0 1 0\nouter loop\nvertex 0 20 0\nvertex 0 20 20\nvertex 20 20 20\nendloop\nendfacet\nfacet normal 0 1 0\nouter loop\nvertex 0 20 0\nvertex 20 20 20\nvertex 20 20 0\nendloop\nendfacet\nfacet normal -1 0 0\nouter loop\nvertex 0 0 0\nvertex 0 0 20\nvertex 0 20 20\nendloop\nendfacet\nfacet normal -1 0 0\nouter loop\nvertex 0 0 0\nvertex 0 20 20\nvertex 0 20 0\nendloop\nendfacet\nfacet normal 1 0 0\nouter loop\nvertex 20 0 0\nvertex 20 20 0\nvertex 20 20 20\nendloop\nendfacet\nfacet normal 1 0 0\nouter loop\nvertex 20 0 0\nvertex 20 20 20\nvertex 20 0 20\nendloop\nendfacet\nendsolid cube\n"
+ },
+ "exchanges": [
+  {
+   "call": {
+    "name": "cad_dfm",
+    "arguments": {
+     "source": "{work}/cube.stl",
+     "process": "printing"
+    }
+   },
+   "isError": false,
+   "structuredContent": {
+    "ok": true,
+    "path": "{work}/cube.stl",
+    "findings": [
+     {
+      "severity": "info",
+      "code": "families_not_measured",
+      "message": "<string>",
+      "location": "rules",
+      "hint": "<string>",
+      "items": [],
+      "rule": null,
+      "value": null,
+      "limit": null,
+      "unit": null,
+      "op": null,
+      "source": null,
+      "refs": []
+     },
+     {
+      "severity": "info",
+      "code": "rules_general",
+      "message": "<string>",
+      "location": "rules",
+      "hint": "<string>",
+      "items": [],
+      "rule": null,
+      "value": null,
+      "limit": null,
+      "unit": null,
+      "op": null,
+      "source": null,
+      "refs": []
+     }
+    ],
+    "summary": "<string>",
+    "measurements": "<object>",
+    "status": "ok",
+    "reason": null
+   }
+  },
+  {
+   "call": {
+    "name": "cad_dfm",
+    "arguments": {
+     "source": "{work}/cube.png"
+    }
+   },
+   "isError": true,
+   "structuredContent": {
+    "ok": false,
+    "error": "{work}/cube.png is not a file cad dfm takes: it takes .xbf, .step, .stp, .stl, .glb, .3mf or .dxf",
+    "reason": "wrong_type"
+   }
+  }
+ ]
+}

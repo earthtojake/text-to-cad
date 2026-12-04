@@ -78,7 +78,7 @@ _COMMANDS: dict[str, tuple[str, str]] = {
     # A page of the viewer's, which it starts where it is not running; the launcher exits.
     "viewer": ("cad._cli.viewer", "open a viewer page, starting the viewer where it is not running"),
     # What runs (the viewer, each script's worker and each document's reader), and stopping it.
-    "status": ("cad._cli.status", "what runs: the viewer, each script's worker and each document's reader"),
+    "status": ("cad._cli.status", "what runs: the viewer, each script's worker and each document's reader; who is signed in to cad.fun"),
     "stop": ("cad._cli.stop", "stop every script's worker, every document's reader and the viewer"),
     # Kept for earlier plugins and updaters: `cad server start` starts the viewer; then the CAD app an agent app's
     # plugin starts, which this process serves over MCP on stdio.
@@ -102,6 +102,9 @@ _COMMANDS: dict[str, tuple[str, str]] = {
                                       "status, on, off, delete"),
     "import": ("cad._cli.import_", "write a shared file's files into a folder and add it to the library, "
                                          "running nothing"),
+    # The remote, cad.fun: signing in to it and out of it (``cad._account``).
+    "login": ("cad._cli.login", "sign in to cad.fun, by a code you allow in a browser"),
+    "logout": ("cad._cli.logout", "sign out of cad.fun, the token removed from this computer"),
     "telemetry": ("cad._cli.telemetry", "show or change the usage stats and crash reports CAD sends: status, on, off"),
     "update": ("cad._cli.update", "update cad now to the newest release; "
                                      "`update auto`: whether it does so itself"),

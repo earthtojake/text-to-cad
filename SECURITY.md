@@ -114,7 +114,10 @@ the package index uv already uses, never an older one; or it marks a
 failed attempt put away in the update's record. So whoever holds a credential can have cad update
 itself now, as it would by itself, and nothing more.
 
-**The CAD app in agent hosts.** The page's own tools (`cad_sync`, which also carries its answer to the
+**The CAD app in agent hosts.** The agent's verb tools (`cad_inspect`, `cad_snapshot`, `cad_export`, `cad_dfm`) run
+the `cad` command of their name, with the call's arguments as its options, in a process of their own from the agent's
+folder: they read and write what that command run in the agent's shell would, a file by an absolute path, and nothing
+more. The page's own tools (`cad_sync`, which also carries its answer to the
 agent's screenshot, and `cad_http`, its requests of the viewer's routes) need a
 capability, one for each host connection. The server delivers it in tool-result metadata alone, which
 MCP Apps hosts keep out of the model's context. The server refuses a call without it

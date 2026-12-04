@@ -103,6 +103,7 @@ class EveryTestRunsInCI(unittest.TestCase):
             r"^apps/mcp/src/.*\.test\.tsx?$",                          # apps/mcp vitest.config.mjs
             r"^apps/api/src/[^/]*\.test\.mjs$",                         # test-api.sh (node --test)
             r"^apps/share/src/[^/]*\.test\.mjs$",                       # test-share.sh (node --test)
+            r"^apps/hosted/test/[^/]*\.test\.ts$",                       # test-hosted.sh (apps/hosted vitest.config.ts)
             r"^scripts/test/check-(dependencies|kit-boundaries|ui-strings)\.test\.mjs$",  # test-js.sh
             r"^tests/python/packages/cad(_server|_mcp)?/(.*/)?test_[^/]*\.py$",  # test-python.sh, test-floor.sh
             r"^tests/python/packages/kicad/(.*/)?test_[^/]*\.py$",       # test-kicad.sh
@@ -654,8 +655,14 @@ class ChangesRunWhatCanBreak(unittest.TestCase):
             "apps/docs/src/lib/docs/cli-reference.generated.json": jobs_on("docs", "core_js", "packages"),
             "apps/docs/src/lib/docs/library-reference.generated.json": jobs_on("docs", "core_js", "packages"),
             "tests/browser/viewer-e2e.mjs": jobs_on("web_viewer"),
-            # The share gate opens a share from the share service's Worker, run by its local runner.
-            "apps/share/src/worker.mjs": jobs_on("web_viewer"),
+            # The share gate opens a share from the share service's Worker, run by its local runner; the hosted
+            # service's tests read the earlier links it writes and hold its names to the table of them.
+            "apps/share/src/worker.mjs": jobs_on("web_viewer", "hosted"),
+            "apps/share/src/share-names.json": jobs_on("hosted"),
+            "apps/hosted/src/worker.ts": jobs_on("hosted"),
+            # Its copy of the verb tools' catalogue is the catalogue's test's too, and their exchanges `cad mcp`'s.
+            "apps/hosted/src/mcp/tools.generated.json": jobs_on("hosted", "packages"),
+            "tests/mcp/verbs/cad_inspect.json": jobs_on("packages"),
             "apps/share/serve.mjs": jobs_on("web_viewer"),
             # The installer rehearsals: the installers, their folder and the workflows; a release.
             "scripts/install/install.sh": jobs_on("installer", "docs"),

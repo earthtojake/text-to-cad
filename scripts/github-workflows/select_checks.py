@@ -47,7 +47,7 @@ PACKAGES_SUITE = "tests/python/packages"
 POLICY_SUITE = "tests/python/global"
 SKILL_SUITES = "tests/python/skills"
 FLAGS = ("core_js", "web_ui", "web_client", "web_viewer", "mcp", "docs", "packaging", "kicad", "fea", "bpy", "floor",
-         "installer", "libcad", "libcad_build")
+         "installer", "libcad", "libcad_build", "hosted")
 # The jobs that take what test.yml's libcad-build makes for the run: the view core's module (the libcad-wasm
 # action) -- the view core's check, the wheel's (packaging), the bundled viewer's (web_viewer) and the installers'
 # rehearsals (installer), which build wheels -- and libcad's native library for the job's system (the
@@ -215,6 +215,13 @@ RULES: tuple[Rule, ...] = (
         select(flags=["libcad"])),
     Rule(("apps/api/**",), NOTHING),  # its tests need no install: static runs them on every change
     Rule(("apps/share/**",), NOTHING),  # likewise the share service's
+    # The hosted service: its tests in workerd, which hold its names to the share service's table of them and read
+    # the earlier share links that service's Worker writes, its zips held to that Worker's.
+    Rule(("apps/hosted/**", "scripts/test/test-hosted.sh", "apps/share/src/share-names.json",
+          "apps/share/src/worker.mjs"), select(flags=["hosted"])),
+    # ...and its copy of the verb tools' catalogue, held to the commands' parsers by the catalogue's own test.
+    Rule(("apps/hosted/src/mcp/tools.generated.json",),
+         select(packages=[f"{PACKAGES_SUITE}/cad/mcp/test_catalog.py"])),
     # ...but viewer-e2e's share gate opens a share from the Worker itself, through its local runner.
     Rule(("apps/share/src/worker.mjs", "apps/share/src/local.mjs", "apps/share/serve.mjs"), select(flags=["web_viewer"])),
     # js-core, beside docs: check-dependencies.mjs walks every app's source, and the web and mcp
@@ -282,6 +289,8 @@ RULES: tuple[Rule, ...] = (
     Rule((f"{POLICY_SUITE}/**",), _test_file(POLICY_SUITE, whole=POLICY_SUITE)),
     Rule((f"{SKILL_SUITES}/**",), _test_file(SKILL_SUITES)),
     Rule(("tests/browser/**",), select(flags=["web_viewer"])),
+    # The verb tools' exchanges, as data: `cad mcp` answers them in the packages' suite.
+    Rule(("tests/mcp/**",), select(packages=[f"{PACKAGES_SUITE}/cad/mcp/stdio/test_verbs.py"])),
 
     # The runners, and what each one feeds.
     Rule(("scripts/test/test-python.sh",), select(packages=[PACKAGES_SUITE], skills=[SKILL_SUITES])),

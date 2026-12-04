@@ -22,6 +22,9 @@
   "plugin": {
     "auto_update": true
   },
+  "remote": {
+    "url": "https://cad.example:8443"
+  },
   "share": {
     "agreed": "2026-12-01T10:00:00Z",
     "on": false
