@@ -38,11 +38,6 @@ export function address(name = "ada"): string {
   return `${name}-${addresses}-${crypto.randomUUID().slice(0, 8)}@example.com`;
 }
 
-/** Lets `email` make an account while SIGNUP is `allowlist`. */
-export async function invite(email: string): Promise<void> {
-  await env.DB.prepare("INSERT INTO allowlist (email, added) VALUES (?, '2026-12-04T09:00:00Z')").bind(email).run();
-}
-
 /** The text of the newest mail sent to `email`, or null for none within 5 seconds. */
 export async function mail(email: string): Promise<string | null> {
   const answer = await env.TEST_MAILBOX.fetch(`http://mailbox/?to=${encodeURIComponent(email)}`);

@@ -1,11 +1,9 @@
 import { env } from "cloudflare:workers";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { REFUSED } from "../src/auth/accounts";
 import { sha256 } from "../src/auth/secrets";
-import { address, Browser, invite, mail, mailedCode, ORIGIN } from "./browser";
+import { address, Browser, mail, mailedCode, ORIGIN } from "./browser";
 
-const open = { ...env, SIGNUP: "open" };
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -49,7 +47,6 @@ async function roundTrip(browser: Browser, provider: "github" | "google", next =
 describe("signing in with an email code", () => {
   it("mails a 6-digit code and trades it for a session, which signs the browser in", async () => {
     const email = address();
-    await invite(email);
     const browser = new Browser();
     const sent = await browser.post("/signin/email", { email: email.toUpperCase(), next: "/device?code=BCDF-GHJK" });
     expect(sent.status).toBe(200);
@@ -90,7 +87,6 @@ describe("signing in with an email code", () => {
 
   it("gives a code 5 tries and 10 minutes", async () => {
     const email = address();
-    await invite(email);
     const browser = new Browser();
     await browser.post("/signin/email", { email });
     const code = await mailedCode(email);
@@ -115,7 +111,6 @@ describe("signing in with an email code", () => {
 
   it("mails an address 5 codes an hour", async () => {
     const email = address();
-    await invite(email);
     for (let sent = 0; sent < 5; sent += 1) {
       expect((await new Browser().post("/signin/email", { email })).status).toBe(200);
     }
@@ -131,34 +126,21 @@ describe("signing in with an email code", () => {
   });
 });
 
-describe("the allow-list", () => {
-  it("mails no code to an address that may not make an account, and says so", async () => {
+describe("signing up", () => {
+  it("makes an account for any address an email code signs in", async () => {
     const email = address("eve");
-    const refused = await new Browser().post("/signin/email", { email });
-    expect(refused.status).toBe(403);
-    expect(await refused.text()).toContain(REFUSED.replace(/'/g, "&#39;").slice(0, 40));
-    expect(await env.OAUTH_KV.get(`email-code:${await sha256(email)}`)).toBeNull();
-  });
-
-  it("lets anyone make an account while SIGNUP is open", async () => {
-    const email = address("eve");
-    const browser = new Browser(open);
+    const browser = new Browser();
     expect(await browser.signInByEmail(email)).toMatch(/^[A-Za-z0-9_-]{22}$/);
+    expect(await env.DB.prepare("SELECT count(*) AS n FROM accounts WHERE email = ?").bind(email).first("n")).toBe(1);
   });
 
-  it("refuses a new account by GitHub for an address not on it, and lets one on it in", async () => {
+  it("makes an account for an address no account holds, signed in by GitHub", async () => {
     github({ id: 7001, login: "eve", name: null }, [{ email: "eve-gh@example.com", primary: true, verified: true }]);
     const browser = new Browser();
-    let trip = await roundTrip(browser, "github");
-    const refused = await trip.back({ code: "c", state: trip.to.searchParams.get("state")! });
-    expect(refused.status).toBe(403);
-    expect(browser.cookies.has("cad_session")).toBe(false);
-    expect(await env.DB.prepare("SELECT count(*) AS n FROM accounts WHERE email = 'eve-gh@example.com'").first("n")).toBe(0);
-
-    await invite("eve-gh@example.com");
-    trip = await roundTrip(browser, "github");
+    const trip = await roundTrip(browser, "github");
     expect((await trip.back({ code: "c", state: trip.to.searchParams.get("state")! })).status).toBe(302);
     expect(browser.cookies.has("cad_session")).toBe(true);
+    expect(await env.DB.prepare("SELECT count(*) AS n FROM accounts WHERE email = 'eve-gh@example.com'").first("n")).toBe(1);
   });
 });
 
@@ -168,7 +150,6 @@ describe("signing in with GitHub", () => {
       { email: "ada-old@example.com", primary: false, verified: true },
       { email: "Ada-GH@example.com", primary: true, verified: true },
     ]);
-    await invite("ada-gh@example.com");
     const browser = new Browser();
     const trip = await roundTrip(browser, "github", "/device");
     expect(trip.to.origin + trip.to.pathname).toBe("https://github.com/login/oauth/authorize");
@@ -199,7 +180,7 @@ describe("signing in with GitHub", () => {
 
   it("refuses an account whose primary address GitHub has not verified", async () => {
     github({ id: 4343, login: "bob", name: null }, [{ email: "bob@example.com", primary: true, verified: false }]);
-    const browser = new Browser(open);
+    const browser = new Browser();
     const trip = await roundTrip(browser, "github");
     const answer = await trip.back({ code: "c", state: trip.to.searchParams.get("state")! });
     expect(answer.status).toBe(403);
@@ -208,10 +189,10 @@ describe("signing in with GitHub", () => {
 
   it("joins the account an email code made for the same address", async () => {
     const email = address();
-    const browser = new Browser(open);
+    const browser = new Browser();
     const first = await browser.signInByEmail(email);
     github({ id: 4444, login: "ada", name: "Ada" }, [{ email, primary: true, verified: true }]);
-    const other = new Browser(open);
+    const other = new Browser();
     const trip = await roundTrip(other, "github");
     await trip.back({ code: "c", state: trip.to.searchParams.get("state")! });
     expect(await other.account()).toBe(first);
@@ -232,7 +213,6 @@ describe("signing in with Google", () => {
     const asked = google(({ nonce: said }) => ({ iss: "https://accounts.google.com", aud: "test-google-client",
       sub: "1098765", email: "grace@example.com", email_verified: true, name: "Grace Hopper", nonce: said,
       exp: Math.floor(Date.now() / 1000) + 600 }), nonce);
-    await invite("grace@example.com");
     const browser = new Browser();
     const trip = await roundTrip(browser, "google");
     expect(trip.to.origin + trip.to.pathname).toBe("https://accounts.google.com/o/oauth2/v2/auth");
@@ -262,7 +242,7 @@ describe("signing in with Google", () => {
     for (const [wrong, status] of [[{ aud: "another-client" }, 502], [{ nonce: "replayed" }, 502],
                                    [{ exp: 1 }, 502], [{ email_verified: false }, 403]] as const) {
       claims = wrong;
-      const browser = new Browser(open);
+      const browser = new Browser();
       const trip = await roundTrip(browser, "google");
       nonce.value = trip.to.searchParams.get("nonce")!;
       const answer = await trip.back({ code: "c", state: trip.to.searchParams.get("state")! });
@@ -274,7 +254,7 @@ describe("signing in with Google", () => {
 
 describe("the session", () => {
   it("signs in reads from anywhere, but a change only from the service's own pages, and ends at sign-out", async () => {
-    const browser = new Browser(open);
+    const browser = new Browser();
     await browser.signInByEmail(address());
     expect((await browser.fetch("/v1/account", { origin: "https://elsewhere.example" })).status).toBe(200);
     // Made from another site, or with no origin at all, a change is not the session's.
@@ -292,7 +272,7 @@ describe("the session", () => {
   });
 
   it("lives 30 days from its last use", async () => {
-    const browser = new Browser(open);
+    const browser = new Browser();
     await browser.signInByEmail(address());
     const hash = await sha256(browser.cookies.get("cad_session")!);
     await env.DB.prepare("UPDATE sessions SET used = '2026-01-01T00:00:00Z', expires = '2099-01-01T00:00:00Z' WHERE hash = ?").bind(hash).run();
@@ -304,7 +284,7 @@ describe("the session", () => {
   });
 
   it("leads the pages to /signin and back, and /signin straight on once signed in", async () => {
-    const browser = new Browser(open);
+    const browser = new Browser();
     const account = await browser.fetch("/account");
     expect(account.status).toBe(302);
     expect(account.headers.get("Location")).toBe("/signin?next=%2Faccount");

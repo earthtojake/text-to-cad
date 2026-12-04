@@ -170,8 +170,8 @@ tries; `POST /signin/email/verify {email, code}`). A provider's offer is shown o
 round trip through GitHub or Google is bound to the browser that started it: its random `state` is in the cookie
 `cad_signin` (`Path=/signin`, 10 minutes) and KV keeps what its second half needs under `signin:<sha256(state)>`,
 read once. An identity (`github:<id>`, `google:<sub>`, `email:<address>`) seen before signs in to its account; a new
-one whose verified address is an account's joins it; otherwise it makes an account, unless `SIGNUP` is
-`allowlist` and the address is not in D1's `allowlist`, when it is refused (`403`, before any code is mailed).
+one whose verified address is an account's joins it; otherwise it makes an account. Signing up is open: cad.fun is a
+public service, and any address a provider or a code vouches for may make an account.
 `LIMIT_SIGNIN` holds the email code's two steps and the device flow's start and answer to 10 a minute an address
 (`CF-Connecting-IP`; `429`); an address is mailed 5 codes an hour, a client's address 20. `next` is a path of the
 service, never another origin.
@@ -232,15 +232,14 @@ an id of zeros is a placeholder for the one the account gives):
 |---|---|
 | `ACCOUNT` | The `Account` Durable Object (SQLite), one an account |
 | `BUILDER` | The `Builder` Durable Object and its container (`standard-1`), one an account; `dev.enable_containers` off, so tests and a plain `wrangler dev` need no Docker |
-| `DB` | D1 `cad-fun`: `migrations/0001_init.sql` makes `accounts`, `identities`, `allowlist`, `sessions`, `tokens`, `files`, `revisions`, `packs`, `revision_packs`, `shares`, `builds`, `usage`, `exports`; an account's rows go with it |
+| `DB` | D1 `cad-fun`: `migrations/0001_init.sql` makes `accounts`, `identities`, `sessions`, `tokens`, `files`, `revisions`, `packs`, `revision_packs`, `shares`, `builds`, `usage`, `exports`; an account's rows go with it |
 | `OAUTH_KV` | The provider's clients, grants and tokens; device flows, email codes, sign-in round trips, used refresh tokens' marks; upload tokens |
 | `FILES`, `SHARES` | R2 `cad-fun` (packs, manifests, exports) and `cad-shares` (the share service's, read and deleted from only) |
 | `MAIL` | `send_email`, from `login@cad.fun`: sign-in codes |
 | `LIMIT_ACCOUNT`, `LIMIT_BUILDS`, `LIMIT_SIGNIN`, `LIMIT_PUBLIC` | 600 requests a minute an account, 30 builds a minute an account, 10 sign-ins a minute an address, 120 public reads a minute an address |
 | `ASSETS` | The viewer's built client |
 
-Variables: `ORIGIN` and `MCP_ORIGIN` (`https://cad.fun`, `https://mcp.cad.fun`; staging's own), `SIGNUP`
-(`allowlist`: an account is made only for an address in `allowlist`; or `open`), and the free
+Variables: `ORIGIN` and `MCP_ORIGIN` (`https://cad.fun`, `https://mcp.cad.fun`; staging's own), and the free
 tier's `FREE_BUILDER_SECONDS` (18000), `FREE_STORED_BYTES` (1 GiB), `BUILD_SECONDS` (300), `IDLE_SECONDS` (90),
 `MAX_BUILD_BYTES` (256 MiB), `MAX_PACK_BYTES` (8 MiB). A daily cron runs the sweep. The secrets
 (`GITHUB_CLIENT_ID/SECRET`, `GOOGLE_CLIENT_ID/SECRET`, `EXPORT_KEY`, `COOKIE_KEY`) are never in the file.

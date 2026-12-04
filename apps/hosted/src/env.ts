@@ -20,8 +20,6 @@ export interface Env {
   LIMIT_BUILDS: RateLimit;
   LIMIT_SIGNIN: RateLimit;
   LIMIT_PUBLIC: RateLimit;
-  /** `open`, or `allowlist`: a new account only for an address in D1's allowlist. */
-  SIGNUP: string;
   /** The service's own origin, `https://cad.fun`: the authorization server's issuer, the API's base. */
   ORIGIN: string;
   /** The MCP server's origin, `https://mcp.cad.fun`. */

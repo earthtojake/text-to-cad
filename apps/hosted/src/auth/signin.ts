@@ -9,7 +9,7 @@
 
 import type { Env } from "../env";
 import { nextPath, redirect } from "../pages/page";
-import { signinFailed, signinPage } from "../pages/signin";
+import { signinPage } from "../pages/signin";
 import type { Context } from "../worker";
 import { signIn, type Identity } from "./accounts";
 import { cookie, endSession, sessionCookie, signedIn, startSession } from "./sessions";
@@ -41,11 +41,9 @@ export async function signinAllowed(request: Request, env: Env): Promise<boolean
   return (await env.LIMIT_SIGNIN.limit({ key: clientAddress(request) })).success;
 }
 
-/** Ends a sign-in as `identity`: a session and its cookie and on to `next`, or the refusal's page. */
+/** Ends a sign-in as `identity`: a session and its cookie, and on to `next`. */
 export async function finish(env: Env, identity: Identity, next: string, headers: HeadersInit = {}): Promise<Response> {
-  const signed = await signIn(env, identity);
-  if ("refused" in signed) return signinFailed(signed.refused, next, 403);
-  const token = await startSession(env, signed.account);
+  const token = await startSession(env, await signIn(env, identity));
   const answer = new Headers(headers);
   answer.append("Set-Cookie", sessionCookie(token));
   return redirect(next, answer);

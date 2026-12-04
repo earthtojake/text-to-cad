@@ -1,8 +1,7 @@
 /**
  * Who a sign-in is: an identity (`github:<numeric id>`, `google:<sub>`, `email:<address>`) and the account it signs
  * in to. An identity seen before signs in to its account. A new one whose verified address is an account's joins that
- * account; otherwise it makes a new account -- unless `SIGNUP` is `allowlist` and the address is not in D1's
- * `allowlist`, when the sign-in is refused.
+ * account; otherwise it makes a new account: anyone may make one.
  */
 
 import type { Env } from "../env";
@@ -18,8 +17,6 @@ export interface Identity {
   name: string;
 }
 
-export type SignedIn = { account: string } | { refused: string };
-
 /** An address as accounts and identities keep it: trimmed and lowercased. */
 export function normalEmail(email: string): string {
   return email.trim().toLowerCase();
@@ -31,23 +28,8 @@ export function plausibleEmail(email: string): boolean {
   return email.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
 }
 
-/** Whether a new account may be made for `email`. */
-export async function mayJoin(env: Env, email: string): Promise<boolean> {
-  if (env.SIGNUP === "open") return true;
-  return (await env.DB.prepare("SELECT 1 AS found FROM allowlist WHERE email = ?").bind(normalEmail(email)).first()) !== null;
-}
-
-/** Whether an account holds `email`, or a new one may be made for it: whether an email code may be sent to it. */
-export async function maySignIn(env: Env, email: string): Promise<boolean> {
-  const address = normalEmail(email);
-  const known = await env.DB.prepare("SELECT 1 AS found FROM accounts WHERE email = ?").bind(address).first();
-  return known !== null || mayJoin(env, address);
-}
-
-export const REFUSED = "cad.fun is open to invited addresses for now, and this one is not among them.";
-
 /** The account `identity` signs in to, joined or made where needed (see the module). */
-export async function signIn(env: Env, identity: Identity): Promise<SignedIn> {
+export async function signIn(env: Env, identity: Identity): Promise<string> {
   const key = `${identity.provider}:${identity.subject}`;
   const email = normalEmail(identity.email);
   const now = stamp();
@@ -55,11 +37,10 @@ export async function signIn(env: Env, identity: Identity): Promise<SignedIn> {
     .first<{ account: string }>();
   if (known) {
     await env.DB.prepare("UPDATE identities SET used = ?1, email = ?2 WHERE identity = ?3").bind(now, email, key).run();
-    return { account: known.account };
+    return known.account;
   }
   let account = await env.DB.prepare("SELECT id FROM accounts WHERE email = ?").bind(email).first<string>("id");
   if (!account) {
-    if (!(await mayJoin(env, email))) return { refused: REFUSED };
     // Two first sign-ins of one address at once make one account: the second's insert does nothing.
     await env.DB.prepare("INSERT INTO accounts (id, email, name, created) VALUES (?1, ?2, ?3, ?4) ON CONFLICT (email) DO NOTHING")
       .bind(newId(), email, identity.name, now).run();
@@ -72,5 +53,5 @@ export async function signIn(env: Env, identity: Identity): Promise<SignedIn> {
     env.DB.prepare("UPDATE accounts SET name = ?1 WHERE id = ?2 AND name = ''").bind(identity.name, account),
   ]);
   const signed = await env.DB.prepare("SELECT account FROM identities WHERE identity = ?").bind(key).first<string>("account");
-  return { account: signed! };
+  return signed!;
 }

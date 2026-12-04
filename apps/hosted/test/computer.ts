@@ -6,7 +6,6 @@ import { expect } from "vitest";
 import { sha256 } from "../src/auth/secrets";
 import { address, api, Browser, form } from "./browser";
 
-const open = { ...env, SIGNUP: "open" };
 export const GRANT = "urn:ietf:params:oauth:grant-type:device_code";
 
 export interface Started {
@@ -52,7 +51,7 @@ export async function intervalPassed(code: string): Promise<void> {
 
 /** A browser signed in to a new account, which answers flows on the device page. */
 export async function person(): Promise<{ browser: Browser; account: string }> {
-  const browser = new Browser(open);
+  const browser = new Browser();
   return { browser, account: await browser.signInByEmail(address()) };
 }
 

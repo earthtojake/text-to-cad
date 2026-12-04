@@ -182,6 +182,5 @@ describe("the Worker", () => {
                         "LIMIT_ACCOUNT", "LIMIT_BUILDS", "LIMIT_SIGNIN", "LIMIT_PUBLIC"]) {
       expect(env[name as keyof typeof env], name).toBeTruthy();
     }
-    expect(env.SIGNUP).toBe("allowlist");
   });
 });
