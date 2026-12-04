@@ -6,9 +6,11 @@
  * answer carries.
  */
 
+import { LEGACY_ROUTES, STORAGE_ROUTES } from "./api/routes";
 import { authenticate, type Authenticate, type Caller, type Scope } from "./auth/authenticate";
 import type { Env } from "./env";
 import { finished, refuse } from "./http";
+import { sweep } from "./sweep";
 
 export { Account } from "./objects/account";
 export { Builder } from "./objects/builder";
@@ -22,6 +24,8 @@ export interface Context {
   url: URL;
   params: Record<string, string>;
   caller: Caller | null;
+  /** Asks who calls, for a public route that takes a caller where one comes (a share's delete). */
+  who: () => Promise<Caller | null>;
 }
 
 export type Handler = (context: Context) => Response | Promise<Response>;
@@ -40,6 +44,9 @@ export interface Route {
 export const ROUTES: Route[] = [
   // The service's own address leads to the project's site.
   { path: "/", methods: { GET: { access: "public", handler: () => Response.redirect("https://www.texttocad.dev", 302) } } },
+  ...STORAGE_ROUTES,
+  // Last: any path of one segment is the earlier share service's.
+  ...LEGACY_ROUTES,
 ];
 
 type Segment = { literal: string } | { param: string; rest: boolean };
@@ -104,8 +111,9 @@ export function router(routes: Route[], who: Authenticate = authenticate) {
         params[name] = texts.join("/");
       }
       let caller: Caller | null = null;
+      const asked = () => who(request, env);
       if (method.access !== "public") {
-        caller = await who(request, env);
+        caller = await asked();
         if (!caller) {
           return finished(refuse("unauthorized", "Sign in to cad.fun first: cad login, or a token in CAD_TOKEN.",
                                  {}, { "WWW-Authenticate": "Bearer" }));
@@ -114,11 +122,17 @@ export function router(routes: Route[], who: Authenticate = authenticate) {
           return finished(refuse("forbidden", `This needs the ${method.access} scope, which this credential does not carry.`));
         }
       }
-      const answer = finished(await method.handler({ request, env, ctx, url, params, caller }));
+      const answer = finished(await method.handler({ request, env, ctx, url, params, caller, who: asked }));
       return head ? new Response(null, answer) : answer;
     }
     return finished(refuse("not_found", `Nothing is at ${url.pathname}.`));
   };
 }
 
-export default { fetch: router(ROUTES) } satisfies ExportedHandler<Env>;
+export default {
+  fetch: router(ROUTES),
+  // Daily (wrangler.jsonc's `triggers`): what no account keeps any longer is deleted.
+  scheduled(controller, env, ctx) {
+    ctx.waitUntil(sweep(env, controller.scheduledTime));
+  },
+} satisfies ExportedHandler<Env>;

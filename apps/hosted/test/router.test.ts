@@ -107,9 +107,12 @@ describe("the Worker", () => {
     expect(home.status).toBe(302);
     expect(home.headers.get("Location")).toBe("https://www.texttocad.dev/");
     expect(home.headers.get("X-Robots-Tag")).toBe("noindex, nofollow");
-    for (const path of ["/v1/account", "/v1/files", "/oauth/token", "/s/AAAAAAAAAAAAAAAAAAAAAA"]) {
+    for (const path of ["/v1/account", "/oauth/token", "/s/AAAAAAAAAAAAAAAAAAAAAA", "/s/AAAAAAAAAAAAAAAAAAAAAA.zip",
+                        "/v1/shares/AAAAAAAAAAAAAAAAAAAAAA"]) {
       await refusal(await exports.default.fetch(`https://cad.fun${path}`), 404, "not_found");
     }
+    // An account's routes ask who calls, and no one is signed in.
+    await refusal(await exports.default.fetch("https://cad.fun/v1/files"), 401, "unauthorized");
   });
 
   it("binds every resource the service uses", () => {
