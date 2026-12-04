@@ -230,7 +230,7 @@ class Runner:
                 continue
             try:
                 if needle in (entry / "environ").read_bytes().split(b"\0"):
-                    status = (entry / "stat").read_text()
+                    status = (entry / "stat").read_text(encoding="utf-8")
                     if status[status.rfind(")") + 2:][:1] != "Z":
                         found.append(pid)
             except OSError:

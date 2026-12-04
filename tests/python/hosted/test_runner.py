@@ -158,7 +158,7 @@ class RunnerTest(unittest.TestCase):
         for entry in Path("/proc").glob("[0-9]*"):
             try:
                 if marker in (entry / "environ").read_bytes().split(b"\0") and b"cad._engine" in (entry / "cmdline").read_bytes():
-                    status = (entry / "stat").read_text()
+                    status = (entry / "stat").read_text(encoding="utf-8")
                     if status[status.rfind(")") + 2:][:1] != "Z":
                         found.append(int(entry.name))
             except OSError:
