@@ -836,8 +836,10 @@ What the workflows count on, in GitHub's, PyPI's and Cloudflare's settings and n
 - **The deploys to Cloudflare** (`Deploy Docs`, `Deploy API`, `Deploy Share`) take two secrets,
   `CLOUDFLARE_API_TOKEN` (a token that may edit the account's Workers) and `CLOUDFLARE_ACCOUNT_ID`, and each
   a repository variable, the origin its check after the deploy asks: `DOCS_ORIGIN`
-  (`https://www.texttocad.dev`), `API_ORIGIN` (`https://api.texttocad.dev`) and `SHARE_ORIGIN`. The
-  Workers' custom domains are attached in Cloudflare, not in the tree, and the API's PostHog settings are
+  (`https://www.texttocad.dev`), `API_ORIGIN` (`https://api.texttocad.dev`) and `SHARE_ORIGIN`. `Deploy Hosted`
+  takes the same two, and its environments' secrets ([its set-up](../../apps/hosted/README.md#set-up-once)). The
+  docs', the API's and the hosted service's custom domains are their `wrangler.jsonc`'s, which each deploy
+  attaches; the share service's is attached in Cloudflare. The API's PostHog settings are
   secrets of its Worker ([its set-up](../../apps/api/README.md#build-and-deploy)).
 - **The source map upload** needs three more secrets: `POSTHOG_CLI_API_KEY`, a PostHog personal API
   key scoped to the telemetry project with `error_tracking:write` alone (not the receiver's, which

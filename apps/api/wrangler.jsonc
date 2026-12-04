@@ -1,6 +1,6 @@
 // api.texttocad.dev's Worker (README.md): the version feed, the project's notices and the telemetry receiver, every
-// /v1 path. No route or custom domain is attached here: the owner attaches api.texttocad.dev to the deployed Worker
-// (README.md, "Set-up, once"), and its workers.dev address stays on beside it.
+// /v1 path. Its custom domain, api.texttocad.dev, is attached by each deploy, Cloudflare making its DNS record and
+// certificate; its workers.dev address stays on beside it.
 //
 // Secrets, never written here, set on the Worker once: POSTHOG_REGION, POSTHOG_PROJECT_KEY, POSTHOG_PERSONAL_KEY,
 // POSTHOG_PROJECT_ID. Plain variables, set on the Worker when needed and kept by every deploy (`keep_vars`):
@@ -13,6 +13,9 @@
   "compatibility_flags": ["nodejs_compat"],
   "workers_dev": true,
   "preview_urls": false,
+  "routes": [
+    { "pattern": "api.texttocad.dev", "custom_domain": true }
+  ],
   "keep_vars": true,
 
   // robots.txt, the one file served as it is; every other path reaches the Worker.

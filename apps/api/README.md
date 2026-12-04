@@ -50,14 +50,12 @@ Set-up, once:
    `project:read`, which health checks the project with; scope it to this project alone), and
    `POSTHOG_PROJECT_ID`. The failed installs (`install_failed`) go to that same
    project, under the same key. Nothing in GitHub holds them, and a deploy keeps them.
-3. In GitHub: the secrets `CLOUDFLARE_API_TOKEN` (a token that may edit Workers on the account) and
-   `CLOUDFLARE_ACCOUNT_ID`, which the share service's deploy takes too, and the repository variable `API_ORIGIN`:
-   the Worker's workers.dev address (`https://texttocad-api.<the account's subdomain>.workers.dev`) for its first
-   deploy, then `https://api.texttocad.dev` once that domain is attached.
-4. Run `Deploy API`, then attach the domain: Workers & Pages, `texttocad-api`, Settings, Domains & Routes, Add,
-   Custom domain, `api.texttocad.dev`. Cloudflare makes the domain's DNS record itself; any record of that name
-   already in the zone (the earlier host's CNAME) is deleted first. Set `API_ORIGIN` to it and run `Deploy API`
-   again, whose check then asks the domain clients use.
+3. In GitHub: the secrets `CLOUDFLARE_API_TOKEN` (a token that may edit Workers on the account, and the Workers
+   routes of the zone `texttocad.dev`) and `CLOUDFLARE_ACCOUNT_ID`, which the other deploys take too, and the
+   repository variable `API_ORIGIN`, `https://api.texttocad.dev`.
+4. Delete any record named `api.texttocad.dev` an earlier host left in the zone (a CNAME): a custom domain is
+   not made over one. Then run `Deploy API`: `wrangler deploy` attaches the custom domain `wrangler.jsonc` names,
+   `api.texttocad.dev`, and Cloudflare makes its DNS record and certificate; the check after it asks that domain.
 
 A changed secret makes a new version of the Worker at once, and `Deploy API` checks `$API_ORIGIN/v1/health`,
 which answers `503` while any is missing, PostHog refuses the personal key, or the project key is another project's:

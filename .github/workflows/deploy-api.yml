@@ -8,7 +8,7 @@ name: Deploy API
 #
 # The account's settings live in GitHub: the secrets CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID,
 # and the repository variable API_ORIGIN, the origin the deployed Worker answers on (https://api.texttocad.dev,
-# or until that domain is attached its workers.dev address), which the check after the deploy asks. The
+# the custom domain wrangler.jsonc names, which the deploy attaches), which the check after the deploy asks. The
 # Worker's PostHog settings are secrets of the Worker alone, so the deploy checks /v1/health, which answers
 # 503 while one is missing or PostHog refuses its keys, the version feed's two addresses, /v1/releases and
 # /v1/versions, which answer 503 while PyPI cannot be read, and the notices, /v1/notices.

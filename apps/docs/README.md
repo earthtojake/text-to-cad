@@ -57,11 +57,12 @@ To look at the built site as Cloudflare serves it: `npx wrangler dev` in `apps/d
 
 Deployment is the `Deploy Docs` workflow only: `wrangler deploy` of the built site. It deploys a ref of this
 repository (default `main`; a release passes its own commit, and a past release from after the move to
-Cloudflare is redeployed from its tag). Set-up, once: the GitHub secrets `CLOUDFLARE_API_TOKEN` and
-`CLOUDFLARE_ACCOUNT_ID`, and the repository variable `DOCS_ORIGIN`, the origin its check after a deploy asks
-(the Worker's workers.dev address until the domains are attached, then `https://www.texttocad.dev`); after
-the first deploy, attach the custom domains `www.texttocad.dev` and `texttocad.dev` to the Worker (Workers &
-Pages, `texttocad-docs`, Settings, Domains & Routes), deleting any earlier DNS record of either name first.
+Cloudflare is redeployed from its tag). A production deploy attaches the Worker's custom domains,
+`www.texttocad.dev` and `texttocad.dev` (`wrangler.jsonc`'s `routes`), Cloudflare making their DNS records and
+certificates. Set-up, once: the GitHub secrets `CLOUDFLARE_API_TOKEN` (a token that may edit Workers on the
+account, and the Workers routes of the zone `texttocad.dev`) and `CLOUDFLARE_ACCOUNT_ID`, and the repository
+variable `DOCS_ORIGIN`, `https://www.texttocad.dev`, the origin its check after a deploy asks; and before the first
+deploy, any record of either name an earlier host left in the zone deleted: a custom domain is not made over one.
 
 The hero is one GLB, `public/hero/planetary.glb`: the planetary gear model
 (`models/assemblies/src/planetary_gear_assembly/`) exported from its document by

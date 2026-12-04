@@ -18,7 +18,7 @@ name: Deploy Docs
 #
 # The account's settings live in GitHub: the secrets CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID,
 # and the repository variable DOCS_ORIGIN, the origin the deployed site answers on
-# (https://www.texttocad.dev, or until that domain is attached its workers.dev address), which the
+# (https://www.texttocad.dev, a custom domain wrangler.jsonc names, which a production deploy attaches), which the
 # check after a production deploy asks.
 #
 # The site serves the install command too (scripts/install/, copied in as it builds), which

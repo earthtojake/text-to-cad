@@ -1,12 +1,16 @@
 // texttocad.dev's Worker (README.md, "Build and deploy"): the static site `next build` exports into out/, served as
 // the Worker's assets, with no script of its own. Its redirects and headers are out/_redirects and out/_headers,
-// which the build writes (src/app/%5Fredirects, src/app/%5Fheaders). No route or custom domain is attached here: the
-// owner attaches www.texttocad.dev and texttocad.dev to the deployed Worker, and its workers.dev address stays on
-// beside them.
+// which the build writes (src/app/%5Fredirects, src/app/%5Fheaders). Its custom domains, www.texttocad.dev and
+// texttocad.dev, are attached by each production deploy, Cloudflare making their DNS records and certificates; its
+// workers.dev address stays on beside them.
 {
   "name": "texttocad-docs",
   "compatibility_date": "2026-11-01",
   "workers_dev": true,
+  "routes": [
+    { "pattern": "www.texttocad.dev", "custom_domain": true },
+    { "pattern": "texttocad.dev", "custom_domain": true }
+  ],
   // A branch's site can be looked at before it merges: `Deploy Docs` with `preview` uploads it as a version of its
   // own at a preview address, production untouched.
   "preview_urls": true,
