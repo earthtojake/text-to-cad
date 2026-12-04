@@ -677,7 +677,7 @@ describe("a commit", () => {
       [withMember({ source: { "sub/HEAD": entry, "sub/objects/info/packs": entry, "sub/refs/heads/main": entry } }),
         /^\["sub\/HEAD"\]: a path is in no version control's folder/],
       [withMember({ source: { HEAD: entry, "Objects/x": entry }, files: { ...files, "REFS/y": entry } }), /^\["HEAD"\]: .*bare form/],
-      // What a source never holds, as `cad share` and `cad import` judge it: a hidden file, compiled code, what
+      // What a source never holds, as `cad push` and `cad clone` judge it: a hidden file, compiled code, what
       // Python runs at start-up or an agent reads as its instructions, a name Windows cannot hold.
       ...[".env", "lib/.cache/a.py", "CLAUDE.md", "lib/claude.local.md", "AGENTS.override.md", "AGENT.md", "WARP.md",
         "__pycache__/a.cpython-312.pyc", "a.pyc", "a.PYO", "x.pth", "sitecustomize.py", "lib/usercustomize.py",

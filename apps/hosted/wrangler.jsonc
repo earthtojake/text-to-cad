@@ -86,11 +86,9 @@
   // Daily: the pack sweep, the account-deletion sweep, export rows past a day.
   "triggers": { "crons": ["17 4 * * *"] },
 
-  // Who may make an account (`allowlist`: only an address in D1's allowlist; or `open`), the service's two origins
-  // (the authorization server's issuer, and the MCP server's), and the free tier's limits. A limit that is no
-  // positive number is the default.
+  // The service's two origins (the authorization server's issuer, and the MCP server's), and the free tier's limits.
+  // A limit that is no positive number is the default.
   "vars": {
-    "SIGNUP": "allowlist",
     "ORIGIN": "https://cad.fun",
     "MCP_ORIGIN": "https://mcp.cad.fun",
     "FREE_BUILDER_SECONDS": "18000",
@@ -151,7 +149,6 @@
       "triggers": { "crons": ["17 4 * * *"] },
       // The custom domains the owner attaches to the staging Worker.
       "vars": {
-        "SIGNUP": "allowlist",
         "ORIGIN": "https://staging.cad.fun",
         "MCP_ORIGIN": "https://mcp.staging.cad.fun",
         "FREE_BUILDER_SECONDS": "18000",

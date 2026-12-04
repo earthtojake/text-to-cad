@@ -887,7 +887,8 @@ def _status(args: argparse.Namespace, _prog: str) -> int:
     script's worker the record lists (``engine.live.LiveModels.models``: its script, state, memory, how long since it
     was used, whether a page watches it), and each document's reader (``readers.listed``: its file, the same). Read
     from the record and the viewer's door; nothing is started, and nothing running is a line, never a failure. Then
-    the remote's account (``cad._account.client.summary``), its usage asked within 2 seconds at most."""
+    the remote's account (``cad._account.client.summary``), its usage asked within 2 seconds at most, and whether
+    sharing is on here and agreed to (``cad._share.sharing.settings``: the share setting, the first share's yes)."""
     from cad._engine import record
     from cad._engine.client import request, sweep
     from cad._viewer.live import LiveModels
@@ -911,13 +912,18 @@ def _status(args: argparse.Namespace, _prog: str) -> int:
     from cad._account.client import summary
     from cad._cli.status import account_text
 
+    from cad._cli.status import sharing_text
+    from cad._share.sharing import settings
+
     account, why = summary()
+    shared = settings()
     if args.json:
         print(json.dumps({"viewer": viewer, "workers": workers, "cap": record.worker_cap(), "readers": readers,
-                          "readerCap": record.reader_cap(), "account": account}, indent=2))
+                          "readerCap": record.reader_cap(), "account": account, "sharing": shared}, indent=2))
     else:
         print(status_text(viewer, workers, record.worker_cap(), readers, record.reader_cap()))
         print(account_text(account, why))
+        print(sharing_text(shared))
     return 0
 
 

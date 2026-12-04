@@ -28,7 +28,7 @@ const packAad = (pack: string) => `${FORMAT} pack ${pack}`;
 /** The answer to an upload of the earlier service's: its writes are over. */
 export function uploadsGone(): Response {
   return refuse("gone", "Sharing needs a cad.fun account now: update cad (cad update), then cad login and cad run "
-    + "SCRIPT.py --share, or cad push FILE --share.");
+    + "--share SCRIPT.py, or cad push FILE --share.");
 }
 
 /** `GET`/`HEAD /v1/shares/<id>`: the sealed manifest, while the share lives. */

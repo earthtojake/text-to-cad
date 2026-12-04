@@ -441,7 +441,7 @@ export interface CadSettings {
   telemetry: CadConsent | null;
   /** Whether cad updates itself: null where it cannot (no global install), for the CAD app, and where the engine does not say. */
   auto_update: { on: boolean } | null;
-  /** Whether sharing (`cad share`) is on: null where the engine does not say (an earlier engine's). */
+  /** Whether sharing (`cad push --share`, `cad run --share`) is on: null where the engine does not say (an earlier engine's). */
   share: { on: boolean } | null;
   whats_new: CadWhatsNew | null;
   notices: { dismissed: string[] };

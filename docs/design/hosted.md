@@ -164,7 +164,7 @@ each share expires (7 days after its last commit, enforced on read: an expired s
 manifest) and `/v1/shares/<id>/packs/<pack>` (a sealed pack), and `DELETE /v1/shares/<id>` with its delete or write
 secret. Under `/v1/shares/<id>`, D1's `shares` is asked first: an id it holds is a share of this service; any other
 goes to the earlier reader. Its uploads are over: `PUT /v1/shares/<id>[/packs/<pack>]`, whatever the id, is `410
-gone`, "Sharing needs a cad.fun account now: update cad (cad update), then cad login and cad run SCRIPT.py --share,
+gone`, "Sharing needs a cad.fun account now: update cad (cad update), then cad login and cad run --share SCRIPT.py,
 or cad push FILE --share." Nothing here writes a share.
 
 ## The sweep
@@ -278,8 +278,8 @@ tries; `POST /signin/email/verify {email, code}`). A provider's offer is shown o
 round trip through GitHub or Google is bound to the browser that started it: its random `state` is in the cookie
 `cad_signin` (`Path=/signin`, 10 minutes) and KV keeps what its second half needs under `signin:<sha256(state)>`,
 read once. An identity (`github:<id>`, `google:<sub>`, `email:<address>`) seen before signs in to its account; a new
-one whose verified address is an account's joins it; otherwise it makes an account, unless `SIGNUP` is
-`allowlist` and the address is not in D1's `allowlist`, when it is refused (`403`, before any code is mailed).
+one whose verified address is an account's joins it; otherwise it makes an account. Signing up is open: cad.fun is a
+public service, and any address a provider or a code vouches for may make an account.
 `LIMIT_SIGNIN` holds the email code's two steps and the device flow's start and answer to 10 a minute an address
 (`CF-Connecting-IP`; `429`); an address is mailed 5 codes an hour, a client's address 20. `next` is a path of the
 service, never another origin.
@@ -340,15 +340,14 @@ an id of zeros is a placeholder for the one the account gives):
 |---|---|
 | `ACCOUNT` | The `Account` Durable Object (SQLite), one an account |
 | `BUILDER` | The `Builder` Durable Object and its container (`standard-1`), one an account; `dev.enable_containers` off, so tests and a plain `wrangler dev` need no Docker |
-| `DB` | D1 `cad-fun`: `migrations/0001_init.sql` makes `accounts`, `identities`, `allowlist`, `sessions`, `tokens`, `files`, `revisions`, `packs`, `revision_packs`, `shares`, `builds`, `usage`, `exports`; an account's rows go with it |
+| `DB` | D1 `cad-fun`: `migrations/0001_init.sql` makes `accounts`, `identities`, `sessions`, `tokens`, `files`, `revisions`, `packs`, `revision_packs`, `shares`, `builds`, `usage`, `exports`; an account's rows go with it |
 | `OAUTH_KV` | The provider's clients, grants and tokens; device flows, email codes, sign-in round trips, used refresh tokens' marks; upload tokens |
 | `FILES`, `SHARES` | R2 `cad-fun` (packs, manifests, exports) and `cad-shares` (the share service's, read and deleted from only) |
 | `MAIL` | `send_email`, from `login@cad.fun`: sign-in codes |
 | `LIMIT_ACCOUNT`, `LIMIT_BUILDS`, `LIMIT_SIGNIN`, `LIMIT_PUBLIC` | 600 requests a minute an account, 30 builds a minute an account, 10 sign-ins a minute an address, 120 public reads a minute an address |
 | `ASSETS` | The viewer's built client |
 
-Variables: `ORIGIN` and `MCP_ORIGIN` (`https://cad.fun`, `https://mcp.cad.fun`; staging's own), `SIGNUP`
-(`allowlist`: an account is made only for an address in `allowlist`; or `open`), and the free
+Variables: `ORIGIN` and `MCP_ORIGIN` (`https://cad.fun`, `https://mcp.cad.fun`; staging's own), and the free
 tier's `FREE_BUILDER_SECONDS` (18000), `FREE_STORED_BYTES` (1 GiB), `BUILD_SECONDS` (300), `IDLE_SECONDS` (90),
 `MAX_BUILD_BYTES` (256 MiB), `MAX_PACK_BYTES` (8 MiB). A daily cron runs the sweep. The secrets
 (`GITHUB_CLIENT_ID/SECRET`, `GOOGLE_CLIENT_ID/SECRET`, `EXPORT_KEY`, `COOKIE_KEY`) are never in the file.
@@ -387,6 +386,21 @@ grant of `POST /oauth/token` (RFC 8628, client `cad-cli`), its refresh grant, wh
 "usage"}`). Their tests run against a stand-in for those routes (`tests/python/packages/cad/remote_stub.py`) and a
 keychain in memory.
 
+## Publishing from a computer
+
+`cad push FILE... [--name NAME] [--share] [--no-source] [--yes]`, `cad run --share SCRIPT.py` and `cad clone LINK
+[FOLDER]` (`packages/cad/src/cad/_cli/push.py`, `clone.py`, `run.py`; the client is `cad._share.sharing`, its
+requests the account's, `cad._account.client`) speak the files' and shares' routes above: `POST /v1/packs/missing`,
+`PUT /v1/packs/<hex>` for those missing, `PUT /v1/files/<name>` with a `cad-file/1` manifest (a commit's
+`missing_packs` packed again and a `conflict` committed again, once each), and with `--share` `POST /v1/shares`. A
+clone downloads `/s/<id>.zip`, `/v1/documents/<id>/zip` with the bearer, or an earlier share's `/<id>.zip`, and asks
+`GET /v1/files` and `GET /v1/shares` whether the account owns what it cloned. The library keeps a push's file there
+(`remote`: its id, name, revision and share) and a clone's link (`origin`), so the next push of either commits to the
+same file; the design page **Sharing** says what goes, what is said and what is kept. Neither command signs in: without a
+sign-in each fails `signin_required`, naming `cad login`, the one command that starts the device flow. Their tests run
+against `tests/python/packages/cad/remote_stub.py`, which answers those routes as the Worker's tests hold them; no
+test runs the CLI against the Worker itself.
+
 ## Not built yet
 
 - The daily sweep of expired sessions, tokens and the provider's expired grants; remembering an app's consent
@@ -396,6 +410,8 @@ keychain in memory.
   the time the machine has been awake since its last run's end only once the object adds it (at its sleep).
 - The MCP server on `mcp.cad.fun` and tasks for long builds. Its verb tools' catalogue is made: read off the
   commands' parsers, the one `cad mcp` lists its own from ([mcp.md](mcp.md)), each argument marked with the servers
-  that offer it, in the copy the Worker will import (`src/mcp/tools.generated.json`).
-- The end-to-end run under `wrangler dev`, and the deploy
-  workflow.
+  that offer it, in the copy the Worker will import (`src/mcp/tools.generated.json`). Its `cad_snapshot` entry says the
+  tool answers each picture it drew as image content beside its JSON (`images`: PNG, at most 8, each at most 3 MiB),
+  as `cad mcp`'s does, so an agent with no file of the machine's sees the picture.
+- The end-to-end run under `wrangler dev` (the CLI's push and clone against the Worker itself, and a browser gate on
+  the shares' page opened from it), and the deploy workflow.

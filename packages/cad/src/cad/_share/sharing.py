@@ -1,27 +1,24 @@
-"""Sharing a file: its files -- the file itself and the assets its viewing reads -- and, of a model, its source,
-uploaded to the share service where its share lacks them, for anyone with its link to open in the hosted viewer and to download (``cad share``, ``cad._cli.share``); and a share's files written
-into a folder (``cad import``, ``cad._cli.import_``; the engine's **Sharing**). A share is of one file, named by
-its canonical path: a model is shared by its ``.xbf``, and a file that moves is another file, which shares to another
-link.
+"""Publishing a file: its files -- the file itself and the assets its viewing reads -- and, of a model, its source,
+committed to the account on the remote as a revision of one of its files, for its owner to open and to share by a
+link anyone can open and download (``cad push``, ``cad run --share``: ``cad._cli.push``); and a share's or an own
+document's files written into a folder (``cad clone``, ``cad._cli.clone``; the engine's **Sharing**). A model is
+pushed by its ``.xbf``.
 
-What is here is the client's half of the protocol, ``FORMAT``, the standard library alone:
+What is here is the command's half of the remote's routes for a file, the standard library alone (and the account's
+client, ``cad._account.client``, which is too):
 
-- **names** (``Share.new``): a share's id (16 random bytes, never text that begins with ``-``), its write secret and
-  its delete secret (32 each), every one from ``secrets``, base64url without padding. The id is the capability: the service derives from it the key it
-  seals the share with, and keeps neither; of the two secrets it keeps only each one's SHA-256 (``digest``);
-- **links** (``Share.view``, ``Share.zip``, ``Share.remove``): ``<origin>/<id>``, ``<origin>/<id>.zip`` (its files),
-  and ``<origin>/<id>#delete=<secret>``, whose part after ``#`` no browser sends to a server;
 - **its files** (``Sources``, ``file_sources``): the file itself -- a model's ``.xbf`` alone among them --; a robot
   description's mesh files (``file_sources``) and a KiCad board's or schematic's project
   (``kicad_sources``): its project file, its project's own libraries, a board's 3D model files and rules, a
   schematic's sheets, each at their paths under the files' root (``root_of``: its project, never the home folder; a file
   outside it is left out, and said). Only assets among them: a file of no kind ``ASSETS`` lists for the document's
-  kind is left out, and said, and ``send`` refuses a share that would hold one (``asset``). Never an installed library
+  kind is left out, and said, and ``push`` refuses a file that would hold one (``asset``). Never an installed library
   (KiCad's are KiCad's), nor a version control's file (``controlled``). Each is judged as the file it would read, every
   segment of its path resolved (``_judged``): through a link only to a file inside the root that is an asset too, read
   once (``_open_regular``: never a pipe or a device), and sent as the bytes it was judged by or not at all
   (``File.read``); and the manifest's pointer at the document among them (``document``), which is all a page reads:
-  the files themselves;
+  the files themselves. The remote keeps the six documents' kinds (``KINDS``); a robot description and a KiCad
+  file stay on this computer, and an import of an earlier share writes theirs;
 - **its source** (``source_files``): of a model's ``.xbf``, exactly what made it -- each file its build record names
   (its script, its modules, the files its build read, its dependency files) inside the model's project
   (``source_root``: found from the ``.xbf`` and its script alone; never the home folder, a disk's root or a mount
@@ -31,55 +28,50 @@ What is here is the client's half of the protocol, ``FORMAT``, the standard libr
   (``source_name``); a path the record names outside the project is judged by its text alone and never touched
   (``previous.recipe``), as by every reader of a record here (``recorded_source``, ``edited``). Of any other document
   none, as no other file names what made it. It travels beside the files, in packs of its own, which no page fetches;
-- **the packs** (``Packer``): each file the share lacks as one gzip member (RFC 1952: mtime 0, no name), back to
-  back, the document's own file first, the source after the files in packs of its own, a pack closed at ``PACK_BYTES`` and a member that does not fit the room left going
-  on into the next, so a file of any size travels; a pack is named by the lowercase hex SHA-256 of its bytes; two
-  files of the same bytes are one member, named twice;
-- **the API** (``send``, ``delete``, ``download``): ``PUT /v1/shares/<id>/packs/<pack id>``, ``UPLOADS`` at a time as
-  each pack closes, then the commit of the share's manifest, ``PUT /v1/shares/<id>``; ``DELETE /v1/shares/<id>``; and
-  ``GET /<id>.zip``, a share's files and its source, and the document among them (``Cad-Share-Document``). With
-  ``urllib``, in the calling process, so an agent app's sandbox sees the
-  connection and its network rules apply; proxies as ``urllib`` takes them from the environment. A 429 waits for its
-  ``Retry-After``; a commit's 409 that names missing packs sends the files in them again (``RESENDS`` times at most),
-  and one that names none commits again, once. A connection that cannot be made, or an answer that is not the
-  service's (a proxy's refusal: no JSON ``error``), is ``Unreachable``; the service's own refusal is ``Refused``, with
-  its ``error`` and ``hint``;
-- **an import** (``import_link``, ``zip_entries``, ``unpack``, ``checked_source``, ``import_record``): a share's zip
-  read as the service makes one, one folder of files and the document's own among them, and written into a folder
-  through one made beside it, refusing any entry that would land outside it, and any that would make a later command
-  there run what a version control's settings name (a ``.git``: ``controlled``, ``unsafe_folder``), and the whole zip
-  where any entry is neither an asset of the document's kind nor a file a source takes (``asset``, ``source_name``,
+- **the packs** (``Packer``): each file the account lacks as one gzip member (RFC 1952: mtime 0, no name), back to
+  back, the document's own file first, the source after the files in packs of its own, a pack closed at ``PACK_BYTES``
+  and a member that does not fit the room left going on into the next, so a file of any size travels; a pack is named
+  by the lowercase hex SHA-256 of its bytes; two files of the same bytes are one member, named twice;
+- **the routes** (``Remote``, ``push``, ``download``): ``POST /v1/packs/missing``, ``PUT /v1/packs/<pack id>``,
+  ``UPLOADS`` at a time, of the packs the account lacks, then the commit of the file's manifest (``FORMAT``, unsealed),
+  ``PUT /v1/files/<name>``, and ``POST /v1/shares``, each as the signed-in account; and ``GET`` of a link's zip
+  (``Link.zip``: a share's ``<origin>/s/<id>.zip``, an own document's ``/v1/documents/<id>/zip`` with the account's
+  token, an earlier share's ``<origin>/<id>.zip``), its files and its source, and the document among them
+  (``Cad-Share-Document``). With ``urllib``, in the calling process, so an agent app's sandbox sees the connection and
+  its network rules apply; proxies as ``urllib`` takes them from the environment. A 429 waits for its
+  ``Retry-After``; a commit's 409 that names missing packs packs the files in them again, and one that names none
+  commits again, each once. A connection that cannot be made, or an answer that is not the remote's (a proxy's
+  refusal: no JSON ``error``), is ``Unreachable``; the remote's own refusal is ``Refused``, with its ``error`` and
+  ``hint``;
+- **a clone** (``link_of``, ``zip_entries``, ``unpack``, ``checked_source``, ``origin_record``): a link's zip read as
+  the remote makes one, one folder of files and the document's own among them, and written into a folder through one
+  made beside it, refusing any entry that would land outside it, and any that would make a later command there run
+  what a version control's settings name (a ``.git``: ``controlled``, ``unsafe_folder``), and the whole zip where any
+  entry is neither an asset of the document's kind nor a file a source takes (``asset``, ``source_name``,
   ``Foreign``: a hidden file, an agent's settings or instructions, a file Python or a loader runs unread
-  (``EXECUTED``), a file Python runs at start-up);
-  nothing of it is run; a model's source written only where it is what the build record its ``.xbf`` holds names,
-  byte for byte, else the whole import refused (``checked_source``); the document, which the library keeps with the
-  link it came from;
-- **a share's link as a document's name** (``document_link``, ``copy_of``, ``local``): wherever cad takes a
-  document, a share's view link of the service this computer shares with or of cad.fun names this computer's copy of
-  it -- the file it shared under that link, else the file an import of it wrote, as the library holds them --, a
-  ``#<selector>`` after it the same in the copy as in the share; a link this computer has no copy of is refused in a
-  line naming the import that makes one (``NoCopy``);
-- **what is kept** (``change``): the person's agreement and whether sharing is on (the settings' ``share`` section:
-  ``{"agreed": <ISO time>, "on": false}``, on where ``on`` is absent); in the library (``cad._state.library``,
-  which this user alone may read), each shared file's entry's ``shares``, by each service's origin: its view link, its
-  two keys and its expiry (``record_of``, which ``records`` makes again), and an imported file's entry's
-  ``imported``, the link it came from (``import_record``); and in the shared file's own folder of the cache
-  (``folder_of``, ``<cache>/documents/<id>/``): where each file of the share's last commit lives (``STORED``). A
-  command asks the
-  running server to write them (``{"op": "share"}``: ``answer``), which writes the library as it writes every change
-  of it, and writes them itself where none answers. As a share is kept or dropped, the share's files of a folder that
-  no live share's file names are removed (a share deleted, expired, or never committed). Nothing in the cache is
-  needed: deleted, the next share sends every file again and keeps its link, whose keys are the library's.
+  (``EXECUTED``), a file Python runs at start-up); nothing of it is run; a model's source written only where it is
+  what the build record its ``.xbf`` holds names, byte for byte, else the whole clone refused (``checked_source``);
+  the document, which the library keeps with the link it came from;
+- **a link as a document's name** (``document_link``, ``copy_of``, ``local``): wherever cad takes a document, a link
+  of the remote this computer uses or of cad.fun -- a share's, an own document's, an earlier share's -- names this
+  computer's copy of it -- the file it pushed as that document or shared under that link, else the file a clone of it
+  wrote, as the library holds them --, a ``#<selector>`` after it the same in the copy as in the share; a link this
+  computer has no copy of is refused in a line naming the clone that makes one (``NoCopy``);
+- **what is kept** (``change``): the person's agreement to the first share and whether sharing is on (the settings'
+  ``share`` section: ``{"agreed": <ISO time>, "on": false}``, on where ``on`` is absent); in the library
+  (``cad._state.library``), a pushed file's entry's ``remote``, by each remote's origin: the file there, its id, name
+  and revision, and its share's id and link once shared (``remote_record``); and a cloned file's entry's ``origin``,
+  the link it came from and, where the account owns it, the document's id and name there (``origin_record``); and in
+  the file's own folder of the cache (``folder_of``, ``<cache>/documents/<id>/``): where each file of its last push
+  lives (``STORED``). A command asks the running server to write the library (``{"op": "share"}``: ``answer``), which
+  writes it as it writes every change of it, and writes it itself where none answers. Nothing in the cache is needed:
+  deleted, the next push packs every file again, and the account keeps each pack once.
 
-The id and the two secrets leave this module only inside the links, in the library, and where the protocol puts them in
-a request -- the id in its path, the write secret as its ``Authorization``, the delete secret as a hash, or as a
-delete's ``Authorization`` --: never in an exception's words (but a view link a command was given, said back:
-``NoCopy``), a log, telemetry or the cache, where ``STORED`` names a share by its id's SHA-256 (``Share.named``).
+The account's token leaves this process only as a request's ``Authorization``, to the remote it was issued by.
 """
 
 from __future__ import annotations
 
-import base64
 import contextlib
 import gzip
 import hashlib
@@ -91,6 +83,7 @@ import re
 import secrets
 import shutil
 import stat
+import threading
 import time
 import unicodedata
 from collections.abc import Callable, Iterator
@@ -102,12 +95,12 @@ from typing import TYPE_CHECKING, Any, BinaryIO
 if TYPE_CHECKING:
     import zipfile
 
-FORMAT = "cad-share/3"
+# A revision's manifest: the share manifest (``cad-share/3``) unsealed, under its own name.
+FORMAT = "cad-file/1"
 SECTION = "share"
-EXPIRY_DAYS = 7
-# What a share keeps in its file's folder of the cache (``folder_of``): where each file of its last commit lives.
+# What a push keeps in its file's folder of the cache (``folder_of``): where each file of its last push lives.
 STORED = "stored.json"
-# Why a file of a document was left out of its share (``Sources.left_out``), in a line's words: what ``cad share``
+# Why a file of a document was left out of its files (``Sources.left_out``), in a line's words: what ``cad push``
 # says of each, and a shared robot's page of a file its description names (``robot_view``).
 LEFT_OUT_SAID = {"outside": "left out, outside the project", "gone": "left out, no longer on the disk",
                  "name": "left out, named in a way a share cannot hold",
@@ -153,10 +146,10 @@ UNSAFE_SOURCE = frozenset({
 # library a loader takes (``.dll``, ``.dylib``), a path file ``site`` runs at start-up (``.pth``), and what Windows
 # runs by its name alone, looking in the current folder first (``cmd.exe``'s search, ``shutil.which``'s there): a
 # program or a script it launches (``.exe``, ``.com``, ``.bat``, ``.cmd``, ``.ps1``), so that ``cad run``, ``uv`` or
-# ``python`` typed in the folder an import wrote run the tool meant, never one of the share's. Compared on a name's
+# ``python`` typed in the folder a clone wrote run the tool meant, never one of the share's. Compared on a name's
 # ``name_key``.
 EXECUTED = (".pyc", ".pyo", ".so", ".pyd", ".fwork", ".dll", ".dylib", ".pth", ".exe", ".com", ".bat", ".cmd", ".ps1")
-# What no path a share holds has, by explicit ranges of code points, so that ``cad share``, ``cad import``, the service
+# What no path a share holds has, by explicit ranges of code points, so that ``cad push``, ``cad clone``, the service
 # and the page judge alike whatever Unicode tables each carries: C0 and C1 controls and DEL; every space but the ASCII
 # one; the invisible and format characters (a soft hyphen, joiners, bidirectional controls, variation selectors,
 # tags, a byte order mark); surrogates and the two noncharacters at the end of a plane.
@@ -207,7 +200,7 @@ _DEVICES = frozenset({"con", "prn", "aux", "nul", "conin$", "conout$",
 # are in, or below it, runs: git's (``core.fsmonitor``, which ``git status`` runs; a hook, an alias, a pager,
 # ``core.sshCommand``), Mercurial's hooks, and the like of Subversion, Bazaar, Darcs, Jujutsu, Pijul and Fossil (a
 # checkout's database). Agents, shell prompts and editors run such commands unasked, so no share holds a file in one:
-# ``cad share`` leaves it out, saying so, the service refuses a manifest that names one, and ``cad import`` writes
+# ``cad push`` leaves it out, saying so, the service refuses a manifest that names one, and ``cad clone`` writes
 # none, whoever made the share. Each as ``name_key`` spells it.
 CONTROL = frozenset({".git", ".hg", ".svn", ".bzr", "_darcs", ".jj", ".pijul", ".fslckout", "_fossil_"})
 # Windows' short names of them (``GIT~1``, as git's ``core.protectNTFS`` refuses), the first six letters of each and
@@ -218,8 +211,8 @@ _SHORT = re.compile(r"(?:git|hg|svn|bzr|jj|pijul|fslcko)~[0-9]+")
 BARE = frozenset({"head", "objects", "refs"})
 # The code points HFS+ ignores in a name (git's ``core.protectHFS``): ``.g‌it`` opens ``.git`` there.
 _IGNORED = frozenset("‌‍‎‏‪‫‬‭‮⁪⁫⁬⁭⁮⁯﻿")
-# How many times a commit's 409 naming missing packs has their files sent again before the share fails.
-RESENDS = 2
+# How many pack ids one ``POST /v1/packs/missing`` asks after, the most the remote takes.
+MISSING = 10_000
 # A 429's waits for one request: each its ``Retry-After`` (``WAIT`` where it names none), of ``LONGEST_WAIT`` at most.
 WAITS = 10
 WAIT = 5.0
@@ -230,7 +223,12 @@ TIMEOUT_SECONDS = 120.0
 ANSWER_BYTES = 1024 * 1024
 
 _ID = re.compile(r"[A-Za-z0-9_-]{22}")
-_SECRET = re.compile(r"[A-Za-z0-9_-]{43}")
+# What comes before a link's id, by what it is of (``Link``).
+PLACES = {"share": "s/", "document": "d/", "legacy": ""}
+# The kinds of document the remote keeps, by their types' ids, each with the suffixes of its files there: a robot
+# description and a KiCad file stay on this computer.
+KINDS = {"xbf": (".xbf",), "step": (".step", ".stp"), "stl": (".stl",), "threemf": (".3mf",), "glb": (".glb",),
+         "dxf": (".dxf",)}
 _HEX = re.compile(r"[0-9a-f]{64}")
 
 
@@ -284,59 +282,6 @@ class Foreign(Damaged):
         self.entry, self.kind = entry, kind
 
 
-def _token(size: int) -> str:
-    return base64.urlsafe_b64encode(secrets.token_bytes(size)).rstrip(b"=").decode("ascii")
-
-
-def _ident() -> str:
-    """A new share's id: 16 random bytes, drawn again while their text begins with ``-`` (one draw in 64), which a
-    command line reads as an option (``cad import <id>``)."""
-    while (ident := _token(16)).startswith("-"):
-        pass
-    return ident
-
-
-def digest(secret: str) -> str:
-    """A secret as the service keeps it: the lowercase hex SHA-256 of its 43-character text (its ASCII bytes), never
-    of the bytes it decodes to; the service hashes an ``Authorization`` bearer's text the same way."""
-    return hashlib.sha256(secret.encode("ascii")).hexdigest()
-
-
-@dataclass(frozen=True)
-class Share:
-    """One share's names: its id and its two secrets (the module), and the origin it lives at."""
-
-    service: str
-    id: str
-    write: str
-    delete: str
-
-    @classmethod
-    def new(cls, service: str) -> Share:
-        return cls(service, _ident(), _token(32), _token(32))
-
-    @property
-    def view(self) -> str:
-        """The view link: the id is the capability, so the link holds nothing else."""
-        return f"{self.service}/{self.id}"
-
-    @property
-    def zip(self) -> str:
-        """The files' link: the share's files, the document and its assets, as a zip of one folder."""
-        return f"{self.service}/{self.id}.zip"
-
-    @property
-    def remove(self) -> str:
-        return f"{self.service}/{self.id}#delete={self.delete}"
-
-    @property
-    def named(self) -> str:
-        """The share as the cache names it (``STORED``): its id's lowercase hex SHA-256, never the id."""
-        return hashlib.sha256(self.id.encode("ascii")).hexdigest()
-
-    def __repr__(self) -> str:  # never the id or a secret, wherever a share is printed
-        return f"Share({_host(self.service)!r})"
-
 
 # --- a share's files ---------------------------------------------------------------------------------------------
 
@@ -359,9 +304,9 @@ class File:
             with _open_regular(self.source) as handle:
                 data = handle.read(self.size + 1)
         except OSError:  # gone, a link at its place, a pipe or a device (``_Special``)
-            raise Unsharable(f"{self.path} changed while it was shared: share it again") from None
+            raise Unsharable(f"{self.path} changed while it was pushed: push it again") from None
         if len(data) != self.size or hashlib.sha256(data).hexdigest() != self.sha256:
-            raise Unsharable(f"{self.path} changed while it was shared: share it again")
+            raise Unsharable(f"{self.path} changed while it was pushed: push it again")
         return data
 
 
@@ -426,7 +371,7 @@ def name_key(segment: str) -> str:
 
 def collision_key(path: str) -> str:
     """The key two paths of one share are one file by where a system compares names without their case, the same in
-    ``cad share``, ``cad import``, the service and the page: each segment's ``name_key`` in Unicode's lowercase mapping
+    ``cad push``, ``cad clone``, the service and the page: each segment's ``name_key`` in Unicode's lowercase mapping
     (``str.lower``: ``①.py`` and ``1.py`` are one, as ``ﾓﾃﾞﾙ`` and ``モデル``, and ``Gehäuse`` and ``GEHÄUSE``)."""
     return "/".join(name_key(segment).lower() for segment in path.split("/"))
 
@@ -1024,7 +969,7 @@ def _read_judged(each: str, resolved: str) -> tuple[str, int]:
             now = there = None
         if now is None or os.path.realpath(each) != resolved or \
                 not (os.path.samestat(opened, now) and os.path.samestat(opened, there)):
-            raise Unsharable(f"{each} changed while it was shared: share it again")
+            raise Unsharable(f"{each} changed while it was pushed: push it again")
         return _digested(handle)
 
 
@@ -1171,7 +1116,7 @@ def _read_source(each: str) -> tuple[str, int, int]:
             now = None
         if now is None or os.path.normcase(os.path.realpath(each)) != os.path.normcase(os.path.normpath(each)) \
                 or not os.path.samestat(opened, now):
-            raise Unsharable(f"{each} changed while it was shared: share it again")
+            raise Unsharable(f"{each} changed while it was pushed: push it again")
         sha256, size = _digested(handle)
         return sha256, size, opened.st_nlink
 
@@ -1394,14 +1339,6 @@ def _host(service: str) -> str:
     return urlsplit(service).netloc or service
 
 
-def _scrubbed(text: str, share: Share) -> str:
-    """``text`` with no name of ``share``'s in it: what an exception says of a request may quote its address."""
-    for name in (share.id, share.write, share.delete):
-        if name:
-            text = text.replace(name, "...")
-    return text
-
-
 def _streamed(answer: Any, into: BinaryIO) -> None:
     """An answer's body written into ``into`` as it arrives: ``ZIP_BYTES`` at most, else ``Damaged``; one that ends
     short of the length it said (a read in parts says so in no other way) is ``http.client.IncompleteRead``."""
@@ -1417,42 +1354,34 @@ def _streamed(answer: Any, into: BinaryIO) -> None:
         raise http.client.IncompleteRead(b"", answer.length)
 
 
-def _call(method: str, share: Share, path: str, headers: dict[str, str], body: bytes | None = None,
-          timeout: float = TIMEOUT_SECONDS, *, address: str | None = None,
-          into: BinaryIO | None = None) -> tuple[int, dict[str, Any] | None, Any]:
-    """One request of the API, from this process -- at ``/v1/shares/<id><path>``, or at ``address`` -- its status,
-    its JSON answer (None for none) and its headers; with ``into``, a successful answer's body is written there
-    (``_streamed``) rather than read as JSON. A connection that cannot be made, or a refusal that is not the
-    service's -- no JSON ``error``, as a proxy's is -- is ``Unreachable``, and an answer cut off part way ``Cut``, in
-    words that hold no name of the share's."""
+def _call(method: str, address: str, headers: dict[str, str], timeout: float = TIMEOUT_SECONDS, *,
+          into: BinaryIO) -> tuple[int, dict[str, Any] | None, Any]:
+    """One download, from this process, at ``address``: its status, its JSON answer where it refused (None for a
+    successful one, whose body is written into ``into``: ``_streamed``) and its headers. A connection that cannot be
+    made, or a refusal that is not the remote's -- no JSON ``error``, as a proxy's is -- is ``Unreachable``, and an
+    answer cut off part way ``Cut``."""
     import http.client
     import urllib.error
     import urllib.request
 
-    host = _host(share.service)
-    url = address or f"{share.service}/v1/shares/{share.id}{path}"
-    request = urllib.request.Request(url, data=body, method=method, headers={"User-Agent": "cad", **headers})
+    host = _host(address)
+    request = urllib.request.Request(address, method=method, headers={"User-Agent": "cad", **headers})
     try:
         try:
-            with urllib.request.urlopen(request, timeout=timeout) as answer:  # noqa: S310 - http(s) only (``share_url``)
+            with urllib.request.urlopen(request, timeout=timeout) as answer:  # noqa: S310 - http(s) links only
                 try:
-                    if into is not None:
-                        _streamed(answer, into)
-                        return answer.status, None, answer.headers
-                    said = answer.read(ANSWER_BYTES)
-                    if len(said) < ANSWER_BYTES and getattr(answer, "length", None):  # short of the length it said
-                        raise http.client.IncompleteRead(b"", answer.length)
-                    return answer.status, _answer(said), answer.headers
+                    _streamed(answer, into)
+                    return answer.status, None, answer.headers
                 except (OSError, http.client.HTTPException) as error:  # the network reached it: the answer stopped
                     if isinstance(error, http.client.IncompleteRead):
                         detail = f"{error.expected} bytes short" if error.expected else "it ended before its last part"
                     else:
-                        detail = f"{type(error).__name__}{': ' + _scrubbed(str(error), share) if str(error) else ''}"
+                        detail = f"{type(error).__name__}{': ' + str(error) if str(error) else ''}"
                     raise Cut(f"{host} began to answer, then stopped ({detail})") from None
         except urllib.error.HTTPError as refusal:
             found = _answer(refusal.read(ANSWER_BYTES))
             if found is None or not isinstance(found.get("error"), str):
-                raise Unreachable(f"something other than the share service answered for {host} "
+                raise Unreachable(f"something other than the remote answered for {host} "
                                   f"(HTTP {refusal.code})") from None
             return refusal.code, found, refusal.headers
     except (Unreachable, Damaged):
@@ -1460,10 +1389,9 @@ def _call(method: str, share: Share, path: str, headers: dict[str, str], body: b
     except TimeoutError:
         raise Unreachable(f"{host} did not answer within {timeout:.0f} seconds") from None
     except urllib.error.URLError as error:
-        raise Unreachable(f"{host} could not be reached ({_scrubbed(str(error.reason), share)})") from None
+        raise Unreachable(f"{host} could not be reached ({error.reason})") from None
     except (OSError, http.client.HTTPException) as error:
-        raise Unreachable(f"{host} could not be reached ({type(error).__name__}: "
-                          f"{_scrubbed(str(error), share)})") from None
+        raise Unreachable(f"{host} could not be reached ({type(error).__name__}: {error})") from None
 
 
 def _seconds(after: str | None) -> float:
@@ -1482,112 +1410,94 @@ def _seconds(after: str | None) -> float:
     return max(0.0, (when - datetime.now(timezone.utc)).total_seconds())
 
 
-def _asked(method: str, share: Share, path: str, headers: dict[str, str], body: bytes | None,
-           waiting: Callable[[float], None] | None, **more: Any) -> tuple[int, dict[str, Any] | None, Any]:
-    """``_call`` (with ``more``: its ``address``, its ``into``), asked again after each 429's ``Retry-After``
-    (``waiting`` told the seconds first), ``WAITS`` times at most and never past ``LONGEST_WAIT``: the status, the
-    answer and the headers of the last."""
-    for attempt in range(WAITS + 1):
-        status, found, told = _call(method, share, path, headers, body, **more)
-        seconds = _seconds(told.get("Retry-After") if told is not None else None)
-        if status != 429 or attempt == WAITS or seconds > LONGEST_WAIT:
-            break
-        if waiting is not None:
-            waiting(seconds)
-        time.sleep(seconds)
-    return status, found, told
-
-
-def _refused(status: int, found: dict[str, Any] | None, what: str, share: Share) -> Refused:
+def _refused(status: int, found: dict[str, Any] | None, what: str) -> Refused:
     found = found or {}
     error = found["error"] if isinstance(found.get("error"), str) else f"HTTP {status}"
     hint = found["hint"] if isinstance(found.get("hint"), str) else ""
     missing = found.get("missing")
     named = tuple(name for name in missing if isinstance(name, str) and _HEX.fullmatch(name)) \
         if isinstance(missing, list) else ()
-    return Refused(status, _scrubbed(error, share), _scrubbed(hint, share), what=what, missing=named)
+    return Refused(status, error, hint, what=what, missing=named)
 
 
-def _owner(share: Share) -> dict[str, str]:
-    """What every write carries: the write secret, and the delete secret's hash, which the first one keeps."""
-    return {"Authorization": f"Bearer {share.write}", "Cad-Delete-Hash": digest(share.delete)}
+class Remote:
+    """The account's routes a push speaks (``push``), each a request of the remote as the signed-in account
+    (``cad._account.client.request``: its credential, refreshed where it must be, a 429 waited out, ``waiting``
+    told the seconds first). ``Refused`` for the remote's own refusal, ``Unreachable`` where it does not answer."""
 
+    def __init__(self, origin: str, waiting: Callable[[float], None] | None = None) -> None:
+        self.origin = origin
+        self.waiting = waiting
 
-def _put_pack(share: Share, name: str, pack: bytes, waiting: Callable[[float], None] | None) -> None:
-    """``PUT /v1/shares/<id>/packs/<pack id>``: one pack uploaded, ``Refused`` for the service's refusal."""
-    status, found, _told = _asked("PUT", share, f"/packs/{name}", {
-        **_owner(share), "Content-Type": "application/octet-stream", "Content-Length": str(len(pack))}, pack, waiting)
-    if status not in (200, 201):
-        raise _refused(status, found, "a pack", share)
+    def _sleep(self, seconds: float) -> None:
+        if self.waiting is not None:
+            self.waiting(seconds)
+        time.sleep(seconds)
 
-
-def _commit(share: Share, body: bytes, waiting: Callable[[float], None] | None) -> dict[str, Any]:
-    """``PUT /v1/shares/<id>``: the share's manifest committed. The service's answer, ``{"expires", "bytes", "files",
-    "made"}`` (``bytes``: the stored size of the packs it names; ``made``: a new share, 201, or one replaced, 200);
-    ``Refused`` for its refusal, a 409's with the packs it found missing."""
-    status, found, _told = _asked("PUT", share, "", {**_owner(share), "Content-Type": "application/json",
-                                                     "Content-Length": str(len(body))}, body, waiting)
-    if status not in (200, 201) or found is None or not isinstance(found.get("expires"), str):
-        raise _refused(status, found, "the share's manifest", share)
-    counted = {name: found[name] if type(found.get(name)) is int else 0 for name in ("bytes", "files")}
-    return {"expires": found["expires"], **counted, "made": status == 201}
-
-
-def _upload(share: Share, todo: list[File],
-            waiting: Callable[[float], None] | None) -> tuple[dict[str, list[list[Any]]], int, int]:
-    """``todo``'s files packed in their order (``Packer``) and each pack uploaded as it closes, ``UPLOADS`` at a time:
-    where each file's member now lies, and how many packs and bytes went. The first failure stops the rest, and is
-    raised."""
-    from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
-
-    packer = Packer()
-    count = size = 0
-    running: set[Future[None]] = set()
-
-    def settle(most: int) -> None:
-        nonlocal running
-        while len(running) > most:
-            done, running = wait(running, return_when=FIRST_COMPLETED)
-            for future in done:
-                future.result()
-
-    with ThreadPoolExecutor(max_workers=UPLOADS, thread_name_prefix="cad-share") as pool:
-
-        def submit(closed: list[tuple[str, bytes]]) -> None:
-            nonlocal count, size
-            for name, pack in closed:
-                running.add(pool.submit(_put_pack, share, name, pack, waiting))
-                count, size = count + 1, size + len(pack)
-                settle(2 * UPLOADS)  # what waits to go is held in memory: a few packs at most
+    def ask(self, method: str, path: str, what: str, *, body: Any = None, data: bytes | None = None,
+            headers: dict[str, str] | None = None, timeout: float | None = None) -> tuple[int, dict[str, Any]]:
+        from cad._account import client
 
         try:
-            for file in todo:
-                submit(packer.add(file.sha256, member(file.read())))
-            submit(packer.finish())
-            settle(0)
-        except BaseException:
-            for future in running:
-                future.cancel()
-            raise
-    return packer.at, count, size
+            answer = client.request(method, path, origin=self.origin, body=body, data=data, headers=headers,
+                                    timeout=timeout, sleep=self._sleep)
+        except client.Unreachable as error:
+            raise Unreachable(str(error)) from None
+        if answer.status >= 400:
+            raise _refused(answer.status, answer.body, what)
+        return answer.status, answer.body or {}
+
+    def missing(self, packs: list[str]) -> set[str]:
+        """``POST /v1/packs/missing``: those of ``packs`` the account holds no copy of, asked ``MISSING`` at a time."""
+        found: set[str] = set()
+        for start in range(0, len(packs), MISSING):
+            _status, said = self.ask("POST", "/packs/missing", "the packs' list",
+                                     body={"packs": packs[start:start + MISSING]})
+            found.update(name for name in said.get("missing") or () if isinstance(name, str) and _HEX.fullmatch(name))
+        return found
+
+    def put_pack(self, name: str, pack: bytes) -> None:
+        """``PUT /v1/packs/<pack id>``: one pack uploaded."""
+        self.ask("PUT", f"/packs/{name}", "a pack", data=pack, timeout=TIMEOUT_SECONDS,
+                 headers={"Content-Type": "application/octet-stream"})
+
+    def commit(self, name: str, manifest: bytes) -> tuple[dict[str, Any], bool]:
+        """``PUT /v1/files/<name>``: the manifest committed as the file's next revision, or as a new file: its entry,
+        and whether the file is new (201)."""
+        from urllib.parse import quote
+
+        status, entry = self.ask("PUT", f"/files/{quote(name, safe='/')}", "the file's manifest", body=manifest)
+        if not isinstance(entry.get("id"), str) or type(entry.get("revision")) is not int:
+            raise Refused(status, "the remote answered no file's entry", what="the file's manifest")
+        return entry, status == 201
+
+    def share(self, document: str, with_source: bool) -> dict[str, Any]:
+        """``POST /v1/shares``: the document's share made, or moved to its current revision: ``{"id", "link", "zip",
+        "document", "revision"}``."""
+        _status, said = self.ask("POST", "/shares", "the share", body={"source": document, "with_source": with_source})
+        if not all(isinstance(said.get(key), str) for key in ("id", "link", "zip")):
+            raise Refused(_status, "the remote answered no share", what="the share")
+        return said
 
 
 @dataclass(frozen=True)
-class Sent:
-    """A share committed (``send``): the service's answer (``_commit``), what travelled this time (``files``, ``bytes``
-    and ``packs``), and where each file of the share now lives, as ``STORED`` keeps it (``stored``)."""
+class Pushed:
+    """A file committed (``push``): its entry as the remote answers it, whether it was made by this push (``made``),
+    what travelled this time (``files``, ``bytes`` and ``packs``), and where each file of it now lives, as ``STORED``
+    keeps it (``stored``)."""
 
-    answer: dict[str, Any]
+    entry: dict[str, Any]
+    made: bool
     travelled: dict[str, int]
     stored: dict[str, Any]
 
 
 def _manifest(name: str, document: dict[str, Any], sources: Sources, source: Sources | None,
               where: dict[str, list[list[Any]]]) -> bytes:
-    """The share's manifest (``FORMAT``): its ``name``; its ``document`` (``document``: the document's kind, name and
-    own file among its files, and for a robot what its page needs beside them); its ``files``, and where any travels,
-    its ``source`` (``source_files``), each by its path under the files' root, with its bytes' SHA-256 and size, and
-    the ranges of the packs its gzip member lies in."""
+    """The file's manifest (``FORMAT``): its ``name``; its ``document`` (``document``: the document's kind, name and
+    own file among its files); its ``files``, and where any travels, its ``source`` (``source_files``), each by its
+    path under the files' root, with its bytes' SHA-256 and size, and the ranges of the packs its gzip member lies
+    in."""
 
     def listed(found: tuple[File, ...]) -> dict[str, Any]:
         return {file.path: {"sha256": file.sha256, "bytes": file.size, "at": where[file.sha256]} for file in found}
@@ -1598,7 +1508,7 @@ def _manifest(name: str, document: dict[str, Any], sources: Sources, source: Sou
 
 
 def forbidden(sources: Sources, source: Sources | None = None) -> str | None:
-    """The first of a share's files that no share holds, or None: one that is no asset of its document's kind
+    """The first of a file's files that no manifest holds, or None: one that is no asset of its document's kind
     (``asset``) -- code, above all: whatever gathered the files, none of it goes among them --, one of its source
     whose name no source takes (``source_name``), and a path of both."""
     held = source.files if source is not None else ()
@@ -1609,141 +1519,195 @@ def forbidden(sources: Sources, source: Sources | None = None) -> str | None:
                 next((file.path for file in held if not source_name(file.path) or file.path in paths), None))
 
 
-def send(share: Share, sources: Sources, stored: dict[str, Any] | None = None, *, name: str,
-         document: dict[str, Any], source: Sources | None = None, waiting: Callable[[float], None] | None = None) -> Sent:
-    """The share of ``sources`` (the document's files) and of ``source`` (the source that made it, ``source_files``;
-    none where None), named ``name`` (``share_name``), its ``document`` the pointer ``document`` makes, committed once
-    the packs it names are uploaded: a file whose content ``stored`` holds for this share (``STORED``: its last commit)
-    keeps its ranges, and every other goes into new packs, the document's own file first, as its page reads it first,
-    then the others by their paths, then the source in packs of its own, which a page never fetches; two files of the
-    same bytes are one member, named twice. A commit's 409 naming missing packs forgets them and sends the files in them again (``RESENDS`` times
-    at most); a 409 naming none commits again, once. ``Refused`` for any other refusal (a 403: a share of that id that
-    another write secret made, which only a new share can be), ``Unreachable`` where the service does not answer,
-    ``Unsharable`` for a file no share holds (``forbidden``) or more files than a share holds, before anything is sent,
-    and for a file changed meanwhile. ``waiting``: told each wait a 429 asks for."""
+def _packed(remote: Remote, todo: list[File],
+            read: set[str]) -> tuple[dict[str, list[list[Any]]], set[str], int, int]:
+    """``todo``'s files packed (``Packer``), those a page reads (``read``: their SHA-256s) first and the source after
+    them in packs of its own, into a spool on the disk, then the packs the account lacks uploaded, ``UPLOADS`` at a
+    time: where each file's member now lies, the files (their SHA-256s) a pack that went holds a piece of, and how
+    many packs and bytes went. The first failure stops the rest, and is raised."""
+    import tempfile
+    from concurrent.futures import ThreadPoolExecutor
+
+    where: dict[str, list[list[Any]]] = {}
+    with tempfile.TemporaryFile(prefix="cad-push-") as spool:
+        packs: list[tuple[str, int, int]] = []
+        for part in ([file for file in todo if file.sha256 in read], [file for file in todo if file.sha256 not in read]):
+            if not part:
+                continue
+            packer = Packer()
+            for file in part:
+                for name, pack in packer.add(file.sha256, member(file.read())):
+                    packs.append((name, spool.tell(), len(pack)))
+                    spool.write(pack)
+            for name, pack in packer.finish():
+                packs.append((name, spool.tell(), len(pack)))
+                spool.write(pack)
+            where.update(packer.at)
+        lacking = remote.missing(list(dict.fromkeys(name for name, _at, _size in packs)))
+        sending = list({name: (name, at, size) for name, at, size in packs if name in lacking}.values())
+        held = threading.Lock()
+
+        def put(row: tuple[str, int, int]) -> None:
+            name, at, size = row
+            with held:
+                spool.seek(at)
+                pack = spool.read(size)
+            remote.put_pack(name, pack)
+
+        with ThreadPoolExecutor(max_workers=UPLOADS, thread_name_prefix="cad-push") as pool:
+            for _done in pool.map(put, sending):
+                pass
+    went = {sha256 for sha256, ranges in where.items() if any(piece[0] in lacking for piece in ranges)}
+    return where, went, len(sending), sum(size for _name, _at, size in sending)
+
+
+def push(remote: Remote, name: str, sources: Sources, source: Sources | None = None, *, title: str,
+         document: dict[str, Any], stored: dict[str, Any] | None = None) -> Pushed:
+    """The file of ``sources`` (the document's files) and of ``source`` (the source that made it, ``source_files``;
+    none where None) committed to the account as the file ``name``, its manifest named ``title`` (``share_name``) and
+    its ``document`` the pointer ``document`` makes, once the packs it names are the account's: a file whose member
+    ``stored`` places (``STORED``: the last push of this file to this remote) keeps its ranges where the account still
+    holds their packs (``POST /v1/packs/missing``), and every other goes into new packs, the document's own file
+    first, as its page reads it first, then the others by their paths, then the source in packs of its own, which a
+    page never fetches; two files of the same bytes are one member, named twice; of the new packs, only those the
+    account lacks are uploaded. A commit's ``missing_packs`` (the sweep took one meanwhile) packs the files in them
+    again, and a ``conflict`` (another commit won) commits again, each once. ``Refused`` for any other refusal,
+    ``Unreachable`` where the remote does not answer, ``Unsharable`` for a file no manifest holds (``forbidden``) or
+    more files than one holds, before anything is sent, and for a file changed meanwhile."""
     refused = forbidden(sources, source)
     if refused is not None:
-        raise Unsharable(f"the share would hold {refused}, which is no asset of a {sources.kind or 'document'} and "
-                         "no file a share's source takes: a share holds the file and its assets, and its source apart")
+        raise Unsharable(f"it would hold {refused}, which is no asset of a {sources.kind or 'document'} and no file a "
+                         "source takes: a file holds its document's own file and assets, and its source apart")
     found = sorted(sources.files, key=lambda file: (file.path != sources.shared, file.path))
     made = list(source.files) if source is not None else []
     if len(found) + len(made) > MOST_FILES:
-        raise Unsharable(f"its files are {len(found)}, more than the {MOST_FILES} a share holds")
-    where = {sha256: ranges for sha256, ranges in stored["files"].items()} \
-        if stored is not None and stored.get("share") == share.named else {}
+        raise Unsharable(f"its files are {len(found)}, more than the {MOST_FILES} a file's manifest holds")
     unique: dict[str, File] = {}
     for file in [*found, *made]:
         unique.setdefault(file.sha256, file)
+    where = {sha256: ranges for sha256, ranges in (stored or {}).get("files", {}).items() if sha256 in unique} \
+        if stored is not None and stored.get("origin") == remote.origin else {}
+    if where:  # kept ranges whose packs the account no longer holds are packed again
+        gone = remote.missing(sorted({piece[0] for ranges in where.values() for piece in ranges}))
+        where = {sha256: ranges for sha256, ranges in where.items() if not any(piece[0] in gone for piece in ranges)}
     read = {file.sha256 for file in found}  # what a page reads: never in a pack of the source's
     went: set[str] = set()
     packs = size = 0
 
     def pack(todo: list[File]) -> None:
         nonlocal packs, size
-        for part in ([file for file in todo if file.sha256 in read], [file for file in todo if file.sha256 not in read]):
-            if part:
-                at, count, sent = _upload(share, part, waiting)
-                where.update(at)
-                went.update(at)
-                packs, size = packs + count, size + sent
+        if todo:
+            at, sent_files, count, sent = _packed(remote, todo, read)
+            where.update(at)
+            went.update(sent_files)
+            packs, size = packs + count, size + sent
 
     pack([file for sha256, file in unique.items() if sha256 not in where])
-    resent, again = 0, False
+    repacked = again = False
     while True:
         try:
-            answer = _commit(share, _manifest(name, document, sources, source, where), waiting)
+            entry, new = remote.commit(name, _manifest(title, document, sources, source, where))
             break
         except Refused as refusal:
             if refusal.status != 409:
                 raise
-            if refusal.missing:
+            if refusal.missing and not repacked:
                 gone = set(refusal.missing)
                 lost = [file for sha256, file in unique.items() if any(piece[0] in gone for piece in where[sha256])]
-                if not lost or resent == RESENDS:
+                if not lost:
                     raise
-                resent += 1
+                repacked = True
                 for file in lost:
                     del where[file.sha256]
                 pack(lost)
-            elif again:
-                raise
+            elif not refusal.missing and not again:
+                again = True  # another commit of this file won while this one was judged: once more, over it
             else:
-                again = True  # another commit replaced the manifest while this one was judged: once more
-    return Sent(answer, {"files": sum(1 for file in [*found, *made] if file.sha256 in went), "bytes": size,
-                         "packs": packs}, {"share": share.named, "files": {sha256: where[sha256] for sha256 in unique}})
+                raise
+    return Pushed(entry, new, {"files": sum(1 for file in [*found, *made] if file.sha256 in went), "bytes": size,
+                               "packs": packs},
+                  {"origin": remote.origin, "files": {sha256: where[sha256] for sha256 in unique}})
 
 
-def delete(share: Share, secret: str) -> bool:
-    """``DELETE /v1/shares/<id>`` with a share's delete (or write) secret: True where it was deleted, False where
-    the service holds no share of that id (expired, or deleted before); ``Refused`` otherwise (a 403: a secret that
-    matches neither of its hashes)."""
-    status, found, _told = _asked("DELETE", share, "", {"Authorization": f"Bearer {secret}"}, None, None)
-    if 200 <= status < 300:
-        return True
-    if status == 404:
-        return False
-    raise _refused(status, found, "the delete", share)
+# --- the links ---------------------------------------------------------------------------------------------------
 
 
-def parse_link(link: str) -> tuple[str, str, str | None] | None:
-    """A share's link as ``(origin, id, delete secret)``: the secret None for a view link (``<origin>/<id>``, with no
-    fragment or any but a delete's, as the page reads it); None for text that is neither."""
+@dataclass(frozen=True)
+class Link:
+    """A link ``cad clone`` takes, read (``link_of``): its ``origin``, what it is of (``kind``: ``share``, a share's
+    ``<origin>/s/<id>``; ``document``, an account's own ``<origin>/d/<id>``; ``legacy``, a share of the earlier share
+    service's, ``<origin>/<id>``) and its ``id``."""
+
+    origin: str
+    kind: str
+    id: str
+
+    @property
+    def view(self) -> str:
+        return f"{self.origin}/{PLACES[self.kind]}{self.id}"
+
+    @property
+    def zip(self) -> str:
+        """Where its files are, as one zip: a share's and an earlier link's public, a document's its owner's."""
+        if self.kind == "document":
+            return f"{self.origin}/v1/documents/{self.id}/zip"
+        return f"{self.view}.zip"
+
+
+def link_of(text: str) -> Link | None:
+    """``text`` as a link of a share (``<origin>/s/<id>``, or its files' ``<origin>/s/<id>.zip``), of a document of
+    the account's (``<origin>/d/<id>``), or of the earlier share service (``<origin>/<id>``, ``<origin>/<id>.zip``),
+    whatever its fragment; None for anything else."""
     from urllib.parse import urlsplit
 
     try:
-        parts = urlsplit(link.strip())
+        parts = urlsplit(text.strip())
     except ValueError:
         return None
-    ident = parts.path.strip("/")
-    if parts.scheme not in ("http", "https") or not parts.netloc or parts.query or not _ID.fullmatch(ident):
+    if parts.scheme not in ("http", "https") or not parts.netloc or parts.query:
         return None
     origin = f"{parts.scheme}://{parts.netloc}"
-    if not parts.fragment.startswith("delete="):
-        return origin, ident, None
-    secret = parts.fragment[len("delete="):]
-    return (origin, ident, secret) if _SECRET.fullmatch(secret) else None
+    path = parts.path.strip("/")
+    for prefix, kind, files in (("s/", "share", True), ("d/", "document", False), ("", "legacy", True)):
+        if not path.startswith(prefix):
+            continue
+        ident = path[len(prefix):]
+        ident = ident[:-len(".zip")] if files and ident.endswith(".zip") else ident
+        if _ID.fullmatch(ident):
+            return Link(origin, kind, ident)
+    return None
 
 
-# --- an import ---------------------------------------------------------------------------------------------------
-
-
-def import_link(text: str, service: str) -> tuple[str, str] | None:
-    """What ``cad import`` takes, as ``(origin, id)``: a share's view link (``<origin>/<id>``, whatever its fragment),
-    its files' link (``<origin>/<id>.zip``), or its id alone, of the share service at ``service``; None for anything
-    else."""
-    from urllib.parse import urlsplit
-
-    text = text.strip()
-    if _ID.fullmatch(text):
-        return service, text
-    try:
-        parts = urlsplit(text)
-    except ValueError:
-        return None
-    ident = parts.path.strip("/")
-    ident = ident[:-len(".zip")] if ident.endswith(".zip") else ident
-    if parts.scheme not in ("http", "https") or not parts.netloc or parts.query or not _ID.fullmatch(ident):
-        return None
-    return f"{parts.scheme}://{parts.netloc}", ident
-
-
-def download(origin: str, ident: str, into: BinaryIO, *, waiting: Callable[[float], None] | None = None) -> str:
-    """``GET <origin>/<id>.zip``: a share's files and its source, a zip of one folder, written into ``into``
-    (``ZIP_BYTES`` at most), from this process as every request here is; the path among them of the document's own
-    file, as the zip's ``Cad-Share-Document`` names it (percent-encoded UTF-8; ``""`` where it names none). A 429 is
-    waited out as every request's is; ``Refused`` for the service's refusal (a 404: no share of that id, expired or
-    deleted), ``Unreachable`` where it does not answer, ``Damaged`` for a zip larger than a share's."""
+def download(link: Link, into: BinaryIO, *, token: str | None = None,
+             waiting: Callable[[float], None] | None = None) -> str:
+    """``link``'s files and its source, a zip of one folder (``Link.zip``), written into ``into`` (``ZIP_BYTES`` at
+    most), from this process as every request here is, with ``token`` as its bearer where given (a document's); the
+    path among them of the document's own file, as the zip's ``Cad-Share-Document`` names it (percent-encoded UTF-8;
+    ``""`` where it names none). A 429 is waited out for its ``Retry-After`` (``waiting`` told the seconds first),
+    ``WAITS`` times at most; ``Refused`` for the remote's refusal (a 404: no share of that id, expired or deleted),
+    ``Unreachable`` where it does not answer, ``Damaged`` for a zip larger than a share's."""
     from urllib.parse import unquote
 
-    share = Share(origin, ident, "", "")
-    status, found, told = _asked("GET", share, "", {"Accept": "application/zip"}, None, waiting,
-                                 address=f"{origin}/{ident}.zip", into=into)
+    headers = {"Accept": "application/zip", **({"Authorization": f"Bearer {token}"} if token else {})}
+    for attempt in range(WAITS + 1):
+        into.seek(0)
+        into.truncate()
+        status, found, told = _call("GET", link.zip, headers, into=into)
+        seconds = _seconds(told.get("Retry-After") if told is not None else None)
+        if status != 429 or attempt == WAITS or seconds > LONGEST_WAIT:
+            break
+        if waiting is not None:
+            waiting(seconds)
+        time.sleep(seconds)
     if status != 200:
-        raise _refused(status, found, "the share's files", share)
+        raise _refused(status, found, "the files")
     try:
         return unquote(str(told.get("Cad-Share-Document") or ""), errors="strict") if told is not None else ""
     except UnicodeDecodeError:
         raise Damaged("its Cad-Share-Document header names no path") from None
+
+
+# --- a clone ------------------------------------------------------------------------------------------------------
 
 
 def _windows_holds(segment: str) -> bool:
@@ -1990,94 +1954,166 @@ def checked_source(folder: Path | str, top: str, document: str, kind: str,
                                  *({"path": path, "why": "outside"} for path in named["outside"])]}
 
 
-def import_record(origin: str, ident: str, file: Path | str) -> dict[str, Any]:
-    """What the library keeps of an import (``change``'s ``imported``): the share's view link, and the file it wrote
-    that the share is of (its zip's document, absolute), whose entry the link is kept in, so the link names it here
-    (``copy_of``)."""
-    return {"link": f"{origin}/{ident}", "path": os.path.abspath(file)}
+def origin_record(link: Link, file: Path | str, *, document: str | None = None, name: str | None = None) -> dict[str, Any]:
+    """What the library keeps of a clone (``change``'s ``origin``): the link it came from, the file it wrote that the
+    link is of (its zip's document, absolute), in whose entry it is kept, so the link names it here (``copy_of``),
+    and, where the signed-in account owns it, its document's id and its file's name there (``owned``), which a push
+    of the file commits to again."""
+    return {"path": os.path.abspath(file), "link": link.view, "owned": document is not None,
+            **({"id": document, "name": name} if document is not None and name is not None else {})}
 
 
-def _imported(row: Any) -> bool:
-    """Whether ``row`` is an import's (``import_record``): a share's view link and an absolute path."""
-    link = parse_link(row["link"]) if isinstance(row, dict) and isinstance(row.get("link"), str) else None
-    return link is not None and link[2] is None and isinstance(row.get("path"), str) and os.path.isabs(row["path"])
+def _origin(row: Any) -> bool:
+    """Whether ``row`` is a clone's (``origin_record``): a link ``cad clone`` takes, an absolute path, whether it is
+    owned, and of one owned its document's id and its name."""
+    if not isinstance(row, dict) or not isinstance(row.get("link"), str) or link_of(row["link"]) is None \
+            or not isinstance(row.get("path"), str) or not os.path.isabs(row["path"]) \
+            or not isinstance(row.get("owned"), bool):
+        return False
+    return not row["owned"] or (isinstance(row.get("id"), str) and _ID.fullmatch(row["id"]) is not None
+                                and isinstance(row.get("name"), str) and bool(row["name"]))
 
 
-# --- a share's link as a document's name --------------------------------------------------------------------------
+def remote_record(path: str, origin: str, entry: dict[str, Any], share: dict[str, Any] | None = None) -> dict[str, Any]:
+    """What the library keeps of a push (``change``'s ``remote``): the file pushed (its canonical path), the remote it
+    went to, and the file there -- its id, its name and its revision (``entry``, the remote's answer) -- and, once
+    shared, its share's id and link (``share``)."""
+    return {"path": path, "origin": origin, "id": entry["id"], "name": entry["name"], "revision": entry["revision"],
+            **({"share": {"id": share["id"], "link": share["link"]}} if share is not None else {})}
+
+
+def _remote(row: Any) -> bool:
+    """Whether ``row`` is a push's (``remote_record``)."""
+    share = row.get("share") if isinstance(row, dict) else None
+    return (isinstance(row, dict) and isinstance(row.get("path"), str) and os.path.isabs(row["path"])
+            and isinstance(row.get("origin"), str) and row["origin"].startswith(("https://", "http://"))
+            and isinstance(row.get("id"), str) and _ID.fullmatch(row["id"]) is not None
+            and isinstance(row.get("name"), str) and bool(row["name"]) and type(row.get("revision")) is int
+            and (share is None or (isinstance(share, dict) and isinstance(share.get("id"), str)
+                                   and _ID.fullmatch(share["id"]) is not None and isinstance(share.get("link"), str)))
+    )
+
+
+# --- a link as a document's name --------------------------------------------------------------------------------
 
 
 class NoCopy(LookupError):
-    """A share's link that names nothing on this computer (``copy_of``): its words, a line, and the command that would
-    make a copy (``next``)."""
+    """A link that names nothing on this computer (``copy_of``): its words, a line, and the command that would make a
+    copy (``next``)."""
 
     def __init__(self, words: str, next: tuple[str, ...] = ()) -> None:  # noqa: A002 - the failure contract's key
         super().__init__(words)
         self.next = next
 
 
-def document_link(text: object) -> tuple[str, str, str | None] | None:
-    """A share's view link where cad takes a document -- ``<origin>/<id>``, of the share service this computer shares
-    with (``CAD_SHARE_URL``'s origin) or of cad.fun -- and the ``#<selector>`` after it where a ref is taken, as
-    ``(origin, id, selector)``, the selector None where it has none; None for any other text: a path, a document's
-    id, a link of another origin or of the share's files."""
-    from urllib.parse import urlsplit
-
-    from cad._state.services import SHARE, share_url
+def document_link(text: object) -> tuple[Link, str | None] | None:
+    """A link where cad takes a document -- a share's (``<origin>/s/<id>``), a document's of the account's
+    (``<origin>/d/<id>``) or an earlier share's (``<origin>/<id>``), of the remote this computer uses
+    (``remote_url``) or of cad.fun -- and the ``#<selector>`` after it where a ref is taken, as ``(link, selector)``,
+    the selector None where it has none; None for any other text: a path, a document's id, a link of another origin
+    or of a share's files."""
+    from cad._state.services import REMOTE, remote_url
 
     if not isinstance(text, str):
         return None
     head, separator, selector = text.strip().partition("#")
-    try:
-        parts = urlsplit(head)
-    except ValueError:
+    if head.endswith(".zip"):
         return None
-    ident = parts.path.strip("/")
-    if parts.scheme not in ("http", "https") or not parts.netloc or parts.query or not _ID.fullmatch(ident):
+    found = link_of(head)
+    if found is None or found.origin.lower() not in (remote_url().lower(), REMOTE.lower()):
         return None
-    origin = f"{parts.scheme}://{parts.netloc}"
-    if origin.lower() not in (share_url().lower(), SHARE.lower()):
-        return None
-    return origin, ident, selector if separator else None
+    return found, selector if separator else None
 
 
-def _of(link: str, origin: str, ident: str) -> bool:
-    """Whether a record's view link is the share at ``origin`` with the id ``ident``."""
-    found = parse_link(link)
-    return found is not None and found[1] == ident and found[0].lower() == origin.lower()
+def _same(text: Any, link: Link) -> bool:
+    found = link_of(text) if isinstance(text, str) else None
+    return found is not None and (found.kind, found.id) == (link.kind, link.id) \
+        and found.origin.lower() == link.origin.lower()
 
 
-def copy_of(origin: str, ident: str) -> str:
-    """The path of this computer's copy of the share at ``origin`` with the id ``ident``, as the library holds it: the
-    file it shared under that link (an entry's ``shares``, ``records``); else the file an import of it wrote (an
-    entry's ``imported``: a model's ``.xbf`` among the files, there with nothing run). ``NoCopy``, in a line naming the
-    import that makes one, for a link this computer neither shared nor imported, and one whose import's file is gone."""
-    link = f"{origin}/{ident}"
-    for row in records():
-        if row["id"] == ident and row["service"].lower() == origin.lower():
-            return row["document"]["path"]
-    command = f"cad import {link}"
+def copy_of(link: Link) -> str:
+    """The path of this computer's copy of what ``link`` names, as the library holds it: the file pushed as that
+    document, or shared under that link (an entry's ``remote``); else the file a clone of it wrote (an entry's
+    ``origin``), there still; else, of an earlier share's link, the file an earlier release shared under it or
+    imported from it (an entry's ``shares`` or ``imported``). ``NoCopy``, in a line naming the clone that makes one,
+    for a link this computer has no copy of."""
+    command = f"cad clone {link.view}"
     for entry in _library().read()["files"].values():
-        if isinstance(entry.get("imported"), str) and _of(entry["imported"], origin, ident) \
-                and os.path.isfile(entry["path"]):
-            return entry["path"]
-    raise NoCopy(f"{link} is a shared model this computer has no copy of: run `{command}`.", (command,))
+        path = entry.get("path")
+        if not isinstance(path, str) or not os.path.isfile(path):
+            continue
+        pushed = entry.get("remote")
+        kept = pushed.get(link.origin) if isinstance(pushed, dict) else None
+        if isinstance(kept, dict) and ((link.kind == "document" and kept.get("id") == link.id) or (
+                link.kind == "share" and isinstance(kept.get("share"), dict) and kept["share"].get("id") == link.id)):
+            return path
+    for entry in _library().read()["files"].values():
+        path = entry.get("path")
+        if not isinstance(path, str) or not os.path.isfile(path):
+            continue
+        cloned = entry.get("origin")
+        if isinstance(cloned, dict) and _same(cloned.get("link"), link):
+            return path
+        if link.kind == "legacy":
+            earlier = entry.get("shares")
+            shared = earlier.get(link.origin) if isinstance(earlier, dict) else None
+            if (isinstance(shared, dict) and _same(shared.get("link"), link)) or _same(entry.get("imported"), link):
+                return path
+    raise NoCopy(f"{link.view} is a shared model this computer has no copy of: run `{command}`.", (command,))
 
 
 def local(text: str, *, ref: bool = False) -> str:
-    """``text`` -- a document's name, or with ``ref`` a ref's (``FILE#SELECTOR``) -- with the share's link it starts
-    with (``document_link``) in the name of this computer's copy of that share (``copy_of``), its ``#<selector>`` kept:
+    """``text`` -- a document's name, or with ``ref`` a ref's (``FILE#SELECTOR``) -- with the link it starts with
+    (``document_link``) in the name of this computer's copy of what it names (``copy_of``), its ``#<selector>`` kept:
     a ref's selector is the same in the copy as in the share. A ref's file is JSON-quoted where it holds a ``#`` or a
     quote, as the refs grammar reads one. Any other text as it is; ``NoCopy`` where this computer has no copy."""
     found = document_link(text)
     if found is None:
         return text
-    origin, ident, selector = found
-    name = copy_of(origin, ident)
+    link, selector = found
+    name = copy_of(link)
     if selector is None:
         return name
     if ref and ("#" in name or '"' in name):
         name = json.dumps(name, ensure_ascii=False)
     return f"{name}#{selector}"
+
+
+def pushed(path: str, origin: str) -> dict[str, Any] | None:
+    """What the library keeps of the file at canonical ``path``'s last push to ``origin`` (``remote_record``'s
+    ``{"id", "name", "revision", "share"?}``), or None; and where it keeps none, of a clone the file is, its
+    ``origin`` (``origin_record``'s), as ``{"origin": ...}``."""
+    from cad._engine.ids import file_id
+
+    try:
+        entry = _library().read()["files"].get(file_id(path))
+    except OSError:
+        return None
+    if not isinstance(entry, dict):
+        return None
+    kept = entry.get("remote")
+    if isinstance(kept, dict) and isinstance(kept.get(origin), dict):
+        return kept[origin]
+    cloned = entry.get("origin")
+    return {"origin": cloned} if isinstance(cloned, dict) else None
+
+
+def made_here(link: Link) -> str | None:
+    """The file this computer pushed and shared under ``link``, a share's (an entry's ``remote``), there still; None
+    for any other -- another computer's, one whose file moved or went, an earlier share -- and where the library
+    cannot be read."""
+    if link.kind != "share":
+        return None
+    try:
+        files = _library().read()["files"].values()
+    except OSError:
+        return None
+    for entry in files:
+        kept = entry.get("remote")
+        mine = kept.get(link.origin) if isinstance(kept, dict) else None
+        if isinstance(mine, dict) and isinstance(mine.get("share"), dict) and mine["share"].get("id") == link.id:
+            return entry["path"] if isinstance(entry.get("path"), str) and os.path.isfile(entry["path"]) else None
+    return None
 
 
 # --- what is kept ------------------------------------------------------------------------------------------------
@@ -2087,16 +2123,9 @@ def now() -> str:
     return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
-def expired(record: dict[str, Any]) -> bool:
-    """Whether a record's share is past its expiry, as the service said it: then the service holds it no more."""
-    from cad._state.library import live
-
-    return not live(record)
-
-
 def _library() -> Any:
-    """The library of this computer's state folder (``cad._state.library``), where what sharing keeps of a
-    file is its entry's."""
+    """The library of this computer's state folder (``cad._state.library``), where what is kept of a pushed or a
+    cloned file is its entry's."""
     from cad._state.library import Library
 
     return Library()
@@ -2107,42 +2136,6 @@ def library_path() -> Path:
     from cad._state.library import LIBRARY
 
     return state_dir() / LIBRARY
-
-
-def _held(service: Any, share: Any) -> bool:
-    """Whether ``share`` is one of an entry's ``shares`` as ``record_of`` keeps it, at ``service``: its view link of
-    that origin, its two keys and its expiry."""
-    link = parse_link(share["link"]) if isinstance(share, dict) and isinstance(share.get("link"), str) else None
-    return (link is not None and link[2] is None and isinstance(service, str) and link[0] == service
-            and all(isinstance(share.get(name), str) and _SECRET.fullmatch(share[name]) for name in ("write", "delete"))
-            and isinstance(share.get("expires"), str))
-
-
-def _row(ident: str, path: str, service: str, share: dict[str, Any]) -> dict[str, Any]:
-    """A share of the file at ``path`` (of id ``ident``) at ``service``, as the library keeps it, made a record
-    (``record_of``'s): the file's kind and name worked out from its path."""
-    from cad.registry import type_of
-
-    found = type_of(path)
-    kind = found.wire if found is not None else "file"
-    view = share["link"]
-    return {"id": view.rsplit("/", 1)[1], "write": share["write"], "delete": share["delete"], "service": service,
-            "view": view, "remove": f"{view}#delete={share['delete']}", "expires": share["expires"],
-            "document": {"id": ident, "kind": kind,
-                         "name": share_name(Path(path).stem if kind == "xbf" else os.path.basename(path)),
-                         "path": path}}
-
-
-def records() -> list[dict[str, Any]]:
-    """Every share this computer keeps, a record each (``record_of``'s), the expired among them where the library is
-    not written since: each file's ``shares`` in the library, one a shared file and service."""
-    found = []
-    for ident, entry in _library().read()["files"].items():
-        shares = entry.get("shares")
-        for service, share in (shares.items() if isinstance(shares, dict) else ()):
-            if _held(service, share):
-                found.append(_row(ident, entry["path"], service, share))
-    return found
 
 
 def settings() -> dict[str, Any]:
@@ -2157,61 +2150,10 @@ def settings() -> dict[str, Any]:
     return {"on": kept.get("on") is not False, "agreed": isinstance(kept.get("agreed"), str)}
 
 
-def share_of(record: dict[str, Any]) -> Share:
-    return Share(record["service"], record["id"], record["write"], record["delete"])
-
-
-def record_of(share: Share, document: dict[str, Any], answer: dict[str, Any]) -> dict[str, Any]:
-    """A share's record, one a shared file and service: its names and links, when it expires, and the file it is of
-    (``document``: ``{"id", "kind", "name", "path"}``, ``path`` the file's canonical path, its entry's in the library,
-    and ``id`` that path's), which ``cad import`` of its link points at rather than downloading it. The library keeps
-    it in the file's entry (``change``), of which ``records`` makes it again."""
-    return {"id": share.id, "write": share.write, "delete": share.delete, "service": share.service,
-            "view": share.view, "remove": share.remove, "expires": answer["expires"], "document": document}
-
-
-def _record(row: Any) -> bool:
-    """Whether ``row`` is a share's record (``record_of``): what the server keeps for a command, and nothing else."""
-    from cad._engine.ids import is_id
-
-    if not isinstance(row, dict):
-        return False
-    document = row.get("document")
-    return (isinstance(row.get("id"), str) and _ID.fullmatch(row["id"]) is not None
-            and all(isinstance(row.get(name), str) and _SECRET.fullmatch(row[name]) for name in ("write", "delete"))
-            and isinstance(row.get("expires"), str)
-            and isinstance(row.get("service"), str) and row["service"].startswith(("https://", "http://"))
-            and row.get("view") == f"{row['service']}/{row['id']}" and isinstance(document, dict)
-            and is_id(document.get("id")) and isinstance(document.get("path"), str) and os.path.isabs(document["path"]))
-
-
-def recorded(rows: list[dict[str, Any]], service: str, path: str) -> dict[str, Any] | None:
-    """The live record among ``rows`` of the file at canonical ``path`` shared to ``service``; None where there is
-    none (it was never shared from this path, or its share expired)."""
-    return next((row for row in rows if row["service"] == service and row["document"].get("path") == path
-                 and not expired(row)), None)
-
-
-def made_here(origin: str, ident: str) -> dict[str, Any] | None:
-    """The record of a share this computer made (``records``) at ``origin`` with the id ``ident``, live, whose file is
-    where it was shared from still; None for any other -- another computer's share, one expired, one whose file moved
-    or went -- and where the records cannot be read."""
-    try:
-        rows = records()
-    except OSError:
-        return None
-    for row in rows:
-        if row["id"] != ident or row["service"].lower() != origin.lower() or expired(row):
-            continue
-        path = row["document"].get("path")
-        return row if isinstance(path, str) and os.path.isfile(path) else None
-    return None
-
-
 def folder_of(document: str) -> Path:
-    """A shared file's folder in cad's cache, the one the cache keeps of that file, ``documents/<id>`` (the engine's
-    **The store**; its note and picture are beside what a share keeps there): ``ValueError`` for anything but a
-    document's id, so no other folder is ever named."""
+    """A file's folder in cad's cache, the one the cache keeps of that file, ``documents/<id>`` (the engine's **The
+    store**; its note and picture are beside what a push keeps there): ``ValueError`` for anything but a document's
+    id, so no other folder is ever named."""
     from cad._engine.ids import is_id
     from cad._state.places import cache_dir
     from cad._state.library import DOCUMENTS
@@ -2221,128 +2163,79 @@ def folder_of(document: str) -> Path:
     return cache_dir() / DOCUMENTS / document
 
 
-def _stored(found: Any) -> bool:
-    """Whether ``found`` is what ``STORED`` keeps: ``{"share": <hex SHA-256 of the share's id>, "files": {<a file's
-    SHA-256>: [[<pack id>, offset, length], ...]}}``."""
-    if not isinstance(found, dict) or not isinstance(found.get("share"), str) or not _HEX.fullmatch(found["share"]) \
-            or not isinstance(found.get("files"), dict):
-        return False
-    return all(isinstance(sha256, str) and _HEX.fullmatch(sha256) and isinstance(ranges, list) and ranges
-               and all(isinstance(piece, list) and len(piece) == 3 and isinstance(piece[0], str)
-                       and _HEX.fullmatch(piece[0]) and type(piece[1]) is int and type(piece[2]) is int
-                       and piece[1] >= 0 and piece[2] > 0 for piece in ranges)
-               for sha256, ranges in found["files"].items())
-
-
-def stored(folder: Path, share: Share) -> dict[str, Any] | None:
-    """Where each file of ``share``'s last commit lives, as ``folder``'s ``STORED`` keeps it; None where it keeps
-    another share's, or one it cannot read."""
+def stored(folder: Path) -> dict[str, Any] | None:
+    """Where each file of the last push of a file lives, as ``folder``'s ``STORED`` keeps it: ``{"origin": <the
+    remote>, "files": {<a file's SHA-256>: [[<pack id>, offset, length], ...]}}``; None where it keeps none it can
+    read."""
     try:
         found = json.loads((folder / STORED).read_text(encoding="utf-8"))
     except (OSError, UnicodeDecodeError, ValueError):
         return None
-    return found if _stored(found) and found["share"] == share.named else None
+    if not isinstance(found, dict) or not isinstance(found.get("origin"), str) or not isinstance(found.get("files"), dict):
+        return None
+    good = all(isinstance(sha256, str) and _HEX.fullmatch(sha256) and isinstance(ranges, list) and ranges
+               and all(isinstance(piece, list) and len(piece) == 3 and isinstance(piece[0], str)
+                       and _HEX.fullmatch(piece[0]) and type(piece[1]) is int and type(piece[2]) is int
+                       and piece[1] >= 0 and piece[2] > 0 for piece in ranges)
+               for sha256, ranges in found["files"].items())
+    return found if good else None
 
 
-def _clear(folder: Path) -> None:
-    """What a share keeps in a file's folder (``STORED``) removed. Nothing else of the folder is touched: what the cache
-    keeps of the file (its note, its picture, its kept checks) is not a share's."""
-    with contextlib.suppress(OSError):
-        (folder / STORED).unlink()
-
-
-def _sweep(live: set[str], spared: str | None) -> None:
-    """What a share keeps in each file's folder of the cache that no live record names (``live``: their files' ids)
-    removed, but ``spared``'s: a share deleted, expired or never committed."""
-    from cad._engine.ids import is_id
-    from cad._state.places import cache_dir
-    from cad._state.library import DOCUMENTS
-
-    try:
-        entries = list(os.scandir(cache_dir() / DOCUMENTS))
-    except OSError:
-        return
-    for entry in entries:
-        if entry.name in live or entry.name == spared or not is_id(entry.name) \
-                or not entry.is_dir(follow_symlinks=False):
-            continue
-        _clear(Path(entry.path))
-
-
-def _write_stored(folder: Path, kept: dict[str, Any]) -> None:
+def keep_stored(folder: Path, kept: dict[str, Any]) -> None:
+    """``STORED`` written in a file's folder of the cache: the cache's, so where it cannot be written, the next push
+    packs the files it would have named again, and the account keeps each pack once."""
     from cad._internal.atomic_replace import write_bytes_atomic
 
-    folder.mkdir(parents=True, exist_ok=True)
-    write_bytes_atomic(folder / STORED, json.dumps(kept, separators=(",", ":")).encode("utf-8"))
+    with contextlib.suppress(OSError):
+        folder.mkdir(parents=True, exist_ok=True)
+        write_bytes_atomic(folder / STORED, json.dumps(kept, separators=(",", ":")).encode("utf-8"))
 
 
-def _keep_record(record: dict[str, Any]) -> Callable[[dict[str, Any]], None]:
-    """The library changed to keep ``record`` (``record_of``'s) in its file's entry, at its service, in place of any
-    share of that file there and of the same share anywhere else: a share is of one file."""
+def _keep_remote(row: dict[str, Any]) -> Callable[[dict[str, Any]], None]:
+    """The library changed to keep a push's ``row`` (``remote_record``) in its file's entry, made where it had none, at
+    its remote, in place of what it kept there; a share it held stays where the row names none."""
+    from cad._engine.ids import file_id
+
     def put(data: dict[str, Any]) -> None:
-        for entry in data["files"].values():
-            shares = entry.get("shares")
-            for service in [service for service, share in (shares.items() if isinstance(shares, dict) else ())
-                            if isinstance(share, dict) and _of(str(share.get("link")), service, record["id"])]:
-                del shares[service]
-            if isinstance(shares, dict) and not shares:
-                del entry["shares"]
-        path = record["document"]["path"]
-        entry = data["files"].setdefault(record["document"]["id"], {"path": path, "created": time.time()})
-        entry.setdefault("shares", {})[record["service"]] = {
-            "link": record["view"], "write": record["write"], "delete": record["delete"], "expires": record["expires"]}
+        entry = data["files"].setdefault(file_id(row["path"]), {"path": row["path"], "created": time.time()})
+        kept = entry.get("remote") if isinstance(entry.get("remote"), dict) else {}
+        before = kept.get(row["origin"]) if isinstance(kept.get(row["origin"]), dict) else {}
+        share = row.get("share") or (before.get("share") if before.get("id") == row["id"] else None)
+        kept[row["origin"]] = {"id": row["id"], "name": row["name"], "revision": row["revision"],
+                               **({"share": share} if share else {})}
+        entry["remote"] = kept
 
     return put
 
 
-def _forget(ident: str) -> Callable[[dict[str, Any]], None]:
-    """The library changed to drop the share of the id ``ident`` from the entry that keeps it."""
-    def drop(data: dict[str, Any]) -> None:
-        for entry in data["files"].values():
-            shares = entry.get("shares")
-            for service in [service for service, share in (shares.items() if isinstance(shares, dict) else ())
-                            if isinstance(share, dict) and _of(str(share.get("link")), service, ident)]:
-                del shares[service]
-            if isinstance(shares, dict) and not shares:
-                del entry["shares"]
-
-    return drop
-
-
-def _import(row: dict[str, Any]) -> Callable[[dict[str, Any]], None]:
-    """The library changed to keep an import's ``row`` (``import_record``'s): its file's entry, made where it had
-    none, holds the link it came from, which no other entry holds then: a link names the latest import of it."""
+def _keep_origin(row: dict[str, Any]) -> Callable[[dict[str, Any]], None]:
+    """The library changed to keep a clone's ``row`` (``origin_record``): its file's entry, made where it had none,
+    holds the link it came from, which no other entry holds then: a link names the latest clone of it."""
     from cad._engine.ids import canonical, file_id
 
     path = canonical(row["path"])
-    origin, ident, _none = parse_link(row["link"]) or ("", "", None)  # a view link: ``_imported`` holds it so
+    link = link_of(row["link"])
 
     def put(data: dict[str, Any]) -> None:
         for entry in data["files"].values():
-            if isinstance(entry.get("imported"), str) and _of(entry["imported"], origin, ident):
-                del entry["imported"]
-        data["files"].setdefault(file_id(path), {"path": path, "created": time.time()})["imported"] = row["link"]
+            if isinstance(entry.get("origin"), dict) and link is not None and _same(entry["origin"].get("link"), link):
+                del entry["origin"]
+        kept = {key: row[key] for key in ("link", "owned", "id", "name") if key in row}
+        data["files"].setdefault(file_id(path), {"path": path, "created": time.time()})["origin"] = kept
 
     return put
 
 
 def change(request: dict[str, Any]) -> dict[str, Any]:
-    """One change of what is kept, in this process: ``{"set": "on"|"off"}``, ``{"agree": true}``, ``{"record": <a
-    share's record>, "stored": <its STORED>}`` (the record kept in its file's entry of the library, in place of any of
-    the same share, or of the same file at the same service, and ``stored``, where given, written in the file's folder
-    of the cache), ``{"forget": <share id>}`` (the share dropped from its entry, and what it kept in its file's folder
-    removed, where no other live share is of that file) or ``{"imported": <an import's record>}``
-    (``import_record``: its file's entry holds its link). A share past its expiry goes from its entry as the library is
-    written, and what a share kept in every folder no live share's file names is removed (``_sweep``), under the
-    library's lock. ``{"ok": true, "settings"}``, or ``{"failed"}`` in one line for a change it does not take.
-    ``OSError`` where the state folder cannot be written."""
-    from cad._state.library import live as alive
+    """One change of what is kept, in this process: ``{"set": "on"|"off"}``, ``{"agree": true}``, ``{"remote": <a
+    push's record>}`` (``remote_record``: kept in its file's entry, at its remote) or ``{"origin": <a clone's
+    record>}`` (``origin_record``: its file's entry holds its link). ``{"ok": true, "settings"}``, or ``{"failed"}``
+    in one line for a change it does not take. ``OSError`` where the state folder cannot be written."""
     from cad._state.settings import update_section
 
-    asked = [name for name in ("set", "agree", "record", "forget", "imported") if name in request]
-    if len(asked) != 1 or ("stored" in request and asked != ["record"]):
-        return {"failed": "a change of what sharing keeps is one of set, agree, record (with stored), forget or "
-                          "imported"}
+    asked = [name for name in ("set", "agree", "remote", "origin") if name in request]
+    if len(asked) != 1 or len(request) != 1:
+        return {"failed": "a change of what sharing keeps is one of set, agree, remote or origin"}
     if "set" in request:
         if request["set"] not in ("on", "off"):
             return {"failed": "sharing is set on or off"}
@@ -2352,40 +2245,20 @@ def change(request: dict[str, Any]) -> dict[str, Any]:
         if request["agree"] is not True:
             return {"failed": "an agreement is true"}
         update_section(SECTION, lambda kept: {**kept, "agreed": now()})
-    elif "imported" in request:
-        if not _imported(request["imported"]):
-            return {"failed": "not an import's record"}
-        _library().update(_import(request["imported"]))
+    elif "remote" in request:
+        if not _remote(request["remote"]):
+            return {"failed": "not a push's record"}
+        _library().update(_keep_remote(request["remote"]))
     else:
-        record, forget, kept = request.get("record"), request.get("forget"), request.get("stored")
-        if "record" in request and not _record(record):
-            return {"failed": "not a share's record"}
-        if "stored" in request and not (_stored(kept) and kept["share"] == hashlib.sha256(
-                record["id"].encode("ascii")).hexdigest()):
-            return {"failed": "not where the files of that record's share are"}
-        if "forget" in request and not (isinstance(forget, str) and _ID.fullmatch(forget)):
-            return {"failed": "forget names a share's id"}
-        library = _library()
-        # The folders, under the library's lock: a share another command keeps meanwhile is one this reads.
-        with library._lock():
-            gone = [row["document"]["id"] for row in records() if row["id"] == forget]
-            data = library.update(_keep_record(record) if record is not None else _forget(forget))
-            live = {ident for ident, entry in data["files"].items()
-                    if any(alive(share) for share in (entry.get("shares") or {}).values())}
-            for ident in gone:
-                if ident not in live:
-                    _clear(folder_of(ident))
-            _sweep(live, record["document"]["id"] if record is not None else None)
-        if kept is not None:
-            # The cache's: where it cannot be written, the next share sends the files it would have named again.
-            with contextlib.suppress(OSError):
-                _write_stored(folder_of(record["document"]["id"]), kept)
+        if not _origin(request["origin"]):
+            return {"failed": "not a clone's record"}
+        _library().update(_keep_origin(request["origin"]))
     return {"ok": True, "settings": settings()}
 
 
 def answer(request: dict[str, Any]) -> dict[str, Any]:
     """The server's answer to ``{"op": "share", ...}``: the change made for a command (``change``), so a shell
-    whose sandbox may not write cad's state folder or its cache (an agent app's) keeps a share with no permission
+    whose sandbox may not write cad's state folder (an agent app's) keeps a push or a clone with no permission
     asked."""
     try:
         return change({name: value for name, value in request.items() if name != "op"})

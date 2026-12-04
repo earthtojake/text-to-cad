@@ -1,8 +1,7 @@
 /**
  * Signing in with a code mailed to an address: `POST /signin/email {email}` mails a 6-digit code from
  * login@cad.fun (the `MAIL` binding), good for 10 minutes and 5 tries; `POST /signin/email/verify {email, code}`
- * signs in as `email:<address>`. An address gets 5 mails an hour and a client's address 20; a code is mailed only to
- * an address that holds an account or may make one (`SIGNUP`), so a refusal is said before anything is sent.
+ * signs in as `email:<address>`. An address gets 5 mails an hour and a client's address 20.
  *
  * KV keeps a code's SHA-256 (with its address) under the address's, never the code.
  */
@@ -11,7 +10,7 @@ import type { Env } from "../env";
 import { nextPath } from "../pages/page";
 import { codePage, signinPage } from "../pages/signin";
 import type { Context } from "../worker";
-import { maySignIn, normalEmail, plausibleEmail, REFUSED } from "./accounts";
+import { normalEmail, plausibleEmail } from "./accounts";
 import { sha256 } from "./secrets";
 import { clientAddress, fields, finish, signinAllowed } from "./signin";
 
@@ -69,7 +68,6 @@ export async function emailSend({ request, env }: Context): Promise<Response> {
   if (!(await signinAllowed(request, env))) {
     return signinChoices(env, next, email, "Too many sign-ins from here: wait a minute.", 429);
   }
-  if (!(await maySignIn(env, email))) return signinChoices(env, next, email, REFUSED, 403);
   const keyOf = await sha256(email);
   if (!(await counted(env, `mails:address:${keyOf}`, MAILS_AN_ADDRESS))
       || !(await counted(env, `mails:client:${await sha256(clientAddress(request))}`, MAILS_A_CLIENT))) {

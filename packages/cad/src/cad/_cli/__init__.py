@@ -5,14 +5,16 @@ Three kinds of command. The verbs on a file: ``cad <verb> FILE``, its type by it
 robot.urdf``), each running what the file's type does for it (``cad.registry.VERBS``). An integration's, a tool's own
 operations on its files: ``cad <integration> <operation> FILE`` (``cad._cli.integrations``: ``cad kicad drc
 board.kicad_pcb``, ``cad mujoco check robot.xml``), only for the integrations the registry gives operations. And the
-commands that are no file's: ``viewer`` (a file or a folder on the viewer's page), ``share`` and ``import``, ``run``,
+commands that are no file's: ``viewer`` (a file or a folder on the viewer's page), ``run``, the remote's (``login``,
+``logout``, ``push`` and ``clone``),
 the server's (``server``: ``start``, ``stop``, ``status``), the CAD app an agent app starts (``mcp``), and the
 installation's (``requirement``, ``setup``, ``doctor``, ``cache``, ``telemetry``, ``update``, whose ``update auto`` is
 cad's own switch, and ``plugin``). ``cad --help`` lists them all but ``_UNLISTED``'s.
 
 A spelling the command had (``cad xbf export``, ``cad urdf validate``, ``cad kicad_pcb drc``, bare ``cad server``,
-``cad export BOARD DIR --to KIND``) runs nothing: it is answered in one line with the spelling it has now, exit 2
-(``_hint``, one table: ``_RENAMED``, ``_BARE``, ``_OPERATIONS_NOW`` and ``_KICAD_EXPORT``).
+``cad export BOARD DIR --to KIND``, ``cad share`` and ``cad import``) runs nothing: it is answered in one line with
+the spelling it has now, exit 2 (``_hint``, one table: ``_RENAMED``, ``_BARE``, ``_SHARE_NOW``, ``_OPERATIONS_NOW``
+and ``_KICAD_EXPORT``).
 
 A command that reaches the server holds it to its own release (``cad._engine.client.RELEASE``): one of another
 release is refused in one line, but one that finds none, or an older one, while cad's own update switches releases
@@ -100,16 +102,14 @@ _COMMANDS: dict[str, tuple[str, str]] = {
     # BRIDGE-ONLY, never listed: what the updaters of 0.10.0 to 0.11.11 run of the release they bring
     # (``cad._compat.bridge.setup``).
     "setup": ("cad._compat.bridge.setup", "the bridge from releases 0.10.0 to 0.11.11"),
-    # A file and the files it draws from uploaded, by this process, for anyone with its link to open in the hosted
-    # viewer and to download; and a share's files downloaded, by this process, into a folder, its file then the
-    # library's (the module is ``import_``: ``import`` is Python's).
-    "share": ("cad._cli.share", "share a file (a model by its .xbf) by a link anyone can open for 7 days: "
-                                      "status, on, off, delete"),
-    "import": ("cad._cli.import_", "write a shared file's files into a folder and add it to the library, "
-                                         "running nothing"),
     # The remote, cad.fun: signing in to it and out of it (``cad._account``).
     "login": ("cad._cli.login", "sign in to cad.fun, by a code you allow in a browser"),
     "logout": ("cad._cli.logout", "sign out of cad.fun, the token removed from this computer"),
+    # A file and the files it draws from uploaded to the account, by this process, and with --share a link anyone
+    # opens; and a link's files downloaded, by this process, into a folder, its file then the library's.
+    "push": ("cad._cli.push", "upload a file (a model by its .xbf) to your cad.fun account; --share: a link "
+                              "anyone can open"),
+    "clone": ("cad._cli.clone", "write a share's (or your own document's) files into a folder, running nothing"),
     "telemetry": ("cad._cli.telemetry", "show or change the usage stats and crash reports CAD sends: status, on, off"),
     "update": ("cad._cli.update", "update cad now to the newest release; "
                                      "`update auto`: whether it does so itself"),
@@ -139,6 +139,17 @@ _RENAMED: dict[str, str] = {}
 # releases 0.10.0 to 0.11.11 told a person to run outside an agent's sandbox (``cad._cli.server`` asks it).
 _BARE: dict[str, tuple[str, frozenset[str]]] = {
     "server": ("cad viewer", frozenset({"start", "stop", "status", "--rotate-token", "-h", "--help"}))}
+# What ``cad share`` and ``cad import`` did, by the word after them, and what does it now (``_hint``): a model shared
+# by its run, a file by its push, a share deleted on the account's page, sharing's state in ``cad status`` and the
+# viewer's share setting, a link's files by ``cad clone``.
+_SHARE_NOW: dict[str, str] = {
+    "delete": "'cad share delete' is the account page now: https://cad.fun/account",
+    "status": "'cad share status|on|off' is 'cad status' and the share setting now",
+    "on": "'cad share status|on|off' is 'cad status' and the share setting now",
+    "off": "'cad share status|on|off' is 'cad status' and the share setting now",
+}
+_SHARE_FILE = "'cad share FILE' is 'cad run --share SCRIPT.py' (a model) or 'cad push FILE --share' (a file) now"
+_IMPORT_NOW = "'cad import LINK' is 'cad clone LINK' now"
 # The commands the command had and has none in the place of (the migration guide): answered as any unknown command is,
 # with no command named, for none is what they did (``_unknown``).
 _REMOVED = frozenset({"serve", "delete"})
@@ -249,6 +260,10 @@ def _hint(argv: list[str]) -> str | None:
     """The one line that answers a spelling the command had, naming the one it has now (``cad export``: ``cad
     export SRC DST``), or None for a command line that is no such spelling."""
     word = argv[0]
+    if word == "share":
+        return _SHARE_NOW.get(argv[1] if len(argv) > 1 else "", _SHARE_FILE)
+    if word == "import":
+        return _IMPORT_NOW
     if word == "export" and any(token == "--to" or token.startswith("--to=") for token in argv[1:]):
         return f"'cad export FILE DIR --to KIND' is '{_KICAD_EXPORT}' now; 'cad export --help' says its options"
     if word in _BARE and not _BARE[word][1] & set(argv[1:]):

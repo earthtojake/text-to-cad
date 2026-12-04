@@ -31,7 +31,7 @@ src/auth/provider.ts        # the authorization server (the Workers OAuth Provid
 src/auth/device.ts          # the device flow cad login speaks
 src/auth/signin.ts          # the sign-in page's routes, GitHub's and Google's round trips, signing out
 src/auth/github.ts, google.ts, email.ts   # each way to sign in
-src/auth/accounts.ts        # which account a sign-in is, and the allow-list
+src/auth/accounts.ts        # which account a sign-in is, made on a first sign-in
 src/auth/sessions.ts        # the session cookie
 src/auth/tokens.ts          # personal tokens
 src/pages/                  # the sign-in, consent, device and account pages: plain HTML, no script; and

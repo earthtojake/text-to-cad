@@ -128,7 +128,7 @@ cad snapshot model.xbf tmp/frame.png --display '{"hidden": ["*skin*", "*/skin_sc
 
 A Quick Edit prompt carries a snapshot packet, inline JSON after its references (one of a KiCad board or
 schematic carries none: cad draws neither). The prompt names files relative to your workspace, else from
-`~/`, or a shared model by its cad.fun link (`cad import LINK` first: then `cad snapshot` reads the link as
+`~/`, or a shared model by its cad.fun link (`cad clone LINK` first: then `cad snapshot` reads the link as
 the copy it wrote). The packet holds:
 
 - `input`: what the person looked at: a model's id, a file's path, or a cad.fun link;

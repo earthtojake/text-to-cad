@@ -120,12 +120,12 @@ ADAPTERS: dict[str, frozenset[str]] = {
     # The viewer launcher: the launch contract (reuse, replace or start on its one port, the --json announce
     # line) is not a function signature to mirror.
     "viewer": frozenset({"files", "host", "port", "json", "no_open", "dist", "api_only"}),
-    # A file shared by its link, or the words status, on, off and delete with the file or link it deletes: the
-    # person's agreement (--yes, which a delete asks too), a model's source left out (--no-source) and an upload this
-    # process makes mirror no function.
-    "share": frozenset({"target", "link", "yes", "no_source", "json"}),
-    # A share's files written into a folder: a download this process makes, and a folder it writes, mirror no function.
-    "import": frozenset({"link", "folder", "json"}),
+    # Files committed to the account on the remote, their name there (--name) and a public link (--share): the
+    # person's agreement to sharing (--yes), a model's source left out (--no-source) and an upload this process makes
+    # mirror no function.
+    "push": frozenset({"files", "name", "share", "no_source", "yes", "json"}),
+    # A link's files written into a folder: a download this process makes, and a folder it writes, mirror no function.
+    "clone": frozenset({"link", "folder", "json"}),
     # Signing in to the remote by the device flow (the remote it names kept, a wait where no terminal would), and
     # out of it: a flow a person allows in a browser, and a keychain, mirror no function.
     "login": frozenset({"url", "wait", "json"}),

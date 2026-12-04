@@ -22,12 +22,6 @@ CREATE TABLE identities (
 );
 CREATE INDEX identities_account ON identities (account);
 
--- Who may make an account while SIGNUP is `allowlist`.
-CREATE TABLE allowlist (
-  email TEXT PRIMARY KEY,                -- lowercased
-  added TEXT NOT NULL
-);
-
 -- A browser's session cookie, `cad_session`: 30 days, renewed on use.
 CREATE TABLE sessions (
   hash TEXT PRIMARY KEY,

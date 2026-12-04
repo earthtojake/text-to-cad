@@ -184,19 +184,11 @@ where those files ship, so these scripts are what produces them.
 - `test-viewer-browser.sh` — creates tiny inputs and owns its temporary project,
   viewer service and viewer. Requires a bundled viewer and npm Playwright Chromium
   (`npx --no-install playwright install chromium`). Runs the format and camera
-  gates and the prompt gate (a Quick Edit copied from the viewer's page, its snapshot inline), then
-  stops the viewer service and runs the share gate (the model shared by its `.xbf` with `cad share --yes`, then
-  shared again unchanged by its id and imported by `cad import`, against the share service's own Worker, run by
-  `apps/share/serve.mjs`, which serves the bundled client too: the same link and no file sent again, the
-  script that built it and its `.xbf` imported byte for byte as another computer would, viewed under the
-  service's content security policy with a face's facts and read-only parameters, a copied prompt the viewer service
-  page's for the same model but for its address (the prompt gate copies that one, its snapshot inline), an
-  unknown id said to be gone, deleted from its delete link; then a KiCad board and schematic shared the same way,
-  the board drawn as saved, the schematic's second sheet shown from the Hierarchy): exactly what `test.yml` runs. On the viewer's page also: `names` (a document named as `cad inspect`
+  gates and the prompt gate (a Quick Edit copied from the viewer's page, its snapshot inline): exactly what
+  `test.yml` runs. On the viewer's page also: `names` (a document named as `cad inspect`
   names it), `refs` (a face picked and copied resolves with `cad inspect FILE REF` to the same face), `params` (a
   parameter previewed and carried to a copied prompt, the script left as it was, its row writable throughout) and `failures` (too large for the device, a long read stopped, a trap on a pick, a real damaged
-  file, a later version that did not arrive, each with Retry); and, with no viewer service, `step-share` (a STEP and a
-  dotted model shared: drawn, picked, exported in the page as `cad export` writes them).
+  file, a later version that did not arrive, each with Retry).
   `--only NAME` selects a gate; `--out DIR` retains screenshots.
 - `check-dependencies.mjs`, `check-kit-boundaries.mjs`, `check-ui-strings.mjs` (each with its
   `.test.mjs`) — the JS workspaces' import graph, the renderer kit's format-blindness (and that

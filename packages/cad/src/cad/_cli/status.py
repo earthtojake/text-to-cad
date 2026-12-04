@@ -1,6 +1,7 @@
 """``cad status``: what runs -- the viewer, and each script's worker with what it is doing -- read from the record
 and the viewer's door, never started (``cad._cli.engine_verbs``'s ``status``); then who is signed in to the remote, and
-the account's usage where the remote says it within 2 seconds (``account_text``).
+the account's usage where the remote says it within 2 seconds (``account_text``); and whether sharing is on here
+(``sharing_text``).
 """
 
 from __future__ import annotations
@@ -65,6 +66,16 @@ def account_text(found: dict[str, Any], why: str | None) -> str:
     else:
         words.append(f"usage not read ({why or 'no answer'})")
     return "account   " + " · ".join(words)
+
+
+def sharing_text(found: dict[str, Any]) -> str:
+    """``cad status``'s sharing line (``cad._share.sharing.settings``): whether ``cad push --share`` and ``cad run
+    --share`` share here -- off by the share setting, or on, agreed to or with the first share's yes still to give."""
+    if not found.get("on"):
+        return "sharing   off on this computer (the viewer's share setting turns it on)"
+    if not found.get("agreed"):
+        return "sharing   on; the first share asks the person's yes (--yes)"
+    return "sharing   on, agreed to on this computer"
 
 
 if __name__ == "__main__":

@@ -7,7 +7,6 @@ import { router, type Route } from "../src/worker";
 import { address, api, Browser } from "./browser";
 import { person, signedInComputer } from "./computer";
 
-const open = { ...env, SIGNUP: "open" };
 
 interface Shown {
   id: string;
@@ -95,7 +94,7 @@ describe("personal tokens", () => {
   });
 
   it("are made and revoked on the account page too", async () => {
-    const browser = new Browser(open);
+    const browser = new Browser();
     await browser.signInByEmail(address());
     const page = await browser.fetch("/account");
     expect(page.status).toBe(200);

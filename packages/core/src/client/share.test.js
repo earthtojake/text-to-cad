@@ -354,7 +354,7 @@ test('a manifest that does not open or is not one, and a file not as it says, ar
     'an absolute source file': [withSource('C:/part.py', entry), /in its source, which is no path inside a folder/],
     'a source file with no ranges': [withSource('lib/head.py', { ...entry, at: [] }), /gives "lib\/head\.py" in its source no SHA-256/],
     'a path of both': [withSource('part.stl', entry), /names "part\.stl" in its files and in its source/],
-    // The names `cad share`, the service and `cad import` hold a path to, the page too: no stream's ":", nothing that
+    // The names `cad push`, the service and `cad clone` hold a path to, the page too: no stream's ":", nothing that
     // does not print, no version control's folder, no repository's bare form.
     ...Object.fromEntries(['lib/a:b.stl', 'a\u0007.stl', 'a\u2028.stl', 'a\u00a0.stl', 'a\u200b.stl', '.git/config', 'x/.GIT./HEAD',
       'GIT~1/config', '.hg/hgrc'].map(path => [`a path ${JSON.stringify(path)}`, [withFile(path, entry), /no path inside a folder/]])),
@@ -369,7 +369,7 @@ test('a manifest that does not open or is not one, and a file not as it says, ar
       /lists a source beside no model/],
   };
   for (const [what, [manifest, said]] of Object.entries(shapes)) await assert.rejects(opening(await sealedAs(manifest)), refusedAs(SHARE_DAMAGED, said), what);
-  // Each path judged as `cad share`, `cad import` and the service judge it: one table, which their tests read too.
+  // Each path judged as `cad push`, `cad clone` and the service judge it: one table, which their tests read too.
   const { names, collisions } = JSON.parse(readFileSync(new URL('../../../../apps/share/src/share-names.json', import.meta.url), 'utf8'));
   for (const [path, taken, source] of names) {
     for (const [manifest, held, where] of [[withFile(`x/${path}`, entry), taken, 'files'], [withSource(path, entry), source, 'source']]) {

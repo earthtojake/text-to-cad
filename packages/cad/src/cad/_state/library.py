@@ -6,20 +6,28 @@
      "projects": {"<project id>": {"root": "/abs/folder", "created": 1764000000.0, "opened": 1764000100.0}},
      "files": {"<file id>": {"path": "/abs/file.xbf", "created": 1764000000.0, "opened": 1764000100.0,
                              "pinned": true, "reached": "/abs/as/a/page/named/it.xbf",
+                             "remote": {"https://cad.fun": {"id": "<document id>", "name": "plate.xbf", "revision": 2,
+                                                            "share": {"id": "<share id>",
+                                                                      "link": "https://cad.fun/s/<share id>"}}},
+                             "origin": {"link": "https://cad.fun/d/<document id>", "owned": true,
+                                        "id": "<document id>", "name": "plate.xbf"},
                              "shares": {"https://cad.fun": {"link": "https://cad.fun/<share id>",
                                                             "write": "<write secret>", "delete": "<delete secret>",
                                                             "expires": "2026-12-01T10:00:00Z"}},
                              "imported": "https://cad.fun/<share id>"}}}
 
 A project is a folder a person opened as one, keyed by ``ids.derived_id`` of its canonical ``root``. A file is
-a CAD file a page opened, a person pinned, a run wrote as a model's ``.xbf``, ``cad share`` shared or ``cad import``
+a CAD file a page opened, a person pinned, a run wrote as a model's ``.xbf``, ``cad push`` pushed or ``cad clone``
 wrote, keyed by ``ids.file_id`` of its canonical ``path``: ``created`` when the library first knew it, ``opened``
 once a page opened it, ``pinned`` only when true, ``reached`` only while a page named it by another path that still
-reaches it (a file in a linked folder); ``shares`` only while it is shared, by each share service's origin: the
-share's view link, its two keys (the secrets that write and delete it) and when it expires, which
-``cad._share.sharing`` keeps; ``imported`` only for a shared file an import wrote, the share's view link it came from,
-which then names it here. Nothing else is kept of a document: it is its file, and everything said of it is read
-from the file or worked out from its path. An entry goes with any write once its file is gone, unless it is pinned
+reaches it (a file in a linked folder); ``remote`` only once it is pushed, by each remote's origin: its file there
+(the document's id, the file's name and the revision last pushed) and, once shared, the share's id and link;
+``origin`` only for a file a clone wrote, the link it came from and whether the account owns it, with, of one it
+owns, its document's id and its file's name, which a push of it commits to again. ``cad._share.sharing`` keeps
+both. ``shares`` and ``imported`` are an earlier release's, still read: a share it made, by each share service's
+origin (the share's view link, its two keys and when it expires), while it is live, and the share's view link a
+file it imported came from, which then names it here. Nothing else is kept of a document: it is its file, and
+everything said of it is read from the file or worked out from its path. An entry goes with any write once its file is gone, unless it is pinned
 or a share of it is live: a pinned file comes back with its file. A share past its expiry goes from its entry as the library is written. The
 file is this user's alone to read or write (0600 where the system has modes), since it holds the shares' keys.
 
@@ -35,7 +43,7 @@ is the file's version now: a file that changed has no count and no picture until
 opens it, a run builds it), which replaces the note whole. Nothing is read to fill one. The cache folder
 deleted loses nothing that is not made again.
 
-Several processes write the library (the viewer, each CAD app's server, a command that shares or imports a
+Several processes write the library (the viewer, each CAD app's server, a command that pushes or clones a
 file, a worker), of this release and of others: a change (``Library.update``) is a read and a write under the state
 folder's one lock (``file_lock.state``, which a thread of this process holds once however many changes nest), the
 file read again under it, so no process's change undoes another's, and landed whole (``state.Folder.write``), so

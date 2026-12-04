@@ -11,6 +11,10 @@ cad run [uv run's options] SCRIPT.py | -m MODULE | -c CODE | COMMAND [ARGS...]
                                              integration declares (kicad-cli) with that integration,
                                              headless; a script that imports bpy with the blender
                                              integration, on Python 3.13, the one bpy is built for
+cad run --share [--no-source] [--yes] [uv run's options] SCRIPT.py [ARGS...]
+                                             the same run; once it exits 0, each .xbf its models made
+                                             pushed and shared (cad push --share), one line each naming
+                                             its link; a run that fails shares nothing (Sharing)
 cad run mujoco-studio --model scene.xml      MuJoCo Studio's web viewer on the model, reloaded as it
                                              changes: the person opens the URL it prints
 cad requirement [INTEGRATION ...] [--json]   the exact requirement a Python of a program's own installs
@@ -124,32 +128,35 @@ cad stop [--json]                            the viewer stopped and every worker
 cad server start [--port N] [--foreground]; cad server --rotate-token [--yes]
                                              the earlier spelling of cad viewer's start, kept; the page
                                              token replaced, asked first
-cad share FILE [--yes] [--no-source] [--json]
-                                             one file shared, by its canonical path: a model by its .xbf, with
-                                             its source (what its build record names, inside its project, of the
-                                             bytes it records, less what the project's ignore rules skip, each
-                                             listed before upload) unless --no-source; any other
-                                             file with the assets its viewing reads; uploaded by this process
-                                             for anyone with its link to open and download, 7 days from its last
-                                             share; a .py is refused; the first share on a computer is refused
-                                             without --yes, the person's yes (Sharing)
-cad share status|on|off [--json]             whether sharing is on and agreed, and the live shares; on, off
-cad share delete FILE|LINK [--yes] [--json]
-                                             the share of a file this computer shared, or of a delete link,
-                                             deleted from the service; asked first
 cad login [URL] [--wait] [--json]            sign in to the remote (cad.fun, or URL's origin, kept as the
                                              remote) by a code allowed in a browser; at a terminal or with
                                              --wait it waits, elsewhere it says the page and code and the
                                              next cad login finishes it (The account)
 cad logout [--json]                          the sign-in's refresh token revoked and the sign-in removed
                                              from this computer
-cad import LINK [FOLDER] [--json]            a share's files and source downloaded by this process into FOLDER
-                                             (./<name>; one that holds files is refused), every entry kept inside
-                                             it, the file it is of added to the library; a model's source only
-                                             where its .xbf's build record names it, byte for byte, else refused
-                                             whole; runs and builds nothing, and says the cad run that builds it
-                                             again and that it is its sharer's code; of a share this computer made,
-                                             where its file is, nothing downloaded (Importing)
+cad push FILE... [--name NAME] [--share] [--no-source] [--yes] [--json]
+                                             each file uploaded by this process to the account's remote,
+                                             its next revision where its name is there (its path under its
+                                             project, or --name): a model by its .xbf, with its source (what
+                                             its build record names, inside its project, of the bytes it
+                                             records, less what the project's ignore rules skip, each listed
+                                             before upload) unless --no-source; a STEP, STL, 3MF, GLB or DXF;
+                                             a script, a robot description and a KiCad file are refused;
+                                             --share makes its public link or moves it to this revision, the
+                                             first share on a computer refused without --yes, the person's
+                                             yes; needs a sign-in, failing signin_required naming cad login
+                                             without one (Sharing)
+cad clone LINK [FOLDER] [--json]             a share's, an own document's or an earlier share's files and
+                                             source (LINK a link, never a bare id), downloaded by this process
+                                             into FOLDER (./<name>; one that holds files is refused), every
+                                             entry kept inside it, the
+                                             file it is of added to the library with its link (and, of a
+                                             document the account owns, its name there, which a push of it
+                                             commits to again); a model's source only where its .xbf's build
+                                             record names it, byte for byte, else refused whole; runs and
+                                             builds nothing, and says the cad run that builds it again and
+                                             that it is its author's code; of a share this computer pushed,
+                                             where its file is, nothing downloaded (Cloning)
 ```
 
 The rule: `cad <verb> <file>`, the file's type by its suffix as the registry names it (`cad.registry.type_of`):
@@ -208,15 +215,17 @@ the help on stdout and exits 0, and does nothing else: it moves no earlier relea
 and says no telemetry notice. Nor does a command whose answer is JSON say the notice: it waits for a run a
 person reads, and nothing is sent by default until it is said.
 
-**Consent.** A command that destroys -- `cad server --rotate-token`, `cad share delete` -- says its plan first, what it removes, and then asks: at a terminal, `... (y/N)` on stderr, anything but `y` or `yes` changing
+**Consent.** A command that destroys -- `cad server --rotate-token` -- says its plan first, what it removes, and then asks: at a terminal, `... (y/N)` on stderr, anything but `y` or `yes` changing
 nothing (`declined`, exit 1); where no one can be asked (no terminal, `--json`, CI), it changes nothing
 without `-y`/`--yes`, failing `confirmation_required` (exit 2) with the exact command with `--yes`
 (`cad._cli.consent`). `--yes` answers that question and no other. `cad setup` asks nothing:
-installing is what was asked. `cad share`'s first share asks for its own yes, once a computer, by the same
-`--yes` (**Sharing**).
+installing is what was asked. The first share on a computer (`cad push --share`, `cad run --share`) asks for its
+own yes, once a computer, by the same `--yes` (**Sharing**).
 
-**The account** (`cad._account`, imported by `cad login`, `cad logout` and `cad status` alone). The remote is
-`CAD_REMOTE_URL` where it is an http(s) URL, else the `remote` setting `cad login URL` keeps (`cad/_state/remote.py`),
+**The account** (`cad._account`, imported by `cad login`, `cad logout`, `cad status`, `cad push` and `cad clone`
+alone). The remote is
+`CAD_REMOTE_URL` where it is an http(s) URL (`CAD_SHARE_URL`, its earlier name, read for one more minor release and
+said once on stderr when it is), else the `remote` setting `cad login URL` keeps (`cad/_state/remote.py`),
 else `https://cad.fun` (`services.remote_url()`). `cad login` signs in by the device flow (RFC 8628, client
 `cad-cli`, scopes `cad:read cad:build`): it says the page and the code; where a person can wait (a terminal, not
 `--json`, not CI; or `--wait`) it opens the page in a browser where there is a display and no SSH, and asks for the
@@ -229,11 +238,14 @@ command says which; `account.json` holds who is signed in either way, so knowing
 access token that expires within a minute, or that the remote refuses once, is refreshed under the state folder's
 lock and the rotated pair written back; a refused refresh removes the sign-in. `CAD_TOKEN`, a personal token, wins
 over anything kept and is never written or refreshed. A command that needs the account and has none fails
-`signin_required` (exit 2, `"userActionRequired": true`, `"next": ["cad login"]`); a refused `CAD_TOKEN` names the
+`signin_required` (exit 2, `"userActionRequired": true`, `"next": ["cad login"]`) and never signs in itself: only
+`cad login` starts the device flow; a refused `CAD_TOKEN` names the
 account page that makes a new one. `cad status` adds one line, `account   ada@example.com (GitHub) at
 https://cad.fun · free · builder 1.2 of 5 h this month · 34 MB of 1 GB`, or `not signed in to <remote> (cad login)`,
 or `usage not read (<why>)` after 2 s without an answer; `--json` adds `"account": {"remote", "signedIn", "id"?,
-"email"?, "via"?, "store": "keychain"|"file"|"env"|null, "usage": {"plan", "limits", "usage"}|null}`.
+"email"?, "via"?, "store": "keychain"|"file"|"env"|null, "usage": {"plan", "limits", "usage"}|null}`. A
+second line says sharing's setting (`sharing   on; the first share asks the person's yes (--yes)`, `... agreed to on
+this computer`, or `off on this computer`), and `--json` adds `"sharing": {"on", "agreed"}`.
 
 **The failure contract**, every command's alike (`cad._cli.errors`). A failure's class
 sets the exit status, the same with `--json` and without: 2 for the command line and its input -- a

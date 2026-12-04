@@ -11,7 +11,7 @@
 //   and the files beside a GLB it names, a `package.xml`), which the page's resolver resolves (`lib/urdf/loadRobot.js`,
 //   `lib/urdf/robotDescription.js`); they are found by resolving it here once. A description that does not resolve is
 //   refused as it opens, unless the set lists its files: then they are its files, and its view says why (a share's
-//   robot whose mesh `cad share` left out, which its manifest says: `leftOut`);
+//   robot whose mesh its share left out, which its manifest says: `leftOut`);
 // - a KiCad board or schematic (a `.kicad_pcb`, a `.kicad_sch`): the files of its project the page's reader plots
 //   (`lib/kicad/kicadDocument.js`): the board and the `.kicad_pro` beside it; the schematic's project file and every
 //   sheet of its hierarchy from the root, which is found as the reader finds it (`lib/kicad/projectFiles.js`).

@@ -268,12 +268,12 @@ plugin install` installs, is `latest`, the newest of all.
 - The share service (`cad.fun`, [apps/share](apps/share/README.md)): a way to read a
   share without its link, to replace or delete one without its secrets, to make it keep
   or log a link, a key or a secret, or to make its page fetch from another origin.
-- A share that `cad import` writes outside the folder it names, or whose files make a
+- A share that `cad clone` writes outside the folder it names, or whose files make a
   command later run in that folder, which the person did not choose to run, run code: a
   version control's folder (`.git` and the like, which `git status` reads) or a
-  repository's bare form is refused, whatever origin served it, and the import itself runs
+  repository's bare form is refused, whatever origin served it, and the clone itself runs
   and builds nothing. It writes only the assets of the share's kind (the same closed list
-  `cad share` sends by) and, beside a model's `.xbf`, the source its build record names,
+  `cad push` sends by) and, beside a model's `.xbf`, the source its build record names,
   each file byte for byte: a zip that holds anything else -- a file the record does not
   name or of other bytes than it holds, a hidden file or folder, a file Python, a loader or
   Windows runs without reading it as text (a name ending in `.pyc`, `.pyo`, `.so`, `.pyd`,
@@ -282,7 +282,7 @@ plugin install` installs, is `latest`, the newest of all.
   runs a program or a script of the current folder ahead of the one on `PATH` that `cad`,
   `uv` or `python` typed there means), a file Python runs at start-up
   (`sitecustomize.py`, `usercustomize.py`), an agent's instructions (`AGENTS.md`,
-  `CLAUDE.md` and the like) -- each name compared by one recipe of `cad share`'s, the
+  `CLAUDE.md` and the like) -- each name compared by one recipe of `cad push`'s, the
   service's and the page's too (its compatibility form, ASCII letters in any case) -- is
   refused whole, and nothing is written. Two paths one file where a system compares names
   without their case are refused too, by one key the sender, the service and the page use
@@ -294,12 +294,12 @@ plugin install` installs, is `latest`, the newest of all.
   which first installs what the script's header and the project's `pyproject.toml`,
   `uv.lock`, `uv.toml` or requirements name, from wherever they point (a package index, a
   URL; a packaged project built by its own build backend), before the model's code runs.
-  The import says so; and that the source matches the build record proves only that its
+  The clone says so; and that the source matches the build record proves only that its
   files are the ones a record, also written by whoever shared it, names: its code and those
   files are the person's to read before running anything there. Reading a build record never touches
   a path outside the folder it is judged against, and never reads anything but a regular
-  file: not on import, not in `cad inspect`, not in `cad share`.
-- A file that `cad share` uploads that the person did not choose to share: a share holds
+  file: not on clone, not in `cad inspect`, not in `cad push`.
+- A file that `cad push` uploads that the person did not choose to publish: a push holds
   the file and the assets its viewing reads, by one closed list per kind of document,
   whatever a project or a reference in a file names; and, of a model, unless the person says
   `--no-source`, its source: exactly what made it, each file its `.xbf`'s build record names
@@ -315,19 +315,20 @@ plugin install` installs, is `latest`, the newest of all.
   the index holds goes, as `git ls-files` lists it; a system configuration git keeps
   elsewhere, such as Git for Windows' beside the program, is not read), a hidden file, a
   file of more than one name, two files one where a system compares names without their
-  case (both), and a name an import refuses (a file a loader or Windows runs unread among
+  case (both), and a name a clone refuses (a file a loader or Windows runs unread among
   them, left out and said). A file of git's those rules come from that cannot be
   read sends no source at all. A record names any path it likes: one outside the project is
   never read, so an `.xbf` from elsewhere can send no file but one whose bytes its maker
   already knew. Each file of the source is listed before anything is uploaded, on every
-  share. Each file is judged as the file it would read: through a link (or a folder reached
+  push. Each file is judged as the file it would read: through a link (or a folder reached
   through one) only to a file inside the project that is itself on the list (a source file
   never through a link), read once, never waiting on a pipe or reading a device, and sent as
   the bytes it was judged by or not at all. The list is of names and kinds: a file of a
   listed suffix whose contents are a script is not looked into, and is written as that
-  kind's file. A share made again with `--no-source` holds no source from then on, but the
-  service keeps the packs of the commit it replaced for one commit more, for a page or a
-  zip still reading it; `cad share delete` removes everything at once.
+  kind's file. A share pins one revision; shared with `--no-source` its readers get no source
+  from then on, and pushed and shared again it moves to the new revision, the one it pinned
+  going within a day once nothing pins it. Deleting the file removes every revision and share
+  of it at once.
 
 Out of scope: what someone who already has your token, a link or
 your session cookie, or already runs code as you, can do; and effects on your

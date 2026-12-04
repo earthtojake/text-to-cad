@@ -182,7 +182,7 @@ restarting an engine you own, then rerunning the launcher. Vite handles client H
 A share service keeps a document's files sealed, as a manifest and the packs they lie in (a model's `.xbf`; a file
 document's file and what it draws from, a robot's meshes or a KiCad project's design files), beside them, where it
 travels with them, the source that made it, which the page never reads; it serves both as a zip (`/<id>.zip`, what
-`cad import` downloads), and serves this same built client, its `index.html` at `/<id>`
+`cad clone` downloads), and serves this same built client, its `index.html` at `/<id>`
 and its files beside it (the build's asset URLs are relative, so `./assets/…` resolves to `/assets/…` from
 `/<id>`; for the same reason the engine serves the page at `/` and `/<id>` alone, and an address below the root,
 `/a/b`, is a plain 404, not a page whose scripts are not there). `main.tsx` chooses the share mode first, at start-up, from the address alone (`readShareAddress`,
@@ -369,13 +369,9 @@ on Linux and Windows. Compare a baseline and a refactor on the same backend.
 
 From the repository root, `scripts/test/test-viewer-browser.sh` exercises the
 bundled client's format and camera contracts through the real backend, with fresh
-temporary fixtures and a private server/cache, then, with that engine stopped, the model
-`cad share` shared by its `.xbf`, then shared again unchanged by its id (the same link, no file sent again) and
-imported (its `.xbf` alone, byte for byte), opened from the share service's own Worker under its content security policy (the model on screen, a face's
-facts from its table, no Parameters tab, its packs served immutable, no request for `/api/`; an unknown id
-gone; deleted, then gone; with no request off the origin and the secret in the DELETE's header alone); it runs
-exactly what CI runs (picking and kinematics run on every PR in the `packages/ui` browser specs).
-`--only format|camera|prompt|share` runs one gate, and `--out /tmp/viewer-review` retains
+temporary fixtures and a private server/cache; it runs exactly what CI runs (picking and kinematics run on every PR
+in the `packages/ui` browser specs).
+`--only format|camera|prompt` runs one gate, and `--out /tmp/viewer-review` retains
 screenshots and bounded failure diagnostics; the runner cleans up its project and
 processes on exit.
 

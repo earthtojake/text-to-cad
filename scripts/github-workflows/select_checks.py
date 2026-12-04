@@ -222,8 +222,6 @@ RULES: tuple[Rule, ...] = (
     # ...and its copy of the verb tools' catalogue, held to the commands' parsers by the catalogue's own test.
     Rule(("apps/hosted/src/mcp/tools.generated.json",),
          select(packages=[f"{PACKAGES_SUITE}/cad/mcp/test_catalog.py"])),
-    # ...but viewer-e2e's share gate opens a share from the Worker itself, through its local runner.
-    Rule(("apps/share/src/worker.mjs", "apps/share/src/local.mjs", "apps/share/serve.mjs"), select(flags=["web_viewer"])),
     # js-core, beside docs: check-dependencies.mjs walks every app's source, and the web and mcp
     # jobs run it for theirs.
     Rule(("apps/docs/**",), select(flags=["docs", "core_js"])),
