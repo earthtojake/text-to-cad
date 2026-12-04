@@ -644,6 +644,7 @@ class GlbTest(_Folder):
         import inspect
         from unittest import mock
 
+        from cad._engine import export
         from cad._engine.export import animation, glb, keys, motion, stl, translate
         from cad._engine.export import mesh as placing
 
@@ -652,8 +653,11 @@ class GlbTest(_Folder):
         translate(self.xbf, None, out)
         refused = mock.Mock(side_effect=AssertionError("BLAS or LAPACK in a GLB's arithmetic"))
         again = self.folder / "again.glb"
+        # The kernel's writer, which an export at its own tolerance or one libcad does not write reaches; the first
+        # file is libcad's (``export._by_libcad``).
         with mock.patch.multiple(np, dot=refused, matmul=refused, einsum=refused, inner=refused, vdot=refused), \
-                mock.patch.multiple(np.linalg, inv=refused, norm=refused, solve=refused):
+                mock.patch.multiple(np.linalg, inv=refused, norm=refused, solve=refused), \
+                mock.patch.object(export, "_by_libcad", return_value=None):
             translate(self.xbf, None, again)
         self.assertEqual(again.read_bytes(), out.read_bytes())
         self.assertFalse(refused.called)

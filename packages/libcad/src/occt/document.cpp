@@ -906,7 +906,9 @@ gp_Trsf canonical_placement(const gp_Trsf& read) {
   gp_Trsf made = read_of(v);
   // A reader's placement is not one whose numbers, written, are those it was made of: the kernel's reader of a file
   // that holds it makes another. Read again from what it writes until what it writes stays, the placement the
-  // kernel's reader makes of that file is this one (a read or two moves it by a last bit; then it stays).
+  // kernel's reader makes of that file is this one (a read or two moves it by a last bit; then it stays). Some never
+  // stay, a last bit moving back and forth at every read: after eight reads the placement is the one read last, and
+  // the kernel's reader of the file makes the other (core.hpp).
   double again[12];
   for (int reads = 0; reads < 8; ++reads) {
     written(made, again);

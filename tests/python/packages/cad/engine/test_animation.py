@@ -557,6 +557,7 @@ class GlbTest(_Folder):
         (``mechanism.LinkWorlds``, made once per animation): no frame is read or inverted again per sample."""
         from unittest import mock
 
+        from cad._engine import export
         from cad._engine.export import translate
 
         self.channels()
@@ -573,7 +574,9 @@ class GlbTest(_Folder):
                 return super().__call__(values)
 
         out = self.folder / "again.glb"
-        with mock.patch.object(mechanism, "LinkWorlds", Counted):
+        # The kernel's GLB writer, which bakes in Python: libcad writes the GLB at the engine's mesh (``_by_libcad``).
+        with mock.patch.object(mechanism, "LinkWorlds", Counted), \
+                mock.patch.object(export, "_by_libcad", return_value=None):
             translate(self.folder / "XBF/channels.xbf", None, out)
         self.assertEqual(out.read_bytes(), (self.folder / "channels.glb").read_bytes())
         self.assertEqual(len(made), 1, "one animation with a pose: its frames worked out once")
@@ -700,6 +703,7 @@ class GlbTest(_Folder):
         it names; the same document writes the same bytes."""
         from unittest import mock
 
+        from cad._engine import export
         from cad._engine.export import translate
 
         self.build(FIDELITY, "fidelity")
@@ -712,7 +716,8 @@ class GlbTest(_Folder):
             return found
 
         out = self.folder / "fidelity-again.glb"
-        with mock.patch.object(keys, "linear", spy):
+        # The kernel's GLB writer, which bakes in Python: libcad writes the GLB at the engine's mesh (``_by_libcad``).
+        with mock.patch.object(keys, "linear", spy), mock.patch.object(export, "_by_libcad", return_value=None):
             translate(self.folder / "XBF/fidelity.xbf", None, out)
         self.assertEqual(out.read_bytes(), (self.folder / "fidelity.glb").read_bytes(),
                          "the same document writes the same bytes")

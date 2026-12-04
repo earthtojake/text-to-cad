@@ -47,12 +47,20 @@ changed or new one fails in one line naming the folder and its mode.
   destinations, nor their folder. A failure only writing can meet (the disk, OCCT's STEP writer) fails
   once some are written: the earlier files stay, and the error says which were written and which not
   (`export.ExportIncomplete`, told by its cause's type), an export that failed (exit 1), never a
-  refusal. An export runs in the calling process, which reads the file: a STEP, an STL, a 3MF or a
-  GLB of an `.xbf` or a STEP at the default mesh, and nothing drawn, is written by libcad there
-  (`api._by_occt`: the same bytes as the kernel's writers); every other export by the kernel's
-  writers (`worker._export`) -- in the calling process where it holds the kernel, else in a process
-  of the kernel's environment (`api._by_kernel`, `cad._internal.operation`'s `export` job: for the
-  `cad` command, the installation's base).
+  refusal. An export runs in the calling process, which reads the file. A STEP, an STL, a 3MF or a
+  GLB of a document at the engine's mesh is libcad's, whoever asks for it (`cad._libcad`'s
+  `Document.export`, from the document's bytes): `cad export` of an `.xbf` or a STEP, nothing
+  drawn, writes it there (`api._by_occt`), and the engine's own export writes it so too
+  (`export.prepare`, `export._by_libcad`: a build's declared files, `cad.export` of a shape, an
+  export by `worker._export`), so a declared `@glb` and `cad export` of its `.xbf` are the same bytes.
+  The kernel's writers write those kinds only at an export's own tolerance or angle, for an `xbf/9`
+  that could not be converted in place (libcad reads it as it is, the kernel as its upgrade), and
+  where libcad does not load; their placements and points are the kernel's read of the file, which
+  differs from libcad's canonical ones in last bits wherever a read moves a number that never comes
+  to rest (256 of a 43 MB model's 2,465 placements). Every other export is the kernel's writers'
+  (`worker._export`) -- in the calling process where it holds the kernel, else in a process of the
+  kernel's environment (`api._by_kernel`, `cad._internal.operation`'s `export` job: for the `cad`
+  command, the installation's base).
 - **A mesh file is a source of the other mesh kinds**: `cad export part.stl part.3mf`, any
   pair of GLB, STL and 3MF either way. libcad's core converts it whole (`cad._libcad.convert`, from
   `export.prepare`): it reads the file as a document of its own kind -- triangles, with the parts,
@@ -98,10 +106,10 @@ changed or new one fails in one line naming the folder and its mode.
   its shape and placement datum, so a prototype placed alike under two parents (a left and a
   right arm's shared parts) is placed apart while it is written and set back after. A part of
   several solids is styled solid by solid, as AP242 styles representation items: the engine's
-  readers take one colour over every face as the part's. A build's document is written as its
-  xbf reads back (its xbf's bytes read, in memory), and the xbf holds each part and placement in
-  its canonical form, which no read moves. So the same document is the same STEP in any process on
-  any day, a build's or a cold read's of its xbf.
+  readers take one colour over every face as the part's. libcad writes it from the document's xbf
+  bytes (a build's held in memory, or the file), each part read from its canonical bytes and each
+  placement its canonical one (`settle`, [packages/libcad](../../packages/libcad/README.md)), so the
+  same document is the same STEP in any process on any day, a build's or a cold read's of its xbf.
 - **GLB**: one mesh per prototype (indexed in 16 bits up to 65,535 vertices, in 32 past them), the
   document's tree as nodes under one root named by the document, which turns its Z-up millimetres
   into glTF's Y-up metres: a node per sub-assembly, its components under it, each placed in its

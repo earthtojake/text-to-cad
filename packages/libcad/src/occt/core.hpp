@@ -259,9 +259,11 @@ constexpr int CANONICAL_FORMAT = 10;
 bool canonical_writer(const std::string& record);
 // The placement a document of the canonical rule holds for one a reader made of twelve numbers: its numbers as the
 // kernel writes a location's datum, made canonical (base/canonical.hpp), and made a placement again as a reader
-// makes one, then read again from the numbers the kernel writes of it until they are the ones it was read from: so
-// the kernel's own reader makes of a file the placement this one holds. The same for a datum of a file and one of a
-// description, so both place a part by the same bits.
+// makes one, then read again from the numbers the kernel writes of it until they are the ones it was read from, at
+// most eight times: so the kernel's own reader makes of a file the placement this one holds wherever the reads come
+// to rest. Some never do (each read moves a last bit back and forth), and of a file holding one the kernel's reader
+// makes another placement than this; a document's exports are libcad's for that (cad's export._by_libcad). The same
+// for a datum of a file and one of a description, so both place a part by the same bits.
 gp_Trsf canonical_placement(const gp_Trsf& read);
 // A location made again of the canonical placements of its datums, composed as a reader composes them (the next ones
 // times the first to its power); each datum made once, so locations that share one still do.

@@ -34,12 +34,14 @@ usage's placement, and tells placements apart by their datum: a prototype placed
 parents is placed apart for the transfer and set back after (``_usages_apart``), the same numbers
 written, so no usage takes another's name or colour (juno's arms: 29 of 391 usages misnamed).
 
-A build's document is written as its xbf reads back (``build.held_source``): reading a document sets each
-placement from its matrix, which moves it by a last bit (``mesh.shape_bytes``), so the STEP of
-the document in a build's memory and of the same document read from its xbf, in any process,
-differ in the last digits of placements near zero (2,430 DIRECTION and CARTESIAN_POINT records
-of juno's 309,303, the sign of a zero among them). A build's document is its saved bytes read
-in memory, and its STEP is that document's.
+libcad writes every STEP of a document it reads (``export._by_libcad``), libcad's ``step.cpp`` settling
+the bytes as this module does; this writer writes one only where libcad does not: where it does not load,
+or of an ``xbf/9`` that could not be converted in place. It writes the document as its bytes read back
+(``build.held_source``, ``document.load``): reading a document sets each placement and each location and
+direction in a part from its numbers, which moves some by a last bit at every read, never to rest
+(``mesh.shape_bytes``), where libcad writes each part read from its canonical bytes and each placement
+its canonical one; so this file and libcad's of the same document can differ in the last digits of
+those numbers (a 43 MB model: 1,850 CARTESIAN_POINT and 6,926 DIRECTION records, a zero among them).
 """
 
 from __future__ import annotations

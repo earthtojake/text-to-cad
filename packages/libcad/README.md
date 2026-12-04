@@ -63,7 +63,8 @@ text of the file it names (`src/base/text.hpp`).
 
 What the browser must compute, and what cad's server reads of a kernel file, belongs here. In cad's Python, as now:
 building and rebuilding models (build123d), writing the `.xbf`, the server and its caches, sharing, the command line,
-every check, every integration (KiCad, MuJoCo, FEA, DFM), the exports `cad export` writes but a mesh file's, and a still's scene (what
+every check, every integration (KiCad, MuJoCo, FEA, DFM), every export but a STEP, an STL, a 3MF or a GLB at the engine's
+mesh and a mesh file's (an `.xbf`, a DXF, a robot description, a mesh at its own tolerance or angle), and a still's scene (what
 it draws, from where, in what light: `cad_render` draws it); a model's worker reads and meshes with
 the kernel it holds.
 

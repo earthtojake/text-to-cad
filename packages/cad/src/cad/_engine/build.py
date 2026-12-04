@@ -960,7 +960,9 @@ def _write(model: Any, plan: list, tree: Any, signature: tuple, report: dict[str
 
     def source() -> Any:
         if not sources:
-            sources.append(held_source(data, model.name))
+            from cad._engine.export import Held
+
+            sources.append(Held(data, model.name))  # read by the kernel only for a file libcad does not write
         return sources[0]
 
     _outputs(plan, report, log, lambda path: document.write_bytes(path, data, made_from), source, kept=True)
@@ -1016,8 +1018,16 @@ def _taken_outputs(model: Any, report: dict[str, Any], log: Callable[[str], None
     name = f"{model.script}::{model.name}"
     written = _WRITTEN[name]
     data = written.xbf if written.xbf is not None else written.data or b""
-    _outputs(plan, report, log, lambda path: document.write_bytes(path, data, written.tree),
-             lambda: held(model.script, model.name))
+    held_bytes: list[Any] = []
+
+    def source() -> Any:
+        if not held_bytes:
+            from cad._engine.export import Held
+
+            held_bytes.append(Held(written.data if written.data is not None else written.made, model.name))
+        return held_bytes[0]
+
+    _outputs(plan, report, log, lambda path: document.write_bytes(path, data, written.tree), source)
 
 
 def handed(xbf: str | os.PathLike) -> tuple[bytes, list[str], str | None, int] | None:
@@ -1097,14 +1107,19 @@ def _read_held(payload: bytes, name: str, path: str | None = None) -> Any:
 
     from cad._engine import document, export
 
-    stem = "".join(c if c.isalnum() or c in "-_." else "_" for c in name).strip(".") or "document"
-    loaded = document.Loaded(Path(tempfile.gettempdir()) / f"{stem}.xbf", document.read_bytes(payload, path))
+    loaded = document.Loaded(Path(tempfile.gettempdir()) / f"{held_stem(name)}.xbf", document.read_bytes(payload, path))
     structure = {**loaded.structure(), "path": ""}
     return export.Source(structure, {p.key: p.shape for p in loaded.prototypes},
                          xcaf=loaded.doc, world=lambda occurrence: loaded.worlds.get(occurrence),
                          local=lambda occurrence: loaded.locals.get(occurrence),
                          mechanism=loaded.mechanism, foreign=False, path=None, animations=loaded.animations,
-                         loaded=loaded)
+                         loaded=loaded, data=payload)
+
+
+def held_stem(name: str) -> str:
+    """The stem a document held as bytes is read under (``_read_held``): ``name`` as a file's stem, where a document
+    whose file does not name it (an unnamed root, several roots) takes its name from."""
+    return "".join(c if c.isalnum() or c in "-_." else "_" for c in name).strip(".") or "document"
 
 
 def _statuses(run: Any, name: str) -> dict[str, str]:

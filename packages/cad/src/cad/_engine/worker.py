@@ -516,7 +516,11 @@ def _export(request: dict[str, Any], log: Callable[[str], None]) -> dict[str, An
         path = Path(source_spec["path"])
         clock = time.perf_counter()
         say("read", detail=path.name)
-        source = export.Source.read(path)
+        if (not request.get("draw") and tolerance is None and angle is None and path.suffix.lower() in export.SOURCES
+                and all(export.kind_of(target) in export.LIBCAD for target in request["destinations"])):
+            source = export.Held.file(path)  # every file libcad's: read by libcad as it writes them, not by the kernel
+        else:
+            source = export.Source.read(path)
         log(f"read {path.name} in {time.perf_counter() - clock:.2f}s")
     if source.path is not None:
         for destination in request["destinations"]:  # every one, before anything is written

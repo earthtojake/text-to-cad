@@ -9,6 +9,13 @@ file (``.glb``, ``.stl``, ``.3mf``), which libcad's core writes as another with 
 derived file a decorator declares and a file ``cad export`` asks for are the same
 call, so the same document writes the same bytes.
 
+A STEP, an STL, a 3MF or a GLB of a document at the engine's mesh is libcad's (``_by_libcad``:
+``cad._libcad.Document.export`` of the document's bytes, its parts given the meshes below), as ``cad export``
+writes one (``api._by_occt``), so a declared file and ``cad export`` of its xbf are the same bytes. The
+kernel's writers of those kinds write an export at its own tolerance or angle, one of an ``xbf/9`` left as it
+is (libcad reads it as it is, the kernel as its upgrade), and any where libcad does not load: placed as the
+kernel reads the file, which can differ from libcad's canonical placements in last bits.
+
 A GLB, an STL or a 3MF is meshed at the engine's one tolerance, the viewer's, from the one mesh
 cache, unless the export gives its own (``tolerance``: a ceiling on the linear deflection in
 millimetres, for a print whose fits are finer than a quarter per cent of the part, or a picture whose
@@ -66,15 +73,15 @@ import contextlib
 import contextvars
 import importlib
 import threading
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable
 
 from cad._engine.atomic_replace import put
 
-__all__ = ["KINDS", "MAX_ANGLE", "MIN_ANGLE", "MIN_TOLERANCE", "ROBOTS", "TOLERANT", "ExportIncomplete",
-           "ExportRefused", "ExportWarning", "Kind", "Prepared", "Source", "View", "angle_of", "described", "kind_of",
-           "note", "prepare", "refused", "tolerance_of", "translate", "within", "zero_of"]
+__all__ = ["KINDS", "LIBCAD", "MAX_ANGLE", "MIN_ANGLE", "MIN_TOLERANCE", "ROBOTS", "TOLERANT", "ExportIncomplete",
+           "ExportRefused", "ExportWarning", "Held", "Kind", "Prepared", "Source", "View", "angle_of", "described",
+           "kind_of", "note", "prepare", "refused", "told_meshed", "tolerance_of", "translate", "within", "zero_of"]
 
 
 class ExportRefused(ValueError):
@@ -307,8 +314,12 @@ class Source:
                  foreign: bool = False, path: Path | None = None, animations: Any = None,
                  meshes: dict[str, Any] | None = None, mesh: str | None = None,
                  local: Callable[[tuple[int, ...]], Any] | None = None,
-                 local_placements: dict[tuple[int, ...], Any] | None = None, loaded: Any = None) -> None:
+                 local_placements: dict[tuple[int, ...], Any] | None = None, loaded: Any = None,
+                 data: bytes | None = None) -> None:
         self.structure = structure
+        # The bytes the document was read from where they are held in memory (``build.held_source``): what libcad
+        # reads to write it (``_by_libcad``); a file's are its file's.
+        self.data = data
         # The document as its reader read it (``document.Loaded``), where it was read -- a file's, a held
         # document's bytes -- which a manufacturing check measures as it is (``_dfm_brep.of_source``);
         # None for a build's own document, measured from its shapes.
@@ -550,6 +561,40 @@ _NODES = "_cad_nodes"
 _DRIVES = "_cad_drives"  # and the joints' limits an assembly above it holds
 
 
+@dataclass
+class Held:
+    """A document's bytes, named as the document is: held in memory (a build's, a shape's handed over), or a file's
+    (``path``, an ``.xbf``'s or a STEP's, read once). The kernel reads them (``source``: ``build.held_source``, or
+    ``Source.read`` of the file) only for an export libcad does not write (``_by_libcad``)."""
+
+    data: bytes
+    name: str
+    origin: dict[str, Any] | None = None
+    path: Path | None = None
+    _source: Source | None = None
+    _opened: Any = None  # libcad's document of the bytes and its structure, once read (``_libcad_document``)
+
+    @classmethod
+    def file(cls, path: Any) -> "Held":
+        """The bytes of the document at ``path`` (an ``.xbf`` or a STEP)."""
+        path = Path(path)
+        if not path.is_file():
+            raise ExportRefused(f"no document {path}")
+        return cls(path.read_bytes(), path.stem, path=path)
+
+    def source(self) -> Source:
+        """The document read by the kernel, as a ``Source``, once: a file's as a file is read (``Source.read``, an
+        ``.xbf`` of the format before converted in place), bytes held in memory as such (``build.held_source``)."""
+        if self._source is None:
+            if self.path is not None:
+                self._source = Source.read(self.path)
+            else:
+                from cad._engine.build import held_source
+
+                self._source = held_source(self.data, self.name, origin=self.origin)
+        return self._source
+
+
 def structure_of(tree: Any, path: Path | None) -> dict[str, Any]:
     """The structure of a build's tree (``document.tree_structure``), made once per tree and path."""
     from cad._engine import document
@@ -654,6 +699,7 @@ class Prepared:
     drawn: Callable[[Path], None] | None
     heard: list[str]
     summaries: list[dict[str, Any]]
+    said: list[str] = field(default_factory=list)  # lines told as they are (libcad's file: ``_by_libcad``)
 
     def land(self, told: Callable[[str], None] | None = None,
              summary: Callable[[dict[str, Any]], None] | None = None) -> int:
@@ -678,6 +724,9 @@ class Prepared:
                 import warnings
 
                 warnings.warn(f"{path.name}: {text}", ExportWarning, stacklevel=3)
+        for line in self.said:
+            if told is not None:
+                told(line)
         if told is not None and view is not None:
             for name, faces in (view.unmeshed or {}).items():
                 told(f"{path.name}: {faces} face{'s' if faces != 1 else ''} of {name} left without triangles "
@@ -706,11 +755,20 @@ def prepare(document: Any, kind: str | None, path: Any, tolerance: float | None 
     tolerance = tolerance_of(tolerance, [path])
     angle = angle_of(angle, [path])
     zero = zero_of(zero, [path])
-    if not isinstance(document, Source):
+    if not isinstance(document, (Source, Held)):
         why = refused(document, path)
         if why:
             raise ExportRefused(why)
-    source = document if isinstance(document, Source) else Source.read(document)
+    if kind in LIBCAD and tolerance is None and angle is None:
+        written = _by_libcad(document, kind, path)
+        if written is not None:
+            return written
+    source = document if isinstance(document, Source) else document.source() if isinstance(document, Held) \
+        else Source.read(document)
+    if kind in LIBCAD and tolerance is None and angle is None and not isinstance(document, Source):
+        written = _by_libcad(source, kind, path)  # a file of the format before, converted by its read
+        if written is not None:
+            return written
     why = refused(source.path, path) if source.mesh and source.path is not None else None
     if why:
         raise ExportRefused(why)
@@ -729,6 +787,131 @@ def prepare(document: Any, kind: str | None, path: Any, tolerance: float | None 
     with _hearing(heard, summaries):
         drawn = KINDS[kind].rendered(view)
     return Prepared(path, kind, view, tolerance, angle, drawn, heard, summaries)
+
+
+# What libcad writes of a document it reads (``cad._libcad.Document.export``), by the export's kind: its own name for
+# each. Every export of these kinds at the engine's mesh is libcad's (``_by_libcad``).
+LIBCAD = {"step": "step", "stl": "stl", "threemf": "3mf", "glb": "glb"}
+
+
+def _by_libcad(document: Any, kind: str, path: Path) -> Prepared | None:
+    """``document`` written as ``kind`` at the engine's mesh by libcad (``cad._libcad.Document.export``), as ``cad
+    export`` writes a file (``api._by_occt``), so a declared file, a shape's export and a file's are the same bytes:
+    its bytes made now, a refusal said before anything is written. Its parts are meshed as the kernel's writers mesh
+    them (``mesh.meshes``: this process's mesh cache, libcad's meshes on threads) and given to the document; what
+    the kernel's export says of the file (faces left without triangles, texture maps left out) is said of it. None
+    where libcad does not write it: a mesh file's source, bytes of a format libcad reads otherwise than the kernel
+    (``_libcad_document``), a library that does not load -- the kernel's writers'."""
+    import cad._libcad
+
+    found = _libcad_document(document)
+    if found is None:
+        return None
+    opened, structure = found
+    if kind != "step":
+        _give_meshes(opened, structure)
+    try:
+        made = opened.export(LIBCAD[kind])
+    except cad._libcad.Unavailable:
+        return None
+    except cad._libcad.Refused as error:  # a motion that does not settle, in libcad's words
+        raise ExportRefused(str(error)) from None
+    said: list[str] = []
+    if kind != "step":
+        told_meshed(opened, structure, path, kind in LOOKS, said.append)
+    return Prepared(path, kind, None, None, None, lambda target: Path(target).write_bytes(made), [], [], said)
+
+
+def _libcad_document(document: Any) -> tuple[Any, dict[str, Any]] | None:
+    """libcad's read of ``document`` (a ``Held``, a ``Source``, or the path of an ``.xbf`` or a STEP) and its structure,
+    a held document's read once; None for a document of no such bytes, or of an ``.xbf`` of the format before
+    (``previous.EARLIER``), which libcad reads as it is and the kernel as its upgrade (``document.upgraded``), or where
+    libcad does not read it here."""
+    import json
+
+    import cad._libcad
+
+    if isinstance(document, Held) and document._opened is not None:
+        return document._opened
+    if cad._libcad.unavailable() is not None:
+        return None
+    if isinstance(document, Held):
+        from cad._engine.build import held_stem
+
+        data, stem = document.data, document.path.stem if document.path is not None else held_stem(document.name)
+        form = "step" if document.path is not None and document.path.suffix.lower() != ".xbf" else "xbf"
+    elif isinstance(document, Source) and document.data is not None:
+        data, form, stem = document.data, "xbf", document.loaded.path.stem if document.loaded else document.name
+    else:
+        path = document.path if isinstance(document, Source) else Path(document)
+        if (isinstance(document, Source) and document.mesh) or path is None or path.suffix.lower() not in SOURCES:
+            return None
+        try:
+            data = path.read_bytes()
+        except OSError:
+            return None
+        form, stem = "xbf" if path.suffix.lower() == ".xbf" else "step", path.stem
+    if form == "xbf":
+        from cad._engine import previous
+        from cad._engine.document import written_format
+
+        if written_format(previous._head(data[:previous._HEAD_BYTES])[0]) not in (None, previous.FORMAT):
+            return None
+    try:
+        opened = cad._libcad.open(data, format=form, stem=stem)
+        found = opened, json.loads(opened.structure())
+    except cad._libcad.Refused:  # bytes libcad refuses: the kernel reads them, and says what of them
+        return None
+    if isinstance(document, Held):
+        document._opened = found
+    return found
+
+
+def _give_meshes(opened: Any, structure: dict[str, Any]) -> None:
+    """Each part of libcad's document given its mesh at the engine's tolerance as the kernel's writers mesh it
+    (``mesh.meshes``): from this process's mesh cache, else meshed by libcad on threads and kept there."""
+    import json
+
+    from cad._engine.render.stills import mesh_parts
+    from cad._engine.serve import MESHES
+
+    prototypes = structure.get("prototypes") or []
+    keys = {prototype["index"]: prototype["key"] for prototype in prototypes}
+    held: dict[str, tuple[bytes, dict[str, str]]] = {}
+    lacking: dict[str, int] = {}
+    for index, key in keys.items():
+        data = MESHES.get(key)
+        if data is not None:
+            held[key] = (data, {str(ordinal): said for ordinal, said in (MESHES.unmeshed(key) or {}).items()})
+        else:
+            lacking.setdefault(key, index)
+    meshed = mesh_parts(None, {key: opened.shape_bytes(index) for key, index in lacking.items()})
+    for key, (data, unmeshed) in meshed.items():
+        MESHES.put(key, data, {int(ordinal): said for ordinal, said in unmeshed.items()})
+        held[key] = (data, unmeshed)
+    for index, key in keys.items():
+        data, unmeshed = held[key]
+        opened.give_mesh(index, data, json.dumps(unmeshed))
+
+
+def told_meshed(document: Any, structure: dict[str, Any], target: Path, looks: bool,
+                told: Callable[[str], None]) -> None:
+    """What the kernel's export says of a meshed file libcad wrote (``Prepared.land``): each part's faces left without
+    triangles, and, of a file of looks, each part whose texture maps are left out."""
+    import json
+
+    for prototype in structure.get("prototypes") or []:
+        faces = len(json.loads(document.unmeshed(prototype["index"])) or {})
+        if faces:
+            told(f"{target.name}: {faces} face{'s' if faces != 1 else ''} of {prototype.get('name')} left without "
+                 f"triangles meshing to within {within(None, None)}")
+    if looks:
+        from cad._engine.document import untextured_said
+
+        for prototype in structure.get("prototypes") or []:
+            if prototype.get("untextured"):
+                told(f"{target.name}: " + untextured_said(prototype.get("name") or prototype["key"],
+                                                          prototype["untextured"], "written"))
 
 
 def _converted(source: Path, kind: str) -> Callable[[Path], None]:

@@ -314,14 +314,14 @@ def write_shape(shape: Any, kind: str, out: Any, name: Any, frame: Any = None, t
     process, as a declared file is (``export.translate`` of the shape's document: ``_handed_bytes``), at ``out``, else
     ``<name>`` and the kind's suffix, relative to the calling script's folder, or the working folder (``_beside``). No
     ``.xbf``, no record, nothing of the engine's: the path written."""
-    from cad._engine import build, export
+    from cad._engine import export
     from cad._engine.model import SUFFIXES
 
     if out is None and not name:
         raise TypeError(f"cad.export(shape, 'part{SUFFIXES[kind]}'): a file of a shape takes its path")
     path = _beside(frame, out if out is not None else name + SUFFIXES[kind])
     label = name or path.stem
-    export.translate(build.held_source(_handed_bytes(shape, label, None), label), kind, path, tolerance, None, angle)
+    export.translate(export.Held(_handed_bytes(shape, label, None), label), kind, path, tolerance, None, angle)
     return path
 
 
@@ -730,7 +730,8 @@ def _exported(order: dict[str, Any], spec: dict[str, Any], shown: Callable[[str]
     """An ``export`` request (``worker._export``'s) answered by this process, reading the file: a document named by
     its handle or its id is its file (``_file_of``), read as it is and never built. A STEP, an STL, a 3MF or a GLB of
     an ``.xbf`` or a STEP at the default mesh, and nothing drawn, is written by libcad in this process
-    (``_by_occt``), the same bytes as the kernel writes; every other export by the kernel's writers -- in this process
+    (``_by_occt``), the bytes the engine's own export of the document writes by libcad too (``export._by_libcad``);
+    every other export by the kernel's writers -- in this process
     where it holds the kernel (or needs none: a mesh file's), else in a process of the kernel's environment
     (``_by_kernel``: for the ``cad`` command, the installation's base). A still (an order with ``draw``) is of a
     document that is no file. Its progress frames go to ``progress`` where one is given (``progress.py``)."""
@@ -833,8 +834,11 @@ def kernel_python() -> str:
 
 def _by_occt(order: dict[str, Any], shown: Callable[[str], None],
              progress: Callable[[dict], None] | None) -> dict | None:
-    """An export of a file libcad writes as the kernel's writers do (``cad._libcad.Document.export``): an ``.xbf``'s or
-    a STEP's, to STEP, STL, 3MF or GLB, at the default mesh, nothing drawn: read once and written by the file's reader
+    """An export of a file libcad writes (``cad._libcad.Document.export``): an ``.xbf``'s or a STEP's, to STEP, STL, 3MF
+    or GLB, at the default mesh, nothing drawn. Every export of a document at that mesh is libcad's, the engine's own
+    too (``export._by_libcad``: a build's declared files, ``cad.export`` of a shape, ``worker._export``), so these are
+    their bytes; the kernel's writers place parts as the kernel reads the file, which can differ from libcad's
+    canonical placements and points in last bits. Read once and written by the file's reader
     (``readers.export``: else by the same component here, ``occt_exports``), which answers the bytes; each destination
     landed here whole and only where its bytes differ (``atomic_replace.put``). What each file's writer says of it is
     said as the kernel's export says it (``export.Prepared.land``). None for any other export, or where libcad does
@@ -884,17 +888,17 @@ def _by_occt(order: dict[str, Any], shown: Callable[[str], None],
 def occt_exports(path: Path, destinations: list[Path], tell: Callable[..., None] | None = None,
                  document: Any = None) -> list[tuple[bytes, dict[str, Any]]]:
     """The file at ``path`` (an ``.xbf`` or a STEP) read once by libcad and written as each of ``destinations``
-    (``cad._libcad.Document.export``, the same bytes as the kernel's writers): each one's bytes, and its ``kind``, the
-    ``seconds`` it took (the read with the first) and what its writer says of it (``told``: the faces of a part meshed
-    without triangles, the parts whose texture maps a look leaves out, as ``export.Prepared.land`` says them). Its
-    stages go to ``tell`` (``tell(stage, **where)``), else to this process's job (``progress.say``). A reader's
-    answer and the asking process's own alike. ``document``: the file as libcad read it already, left open (a
-    document's reader's, ``Kept.export``, its parts given their meshes), written from and not read again (its read said by whoever read it)."""
+    (``cad._libcad.Document.export``, the bytes the engine's export writes: ``export._by_libcad``): each one's bytes,
+    and its ``kind``, the ``seconds`` it took (the read with the first) and what its writer says of it (``told``: the
+    faces of a part meshed without triangles, the parts whose texture maps a look leaves out, as
+    ``export.Prepared.land`` says them). Its stages go to ``tell`` (``tell(stage, **where)``), else to this
+    process's job (``progress.say``). A reader's answer and the asking process's own alike. ``document``: the file
+    as libcad read it already, left open (a document's reader's, ``Kept.export``, its parts given their meshes), written from and not read again (its read said by whoever read it)."""
     import contextlib
 
     import cad._libcad
 
-    from cad._engine.export import LOOKS, kind_of
+    from cad._engine.export import LOOKS, kind_of, told_meshed
     from cad._engine.progress import say
     from cad._engine.serve import _unread
 
@@ -920,7 +924,7 @@ def occt_exports(path: Path, destinations: list[Path], tell: Callable[..., None]
             told: list[str] = []
             written = document.export(_OCCT[kind])
             if kind != "step":
-                _told_meshed(document, structure, target, kind in LOOKS, told.append)
+                told_meshed(document, structure, target, kind in LOOKS, told.append)
             found.append((written, {"kind": kind, "told": told,
                                     "seconds": (read if not index else 0.0) + time.perf_counter() - clock}))
     return found
@@ -928,26 +932,6 @@ def occt_exports(path: Path, destinations: list[Path], tell: Callable[..., None]
 
 # What libcad writes, by the export's kind: its own name for each.
 _OCCT = {"step": "step", "stl": "stl", "threemf": "3mf", "glb": "glb"}
-
-
-def _told_meshed(document: Any, structure: dict[str, Any], target: Path, looks: bool,
-                 told: Callable[[str], None]) -> None:
-    """What the kernel's export says of a meshed file (``export.Prepared.land``): each part's faces left without
-    triangles, and, of a file of looks, each part whose texture maps are left out."""
-    from cad._engine.export import within
-
-    for prototype in structure.get("prototypes") or []:
-        faces = len(json.loads(document.unmeshed(prototype["index"])) or {})
-        if faces:
-            told(f"{target.name}: {faces} face{'s' if faces != 1 else ''} of {prototype.get('name')} left without "
-                 f"triangles meshing to within {within(None, None)}")
-    if looks:
-        from cad._engine.document import untextured_said
-
-        for prototype in structure.get("prototypes") or []:
-            if prototype.get("untextured"):
-                told(f"{target.name}: " + untextured_said(prototype.get("name") or prototype["key"],
-                                                          prototype["untextured"], "written"))
 
 
 def _here_or_kernel(order: dict[str, Any], shown: Callable[[str], None],
@@ -1020,15 +1004,15 @@ def _export_held(order: dict[str, Any], held: Any, shown: Callable[[str], None],
                  progress: Callable[[dict], None] | None) -> dict:
     """An export of a handle whose document is no file: the document this process holds of it (its ``shape``, the
     kernel's), written by the kernel's writers here."""
-    from cad._engine import build as engine_build
+    from cad._engine.export import Held
 
-    data = _handed_bytes(held.shape, held.name, None)
-    return _export_source(order, engine_build.held_source(data, held.name), shown, progress)
+    return _export_source(order, Held(_handed_bytes(held.shape, held.name, None), held.name), shown, progress)
 
 
 def _export_source(order: dict[str, Any], source: Any, shown: Callable[[str], None],
                    progress: Callable[[dict], None] | None) -> dict:
-    """``source`` (an ``export.Source``) written to the order's destinations, as ``worker._export`` writes a file's."""
+    """``source`` (an ``export.Source``, or an ``export.Held`` document's bytes) written to the order's destinations,
+    as ``worker._export`` writes a file's."""
     from cad._engine import export
     from cad._engine import progress as progressing
     from cad._engine.progress import say

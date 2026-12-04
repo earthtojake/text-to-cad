@@ -335,8 +335,10 @@ class ExportTest(unittest.TestCase):
     def test_stl_holds_every_placed_triangle(self) -> None:
         data = (self.folder / "board.stl").read_bytes()
         count = struct.unpack_from("<I", data, 80)[0]
+        from cad._engine.export.mesh import meshes
+
         view = Source.read(self.xbf).view()
-        held = export.mesh.meshes(view)
+        held = meshes(view)
         self.assertEqual(count, sum(held[placed.prototype].triangles for placed in view.placements))
         self.assertEqual(len(data), 84 + 50 * count)
 
