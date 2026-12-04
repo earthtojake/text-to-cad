@@ -304,7 +304,12 @@ and painted faces, mechanisms, a part far from the origin, turned solids of ever
 apart and placements that are chains of datums): the `.xbf` libcad saves of a build's parts is the engine's own file
 of that build with its shapes and placements taken out, byte for byte, under the canonical writer record and keys;
 its labels hold the same kinds of shape, each element's label the same element, placed where the engine's file
-places it; and it opens to the document it was saved from.
+places it; and it opens to the document it was saved from. Then through generations (`Generations`): the build's
+parts given, the document opened from them and saved, the file opened and every part given again as the file holds
+it, three times over, every key holds, the file is the same bytes each time, and the structure, every part's shape
+bytes, mesh, facts, groups, table and measures and the STEP, STL, 3MF and GLB are the same bytes from parts and from
+the file in every generation; the file the kernel's own reader read and saved again, three times, opens to the same
+answers and the keys it claims; and each part read ten times more by the kernel before it is given has its key.
 
 ## A mesh file
 

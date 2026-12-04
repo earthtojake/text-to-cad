@@ -2,10 +2,17 @@
 key"), on models this checkout's engine builds here: the core's fixture models that hold a part alone, materials and
 painted faces, a mechanism with states and a motion, and a part far from the origin, and one written here of what a
 key could move by (solids of every elementary surface turned about slanted axes, parts of one geometry kept apart,
-placements that are chains of datums).
+placements that are chains of datums). Run by scripts/test/test-libcad.sh beside test_libcad.py, on the library
+cad's wheel installed.
 
 ``Saved``: the ``.xbf`` libcad writes of a document it opened from the build's parts, held to the file the engine's
 own writer saved of the same build, label for label.
+
+``Generations``: the build's parts given, the document opened from them and saved, the file opened and every part's
+bytes given again as the file holds them, the document opened from those and saved, three times over: every key holds
+and every answer is the same bytes, from parts and from the file, in every generation. The same of the file the
+kernel's own reader read and saved again, as the engine reads and saves a document; and of a part the kernel read ten
+times more before it was given.
 """
 from __future__ import annotations
 
@@ -165,12 +172,18 @@ def shapes_of(data: bytes) -> tuple[list, list]:
 
     held, placed = [], []
     doc = document.read_bytes(data)  # held while its labels are read
+    above: tuple = (None, None)  # the last parent label's entry and its shape's sub-shapes: a part's elements follow it
     for label in labels(doc):
-        shape, parent, entry = TopoDS_Shape(), TopoDS_Shape(), TCollection_AsciiString()
+        shape, parent, entry, over = TopoDS_Shape(), TopoDS_Shape(), TCollection_AsciiString(), TCollection_AsciiString()
         if not XCAFDoc_ShapeTool.GetShape_s(label, shape):
             continue
         TDF_Tool.Entry_s(label, entry)
-        within = mapped(parent).FindIndex(shape) if XCAFDoc_ShapeTool.GetShape_s(label.Father(), parent) else 0
+        within = 0
+        if XCAFDoc_ShapeTool.GetShape_s(label.Father(), parent):
+            TDF_Tool.Entry_s(label.Father(), over)
+            if above[0] != over.ToCString():
+                above = (over.ToCString(), mapped(parent))
+            within = above[1].FindIndex(shape)
         held.append((entry.ToCString(), shape.ShapeType().name, mapped(shape).Extent(), within))
         turned = shape.Location().Transformation()
         placed.append([turned.Value(row, column) for row in (1, 2, 3) for column in (1, 2, 3, 4)])
@@ -263,6 +276,76 @@ class Saved(unittest.TestCase):
                 refusals.append(str(refused.exception))
         self.assertEqual(refusals[0], refusals[1])
         self.assertRegex(refusals[0], r"^the document is an \.xbf already: .* not written again$")
+
+
+class Generations(unittest.TestCase):
+    """A build's document through generations of parts given, a document saved and its file read."""
+
+    def setUp(self) -> None:
+        cad._libcad.parts_keep([], canonical=True)
+
+    def same(self, got: dict[str, bytes], want: dict[str, bytes], where: str) -> None:
+        self.assertEqual(list(got), list(want), where)
+        for asked in want:
+            self.assertEqual(got[asked], want[asked], f"{where}: {asked}")
+
+    def test_three_generations_hold_every_key_and_answer_the_same_bytes_from_parts_and_from_the_file(self) -> None:
+        for name, (tree, _engine) in BUILT.items():
+            with self.subTest(name):
+                cad._libcad.parts_keep([], canonical=True)
+                description, _keys, _written = described(tree, name)
+                named = [entry["part"] for entry in description["order"] if "part" in entry]
+                with cad._libcad.open_parts(description) as doc:
+                    first, saved = answers(doc), doc.xbf()
+                self.assertEqual([hashlib.blake2b(first[f"part {at} shape_bytes"], digest_size=16).hexdigest()
+                                  for at in range(len(named))], named)
+                for generation in (1, 2, 3):
+                    # The generation's file, read: what its document of parts answered, its STEP and its meshes too.
+                    with cad._libcad.open(saved, stem=name) as doc:
+                        read = answers(doc)
+                    self.same(read, first, f"{name}: the file of generation {generation}")
+                    # Every part's bytes as the file holds them, given to a library that kept none: the same keys.
+                    held = [read[f"part {at} shape_bytes"] for at in range(len(named))]
+                    self.assertEqual(cad._libcad.parts_keep([], canonical=True), len(set(named)))
+                    self.assertEqual([cad._libcad.part_give(data, canonical=True) for data in held], named,
+                                     f"{name}: the keys of generation {generation + 1}")
+                    # The next generation: the document of those parts, and its file, which is the same file.
+                    with cad._libcad.open_parts(description) as doc:
+                        self.same(answers(doc), first, f"{name}: the parts of generation {generation + 1}")
+                        again = doc.xbf()
+                    self.assertEqual(again, saved, f"{name}: the file of generation {generation + 1}")
+                    saved = again
+
+    def test_a_saved_file_the_kernel_read_and_saved_again_opens_to_every_key_it_claims(self) -> None:
+        for name, (tree, _engine) in BUILT.items():
+            with self.subTest(name):
+                description, _keys, _written = described(tree, name)
+                with cad._libcad.open_parts(description) as doc:
+                    first, saved = answers(doc), doc.xbf()
+                again = saved
+                for times in (1, 2, 3):
+                    # The kernel's own reader and writer, as the engine reads a document and saves one: whatever
+                    # they move in the file's numbers, the document libcad opens of it is the same.
+                    again = document.to_bytes(document.read_bytes(again))
+                    self.assertEqual(records(again), records(saved), "the writer record and every claimed key kept")
+                    with cad._libcad.open(again, stem=name) as doc:
+                        self.same(answers(doc), first, f"{name}: read and saved by the kernel {times} times")
+
+    def test_a_part_the_kernel_read_ten_times_more_before_it_was_given_has_the_same_key(self) -> None:
+        from cad._engine.mesh import _write, read_shape
+
+        moved = 0
+        for name, (tree, _engine) in BUILT.items():
+            _description, keys, written = described(tree, name)
+            for key, data in written.items():
+                with self.subTest(name=name, part=key):
+                    seen = [data]
+                    for times in range(1, 11):
+                        seen.append(_write(read_shape(seen[-1])))
+                        self.assertEqual(cad._libcad.part_give(seen[-1], canonical=True), keys[key],
+                                         f"read {times} times more")
+                    moved += len(set(seen[1:])) > 1
+        self.assertGreater(moved, 0, "a read moves the bytes of some part each time: what the rule is for")
 
 
 if __name__ == "__main__":

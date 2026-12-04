@@ -114,7 +114,8 @@ print(f"libcad (OCCT {cad._libcad.occt_version()}) answers {sys.argv[1]}: {parts
     [ "$(basename "$entry")" = _libcad ] || ln -s "$entry" "$OVERLAY/cad/"
   done
   cp -R "$INSTALLED" "$OVERLAY/cad/_libcad"
-  PYTHONPATH="$OVERLAY:$PYTHONPATH" "$PYTHON_BIN" -m unittest -v tests/python/packages/libcad/test_libcad.py
+  PYTHONPATH="$OVERLAY:$PYTHONPATH" "$PYTHON_BIN" -m unittest -v tests/python/packages/libcad/test_libcad.py \
+    tests/python/packages/libcad/test_canonical_documents.py
 fi
 
 echo "==> the engine's answers"
