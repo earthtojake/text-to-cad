@@ -131,6 +131,16 @@ def measure_part(shape: bytes) -> Any:
         return json.loads(part.measure(0))
 
 
+def part_groups(shape: bytes) -> bytes:
+    """A part's groups from its shape bytes, by libcad (``groups``: which of its faces and which of its edges are
+    one), as its document says them, in a part of its own: closed once asked, so the document held keeps nothing
+    for them."""
+    import cad._libcad
+
+    with cad._libcad.open_shape(shape) as part:
+        return part.groups(0)
+
+
 def meshed_structure(structure: dict[str, Any], made: dict[str, tuple[bytes, dict[str, str]]]) -> dict[str, Any]:
     """``structure`` (``read_shapes``'s) with each part's faces its mesher left without triangles (``made``: each
     part's mesh and those faces, by key), as a page reads it."""

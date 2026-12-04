@@ -2,7 +2,11 @@
 geometry keys are new, a file in the state held reads nothing, the parts kept on disk let a fresh holder mesh nothing
 it meshed before, every still drawn from it is the same bytes as a file's still drawn in the process that asks
 (`stills.draw_each`), an inspection's reads mesh nothing and measure each part once by its geometry, and a document
-given from memory (`Kept.take`) is drawn, measured and exported as the file its bytes are written to, no file read."""
+given from memory (`Kept.take`) is drawn, measured and exported as the file its bytes are written to, no file read.
+And the pieces written of a document held open for the pages that open it (`engine/render/pieces.py`): its
+structure and each part's groups, the bytes libcad reads of it, by the names a page asks the viewer service's store
+for, nothing meshed; a version after it costs its structure and the groups of its new parts alone; a write told to
+stop leaves the rest for the next; and none is written of a file that has moved on since it was read."""
 
 from __future__ import annotations
 
@@ -49,6 +53,18 @@ def claimed(source: Path, target: Path, claim: str) -> Path:
         found.Next()
     target.write_bytes(document.to_bytes(doc))
     return target
+
+
+def read_by_libcad(source: Path, stem: str = "two") -> tuple[bytes, dict[str, bytes]]:
+    """The structure libcad reads of the ``.xbf`` at ``source``, under the name ``stem``, and each part's groups by
+    its key: what a page's own module derives of it."""
+    import json
+
+    import cad._libcad
+
+    with cad._libcad.open(source.read_bytes(), format="xbf", stem=stem) as document:
+        structure = document.structure()
+        return structure, {each["key"]: document.groups(each["index"]) for each in json.loads(structure)["prototypes"]}
 
 
 class KeptTest(unittest.TestCase):
@@ -221,6 +237,136 @@ class KeptTest(unittest.TestCase):
         self.assertIsNone(store.get("mesh", f"{key}@{TESSELLATION}"))
         self.assertIsNone(store.get("mesh", f"{other.kept_by[key]}@{TESSELLATION}"),
                           "nor by the name it is kept by here: a page names a mesh by its structure's key alone")
+
+    def test_a_document_s_pieces_are_its_structure_and_each_new_part_s_groups_by_the_names_a_page_asks(self) -> None:
+        from cad._engine.mesh_format import TESSELLATION
+        from cad._engine.render.pieces import Pieces
+        from cad._viewer import derived
+
+        store = derived.Store("ab" * 32, root=self.work / "parts")  # what the viewer service answers a page
+        kept = self.kept(open_document=True)  # as a file's reader holds it
+        pieces = Pieces(kept)
+        nothing = {"structure": False, "groups": 0, "whole": True}
+        structure, groups = read_by_libcad(self.versions[0])
+        self.assertEqual(len(groups), 2)
+
+        def files() -> dict[Path, int]:
+            return {path: path.stat().st_mtime_ns for path in (self.work / "parts").rglob("*.part")}
+
+        # Nothing read, nothing is due; a version read, its pieces are, and nothing is meshed for them.
+        self.assertFalse(pieces.due())
+        self.assertEqual(pieces.write(), nothing)
+        self.put(0)
+        kept.read()
+        first = kept.version
+        self.assertTrue(pieces.due())
+        self.assertEqual(pieces.write(), {"structure": True, "groups": 2, "whole": True})
+        self.assertFalse(pieces.due())
+        self.assertIsNone(kept.made, "nothing is meshed for a piece")
+        self.assertEqual(store.get("structure", f"xbf:{first}:two"), structure)
+        self.assertEqual({key: store.get("groups", key) for key in groups}, groups)
+        self.assertEqual([store.get("mesh", f"{key}@{TESSELLATION}") for key in groups], [None, None], "no mesh is written")
+        self.assertEqual({path.parent.parent.name for path in files()}, {kept.parts.reader}, "kept in the reader's own folder")
+        had = files()
+        self.assertEqual(len(had), 3)
+        # The same version again, looked at or not: nothing is written.
+        self.assertEqual(pieces.write(), nothing)
+        kept.read()
+        self.assertEqual(pieces.write(), nothing)
+        self.assertEqual(files(), had)
+
+        # The next version, its peg another: its structure, the last one's gone, and the peg's groups alone.
+        other, other_groups = read_by_libcad(self.versions[1])
+        new = set(other_groups) - set(groups)
+        self.assertEqual(len(new), 1, "the block is the same part in both")
+        self.put(1)
+        self.assertFalse(pieces.due(), "not before it is read")
+        kept.read()
+        second = kept.version
+        self.assertEqual(pieces.write(), {"structure": True, "groups": 1, "whole": True})
+        self.assertEqual(store.get("structure", f"xbf:{second}:two"), other)
+        self.assertIsNone(store.get("structure", f"xbf:{first}:two"), "a document has one structure here")
+        self.assertEqual({key: store.get("groups", key) for key in other_groups}, other_groups)
+        now = files()
+        self.assertEqual(len(now), 4)
+        self.assertEqual({path: at for path, at in now.items() if path in had},
+                         {path: at for path, at in had.items() if path in now}, "no piece kept before was written again")
+
+        # Another process (a reader started later) finds the groups kept and makes none: its structure alone.
+        later = self.kept(open_document=True)
+        later.read()
+        self.assertEqual(Pieces(later).write(), {"structure": True, "groups": 0, "whole": True})
+
+        # A page's own piece is read where no reader wrote one, and a reader's ahead of it.
+        store.put("structure", "xbf:7-8-9:two", b"a page's")
+        self.assertEqual(store.get("structure", "xbf:7-8-9:two"), b"a page's")
+        store.put("structure", f"xbf:{second}:two", b"a page's")
+        self.assertEqual(store.get("structure", f"xbf:{second}:two"), other)
+        # And no name a page gives a mesh finds a piece of another kind.
+        self.assertIsNone(store.get("mesh", f"structure/xbf:{second}:two@{TESSELLATION}"))
+
+    def test_a_write_of_pieces_told_to_stop_leaves_the_rest_for_the_next(self) -> None:
+        from cad._engine.render.pieces import Pieces
+        from cad._viewer import derived
+
+        store = derived.Store("ab" * 32, root=self.work / "parts")
+        self.put(0)
+        kept = self.kept(open_document=True)
+        kept.read()
+        pieces = Pieces(kept)
+        structure, groups = read_by_libcad(self.versions[0])
+        asked = []
+
+        def after_one() -> bool:
+            asked.append(len(asked))
+            return len(asked) == 1
+
+        # Asked before each part: it goes on once, sees to one part, and stops before the next.
+        self.assertEqual(pieces.write(after_one), {"structure": True, "groups": 1, "whole": False})
+        self.assertEqual(asked, [0, 1])
+        self.assertTrue(pieces.due(), "the rest is still to write")
+        self.assertEqual(store.get("structure", f"xbf:{kept.version}:two"), structure)
+        self.assertEqual([key for key in groups if store.get("groups", key) is not None], [next(iter(groups))],
+                         "the first part's alone")
+        self.assertEqual(pieces.write(), {"structure": False, "groups": 1, "whole": True})
+        self.assertFalse(pieces.due())
+        self.assertEqual({key: store.get("groups", key) for key in groups}, groups)
+
+    def test_no_piece_is_written_of_a_file_that_has_moved_on_or_a_document_not_left_open(self) -> None:
+        from cad._engine.render.pieces import Pieces
+
+        nothing = {"structure": False, "groups": 0, "whole": True}
+        # The file another version since it was read: a piece named by the state read is one no page asks for.
+        self.put(0)
+        kept = self.kept(open_document=True)
+        kept.read()
+        self.put(1)
+        pieces = Pieces(kept)
+        self.assertTrue(pieces.due())
+        self.assertEqual(pieces.write(), nothing)
+        self.assertFalse(pieces.due(), "seen to: not tried again until another version is read")
+        # Read as it is now, that version's are written.
+        kept.read()
+        self.assertEqual(pieces.write(), {"structure": True, "groups": 2, "whole": True})
+        # A document closed once read (a command's own holder) has none to ask.
+        closed = self.kept()
+        closed.read()
+        self.assertEqual(Pieces(closed).write(), nothing)
+        self.assertEqual(len(list((self.work / "parts").rglob("*.part"))), 3)
+
+    def test_a_key_a_file_s_claims_made_has_no_groups_a_page_could_ask_for(self) -> None:
+        from cad._engine.render.kept import Kept, Parts
+        from cad._engine.render.pieces import Pieces
+        from cad._engine.serve import MeshCache
+        from cad._viewer import derived
+
+        path = claimed(self.versions[0], self.work / "a.xbf", "0" * 32)
+        store = derived.Store("ab" * 32, root=self.work / "parts")
+        kept = Kept(path, parts=Parts(self.work / "parts"), meshes=MeshCache(), open_document=True)
+        kept.read()
+        self.assertEqual(Pieces(kept).write(), {"structure": True, "groups": 0, "whole": True})
+        self.assertIsNotNone(store.get("structure", f"xbf:{kept.version}:a"))
+        self.assertEqual(len(list((self.work / "parts").rglob("*.part"))), 1, "its structure alone")
 
     def test_a_file_libcad_refuses_leaves_what_is_held(self) -> None:
         from cad._engine.snapshot import SnapshotRefused

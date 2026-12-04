@@ -1,7 +1,10 @@
 """A document's reader (`engine/readers.py`, `engine/reading.py`): one process per document file, in the record beside
 the workers, that draws a file's stills byte for byte as the asking process draws them (`stills.draw_each`), takes a
 new version of the file by meshing only its new parts, is listed and asked to go as a worker is, and is retired the
-least recently used first past the readers' cap; where none can be had, the asking process draws the same stills."""
+least recently used first past the readers' cap; where none can be had, the asking process draws the same stills.
+Idle after it read a new version of an `.xbf`, it writes the pieces a page reads of it (`engine/render/pieces.py`):
+its structure and each new part's groups, by the names a page asks the viewer service's store for, as no use of it;
+of a STEP it writes none."""
 
 from __future__ import annotations
 
@@ -15,7 +18,7 @@ from unittest import mock
 
 from cad._engine.snapshot import Still
 from tests.python.support.render_stills import SIZE, build
-from tests.python.packages.cad.engine.test_render_kept import TWO
+from tests.python.packages.cad.engine.test_render_kept import TWO, read_by_libcad
 
 
 class ReadersTest(unittest.TestCase):
@@ -138,6 +141,85 @@ class ReadersTest(unittest.TestCase):
         [(_data, row)] = readers.export(self.document, targets[:1])
         self.assertEqual(row["mesh"], {"meshed": 0, "reused": {"memory": 2, "disk": 0}}, "the still's meshes")
         self.assertEqual(len(readers.listed()), 1)
+
+    def pieced(self, document: Path) -> str:
+        """The state of ``document``'s file, once its reader has seen to the pieces of the version in that state:
+        awaited, as the reader writes them when idle."""
+        from cad._engine import record
+        from cad._engine.ids import stamp
+
+        version = stamp(document.stat())
+        deadline = time.monotonic() + 60
+        while time.monotonic() < deadline:
+            states = [seen.state for seen in record.alive(kind=record.READERS)
+                      if (seen.entry.record() or {}).get("path") == str(document)]
+            if states and states[0].get("pieces") == version:
+                return version
+            time.sleep(0.05)
+        self.fail(f"the reader of {document.name} did not see to the pieces of {version}: {states}")
+
+    def test_idle_after_it_read_a_new_version_a_reader_writes_its_structure_and_each_new_part_s_groups(self) -> None:
+        from cad._engine import api, readers
+        from cad._engine.mesh_format import TESSELLATION
+        from cad._engine.render.kept import Parts
+        from cad._viewer import derived
+
+        store = derived.Store("ab" * 32)  # what the viewer service answers a page that asks, of this cache folder
+        reader = Parts()
+
+        def files() -> dict[Path, int]:
+            return {path: path.stat().st_mtime_ns for path in reader.folder.rglob("*.part")}
+
+        self.put(0)
+        structure, groups = read_by_libcad(self.document)
+        readers.draw(self.document, self.stills())  # its reader holds the document from here
+        [first] = readers.listed()
+        version = self.pieced(self.document)
+        # By the names a page asks for them by: its structure by the file's state and stem, each part's groups by
+        # its geometry key; the bytes libcad reads of it. And the meshes its still made, as before.
+        self.assertEqual(store.get("structure", f"xbf:{version}:two"), structure)
+        self.assertEqual({key: store.get("groups", key) for key in groups}, groups)
+        self.assertEqual(len(groups), 2)
+        self.assertTrue(all(store.get("mesh", f"{key}@{TESSELLATION}") for key in groups))
+        had = files()
+        self.assertEqual(len(had), 5, "two meshes, the structure, two parts' groups")
+        # It was no use of the reader: the one request, used when that was answered.
+        [now] = readers.listed()
+        self.assertEqual((now["pid"], now["requests"], now["state"]), (first["pid"], 1, "idle"))
+
+        # The next version, read by its reader: its structure in the last one's place, and the groups of the part
+        # that is new alone; no piece kept before is written again.
+        self.put(1)
+        other, other_groups = read_by_libcad(self.document)
+        (new,) = set(other_groups) - set(groups)
+        api.inspect(self.document, query="summary", progress=False)  # read, nothing meshed
+        self.assertIsNone(readers.last_reason)
+        after = self.pieced(self.document)
+        self.assertNotEqual(after, version)
+        self.assertEqual(store.get("structure", f"xbf:{after}:two"), other)
+        self.assertIsNone(store.get("structure", f"xbf:{version}:two"), "a document has one structure here")
+        self.assertEqual(store.get("groups", new), other_groups[new])
+        left = files()
+        self.assertEqual(len(left), 6, "the structure in the last one's place and the new peg's groups; nothing meshed")
+        self.assertEqual({path: at for path, at in left.items() if path in had},
+                         {path: at for path, at in had.items() if path in left}, "no piece kept before was written again")
+        [last] = readers.listed()
+        self.assertEqual((last["pid"], last["requests"]), (first["pid"], 2))
+
+    def test_a_reader_writes_no_piece_of_a_step(self) -> None:
+        from cad._engine import readers
+        from cad._engine.api import occt_exports
+        from cad._engine.render.kept import Parts
+
+        self.put(0)
+        step = self.work / "two.step"
+        [(data, _row)] = occt_exports(self.document, [step])
+        step.write_bytes(data)
+        readers.draw(step, self.stills()[:1])
+        self.assertIsNone(readers.last_reason)
+        self.pieced(step)  # seen to: nothing of it is a page's to read
+        kept = sorted(Parts().folder.rglob("*.part"))
+        self.assertEqual(len(kept), 2, "its two parts' meshes alone")
 
     def test_where_no_reader_is_had_the_asking_process_draws_the_same(self) -> None:
         from cad._engine import readers
