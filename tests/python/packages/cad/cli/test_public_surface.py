@@ -126,6 +126,10 @@ ADAPTERS: dict[str, frozenset[str]] = {
     "share": frozenset({"target", "link", "yes", "no_source", "json"}),
     # A share's files written into a folder: a download this process makes, and a folder it writes, mirror no function.
     "import": frozenset({"link", "folder", "json"}),
+    # Signing in to the remote by the device flow (the remote it names kept, a wait where no terminal would), and
+    # out of it: a flow a person allows in a browser, and a keychain, mirror no function.
+    "login": frozenset({"url", "wait", "json"}),
+    "logout": frozenset({"json"}),
 }
 
 # Commands that own their command line outright and mirror no function.

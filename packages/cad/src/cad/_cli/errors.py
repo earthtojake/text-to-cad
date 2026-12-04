@@ -42,6 +42,8 @@ REASONS: dict[str, int] = {
     "wrong_type": 2,             # a file of another document type, a model's id given to a file's type, a file given to model
     "not_found": 2,              # an input that is not there: a file, a document the engine has no record of or does not hold
     "confirmation_required": 2,  # a destructive command where no one can be asked, without --yes: nothing was changed
+    "signin_required": 2,        # a command that needs the remote's account, with none signed in (or CAD_TOKEN
+                                 # refused): `cad login` (``next``), or a new token
     # The work.
     "declined": 1,               # the person answered no to a destructive command's question, or keeps a no (sharing
                                  # turned off, `cad share off`): nothing was changed

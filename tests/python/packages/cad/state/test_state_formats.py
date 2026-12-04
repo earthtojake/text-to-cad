@@ -21,7 +21,7 @@ add_sources()
 
 from cad._engine.ids import derived_id, file_id  # noqa: E402
 from cad._telemetry import recorder as analytics
-from cad._state import background, grid, language, navigation, theme
+from cad._state import background, grid, language, navigation, remote, theme
 from cad._update import notices
 from cad._share import sharing
 from cad._viewer import whats_new
@@ -164,6 +164,7 @@ class SettingsFormatTest(_Folders):
         notices.dismiss({"dismissed": ["abc-1"]})
         auto_update.change(False)
         auto_update.change_plugin(True, note=False)
+        remote.change("https://cad.example:8443/")
         with mock.patch.object(sharing, "now", lambda: "2026-12-01T10:00:00Z"):
             sharing.change({"set": "off"})
             sharing.change({"agree": True})
@@ -185,6 +186,7 @@ class SettingsFormatTest(_Folders):
         self.assertEqual(notices.dismissed(), {"dismissed": ["abc-1"]})
         self.assertEqual(auto_update.switches()["on"], False)
         self.assertTrue(auto_update.plugin_switch() is True)
+        self.assertEqual(remote.read(), {"url": "https://cad.example:8443"})
         self.assertEqual(sharing.settings(), {"on": False, "agreed": True})
         self.assertEqual(analytics.status(keep=False, probe=False, env={})["id"], "11111111-2222-4333-8444-555555555555")
 

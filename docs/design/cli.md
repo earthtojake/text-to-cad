@@ -117,7 +117,9 @@ cad viewer [FILE|FOLDER ...] [--json] [--no-open]
                                              file's, a folder opened as a project, or the home (The viewer
                                              and the snapshot)
 cad status [--json]                          what runs: the viewer and each script's worker, read from
-                                             the record; starts nothing (The workers and the viewer)
+                                             the record; starts nothing (The workers and the viewer);
+                                             then who is signed in to the remote and the account's usage,
+                                             asked of it for 2 s at most (The account)
 cad stop [--json]                            the viewer stopped and every worker asked to retire
 cad server start [--port N] [--foreground]; cad server --rotate-token [--yes]
                                              the earlier spelling of cad viewer's start, kept; the page
@@ -135,6 +137,12 @@ cad share status|on|off [--json]             whether sharing is on and agreed, a
 cad share delete FILE|LINK [--yes] [--json]
                                              the share of a file this computer shared, or of a delete link,
                                              deleted from the service; asked first
+cad login [URL] [--wait] [--json]            sign in to the remote (cad.fun, or URL's origin, kept as the
+                                             remote) by a code allowed in a browser; at a terminal or with
+                                             --wait it waits, elsewhere it says the page and code and the
+                                             next cad login finishes it (The account)
+cad logout [--json]                          the sign-in's refresh token revoked and the sign-in removed
+                                             from this computer
 cad import LINK [FOLDER] [--json]            a share's files and source downloaded by this process into FOLDER
                                              (./<name>; one that holds files is refused), every entry kept inside
                                              it, the file it is of added to the library; a model's source only
@@ -207,6 +215,26 @@ without `-y`/`--yes`, failing `confirmation_required` (exit 2) with the exact co
 installing is what was asked. `cad share`'s first share asks for its own yes, once a computer, by the same
 `--yes` (**Sharing**).
 
+**The account** (`cad._account`, imported by `cad login`, `cad logout` and `cad status` alone). The remote is
+`CAD_REMOTE_URL` where it is an http(s) URL, else the `remote` setting `cad login URL` keeps (`cad/_state/remote.py`),
+else `https://cad.fun` (`services.remote_url()`). `cad login` signs in by the device flow (RFC 8628, client
+`cad-cli`, scopes `cad:read cad:build`): it says the page and the code; where a person can wait (a terminal, not
+`--json`, not CI; or `--wait`) it opens the page in a browser where there is a display and no SSH, and asks for the
+tokens every interval the remote names, 5 s more after each `slow_down`, a 429 waited out by its `Retry-After`;
+where no one can, it keeps the flow in `account.json` and answers `{"pending": true, "signin": {"url", "code",
+"expires"}}` at once, and the next `cad login` finishes it. Denied is `declined`, an expired code `failed` naming
+`cad login`. The tokens go to the system's keychain (`keyring`: macOS Keychain, Windows Credential Manager, the
+Secret Service), else, where it has no working backend, into `account.json` in the state folder (mode 0600), and the
+command says which; `account.json` holds who is signed in either way, so knowing it never opens the keychain. An
+access token that expires within a minute, or that the remote refuses once, is refreshed under the state folder's
+lock and the rotated pair written back; a refused refresh removes the sign-in. `CAD_TOKEN`, a personal token, wins
+over anything kept and is never written or refreshed. A command that needs the account and has none fails
+`signin_required` (exit 2, `"userActionRequired": true`, `"next": ["cad login"]`); a refused `CAD_TOKEN` names the
+account page that makes a new one. `cad status` adds one line, `account   ada@example.com (GitHub) at
+https://cad.fun · free · builder 1.2 of 5 h this month · 34 MB of 1 GB`, or `not signed in to <remote> (cad login)`,
+or `usage not read (<why>)` after 2 s without an answer; `--json` adds `"account": {"remote", "signedIn", "id"?,
+"email"?, "via"?, "store": "keychain"|"file"|"env"|null, "usage": {"plan", "limits", "usage"}|null}`.
+
 **The failure contract**, every command's alike (`cad._cli.errors`). A failure's class
 sets the exit status, the same with `--json` and without: 2 for the command line and its input -- a
 command or an option it does not take, an argument missing or out of range, a file of another type, an
@@ -226,7 +254,8 @@ a command takes it, puts one on stderr):
 option or argument the command line got wrong), `invalid_argument` (a value refused by name before
 anything ran: out of range, a pose the document lacks), `wrong_type`, `not_found` (a file that is not
 there, an id that names no document), `confirmation_required` (with
-`"userActionRequired": true` and `"next"`, the command with `--yes`), exit 2; `declined` (a no to a question, or kept: sharing turned off), `not_running`,
+`"userActionRequired": true` and `"next"`, the command with `--yes`), `signin_required` (a command that needs the
+remote's account and has no sign-in: `"userActionRequired": true`, `"next": ["cad login"]`), exit 2; `declined` (a no to a question, or kept: sharing turned off), `not_running`,
 `other_release`, `engine_unavailable`, `failed`, `internal_error`, exit 1; `canceled`, exit 130. Without `--json` a
 failure is its words on stderr. A
 command line no parser can read is the parser's own usage error (`cli_parser`: every command's options are

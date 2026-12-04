@@ -19,7 +19,8 @@ server runs the install command once where cad is newer than the release it is u
 ``{"auto_update": true|false}``, off where it is absent, the same module and ``plugin_catch_up.py``, which keeps that
 release in a record of its own; ``share``: the person's agreement to sharing and whether it is off,
 ``{"agreed": "<ISO time>", "on": false}``, on where ``on`` is absent, ``cad/_share/sharing.py``, which keeps each share's
-record in a file of its own). A change reads,
+record in a file of its own; ``remote``: the remote ``cad login URL`` chose, ``{"url": "<origin>"}``,
+``https://cad.fun`` where it is absent, ``cad/_state/remote.py``). A change reads,
 changes and writes its own section under the state folder's one lock (``update_section``,
 ``file_lock.state``), so two apps changing settings at once never undo each other, whichever
 sections they touch. What a release does not know stays as it was read, which every release's processes write

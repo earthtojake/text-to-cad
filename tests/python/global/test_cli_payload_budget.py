@@ -33,6 +33,9 @@ class CompactStdoutTests(unittest.TestCase):
         "packages/cad/src/cad/_cli/share.py",
         # `cad import --json`: the files it wrote, the script that builds them, and what built them.
         "packages/cad/src/cad/_cli/import_.py",
+        # `cad login --json` and `cad logout --json`: the account signed in to or out of, or the sign-in pending.
+        "packages/cad/src/cad/_cli/login.py",
+        "packages/cad/src/cad/_cli/logout.py",
         # A manufacturing check refused before it ran (`cad dfm part.stl --process cnc --json`).
         "packages/cad/src/cad/_cli/document_types.py",
         # Every GENERATED CLI (`cadgen <format> <verb>`) serializes its Result

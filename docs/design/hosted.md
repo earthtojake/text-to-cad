@@ -74,10 +74,20 @@ network or container, the migrations applied before each file. Tests call the ro
 test-only authenticator that reads `Cad-Test-Account: <account> [<scope> ...]` (`test/auth.ts`); the Worker never
 reads that header.
 
+## The account on a computer
+
+`cad login`, `cad logout` and `cad status`'s account line (`packages/cad/src/cad/_account`; the CLI's side is in
+[cli.md](cli.md), **The account**) speak the routes the Worker is to serve: `POST /oauth/device` and the device
+grant of `POST /oauth/token` (RFC 8628, client `cad-cli`), its refresh grant, which rotates the pair, `POST
+/oauth/revoke` (RFC 7009) and `GET /v1/account` (`{"id", "email", "name", "identities", "plan", "limits",
+"usage"}`). Their tests run against a stand-in for those routes (`tests/python/packages/cad/remote_stub.py`) and a
+keychain in memory.
+
 ## Not built yet
 
-- Sign-in (GitHub, Google, an email code), sessions, personal tokens, the OAuth authorization server and the device
-  flow (`/oauth/device`, `/oauth/token`, `/oauth/revoke`, `/device`), `/v1/account`, the allow-list.
+- On the Worker: sign-in (GitHub, Google, an email code), sessions, personal tokens, the OAuth authorization server
+  and the device flow's routes (`/oauth/device`, `/oauth/token`, `/oauth/revoke`, `/device`), `/v1/account`, the
+  allow-list.
 - Files, packs, uploads, documents, shares and their zips; the share service's links read here, and its writes
   answered `410`.
 - The machine: its image and runner, the `Account` object's queue, lease and meters, builds, reads (`inspect`,
