@@ -1,9 +1,10 @@
-"""What is read of a model's document is read by the script's worker that holds it (``cad._engine.documents``, the
-worker's ``read`` request), against a real worker process: a still, an inspection, an element's facts and an export
-at the default mesh are answered by that worker, the same bytes the asking process reads from the file, and no
-reader of the file starts; a read asked while a build runs waits its turn and reads the document that build made; a
-model's own code that reads another model of its script is answered inside the worker, never at its door; a process
-a worker started asks no worker; and a file another process rewrote is its reader's. Every test's record is a folder of its own (``WorkerCase``)."""
+"""What is read of a model's document is read by its file's reader (``cad._engine.readers``) while the script's
+worker that built it lives, against a real worker process: a still, an inspection, an element's facts and an export
+at the default mesh are answered by that reader, the same bytes the asking process reads from the file, and the
+worker's state never says it reads; a read asked while a build is under way is answered before that build ends, of
+the file on disk; a model's own code that reads another model of its script is answered in the build's own process,
+from the file; a process a worker started reads the file itself; and a file another process rewrote, or the script's
+next run wrote again, is its reader's as the file is. Every test's record is a folder of its own (``WorkerCase``)."""
 
 from __future__ import annotations
 
@@ -102,20 +103,36 @@ class DocumentWorkerTest(WorkerCase):
         self.assertIsNotNone(report.fresh, "built in the script's worker")
         return script
 
-    def reads(self, script: Path) -> int:
-        """How many reads ``script``'s worker has answered, as its state says."""
-        from cad._engine import record, workers
+    def requests(self, xbf: Path) -> int:
+        """How many requests the reader of ``xbf`` has answered, as its state says (0 with no reader)."""
+        from cad._engine import readers
 
-        return (record.entry(workers.key(script)).state() or {}).get("reads")
+        return sum(reader["requests"] or 0 for reader in readers.listed() if reader["path"] == str(xbf))
 
-    def test_a_still_an_inspection_an_element_s_facts_and_an_export_are_its_worker_s_and_no_reader_starts(self) -> None:
+    def test_a_still_an_inspection_an_element_s_facts_and_an_export_are_its_file_s_reader_s_while_its_worker_lives(
+            self) -> None:
         from cad._engine import api, readers, record, workers
         from cad._engine.api import occt_exports
         from cad._engine.render.stills import draw_each
 
         script = self.built("plate", PLATE.format(x=10))
         xbf = script.parent / "plate.xbf"
+        item = record.entry(workers.key(script))
         stills = [Still(size=SIZE), Still(display={"mode": "wireframe"}, camera="top", size=SIZE)]
+        # Every state the worker writes while it is read of, watched as it is written.
+        seen: set = set()
+        watching = threading.Event()
+
+        def watch() -> None:
+            while not watching.is_set():
+                state = item.state() or {}
+                seen.add((state.get("state"), state.get("builds"), "reads" in state or "released" in state))
+                watching.wait(0.005)
+
+        watcher = threading.Thread(target=watch)
+        watcher.start()
+        self.addCleanup(watcher.join, 10)
+        self.addCleanup(watching.set)
 
         def inspected() -> list:
             return [api.inspect(xbf, query="summary", progress=False), api.inspect(xbf, "plate/peg/face 1", progress=False),
@@ -124,47 +141,46 @@ class DocumentWorkerTest(WorkerCase):
         with mock.patch.dict(os.environ, {"CAD_READER": "0"}):  # read by this process, from the file
             here = inspected()
             self.assertEqual(readers.last_reason, "CAD_READER=0")
-        self.assertEqual(self.reads(script), 0, "nothing was asked of the worker")
+        self.assertEqual(readers.listed(), [], "nothing was asked of a reader")
 
         drawn = readers.draw(xbf, stills)
         self.assertIsNone(readers.last_reason)
-        self.assertEqual(self.reads(script), 1)
+        self.assertEqual([reader["path"] for reader in readers.listed()], [str(xbf)], "the file's own reader")
+        self.assertEqual(self.requests(xbf), 1)
         for (data, report), (their_data, their_report) in zip(drawn, draw_each(xbf, stills)):
             self.assertEqual(data, their_data)
             self.assertEqual({key: value for key, value in report.items() if key != "timings"},
                              {key: value for key, value in their_report.items() if key != "timings"})
         self.assertEqual(drawn[0][1]["timings"]["meshed"] + sum(drawn[0][1]["timings"]["reused"].values()), 2)
 
+        before = self.requests(xbf)
         self.assertEqual(inspected(), here)
-        self.assertGreater(self.reads(script), 1)
+        self.assertGreater(self.requests(xbf), before)
         self.assertEqual(here[0]["summary"]["bounds"]["size"], [10.0, 20.0, 12.0])
         self.assertEqual(here[1]["made_by"]["function"], "plate", "what made the face, as the file's record says it")
 
         targets = [self.root / "out" / name for name in ("plate.glb", "plate.stl", "plate.3mf", "plate.step")]
-        before = self.reads(script)
+        before = self.requests(xbf)
         api.export(xbf, targets[0], progress=False)
         for target in targets[1:]:
             api.export(xbf, target, progress=False)
-        self.assertEqual(self.reads(script), before + len(targets))
+        self.assertEqual(self.requests(xbf), before + len(targets))
         self.assertEqual([target.read_bytes() for target in targets], [data for data, _row in occt_exports(xbf, targets)])
 
-        # Its picture by the verb, as a person asks it: the worker's too.
+        # Its picture by the verb, as a person asks it: the reader's too.
         picture = self.root / "out" / "plate.png"
-        before = self.reads(script)
+        before = self.requests(xbf)
         api.snapshot(xbf, picture, width=SIZE[0], height=SIZE[1], progress=False)
         self.assertTrue(picture.read_bytes().startswith(b"\x89PNG"))
-        self.assertEqual(self.reads(script), before + 1)
-        self.assertEqual(readers.listed(), [], "no reader of the file was started")
+        self.assertEqual(self.requests(xbf), before + 1)
 
-        # Idle, the worker gives back what its stills allocated, and draws the next one the same.
-        item = record.entry(workers.key(script))
-        self.assertIs((item.state() or {}).get("released"), False)
-        awaited(lambda: (item.state() or {}).get("released"), 60.0, "the stills' memory given back")
-        [(data, _report)] = readers.draw(xbf, stills[:1])
-        self.assertEqual((data, self.reads(script)), (drawn[0][0], before + 2))
-        self.assertEqual(readers.listed(), [])
+        # The worker built once and read nothing: it lives, idle, and its state never said it reads.
+        watching.set()
+        watcher.join(10)
+        self.assertEqual(seen, {("idle", 1, False)})
+        self.assertEqual([reader["path"] for reader in readers.listed()], [str(xbf)], "one reader, the file's")
 
-    def test_a_read_asked_while_a_build_runs_waits_its_turn_and_reads_the_document_that_build_made(self) -> None:
+    def test_a_read_asked_while_a_build_is_under_way_is_answered_before_it_ends_of_the_file_on_disk(self) -> None:
         from cad._engine import api, readers, record
 
         script = self.built("plate", PLATE.format(x=10))
@@ -192,28 +208,29 @@ class DocumentWorkerTest(WorkerCase):
         reading = threading.Thread(target=read)
         reading.start()
         self.addCleanup(reading.join, 60)
+        awaited(lambda: "read" in found, 60.0, "the read, with the build still at its gate")
         [item] = record.entries()
-        awaited(lambda: (item.state() or {}).get("queued") == 1, what="the read in line behind the build")
-        self.assertEqual((item.state() or {}).get("state"), "building")
-        self.assertNotIn("read", found, "it waits for the build")
+        self.assertEqual((item.state() or {}).get("state"), "building", "the build has not ended")
+        self.assertIsInstance(found["read"], dict, found["read"])
+        self.assertEqual(found["read"]["bounds"]["size"], [10.0, 20.0, 12.0], "the version on disk")
+        self.assertEqual([reader["path"] for reader in readers.listed()], [str(xbf)])
         (script.parent / "gate").touch()
         building.join(60)
-        reading.join(60)
         self.assertTrue(all(report["ok"] for report in found["built"]["done"]), found["built"])
-        self.assertIsInstance(found.get("read"), dict, found.get("read"))
-        self.assertEqual(found["read"]["bounds"]["size"], [30.0, 20.0, 4.0], "the document that build made")
-        self.assertEqual((self.reads(script), readers.listed()), (1, []))
+        # The build wrote its file: the next read is of that version.
+        self.assertEqual(api.inspect(xbf, query="summary", progress=False)["summary"]["bounds"]["size"],
+                         [30.0, 20.0, 4.0])
 
-    def test_a_model_s_own_code_that_reads_another_model_of_its_script_is_answered_inside_its_worker(self) -> None:
-        from cad._engine import api, readers
+    def test_a_model_s_own_code_that_reads_another_model_of_its_script_is_answered_in_the_build_s_process(
+            self) -> None:
+        from cad._engine import api, readers, record, workers
 
         script = self.built("pair", PAIR, functions=["plate"])
-        self.assertEqual(self.reads(script), 0)
         done: dict = {}
 
         def build() -> None:
-            # The cover's body inspects the plate while the worker's one line runs this very build: a read asked at
-            # the worker's door would wait on the build that waits on it.
+            # The cover's body inspects the plate while the worker's one line runs this very build: it reads the
+            # plate's file in that process, asking no other.
             try:
                 done["report"] = api.build_script(script, functions=["cover"], progress=False)
             except BaseException as error:  # noqa: BLE001 - said by the test's own thread
@@ -222,16 +239,17 @@ class DocumentWorkerTest(WorkerCase):
         building = threading.Thread(target=build)
         building.start()
         self.addCleanup(building.join, 60)
-        awaited(lambda: "report" in done, 120.0, "the build that reads its own worker's document")
+        awaited(lambda: "report" in done, 120.0, "the build that reads another model's file")
         self.assertTrue(getattr(done["report"], "ok", False), getattr(done["report"], "models", done["report"]))
-        self.assertEqual(self.reads(script), 1, "answered from the document the worker holds")
-        self.assertEqual(readers.listed(), [])
+        self.assertEqual(readers.listed(), [], "no reader started for the plate the build read")
+        state = record.entry(workers.key(script)).state() or {}
+        self.assertEqual((state.get("builds"), {"reads", "released"} & set(state)), (2, set()), "it built, read none")
         cover = api.inspect(script.parent / "cover.xbf", query="summary", progress=False)["summary"]
         self.assertEqual(cover["bounds"]["size"], [10.0, 20.0, 1.0], "as wide as the plate it read")
 
-    def test_a_process_a_worker_started_asks_no_worker_and_reads_the_file_itself(self) -> None:
+    def test_a_process_a_worker_started_asks_no_reader_and_reads_the_file_itself(self) -> None:
         # A worker's build may be waiting on the very process that asks (a program its model runs), so that process
-        # goes to no door: it reads the file, as it did.
+        # goes to no door: it reads the file.
         from cad._engine import api, readers
 
         script = self.built("plate", PLATE.format(x=10))
@@ -240,29 +258,29 @@ class DocumentWorkerTest(WorkerCase):
             found = api.inspect(xbf, query="summary", progress=False)["summary"]
             self.assertEqual(readers.last_reason, "a reader or a worker reads in its own process")
         self.assertEqual(found["bounds"]["size"], [10.0, 20.0, 12.0])
-        self.assertEqual((self.reads(script), readers.listed()), (0, []))
+        self.assertEqual(readers.listed(), [])
 
-    def test_a_file_another_process_rewrote_is_read_by_its_reader(self) -> None:
+    def test_a_file_another_process_rewrote_is_read_by_its_reader_as_the_file_is(self) -> None:
         from cad._engine import api, readers
 
         script = self.built("plate", PLATE.format(x=10))
         xbf = script.parent / "plate.xbf"
         self.assertEqual(api.inspect(xbf, query="summary", progress=False)["summary"]["bounds"]["size"],
                          [10.0, 20.0, 12.0])
-        self.assertEqual((self.reads(script), readers.listed()), (1, []))
+        [reader] = readers.listed()
+        self.assertEqual(reader["path"], str(xbf), "the file's own reader")
         # Another build's bytes written over it, as git or a copy writes them: the file is the document now.
         wide = self.built("wide", PLATE.format(x=30).replace('"plate.xbf"', '"wide.xbf"'))
         shutil.copyfile(wide.parent / "wide.xbf", xbf)
         self.assertEqual(api.inspect(xbf, query="summary", progress=False)["summary"]["bounds"]["size"],
                          [30.0, 20.0, 12.0])
         self.assertIsNone(readers.last_reason)
-        self.assertEqual([reader["path"] for reader in readers.listed()], [str(xbf)], "the file's own reader")
-        # Its script's next run writes it again: its worker's from then on.
+        # Its script's next run writes it again: the same reader reads the file that run left.
         script.write_text(textwrap.dedent(PLATE.format(x=12)), encoding="utf-8")
         self.assertTrue(api.build_script(script, progress=False).ok)
         self.assertEqual(api.inspect(xbf, query="summary", progress=False)["summary"]["bounds"]["size"],
                          [12.0, 20.0, 12.0])
-        self.assertEqual(self.reads(script), 2)
+        self.assertEqual([found["key"] for found in readers.listed()], [reader["key"]])
 
 
 if __name__ == "__main__":

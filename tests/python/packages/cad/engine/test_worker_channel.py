@@ -1,5 +1,5 @@
 """A script's worker over its door (``cad._engine.worker --serve``, ``cad._engine.workers``), against a real worker
-process: a build and its relayed prints, ``cad run``'s prestart where the worker answers already, one line of builds in the order asked, a preview and a ``parameters``
+process: a build and its relayed prints, no read answered (a ``read`` is an unknown request), ``cad run``'s prestart where the worker answers already, one line of builds in the order asked, a preview and a ``parameters``
 question answered while a build runs, ``retire``, the exit of an idle worker nobody watches, the memory ceiling, a crash, the line a
 build with no worker says, and a build of another environment refused. Every test's record is a folder of its own,
 and its teardown retires every worker there and fails on any left."""
@@ -153,7 +153,8 @@ class WorkerCase(unittest.TestCase):
 
 
 class BuildTest(WorkerCase):
-    def test_a_build_goes_to_the_script_s_worker_which_relays_its_prints_and_keeps_its_documents(self) -> None:
+    def test_a_build_goes_to_the_script_s_worker_which_relays_its_prints_keeps_its_documents_and_reads_none(
+            self) -> None:
         from cad._engine import api, record
 
         script = self.script("box")
@@ -173,6 +174,12 @@ class BuildTest(WorkerCase):
         self.assertEqual((found.get("script"), found.get("key")), (str(script), item.key))
         self.assertTrue((script.parent / "box.xbf").is_file())
         self.assertIn("hello from box", (item.folder / "stderr.log").read_text(encoding="utf-8"))
+        # It builds and reads nothing: a read of the document it holds is no request of its, and its state counts none.
+        [ident] = state["documents"]
+        worker = self.reached(script)
+        asked, _ = worker.request({"op": "read", "document": ident, "read": {"op": "inspect"}})
+        self.assertEqual(asked, {"failed": "unknown request 'read'"})
+        self.assertFalse({"reads", "released"} & set(item.state() or {}), item.state())
 
     def test_a_build_of_another_environment_is_refused(self) -> None:
         script = self.script("other")

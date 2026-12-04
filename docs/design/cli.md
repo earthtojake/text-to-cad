@@ -182,8 +182,7 @@ that names no file is refused with the command that builds it again, `cad run <t
 and `x.py::fn` are refused as any other file that is no document is.
 
 Every build runs in its script's worker, or in its own process where none can run (**A script's worker**).
-`snapshot`, `inspect` and `export` (at the default mesh) of an `.xbf` or a STEP ask the script's worker that holds
-the document, where one does (a model's `.xbf` as its last run left it), else the file's reader, one process per
+`snapshot`, `inspect` and `export` (at the default mesh) of an `.xbf` or a STEP ask the file's reader, one process per
 document file that the command starts where none runs (**The workers and the viewer**), else read it in the command's
 own process; `dfm`, `fea`, `share` and every other read are the command's own (libcad), running what needs the
 kernel in a process of the installation's base, and need nothing running. `cad viewer`, `cad mcp`
@@ -329,11 +328,10 @@ status 1, no traceback; caught, nothing said. Builds run in the scripts' warm wo
 A model's store is its `.xbf`, which has no size to set.
 `CAD_VIEWER_DEFAULT_PORT` stands in for 3245 as the default port (`service.default_port`): the
 tests' seam, so a suite holds or frees a default of its own and never touches the machine's 3245.
-`CAD_ENGINE_MEMO=0` turns memo hits off. A document's parts are meshed by the process that reads it (its script's worker, or its
-file's reader), on threads, by libcad (**What a worker reads**, **The readers**).
+`CAD_ENGINE_MEMO=0` turns memo hits off. A document's parts are meshed by its reader, on threads, by libcad
+(**The readers**).
 
 The viewer holds no document. A page reads its file's bytes itself, and again when they change: a build in the
 script's worker rewrites the model's `.xbf`, and the page that shows it reads the new one, as it reads any file
-another program wrote. A command's own read of a model's `.xbf` is asked of the script's worker that holds its
-document (**What a worker reads**); of any other `.xbf` or STEP, of its file's reader (**The readers**):
+another program wrote. A command's own read of an `.xbf` or a STEP is its file's reader's (**The readers**):
 one process per file, which holds it between versions and reads a STEP's bytes again only when they change.

@@ -1,6 +1,6 @@
 """A document a script's worker built is its ``.xbf`` to every verb of the caller that holds its handle: exported,
-inspected and checked as that file is (``api._file_of``). The file rewritten by another process after the build is
-what each verb then reads, whatever the worker that built it holds."""
+inspected and checked from that file (``api._file_of``), read by its reader, never from what the build held. The
+file rewritten by another process after the build is what each verb then reads."""
 
 from __future__ import annotations
 

@@ -18,15 +18,13 @@ viewer's one page on that listener, every document at `/<id>`. Document routes r
 process, with no network relay: they send a document's files, and the page reads every one -- a model's `.xbf`, a
 STEP -- itself, with libcad's WebAssembly module beside it (`cad_open_step`, `cad_open_xbf`), and writes its exports
 there too (**Exports**). A command's kernel reads, a DXF's read for its still, topology, poses and meshes run in
-reader/mesh subprocesses of that command's, through libcad's library (**The readers**), and what is read of a
-model's document its script's worker holds, in that worker (**What a worker reads**). The viewer's own process
+reader/mesh subprocesses of that command's, through libcad's library (**The readers**). The viewer's own process
 imports no kernel and loads no libcad library, and of the processes it starts only one loads that library: the
 fresh interpreter that checks, once at its start, that the library loads on this install (`serve.no_native_reader`,
 which says it once where it does not). Its installation may have no kernel
 (the wheel's core), and every process that loads the kernel -- a model's worker, a command that exports or checks a
 file with it -- runs in an environment that has it (**Running a model**): the base, or the Python a script was run
-with, for that script's worker, which loads libcad's library too once something is read of a document it holds.
-A document's reader loads libcad's library and no kernel (**The readers**). If the
+with, for that script's worker. A document's reader loads libcad's library and no kernel (**The readers**). If the
 environment the kernel runs in cannot be made, the request fails with `serve.KernelProcessesUnavailable`, which
 carries the environment's words and a word for which failure it was (`cause`). The viewer service has no fallback; a failed
 making of the environment is remembered until something could change it (**Running a model**).

@@ -8,8 +8,8 @@ Each word means one thing, in these pages, the code's names and the documents:
 |---|---|
 | library | The Python package `cad` that a model script imports |
 | engine | The library's private code that builds a model and reads and writes documents (`cad/_engine`). Code, never a process |
-| worker | The process that builds one script's models, in that script's environment, and answers what is read of the documents its builds hold |
-| reader | The process that reads one document's file, where no worker holds the document, for the viewer and the commands |
+| worker | The process that builds one script's models, in that script's environment |
+| reader | The process that reads one document's file for the viewer and the commands |
 | viewer service | The one long-running process (`cad viewer` starts it, `cad status` shows it, `cad stop` stops it) |
 | viewer | The browser page (`apps/web`) and the service behind it (`cad/_viewer`) |
 | CAD app | The page agent apps render through MCP (`apps/mcp`), and its code (`cad/_mcp`) |
@@ -43,7 +43,7 @@ the last column says which page holds each.
 | [CLI](cli.md) | Every command and its arguments; help; consent for a command that destroys; the failure contract and its reasons | Help; Consent; The failure contract |
 | [Document types and integrations](document-types-and-integrations.md) | How the registry, a type's object, producers and edits work; each check and export an integration runs (manufacturing, interference, stress, KiCad, MuJoCo, convex hulls, Blender) | The registry; A type's object; Producers; Edits; The commands; The manufacturing check; A B-rep's check is measured by its caller, from the file; The interference check; A check that does not complete; The kept results; The stress study; The KiCad board's DRC, the schematic's ERC and their exports; A MuJoCo model's check; OrcaSlicer's presets (deprecated); A part's convex hulls; A GLB in Blender's scene; Running a model |
 | [Profiling](profiling.md) | Function timings of a build as it ran: `build(profile=True)` |  |
-| [The workers and the viewer](workers.md) | The record of live workers, the caps on their count and memory, idle exit, the viewer's place and what it reads of the workers, telemetry, what `cad status` says | The record; The viewer; What a worker reads; The readers; What a reader writes for a page |
+| [The workers and the viewer](workers.md) | The record of live workers, the caps on their count and memory, idle exit, the viewer's place and what it reads of the workers, telemetry, what `cad status` says | The record; The viewer; The readers; What a reader writes for a page |
 | [The door](door.md) | How a client reaches the viewer or a worker: named pipes on POSIX, the runtime folder, starting the viewer service, holds; how a worker is reached and the record of which live | An entry's door; Starting the viewer service; A hold |
 | [Document lifetime](document-lifetime.md) | What cad keeps of a document and for how long: the two kinds, handed-over shapes, the library and a file's note, how an id finds its file, a model's `.xbf` as its store, forgetting, memory and pressure | Two kinds; Shapes handed over; The library; A file's note; An id's path; Coming from an earlier release; The store; The last run; Forgetting; Drain; Memory |
 | [Progress](progress.md) | The one progress event every job reports, the stages of each kind of job, and the page's route | A build's stages; An export's, a snapshot's and a measurement's stages; The page's route |

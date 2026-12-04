@@ -30,15 +30,9 @@ reads -- never kept, never written, never said as a build's progress (no page bu
 Values that change nothing are answered with no preview (``"preview": null``); a refusal (``ParameterRefused``,
 or ``busy`` while a build runs or waits) is answered ``{"failed", "code", "hint"}``.
 
-A ``{"op": "read", "document", "read"}`` request asks what is read of a model document this worker's builds hold
-(``Serving.read``): a still, an inspection, an element's facts or an export at the default mesh (``read``: the
-request ``holding.Holding.answer`` reads, one of ``documents.READS``), answered as a document's reader answers it --
-``progress`` frames, then ``{"done": ...}`` with the bytes after it, or ``{"failed", "code"}`` -- from the document
-its build made, which libcad reads from the bytes that build serialised for its ``.xbf`` (``render.kept.Kept.take``),
-no file opened and no kernel asked. It waits its turn in the worker's one line, so one asked while a build runs is
-answered once that build is, of the document that build made. A document it does not hold as its file is now --
-none of its builds', or its ``.xbf`` rewritten by another process since -- is answered ``not_held``
-(``documents.NOT_HELD``): that read is the file's reader's.
+A worker builds and answers no read: a still, an inspection, an element's facts or an export of a document its build
+wrote is its file's, read by that file's reader (``cad._engine.readers``), and any other request is answered
+``{"failed": "unknown request ..."}``.
 
 A build runs with the cyclic collector off, and the worker collects once it is idle: the memo
 keeps every live result of the last builds, millions of objects, and a full collection walks
@@ -659,7 +653,7 @@ def idle_seconds(variable: str = IDLE_VARIABLE, default: float = IDLE_SECONDS) -
 
 
 class _Job:
-    """One request a connection asked that runs in the worker's one line (a build, a preview, a read): what it asked, the
+    """One request a connection asked that runs in the worker's one line (a build, a preview): what it asked, the
     bytes after it, how its frames go back (``send``), and when it is answered (``done``)."""
 
     def __init__(self, request: dict[str, Any], payload: bytes, send: Callable[..., None]) -> None:
@@ -773,16 +767,9 @@ class Serving:
         self.idle = idle_seconds()
         self.door: Any = None
         self.said_cache: str | None = None
-        # The documents it holds for reading (``holding.Holding``: each as libcad read it, by its id), none until
-        # the first read; one read at a time (``read``); when the last one ended, until what it allocated is given
-        # back (``give_back``).
-        self.holding: Any = None
-        self.reading = threading.RLock()
-        self.read_at: float | None = None
         self.state: dict[str, Any] = {"state": "starting", "lastUsed": time.time(), "rssMb": None,
                                       "kernelLoaded": False, "progress": None, "outcome": None, "builds": 0,
-                                      "queued": 0, "documents": {}, "parameters": {}, "overMemory": False,
-                                      "reads": 0, "released": True}
+                                      "queued": 0, "documents": {}, "parameters": {}, "overMemory": False}
 
     # --- its state ------------------------------------------------------------------------------------------
 
@@ -860,16 +847,12 @@ class Serving:
 
     def watch_ceiling(self) -> None:
         """A build past the memory ceiling stops the worker (``watch_ceiling``): its state says so (``overMemory``,
-        an ``over_memory`` outcome), and it exits ``OVER_MEMORY``. A read past it stops the worker too, its state
-        saying ``overMemory`` alone: its last build ended as it did, and the read is its file's reader's."""
+        an ``over_memory`` outcome), and it exits ``OVER_MEMORY``."""
 
         def stop(used: float, ceiling: float) -> None:
-            with self.lock:
-                reading = self.state["state"] == "reading"
-            print(f"cad: {'a read' if reading else 'the build'} passed the memory ceiling ({used:.0f} MB of "
-                  f"{ceiling:.0f} MB, CAD_WORKER_CEILING_MB): the worker stops", file=sys.stderr, flush=True)
-            self.set(overMemory=True, **({} if reading else {
-                "outcome": {"failed": "over_memory", "at": time.time(), "error": "over_memory"}}))
+            print(f"cad: the build passed the memory ceiling ({used:.0f} MB of {ceiling:.0f} MB, "
+                  "CAD_WORKER_CEILING_MB): the worker stops", file=sys.stderr, flush=True)
+            self.set(overMemory=True, outcome={"failed": "over_memory", "at": time.time(), "error": "over_memory"})
             os._exit(OVER_MEMORY)
 
         watch_ceiling(lambda: self.busy, stop)
@@ -903,7 +886,7 @@ class Serving:
         from cad._engine.previewing import busy
 
         op = request.get("op")
-        if op in ("build", "preview", "read"):
+        if op in ("build", "preview"):
             with quiet(), self.lock:
                 refusal = None
                 if self.retiring.is_set():
@@ -922,7 +905,7 @@ class Serving:
                         waiting.send({"failed": str(refused), "code": refused.code, "hint": refused.hint})
                         waiting.done.set()
                     self.waiting.clear()
-                elif refusal is None and op == "preview":
+                elif refusal is None:
                     ident = str(request.get("document"))
                     replaced = self.waiting.get(ident)
                     if replaced is not None and not replaced.started:
@@ -961,7 +944,7 @@ class Serving:
             self.door.close()
         self.jobs.put(None)
 
-    # --- the line: one build, preview or read at a time, in the order asked ----------------------------------
+    # --- the line: one build or preview at a time, in the order asked ----------------------------------------
 
     def run(self, job: _Job) -> None:
         if job.dropped:
@@ -975,13 +958,10 @@ class Serving:
                     del self.waiting[ident]
         self.listener = job.send
         try:
-            op = job.request.get("op")
-            if op == "build":
+            if job.request.get("op") == "build":
                 self._build(job)
-            elif op == "preview":
-                self._preview(job)
             else:
-                self._read(job)
+                self._preview(job)
         finally:
             self.listener = None
             self.drain()
@@ -1101,97 +1081,11 @@ class Serving:
             self.busy = False
             self.set(state=RETIRING if self.retiring.is_set() else "idle", lastUsed=time.time())
 
-    # --- what is read of its documents ------------------------------------------------------------------------
-
-    def _read(self, job: _Job) -> None:
-        """A ``read`` request in its turn (``read``): the worker's state says it reads, then how many reads it has
-        answered (``reads``), before the answer goes."""
-        request, send = job.request, job.send
-        self.busy = True
-        self.set(state="reading", lastUsed=time.time())
-        try:
-            answer, data = self.read(str(request.get("document")), request.get("read"), job.payload, send)
-        except BaseException as error:  # noqa: BLE001 - the worker answers every request
-            answer, data = {"failed": "".join(traceback.format_exception(type(error), error, error.__traceback__)),
-                            "code": "error"}, b""
-            if isinstance(error, (KeyboardInterrupt, SystemExit)):
-                self.retiring.set()
-        finally:
-            self.busy = False
-        self.set(state=RETIRING if self.retiring.is_set() else "idle", lastUsed=time.time())
-        self.drain()
-        send(answer, data)
-        if self.retiring.is_set():
-            self.jobs.put(None)
-
-    def read(self, ident: str, message: Any, payload: bytes,
-             send: Callable[..., None]) -> tuple[dict[str, Any], bytes]:
-        """``message`` (one of ``documents.READS``, as ``holding.Holding.answer`` reads it) read of model document
-        ``ident`` as this worker's last build of it made it: its answer and the bytes after it, each stage a
-        ``progress`` frame to ``send`` first. The document is held as a reader holds a file's (``render.kept.Kept``,
-        in ``self.holding``, by its id: its meshes its own, those of parts its last two versions hold no more
-        dropped), taken from the bytes its build serialised for its ``.xbf``
-        (``build.written_bytes``, ``Kept.take``) at the first read of each version, in the state its build left that
-        file in: the version its file's reads name. Answered ``documents.NOT_HELD`` for a document none of its
-        builds made, one whose ``.xbf`` is not the file its build left (rewritten by another process, or gone), and
-        any other read. Where libcad does not load here the read is refused in those words, as a reader refuses it.
-
-        The door's ``read`` request, in the line (``_read``); and, in this process, a read a model's own code asks
-        while its build runs (``documents.HERE``), which the line could never answer."""
-        from cad._engine import build as engine_build
-        from cad._engine.documents import NOT_HELD, READS
-        from cad._engine.holding import Holding, failed
-        from cad._engine.ids import stamp
-        from cad._engine.render.kept import Kept, Parts
-        from cad._engine.serve import MeshCache
-
-        not_held = {"failed": f"this worker holds no document {ident} as its file is now", "code": NOT_HELD}, b""
-        row = self.book.held(ident)
-        if row is None or not isinstance(message, dict) or message.get("op") not in READS:
-            return not_held
-        try:
-            version = stamp(os.stat(row["xbf"]))
-        except OSError:
-            return not_held
-        data = engine_build.written_bytes(row["script"], row["name"]) if version == row["version"] else None
-        if data is None:
-            return not_held
-        with self.reading:
-            if self.holding is None:
-                self.holding = Holding(self.retiring.set)
-            kept = self.holding.kept.get(ident) or self.holding.hold(ident, Kept(
-                row["xbf"], parts=Parts(), meshes=MeshCache(), prune=True, open_document=True))
-            if not kept.taken or kept.version != version:
-                try:
-                    kept.take(data, version)
-                except Exception as error:  # noqa: BLE001 - a refusal of the read is its answer
-                    return failed(error), b""
-            try:
-                return self.holding.answer(ident, message, payload, send)
-            finally:
-                self.read_at = time.monotonic()
-                with self.lock:  # written with its state's next write
-                    self.state.update(reads=self.state["reads"] + 1, released=False)
-
-    def give_back(self) -> None:
-        """What its reads allocated given back once it has read nothing for ``holding.RELEASE_SECONDS``
-        (``Holding.idle``), its state saying so (``released``): the documents stay held, each one's read, meshes
-        and scene."""
-        from cad._engine.holding import RELEASE_SECONDS
-
-        if self.read_at is None or time.monotonic() - self.read_at < RELEASE_SECONDS:
-            return
-        with self.reading:
-            self.holding.idle()
-            self.read_at = None
-        self.set(released=True)
-
     # --- idle ------------------------------------------------------------------------------------------------
 
     def tend(self, pressure: Any) -> bool:
-        """An idle worker's look around, every ``TEND_SECONDS``: what its reads allocated given back
-        (``give_back``); its memory written; whether it goes now (``goes``)."""
-        self.give_back()
+        """An idle worker's look around, every ``TEND_SECONDS``: its memory written; whether it goes now
+        (``goes``)."""
         return goes(self, pressure)
 
     def leave(self) -> None:
@@ -1285,17 +1179,15 @@ def serve(key: str, script: str) -> int:
     """``python -P -m cad._engine.worker --serve KEY SCRIPT``: the worker of the record's entry ``KEY``, for the
     script ``SCRIPT`` (``cad._engine.workers``). It takes its entry (``record.claim``: another holding it that is not
     on its way out, exits 0), opens its door before it loads the kernel, and serves until it goes: asked to, idle and
-    unwatched, shed for memory, or past its memory ceiling. Each build, preview and read runs in one line, in the
-    order asked; a ``state``, a ``parameters``, a ``where`` and a ``retire`` are answered at once, during a build
-    too."""
+    unwatched, shed for memory, or past its memory ceiling. Each build and preview runs in one line, in the order
+    asked; a ``state``, a ``parameters``, a ``where`` and a ``retire`` are answered at once, during a build too."""
     os.environ["CAD_IN_WORKER"] = "1"
-    from cad._engine import documents, door, record
+    from cad._engine import door, record
 
     held = record.claim(key)
     if held is None:
         return 0  # another start took it: that one answers
     serving = Serving(held, key, script)
-    documents.HERE = serving.read  # a read asked from inside this process is answered in it, never at its door
     try:
         os.chdir(serving.neutral)
     except OSError:

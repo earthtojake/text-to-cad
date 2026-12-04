@@ -9,12 +9,9 @@ belongs to (``interpreter``): the ``cad`` command's own, and, for a program's pr
 installation made (``places.HOME``: a model's script ``cad run`` runs), that installation's -- never the program's
 environment, so the command and a program meet the same reader.
 
-``ask(path, message)`` asks the script's worker that holds the document first, where one does: a model's ``.xbf``
-as its worker's build left it is read by that worker, from the document its build made (``documents.read``), and its
-file's reader is not asked. Otherwise it dials the document's reader and, where none answers, starts one (an
-admission first: room
+``ask(path, message)`` dials the document's reader and, where none answers, starts one (an admission first: room
 under the readers' cap, ``record.reader_cap``, the least recently used idle reader nobody watches asked to retire),
-then asks it. It answers None where neither can be had, why kept in ``last_reason``: ``CAD_READER=0``, a process
+then asks it. It answers None where no reader can be had, why kept in ``last_reason``: ``CAD_READER=0``, a process
 that is a reader or a worker itself, a record folder refused, a start or a door that fails, a reader gone before it
 answered. The caller then reads the file itself, in its own process, with the same component (``here``): that is the
 only other way, and it draws the same bytes.
@@ -41,7 +38,7 @@ from cad._engine import record
 __all__ = ["OPT_OUT", "DOCUMENTS", "ask", "draw", "export", "here", "interpreter", "kernel", "key", "last_reason", "listed",
            "reach", "retire_all"]
 
-# ``CAD_READER=0`` reads every document in the asking process, with no reader and no worker asked.
+# ``CAD_READER=0`` reads every document in the asking process, with no reader.
 OPT_OUT = "CAD_READER"
 # The files a reader holds: the B-rep documents libcad reads.
 DOCUMENTS = (".xbf", ".step", ".stp")
@@ -133,20 +130,11 @@ def reach(path: str | os.PathLike, *, start: bool = True) -> Any:
 
 def ask(path: str | os.PathLike, message: dict[str, Any],
         on_progress: Callable[[dict[str, Any]], None] = lambda _frame: None) -> tuple[dict[str, Any], bytes] | None:
-    """``message`` asked of whichever process holds the document at ``path`` for reading, each progress frame before
-    its answer given to ``on_progress``: its answer and the bytes after it. The script's worker that holds it, where
-    one does (``documents.read``: a model's ``.xbf`` as that worker's build left it), else ``path``'s reader
-    (``reach``). None where no reader can be had, or the one reached goes
+    """``message`` asked of ``path``'s reader (``reach``), each progress frame before its answer given to
+    ``on_progress``: its answer and the bytes after it. None where no reader can be had, or the one reached goes
     before it answers (``retiring``, or gone), and a second, started then, too: the caller reads the file itself."""
-    from cad._engine import documents
     from cad._engine.workers import WorkerLost
 
-    global last_reason
-    if os.environ.get(OPT_OUT, "").strip() != "0":
-        found = documents.read(path, message, on_progress)
-        if found is not None:
-            last_reason = None
-            return found
     for _attempt in range(2):
         reader = reach(path)
         if reader is None:
@@ -173,8 +161,7 @@ def here(path: Path, stills: list[Any]) -> list[tuple[bytes, dict[str, Any]]]:
 
 
 def draw(path: Path, stills: list[Any]) -> list[tuple[bytes, dict[str, Any]]]:
-    """Each of ``stills`` (``snapshot.Still``) of the document at ``path`` drawn by the process that holds it (``ask``:
-    its script's worker, else its reader) -- else in this process
+    """Each of ``stills`` (``snapshot.Still``) of the document at ``path`` drawn by its reader -- else in this process
     (``here``) --: the PNG's bytes and the report, as ``stills.draw_each`` draws them. Its stages are this process's
     job's (``progress.say``). What the reader refuses is refused in its words (``snapshot.SnapshotRefused``)."""
     from cad._engine.snapshot import SnapshotRefused
@@ -207,8 +194,7 @@ def _bytes(data: bytes, lengths: list[int]) -> list[bytes]:
 
 
 def export(path: Path, destinations: list[Path]) -> list[tuple[bytes, dict[str, Any]]]:
-    """The document at ``path`` written as each of ``destinations`` by the process that holds it (``ask``: its
-    script's worker, else its reader) -- else in this process by the same
+    """The document at ``path`` written as each of ``destinations`` by its reader -- else in this process by the same
     component (``api.occt_exports``) --: each one's bytes and row (``kind``, ``seconds``, ``told``, and of a mesh file
     the reader wrote from the meshes it holds, ``mesh``: the parts ``meshed`` for it and ``reused``); the caller writes
     the files. What the reader refuses is refused in its words (``ValueError``)."""

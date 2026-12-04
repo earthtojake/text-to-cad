@@ -1018,17 +1018,6 @@ def _taken_outputs(model: Any, report: dict[str, Any], log: Callable[[str], None
              lambda: held(model.script, model.name))
 
 
-def written_bytes(script: str, name: str) -> bytes | None:
-    """The bytes of the ``.xbf`` of model ``name`` of ``script`` (as its report's ``source`` names them) as this
-    process last left that file: what its build serialised and wrote there, or what it took from the file whole
-    where the model's key stood (``_previous``). None for a model this process holds no document of, or one that
-    declares no ``.xbf``. What its worker reads of the document is read from these (``worker.Serving.read``)."""
-    written = _WRITTEN.get(f"{script}::{name}")
-    if written is None:
-        return None
-    return written.xbf if written.xbf is not None else written.data
-
-
 def held(script: Path | None = None, name: str | None = None) -> Any:
     """The document this process last built, as an ``export.Source``: model ``name`` of
     ``script`` (any of its models when ``name`` is None and it has one). None when it holds none.

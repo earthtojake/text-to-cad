@@ -2,14 +2,12 @@
 libcad's software renderer (``render/core.py``) as the viewer draws it: no OpenGL, no display, no
 render process. One dispatcher by SRC's suffix:
 
-- ``.xbf``, ``.step``: a document's file, drawn by the process that holds the document (``readers.ask``): a
-  model's ``.xbf`` by the script's worker whose build left it, from the document that build made (``documents``);
-  any other by its reader (``readers``): one process per document file,
+- ``.xbf``, ``.step``: a document's file, drawn by its reader (``readers``): one process per document file,
   which holds it between its versions and meshes only the parts whose geometry keys are new, each part's mesh kept
-  on disk by its key (``render/kept.py``); where neither can be had, by the same component in the process that
+  on disk by its key (``render/kept.py``); where no reader can be had, by the same component in the process that
   asks. A document named by its id is its file first, where this process finds it (``api.LOCATE``), and is
   refused where it finds none; a build's document held in this process and in no file (``cadgen.snapshot(model,
-  ...)``, a ``source``) is meshed here (``render/service.py``).
+  ...)``, a ``source``) is meshed here (``render/service.py``). No still is asked of a build's worker.
 - ``.stl``, ``.3mf``, ``.glb``: a mesh file, read by its reader (``formats/``: numpy, zip and XML,
   Pillow for a GLB's base colour textures) into a structure and part buffers as a document's are,
   with the viewer's feature edges, and drawn by the documents' own path.
@@ -20,7 +18,7 @@ render process. One dispatcher by SRC's suffix:
 A KiCad board or schematic, which cad drew until 0.12, is refused by name, naming KiCad's own plot of it (``cad run
 kicad-cli pcb export png ...``, ``sch export png``: ``cad.registry.INSTEAD``).
 
-``daemon=False`` draws a document's file in the process that asks, with no reader and no worker; every other file is drawn
+``daemon=False`` draws a document's file in the process that asks, with no reader; every other file is drawn
 there always. A picture past what the renderer draws (``MOST_DRAWN`` pixels) is
 refused in one line before anything is drawn. Every kind is drawn in the engine's one
 look (``render/look.py``). The modes, the camera fit, clip, grid and Preview are the viewer's, in
@@ -973,9 +971,8 @@ def _job_scope(document: Path, outputs: list[Path], progress: Callable[[dict[str
 def _still(document: Path, out: Path, still: Still, daemon: bool, source: Any, started: float,
            progress: Callable[[dict[str, Any]], None] | None = None) -> dict[str, Any]:
     """A still drawn by the software renderer and written: a document named by its id is its file first
-    (``_id_file``), and a B-rep document's file (an ``.xbf``, a STEP) is drawn by the process that holds it, its
-    script's worker or its reader (``readers.draw``: this
-    process's own read of it where neither can be had); a mesh file, a robot or a drawing is read here
+    (``_id_file``), and a B-rep document's file (an ``.xbf``, a STEP) is drawn by its reader (``readers.draw``: this
+    process's own read of it where no reader can be had); a mesh file, a robot or a drawing is read here
     (``render/stills.py``); a build's document held in this process (``source``) is meshed here first
     (``service.draw_here_each``). The answer is the PNG's bytes; this writes the one file. Its stages are said as the
     picture reaches them (``progress.py``): this process's job's, and ``write`` as the file is written."""
@@ -1013,8 +1010,7 @@ def _id_file_or_refused(document: Path) -> Path:
 
 def _drawn(document: Path, stills: list[Still], source: Any, daemon: bool = True) -> list[tuple[bytes, dict[str, Any]]]:
     """The stills of one document drawn by the software renderer: each one's PNG bytes and report. A B-rep document's
-    file by the process that holds it, its script's worker or its reader (``readers.draw``; ``daemon=False``, in
-    this process by the same component, ``readers.here``);
+    file by its reader (``readers.draw``; ``daemon=False``, in this process by the same component, ``readers.here``);
     any other file read here (``stills.draw_each``); a build's document held in memory (``source``) meshed here first
     (``service.draw_here_each``). What its reader cannot read is refused in its words."""
     from cad._engine.formats import FormatError
