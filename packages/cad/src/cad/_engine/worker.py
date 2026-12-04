@@ -49,6 +49,13 @@ all of them -- a second on a large model, paid inside whichever call allocates w
 due. It is paid after the worker has answered and no request has come for ``COLLECT_IDLE``
 seconds, so a script calling its models one after another (each call a request) never waits
 on the collection its last call left; the worker says it collected (``{"collected": seconds}``).
+Then, and once it has written what a page reads of a version (``wrote``), it hands back to the
+system the pages its allocator freed (``serve._give_back``: glibc's ``malloc_trim``), which glibc
+keeps resident otherwise, each thread's arena apart: what the build, the hand-off and the writer
+each freed stays resident beside the others' and adds to the next build's peak. A worker of a
+166 MB document holds 3.5 GB between its edits so, not 4.5, and its edits peak about 0.8 GB lower
+(measured). The next build takes again, as page faults, what it touches of what was given back: a
+fraction of a second.
 Only a worker the memory rule would retire after a build collects first, inside the build's answer,
 and measures again: the rule judges what the worker holds, not the cycles it has yet to collect.
 """
@@ -975,6 +982,9 @@ class Serving:
             pieces = dict(self.state.get("pieces") or {})
         pieces[row.path] = {"version": row.version, **did}
         self.set(pieces=pieces)
+        from cad._engine.serve import _give_back
+
+        _give_back()  # what its meshes and the document it opened freed (the module docstring)
 
     def idle_now(self) -> bool:
         """Whether no build or preview runs or waits."""
@@ -1289,6 +1299,8 @@ def serve(key: str, script: str) -> int:
     serving.loader.start()
     threading.Thread(target=serving.watch_ceiling, name="cad-ceiling", daemon=True).start()
     pressure = serving.pressure = _pressure()
+    from cad._engine.serve import _give_back
+
     gc.disable()
     owed = False
     while True:
@@ -1297,6 +1309,7 @@ def serve(key: str, script: str) -> int:
         except queue.Empty:
             if owed:
                 gc.collect()  # idle: the cycles the last builds left
+                _give_back()  # and the pages they freed (the module docstring)
                 owed = False
                 continue
             if serving.kernel_ready.is_set() and serving.tend(pressure):
