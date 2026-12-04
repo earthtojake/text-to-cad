@@ -63,7 +63,7 @@ its rows are served at it, however the record changed (an edit and a run). Its `
 the same record (`Loaded.parameters`; an export writes the document's own, `export/tree.py`'s `tree_of`); opening
 that file in a page shows no Parameters tab, since no live worker holds it. It is an attribute of its
 own under a GUID of its own, which a reader that does not know it passes over, and a document without it reads
-as one with none: the format stays `xbf/9`, and documents earlier releases wrote read as they did (law 14,
+as one with none: the format did not move for it, and documents earlier releases wrote read as they did (law 14,
 tier 3). STEP, GLB and the other translations carry none.
 
 **Held while the worker lives.** The build's report carries the rows with their spans and digests
@@ -137,7 +137,7 @@ nothing, and does in order:
    they are and must not replay another value's run. Nothing a build keeps is touched: no declared file is
    written, no document is kept (`_WRITTEN`), no closure or provenance record is made,
    nothing is taken from an `.xbf`, and where the worker's last run ran (`ran`) is not changed; no progress frame is sent, so no page shows a build. It answers the structure, and the
-   previewed document as an `.xbf`'s bytes, made as a build makes its own (`document.to_xcaf`, `to_bytes`), which the
+   previewed document as an `.xbf`'s bytes, saved as a build saves its own (`document.saved_bytes`), which the
    page reads: about 0.4 s and 10 MB of bytes for a document of 249 parts.
 6. A model that fails at those values is `build_failed` with the build's words as `detail`; the page keeps the
    last preview that built. Else the preview's bytes are sent back to the viewer, which holds them in memory under

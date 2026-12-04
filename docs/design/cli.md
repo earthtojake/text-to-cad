@@ -301,14 +301,15 @@ while the program does (`workers.prestart`). A build that waits on such a load -
 is not loaded -- says so once, on stderr, when it has waited `worker.KERNEL_PATIENCE` (5 s): `loading
 the CAD kernel for the first time in this environment, up to a minute`. A warm worker says nothing. An
 environment without the build123d integration (**Running a model**) loads none.
-A warm build does not make the document again: the worker holds the XCAF
-document it last wrote and patches it (`document.Kept`). A prototype whose label
+A warm build does not make the document again: libcad, which saves it
+(`document.saved_bytes`), holds the XCAF document it last saved of the model and
+patches it (packages/libcad, `cad_xbf_parts`). A prototype whose label
 holds what a cold build would make of it keeps that label untouched; one that
-changed or went is cleared at its place in the order and made again at the tag a
+changed is cleared at its place in the order and made again at the tag a
 cold build gives it, with the assemblies that place it, and the references a cold
 build orders by label (a colour's, a material's, a part's placements) are put back
-in that order. The mechanism is written again only when a joint, a configuration
-or an occurrence it names changed. So the file a patch writes is the cold build's,
+in that order. The mechanism is written again only when it, or a label it names,
+changed. So the file a patch writes is the cold build's,
 byte for byte, and the document the worker serves is the one it wrote.
 Nor does the day: the creation date the BinXCAF driver writes in the file's
 header is always `01/01/2000` (`document.WRITTEN_DATE`, put over the driver's in

@@ -95,9 +95,9 @@ changed or new one fails in one line naming the folder and its mode.
   right arm's shared parts) is placed apart while it is written and set back after. A part of
   several solids is styled solid by solid, as AP242 styles representation items: the engine's
   readers take one colour over every face as the part's. A build's document is written as its
-  xbf reads back (written and read once, in memory), since a read moves placements by a last
-  bit. So the same document is the same STEP in any process on any day, a build's or a cold
-  read's of its xbf.
+  xbf reads back (its xbf's bytes read, in memory), and the xbf holds each part and placement in
+  its canonical form, which no read moves. So the same document is the same STEP in any process on
+  any day, a build's or a cold read's of its xbf.
 - **GLB**: one mesh per prototype (indexed in 16 bits up to 65,535 vertices, in 32 past them), the
   document's tree as nodes under one root named by the document, which turns its Z-up millimetres
   into glTF's Y-up metres: a node per sub-assembly, its components under it, each placed in its

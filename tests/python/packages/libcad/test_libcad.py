@@ -672,8 +672,8 @@ class CadOcct(unittest.TestCase):
                     settled = answers(doc)
                 with cad._libcad.open(resaved(saved), stem=model) as doc:
                     self.assertEqual(answers(doc), settled)
-                # The claims of the other rule in this format are no part's key: each is refused its claim.
-                with cad._libcad.open(resaved(data, "cadgen.engine xbf/10 (cadgen 0.0.0)"), stem=model) as doc:
+                # The claims of this rule in the format of the other are no part's key: each is refused its claim.
+                with cad._libcad.open(resaved(data, "cadgen.engine xbf/9 (cadgen 0.0.0)"), stem=model) as doc:
                     refused = [part["key"] for part in json.loads(doc.structure())["prototypes"]]
                     self.assertFalse(set(refused) & (set(keys) | set(keys.values())))
 
@@ -777,7 +777,7 @@ class CadOcct(unittest.TestCase):
         with self.open("solid", "step") as doc:
             with self.assertRaisesRegex(cad._libcad.Refused, "is not a release"):
                 doc.xbf("0.12 beta")
-            self.assertIn(b"cadgen.engine xbf/9 (cadgen 0+unknown)", doc.xbf())
+            self.assertIn(b"cadgen.engine xbf/10 (cadgen 0+unknown)", doc.xbf())
 
     def test_what_the_core_refuses_is_refused_in_one_line(self):
         xbf = self.files["fixture", "xbf"]
@@ -786,7 +786,7 @@ class CadOcct(unittest.TestCase):
             "another file": lambda: cad._libcad.open(b"no document at all"),
             "the reader refused it": lambda: cad._libcad.open(b"ISO-10303-21;\nHEADER;\n", format="step"),
             # A document cad wrote in another format, as cad 0.8.0 saved it.
-            "it was written in xbf/8 by cadgen 0.8.0, and this cad reads xbf/9 alone: ": lambda: cad._libcad.open(
+            "it was written in xbf/8 by cadgen 0.8.0, and this cad reads xbf/10 alone: ": lambda: cad._libcad.open(
                 (REPO / "tests/python/packages/cad/engine/fixtures/xbf8_materials.xbf").read_bytes()),
         }
         for said, call in cases.items():
@@ -801,8 +801,8 @@ class CadOcct(unittest.TestCase):
                 cad._libcad.open(earlier.replace(b"(cadgen 0.8.0)", b"(cadgen " + release + b")"))
             # Up to the remedy's command, which the engine's refusal names and its own test holds.
             self.assertRegex(str(refused.exception), "^cannot read the xbf: it was written in xbf/8 by an unnamed release "
-                             r"\(an unreadable writer record\), and this cad reads xbf/9 alone: run its model's script "
-                             r"again to write it in xbf/9, or convert the file with cad 0\.11 \([^\x00-\x1f]+\)$")
+                             r"\(an unreadable writer record\), and this cad reads xbf/10 alone: run its model's script "
+                             r"again to write it in xbf/10, or convert the file with cad 0\.11 \([^\x00-\x1f]+\)$")
         with self.open() as doc:
             with self.assertRaisesRegex(cad._libcad.Refused, "has no part 9"):
                 doc.mesh(9)

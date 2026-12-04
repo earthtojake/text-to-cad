@@ -5,14 +5,14 @@ A page of [the design documentation](README.md). A name in bold in parentheses, 
 A model's document is its own cache, as a FreeCAD document is: opened, it is what was last
 computed, and only what changed is computed again. It is the model's `.xbf`, which every run writes (law 10),
 and the engine keeps no other copy (**The store**). Its main label names what
-wrote it (`cadgen.engine xbf/9 (cadgen <release>)`, `document.Loaded.writer`) and holds the model's build
+wrote it (`cadgen.engine xbf/10 (cadgen <release>)`, `document.Loaded.writer`) and holds the model's build
 closure (`previous.py`, a `TDataStd_AsciiString` beside the writer's, schema `cadgen.engine
 closure/3`), pointers and digests only (law 1), and nothing of a version control's -- the engine calls
 no git. It names what the document was built from and what built it, the toolchain:
 
 ```
 schema    "cadgen.engine closure/3"
-engine    {"release": "cadgen 0.10.0", "format": "xbf/9", "digest": ...}  the format (keyed); the release and
+engine    {"release": "cadgen 0.12.0", "format": "xbf/10", "digest": ...}  the format (keyed); the release and
                                                                      the engine's code digest (information only)
 libs      {"build123d": "0.13.0", "OCP": "8.0.1.1",                   geometry and materials libraries (keyed);
            "bd_materials": "...", "threejs_materials": "..."}         OCP leads with the OCCT it wraps
@@ -79,21 +79,25 @@ animations, and a document with any was not taken; `xbf/7`, the compiled animati
 record on the main label, the closure counts none, and an animated document is taken like any
 (**Animations**); `xbf/8`, the closure names its toolchain (`closure/2`: system and architecture
 join the key; release and Python are recorded); `xbf/9`, materials use native bd_materials
-physics and `PbrProperties`, and both material libraries join the key. The closure's schema moves
+physics and `PbrProperties`, and both material libraries join the key; `xbf/10`, a part's key is
+libcad's canonical key, which no read moves (**Mesh**), and libcad saves the file of the build's
+description and parts. The closure's schema moves
 apart from the format where what the record holds changes and the documents read alike: `closure/3`
 added the byte SHA-256s and the dependencies, and took the names out; the schema is keyed, so every
 model builds once, cleanly, and writes the new record.
 
-**Document compatibility.** The engine reads `xbf/9` alone (`previous.FORMAT`), which every release since 0.8.1
+**Document compatibility.** The engine reads `xbf/10` alone (`previous.FORMAT`), which every release since 0.12
 writes. A document cad wrote in another format, an earlier one or a later one, is refused in one line, by a
 document's reader (libcad) and the kernel alike (`document.check_format`, `DocumentCompatibilityError`, exit 2): it
 names the file, the format found and the release that wrote it, the format read, and what to do -- for an earlier format,
 run the model's script again, which writes it in the current format (an `xbf/8` is also converted without its
 script by release 0.11, the last that read it: `cad xbf export OLD.xbf NEW.xbf`); for a later one, update cad
 (`cad update`). Nothing is converted in memory, and the file is never touched. A document another program wrote (no
-writer record) is read as it is. One format is read by libcad and not by the kernel: `xbf/10`, the same document with
-its parts' keys by the canonical rule (**Mesh**), which the engine does not write yet and its kernel reader refuses as a
-later format.
+writer record) is read as it is. One format is read by libcad and not by the kernel: `xbf/9`, the same document with
+its parts' keys by the rule of one read (**Mesh**), which releases from 0.8.1 to 0.11 wrote. So a still, an
+inspection and an export libcad writes (a STEP, an STL, a 3MF or a GLB at the default mesh) of an `xbf/9` read as
+they did, and what needs the kernel of one (another `.xbf`, a DXF, a robot description, a mesh at another
+tolerance) is refused as an earlier format until its model's script runs again.
 
 Saved-document access is separate from build reuse. Explicit source execution compares the
 current format, material libraries and other build inputs with the original build key and

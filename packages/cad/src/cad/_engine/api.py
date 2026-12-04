@@ -251,7 +251,7 @@ class Document:
 
 
 def _handed_bytes(shape: Any, name: str, animations: Any) -> bytes:
-    """A shape handed over as the bytes of its document (``document.to_bytes``), made in this
+    """A shape handed over as the bytes of its document (``document.saved_bytes``), made in this
     process: its parts, names, colours, materials, placements and the declarations on it -- joints,
     mechanism states, sequences, couplings -- and its animations (``animations=``: the ``animation()``
     builders, each on the shape or a shape below it)."""
@@ -282,10 +282,9 @@ def _handed_bytes(shape: Any, name: str, animations: Any) -> bytes:
     tree = document.collect(shape, name)
     for part in tree.parts:
         part.shape = document.direct(part.shape)
-        part.key = document.geometry_key(part.shape)
+        part.key = document.part_key(part.shape)
     document.merge(tree)
-    doc = document.to_xcaf(tree, document.Kept())
-    return document.to_bytes(doc, [part.shape for part in tree.parts])
+    return document.saved_bytes(tree, name)
 
 
 def _occurrences(path: Path) -> int | None:

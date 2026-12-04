@@ -1,6 +1,6 @@
 """The library's engine stands alone: it imports nothing of the packages but itself, the document type
 registry (``cad.registry``, with the producers it gathers: which producer makes a model's files of what
-its body returned) and the table of earlier spellings (``cad._compat.aliases``), and a build loads nothing of them beyond what importing the library itself loads. The engine's modules the server runs
+its body returned) and the table of earlier spellings (``cad._compat.aliases``), and a build loads nothing of them beyond what importing the library itself loads but libcad (``cad._libcad``), which keys its parts and saves its ``.xbf``. The engine's modules the server runs
 -- the daemon, the registry, the live models' book, the document cache and the verbs as commands --
 are the server's (``cad._cli.engine_verbs``, ``test_core_imports``), which takes its application and
 telemetry from its own composition root."""
@@ -32,11 +32,11 @@ LIBRARIES = {"OCP", "build123d", "bd_materials", "threejs_materials", "numpy", "
 # libcad, a required dependency, whose library the server's pools read kernel files and a still's DXF through
 # (``serve.py``'s jobs, in those processes alone), a file's still is read, meshed and drawn by in software
 # (``render/stills.py``, ``render/core.py``), a verb's default STEP, STL, 3MF and GLB are written by (``api.py``), and
-# a mesh file is written as another by (``export/__init__.py``), and a 3MF is zipped by, whichever writes it
-# (``export/threemf.py``).
+# a mesh file is written as another by (``export/__init__.py``), a 3MF is zipped by, whichever writes it
+# (``export/threemf.py``), and a build's parts are keyed and its ``.xbf`` saved by (``document.py``).
 BESIDES = {"export/dxf.py": {"ezdxf"}, "serve.py": {"cad._libcad"}, "render/stills.py": {"cad._libcad"},
            "render/core.py": {"cad._libcad"}, "api.py": {"cad._libcad"}, "export/__init__.py": {"cad._libcad"},
-           "export/threemf.py": {"cad._libcad"}}
+           "export/threemf.py": {"cad._libcad"}, "document.py": {"cad._libcad"}}
 
 
 def library_files() -> list[Path]:
@@ -131,7 +131,7 @@ class StandaloneTest(unittest.TestCase):
             self.assertEqual(done.returncode, 0, done.stderr)
             answer = json.loads(done.stdout.strip().splitlines()[-1])
             self.assertTrue(answer["ok"])
-            self.assertEqual([name for name in answer["extra"] if ours_beyond_the_engine(name)], [])
+            self.assertEqual([name for name in answer["extra"] if ours_beyond_the_engine(name)], ["cad._libcad"])
 
 
 if __name__ == "__main__":

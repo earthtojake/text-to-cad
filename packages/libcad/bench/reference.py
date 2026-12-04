@@ -15,7 +15,8 @@ Per document, in OUT_DIR/<file stem>/:
                             build closure the file holds, as the engine serves an .xbf's (serve._closed)
   timing.json               seconds per stage, one thread, this process
   parts/<index>/key         the file's geometry key for the part
-  parts/<index>/shape.bin   mesh.shape_bytes(shape, read=True); blake2b-128 of it is the key
+  parts/<index>/shape.bin   document.part_bytes(shape, writer): the bytes as read, made canonical by libcad for a
+                            document of the canonical rule (xbf/10); blake2b-128 of it is the key
   parts/<index>/mesh.xbm    mesh.mesh_shape(bytes, parallel=False).to_bytes()
   parts/<index>/unmeshed.json  that mesh's unmeshed faces (Mesh.unmeshed), each ordinal as text with what is said of it
   parts/<index>/elements.json, groups.json, measure.json   facts.Topology(bytes).elements(), .groups(), .measured()
@@ -42,11 +43,10 @@ def document(path: Path) -> tuple:
     """An .xbf read as the engine's reader process read it in Python, before libcad: its
     structure (document.Loaded.structure()), its version (the file's state), each part's shape bytes by key, and each
     key's name."""
-    from cad._engine.document import Loaded
-    from cad._engine.mesh import shape_bytes
+    from cad._engine.document import Loaded, part_bytes
 
     loaded = Loaded(path)
-    return (loaded.structure(), loaded.version, {p.key: shape_bytes(p.shape, read=True) for p in loaded.prototypes},
+    return (loaded.structure(), loaded.version, {p.key: part_bytes(p.shape, loaded.writer) for p in loaded.prototypes},
             {p.key: p.name for p in loaded.prototypes})
 
 
@@ -94,9 +94,9 @@ PART_FILES = ("shape.bin", "mesh.xbm", "unmeshed.json", "elements.json", "groups
 
 
 def dump(path: Path, out: Path) -> dict:
-    from cad._engine.document import Loaded
+    from cad._engine.document import Loaded, part_bytes
     from facts import Topology  # the engine's facts as its Python measured them (bench/facts.py)
-    from cad._engine.mesh import mesh_shape, shape_bytes
+    from cad._engine.mesh import mesh_shape
 
     timing = {}
     t = time.perf_counter()
@@ -108,6 +108,7 @@ def dump(path: Path, out: Path) -> dict:
         found = served(loaded, path)
         parts = [(p.index, p.key, None) for p in loaded.prototypes]
         shapes = {p.index: p.shape for p in loaded.prototypes}
+        writer = loaded.writer
     timing["read_s"] = time.perf_counter() - t
     out.mkdir(parents=True, exist_ok=True)
     (out / "structure.json").write_text(json.dumps(found, separators=(",", ":"), ensure_ascii=False))
@@ -121,7 +122,7 @@ def dump(path: Path, out: Path) -> dict:
             for name in PART_FILES:
                 (folder / name).write_bytes((done[key] / name).read_bytes())
             continue
-        t = time.perf_counter(); data = given if step else shape_bytes(shapes[index], read=True); stages["shape_bytes_s"] += time.perf_counter() - t
+        t = time.perf_counter(); data = given if step else part_bytes(shapes[index], writer); stages["shape_bytes_s"] += time.perf_counter() - t
         # A model's key is its part's bytes' digest; a STEP's names the file and the part's label.
         assert step or hashlib.blake2b(data, digest_size=16).hexdigest() == key, "key is not blake2b of the shape bytes"
         (folder / "shape.bin").write_bytes(data)

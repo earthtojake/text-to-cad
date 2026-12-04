@@ -33,7 +33,7 @@ saved file (a notebook cell, a REPL, `python -c`) is refused, with the words tha
 
 **Shapes handed over.** `cad.save(shape, "plate.xbf")` (`api.hand_over`) makes a document of any
 build123d shape a program holds, from a script or a REPL. In the caller, the shape is made a
-document as a build makes one (`document.collect`, `to_xcaf`) and serialised (`document.to_bytes`),
+document as a build makes one (`document.collect`) and saved by libcad (`document.saved_bytes`),
 the declarations on it with it -- its joints, mechanism states, configuration sequences and
 couplings -- and its GLB animations, passed as `animations=[...]` (the `animation()` builders, each
 on the shape or a part of it), since there is no body to declare them in. The caller writes them as its `.xbf`

@@ -86,6 +86,7 @@ class _Folder(unittest.TestCase):
         memo.clear()
         engine_build._WRITTEN.clear()
         engine_build._PARTS.clear()
+        document.let_go()
         self.xbf.unlink()
         self.assertFalse(self.arm(**values)["converted"]["patched"])
         return self.xbf.read_bytes()

@@ -179,10 +179,10 @@ const char* CLOSURE_GUID = "2f6c9d1e-8a43-4b7e-b5d0-7e1a3c9f4b62";
 const char* ANIMATIONS_GUID = "196117b9-7763-467d-8c37-7f838602e8a5";
 const char* DECLARATIONS_GUID = "8d3b6f2a-4c71-4e9b-a5d8-1f0c7e2b9a64";
 const char* PARAMETERS_GUID = "5b0e7c93-2f4d-4a68-9d31-c6a8e04f7b25";
-// document.WRITER_GUID: what wrote a document, on its main label ("cadgen.engine xbf/9 (cadgen 0.12.0)").
+// document.WRITER_GUID: what wrote a document, on its main label ("cadgen.engine xbf/10 (cadgen 0.12.0)").
 const char* WRITER_GUID = "c49e4620-5730-422f-808f-c1e84d7bd163";
-// previous.FORMAT: the format of cad's documents the engine writes and reads. It moves with the engine's, in the same
-// change. A document of CANONICAL_FORMAT (core.hpp) is read too: the same document, its keys by the canonical rule.
+// The format before the canonical one (core.hpp's CANONICAL_FORMAT, previous.FORMAT: the one the engine writes and
+// reads): read too, its keys by the read-once rule, so a file an earlier release wrote opens as it did.
 const int FORMAT = 9;
 // document.DECLARED: what a part declares beside its frames, in the structure's order.
 const char* DECLARED[] = {"body", "drives", "mass", "pointMasses", "free", "link"};
@@ -336,8 +336,8 @@ std::optional<std::string> label_text(const TDF_Label& label, const char* guid) 
 // grammar alone, "cadgen.engine xbf/<format> (cadgen <release>)": a format of at most FORMAT_DIGITS digits and a
 // release of at most RELEASE_CHARS of [0-9A-Za-z.+-]; what else the record holds is never said, since a file's text in
 // a refusal could end its line or carry anything (an unreadable format or release is said to be one).
-// A document of CANONICAL_FORMAT is read, by the canonical rule (canonical_writer); the words of a refusal stay the
-// engine's, which reads FORMAT alone.
+// A document of CANONICAL_FORMAT is read, by the canonical rule (canonical_writer), and one of FORMAT by the read-once
+// rule; the words of a refusal are the engine's, which reads CANONICAL_FORMAT alone (document.unsupported).
 // The record's format, its digits as written; none where the record is not of the grammar (another program's).
 std::optional<std::string> written_format(const std::string& writer, size_t* after = nullptr) {
   static const std::string head = "cadgen.engine xbf/", by = " (cadgen ";
@@ -359,15 +359,15 @@ void refuse_other_format(const TDF_Label& main) {
   if (!found) return;
   const std::string& digits = *found;
   auto digit = [](char c) { return c >= '0' && c <= '9'; };
-  const std::string current = "xbf/" + std::to_string(FORMAT);
-  const std::string ours = std::to_string(FORMAT);
+  const std::string current = "xbf/" + std::to_string(CANONICAL_FORMAT);
+  const std::string ours = std::to_string(CANONICAL_FORMAT);
   const std::string tail = ", and this cad reads " + current + " alone: ";
   const std::string again = "run its model's script again to write it in " + current;
   if (digits.size() > FORMAT_DIGITS)
     throw std::runtime_error("cannot read the xbf: it was written in an unknown format (an unreadable writer record)" +
                              tail + again);
   const std::string version = "xbf/" + digits;
-  if (version == current || digits == std::to_string(CANONICAL_FORMAT)) return;
+  if (version == current || digits == std::to_string(FORMAT)) return;
   // Later or earlier by number, whatever its digits (int(), as the engine compares them).
   std::string number = digits.substr(std::min(digits.find_first_not_of('0'), digits.size()));
   const bool later = number.size() != ours.size() ? number.size() > ours.size() : number > ours;
@@ -880,18 +880,40 @@ bool canonical_writer(const std::string& record) {
   return format && *format == std::to_string(CANONICAL_FORMAT);
 }
 
-gp_Trsf canonical_placement(const gp_Trsf& read) {
-  // The twelve numbers the kernel writes of a datum (BinTools_LocationSet): each row of its 3x3, then of its move.
-  const gp_Mat turned = read.VectorialPart();
-  const gp_XYZ& moved = read.TranslationPart();
-  double v[12];
+namespace {
+// The twelve numbers the kernel writes of a datum (BinTools_LocationSet): each row of its 3x3, then of its move.
+void written(const gp_Trsf& trsf, double v[12]) {
+  const gp_Mat turned = trsf.VectorialPart();
+  const gp_XYZ& moved = trsf.TranslationPart();
   for (int row = 0; row < 3; ++row) {
     for (int column = 0; column < 3; ++column) v[row * 4 + column] = turned(row + 1, column + 1);
     v[row * 4 + 3] = moved.Coord(row + 1);
   }
-  canonical_placement(v);
+}
+
+// The placement the kernel's reader makes of twelve numbers (BinTools_LocationSet).
+gp_Trsf read_of(const double v[12]) {
   gp_Trsf made;
   made.SetValues(v[0], v[1], v[2], v[3], v[4], v[5], v[6], v[7], v[8], v[9], v[10], v[11]);
+  return made;
+}
+}  // namespace
+
+gp_Trsf canonical_placement(const gp_Trsf& read) {
+  double v[12];
+  written(read, v);
+  canonical_placement(v);
+  gp_Trsf made = read_of(v);
+  // A reader's placement is not one whose numbers, written, are those it was made of: the kernel's reader of a file
+  // that holds it makes another. Read again from what it writes until what it writes stays, the placement the
+  // kernel's reader makes of that file is this one (a read or two moves it by a last bit; then it stays).
+  double again[12];
+  for (int reads = 0; reads < 8; ++reads) {
+    written(made, again);
+    if (std::memcmp(again, v, sizeof again) == 0) break;
+    std::copy(again, again + 12, v);
+    made = read_of(v);
+  }
   return made;
 }
 

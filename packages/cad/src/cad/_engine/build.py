@@ -15,11 +15,12 @@ returned it, its closure its own script's), once a build, its report under the t
 frames and leaves its files as they were.
 
 What this process remembers between builds is in memory only: per part ``TShape``,
-its element names and its geometry key; per model, the document it last wrote, kept
-(``document.Kept``). A part a warm build hands back unchanged (the memo's hit is the same
-object) is neither named nor keyed again; a document whose every part, placement, name
-and colour is what the kept one holds is not made again; and any other document is the
-kept one patched, only its changed prototypes made again.
+its element names and its geometry key, libcad's (``document.part_key``); per model, the bytes
+of the document it last saved. A part a warm build hands back unchanged (the memo's hit is the
+same object) is neither named nor keyed again, nor written for libcad again; a document whose
+every part, placement, name and colour is what the last one held is not saved again; and any
+other document is saved by libcad of its description (``document.saved_bytes``), which keeps the
+model's document from its last save and patches it, only its changed prototypes made again.
 
 Before a model's body runs or is replayed, its document is asked (``_previous``): one holding
 the key the model has now is what the body would make, and the body is neither run nor
@@ -74,11 +75,12 @@ class _Written:
     signature: tuple
     # The xbf the model declares, if any: the path a source of its document names (``export.Source``).
     declared: Path | None
-    # The document as written, kept in memory: the next build patches it (``document.Kept``).
-    kept: Any = None
+    # The document's bytes as libcad saved them of the build (``document.saved_bytes``), declared file or none: what its
+    # exports are translated from (``held``).
+    made: bytes | None = None
     # The build closure the file holds (``previous.manifest``, as text), or None.
     record: str | None = None
-    # The tree the kept document was made from: what a derived file is translated from.
+    # The tree the document was saved from.
     tree: Any = None
     # The document's bytes as taken from its ``.xbf`` (``_previous``): what it answers with.
     data: bytes | None = None
@@ -707,7 +709,7 @@ def preview(script: Path, name: str, values: dict[str, Any], *, cwd: Path | None
     is kept for a run (``_LOAD`` is dropped, as any fresh load drops it), no closure is made and nothing is
     taken from an ``.xbf``; the report is the answer alone. Answered ``{"ok", "structure", "xbf", "timings",
     "memo"}`` with the previewed document as an ``.xbf``'s bytes after the line (``xbf``: their size), which its
-    page reads -- made as a build makes its own (``document.to_xcaf``, ``to_bytes``), never written -- or
+    page reads -- saved as a build saves its own (``document.saved_bytes``), never written -- or
     ``{"ok": false, "error", ...}``, the model's own error at those values, and no bytes."""
     from cad._engine import document, parameters, reader
     from cad._engine.export import structure_of
@@ -752,7 +754,7 @@ def preview(script: Path, name: str, values: dict[str, Any], *, cwd: Path | None
         tree, _tokens = _tree(model, result, run, report, context, None, closure=False)
         structure = structure_of(tree, None)
         clock = time.perf_counter()
-        made = document.to_bytes(document.to_xcaf(tree), [part.shape for part in tree.parts])
+        made = document.saved_bytes(tree, f"{model.name} (preview)")
         report["timings"]["xbf"] = round(time.perf_counter() - clock, 4)
         report["timings"]["total"] = round(time.perf_counter() - started, 4)
         return {"ok": True, "model": f"{shown}::{model.name}", "structure": structure, "xbf": len(made),
@@ -895,7 +897,7 @@ def _tree(model: Any, result: Any, run: Any, report: dict[str, Any], context: An
         if cached is None:
             names, features, refs = _names(run, part)
             written_shape = document.direct(part.shape)
-            cached = _PARTS[tshape] = _Named(names, document.geometry_key(written_shape), written_shape, refs,
+            cached = _PARTS[tshape] = _Named(names, document.part_key(written_shape), written_shape, refs,
                                               next(_TOKENS), features)
             named += 1
             while len(_PARTS) > _PARTS_HELD:
@@ -928,44 +930,39 @@ def _tree(model: Any, result: Any, run: Any, report: dict[str, Any], context: An
 
 def _write(model: Any, plan: list, tree: Any, signature: tuple, report: dict[str, Any],
            log: Callable[[str], None]) -> None:
-    """The model's document, kept in memory -- made again only when it changed, or when none is
-    held: a build always leaves its document there, for the exports asked of it later -- then its
-    declared files, each an export of it (``_outputs``)."""
+    """The model's document, saved by libcad of the build's description and parts (``document.saved_bytes``) -- saved
+    again only when it changed: a build always leaves its document's bytes in memory, for the exports asked of it
+    later -- then its declared files, each an export of it (``_outputs``). libcad keeps the parts this process still
+    names, and lets go of the rest (``document.keep_parts``)."""
     from cad._engine import document
 
     timings = report["timings"]
     key = f"{model.script}::{model.name}"
     remembered = _WRITTEN.get(key)
-    same = remembered is not None and remembered.signature == signature
-    kept = remembered.kept if remembered is not None and remembered.kept is not None else None
-    if not same or kept is None or kept.doc is None:
-        clock = time.perf_counter()
-        kept = kept if kept is not None else document.Kept()
-        _say("stage", "document")
-        doc = document.to_xcaf(tree, kept)
-        timings["document"] = round(time.perf_counter() - clock, 4)
-        report["converted"] = {"prototypes": len(tree.order), "converted": kept.converted, "patched": kept.patched}
-        made_from = tree
-    else:
-        # The kept document, and the tree it was made from.
-        doc, made_from = kept.doc, remembered.tree
     xbf = next((target.path for target in plan if target.kind == "xbf"), None)
-    # Its xbf bytes, serialised before any export touches its shapes: made again with the document.
-    data = None
-    if xbf is not None:
-        data = remembered.xbf if same and remembered is not None and remembered.xbf is not None else \
-            document.to_bytes(doc, [part.shape for part in made_from.parts])
+    if remembered is not None and remembered.signature == signature and remembered.made is not None:
+        data, made_from = remembered.made, remembered.tree
+    else:
+        clock = time.perf_counter()
+        _say("stage", "document")
+        remade: list[int] = []
+        data = document.saved_bytes(tree, Path(xbf).stem if xbf is not None else model.name, remade)
+        timings["document"] = round(time.perf_counter() - clock, 4)
+        # How many prototypes' labels libcad made: every one where it made the document whole (``patched`` false).
+        report["converted"] = {"prototypes": len(tree.order), "converted": remade[0], "patched": remade[0] < len(tree.order)}
+        made_from = tree
     sources: list[Any] = []
 
     def source() -> Any:
-        from cad._engine import export
-
         if not sources:
-            sources.append(export.Source.built(doc, tree, xbf))
+            sources.append(held_source(data, model.name))
         return sources[0]
 
-    _outputs(plan, report, log, lambda path: document.write_bytes(path, data or b"", made_from), source, kept=True)
-    _WRITTEN[key] = _Written(signature, xbf, kept, tree.closure, made_from, xbf=data, parameters=tree.parameters)
+    _outputs(plan, report, log, lambda path: document.write_bytes(path, data, made_from), source, kept=True)
+    _WRITTEN[key] = _Written(signature, xbf, data, tree.closure, made_from, xbf=data if xbf is not None else None,
+                             parameters=tree.parameters)
+    document.keep_parts(part.key for written in _WRITTEN.values() if written.tree is not None
+                        for part in written.tree.parts if part.key)
     report["id"] = model.id
     report["source"] = model.source
 
@@ -1032,21 +1029,18 @@ def written_bytes(script: str, name: str) -> bytes | None:
 def held(script: Path | None = None, name: str | None = None) -> Any:
     """The document this process last built, as an ``export.Source``: model ``name`` of
     ``script`` (any of its models when ``name`` is None and it has one). None when it holds none.
-    Never looked up by a file: a declared file is an export, read as a file."""
-    from cad._engine import export
-
+    Never looked up by a file: a declared file is an export, read as a file. Its bytes are read in memory
+    (``held_source``), as an ``.xbf``'s are."""
     found = []
     for key, written in _WRITTEN.items():
         model_script, _sep, function = key.rpartition("::")
         if script is not None and (model_script != canonical(script) or (name is not None and function != name)):
             continue
-        found.append((written, function))  # each holds its document: built and kept, or its .xbf's bytes
+        found.append((written, function))  # each holds its document's bytes: as built, or as its .xbf held them
     if len(found) != 1:
         return None
     written, function = found[0]
-    if written.data is not None:
-        return held_source(written.data, function)
-    return export.Source.built(written.kept.doc, written.tree, written.declared)
+    return held_source(written.data if written.data is not None else written.made, function)
 
 
 # The held documents this process read last, by their bytes' digest and name: an export, a snapshot

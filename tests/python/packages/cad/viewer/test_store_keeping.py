@@ -58,7 +58,7 @@ class StoreKeepingTest(store_fixtures.StoreCase):
 
     def test_an_xbf_of_an_earlier_format_is_refused_and_preserved_across_restarts(self) -> None:
         self.refused_across_restarts((FIXTURES / "xbf8_materials.xbf").read_bytes(),  # as cad 0.8.0 saved it
-                                     "was written in xbf/8 by cadgen 0.8.0, and this cad reads xbf/9 alone: run its "
+                                     "was written in xbf/8 by cadgen 0.8.0, and this cad reads xbf/10 alone: run its "
                                      "model's script again")
 
     def test_an_xbf_of_a_later_format_is_refused_and_preserved_across_restarts(self) -> None:
@@ -71,7 +71,7 @@ class StoreKeepingTest(store_fixtures.StoreCase):
         TDataStd_AsciiString.Set_s(doc.Main(), Standard_GUID(document.WRITER_GUID),
                                  TCollection_AsciiString("cadgen.engine xbf/99 (cadgen 99.0.0)"))
         self.refused_across_restarts(document.to_bytes(doc), "was written in xbf/99 by cadgen 99.0.0, and this cad "
-                                                             "reads xbf/9 alone: update cad (`cad update`) to read it")
+                                                             "reads xbf/10 alone: update cad (`cad update`) to read it")
 
     def test_every_document_out_of_memory_is_read_again_from_its_xbf_and_the_cache_folder_is_not_touched(self) -> None:
         # Its workers go after each build, over a memory cap of 1 MB: every document leaves its worker, and is read

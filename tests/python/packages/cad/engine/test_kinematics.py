@@ -26,6 +26,7 @@ import numpy as np
 
 from cad._engine import build as engine_build
 from cad._engine import document, mechanism
+from tests.python.support.canonical import differences
 
 HINGE = """
 import build123d as bd
@@ -247,10 +248,11 @@ class HingeTest(_Folder):
                          "REVOLUTE_PAIR_WITH_RANGE")
         self.assertEqual(mechanism._real(mechanism._named(top.FindChild(2, False).FindChild(1, False)),
                                          "upper_limit_actual_rotation"), 120.0)
-        # The structure carries it, the same from the file as from the build's tree.
+        # The structure carries it, the same from the file as from the build's tree but for the placements the file
+        # holds in their canonical form.
         structure = loaded.structure()
         made = document.tree_structure(document.saved(path), path)
-        self.assertEqual(structure["kinematics"], made["kinematics"])
+        self.assertEqual(differences(structure["kinematics"], made["kinematics"]), [])
         block = structure["kinematics"]
         self.assertEqual([link["instances"] for link in block["links"]], [[0], [1]])
         self.assertEqual(block["pairs"][0]["type"], "revolute")
@@ -519,8 +521,8 @@ class NestedTest(_Folder):
         self.assertEqual((pair.label, pair.kind, pair.links), ("elbow", "revolute", (0, 1)))
         self.assertAlmostEqual(found.as_built["elbow"][0], 30.0, places=9)
         self.assertTrue(_has_point(_vertices(loaded, "arm"), _arm_tip(30)))
-        self.assertEqual(loaded.structure()["kinematics"],
-                         document.tree_structure(document.saved(path), path)["kinematics"])
+        self.assertEqual(differences(loaded.structure()["kinematics"],
+                                     document.tree_structure(document.saved(path), path)["kinematics"]), [])
         for pose, q in (({"elbow": 90}, 90.0), ({"elbow": -10}, -10.0)):
             self.assertTrue(_has_point(_vertices(loaded, "arm", _sampled(path, pose)), _arm_tip(q)), pose)
 

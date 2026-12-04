@@ -25,7 +25,8 @@ Where the viewer carried them, `cad status` says what it did in one line while i
 | A model's id (from its script and function) | The id of its `.xbf`. An old id, in a link or a command, names nothing: `no document <id> is held`. Running the script prints the new id and link |
 | A card's picture | Taken again the next time its page is open |
 | A file that was already gone | Not carried |
-| An `.xbf` written by cadgen 0.8.0 or earlier (format `xbf/8` or older) | Refused in one line, which names its format and what to do: run its model's script again. An `xbf/8` without its script can be converted once with 0.11, the last release that reads it: `cad xbf export OLD.xbf NEW.xbf`. Every `.xbf` written since 0.8.1 (`xbf/9`) opens as before |
+| An `.xbf` written by cadgen 0.8.0 or earlier (format `xbf/8` or older) | Refused in one line, which names its format and what to do: run its model's script again. An `xbf/8` without its script can be converted once with 0.11, the last release that reads it: `cad xbf export OLD.xbf NEW.xbf`. Every `.xbf` written since 0.8.1 (`xbf/9`) is read as the next row says |
+| An `.xbf` written by cadgen 0.8.1 to 0.11 (format `xbf/9`) | Opens, shows, is inspected and exports to STEP, STL, 3MF and GLB at the default mesh as before, read by its file's reader. Running its model's script builds it once and writes it in `xbf/10`, whose parts are keyed by a rule no read moves. What needs the CAD kernel of it -- `cad export` to another `.xbf`, a DXF, MJCF or URDF, or a mesh at another tolerance or angle -- is refused in one line until then: `old.xbf was written in xbf/9 by cadgen 0.11.22, and this cad reads xbf/10 alone: run its model's script again to write it in xbf/10` |
 
 ## Documents, workers and the viewer (tier 1)
 

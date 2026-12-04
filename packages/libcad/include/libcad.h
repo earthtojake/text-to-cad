@@ -119,7 +119,9 @@ CAD_API uint32_t cad_parts_keep(const char *keys, uint32_t keys_len);
  * cad_part_give_canonical takes any shape bytes of the part (BinTools format 4: its maker's, a document's
  * cad_shape_bytes, bytes a kernel read and wrote any number of times) and answers that key; the part kept is the
  * shape read from the canonical form, which cad_shape_bytes answers of it. A document's writer record says which
- * rule its keys follow: "cadgen.engine xbf/10 ..." this one, every other record and none the one above. */
+ * rule its keys follow: "cadgen.engine xbf/10 ..." this one, every other record and none the one above.
+ * cad_parts_keep_canonical also lets go of each model's document kept for cad_xbf_parts whose last description named
+ * a part it lets go of: the next description of that model makes its document whole. */
 CAD_API char *cad_part_give_canonical(const uint8_t *data, uint32_t size, uint32_t *out_len);
 CAD_API char *cad_parts_lacking_canonical(const char *keys, uint32_t keys_len, uint32_t *out_len);
 CAD_API uint32_t cad_parts_keep_canonical(const char *keys, uint32_t keys_len);
@@ -226,10 +228,13 @@ CAD_API uint8_t *cad_xbf(int32_t doc, const char *release, uint32_t release_len,
  * bytes, for a host that saves a build's file and reads nothing of it (cad_free). Every part it names must have been
  * given under that rule. The document a description makes is kept, by the stem it names, for the next description
  * of that stem (eight stems at most, the one saved longest ago let go): the next is that document patched, each
- * prototype the next describes as the last did untouched, and saves to the same bytes. NULL with cad_last_error()
+ * prototype the next describes as the last did untouched, and saves to the same bytes. `out_remade`, where not NULL,
+ * is told how many prototypes' labels the save made: every one where the document was made whole, the changed ones
+ * where the kept one was patched. NULL with cad_last_error()
  * for a description that does not read, one naming a part not given, and one of the other rule, whose file would
  * hold shapes a reader reads a second time. */
-CAD_API uint8_t *cad_xbf_parts(const char *description, uint32_t description_len, uint32_t *out_len);
+CAD_API uint8_t *cad_xbf_parts(const char *description, uint32_t description_len, uint32_t *out_len,
+                               uint32_t *out_remade);
 
 /* A mesh file written as another, no document opened and no kernel used: `data` (`from`: "stl", "3mf" or "glb") as
  * `to` (another of the three), the bytes `cad export` writes of it -- its parts, names, placements, units (made

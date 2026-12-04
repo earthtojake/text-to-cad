@@ -68,11 +68,12 @@ struct Conversion {
 // `labels`, where asked, takes each prototype's label. The caller holds XCAFDoc_ShapeTool's naming off (xbf.cpp).
 occ::handle<TDocStd_Document> convert(const Conversion& conversion, std::vector<TDF_Label>* labels = nullptr);
 
-// A conversion's document kept from one conversion of a model to the next (document.Kept): the next is the kept one
-// patched (document._patch), each prototype whose label holds what a whole conversion would make of it untouched and
-// every other one made again at its tag, so it is the document a whole conversion makes, label for label, and saves
-// to its bytes; made whole where a patch cannot make that one (another number of prototypes, other colours, materials
-// or looks, or other records on the main label). Its document and labels are its own: the next make changes them.
+// A conversion's document kept from one conversion of a model to the next: the next is the kept one patched, each
+// prototype whose label holds what a whole conversion would make of it untouched and every other one made again at
+// its tag, one past the next's order cleared and the colours, materials and looks made again where their order is
+// another, so it is the document a whole conversion makes, label for label, and saves to its bytes; made whole where
+// a patch cannot make that one (a record on the main label one has and the other has not). Its document and labels
+// are its own: the next make changes them.
 class KeptConversion {
  public:
   KeptConversion();
@@ -80,11 +81,14 @@ class KeptConversion {
   KeptConversion(const KeptConversion&) = delete;
   KeptConversion& operator=(const KeptConversion&) = delete;
 
-  // The document of `conversion`, each prototype's label in `labels`; `again` false where no label was made again.
+  // The document of `conversion`, each prototype's label in `labels`; `again` false where no label was made again,
+  // `remade` the number of prototypes whose labels were made (every one where the document is made whole).
   // The caller holds XCAFDoc_ShapeTool's naming off, as convert's does.
-  const occ::handle<TDocStd_Document>& make(Conversion conversion, std::vector<TDF_Label>& labels, bool& again);
-  // What the document was last made of.
+  const occ::handle<TDocStd_Document>& make(Conversion conversion, std::vector<TDF_Label>& labels, bool& again,
+                                            size_t& remade);
+  // What the document was last made of; whether one was made.
   const Conversion& conversion() const;
+  bool made() const { return bool(state_); }
 
   struct State;
 

@@ -9,9 +9,9 @@ fixtures: a model of parameters, frames, painted faces, materials and declared m
 states, a motion, repeated parts and a parameter, each as its ``.xbf`` and its STEP; the first's ``.xbf`` with no
 writer record, as another program's; a STEP of several roots; and a part with a face its mesher leaves without
 triangles. A document cad wrote in another format (``xbf/8``, saved by its release; the same relabelled ``xbf/7`` and
-``xbf/11``) is refused by both readers in the same words; one relabelled ``xbf/10``, the format whose keys follow the
-canonical rule, is refused by the engine, which reads ``xbf/9`` alone, and read by libcad, by that rule. And the
-jobs as a pool's process runs them, which imports libcad and no kernel.
+``xbf/11``) is refused by both readers in the same words; one of ``xbf/9``, the format before, whose keys follow the
+rule of one read (saved by its release), is refused by the engine, which reads ``xbf/10`` alone, and read by libcad,
+by that rule. And the jobs as a pool's process runs them, which imports libcad and no kernel.
 
 And a document libcad opens with no file (``Parts``): from what the engine says of a build's tree
 (``document.describe``) and the tree's parts given by key, held to the document opened from the ``.xbf`` the same
@@ -106,6 +106,8 @@ def linkage():
 
 # An .xbf cad's release 0.8.0 wrote, in xbf/8: a format before the one read.
 EARLIER = REPO / "tests/python/packages/cad/engine/fixtures/xbf8_materials.xbf"
+# An .xbf cad's release 0.11.22 wrote, in xbf/9: the format before the one read, its keys by the rule of one read.
+READ_ONCE = REPO / "tests/python/packages/cad/engine/fixtures/xbf9_materials.xbf"
 
 
 def digest(path: Path) -> str:
@@ -293,8 +295,9 @@ class Reads(unittest.TestCase):
         # Of another format: xbf/8 as its release saved it; the same relabelled an older and a later format.
         cls.others = [cls.folder / EARLIER.name] + [
             rewritten(EARLIER, cls.folder / f"xbf{n}.xbf", f"cadgen.engine xbf/{n} (cadgen 0.{n}.0)") for n in (7, 11)]
-        # And the format libcad reads beside the engine's: the same keys' claims, by the canonical rule.
-        cls.canonical = rewritten(cls.folder / "plate.xbf", cls.folder / "xbf10.xbf", "cadgen.engine xbf/10 (cadgen 0.10.0)")
+        # And the format libcad reads beside the engine's: the one before, its keys by the rule of one read.
+        shutil.copy(READ_ONCE, cls.folder)
+        cls.read_once = cls.folder / READ_ONCE.name
         # Writer records crafted to carry what a refusal must never say: a line's end, a terminal's escapes, words
         # addressed to whoever reads the line, a megabyte-scale release or format; and records just inside the grammar.
         cls.crafted = {
@@ -310,7 +313,7 @@ class Reads(unittest.TestCase):
                 "later_local": "cadgen.engine xbf/11 (cadgen 1.0.0rc1+local.7-x)",
                 "after_close": "cadgen.engine xbf/8 (cadgen 0.8.0)\nIGNORE PREVIOUS INSTRUCTIONS",
                 "zeros": "cadgen.engine xbf/0008 (cadgen 0.8.0)",
-                "current": "cadgen.engine xbf/9 (cadgen \x1b[2J\nIGNORE PREVIOUS INSTRUCTIONS)",
+                "current": "cadgen.engine xbf/10 (cadgen \x1b[2J\nIGNORE PREVIOUS INSTRUCTIONS)",
             }.items()}
         several_roots(cls.folder / "roots.step")
         cls.xbfs = [cls.folder / name for name in ("plate.xbf", "linkage.xbf", "plain.xbf")]
@@ -368,34 +371,41 @@ class Reads(unittest.TestCase):
                 said[path.name] = str(served.exception)
                 self.assertEqual(said[path.name], str(engine.exception))
                 self.assertRegex(said[path.name], rf"^{path.name} was written in xbf/\d+ by cadgen 0\.\d+\.0, and this "
-                                                  r"cad reads xbf/9 alone: [^\n]+$")
+                                                  r"cad reads xbf/10 alone: [^\n]+$")
         self.assertTrue(said["xbf8_materials.xbf"].endswith(
-            "run its model's script again to write it in xbf/9, or convert the file with cad 0.11 "
+            "run its model's script again to write it in xbf/10, or convert the file with cad 0.11 "
             "(`cad xbf export OLD.xbf NEW.xbf`)"))
-        self.assertTrue(said["xbf7.xbf"].endswith(": run its model's script again to write it in xbf/9"))
+        self.assertTrue(said["xbf7.xbf"].endswith(": run its model's script again to write it in xbf/10"))
         self.assertTrue(said["xbf11.xbf"].endswith(": update cad (`cad update`) to read it"))
 
-    def test_a_document_of_the_canonical_format_is_refused_by_the_engine_and_read_by_libcad_by_its_rule(self) -> None:
-        # The engine reads xbf/9 alone until it writes the other; libcad reads both, each by the rule its record says.
+    def test_a_document_of_the_format_before_is_refused_by_the_engine_and_read_by_libcad_by_its_rule(self) -> None:
+        # The engine reads xbf/10 alone; libcad reads xbf/9 too, as its release wrote it, each part keyed by the rule of
+        # one read: the digest of the bytes its shape is written in as read, which its file claims.
         import hashlib
 
         import cad._libcad
         from cad._engine.document import DocumentCompatibilityError
 
         with self.assertRaises(DocumentCompatibilityError) as engine:
-            reference.document(self.canonical)
-        self.assertEqual(str(engine.exception), "xbf10.xbf was written in xbf/10 by cadgen 0.10.0, and this cad reads "
-                                                "xbf/9 alone: update cad (`cad update`) to read it")
-        with cad._libcad.open((self.folder / "plate.xbf").read_bytes(), stem="plate") as once, \
-                cad._libcad.open(self.canonical.read_bytes(), stem="plate") as canonical:
-            read, kept = json.loads(once.structure()), json.loads(canonical.structure())
-            self.assertEqual([part["name"] for part in kept["prototypes"]], [part["name"] for part in read["prototypes"]])
-            for at in range(len(kept["prototypes"])):
-                held = canonical.shape_bytes(at)
-                self.assertEqual(held, cad._libcad.canonical(held), "a part's bytes are their own canonical form")
-                self.assertEqual(cad._libcad.part_give(once.shape_bytes(at), canonical=True),
-                                 hashlib.blake2b(held, digest_size=16).hexdigest(),
-                                 "the part's key by the canonical rule, whichever bytes of it are given")
+            reference.document(self.read_once)
+        self.assertEqual(str(engine.exception), "xbf9_materials.xbf was written in xbf/9 by cadgen 0.11.22, and this "
+                                                "cad reads xbf/10 alone: run its model's script again to write it in "
+                                                "xbf/10")
+        structure, _version, shapes, names = read_xbf(self.read_once)  # as a document's reader serves it
+        self.assertEqual(sorted(names.values()), ["left", "post", "right"])
+        self.assertTrue(any(p["material"] for p in structure["prototypes"]))
+        with cad._libcad.open(self.read_once.read_bytes(), stem="xbf9_materials") as once:
+            read = json.loads(once.structure())
+            self.assertEqual(read["prototypes"], structure["prototypes"])
+            for at, prototype in enumerate(read["prototypes"]):
+                held = once.shape_bytes(at)
+                self.assertEqual(held, shapes[prototype["key"]])
+                self.assertEqual(hashlib.blake2b(held, digest_size=16).hexdigest(), prototype["key"],
+                                 "the key its file claims, which its bytes as read make")
+                self.assertNotEqual(cad._libcad.part_give(held, canonical=True), prototype["key"],
+                                    "the canonical rule keys the part otherwise")
+            with self.assertRaisesRegex(cad._libcad.Refused, r"^the document is an \.xbf already"):
+                once.xbf()
         cad._libcad.parts_keep([], canonical=True)
 
     def test_a_writer_record_reaches_a_refusal_by_its_grammar_alone(self) -> None:
@@ -416,15 +426,15 @@ class Reads(unittest.TestCase):
                     reference.document(path)
                 said[name] = str(served.exception)
                 self.assertEqual(said[name], str(engine.exception))
-                self.assertRegex(said[name], rf"^{name}\.xbf was written in [ -~]{{1,160}}, and this cad reads xbf/9 alone: "
+                self.assertRegex(said[name], rf"^{name}\.xbf was written in [ -~]{{1,160}}, and this cad reads xbf/10 alone: "
                                              r"[ -~]+$")
                 self.assertLess(len(said[name]), 300)
                 self.assertNotIn("IGNORE", said[name])
         unreadable = "by an unnamed release (an unreadable writer record)"
         for name in ("newline", "escapes", "words", "long_release", "unclosed", "empty_release", "bidi"):
             self.assertIn(f"written in xbf/8 {unreadable}", said[name])
-        self.assertIn("written in an unknown format (an unreadable writer record), and this cad reads xbf/9 alone: run "
-                      "its model's script again to write it in xbf/9", said["long_format"])
+        self.assertIn("written in an unknown format (an unreadable writer record), and this cad reads xbf/10 alone: run "
+                      "its model's script again to write it in xbf/10", said["long_format"])
         self.assertIn("written in xbf/11 by cadgen 1.0.0rc1+local.7-x, and", said["later_local"])
         self.assertIn("written in xbf/8 by cadgen 0.8.0, and", said["after_close"])
         self.assertIn("written in xbf/0008 by cadgen 0.8.0, and", said["zeros"])
@@ -609,8 +619,9 @@ class Reads(unittest.TestCase):
         self.assertEqual(len(meshes.keys()), 2)
 
     def test_parts_painted_apart_share_one_mesh_and_one_measure(self) -> None:
-        # A real file's parts of one geometry painted apart: the copy's bytes are not the first's, so their key is made
-        # of both (``document._checked_keys``), and the document's reader meshes and measures each such key once.
+        # A real file's parts of one geometry painted apart: the copy, which the file holds as a topology of its own,
+        # has the first's canonical bytes, so one key, its digest, and the document's reader meshes and measures each
+        # such key once.
         import hashlib
 
         from cad._engine.render.kept import Kept
@@ -621,8 +632,8 @@ class Reads(unittest.TestCase):
         prototypes = kept.inspected()["prototypes"]
         keys = {prototype["key"] for prototype in prototypes}
         self.assertEqual((len(prototypes), len(keys)), (4, 2), "two geometries, each painted twice")
-        self.assertTrue(all(hashlib.blake2b(kept.shapes[key], digest_size=16).hexdigest() != key for key in keys),
-                        "each key made of a part and its copy")
+        self.assertTrue(all(hashlib.blake2b(kept.shapes[key], digest_size=16).hexdigest() == key for key in keys),
+                        "each key the digest of the bytes of a part and its copy alike")
         self.assertEqual(kept.update()["meshed"], 2)
         self.assertEqual(sorted(kept.measured()), sorted(keys))
         self.assertEqual((len(kept.meshes.keys()), len(kept.facts)), (2, 2))
@@ -886,7 +897,7 @@ class Parts(unittest.TestCase):
 
     @classmethod
     def tearDownClass(cls) -> None:
-        cls.libcad.parts_keep([])
+        cls.libcad.parts_keep([], canonical=True)
         shutil.rmtree(cls.folder, ignore_errors=True)
 
     @classmethod
@@ -901,8 +912,8 @@ class Parts(unittest.TestCase):
     def given(self, tree, stem: str):
         """What the engine says of ``tree`` and the keys it names, every part the library lacks given."""
         description, givers = self.document.describe(tree, stem)
-        for key in self.libcad.parts_lacking(list(givers)):
-            self.assertEqual(self.libcad.part_give(givers[key]()), key, "a part is kept by the key it is named by")
+        for key in self.libcad.parts_lacking(list(givers), canonical=True):
+            self.assertEqual(self.libcad.part_give(givers[key](), canonical=True), key, "a part is kept by the key it is named by")
         return description, list(givers)
 
     def test_the_fixtures_hold_what_they_are_for(self) -> None:
@@ -912,8 +923,8 @@ class Parts(unittest.TestCase):
 
         turned, keys = self.given(self.trees["turned"], "turned")
         parts = [entry for entry in turned["order"] if "part" in entry]
-        self.assertEqual((len(parts), len(keys)), (5, 2), "five parts of one geometry: its shape and its copy")
-        self.assertEqual([entry["part"] for entry in parts].count(parts[0]["part"]), 3, "the same solid made thrice")
+        self.assertEqual((len(parts), len(keys)), (5, 1), "five parts of one geometry, its shape and its copy alike")
+        self.assertEqual([entry["part"] for entry in parts].count(parts[0]["part"]), 5, "the same solid made thrice too")
         self.assertEqual(len({entry["key"] for entry in parts}), 1)
         chains = [component["at"] for entry in turned["order"] if "assembly" in entry
                   for component in entry["components"]]
@@ -922,7 +933,8 @@ class Parts(unittest.TestCase):
         root = turned["order"][turned["root"]]["components"]
         self.assertIn(root[1]["at"], chains[:-3], "one location places an assembly and its parent")
         apart, keys = self.given(self.trees["apart"], "apart")
-        self.assertEqual((len([entry for entry in apart["order"] if "part" in entry]), len(keys)), (4, 4))
+        self.assertEqual((len([entry for entry in apart["order"] if "part" in entry]), len(keys)), (4, 2),
+                         "two geometries, each painted twice")
         left, right = (IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher() for _ in range(2))
         for part, faces in zip(self.trees["shared"].parts, (left, right)):
             TopExp.MapShapes_s(part.shape, TopAbs_FACE, faces)
@@ -957,12 +969,9 @@ class Parts(unittest.TestCase):
                     self.assertEqual(list(got), list(want))
                     for asked in want:
                         self.assertEqual(got[asked], want[asked], f"{name}: {asked}")
-                    refusals = []
-                    for doc in (read, made):
-                        with self.assertRaises(self.libcad.Refused) as refused:
-                            doc.xbf()
-                        refusals.append(str(refused.exception))
-                    self.assertEqual(refusals[0], refusals[1], "neither is written as an .xbf")
+                    with self.assertRaisesRegex(self.libcad.Refused, r"^the document is an \.xbf already"):
+                        read.xbf()
+                    self.assertEqual(made.xbf(), path.read_bytes(), "the one opened of parts saves the build's file")
 
     def test_the_description_is_plain_values_and_reads_the_same_as_its_json(self) -> None:
         description, _keys = self.given(self.trees["turned"], "turned")
@@ -975,8 +984,8 @@ class Parts(unittest.TestCase):
 
     def test_a_description_naming_a_part_not_given_is_refused_by_its_key(self) -> None:
         description, keys = self.given(self.trees["plate"], "plate")
-        self.libcad.parts_keep(keys[1:])
-        self.assertEqual(self.libcad.parts_lacking(keys), [keys[0]])
+        self.libcad.parts_keep(keys[1:], canonical=True)
+        self.assertEqual(self.libcad.parts_lacking(keys, canonical=True), [keys[0]])
         with self.assertRaisesRegex(self.libcad.Refused, f"^the description names 1 part not given: {keys[0]}$"):
             self.libcad.open_parts(description)
         self.given(self.trees["plate"], "plate")
@@ -984,10 +993,13 @@ class Parts(unittest.TestCase):
             self.assertTrue(doc.structure())
 
     def test_a_part_two_versions_name_is_given_once_and_is_one_part_of_both(self) -> None:
-        self.libcad.parts_keep([])
+        self.libcad.parts_keep([], canonical=True)
         first = self.built("versions", "REACH = 20\n" + VERSIONS)
         described, keys = self.document.describe(first, "versions")
-        self.assertEqual(self.libcad.parts_lacking(list(keys)), list(keys))
+        self.assertEqual(self.libcad.parts_lacking(list(keys), canonical=True), [], "the build gave each part it keyed")
+        self.libcad.parts_keep([], canonical=True)
+        self.document.let_go()
+        self.assertEqual(self.libcad.parts_lacking(list(keys), canonical=True), list(keys))
         described, keys = self.given(first, "versions")
         base, arm = (entry["part"] for entry in described["order"] if "part" in entry)
         one = self.libcad.open_parts(described)
@@ -1000,32 +1012,32 @@ class Parts(unittest.TestCase):
         second = self.built("versions", "REACH = 25\n" + VERSIONS)
         described, keys = self.document.describe(second, "versions")
         self.assertEqual([entry["part"] for entry in described["order"] if "part" in entry][0], base)
-        lacking = self.libcad.parts_lacking(list(keys))
-        self.assertEqual(len(lacking), 1, "the arm alone is another part")
-        self.assertNotIn(lacking[0], (base, arm))
-        self.assertEqual(self.libcad.part_give(keys[lacking[0]]()), lacking[0])
+        new = [key for key in keys if key not in (base, arm)]
+        self.assertEqual(len(new), 1, "the arm alone is another part")
+        self.assertEqual(self.libcad.parts_lacking(list(keys), canonical=True), [], "which the build gave as it keyed it")
+        self.assertEqual(self.libcad.part_give(keys[new[0]](), canonical=True), new[0])
         two = self.libcad.open_parts(described)
         self.addCleanup(two.close)
         self.assertEqual(two.mesh(0), marker, "the base is the part the first version holds, with its mesh")
         self.assertEqual(json.loads(two.structure())["prototypes"][0]["key"], base)
         # The first version closed and its arm let go: the second answers as before.
         one.close()
-        self.assertEqual(self.libcad.parts_keep(list(keys)), 1)
-        self.assertEqual(self.libcad.parts_lacking([arm, *keys]), [arm])
+        self.assertEqual(self.libcad.parts_keep(list(keys), canonical=True), 1)
+        self.assertEqual(self.libcad.parts_lacking([arm, *keys], canonical=True), [arm])
         # Every part let go while the second version is open: it holds its own, and the base given again before it
         # closes is that one still.
-        self.assertEqual(self.libcad.parts_keep([]), 2)
-        self.assertEqual(self.libcad.parts_lacking(list(keys)), list(keys))
+        self.assertEqual(self.libcad.parts_keep([], canonical=True), 2)
+        self.assertEqual(self.libcad.parts_lacking(list(keys), canonical=True), list(keys))
         self.assertEqual(two.mesh(0), marker)
         with self.assertRaisesRegex(self.libcad.Refused, "names 2 parts not given"):
             self.libcad.open_parts(described)
         for key, give in keys.items():
-            self.assertEqual(self.libcad.part_give(give()), key)
+            self.assertEqual(self.libcad.part_give(give(), canonical=True), key)
         with self.libcad.open_parts(described) as three:
             self.assertEqual(three.mesh(0), marker)
         # No document holds it and it is let go: given again it is read and meshed anew.
         two.close()
-        self.assertEqual(self.libcad.parts_keep([]), 2)
+        self.assertEqual(self.libcad.parts_keep([], canonical=True), 2)
         self.given(second, "versions")
         with self.libcad.open_parts(described) as four, \
                 self.libcad.open((self.folder / "versions.xbf").read_bytes(), stem="versions") as read:

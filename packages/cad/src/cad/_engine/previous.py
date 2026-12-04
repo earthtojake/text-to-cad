@@ -86,7 +86,9 @@ SCHEMA = "cadgen.engine closure/3"
 # xbf/7: the build's animations are a record on the main label (``animations.record``); the closure counts none.
 # xbf/8: the closure names the toolchain that built it (closure/2): the system and architecture join the key.
 # xbf/9: native bd_materials physics and PbrProperties replace the cadgen material schema.
-FORMAT = "xbf/9"
+# xbf/10: a part's key is libcad's canonical key, which no read moves, and libcad saves the file of the build's
+# description and parts (packages/libcad/README.md, "Two rules for a part's key").
+FORMAT = "xbf/10"
 # The libraries a key covers: what decides the geometry and native material payload.
 KEYED_LIBRARIES = ("build123d", "OCP", "bd_materials", "threejs_materials")
 # The keyed platform fields; the closure also records Python as information only.

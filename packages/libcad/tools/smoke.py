@@ -13,10 +13,10 @@ elements and measure summed over the distinct keys, each export) and cad_fact's 
 a part's first, later ones). One thread.
 
 With --parts DIR, no file is read: each document is opened from what tools/describe.py wrote of its build in
-DIR/<file stem>/ (description.json, and parts/<key>.bin given by key: cad_parts_lacking, cad_part_give,
-cad_open_parts), and answers into the same layout, so tools/compare.py --exact holds a document of parts to the one
-read from the .xbf of the same build. A part the library answers another key for than its file's name is an error;
-each document's parts are let go after it (cad_parts_keep).
+DIR/<file stem>/ (description.json, and parts/<key>.bin given by key: cad_parts_lacking_canonical,
+cad_part_give_canonical, cad_open_parts), and answers into the same layout, so tools/compare.py --exact holds a
+document of parts to the one read from the .xbf of the same build. A part the library answers another key for than
+its file's name is an error; each document's parts are let go after it (cad_parts_keep_canonical).
 """
 from __future__ import annotations
 
@@ -47,7 +47,7 @@ class NativeCore:
         self.ctypes = ctypes
         u32p = ctypes.POINTER(ctypes.c_uint32)
         for name in ("cad_structure", "cad_shape_bytes", "cad_mesh", "cad_unmeshed", "cad_fact", "cad_groups", "cad_elements",
-                     "cad_measure", "cad_part_give", "cad_parts_lacking", *EXPORTS.values()):
+                     "cad_measure", "cad_part_give_canonical", "cad_parts_lacking_canonical", *EXPORTS.values()):
             getattr(self.lib, name).restype = ctypes.c_void_p
         self.lib.cad_last_error.restype = ctypes.c_char_p
         self.lib.cad_free.argtypes = [ctypes.c_void_p]
@@ -80,11 +80,11 @@ class NativeCore:
         description = (folder / "description.json").read_bytes()
         keys = sorted({entry["part"] for entry in json.loads(description)["order"] if "part" in entry})
         joined = "".join(keys).encode()
-        for key in json.loads(self.result("cad_parts_lacking", joined, len(joined))):
+        for key in json.loads(self.result("cad_parts_lacking_canonical", joined, len(joined))):
             data = (folder / "parts" / f"{key}.bin").read_bytes()
-            given = self.result("cad_part_give", data, len(data)).decode()
+            given = self.result("cad_part_give_canonical", data, len(data)).decode()
             if given != key:
-                raise RuntimeError(f"cad_part_give answers {given} for the part described as {key}")
+                raise RuntimeError(f"cad_part_give_canonical answers {given} for the part described as {key}")
         handle = self.lib.cad_open_parts(description, len(description))
         if not handle:
             raise RuntimeError(f"cad_open_parts: {self.error()}")
@@ -177,7 +177,7 @@ def dump(core, path: Path, out: Path, picks: int, exports: bool = False, parts: 
             (out / "exports" / format).write_bytes(body)
     core.call("cad_close", doc)
     if parts is not None:
-        core.call("cad_parts_keep", b"", 0)
+        core.call("cad_parts_keep_canonical", b"", 0)
     timing = {k: round(v, 6) for k, v in timing.items()}
     timing.update(parts=len(prototypes), keys=len(done), instances=len(json.loads(structure)["instances"]))
     (out / "timing.json").write_text(json.dumps(timing))

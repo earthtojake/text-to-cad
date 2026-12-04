@@ -208,6 +208,7 @@ struct Made {
   std::string stem;
   bool keeping = false;  // the model's document kept (kept_models), by its stem
   Kept* kept = nullptr;
+  size_t remade = 0;  // the prototypes whose labels were made: every one but where a kept document was patched
   const Conversion& made() const { return kept ? kept->conversion.conversion() : conversion; }
 };
 
@@ -396,7 +397,7 @@ void make(const char* description, size_t size, Made& made) {
   bool again = true;
   if (made.kept) {
     made.kept->datums = std::move(numbered);
-    made.xdoc = made.kept->conversion.make(std::move(conversion), labels, again);
+    made.xdoc = made.kept->conversion.make(std::move(conversion), labels, again, made.remade);
     // Its mechanism written again where it, or a label it names, is another.
     std::optional<std::string> record;
     if (mechanism) record = std::to_string(root) + " " + material_key(*mechanism);
@@ -404,6 +405,7 @@ void make(const char* description, size_t size, Made& made) {
     else forget_mechanism(made.xdoc);
     made.kept->mechanism = std::move(record);
   } else {
+    made.remade = conversion.order.size();
     made.xdoc = convert(conversion, &labels);
   }
   const occ::handle<TDocStd_Document>& xdoc = made.xdoc;
@@ -437,7 +439,7 @@ std::unique_ptr<Document> open_parts(const char* description, size_t size) {
   return doc;
 }
 
-std::string xbf_of_parts(const char* description, size_t size) {
+std::string xbf_of_parts(const char* description, size_t size, size_t* remade) {
   Made made;
   made.keeping = true;
   try {
@@ -456,12 +458,23 @@ std::string xbf_of_parts(const char* description, size_t size) {
     }
     std::string data = saved_xbf(made.xdoc, shapes);
     keep(made.fresh);
+    if (remade) *remade = made.remade;
     return data;
   } catch (...) {
     // A refused or failed save keeps no document: one half patched is made whole by the next.
     if (made.kept) kept_models.remove_if([&](const auto& model) { return &model.second == made.kept; });
     throw;
   }
+}
+
+void let_go_kept(const std::vector<std::string>& keys) {
+  const std::set<std::string> named(keys.begin(), keys.end());
+  kept_models.remove_if([&](const auto& model) {
+    if (!model.second.conversion.made()) return true;
+    for (const auto& prototype : model.second.conversion.conversion().order)
+      if (prototype.part && !prototype.key.empty() && !named.count(prototype.key)) return true;
+    return false;
+  });
 }
 
 }  // namespace cad

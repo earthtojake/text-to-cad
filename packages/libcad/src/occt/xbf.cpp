@@ -1,12 +1,15 @@
 // xbf.cpp: an opened STEP's .xbf, as `cad export FILE.step OUT.xbf` writes it (export/tree.py's tree_of, then
-// document.to_xcaf and document.save): the view made a document again and saved with BinXCAF's driver.
+// document.saved_bytes: its description saved by xbf_of_parts): the view made a document again and saved with BinXCAF's
+// driver, under the canonical rule (README.md, "Two rules for a part's key").
 //
 // - The tree: every prototype the structure places is a part with its name, colour, face colours, materials and
 //   element names; every assembly node of the tree is an assembly, each component placed in its parent's frame (the
 //   placement the file gave it, document.Loaded.locals) and named as the tree names it, with its colour where it
-//   differs from its part's. A part is made direct (document.direct: every face on a right-handed surface) and takes
-//   the geometry key a build would give it (document.geometry_key), so its .xbf caches like any. One root part placed
-//   at the identity in no colour of its own is the document's root itself.
+//   differs from its part's, by the canonical placement of what a reader makes of it. A part is made direct
+//   (document.direct: every face on a right-handed surface) and takes its canonical key, as a build's part does
+//   (document.part_key): the canonical form of its shape bytes as read, which its label holds the shape read from, so
+//   its .xbf caches like any and reads back to the keys it claims. One root part placed at the identity in no colour of
+//   its own is the document's root itself.
 // - The labels (convert.cpp), in document._convert's order: the length unit (millimetres), the shape, colour, material and look
 //   tools, the writer record on the main label, then each prototype in the tree's order (each part before what places
 //   it), at the tag a conversion gives it; a colour, a material and a look are each made at their first use.
@@ -34,6 +37,7 @@
 #include <gp_Trsf.hxx>
 
 #include "../base/blake2b.hpp"
+#include "../base/canonical.hpp"
 #include "convert.hpp"
 #include "core.hpp"
 
@@ -42,7 +46,7 @@ namespace cad {
 namespace {
 
 // document.WRITER's grammar (previous.FORMAT), and the date a document is written with.
-const char* WRITTEN_FORMAT = "xbf/9";
+const char* WRITTEN_FORMAT = "xbf/10";
 const char* WRITTEN_DATE = "01/01/2000";
 
 // export/tree.py's tree_of: the document's parts and assemblies as the prototypes a conversion reads (convert.hpp).
@@ -108,10 +112,12 @@ class Tree {
     Conversion::Prototype part;
     part.part = true;
     part.name = given.name;
-    part.shape = direct(given.geometry->shape);
-    // document.geometry_key: the digest of the shape written and read once, as a build's part is keyed.
-    const std::string bytes = shape_bytes(read_shape(write_shape(part.shape)));
+    // document.part_key: the canonical form of the shape written and read, as a build's part is keyed; the label holds
+    // the shape read from that form, as a document of parts does.
+    std::string bytes = shape_bytes(read_shape(write_shape(direct(given.geometry->shape))));
+    make_canonical(bytes);
     part.key = blake2b_hex(bytes.data(), bytes.size());
+    part.shape = read_shape(bytes);
     part.color = given.color;
     if (given.material) part.material = made.material(*given.material);
     part.face_names = given.face_names;
@@ -124,7 +130,7 @@ class Tree {
 
   Conversion::Component leaf(const Value& node, const double* placed) {
     const Instance& instance = doc_.instances.at(index_of(node, "instance"));
-    Conversion::Component component{part(index_of(node, "prototype")), TopLoc_Location(trsf_of(placed)),
+    Conversion::Component component{part(index_of(node, "prototype")), TopLoc_Location(canonical_placement(trsf_of(placed))),
                                     text_of(node, "name"), std::nullopt};
     const Part& given = *doc_.parts.at(instance.prototype);
     if (instance.color && instance.color != given.color) component.color = instance.color;
@@ -151,7 +157,7 @@ class Tree {
       const double* placed = local(below, child);
       if (child.get("children")) {
         int inner = assembly(child, below);
-        group.components.push_back({inner, TopLoc_Location(trsf_of(placed)), text_of(child, "name"), std::nullopt});
+        group.components.push_back({inner, TopLoc_Location(canonical_placement(trsf_of(placed))), text_of(child, "name"), std::nullopt});
       } else {
         group.components.push_back(leaf(child, placed));
       }

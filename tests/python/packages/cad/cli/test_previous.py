@@ -332,7 +332,9 @@ class PreviousTest(unittest.TestCase):
         self.xbf.write_bytes(first.replace(writer, other_release))
         self.assertEqual(self.kit()["cache"], {"used": True, "from": "xbf"})
         # A document of the format before (the key made differently): built again, once.
-        old = other_release.replace(f"cadgen.engine {previous.FORMAT} ".encode(), b"cadgen.engine xbf/1 ")
+        # (Its release one digit longer, so the record keeps its length in the file.)
+        old = other_release.replace(f"cadgen.engine {previous.FORMAT} (cadgen ".encode() + b"9" * len(release),
+                                    b"cadgen.engine xbf/9 (cadgen " + b"9" * (len(release) + 1))
         self.assertEqual(len(old), len(other_release))
         self.restart()
         self.xbf.write_bytes(self.xbf.read_bytes().replace(other_release, old))
@@ -480,7 +482,7 @@ class ClosureTest(unittest.TestCase):
         self.assertEqual(record["schema"], "cadgen.engine closure/3")
         version = (Path(__file__).resolve().parents[5] / "VERSION").read_text(encoding="utf-8").strip()
         self.assertEqual(record["engine"]["release"], f"cadgen {version}", "the release VERSION stamps")
-        self.assertEqual((record["engine"]["format"], len(record["engine"]["digest"])), ("xbf/9", 32))
+        self.assertEqual((record["engine"]["format"], len(record["engine"]["digest"])), ("xbf/10", 32))
         self.assertEqual(set(record["libs"]), {"build123d", "OCP", "bd_materials", "threejs_materials"})
         self.assertEqual(record["platform"], {"python": platform.python_version(), "system": platform.system(),
                                               "arch": platform.machine()}, "the Python and the machine it ran on")

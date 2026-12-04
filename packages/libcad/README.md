@@ -50,9 +50,10 @@ DXF pane draw by; and drawing a still in software (`cad_render`, `src/render/ren
 plane and its cap, lines, see-through triangles, PBR under an environment with a shadow map, or Phong, drawn with no
 window system and no GPU, which `cad snapshot` draws every still by.
 
-An `.xbf` is read in the one format cad writes, `xbf/9` (cad's `previous.FORMAT`; `FORMAT` in `src/occt/document.cpp`,
-which moves with it in the same change), and in `xbf/10`, the same document with its parts' keys by the canonical
-rule ("Two rules for a part's key", below), which the engine does not read or write yet. A document cad wrote in another, an earlier one or a later one, is refused as
+An `.xbf` is read in the one format cad writes, `xbf/10` (cad's `previous.FORMAT`; `CANONICAL_FORMAT` in
+`src/occt/document.cpp`, which moves with it in the same change), its parts' keys by the canonical rule ("Two rules
+for a part's key", below), and in `xbf/9`, the same document with its parts' keys by the rule of one read, which
+cad wrote before and the engine's own reader no longer reads. A document cad wrote in another, an earlier one or a later one, is refused as
 the engine refuses it, in the same words (`refuse_other_format`; `cad._libcad.Refused`, which the server answers as the
 engine's `DocumentCompatibilityError`): the format found, the release that wrote it, the format read, and what to do.
 Both read the writer record by its grammar alone (a format of at most six digits, a release of at most 64 of
@@ -123,7 +124,7 @@ as it is); every text is carried as the engine wrote it, never made again here:
 ```
 {"description": 1,
  "stem": "",                      names the document where its root does not, as a file's stem does
- "writer": "cadgen.engine xbf/9 (cadgen 0.12.0)", "closure": TEXT | null, "animations": TEXT | null,
+ "writer": "cadgen.engine xbf/10 (cadgen 0.12.0)", "closure": TEXT | null, "animations": TEXT | null,
  "parameters": TEXT | null,       the records of the document's main label
  "materials": [TEXT, ...],        each a material's record (document.material_key), named below by its place
  "datums": [[12 numbers], ...],   each a placement's datum: rows of its 3x4 matrix, as the kernel writes one
@@ -286,17 +287,22 @@ What each call does under the canonical rule:
 - `cad_xbf_parts(description)` saves the same file of the description with no document opened, for a host that saves
   a build's `.xbf` and reads nothing of it: the conversion's document is saved as it is made, with no walk of it and
   no read of its parts. The document is kept, by the stem the description names, for the next description of that
-  stem, eight stems at most (the one saved longest ago let go, with its shapes), and the next is that document
-  patched as the engine patches the document it keeps (`KeptConversion`, `src/occt/convert.hpp`): each prototype the
-  next describes as the last did keeps its label untouched, every other one is cleared and made again at its tag,
-  and the references a whole conversion orders by its labels' places are put back in that order, so the patched
-  document is the whole one, label for label, and saves to its bytes. Another number of prototypes, other colours,
-  materials or looks, or other records on the main label make it whole. A refused or failed save keeps nothing.
+  stem, eight stems at most (the one saved longest ago let go, with its shapes; and one whose last description
+  named a part `cad_parts_keep_canonical` lets go of), and the next is that document patched (`KeptConversion`,
+  `src/occt/convert.hpp`): each prototype the next describes as the last did keeps its label untouched, every other
+  one is cleared and made again at its tag, one past the next's order is cleared, the colours, materials and looks
+  are made again in the next's order where that is another, and the references a whole conversion orders by its
+  labels' places are put back in that order, so the patched document is the whole one, label for label, and saves to
+  its bytes. A record on the main label that one description has and the next has not, or the other way, makes it
+  whole. A refused or failed save keeps nothing. The call says how many prototypes' labels it made (all of them for a
+  document made whole), which cad's build reports (`converted`).
 
-The engine writes and reads `xbf/9` alone: no process of cad writes an `xbf/10` or asks for a canonical key yet.
-Until it does, `cad._libcad.open` reads an `xbf/10` the engine's own reader refuses as a later format, in the words
-it refuses any (`refuse_other_format` keeps them: "this cad reads xbf/9 alone"). Its `document.describe` says no
-`"provenance"` yet either: a host that saves a build's `.xbf` through `cad_xbf` adds each part's from the tree.
+The engine writes and reads `xbf/10` alone: each part it keeps is given here canonical, by its key
+(`document.part_key`), and a build saves its model's `.xbf` through `cad_xbf_parts` (`document.saved_bytes`), in
+the build's own process, whole before the run answers. `cad._libcad.open` still reads an `xbf/9`, which the engine's
+own reader refuses as an earlier format in the words it refuses any (`refuse_other_format`: "this cad reads xbf/10
+alone"). The description an opened document's `describe` says holds no `"provenance"`: the engine's own, of a
+build's tree, says each part's.
 
 What the canonical rule costs beside the other, measured once (`bench/rules.py`: 300 plates turned and placed by
 turned placements, of 4 holes each, 3.1 MB of parts and a 4.9 MB file, then of 64, 28.9 MB and 45.2 MB; x86-64, four
@@ -382,8 +388,9 @@ Measured on the fixtures' STEPs and a large robot's (249 parts, 363 instances, 2
   the geometry, so they are equal regardless.
 
 `cad_xbf` (`doc.xbf(release)`; the worker's `exportBytes` with `format: "xbf"`) writes an opened STEP as the `.xbf`
-`cad export FILE.step OUT.xbf` writes of it (`export/tree.py`'s tree, then `document.to_xcaf` and `document.save`):
-each part made direct and keyed by its shape bytes read back, its name, colour, materials and element names, colours
+`cad export FILE.step OUT.xbf` writes of it (`export/tree.py`'s tree, then `document.saved_bytes`, which saves it
+here by `cad_xbf_parts`): each part made direct and keyed by the canonical form of its shape bytes read back
+(`xbf/10`), placed by the canonical form of its placement, its name, colour, materials and element names, colours
 and materials, the parts and assemblies in the tree's order, the writer record naming the release the host gives
 (`0+unknown` for none; a release is at most 64 of `[0-9A-Za-z.+-]`), saved unchecked with the creation date cad
 fixes. An `.xbf` is refused: its `.xbf` is its own file (a document opened from parts of the canonical rule is

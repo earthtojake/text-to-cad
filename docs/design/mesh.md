@@ -24,31 +24,28 @@ meshed it, lists it under `unmeshed` (ordinals) with a verdict under
 part's mesh), then `BRepCheck_Analyzer`'s on that face ("BRepMesh:
 SelfIntersectingWire; BRepCheck: valid") -- and the rest of the part is drawn.
 A part is meshed from its binary shape bytes read into a fresh shape, so its
-mesh is a function of those bytes alone. Those are its read-back bytes, the
-bytes its document holds of it. A build's live part is written and read once to
-get them, as saving its document does. A part read from a document (the served
-document, `cad export`) is written as it was read. So a worker, the
-server and an export all mesh one geometry key from the same bytes.
-The geometry key is the digest of those bytes (`document.geometry_key`), so a
+mesh is a function of those bytes alone. Those are the bytes its document holds of it, by the rule its key
+follows ([packages/libcad](../../packages/libcad/README.md), "Two rules for a part's key"). A document cad
+writes (`xbf/10`) follows the canonical rule: a part's bytes are the canonical form of the bytes its shape is
+written in as read, each rotation and direction snapped to a grid so that no read of the kernel's moves them,
+and its mesh and facts are made of the shape read from that form. A build's live part is written once and
+given to libcad, which answers its key (`document.part_key`) and saves the document of the parts it was given
+(`document.saved_bytes`); a part read from a document (the served document, `cad export`) is written as it was
+read and its canonical form taken. So a worker, the server and an export all mesh one geometry key from the
+same bytes, however often the file was read and saved on the way. A document another program wrote follows the
+read-once rule: a part's bytes are the ones its shape is written in after exactly one read, which hold only
+while nothing reads them a second time.
+The geometry key is the digest of those bytes, so a
 reader makes a part's key again from the part it read, and takes the key the file
 names for it only when the two agree (`document.Loaded`). Where one part naming a
 key does not make it, the parts naming it are keyed together, by the key and their
-own keys (a placement's look kept apart is such a copy, and shares one key, one mesh
-and one set of facts with its first; a crafted claim over other geometries is one
+own keys (a crafted claim over other geometries is one
 part within its file, drawn and measured as one of them). A server's caches are
 shared by every document it serves, and keep such a key's mesh and facts by the key
 and the digest of the bytes held for it (`serve._kept_by`): a file never lends its
-part another document's key, and never its mesh or facts.
-
-That key holds only while a part's bytes were read exactly once: the kernel's reader makes each
-rotation and direction again, so a second read moves the bytes of a part that holds one, and its key.
-libcad holds a second rule beside it, which no read moves: a part's bytes are the canonical form of the
-bytes its shape is written in, each such number snapped to a grid, and the part's mesh and facts are
-made of the shape read from that form. A document says which rule its keys follow by the format its
-writer record names: `xbf/9`, which the engine writes and reads, the first; `xbf/10` the canonical
-one, which libcad reads, and saves of a document it opened from parts, and which no process of cad
-writes or asks for yet
-([packages/libcad](../../packages/libcad/README.md), "Two rules for a part's key").
+part another document's key, and never its mesh or facts. Two parts of one shape (a placement's look kept apart)
+name one key: the second's label holds the shape made again, whose bytes are the first's, and the two share one
+mesh and one set of facts.
 
 A GLB, an STL or a 3MF export may give its own tolerance instead: `cad export part.xbf part.stl
 --tolerance 0.01`, `cad.export(doc, "part.3mf", tolerance=0.01)`, `@glb("part.glb", tolerance=0.01)`. It is

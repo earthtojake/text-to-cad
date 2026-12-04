@@ -174,7 +174,7 @@ def _core() -> ctypes.CDLL:
         getattr(lib, name).restype = ctypes.c_uint32
     lib.cad_open_parts.argtypes = [ctypes.c_char_p, ctypes.c_uint32]
     lib.cad_open_parts.restype = ctypes.c_int32
-    lib.cad_xbf_parts.argtypes = [ctypes.c_char_p, ctypes.c_uint32, u32p]
+    lib.cad_xbf_parts.argtypes = [ctypes.c_char_p, ctypes.c_uint32, u32p, u32p]
     lib.cad_xbf_parts.restype = ctypes.c_void_p
     _loaded = lib
     return lib
@@ -333,21 +333,26 @@ def open_parts(description: bytes | str | dict) -> Document:
     return Document(lib, handle)
 
 
-def xbf_parts(description: bytes | str | dict) -> bytes:
+def xbf_parts(description: bytes | str | dict, remade: list[int] | None = None) -> bytes:
     """The ``.xbf`` of a build saved from its description and the parts given, with no document opened
     (include/libcad.h, cad_xbf_parts): the bytes ``open_parts(description).xbf()`` answers, for a description of the
-    canonical rule (its writer record ``xbf/10``) whose parts were each given by that rule. A description that does not
-    read, one naming a part not given, and one of the other rule raise ``Refused``."""
+    canonical rule (its writer record ``xbf/10``) whose parts were each given by that rule. ``remade``, where given, has
+    the number of prototypes whose labels the save made appended: every one where the model's document was made whole,
+    the changed ones where its kept one was patched. A description that does not read, one naming a part not given,
+    and one of the other rule raise ``Refused``."""
     text = _description(description)
     lib = _core()
-    size = ctypes.c_uint32()
-    at = lib.cad_xbf_parts(text, len(text), ctypes.byref(size))
+    size, made = ctypes.c_uint32(), ctypes.c_uint32()
+    at = lib.cad_xbf_parts(text, len(text), ctypes.byref(size), ctypes.byref(made))
     if not at:
         raise _refused(lib.cad_last_error(), "cad_xbf_parts")
     try:
-        return ctypes.string_at(at, size.value)
+        data = ctypes.string_at(at, size.value)
     finally:
         lib.cad_free(at)
+    if remade is not None:
+        remade.append(made.value)
+    return data
 
 
 def render(scene: bytes | str, payloads: bytes = b"") -> bytes:

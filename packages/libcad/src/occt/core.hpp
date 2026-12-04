@@ -190,8 +190,12 @@ std::unique_ptr<Document> open_parts(const char* description, size_t size);
 // The .xbf cad_xbf saves of the document open_parts opens of a description of the canonical rule, the same bytes,
 // saved of the document the description's conversion makes with no document read of it (cad_xbf_parts): the one
 // kept from the last description of its stem, patched (KeptConversion, convert.hpp). A description of the other rule
-// is refused, as cad_xbf refuses its document.
-std::string xbf_of_parts(const char* description, size_t size);
+// is refused, as cad_xbf refuses its document. `remade`, where given, is told how many prototypes' labels the save
+// made: every one where the document was made whole, the changed ones where the kept one was patched.
+std::string xbf_of_parts(const char* description, size_t size, size_t* remade = nullptr);
+// Lets go of every model's kept document (xbf_of_parts) whose last description named a part `keys` does not: what
+// cad_parts_keep_canonical lets go of, a model's document made of it goes with.
+void let_go_kept(const std::vector<std::string>& keys);
 // A part's shape bytes opened by themselves, as the engine hands a part to a process of its own: one part
 // (index 0) whose bytes are those given, keyed by their digest; no structure, nothing to export.
 std::unique_ptr<Document> open_shape(const uint8_t* data, size_t size);
@@ -256,7 +260,9 @@ constexpr int CANONICAL_FORMAT = 10;
 bool canonical_writer(const std::string& record);
 // The placement a document of the canonical rule holds for one a reader made of twelve numbers: its numbers as the
 // kernel writes a location's datum, made canonical (base/canonical.hpp), and made a placement again as a reader
-// makes one. The same for a datum of a file and one of a description, so both place a part by the same bits.
+// makes one, then read again from the numbers the kernel writes of it until they are the ones it was read from: so
+// the kernel's own reader makes of a file the placement this one holds. The same for a datum of a file and one of a
+// description, so both place a part by the same bits.
 gp_Trsf canonical_placement(const gp_Trsf& read);
 // A location made again of the canonical placements of its datums, composed as a reader composes them (the next ones
 // times the first to its power); each datum made once, so locations that share one still do.

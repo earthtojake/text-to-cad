@@ -1,10 +1,11 @@
-"""A view made a document again: the tree ``document.to_xcaf`` converts, for a STEP of a
+"""A view made a document again: the tree libcad saves as an xbf (``document.saved_bytes``), for a STEP of a
 document held without its XCAF document, and for an xbf written from a STEP.
 
 Every prototype the view places is a part with the document's name, colour, face colours,
 materials and element names; every assembly node of the view's tree is an assembly of its
 own here, each component placed in its parent's frame. A part read from a STEP this engine
-did not write takes the geometry key a build would give it, so an xbf of it caches like any.
+did not write takes its canonical key, as a build's part does (``document.part_key``), so an xbf of it caches like
+any.
 The mechanism is the document's, whole, and so are its animations (``animations.record``): the
 tree's occurrences are the view's, so their paths are the ones the tracks name; and so is the record of
 the parameters its script declared (``parameters.record``), so an xbf exported from a model lists them as
@@ -131,5 +132,7 @@ def write_xbf(view: Any, path: Path) -> None:
     source = view.source
     copied = (source.xcaf is not None and not source.live and not source.foreign and source.path is not None
               and Path(source.path).suffix.lower() == ".xbf")
-    doc = source.xcaf if copied else document.to_xcaf(tree_of(view))
-    document.save(doc, Path(path), compare=True)
+    if copied:
+        document.save(source.xcaf, Path(path), compare=True)
+    else:
+        document.write_bytes(Path(path), document.saved_bytes(tree_of(view), Path(path).stem))

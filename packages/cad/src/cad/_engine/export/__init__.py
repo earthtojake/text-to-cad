@@ -401,14 +401,22 @@ class Source:
         return None if found is None else np.asarray(_numpy(found), dtype=float)
 
     def shape_data(self, key: str) -> bytes:
-        """A part's shape bytes, the canonical form it is meshed from (``mesh.shape_bytes``)."""
+        """A part's shape bytes, the ones it is keyed and meshed from: of a document read, by the rule its writer
+        record says (``document.part_bytes``); of a build's own, its shape written and read once (``mesh.shape_bytes``)."""
         with self._lock:
             found = self._bytes.get(key)
         if found is None:
             from cad._engine.mesh import shape_bytes
 
             shape = self.shapes[key]
-            found = bytes(shape) if isinstance(shape, (bytes, bytearray)) else shape_bytes(shape, read=not self.live)
+            if isinstance(shape, (bytes, bytearray)):
+                found = bytes(shape)
+            elif self.live:
+                found = shape_bytes(shape)
+            else:
+                from cad._engine import document
+
+                found = document.part_bytes(shape, self.loaded.writer if self.loaded is not None else None)
             with self._lock:
                 self._bytes[key] = found
         return found

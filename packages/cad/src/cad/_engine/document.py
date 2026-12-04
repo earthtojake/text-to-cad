@@ -508,6 +508,95 @@ def geometry_key(shape: Any, *, read: bool = False) -> str:
     return hashlib.blake2b(shape_bytes(shape, read=read), digest_size=16).hexdigest()
 
 
+def _libcad() -> Any:
+    """libcad (``cad._libcad``), which keys every part a build names and saves its ``.xbf``: refused, where this install
+    has no native library, in the words a read is refused in (``serve.no_native_reader``), of the install and never of
+    the model."""
+    import cad._libcad
+
+    if cad._libcad.unavailable() is not None:
+        from cad._engine.serve import NoNativeReader, no_native_reader
+
+        raise NoNativeReader(no_native_reader())
+    return cad._libcad
+
+
+# The canonical key of each shape keyed in this process (``part_key``), by its topology and orientation, the most recent
+# last: a shape a build or an export names again is neither written nor given again.
+_PART_KEYS: OrderedDict = OrderedDict()
+_PART_KEYS_HELD = 1 << 12
+
+
+def part_key(shape: Any) -> str:
+    """A part's geometry key, libcad's (packages/libcad/README.md, "Two rules for a part's key": the canonical rule):
+    the shape at the identity written as the document writes it (``unchecked``) and given to libcad, which keeps the
+    part for the document saved of it (``saved_bytes``) and answers the digest of its canonical form. Kept by the
+    shape's topology and orientation, so a shape is written and given once; nothing here computes a key."""
+    found = _PART_KEYS.get(key := (shape.TShape(), shape.Orientation()))
+    if found is not None:
+        _PART_KEYS.move_to_end(key)
+        return found[1]
+    made = _libcad().part_give(_written(shape), canonical=True)
+    _PART_KEYS[key] = (shape, made)
+    while len(_PART_KEYS) > _PART_KEYS_HELD:
+        _PART_KEYS.popitem(last=False)
+    return made
+
+
+def _written(shape: Any) -> bytes:
+    """A part's shape at the identity as the document writes it: every sub-shape unchecked and the root free."""
+    from cad._engine.mesh import _write
+
+    with unchecked([shape]):
+        return _write(shape)
+
+
+def keep_parts(keys: Iterable[str]) -> None:
+    """libcad keeps the parts of ``keys`` and lets go of every other it was given (``part_key``), the keys this process
+    names still kept (``_PART_KEYS``): a part given again is a shape written again."""
+    import cad._libcad
+
+    if cad._libcad.unavailable() is None:
+        cad._libcad.parts_keep(sorted({*keys, *(made for _shape, made in _PART_KEYS.values())}), canonical=True)
+
+
+def let_go() -> None:
+    """Every part libcad was given here let go of, and every model's document it kept with them (``keep_parts`` of
+    none): this process then holds what a fresh one does."""
+    _PART_KEYS.clear()
+    keep_parts(())
+
+
+def saved_bytes(tree: Tree, stem: str, remade: list[int] | None = None) -> bytes:
+    """The ``.xbf`` of a tree whose parts are named, as libcad saves it of the tree's description and its parts
+    (``describe``, ``cad._libcad.xbf_parts``): every part the description names given first where libcad does not keep
+    it. libcad keeps the document a description of ``stem`` made, and patches it to the next description of it;
+    ``remade``, where given, is told how many prototypes' labels the save made (every one where it made it whole)."""
+    lib = _libcad()
+    description, givers = describe(tree, stem)
+    for key in lib.parts_lacking([entry["part"] for entry in description["order"] if "part" in entry], canonical=True):
+        if lib.part_give(givers[key](), canonical=True) != key:
+            raise RuntimeError("a part given again is keyed otherwise than it was")
+    return lib.xbf_parts(description, remade)
+
+
+def part_bytes(shape: Any, writer: str | None) -> bytes:
+    """The bytes a part a document read is keyed and meshed from, by the rule its writer record says, as libcad
+    answers them: of a document this engine wrote (``previous.FORMAT``), libcad's canonical form of the bytes its shape
+    is written in as read; of another program's, those bytes themselves (``mesh.shape_bytes``)."""
+    from cad._engine.mesh import shape_bytes
+    from cad._engine.previous import FORMAT
+
+    data = shape_bytes(shape, read=True)
+    return _libcad().canonical(data) if written_format(writer) == FORMAT else data
+
+
+def _read_key(shape: Any, writer: str | None) -> str:
+    """The key of a part a document read, by the rule its writer record says, as libcad keys it: the digest of the
+    bytes it is keyed by (``part_bytes``)."""
+    return hashlib.blake2b(part_bytes(shape, writer), digest_size=16).hexdigest()
+
+
 def _checked_keys(prototypes: list, claims: dict[int, str]) -> None:
     """Each prototype keyed by what its file names (``claims``, by index) only where the
     file's word holds: a key every part naming it makes again from its own geometry
@@ -998,20 +1087,19 @@ def _apart_key(shape: Any) -> str:
 
 
 def describe(tree: Tree, stem: str = "") -> tuple[dict[str, Any], dict[str, Callable[[], bytes]]]:
-    """A tree as libcad opens it from parts (``cad._libcad.open_parts``; packages/libcad/README.md, "A document from
-    parts"): the description, plain values that ``json.dumps`` writes, and for each part it names a function
-    that writes that part's shape for ``cad._libcad.part_give``, by the part's geometry key. The document libcad makes
-    of the two is the one ``_convert`` makes of the tree, label for label, read once: it answers what the tree's
-    saved ``.xbf`` answers. ``stem`` names the document where its root does not, as a file's stem does.
+    """A tree as libcad opens it from parts, and saves it as its ``.xbf`` (``cad._libcad.open_parts``, ``xbf_parts``;
+    packages/libcad/README.md, "A document from parts"): the description, plain values that ``json.dumps`` writes, its
+    writer record this engine's (``previous.FORMAT``, the canonical rule's), and for each part it names a function that
+    writes that part's shape for ``cad._libcad.part_give``, by the part's key. ``stem`` names the document where its
+    root does not, as a file's stem does.
 
-    A part is named by the key of what its label holds: its shape, or the shape's copy (``_apart``) where an earlier
-    part's label holds the shape, whose bytes are the copy's own. A placement is the datums it is made of and their
-    powers, each datum once for the document and as the kernel writes it, so a placement libcad composes is the one
-    a reader of the file composes."""
+    A part is named by its canonical key (``part_key``), its label claiming that key where the tree's part has one,
+    and carries what made its elements (``Part.provenance``). Two parts of one shape name one key: libcad makes the
+    second's label hold the shape made again. A placement is the datums it is made of and their powers, each datum once
+    for the document and as the kernel writes it, so a placement libcad composes is the one a reader of the file
+    composes."""
     from cad._engine import mechanism
-    from cad._engine.mesh import _write
 
-    records = _records(tree)
     index = {id(prototype): at for at, prototype in enumerate(tree.order)}
     materials: dict[str, int] = {}
     datums: dict[int, tuple[int, Any]] = {}  # by the datum's identity, each kept while its number stands
@@ -1020,10 +1108,6 @@ def describe(tree: Tree, stem: str = "") -> tuple[dict[str, Any], dict[str, Call
 
     def material(found: Any) -> int | None:
         return None if found is None else materials.setdefault(material_key(found), len(materials))
-
-    def whole(shape: Any) -> bytes:
-        with unchecked([shape]):
-            return _write(shape)
 
     def placed(location: Any) -> list[list[int]]:
         chain = []
@@ -1040,18 +1124,14 @@ def describe(tree: Tree, stem: str = "") -> tuple[dict[str, Any], dict[str, Call
         return chain
 
     order: list[dict[str, Any]] = []
-    for prototype, record in zip(tree.order, records):
+    for prototype in tree.order:
         if isinstance(prototype, Part):
             shape = prototype.shape
-            if record.values[1]:  # an earlier part's label holds the shape: this one's holds its copy
-                key = _apart_key(shape)
-                givers.setdefault(key, lambda shape=shape: _write(_apart(shape)))
-            else:
-                key = prototype.key or geometry_key(shape)
-                givers.setdefault(key, lambda shape=shape: whole(shape))
+            key = part_key(shape)
+            givers.setdefault(key, lambda shape=shape: _written(shape))
             names = prototype.names or {}
             order.append({
-                "part": key, "key": prototype.key or None, "name": prototype.name,
+                "part": key, "key": key if prototype.key else None, "name": prototype.name,
                 "color": list(prototype.color) if prototype.color is not None else None,
                 "material": material(prototype.material),
                 "declarations": declarations_key(prototype.frames, prototype.declared),
@@ -1059,7 +1139,8 @@ def describe(tree: Tree, stem: str = "") -> tuple[dict[str, Any], dict[str, Call
                           "colors": [[ordinal, list(rgba)] for ordinal, rgba in sorted(prototype.face_colors.items())],
                           "materials": [[ordinal, material(given)]
                                         for ordinal, given in sorted(prototype.face_materials.items())]},
-                "edges": list(names.get("edges") or []), "vertices": list(names.get("vertices") or [])})
+                "edges": list(names.get("edges") or []), "vertices": list(names.get("vertices") or []),
+                "provenance": prototype.provenance})
         else:
             order.append({"assembly": prototype.name, "components": [
                 {"of": index[id(component.prototype)], "at": placed(component.location), "name": component.name,
@@ -2074,9 +2155,10 @@ def written_format(writer: str | None) -> str | None:
 def unsupported(name: str, writer: str | None) -> str:
     """The one line a document cad wrote in another format is refused in, ``name`` its file's: the format found,
     the release that wrote it, the format read, and what the person can do. libcad's reader says it in the same
-    words (its ``src/occt/document.cpp``, ``refuse_other_format``), which ``serve._unread`` puts after the same name. A
-    format before this one is written anew by its model's script; ``xbf/8``, the one before ``xbf/9``, is also
-    converted without its script by cad 0.11's ``cad xbf export``, the last release that read it. A later format
+    words (its ``src/occt/document.cpp``, ``refuse_other_format``), which ``serve._unread`` puts after the same name,
+    for every format but ``xbf/9``, the one before this, which libcad reads by its rule of one read. A format before
+    this one is written anew by its model's script; ``xbf/8`` is also converted without its script by cad 0.11's
+    ``cad xbf export``, the last release that read it. A later format
     is a later release's. A format or a release past the record's grammar is said to be unreadable, never quoted."""
     from cad._engine.previous import FORMAT as current
 
@@ -2482,7 +2564,7 @@ def _prototype(index: int, label: Any, shape: Any, entry: str, loaded: Loaded) -
     from OCP.XCAFDoc import XCAFDoc_ShapeTool
 
     local = shape.Located(_identity())
-    found_key = geometry_key(local, read=True)  # the file's key is checked against it (``_checked_keys``)
+    found_key = _read_key(local, loaded.writer)  # the file's key is checked against it (``_checked_keys``)
     face_names: dict[int, str] = {}
     edge_names: dict[int, str] = {}
     vertex_names: dict[int, str] = {}

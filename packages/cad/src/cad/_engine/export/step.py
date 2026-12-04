@@ -3,9 +3,9 @@
 The assembly with its instance and product names, colours per part and per painted face,
 material names and densities (the writer's material mode), approximate standard surface
 reflectance and transparency for material-bearing parts and faces, and the element names on face
-and edge sub-shape labels (``write.stepcaf.subshapes.name``). A document as built is
+and edge sub-shape labels (``write.stepcaf.subshapes.name``). A document read is
 written from its XCAF document itself; one held without it (a foreign STEP's), from the
-view made a document again (``tree.tree_of``). The mechanism, its
+view made a document again (``tree.tree_of``), saved as its xbf is and read. The mechanism, its
 configurations and the model's provenance are never in a STEP: the kernel has no writer
 for them.
 
@@ -64,13 +64,11 @@ def write(view: Any, path: Path) -> None:
 
     source = view.source
     doc = source.xcaf
-    if doc is None:
+    if doc is None or source.live:
         from cad._engine.export.tree import tree_of
 
-        doc = document.to_xcaf(tree_of(view))
-    elif source.live:
-        # Written and read once, as its xbf reads back (the module docstring).
-        doc = document.read_bytes(document.to_bytes(doc, source.shapes.values()))
+        # Saved as its xbf is and read, as its xbf reads back (the module docstring).
+        doc = document.read_bytes(document.saved_bytes(tree_of(view), Path(path).stem))
     write_document(doc, path)
 
 
