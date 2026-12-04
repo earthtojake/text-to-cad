@@ -126,9 +126,9 @@ built src/assembly.py::assembly warm in 0.07s: bodies 2 run, 1 replayed; 3 misse
 That run followed an edit of the plate's depth: the plate's body and the assembly's ran,
 the standoff's replayed, and of the kernel's five operations two were hits. `warm` is a
 worker that built the script before. `cold` is a fresh one with nothing kept, so what it
-builds it builds whole: after `cad stop`, or once the script's idle
-worker retired, which a `cold: ...` line under the run's explains. A run of an unchanged model
-says `took ...: nothing ran`.
+builds it builds whole: after `cad stop`, once the script's worker ended when idle, or
+after a run whose `retired: ...` line says its worker went near its memory ceiling. A run
+of an unchanged model says `took ...: nothing ran`.
 
 What makes a body run on every build is counted on the run's line (`2 misses, 0 hits, 2
 uncached`) and named under it (`not retained: ...`):
