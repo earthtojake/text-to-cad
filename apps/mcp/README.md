@@ -261,14 +261,9 @@ list CAD twice in the Code tab.
   navbar as it does everywhere. Its launch carries no page (`browser`). The agent shows
   nothing in it: `cad_show` refuses its view, and
   the page ignores a show that reaches it anyway.
-- **An agent shows beside its thread.** Each MCP session
-  owns its conversation views. Sidebar views alone are shared across sessions, and across
-  the processes that serve the app, in one file, `mcp/sidebar.json` in the viewer service's folder, changed under a
-  lock (`cad/_mcp/sidebar.py`). Requests cross sessions through it.
-  `cad_show` targets the thread’s tab unless it names
-  the sidebar’s view. A session closing removes its sidebar views; stale views expire
-  by the same heartbeat rule as other views. The file keeps the `replies` an earlier release waits on there for a
-  capture, which this one asks none of, so a process of each can serve the app at once.
+- **An agent shows beside its thread.** Each MCP session owns its conversation's views, and shares none: Codex
+  serves the sidebar page in a thread, and a session, of its own, so `cad_show` reaches its thread's tab and never the
+  sidebar, which shows what the person opens there. A view that stops syncing expires by the heartbeat rule.
 - **One request to the network of its own: analytics with consent.** It goes to `api.texttocad.dev`
   (`apps/api`). The tools and the page say nothing of releases.
   Codex, given two plugins that each name a server `cad`, lists one, the one of the plugin whose id sorts first
@@ -574,5 +569,5 @@ there is one. Rebuilding the model updates the
 same view: its renderer follows the document's version, and the sync's events say its files changed.
 
 The stdio peer exits with its host session; it deletes only that MCP session.
-There is no viewer subprocess to clean up; the sidebar's views are a file (`mcp/sidebar.json`) whose entries expire.
+There is no viewer subprocess to clean up, and no file of views: a session's views are its process's memory.
 Restart the viewer (`cad stop`, then `cad viewer`) explicitly after editing its Python source.

@@ -522,7 +522,6 @@ finally:
         app = App()
         self.addCleanup(app.close)
         core = Core(app.opened)
-        self.addCleanup(core.close)
         ids = iter(range(1, 1 << 20))
 
         def answer(method: str, params: dict) -> dict:

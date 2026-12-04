@@ -1,7 +1,7 @@
 """``cad mcp`` as an agent app runs it: real processes, on state, cache and record folders of the test's own, with
 the viewer service running there. One protocol core answers the same conversation over stdio and over the viewer's
-``/mcp`` route; two ``cad mcp`` processes share the sidebar's views (``sidebar.json``); and a text host's ``cad_show``
-opens the browser from ``cad mcp``'s own environment once, the viewer telling it the page is open after."""
+``/mcp`` route; and a text host's ``cad_show`` opens the browser from ``cad mcp``'s own environment once, the viewer
+telling it the page is open after."""
 
 from __future__ import annotations
 
@@ -156,23 +156,6 @@ class CadMcpTest(unittest.TestCase):
                                                                           routed(3, "tools/call", opened))]
         self.assertEqual(launches[0], launches[1])
         self.assertEqual(launches[0]["model"], str(self.model))
-
-    def test_two_processes_share_the_sidebar_s_views(self) -> None:
-        first, second = Stdio(self, self.env), Stdio(self, self.env)
-        for process in (first, second):
-            process.result("initialize", CODEX)
-        token = first.tool("cad_tab")["_meta"]["dev.texttocad/httpToken"]
-        synced = first.tool("cad_sync", {"view": "s1", "surface": "sidebar", "model": str(self.model), "focused": True,
-                                         "app": token})
-        self.assertFalse(synced.get("isError"), synced)
-        # Another model shown there by the second process's agent is taken by the first's page at its next sync.
-        other = self.model.with_name("other.stl")
-        other.write_bytes(STL)
-        shown = second.tool("cad_show", {"source": str(other), "view": "s1"})
-        self.assertEqual(shown["structuredContent"], {"delivered": 1, "view": "s1", "sidebar": True}, shown)
-        taken = first.tool("cad_sync", {"view": "s1", "surface": "sidebar", "app": token})["structuredContent"]["requests"]
-        self.assertEqual([(event["type"], event["launch"]["model"]) for event in taken], [("show", str(other))])
-        self.assertTrue((Path(self.env["CAD_RUNTIME_DIR"]) / "mcp" / "sidebar.json").is_file())
 
     @unittest.skipIf(os.name == "nt", "a BROWSER command here is a script run by its #! line")
     def test_a_text_turn_s_show_opens_the_browser_from_cad_mcp_once(self) -> None:

@@ -53,10 +53,6 @@ class ViewRegistry:
         with self._lock:
             return view_id in self._views
 
-    def view(self, view_id: str) -> View | None:
-        with self._lock:
-            return self._views.get(view_id)
-
     def register(self, view_id: str, *, surface: str, thread_id: str | None, model: str | None) -> View:
         with self._lock:
             view = self._views.get(view_id)

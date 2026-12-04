@@ -43,8 +43,7 @@ cad/
                          #   the viewer's /mcp route for earlier releases' relays (http),
                          #   tools and launches (server), which apps are
                          #   offered tools and how (host: the Codex app alone), open views and the
-                         #   agent's requests for them (views), sidebar views shared by
-                         #   every process serving the app, in a file (sidebar), the viewer service's one router
+                         #   agent's requests for them (views), the viewer service's one router
                          #   reached in process as each session's caller (tunnel), the page (ui), the
                          #   viewer link for a call that shows no view (browser); and the side an agent
                          #   app starts, over stdio (stdio/: transport, which `cad mcp` runs)

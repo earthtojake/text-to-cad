@@ -18,7 +18,6 @@ from urllib.parse import urlsplit
 from .core import Core, session, transport
 from .protocol import INVALID_REQUEST, INVALID_PARAMS, PARSE_ERROR
 from .server import _PROTOCOL_VERSIONS
-from .sidebar import Views, location
 
 IDLE = 3600.0
 # The tools a CAD page calls of its own, never an agent: an update's drain does not wait for them.
@@ -36,29 +35,21 @@ class Session:
     released: bool = False  # that hold is gone: the session ends once nothing runs in it
     calls: int = 0  # an agent's tool calls in flight (``Sessions.working``)
 
-    def close(self):
-        self.core.close()
-
 
 class Sessions:
     def __init__(self, engine):
         self.engine = engine
         self.lock = threading.RLock()
         self.sessions: dict[str, Session] = {}
-        # The CAD sidebar's views: the file every process serving the app reads (``sidebar.py``).
-        self.sidebar = Views(location())
 
     def close(self):
         with self.lock:
-            for session in self.sessions.values():
-                session.close()
             self.sessions.clear()
 
     def _expire(self):
         for ident, session in list(self.sessions.items()):
             if not session.active and (session.released or time.monotonic() - session.touched > IDLE):
                 del self.sessions[ident]
-                session.close()
 
     def release(self, holder):
         """The hold ``holder`` names gone (``EngineApp.hold_ended``): its stdio server exited, or was
@@ -87,7 +78,7 @@ class Sessions:
         """The session's server an initialize opens (``core.session``), over the viewer's one router: its web page of a
         model the viewer's own launch, and its browser pages the viewer's."""
         return session(params, router=self.engine.default_app, analytics=self.engine.analytics,
-                       launch=self.engine.launch, sidebar=self.sidebar, in_browser=self.engine.server.in_page,
+                       launch=self.engine.launch, in_browser=self.engine.server.in_page,
                        browser_opened=self.engine.server.page_opening)
 
     def handle(self, request, response):
@@ -113,7 +104,6 @@ class Sessions:
                     return response.send_json(400, {'error': 'Mcp-Session-Id required'})
                 with self.lock:
                     self.sessions.pop(ident, None)
-                session.close()
                 return response.send_empty(200)
             if request.raw_method != 'POST':
                 return response.send_empty(405, [('allow', 'POST, DELETE')])

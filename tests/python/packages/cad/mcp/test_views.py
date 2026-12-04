@@ -2,9 +2,7 @@
 
 from __future__ import annotations
 
-import tempfile
 import unittest
-from pathlib import Path
 
 from cad._mcp import views
 from cad._mcp.views import ViewRegistry
@@ -56,21 +54,6 @@ class ViewRegistryTest(unittest.TestCase):
         self.assertEqual([view.id for view in registry.live("t")], ["old", "new"])
         clock.now += 2
         self.assertEqual([view.id for view in registry.live("t")], ["new"])
-
-
-class SidebarViewsTest(unittest.TestCase):
-    def test_expired_sidebar_and_its_queued_events_are_forgotten(self):
-        from cad._mcp.sidebar import SidebarViews, Views
-        now = [1_764_000_000.0]
-        with tempfile.TemporaryDirectory() as folder:
-            store = Views(Path(folder) / "sidebar.json", clock=lambda: now[0])
-            serving, asking = SidebarViews(store), SidebarViews(store)
-            serving.publish('gone', model=None, touched=True)
-            asking.post('gone', {'type': 'show'})
-            now[0] += views.LIVE_SECONDS + 1
-            serving.publish('here', model=None, touched=True)
-            self.assertEqual([view.id for view in asking.live()], ['here'])
-            self.assertEqual(serving.take('gone'), [])
 
 
 if __name__ == "__main__":

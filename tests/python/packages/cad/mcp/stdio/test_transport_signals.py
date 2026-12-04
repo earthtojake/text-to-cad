@@ -1,6 +1,6 @@
 """``cad mcp``'s own process (``cad._mcp.stdio.transport``): it ends quietly on Ctrl+C, an interrupt landing as SIGTERM does,
 through ``_Leaving``, never as a ``KeyboardInterrupt`` traceback in the host's terminal; signals while it leaves never
-cut its sessions' end short; its arguments are those of releases before; and what the app declared at initialize, and
+cut its app's close short; its arguments are those of releases before; and what the app declared at initialize, and
 the tools it was offered, go to the app's log."""
 
 from __future__ import annotations
@@ -18,9 +18,9 @@ from cad._mcp.stdio import transport as serve
 class Stubbed:
     """``serve.serve`` with every collaborator a stand-in: no viewer started, no router made, no host read."""
 
-    def stubbed(self, core):
-        patches = [mock.patch.object(serve, "Starting"), mock.patch.object(serve, "App"),
-                   mock.patch("cad._mcp.core.Core", return_value=core),
+    def stubbed(self, app):
+        patches = [mock.patch.object(serve, "Starting"), mock.patch.object(serve, "App", return_value=app),
+                   mock.patch("cad._mcp.core.Core"),
                    mock.patch.object(serve, "claim_stdin", return_value=io.BytesIO(b"")),
                    mock.patch.object(serve, "claim_stdout", return_value=io.BytesIO()),
                    mock.patch.object(serve, "launcher", return_value=None)]
@@ -48,8 +48,8 @@ class InterruptTest(Stubbed, unittest.TestCase):
         installed (``os.kill`` would kill this interpreter on Windows, where SIGINT is not delivered through Python's
         signal machinery and SIGTERM ends the process outright; ``_Leaving`` ignores the frame). The ``SystemExit``
         ``serve`` raises."""
-        core = mock.Mock()
-        connection = self.stubbed(core)
+        app = mock.Mock()
+        connection = self.stubbed(app)
 
         def interrupt():
             signal.getsignal(number)(number, None)
@@ -57,7 +57,7 @@ class InterruptTest(Stubbed, unittest.TestCase):
         if interrupt_in == "serve":
             connection.return_value.serve.side_effect = interrupt
         else:
-            core.close.side_effect = interrupt
+            app.close.side_effect = interrupt
         try:
             with self.assertRaises(SystemExit) as caught:
                 serve.serve()
@@ -79,7 +79,7 @@ class InterruptTest(Stubbed, unittest.TestCase):
 class SignalsWhileLeavingTest(Stubbed, unittest.TestCase):
     """A host's stop often sends more than one signal (a stop of the process group reaches ``cad mcp`` directly and
     again through the ``uvx`` it runs under; SIGINT then SIGTERM). Signals that come while it leaves never cut its
-    sessions' end short, and never raise inside ``threading``'s waits, where a ``SystemExit`` raised as a lock is
+    app's close short, and never raise inside ``threading``'s waits, where a ``SystemExit`` raised as a lock is
     re-acquired turns into ``RuntimeError: release unlocked lock``."""
 
     def setUp(self) -> None:
@@ -88,7 +88,7 @@ class SignalsWhileLeavingTest(Stubbed, unittest.TestCase):
             self.addCleanup(signal.signal, number, signal.getsignal(number))
 
     def _serve(self, first_signal):
-        """``serve`` whose sessions' end takes until more signals have come, raised on a thread of their own as a
+        """``serve`` whose app's close takes until more signals have come, raised on a thread of their own as a
         signal the system hands to any thread but the main one is, while the main thread waits in the close: Python
         runs their handler on the main thread as that wait returns. ``first_signal``: the signal that ends the
         serving, or None for the input's end. The ``SystemExit`` ``serve`` raises, and whether the close ended."""
@@ -110,9 +110,9 @@ class SignalsWhileLeavingTest(Stubbed, unittest.TestCase):
             raising.join()
             ended.append(True)
 
-        core = mock.Mock()
-        core.close.side_effect = close
-        connection = self.stubbed(core)
+        app = mock.Mock()
+        app.close.side_effect = close
+        connection = self.stubbed(app)
 
         def stop():
             if first_signal is not None:
@@ -123,12 +123,12 @@ class SignalsWhileLeavingTest(Stubbed, unittest.TestCase):
             serve.serve()
         return caught.exception, ended
 
-    def test_signals_after_the_first_leave_the_sessions_ended_and_the_first_signals_exit(self) -> None:
+    def test_signals_after_the_first_leave_the_app_closed_and_the_first_signals_exit(self) -> None:
         error, ended = self._serve(signal.SIGTERM)
         self.assertEqual(ended, [True])
         self.assertEqual(error.code, 128 + signal.SIGTERM)
 
-    def test_signals_after_the_input_ended_leave_the_sessions_ended_and_exit_as_the_first(self) -> None:
+    def test_signals_after_the_input_ended_leave_the_app_closed_and_exit_as_the_first(self) -> None:
         error, ended = self._serve(None)
         self.assertEqual(ended, [True])
         self.assertIn(error.code, [128 + number for number in self.numbers])

@@ -15,7 +15,6 @@ from unittest import mock
 from cad._mcp.stdio.transport import initialize_params
 from cad._telemetry.recorder import Recorder
 from cad._mcp.core import INTERNAL, Core, session
-from cad._mcp.sidebar import Views
 from tests.python.support.mcp_session import router
 
 CODEX = {"protocolVersion": "2025-06-18", "clientInfo": {"name": "codex-mcp-client", "version": "0.159.0"},
@@ -47,18 +46,15 @@ class CoreTest(unittest.TestCase):
         (page / "shell.html").write_text("<!doctype html><title>CAD</title>", encoding="utf-8")
         app = router(self.tmp / "state")
         self.launched: list[dict] = []
-        sidebar = Views(self.tmp / "sidebar.json")
 
         def launch(options: dict) -> dict:
             self.launched.append(options)
             return {"url": "http://127.0.0.1:1/page"}
 
         def opened(params: dict):
-            return session(params, router=lambda: app, analytics=Analytics(self.tmp / "state"), launch=launch,
-                           sidebar=sidebar)
+            return session(params, router=lambda: app, analytics=Analytics(self.tmp / "state"), launch=launch)
 
         self.core = Core(opened)
-        self.addCleanup(self.core.close)
         self.ids = iter(range(1, 1 << 20))
 
     def send(self, method: str, params: dict | None = None) -> dict:

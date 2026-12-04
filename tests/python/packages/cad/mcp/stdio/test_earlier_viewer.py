@@ -49,7 +49,6 @@ class EarlierViewerTest(unittest.TestCase):
         app = serve.App()
         self.addCleanup(app.close)
         core = Core(app.opened)
-        self.addCleanup(core.close)
         self.opened: list[str] = []
         self.transport = serve.Transport(core, lambda: None, opener=lambda url: self.opened.append(url) or True)
         self.ids = iter(range(1, 1 << 20))

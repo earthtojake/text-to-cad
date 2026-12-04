@@ -2,8 +2,7 @@
 (``core.Core``) opens at the session's ``initialize`` and hands every request after it.
 
 Nothing heavy happens until a tool needs it: initialize and tools/list read no model file and import no CAD kernel.
-What a session's views share -- the open views, what was last shown -- is the session's own memory; the sidebar's
-views are the file every process serving the app shares (``sidebar.py``).
+What a session's views share -- the open views, what was last shown -- is the session's own memory.
 
 One page serves every surface. The tool that opens a surface returns a *launch* -- a model by its absolute path with
 its document's read, or the home with its lists -- and the page renders it; a view browses from its model's folder,
@@ -61,7 +60,6 @@ from cad._viewer.scanner import VIEWER_EXTENSIONS
 from . import host
 from .protocol import INVALID_PARAMS, METHOD_NOT_FOUND, RequestContext, RpcError
 from .ui import MIME, RESOURCE_META, AppPage
-from .sidebar import SidebarView
 from .views import ViewRegistry
 
 LOG = logging.getLogger("cad._mcp")
@@ -293,7 +291,7 @@ def _data(structured: dict[str, Any]) -> dict[str, Any]:
 
 class Server:
     def __init__(self, *, router, caller, page: AppPage | None = None, viewer_url=None, browser_opener=None,
-                 sidebar_views=None, in_browser=lambda model: False, browser_opened=lambda model: None,
+                 in_browser=lambda model: False, browser_opened=lambda model: None,
                  app_token: str | None = None) -> None:
         """One MCP session's server. ``router`` gives the engine's one router (``EngineApp.default_app``), which
         serves this session's views as ``caller`` (``http_app.Caller``: the session's recorder and its agent's
@@ -304,7 +302,6 @@ class Server:
         self._router = router
         self.caller = caller
         self._tunnel = None
-        self._sidebar_views = sidebar_views
         self._model: str | None = None  # what this thread last opened or showed
         self._tools: list[dict[str, Any]] | None = None
         self.tabs = False  # decided at initialize: see the module docstring
@@ -336,15 +333,6 @@ class Server:
         self._attended = False  # whether an agent's call was answered with what cad needs (``attention``), once
 
     # -- lazily built parts ----------------------------------------------------
-
-    @property
-    def sidebar_views(self):
-        """The CAD sidebar's views, which every session of every process serving the app reaches (``sidebar.py``)."""
-        if self._sidebar_views is None:
-            from .sidebar import SidebarViews
-
-            self._sidebar_views = SidebarViews()
-        return self._sidebar_views
 
     @property
     def analytics(self):
@@ -790,24 +778,19 @@ class Server:
     # the agent's tools ----------------------------------------------------------
 
     def _target(self, context: RequestContext, view_id: Any) -> Any:
-        """The view the agent means: one it names, of its thread's or the CAD sidebar's -- which another process
-        serves (``sidebar.py``) -- else the one of its thread's a person touched last, a file handler's only where
-        it is named."""
+        """The view the agent means, of its thread's: the one it names, else the one a person touched last, a file
+        handler's only where it is named."""
         own = self.views.live(context.meta.get("threadId"))
         if not view_id:
             return next((view for view in own if view.surface != "file"), None)
-        named = [view for view in own if view.id == view_id]
-        if not named and self.tabs:
-            named = [view for view in self.sidebar_views.live() if view.id == view_id]
-        return next(iter(named), None)
+        return next((view for view in own if view.id == view_id), None)
 
     def _tool_cad_show(self, arguments, context):
         if self._no_app(context):
             return self._show_in_browser(self._model_path(arguments.get("source")))
         model = self._model_path(arguments.get("source"))
         # A model shown goes beside this thread: Codex keeps the sidebar page running while the
-        # person is in a thread, so a model sent there lands where nobody is looking. The sidebar
-        # takes one only when the agent names its view.
+        # person is in a thread, so a model sent there lands where nobody is looking.
         view = self._target(context, arguments.get("view"))
         if view is None and self._opened is not None and time.monotonic() - self._opened < _OPENED_WITHIN:
             # The tab cad_open just launched, which the host creates only once that answer arrives: never waited for,
@@ -827,7 +810,7 @@ class Server:
             LOG.info("cad_show: no viewer for thread %s in process %d; live here: %s", context.meta.get("threadId") or "none",
                      os.getpid(), [(view.id, view.surface, view.thread_id) for view in self.views.live()] or "none")
             return _text("No CAD viewer is open in this thread. Call cad_open to open one.", {"delivered": 0})
-        if not isinstance(view, SidebarView) and view.surface == "file":
+        if view.surface == "file":
             # The host's file handler shows the file it opened, and only that: the agent shows nothing in it.
             if view.model == model:
                 return _text(f"That view already shows {model}, and shows each rebuild by itself.", {"delivered": 0, "view": view.id})
@@ -835,11 +818,6 @@ class Server:
                              "shows that file alone. Call cad_show without a view to show a model in this thread's CAD tab.",
                              "wrong_view")
         launch = self._shown(model)
-        if isinstance(view, SidebarView):
-            if view.model != model:
-                self.sidebar_views.post(view.id, {"type": "show", "launch": launch})
-            return _text(f"Showing {model} in the CAD sidebar, which shows each rebuild by itself.",
-                         {"delivered": 1, "view": view.id, "sidebar": True})
         self.views.post([view.id], {"type": "show", "launch": launch})
         return _text(f"Showing {model} in CAD.", {"delivered": 1, "view": view.id})
 
@@ -980,7 +958,6 @@ class Server:
         requests still go.
         """
         view_id = self._register(arguments, context)
-        sidebar = self.tabs and arguments.get("surface") == "sidebar"
         focused = arguments.get("focused") is True
         # Use the agent's tools never see: a person touching the view. (The file on screen is counted
         # as the view adds it to the library, through ``cad_http``.)
@@ -993,13 +970,8 @@ class Server:
         watch = arguments.get("watch")
         if isinstance(watch, dict):
             answer.update(self._changes(watch, arguments.get("cursor")))
-        if sidebar:
-            # Every thread's agent can name the sidebar (``sidebar.py``): it says what it shows
-            # there, and takes what was left for it.
-            view = self.views.view(view_id)
-            self.sidebar_views.publish(view_id, model=view.model if view else arguments.get("model"), touched=focused)
         # Last, so a sync that failed before this point has taken nothing from the queue.
-        answer["requests"] = self.views.poll(view_id) + (self.sidebar_views.take(view_id) if sidebar else [])
+        answer["requests"] = self.views.poll(view_id)
         return _data(answer)
 
     def _changes(self, watch: dict[str, Any], cursor: Any) -> dict[str, Any]:

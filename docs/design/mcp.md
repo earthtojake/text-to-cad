@@ -8,8 +8,7 @@ Every message is answered by the protocol core (`cad._mcp.core`), the same one t
 answers earlier releases' stdio relays with, over a router of this process's own (`transport.App`). The CAD app's page
 reads through it, by its card's call (`cad_http`), the documents' bytes, the view core's files beside the page, and
 the models live workers hold, from the record they keep. Two of these processes at once (an app starts one per
-conversation) share what must be shared through files: the sidebar's views (`sidebar.json`, under a lock), the
-record, the library.
+conversation) share what must be shared through files: the record, the library.
 
 What it does on its own:
 
@@ -36,4 +35,4 @@ What it does on its own:
   then served to any app, for testing. `--startup-timeout SECONDS`, which configs of releases before give, is taken
   and ignored.
 
-Ending: it leaves when its input closes, or on SIGTERM, SIGHUP or SIGINT, its sessions' sidebar views forgotten.
+Ending: it leaves when its input closes, or on SIGTERM, SIGHUP or SIGINT, its app closed whatever signals follow.

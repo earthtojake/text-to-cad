@@ -232,9 +232,8 @@ for its host, which every session it opens is given) in UI-only `_meta["dev.text
 structured content or the resource. The page sends it in `x-cad-app`; the server checks it before dispatch and strips
 it, and refuses a call without it, before any route is answered. This is an MCP host/model boundary, not a sandbox
 against the local authenticated host, which already has the installation's file authority. Page protocol 10
-requires the capability, on `cad_http` and on the page's own `cad_sync`; older pages must reopen. Sidebar views alone
-are shared, through one file under a lock (`mcp/sidebar.json` in the runtime folder, `cad/_mcp/sidebar.py`),
-so every process serving the app sees the same views; thread views remain session-local.
+requires the capability, on `cad_http` and on the page's own `cad_sync`; older pages must reopen. Every view,
+the sidebar's among them, is its session's alone.
 
 A text host's browser open is `cad mcp`'s own act, in the agent app's environment: the viewer runs in the
 environment of whatever started it (another agent's shell, another `BROWSER`, no display), so it never opens a

@@ -6,8 +6,7 @@ viewer's ``/mcp`` route answers earlier releases' relays with, over a router of 
 (``http_app.CadApp``, ``App``): the CAD app's page reads through it, by its card's call, the documents' bytes, the view
 core's files of the viewer's build beside the page and the library, and it reads the models live workers hold from
 the record they keep (``cad._viewer.live``), with nothing else running. Two of these processes at once (an app
-starts one per conversation) share what must be shared through files: the sidebar's views (``sidebar.json``), the
-record, the library.
+starts one per conversation) share what must be shared through files: the record, the library.
 
 As it starts, and never waited for (``Starting``): the viewer service is started where none runs, detached and silent
 where it cannot start (the installed ``cad``'s, where one is installed and this process is another: installed first
@@ -217,9 +216,9 @@ def unknown_op(answer: Any) -> bool:
 
 class App:
     """This process's router (``http_app.CadApp``) over a record of the documents its pages show (``serve.Server``, no
-    port: nothing listens; it reads no document), and what its sessions share: the app's usage recorder, the sidebar's views (``sidebar.json``),
-    the leases its views hold on live workers (under ``mcp-<pid>``) and the web viewer's pages, which the viewer service
-    serves (``launch``, ``in_browser``, ``browser_opened``)."""
+    port: nothing listens; it reads no document), and what its sessions share: the app's usage recorder, the leases
+    its views hold on live workers (under ``mcp-<pid>``) and the web viewer's pages, which the viewer service serves
+    (``launch``, ``in_browser``, ``browser_opened``)."""
 
     def __init__(self, starting: Starting | None = None) -> None:
         from cad._state import places
@@ -227,7 +226,6 @@ class App:
         from cad._viewer.host import kernel
         from cad._telemetry.recorder import Recorder
         from cad._viewer.live import LiveModels, served
-        from cad._mcp.sidebar import Views, location
         from cad._viewer.http_app import CadApp
         from cad._viewer.main import resolve_dist_dir
         from cad._viewer.projects import locate
@@ -241,7 +239,6 @@ class App:
         self.previews = served(server, self.live)
         self.analytics = Recorder(process="app")
         self.analytics.start()
-        self.sidebar = Views(location())
         router = CadApp(server, host="127.0.0.1", port=0, dist_dir=resolve_dist_dir(""))
         router.analytics = self.analytics
         router.updates = False  # the CAD app's release is the plugin's: no update button
@@ -322,7 +319,7 @@ class App:
         from cad._mcp.core import session
 
         return session(params, router=self.default_app, analytics=self.analytics, launch=self.launch,
-                       sidebar=self.sidebar, in_browser=self.in_browser, browser_opened=self.browser_opened)
+                       in_browser=self.in_browser, browser_opened=self.browser_opened)
 
     def close(self) -> None:
         self.stopping.set()
@@ -339,7 +336,7 @@ class _Leaving:
     (a stop of the process group reaches ``cad mcp`` both directly and through the ``uvx`` it runs under, which passes
     each signal on; SIGINT then SIGTERM). The first signal while the host is served raises ``SystemExit`` (128 + its
     number), which ends the serving as the input's end does. Every later one, and any while this process leaves
-    (``leaving``: its sessions ended), is noted and returns: raised there it would cut the leaving short, and raised
+    (``leaving``: its app closed), is noted and returns: raised there it would cut the leaving short, and raised
     while ``threading`` re-acquires a lock it leaves the lock unheld, so the lock's release raises ``RuntimeError`` in
     the exit's place."""
 
@@ -426,7 +423,8 @@ def serve() -> int:
     core = Core(app.opened)
     connection = Connection(requests, output, Transport(core, launched).handle, workers=64)
     # A host that ends this process with a signal rather than by closing its input (or both, at once): it leaves as at
-    # the input's end, its sessions ended before it exits, whatever signals follow.
+    # the input's end, its app closed (its views' leases on live workers let go, its unsent usage kept) before it exits,
+    # whatever signals follow.
     leave = _Leaving()
     for name in ("SIGTERM", "SIGHUP", "SIGINT"):
         if hasattr(signal, name):
@@ -435,7 +433,6 @@ def serve() -> int:
         connection.serve()
     finally:
         leave.leaving = True
-        core.close()
         app.close()
     if leave.number is not None:
         raise SystemExit(128 + leave.number)  # the input ended, and a signal came while it left

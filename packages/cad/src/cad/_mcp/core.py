@@ -23,7 +23,6 @@ from cad._viewer.scanner import to_posix_path
 
 from .protocol import INTERNAL_ERROR, INVALID_PARAMS, INVALID_REQUEST, RequestContext, RpcError
 from .server import Server
-from .sidebar import SidebarViews, Views
 from .ui import AppPage
 
 LOG = logging.getLogger("cad._mcp")
@@ -97,12 +96,6 @@ class Core:
             raise RpcError(INVALID_REQUEST, "initialize first")
         return server.handle(method, params, context)
 
-    def close(self) -> None:
-        """The session over: the sidebar views its page published are forgotten."""
-        server = self.server
-        if server is not None:
-            server.sidebar_views.close()
-
 
 def transport(params: dict[str, Any]) -> dict[str, Any]:
     """What a transport said of itself in an initialize's ``_meta`` (``TRANSPORT``), or nothing."""
@@ -112,14 +105,14 @@ def transport(params: dict[str, Any]) -> dict[str, Any]:
 
 
 def session(params: dict[str, Any], *, router: Callable[[], Any], analytics: Any, launch: Callable[[dict], dict],
-            sidebar: Views, in_browser: Callable[[str], bool] = lambda _model: False,
+            in_browser: Callable[[str], bool] = lambda _model: False,
             browser_opened: Callable[[str], None] = lambda _model: None) -> Server:
     """The session's server an ``initialize`` opens (``params``): over the one ``router`` (``http_app.CadApp``), served
     as the session's own caller (``http_app.Caller``: its use counted under the app its client names, by
     ``analytics.of``, and the folder its agent works in); its views the CAD app's page (the transport's ``appDir``, a
-    development app's copy, else the installed one); the sidebar's views ``sidebar``'s, which every process serving the
-    app shares; the web viewer's page of a model what ``launch`` answers (the viewer's launch, ``EngineApp.launch``);
-    and whether a browser page shows a model, and that one was opened on it, ``in_browser`` and ``browser_opened``."""
+    development app's copy, else the installed one); the web viewer's page of a model what ``launch`` answers (the
+    viewer's launch, ``EngineApp.launch``); and whether a browser page shows a model, and that one was opened on it,
+    ``in_browser`` and ``browser_opened``."""
     from .browser import ViewerUnavailable
 
     told = transport(params)
@@ -141,5 +134,4 @@ def session(params: dict[str, Any], *, router: Callable[[], Any], analytics: Any
     token = told.get("app")
     token = token if isinstance(token, str) and 32 <= len(token) <= 256 else None
     return Server(router=router, caller=Caller(analytics=analytics.of(client.get("name")), start=start), page=page,
-                  app_token=token, sidebar_views=SidebarViews(sidebar), viewer_url=viewer_url,
-                  in_browser=in_browser, browser_opened=browser_opened)
+                  app_token=token, viewer_url=viewer_url, in_browser=in_browser, browser_opened=browser_opened)
