@@ -1,7 +1,7 @@
 /** The routes of signing in and of the account: the pages, the authorization server's, the device flow's,
  * `/v1/account` and `/v1/tokens`. */
 
-import { accountRoute } from "../api/account";
+import { accountRoute, deleteAccountRoute } from "../api/account";
 import { accountActionRoute, accountPageRoute } from "../pages/account";
 import type { Route } from "../worker";
 import { deviceAnswerRoute, devicePageRoute, deviceStart } from "./device";
@@ -51,9 +51,12 @@ export const AUTH_ROUTES: Route[] = [
   } },
   { path: "/oauth/device", methods: { POST: { access: "public", handler: deviceStart } } },
 
-  // The account, read by a bearer token or the browser; its personal tokens made, listed and revoked only by the
-  // browser signed in.
-  { path: "/v1/account", methods: { GET: { access: "account", cookie: true, handler: accountRoute } } },
+  // The account, read by a bearer token or the browser; deleted, and its personal tokens made, listed and revoked,
+  // only by the browser signed in.
+  { path: "/v1/account", methods: {
+    GET: { access: "account", cookie: true, handler: accountRoute },
+    DELETE: { access: "session", handler: deleteAccountRoute },
+  } },
   { path: "/v1/tokens", methods: {
     GET: { access: "session", handler: tokensListRoute },
     POST: { access: "session", handler: tokensMakeRoute },

@@ -17,7 +17,7 @@ migrations/0001_init.sql    # D1's tables
 src/worker.ts               # the router and the route table
 src/http.ts                 # answers: JSON, refusals, the headers every answer carries
 src/api/names.ts            # a file's name
-src/api/account.ts          # GET /v1/account
+src/api/account.ts          # GET and DELETE /v1/account
 src/api/manifest.ts         # a revision's manifest, cad-file/1
 src/api/routes.ts           # the storage routes: files, packs, uploads, documents, shares
 src/api/zip.ts              # a document's zip, the share service's byte for byte

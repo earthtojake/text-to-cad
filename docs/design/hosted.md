@@ -101,7 +101,7 @@ revision, created, updated, link, share, made_by}`: `bytes` is its document's ow
 | `POST /v1/packs/missing` | build | `{"packs": [...]}` (10,000 at most) → `{"missing": [...]}`, each once, sorted |
 | `PUT /v1/packs/<pack>` | build | `201 {"pack", "bytes"}`; `400 bad_pack` for bytes of another SHA-256; `411`; `413` over `MAX_PACK_BYTES` |
 | `POST /v1/uploads` | build | `{"name"}` → `{"url", "expires", "max_bytes"}`: an upload link, one use, 15 minutes, its token's SHA-256 kept in `OAUTH_KV` |
-| `PUT /v1/uploads/<token>` | public | The file's raw bytes (`Content-Length`, at most `MAX_BUILD_BYTES`): compressed into one gzip member, cut into 4 MiB packs as it comes, committed as a one-file manifest (the file at its base name, named for it) as the name's next revision; `201 Entry`. `410 gone` for a used, expired or unknown token |
+| `PUT /v1/uploads/<token>` | public | The file's raw bytes (`Content-Length`, at most `MAX_BUILD_BYTES`): compressed into one gzip member, cut into 4 MiB packs as it comes, committed as a one-file manifest (the file at its base name, named for it) as the name's next revision; `201 Entry`. `410 gone` for a used, expired or unknown token, or one whose account was deleted |
 | `GET /v1/documents/<id>/manifest` | read, owner | The current revision's manifest, `ETag: "<revision>"`, `Cad-Revision`; `304` to an `If-None-Match` of that revision |
 | `GET /v1/documents/<id>/packs/<pack>` | read, owner | A pack, `Cache-Control: private, max-age=31536000, immutable` |
 | `GET /v1/documents/<id>/zip` | read, owner | The current revision's files and source as a zip |
@@ -217,6 +217,11 @@ which carries both scopes. A credential that is not taken is no caller: it never
 
 **The account.** `GET /v1/account` (`account`, `src/api/account.ts`): `{"id", "email", "name", "identities",
 "plan", "limits", "usage"}`, what `cad status` reads. `/account` shows the same, the personal tokens and a way out.
+`DELETE /v1/account {"confirm": "<the account's email>"}` (a `session` route; any other `confirm` is `400`) is `204`
+and ends the browser's cookie: the provider's grants of the account are revoked first, so no computer or app acts for
+it again, then its `accounts` row is deleted, and with it, by the foreign keys, every identity, session, personal
+token, file, revision, pack and share of it, at once. Its objects in R2 are the sweep's; an upload link it made is
+`410 gone`.
 
 ## What runs, what is kept
 
@@ -265,8 +270,8 @@ keychain in memory.
 
 ## Not built yet
 
-- `DELETE /v1/account`; the daily sweep of expired sessions, tokens and the provider's expired grants; remembering
-  an app's consent (`COOKIE_KEY`); files and shares on `/account`.
+- The daily sweep of expired sessions, tokens and the provider's expired grants; remembering an app's consent
+  (`COOKIE_KEY`); files and shares on `/account`, and deleting the account there.
 - The documents' and shares' pages (`/d/<id>`, `/s/<id>`), and `POST /v1/clone`.
 - The machine: its image and runner, the `Account` object's queue, lease and meters, builds, reads (`inspect`,
   `snapshot`, `dfm`, `export`) and export links.

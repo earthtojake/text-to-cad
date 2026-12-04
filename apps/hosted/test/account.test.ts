@@ -1,7 +1,9 @@
+import { env } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
 
+import { sweep } from "../src/sweep";
 import { api, Browser } from "./browser";
-import { person } from "./computer";
+import { person, refresh, signedInComputer } from "./computer";
 import { manifestOf, packed, type Pack } from "./hosted";
 
 /** A personal token the browser makes, with both scopes. */
@@ -36,6 +38,14 @@ async function usage(token: string): Promise<{ stored_bytes: number }> {
   const answer = await api("/v1/account", { token });
   expect(answer.status).toBe(200);
   return (await answer.json<{ usage: { stored_bytes: number } }>()).usage;
+}
+
+async function count(table: string, account: string): Promise<number> {
+  return (await env.DB.prepare(`SELECT count(*) AS n FROM ${table} WHERE account = ?1`).bind(account).first<number>("n"))!;
+}
+
+async function objects(account: string): Promise<number> {
+  return (await env.FILES.list({ prefix: `a/${account}/` })).objects.length;
 }
 
 describe("the account", () => {
@@ -80,5 +90,67 @@ describe("the account", () => {
     }
     expect((await api(`/v1/files/page.xbf`, { token })).status).toBe(200);
     expect((await api(`/v1/shares/${share.id}`)).status).toBe(200);
+  });
+
+  it("is deleted by the browser signed in to it, with every file, share, token, grant and session, its objects swept", async () => {
+    const { browser, account } = await person();
+    const email = (await (await browser.fetch("/v1/account")).json<{ email: string }>()).email;
+    const token = await tokenOf(browser);
+    const computer = await signedInComputer(browser);
+    const { entry } = await pushed(token, "parts/gone.xbf", "deleted with its account");
+    const made = await api("/v1/shares", { method: "POST", token, headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ source: entry.id }) });
+    const share = await made.json<{ id: string }>();
+    const link = await (await api("/v1/uploads", { method: "POST", token, headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name: "late.step" }) })).json<{ url: string }>();
+    // Another account, which nothing here touches.
+    const other = await person();
+    const theirs = await tokenOf(other.browser);
+    await pushed(theirs, "kept.xbf", "another account's");
+    expect(await objects(account)).toBeGreaterThan(0);
+    const grants = async () => (await env.OAUTH_KV.list({ prefix: `grant:${account}:` })).keys.length;
+    expect(await grants()).toBe(1);
+
+    const confirm = (value: unknown) => ({ method: "DELETE", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ confirm: value }) });
+    // Only the browser signed in, from the service's own page, naming the account's address.
+    expect((await api("/v1/account", { ...confirm(email), token })).status).toBe(403);
+    expect((await api("/v1/account", { ...confirm(email), token: computer.access_token })).status).toBe(403);
+    expect((await browser.fetch("/v1/account", { ...confirm(email), origin: "https://elsewhere.example" })).status).toBe(401);
+    expect((await browser.fetch("/v1/account", { ...confirm("someone@example.com") })).status).toBe(400);
+    expect((await browser.fetch("/v1/account", { method: "DELETE" })).status).toBe(400);
+    expect((await api("/v1/account", { token })).status).toBe(200);
+
+    const session = browser.cookies.get("cad_session");
+    expect(session).toBeTruthy();
+    const deleted = await browser.fetch("/v1/account", confirm(email.toUpperCase()));
+    expect(deleted.status).toBe(204);
+    expect(deleted.headers.get("Set-Cookie")).toMatch(/^cad_session=;.*Max-Age=0/);
+
+    // Every row of it, at once.
+    expect(await env.DB.prepare("SELECT count(*) AS n FROM accounts WHERE id = ?1").bind(account).first("n")).toBe(0);
+    for (const table of ["identities", "sessions", "tokens", "files", "packs", "shares"]) {
+      expect(await count(table, account), table).toBe(0);
+    }
+    expect(await env.DB.prepare("SELECT count(*) AS n FROM revision_packs WHERE account = ?1").bind(account).first("n")).toBe(0);
+    // No credential of it signs in any longer: its token, its computer's pair, its browser's session.
+    expect((await api("/v1/account", { token })).status).toBe(401);
+    expect((await api("/v1/account", { token: computer.access_token })).status).toBe(401);
+    expect(await grants()).toBe(0);
+    expect((await refresh(computer.refresh_token)).status).toBe(400);
+    expect(browser.cookies.has("cad_session")).toBe(false);
+    expect((await api("/v1/account", { headers: { Cookie: `cad_session=${session}` } })).status).toBe(401);
+    // Its share and its upload link are gone.
+    expect((await api(`/v1/shares/${share.id}`)).status).toBe(404);
+    const late = await api(new URL(link.url).pathname, { method: "PUT", body: "late", headers: { "Content-Length": "4" } });
+    expect(late.status).toBe(410);
+
+    // Its objects are the sweep's, which takes them whatever their age, and leaves every other account's.
+    const before = await objects(other.account);
+    expect(await objects(account)).toBeGreaterThan(0);
+    expect((await sweep(env)).accounts).toBeGreaterThanOrEqual(1);
+    expect(await objects(account)).toBe(0);
+    expect(await objects(other.account)).toBe(before);
+    expect((await api("/v1/files/kept.xbf/content", { token: theirs })).status).toBe(200);
   });
 });

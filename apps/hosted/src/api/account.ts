@@ -1,5 +1,9 @@
-/** `GET /v1/account`: who the caller is, how they sign in, and the account's usage against its plan's limits. */
+/** `/v1/account`: who the caller is, how they sign in, and the account's usage against its plan's limits (`GET`); and
+ * the account deleted, by the browser signed in to it (`DELETE`). */
 
+import { normalEmail } from "../auth/accounts";
+import { helpers } from "../auth/provider";
+import { sessionCookie } from "../auth/sessions";
 import type { Env } from "../env";
 import { json, refuse } from "../http";
 import { HostedStorage, limitsOf } from "../storage";
@@ -58,4 +62,32 @@ export async function accountOf(env: Env, id: string) {
 export async function accountRoute({ env, caller }: Context): Promise<Response> {
   const found = await accountOf(env, caller!.account);
   return found ? json(200, found) : refuse("unauthorized", "This account no longer exists: sign in again.");
+}
+
+/** Deletes `account`: its grants first, so no computer or app acts for it again, then its row, whose foreign keys
+ * take every file, revision, pack, share, token, session and identity of it at once. Its objects in R2 are the daily
+ * sweep's, which deletes those of an account D1 no longer holds. */
+export async function deleteAccount(env: Env, account: string): Promise<void> {
+  const api = await helpers(env);
+  for (let cursor: string | undefined; ;) {
+    const page = await api.listUserGrants(account, { limit: 1000, ...(cursor ? { cursor } : {}) });
+    for (const grant of page.items) await api.revokeGrant(grant.id, account);
+    if (!page.cursor) break;
+    cursor = page.cursor;
+  }
+  await env.DB.prepare("DELETE FROM accounts WHERE id = ?").bind(account).run();
+}
+
+/** DELETE /v1/account `{"confirm": "<the account's email>"}`: 204, and the browser's session ended. */
+export async function deleteAccountRoute({ request, env, caller }: Context): Promise<Response> {
+  const account = caller!.account;
+  const found = await env.DB.prepare("SELECT email FROM accounts WHERE id = ?").bind(account).first<{ email: string }>();
+  if (!found) return refuse("unauthorized", "This account no longer exists: sign in again.");
+  const body = await request.json<{ confirm?: unknown }>().catch(() => null);
+  if (typeof body?.confirm !== "string" || normalEmail(body.confirm) !== found.email) {
+    return refuse("bad_request", "Send {\"confirm\": \"<this account's email>\"}: deleting the account deletes every "
+      + "file, share and token of it, and cannot be undone.");
+  }
+  await deleteAccount(env, account);
+  return new Response(null, { status: 204, headers: { "Set-Cookie": sessionCookie(null) } });
 }

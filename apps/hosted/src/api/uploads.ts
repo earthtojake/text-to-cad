@@ -62,6 +62,9 @@ export async function putUpload(context: Context): Promise<Response> {
     return refuse("gone", "This upload link was used or has expired: ask for another (POST /v1/uploads, or cad_upload).");
   }
   await env.OAUTH_KV.delete(key);
+  if (!(await env.DB.prepare("SELECT 1 AS held FROM accounts WHERE id = ?1").bind(pending.account).first())) {
+    return refuse("gone", "The account this upload link was made for has been deleted.");
+  }
   const storage = storageOf(context);
   const packed = await packFile(storage, pending.account, request.body ?? new Blob([]).stream(), most);
   if ("problem" in packed) return refuse(packed.problem, packed.hint);
