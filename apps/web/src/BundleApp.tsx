@@ -3,7 +3,7 @@ import { CadViewer, type CadViewerProps } from '@cad/ui/cad-viewer';
 import { createLiveRegistry, createMemoryHistory, type PromptSubject } from '@cad/ui/host';
 import { useAppearance } from '@cad/ui/shell';
 import type { TabStore } from '@cad/ui/tab-store';
-import type { CadFilesClient, NavigationGizmo, ViewportBackground } from '@cad/core/client';
+import type { CadFilesClient, HostedClient, NavigationGizmo, ViewportBackground } from '@cad/core/client';
 import { english, translator, useLanguage } from '@cad/ui/i18n';
 import { browserClipboardSupportsImages, pageClipboard } from './host/clipboard';
 import { createWebPromptContext } from './host/promptContext';
@@ -14,21 +14,21 @@ import { keyboardPlatform, useSystemScheme } from './App';
 
 
 /**
- * The viewer's page over one document read from its files, a share's (`main.tsx`'s `/<id>`): that document and
- * nothing else, read from its files alone with no engine behind the page. It is the shared
+ * The viewer's page over one document read from its files, a share's (`main.tsx`'s `/<id>`) or a hosted service's
+ * (`/d/<id>`, `/s/<id>`): that document and nothing else, read from its files alone with no engine behind the page. It is the shared
  * viewer with no library (no home, no Recents, no explorer, no link to another file) and only the host's
  * ports that need no engine: the browser's own clipboard (Quick Edit's Copy, a picture's copy), this build's links, the tab's appearance and
  * the person's language, kept in this browser (`host/browserLanguage.js`); Display's person-wide rows (the Background,
  * the corner's Navigation, Show grid) at their defaults, a change kept for the page alone, as there is no engine to keep it. Everything the engine answered
  * is left out where the viewer reads it: its document has no parameters to preview (a model's are read only), no
- * exports but a kernel document's, which the view core makes in the page (STEP, STL, 3MF, GLB and the file), and never
- * changes, and the host no file actions, no folders to name files
+ * exports but a kernel document's, which the view core makes in the page (STEP, STL, 3MF, GLB and the file), and
+ * changes only where a hosted document's page follows its revisions (the client's own), and the host no file actions, no folders to name files
  * from, no Telemetry and no What's new. A Quick Edit carries its snapshot packet as on any page (the page makes it). A
  * prompt from the page names the document by the share's link, not as the view does (`promptSubject`): the host's.
  * The document's ⋯ offers a file document's files, the share's zip of the file and its assets (`sharedFiles`), where the
  * page is a share's; a kernel document's file is offered by its exports as it is.
  */
-export default function BundleApp({ client, tabStore, language: chosenLanguage = null, promptSubject, sharedFiles }: { client: CadFilesClient; tabStore: TabStore;
+export default function BundleApp({ client, tabStore, language: chosenLanguage = null, promptSubject, sharedFiles }: { client: CadFilesClient | HostedClient; tabStore: TabStore;
   language?: string | null; promptSubject: PromptSubject; sharedFiles?: { url: string } }) {
   // Its one document, and nowhere else to go: a history of one step.
   const history = useMemo(() => createMemoryHistory({ document: client.file, place: { view: 'recents' } }), [client]);

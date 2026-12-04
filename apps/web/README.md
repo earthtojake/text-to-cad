@@ -8,7 +8,8 @@ document by path, `/<uuid>`: a model's id, or a file's id once a launcher (or th
 from the file's canonical path. `/` is the home, and each place on it has its own address: `/` Recents,
 `/?view=pinned` Starred, `/?project=<id>` a project's page. Python scripts are never documents. The same client also
 shows a shared document with no engine behind it, from the share service that serves it ([A shared
-document](#a-shared-document)): its files read in the page, a model's, an `.xbf`'s or a STEP's file by the view core.
+document](#a-shared-document)), and a hosted service's document or share ([A hosted document](#a-hosted-document)): its
+files read in the page, a model's, an `.xbf`'s or a STEP's file by the view core.
 
 This app is the browser host of `@cad/ui/file-viewer`, not the owner of
 the shared CAD interface.
@@ -35,9 +36,10 @@ this app. The Python wheel consumes only the production build.
 ```text
 src/
   App.tsx               the CadViewer's browser host: URL, history, addresses, title, appearance, the file menu and the library
-  BundleApp.tsx         the host of a share: its document alone, read from its files, with no engine
+  BundleApp.tsx         the host of a share or a hosted document: its document alone, read from its files, with no engine
   SharePage.tsx         a share's pages that are no view: why it did not open, and its delete page
-  main.tsx              host/client bootstrap and cleanup, and the choice between the engine's page and a share's (`/<share>`)
+  main.tsx              host/client bootstrap and cleanup, and the choice between the engine's page, a hosted
+                        service's (`/d/<id>`, `/s/<id>`) and a share's (`/<share>`)
   StartingView.tsx      the page while it asks its server what it is: the app's own frame, inert
   host/                 browser clipboard, prompt delivery, Settings' links, reload under a new server
   persistence/          the tab record in sessionStorage
@@ -226,6 +228,25 @@ It runs under the service's content security policy (`default-src 'self'`, `scri
 'wasm-unsafe-eval'`, `connect-src 'self' data: blob:`, `worker-src 'self' blob:`, …) once that policy also
 allows `index.html`'s two inline scripts by their hashes (the first paint's appearance, and the build's chunk
 ids): they change with the build, so the service computes them from the `index.html` it serves.
+
+## A hosted document
+
+The hosted service keeps an account's files as revisions, each a manifest of the share's form, not sealed
+(`cad-file/1`), and the packs it names, and serves this same built client at `/d/<id>` (a file of the account the
+browser is signed in to; a browser signed in to none is sent to the service's sign-in first) and `/s/<id>` (a share
+of one revision, for anyone), with `<base href="/">` added so the build's relative asset URLs resolve from the root.
+`main.tsx` reads the address first (`readHostedAddress`, `@cad/core/client`), and the page reads the revision from its
+own origin alone (`src/host/hosted.js`): a document's manifest at `/v1/documents/<id>/manifest` and its packs at
+`.../packs/<pack id>` with the session's cookie, a share's at `/v1/shares/<id>` and its packs with none; the manifest
+never from a cache, a pack as the browser's cache keeps it. `openHosted` reads it as a share's is read, through the
+page's memory of files, and the page is `BundleApp` as a share's, with its prompts naming the model by the page's
+link (`hostedPromptSubject`, which `cad clone` takes) and a file document's ⋯ offering its zip (`/s/<id>.zip`, a
+document's `/v1/documents/<id>/zip`). A document's page follows its revisions: while it is seen, it asks for the
+manifest every 3 s with the revision it holds (`If-None-Match`, a 304 while it is current), and once as soon as it is
+seen again, and draws a new revision once it is read, as the engine's page draws a rebuild; a share's shows the
+revision it pins and asks nothing again. A 404 says a share was deleted, or that a file is not in the account (deleted,
+or the browser is signed in to another); a 401 sends the browser to sign in again; the rest says what the share's page
+says (`SharePage.tsx`'s `ShareFailed`, its words by `words`).
 
 ## Behaviours worth knowing before concluding something is broken
 
