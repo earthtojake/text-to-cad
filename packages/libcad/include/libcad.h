@@ -128,12 +128,12 @@ CAD_API uint32_t cad_parts_keep_canonical(const char *keys, uint32_t keys_len);
  * (document.describe): its prototypes in order, each part named by its geometry key, its name, colours, materials,
  * element names and declarations, each assembly its components and their placements, and the records the document
  * holds. The document answers every call as the one opened from the .xbf the engine saves of the same tree answers
- * it, byte for byte, with no file made; like that one, it is not written as an .xbf (cad_xbf refuses it). Its parts
- * are the ones given under the rule its writer record says ("writer": the canonical rule's for "cadgen.engine
- * xbf/10 ...", whose placements are made canonical too; the others for any other): a part two documents name is one,
- * meshed once. 0 with cad_last_error() for a description that
- * does not read, and for one naming a part not given (the keys said: cad_parts_lacking lists them, cad_part_give
- * hands each over). */
+ * it, byte for byte, with no file made. Its parts are the ones given under the rule its writer record says
+ * ("writer": the canonical rule's for "cadgen.engine xbf/10 ...", whose placements are made canonical too; the
+ * others for any other): a part two documents name is one, meshed once. A document of the canonical rule is written
+ * as an .xbf (cad_xbf); one of the other is not, like the file it answers for. 0 with cad_last_error() for a
+ * description that does not read, and for one naming a part not given (the keys said: cad_parts_lacking lists them,
+ * cad_part_give hands each over). */
 CAD_API int32_t cad_open_parts(const char *description, uint32_t description_len);
 /* Read a DXF (ASCII or binary, R12 to R2018) from memory and draw its modelspace: a handle > 0, or 0. The drawing is
  * made when it opens, so what refuses it refuses the open: a file whose structure does not read (no group code where
@@ -212,7 +212,14 @@ CAD_API uint8_t *cad_glb(int32_t doc, uint32_t *out_len);
  * element names and the geometry key a build gives it (its faces made direct), an assembly per assembly node, each
  * component in its parent's frame; its creation date 01/01/2000. Its writer record names `release` (UTF-8,
  * `release_len` bytes; NULL or empty for "0+unknown"), the cad release the host is, at most 64 of [0-9A-Za-z.+-].
- * A document read from an .xbf is refused: its .xbf is its own file. */
+ * And a document opened from parts of the canonical rule (cad_open_parts of an "xbf/10" description) as the .xbf of
+ * its build: the document its description made, label for label what the engine's writer makes of the same tree,
+ * its writer record and the keys it claims the description's (`release` is not read), its shapes each part's as read
+ * from the part's canonical bytes and its placements the canonical ones. The same description and keys are the same
+ * bytes, whatever was asked of the document before, and the file opens (cad_open_xbf) to the document it was saved
+ * from, every key it claims the key of its part.
+ * A document read from an .xbf is refused: its .xbf is its own file. So is one opened from parts of the other
+ * rule, whose shapes a file would be the second read of. */
 CAD_API uint8_t *cad_xbf(int32_t doc, const char *release, uint32_t release_len, uint32_t *out_len);
 
 /* A mesh file written as another, no document opened and no kernel used: `data` (`from`: "stl", "3mf" or "glb") as

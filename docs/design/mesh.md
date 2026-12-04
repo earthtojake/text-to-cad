@@ -46,7 +46,8 @@ libcad holds a second rule beside it, which no read moves: a part's bytes are th
 bytes its shape is written in, each such number snapped to a grid, and the part's mesh and facts are
 made of the shape read from that form. A document says which rule its keys follow by the format its
 writer record names: `xbf/9`, which the engine writes and reads, the first; `xbf/10` the canonical
-one, which libcad reads, and which no process of cad writes or asks for yet
+one, which libcad reads, and saves of a document it opened from parts, and which no process of cad
+writes or asks for yet
 ([packages/libcad](../../packages/libcad/README.md), "Two rules for a part's key").
 
 A GLB, an STL or a 3MF export may give its own tolerance instead: `cad export part.xbf part.stl

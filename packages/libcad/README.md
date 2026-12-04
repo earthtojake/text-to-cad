@@ -86,7 +86,8 @@ key (`cad_part_give`, `cad_parts_lacking`, `cad_parts_keep`, `cad_open_parts`; `
 names mostly the parts the last one named, so it hands over the few that changed and the description, and nothing is
 written to a file and read back. The document answers every call as the document opened from the `.xbf` the engine
 saves of the same build answers it, byte for byte: its structure, each part's shape bytes, mesh, unmeshed faces, facts,
-groups, table and measures, and its STEP, STL, 3MF and GLB. Like that one, it is not written as an `.xbf`.
+groups, table and measures, and its STEP, STL, 3MF and GLB. Under the canonical rule it is saved as the build's
+`.xbf` too ("Two rules for a part's key"); under the other it is not written, like the file it answers for.
 
 A version is opened in this order:
 
@@ -130,6 +131,7 @@ as it is); every text is carried as the engine wrote it, never made again here:
    {"part": KEY,                  the geometry key of the shape its label holds: the part to give
     "key": KEY | null,            the key its label claims (the first part's, for a copy kept apart)
     "name": TEXT, "color": [r, g, b, a] | null, "material": INDEX | null, "declarations": TEXT | null,
+    "provenance": TEXT | null,    the record of what made its elements, where the description says it
     "faces": {"names": [TEXT | null, ...], "colors": [[ORDINAL, [r, g, b, a]], ...],
               "materials": [[ORDINAL, INDEX], ...]},
     "edges": [TEXT | null, ...], "vertices": [TEXT | null, ...]},     names by ordinal, from 1
@@ -261,15 +263,48 @@ What each call does under the canonical rule:
   so the first `cad_step` of a document read from a file settles it (`settle`, `src/occt/settle.cpp`): each part's
   label is given the shape read from the part's canonical bytes, each component its canonical placement, each
   assembly its compound made again. A document opened from parts is made that way and settles nothing.
+- `cad_xbf` of a document opened from that rule's parts (`doc.xbf()`) writes the build's `.xbf`: the document the
+  description made, saved as the engine saves one (its parts' shapes unchecked, under the creation date cad fixes).
+  It is the file the engine's own writer saves of the same tree, label for label and byte for byte but for three
+  things: the writer record, which is the description's `xbf/10` one; the keys its parts claim, the description's
+  canonical ones; and the numbers of its shapes and placements, which are the settled ones, each part's shape as
+  read from the part's canonical bytes. So the file is a function of the description and the keys alone, whichever
+  bytes each part arrived in and whatever was asked of the document before (a STEP written leaves the document as
+  it was: `ToolsKept`, `src/occt/step.cpp`), and it opens to the document it was saved from: every answer the same
+  bytes, every key it claims the key of its part. A document of the other rule's parts is refused, as an `.xbf`'s
+  own document is: its file would hold shapes a reader reads a second time.
 
 The engine writes and reads `xbf/9` alone: no process of cad writes an `xbf/10` or asks for a canonical key yet.
 Until it does, `cad._libcad.open` reads an `xbf/10` the engine's own reader refuses as a later format, in the words
-it refuses any (`refuse_other_format` keeps them: "this cad reads xbf/9 alone").
+it refuses any (`refuse_other_format` keeps them: "this cad reads xbf/9 alone"). Its `document.describe` says no
+`"provenance"` yet either: a host that saves a build's `.xbf` through `cad_xbf` adds each part's from the tree.
+
+What the canonical rule costs beside the other, measured once (`bench/rules.py`: 300 plates turned and placed by
+turned placements, of 4 holes each, 3.1 MB of parts and a 4.9 MB file, then of 64, 28.9 MB and 45.2 MB; x86-64, four
+cores, a load average of 1.9 as it began):
+
+| | read once | canonical |
+|---|---|---|
+| every part given as the build wrote it | 0.06 s, 0.61 s | 0.12 s, 1.13 s (each read a second time, from its form) |
+| every part given as the library answers it | | 0.07 s, 0.56 s (the form already: read once) |
+| the document opened from parts | 0.10 s, 0.80 s | 0.08 s, 0.68 s |
+| that document saved as an `.xbf` | | 0.08 s, 0.94 s |
+| the file opened; the process's peak memory | 0.15 s, 1.48 s; 55.1 MB, 286.3 MB | 0.14 s, 1.54 s; 55.4 MB, 286.6 MB |
+| its first STEP; peak memory | 1.37 s, 12.6 s; 205 MB, 1 361 MB | 1.50 s, 14.1 s (the document settled); 205 MB, 1 359 MB |
+
+Each grows with the bytes and no faster: the form is one pass, a settle one read of each part.
 
 Held by `tests/python/packages/libcad/test_libcad.py`: a part's canonical key holds across ten more reads by the
 kernel that move its bytes, and from nothing kept; the rules' parts are kept apart; a datum and the same datum a last
 bit off place a part by the same bits; a file in `xbf/10` that the kernel's own reader read and saved (twice) opens to
-the keys it claims and answers the same bytes each time, its STEP among them.
+the keys it claims and answers the same bytes each time, its STEP among them; a document of parts saved, opened
+from its file and saved again from the parts the file gives back is the same bytes. And by
+`tests/python/packages/libcad/test_canonical_documents.py`, on models the engine builds (a part alone, materials
+and painted faces, mechanisms, a part far from the origin, turned solids of every elementary surface with a copy kept
+apart and placements that are chains of datums): the `.xbf` libcad saves of a build's parts is the engine's own file
+of that build with its shapes and placements taken out, byte for byte, under the canonical writer record and keys;
+its labels hold the same kinds of shape, each element's label the same element, placed where the engine's file
+places it; and it opens to the document it was saved from.
 
 ## A mesh file
 
@@ -320,7 +355,8 @@ Measured on the fixtures' STEPs and a large robot's (249 parts, 363 instances, 2
 each part made direct and keyed by its shape bytes read back, its name, colour, materials and element names, colours
 and materials, the parts and assemblies in the tree's order, the writer record naming the release the host gives
 (`0+unknown` for none; a release is at most 64 of `[0-9A-Za-z.+-]`), saved unchecked with the creation date cad
-fixes. An `.xbf` is refused: its `.xbf` is its own file. Held by `tests/python/packages/libcad/test_libcad.py`
+fixes. An `.xbf` is refused: its `.xbf` is its own file (a document opened from parts of the canonical rule is
+written as its build's `.xbf` by the same call: "Two rules for a part's key"). Held by `tests/python/packages/libcad/test_libcad.py`
 and `scripts/test/test-libcad.sh` (the module's, by `tools/xbfs.mjs`, against the library's and `cad export`'s): of
 a STEP cad wrote, byte for byte `cad export`'s; of one another program wrote, of nested assemblies placed by rotations,
 the same parts, names, colours, materials, tree and keys, read back by the core and by `document.Loaded`, its
@@ -763,7 +799,7 @@ picture comes from the browser's store at 845 ms, before the module is ready, ag
 | `hosts/web/` | Loading a module in a page, and the Worker that runs it |
 | `hosts/node/` | The same loader reading the module from a file, for the checks |
 | `tools/` | The core on the kernel cad's wheel carries (`native.sh`, the engine's parity bridge), what each build answers (`smoke.py` native, with `--parts` each document opened from the description and parts `describe.py` wrote of its build; `dump.mjs` the module under Node, `drawings.mjs` a DXF's drawing), the comparison (`compare.py`), the checks' fixture models (`fixtures/`, built by `fixtures.sh`) and drawings (`dxf_fixtures.py`), the DXF reader's carried tables (`dxf_tables.py`), a STEP's `.xbf` written by the module (`xbfs.mjs`), the module held to the canonical form's vectors (`canonical.mjs`), what CI holds of each platform's library and wheel (`wheelcheck.py`), profiling |
-| `bench/` | Reference outputs from cad's engine, the browser benchmark, sizes; cad's Python mesh conversion (`meshes.py`); what a version of a model of many parts costs opened from parts (`parts.py`) |
+| `bench/` | Reference outputs from cad's engine, the browser benchmark, sizes; cad's Python mesh conversion (`meshes.py`); what a version of a model of many parts costs opened from parts (`parts.py`); what the canonical rule for a part's key costs beside the read-once rule (`rules.py`) |
 | `licenses/` | OCCT's licence: the GNU LGPL 2.1 and the Open CASCADE exception, shipped beside every binary; and the notice that the module uses OCCT (`NOTICE.txt`), shipped beside the module |
 
 ## Building and checking

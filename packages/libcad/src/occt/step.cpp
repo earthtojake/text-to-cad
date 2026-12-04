@@ -48,6 +48,7 @@
 #include <StepVisual_SurfaceStyleUsage.hxx>
 #include <TCollection_HAsciiString.hxx>
 #include <TDF_AttributeIterator.hxx>
+#include <TDF_ChildIterator.hxx>
 #include <TDF_Label.hxx>
 #include <TDF_Tool.hxx>
 #include <TNaming_NamedShape.hxx>
@@ -136,6 +137,28 @@ class UsagesApart {
   occ::handle<XCAFDoc_ShapeTool> tool_;
   std::vector<std::pair<TDF_Label, TopLoc_Location>> moved_;
   std::vector<std::pair<occ::handle<TNaming_NamedShape>, int>> versions_;
+};
+
+// The kernel's writer asks the document for tools it may not hold (its dimensions and tolerances', a display
+// material's), and asking makes each: a label under the document's own, named, the tool on it. A label there that
+// held nothing before the STEP was written holds nothing after it, so the document is the one it was: one opened
+// from parts is saved as an .xbf of what its description made of it (xbf.cpp), whatever was asked of it before.
+class ToolsKept {
+ public:
+  explicit ToolsKept(const occ::handle<TDocStd_Document>& doc) : main_(doc->Main()) {
+    for (TDF_ChildIterator child(main_, false); child.More(); child.Next())
+      if (child.Value().HasAttribute()) held_.insert(child.Value().Tag());
+  }
+  ~ToolsKept() {
+    for (TDF_ChildIterator child(main_, false); child.More(); child.Next())
+      if (!held_.count(child.Value().Tag())) child.Value().ForgetAllAttributes(true);
+  }
+  ToolsKept(const ToolsKept&) = delete;
+  ToolsKept& operator=(const ToolsKept&) = delete;
+
+ private:
+  TDF_Label main_;
+  std::set<int> held_;
 };
 
 // --- step_style.write_visual_styles ------------------------------------------------------------------------------
@@ -705,6 +728,7 @@ std::string step_bytes(Document& doc) {
   classic(stream);
   bool changed_styles = false;
   {
+    ToolsKept kept(doc.xcaf);
     // The writer defines the translator's parameters: set them once it exists.
     STEPCAFControl_Writer writer;
     Interface_Static::SetCVal("write.step.unit", "MM");

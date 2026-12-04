@@ -135,8 +135,9 @@ writes it as plain values, each part named by its geometry key and each placemen
 libcad opens a document from that description and the parts it was given by key, with no `.xbf` read
 (`cad._libcad.part_give`, `open_parts`; [packages/libcad](../../packages/libcad/README.md), "A document from parts").
 It answers what the document read from the `.xbf` the same build saved answers, byte for byte, exports too, and a
-part two versions of a model name is read and meshed once for both. No process opens a document this way yet: a
-page's and a verb's document is its file, which its reader reads.
+part two versions of a model name is read and meshed once for both. Where the parts are given by their canonical keys
+(**Mesh**), libcad saves the document as the build's `.xbf` as well, and the file opens to the same document. No
+process opens a document this way yet: a page's and a verb's document is its file, which its reader reads.
 
 A run takes the model from its `.xbf`, every model alike. A fresh worker -- after a restart, or once the script's
 worker retired -- reads the model's `.xbf` before its body runs (**Build closure**). With the key the model

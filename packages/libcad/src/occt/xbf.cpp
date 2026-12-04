@@ -164,26 +164,11 @@ class Tree {
 
 }  // namespace
 
-std::string xbf_bytes(Document& doc, const std::string& given_release) {
-  if (doc.loose || doc.xcaf.IsNull()) throw std::runtime_error("the document holds nothing to write as an .xbf");
-  if (!doc.foreign)
-    throw std::runtime_error("the document is an .xbf already: its .xbf is its own file, which is not written again");
-  // document._writer's release: [0-9A-Za-z.+-], at most 64 characters, as cad's reader reads the record.
-  std::string release = given_release.empty() ? "0+unknown" : given_release;
-  if (release.size() > 64 || release.find_first_not_of("0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz.+-") != std::string::npos)
-    throw std::invalid_argument("the release the .xbf's writer record names is not a release (at most 64 of 0-9, A-Z, a-z, '.', '+', '-')");
-  quiet_messages();
-  // document.to_xcaf: the shape tool names no label itself (XCAFDoc_ShapeTool.SetAutoNaming(False)) while it converts.
-  const bool naming = XCAFDoc_ShapeTool::AutoNaming();
-  XCAFDoc_ShapeTool::SetAutoNaming(false);
-  struct Restore { bool naming; ~Restore() { XCAFDoc_ShapeTool::SetAutoNaming(naming); } } restore{naming};
-  Tree tree(doc);
-  tree.make();
-  tree.made.writer = std::string("cadgen.engine ") + WRITTEN_FORMAT + " (cadgen " + release + ")";
-  occ::handle<TDocStd_Document> xdoc = convert(tree.made);
-  std::vector<TopoDS_Shape> shapes;
-  for (const Conversion::Prototype& prototype : tree.made.order)
-    if (prototype.part) shapes.push_back(prototype.shape);
+namespace {
+
+// document.to_bytes: the document's bytes by the application's stream write, its parts' shapes written as a save
+// writes them (document.unchecked), under the written date.
+std::string saved(const occ::handle<TDocStd_Document>& xdoc, const std::vector<TopoDS_Shape>& shapes) {
   occ::handle<TDocStd_Application> app = xbf_application();
   std::ostringstream stream(std::ios::out | std::ios::binary);
   classic(stream);
@@ -212,6 +197,43 @@ std::string xbf_bytes(Document& doc, const std::string& given_release) {
   }
   if (!dated) throw std::runtime_error("the written .xbf has no creation date in its info section");
   return data;
+}
+
+}  // namespace
+
+std::string xbf_bytes(Document& doc, const std::string& given_release) {
+  if (doc.loose || doc.xcaf.IsNull()) throw std::runtime_error("the document holds nothing to write as an .xbf");
+  if (doc.described && doc.canonical) {
+    // A document opened from parts of the canonical rule: the document made of its description is the one the
+    // engine converts the same tree into, label for label, its writer record and the keys it claims the
+    // description's; its shapes are each part's read from the part's canonical bytes and its placements canonical
+    // ones, so the file is a function of the description and the keys, and reads back to the keys it claims.
+    std::vector<TopoDS_Shape> shapes;
+    for (const auto& part : doc.parts) {
+      TopoDS_Shape held;
+      if (!part->label.IsNull() && XCAFDoc_ShapeTool::GetShape(part->label, held) && !held.IsNull()) shapes.push_back(held);
+    }
+    return saved(doc.xcaf, shapes);
+  }
+  if (!doc.foreign)
+    throw std::runtime_error("the document is an .xbf already: its .xbf is its own file, which is not written again");
+  // document._writer's release: [0-9A-Za-z.+-], at most 64 characters, as cad's reader reads the record.
+  std::string release = given_release.empty() ? "0+unknown" : given_release;
+  if (release.size() > 64 || release.find_first_not_of("0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz.+-") != std::string::npos)
+    throw std::invalid_argument("the release the .xbf's writer record names is not a release (at most 64 of 0-9, A-Z, a-z, '.', '+', '-')");
+  quiet_messages();
+  // document.to_xcaf: the shape tool names no label itself (XCAFDoc_ShapeTool.SetAutoNaming(False)) while it converts.
+  const bool naming = XCAFDoc_ShapeTool::AutoNaming();
+  XCAFDoc_ShapeTool::SetAutoNaming(false);
+  struct Restore { bool naming; ~Restore() { XCAFDoc_ShapeTool::SetAutoNaming(naming); } } restore{naming};
+  Tree tree(doc);
+  tree.make();
+  tree.made.writer = std::string("cadgen.engine ") + WRITTEN_FORMAT + " (cadgen " + release + ")";
+  occ::handle<TDocStd_Document> xdoc = convert(tree.made);
+  std::vector<TopoDS_Shape> shapes;
+  for (const Conversion::Prototype& prototype : tree.made.order)
+    if (prototype.part) shapes.push_back(prototype.shape);
+  return saved(xdoc, shapes);
 }
 
 }  // namespace cad

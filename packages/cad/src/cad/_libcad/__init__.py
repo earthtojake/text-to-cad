@@ -468,8 +468,10 @@ class Document:
 
     def xbf(self, release: str = "") -> bytes:
         """A STEP's document as the ``.xbf`` ``cad export FILE.step OUT.xbf`` writes (include/libcad.h, cad_xbf),
-        its writer record naming ``release`` (cad's; empty for ``0+unknown``). A document read from an ``.xbf``
-        refuses it: its ``.xbf`` is its own file."""
+        its writer record naming ``release`` (cad's; empty for ``0+unknown``); and a document opened from parts of
+        the canonical rule (``open_parts`` of an ``xbf/10`` description) as the ``.xbf`` of its build, its writer
+        record the description's. A document read from an ``.xbf`` refuses it: its ``.xbf`` is its own file. So does
+        one opened from parts of the other rule."""
         if not self._closer.alive:
             raise Refused("the document is closed")
         said = release.encode("utf-8", "surrogateescape")

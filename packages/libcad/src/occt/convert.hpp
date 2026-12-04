@@ -35,13 +35,14 @@ struct Conversion {
     bool part = false;
     std::string name;
     // A part's: its shape as its label holds it, the geometry key the label claims (none where empty), its colour,
-    // material (an index into the materials, -1 for none) and declarations record (none where empty), and its
-    // elements' names, colours and materials by ordinal.
+    // material (an index into the materials, -1 for none), declarations record and the record of what made its
+    // elements (each none where empty), and its elements' names, colours and materials by ordinal.
     TopoDS_Shape shape;
     std::string key;
     std::optional<Rgba> color;
     int material = -1;
     std::string declarations;
+    std::string provenance;
     std::map<int, std::string> face_names, edge_names, vertex_names;
     std::map<int, Rgba> face_colors;
     std::map<int, int> face_materials;

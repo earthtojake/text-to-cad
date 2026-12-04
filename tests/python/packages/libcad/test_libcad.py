@@ -663,6 +663,45 @@ class CadOcct(unittest.TestCase):
                     refused = [part["key"] for part in json.loads(doc.structure())["prototypes"]]
                     self.assertFalse(set(refused) & (set(keys) | set(keys.values())))
 
+    def test_a_canonical_document_of_parts_is_saved_as_an_xbf_that_reads_back_as_it(self):
+        self.addCleanup(cad._libcad.parts_keep, [])
+        self.addCleanup(cad._libcad.parts_keep, [], canonical=True)
+        cad._libcad.parts_keep([], canonical=True)
+        shapes = self.shapes() + self.turned()
+        keys = [cad._libcad.part_give(shape, canonical=True) for shape in shapes]
+        # Placed by a rotation, by a move no short decimal says, and by chains of the two, one to a power.
+        c, s = math.cos(0.7), math.sin(0.7)
+        datums = [(c, -s, 0.0, 1.5, s, c, 0.0, -2.0, 0.0, 0.0, 1.0, 0.25),
+                  (1.0, 0.0, 0.0, 0.1, 0.0, 1.0, 0.0, 1 / 3, 0.0, 0.0, 1.0, -2e-7 * math.pi)]
+        chains = [[[[0, 1]], [[1, 1]], [[0, 2], [1, -1]], [[1, 1], [0, 1], [1, 1]], []][at % 5] for at in range(len(keys))]
+        description = self.canonical_description(keys, datums, chains)
+        for entry, key in zip(description["order"], keys):
+            entry["key"] = key
+        with cad._libcad.open_parts(description) as doc:
+            saved = doc.xbf()
+            everything = answers(doc)
+            self.assertEqual(doc.xbf(), saved, "the same bytes, whatever was asked of the document before")
+            self.assertEqual(doc.xbf("9.9.9"), saved, "its writer record is the description's, whatever release is said")
+        self.assertIn(b"cadgen.engine xbf/10 (cadgen 0.0.0)", saved)
+        with cad._libcad.open(saved) as doc:
+            self.assertEqual([part["key"] for part in json.loads(doc.structure())["prototypes"]], keys,
+                             "every key the file claims is the key of its part")
+            self.assertEqual(answers(doc), everything)
+            held = [doc.shape_bytes(at) for at in range(len(keys))]
+            with self.assertRaisesRegex(cad._libcad.Refused, r"^the document is an \.xbf already"):
+                doc.xbf()
+        # The file is the description's and the parts': written again from the parts the file gives back, by a library
+        # that kept none of them, it is the same bytes.
+        self.assertEqual(cad._libcad.parts_keep([], canonical=True), len(set(keys)))
+        self.assertEqual([cad._libcad.part_give(shape, canonical=True) for shape in held], keys)
+        with cad._libcad.open_parts(description) as doc:
+            self.assertEqual(doc.xbf(), saved)
+        # A document of parts of the other rule is not written, as the file it answers for is not.
+        once = [cad._libcad.part_give(shape) for shape in shapes]
+        with cad._libcad.open_parts(self.described(once, datums, chains)) as doc:
+            with self.assertRaisesRegex(cad._libcad.Refused, r"^the document is an \.xbf already: .* not written again$"):
+                doc.xbf()
+
     def test_a_stem_is_given_and_a_named_root_keeps_its_name(self):
         for format in ("xbf", "step"):
             with self.subTest(format=format), cad._libcad.open(self.files["solid", format], format, stem="pièce") as doc:

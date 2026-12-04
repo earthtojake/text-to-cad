@@ -34,6 +34,12 @@ plates with every face, edge and vertex named as the engine names them: a first 
 second with one part changed, each beside the same build's `.xbf` opened, and the meshes of each. It prints JSON:
 `.venv/bin/python packages/libcad/bench/parts.py [--parts 300] [--holes 4,64]`. Run by hand, on a quiet machine.
 
+**rules.py** times the canonical rule for a part's key beside the read-once rule, on a model it builds in a temporary
+folder (plates turned and placed by turned placements): every part given under each rule, the document opened from
+parts, the canonical one saved as an `.xbf`, and each rule's file opened in a process of its own with its first STEP,
+an STL and the process's peak memory. It prints JSON:
+`.venv/bin/python packages/libcad/bench/rules.py [--parts 300] [--holes 4,64] [--runs 3]`. Run by hand, on a quiet machine.
+
 **sizes.mjs** prints `libcad.wasm` raw, gzip -9 and brotli quality 11 sizes: `node sizes.mjs [PATH]`.
 
 Hosts: `hosts/web/libcad.js` + `worker.js` (protocol documented in the worker's header), and `hosts/node/libcad.mjs`,

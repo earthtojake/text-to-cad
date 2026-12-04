@@ -67,10 +67,11 @@ TopoDS_Shape direct(const TopoDS_Shape& shape) {
 
 namespace {
 
-// The records a conversion writes: document.KEY_GUID and DECLARATIONS_GUID on a part's label; WRITER_GUID,
-// CLOSURE_GUID, ANIMATIONS_GUID and PARAMETERS_GUID on the main label.
+// The records a conversion writes: document.KEY_GUID, DECLARATIONS_GUID and PROVENANCE_GUID on a part's label;
+// WRITER_GUID, CLOSURE_GUID, ANIMATIONS_GUID and PARAMETERS_GUID on the main label.
 const char* KEY = "c8f2d4a6-1b3e-4f5a-9c7d-2e8b6a4f0d13";
 const char* DECLARATIONS = "8d3b6f2a-4c71-4e9b-a5d8-1f0c7e2b9a64";
+const char* PROVENANCE = "0e4b9a7c-6d21-4f83-b5c0-93a1d8e2f647";
 const char* WRITER = "c49e4620-5730-422f-808f-c1e84d7bd163";
 const char* CLOSURE = "2f6c9d1e-8a43-4b7e-b5d0-7e1a3c9f4b62";
 const char* ANIMATIONS = "196117b9-7763-467d-8c37-7f838602e8a5";
@@ -306,6 +307,7 @@ occ::handle<TDocStd_Document> convert(const Conversion& conversion, std::vector<
       materials.set(label, conversion.materials.at(prototype.material), prototype.color ? *prototype.color : DEFAULT_COLOR);
     if (!prototype.key.empty()) record(label, KEY, prototype.key);
     if (!prototype.declarations.empty()) record(label, DECLARATIONS, prototype.declarations);
+    if (!prototype.provenance.empty()) record(label, PROVENANCE, prototype.provenance);
     ShapeMap faces;
     TopExp::MapShapes(shape, TopAbs_FACE, faces);
     for (int ordinal = 1; ordinal <= faces.Extent(); ++ordinal) {

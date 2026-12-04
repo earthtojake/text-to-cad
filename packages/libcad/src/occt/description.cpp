@@ -254,6 +254,7 @@ std::unique_ptr<Document> open_parts(const char* description, size_t size) {
       prototype.color = color_of(entry);
       prototype.material = material_of(entry.get("material"));
       if (auto declared = text_of(entry, "declarations")) prototype.declarations = *declared;
+      if (auto made = text_of(entry, "provenance")) prototype.provenance = *made;
       if (const Value* faces = entry.get("faces"); faces && faces->kind == Value::OBJECT) {
         prototype.face_names = names_of(faces->get("names"));
         if (const Value* colors = faces->get("colors"); colors && colors->kind == Value::LIST)
@@ -347,6 +348,7 @@ std::unique_ptr<Document> open_parts(const char* description, size_t size) {
   std::unique_ptr<Document> doc = read_document(xdoc, stem ? *stem : std::string(), reading);
   // Made of the parts' canonical shapes and of canonical placements: settled as it is.
   doc->canonical = doc->settled = canonical;
+  doc->described = true;
   keep(fresh);
   return doc;
 }

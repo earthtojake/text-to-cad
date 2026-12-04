@@ -1,0 +1,269 @@
+"""A build's document under the canonical rule for a part's key (packages/libcad/README.md, "Two rules for a part's
+key"), on models this checkout's engine builds here: the core's fixture models that hold a part alone, materials and
+painted faces, a mechanism with states and a motion, and a part far from the origin, and one written here of what a
+key could move by (solids of every elementary surface turned about slanted axes, parts of one geometry kept apart,
+placements that are chains of datums).
+
+``Saved``: the ``.xbf`` libcad writes of a document it opened from the build's parts, held to the file the engine's
+own writer saved of the same build, label for label.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import re
+import shutil
+import tempfile
+import textwrap
+import unittest
+from pathlib import Path
+
+import cad._libcad
+from cad._engine import build as engine_build
+from cad._engine import document
+
+REPO = Path(__file__).resolve().parents[4]
+FIXTURES = REPO / "packages" / "libcad" / "tools" / "fixtures"
+MODELS = ("solid", "fixture", "hinge", "hinged_box_showcase", "far")
+
+TURNED = """
+import build123d as bd
+from bd_materials import metals
+from cad import xbf
+
+
+@xbf("turned.xbf")
+def turned():
+    lump = (bd.Rot(0, 0, 33) * bd.Box(4, 3, 2) + bd.Rot(17, 29, 41) * bd.Cylinder(1, 3)
+            + bd.Pos(3, 0, 0) * bd.Rot(5, 11, 23) * bd.Cone(1.5, 0.5, 2) + bd.Pos(-3, 1, 0) * bd.Sphere(1.2))
+    kids = []
+    for n, color in enumerate([(0.8, 0.1, 0.1), (0.1, 0.8, 0.1)]):
+        painted = bd.Pos(10 * n, 0.1 * n, 0) * bd.Rot(13 * n, 7, 3) * lump
+        painted.label, painted.color = f"lump{n}", bd.Color(*color)
+        kids.append(painted)
+    made = bd.Pos(0, -20, 0) * lump
+    made.label, made.material = "made", metals.brass()
+    kids.append(made)
+    ring = bd.Pos(0, 0, 9) * bd.Rot(31, 7, 59) * bd.Torus(5, 0.7)
+    ring.label = "ring"
+    kids.append(ring)
+    inner = bd.Compound(children=kids, label="inner")
+    where = bd.Location((0.1, 0.2, 0.3), (1, 2, 3), 37.5)
+    other = bd.Location((3, 0.7, 0.9), (0, 1, 1), 11.25)
+    outer = bd.Compound(children=[inner.moved(where), inner.moved(where).moved(where),
+                                  inner.moved(where).moved(other).moved(where), bd.Rot(90, 0, 0) * inner],
+                        label="outer")
+    return bd.Compound(children=[bd.Pos(1e-7, 1 / 3, 2 / 3) * bd.Rot(0.1, 0.2, 0.3) * outer, outer.moved(where), outer],
+                       label="turned")
+"""
+
+# The models built, once for the module: by name, the tree the build saved and the bytes of the .xbf it saved it as.
+BUILT: dict[str, tuple] = {}
+_FOLDER: Path | None = None
+
+
+def setUpModule() -> None:
+    global _FOLDER
+    _FOLDER = Path(tempfile.mkdtemp(prefix="libcad-canonical-")).resolve()
+    for script in FIXTURES.glob("*.py"):
+        shutil.copy(script, _FOLDER / script.name)
+    (_FOLDER / "turned.py").write_text(textwrap.dedent(TURNED), encoding="utf-8")
+    for name in (*MODELS, "turned"):
+        reports = engine_build.build(_FOLDER / f"{name}.py", None, cwd=_FOLDER)
+        assert reports and all(report.get("ok") for report in reports), reports
+        path = _FOLDER / f"{name}.xbf"
+        BUILT[name] = (document.saved(path), path.read_bytes())
+
+
+def tearDownModule() -> None:
+    BUILT.clear()
+    cad._libcad.parts_keep([], canonical=True)
+    shutil.rmtree(_FOLDER, ignore_errors=True)
+
+
+def described(tree, stem: str) -> tuple[dict, dict[str, str], dict[str, bytes]]:
+    """What the engine says of ``tree`` (``document.describe``) for libcad to open under the canonical rule: the
+    description, its writer record the canonical format's and each part named and claimed by its canonical key; those
+    keys, by the key the engine named each part by; and each part's bytes as the build wrote them, by the same. Every
+    part is given. A part's record of what made its elements is the tree's, which the description does not say."""
+    description, givers = document.describe(tree, stem)
+    written = {key: give() for key, give in givers.items()}
+    keys = {key: cad._libcad.part_give(data, canonical=True) for key, data in written.items()}
+    description["writer"] = re.sub(r"xbf/[0-9]+", "xbf/10", description["writer"])
+    for entry, prototype in zip(description["order"], tree.order):
+        if "part" in entry:
+            entry["part"] = keys[entry["part"]]
+            entry["key"] = keys.get(entry["key"], entry["key"])
+            entry["provenance"] = prototype.provenance
+    return description, keys, written
+
+
+def answers(doc) -> dict[str, bytes]:
+    """Everything a document answers, by what was asked: its structure, each part's shape bytes, mesh, unmeshed faces,
+    table, groups, measures and the facts of the first and last element of each kind, and its exports."""
+    found = {"structure": doc.structure()}
+    for part in range(len(json.loads(found["structure"])["prototypes"])):
+        for name in ("shape_bytes", "mesh", "unmeshed", "elements", "groups", "measure"):
+            found[f"part {part} {name}"] = getattr(doc, name)(part)
+        table = json.loads(found[f"part {part} elements"])
+        for kind in ("face", "edge", "vertex"):
+            for ordinal in sorted({1, len(table[f"{kind}s" if kind != "vertex" else "vertices"])} - {0}):
+                found[f"part {part} {kind} {ordinal}"] = doc.fact(part, kind, ordinal)
+    for format in ("stl", "3mf", "glb", "step"):
+        found[format] = doc.export(format)
+    return found
+
+
+def labels(doc) -> list:
+    """Every label under a kernel document's own, parents first."""
+    from OCP.TDF import TDF_ChildIterator
+
+    found, children = [], TDF_ChildIterator(doc.Main(), True)
+    while children.More():
+        found.append(children.Value())
+        children.Next()
+    return found
+
+
+def without_shapes(data: bytes, writer: str | None = None, keys: dict[str, str] | None = None) -> bytes:
+    """An .xbf's document as the kernel saves it with no shape and no placement on any label: everything else the file
+    holds, byte for byte. With ``writer``, under that writer record; with ``keys``, each part's claimed key the one
+    ``keys`` gives for it."""
+    from OCP.Standard import Standard_GUID
+    from OCP.TCollection import TCollection_AsciiString
+    from OCP.TDataStd import TDataStd_AsciiString
+    from OCP.TNaming import TNaming_NamedShape
+    from OCP.XCAFDoc import XCAFDoc_Location
+
+    doc = document.read_bytes(data)
+    if writer is not None:
+        TDataStd_AsciiString.Set_s(doc.Main(), Standard_GUID(document.WRITER_GUID), TCollection_AsciiString(writer))
+    for label in labels(doc):
+        claim = document._label_text(label, document.KEY_GUID)
+        if keys and claim in keys:
+            TDataStd_AsciiString.Set_s(label, Standard_GUID(document.KEY_GUID), TCollection_AsciiString(keys[claim]))
+        label.ForgetAttribute(TNaming_NamedShape.GetID_s())
+        label.ForgetAttribute(XCAFDoc_Location.GetID_s())
+    return document.to_bytes(doc, [])
+
+
+def shapes_of(data: bytes) -> tuple[list, list]:
+    """What each label of an .xbf's document holds for a shape, labels in order: its entry, the shape's kind, how many
+    sub-shapes it has, and where it lies among the sub-shapes of its parent label's shape (an element's label; 0 for
+    any other); and, beside them, the numbers of each one's placement."""
+    from OCP.TCollection import TCollection_AsciiString
+    from OCP.TDF import TDF_Tool
+    from OCP.TopExp import TopExp
+    from OCP.TopoDS import TopoDS_Shape
+    from OCP.XCAFDoc import XCAFDoc_ShapeTool
+    from OCP.collections import IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher
+
+    def mapped(shape):
+        found = IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher()
+        TopExp.MapShapes_s(shape, found)
+        return found
+
+    held, placed = [], []
+    doc = document.read_bytes(data)  # held while its labels are read
+    for label in labels(doc):
+        shape, parent, entry = TopoDS_Shape(), TopoDS_Shape(), TCollection_AsciiString()
+        if not XCAFDoc_ShapeTool.GetShape_s(label, shape):
+            continue
+        TDF_Tool.Entry_s(label, entry)
+        within = mapped(parent).FindIndex(shape) if XCAFDoc_ShapeTool.GetShape_s(label.Father(), parent) else 0
+        held.append((entry.ToCString(), shape.ShapeType().name, mapped(shape).Extent(), within))
+        turned = shape.Location().Transformation()
+        placed.append([turned.Value(row, column) for row in (1, 2, 3) for column in (1, 2, 3, 4)])
+    return held, placed
+
+
+def records(data: bytes) -> tuple[str | None, list[str]]:
+    """An .xbf's writer record, and the key each part's label of its document claims, labels in order."""
+    doc = document.read_bytes(data)
+    return (document._label_text(doc.Main(), document.WRITER_GUID),
+            [claim for label in labels(doc) if (claim := document._label_text(label, document.KEY_GUID))])
+
+
+class Saved(unittest.TestCase):
+    """A document libcad opened from a build's parts, saved by it as an ``.xbf``."""
+
+    def setUp(self) -> None:
+        cad._libcad.parts_keep([], canonical=True)
+
+    def test_the_fixtures_hold_what_they_are_for(self) -> None:
+        description, keys, written = described(BUILT["turned"][0], "turned")
+        parts = [entry for entry in description["order"] if "part" in entry]
+        self.assertEqual((len(parts), len(keys)), (3, 3), "two parts of one geometry, a shape and its copy, and a ring")
+        self.assertEqual(len({entry["key"] for entry in parts[:2]}), 1, "one key claimed by the two")
+        self.assertEqual(len({entry["part"] for entry in parts[:2]}), 2, "which the copy kept apart does not make")
+        chains = [component["at"] for entry in description["order"] if "assembly" in entry
+                  for component in entry["components"]]
+        self.assertTrue(any(power == 2 for chain in chains for _datum, power in chain), "a datum twice over")
+        self.assertTrue(any(len(chain) == 3 and chain[0][0] == chain[2][0] for chain in chains))
+        for name in ("hinge", "hinged_box_showcase"):
+            self.assertIsNotNone(described(BUILT[name][0], name)[0]["mechanism"])
+        for name in MODELS:
+            recorded = [entry["provenance"] for entry in described(BUILT[name][0], name)[0]["order"] if "part" in entry]
+            self.assertTrue(recorded and all(recorded), "the build's record of what made each part's elements")
+        for name, (tree, _engine) in BUILT.items():
+            # No key of the rule the engine's file follows is a canonical key: each rule names a part its own way.
+            keys = described(tree, name)[1]
+            self.assertFalse(set(keys) & set(keys.values()), name)
+
+    def test_a_document_of_parts_is_saved_as_the_xbf_the_engine_s_writer_saves_of_the_build(self) -> None:
+        for name, (tree, engine) in BUILT.items():
+            with self.subTest(name):
+                description, keys, _written = described(tree, name)
+                with cad._libcad.open_parts(description) as doc:
+                    saved = doc.xbf()
+                    made = answers(doc)
+                    self.assertEqual(doc.xbf(), saved, "the same bytes, whatever was asked of the document before")
+                    self.assertEqual(doc.xbf("9.9.9"), saved, "its writer record is the description's")
+                # Everything the engine's file holds but its shapes and placements, byte for byte: every label and
+                # what is on it (names, colours, materials, element names, declarations, what made each part, the
+                # mechanism, the parameters, the animations, the closure), under the canonical format's writer
+                # record and each part's canonical key.
+                parts = [entry for entry in description["order"] if "part" in entry]
+                self.assertEqual(records(saved), (description["writer"], [entry["key"] for entry in parts]))
+                self.assertRegex(description["writer"], r"^cadgen\.engine xbf/10 \(cadgen [0-9A-Za-z.+-]+\)$")
+                self.assertEqual(without_shapes(saved), without_shapes(engine, description["writer"], keys))
+                # The shapes: the same labels hold the same kinds of shape, of as many sub-shapes, each element's
+                # label the same element of its part, placed where the engine's file places it.
+                ours, theirs = shapes_of(saved), shapes_of(engine)
+                self.assertEqual(ours[0], theirs[0])
+                for mine, its in zip(ours[1], theirs[1]):
+                    for got, want in zip(mine, its):
+                        self.assertAlmostEqual(got, want, delta=1e-9 * max(1.0, abs(want)))
+                # And it reads back as the document it was saved from, every claimed key the key of its part.
+                with cad._libcad.open(saved, stem=name) as doc:
+                    read = answers(doc)
+                    self.assertEqual(list(read), list(made))
+                    for asked in made:
+                        self.assertEqual(read[asked], made[asked], f"{name}: {asked}")
+                    structure = json.loads(read["structure"])
+                    for at, (entry, part) in enumerate(zip(parts, structure["prototypes"])):
+                        self.assertEqual(hashlib.blake2b(read[f"part {at} shape_bytes"], digest_size=16).hexdigest(),
+                                         entry["part"], "a part's bytes are the bytes it was given by")
+                        if all(other["part"] == entry["key"] for other in parts if other["key"] == entry["key"]):
+                            self.assertEqual(part["key"], entry["key"], "a key every part claiming it makes is kept")
+                    with self.assertRaisesRegex(cad._libcad.Refused, r"^the document is an \.xbf already"):
+                        doc.xbf()
+
+    def test_a_document_of_parts_of_the_other_rule_is_not_written(self) -> None:
+        self.addCleanup(cad._libcad.parts_keep, [])
+        tree, engine = BUILT["fixture"]
+        description, givers = document.describe(tree, "fixture")
+        for key, give in givers.items():
+            self.assertEqual(cad._libcad.part_give(give()), key)
+        refusals = []
+        with cad._libcad.open(engine, stem="fixture") as read, cad._libcad.open_parts(description) as made:
+            for doc in (read, made):
+                with self.assertRaises(cad._libcad.Refused) as refused:
+                    doc.xbf()
+                refusals.append(str(refused.exception))
+        self.assertEqual(refusals[0], refusals[1])
+        self.assertRegex(refusals[0], r"^the document is an \.xbf already: .* not written again$")
+
+
+if __name__ == "__main__":
+    unittest.main()

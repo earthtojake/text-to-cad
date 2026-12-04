@@ -178,6 +178,7 @@ struct Document : Assembly {
   // and each placement the canonical one. A document opened from parts is made so; one read from a file is settled
   // at the first call that writes from the XCAF document (settle), since every other answer is made of the bytes.
   bool canonical = false, settled = false;
+  bool described = false;  // opened from a description and the parts given (description.cpp), with no file
 };
 
 // `stem` names the document where its file does not (Python's path.stem): an unnamed root, several roots.
