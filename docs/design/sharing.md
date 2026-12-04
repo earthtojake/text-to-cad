@@ -55,8 +55,9 @@ by -- a hidden or empty segment, a `..`, a suffix not of its kind -- is refused 
 - **Which revision.** A share pins one revision of one file, a file at most one share. A later push changes nothing
   anyone with the link sees until it is shared again (`--share`), which moves the share to the revision just pushed;
   `--no-source` then serves that revision without its source.
-- **For how long.** Until the share or the file is deleted, on the account's page (`<origin>/account`). Deleting
-  the file deletes every revision and share of it at once.
+- **For how long.** Until the share or the file is deleted (`DELETE /v1/shares/<id>`, `DELETE /v1/files/<name>`,
+  with a credential that carries `cad:build`; the account's page, `<origin>/account`, lists neither yet), or the
+  account. Deleting the file deletes every revision and share of it at once.
 - **Off.** The viewer's share setting keeps the person's no: every `--share` is refused, `--yes` or not, until it is
   turned on again (`declined`, exit 1). A push without `--share` is not sharing, and goes. `cad status` says which.
 

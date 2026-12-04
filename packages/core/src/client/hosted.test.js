@@ -171,7 +171,7 @@ test("a 3MF's revision opens: its manifest names the type's id, the page's reade
   const client = await openHosted({ kind: 'share', id: newId() }, hostedService(revision(files, { document })).service, { visibility: seen() });
   assert.equal(client.document.kind, '3mf');
   client.dispose();
-  // A share's too, as `cad share` names a 3MF's document.
+  // A share's too, as `cad push --share` names a 3MF's document.
   const id = newId();
   const { manifest, packs } = revision(files, { document, format: SHARE_FORMAT });
   const sealing = async (plain, aad) => {
