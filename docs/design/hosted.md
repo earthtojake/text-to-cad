@@ -142,7 +142,7 @@ each share expires (7 days after its last commit, enforced on read: an expired s
 manifest) and `/v1/shares/<id>/packs/<pack>` (a sealed pack), and `DELETE /v1/shares/<id>` with its delete or write
 secret. Under `/v1/shares/<id>`, D1's `shares` is asked first: an id it holds is a share of this service; any other
 goes to the earlier reader. Its uploads are over: `PUT /v1/shares/<id>[/packs/<pack>]`, whatever the id, is `410
-gone`, "Sharing needs a cad.fun account now: update cad (cad update), then cad login and cad run SCRIPT.py --share,
+gone`, "Sharing needs a cad.fun account now: update cad (cad update), then cad login and cad run --share SCRIPT.py,
 or cad push FILE --share." Nothing here writes a share.
 
 ## The sweep
@@ -270,7 +270,7 @@ keychain in memory.
 
 ## Publishing from a computer
 
-`cad push FILE... [--name NAME] [--share] [--no-source] [--yes]`, `cad run SCRIPT.py --share` and `cad clone LINK
+`cad push FILE... [--name NAME] [--share] [--no-source] [--yes]`, `cad run --share SCRIPT.py` and `cad clone LINK
 [FOLDER]` (`packages/cad/src/cad/_cli/push.py`, `clone.py`, `run.py`; the client is `cad._share.sharing`, its
 requests the account's, `cad._account.client`) speak the files' and shares' routes above: `POST /v1/packs/missing`,
 `PUT /v1/packs/<hex>` for those missing, `PUT /v1/files/<name>` with a `cad-file/1` manifest (a commit's

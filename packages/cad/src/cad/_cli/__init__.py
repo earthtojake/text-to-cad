@@ -143,7 +143,7 @@ _SHARE_NOW: dict[str, str] = {
     "on": "'cad share status|on|off' is 'cad status' and the share setting now",
     "off": "'cad share status|on|off' is 'cad status' and the share setting now",
 }
-_SHARE_FILE = "'cad share FILE' is 'cad run SCRIPT.py --share' (a model) or 'cad push FILE --share' (a file) now"
+_SHARE_FILE = "'cad share FILE' is 'cad run --share SCRIPT.py' (a model) or 'cad push FILE --share' (a file) now"
 _IMPORT_NOW = "'cad import LINK' is 'cad clone LINK' now"
 # The commands the command had and has none in the place of (the migration guide): answered as any unknown command is,
 # with no command named, for none is what they did (``_unknown``).

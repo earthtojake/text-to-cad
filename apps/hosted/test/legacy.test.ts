@@ -15,7 +15,7 @@ const DAY = 24 * 60 * 60 * 1000;
 const allowAll = { async limit() { return { success: true }; } };
 const service = { SHARES: env.SHARES, ASSETS: env.ASSETS, LIMITER: allowAll, LIMITER_PACKS: allowAll };
 const UPLOADS_GONE = "Sharing needs a cad.fun account now: update cad (cad update), then cad login and cad run "
-  + "SCRIPT.py --share, or cad push FILE --share.";
+  + "--share SCRIPT.py, or cad push FILE --share.";
 
 beforeAll(async () => {
   await account(ADA);

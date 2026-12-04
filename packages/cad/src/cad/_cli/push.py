@@ -4,7 +4,7 @@ makes or moves its public link.
 
 - FILE is a document's file the remote keeps (``sharing.KINDS``: a model's ``.xbf``, a STEP, an STL, a 3MF, a GLB, a
   DXF; a document id the engine names a file by, and a link this computer has a copy of, are taken too), turned at
-  once into the file's canonical path. A model's script is refused in a line naming ``cad run SCRIPT.py --share``; a
+  once into the file's canonical path. A model's script is refused in a line naming ``cad run --share SCRIPT.py``; a
   robot description and a KiCad file in a line saying they stay on this computer; a folder, and any other file, are
   refused. What goes is what a share of it held: the file and the assets its viewing reads, never code among them
   (``sharing.file_sources``, ``sharing.ASSETS``), and beside a model's ``.xbf`` its source, unless ``--no-source``:
@@ -31,7 +31,7 @@ out, the link of the account's own copy and, shared, the share's two links; ``--
 library keeps, in the file's entry, what it is on the remote (``sharing.remote_record``), and the cache where each of
 its files lives there (``sharing.STORED``): the next push sends only what changed.
 
-``cad run SCRIPT.py --share`` publishes each ``.xbf`` its run's models made through ``publish``, as ``cad push X.xbf
+``cad run --share SCRIPT.py`` publishes each ``.xbf`` its run's models made through ``publish``, as ``cad push X.xbf
 --share`` would.
 """
 
@@ -143,7 +143,7 @@ def _target(target: str) -> tuple[str, str]:
     target = str(linked(target))
     script = target.partition("::")[0]
     if script.lower().endswith(".py"):
-        raise Failure(f"{target} is a model's script, not a CAD file: `cad run {shlex.quote(script)} --share` runs it "
+        raise Failure(f"{target} is a model's script, not a CAD file: `cad run --share {shlex.quote(script)}` runs it "
                       "and pushes each .xbf it writes, or push the model's .xbf", "wrong_type")
     path = _located(target) if is_id(target) else os.path.abspath(os.path.join(os.getcwd(),
                                                                                 os.path.expanduser(target)))

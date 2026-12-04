@@ -8,7 +8,7 @@ and download from, with no sign-in. A push is of one file, named by its canonica
 the file itself and the assets its viewing reads (**A share's files**), which the hosted viewer reads as the viewer
 does, nothing made of them. A model is pushed by its `.xbf`, its document (**Document lifetime**), and with it, unless
 `--no-source` says not to, its source: the files its build used, as its build record names them, inside its project
-(**A model's source**). `cad run SCRIPT.py --share` pushes and shares each `.xbf` its run's models made, once the run
+(**A model's source**). `cad run --share SCRIPT.py` pushes and shares each `.xbf` its run's models made, once the run
 exits 0. `cad clone` writes a link's files and its source into a folder, a model's `.xbf` there at once with nothing
 run or built; the link then names that copy wherever cad takes a document.
 
@@ -17,7 +17,7 @@ cad push arm.xbf                     # the next revision of the account's arm/XB
 cad push arm.xbf --share --yes       # and its link; the first share on a computer: the person's yes, kept
 cad push arm.xbf --share --no-source # its .xbf alone, none of the code that made it
 cad push bracket.step --name parts/bracket.step
-cad run arm.py --share               # the run, then each .xbf it made pushed and shared, a line each with its link
+cad run --share arm.py               # the run, then each .xbf it made pushed and shared, a line each with its link
 cad clone https://cad.fun/s/<id> arm # its files and source written into ./arm, its file the library's; it runs nothing
 cad clone https://cad.fun/d/<id>     # a document of the signed-in account's: a push of it commits to it again
 ```
@@ -25,7 +25,7 @@ cad clone https://cad.fun/d/<id>     # a document of the signed-in account's: a 
 FILE is turned into the file's canonical path (`ids.canonical`) before anything else: a path read from the folder
 the command runs in, a document id (which the command takes too) the file the viewer service names by it (`inspect`'s
 `build` query: a model's `.xbf`, a file's own path), a link this computer's copy of it (**A link names this
-computer's copy**). A model's script is refused in one line that names `cad run SCRIPT.py --share`, which runs it and
+computer's copy**). A model's script is refused in one line that names `cad run --share SCRIPT.py`, which runs it and
 pushes the `.xbf` it writes (`wrong_type`, exit 2); so are a folder, a file of no kind the remote keeps, and a robot
 description or a KiCad file, which stay on this computer (`wrong_type`). The remote keeps a model's `.xbf`, a STEP, an
 STL, a 3MF, a GLB and a DXF (`sharing.KINDS`).

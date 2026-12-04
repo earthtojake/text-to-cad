@@ -469,7 +469,7 @@ class PushTest(unittest.TestCase):
         for target, said, reason in (
                 ("parts", "is a folder: push one of its files", "wrong_type"),
                 ("nothere.stl", "no such file: nothere.stl", "not_found"),
-                ("plate.py", "plate.py is a model's script, not a CAD file: `cad run plate.py --share` runs it and "
+                ("plate.py", "plate.py is a model's script, not a CAD file: `cad run --share plate.py` runs it and "
                              "pushes each .xbf it writes, or push the model's .xbf", "wrong_type"),
                 ("arm.urdf", "arm.urdf is a robot description, which stays on this computer", "wrong_type"),
                 ("board.kicad_pcb", "board.kicad_pcb is a KiCad board, which stays on this computer", "wrong_type")):
@@ -776,7 +776,7 @@ class PushTest(unittest.TestCase):
 
     def test_the_old_spellings_name_the_new_commands_and_run_nothing(self) -> None:
         for args, said in (
-                (("share", "tetra.stl", "--yes"), "'cad share FILE' is 'cad run SCRIPT.py --share' (a model) or 'cad "
+                (("share", "tetra.stl", "--yes"), "'cad share FILE' is 'cad run --share SCRIPT.py' (a model) or 'cad "
                                                   "push FILE --share' (a file) now"),
                 (("share", "delete", "tetra.stl"), "'cad share delete' is the account page now: "
                                                    "https://cad.fun/account"),
