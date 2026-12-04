@@ -3,6 +3,7 @@
  * share never changes it. Under `/v1/shares/<id>`, an id D1 holds is a share; any other goes to the earlier share
  * service's links, which `src/legacy/share.ts` reads and deletes. */
 
+import type { Env } from "../env";
 import { json, limited, refuse } from "../http";
 import { ID, newId } from "../ids";
 import { legacyDelete, legacyManifest, legacyPack, uploadsGone } from "../legacy/share";
@@ -68,15 +69,18 @@ export async function makeShare(context: Context): Promise<Response> {
 
 /** `GET /v1/shares`: the account's shares, the newest first. */
 export async function listShares(context: Context): Promise<Response> {
-  const { results } = await context.env.DB.prepare(
+  return json(200, { shares: await sharesOf(context.env, context.url.origin, accountOf(context)) });
+}
+
+/** The account's shares as `GET /v1/shares` answers them, the newest first, their links on `origin`. */
+export async function sharesOf(env: Env, origin: string, account: string) {
+  const { results } = await env.DB.prepare(
     "SELECT s.*, f.name FROM shares s JOIN files f ON f.id = s.file WHERE s.account = ?1 ORDER BY s.updated DESC, s.id",
-  ).bind(accountOf(context)).all<ShareRow>();
-  return json(200, {
-    shares: results.map((row) => ({
-      id: row.id, link: linksOf(context.url.origin, row.id).link, document: row.file, name: row.name,
-      revision: row.revision, created: row.created, updated: row.updated,
-    })),
-  });
+  ).bind(account).all<ShareRow>();
+  return results.map((row) => ({
+    id: row.id, link: linksOf(origin, row.id).link, document: row.file, name: row.name,
+    revision: row.revision, created: row.created, updated: row.updated,
+  }));
 }
 
 /** The share of an id, from D1; null for an id it does not hold. */
@@ -164,8 +168,14 @@ export async function deleteShare(context: Context): Promise<Response> {
     return refuse("forbidden", "This needs the cad:build scope, which this credential does not carry.");
   }
   if (caller.account !== share.account) return noShare();
-  await context.env.DB.prepare("DELETE FROM shares WHERE id = ?1 AND account = ?2").bind(share.id, caller.account).run();
+  await removeShare(context.env, caller.account, share.id);
   return new Response(null, { status: 204 });
+}
+
+/** Deletes the account's share `id`: whether the account held it. */
+export async function removeShare(env: Env, account: string, id: string): Promise<boolean> {
+  const done = await env.DB.prepare("DELETE FROM shares WHERE id = ?1 AND account = ?2").bind(id, account).run();
+  return (done.meta.changes ?? 0) > 0;
 }
 
 /** `PUT /v1/shares/<id>[/packs/<pack id>]`: the earlier service's uploads, over. */

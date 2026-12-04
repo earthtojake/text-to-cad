@@ -154,3 +154,98 @@ describe("the account", () => {
     expect((await api("/v1/files/kept.xbf/content", { token: theirs })).status).toBe(200);
   });
 });
+
+/** A share of the file `source` made by the bearer of `token`: its id and link. */
+async function shared(token: string, source: string): Promise<{ id: string; link: string }> {
+  const made = await api("/v1/shares", { method: "POST", token, headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ source }) });
+  expect(made.status).toBe(201);
+  return made.json<{ id: string; link: string }>();
+}
+
+describe("the account page", () => {
+  it("lists the account's files, a page at a time, and its shares, and deletes each of its own", async () => {
+    const { browser } = await person();
+    const token = await tokenOf(browser);
+    const kept = (await pushed(token, "a/kept.xbf", "a document kept")).entry;
+    const gone = (await pushed(token, "b/gone.xbf", "a document deleted")).entry;
+    const keptShare = await shared(token, "a/kept.xbf");
+    const goneShare = await shared(token, "b/gone.xbf");
+    const page = await (await browser.fetch("/account")).text();
+    expect(page).toContain(`<a href="https://cad.fun/d/${kept.id}">a/kept.xbf</a></td><td>15 B</td>`);
+    expect(page).toContain(`<a href="https://cad.fun/d/${gone.id}">b/gone.xbf</a>`);
+    expect(page).toContain(`a/kept.xbf, revision 1</td>\n<td><a href="${keptShare.link}">${keptShare.link}</a>`);
+    expect(page).toContain(goneShare.link);
+    // A page of files starts where the list's own next says.
+    const next = (await (await api("/v1/files?limit=1", { token })).json<{ next: string }>()).next;
+    const later = await (await browser.fetch(`/account?files=${next}`)).text();
+    expect(later).toContain("b/gone.xbf");
+    expect(later).not.toContain(`/d/${kept.id}`);
+    expect(later).toContain('<a href="/account">The first files</a>');
+
+    const deletedShare = await browser.post("/account", { action: "delete-share", id: keptShare.id });
+    expect(deletedShare.status).toBe(200);
+    expect(await deletedShare.text()).toContain("The share was deleted");
+    expect((await api(`/v1/shares/${keptShare.id}`)).status).toBe(404);
+    expect(await (await browser.post("/account", { action: "delete-share", id: keptShare.id })).text())
+      .toContain("That share was already gone.");
+
+    const deletedFile = await browser.post("/account", { action: "delete-file", id: gone.id, files: next });
+    expect(deletedFile.status).toBe(200);
+    const after = await deletedFile.text();
+    expect(after).toContain("b/gone.xbf was deleted, and its share with it.");
+    // Shown again from the page it was on, which holds no file now.
+    expect(after).toContain("No more files.");
+    expect((await api("/v1/files/b/gone.xbf", { token })).status).toBe(404);
+    expect((await api(`/v1/shares/${goneShare.id}`)).status).toBe(404);
+    expect((await api("/v1/files/a/kept.xbf", { token })).status).toBe(200);
+
+    // Another account's file and share are no one's here.
+    const other = await person();
+    const theirs = await tokenOf(other.browser);
+    const their = (await pushed(theirs, "theirs.xbf", "another account's")).entry;
+    const theirShare = await shared(theirs, "theirs.xbf");
+    expect(await (await browser.post("/account", { action: "delete-file", id: their.id })).text())
+      .toContain("That file was already gone.");
+    expect(await (await browser.post("/account", { action: "delete-share", id: theirShare.id })).text())
+      .toContain("That share was already gone.");
+    expect((await api("/v1/files/theirs.xbf", { token: theirs })).status).toBe(200);
+    expect((await api(`/v1/shares/${theirShare.id}`)).status).toBe(200);
+  });
+
+  it("deletes the account for its email alone, and takes no form another site posts", async () => {
+    const { browser, account } = await person();
+    const email = (await (await browser.fetch("/v1/account")).json<{ email: string }>()).email;
+    const token = await tokenOf(browser);
+    const { entry } = await pushed(token, "kept.xbf", "kept until the account goes");
+    const share = await shared(token, "kept.xbf");
+    expect(await (await browser.fetch("/account")).text()).toContain(`Type its email, ${email}, to confirm`);
+
+    // From another site's page, or a page that sends no Origin, nothing is done: the session does not answer.
+    for (const origin of ["https://elsewhere.example", null]) {
+      const posts: Record<string, string>[] = [{ action: "delete-file", id: entry.id },
+        { action: "delete-share", id: share.id }, { action: "delete-account", confirm: email }];
+      for (const fields of posts) {
+        const refused = await browser.post("/account", fields, { origin });
+        expect(refused.status, `${fields.action} from ${origin}`).toBe(302);
+        expect(refused.headers.get("Location")).toBe("/signin?next=%2Faccount");
+      }
+    }
+    expect((await api("/v1/files/kept.xbf", { token })).status).toBe(200);
+    expect((await api(`/v1/shares/${share.id}`)).status).toBe(200);
+
+    const wrong = await browser.post("/account", { action: "delete-account", confirm: "someone@example.com" });
+    expect(wrong.status).toBe(400);
+    expect(await wrong.text()).toContain("That is not this account's email: nothing was deleted.");
+    expect((await api("/v1/account", { token })).status).toBe(200);
+
+    const deleted = await browser.post("/account", { action: "delete-account", confirm: ` ${email.toUpperCase()} ` });
+    expect(deleted.status).toBe(200);
+    expect(deleted.headers.get("Set-Cookie")).toMatch(/^cad_session=;.*Max-Age=0/);
+    expect(await deleted.text()).toContain("Your account was deleted");
+    expect(browser.cookies.has("cad_session")).toBe(false);
+    expect(await env.DB.prepare("SELECT count(*) AS n FROM accounts WHERE id = ?1").bind(account).first("n")).toBe(0);
+    expect((await api("/v1/account", { token })).status).toBe(401);
+    expect((await api(`/v1/shares/${share.id}`)).status).toBe(404);
+  });
+});

@@ -565,9 +565,9 @@ export default function PrivacyPolicyPage() {
             (<code>DELETE /v1/account</code>, from your browser signed in, confirmed with your account’s email
             address) first ends the access of every computer and app you allowed, then deletes at once your
             account, every way you sign in, your sessions, personal tokens, files, revisions, shares, builds’
-            records, usage and exports’ records; the daily sweep deletes your files’ bytes within a day. The
-            account page does not yet list your files and shares or delete an account: ask us (section 9), and
-            we will.
+            records, usage and exports’ records; the daily sweep deletes your files’ bytes within a day. Your
+            account page, signed in, lists your files and shares and deletes each of them, and your account, the
+            same way.
           </li>
           <li>
             <strong>No logs.</strong> cad.fun keeps no log of requests: the service writes nothing of a request

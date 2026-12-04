@@ -2,7 +2,7 @@
 
 import { json, lengthOf, readAtMost, refuse } from "../http";
 import { base64url } from "../ids";
-import type { Expect, Manifest } from "../storage";
+import type { Entry, Expect, HostedStorage, Manifest } from "../storage";
 import type { Context } from "../worker";
 import { accountOf, committed, storageOf } from "./common";
 import { MAX_MANIFEST_BYTES, parseJson } from "./manifest";
@@ -22,18 +22,25 @@ export async function listFiles(context: Context): Promise<Response> {
   const limitText = query.get("limit");
   const limit = limitText === null || limitText === "" ? PAGE : Number(limitText);
   if (!Number.isInteger(limit) || limit < 1 || limit > PAGE) return refuse("bad_request", `limit is 1 to ${PAGE}.`);
-  let after: string | null = null;
-  const cursor = query.get("cursor");
-  if (cursor) {
-    after = decodeCursor(cursor);
-    if (after === null) return refuse("bad_request", "cursor is a list's own next.");
-  }
-  const storage = storageOf(context);
-  const { rows, more } = await storage.files(accountOf(context), { prefix: query.get("prefix") ?? "", kind, after, limit });
-  return json(200, {
+  const page = await filesPage(storageOf(context), accountOf(context),
+                               { prefix: query.get("prefix") ?? "", kind, cursor: query.get("cursor"), limit });
+  return page ? json(200, page) : refuse("bad_request", "cursor is a list's own next.");
+}
+
+/** A page of the account's files as `GET /v1/files` answers it, from `cursor` (a page's own `next`) where given; null
+ * for a cursor that is none. */
+export async function filesPage(
+  storage: HostedStorage, account: string,
+  { prefix = "", kind = null, cursor = null, limit = PAGE }:
+    { prefix?: string; kind?: string | null; cursor?: string | null; limit?: number },
+): Promise<{ files: Entry[]; next: string | null } | null> {
+  const after = cursor ? decodeCursor(cursor) : null;
+  if (cursor && after === null) return null;
+  const { rows, more } = await storage.files(account, { prefix, kind, after, limit });
+  return {
     files: rows.map((row) => storage.entry(row)),
     next: more ? base64url(new TextEncoder().encode(rows.at(-1)!.name)) : null,
-  });
+  };
 }
 
 function decodeCursor(cursor: string): string | null {

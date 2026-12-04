@@ -78,13 +78,20 @@ export async function deleteAccount(env: Env, account: string): Promise<void> {
   await env.DB.prepare("DELETE FROM accounts WHERE id = ?").bind(account).run();
 }
 
+/** Whether `confirm` is the account's email, as deleting it asks (in any case); null where there is no account. */
+export async function confirmsDeletion(env: Env, account: string, confirm: unknown): Promise<boolean | null> {
+  const found = await env.DB.prepare("SELECT email FROM accounts WHERE id = ?").bind(account).first<{ email: string }>();
+  if (!found) return null;
+  return typeof confirm === "string" && normalEmail(confirm) === found.email;
+}
+
 /** DELETE /v1/account `{"confirm": "<the account's email>"}`: 204, and the browser's session ended. */
 export async function deleteAccountRoute({ request, env, caller }: Context): Promise<Response> {
   const account = caller!.account;
-  const found = await env.DB.prepare("SELECT email FROM accounts WHERE id = ?").bind(account).first<{ email: string }>();
-  if (!found) return refuse("unauthorized", "This account no longer exists: sign in again.");
   const body = await request.json<{ confirm?: unknown }>().catch(() => null);
-  if (typeof body?.confirm !== "string" || normalEmail(body.confirm) !== found.email) {
+  const confirmed = await confirmsDeletion(env, account, body?.confirm);
+  if (confirmed === null) return refuse("unauthorized", "This account no longer exists: sign in again.");
+  if (!confirmed) {
     return refuse("bad_request", "Send {\"confirm\": \"<this account's email>\"}: deleting the account deletes every "
       + "file, share and token of it, and cannot be undone.");
   }

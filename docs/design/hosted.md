@@ -336,7 +336,13 @@ that answer alone) and revoke them; a token never makes another. `/account` does
 which carries both scopes. A credential that is not taken is no caller: it never falls back to the cookie.
 
 **The account.** `GET /v1/account` (`account`, `src/api/account.ts`): `{"id", "email", "name", "identities",
-"plan", "limits", "usage"}`, what `cad status` reads. `/account` shows the same, the personal tokens and a way out.
+"plan", "limits", "usage"}`, what `cad status` reads. `/account` shows the same; the account's files, by name, a
+page of `GET /v1/files` at a time (200, the next at `/account?files=<next>`), each with its size, when it changed
+and its `/d/<id>` link; its shares, each with what it pins and its `/s/<id>` link (a share does not expire); the
+personal tokens; and a way out. Its forms post to `/account`, which the session answers only from the service's own
+page (above): they delete a file as `DELETE /v1/files/<name>` does and a share as `DELETE /v1/shares/<id>` does, the
+account's own alone; make and revoke tokens; and delete the account as below, once its email is typed in, the page
+saying what goes at once and that its objects in R2 go at the next daily sweep.
 `DELETE /v1/account {"confirm": "<the account's email>"}` (a `session` route; any other `confirm` is `400`) is `204`
 and ends the browser's cookie: the provider's grants of the account are revoked first, so no computer or app acts for
 it again, then its `accounts` row is deleted, and with it, by the foreign keys, every identity, session, personal
@@ -488,7 +494,7 @@ test runs the CLI against the Worker itself.
 ## Not built yet
 
 - The daily sweep of expired sessions, tokens and the provider's expired grants; remembering an app's consent (each
-  authorization asks again); files and shares on `/account`, and deleting the account there.
+  authorization asks again).
 - The CAD app's page built for the hosted MCP server: `cad_open` mounting it (`ui://cad/viewer`), and `cad_http`, its
   way to the documents' routes. Until it is, a document is shown at its link, and no view calls `cad_sync`.
 - `cad_upload`, a file an app hands over put in the account through the MCP server.
