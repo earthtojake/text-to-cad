@@ -91,8 +91,8 @@ Linux x86_64 wheel into `builder/wheels/` (ignored), makes each resource above t
 (the KV namespace's id written into the run's own copy of `wrangler.jsonc`, never committed), sets the files
 bucket's lifecycle rule (`files-lifecycle.json`: `x/` deleted a day after it is written, an unfinished multipart
 upload stopped after a week; every rule of the bucket replaced by these), applies the migrations
-(`wrangler d1 migrations apply DB --remote`), and deploys with Wrangler (pinned, through `npx`) with the
-environment's secrets (those it holds; any other must be on the Worker already): `wrangler deploy` builds the machine's image with Docker and pushes it to the account's
+(`wrangler d1 migrations apply DB --remote`), checks the Worker holds its five (below), and deploys with Wrangler
+(pinned, through `npx`), sending none of them: `wrangler deploy` builds the machine's image with Docker and pushes it to the account's
 registry, moves the machines to it at once, and attaches the custom domains, whose DNS records and certificates
 Cloudflare makes. Then it asks both origins what a deployed service answers, the sign-in page offering GitHub and
 Google among them.
@@ -109,14 +109,13 @@ Google among them.
 4. A GitHub OAuth app for each environment, its callback `https://cad.fun/signin/github/callback`
    (`https://staging.cad.fun/signin/github/callback`), and one Google web client whose redirects are both origins'
    `/signin/google/callback` and whose consent screen links `https://cad.fun/privacy`.
-5. The GitHub environments `hosted-staging` and `hosted-production` (production with a required reviewer), each
-   with its own secrets: `OAUTH_GITHUB_CLIENT_ID` and `OAUTH_GITHUB_CLIENT_SECRET` (its OAuth app's),
-   `OAUTH_GOOGLE_CLIENT_ID` and `OAUTH_GOOGLE_CLIENT_SECRET` (the web client's), and `EXPORT_KEY`, 32 random bytes
-   made once for that environment alone (`openssl rand -base64 32`). They become the Worker's `GITHUB_CLIENT_ID`,
-   `GITHUB_CLIENT_SECRET`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` and `EXPORT_KEY`: a deploy writes each the
-   environment holds, and each it does not must be on the Worker already, set there by hand (the dashboard's
-   Variables and Secrets, or `wrangler secret put`), so they can live on the Worker alone. A new `EXPORT_KEY` ends
-   the export links of the hour before.
+5. The GitHub environments `hosted-staging` and `hosted-production` (production with a required reviewer), which
+   hold no secret of their own. Each Worker's five are set on it by hand and live there alone (the dashboard's
+   Variables and Secrets, or `wrangler secret put`): `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET` (its OAuth
+   app's), `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` (the web client's), and `EXPORT_KEY`, 32 random bytes made
+   once for that Worker alone (`openssl rand -base64 32`). The client ids may be plain variables. A deploy sends
+   none and keeps each (`keep_vars`), and stops before deploying a Worker that lacks one; a first deploy makes the
+   Worker, and they are set on it after. A new `EXPORT_KEY` ends the export links of the hour before.
 6. `gh workflow run deploy-hosted.yml --ref main -f environment=staging`; then `production`. Or, from any commit,
    before it is on main: `git push --force origin HEAD:deploy/hosted-staging` (`deploy/hosted-production`).
 

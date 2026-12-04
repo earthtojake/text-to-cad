@@ -7,17 +7,15 @@ name: Deploy Hosted
 # starts it.
 #
 #   staging     the Worker cad-fun-staging on staging.cad.fun and mcp.staging.cad.fun (wrangler.jsonc's env.staging),
-#               with the GitHub environment hosted-staging's secrets
-#   production  the Worker cad-fun on cad.fun and mcp.cad.fun (wrangler.jsonc's top level), with hosted-production's
+#               in the GitHub environment hosted-staging
+#   production  the Worker cad-fun on cad.fun and mcp.cad.fun (wrangler.jsonc's top level), in hosted-production
 #
-# The account's settings live in GitHub: the repository's secrets CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID,
-# and in each environment the secrets OAUTH_GITHUB_CLIENT_ID, OAUTH_GITHUB_CLIENT_SECRET (its GitHub OAuth app's),
-# OAUTH_GOOGLE_CLIENT_ID, OAUTH_GOOGLE_CLIENT_SECRET (the Google web client's) and EXPORT_KEY (32 random bytes,
-# `openssl rand -base64 32`), which become the Worker's GITHUB_CLIENT_ID, GITHUB_CLIENT_SECRET, GOOGLE_CLIENT_ID,
-# GOOGLE_CLIENT_SECRET and EXPORT_KEY. Each of these the environment holds goes up with the deploy; each it does not
-# must be on the Worker already (set there by hand: the dashboard's Variables and Secrets, or `wrangler secret put`),
-# so they can live on the Worker alone, with none in GitHub. Nothing else is set by hand but what apps/hosted/README.md's "Set-up, once"
-# lists: every resource is named in wrangler.jsonc, and the deploy makes each the account has not (the D1 database,
+# GitHub holds the account's settings alone: the repository's secrets CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID.
+# The Worker's own -- GITHUB_CLIENT_ID and GITHUB_CLIENT_SECRET (its GitHub OAuth app's), GOOGLE_CLIENT_ID and
+# GOOGLE_CLIENT_SECRET (the Google web client's) and EXPORT_KEY (32 random bytes, `openssl rand -base64 32`) -- are
+# set on the Worker by hand and live there alone (the dashboard's Variables and Secrets, or `wrangler secret put`; the
+# client ids may be plain variables): the deploy sends none and keeps each (`keep_vars`), and stops before deploying
+# a Worker that lacks one. Nothing else is set by hand but what apps/hosted/README.md's "Set-up, once" lists: every resource is named in wrangler.jsonc, and the deploy makes each the account has not (the D1 database,
 # the KV namespace, the R2 buckets), sets the files bucket's lifecycle rule, and attaches the custom domains, whose
 # DNS records and certificates Cloudflare makes.
 
@@ -65,11 +63,6 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          OAUTH_GITHUB_CLIENT_ID: ${{ secrets.OAUTH_GITHUB_CLIENT_ID }}
-          OAUTH_GITHUB_CLIENT_SECRET: ${{ secrets.OAUTH_GITHUB_CLIENT_SECRET }}
-          OAUTH_GOOGLE_CLIENT_ID: ${{ secrets.OAUTH_GOOGLE_CLIENT_ID }}
-          OAUTH_GOOGLE_CLIENT_SECRET: ${{ secrets.OAUTH_GOOGLE_CLIENT_SECRET }}
-          EXPORT_KEY: ${{ secrets.EXPORT_KEY }}
         run: |
           case "$TARGET" in
             staging|production) ;;
@@ -83,15 +76,6 @@ jobs:
             fi
           done
           [ "$missing" = 0 ] || exit 1
-          # The Worker's own secrets are checked where they are absent, against the Worker, before the deploy.
-          if [ -n "${EXPORT_KEY:-}" ] && [ "${#EXPORT_KEY}" -lt 32 ]; then
-            echo "EXPORT_KEY of hosted-$TARGET is too short: make it with openssl rand -base64 32" >&2
-            exit 1
-          fi
-          if [ -n "${OAUTH_GOOGLE_CLIENT_ID:-}" ] && ! [[ "$OAUTH_GOOGLE_CLIENT_ID" =~ \.apps\.googleusercontent\.com$ ]]; then
-            echo "OAUTH_GOOGLE_CLIENT_ID of hosted-$TARGET is no Google web client's id (<...>.apps.googleusercontent.com)" >&2
-            exit 1
-          fi
 
       - name: Check out repository
         uses: actions/checkout@v7
@@ -225,48 +209,37 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: npx --yes "$WRANGLER" d1 migrations apply DB --remote --env="$WRANGLER_ENV"
 
-      # The secrets the environment holds go up with the new version, from a file only this job can read, written by
-      # jq from the environment's secrets (never on a command line, never printed) and deleted after. A secret the
-      # file does not name is kept, so each the environment does not hold must be one the Worker holds already. The image is built and pushed by `wrangler deploy` (Docker is on the runner), the machines
-      # moved to it at once; the custom domains are attached, their DNS records and certificates made by Cloudflare.
+      # The Worker's own secrets and client ids are on it already, set by hand, and the deploy sends none: it keeps
+      # every secret, and every plain variable wrangler.jsonc does not name (`keep_vars`). A Worker that lacks one stops
+      # the deploy before anything changes; a Worker not there yet is deployed (a first deploy), and set by hand after,
+      # which the sign-in check below says until it is. Names alone are read, never a value. The image is built and
+      # pushed by `wrangler deploy` (Docker is on the runner), the machines moved to it at once; the custom domains are
+      # attached, their DNS records and certificates made by Cloudflare.
       - name: Deploy the Worker
         working-directory: apps/hosted
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          OAUTH_GITHUB_CLIENT_ID: ${{ secrets.OAUTH_GITHUB_CLIENT_ID }}
-          OAUTH_GITHUB_CLIENT_SECRET: ${{ secrets.OAUTH_GITHUB_CLIENT_SECRET }}
-          OAUTH_GOOGLE_CLIENT_ID: ${{ secrets.OAUTH_GOOGLE_CLIENT_ID }}
-          OAUTH_GOOGLE_CLIENT_SECRET: ${{ secrets.OAUTH_GOOGLE_CLIENT_SECRET }}
-          EXPORT_KEY: ${{ secrets.EXPORT_KEY }}
         run: |
-          secrets="$(mktemp "$RUNNER_TEMP/secrets.XXXXXX.json")"
-          trap 'rm -f "$secrets"' EXIT
-          chmod 600 "$secrets"
-          jq -n '{
-            GITHUB_CLIENT_ID: $ENV.OAUTH_GITHUB_CLIENT_ID,
-            GITHUB_CLIENT_SECRET: $ENV.OAUTH_GITHUB_CLIENT_SECRET,
-            GOOGLE_CLIENT_ID: $ENV.OAUTH_GOOGLE_CLIENT_ID,
-            GOOGLE_CLIENT_SECRET: $ENV.OAUTH_GOOGLE_CLIENT_SECRET,
-            EXPORT_KEY: $ENV.EXPORT_KEY
-          } | with_entries(select((.value // "") != ""))' >"$secrets"
-          echo "Secrets going up: $(jq -r 'keys | join(", ") | if . == "" then "none" else . end' "$secrets")"
-          absent="$(jq -r '["GITHUB_CLIENT_ID", "GITHUB_CLIENT_SECRET", "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET",
-                            "EXPORT_KEY"] - keys | .[]' "$secrets")"
-          if [ -n "$absent" ]; then
-            held="$(npx --yes "$WRANGLER" secret list --name "$WORKER" --format json | jq -r '.[].name' || true)"
+          settings="$(curl -sS -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+            "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/$WORKER/settings")"
+          if jq -e '.success' <<<"$settings" >/dev/null; then
+            held="$(jq -r '.result.bindings[] | select(.type == "secret_text" or .type == "plain_text") | .name' <<<"$settings")"
             missing=0
-            for name in $absent; do
+            for name in GITHUB_CLIENT_ID GITHUB_CLIENT_SECRET GOOGLE_CLIENT_ID GOOGLE_CLIENT_SECRET EXPORT_KEY; do
               if ! grep -qx "$name" <<<"$held"; then
-                echo "$WORKER holds no $name and hosted-$TARGET none to give it: set it on the Worker, or add it" >&2
+                echo "$WORKER holds no $name: set it on the Worker (Variables and Secrets, or wrangler secret put)" >&2
                 missing=1
               fi
             done
             [ "$missing" = 0 ] || exit 1
+          elif jq -e 'any(.errors[]?; .code == 10007)' <<<"$settings" >/dev/null; then
+            echo "$WORKER is not there yet: this first deploy makes it; set its five on it after"
+          else
+            echo "Could not read $WORKER's settings: $(jq -c '.errors' <<<"$settings")" >&2
+            exit 1
           fi
-          given=()
-          [ "$(jq 'length' "$secrets")" = 0 ] || given=(--secrets-file "$secrets")
-          npx --yes "$WRANGLER" deploy --env="$WRANGLER_ENV" "${given[@]}" --containers-rollout immediate
+          npx --yes "$WRANGLER" deploy --env="$WRANGLER_ENV" --containers-rollout immediate
 
       # The new version reaches every location within moments, and a custom domain's first certificate within
       # minutes: each check is asked again, five seconds apart, for at most five minutes, until it answers what the
@@ -301,7 +274,7 @@ jobs:
             if grep -q "href=\"/signin/$provider?" <<<"$page"; then
               echo "The sign-in page offers $provider"
             else
-              echo "The sign-in page offers no $provider: is its client id among the Worker's secrets?" >&2
+              echo "The sign-in page offers no $provider: is its client id set on the Worker?" >&2
               status=1
             fi
           done

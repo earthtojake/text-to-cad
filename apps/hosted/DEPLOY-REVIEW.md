@@ -71,26 +71,26 @@ the two Vercel projects.
 
 ### GitHub environments `hosted-staging` and `hosted-production`
 
-Each environment may hold its own value for every name below; or none, where the Worker holds them, set by hand in
-the dashboard (Variables and Secrets) or with `wrangler secret put`.
+The environments hold no secret of their own: each Worker's five are set on the Worker by hand (dashboard →
+Variables and Secrets, or `wrangler secret put`) and live there alone. The deploy sends none of them.
 
-| GitHub env secret | Becomes the Worker secret | Who creates it, how |
+| On the Worker | Type | Who creates it, how |
 |---|---|---|
-| `OAUTH_GITHUB_CLIENT_ID` | `GITHUB_CLIENT_ID` | The owner: from the environment's GitHub OAuth app (cad.fun's app for production, staging.cad.fun's for staging) |
-| `OAUTH_GITHUB_CLIENT_SECRET` | `GITHUB_CLIENT_SECRET` | The owner: generate a client secret in that OAuth app |
-| `OAUTH_GOOGLE_CLIENT_ID` | `GOOGLE_CLIENT_ID` | The owner: the one Google web client's id, the same value in both environments. The workflow checks that it ends `.apps.googleusercontent.com` |
-| `OAUTH_GOOGLE_CLIENT_SECRET` | `GOOGLE_CLIENT_SECRET` | The owner: that client's secret, the same value in both |
-| `EXPORT_KEY` | `EXPORT_KEY` | The owner: `openssl rand -base64 32` (44 characters), a **different** one per environment. The workflow refuses fewer than 32 characters. Rotating it voids the export links issued in the hour before |
+| `GITHUB_CLIENT_ID` | plain variable or secret | The owner: from the environment's GitHub OAuth app (cad.fun's app for production, staging.cad.fun's for staging) |
+| `GITHUB_CLIENT_SECRET` | secret | The owner: generate a client secret in that OAuth app |
+| `GOOGLE_CLIENT_ID` | plain variable or secret | The owner: the one Google web client's id (`….apps.googleusercontent.com`), the same value on both Workers |
+| `GOOGLE_CLIENT_SECRET` | secret | The owner: that client's secret, the same value on both |
+| `EXPORT_KEY` | secret | The owner: `openssl rand -base64 32` (44 characters), a **different** one per Worker. Rotating it voids the export links issued in the hour before |
 
-- **How the secrets reach the Worker:** the workflow writes them with `jq -n '{...$ENV...}'` into a `mktemp` file under `$RUNNER_TEMP` (mode 600). It passes the file to `wrangler deploy --secrets-file`, and a `trap` deletes it on exit. They never appear on a command line or in the log.
-- **Secrets on later deploys:** a deploy adds or updates those the environment holds. A secret left out of the file is kept, not deleted (source and `--help`). One the environment does not hold must already be on the Worker (`wrangler secret list`, names only), or the deploy stops before deploying, naming it.
+- **Kept across deploys:** `wrangler deploy` keeps every secret, and `keep_vars: true` keeps the plain variables `wrangler.jsonc` does not name (the client ids).
+- **Checked before each deploy:** the Worker's bindings (`GET /workers/scripts/<worker>/settings`, names and types only) must include all five, else the deploy stops before anything changes, naming each it lacks. A Worker not there yet is a first deploy: it is deployed, the five are set after, and the sign-in check fails until they are.
 - **Removed:** `COOKIE_KEY` (decision D1).
 
 ### Worker variables and secrets per Worker
 
 | Worker | Secrets | Plain variables |
 |---|---|---|
-| `cad-fun`, `cad-fun-staging` | The five above, put by the deploy | Those in `wrangler.jsonc` (section 1). Nothing else is set by hand |
+| `cad-fun`, `cad-fun-staging` | The five above, set on the Worker by hand | Those in `wrangler.jsonc` (section 1), and the client ids where they are plain variables (`keep_vars`) |
 | `texttocad-api` | `POSTHOG_REGION`, `POSTHOG_PROJECT_KEY`, `POSTHOG_PERSONAL_KEY`, `POSTHOG_PROJECT_ID`. The owner sets them once on the Worker (`npx wrangler secret put` in `apps/api`, or dashboard → Settings → Variables and Secrets). GitHub never holds them. `/v1/health` answers 503 until all four are right, and Deploy API checks it | `CAD_HELD_RELEASES` and `CAD_NOTICES`: plain-text variables The owner sets in the dashboard only when he needs them. `keep_vars: true` keeps them across deploys |
 | `texttocad-docs` | none | none |
 
@@ -104,7 +104,7 @@ the workflow, so nothing need be on main). It runs in the GitHub environment `ho
 reviewer. Concurrency is `deploy-hosted-<input>`, without cancellation. The job timeout is 150 min, because the
 OCCT native and wasm builds take 36 and 30 min when their caches are cold.
 
-1. **Check the settings.** The input must be valid, and the two Cloudflare secrets must be present. An `EXPORT_KEY` the environment holds must be at least 32 characters, and a Google client id must have the right form. (A Worker secret the environment does not hold is checked against the Worker in step 14.)
+1. **Check the settings.** The input must be valid, and the two Cloudflare secrets must be present. (The Worker's own five are checked against the Worker in step 14.)
 2. **Check out** the repo, without persisting credentials.
 3. **Set up dependencies** (`setup-deps`): Python 3.14 and `uv sync`; npm workspaces core, ui, web and hosted; apt packages `libgl1-mesa-dri` and `fonts-dejavu-core`.
 4. **Read the environment's names from `wrangler.jsonc`.** It parses the file with TypeScript's JSONC reader and writes `WRANGLER_ENV`, `WORKER`, `ORIGIN`, `MCP_ORIGIN`, `DATABASE`, `KV_TITLE`, `FILES_BUCKET` and `SHARES_BUCKET` to `GITHUB_ENV`. It fails if the custom domains are not exactly the two origins' hosts. Run locally for both environments, it gives the names section 1 lists.
@@ -121,10 +121,9 @@ OCCT native and wasm builds take 36 and 30 min when their caches are cold.
     - **R2:** `r2 bucket info <bucket>` for FILES and SHARES, then `r2 bucket create` for any that is missing.
     - **Lifecycle:** `r2 bucket lifecycle set <FILES> --file files-lifecycle.json --force`.
 13. **Apply the migrations:** `wrangler d1 migrations apply DB --remote --env=<"" | staging>`. In CI it does not prompt, and it takes a backup before applying.
-14. **Deploy:** each of the five Worker secrets the environment does not hold must be among the Worker's (`wrangler secret list --name <worker>`), else it stops here. Then `wrangler deploy --env=<"" | staging> [--secrets-file <tmp>] --containers-rollout immediate`, the file passed only when it holds any. This one command:
+14. **Deploy:** the Worker must hold its five (above), unless it is not there yet. Then `wrangler deploy --env=<"" | staging> --containers-rollout immediate`, sending no secret. This one command:
     - builds and pushes the image;
     - uploads the Worker and its assets;
-    - sets the secrets;
     - attaches the custom domains;
     - sets the cron.
 15. **Smoke checks**, each retried every 5 s for up to 5 min to allow for the first certificate:
@@ -241,9 +240,9 @@ Containers Edit, and scope its zones to exactly `cad.fun` and `texttocad.dev`.
    - GitHub: the production app's callback is `https://cad.fun/signin/github/callback`; the staging app's is `https://staging.cad.fun/signin/github/callback`.
    - Google web client: the redirect URIs are both origins' `/signin/google/callback`; the authorized domain is `cad.fun`; the privacy policy link is `https://cad.fun/privacy`.
 6. **Generate the secrets.** Run `openssl rand -base64 32` twice, one value per environment, for `EXPORT_KEY`. Generate a client secret in each GitHub OAuth app, and copy the Google client secret.
-7. **Fill in the environments:**
-   - `hosted-staging`: the five secrets, staging's values.
-   - `hosted-production`: the five secrets, production's values. Keep its required reviewer.
+7. **The environments and the Workers:**
+   - `hosted-staging`: no secrets; the five go on the Worker `cad-fun-staging` (table above).
+   - `hosted-production`: no secrets; the five go on `cad-fun` after its first deploy. Keep its required reviewer.
 8. **Deploy staging:** `gh workflow run deploy-hosted.yml --ref main -f environment=staging`, or push any commit to `deploy/hosted-staging` (`deploy/hosted-production` likewise), which needs nothing on main. Then:
    - sign in on `https://staging.cad.fun/signin` with GitHub, Google and an email code;
    - push a file with `cad`, with `CAD_REMOTE_URL` or the `remote` setting pointing at staging;
@@ -309,7 +308,7 @@ Containers Edit, and scope its zones to exactly `cad.fun` and `texttocad.dev`.
   - Docs already has previews.
   - Only custom domains in config were added, matching the hosted shape.
 - **D11. Wrangler stays at 4.167.0**, the repo's existing pin, rather than 4.171.0 from 2026-12-03. The code paths compared are identical.
-- **D12. Google's client is the same in both environments.** The workflow takes the same `OAUTH_GOOGLE_*` names in each environment, so you enter the same values twice.
+- **D12. Google's client is the same in both environments.** Both Workers hold the same `GOOGLE_CLIENT_*` values, entered once on each.
 
 ---
 

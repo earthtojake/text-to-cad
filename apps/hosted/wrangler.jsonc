@@ -9,8 +9,10 @@
 // the machine's image is built from builder/Dockerfile and pushed by `wrangler deploy`. The tests run every binding
 // locally and need none of them.
 //
-// Secrets, never written here, put by the deploy from its GitHub environment's: GITHUB_CLIENT_ID,
-// GITHUB_CLIENT_SECRET, GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, EXPORT_KEY.
+// Set on each Worker by hand, never written here nor held by the deploy (dashboard, Variables and Secrets, or
+// `wrangler secret put`): GITHUB_CLIENT_SECRET, GOOGLE_CLIENT_SECRET and EXPORT_KEY, secrets; GITHUB_CLIENT_ID and
+// GOOGLE_CLIENT_ID, secrets or plain variables (an OAuth client's id is no secret), which every deploy keeps
+// (`keep_vars`, of both environments).
 {
   "name": "cad-fun",
   "main": "src/worker.ts",
@@ -96,6 +98,7 @@
   ],
   // Daily: the pack sweep, the account-deletion sweep, export rows past a day.
   "triggers": { "crons": ["17 4 * * *"] },
+  "keep_vars": true,
 
   // The service's two origins (the authorization server's issuer, and the MCP server's), and the free tier's limits.
   // A limit that is no positive number is the default.
