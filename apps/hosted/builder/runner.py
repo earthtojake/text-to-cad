@@ -1,0 +1,510 @@
+"""The machine's runner: the one process of an account's machine the service speaks to (docs/design/hosted.md, "The
+machine"). Standard library only: it runs `cad` (the image's one environment) and never imports it.
+
+    python runner.py [--port 8080] [--work /work] [--python PYTHON]
+
+Routes, one run at a time (the account's object never sends two; a second is `409 busy`):
+
+- `GET /health`: `{"ok": true, "busy": bool}`.
+- `POST /run`: a tar, `request.json` first (`{"module": "<name>", "seconds", "max_bytes"}`), then each file placed,
+  at `in/<name>`. The working folder is emptied and the files written into it at their names; the module runs as
+  `cad run <name>` runs it, in this environment (`python -P -m cad._internal.program <name>`), its models' reports
+  read from the library's sink (`CAD_REPORTS`), never from its output. Answers a tar: `report.json`, then each file
+  the run wrote or changed of a document's kind, at `out/<name>`.
+- `POST /verb`: the same tar, `request.json` holding `{"argv": [...], "seconds", "max_bytes"}`: `cad ARGV` (inspect,
+  snapshot, dfm or export) in the working folder. Answers `report.json` (the command's exit, output and JSON), then
+  every file it wrote or changed, at `out/<name>`.
+- `POST /stop`: the run going now, stopped as its cap stops it.
+
+A run is stopped `seconds` after it starts: SIGTERM to the program and every process the runs started (each carries this
+runner's mark in its environment, so the engine's workers and readers go too), then SIGKILL 5 s later.
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import io
+import json
+import os
+import re
+import resource
+import secrets
+import shutil
+import signal
+import stat
+import subprocess
+import sys
+import tarfile
+import tempfile
+import threading
+import time
+import tomllib
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path, PurePosixPath
+from typing import Any
+
+# The kinds of file a build keeps: a document's (`.xbf`, STEP, STL, 3MF, GLB, DXF). Anything else it writes is left
+# out, by name.
+DOCUMENT_SUFFIXES = {".xbf": "xbf", ".step": "step", ".stp": "step", ".stl": "stl", ".3mf": "3mf", ".glb": "glb",
+                     ".dxf": "dxf"}
+# The verbs a read runs.
+VERBS = ("inspect", "snapshot", "dfm", "export")
+# How long a stopped run has between SIGTERM and SIGKILL.
+KILL_GRACE_SECONDS = 5.0
+# How much of a run's output its report keeps: the last characters of each.
+OUTPUT_CHARACTERS = 20_000
+# The longest request a run takes (its placed files, 256 MiB, and their headers).
+MAX_REQUEST_BYTES = 300 * 1024 * 1024
+# The environment's mark on every process a run starts.
+MARK = "CAD_RUNNER_RUN"
+# A PEP 723 block (the reference expression of the specification).
+PEP723 = re.compile(r"(?m)^# /// (?P<type>[a-zA-Z0-9-]+)$\s(?P<content>(^#(| .*)$\s)+)^# ///$")
+
+
+class Refused(Exception):
+    """A request the runner does not take: `400` with its reason."""
+
+
+class Runner:
+    """The working folder, the run going (one at a time), and how a run is started and stopped."""
+
+    def __init__(self, work: Path, python: str, scratch: Path) -> None:
+        self.work = work
+        self.python = python
+        self.scratch = scratch
+        self.lock = threading.Lock()
+        self.process: subprocess.Popen[bytes] | None = None
+        # Every process a run starts carries this mark, the runner's own: an engine's worker a run started serves the
+        # next runs of its script too, so stopping one run stops every process any run left.
+        self.mark = secrets.token_hex(16)
+        self.stopped = False
+        self.stopping = threading.Lock()
+
+    # ---- a request's files ------------------------------------------------------------------------
+
+    def place(self, body: bytes) -> dict[str, Any]:
+        """The request's `request.json`, its files written into the emptied working folder: their digests by name."""
+        try:
+            archive = tarfile.open(fileobj=io.BytesIO(body), mode="r:")
+        except tarfile.TarError as error:
+            raise Refused(f"the body is a tar: {error}") from None
+        with archive:
+            members = archive.getmembers()
+            if not members or members[0].name != "request.json" or not members[0].isfile():
+                raise Refused("a request's tar holds request.json first")
+            try:
+                request = json.loads(archive.extractfile(members[0]).read())  # type: ignore[union-attr]
+            except ValueError:
+                request = None
+            if not isinstance(request, dict):
+                raise Refused("request.json is an object")
+            self.clear()
+            placed: dict[str, str] = {}
+            for member in members[1:]:
+                name = member.name.removeprefix("in/")
+                if not member.isfile() or member.name == name or not safe(name):
+                    raise Refused(f"each file placed is a regular file at in/<a relative name>, not {member.name!r}")
+                target = self.work / name
+                target.parent.mkdir(parents=True, exist_ok=True)
+                digest = hashlib.sha256()
+                with archive.extractfile(member) as source, open(target, "wb") as out:  # type: ignore[union-attr]
+                    for chunk in iter(lambda: source.read(1 << 20), b""):
+                        digest.update(chunk)
+                        out.write(chunk)
+                placed[name] = digest.hexdigest()
+        request["placed"] = placed
+        return request
+
+    def clear(self) -> None:
+        """The working folder, emptied: a run sees only what its request places."""
+        self.work.mkdir(parents=True, exist_ok=True)
+        for entry in self.work.iterdir():
+            if entry.is_dir() and not entry.is_symlink():
+                shutil.rmtree(entry)
+            else:
+                entry.unlink()
+
+    def written(self, placed: dict[str, str], documents_only: bool) -> tuple[list[dict[str, Any]], list[dict[str, str]]]:
+        """Every regular file under the working folder the run wrote or changed (by digest against what was placed):
+        those it keeps, and those it leaves out (a build keeps a document's kinds alone)."""
+        kept: list[dict[str, Any]] = []
+        left: list[dict[str, str]] = []
+        for folder, dirs, files in os.walk(self.work):
+            dirs.sort()
+            for file in sorted(files):
+                path = Path(folder) / file
+                name = path.relative_to(self.work).as_posix()
+                info = os.lstat(path)
+                if not stat.S_ISREG(info.st_mode):
+                    if not stat.S_ISDIR(info.st_mode):
+                        left.append({"name": name, "reason": "kind"})
+                    continue
+                digest = sha256_file(path)
+                if placed.get(name) == digest:
+                    continue
+                kind = DOCUMENT_SUFFIXES.get(PurePosixPath(name).suffix.lower())
+                if documents_only and kind is None:
+                    left.append({"name": name, "reason": "kind"})
+                    continue
+                if documents_only and not safe(name):
+                    left.append({"name": name, "reason": "name"})
+                    continue
+                kept.append({"name": name, "kind": kind, "bytes": info.st_size, "sha256": digest})
+        return kept, left
+
+    # ---- running ----------------------------------------------------------------------------------
+
+    def execute(self, command: list[str], seconds: float) -> dict[str, Any]:
+        """`command` in the working folder, stopped past `seconds`: its exit (None where it was stopped), its output's
+        last characters, its time, and why it stopped where it did not end by itself."""
+        self.stopped = False
+        self.scratch.mkdir(parents=True, exist_ok=True)
+        reports = self.scratch / "reports.jsonl"
+        reports.unlink(missing_ok=True)
+        env = {**os.environ, MARK: self.mark, "CAD_REPORTS": str(reports), "PYTHONDONTWRITEBYTECODE": "1",
+               "CAD_TELEMETRY": "0", "CAD_UPDATE_CHECK": "0", "PYTHONUNBUFFERED": "1"}
+        with tempfile.TemporaryFile(dir=self.scratch) as out, tempfile.TemporaryFile(dir=self.scratch) as err:
+            started = time.monotonic()
+            self.process = subprocess.Popen(command, cwd=self.work, env=env, stdin=subprocess.DEVNULL, stdout=out,
+                                            stderr=err, start_new_session=True)
+            why = None
+            try:
+                self.process.wait(timeout=seconds)
+            except subprocess.TimeoutExpired:
+                why = "timeout"
+                self.stop()
+            with self.stopping:  # a stop asked meanwhile ends with every process it stops
+                pass
+            if self.stopped and why is None:
+                why = "cancelled"
+            exit_code = self.process.returncode
+            self.process = None
+            elapsed = time.monotonic() - started
+            said = [self.neutral(tail(stream)) for stream in (out, err)]
+        found = []
+        if reports.exists():
+            for line in reports.read_text(encoding="utf-8").splitlines():
+                try:
+                    found.append(json.loads(line))
+                except ValueError:
+                    continue
+        return {"exit": None if why else exit_code, "seconds": round(elapsed, 3), "stdout": said[0], "stderr": said[1],
+                "stopped": why, "reports": found}
+
+    def stop(self) -> bool:
+        """The run going now stopped, and every process a run started (the engine's warm workers with it): SIGTERM,
+        then SIGKILL after KILL_GRACE_SECONDS. Whether there was one."""
+        with self.stopping:
+            process = self.process
+            if process is None:
+                return False
+            self.stopped = True
+            self.signal(process, signal.SIGTERM)
+            until = time.monotonic() + KILL_GRACE_SECONDS
+            while time.monotonic() < until and (process.poll() is None or self.marked()):
+                time.sleep(0.05)
+            self.signal(process, signal.SIGKILL)
+            process.wait()
+            return True
+
+    def signal(self, process: subprocess.Popen[bytes], number: int) -> None:
+        try:
+            os.killpg(process.pid, number)
+        except (ProcessLookupError, PermissionError):
+            pass
+        for pid in self.marked():
+            try:
+                os.kill(pid, number)
+            except (ProcessLookupError, PermissionError):
+                pass
+
+    def marked(self) -> list[int]:
+        """The processes the runs started that still run, wherever they went (an engine's worker leaves the run's
+        session): each carries the runner's mark in its environment. Linux's /proc says it; elsewhere, none."""
+        needle = f"{MARK}={self.mark}".encode()
+        found = []
+        for entry in Path("/proc").glob("[0-9]*"):
+            pid = int(entry.name)
+            if pid == os.getpid():
+                continue
+            try:
+                if needle in (entry / "environ").read_bytes().split(b"\0"):
+                    status = (entry / "stat").read_text()
+                    if status[status.rfind(")") + 2:][:1] != "Z":
+                        found.append(pid)
+            except OSError:
+                continue
+        return found
+
+    def neutral(self, text: str) -> str:
+        """A run's words without the working folder's place on this machine: its files by their names."""
+        return text.replace(f"{self.work}{os.sep}", "")
+
+    # ---- a build ----------------------------------------------------------------------------------
+
+    def run(self, request: dict[str, Any]) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+        module = request.get("module")
+        placed = request["placed"]
+        if not isinstance(module, str) or module not in placed or not module.endswith(".py"):
+            raise Refused("request.json names the module, one of the files placed")
+        asked = header_packages((self.work / module).read_text(encoding="utf-8", errors="replace"))
+        if asked:
+            return failed(f"{module}'s header asks for {', '.join(asked)}: this machine has no network and installs "
+                          "nothing; a module uses cad and the packages its kernel brings alone"), []
+        ran = self.execute([self.python, "-P", "-m", "cad._internal.program", module], seconds_of(request))
+        outputs, left_out = self.written(placed, documents_only=True)
+        report: dict[str, Any] = {
+            "exit": ran["exit"], "seconds": ran["seconds"],
+            "warm": bool(ran["reports"]) and ran["reports"][0].get("fresh") is False,
+            "models": [self.model(found) for found in ran["reports"]],
+            "outputs": outputs, "left_out": left_out, "stdout": ran["stdout"], "stderr": ran["stderr"],
+            "error": None, "missing": [],
+        }
+        if ran["stopped"] == "timeout":
+            report["error"] = {"reason": "timeout", "message": f"the build ran past its {seconds_of(request):g} s"}
+        elif ran["stopped"]:
+            report["error"] = {"reason": "cancelled", "message": "the build was stopped"}
+        elif ran["exit"] != 0:
+            report["error"] = {"reason": "failed", "message": f"{module} exited {ran['exit']}"}
+            report["missing"] = self.missing([ran["stderr"]] + [model["error"]["message"] for model in report["models"]
+                                                                if model["error"]])
+        if ran["stopped"]:
+            report["outputs"] = outputs = []
+        total = sum(output["bytes"] for output in outputs)
+        if total > int(request.get("max_bytes") or 0) > 0:
+            report["error"] = {"reason": "too_large", "message": f"the build wrote {total} bytes of documents; a build "
+                               f"keeps at most {request['max_bytes']}"}
+            report["outputs"] = outputs = []
+        return report, outputs
+
+    def model(self, found: dict[str, Any]) -> dict[str, Any]:
+        """A model's report as a build's result says it."""
+        said = self.neutral(str(found.get("said") or "")).splitlines()
+        delta = found.get("delta") or {}
+        now = {name: (delta.get(name) or {}).get("now") for name in ("parts", "bounds", "joints", "sequences", "warnings")}
+        changed = any("was" in (delta.get(name) or {}) for name in now) or bool((delta.get("changed") or {}).get("parts"))
+        loaded = (found.get("memo") or {}).get("bodies_loaded")
+        closure = found.get("closure") or {}
+        sources = [self.named(path) for path, *_ in closure.get("modules") or []]
+        # An input's row names its path second (a file read whole), else third (a part of one, by its reader).
+        sources += [self.named(row[1] if row[0] in ("file", "read") else row[2])
+                    for row in closure.get("inputs") or [] if isinstance(row, list) and len(row) > 2 - (row[0] in ("file", "read"))]
+        xbf = (found.get("source") or {}).get("xbf")
+        return {
+            "model": found.get("model"),
+            "ok": bool(found.get("ok")),
+            "state": "failed" if not found.get("ok") else "cached" if loaded else "built",
+            "line": said[0] if said else "",
+            "summary": {"parts": now["parts"] if now["parts"] is not None else found.get("parts"),
+                        "bounds_mm": now["bounds"], "joints": now["joints"], "sequences": now["sequences"],
+                        "warnings": now["warnings"]} if found.get("ok") else None,
+            "delta": next((line.strip() for line in said[1:2] if changed), None),
+            "xbf": self.named(xbf) if xbf else None,
+            "files": [name for name in (self.named(path) for path in (found.get("files") or {})) if name],
+            "sources": sorted({name for name in sources if name}),
+            "error": None if found.get("ok") else self.error(found),
+        }
+
+    def error(self, found: dict[str, Any]) -> dict[str, Any]:
+        """A failed model's error: its message, its type, its frames, and the kernel's call that refused."""
+        text = self.neutral(str(found.get("error") or "failed"))
+        frames = [{"file": file, "line": int(line), "function": function}
+                  for file, line, function in re.findall(r'File "([^"]+)", line (\d+), in (\S+)', text)]
+        last = text.strip().splitlines()[-1] if text.strip() else ""
+        kind, _, message = last.partition(": ")
+        kind = kind.rsplit(".", 1)[-1]
+        message = (message or last).removeprefix(f"{kind}: ")
+        return {"message": message, "type": kind, "frames": frames, "kernel_call": found.get("failedAt")}
+
+    def named(self, path: Any) -> str | None:
+        """A path's name under the working folder; None for one outside it."""
+        try:
+            return Path(self.work, str(path)).resolve().relative_to(self.work.resolve()).as_posix()
+        except (ValueError, OSError):
+            return None
+
+    def missing(self, texts: list[str]) -> list[str]:
+        """The files of the working folder a failed run's words name that are not there: an account's file the
+        build did not place."""
+        found = set()
+        for text in texts:
+            for path in re.findall(r"No such file or directory: '([^']+)'", text) + re.findall(
+                    r"(?:file|read) '?([\w./-]+\.\w+)'?", text):
+                name = self.named(self.work / path)
+                if name and safe(name) and not (self.work / name).exists():
+                    found.add(name)
+        return sorted(found)
+
+    # ---- a read -----------------------------------------------------------------------------------
+
+    def verb(self, request: dict[str, Any]) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+        argv = request.get("argv")
+        if not isinstance(argv, list) or not argv or not all(isinstance(word, str) for word in argv) \
+                or argv[0] not in VERBS:
+            raise Refused(f"request.json's argv is a command's words, after cad: one of {', '.join(VERBS)}")
+        ran = self.execute([self.python, "-P", "-m", "cad._cli", *argv], seconds_of(request))
+        outputs, _ = self.written(request["placed"], documents_only=False)
+        try:
+            answer = json.loads(ran["stdout"]) if ran["stdout"].strip() else None
+        except ValueError:
+            answer = None
+        report: dict[str, Any] = {"exit": ran["exit"], "seconds": ran["seconds"], "stdout": ran["stdout"],
+                                  "stderr": ran["stderr"], "json": answer, "outputs": outputs, "error": None}
+        if ran["stopped"]:
+            report["error"] = {"reason": ran["stopped"], "message": f"cad {argv[0]} ran past its "
+                               f"{seconds_of(request):g} s" if ran["stopped"] == "timeout" else "the read was stopped"}
+            report["outputs"] = outputs = []
+        total = sum(output["bytes"] for output in outputs)
+        if total > int(request.get("max_bytes") or 0) > 0:
+            report["error"] = {"reason": "too_large", "message": f"cad {argv[0]} wrote {total} bytes; a read keeps at "
+                               f"most {request['max_bytes']}"}
+            report["outputs"] = outputs = []
+        return report, outputs
+
+    def answer(self, report: dict[str, Any], outputs: list[dict[str, Any]]) -> bytes:
+        """`report.json`, then each output at `out/<name>`, as a tar."""
+        buffer = io.BytesIO()
+        with tarfile.open(fileobj=buffer, mode="w", format=tarfile.PAX_FORMAT) as archive:
+            data = json.dumps(report).encode()
+            info = tarfile.TarInfo("report.json")
+            info.size = len(data)
+            archive.addfile(info, io.BytesIO(data))
+            for output in outputs:
+                path = self.work / output["name"]
+                info = tarfile.TarInfo(f"out/{output['name']}")
+                info.size = path.stat().st_size
+                with open(path, "rb") as file:
+                    archive.addfile(info, file)
+        return buffer.getvalue()
+
+
+def failed(message: str) -> dict[str, Any]:
+    """A build refused before it ran."""
+    return {"exit": None, "seconds": 0, "warm": False, "models": [], "outputs": [], "left_out": [], "stdout": "",
+            "stderr": "", "error": {"reason": "failed", "message": message}, "missing": []}
+
+
+def header_packages(code: str) -> list[str]:
+    """The packages a module's PEP 723 header asks for, but cad itself."""
+    for block in PEP723.finditer(code):
+        if block.group("type") != "script":
+            continue
+        content = "".join(line[2:] if line.startswith("# ") else line[1:]
+                          for line in block.group("content").splitlines(keepends=True))
+        try:
+            dependencies = tomllib.loads(content).get("dependencies") or []
+        except tomllib.TOMLDecodeError:
+            return ["a header that is not TOML"]
+        asked = []
+        for requirement in dependencies:
+            name = re.match(r"\s*([A-Za-z0-9][A-Za-z0-9._-]*)", str(requirement))
+            if not name or re.sub(r"[-_.]+", "-", name.group(1)).lower() != "cad":
+                asked.append(str(requirement))
+        return asked
+    return []
+
+
+def safe(name: str) -> bool:
+    """A relative `/`-separated name with no empty, `.` or `..` segment, none hidden."""
+    parts = name.split("/")
+    return bool(name) and not name.startswith("/") and "\\" not in name and "\0" not in name \
+        and all(part and not part.startswith(".") for part in parts)
+
+
+def seconds_of(request: dict[str, Any]) -> float:
+    seconds = request.get("seconds")
+    return float(seconds) if isinstance(seconds, (int, float)) and seconds > 0 else 300.0
+
+
+def sha256_file(path: Path) -> str:
+    digest = hashlib.sha256()
+    with open(path, "rb") as file:
+        for chunk in iter(lambda: file.read(1 << 20), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def tail(stream: Any) -> str:
+    """The last OUTPUT_CHARACTERS of an output kept in a file."""
+    stream.seek(0, os.SEEK_END)
+    size = stream.tell()
+    stream.seek(max(0, size - OUTPUT_CHARACTERS * 4))
+    return stream.read().decode("utf-8", errors="replace")[-OUTPUT_CHARACTERS:]
+
+
+def handler(runner: Runner) -> type[BaseHTTPRequestHandler]:
+    class Handler(BaseHTTPRequestHandler):
+        protocol_version = "HTTP/1.1"
+
+        def log_message(self, format: str, *args: Any) -> None:  # noqa: A002 -- the base class's name
+            pass
+
+        def send(self, status: int, body: bytes, kind: str = "application/json") -> None:
+            self.send_response(status)
+            self.send_header("Content-Type", kind)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def refuse(self, status: int, error: str, hint: str) -> None:
+            self.send(status, json.dumps({"error": error, "hint": hint}).encode())
+
+        def do_GET(self) -> None:  # noqa: N802 -- http.server's name
+            if self.path == "/health":
+                self.send(200, json.dumps({"ok": True, "busy": runner.lock.locked()}).encode())
+            else:
+                self.refuse(404, "not_found", f"Nothing is at {self.path}.")
+
+        def do_POST(self) -> None:  # noqa: N802 -- http.server's name
+            if self.path == "/stop":
+                self.send(200, json.dumps({"stopped": runner.stop()}).encode())
+                return
+            if self.path not in ("/run", "/verb"):
+                self.refuse(404, "not_found", f"Nothing is at {self.path}.")
+                return
+            length = self.headers.get("Content-Length")
+            if length is None or not length.isdigit() or int(length) > MAX_REQUEST_BYTES:
+                self.refuse(411, "length_required", f"Send the tar with Content-Length, {MAX_REQUEST_BYTES} at most.")
+                return
+            body = self.rfile.read(int(length))
+            if not runner.lock.acquire(blocking=False):
+                self.refuse(409, "busy", "A run is going: one at a time.")
+                return
+            try:
+                request = runner.place(body)
+                report, outputs = runner.run(request) if self.path == "/run" else runner.verb(request)
+                self.send(200, runner.answer(report, outputs), "application/x-tar")
+            except Refused as refusal:
+                self.refuse(400, "bad_request", str(refusal))
+            finally:
+                runner.lock.release()
+
+    return Handler
+
+
+def main(argv: list[str] | None = None) -> None:
+    parser = argparse.ArgumentParser(description="The machine's runner: builds and reads, one at a time.")
+    parser.add_argument("--host", default="0.0.0.0")
+    parser.add_argument("--port", type=int, default=8080, help="0 for any free port, said on the first line")
+    parser.add_argument("--work", type=Path, default=Path("/work"), help="the working folder a run sees")
+    parser.add_argument("--scratch", type=Path, default=None, help="the runner's own files (default: a temporary folder)")
+    parser.add_argument("--python", default=sys.executable, help="the Python cad is installed in")
+    parser.add_argument("--max-processes", type=int, default=0, help="RLIMIT_NPROC for the runs (0: unchanged)")
+    parser.add_argument("--max-file-bytes", type=int, default=0, help="RLIMIT_FSIZE for the runs (0: unchanged)")
+    args = parser.parse_args(argv)
+    for limit, value in ((resource.RLIMIT_NPROC, args.max_processes), (resource.RLIMIT_FSIZE, args.max_file_bytes)):
+        if value > 0:
+            resource.setrlimit(limit, (value, value))
+    scratch = args.scratch or Path(tempfile.mkdtemp(prefix="cad-runner-"))
+    runner = Runner(args.work.resolve(), args.python, scratch)
+    server = ThreadingHTTPServer((args.host, args.port), handler(runner))
+    print(f"listening on {server.server_address[1]}", flush=True)
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+
+
+if __name__ == "__main__":
+    main()

@@ -55,7 +55,7 @@ FLAGS = ("core_js", "web_ui", "web_client", "web_viewer", "mcp", "docs", "packag
 # Windows, and on the floor), the integrations' (fea, bpy, kicad) and the skills'.
 # Wherever one runs, libcad_build runs first.
 CAD_OCCT_CONSUMERS = ("libcad", "packaging", "web_viewer", "installer", "packages", "floor", "fea", "bpy", "kicad",
-                      "skills")
+                      "skills", "hosted")
 # How many jobs the packages' suites are split over when they run whole (CAD_TEST_SHARD); a
 # narrowed selection runs in one. Windows starts every process slower, so it takes one more.
 SHARDS = {"linux": 2, "windows": 3}
@@ -116,9 +116,9 @@ PACKAGES = ("packages/cad/**", "packages/aliases/**", "scripts/bundle/**")
 # with a tool installed as a person has it (netgen and CalculiX, KiCad, Blender). Those three are
 # minutes together and never the longest job, so every package change
 # runs them: a list of the modules each one reaches was the table's most intricate part, and
-# the one a new import silently outgrew.
+# the one a new import silently outgrew. The hosted service's machine runs them too: its runner's tests build on them.
 PACKAGE_CONSUMERS = select(
-    flags=["packaging", "web_viewer", "fea", "kicad", "bpy"],
+    flags=["packaging", "web_viewer", "fea", "kicad", "bpy", "hosted"],
     packages=[PACKAGES_SUITE], policy=[POLICY_SUITE], skills=[SKILL_SUITES],
 )
 
@@ -216,9 +216,9 @@ RULES: tuple[Rule, ...] = (
     Rule(("apps/api/**",), NOTHING),  # its tests need no install: static runs them on every change
     Rule(("apps/share/**",), NOTHING),  # likewise the share service's
     # The hosted service: its tests in workerd, which hold its names to the share service's table of them and read
-    # the earlier share links that service's Worker writes, its zips held to that Worker's.
+    # the earlier share links that service's Worker writes, its zips held to that Worker's; and its machine's runner's.
     Rule(("apps/hosted/**", "scripts/test/test-hosted.sh", "apps/share/src/share-names.json",
-          "apps/share/src/worker.mjs"), select(flags=["hosted"])),
+          "apps/share/src/worker.mjs", "tests/python/hosted/**"), select(flags=["hosted"])),
     # ...and its copy of the verb tools' catalogue, held to the commands' parsers by the catalogue's own test.
     Rule(("apps/hosted/src/mcp/tools.generated.json",),
          select(packages=[f"{PACKAGES_SUITE}/cad/mcp/test_catalog.py"])),

@@ -37,6 +37,7 @@ src/legacy/share.ts         # the share service's links, read and deleted until 
 src/sweep.ts                # the daily sweep
 src/mcp/tools.generated.json  # the verb tools' catalogue, generated: never edited by hand
 src/objects/                # the Durable Objects: Account, Builder
+builder/                    # the machine's image (Dockerfile) and its runner (runner.py, the standard library alone)
 test/                       # Vitest in workerd; browser.ts and computer.ts drive the Worker as a browser and as cad,
                             # hosted.ts calls its routes as a test caller and packs files as cad does
 ```
@@ -45,6 +46,7 @@ test/                       # Vitest in workerd; browser.ts and computer.ts driv
 npm ci                                   # at the root: the workspaces, this one among them
 npm --prefix apps/hosted test            # or scripts/test/test-hosted.sh, the type check first (CI's hosted job)
 npm --prefix apps/hosted run typecheck
+scripts/test/test-hosted.sh              # both, then the machine's runner's tests (uv sync, libcad's native library)
 ```
 
 Nothing here deploys, and no test reaches Cloudflare: every binding runs locally in workerd.

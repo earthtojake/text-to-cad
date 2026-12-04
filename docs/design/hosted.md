@@ -157,6 +157,35 @@ Daily (the cron trigger, `src/sweep.ts`, the Worker's `scheduled` handler):
 - Every object under `a/<account>/` of an account D1 no longer holds (an account is deleted at once in D1).
 - The rows of exports made over a day ago.
 
+## The machine
+
+An account's builds and reads run on its machine: one container, the `Builder` (`apps/hosted/builder/`), that holds
+no credential and reaches no network. Its image (`Dockerfile`) is Python 3.14 with cad's wheel of the commit for
+Linux x86_64 and the integrations a build and a read use (`cad[build123d,trimesh]`), the runner, an unprivileged
+user, the working folder `/work` and the library's cache `/cache` on the instance's disk (kept while the machine is
+awake), and `/etc/nsswitch.conf` resolving names from the hosts file alone, so a lookup fails at once. The wheel is
+put beside the Dockerfile, in `wheels/`, by the deploy.
+
+**The runner** (`runner.py`, the standard library alone) listens on port 8080 and runs one request at a time (a
+second is `409 busy`). Each request is a tar, `request.json` first, then each file to place at `in/<name>`; each
+answer a tar, `report.json` first, then each file it keeps at `out/<name>`.
+
+| Route | Request | Answer |
+|---|---|---|
+| `GET /health` | | `{"ok": true, "busy"}` |
+| `POST /run` | `{"module", "seconds", "max_bytes"}` and the files | The module run as `cad run <name>` runs it, in the image's one environment (`python -P -m cad._internal.program <name>`), in the working folder emptied and holding the files placed alone. `report.json`: `exit`, `seconds`, `warm`, each model's report (`model`, `ok`, `state` `built`, `cached` or `failed`, its run `line`, `summary`, `delta`, `xbf`, the `files` it wrote, the `sources` its build record names and its `error`: message, type, frames and the kernel's call), the `outputs` (each file of a document's kind the run wrote or changed, by digest against what was placed), `left_out` (any other file, by name), the last 20,000 characters of `stdout` and `stderr`, `error` (`timeout`, `cancelled`, `failed`, `too_large`) and the files a failed run's words name that were not placed (`missing`) |
+| `POST /verb` | `{"argv", "seconds", "max_bytes"}` and the files | `cad ARGV` (`inspect`, `snapshot`, `dfm` or `export` alone) in the working folder: `exit`, `seconds`, `stdout`, `stderr`, its `json`, `outputs` (every file it wrote or changed), `error` |
+| `POST /stop` | | The run going stopped: `{"stopped"}` |
+
+The models' reports are read from the library's sink, never from the run's output: a program's call writes each,
+as a JSON line, to the file `CAD_REPORTS` names (`cad._engine.said.sink`). A module's PEP 723 header that asks
+for any package but cad is refused before anything runs, in one line: the machine installs nothing. The answers
+name every file by its name, never by the working folder's place. A run stops past `seconds`, and at `/stop`:
+SIGTERM to its program and to every process any run started (each carries the runner's mark in its environment, so
+the engine's workers and readers go too, the warm ones with them), SIGKILL 5 s later. Documents past `max_bytes`
+together are refused whole (`too_large`), none sent; a stopped run sends none. The image sets a run's processes to
+512 and its files to 2 GiB each.
+
 ## Signing in, sessions and tokens
 
 `src/auth/` and `src/pages/`. Every secret the service hands out (a session, a code, a token) is random and kept
@@ -248,7 +277,7 @@ tier's `FREE_BUILDER_SECONDS` (18000), `FREE_STORED_BYTES` (1 GiB), `BUILD_SECON
 ## Tests
 
 `npm --prefix apps/hosted test` (and `scripts/test/test-hosted.sh`, the type check first, which CI's `hosted` job
-runs) runs Vitest in workerd through `@cloudflare/vitest-plugin`: every binding local and in memory, no account,
+runs, then the runner's tests below) runs Vitest in workerd through `@cloudflare/vitest-plugin`: every binding local and in memory, no account,
 network or container, the migrations applied before each file. Tests call the router, with their own routes or the
 Worker's, and a test-only authenticator that reads `Cad-Test-Account: <account> [<scope> ...]` or
 `Cad-Test-Session: <account>` (`test/auth.ts`); the Worker never reads those headers. The sign-in tests drive the
@@ -258,6 +287,10 @@ writes, through the test-only service `TEST_MAILBOX` (`vitest.config.ts`). GitHu
 secrets there are placeholders. The earlier share service's links are written in the tests by that service's own
 Worker (`apps/share/src/worker.mjs`) into the bucket this one reads, and every legacy answer and zip is held to the
 one that service gives.
+
+The runner's tests (`tests/python/hosted/test_runner.py`) start it as the machine does, a process of its own on a
+port, on this checkout's `cad`, its working folder and the engine's folders in a temporary folder: real builds and
+reads, a cap and a stop, no container. The image itself is built only by the deploy.
 
 ## The account on a computer
 
@@ -273,8 +306,8 @@ keychain in memory.
 - The daily sweep of expired sessions, tokens and the provider's expired grants; remembering an app's consent
   (`COOKIE_KEY`); files and shares on `/account`, and deleting the account there.
 - The documents' and shares' pages (`/d/<id>`, `/s/<id>`), and `POST /v1/clone`.
-- The machine: its image and runner, the `Account` object's queue, lease and meters, builds, reads (`inspect`,
-  `snapshot`, `dfm`, `export`) and export links.
+- The machine's `Account` object (its queue, lease and meters), builds, reads (`inspect`, `snapshot`, `dfm`,
+  `export`) and export links.
 - The MCP server on `mcp.cad.fun` and tasks for long builds. Its verb tools' catalogue is made: read off the
   commands' parsers, the one `cad mcp` lists its own from ([mcp.md](mcp.md)), each argument marked with the servers
   that offer it, in the copy the Worker will import (`src/mcp/tools.generated.json`).

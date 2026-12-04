@@ -877,13 +877,14 @@ jobs:
       - name: Run documentation checks
         run: scripts/test/test-docs.sh
 
-  # The hosted service (apps/hosted): its type check and its tests in workerd, every binding local.
+  # The hosted service (apps/hosted): its type check and its tests in workerd, every binding local; then its
+  # machine's runner on this checkout's cad, real builds and reads in a temporary folder, no container.
   hosted:
     name: hosted
-    needs: changes
+    needs: [changes, libcad-build]
     if: needs.changes.outputs.hosted == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
 
     steps:
       - name: Check out repository
@@ -895,9 +896,17 @@ jobs:
         timeout-minutes: 10
         uses: ./.github/actions/setup-deps
         with:
-          python: "false"
           playwright: "false"
           npm: apps/hosted
+          # The kernel's OpenGL library and the stills' font (the stills are drawn in software: no display).
+          apt: libgl1-mesa-dri fonts-dejavu-core
+
+      # The runner's builds read and write every .xbf through libcad's native library: this run's, for Linux.
+      - name: Take libcad's library
+        timeout-minutes: 15
+        uses: ./.github/actions/libcad-native
+        with:
+          from: run
 
       - name: Run the hosted service's tests
         run: scripts/test/test-hosted.sh

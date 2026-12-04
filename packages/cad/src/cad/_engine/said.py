@@ -19,7 +19,7 @@ from typing import Any
 from cad._engine.bounded import plain, quoted
 
 __all__ = ["COMMAND", "SERVER", "describe", "files", "given", "log", "number", "plain", "quoted", "reported", "robot",
-           "shown", "size", "weighed", "written"]
+           "shown", "sink", "size", "weighed", "written"]
 
 # The server and the command, as every line of the library names them: one place to rename either. Both are cad's,
 # one package (the server names its command in its own, ``cad._update.launch``).
@@ -224,7 +224,8 @@ def _verified(found: dict[str, Any] | None) -> str:
 
 def reported(reports: list[dict[str, Any]], wall: float, fresh: bool | None, as_json: bool) -> int:
     """Each report on stdout, described or as JSON; a failed one's error and the line naming it on
-    stderr, and nothing more of it; 1 if any failed."""
+    stderr, and nothing more of it; 1 if any failed. Each also goes to the sink, where one is set (``sink``)."""
+    sink(reports, wall, fresh)
     failed = False
     for report in reports:
         if as_json:
@@ -252,6 +253,19 @@ def reported(reports: list[dict[str, Any]], wall: float, fresh: bool | None, as_
     # loads the CAD kernel here takes seconds.
     sys.stdout.flush()
     return 1 if failed else 0
+
+
+def sink(reports: list[dict[str, Any]], wall: float, fresh: bool | None) -> None:
+    """Each report appended, one JSON line a model, to the file ``CAD_REPORTS`` names, where it is set: what the
+    run that started this program reads of its builds, never by reading its output (the hosted service's machine
+    runs a module so). The line adds the run's ``wall``, ``fresh`` and what it says (``said``)."""
+    path = os.environ.get("CAD_REPORTS")
+    if not path:
+        return
+    with open(path, "a", encoding="utf-8") as out:
+        for report in reports:
+            out.write(json.dumps({**report, "wall": round(wall, 4), "fresh": fresh,
+                                  "said": describe(report, wall, fresh)}) + "\n")
 
 
 def written(rows: Any, typed: Any) -> None:

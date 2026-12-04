@@ -3,8 +3,11 @@ set -euo pipefail
 
 # The hosted service (apps/hosted): its type check, then its tests in workerd, every binding local and in memory
 # (no Cloudflare account, no network, no container). Needs the workspace installed: npm ci --workspace apps/hosted.
+# Then its machine's runner (apps/hosted/builder/runner.py) on this checkout's cad, with no container: real builds and
+# reads in a temporary folder. Needs the development environment (uv sync) and libcad's native library.
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/common.sh"
 cd "$REPO_ROOT"
 section "Hosted"
 npm --prefix apps/hosted run typecheck
 npm --prefix apps/hosted test
+run_python_unittest "Hosted machine's runner" "tests/python/hosted" "${PACKAGE_SOURCES[@]}"
