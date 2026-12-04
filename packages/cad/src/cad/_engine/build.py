@@ -1100,7 +1100,7 @@ def _read_held(payload: bytes, name: str, path: str | None = None) -> Any:
     stem = "".join(c if c.isalnum() or c in "-_." else "_" for c in name).strip(".") or "document"
     loaded = document.Loaded(Path(tempfile.gettempdir()) / f"{stem}.xbf", document.read_bytes(payload, path))
     structure = {**loaded.structure(), "path": ""}
-    return export.Source(structure, {p.key: p.shape for p in loaded.prototypes}, live=False,
+    return export.Source(structure, {p.key: p.shape for p in loaded.prototypes},
                          xcaf=loaded.doc, world=lambda occurrence: loaded.worlds.get(occurrence),
                          local=lambda occurrence: loaded.locals.get(occurrence),
                          mechanism=loaded.mechanism, foreign=False, path=None, animations=loaded.animations,

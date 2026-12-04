@@ -34,12 +34,12 @@ usage's placement, and tells placements apart by their datum: a prototype placed
 parents is placed apart for the transfer and set back after (``_usages_apart``), the same numbers
 written, so no usage takes another's name or colour (juno's arms: 29 of 391 usages misnamed).
 
-A build's document is written as its xbf reads back (``write``): reading a document sets each
+A build's document is written as its xbf reads back (``build.held_source``): reading a document sets each
 placement from its matrix, which moves it by a last bit (``mesh.shape_bytes``), so the STEP of
 the document in a build's memory and of the same document read from its xbf, in any process,
 differ in the last digits of placements near zero (2,430 DIRECTION and CARTESIAN_POINT records
-of juno's 309,303, the sign of a zero among them). A build's document is written and read
-once, in memory, as saving it does, and its STEP is that document's.
+of juno's 309,303, the sign of a zero among them). A build's document is its saved bytes read
+in memory, and its STEP is that document's.
 """
 
 from __future__ import annotations
@@ -64,7 +64,7 @@ def write(view: Any, path: Path) -> None:
 
     source = view.source
     doc = source.xcaf
-    if doc is None or source.live:
+    if doc is None:
         from cad._engine.export.tree import tree_of
 
         # Saved as its xbf is and read, as its xbf reads back (the module docstring).

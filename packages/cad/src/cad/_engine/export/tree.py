@@ -130,7 +130,7 @@ def write_xbf(view: Any, path: Path) -> None:
     # A file's .xbf written to another is a copy of its document (``cad export a.xbf b.xbf``): it saves that tree as
     # it is. Reconstructing it from the viewer tree would discard its build closure (law 1).
     source = view.source
-    copied = (source.xcaf is not None and not source.live and not source.foreign and source.path is not None
+    copied = (source.xcaf is not None and not source.foreign and source.path is not None
               and Path(source.path).suffix.lower() == ".xbf")
     if copied:
         document.save(source.xcaf, Path(path), compare=True)

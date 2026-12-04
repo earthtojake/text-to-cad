@@ -322,7 +322,7 @@ def read(path: Any) -> Any:
     structure = {"name": path.stem, "path": str(path), "version": stamp(stat), "units": "mm",
                  "kind": kind, "prototypes": prototypes, "instances": instances, "tree": tree}
     meshes = {prototype["key"]: part[1] for prototype, part in zip(prototypes, parts)}
-    return Source(structure, {}, live=False, path=path, meshes=meshes, mesh=kind)
+    return Source(structure, {}, path=path, meshes=meshes, mesh=kind)
 
 
 def shaded(mesh: Any) -> Any:

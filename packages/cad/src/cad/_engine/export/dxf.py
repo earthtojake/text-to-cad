@@ -104,7 +104,7 @@ def _land(data: bytes, path: Path) -> None:
 
 def dxf_bytes(view: Any) -> bytes:
     """The view's DXF bytes, checked (see the module docstring)."""
-    named = view.source.path.name if not view.source.live and view.source.path is not None else view.name
+    named = view.source.path.name if view.source.path is not None else view.name
     shapes = _shapes(view, named)
     layers = [(name, _edges(view, placements, shapes, named)) for name, placements in _layers(view, named)]
     data, document = _emit(layers, named)

@@ -34,7 +34,7 @@ changed or new one fails in one line naming the folder and its mode.
   cache, or replayed, when nothing changed; then exported by its handle) too. An xbf is written from a
   STEP, and from another xbf: a copy of its document (`cad export a.xbf b.xbf`, as `cp` makes one), as a
   model's own document, by its handle, is written to any path but the `.xbf` its model saves it as
-  (`export.prepare`: a build's source is `live`). An `xbf/9`, which releases 0.8.1 to 0.11 wrote, is read
+  (`export.refused`). An `xbf/9`, which releases 0.8.1 to 0.11 wrote, is read
   by the kernel as its upgrade to `xbf/10` (**Document compatibility**): every export of it is the export
   of that upgrade, its copy to another `.xbf` the upgrade saved, and the first such read writes the upgrade
   over its own file, which is left as it is only where it cannot be written. Several

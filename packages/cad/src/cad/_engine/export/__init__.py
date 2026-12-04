@@ -2,8 +2,8 @@
 
 ``translate(document, kind, path)`` writes one
 file of ``kind`` (``KINDS``: ``xbf``, ``step``, ``glb``, ``stl``, ``threemf``, ``dxf``, ``mjcf``, ``urdf``) from a
-document: a ``Source`` -- the document a build made, held in the worker's memory
-(``Source.built``), or one read from an ``.xbf`` or a ``.step`` (``Source.read``); or a mesh
+document: a ``Source`` -- one read from an ``.xbf`` or a ``.step`` (``Source.read``), or from a document's
+bytes held in memory, a build's or a shape's (``build.held_source``); or a mesh
 file (``.glb``, ``.stl``, ``.3mf``), which libcad's core writes as another with no kernel
 (``cad._libcad.convert``: ``prepare``). A
 derived file a decorator declares and a file ``cad export`` asks for are the same
@@ -297,13 +297,12 @@ class Source:
     prototypes with names, colours, materials and element names, the instances with world
     matrices, the tree, the mechanism as ``kinematics``), each part's shape by its key, the
     XCAF document when one is held, each assembly occurrence's placement, and the
-    mechanism itself. ``live`` shapes are a build's, meshed from the canonical bytes of the
-    parts their keys name, as the document saved of them holds them; the others were read from
-    a file and are meshed from their bytes as read, by the rule its writer record says
-    (``shape_data``). A mesh file's source (``mesh``: its kind) has no
+    mechanism itself. Its shapes were read from a document's bytes, a file's or a build's held in memory, and
+    are meshed from their bytes as read, by the rule its writer record says (``shape_data``). A mesh file's
+    source (``mesh``: its kind) has no
     shapes: each part's mesh is held as the file has it (``meshes``, by key)."""
 
-    def __init__(self, structure: dict[str, Any], shapes: dict[str, Any], *, live: bool, xcaf: Any = None,
+    def __init__(self, structure: dict[str, Any], shapes: dict[str, Any], *, xcaf: Any = None,
                  world: Callable[[tuple[int, ...]], Any] | None = None, mechanism: Any = None,
                  foreign: bool = False, path: Path | None = None, animations: Any = None,
                  meshes: dict[str, Any] | None = None, mesh: str | None = None,
@@ -320,7 +319,6 @@ class Source:
         self._local = local
         self.local_placements = local_placements
         self.shapes = shapes
-        self.live = live
         self.xcaf = xcaf
         self._world = world
         self.mechanism = mechanism
@@ -356,7 +354,7 @@ class Source:
             kind = {".glb": "glb", ".stl": "stl", ".3mf": "threemf"}[suffix]
             structure = {"name": path.stem, "path": str(path), "version": stamp(path.stat()), "units": "mm",
                          "kind": kind, "prototypes": [], "instances": [], "tree": {"name": path.stem, "children": []}}
-            return cls(structure, {}, live=False, path=path, mesh=kind)
+            return cls(structure, {}, path=path, mesh=kind)
         if suffix not in SOURCES:
             raise ExportRefused(f"{path.name} is no document: an export reads an .xbf, a .step or a mesh "
                                 f"({', '.join(MESHES)})")
@@ -369,26 +367,10 @@ class Source:
     @classmethod
     def from_loaded(cls, loaded: Any) -> "Source":
         """A document its reader read (``document.Loaded``), as a source."""
-        return cls(loaded.structure(), {p.key: p.shape for p in loaded.prototypes}, live=False, xcaf=loaded.doc,
+        return cls(loaded.structure(), {p.key: p.shape for p in loaded.prototypes}, xcaf=loaded.doc,
                    world=lambda occurrence: loaded.worlds.get(occurrence),
                    local=lambda occurrence: loaded.locals.get(occurrence), mechanism=loaded.mechanism,
                    foreign=loaded.writer is None, path=loaded.path, animations=loaded.animations, loaded=loaded)
-
-    @classmethod
-    def built(cls, doc: Any, tree: Any, path: Path | None) -> "Source":
-        """The document a build made, in memory: its XCAF document and the tree it was
-        made from; ``path`` the xbf it was saved as, if any (its version)."""
-        from cad._engine import mechanism as kinematics
-
-        structure = structure_of(tree, path)
-        shapes: dict[str, Any] = {}
-        for part in tree.parts:
-            shapes.setdefault(part.key, part.shape)
-        return cls(structure, shapes, live=True, xcaf=doc,
-                   world=lambda occurrence: kinematics._occurrence(tree, occurrence)[0],
-                   local=lambda occurrence: kinematics._local(tree, occurrence),
-                   mechanism=tree.mechanism, path=None if path is None else Path(path),
-                   animations=getattr(tree, "animations", None))
 
     def world(self, occurrence: tuple[int, ...]) -> Any:
         """An occurrence's placement as built, a 4x4 matrix (numpy), or None."""
@@ -402,9 +384,8 @@ class Source:
         return None if found is None else np.asarray(_numpy(found), dtype=float)
 
     def shape_data(self, key: str) -> bytes:
-        """A part's shape bytes, the ones it is keyed and meshed from (``document.part_bytes``): of a document read, by
-        the rule its writer record says; of a build's own, libcad's canonical form, the bytes of the part its key
-        names."""
+        """A part's shape bytes, the ones it is keyed and meshed from (``document.part_bytes``), by the rule its
+        document's writer record says."""
         with self._lock:
             found = self._bytes.get(key)
         if found is None:
@@ -414,7 +395,7 @@ class Source:
             else:
                 from cad._engine import document
 
-                writer = document._writer() if self.live else self.loaded.writer if self.loaded is not None else None
+                writer = self.loaded.writer if self.loaded is not None else None
                 found = document.part_bytes(shape, writer)
             with self._lock:
                 self._bytes[key] = found
@@ -570,8 +551,7 @@ _DRIVES = "_cad_drives"  # and the joints' limits an assembly above it holds
 
 
 def structure_of(tree: Any, path: Path | None) -> dict[str, Any]:
-    """The structure of a build's tree (``document.tree_structure``), made once per tree
-    and path: the build's exports and a held model's verbs share it."""
+    """The structure of a build's tree (``document.tree_structure``), made once per tree and path."""
     from cad._engine import document
 
     held = _STRUCTURES.get(id(tree))
@@ -735,8 +715,7 @@ def prepare(document: Any, kind: str | None, path: Any, tolerance: float | None 
     if why:
         raise ExportRefused(why)
     # A file read: an .xbf to another .xbf is a copy of its document (``cad export a.xbf b.xbf``), never over its
-    # own file. A build's own document (``live``), whose path is the .xbf its model saves it as, is written as any
-    # export of it is, as its held bytes are once its worker is gone.
+    # own file.
     if (tolerance is not None or angle is not None) and source.mesh:
         raise ExportRefused(f"{source.name} is a mesh: its triangles are the file's, and no tolerance or angle "
                             "meshes it again")

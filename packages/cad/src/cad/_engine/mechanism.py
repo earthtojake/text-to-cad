@@ -733,7 +733,7 @@ def _posed_document(handle: Any, pose: Any) -> Any:
     source = handle._transferred()
     if source.structure.get("kinematics") is None:
         raise KinematicsError(f"{handle.name} has no joints to pose")
-    shape = Source(posed_structure(source.structure, pose), source.shapes, live=False,
+    shape = Source(posed_structure(source.structure, pose), source.shapes,
                    local_placements=source.local_placements).shape()
     shape.__dict__[TRANSFERRED] = handle.name
     return shape
