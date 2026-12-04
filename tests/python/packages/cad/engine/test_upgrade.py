@@ -209,7 +209,9 @@ class Upgrade(unittest.TestCase):
         now = old.stat()
         self.assertEqual(loaded.converted, (stamp(before), before.st_size))
         self.assertEqual(loaded.version, (stamp(now), now.st_size))
-        self.assertEqual(stat.S_IMODE(now.st_mode), 0o640)
+        self.assertEqual(stat.S_IMODE(now.st_mode), stat.S_IMODE(before.st_mode))
+        if os.name == "posix":  # Windows keeps a file's read-only bit alone: its 0o640 reads as 0o666
+            self.assertEqual(stat.S_IMODE(now.st_mode), 0o640)
         self.assertEqual(previous.scan(old), (document._writer(), closure))
         self.assertEqual(json.loads(closure)["engine"]["format"], "xbf/9")
         self.assertEqual(sorted(path.name for path in old.parent.iterdir()), [old.name], "no staging left beside it")
