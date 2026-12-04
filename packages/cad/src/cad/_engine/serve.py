@@ -429,7 +429,7 @@ def _topology_fact(key: str, data: bytes, method: str, args: tuple) -> Any:
     return json.loads(answer)
 
 
-# A geometry key (``document.geometry_key``): the digest of a part's shape bytes, or one a file's claims made of
+# A geometry key (``document.part_key``): the digest of a part's shape bytes, or one a file's claims made of
 # several (``document._checked_keys``).
 _GEOMETRY_KEY = re.compile(r"[0-9a-f]{32}")
 

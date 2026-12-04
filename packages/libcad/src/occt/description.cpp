@@ -16,11 +16,13 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
+#include <list>
 #include <map>
 #include <memory>
 #include <set>
 #include <stdexcept>
 #include <string>
+#include <tuple>
 #include <vector>
 
 #include <BRep_Builder.hxx>
@@ -177,9 +179,53 @@ void keep(Fresh& fresh) {
   fresh.clear();
 }
 
-}  // namespace
+// A model's document kept from one file saved of its description to the next (xbf_of_parts), by the stem its
+// description names: the conversion's document patched to the next description (KeptConversion), the datums its
+// placements are made of, and the mechanism it holds. A description's datum whose numbers a kept one has is that
+// datum, so a placement the next description makes again is the location the document holds.
+struct Kept {
+  KeptConversion conversion;
+  // Each datum by its numbers (and the rule they are read by), in the order a description holds those numbers.
+  std::map<std::string, std::vector<TopLoc_Location>> datums;
+  std::optional<std::string> mechanism;  // its text (material_key's), and the root it is of
+};
 
-std::unique_ptr<Document> open_parts(const char* description, size_t size) {
+// The models whose documents are kept, the one saved last first: at most KEPT_MODELS, the one saved longest ago
+// let go past them.
+constexpr size_t KEPT_MODELS = 8;
+std::list<std::pair<std::string, Kept>> kept_models;
+
+// What a description makes, before a document is read of it or a file saved of it: the XCAF document its conversion
+// makes, with its mechanism, each prototype's label, how its parts are read, and the shapes it made again. With
+// `kept`, the document is the kept one patched (Kept), and the conversion the kept one's.
+struct Made {
+  Conversion conversion;
+  occ::handle<TDocStd_Document> xdoc;
+  std::vector<TDF_Label> labels;
+  Reading reading;
+  Fresh fresh;
+  bool canonical = false;
+  std::string stem;
+  bool keeping = false;  // the model's document kept (kept_models), by its stem
+  Kept* kept = nullptr;
+  size_t remade = 0;  // the prototypes whose labels were made: every one but where a kept document was patched
+  const Conversion& made() const { return kept ? kept->conversion.conversion() : conversion; }
+};
+
+// The model of this stem's kept document, made the first of them; one past KEPT_MODELS lets go of the one saved
+// longest ago.
+Kept& kept_for(const std::string& stem) {
+  auto found = std::find_if(kept_models.begin(), kept_models.end(), [&](const auto& model) { return model.first == stem; });
+  if (found != kept_models.end()) {
+    kept_models.splice(kept_models.begin(), kept_models, found);
+  } else {
+    kept_models.emplace_front(std::piecewise_construct, std::forward_as_tuple(stem), std::forward_as_tuple());
+    while (kept_models.size() > KEPT_MODELS) kept_models.pop_back();
+  }
+  return kept_models.front().second;
+}
+
+void make(const char* description, size_t size, Made& made) {
   if (!description || !size) throw std::invalid_argument("no description");
   Value said;
   try {
@@ -191,12 +237,15 @@ std::unique_ptr<Document> open_parts(const char* description, size_t size) {
   const Value* version = said.get("description");
   if (!version || version->kind != Value::INT || version->text != "1")
     refuse("is of another version than this library reads (\"description\": 1)");
+  const std::optional<std::string> stem = text_of(said, "stem");
+  made.stem = stem ? *stem : std::string();
+  if (made.keeping) made.kept = &kept_for(made.stem);
 
-  Conversion conversion;
+  Conversion& conversion = made.conversion;
   conversion.writer = held(said, "writer", Value::STRING, "writer record").text;
   // The rule its parts' keys follow is the one its writer record says, as a file's is: the document saved of it
   // carries that record and claims those keys.
-  const bool canonical = canonical_writer(conversion.writer);
+  const bool canonical = made.canonical = canonical_writer(conversion.writer);
   conversion.closure = text_of(said, "closure");
   conversion.animations = text_of(said, "animations");
   conversion.parameters = text_of(said, "parameters");
@@ -217,8 +266,10 @@ std::unique_ptr<Document> open_parts(const char* description, size_t size) {
     return index;
   };
 
-  // Each datum once, made as a reader makes it of the twelve numbers its file holds.
+  // Each datum once, made as a reader makes it of the twelve numbers its file holds; the kept document's own where it
+  // holds one of these numbers.
   std::vector<TopLoc_Location> datums;
+  std::map<std::string, std::vector<TopLoc_Location>> numbered;
   for (const Value& datum : held(said, "datums", Value::LIST, "datums").items) {
     if (datum.kind != Value::LIST || datum.items.size() != 12) refuse("holds a datum that is not twelve numbers");
     double v[12];
@@ -227,15 +278,27 @@ std::unique_ptr<Document> open_parts(const char* description, size_t size) {
         refuse("holds a datum that is not twelve numbers");
       v[at] = datum.items[at].number();
     }
+    std::string numbers(canonical ? "c" : "r");
+    numbers.append(reinterpret_cast<const char*>(v), sizeof v);
+    std::vector<TopLoc_Location>& alike = numbered[numbers];
+    if (made.kept) {
+      auto found = made.kept->datums.find(numbers);
+      if (found != made.kept->datums.end() && alike.size() < found->second.size()) {
+        alike.push_back(found->second[alike.size()]);
+        datums.push_back(alike.back());
+        continue;
+      }
+    }
     gp_Trsf trsf;
     trsf.SetValues(v[0], v[1], v[2], v[3], v[4], v[5], v[6], v[7], v[8], v[9], v[10], v[11]);
     // The canonical rule: the canonical placement of what a reader makes of the numbers, as a file's datum becomes.
-    datums.push_back(TopLoc_Location(canonical ? canonical_placement(trsf) : trsf));
+    alike.push_back(TopLoc_Location(canonical ? canonical_placement(trsf) : trsf));
+    datums.push_back(alike.back());
   }
 
-  Reading reading;
+  Reading& reading = made.reading;
   std::map<std::string, size_t> named;  // how many parts so far name each key
-  Fresh fresh;
+  Fresh& fresh = made.fresh;
   std::vector<std::string> lacking;     // in the order named, each once
   std::set<std::string> lacked;
   // How deep each prototype's tree is and how many occurrences it holds, itself among them, as a document's walk
@@ -324,19 +387,36 @@ std::unique_ptr<Document> open_parts(const char* description, size_t size) {
   if (root < 0 || root >= (int)conversion.order.size()) refuse("names a root it does not hold");
 
   quiet_messages();
-  // document.to_xcaf: the shape tool names no label itself while the document is made.
+  // The shape tool names no label itself while the document is made.
   const bool naming = XCAFDoc_ShapeTool::AutoNaming();
   XCAFDoc_ShapeTool::SetAutoNaming(false);
   struct Restore { bool naming; ~Restore() { XCAFDoc_ShapeTool::SetAutoNaming(naming); } } restore{naming};
-  std::vector<TDF_Label> labels;
-  occ::handle<TDocStd_Document> xdoc = convert(conversion, &labels);
-  if (const Value* mechanism = said.get("mechanism"); mechanism && mechanism->kind != Value::NUL) {
-    // document._Converter.occurrence: the root's label, then each component's down the path.
+  std::vector<TDF_Label>& labels = made.labels;
+  const Value* mechanism = said.get("mechanism");
+  if (mechanism && mechanism->kind == Value::NUL) mechanism = nullptr;
+  bool again = true;
+  if (made.kept) {
+    made.kept->datums = std::move(numbered);
+    made.xdoc = made.kept->conversion.make(std::move(conversion), labels, again, made.remade);
+    // Its mechanism written again where it, or a label it names, is another.
+    std::optional<std::string> record;
+    if (mechanism) record = std::to_string(root) + " " + material_key(*mechanism);
+    if (!again && record == made.kept->mechanism) mechanism = nullptr;
+    else forget_mechanism(made.xdoc);
+    made.kept->mechanism = std::move(record);
+  } else {
+    made.remade = conversion.order.size();
+    made.xdoc = convert(conversion, &labels);
+  }
+  const occ::handle<TDocStd_Document>& xdoc = made.xdoc;
+  const Conversion& converted = made.made();
+  if (mechanism) {
+    // An occurrence's labels: the root's, then each component's down the path.
     write_mechanism(xdoc, *mechanism, [&](const std::vector<int>& path) {
       std::vector<TDF_Label> found{labels[root]};
       int node = root;
       for (int at : path) {
-        const Conversion::Prototype& holder = conversion.order[node];
+        const Conversion::Prototype& holder = converted.order[node];
         if (holder.part || at >= (int)holder.components.size()) refuse("holds a mechanism of an occurrence it does not place");
         found.push_back(labels[node].FindChild(at + 1, false));
         node = holder.components[at].prototype;
@@ -344,13 +424,57 @@ std::unique_ptr<Document> open_parts(const char* description, size_t size) {
       return found;
     });
   }
-  const std::optional<std::string> stem = text_of(said, "stem");
-  std::unique_ptr<Document> doc = read_document(xdoc, stem ? *stem : std::string(), reading);
+}
+
+}  // namespace
+
+std::unique_ptr<Document> open_parts(const char* description, size_t size) {
+  Made made;
+  make(description, size, made);
+  std::unique_ptr<Document> doc = read_document(made.xdoc, made.stem, made.reading);
   // Made of the parts' canonical shapes and of canonical placements: settled as it is.
-  doc->canonical = doc->settled = canonical;
+  doc->canonical = doc->settled = made.canonical;
   doc->described = true;
-  keep(fresh);
+  keep(made.fresh);
   return doc;
+}
+
+std::string xbf_of_parts(const char* description, size_t size, size_t* remade) {
+  Made made;
+  made.keeping = true;
+  try {
+    make(description, size, made);
+    if (!made.canonical)
+      throw std::invalid_argument("the description's parts are keyed by the read-once rule: a file of them would hold "
+                                  "shapes a reader reads a second time, and is not written");
+    // The shapes the document's part labels hold (a copy kept apart is its label's own), saved as cad_xbf saves the
+    // document opened of the same description: the same bytes, with no document read of it.
+    std::vector<TopoDS_Shape> shapes;
+    const Conversion& converted = made.made();
+    for (size_t at = 0; at < converted.order.size(); ++at) {
+      TopoDS_Shape held;
+      if (converted.order[at].part && XCAFDoc_ShapeTool::GetShape(made.labels[at], held) && !held.IsNull())
+        shapes.push_back(held);
+    }
+    std::string data = saved_xbf(made.xdoc, shapes);
+    keep(made.fresh);
+    if (remade) *remade = made.remade;
+    return data;
+  } catch (...) {
+    // A refused or failed save keeps no document: one half patched is made whole by the next.
+    if (made.kept) kept_models.remove_if([&](const auto& model) { return &model.second == made.kept; });
+    throw;
+  }
+}
+
+void let_go_kept(const std::vector<std::string>& keys) {
+  const std::set<std::string> named(keys.begin(), keys.end());
+  kept_models.remove_if([&](const auto& model) {
+    if (!model.second.conversion.made()) return true;
+    for (const auto& prototype : model.second.conversion.conversion().order)
+      if (prototype.part && !prototype.key.empty() && !named.count(prototype.key)) return true;
+    return false;
+  });
 }
 
 }  // namespace cad

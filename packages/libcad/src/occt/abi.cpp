@@ -322,7 +322,13 @@ char* parts_lacked(const char* keys, uint32_t keys_len, bool canonical, uint32_t
 
 uint32_t parts_kept(const char* keys, uint32_t keys_len, bool canonical) {
   return guarded<uint32_t>(0, [&] {
-    return cad::size32(cad::keep_parts(cad::keys_of(keys, keys_len), canonical), "the parts");
+    const std::vector<std::string> named = cad::keys_of(keys, keys_len);
+    if (canonical) {
+      // A model's document kept to be patched (cad_xbf_parts) goes with a part it names: under the lock it is saved in.
+      std::lock_guard<std::mutex> making(exchange);
+      cad::let_go_kept(named);
+    }
+    return cad::size32(cad::keep_parts(named, canonical), "the parts");
   });
 }
 }  // namespace
@@ -574,6 +580,20 @@ uint8_t* cad_xbf(int32_t doc, const char* release, uint32_t release_len, uint32_
     std::lock_guard<std::mutex> writing(exchange);
     const std::string given = release && release_len ? std::string(release, release_len) : std::string();
     return result(cad::xbf_bytes(whole(*held), given), out_len);
+  });
+}
+
+uint8_t* cad_xbf_parts(const char* description, uint32_t description_len, uint32_t* out_len, uint32_t* out_remade) {
+  return guarded<uint8_t*>(nullptr, [&] {
+    if (!description || !description_len) throw std::invalid_argument("no description");
+    cad::allow_read(read_budget(description_len, XBF_TIMES));
+    // Made of shapes other documents hold too, by a shape tool whose naming is the process's, and saved through the
+    // application a read and a STEP written use: under their lock, as cad_open_parts and cad_xbf are.
+    std::lock_guard<std::mutex> making(exchange);
+    size_t remade = 0;
+    uint8_t* data = result(cad::xbf_of_parts(description, description_len, &remade), out_len);
+    if (out_remade) *out_remade = uint32_t(remade);
+    return data;
   });
 }
 

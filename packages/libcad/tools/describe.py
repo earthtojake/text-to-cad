@@ -9,7 +9,7 @@ the build must save the same bytes, or the description is of another document th
 
 Per model, in OUT_DIR/<the .xbf's stem>/:
   description.json     document.describe's description, the document named by the .xbf's stem
-  parts/<key>.bin      each part it names, as its maker wrote it: what cad_part_give takes, by the key it answers
+  parts/<key>.bin      each part it names, as the document writes it: what cad_part_give_canonical takes, by the key it answers
 tools/smoke.py --parts OUT_DIR opens each from these, and tools/compare.py --exact holds its answers to the .xbf's.
 """
 from __future__ import annotations

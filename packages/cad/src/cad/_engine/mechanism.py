@@ -135,7 +135,7 @@ from cad._engine.arithmetic import dot, inverse, matmul, norm
 
 __all__ = ["CONFIGURATIONS", "COUPLINGS", "GUID", "MOTIONS", "Coupling", "KinematicsError", "Link", "LinkWorlds", "Mechanism",
            "Motion", "Pair", "Timeline", "block", "configuration_sequence", "gear_pair", "harvest", "mechanism_state",
-           "posed", "posed_structure", "rack_and_pinion_pair", "read", "resolve", "screw_pair", "write"]
+           "posed", "posed_structure", "rack_and_pinion_pair", "read", "resolve", "screw_pair"]
 
 GUID = "5b0e7a64-3c1d-4f8e-a2b9-6d4c1e7f9a20"
 TAG = 100  # Main():100, clear of XCAFDoc_DocumentTool's tool labels (1..10)
@@ -1881,144 +1881,13 @@ def _text(value: str) -> Any:
     return TCollection_ExtendedString(value, True)
 
 
-def _label(parent: Any, tag: int, name: str, entity: str | None = None) -> Any:
-    from OCP.TDataStd import TDataStd_NamedData
-
-    from cad._engine.document import _name
-
-    label = parent.FindChild(tag, True)
-    _name(label, name)
-    if entity is not None:
-        TDataStd_NamedData.Set_s(label).SetString(_text("entity"), _text(entity))
-    return label
-
-
-def _reals(values: Any) -> Any:
-    from OCP.collections import HArray1_double
-
-    array = HArray1_double(1, len(values))
-    for at, value in enumerate(values, 1):
-        array.SetValue(at, float(value))
-    return array
-
-
-def _state(label: Any, pair_labels: list, values: dict[str, tuple[float, ...]], pairs: list[Pair]) -> None:
-    from OCP.TDataStd import TDataStd_IntegerArray, TDataStd_RealArray, TDataStd_ReferenceList
-
-    rows = [(at, dof, value) for at, pair in enumerate(pairs) if pair.label in values
-            for dof, value in enumerate(values[pair.label])]
-    if not rows:
-        return
-    references = TDataStd_ReferenceList.Set_s(label)
-    reals = TDataStd_RealArray.Set_s(label, 1, len(rows))
-    dofs = TDataStd_IntegerArray.Set_s(label, 1, len(rows))
-    for row, (at, dof, value) in enumerate(rows, 1):
-        references.Append(pair_labels[at])
-        reals.SetValue(row, float(value))
-        dofs.SetValue(row, dof)
-
-
-def write(doc: Any, mechanism: Mechanism, occurrence: Callable[[tuple[int, ...]], list]) -> None:
-    """The mechanism's subtree in ``doc`` (see the module docstring). ``occurrence(path)``
-    is an occurrence's labels: the root's, then each component's down to it."""
-    from OCP.Standard import Standard_GUID
-    from OCP.TCollection import TCollection_AsciiString
-    from OCP.collections import List_TCollection_AsciiString
-    from OCP.TDataStd import TDataStd_NamedData, TDataStd_ReferenceList, TDataStd_UAttribute
-    from OCP.XCAFDoc import XCAFDoc_AssemblyItemId, XCAFDoc_AssemblyItemRef
-
-    from cad._engine.document import _entry
-
-    root = _label(doc.Main(), TAG, "Kinematics")
-    TDataStd_UAttribute.Set_s(root, Standard_GUID(GUID))
-    data = TDataStd_NamedData.Set_s(root)
-    data.SetString(_text("schema"), _text(SCHEMA))
-    data.SetString(_text("angle_unit"), _text("deg"))
-    data.SetString(_text("length_unit"), _text("mm"))
-    top = _label(root, 1, mechanism.name, "MECHANISM_REPRESENTATION")
-    links_label = _label(top, 1, "links")
-    pairs_label = _label(top, 2, "pairs")
-    link_labels = []
-    for at, link in enumerate(mechanism.links, 1):
-        label = _label(links_label, at, link.name, "KINEMATIC_LINK")
-        for member_at, path in enumerate(link.members, 1):
-            entries = List_TCollection_AsciiString()
-            for step in occurrence(path):
-                entries.Append(TCollection_AsciiString(_entry(step)))
-            XCAFDoc_AssemblyItemRef.Set_s(label.FindChild(member_at, True), XCAFDoc_AssemblyItemId(entries))
-        link_labels.append(label)
-    # MECHANISM_REPRESENTATION's base: the link that does not move.
-    if link_labels:
-        TDataStd_ReferenceList.Set_s(top).Append(link_labels[mechanism.ground])
-    pair_labels = []
-    for at, pair in enumerate(mechanism.pairs, 1):
-        entity, dofs = KINDS[pair.kind]
-        ranged = any(limit is not None for limits in pair.limits for limit in limits)
-        label = _label(pairs_label, at, pair.label, entity + ("_WITH_RANGE" if ranged else ""))
-        data = TDataStd_NamedData.Set_s(label)
-        if pair.frames is not None:
-            data.SetArrayOfReals(_text("transform_item_1"), _reals(pair.frames[0]))
-            data.SetArrayOfReals(_text("transform_item_2"), _reals(pair.frames[1]))
-        for (_unit, lower_name, upper_name), (lower, upper) in zip(dofs, pair.limits):
-            if lower is not None:
-                data.SetReal(_text(lower_name), float(lower))
-            if upper is not None:
-                data.SetReal(_text(upper_name), float(upper))
-        references = TDataStd_ReferenceList.Set_s(label)
-        references.Append(link_labels[pair.links[0]])  # KINEMATIC_JOINT.edge_start: link 1
-        references.Append(link_labels[pair.links[1]])  # edge_end: link 2
-        pair_labels.append(label)
-    _state(_label(top, 3, "as built", "MECHANISM_STATE_REPRESENTATION"), pair_labels, mechanism.as_built,
-           mechanism.pairs)
-    configurations = _label(top, 4, "configurations")
-    configuration_labels = {}
-    for at, (name, values) in enumerate(mechanism.configurations.items(), 1):
-        label = configuration_labels[name] = _label(configurations, at, name, "MECHANISM_STATE_REPRESENTATION")
-        _state(label, pair_labels, values, mechanism.pairs)
-    if mechanism.motions:
-        # Each motion as AP242's interpolated configuration sequence: its segments' times and states.
-        motions = _label(top, 5, "motions")
-        for at, (name, motion) in enumerate(mechanism.motions.items(), 1):
-            label = _label(motions, at, name, "INTERPOLATED_CONFIGURATION_SEQUENCE")
-            for key_at, (t, configuration, values) in enumerate(motion.keys, 1):
-                segment = _label(label, key_at, repr(float(t)), "INTERPOLATED_CONFIGURATION_SEGMENT")
-                data = TDataStd_NamedData.Set_s(segment)
-                data.SetReal(_text("t_parameter"), float(t))
-                # The interpolation to the next segment; the last's says the clip ends there.
-                last = key_at == len(motion.keys)
-                data.SetString(_text("interpolation"),
-                               _text(LAST_INTERPOLATION if last else INTERPOLATIONS[motion.ease]))
-                if configuration is not None:
-                    TDataStd_ReferenceList.Set_s(segment).Append(configuration_labels[configuration])
-                else:
-                    _state(segment, pair_labels, values, mechanism.pairs)
-    if mechanism.couplings:
-        # Each coupling as the standard's couplers, chained from its first-named value (``_couplers``).
-        couplings = _label(top, 6, "couplings")
-        pair_label = {pair.label: label for pair, label in zip(mechanism.pairs, pair_labels)}
-        by_label = {pair.label: pair for pair in mechanism.pairs}
-        for at, (name, coupling) in enumerate(mechanism.couplings.items(), 1):
-            holder = _label(couplings, at, name)
-            for coupler_at, (entity, attributes, ends) in enumerate(_couplers(coupling, by_label), 1):
-                label = _label(holder, coupler_at, f"{name}.{coupler_at}", entity)
-                data = TDataStd_NamedData.Set_s(label)
-                for key, value in attributes.items():
-                    if isinstance(value, str):
-                        data.SetString(_text(key), _text(value))
-                    elif isinstance(value, tuple):
-                        data.SetArrayOfReals(_text(key), _reals(value))
-                    else:
-                        data.SetReal(_text(key), float(value))
-                references = TDataStd_ReferenceList.Set_s(label)
-                for end in ends:
-                    references.Append(pair_label[end])
 
 
 def described(mechanism: Mechanism) -> dict[str, Any]:
-    """The mechanism as ``write`` writes it, in plain values (``document.describe``): every label's name and entity,
-    its numbers and what it refers to, each list in its labels' order, so a writer of the same subtree computes
-    nothing. A state is its rows ``[pair, value's place, value]``, the pairs in their own order; a reference to a
-    link, a pair or a configuration is its place in its list."""
+    """The mechanism's subtree (see the module docstring) in plain values (``document.describe``), what libcad writes
+    it of: every label's name and entity, its numbers and what it refers to, each list in its labels' order, so the
+    writer computes nothing. A state is its rows ``[pair, value's place, value]``, the pairs in their own order; a
+    reference to a link, a pair or a configuration is its place in its list."""
 
     def state(values: dict[str, tuple[float, ...]]) -> list[list[Any]]:
         return [[at, dof, float(value)] for at, pair in enumerate(mechanism.pairs) if pair.label in values

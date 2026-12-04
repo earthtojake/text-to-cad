@@ -20,8 +20,8 @@ gone when the build ends. It answers a read with the description as JSON and one
 ``BinTools`` dump of a compound holding every part's shape, then a marker per location
 (``pack``); the worker reads the dump once and assembles the tree. So the worker holds the
 result and nothing of the parse. A shape written and read once is what the kernel gives
-back from a document saved and read (``mesh.shape_bytes``), and the same bytes read the
-same: the tree is a function of the file. A read outside a build starts a reader of its
+back from a document saved and read, and the same bytes read the same: the tree is a
+function of the file. A read outside a build starts a reader of its
 own for it.
 
 An xbf is read in the worker (``read_xbf``): its reader is the document's own retrieval

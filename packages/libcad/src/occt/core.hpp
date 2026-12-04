@@ -71,7 +71,7 @@ constexpr const char* TESSELLATION = "0.25-28.5";
 
 // --- shapes and their bytes (document.cpp)
 std::string write_shape(const TopoDS_Shape& shape);           // mesh._write
-std::string shape_bytes(const TopoDS_Shape& shape);           // mesh.shape_bytes(shape, read=True)
+std::string shape_bytes(const TopoDS_Shape& shape);           // mesh.shape_bytes(shape)
 TopoDS_Shape read_shape(const std::string& data);             // mesh.read_shape
 TopoDS_Shape read_shape(const uint8_t* data, size_t size);    // the same, of bytes read where they lie
 
@@ -187,6 +187,15 @@ std::unique_ptr<Document> open_xbf(const uint8_t* data, size_t size, const std::
 // no file: the document a conversion of the description makes (convert.cpp), read as an .xbf's is. Text that is no
 // description, and one naming a part not given, are refused by what they are.
 std::unique_ptr<Document> open_parts(const char* description, size_t size);
+// The .xbf cad_xbf saves of the document open_parts opens of a description of the canonical rule, the same bytes,
+// saved of the document the description's conversion makes with no document read of it (cad_xbf_parts): the one
+// kept from the last description of its stem, patched (KeptConversion, convert.hpp). A description of the other rule
+// is refused, as cad_xbf refuses its document. `remade`, where given, is told how many prototypes' labels the save
+// made: every one where the document was made whole, the changed ones where the kept one was patched.
+std::string xbf_of_parts(const char* description, size_t size, size_t* remade = nullptr);
+// Lets go of every model's kept document (xbf_of_parts) whose last description named a part `keys` does not: what
+// cad_parts_keep_canonical lets go of, a model's document made of it goes with.
+void let_go_kept(const std::vector<std::string>& keys);
 // A part's shape bytes opened by themselves, as the engine hands a part to a process of its own: one part
 // (index 0) whose bytes are those given, keyed by their digest; no structure, nothing to export.
 std::unique_ptr<Document> open_shape(const uint8_t* data, size_t size);
@@ -251,7 +260,9 @@ constexpr int CANONICAL_FORMAT = 10;
 bool canonical_writer(const std::string& record);
 // The placement a document of the canonical rule holds for one a reader made of twelve numbers: its numbers as the
 // kernel writes a location's datum, made canonical (base/canonical.hpp), and made a placement again as a reader
-// makes one. The same for a datum of a file and one of a description, so both place a part by the same bits.
+// makes one, then read again from the numbers the kernel writes of it until they are the ones it was read from: so
+// the kernel's own reader makes of a file the placement this one holds. The same for a datum of a file and one of a
+// description, so both place a part by the same bits.
 gp_Trsf canonical_placement(const gp_Trsf& read);
 // A location made again of the canonical placements of its datums, composed as a reader composes them (the next ones
 // times the first to its power); each datum made once, so locations that share one still do.
@@ -278,16 +289,21 @@ std::optional<std::string> kinematics(const TDF_Label& main, const std::map<std:
                                       const std::vector<Occurrence>& instance_paths,
                                       const std::map<Occurrence, std::array<double, 16>>& worlds);
 std::string utf8(const TCollection_ExtendedString& text);
-// mechanism.cpp: mechanism.write, of a description's mechanism (mechanism.described: every label's name, entity,
-// numbers and references, in its labels' order). `occurrence` is an occurrence's labels, the root's then each
-// component's down to it, by its component places from the root.
+// mechanism.cpp: a description's mechanism written as the subtree mechanism.read reads (mechanism.described: every
+// label's name, entity, numbers and references, in its labels' order). `occurrence` is an occurrence's labels, the
+// root's then each component's down to it, by its component places from the root.
 void write_mechanism(const occ::handle<TDocStd_Document>& xdoc, const Value& mechanism,
                      const std::function<std::vector<TDF_Label>(const std::vector<int>&)>& occurrence);
+// The mechanism a document holds, written by write_mechanism, gone from it: its subtree's attributes forgotten.
+void forget_mechanism(const occ::handle<TDocStd_Document>& xdoc);
 
-// xbf.cpp: a STEP's document as the .xbf `cad export FILE.step OUT.xbf` writes (export/tree.py, document.to_xcaf,
-// document.save), its writer record naming `release` (cad's; none given, 0+unknown). The BinXCAF application the
+// xbf.cpp: a STEP's document as the .xbf `cad export FILE.step OUT.xbf` writes (export/tree.py,
+// document.saved_bytes), its writer record naming `release` (cad's; none given, 0+unknown). The BinXCAF application the
 // document's reads and writes go through (document.cpp).
 std::string xbf_bytes(Document& doc, const std::string& release);
+// The bytes an XCAF document is saved as: the application's stream write, `shapes` (its parts') written each the one
+// way (Unchecked, convert.hpp), the creation date 01/01/2000. The document is closed after.
+std::string saved_xbf(const occ::handle<TDocStd_Document>& xdoc, const std::vector<TopoDS_Shape>& shapes);
 occ::handle<TDocStd_Application> xbf_application();
 // step.cpp: the document's STEP, as cad's export/step.py writes it.
 std::string step_bytes(Document& doc);

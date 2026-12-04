@@ -51,7 +51,7 @@ it (`model.check_result`): for the document and each file the model declares, ex
 must take the value (`registry.producer_for`), else the build fails, naming what the type is made of
 and the integration that would take the value. Today the build123d integration's producers take a
 build123d `Shape` for every type with a decorator, and the engine's writers -- the XCAF document
-(`document.py`) and its translations (`export.translate`) -- make the files, as before. Every decorated function is the engine's model.
+(libcad's, of `document.py`'s description) and its translations (`export.translate`) -- make the files, as before. Every decorated function is the engine's model.
 
 **Edits.** A KiCad board or schematic is no producer's: it is changed in place by its type's edit
 (`cad.registry.Edit`), `with kicad_pcb.edit(path) as board:` and `with kicad_sch.edit(path) as

@@ -29,6 +29,10 @@ ALLOWED: tuple[tuple[str, int, str], ...] = (
     ("tests/python/packages/cad/engine/fixtures/xbf8_materials.xbf", TINY,
      "the 15.9 KiB document written by published cadgen 0.8.0/OCP 7.9, in xbf/8: the refusal of an earlier "
      "format is held on the bytes an earlier release wrote, which the current engine cannot write"),
+    ("tests/python/packages/cad/engine/fixtures/xbf9_materials.xbf", TINY,
+     "the 24.4 KiB document written by release 0.11.22's engine/OCP 8.0, in xbf/9: the kernel's refusal and libcad's "
+     "read of the format before this one are held on the bytes that release wrote, which the current engine cannot "
+     "write"),
     ("apps/docs/public/hero/planetary.glb", 256 * KIB,
      "the docs homepage hero, served as a static file by a site with no backend; to be built by Deploy Docs "
      "from the planetary model instead, which is the owner's call"),

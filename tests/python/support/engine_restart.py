@@ -11,12 +11,13 @@ from typing import Any
 
 def restart() -> None:
     """A worker gone and a fresh one in its place: nothing held."""
-    from cad._engine import build
+    from cad._engine import build, document
     from cad._engine.kernel import memo
 
     memo.clear()
     build._WRITTEN.clear()
     build._PARTS.clear()
+    document.let_go()
 
 
 def build(script: Path | str, functions: list[str] | None = None, **options: Any) -> list[dict]:

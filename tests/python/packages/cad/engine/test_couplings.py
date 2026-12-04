@@ -25,6 +25,7 @@ import numpy as np
 
 from cad._engine import build as engine_build
 from cad._engine import document, mechanism
+from tests.python.support.canonical import differences
 
 # The spec's finger: four bones along +X, a knuckle across each joint between two, straight as
 # built, and one control curling all three knuckles.
@@ -261,6 +262,7 @@ class _Folder(unittest.TestCase):
         memo.clear()
         engine_build._WRITTEN.clear()
         engine_build._PARTS.clear()
+        document.let_go()
         (self.folder / f"XBF/{name}.xbf").unlink()
         self.assertFalse(self.build(name, source)["converted"]["patched"])
         return (self.folder / f"XBF/{name}.xbf").read_bytes()
@@ -337,11 +339,12 @@ class FingerTest(_Folder):
              ["index_mcp_flexion", "index_pip"]),
             ("KinematicPairWithMotionCoupling", "gear_pair", (70.0, -90.0), "rotation,rotation",
              ["index_mcp_flexion", "index_dip"])]})
-        # The structure serves it, its range its joints' limits, the same from the file as from the build's tree.
+        # The structure serves it, its range its joints' limits, the same from the file as from the build's tree but
+        # for the placements the file holds in their canonical form.
         block = loaded.structure()["kinematics"]
         self.assertEqual(block["couplings"], {"index_curl": {"range": [0.0, 1.0], "terms": [
             [label, 0, float(ratio)] for label, ratio in RATIOS.items()]}})
-        self.assertEqual(block, document.tree_structure(document.saved(path), path)["kinematics"])
+        self.assertEqual(differences(block, document.tree_structure(document.saved(path), path)["kinematics"]), [])
 
     def test_forward_kinematics_at_a_coupling_value_is_the_joints_set_by_hand(self) -> None:
         self.finger()

@@ -4,6 +4,7 @@ kernel's verdict on it, and the facts of any element measured on request."""
 
 from __future__ import annotations
 
+import hashlib
 import json
 import math
 import shutil
@@ -14,6 +15,7 @@ from pathlib import Path
 
 import numpy as np
 
+import cad._libcad
 from cad._engine import build as engine_build
 from cad._engine import mesh
 from cad._engine.serve import MeshCache
@@ -181,9 +183,10 @@ def turned():
 class OneKeyOneMeshTest(unittest.TestCase):
     def test_a_part_meshes_alike_live_and_read_back_from_its_document(self) -> None:
         """A build's live part and the same part read back from its xbf -- what a daemon
-        that never ran the build holds -- give the same bytes, so the same mesh. The part's
-        sub-shape locations move by a last bit at every read of its bytes: its raw bytes
-        live and read back differ, and so did its meshes."""
+        that never ran the build holds -- give the same bytes, so the same mesh: libcad's
+        canonical form of the bytes each is written in as read, which its key is the digest of.
+        The part's sub-shape locations move by a last bit at every read of its bytes: its raw
+        bytes live and read back differ, and so did its meshes."""
         from cad._engine import document
 
         folder = Path(tempfile.mkdtemp(prefix="engine-mesh-")).resolve()
@@ -194,9 +197,12 @@ class OneKeyOneMeshTest(unittest.TestCase):
         live = document.saved(folder / "XBF/turned.xbf").parts[0]
         read = document.Loaded(folder / "XBF/turned.xbf").prototypes[0]
         self.assertEqual(live.key, read.key)
-        data = mesh.shape_bytes(live.shape)
-        self.assertEqual(data, mesh.shape_bytes(read.shape, read=True))
-        self.assertEqual(mesh.mesh_shape(live.shape).to_bytes(), mesh.mesh_shape(mesh.shape_bytes(read.shape, read=True)).to_bytes())
+        loaded = document.Loaded(folder / "XBF/turned.xbf")
+        data = cad._libcad.canonical(mesh.shape_bytes(live.shape))
+        self.assertEqual(data, document.part_bytes(read.shape, loaded.writer))
+        self.assertEqual(hashlib.blake2b(data, digest_size=16).hexdigest(), read.key)
+        with cad._libcad.open(loaded.path.read_bytes(), stem="turned") as doc:
+            self.assertEqual(doc.shape_bytes(0), data, "the bytes libcad's reader serves of the part")
 
 
 MODEL = """

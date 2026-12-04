@@ -268,18 +268,24 @@ class NamedKeyTest(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.folder, ignore_errors=True)
 
     def save(self, name: str, result, key: str | None = None) -> tuple[Path, list[str]]:
-        """``result`` saved as ``name``.xbf, its parts keyed as a build keys them, or all
-        named ``key``; with the keys its parts' geometry makes."""
+        """``result`` saved as ``name``.xbf as a build saves it, its parts keyed as a build keys them, or all
+        claiming ``key``; with the keys its parts' geometry makes."""
+        import cad._libcad
         from cad._engine import document
 
         tree = document.collect(result, name)
         made = []
         for part in tree.parts:
             part.shape = document.direct(part.shape)
-            made.append(document.geometry_key(part.shape))
-            part.key = key or made[-1]
+            part.key = document.part_key(part.shape)
+            made.append(part.key)
+        description, givers = document.describe(tree, name)
+        for entry in description["order"]:
+            if "part" in entry:
+                cad._libcad.part_give(givers[entry["part"]](), canonical=True)
+                entry["key"] = key or entry["key"]
         path = self.folder / f"{name}.xbf"
-        document.save(document.to_xcaf(tree), path, compare=False)
+        document.write_bytes(path, cad._libcad.xbf_parts(description))
         return path, made
 
     def test_a_file_cannot_lend_its_part_another_parts_key(self) -> None:

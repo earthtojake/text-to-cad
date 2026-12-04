@@ -1,8 +1,9 @@
-// convert.hpp: a document made of prototypes (convert.cpp), as cad's engine makes one of a build's tree
-// (document._convert): what an opened STEP's .xbf is written from (xbf.cpp).
+// convert.hpp: a document made of prototypes (convert.cpp): what a build's .xbf (description.cpp) and an opened STEP's
+// (xbf.cpp) are written from.
 #pragma once
 
 #include <map>
+#include <memory>
 #include <optional>
 #include <string>
 #include <vector>
@@ -60,15 +61,43 @@ struct Conversion {
   int material(const Value& record);
 };
 
-// document._convert: the XCAF document of the conversion, its labels in a conversion's order: the length unit
+// The XCAF document of the conversion, its labels in a conversion's order: the length unit
 // (millimetres), the shape, colour, material and look tools, the records on the main label, then each prototype in
 // order at the tag a conversion gives it; a colour, a material and a look are each made at their first use. A part
-// whose shape an earlier part's label holds is added as its own topology on the same geometry (document._apart).
+// whose shape an earlier part's label holds is added as its own topology on the same geometry (apart, convert.cpp).
 // `labels`, where asked, takes each prototype's label. The caller holds XCAFDoc_ShapeTool's naming off (xbf.cpp).
 occ::handle<TDocStd_Document> convert(const Conversion& conversion, std::vector<TDF_Label>* labels = nullptr);
 
-// document.unchecked: each shape's root free and every sub-shape's Checked flag cleared while it lasts, set back
-// after, so what is written of a shape is one value on every path.
+// A conversion's document kept from one conversion of a model to the next: the next is the kept one patched, each
+// prototype whose label holds what a whole conversion would make of it untouched and every other one made again at
+// its tag, one past the next's order cleared and the colours, materials and looks made again where their order is
+// another, so it is the document a whole conversion makes, label for label, and saves to its bytes; made whole where
+// a patch cannot make that one (a record on the main label one has and the other has not). Its document and labels
+// are its own: the next make changes them.
+class KeptConversion {
+ public:
+  KeptConversion();
+  ~KeptConversion();
+  KeptConversion(const KeptConversion&) = delete;
+  KeptConversion& operator=(const KeptConversion&) = delete;
+
+  // The document of `conversion`, each prototype's label in `labels`; `again` false where no label was made again,
+  // `remade` the number of prototypes whose labels were made (every one where the document is made whole).
+  // The caller holds XCAFDoc_ShapeTool's naming off, as convert's does.
+  const occ::handle<TDocStd_Document>& make(Conversion conversion, std::vector<TDF_Label>& labels, bool& again,
+                                            size_t& remade);
+  // What the document was last made of; whether one was made.
+  const Conversion& conversion() const;
+  bool made() const { return bool(state_); }
+
+  struct State;
+
+ private:
+  std::unique_ptr<State> state_;
+};
+
+// Each shape's root free and every sub-shape's Checked flag cleared while it lasts, set back after, so what is written
+// of a shape is one value on every path.
 class Unchecked {
  public:
   explicit Unchecked(const std::vector<TopoDS_Shape>& shapes);
@@ -80,7 +109,7 @@ class Unchecked {
   std::vector<occ::handle<TopoDS_TShape>> cleared_, held_;
 };
 
-// document.direct: every face on a right-handed surface (ShapeCustom.DirectFaces), the shape itself where none moves.
+// Every face on a right-handed surface (cad's document.direct makes a build's part so) (ShapeCustom.DirectFaces), the shape itself where none moves.
 TopoDS_Shape direct(const TopoDS_Shape& shape);
 
 // document.material_key: a material's content key, json.dumps(record, sort_keys=True, separators=(",", ":")).

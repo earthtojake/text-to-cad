@@ -91,7 +91,7 @@ class MaterialsTest(unittest.TestCase):
     def roundtrip(self, shape):
         tree = document.collect(shape, "test")
         path = self.folder / "test.xbf"
-        document.save(document.to_xcaf(tree), path, compare=False, tree=tree)
+        document.write_bytes(path, document.saved_bytes(tree, "test"), tree)
         return document.Loaded(path)
 
     def test_native_assignment_mass_copy_and_explicit_colour(self):

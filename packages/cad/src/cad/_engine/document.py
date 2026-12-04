@@ -29,21 +29,18 @@ declared part of, its point masses, the nodes declared free above it and
 the link names declared above it (``declarations``:
 ``DECLARATIONS_GUID``), what a robot description is made of beside the material; and on a part a
 build named, what made its elements (``PROVENANCE_GUID``: ``provenance.record``), which ``made_by``
-reads back from the file. Saved with the
-BinXCAF driver as ``.xbf``, atomically, and only when its bytes changed -- every
-sub-shape's ``Checked`` flag written cleared (``unchecked``), so a cold build and a
-warm one of the same sources write the same bytes.
+reads back from the file. libcad makes and saves it, as BinXCAF (``.xbf``), of what this
+module says of the tree (``describe``, ``saved_bytes``): written atomically, and only when its
+bytes changed. Its parts are the canonical forms libcad keeps of them, keyed by it
+(``part_key``), so a cold build and a warm one of the same sources write the same bytes.
 
 An assembly whose parts carry build123d joints carries its mechanism too: links,
 pairs, the ground, the as-built configuration and the named ones, as a subtree of
 standard attributes beside the XCAF tools (``mechanism``).
 
-A model's document is kept in memory between builds (``Kept``) and a warm build patches
-it rather than converting every prototype again (``to_xcaf``): each shape label holds the
-prototype at its place in the order, and a cold conversion makes the same labels at the
-same tags, so a label whose prototype did not change is kept as it is and the rest are
-made again where a cold conversion would make them. The patched document saves to the
-cold one's bytes.
+libcad keeps a model's document between builds and patches it to the next description of
+the model rather than making every prototype again (packages/libcad/README.md,
+``cad_xbf_parts``): the patched document saves to the bytes of the one made whole.
 
 Read back (``Loaded``), a document is its prototypes, its instances with their world
 placements, what each prototype's elements are named, and its mechanism; a STEP the
@@ -68,8 +65,8 @@ from typing import Any, Callable, Iterable, Iterator
 from cad._engine.atomic_replace import put
 from cad._engine.said import plain
 
-__all__ = ["Assembly", "Component", "Kept", "Loaded", "Part", "Tree", "collect", "geometry_key", "load", "merge",
-           "mesh_faces", "read_step_shape", "read_xbf_shape", "save", "to_xcaf", "unchecked"]
+__all__ = ["Assembly", "Component", "Loaded", "Part", "Tree", "collect", "describe", "load", "merge", "mesh_faces",
+           "part_key", "read_step_shape", "read_xbf_shape", "save", "saved_bytes"]
 
 # The GUID of the attribute that holds a part's geometry key on its label.
 KEY_GUID = "c8f2d4a6-1b3e-4f5a-9c7d-2e8b6a4f0d13"
@@ -94,8 +91,7 @@ PARAMETERS_GUID = "5b0e7c93-2f4d-4a68-9d31-c6a8e04f7b25"
 # feature named, or one a build did not make (a file read, a preview), so such a part's bytes are what they were.
 PROVENANCE_GUID = "0e4b9a7c-6d21-4f83-b5c0-93a1d8e2f647"
 _XCAF_LOCK = threading.RLock()
-# The last document ``to_xcaf`` made and its tree; per path, the tree last saved there.
-_MADE: list = []
+# Per path, the tree last saved there (``write_bytes``, ``saved``).
 _SAVED: dict[Path, "Tree"] = {}
 
 
@@ -408,8 +404,7 @@ def collect(result: Any, name: str, harvested: Callable[[tuple], "Harvest | None
 def merge(tree: Tree) -> None:
     """Parts of one geometry made apart -- a helper building the same screw for each place
     it goes, each call its own kernel construction and so its own TShape -- made one
-    prototype, placed wherever either was: parts of one geometry key (``geometry_key``,
-    their bytes as the document writes them), whose elements are named alike and which
+    prototype, placed wherever either was: parts of one geometry key (``part_key``), whose elements are named alike and which
     hold the same colour, paints and materials. Parts named, coloured, painted or given
     materials apart stay apart. Once the parts are named and keyed (``build``); the first
     in the tree's order stands for the others, its name the prototype's, each placement's
@@ -438,50 +433,6 @@ def merge(tree: Tree) -> None:
 # --- geometry keys ----------------------------------------------------------------------
 
 
-@contextmanager
-def unchecked(shapes: Iterable[Any]) -> Iterator[None]:
-    """Every sub-shape of ``shapes`` with its ``Checked`` flag cleared, and each of
-    ``shapes`` free, set back after: what the document writes of a shape, with the
-    model's shapes left as they were.
-
-    ``Checked`` is bookkeeping, not geometry: the kernel's face makers leave it set on
-    the faces they make, a modifier walking a shape clears it on the faces it visits
-    (``direct``), and the memo, which rewinds and reapplies each sub-shape's flags
-    with the operations that changed them, leaves a warm build's faces with whichever
-    value its replay last set. The flag is written with the shape, so a cold build and
-    a warm build of the same sources wrote different bytes -- and the first build after
-    a restart rewrote every file for nothing. Written cleared, it is one value on
-    every path. No other flag differs between the two. ``Free`` is bookkeeping too: a
-    shape added to a compound is no longer free, so a part as its own model's result and
-    the same part placed in an assembly -- a child model's document, written by a build
-    of it and by its parent's -- wrote other bytes. Each part is written free."""
-    from OCP.TopExp import TopExp
-    from OCP.collections import IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher
-
-    cleared = []
-    held = []
-    for shape in shapes:
-        root = shape.TShape()
-        if not root.Free():
-            root.Free(True)
-            held.append(root)
-        mapped = IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher()
-        TopExp.MapShapes_s(shape, mapped)
-        find = mapped.FindKey
-        for ordinal in range(1, mapped.Extent() + 1):
-            sub = find(ordinal)  # its TShape's flag, read and set through the shape: no TShape handed to Python
-            if sub.Checked():
-                sub.Checked(False)
-                cleared.append(sub)
-    try:
-        yield
-    finally:
-        for sub in cleared:
-            sub.Checked(True)
-        for tshape in held:
-            tshape.Free(False)
-
-
 def direct(shape: Any) -> Any:
     """``shape`` as the document holds it: every face on a direct (right-handed)
     surface. A STEP writer makes faces direct before it writes them, and a face it
@@ -489,37 +440,113 @@ def direct(shape: Any) -> Any:
     none and every face keeps its name. Face and edge ordinals are unchanged: the
     kernel's modifier rebuilds the shape in the order it walks it. The modifier
     clears the ``Checked`` flag of the faces it visits; the model's shape keeps its
-    own (``unchecked``)."""
+    own (``mesh._settled``)."""
     from OCP.ShapeCustom import ShapeCustom
 
-    with unchecked([shape]):
+    from cad._engine.mesh import _settled
+
+    with _settled(shape):
         found = ShapeCustom.DirectFaces_s(shape)
     return shape if found is None or found.IsNull() else found
 
 
-def geometry_key(shape: Any, *, read: bool = False) -> str:
-    """A key of a part's geometry: a digest of the bytes it is meshed from
-    (``mesh.shape_bytes``: its binary BRep written and read once, no triangulation). Two
-    parts with the same key tessellate alike, in any process. A part a document read
-    (``read``) makes the key its build gave it, so a reader checks the key a file names
-    for each part against the part itself (``Loaded``)."""
-    from cad._engine.mesh import shape_bytes
 
-    return hashlib.blake2b(shape_bytes(shape, read=read), digest_size=16).hexdigest()
+
+def _libcad() -> Any:
+    """libcad (``cad._libcad``), which keys every part a build names and saves its ``.xbf``: refused, where this install
+    has no native library, in the words a read is refused in (``serve.no_native_reader``), of the install and never of
+    the model."""
+    import cad._libcad
+
+    if cad._libcad.unavailable() is not None:
+        from cad._engine.serve import NoNativeReader, no_native_reader
+
+        raise NoNativeReader(no_native_reader())
+    return cad._libcad
+
+
+# The canonical key of each shape keyed in this process (``part_key``), by its topology and orientation, the most recent
+# last: a shape a build or an export names again is neither written nor given again.
+_PART_KEYS: OrderedDict = OrderedDict()
+_PART_KEYS_HELD = 1 << 12
+
+
+def part_key(shape: Any) -> str:
+    """A part's geometry key, libcad's (packages/libcad/README.md, "Two rules for a part's key": the canonical rule):
+    the shape at the identity written and given to libcad, which reads it, keeps the part for the document saved of it
+    (``saved_bytes``) and answers the digest of its canonical form. Kept by the shape's topology and orientation, so a
+    shape is written and given once; nothing here computes a key."""
+    found = _PART_KEYS.get(key := (shape.TShape(), shape.Orientation()))
+    if found is not None:
+        _PART_KEYS.move_to_end(key)
+        return found[1]
+    from cad._engine.mesh import _write
+
+    made = _libcad().part_give(_write(shape), canonical=True)
+    _PART_KEYS[key] = (shape, made)
+    while len(_PART_KEYS) > _PART_KEYS_HELD:
+        _PART_KEYS.popitem(last=False)
+    return made
+
+
+def keep_parts(keys: Iterable[str]) -> None:
+    """libcad keeps the parts of ``keys`` and lets go of every other it was given (``part_key``), the keys this process
+    names still kept (``_PART_KEYS``): a part given again is a shape written again."""
+    import cad._libcad
+
+    if cad._libcad.unavailable() is None:
+        cad._libcad.parts_keep(sorted({*keys, *(made for _shape, made in _PART_KEYS.values())}), canonical=True)
+
+
+def let_go() -> None:
+    """Every part libcad was given here let go of, and every model's document it kept with them (``keep_parts`` of
+    none): this process then holds what a fresh one does."""
+    _PART_KEYS.clear()
+    keep_parts(())
+
+
+def saved_bytes(tree: Tree, stem: str, remade: list[int] | None = None) -> bytes:
+    """The ``.xbf`` of a tree whose parts are named, as libcad saves it of the tree's description and its parts
+    (``describe``, ``cad._libcad.xbf_parts``): every part the description names given first where libcad does not keep
+    it. libcad keeps the document a description of ``stem`` made, and patches it to the next description of it;
+    ``remade``, where given, is told how many prototypes' labels the save made (every one where it made it whole)."""
+    lib = _libcad()
+    description, givers = describe(tree, stem)
+    for key in lib.parts_lacking([entry["part"] for entry in description["order"] if "part" in entry], canonical=True):
+        if lib.part_give(givers[key](), canonical=True) != key:
+            raise RuntimeError("a part given again is keyed otherwise than it was")
+    return lib.xbf_parts(description, remade)
+
+
+def part_bytes(shape: Any, writer: str | None) -> bytes:
+    """The bytes a part is keyed and meshed from, by the rule ``writer`` (a writer record) says, as libcad answers
+    them: under this engine's (``previous.FORMAT``: a build's own part, ``_writer()``, or one of a document it wrote),
+    libcad's canonical form of the bytes its shape is written in, which is the same whatever read it before; of
+    another program's document, those bytes themselves, as read (``mesh.shape_bytes``)."""
+    from cad._engine.mesh import shape_bytes
+    from cad._engine.previous import FORMAT
+
+    data = shape_bytes(shape)
+    return _libcad().canonical(data) if written_format(writer) == FORMAT else data
+
+
+def _read_key(shape: Any, writer: str | None) -> str:
+    """The key of a part a document read, by the rule its writer record says, as libcad keys it: the digest of the
+    bytes it is keyed by (``part_bytes``)."""
+    return hashlib.blake2b(part_bytes(shape, writer), digest_size=16).hexdigest()
 
 
 def _checked_keys(prototypes: list, claims: dict[int, str]) -> None:
     """Each prototype keyed by what its file names (``claims``, by index) only where the
     file's word holds: a key every part naming it makes again from its own geometry
-    (``geometry_key``) is kept, and is shared with every document of that geometry. Where
+    (``_read_key``) is kept, and is shared with every document of that geometry. Where
     one part naming a key does not make it, the parts naming it are keyed together by one
     key made of the claim and their own geometry's keys (sorted): a file never lends its
     part the key of a good document's. A part's look kept apart from another of its
-    geometry is a copy of its topology (``_apart``), whose bytes are not the first's: the
-    two keep that one key, the one made of both, and share one mesh and one set of facts.
-    So does a crafted claim over other geometries, which the key cannot tell from that:
-    within its document the parts naming it are one part, drawn and measured as one of
-    them. Across documents a reader keeps such a key's mesh and facts by the key and
+    geometry is a copy of its topology that libcad made, whose canonical bytes are the
+    first's: the two make the key they claim and share one mesh and one set of facts. A
+    crafted claim over other geometries is keyed by the key made of both: within its
+    document the parts naming it are one part, drawn and measured as one of them. Across documents a reader keeps such a key's mesh and facts by the key and
     the digest of the bytes it holds for it (``serve._kept_by``; its open parts by
     their bytes), so two files with one such key are each answered of their own geometry.
     A part the file names no key for keeps its own geometry's."""
@@ -569,24 +596,11 @@ def _quantity(rgba: tuple) -> Any:
     return Quantity_ColorRGBA(Quantity_Color(rgba[0], rgba[1], rgba[2], Quantity_TOC_RGB), float(rgba[3]))
 
 
-def _name(label: Any, text: str) -> None:
-    from OCP.TCollection import TCollection_ExtendedString
-    from OCP.TDataStd import TDataStd_Name
-
-    TDataStd_Name.Set_s(label, TCollection_ExtendedString(text, True))
-
-
-# XCAF's physical and visual attributes expose the standard subset. The complete
-# native material is serialized on the physical label, including embedded PBR textures.
-def _write_extra(label: Any, material: Any) -> None:
-    from OCP.TCollection import TCollection_ExtendedString
-    from OCP.TDataStd import TDataStd_NamedData
-
-    TDataStd_NamedData.Set_s(label).SetString(TCollection_ExtendedString("bd_materials"),
-                                            TCollection_ExtendedString(material_key(material), True))
 
 
 def _read_extra(label: Any) -> Any:
+    """The whole native material a label's ``XCAFDoc_Material`` carries beside the standard subset XCAF has places
+    for (its ``bd_materials`` record: every physical field and its PBR, textures embedded), or None."""
     from OCP.TCollection import TCollection_ExtendedString
     from OCP.TDataStd import TDataStd_NamedData
 
@@ -597,132 +611,6 @@ def _read_extra(label: Any) -> Any:
     return None
 
 
-class _Materials:
-    """A document's materials, each written once: an ``XCAFDoc_Material`` per material
-    (name, description, density in g/cm^3 -- the kernel's unit, which its STEP writer writes
-    with its unit -- and every other physical field and look field XCAF has no place for, as
-    ``_write_extra``), an ``XCAFDoc_VisMaterial`` per material and base colour (PBR: base
-    colour and alpha, metallic, roughness, emissive, IOR)."""
-
-    def __init__(self, doc: Any) -> None:
-        from OCP.XCAFDoc import XCAFDoc_DocumentTool
-
-        self.physical = XCAFDoc_DocumentTool.MaterialTool_s(doc.Main())
-        self.visual = XCAFDoc_DocumentTool.VisMaterialTool_s(doc.Main())
-        self.physical_labels: dict[Any, Any] = {}
-        self.visual_labels: dict[tuple, Any] = {}
-
-    def set(self, label: Any, material: Any, rgba: tuple) -> None:
-        self.physical.SetMaterial(label, self.physical_label(material_key(material)))
-        self.visual.SetShapeMaterial(label, self.visual_label((material_key(material), tuple(rgba))))
-
-    def physical_label(self, key: str) -> Any:
-        """The label of ``material``'s ``XCAFDoc_Material``, made at its first use."""
-        from OCP.TCollection import TCollection_HAsciiString
-
-        found = self.physical_labels.get(key)
-        if found is None:
-            material = material_from_json(json.loads(key))
-            found = self.physical_labels[key] = self.physical.AddMaterial(
-                TCollection_HAsciiString(material.name), TCollection_HAsciiString(""),
-                (material.material.density or 0.0) / 1000.0, TCollection_HAsciiString("density"),
-                TCollection_HAsciiString("MASS_DENSITY_MEASURE"))
-            _write_extra(found, material)
-        return found
-
-    def visual_label(self, look: tuple) -> Any:
-        """The label of the ``XCAFDoc_VisMaterial`` of ``look``, a material and the base colour
-        it is drawn in, made at its first use."""
-        found = self.visual_labels.get(look)
-        if found is None:
-            from OCP.Quantity import Quantity_Color, Quantity_TOC_RGB
-            from OCP.Graphic3d import Graphic3d_AlphaMode_Blend, Graphic3d_AlphaMode_Opaque
-            from OCP.TCollection import TCollection_AsciiString
-            from OCP.XCAFDoc import XCAFDoc_VisMaterial, XCAFDoc_VisMaterialCommon
-
-            key, rgba = look
-            material = material_from_json(json.loads(key))
-            values = material.pbr.values
-            # OCP 8 leaves PBR.EmissiveFactor unbound. OCCT's native conversion
-            # copies common emission into that field; set the other PBR fields after.
-            made = XCAFDoc_VisMaterial()
-            common = XCAFDoc_VisMaterialCommon()
-            common.EmissiveColor = Quantity_Color(*(values.emissive or (0.0, 0.0, 0.0)), Quantity_TOC_RGB)
-            made.SetCommonMaterial(common)
-            pbr = made.ConvertToPbrMaterial()
-            pbr.BaseColor = _quantity(rgba)
-            pbr.Metallic = values.metalness if values.metalness is not None else 0.0
-            pbr.Roughness = values.roughness if values.roughness is not None else 0.5
-            pbr.RefractionIndex = values.ior if values.ior is not None else 1.5
-            pbr.IsDefined = True
-            made.SetPbrMaterial(pbr)
-            made.UnsetCommonMaterial()
-            made.SetAlphaMode(Graphic3d_AlphaMode_Blend if rgba[3] < 1.0 else Graphic3d_AlphaMode_Opaque, 0.5)
-            found = self.visual_labels[look] = self.visual.AddMaterial(made, TCollection_AsciiString(material.name))
-        return found
-
-
-@dataclass
-class _Record:
-    """What one shape label of a kept document holds: the prototype at its place in the
-    tree's order, as the label was converted from it. Two records are the same when the
-    label a cold conversion makes of the one is the label already made of the other."""
-
-    values: tuple  # compared with ==
-    shape: Any = None  # a part's shape, compared with IsEqual (the same TShape, placement and orientation)
-    names: Any = None  # a part's element names, by identity, else by value
-    children: tuple = ()  # an assembly's components' prototypes, by their place in the order
-    locations: tuple = ()  # and their placements, compared with IsEqual (the same datums)
-    colours: tuple = ()  # the colours its labels are given, in the order a conversion gives them,
-    physical: tuple = ()  # its physical materials,
-    visual: tuple = ()  # and its looks: (material, base colour)
-
-    def same(self, other: "_Record") -> bool:
-        if self.values != other.values or self.children != other.children:
-            return False
-        if (self.shape is None) != (other.shape is None) or (self.shape is not None
-                                                             and not self.shape.IsEqual(other.shape)):
-            return False
-        if self.names is not other.names and self.names != other.names:
-            return False
-        return len(self.locations) == len(other.locations) and all(
-            mine.IsEqual(theirs) for mine, theirs in zip(self.locations, other.locations))
-
-
-def _records(tree: Tree) -> list[_Record]:
-    """Each prototype of the tree's order as its label holds it (``_Record``)."""
-    index = {id(prototype): at for at, prototype in enumerate(tree.order)}
-    labelled: set = set()  # the TShapes an earlier part's label holds
-    found = []
-    for prototype in tree.order:
-        if isinstance(prototype, Part):
-            tshape = prototype.shape.TShape()
-            apart = tshape in labelled
-            labelled.add(tshape)
-            painted = tuple(sorted(prototype.face_colors.items()))
-            given = tuple((o, material_key(m)) for o, m in sorted(prototype.face_materials.items()))
-            material = material_key(prototype.material)
-            base = prototype.color or DEFAULT_COLOR
-            found.append(_Record(
-                ("part", apart, prototype.name, prototype.color, material, painted, given, prototype.key,
-                 declarations_key(prototype.frames, prototype.declared), prototype.provenance),
-                shape=prototype.shape, names=prototype.names,
-                colours=((prototype.color,) if prototype.color is not None else ())
-                + tuple(rgba for _, rgba in painted),
-                physical=((material,) if prototype.material is not None else ())
-                + tuple(material for _, material in given),
-                visual=(((material, tuple(base)),) if prototype.material is not None else ())
-                + tuple((material, tuple(prototype.face_colors.get(ordinal) or DEFAULT_COLOR))
-                        for ordinal, material in given)))
-        else:
-            written = tuple(_component_color(component) for component in prototype.components)
-            found.append(_Record(
-                ("assembly", prototype.name, tuple((component.name, color) for component, color
-                                                   in zip(prototype.components, written))),
-                children=tuple(index[id(component.prototype)] for component in prototype.components),
-                locations=tuple(component.location for component in prototype.components),
-                colours=tuple(color for color in written if color is not None)))
-    return found
 
 
 def _component_color(component: Component) -> tuple | None:
@@ -733,241 +621,6 @@ def _component_color(component: Component) -> tuple | None:
     return component.color
 
 
-def _tables(records: list[_Record]) -> tuple[list, list, list]:
-    """The colours, physical materials and looks a cold conversion of these records makes
-    labels of, in the order it makes them: each at its first use."""
-    colours: dict = {}
-    physical: dict = {}
-    visual: dict = {}
-    for record in records:
-        for table, values in ((colours, record.colours), (physical, record.physical), (visual, record.visual)):
-            for value in values:
-                table.setdefault(value, None)
-    return list(colours), list(physical), list(visual)
-
-
-class Kept:
-    """A model's XCAF document kept in memory from one build to the next, with what each
-    of its shape labels holds (``_Record``): a warm build patches it (``to_xcaf``)."""
-
-    def __init__(self) -> None:
-        self.doc: Any = None
-        self.records: list[_Record] = []
-        self.tables: tuple | None = None
-        self.materials: "_Materials | None" = None
-        self.mechanism: tuple | None = None
-        # The tags of the main label's children a conversion gives attributes: what a reader
-        # of the document adds beside them (the STEP writer its GD&T tool) is cleared.
-        self.tools: set[int] = set()
-        # The last conversion: how many prototypes it converted, and whether it patched.
-        self.converted = 0
-        self.patched = False
-        # The build closure the document holds (``Tree.closure``), its animations' record and its
-        # parameters' (``Tree.parameters``).
-        self.closure: str | None = None
-        self.animations: str | None = None
-        self.parameters: str | None = None
-
-
-def to_xcaf(tree: Tree, kept: Kept | None = None) -> Any:
-    """The XCAF document of a tree whose parts are named (``Part.names``) and keyed.
-
-    With ``kept``, a document held from the model's last build, the document is that one,
-    patched: a prototype whose label holds what a cold conversion would make of it keeps its
-    label untouched; every other label at its place in the order is cleared and made again
-    (its name, colours, materials, element names, components), each at the tag a cold
-    conversion gives it, and the references a cold conversion orders by its labels'
-    places (a colour's, a material's, a part's placements) put back in that order; the
-    mechanism is written again when it or the occurrences it names changed. So the patched
-    document is the cold one, label for label, and saves to its bytes. A change to which
-    colours or materials the document holds, or their order, converts it whole; so does a
-    patch the kernel does not take as planned."""
-    with _XCAF_LOCK:
-        from OCP.XCAFDoc import XCAFDoc_ShapeTool
-
-        XCAFDoc_ShapeTool.SetAutoNaming_s(False)
-        records = _records(tree)
-        doc = None
-        if kept is not None and kept.doc is not None:
-            try:
-                doc = _patch(kept, tree, records)
-            except Exception:  # noqa: BLE001 - a patch that fails leaves a document only a whole conversion mends
-                doc = None
-            if doc is None:
-                kept.doc = None
-        if doc is None:
-            kept = kept if kept is not None else Kept()
-            doc = _convert(tree, records, kept)
-        _MADE[:] = [doc, tree]
-        return doc
-
-
-class _Unplanned(Exception):
-    """The kernel did not take a patch as planned (a label at another tag than a cold
-    conversion's): the document is converted whole."""
-
-
-class _Converter:
-    """Labels made of prototypes, as a cold conversion makes them; ``patching``, at the tag
-    a cold conversion gives each, checked."""
-
-    def __init__(self, doc: Any, kept: Kept, patching: bool) -> None:
-        from OCP.Standard import Standard_GUID
-        from OCP.XCAFDoc import XCAFDoc_DocumentTool
-
-        self.doc = doc
-        self.shapes = XCAFDoc_DocumentTool.ShapeTool_s(doc.Main())
-        self.colors = XCAFDoc_DocumentTool.ColorTool_s(doc.Main())
-        self.materials = kept.materials
-        self.patching = patching
-        self.key_guid = Standard_GUID(KEY_GUID)
-        self.declarations_guid = Standard_GUID(DECLARATIONS_GUID)
-        self.provenance_guid = Standard_GUID(PROVENANCE_GUID)
-
-    def label(self, at: int) -> Any:
-        return self.shapes.Label().FindChild(at + 1, False)
-
-    def _placed(self, label: Any, at: int) -> None:
-        if self.patching and (label.Tag() != at + 1 or not label.Father().IsEqual(self.shapes.Label())):
-            raise _Unplanned(f"prototype {at + 1} landed at {_entry(label)}")
-
-    def part(self, at: int, prototype: Part, record: _Record) -> Any:
-        from OCP.TCollection import TCollection_AsciiString
-        from OCP.TDataStd import TDataStd_AsciiString
-        from OCP.TDF import TDF_Label
-        from OCP.TopAbs import TopAbs_EDGE, TopAbs_FACE, TopAbs_VERTEX
-        from OCP.TopExp import TopExp
-        from OCP.collections import IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher
-        from OCP.XCAFDoc import XCAFDoc_ColorSurf
-
-        shapes, colors, materials = self.shapes, self.colors, self.materials
-        # Parts of one geometry painted or given materials apart share a TShape, and the
-        # shape tool hands a shape it holds its first label again: the second is added as its
-        # own topology on the same geometry (``_apart``).
-        shape = _apart(prototype.shape) if record.values[1] else prototype.shape
-        label = shapes.AddShape(shape, False, False)
-        self._placed(label, at)
-        _name(label, prototype.name)
-        if prototype.color is not None:
-            colors.SetColor(label, _quantity(prototype.color), XCAFDoc_ColorSurf)
-        if prototype.material is not None:
-            materials.set(label, prototype.material, prototype.color or DEFAULT_COLOR)
-        if prototype.key:
-            TDataStd_AsciiString.Set_s(label, self.key_guid, TCollection_AsciiString(prototype.key))
-        declared = declarations_key(prototype.frames, prototype.declared)
-        if declared is not None:
-            TDataStd_AsciiString.Set_s(label, self.declarations_guid, TCollection_AsciiString(declared))
-        if prototype.provenance is not None:
-            TDataStd_AsciiString.Set_s(label, self.provenance_guid, TCollection_AsciiString(prototype.provenance))
-        faces = IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher()
-        TopExp.MapShapes_s(shape, TopAbs_FACE, faces)
-        face_names = (prototype.names or {}).get("faces") or []
-        painted = prototype.face_colors
-        for ordinal in range(1, faces.Extent() + 1):
-            text = face_names[ordinal - 1] if ordinal <= len(face_names) else None
-            rgba = painted.get(ordinal)
-            given = prototype.face_materials.get(ordinal)
-            if text is None and rgba is None and given is None:
-                continue
-            sub = TDF_Label()
-            if not shapes.AddSubShape(label, faces.FindKey(ordinal), sub) and sub.IsNull():
-                continue
-            if text is not None:
-                _name(sub, text)
-            if rgba is not None:
-                colors.SetColor(sub, _quantity(rgba), XCAFDoc_ColorSurf)
-            if given is not None:
-                materials.set(sub, given, rgba or DEFAULT_COLOR)
-        for kind, topabs in (("edges", TopAbs_EDGE), ("vertices", TopAbs_VERTEX)):  # vertices: naming
-            edge_names = (prototype.names or {}).get(kind) or []
-            if not any(text is not None for text in edge_names):
-                continue
-            edges = IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher()
-            TopExp.MapShapes_s(shape, topabs, edges)
-            for ordinal in range(1, min(edges.Extent(), len(edge_names)) + 1):
-                text = edge_names[ordinal - 1]
-                if text is None:
-                    continue
-                sub = TDF_Label()
-                if shapes.AddSubShape(label, edges.FindKey(ordinal), sub) or not sub.IsNull():
-                    _name(sub, text)
-        return label
-
-    def assembly(self, at: int, prototype: Assembly, record: _Record, labels: list) -> Any:
-        from OCP.XCAFDoc import XCAFDoc_ColorSurf
-
-        label = self.shapes.NewShape()
-        self._placed(label, at)
-        _name(label, prototype.name)
-        for place, (component, child) in enumerate(zip(prototype.components, record.children), 1):
-            placed = self.shapes.AddComponent(label, labels[child], component.location)
-            if self.patching and placed.Tag() != place:
-                raise _Unplanned(f"component {place} of prototype {at + 1} landed at {_entry(placed)}")
-            _name(placed, component.name)
-            color = _component_color(component)
-            if color is not None:
-                self.colors.SetColor(placed, _quantity(color), XCAFDoc_ColorSurf)
-        return label
-
-    def mechanism(self, tree: Tree, labels: list) -> tuple | None:
-        """The mechanism's record: its signature and the entries of the occurrences it names."""
-        if tree.mechanism is None:
-            return None
-        entries = tuple(tuple(_entry(label) for label in self.occurrence(tree, labels, path))
-                        for link in tree.mechanism.links for path in link.members)
-        return tree.mechanism.signature(), entries
-
-    @staticmethod
-    def occurrence(tree: Tree, labels: list, path: tuple[int, ...]) -> list:
-        """An occurrence's labels: the root's, then each component's down to it."""
-        order = {id(prototype): at for at, prototype in enumerate(tree.order)}
-        found, node = [labels[order[id(tree.root)]]], tree.root
-        for at in path:
-            found.append(labels[order[id(node)]].FindChild(at + 1, False))
-            node = node.components[at].prototype
-        return found
-
-
-def _convert(tree: Tree, records: list[_Record], kept: Kept) -> Any:
-    """The document made whole, and kept (``Kept``)."""
-    from OCP.Standard import Standard_GUID
-    from OCP.TCollection import TCollection_AsciiString
-    from OCP.TDataStd import TDataStd_AsciiString
-    from OCP.UnitsMethods import UnitsMethods_LengthUnit_Millimeter
-    from OCP.XCAFDoc import XCAFDoc_DocumentTool
-
-    from cad._engine import mechanism
-
-    doc = _new_document()
-    XCAFDoc_DocumentTool.SetLengthUnit_s(doc, 1.0, UnitsMethods_LengthUnit_Millimeter)
-    kept.materials = None
-    converter = _Converter(doc, kept, patching=False)
-    converter.materials = kept.materials = _Materials(doc)
-    TDataStd_AsciiString.Set_s(doc.Main(), Standard_GUID(WRITER_GUID), TCollection_AsciiString(_writer()))
-    if tree.closure is not None:
-        TDataStd_AsciiString.Set_s(doc.Main(), Standard_GUID(CLOSURE_GUID), TCollection_AsciiString(tree.closure))
-    kept.closure = tree.closure
-    animated = _animations_record(tree)
-    if animated is not None:
-        TDataStd_AsciiString.Set_s(doc.Main(), Standard_GUID(ANIMATIONS_GUID), TCollection_AsciiString(animated))
-    kept.animations = animated
-    if tree.parameters is not None:
-        TDataStd_AsciiString.Set_s(doc.Main(), Standard_GUID(PARAMETERS_GUID), TCollection_AsciiString(tree.parameters))
-    kept.parameters = tree.parameters
-    labels: list = []
-    for at, (prototype, record) in enumerate(zip(tree.order, records)):
-        if isinstance(prototype, Part):
-            labels.append(converter.part(at, prototype, record))
-        else:
-            labels.append(converter.assembly(at, prototype, record, labels))
-    converter.shapes.UpdateAssemblies()
-    kept.mechanism = converter.mechanism(tree, labels)
-    if tree.mechanism is not None:
-        mechanism.write(doc, tree.mechanism, lambda path: converter.occurrence(tree, labels, path))
-    kept.doc, kept.records, kept.tables = doc, records, _tables(records)
-    kept.tools = {tag for tag in _held_children(doc.Main()) if tag != mechanism.TAG}
-    kept.converted, kept.patched = len(records), False
-    return doc
 
 
 def _animations_record(tree: Tree) -> str | None:
@@ -977,41 +630,23 @@ def _animations_record(tree: Tree) -> str | None:
     return record(tree.animations)
 
 
-# The geometry key of a part's copy (``_apart``), by the part's shape: made once a shape, of the copy written and read.
-_APART_KEYS: "OrderedDict[Any, tuple[Any, str]]" = OrderedDict()
-_APART_KEYS_HELD = 1 << 12
-
-
-def _apart_key(shape: Any) -> str:
-    """``geometry_key(_apart(shape))``, kept by the shape's topology and orientation: the copy is made the same
-    each time, so its key is the shape's to keep."""
-    key = (shape.TShape(), shape.Orientation())
-    found = _APART_KEYS.get(key)
-    if found is not None:
-        _APART_KEYS.move_to_end(key)
-        return found[1]
-    made = geometry_key(_apart(shape))
-    _APART_KEYS[key] = (shape, made)
-    while len(_APART_KEYS) > _APART_KEYS_HELD:
-        _APART_KEYS.popitem(last=False)
-    return made
 
 
 def describe(tree: Tree, stem: str = "") -> tuple[dict[str, Any], dict[str, Callable[[], bytes]]]:
-    """A tree as libcad opens it from parts (``cad._libcad.open_parts``; packages/libcad/README.md, "A document from
-    parts"): the description, plain values that ``json.dumps`` writes, and for each part it names a function
-    that writes that part's shape for ``cad._libcad.part_give``, by the part's geometry key. The document libcad makes
-    of the two is the one ``_convert`` makes of the tree, label for label, read once: it answers what the tree's
-    saved ``.xbf`` answers. ``stem`` names the document where its root does not, as a file's stem does.
+    """A tree as libcad opens it from parts, and saves it as its ``.xbf`` (``cad._libcad.open_parts``, ``xbf_parts``;
+    packages/libcad/README.md, "A document from parts"): the description, plain values that ``json.dumps`` writes, its
+    writer record this engine's (``previous.FORMAT``, the canonical rule's), and for each part it names a function that
+    writes that part's shape for ``cad._libcad.part_give``, by the part's key. ``stem`` names the document where its
+    root does not, as a file's stem does.
 
-    A part is named by the key of what its label holds: its shape, or the shape's copy (``_apart``) where an earlier
-    part's label holds the shape, whose bytes are the copy's own. A placement is the datums it is made of and their
-    powers, each datum once for the document and as the kernel writes it, so a placement libcad composes is the one
-    a reader of the file composes."""
+    A part is named by its canonical key (``part_key``), its label claiming that key where the tree's part has one,
+    and carries what made its elements (``Part.provenance``). Two parts of one shape name one key: libcad makes the
+    second's label hold the shape made again. A placement is the datums it is made of and their powers, each datum once
+    for the document and as the kernel writes it, so a placement libcad composes is the one a reader of the file
+    composes."""
     from cad._engine import mechanism
     from cad._engine.mesh import _write
 
-    records = _records(tree)
     index = {id(prototype): at for at, prototype in enumerate(tree.order)}
     materials: dict[str, int] = {}
     datums: dict[int, tuple[int, Any]] = {}  # by the datum's identity, each kept while its number stands
@@ -1020,10 +655,6 @@ def describe(tree: Tree, stem: str = "") -> tuple[dict[str, Any], dict[str, Call
 
     def material(found: Any) -> int | None:
         return None if found is None else materials.setdefault(material_key(found), len(materials))
-
-    def whole(shape: Any) -> bytes:
-        with unchecked([shape]):
-            return _write(shape)
 
     def placed(location: Any) -> list[list[int]]:
         chain = []
@@ -1040,18 +671,14 @@ def describe(tree: Tree, stem: str = "") -> tuple[dict[str, Any], dict[str, Call
         return chain
 
     order: list[dict[str, Any]] = []
-    for prototype, record in zip(tree.order, records):
+    for prototype in tree.order:
         if isinstance(prototype, Part):
             shape = prototype.shape
-            if record.values[1]:  # an earlier part's label holds the shape: this one's holds its copy
-                key = _apart_key(shape)
-                givers.setdefault(key, lambda shape=shape: _write(_apart(shape)))
-            else:
-                key = prototype.key or geometry_key(shape)
-                givers.setdefault(key, lambda shape=shape: whole(shape))
+            key = part_key(shape)
+            givers.setdefault(key, lambda shape=shape: _write(shape))
             names = prototype.names or {}
             order.append({
-                "part": key, "key": prototype.key or None, "name": prototype.name,
+                "part": key, "key": key if prototype.key else None, "name": prototype.name,
                 "color": list(prototype.color) if prototype.color is not None else None,
                 "material": material(prototype.material),
                 "declarations": declarations_key(prototype.frames, prototype.declared),
@@ -1059,7 +686,8 @@ def describe(tree: Tree, stem: str = "") -> tuple[dict[str, Any], dict[str, Call
                           "colors": [[ordinal, list(rgba)] for ordinal, rgba in sorted(prototype.face_colors.items())],
                           "materials": [[ordinal, material(given)]
                                         for ordinal, given in sorted(prototype.face_materials.items())]},
-                "edges": list(names.get("edges") or []), "vertices": list(names.get("vertices") or [])})
+                "edges": list(names.get("edges") or []), "vertices": list(names.get("vertices") or []),
+                "provenance": prototype.provenance})
         else:
             order.append({"assembly": prototype.name, "components": [
                 {"of": index[id(component.prototype)], "at": placed(component.location), "name": component.name,
@@ -1073,221 +701,10 @@ def describe(tree: Tree, stem: str = "") -> tuple[dict[str, Any], dict[str, Call
     return description, givers
 
 
-def _patch(kept: Kept, tree: Tree, records: list[_Record]) -> Any:
-    """The kept document patched to ``tree`` (see ``to_xcaf``), or None where only a whole
-    conversion makes the cold document."""
-    from OCP.TDF import TDF_Label, TDF_TagSource
-    from OCP.XCAFDoc import XCAFDoc, XCAFDoc_ColorSurf
-
-    from cad._engine import mechanism
-
-    tables = _tables(records)
-    old = kept.records
-    dirty: list[int] = []
-    marked: set[int] = set()
-    for at, record in enumerate(records):
-        # An assembly placing a prototype made again is made again: its components hold
-        # their prototypes' shapes.
-        if at >= len(old) or not record.same(old[at]) or any(child in marked for child in record.children):
-            dirty.append(at)
-            marked.add(at)
-    gone = list(range(len(records), len(old)))
-    doc = kept.doc
-    for tag in _held_children(doc.Main()):
-        if tag not in kept.tools and tag != mechanism.TAG:
-            doc.Main().FindChild(tag, False).ForgetAllAttributes(True)
-    converter = _Converter(doc, kept, patching=True)
-    labels = [converter.label(at) for at in range(min(len(records), len(old)))] + [None] * (len(records) - len(old))
-    kept.converted, kept.patched = len(dirty), True
-    animated = _animations_record(tree)
-    if (tree.closure is None) != (kept.closure is None) or (animated is None) != (kept.animations is None) \
-            or (tree.parameters is None) != (kept.parameters is None):
-        return None  # the main label's attributes in a cold conversion's order: made whole
-    if tree.closure != kept.closure or animated != kept.animations or tree.parameters != kept.parameters:
-        from OCP.Standard import Standard_GUID
-        from OCP.TCollection import TCollection_AsciiString
-        from OCP.TDataStd import TDataStd_AsciiString
-
-        if tree.closure != kept.closure:
-            TDataStd_AsciiString.Set_s(doc.Main(), Standard_GUID(CLOSURE_GUID), TCollection_AsciiString(tree.closure))
-            kept.closure = tree.closure
-        if animated != kept.animations:
-            TDataStd_AsciiString.Set_s(doc.Main(), Standard_GUID(ANIMATIONS_GUID), TCollection_AsciiString(animated))
-            kept.animations = animated
-        if tree.parameters != kept.parameters:
-            TDataStd_AsciiString.Set_s(doc.Main(), Standard_GUID(PARAMETERS_GUID),
-                                       TCollection_AsciiString(tree.parameters))
-            kept.parameters = tree.parameters
-    if not dirty and not gone and tables == kept.tables and converter.mechanism(tree, labels) == kept.mechanism:
-        return doc
-    # The references a label makes, ordered by their labels' places: each colour's,
-    # material's and look's, and each part's placements.
-    colours: set = set()
-    physical: set = set()
-    visual: set = set()
-    placed: set[int] = set()
-    for at in dirty + gone:
-        for record in ([old[at]] if at < len(old) else []) + ([records[at]] if at < len(records) else []):
-            colours.update(record.colours)
-            physical.update(record.physical)
-            visual.update(record.visual)
-            placed.update(record.children)
-        if at < len(old):  # a place past the old order's holds nothing
-            converter.label(at).ForgetAllAttributes(True)
-    if tables != kept.tables:
-        _renumber(converter, kept, tables)
-    tags = TDF_TagSource.Set_s(converter.shapes.Label())
-    for at in dirty:
-        # The tag before this prototype's: the shape tool makes its label at the next one.
-        tags.Set(at)
-        prototype = tree.order[at]
-        if isinstance(prototype, Part):
-            labels[at] = converter.part(at, prototype, records[at])
-        else:
-            labels[at] = converter.assembly(at, prototype, records[at], labels)
-    tags.Set(len(records))
-    converter.shapes.UpdateAssemblies()
-    for rgba in colours:
-        found = TDF_Label()
-        if converter.colors.FindColor(_quantity(rgba), found):
-            _reorder(found, XCAFDoc.ColorRefGUID_s(XCAFDoc_ColorSurf), descending=True)
-    for material in physical:
-        _reorder(kept.materials.physical_labels[material], XCAFDoc.MaterialRefGUID_s(), descending=False)
-    for look in visual:
-        _reorder(kept.materials.visual_labels[look], XCAFDoc.VisMaterialRefGUID_s(), descending=True)
-    for at in placed:
-        if at < len(records) and at not in marked:
-            _reorder(labels[at], XCAFDoc.ShapeRefGUID_s(), descending=False)
-    record = converter.mechanism(tree, labels)
-    if record != kept.mechanism:
-        doc.Main().FindChild(mechanism.TAG, True).ForgetAllAttributes(True)
-        if tree.mechanism is not None:
-            mechanism.write(doc, tree.mechanism, lambda path: converter.occurrence(tree, labels, path))
-    kept.records, kept.mechanism, kept.tables = records, record, tables
-    return doc
-
-
-def _renumber(converter: _Converter, kept: Kept, tables: tuple[list, list, list]) -> None:
-    """The colours, materials and looks the document holds made again as ``tables`` lists
-    them, each label at the tag a cold conversion gives it, and every reference the
-    document's kept labels make to one put back on it in a cold conversion's order."""
-    from OCP.TDataStd import TDataStd_TreeNode
-    from OCP.TDF import TDF_TagSource
-    from OCP.XCAFDoc import XCAFDoc, XCAFDoc_ColorSurf
-
-    materials = kept.materials
-    kinds = (
-        (converter.colors.Label(), XCAFDoc.ColorRefGUID_s(XCAFDoc_ColorSurf), True, None,
-         lambda rgba: converter.colors.AddColor(_quantity(rgba))),
-        (materials.physical.Label(), XCAFDoc.MaterialRefGUID_s(), False, materials.physical_labels,
-         materials.physical_label),
-        (materials.visual.Label(), XCAFDoc.VisMaterialRefGUID_s(), True, materials.visual_labels,
-         materials.visual_label),
-    )
-    for (tool, guid, descending, held, make), old, new in zip(kinds, kept.tables, tables):
-        if old == new:
-            continue
-        if len(_held_children(tool)) != len(old):
-            raise _Unplanned("the document holds other colours or materials than its records")
-        referrers: dict = {}
-        for at, value in enumerate(old):
-            label = tool.FindChild(at + 1, False)
-            node = TDataStd_TreeNode()
-            if _find(label, node, guid) and node.HasFirst():
-                child = node.First()
-                while True:
-                    referrers.setdefault(value, []).append(child)
-                    if not child.HasNext():
-                        break
-                    child = child.Next()
-                for child in referrers[value]:
-                    child.Remove()  # from its father while that lives: forgetting it leaves no link
-            label.ForgetAllAttributes(True)
-        if held is not None:
-            held.clear()
-        if new:
-            TDF_TagSource.Set_s(tool).Set(0)
-        else:
-            tool.ForgetAttribute(TDF_TagSource.GetID_s())  # a cold conversion made no label here
-        for at, value in enumerate(new):
-            label = make(value)
-            if label.Tag() != at + 1:
-                raise _Unplanned(f"table entry {at + 1} landed at {_entry(label)}")
-            children = referrers.get(value)
-            if children:
-                father = TDataStd_TreeNode.Set_s(label, guid)
-                for child in sorted(children, key=lambda node: _place(node.Label()), reverse=descending):
-                    child.Remove()
-                    father.Append(child)
-
-
-def _held_children(label: Any) -> list[int]:
-    """The tags of ``label``'s children that hold an attribute, or have a child that does."""
-    from OCP.TDF import TDF_ChildIterator
-
-    found = []
-    children = TDF_ChildIterator(label, False)
-    while children.More():
-        child = children.Value()
-        if child.HasAttribute() or _held_children(child):
-            found.append(child.Tag())
-        children.Next()
-    return found
-
-
-def _place(label: Any) -> tuple[int, ...]:
-    """A label's place in the document: its entry's tags."""
-    return tuple(int(tag) for tag in _entry(label).split(":"))
-
-
-def _reorder(label: Any, guid: Any, descending: bool) -> None:
-    """The references of tree ``guid`` to ``label`` in the order a cold conversion leaves
-    them: by their labels' places, ``descending`` where the kernel puts each new one first."""
-    from OCP.TDataStd import TDataStd_TreeNode
-
-    if not label.IsAttribute(guid):
-        return
-    # The label's own node: ``FindAttribute`` hands back a copy of it, which a child appended
-    # to would take for its father.
-    node = TDataStd_TreeNode.Set_s(label, guid)
-    if not node.HasFirst():
-        return
-    children = []
-    child = node.First()
-    while True:
-        children.append((_place(child.Label()), child))
-        if not child.HasNext():
-            break
-        child = child.Next()
-    wanted = sorted(children, key=lambda item: item[0], reverse=descending)
-    if [place for place, _ in wanted] == [place for place, _ in children]:
-        return
-    for _, child in wanted:
-        child.Remove()
-    for _, child in wanted:
-        node.Append(child)
-
-
-def _apart(shape: Any) -> Any:
-    """``shape``'s topology made again over the same geometry (``BRepBuilderAPI_Copy``
-    with ``copyGeom`` off): a shape the shape tool holds no label of, its sub-shapes in
-    the same order (the same ordinals, so the same names, paints and materials), every
-    ``Checked`` flag cleared, as ``unchecked`` writes a part's: the copy is the
-    document's alone."""
-    from OCP.BRepBuilderAPI import BRepBuilderAPI_Copy
-    from OCP.TopExp import TopExp
-    from OCP.collections import IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher
-
-    made = BRepBuilderAPI_Copy(shape, False, False).Shape()
-    mapped = IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher()
-    TopExp.MapShapes_s(made, mapped)
-    for ordinal in range(1, mapped.Extent() + 1):
-        mapped.FindKey(ordinal).TShape().Checked(False)
-    return made
 
 
 def write_bytes(path: Path, data: bytes, tree: "Tree | None" = None) -> tuple[bool, int]:
-    """A document's xbf bytes (``to_bytes``: the bytes ``save`` writes) at ``path``, landed whole
+    """A document's xbf bytes (``saved_bytes``) at ``path``, landed whole
     and only where the file does not hold them already (``atomic_replace.put``). ``tree``, the tree
     the document was made from, is remembered as the one at ``path`` (``saved``). Returns whether
     the file was written, and its size. The file is compared with the bytes in memory, so a file
@@ -1318,28 +735,21 @@ def _holds(path: Path, data: bytes) -> bool:
         return False
 
 
-def save(doc: Any, path: Path, *, compare: bool, tree: "Tree | None" = None) -> tuple[bool, int]:
-    """Save ``doc`` to ``path`` atomically: a temporary file beside it whose name ends in
-    ``.xbf`` (BinXCAF appends the suffix to any other name), then replaced over the
-    path. With ``compare``, an existing file with the same bytes is left as it is
-    (``atomic_replace.put``). Returns whether the file was written, and its size. The
-    tree ``doc`` was made from -- the one just made (``to_xcaf``), or ``tree``, a kept document's
-    own, saved again -- is remembered as the one at ``path`` (``saved``): its parts are the shapes
-    written, so a kept document saved again writes the bytes it wrote first."""
+def save(doc: Any, path: Path, *, compare: bool) -> tuple[bool, int]:
+    """Save a document the kernel read (``read_bytes``, ``Loaded``) to ``path`` atomically, as the kernel writes it: a
+    temporary file beside it whose name ends in ``.xbf`` (BinXCAF appends the suffix to any other name), then replaced
+    over the path, under the creation date ``WRITTEN_DATE``. With ``compare``, an existing file with the same bytes is
+    left as it is (``atomic_replace.put``). Returns whether the file was written, and its size. Its parts' keys hold
+    under the canonical rule however often the kernel read them, so the copy of a file it saves claims what the file
+    did."""
     from OCP.PCDM import PCDM_StoreStatus
     from OCP.TCollection import TCollection_ExtendedString
 
-    if _MADE and _MADE[0] is doc:
-        tree = _MADE[1]
-        _MADE.clear()
-    if tree is not None:
-        _SAVED[Path(path).resolve()] = tree
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
-    shapes = [part.shape for part in tree.parts] if tree is not None else _free_shapes(doc)
 
     def write(temporary: Path) -> None:
-        with _XCAF_LOCK, unchecked(shapes):
+        with _XCAF_LOCK:
             status = _application().SaveAs(doc, TCollection_ExtendedString(str(temporary), True))
         if status != PCDM_StoreStatus.PCDM_SS_OK or not temporary.exists():
             raise OSError(f"could not save {path}: {status}")
@@ -1428,15 +838,6 @@ def refuse_unwhole(path: Path | str) -> None:
             return handle.read(count)
 
         _whole(str(path), os.fstat(handle.fileno()).st_size, read)
-
-
-def _free_shapes(doc: Any) -> list[Any]:
-    from OCP.collections import Sequence_TDF_Label
-    from OCP.XCAFDoc import XCAFDoc_DocumentTool, XCAFDoc_ShapeTool
-
-    free = Sequence_TDF_Label()
-    XCAFDoc_DocumentTool.ShapeTool_s(doc.Main()).GetFreeShapes(free)
-    return [XCAFDoc_ShapeTool.GetShape_s(free.Value(at)) for at in range(1, free.Length() + 1)]
 
 
 # --- reading ----------------------------------------------------------------------------
@@ -1685,7 +1086,7 @@ def tree_structure(tree: Tree, path: Path) -> dict[str, Any]:
     """The structure ``Loaded(path).structure()`` reads from the document ``tree`` was saved
     as -- the same prototypes in the same order, instances, names, colours as the file
     gives them back, and the file's version -- made from the tree in memory, without
-    reading the file. It follows ``to_xcaf`` and ``Loaded._walk`` rule for rule: a part's
+    reading the file. It follows ``describe`` and ``Loaded._walk`` rule for rule: a part's
     own colour wins over the one its placement passes down, an assembly label has none, a
     colour reads back as the kernel stores it, and a name falls back to the referred
     prototype's, then to its parent's with the component's place."""
@@ -1870,7 +1271,7 @@ def correct_step_densities(doc: Any, path: Any) -> int:
     """A read STEP's material densities as the file says them, where OCCT's reader dropped the mass
     unit's prefix: returns how many it corrected.
 
-    The XCAF document holds a density in g/cm^3 (``_Materials`` writes it so, and ``_label_material``
+    The XCAF document holds a density in g/cm^3 (libcad writes it so, and ``_label_material``
     reads it so). OCCT's STEP reader converts a density's length unit but not the prefix of its mass
     unit: a file declaring kg/m^3 (``SI_UNIT(.KILO.,.GRAM.)`` over ``SI_UNIT($,.METRE.)``, what Fusion
     360 and most CAD tools write) arrives 1000 times too small -- steel's 7850 kg/m^3 as 0.00785 g/cm^3
@@ -2022,26 +1423,6 @@ def read_bytes(data: bytes, named: str | None = None) -> Any:
     return doc
 
 
-def to_bytes(doc: Any, shapes: Iterable[Any] | None = None) -> bytes:
-    """A document as the bytes ``save`` writes of it, in memory: the application's stream write
-    (which saves a document the application has opened: this one is, from now on), its parts'
-    ``shapes`` written as ``save`` writes them (``unchecked``), with the written date ``WRITTEN_DATE``."""
-    import io
-
-    from OCP.PCDM import PCDM_StoreStatus
-
-    stream = io.BytesIO()
-    with _XCAF_LOCK, unchecked(list(shapes) if shapes is not None else _free_shapes(doc)):
-        if not doc.IsOpened():
-            doc.Open(_application())
-        status = _application().SaveAs(doc, stream)
-    if status != PCDM_StoreStatus.PCDM_SS_OK:
-        raise OSError(f"could not write the document's bytes: {status}")
-    data = stream.getvalue()
-    found = _HEADER_DATE.search(data, 0, _INFO_BYTES)
-    if found is None:
-        raise OSError("the document's bytes have no BinXCAF creation date")
-    return data[:found.start(1)] + WRITTEN_DATE + data[found.end(1):]
 
 
 @functools.cache
@@ -2074,9 +1455,10 @@ def written_format(writer: str | None) -> str | None:
 def unsupported(name: str, writer: str | None) -> str:
     """The one line a document cad wrote in another format is refused in, ``name`` its file's: the format found,
     the release that wrote it, the format read, and what the person can do. libcad's reader says it in the same
-    words (its ``src/occt/document.cpp``, ``refuse_other_format``), which ``serve._unread`` puts after the same name. A
-    format before this one is written anew by its model's script; ``xbf/8``, the one before ``xbf/9``, is also
-    converted without its script by cad 0.11's ``cad xbf export``, the last release that read it. A later format
+    words (its ``src/occt/document.cpp``, ``refuse_other_format``), which ``serve._unread`` puts after the same name,
+    for every format but ``xbf/9``, the one before this, which libcad reads by its rule of one read. A format before
+    this one is written anew by its model's script; ``xbf/8`` is also converted without its script by cad 0.11's
+    ``cad xbf export``, the last release that read it. A later format
     is a later release's. A format or a release past the record's grammar is said to be unreadable, never quoted."""
     from cad._engine.previous import FORMAT as current
 
@@ -2423,8 +1805,8 @@ def declarations_from(text: str | None) -> tuple[dict[str, tuple[float, ...]], d
 
 def _label_material(label: Any) -> Any:
     """The native material a label was given, or None: its
-    ``XCAFDoc_Material`` (name, description, density, and the rest ``_write_extra`` wrote
-    beside it) and its ``XCAFDoc_VisMaterial`` (PBR), either alone too -- a STEP the engine did
+    ``XCAFDoc_Material`` (name, description, density, and the rest of the material's record beside
+    it, ``_read_extra``) and its ``XCAFDoc_VisMaterial`` (PBR), either alone too -- a STEP the engine did
     not write has no PBR, and is drawn in the label's colour."""
     from OCP.TDataStd import TDataStd_TreeNode
     from OCP.XCAFDoc import XCAFDoc, XCAFDoc_Material, XCAFDoc_VisMaterialTool
@@ -2482,7 +1864,7 @@ def _prototype(index: int, label: Any, shape: Any, entry: str, loaded: Loaded) -
     from OCP.XCAFDoc import XCAFDoc_ShapeTool
 
     local = shape.Located(_identity())
-    found_key = geometry_key(local, read=True)  # the file's key is checked against it (``_checked_keys``)
+    found_key = _read_key(local, loaded.writer)  # the file's key is checked against it (``_checked_keys``)
     face_names: dict[int, str] = {}
     edge_names: dict[int, str] = {}
     vertex_names: dict[int, str] = {}

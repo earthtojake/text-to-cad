@@ -17,7 +17,7 @@ under ENGINE_SECONDS, and by the core (tools/accept.mjs). Per file:
     no volume) that the core's holds whole.
 And each --refuse FILE, a document cad wrote in another format than the one it reads: the engine and the core must
 both refuse it, in the same words (``document.unsupported``'s, after the file's name: "... was written in xbf/8 by
-cadgen 0.8.0, and this cad reads xbf/9 alone: ..."), "refused alike".
+cadgen 0.8.0, and this cad reads xbf/10 alone: ..."), "refused alike".
 One line per file, then a table; the exit status is 1 where the core refused, or answered otherwise than the engine,
 a file the engine opens sane, or where a --refuse file is not refused alike. Standard library only (the engine's read runs in cad's environment, as this does).
 """
@@ -58,7 +58,7 @@ def engine_one(path: Path, cache: Path | None = None) -> dict:
         found = reference.served(loaded, path)
         blobs: dict[str, bytes] = {}
         for p in loaded.prototypes:
-            blobs.setdefault(p.key, shape_bytes(p.shape, read=True))
+            blobs.setdefault(p.key, shape_bytes(p.shape))
         parts = [(p.index, p.key, blobs[p.key]) for p in loaded.prototypes]
     measures = []
     for _, key, data in parts:

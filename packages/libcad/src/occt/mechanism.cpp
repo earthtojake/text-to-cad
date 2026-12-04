@@ -1,8 +1,8 @@
 // mechanism.cpp: a document's mechanism read as cad's mechanism.read reads it, and written as the structure's
 // "kinematics" (mechanism.block): the subtree under Main() marked by mechanism.GUID, of standard attributes only
 // (names, NamedData, reference lists, real and integer arrays, assembly item references). See mechanism.py's module
-// docstring for the layout. And that subtree written into a document made of a description (write_mechanism), as
-// mechanism.write writes it.
+// docstring for the layout. And that subtree written into a document made of a description (write_mechanism), the
+// one mechanism.read reads back.
 #include <algorithm>
 #include <cmath>
 #include <deque>
@@ -642,6 +642,11 @@ void write_state(const TDF_Label& label, const std::vector<TDF_Label>& pairs, co
 }
 
 }  // namespace
+
+void forget_mechanism(const occ::handle<TDocStd_Document>& xdoc) {
+  TDF_Label root = xdoc->Main().FindChild(TAG, false);
+  if (!root.IsNull()) root.ForgetAllAttributes(true);
+}
 
 void write_mechanism(const occ::handle<TDocStd_Document>& xdoc, const Value& mechanism,
                      const std::function<std::vector<TDF_Label>(const std::vector<int>&)>& occurrence) {

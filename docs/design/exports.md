@@ -95,9 +95,9 @@ changed or new one fails in one line naming the folder and its mode.
   right arm's shared parts) is placed apart while it is written and set back after. A part of
   several solids is styled solid by solid, as AP242 styles representation items: the engine's
   readers take one colour over every face as the part's. A build's document is written as its
-  xbf reads back (written and read once, in memory), since a read moves placements by a last
-  bit. So the same document is the same STEP in any process on any day, a build's or a cold
-  read's of its xbf.
+  xbf reads back (its xbf's bytes read, in memory), and the xbf holds each part and placement in
+  its canonical form, which no read moves. So the same document is the same STEP in any process on
+  any day, a build's or a cold read's of its xbf.
 - **GLB**: one mesh per prototype (indexed in 16 bits up to 65,535 vertices, in 32 past them), the
   document's tree as nodes under one root named by the document, which turns its Z-up millimetres
   into glTF's Y-up metres: a node per sub-assembly, its components under it, each placed in its
@@ -227,9 +227,9 @@ caller raised writes all the same. A child writes what its decorators declare. A
 nor did its children: it writes its own declared files, and a child's are written when the child
 itself runs or is taken. The target's report holds each child's under its identity
 (`child_models`: its files, parts and timings), and a
-child whose file cannot be written fails the build. A part is written free
-(`document.unchecked`): OCCT marks a shape put in a compound as no longer free, which would
-make a child's part, placed in its caller's assembly, other bytes than its own build's.
+child whose file cannot be written fails the build. A part's bytes in the file are libcad's
+canonical form of it (`document.part_key`), whatever flags the kernel left on the shape, so a
+child's part placed in its caller's assembly is the bytes of its own build's.
 
 The xbf is saved first, then each derived file. Nothing of them is sent to a page: one serving
 a declared file follows that file's bytes (**Document lifetime**).

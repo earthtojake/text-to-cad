@@ -219,7 +219,7 @@ class BuildTest(EngineCase):
         self.assertEqual(len(bracket.key), 32)
         # What wrote it is on the document's main label; where its code is, in its build closure
         # alone, relative to the document; no absolute path anywhere.
-        self.assertRegex(loaded.writer, r"^cadgen\.engine xbf/9 \(cadgen .+\)$")
+        self.assertRegex(loaded.writer, r"^cadgen\.engine xbf/10 \(cadgen .+\)$")
         raw = (self.folder / "out/frame.xbf").read_bytes()
         self.assertEqual(loaded.closure["source"]["path"], "../frame.py")
         self.assertNotIn(b"frame.py", raw.replace(json.dumps(loaded.closure, separators=(",", ":")).encode(), b""))
@@ -306,6 +306,7 @@ class BuildTest(EngineCase):
         stamp = target.stat().st_mtime_ns
         engine_build._WRITTEN.clear()
         engine_build._PARTS.clear()
+        document.let_go()
         frame = self.build("frame")["frame"]
         self.assertFalse(frame["files"][str(target)]["written"])
         self.assertEqual(target.stat().st_mtime_ns, stamp)
@@ -626,7 +627,7 @@ def kit():
 
 
 class PatchTest(EngineCase):
-    """A warm build patches the document it last wrote: the prototypes it changed are made
+    """A warm build has libcad patch the document it last saved of the model: the prototypes it changed are made
     again in place, the rest keep their labels, and the file is the cold build's bytes."""
 
     BASE = dict(left=10, right=6, pin="metals.mild_steel(metals.MildSteel.G1018_COLD_DRAWN)", top="0.1, 0.9, 0.1", pins=2)
@@ -657,6 +658,7 @@ class PatchTest(EngineCase):
         memo.clear()
         engine_build._WRITTEN.clear()
         engine_build._PARTS.clear()
+        document.let_go()
         self.xbf.unlink()
         self.assertFalse(self.kit(**values)["converted"]["patched"])
         return self.xbf.read_bytes()
@@ -669,8 +671,6 @@ class PatchTest(EngineCase):
 
     def test_an_edit_patches_the_document_to_the_cold_bytes(self) -> None:
         self.kit()
-        kept = engine_build._WRITTEN[f"{self.script}::kit"].kept
-        doc = kept.doc
         edited = self.patched(left=12)
         # The plate, the left body and the kit: the right bodies' labels are untouched.
         self.assertEqual(edited["converted"]["converted"], 3)
@@ -678,19 +678,13 @@ class PatchTest(EngineCase):
         self.source(KIT.format(**self.BASE).replace("    cap.label", "    raise ValueError('no cap')\n    cap.label"))
         self.assertFalse(self.build("kit")["kit"]["ok"])
         self.assertEqual(self.xbf.read_bytes(), first, "a build that fails leaves the file")
-        self.patched(left=12, right=7)
-        self.assertIs(kept.doc, doc, "the one document, patched build after build")
+        self.patched(left=12, right=7)  # the one document, patched build after build
         self.assertEqual(self.xbf.read_bytes(), self.cold(left=12, right=7))
         self.assertEqual(self.cold(left=12), first)
 
     def test_a_removed_part_leaves_no_label(self) -> None:
-        from OCP.XCAFDoc import XCAFDoc_DocumentTool
-
         self.kit()
-        report = self.patched(pins=1)
-        kept = engine_build._WRITTEN[f"{self.script}::kit"].kept
-        shapes = XCAFDoc_DocumentTool.ShapeTool_s(kept.doc.Main()).Label()
-        self.assertEqual(len(document._held_children(shapes)), report["converted"]["prototypes"])
+        self.patched(pins=1)
         loaded = document.Loaded(self.xbf)
         self.assertNotIn("peg", {prototype.name for prototype in loaded.prototypes})
         self.assertEqual(self.xbf.read_bytes(), self.cold(pins=1))
@@ -722,9 +716,12 @@ class PatchTest(EngineCase):
 
         self.kit()
         self.patched(right=8)
-        made = document.tree_structure(document.saved(self.xbf), self.xbf)
+        # What the worker answers of the model is its file's bytes, read: the file read, but where it lies.
+        served = dict(engine_build.held(self.script, "kit").structure)
         read = document.Loaded(self.xbf).structure()
-        self.assertEqual(json.loads(json.dumps(made)), json.loads(json.dumps(read)))
+        for asked in (served, read):
+            asked.pop("path", None), asked.pop("version", None)
+        self.assertEqual(json.loads(json.dumps(served)), json.loads(json.dumps(read)))
         self.assertEqual(len(read["kinematics"]["pairs"]), 2, "each right body's hinge")
 
 

@@ -34,6 +34,7 @@ from cad._engine import build as engine_build
 from cad._engine import document, mechanism
 from cad._engine.export import keys
 from cad._engine.mesh_format import DEVIATION
+from tests.python.support.documents import kernel_bytes
 from tests.python.support.paths import REPO_ROOT
 
 FIXTURES = REPO_ROOT / "packages/core/src/lib/render/fixtures"
@@ -433,13 +434,13 @@ class HarvestTest(_Folder):
             tree = document.collect(shape(animated), "pair")
             self.assertEqual(tree.animations is not None, animated)
             path = self.folder / f"pair-{animated}.xbf"
-            document.save(document.to_xcaf(tree, document.Kept()), path, compare=False)
+            document.write_bytes(path, document.saved_bytes(tree, path.stem))
             loaded.append(document.Loaded(path))
             trees.append(tree)
             # The same document with its record forgotten: what remains is the plain one's bytes.
-            doc = document.to_xcaf(tree, document.Kept())
+            doc = document.read_bytes(path.read_bytes())
             doc.Main().ForgetAttribute(Standard_GUID(document.ANIMATIONS_GUID))
-            written.append(document.to_bytes(doc))
+            written.append(kernel_bytes(doc))
         self.assertEqual(written[0], written[1], "the record is all an animation adds to the document")
         self.assertIsNone(loaded[0].animations)
         self.assertEqual(loaded[1].animations, trees[1].animations, "the compiled tracks, as the harvest made them")

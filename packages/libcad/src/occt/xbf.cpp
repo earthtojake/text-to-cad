@@ -1,17 +1,20 @@
 // xbf.cpp: an opened STEP's .xbf, as `cad export FILE.step OUT.xbf` writes it (export/tree.py's tree_of, then
-// document.to_xcaf and document.save): the view made a document again and saved with BinXCAF's driver.
+// document.saved_bytes: its description saved by xbf_of_parts): the view made a document again and saved with BinXCAF's
+// driver, under the canonical rule (README.md, "Two rules for a part's key").
 //
 // - The tree: every prototype the structure places is a part with its name, colour, face colours, materials and
 //   element names; every assembly node of the tree is an assembly, each component placed in its parent's frame (the
 //   placement the file gave it, document.Loaded.locals) and named as the tree names it, with its colour where it
-//   differs from its part's. A part is made direct (document.direct: every face on a right-handed surface) and takes
-//   the geometry key a build would give it (document.geometry_key), so its .xbf caches like any. One root part placed
-//   at the identity in no colour of its own is the document's root itself.
-// - The labels (convert.cpp), in document._convert's order: the length unit (millimetres), the shape, colour, material and look
+//   differs from its part's, by the canonical placement of what a reader makes of it. A part is made direct
+//   (document.direct: every face on a right-handed surface) and takes its canonical key, as a build's part does
+//   (document.part_key): the canonical form of its shape bytes as read, which its label holds the shape read from, so
+//   its .xbf caches like any and reads back to the keys it claims. One root part placed at the identity in no colour of
+//   its own is the document's root itself.
+// - The labels (convert.cpp), in a conversion's order: the length unit (millimetres), the shape, colour, material and look
 //   tools, the writer record on the main label, then each prototype in the tree's order (each part before what places
 //   it), at the tag a conversion gives it; a colour, a material and a look are each made at their first use.
 // - The bytes: the application's stream write, every part's root free and each sub-shape's Checked flag cleared while
-//   written (document.unchecked), and the info section's creation date written 01/01/2000 (document.WRITTEN_DATE).
+//   written (Unchecked), and the info section's creation date written 01/01/2000 (cad's document.WRITTEN_DATE).
 //
 // What the writer record names as the release that wrote it is the host's to say (cad's own release); none given,
 // it says 0+unknown, as cad does where it finds none. A document read from an .xbf is its own file and is not written
@@ -34,6 +37,7 @@
 #include <gp_Trsf.hxx>
 
 #include "../base/blake2b.hpp"
+#include "../base/canonical.hpp"
 #include "convert.hpp"
 #include "core.hpp"
 
@@ -42,7 +46,7 @@ namespace cad {
 namespace {
 
 // document.WRITER's grammar (previous.FORMAT), and the date a document is written with.
-const char* WRITTEN_FORMAT = "xbf/9";
+const char* WRITTEN_FORMAT = "xbf/10";
 const char* WRITTEN_DATE = "01/01/2000";
 
 // export/tree.py's tree_of: the document's parts and assemblies as the prototypes a conversion reads (convert.hpp).
@@ -108,10 +112,12 @@ class Tree {
     Conversion::Prototype part;
     part.part = true;
     part.name = given.name;
-    part.shape = direct(given.geometry->shape);
-    // document.geometry_key: the digest of the shape written and read once, as a build's part is keyed.
-    const std::string bytes = shape_bytes(read_shape(write_shape(part.shape)));
+    // document.part_key: the canonical form of the shape written and read, as a build's part is keyed; the label holds
+    // the shape read from that form, as a document of parts does.
+    std::string bytes = shape_bytes(read_shape(write_shape(direct(given.geometry->shape))));
+    make_canonical(bytes);
     part.key = blake2b_hex(bytes.data(), bytes.size());
+    part.shape = read_shape(bytes);
     part.color = given.color;
     if (given.material) part.material = made.material(*given.material);
     part.face_names = given.face_names;
@@ -124,7 +130,7 @@ class Tree {
 
   Conversion::Component leaf(const Value& node, const double* placed) {
     const Instance& instance = doc_.instances.at(index_of(node, "instance"));
-    Conversion::Component component{part(index_of(node, "prototype")), TopLoc_Location(trsf_of(placed)),
+    Conversion::Component component{part(index_of(node, "prototype")), TopLoc_Location(canonical_placement(trsf_of(placed))),
                                     text_of(node, "name"), std::nullopt};
     const Part& given = *doc_.parts.at(instance.prototype);
     if (instance.color && instance.color != given.color) component.color = instance.color;
@@ -151,7 +157,7 @@ class Tree {
       const double* placed = local(below, child);
       if (child.get("children")) {
         int inner = assembly(child, below);
-        group.components.push_back({inner, TopLoc_Location(trsf_of(placed)), text_of(child, "name"), std::nullopt});
+        group.components.push_back({inner, TopLoc_Location(canonical_placement(trsf_of(placed))), text_of(child, "name"), std::nullopt});
       } else {
         group.components.push_back(leaf(child, placed));
       }
@@ -164,11 +170,9 @@ class Tree {
 
 }  // namespace
 
-namespace {
-
-// document.to_bytes: the document's bytes by the application's stream write, its parts' shapes written as a save
-// writes them (document.unchecked), under the written date.
-std::string saved(const occ::handle<TDocStd_Document>& xdoc, const std::vector<TopoDS_Shape>& shapes) {
+// The document's bytes by the application's stream write, its parts' shapes written each the one way (Unchecked),
+// under the written date.
+std::string saved_xbf(const occ::handle<TDocStd_Document>& xdoc, const std::vector<TopoDS_Shape>& shapes) {
   occ::handle<TDocStd_Application> app = xbf_application();
   std::ostringstream stream(std::ios::out | std::ios::binary);
   classic(stream);
@@ -199,8 +203,6 @@ std::string saved(const occ::handle<TDocStd_Document>& xdoc, const std::vector<T
   return data;
 }
 
-}  // namespace
-
 std::string xbf_bytes(Document& doc, const std::string& given_release) {
   if (doc.loose || doc.xcaf.IsNull()) throw std::runtime_error("the document holds nothing to write as an .xbf");
   if (doc.described && doc.canonical) {
@@ -213,7 +215,7 @@ std::string xbf_bytes(Document& doc, const std::string& given_release) {
       TopoDS_Shape held;
       if (!part->label.IsNull() && XCAFDoc_ShapeTool::GetShape(part->label, held) && !held.IsNull()) shapes.push_back(held);
     }
-    return saved(doc.xcaf, shapes);
+    return saved_xbf(doc.xcaf, shapes);
   }
   if (!doc.foreign)
     throw std::runtime_error("the document is an .xbf already: its .xbf is its own file, which is not written again");
@@ -222,7 +224,7 @@ std::string xbf_bytes(Document& doc, const std::string& given_release) {
   if (release.size() > 64 || release.find_first_not_of("0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz.+-") != std::string::npos)
     throw std::invalid_argument("the release the .xbf's writer record names is not a release (at most 64 of 0-9, A-Z, a-z, '.', '+', '-')");
   quiet_messages();
-  // document.to_xcaf: the shape tool names no label itself (XCAFDoc_ShapeTool.SetAutoNaming(False)) while it converts.
+  // The shape tool names no label itself (XCAFDoc_ShapeTool.SetAutoNaming(False)) while it converts.
   const bool naming = XCAFDoc_ShapeTool::AutoNaming();
   XCAFDoc_ShapeTool::SetAutoNaming(false);
   struct Restore { bool naming; ~Restore() { XCAFDoc_ShapeTool::SetAutoNaming(naming); } } restore{naming};
@@ -233,7 +235,7 @@ std::string xbf_bytes(Document& doc, const std::string& given_release) {
   std::vector<TopoDS_Shape> shapes;
   for (const Conversion::Prototype& prototype : tree.made.order)
     if (prototype.part) shapes.push_back(prototype.shape);
-  return saved(xdoc, shapes);
+  return saved_xbf(xdoc, shapes);
 }
 
 }  // namespace cad

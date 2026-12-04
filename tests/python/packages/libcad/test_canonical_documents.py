@@ -5,14 +5,16 @@ key could move by (solids of every elementary surface turned about slanted axes,
 placements that are chains of datums). Run by scripts/test/test-libcad.sh beside test_libcad.py, on the library
 cad's wheel installed.
 
-``Saved``: the ``.xbf`` libcad writes of a document it opened from the build's parts, held to the file the engine's
-own writer saved of the same build, label for label.
+``Saved``: the ``.xbf`` libcad writes of a document it opened from the build's parts, held label for label to the file
+the build saved (libcad's, of the description with no document opened: ``xbf_parts``), and read by the engine as
+the structure it makes of the build's tree; and that file of the description, its model's document kept and patched
+from one description to the next.
 
 ``Generations``: the build's parts given, the document opened from them and saved, the file opened and every part's
 bytes given again as the file holds them, the document opened from those and saved, three times over: every key holds
 and every answer is the same bytes, from parts and from the file, in every generation. The same of the file the
-kernel's own reader read and saved again, as the engine reads and saves a document; and of a part the kernel read ten
-times more before it was given.
+kernel's own reader read and saved again, as the engine reads and saves a document; and of a part's canonical bytes
+the kernel read ten times more before they were given again.
 """
 from __future__ import annotations
 
@@ -28,6 +30,8 @@ from pathlib import Path
 import cad._libcad
 from cad._engine import build as engine_build
 from cad._engine import document
+from tests.python.support.canonical import differences
+from tests.python.support.documents import kernel_bytes
 
 REPO = Path(__file__).resolve().parents[4]
 FIXTURES = REPO / "packages" / "libcad" / "tools" / "fixtures"
@@ -89,20 +93,16 @@ def tearDownModule() -> None:
 
 
 def described(tree, stem: str) -> tuple[dict, dict[str, str], dict[str, bytes]]:
-    """What the engine says of ``tree`` (``document.describe``) for libcad to open under the canonical rule: the
+    """What the engine says of ``tree`` (``document.describe``), which libcad opens under the canonical rule: the
     description, its writer record the canonical format's and each part named and claimed by its canonical key; those
-    keys, by the key the engine named each part by; and each part's bytes as the build wrote them, by the same. Every
-    part is given. A part's record of what made its elements is the tree's, which the description does not say."""
+    keys, each by itself; and each part's bytes as the build wrote them, by its key. Every part is given, and keyed
+    by libcad as the description names it."""
     description, givers = document.describe(tree, stem)
+    assert re.search(r"xbf/10 ", description["writer"]), description["writer"]
     written = {key: give() for key, give in givers.items()}
-    keys = {key: cad._libcad.part_give(data, canonical=True) for key, data in written.items()}
-    description["writer"] = re.sub(r"xbf/[0-9]+", "xbf/10", description["writer"])
-    for entry, prototype in zip(description["order"], tree.order):
-        if "part" in entry:
-            entry["part"] = keys[entry["part"]]
-            entry["key"] = keys.get(entry["key"], entry["key"])
-            entry["provenance"] = prototype.provenance
-    return description, keys, written
+    for key, data in written.items():
+        assert cad._libcad.part_give(data, canonical=True) == key, "a part is named by the key libcad gives it"
+    return description, {key: key for key in written}, written
 
 
 def answers(doc) -> dict[str, bytes]:
@@ -151,7 +151,7 @@ def without_shapes(data: bytes, writer: str | None = None, keys: dict[str, str] 
             TDataStd_AsciiString.Set_s(label, Standard_GUID(document.KEY_GUID), TCollection_AsciiString(keys[claim]))
         label.ForgetAttribute(TNaming_NamedShape.GetID_s())
         label.ForgetAttribute(XCAFDoc_Location.GetID_s())
-    return document.to_bytes(doc, [])
+    return kernel_bytes(doc)
 
 
 def shapes_of(data: bytes) -> tuple[list, list]:
@@ -206,9 +206,9 @@ class Saved(unittest.TestCase):
     def test_the_fixtures_hold_what_they_are_for(self) -> None:
         description, keys, written = described(BUILT["turned"][0], "turned")
         parts = [entry for entry in description["order"] if "part" in entry]
-        self.assertEqual((len(parts), len(keys)), (3, 3), "two parts of one geometry, a shape and its copy, and a ring")
+        self.assertEqual((len(parts), len(keys)), (3, 2), "two parts of one geometry, a shape and its copy, and a ring")
         self.assertEqual(len({entry["key"] for entry in parts[:2]}), 1, "one key claimed by the two")
-        self.assertEqual(len({entry["part"] for entry in parts[:2]}), 2, "which the copy kept apart does not make")
+        self.assertEqual(len({entry["part"] for entry in parts[:2]}), 1, "and one part named, which libcad keeps apart")
         chains = [component["at"] for entry in description["order"] if "assembly" in entry
                   for component in entry["components"]]
         self.assertTrue(any(power == 2 for chain in chains for _datum, power in chain), "a datum twice over")
@@ -219,11 +219,11 @@ class Saved(unittest.TestCase):
             recorded = [entry["provenance"] for entry in described(BUILT[name][0], name)[0]["order"] if "part" in entry]
             self.assertTrue(recorded and all(recorded), "the build's record of what made each part's elements")
         for name, (tree, _engine) in BUILT.items():
-            # No key of the rule the engine's file follows is a canonical key: each rule names a part its own way.
-            keys = described(tree, name)[1]
-            self.assertFalse(set(keys) & set(keys.values()), name)
+            # No key of the read-once rule is a canonical key: each rule names a part its own way.
+            _description, keys, written = described(tree, name)
+            self.assertFalse(set(keys) & {cad._libcad.part_give(data) for data in written.values()}, name)
 
-    def test_a_document_of_parts_is_saved_as_the_xbf_the_engine_s_writer_saves_of_the_build(self) -> None:
+    def test_a_document_of_parts_is_saved_as_the_xbf_the_build_saved(self) -> None:
         for name, (tree, engine) in BUILT.items():
             with self.subTest(name):
                 description, keys, _written = described(tree, name)
@@ -240,6 +240,15 @@ class Saved(unittest.TestCase):
                 self.assertEqual(records(saved), (description["writer"], [entry["key"] for entry in parts]))
                 self.assertRegex(description["writer"], r"^cadgen\.engine xbf/10 \(cadgen [0-9A-Za-z.+-]+\)$")
                 self.assertEqual(without_shapes(saved), without_shapes(engine, description["writer"], keys))
+                # Read by the engine, it is the document of the build's tree: the structure the engine makes of the
+                # tree in memory is the one it reads from the file, every number to the canonical form's reach.
+                file = _FOLDER / f"{name}.saved.xbf"
+                file.write_bytes(saved)
+                found, tree_made = document.Loaded(file).structure(), document.tree_structure(tree, file)
+                for asked in (found, tree_made):
+                    asked.pop("path", None), asked.pop("version", None)
+                found, tree_made = (json.loads(json.dumps(asked, sort_keys=True)) for asked in (found, tree_made))
+                self.assertEqual(differences(found, tree_made), [])
                 # The shapes: the same labels hold the same kinds of shape, of as many sub-shapes, each element's
                 # label the same element of its part, placed where the engine's file places it.
                 ours, theirs = shapes_of(saved), shapes_of(engine)
@@ -262,12 +271,113 @@ class Saved(unittest.TestCase):
                     with self.assertRaisesRegex(cad._libcad.Refused, r"^the document is an \.xbf already"):
                         doc.xbf()
 
+    def test_a_file_of_parts_is_the_file_of_the_document_opened_of_them(self) -> None:
+        for name, (tree, _engine) in BUILT.items():
+            with self.subTest(name):
+                description = described(tree, name)[0]
+                with cad._libcad.open_parts(description) as doc:
+                    saved = doc.xbf()
+                self.assertEqual(cad._libcad.xbf_parts(description), saved)
+                self.assertEqual(cad._libcad.xbf_parts(description), saved, "and again, of the model's kept document")
+        cad._libcad.parts_keep([], canonical=True)
+        description = described(BUILT["fixture"][0], "fixture")[0]
+        cad._libcad.parts_keep([], canonical=True)
+        with self.assertRaisesRegex(cad._libcad.Refused, r"^the description names \d+ parts? not given: "):
+            cad._libcad.xbf_parts(description)
+
+    def test_a_model_s_kept_document_patched_to_each_next_description_saves_the_file_of_that_one(self) -> None:
+        # Each description one change past the last, the way a model's builds follow each other: what each saves of
+        # its model's kept document is the file a document opened of it alone saves.
+        for name, (tree, _engine) in BUILT.items():
+            with self.subTest(name):
+                first = described(tree, name)[0]
+                parts = [at for at, entry in enumerate(first["order"]) if "part" in entry]
+                assemblies = [at for at, entry in enumerate(first["order"]) if "assembly" in entry]
+                steps = []
+                now = json.loads(json.dumps(first))
+
+                def step(said: str, change) -> None:
+                    change(now)
+                    steps.append((said, json.loads(json.dumps(now))))
+
+                step("the same", lambda d: None)
+                step("a part renamed", lambda d: d["order"][parts[-1]].update(name=d["order"][parts[-1]]["name"] + "x"))
+                step("what made a part's elements", lambda d: d["order"][parts[0]].update(provenance=None))
+                if len(parts) > 1:
+                    step("a part of another's geometry", lambda d: d["order"][parts[-1]].update(part=d["order"][parts[0]]["part"]))
+                    step("and its own again", lambda d: d["order"][parts[-1]].update(part=first["order"][parts[-1]]["part"]))
+                if assemblies and first["order"][assemblies[-1]]["components"]:
+                    def moved(d):
+                        d["datums"].append([1, 0, 0, 2.5, 0, 1, 0, -1.25, 0, 0, 1, 0.5])
+                        component = d["order"][assemblies[-1]]["components"][0]
+                        component["at"] = [[len(d["datums"]) - 1, 1], *component["at"]]
+                    step("a component moved", moved)
+                def named(d):
+                    faces = d["order"][parts[0]].setdefault("faces", {})
+                    faces["names"] = ["named", *(faces.get("names") or [None])[1:]]
+                step("a face named", named)
+                step("a part painted a colour no other part is", lambda d: d["order"][parts[0]].update(color=[0.25, 0.5, 0.75, 1.0]))
+                # A colour within the kernel's colour tolerance of one the document holds is that colour's label: one
+                # label for the two, the first's, and the second's alone once the first is gone.
+                step("a face painted a colour within tolerance of its part's",
+                     lambda d: d["order"][parts[0]]["faces"].update(colors=[[1, [0.25003, 0.50002, 0.75, 1.0]]]))
+                step("and its part's colour gone", lambda d: d["order"][parts[0]].update(color=None))
+                if first["materials"]:
+                    def material(d):
+                        # A material no part had, listed first: every one is numbered anew, the parts' records alike.
+                        record = json.loads(d["materials"][0])
+                        record["material"]["name"] = f"{record['material']['name']} anew"
+                        d["materials"].insert(0, json.dumps(record, sort_keys=True, separators=(",", ":")))
+                        for entry in d["order"]:
+                            if entry.get("material") is not None:
+                                entry["material"] += 1
+                            for row in (entry.get("faces") or {}).get("materials") or []:
+                                row[1] += 1
+                        d["order"][parts[-1]]["material"] = 0
+                    step("a part of a material no other part is, listed first", material)
+                    step("no material on that part", lambda d: d["order"][parts[-1]].update(material=None))
+                step("its writer another release's", lambda d: d.update(writer=d["writer"].replace("(cadgen ", "(cadgen 0.")))
+                if first.get("closure") is not None:
+                    step("another closure", lambda d: d.update(closure=d["closure"] + "\n"))
+                if first.get("mechanism") is not None:
+                    step("no mechanism", lambda d: d.update(mechanism=None))
+                    step("the mechanism again", lambda d: d.update(mechanism=first["mechanism"]))
+                step("the first", lambda d: (d.clear(), d.update(json.loads(json.dumps(first)))))
+                for said, description in steps:
+                    with cad._libcad.open_parts(description) as doc:
+                        whole = doc.xbf()
+                    self.assertEqual(cad._libcad.xbf_parts(description), whole, f"{name}: {said}")
+
+    def test_a_file_s_document_writes_one_step_however_often_asked_and_keeps_its_materials(self) -> None:
+        # The kernel's STEP writer asks the document for tools, and makes the ones it lacks; what it made is cleared
+        # after, what the document held (its materials among them) is not: the second and third STEP are the first,
+        # and what is asked after them carries the materials it did before.
+        for name in ("fixture", "turned"):
+            tree, engine = BUILT[name]
+            with cad._libcad.open_parts(described(tree, name)[0]) as made:
+                saved = made.xbf()
+            for which, data in (("the engine's file", engine), ("the library's file", saved)):
+                with self.subTest(name=name, file=which):
+                    with cad._libcad.open(data, stem=name) as fresh:
+                        structure, glb = fresh.structure(), fresh.export("glb")
+                    self.assertTrue(any(part["material"] for part in json.loads(structure)["prototypes"]))
+                    with cad._libcad.open(data, stem=name) as doc:
+                        first = doc.export("step")
+                        self.assertEqual(doc.export("step"), first)
+                        self.assertEqual(doc.export("step"), first)
+                        self.assertEqual(doc.structure(), structure)
+                        self.assertEqual(doc.export("glb"), glb)
+
     def test_a_document_of_parts_of_the_other_rule_is_not_written(self) -> None:
         self.addCleanup(cad._libcad.parts_keep, [])
         tree, engine = BUILT["fixture"]
+        # The engine's description, its parts named by their keys under the read-once rule, as its writer record says.
         description, givers = document.describe(tree, "fixture")
-        for key, give in givers.items():
-            self.assertEqual(cad._libcad.part_give(give()), key)
+        keys = {key: cad._libcad.part_give(give()) for key, give in givers.items()}
+        description["writer"] = re.sub(r"xbf/[0-9]+", "xbf/9", description["writer"])
+        for entry in description["order"]:
+            if "part" in entry:
+                entry["part"], entry["key"] = keys[entry["part"]], keys.get(entry["key"], entry["key"])
         refusals = []
         with cad._libcad.open(engine, stem="fixture") as read, cad._libcad.open_parts(description) as made:
             for doc in (read, made):
@@ -276,6 +386,8 @@ class Saved(unittest.TestCase):
                 refusals.append(str(refused.exception))
         self.assertEqual(refusals[0], refusals[1])
         self.assertRegex(refusals[0], r"^the document is an \.xbf already: .* not written again$")
+        with self.assertRaisesRegex(cad._libcad.Refused, r"^the description's parts are keyed by the read-once rule: "):
+            cad._libcad.xbf_parts(description)
 
 
 class Generations(unittest.TestCase):
@@ -326,26 +438,30 @@ class Generations(unittest.TestCase):
                 for times in (1, 2, 3):
                     # The kernel's own reader and writer, as the engine reads a document and saves one: whatever
                     # they move in the file's numbers, the document libcad opens of it is the same.
-                    again = document.to_bytes(document.read_bytes(again))
+                    again = kernel_bytes(document.read_bytes(again))
                     self.assertEqual(records(again), records(saved), "the writer record and every claimed key kept")
                     with cad._libcad.open(again, stem=name) as doc:
                         self.same(answers(doc), first, f"{name}: read and saved by the kernel {times} times")
 
-    def test_a_part_the_kernel_read_ten_times_more_before_it_was_given_has_the_same_key(self) -> None:
+    def test_a_part_s_canonical_bytes_the_kernel_read_ten_times_more_are_given_by_the_same_key(self) -> None:
+        # Each part given once as the build wrote it, its canonical bytes taken back from the document opened of it,
+        # those read ten times more by the kernel and given again after each: the same key. (Bytes the library never
+        # made canonical are not held to this: a number of them within a read's reach of a grid edge moves at a
+        # chance of about one in ten thousand.)
         from cad._engine.mesh import _write, read_shape
 
-        moved = 0
         for name, (tree, _engine) in BUILT.items():
-            _description, keys, written = described(tree, name)
-            for key, data in written.items():
+            description, _keys, _written = described(tree, name)
+            with cad._libcad.open_parts(description) as doc:
+                held = {entry["part"]: doc.shape_bytes(at) for at, entry in
+                        enumerate(entry for entry in description["order"] if "part" in entry)}
+            for key, data in held.items():
                 with self.subTest(name=name, part=key):
-                    seen = [data]
+                    self.assertEqual(hashlib.blake2b(data, digest_size=16).hexdigest(), key)
+                    seen = data
                     for times in range(1, 11):
-                        seen.append(_write(read_shape(seen[-1])))
-                        self.assertEqual(cad._libcad.part_give(seen[-1], canonical=True), keys[key],
-                                         f"read {times} times more")
-                    moved += len(set(seen[1:])) > 1
-        self.assertGreater(moved, 0, "a read moves the bytes of some part each time: what the rule is for")
+                        seen = _write(read_shape(seen))
+                        self.assertEqual(cad._libcad.part_give(seen, canonical=True), key, f"read {times} times more")
 
 
 if __name__ == "__main__":

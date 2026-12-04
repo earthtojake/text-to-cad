@@ -119,7 +119,9 @@ CAD_API uint32_t cad_parts_keep(const char *keys, uint32_t keys_len);
  * cad_part_give_canonical takes any shape bytes of the part (BinTools format 4: its maker's, a document's
  * cad_shape_bytes, bytes a kernel read and wrote any number of times) and answers that key; the part kept is the
  * shape read from the canonical form, which cad_shape_bytes answers of it. A document's writer record says which
- * rule its keys follow: "cadgen.engine xbf/10 ..." this one, every other record and none the one above. */
+ * rule its keys follow: "cadgen.engine xbf/10 ..." this one, every other record and none the one above.
+ * cad_parts_keep_canonical also lets go of each model's document kept for cad_xbf_parts whose last description named
+ * a part it lets go of: the next description of that model makes its document whole. */
 CAD_API char *cad_part_give_canonical(const uint8_t *data, uint32_t size, uint32_t *out_len);
 CAD_API char *cad_parts_lacking_canonical(const char *keys, uint32_t keys_len, uint32_t *out_len);
 CAD_API uint32_t cad_parts_keep_canonical(const char *keys, uint32_t keys_len);
@@ -155,7 +157,7 @@ CAD_API void cad_close(int32_t doc);
  * wrote beside XCAF's (a file cad did not write gives none). */
 CAD_API uint8_t *cad_structure(int32_t doc, uint32_t *out_len);
 
-/* A part's shape bytes: mesh.shape_bytes(shape, read=True) (BinTools format 4, geometry only, at the
+/* A part's shape bytes: mesh.shape_bytes(shape) (BinTools format 4, geometry only, at the
  * identity, bookkeeping flags settled). blake2b-128 of them is the part's geometry key. */
 CAD_API uint8_t *cad_shape_bytes(int32_t doc, int32_t part, uint32_t *out_len);
 
@@ -208,19 +210,31 @@ CAD_API uint8_t *cad_3mf(int32_t doc, uint32_t *out_len);
 CAD_API uint8_t *cad_glb(int32_t doc, uint32_t *out_len);
 
 /* A STEP's document (cad_open_step's) as the .xbf `cad export FILE.step OUT.xbf` writes (export/tree.py,
- * document.to_xcaf, document.save): BinXCAF, a part per prototype with its name, colour, face colours, materials,
+ * document.saved_bytes): BinXCAF, a part per prototype with its name, colour, face colours, materials,
  * element names and the geometry key a build gives it (its faces made direct), an assembly per assembly node, each
  * component in its parent's frame; its creation date 01/01/2000. Its writer record names `release` (UTF-8,
  * `release_len` bytes; NULL or empty for "0+unknown"), the cad release the host is, at most 64 of [0-9A-Za-z.+-].
  * And a document opened from parts of the canonical rule (cad_open_parts of an "xbf/10" description) as the .xbf of
- * its build: the document its description made, label for label what the engine's writer makes of the same tree,
- * its writer record and the keys it claims the description's (`release` is not read), its shapes each part's as read
- * from the part's canonical bytes and its placements the canonical ones. The same description and keys are the same
+ * its build: the document its description made, label for label, its writer record and the keys it claims the
+ * description's (`release` is not read), its shapes each part's as read from the part's canonical bytes and its
+ * placements the canonical ones. The same description and keys are the same
  * bytes, whatever was asked of the document before, and the file opens (cad_open_xbf) to the document it was saved
  * from, every key it claims the key of its part.
  * A document read from an .xbf is refused: its .xbf is its own file. So is one opened from parts of the other
  * rule, whose shapes a file would be the second read of. */
 CAD_API uint8_t *cad_xbf(int32_t doc, const char *release, uint32_t release_len, uint32_t *out_len);
+/* A description of the canonical rule saved as the .xbf of its build, with no document opened: the bytes cad_xbf
+ * answers of the document cad_open_parts opens of `description` (UTF-8 JSON, `description_len` bytes), the same
+ * bytes, for a host that saves a build's file and reads nothing of it (cad_free). Every part it names must have been
+ * given under that rule. The document a description makes is kept, by the stem it names, for the next description
+ * of that stem (eight stems at most, the one saved longest ago let go): the next is that document patched, each
+ * prototype the next describes as the last did untouched, and saves to the same bytes. `out_remade`, where not NULL,
+ * is told how many prototypes' labels the save made: every one where the document was made whole, the changed ones
+ * where the kept one was patched. NULL with cad_last_error()
+ * for a description that does not read, one naming a part not given, and one of the other rule, whose file would
+ * hold shapes a reader reads a second time. */
+CAD_API uint8_t *cad_xbf_parts(const char *description, uint32_t description_len, uint32_t *out_len,
+                               uint32_t *out_remade);
 
 /* A mesh file written as another, no document opened and no kernel used: `data` (`from`: "stl", "3mf" or "glb") as
  * `to` (another of the three), the bytes `cad export` writes of it -- its parts, names, placements, units (made

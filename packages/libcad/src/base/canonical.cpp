@@ -13,7 +13,13 @@
 //   vector. A rotation whose entries are 0 and 1 and -1, and one about x, y or z, come back bit for bit.
 // - A direction: the first of z, x, y that is large; the other two over it, snapped; the unit vector made again.
 // - A 2D direction likewise; a 2D axis system is its X made so and its Y a quarter turn from it, on its side.
-// - A location that is no rotation (scaled, mirrored: its determinant not 1 within 1e-9) is left as it is.
+// - A mirrored location (its determinant -1 within 1e-9) is minus one times a rotation: that rotation re-made, and
+//   negated. A reader makes a mirror again as it makes a rotation, its scale -1 found by a cube root whose last bit
+//   may differ between C libraries, and the form snaps whatever it found back to the one value.
+// - A location that is neither (scaled or sheared: its determinant not 1 or -1 within 1e-9) is left as it is. A
+//   reader makes its scale again by that cube root, so a shape placed so may be written with other last bits on
+//   another machine's read. The kernel's operations make none (a scale or a mirror asked of a shape makes its
+//   geometry anew, BRepBuilderAPI_Transform): only a location built by hand of a scaled transformation places one.
 // - A value that would be written is written + 0.0, so no zero is negative.
 // - A group the arithmetic does not define -- no component reaches its chart, a division by zero, a quotient to snap
 //   that is no finite number -- or of which a re-made number would not be finite is left as its bytes are. Honest
@@ -147,8 +153,14 @@ bool direction2d(double x, double y, double out[2]) {
 bool placement(const double r[9], double out[9]) {
   const double det = (r[0] * (r[4] * r[8] - r[7] * r[5]) - r[1] * (r[3] * r[8] - r[6] * r[5])) +
                      r[2] * (r[3] * r[7] - r[6] * r[4]);
-  if (std::fabs(det - 1.0) > 1e-9) return false;
-  return rotation(r, out);
+  if (std::fabs(det - 1.0) <= 1e-9) return rotation(r, out);
+  if (std::fabs(det + 1.0) > 1e-9) return false;
+  // A mirror: minus one times a rotation, the rotation re-made.
+  double turned[9];
+  for (int at = 0; at < 9; ++at) turned[at] = -r[at];
+  if (!rotation(turned, out)) return false;
+  for (int at = 0; at < 9; ++at) out[at] = -out[at];
+  return true;
 }
 
 // An axis system's N, X and Y (v[0..2] the N) re-made: the rotation whose columns are X, N^X and N, its second

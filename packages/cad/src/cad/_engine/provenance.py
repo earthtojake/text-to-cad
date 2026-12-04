@@ -9,7 +9,7 @@ again. JSON, compressed (zlib, then base64: an ASCII string attribute), the sche
 key first, so a reader finds a part's record by scanning the file's bytes for it (``records``) -- no kernel,
 no OCAF read. A record is made of what the part's names are made of alone (no line, no time, no absolute
 path), so a fresh build and a warm one write the same one, and a warm build writes again only the labels of
-the parts whose names or features changed (``document.to_xcaf``'s patch).
+the parts whose names or features changed (libcad's kept document, patched).
 
 No line is written (the design laws' **names are the durable tie to code**): the line is read where it is
 now. ``made_by`` finds the function in the file the record names, relative to the document's folder: the
