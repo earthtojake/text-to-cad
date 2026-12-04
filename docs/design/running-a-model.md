@@ -188,6 +188,20 @@ What it answers, one frame each way (`cad._engine.frames`):
 | `{"op": "preview", "document", "values"}` | `{"done": ...}` and the `.xbf`'s bytes; refused `busy` while a build runs or waits (**Parameters**) |
 | `{"op": "retire"}` | `{"done": {}}`; it goes once its line is done |
 
+A document's reader (**The readers**, [workers.md](workers.md)) answers the reads of its file (`snapshot`, `inspect`,
+`export`, `kernel`: `cad._engine.holding`), `state` and `retire` as a worker does, and takes a version of its `.xbf`
+handed to it at its door, each request of one state of the file (`version`, its `ids.stamp`) and answered on the
+connection's own thread:
+
+| Request | Answer |
+|---|---|
+| `{"op": "lacking", "version", "rule": "canonical", "keys"}` | `{"done": {"lacking": [keys], "holds": false}}`, or `{"done": {"holds": true}}` where it holds that version |
+| `{"op": "parts", "version", "parts": [[key, size], ...]}` and the parts' bytes | `{"done": {"given": n}}` |
+| `{"op": "take", "version", "closure", "description": size, "parts": [[key, size], ...]}`, the description's JSON, then the parts | `{"done": {"taken": true, "parts", "given", "openMs", "takeMs"}}` |
+
+A refusal says its `code`: `stale` (the file is in another state), `no_libcad`, `key` (a part's bytes make another
+key than the one named), `rule`, `retiring` or `refused` (libcad's line).
+
 Builds and previews run one at a time, in the order asked; `state`, `parameters` and `retire` are
 answered at once, during a build too. A caller that goes is dropped: its build finishes and updates the state.
 What the model prints is said line by line to `stderr.log` (1 MiB, rotated once) and to the run that asked,

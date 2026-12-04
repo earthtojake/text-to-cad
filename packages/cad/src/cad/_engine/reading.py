@@ -14,6 +14,34 @@ only the parts whose geometry keys are new meshed). What the reader cannot read 
 ``refused`` (and the refusal's ``part``); what it hits otherwise, ``code`` ``error`` (``holding.failed``). A request
 that comes while it goes is ``failed`` with ``code`` ``retiring``.
 
+**A version handed to it** (``lacking``, ``parts``, ``take``): what a script's worker sends once its run is answered,
+of the file its build wrote (``cad._engine.giving``). Each is answered on its connection's own thread, never queued
+behind a read, and each is of one state of the file (``version``, its ``ids.stamp``), refused ``stale`` once the file
+is in another:
+
+- ``{"op": "lacking", "version", "rule", "keys"}``: which of the version's parts (their geometry keys, ``rule``
+  ``canonical``) libcad does not keep here (``cad._libcad.parts_lacking``), ``{"done": {"lacking": [...], "holds":
+  false}}``; or ``{"done": {"holds": true}}`` where it holds that version already. Before it answers, the parts of the
+  version it holds are given to libcad where they were not (a version read from its file holds its parts' bytes
+  alone), so what it lacks is what changed. Holding nothing yet, it reads the file, which is that version.
+- ``{"op": "parts", "version", "parts": [[key, size], ...]}`` and the parts' bytes end to end: each given to libcad
+  (``part_give``, any bytes of the part), ``{"done": {"given": n}}``; a part whose bytes make another key than the one
+  named is refused ``key``.
+- ``{"op": "take", "version", "closure", "description": size, "parts": [[key, size], ...]}`` and the description's
+  JSON, then the parts: the parts given, the document opened of the description (``cad._libcad.open_parts``), then,
+  where the file is still that version, held (``Kept.take``) as the file's version, ``{"done": {"taken": true,
+  "parts", "given", "openMs"}}``. libcad keeps the parts of that version and the one before, and lets go of the rest.
+
+A refusal says its ``code``: ``stale``, ``no_libcad`` (libcad does not load here), ``key``, ``rule`` (a key rule this
+reader does not take), ``retiring`` or ``refused`` (libcad's line for a description or a part it will not take). A
+connection that ends before its ``take`` leaves the version held as it was. **A read asked while a version is
+handed** finds the file in a state it does not hold: where that state is the one coming, it lacks at most half its
+parts and its last frame came under ``COMING_SECONDS`` ago, the read waits for it and is answered from it; otherwise
+it reads the file (its state ``awaiting`` while it waits). A read never answers a version other than the file's. Its
+state says how it holds its version
+(``held``: ``parts`` or ``file``), the versions it took (``taken``), the parts it was given (``given``) and how often
+it read its file (``filesRead``).
+
 **Idle**: ``RELEASE_SECONDS`` after its last request, what its stills allocated is given back (``Holding.idle``: the
 renderer's frame samples and the process's light, the parts its facts opened, and the heap's free pages on
 Linux); ``KERNEL_IDLE_SECONDS`` after its kernel process's last job (or its own idle, where that is shorter), that
@@ -48,15 +76,37 @@ TEND_SECONDS = 1.0
 # Its exit past its memory ceiling.
 OVER_MEMORY = 70
 RETIRING = "retiring"
+# A read waits for a version being handed to it only while the hand-off's last frame came this recently.
+COMING_SECONDS = 2.0
+# The key rule a version is handed by: libcad's canonical one.
+RULE = "canonical"
+# The requests that hand it a version (the module docstring).
+HANDED = ("lacking", "parts", "take")
+
+
+class Refusal(Exception):
+    """A hand-off refused, with its ``code`` (the module docstring)."""
+
+    def __init__(self, text: str, code: str) -> None:
+        super().__init__(text)
+        self.code = code
+
+
+class Coming:
+    """A version being handed to the reader over one connection: its state, how many of its parts it lacked and
+    how many it names, and when its last frame came."""
+
+    def __init__(self, version: str, lacking: int, total: int) -> None:
+        self.version, self.lacking, self.total = version, lacking, total
+        self.last = time.monotonic()
 
 
 class Reading:
     """A document's reader, serving its requests at its door (the module docstring)."""
 
-    # Its state written and read, and a connection's requests read and answered in turn, as a worker's are.
+    # Its state written and read, as a worker's is.
     set = Serving.set
     snapshot = Serving.snapshot
-    connection = Serving.connection
 
     def __init__(self, held: Any, key: str, path: str) -> None:
         from cad._engine.previous import version
@@ -77,17 +127,55 @@ class Reading:
                                                            open_document=True))
         self.child = self.holding.child
         self.busy = False
+        self.taking = False  # a version handed to it is given or opened (``take``): the ceiling watches it too
         self.released = True
         self.door: Any = None
+        # The version handed to it now, if any (``Coming``), under ``arrived``, which wakes the reads waiting on it.
+        self.coming: Coming | None = None
+        self.arrived = threading.Condition()
+        self.pooled: set[str] = set()  # the parts given to libcad here and not let go of since, by key
         self.state: dict[str, Any] = {"state": "idle", "lastUsed": time.time(), "rssMb": None, "path": str(self.path),
                                       "version": None, "parts": None, "requests": 0, "released": True,
-                                      "overMemory": False, "kernelMb": None}
+                                      "overMemory": False, "kernelMb": None, "held": None, "taken": 0, "given": 0,
+                                      "filesRead": 0}
         self.written = 0.0
 
     # --- the door ------------------------------------------------------------------------------------------
 
-    def request(self, request: dict[str, Any], payload: bytes, send: Callable[..., None]) -> None:
+    def connection(self, reader: Any, writer: Any) -> None:
+        """One connection: its requests read and answered in turn (``request``). One that ends with a version
+        coming over it that was not taken forgets it (``dropped``)."""
+        from cad._engine import frames
+
+        sending = threading.Lock()
+        mine: dict[str, Any] = {}
+
+        def send(message: dict[str, Any], payload: bytes = b"") -> None:
+            with sending:
+                try:
+                    frames.write(writer, message, payload)
+                except (OSError, ValueError):
+                    pass  # the caller went
+
+        try:
+            while True:
+                try:
+                    found = frames.read(reader)
+                except (OSError, EOFError, ValueError):
+                    return
+                if found is None:
+                    return
+                request, payload = found
+                self.request(request, payload, send, mine)
+        finally:
+            self.dropped(mine.get("coming"))
+
+    def request(self, request: dict[str, Any], payload: bytes, send: Callable[..., None],
+                mine: dict[str, Any] | None = None) -> None:
         op = request.get("op")
+        if op in HANDED:
+            self.handed(op, request, payload, send, {} if mine is None else mine)
+            return
         if op == "state":
             send({"done": self.snapshot()})
             return
@@ -98,6 +186,7 @@ class Reading:
         if op not in READS:
             send({"failed": f"unknown request {op!r}"})
             return
+        self.await_coming()
         with self.serial:
             if self.retiring.is_set():
                 send({"failed": "the reader is retiring", "code": RETIRING})
@@ -111,8 +200,181 @@ class Reading:
                 self.released = False
             self.set(state=RETIRING if self.retiring.is_set() else "idle", lastUsed=time.time(),
                      version=self.kept.version, parts=len(self.kept.shapes), released=False,
-                     requests=self.state["requests"] + 1)
+                     requests=self.state["requests"] + 1, held=self.kept.held_from, filesRead=self.kept.files_read)
             send(answer, data)
+
+    # --- a version handed to it -----------------------------------------------------------------------------
+
+    def handed(self, op: str, request: dict[str, Any], payload: bytes, send: Callable[..., None],
+               mine: dict[str, Any]) -> None:
+        """``lacking``, ``parts`` or ``take`` (the module docstring), answered here, on the connection's thread."""
+        import cad._libcad
+
+        try:
+            if self.retiring.is_set():
+                raise Refusal("the reader is retiring", RETIRING)
+            why = cad._libcad.unavailable()
+            if why is not None:
+                raise Refusal(f"libcad does not load here: {why}", "no_libcad")
+            if self.path.suffix.lower() != ".xbf":
+                raise Refusal("only an .xbf is handed to its reader", "refused")
+            version = str(request.get("version"))
+            if self._stamp() != version:
+                raise Refusal(f"{self.path.name} is not in the state handed", "stale")
+            if op == "lacking":
+                send({"done": self._lacking(request, version, mine)})
+            elif op == "parts":
+                self._touch(mine, version)
+                send({"done": {"given": self._give(request.get("parts") or [], payload)}})
+            else:
+                send({"done": self._take(request, payload, version, mine)})
+        except Refusal as refused:
+            if refused.code != "retiring":
+                self.dropped(mine.pop("coming", None))
+            send({"failed": str(refused), "code": refused.code})
+        except cad._libcad.Refused as refused:
+            self.dropped(mine.pop("coming", None))
+            send({"failed": str(refused), "code": "refused"})
+        except BaseException as error:  # noqa: BLE001 - every request is answered
+            self.dropped(mine.pop("coming", None))
+            send({"failed": f"{type(error).__name__}: {error}", "code": "error"})
+        finally:
+            self.taking = False
+
+    def _stamp(self) -> str | None:
+        from cad._engine.ids import stamp
+
+        try:
+            return stamp(self.path.stat())
+        except OSError:
+            return None
+
+    def _lacking(self, request: dict[str, Any], version: str, mine: dict[str, Any]) -> dict[str, Any]:
+        """What of version ``version`` libcad lacks here (the module docstring); a reader holding nothing reads the
+        file first, which is that version."""
+        import cad._libcad
+
+        if request.get("rule") != RULE:
+            raise Refusal(f"a version is handed by the {RULE} key rule here, not {request.get('rule')!r}", "rule")
+        keys = list(dict.fromkeys(str(key) for key in request.get("keys") or []))
+        if self.kept.version is None:
+            with self.serial:
+                self.kept.read()
+                self.set(version=self.kept.version, parts=len(self.kept.shapes), held=self.kept.held_from,
+                         filesRead=self.kept.files_read, lastUsed=time.time())
+        if self.kept.version == version:
+            return {"holds": True}
+        self.taking = True
+        shapes = self.kept.shapes  # replaced, never changed, by a new version: read as it is now
+        given = 0
+        for key, shape in shapes.items():
+            if key not in self.pooled:
+                if cad._libcad.part_give(shape, canonical=True) == key:
+                    given += 1
+                self.pooled.add(key)  # a key a file's claims made is no part's: never given again
+        lacking = cad._libcad.parts_lacking(keys, canonical=True)
+        coming = Coming(version, len(lacking), len(keys))
+        self.dropped(mine.get("coming"), prune=False)
+        mine["coming"] = coming
+        with self.arrived:
+            self.coming = coming
+            self.arrived.notify_all()
+        return {"lacking": lacking, "holds": False}
+
+    def _touch(self, mine: dict[str, Any], version: str) -> None:
+        coming = mine.get("coming")
+        if coming is None or coming.version != version:
+            raise Refusal("no version of that state is being handed on this connection", "stale")
+        coming.last = time.monotonic()
+
+    def _give(self, parts: list[Any], payload: bytes) -> int:
+        """Each of ``parts`` (``[key, size]``, their bytes end to end in ``payload``) given to libcad, held to the key
+        named (``key``)."""
+        import cad._libcad
+
+        self.taking = True
+        at = 0
+        for key, size in parts:
+            key, size = str(key), int(size)
+            data = payload[at:at + size]
+            if len(data) != size:
+                raise Refusal("the parts' bytes end before their sizes do", "refused")
+            at += size
+            if cad._libcad.part_give(data, canonical=True) != key:
+                raise Refusal(f"a part's bytes make another key than {key}", "key")
+            self.pooled.add(key)
+        with self.lock:
+            self.state["given"] += len(parts)
+        return len(parts)
+
+    def _take(self, request: dict[str, Any], payload: bytes, version: str, mine: dict[str, Any]) -> dict[str, Any]:
+        """The version handed held from now on, where the file is still in its state (the module docstring)."""
+        import cad._libcad
+
+        self._touch(mine, version)
+        size = int(request.get("description") or 0)
+        description, parts = payload[:size], payload[size:]
+        given = self._give(request.get("parts") or [], parts)
+        if self.kept.version == version:
+            self.dropped(mine.pop("coming", None), prune=False)
+            return {"taken": False, "holds": True, "given": given}
+        clock = time.perf_counter()
+        document = cad._libcad.open_parts(description)
+        opened = round((time.perf_counter() - clock) * 1000)
+        try:
+            with self.serial:
+                if self.retiring.is_set():
+                    raise Refusal("the reader is retiring", RETIRING)
+                if self._stamp() != version:
+                    raise Refusal(f"{self.path.name} is not in the state handed", "stale")
+                before = set(self.kept.shapes)
+                closure = request.get("closure")
+                taken, document = self.kept.take(document, version, closure if isinstance(closure, str) else None), None
+        finally:
+            if document is not None:
+                document.close()
+        keeping = before | set(self.kept.shapes)
+        cad._libcad.parts_keep(sorted(keeping), canonical=True)
+        self.pooled &= keeping
+        mine.pop("coming", None)
+        with self.arrived:
+            if self.coming is not None and self.coming.version == version:
+                self.coming = None
+            self.arrived.notify_all()
+        self.set(lastUsed=time.time(), version=self.kept.version, parts=len(self.kept.shapes), held="parts",
+                 taken=self.state["taken"] + 1)
+        return {"taken": True, "parts": len(self.kept.shapes), "given": given, "openMs": opened,
+                "takeMs": taken.get("readMs")}
+
+    def dropped(self, coming: Coming | None, prune: bool = True) -> None:
+        """A version that was coming and will not: forgotten, the reads waiting on it woken, and (``prune``) every part
+        given for it let go of, libcad keeping the parts of the version held."""
+        if coming is None:
+            return
+        with self.arrived:
+            if self.coming is coming:
+                self.coming = None
+            self.arrived.notify_all()
+        if prune:
+            import cad._libcad
+
+            keeping = set(self.kept.shapes) & self.pooled
+            cad._libcad.parts_keep(sorted(keeping), canonical=True)
+            self.pooled = keeping
+
+    def await_coming(self) -> None:
+        """A read waits for the version being handed (the module docstring) where the file is in its state, it lacks at
+        most half its parts and its last frame came under ``COMING_SECONDS`` ago; else it goes on at once."""
+        with self.arrived:
+            while True:
+                coming = self.coming
+                if coming is None or coming.version == self.kept.version or 2 * coming.lacking > coming.total:
+                    return
+                left = COMING_SECONDS - (time.monotonic() - coming.last)
+                if left <= 0 or self._stamp() != coming.version:
+                    return
+                self.set(state="awaiting")
+                self.arrived.wait(left)
 
     def retire(self) -> None:
         """Asked to go: no request taken from now on, the door closed; it goes once the request it reads is done."""
@@ -236,7 +498,8 @@ def serve(key: str, path: str) -> int:
         reading.set(overMemory=True)
         os._exit(OVER_MEMORY)
 
-    threading.Thread(target=watch_ceiling, args=(lambda: reading.busy, stop), name="cad-ceiling", daemon=True).start()
+    threading.Thread(target=watch_ceiling, args=(lambda: reading.busy or reading.taking, stop), name="cad-ceiling",
+                     daemon=True).start()
     pressure = _pressure()
     while not reading.retiring.wait(TEND_SECONDS):
         if reading.tend(pressure):

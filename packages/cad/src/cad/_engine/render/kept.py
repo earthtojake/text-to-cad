@@ -192,6 +192,8 @@ class Kept:
         self.prune = prune
         self.digest: str | None = None  # of the bytes last read
         self.version: str | None = None
+        self.held_from: str | None = None  # how the version held came: ``file`` (``read``) or ``parts`` (``take``)
+        self.files_read = 0  # how often the file's bytes were read (``read``)
         self.read_structure: dict[str, Any] | None = None  # as a page reads it, before any part is meshed
         self.structure: dict[str, Any] | None = None  # the same, each part's unmeshed faces with it, once its scene is held
         # Each part's mesh and the faces its mesher left without triangles, by key, once the version is meshed.
@@ -225,6 +227,7 @@ class Kept:
             if version == self.version:
                 return {"changed": False}
             data = handle.read()
+        self.files_read += 1
         return self._held_as(data, version, clock)
 
     def take(self, document: Any, version: str, closure: str | None = None) -> dict[str, Any]:
@@ -260,6 +263,7 @@ class Kept:
         self.before = set(self.kept_by.values())
         self.kept_by = carried
         self.version, self.read_structure, self.shapes, self.digest = version, structure, shapes, None
+        self.held_from = "parts"
         self.structure = self.made = None  # not meshed yet
         self.summaries = {}
         return {"changed": True, "pulled": pulled, "readMs": _ms(clock, time.perf_counter())}
@@ -274,7 +278,7 @@ class Kept:
         if digest == self.digest and self.read_structure is not None:
             # The same bytes in another state (touched, copied over): what is held is this version, its read the
             # same one, saying the state it is in now.
-            self.version = version
+            self.version, self.held_from = version, "file"
             self.read_structure["version"] = version
             if self.structure is not None:
                 self.structure = {**self.structure, "version": version}
@@ -289,6 +293,7 @@ class Kept:
         self.before = set(self.kept_by.values())
         self.kept_by = {}
         self.version, self.read_structure, self.shapes, self.digest = version, structure, shapes, digest
+        self.held_from = "file"
         self.structure = self.made = None  # not meshed yet
         self.summaries = {}
         return {"changed": True, "readMs": _ms(clock, time.perf_counter())}

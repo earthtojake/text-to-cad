@@ -69,8 +69,16 @@ snapshot**). `cad inspect FILE` is one request: the document's summary, which th
 file's version and keeps (`Kept.summary`), the command adding only the model's state. A mesh file it exports (GLB, STL, 3MF) is written from the same parts' meshes, a still's or an earlier
 export's, the new parts alone meshed (`cad._libcad.Document.give_mesh`); a STEP meshes nothing. It answers bytes; the command writes its file. It never takes the lock the `cad` commands hold, so an
 update's switch does not wait on it; cad's update asks every reader to go before it switches, as it stops the
-viewer. A reader's document is always its file's: libcad also opens one from a worker's tree and its parts, with no
-file ([document-lifetime.md](document-lifetime.md), **A document without its file**), which no process does yet.
+viewer. A reader's document is always its file's, in the state the file is in now: read from the file, or taken at
+its door as libcad opens it of a build's description and the parts it was given
+([document-lifetime.md](document-lifetime.md), **A document without its file**; the requests,
+[running-a-model.md](running-a-model.md)). Asked what of a version it lacks (`lacking`), it first gives libcad the
+parts of the version it holds, so it lacks only what changed, and a reader holding nothing reads its file; a version
+it is handed is taken (`take`) only while the file is in that state. A read asked meanwhile waits for it where it
+lacks at most half its parts and its last frame came under two seconds ago, and reads the file otherwise. Its
+`state.json` says how it holds its version (`held`: `parts` or `file`), the versions it took (`taken`), the parts it
+was given (`given`) and its file's reads (`filesRead`); `awaiting` while a read waits for a version handed. No
+process hands it a version yet.
 
 - **A count.** At most `CAD_ENGINE_READERS` readers (default: the machine's cores); a start at the cap asks the
   least recently used idle reader to retire.

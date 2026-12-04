@@ -1,7 +1,10 @@
 """A document's reader (`engine/readers.py`, `engine/reading.py`): one process per document file, in the record beside
 the workers, that draws a file's stills byte for byte as the asking process draws them (`stills.draw_each`), takes a
 new version of the file by meshing only its new parts, is listed and asked to go as a worker is, and is retired the
-least recently used first past the readers' cap; where none can be had, the asking process draws the same stills."""
+least recently used first past the readers' cap; where none can be had, the asking process draws the same stills. A
+version handed at its door (``lacking``, ``parts``, ``take``) is taken as the file's, its unchanged parts given from
+what it held, refused where it is not the file's or a part is not of its key, forgotten where its connection ends
+first, and waited for by a read asked meanwhile where it lacks no more than half its parts."""
 
 from __future__ import annotations
 
@@ -215,6 +218,159 @@ class ReadersTest(unittest.TestCase):
         while left() and time.monotonic() < deadline:
             time.sleep(0.05)
         self.assertEqual(left(), [])
+
+    # --- a version handed at the door ----------------------------------------------------------------------------
+
+    def handing(self, version: int) -> tuple[bytes, str | None, dict[str, bytes]]:
+        """Version ``version`` as a build's worker hands it: the description libcad saved the build's file of, its
+        build closure, and any bytes of each of its parts (here those its file answers), by key."""
+        import json
+
+        import cad._libcad
+
+        from cad._engine import build as engine_build
+
+        written = next(each for each in engine_build._WRITTEN.values()
+                       if each.declared is not None and Path(each.declared).resolve() == self.versions[version].resolve())
+        with cad._libcad.open(self.versions[version].read_bytes()) as doc:
+            parts = {p["key"]: doc.shape_bytes(p["index"]) for p in json.loads(doc.structure())["prototypes"]}
+        return written.description, written.record, parts
+
+    def handed(self, version: int, reader, *, take: bool = True, lacking: list | None = None) -> dict:
+        """Version ``version``, put over the document, handed to ``reader`` as a build's worker hands it: ``lacking``
+        asked, then (``take``) the parts it lacks and the description sent. The answers."""
+        from cad._engine.ids import stamp
+
+        self.put(version)
+        description, closure, parts = self.handing(version)
+        state = stamp(self.document.stat())
+        asked, _ = reader.request({"op": "lacking", "version": state, "rule": "canonical", "keys": lacking or list(parts)})
+        found = {"lacking": asked, "version": state}
+        if take and "done" in asked and not asked["done"].get("holds"):
+            sent = [(key, parts[key]) for key in asked["done"]["lacking"]]
+            found["take"], _ = reader.request(
+                {"op": "take", "version": state, "closure": closure, "description": len(description),
+                 "parts": [[key, len(data)] for key, data in sent]},
+                payload=description + b"".join(data for _key, data in sent))
+        return found
+
+    def reader_state(self) -> dict:
+        from cad._engine import readers, record
+
+        [reader] = readers.listed()
+        return record.entry(reader["key"], record.READERS).state() or {}
+
+    def test_a_version_handed_at_its_door_is_taken_and_read_from_with_no_file_read(self) -> None:
+        from cad._engine import api, readers
+
+        def here() -> list:
+            with mock.patch.dict(os.environ, {"CAD_READER": "0"}):
+                return [api.inspect(self.document, query="summary", progress=False),
+                        api.inspect(self.document, "two/peg/face 1", progress=False)]
+
+        self.put(0)
+        api.inspect(self.document, query="summary", progress=False)
+        self.assertEqual((self.reader_state()["filesRead"], self.reader_state()["held"]), (1, "file"))
+        reader = readers.reach(self.document, start=False)
+        self.addCleanup(reader.close)
+        found = self.handed(1, reader)
+        _description, _closure, parts = self.handing(1)
+        [peg] = [key for key in parts if key in found["lacking"]["done"]["lacking"]]
+        self.assertEqual(found["lacking"]["done"]["lacking"], [peg], "the part that changed alone")
+        self.assertEqual(found["take"]["done"]["taken"], True, found["take"])
+        self.assertEqual(found["take"]["done"]["given"], 1)
+        drawn = readers.draw(self.document, self.stills())
+        self.assertSameAsHere(drawn)
+        self.assertEqual(drawn[0][1]["timings"]["meshed"] + drawn[0][1]["timings"]["reused"]["memory"], 2)
+        self.assertEqual([api.inspect(self.document, query="summary", progress=False),
+                          api.inspect(self.document, "two/peg/face 1", progress=False)], here())
+        state = self.reader_state()
+        self.assertEqual((state["filesRead"], state["held"], state["taken"], state["given"], state["version"]),
+                         (1, "parts", 1, 1, found["version"]), "no file read since the first")
+        again, _ = reader.request({"op": "lacking", "version": found["version"], "rule": "canonical",
+                                   "keys": list(parts)})
+        self.assertEqual(again, {"done": {"holds": True}})
+
+    def test_a_version_not_the_file_s_or_a_part_of_another_key_is_refused_and_a_read_is_the_file_s(self) -> None:
+        from cad._engine import api, readers
+
+        self.put(0)
+        readers.draw(self.document, self.stills()[:1])
+        reader = readers.reach(self.document, start=False)
+        self.addCleanup(reader.close)
+        stale, _ = reader.request({"op": "lacking", "version": "0-0-0-0", "rule": "canonical", "keys": []})
+        self.assertEqual(stale["code"], "stale")
+        _description, _closure, parts = self.handing(1)
+        found = self.handed(1, reader, take=False)
+        block, peg = sorted(parts, key=lambda key: key in found["lacking"]["done"]["lacking"])
+        wrong, _ = reader.request({"op": "parts", "version": found["version"], "parts": [[peg, len(parts[block])]]},
+                                  payload=parts[block])
+        self.assertEqual(wrong["code"], "key")
+        # Handed again, then the file replaced before the take: the take is refused, and the read is of the file.
+        found = self.handed(1, reader, take=False)
+        description, closure, _parts = self.handing(1)
+        self.put(0)
+        refused, _ = reader.request({"op": "take", "version": found["version"], "closure": closure,
+                                     "description": len(description), "parts": [[peg, len(parts[peg])]]},
+                                    payload=description + parts[peg])
+        self.assertEqual(refused["code"], "stale")
+        with mock.patch.dict(os.environ, {"CAD_READER": "0"}):
+            theirs = api.inspect(self.document, query="summary", progress=False)
+        self.assertEqual(api.inspect(self.document, query="summary", progress=False), theirs)
+        self.assertEqual(self.reader_state()["taken"], 0)
+
+    def test_a_hand_off_whose_connection_ends_before_its_take_leaves_the_version_held(self) -> None:
+        from cad._engine import api, readers
+
+        self.put(0)
+        api.inspect(self.document, query="summary", progress=False)
+        held = self.reader_state()["version"]
+        reader = readers.reach(self.document, start=False)
+        self.handed(1, reader, take=False)
+        reader.close()
+        self.assertEqual(self.reader_state()["version"], held)
+        with mock.patch.dict(os.environ, {"CAD_READER": "0"}):
+            theirs = api.inspect(self.document, query="summary", progress=False)
+        self.assertEqual(api.inspect(self.document, query="summary", progress=False), theirs)
+        self.assertEqual((self.reader_state()["filesRead"], self.reader_state()["taken"]), (2, 0), "the file read")
+
+    def test_a_read_asked_while_a_version_is_handed_waits_for_it_unless_it_lacks_more_than_half(self) -> None:
+        import threading
+
+        from cad._engine import api, readers
+
+        from tests.python.packages.cad.engine.test_worker_channel import awaited
+
+        self.put(0)
+        api.inspect(self.document, query="summary", progress=False)
+        reader = readers.reach(self.document, start=False)
+        self.addCleanup(reader.close)
+        found = self.handed(1, reader, take=False)
+        self.assertEqual(len(found["lacking"]["done"]["lacking"]), 1, "one of two parts: it waits")
+        read: dict = {}
+        asking = threading.Thread(target=lambda: read.update(summary=api.inspect(self.document, query="summary",
+                                                                                   progress=False)))
+        asking.start()
+        self.addCleanup(asking.join, 60)
+        awaited(lambda: self.reader_state()["state"] == "awaiting", 30.0, "the read waiting for the version handed")
+        description, closure, parts = self.handing(1)
+        [peg] = found["lacking"]["done"]["lacking"]
+        taken, _ = reader.request({"op": "take", "version": found["version"], "closure": closure,
+                                   "description": len(description), "parts": [[peg, len(parts[peg])]]},
+                                  payload=description + parts[peg])
+        self.assertTrue(taken["done"]["taken"], taken)
+        asking.join(60)
+        with mock.patch.dict(os.environ, {"CAD_READER": "0"}):
+            theirs = api.inspect(self.document, query="summary", progress=False)
+        self.assertEqual(read["summary"], theirs)
+        self.assertEqual((self.reader_state()["filesRead"], self.reader_state()["taken"]), (1, 1),
+                         "answered of the version handed, no file read")
+        # A version that lacks more than half its parts holds no read up: the read reads the file.
+        self.handed(0, reader, take=False, lacking=list(parts) + ["0" * 32, "1" * 32])
+        with mock.patch.dict(os.environ, {"CAD_READER": "0"}):
+            theirs = api.inspect(self.document, query="summary", progress=False)
+        self.assertEqual(api.inspect(self.document, query="summary", progress=False), theirs)
+        self.assertEqual(self.reader_state()["filesRead"], 2, "the file read, the hand-off not awaited")
 
 
 if __name__ == "__main__":
