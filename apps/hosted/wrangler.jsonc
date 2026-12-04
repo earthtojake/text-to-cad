@@ -11,6 +11,9 @@
   "name": "cad-fun",
   "main": "src/worker.ts",
   "compatibility_date": "2026-11-01",
+  // An MCP client may name itself by the address of its metadata document, which the authorization server fetches:
+  // never from Cloudflare's own zones' origins (the provider refuses those documents without the flag).
+  "compatibility_flags": ["global_fetch_strictly_public"],
   "workers_dev": true,
   "preview_urls": false,
 
@@ -22,7 +25,8 @@
     "binding": "ASSETS",
     "html_handling": "none",
     "not_found_handling": "none",
-    "run_worker_first": ["/v1/*", "/oauth/*", "/signin*", "/device", "/account", "/d/*", "/s/*", "/x/*", "/*.html"]
+    "run_worker_first": ["/v1/*", "/oauth/*", "/.well-known/*", "/signin*", "/signout", "/device", "/account", "/d/*",
+                         "/s/*", "/x/*", "/*.html"]
   },
 
   // One Account object an account: its build queue, its machine's lease, its meters and waits. One Builder an
@@ -82,10 +86,13 @@
   // Daily: the pack sweep, the account-deletion sweep, export rows past a day.
   "triggers": { "crons": ["17 4 * * *"] },
 
-  // Who may make an account (`allowlist`: only an address in D1's allowlist; or `open`), and the free tier's
-  // limits. A value that is no positive number is the default.
+  // Who may make an account (`allowlist`: only an address in D1's allowlist; or `open`), the service's two origins
+  // (the authorization server's issuer, and the MCP server's), and the free tier's limits. A limit that is no
+  // positive number is the default.
   "vars": {
     "SIGNUP": "allowlist",
+    "ORIGIN": "https://cad.fun",
+    "MCP_ORIGIN": "https://mcp.cad.fun",
     "FREE_BUILDER_SECONDS": "18000",
     "FREE_STORED_BYTES": "1073741824",
     "BUILD_SECONDS": "300",
@@ -142,8 +149,11 @@
         { "name": "LIMIT_PUBLIC", "namespace_id": "47314", "simple": { "limit": 120, "period": 60 } }
       ],
       "triggers": { "crons": ["17 4 * * *"] },
+      // The custom domains the owner attaches to the staging Worker.
       "vars": {
         "SIGNUP": "allowlist",
+        "ORIGIN": "https://staging.cad.fun",
+        "MCP_ORIGIN": "https://mcp.staging.cad.fun",
         "FREE_BUILDER_SECONDS": "18000",
         "FREE_STORED_BYTES": "1073741824",
         "BUILD_SECONDS": "300",
