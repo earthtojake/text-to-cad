@@ -640,8 +640,8 @@ carries in `cad/_libcad/`, beside its loader:
   `scripts/library.sh`, zlib compiled in) and checked (`tools/wheelcheck.py library`);
 - the licence texts in `licenses/`, which cad's metadata names as licence files;
 - `SOURCES`, the digest of the core's sources the library was built from (`scripts/sources.py`: the
-  core, the build scripts and their pins, and the licence texts), which names the reader of what is kept of a
-  read.
+  core, the build scripts and their pins, and the licence texts), which tells an install from a checkout and names
+  the light the stills keep; never a kept mesh, which is named by what decides its bytes alone.
 
 `scripts/release/wheel_contents.py build OUT --library FILE --platform TAG` builds one: it copies `packages/cad`
 to a staging folder, lays those files into the copy's `src/cad/_libcad/`, and builds the wheel there, tagged

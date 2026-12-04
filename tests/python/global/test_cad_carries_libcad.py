@@ -148,7 +148,7 @@ class ItsSourcesArePinnedByCommit(unittest.TestCase):
 
 class TheWheelNamesItsCoreSources(unittest.TestCase):
     """cad's wheel carries the digest of the core's sources its library and modules were built from
-    (packages/libcad/scripts/sources.py, cad._libcad.SOURCES), which names the reader of what is kept of a read."""
+    (packages/libcad/scripts/sources.py, cad._libcad.SOURCES), which tells an install from a checkout."""
 
     def test_the_digest_covers_the_sources_and_reads_a_windows_checkout_alike(self):
         sources = load("libcad_sources", REPO_ROOT / "packages/libcad/scripts/sources.py")

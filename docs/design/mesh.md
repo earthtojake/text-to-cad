@@ -49,6 +49,24 @@ one, which libcad reads, and saves of a document it opened from parts, and which
 writes or asks for yet
 ([packages/libcad](../../packages/libcad/README.md), "Two rules for a part's key").
 
+**A mesh kept on disk** (`render/kept.py`'s `Parts`: the cache folder's `parts/<reader>/`, by the part's key) is in
+a folder named by what decides its bytes and nothing else (`mesh_format.meshed_by`): what meshed it -- `native`,
+libcad's library, or `wasm`, its module, a page's, kept apart while the two agree within a tolerance and not to the
+byte --, the mesh's format (`VERSION`), the mesher's number (`MESHING`), the OCCT release (`OCCT`) and the
+tessellation. Never cad's release, the digest of libcad's sources (which any change to the core moves) or the
+library's file (one install links it, another copies it): every install of cad on a computer whose mesher makes the
+same bytes -- a project's environment, the one `uvx --isolated` makes, a release that left the mesher alone -- reads
+and writes the one folder. A checkout's library carries no digest of its sources and is built again as they change,
+so a checkout's folder names its library's size and time besides, and a checkout's page keeps its meshes with its
+other pieces, by its module's digest (**Wire format**). `MESHING` moves with every change to the bytes the mesher
+makes of the same shape bytes on the same OCCT at the same tessellation:
+`tests/python/packages/cad/engine/test_mesh_folders.py` meshes the core's fixture parts with the native library and
+holds their digests to the ones recorded under the numbers that name the folder, failing until `MESHING` moves (its
+message names the command that records them again). The module's meshes have no recorded digests: the mesher is the
+same code in both, so a change to it moves the native digests too, but a change to the module's build alone (its
+compiler's release) is held by nothing yet; it could cost a page a mesh within the tolerance of its own, as the
+native library's meshes a page reads already are.
+
 A GLB, an STL or a 3MF export may give its own tolerance instead: `cad export part.xbf part.stl
 --tolerance 0.01`, `cad.export(doc, "part.3mf", tolerance=0.01)`, `@glb("part.glb", tolerance=0.01)`. It is
 an absolute ceiling on the linear deflection in millimetres, at least 0.001 (`export.MIN_TOLERANCE`),

@@ -256,7 +256,7 @@ class CacheTest(unittest.TestCase):
         self.assertTrue(reader.put("old-mesh", b"m" * 20000, {}) and reader.put("new-mesh", b"m" * 20000, {}))
         self.assertTrue(pages.put("mesh", "old@t", b"p" * 20000) and pages.put("structure", "new", b"p" * 20000))
         old_mesh, new_mesh = reader.path("old-mesh"), reader.path("new-mesh")
-        old_piece, new_piece = pages.page.path("mesh/old@t"), pages.page.path("structure/new")
+        old_piece, new_piece = pages.meshes.path("mesh/old@t"), pages.page.path("structure/new")
         for path, days in ((old_mesh, 9), (old_piece, 8), (new_mesh, 2), (new_piece, 1)):
             when = time.time() - days * 86400
             os.utime(path, (when, when))
@@ -268,7 +268,7 @@ class CacheTest(unittest.TestCase):
         disk = {path: cache._disk(os.lstat(path)) for path in (old_mesh, new_mesh, old_piece, new_piece)}
         cap = disk[new_piece] + disk[old_piece]  # room for the two used last
         with mock.patch.object(cache, "PARTS_BYTES", cap), \
-                mock.patch.object(cache, "_page_reader", return_value=page_reader(module)):
+                mock.patch.object(cache, "_page_readers", return_value=[page_reader(module)]):
             going, over = cache.parts()
             code, out, err = _run("prune")
         self.assertEqual(sorted(path for path, _what, _kind in going), sorted(others))
@@ -278,6 +278,56 @@ class CacheTest(unittest.TestCase):
                       f"stills and the viewer's pages keep are held to {cache.size(cap)}", out)
         self.assertFalse(any(path.exists() for path in (old_mesh, new_mesh, *others)))
         self.assertTrue(old_piece.is_file() and new_piece.is_file())
+
+    def test_prune_keeps_the_meshes_another_install_that_meshes_alike_keeps_in_the_same_folders(self) -> None:
+        """Installs of cad from wheels (``cad._libcad.SOURCES``) keep their meshes, the stills' and their pages', in
+        the folders named by what decides the meshes' bytes (``mesh_format.meshed_by``): another release's, its
+        library copied where this one's is linked, are the same folders, and prune keeps them; another mesher's, and
+        what the pages of another module kept of a document's structure and facts, it removes."""
+        import cad._libcad
+        from cad._engine import mesh_format
+        from cad._engine.render.kept import Parts, page_reader
+        from cad._viewer import assets, derived
+
+        def install(sources: str, module: str, when: int):
+            """An install of its own: its wheel's sources' digest, its page's module, its library's time."""
+            library = self.root / f"libcad-{when}.so"
+            library.write_bytes(b"the same library")
+            os.utime(library, ns=(when, when))
+            return [mock.patch.object(cad._libcad, "SOURCES", sources),
+                    mock.patch.object(cad._libcad, "library", return_value=library),
+                    mock.patch.object(assets, "page_module", return_value=module)]
+
+        def under(patches, work):
+            for patch in patches:
+                patch.start()
+            try:
+                return work()
+            finally:
+                for patch in patches:
+                    patch.stop()
+
+        def keep(module: str):
+            reader, pages = Parts(), derived.Store(module)
+            self.assertTrue(reader.put(f"{module}-part", b"m" * 4096, {}))
+            self.assertTrue(pages.put("mesh", f"{module}@t", b"p" * 4096))
+            self.assertTrue(pages.put("fact", f"{module}/face/1", b"{}"))
+            return reader.folder, pages.meshes.folder, pages.page.folder
+
+        this = install("a" * 64, "ab" * 32, 10**18)
+        native, meshes, facts = under(this, lambda: keep("ab" * 32))
+        theirs = under(install("b" * 64, "cd" * 32, 2 * 10**18), lambda: keep("cd" * 32))
+        self.assertEqual(theirs[:2], (native, meshes), "one folder for each mesher's meshes, whichever install")
+        self.assertNotEqual(native, meshes, "the library's meshes and the module's apart")
+        self.assertEqual(theirs[2], self.cache / "parts" / page_reader("cd" * 32))
+        with mock.patch.object(mesh_format, "MESHING", mesh_format.MESHING + 1):
+            other = under(install("c" * 64, "ef" * 32, 3 * 10**18), lambda: keep("ef" * 32))
+        self.assertTrue(set(other).isdisjoint({native, meshes, facts}))
+        self.assertEqual(under(this, lambda: _run("prune"))[0], 0)
+        self.assertTrue(all(folder.is_dir() for folder in (native, meshes, facts)), "this install's and the shared")
+        self.assertEqual(len(list(native.rglob("*.part"))), 2, "both installs' meshes")
+        self.assertEqual(len(list(meshes.rglob("*.part"))), 2, "both installs' pages' meshes")
+        self.assertFalse(any(folder.exists() for folder in (theirs[2], *other)), "another module's, another mesher's")
 
     def test_prune_json_answers_in_one_document_by_kind_what_it_removed_and_freed_and_what_it_kept(self) -> None:
         """``prune --json``: one document and nothing else -- by kind (``KINDS``) the paths removed and the disk that

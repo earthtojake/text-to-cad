@@ -16,8 +16,9 @@ program's.
   document's folder whose file is gone (its note names the file, ``library.Notes``), and one whose note names none (a
   note an earlier build wrote) or that has none, once nothing in it has been written for ``UNUSED_DAYS``
   (``documents``); the parts' convex hulls, the least recently used first, past ``HULL_BYTES`` (``hulls``); the parts'
-  meshes kept for the stills by another reader than this cad's (``parts/<reader>/``: another libcad, another
-  tessellation) and what the pages of another viewer's module kept, the whole-file reads the stills of earlier
+  meshes kept for the stills by another reader than this cad's (``parts/<reader>/``: another mesher, mesh format,
+  OCCT or tessellation; a folder another install that meshes the same bytes shares is this cad's too) and what the
+  pages of another viewer's module kept, the whole-file reads the stills of earlier
   releases kept (``documents/<id>/stills/``), and this reader's parts and this viewer's pages' pieces together, the
   least recently used first, past ``PARTS_BYTES`` (``parts``); and, where no update is underway (``_tidy``), on Windows each ``cad.exe`` cad's update moved aside in
   uv's bin folder and could not remove then, and cad's own entries in uv's cache (``uv cache clean cad``: each past
@@ -237,17 +238,20 @@ def _reader() -> str | None:
         return None
 
 
-def _page_reader() -> str | None:
-    """The folder the pages this cad's viewer serves keep what they derived in (``kept.page_reader``: named by the
-    module its build carries, ``assets.page_module``), or None where it has no build of the page."""
+def _page_readers() -> list[str]:
+    """The folders the pages this cad's viewer serves keep what they derived in: the module's own
+    (``kept.page_reader``: named by the module its build carries, ``assets.page_module``) and the one they keep their
+    meshes in (``kept.page_meshes``), which may be the same; none where it has no build of the page."""
     try:
-        from cad._engine.render.kept import page_reader
-        from cad._viewer.assets import page_module
+        from cad._engine.render.kept import page_meshes, page_reader
+        from cad._viewer.assets import page_module, runtime_root
 
         module = page_module()
-        return None if module is None else page_reader(module)
-    except Exception:  # noqa: BLE001 - no page here: its folder is another reader's
-        return None
+        if module is None:
+            return []
+        return list(dict.fromkeys((page_reader(module), page_meshes(module, page_module(runtime_root() / "viewer")))))
+    except Exception:  # noqa: BLE001 - no page here: its folders are another reader's
+        return []
 
 
 def parts() -> tuple[list[tuple[Path, str, str]], list[tuple[Path, int]]]:
@@ -261,9 +265,9 @@ def parts() -> tuple[list[tuple[Path, str, str]], list[tuple[Path, int]]]:
 
     going: list[tuple[Path, str, str]] = []
     own = _reader()
-    readers = [name for name in (own, _page_reader() if own is not None else None) if name is not None]
+    readers = [own, *_page_readers()] if own is not None else []
     if own is not None:
-        going += [(found, "the parts' meshes another libcad read and meshed", "parts")
+        going += [(found, "the parts' meshes another mesher made", "parts")
                   for found in _folders(folder() / "parts") if found.name not in readers]
     going += [(kept / "stills", "the whole-file reads an earlier release kept for its stills", "parts")
               for kept in _folders(folder() / DOCUMENTS) if (kept / "stills").is_dir()]

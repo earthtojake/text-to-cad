@@ -83,8 +83,10 @@ Where the viewer carried them, `cad status` says what it did in one line while i
   `CAD_ENGINE_READERS` run at once (the processor count), and `CAD_READER=0` reads every file in the command's own
   process instead.
 - **The stills' cache keeps each part's mesh by its geometry, not each file's read.** `documents/<id>/stills/` is
-  no longer written: `cad cache prune` removes it (kind `parts`, beside the parts' meshes of another release's
-  reader and this one's past 1 GiB, those used longest ago first), and the cache's `parts/` folder holds them now.
+  no longer written: `cad cache prune` removes it (kind `parts`, beside the parts' meshes of another mesher and
+  this one's past 1 GiB, those used longest ago first), and the cache's `parts/` folder holds them now. Every
+  install of cad on a computer whose mesher makes the same bytes -- a project's environment and the one
+  `uvx --isolated` makes, a release that left the mesher alone -- shares those meshes, the page's too.
 
 ## The command line (tier 1)
 

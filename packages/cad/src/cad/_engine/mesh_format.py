@@ -30,6 +30,24 @@ VERSION = 2
 HEADER = struct.Struct("<4sI6I7I2f3I")
 assert HEADER.size == 80
 
+# The mesher's own number: another where libcad's mesher makes other bytes of a part's shape bytes at the same
+# tessellation on the same OCCT release. A kept mesh is read back only where every number that decides its bytes is
+# the one it was made by (``meshed_by``), so a change to the mesh's bytes that moves none of the others moves this one;
+# the native meshes' digests the tests keep fail until it does (tests/python/packages/cad/engine/test_mesh_folders.py).
+MESHING = 1
+# The OCCT release libcad's builds mesh on (``cad._libcad.occt_version()``, which that test holds this to), named here
+# so what names a kept mesh is read without loading the library.
+OCCT = "8.0.1"
+
+
+def meshed_by(mesher: str) -> list:
+    """What decides the bytes of a part's mesh beside its shape bytes, which the folder a kept mesh is in is named by
+    (``render.kept``): its ``mesher`` -- ``native``, libcad's library, or ``wasm``, its WebAssembly module, which agree
+    within a tolerance and not to the byte -- the mesh's format (``VERSION``), the mesher's number (``MESHING``), the
+    OCCT release (``OCCT``) and the tessellation (``TESSELLATION``). Never the release of cad, the digest of libcad's
+    sources or its file: a release that changes none of these keeps its meshes."""
+    return [mesher, VERSION, MESHING, OCCT, TESSELLATION]
+
 FEATURE, TANGENT, SEAM, BOUNDARY, NONMANIFOLD = 1, 2, 3, 5, 6
 CLASS_NAMES = {FEATURE: "feature", TANGENT: "tangent", SEAM: "seam", BOUNDARY: "boundary",
                NONMANIFOLD: "non-manifold"}

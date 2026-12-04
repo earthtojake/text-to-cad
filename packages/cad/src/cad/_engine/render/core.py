@@ -596,17 +596,17 @@ def _look_environment(payloads: _Payloads) -> dict[str, Any]:
 #: (``cache_dir() / "stills" / "light-<name>.env"``): the environment's cube map and each specular texel the stills
 #: have baked of it, as libcad keeps it (its ``"environment"`` format). A process that reads it back neither decodes
 #: the image nor makes the cube map, and bakes only the texels no still asked for before; what it draws is the same.
-#: Named by the digest of what it is made from: libcad (``stills._reader``), the image and the code that decodes it,
-#: and ``LIGHT``'s own number. One is kept: a new one written removes the others.
+#: Named by the digest of what it is made from: libcad's build (``stills._library``), the image and the code that
+#: decodes it, and ``LIGHT``'s own number. One is kept: a new one written removes the others.
 LIGHT = 1
 _LIGHT_GUARD = threading.Lock()
 
 
 def _light_name() -> str:
     from cad._engine.render import finish
-    from cad._engine.render.stills import _reader
+    from cad._engine.render.stills import _library
 
-    digest = hashlib.blake2b(_reader(), digest_size=20)
+    digest = hashlib.blake2b(json.dumps(_library()).encode("utf-8"), digest_size=20)
     for made_of in (LOOK.environment_path, Path(finish.__file__)):
         digest.update(b"\0" + made_of.read_bytes())
     digest.update(b"\0" + str(LIGHT).encode())

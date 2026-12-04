@@ -125,11 +125,15 @@ page makes of what the piece was derived from (a mesh's is `<geometry key>@<tess
   fact) is a 413, refused before it is read.
 
 A page's pieces are kept as the command line keeps a part's mesh (`parts/` in the cache folder: one file a piece,
-written whole and moved into place, a file that is not whole no piece, each read a use), in a folder of the pages'
-own that no command reads: a still never depends on what a page wrote. A mesh is looked for first among the ones
-this install's own reader kept (what a still, an export or an inspection meshed), by the part's geometry key at the
-reader's tessellation, so a page meshes no part a command meshed; those are read here and never written. `cad cache
-prune` holds both folders to one size together, the least recently used first, and removes any other reader's.
+written whole and moved into place, a file that is not whole no piece, each read a use), in folders of the pages'
+own that no command reads: a still never depends on what a page wrote. A structure and a fact are kept in the
+module's own folder, named by its SHA-256. A mesh is kept by what decides its bytes (**Mesh**): a page of the module
+cad's wheel carries keeps it in the one folder every install on the computer whose module meshes the same bytes
+shares, whatever its release; a page of any other build (a checkout's) in its module's folder. A mesh is looked for
+first among the ones this install's own reader kept (what a still, an export or an inspection meshed), by the part's
+geometry key at the reader's tessellation, so a page meshes no part a command meshed; those are read here and never
+written. `cad cache prune` holds the pages' folders and the reader's to one size together, the least recently used
+first, and removes any other reader's.
 
 **The home.** The home shows one place at a time beside the projects, and reads it in one request
 (`_viewer/home.py`): `GET /api/home?place=<place>`, where a place is `recents` (the library's files: a CAD file a page
