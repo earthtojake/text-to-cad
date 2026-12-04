@@ -215,8 +215,10 @@ RULES: tuple[Rule, ...] = (
         select(flags=["libcad"])),
     Rule(("apps/api/**",), NOTHING),  # its tests need no install: static runs them on every change
     Rule(("apps/share/**",), NOTHING),  # likewise the share service's
-    # The hosted service: its tests in workerd, which hold its names to the share service's table of them.
-    Rule(("apps/hosted/**", "scripts/test/test-hosted.sh", "apps/share/src/share-names.json"), select(flags=["hosted"])),
+    # The hosted service: its tests in workerd, which hold its names to the share service's table of them and read
+    # the earlier share links that service's Worker writes, its zips held to that Worker's.
+    Rule(("apps/hosted/**", "scripts/test/test-hosted.sh", "apps/share/src/share-names.json",
+          "apps/share/src/worker.mjs"), select(flags=["hosted"])),
     # ...but viewer-e2e's share gate opens a share from the Worker itself, through its local runner.
     Rule(("apps/share/src/worker.mjs", "apps/share/src/local.mjs", "apps/share/serve.mjs"), select(flags=["web_viewer"])),
     # js-core, beside docs: check-dependencies.mjs walks every app's source, and the web and mcp
