@@ -26,7 +26,7 @@ import os
 import threading
 import time
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
 __all__ = ["draw_each", "measure_part", "mesh_parts", "meshed_structure", "parts_structure", "read_shapes"]
 
@@ -159,6 +159,28 @@ def mesh_parts(where: Path | None, shapes: dict[str, bytes],
         if where is None:
             raise
         raise _refused(f"{where.name}: {error}") from None
+
+
+def mesh_parts_within(keys: list[str], shape: Callable[[str], bytes], tolerance: float | None,
+                      angle: float | None) -> dict[str, bytes] | None:
+    """Each part of ``keys`` meshed by libcad to within an export's own ``tolerance`` (mm) and ``angle`` (degrees),
+    its XBM2 buffer by key (``cad._libcad.Document.mesh_within``: the bytes ``engine.mesh.mesh_shape`` makes at
+    them), at once on threads, each part handed to them as ``shape`` answers its shape bytes; None where libcad does
+    not load. A part libcad refuses is refused in its words."""
+    import cad._libcad
+
+    if cad._libcad.unavailable() is not None:
+        return None
+
+    def meshed(data: bytes) -> bytes:
+        with cad._libcad.open_shape(data) as part:  # a part of its own: parts are meshed at once, a document's in turn
+            return part.mesh_within(0, tolerance, angle)
+
+    if not keys:
+        return {}
+    with concurrent.futures.ThreadPoolExecutor(max(1, min(len(keys), os.cpu_count() or 1))) as threads:
+        made = {key: threads.submit(meshed, shape(key)) for key in keys}
+        return {key: future.result() for key, future in made.items()}
 
 
 def measure_part(shape: bytes) -> Any:

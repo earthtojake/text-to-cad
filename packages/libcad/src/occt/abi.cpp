@@ -7,6 +7,7 @@
 // translator parameters (Interface_Static), its STEP controller and the reads' kept failures are the process's.
 // A module has no threads, and the locks cost it nothing.
 #include <algorithm>
+#include <cmath>
 #include <cstdlib>
 #include <cstring>
 #include <map>
@@ -429,6 +430,19 @@ uint8_t* cad_mesh(int32_t doc, int32_t index, uint32_t* out_len) {
     cad::Geometry& g = *part(*held, index).geometry;
     std::lock_guard<std::mutex> busy(g.lock);
     return result(*cad::part_mesh(g), out_len);
+  });
+}
+
+uint8_t* cad_mesh_within(int32_t doc, int32_t index, double tolerance, double angle, uint32_t* out_len) {
+  return guarded<uint8_t*>(nullptr, [&] {
+    CAD_SCOPE(mesh_rest);
+    if (!(tolerance >= 0) || !(angle >= 0) || std::isinf(tolerance) || std::isinf(angle))
+      throw std::invalid_argument("a tolerance and an angle are each a finite number, 0 for cad's own");
+    // Of the part's shape bytes, for this call alone: the part's own mesh is neither made nor replaced.
+    Held held(doc);
+    cad::Geometry& g = *part(*held, index).geometry;
+    std::lock_guard<std::mutex> busy(g.lock);
+    return result(cad::mesh_bytes(g.bytes, nullptr, nullptr, tolerance, angle), out_len);
   });
 }
 

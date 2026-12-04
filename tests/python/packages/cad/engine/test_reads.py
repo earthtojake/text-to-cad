@@ -668,6 +668,34 @@ class Reads(unittest.TestCase):
         [(buffer, _said)] = mesh_parts(self.folder / "parts.xbf", {"unmeshable": self.unmeshable}).values()
         self.assertEqual(buffer, mesh_shape(self.unmeshable, parallel=True).to_bytes(), "the kernel's threads alike")
 
+    def test_a_part_meshes_within_an_export_s_own_tolerance_and_angle_as_the_engine_meshed_it(self) -> None:
+        # As an export at its own tolerance or angle meshes each part (``export.mesh._within``: libcad, on threads),
+        # its own mesh left as it was.
+        import cad._libcad
+        from cad._engine.mesh_format import Mesh
+
+        unmeshed = 0
+        for key, data in self.parts.items():
+            with cad._libcad.open_shape(data) as part:
+                own = part.mesh(0)
+                for tolerance, angle in ((0.01, None), (None, 5.0), (0.05, 10.0), (1.0, 28.5)):
+                    with self.subTest(key=key, tolerance=tolerance, angle=angle):
+                        want = mesh_shape(data, parallel=False, tolerance=tolerance, angle=angle)
+                        buffer = part.mesh_within(0, tolerance, angle)
+                        self.assertEqual(buffer, want.to_bytes())
+                        self.assertEqual(sorted(Mesh.from_bytes(buffer).unmeshed), sorted(want.unmeshed))
+                        unmeshed += len(want.unmeshed)
+                self.assertEqual(part.mesh(0), own, "the part's own mesh")
+        self.assertGreater(unmeshed, 0, "a face the mesher left without triangles")
+        with cad._libcad.open_shape(self.unmeshable) as part:
+            self.assertEqual(part.mesh_within(0, 0.01, 5.0),
+                             mesh_shape(self.unmeshable, parallel=True, tolerance=0.01, angle=5.0).to_bytes(),
+                             "the kernel's threads alike")
+            for tolerance, angle in ((-1.0, None), (None, float("nan")), (float("inf"), None)):
+                with self.subTest(tolerance=tolerance, angle=angle), \
+                        self.assertRaisesRegex(cad._libcad.Refused, "each a finite number"):
+                    part.mesh_within(0, tolerance, angle)
+
     def test_every_element_s_facts_are_the_engine_s(self) -> None:
         counted = 0
         for key, data in self.parts.items():

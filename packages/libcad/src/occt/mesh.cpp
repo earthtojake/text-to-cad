@@ -141,12 +141,15 @@ static std::string mesh_status(int flags) {
   return said.empty() ? "no status" : said;
 }
 
-std::string mesh_bytes(const std::string& data, std::set<int>* unmeshed, std::map<int, std::string>* verdicts) {
+std::string mesh_bytes(const std::string& data, std::set<int>* unmeshed, std::map<int, std::string>* verdicts,
+                       double tolerance, double angle) {
   TopoDS_Shape shape;
   CAD_TIMED(read, shape = read_shape(data));
   double linear = 0;
   CAD_TIMED(mesh_deflection, linear = deflection(shape));
-  const double angular = ANGULAR;
+  // An export's own ceilings (mesh_shape's tolerance and angle): the finer of each and the part's own, as min() picks.
+  if (tolerance > 0) linear = std::min(linear, tolerance);
+  const double angular = angle > 0 ? std::min(ANGULAR, angle * (3.141592653589793 / 180.0)) : ANGULAR;
   IMeshTools_Parameters parameters;
   parameters.Deflection = linear;
   parameters.Angle = angular;
@@ -159,7 +162,8 @@ std::string mesh_bytes(const std::string& data, std::set<int>* unmeshed, std::ma
   parameters.InParallel = true;
 #endif
   parameters.EnableControlSurfaceDeflectionAllSurfaces = true;
-  parameters.ForceFaceDeflection = false;
+  // mesh_shape's: a face meshed to the deflection asked even where its edges carry a looser tolerance.
+  parameters.ForceFaceDeflection = tolerance > 0;
   refuse_unbounded(shape);
   std::string status;
   CAD_TIMED(mesh_brepmesh, {

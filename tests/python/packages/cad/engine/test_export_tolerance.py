@@ -22,7 +22,7 @@ from pathlib import Path
 import numpy as np
 
 from cad._engine import api
-from cad._engine.export import MAX_ANGLE, ExportRefused, translate
+from cad._engine.export import MAX_ANGLE, ExportRefused, Source, translate
 from cad._engine.mesh_format import ANGULAR
 
 # The issue's own part: a 85 mm tube, 47 segments round at the engine's tolerance, its facets 0.095 mm deep.
@@ -136,16 +136,21 @@ class ExportToleranceTest(unittest.TestCase):
                       zipfile.ZipFile(threemf_file).read("3D/3dmodel.model").decode())
 
     def test_a_face_left_without_triangles_is_named_at_an_angle_too(self) -> None:
-        from cad._engine import mesh
+        from cad._engine.export import mesh
+        from cad._engine.mesh_format import Mesh
 
-        real, lines = mesh.mesh_shape, []
+        real, lines = mesh._within, []
 
         def leaving_a_face(*args, **options):
-            made = real(*args, **options)
-            made.unmeshed = {3: "SelfIntersectingWire"}
+            made = {}
+            for key, data in real(*args, **options).items():
+                part = Mesh.from_bytes(data)
+                part.faces = part.faces.copy()
+                part.faces[2, 2] = 0  # the third face's triangles left out, as the mesher leaves a face
+                made[key] = part.to_bytes()
             return made
 
-        with mock.patch.object(mesh, "mesh_shape", leaving_a_face):
+        with mock.patch.object(mesh, "_within", leaving_a_face):
             translate(self.xbf, None, self.folder / "told.glb", told=lines.append, angle=5)
         self.assertEqual(lines, ["told.glb: 1 face of part1 left without triangles meshing to within 5 degrees"])
 
@@ -186,6 +191,77 @@ class ExportToleranceTest(unittest.TestCase):
             stl("part.stl", tolerance=0)
         with self.assertRaisesRegex(ExportRefused, "from 1 to 28.5 degrees"):
             glb("part.glb", angle=29)
+
+
+# Parts of several kinds and sizes, each its own colour, one painted and one placed three times: what an export at
+# its own tolerance meshes part by part.
+PARTS = """
+import build123d as bd
+from cad import xbf
+from cad.build123d import paint
+
+
+@xbf("XBF/parts.xbf")
+def parts():
+    tube = bd.Cylinder(42.5, 60) - bd.Cylinder(38.5, 60)
+    tube.color, tube.label = bd.Color(0.9, 0.2, 0.1), "tube"
+    ring = bd.Pos(120, 0, 0) * bd.Torus(20, 4)
+    ring.color, ring.label = bd.Color(0.1, 0.8, 0.2), "ring"
+    ball = bd.Pos(0, 120, 0) * bd.Sphere(15)
+    ball = paint(ball, ball.faces()[0], "#3050e0")
+    ball.label = "ball"
+    block = bd.fillet((bd.Pos(120, 120, 0) * bd.Box(30, 20, 10)).edges(), 2)
+    block.label = "block"
+    peg = bd.Cylinder(2, 10) + bd.Pos(0, 0, 6) * bd.Cone(3, 1, 4)
+    peg.color = bd.Color(0.3, 0.6, 0.6)
+    pegs = [peg.moved(bd.Location((x, -80, 0))) for x in (0, 10, 20)]
+    for index, placed in enumerate(pegs):
+        placed.label = f"peg{index}"
+    return bd.Compound(children=[tube, ring, ball, block, bd.Compound(children=pegs, label="rack")], label="parts")
+"""
+
+
+class ExportToleranceMesherTest(unittest.TestCase):
+    """Each part of an export at its own tolerance or angle meshed by libcad, on threads, from the bytes libcad's read
+    of the file answers (no kernel shape written and read again for them): the file the bytes it is when the kernel's
+    mesher meshes each part in turn from the bytes the kernel's read makes (``mesh.mesh_shape``,
+    ``Source.shape_data``)."""
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.folder = Path(tempfile.mkdtemp(prefix="export-tolerance-mesher-")).resolve()
+        (cls.folder / "parts.py").write_text(textwrap.dedent(PARTS), encoding="utf-8")
+        api.build_script(cls.folder / "parts.py", daemon=False)
+        cls.xbf = cls.folder / "XBF/parts.xbf"
+
+    @classmethod
+    def tearDownClass(cls) -> None:
+        shutil.rmtree(cls.folder, ignore_errors=True)
+
+    def test_a_file_at_its_own_tolerance_or_angle_is_the_bytes_the_kernel_s_mesher_makes_it_of(self) -> None:
+        import cad._libcad
+        from cad._engine.export import mesh
+        from cad._engine.mesh import mesh_shape
+
+        self.assertIsNone(cad._libcad.unavailable(load=True), "libcad meshes the parts")
+
+        def by_kernel(source, keys, tolerance, angle):
+            return {key: mesh_shape(source.shape_data(key), parallel=True, tolerance=tolerance, angle=angle).to_bytes()
+                    for key in keys}
+
+        for name, options in (("tolerance", {"tolerance": 0.02}), ("angle", {"angle": 5}),
+                              ("both", {"tolerance": 0.05, "angle": 10})):
+            for suffix in (".glb", ".stl", ".3mf"):
+                with self.subTest(name=name, suffix=suffix):
+                    threaded, kernel = self.folder / f"{name}{suffix}", self.folder / f"{name}-kernel{suffix}"
+                    with mock.patch.object(mesh, "_within", wraps=mesh._within) as within, \
+                            mock.patch.object(Source, "shape_data", side_effect=AssertionError("written and read")):
+                        translate(self.xbf, None, threaded, **options)
+                    self.assertEqual(within.call_count, 1)
+                    self.assertEqual(len(within.call_args.args[1]), 5, "each part's geometry once, the peg's once")
+                    with mock.patch.object(mesh, "_within", by_kernel):
+                        translate(self.xbf, None, kernel, **options)
+                    self.assertEqual(threaded.read_bytes(), kernel.read_bytes())
 
 
 if __name__ == "__main__":

@@ -20,8 +20,8 @@ A GLB, an STL or a 3MF is meshed at the engine's one tolerance, the viewer's, fr
 cache, unless the export gives its own (``tolerance``: a ceiling on the linear deflection in
 millimetres, for a print whose fits are finer than a quarter per cent of the part, or a picture whose
 curves are; ``angle``: a ceiling on the angular deflection in degrees): then each part is meshed
-again, at the finer of its own and the ceiling (``engine/mesh.py``), for that file alone, never
-cached, and the file says it (``tolerance_of``, ``angle_of``, ``within``, ``export/mesh.py``); a face
+again, at the finer of its own and the ceiling (``engine/mesh.py``; by libcad on threads, ``export/mesh.py``), for
+that file alone, never cached, and the file says it (``tolerance_of``, ``angle_of``, ``within``, ``export/mesh.py``); a face
 the mesher leaves without triangles is told by name (``told``), since which faces it leaves changes
 with the deflection. No other kind is meshed by the export, so no other takes either.
 

@@ -130,7 +130,9 @@ changed or new one fails in one line naming the folder and its mode.
   properties, painted triangles naming their own); **STL**: binary, every placed triangle.
   Their meshes are the process's one mesh cache's (`serve.MESHES`), the viewer's, each made by libcad
   (`export/mesh.py`): a part the build meshed for the viewer is not meshed again for a GLB, nor the other way round. A GLB, an STL
-  or a 3MF at an export's own tolerance or angle (**Mesh**) is meshed again for that file and says
+  or a 3MF at an export's own tolerance or angle (**Mesh**) is meshed again for that file -- by libcad too, its parts
+  at once on threads from the bytes libcad's read of the file answers, each the buffer the kernel's mesher makes at
+  that tolerance (`cad._libcad.Document.mesh_within`), never cached -- and says
   so: the GLB's `asset.extras.cad` holds `meshedWithin` (mm) and `angle` (degrees), each only where
   the export gave it, the STL's header ends `(meshed within 0.01 mm and 5 degrees)`, the 3MF's
   `Description` metadata reads `Meshed to within 0.01 mm and 5 degrees`. A GLB's `asset.generator`
