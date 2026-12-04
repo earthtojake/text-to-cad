@@ -1,33 +1,26 @@
-"""The real writer path exports a viewed revision without executing its source."""
+"""An export of a model's file reads the file: its source is never run for it."""
 import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
 
 from cad._engine import build as building
-from cad._engine.export import Source, ExportRefused
+from cad._engine.export import Source
 from cad._engine.worker import _export
 
 
 class ViewerExportsTest(unittest.TestCase):
-    def test_version_pinning_original_bytes_and_live_model_never_rebuilds(self):
+    def test_an_export_of_a_model_s_file_never_runs_its_source(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder).resolve()
             script = root / "part.py"
             script.write_text('from cad import xbf\nimport build123d as bd\n@xbf("part.xbf")\ndef part():\n    return bd.Box(2, 3, 4)\n', encoding="utf-8")
             reports = building.build(script, ["part"], cwd=root)
             self.assertTrue(reports[0]["ok"], reports)
-            source = Source.read(root / "part.xbf")
-            expected = {"version": source.structure["version"]}
             output = root / "export.stl"
-            request = {"source": {"path": str(source.path)}, "expected": expected, "destinations": [str(output)]}
+            request = {"source": {"path": str(root / "part.xbf")}, "destinations": [str(output)]}
             self.assertGreater(_export(request, lambda _: None)["files"][0]["bytes"], 84)
-            with self.assertRaisesRegex(ExportRefused, "source changed"):
-                _export({**request, "expected": {"version": "old"}}, lambda _: None)
-            original = root / "original.xbf"
-            _export({**request, "destinations": [str(original)], "original": True}, lambda _: None)
-            self.assertEqual(original.read_bytes(), source.path.read_bytes())
-            # A model's page exports its .xbf, the file: its script is never run for it.
+            # A model's .xbf is exported as the file it is: its script is never run for it.
             script.write_text('raise RuntimeError("must not execute")', encoding="utf-8")
             with patch.object(building, "build", side_effect=AssertionError("viewer rebuilt source")):
                 self.assertGreater(_export(request, lambda _: None)["files"][0]["bytes"], 84)
@@ -40,8 +33,7 @@ class ViewerExportsTest(unittest.TestCase):
             reports = building.build(script, ["plate"], cwd=root)
             self.assertTrue(reports[0]["ok"], reports)
             source = Source.read(root / "plate.xbf")
-            request = {"source": {"path": str(source.path)}, "expected": {"version": source.structure["version"]},
-                       "destinations": [str(root / "plate.dxf")]}
+            request = {"source": {"path": str(source.path)}, "destinations": [str(root / "plate.dxf")]}
             self.assertGreater(_export(request, lambda _: None)["files"][0]["bytes"], 0)
             # An xbf of an xbf is a copy of its document (`cad export a.xbf b.xbf`), read back as the same one.
             _export({**request, "destinations": [str(root / "again.xbf")]}, lambda _: None)

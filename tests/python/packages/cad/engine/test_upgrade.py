@@ -229,22 +229,6 @@ class Upgrade(unittest.TestCase):
             keys = [prototype["key"] for prototype in json.loads(read.structure())["prototypes"]]
         self.assertEqual(keys, [prototype.key for prototype in again.prototypes])
 
-    def test_a_page_s_export_of_the_revision_it_showed_holds_through_its_conversion(self) -> None:
-        from cad._engine.export.viewer import check
-        from cad._engine.ids import stamp
-
-        old = self.copied("materials")
-        shown = stamp(old.stat())  # the revision a page showed: the file in xbf/9
-        with contextlib.redirect_stderr(io.StringIO()):
-            source = export.Source.read(old)  # its read converts it
-        self.assertEqual(document.written_format(previous.scan(old)[0]), previous.FORMAT)
-        check(source, {"version": shown})
-        check(source, {"version": stamp(old.stat())})  # and the revision a page shows once it reads the file again
-        old.write_bytes(old.read_bytes())  # a write after: neither revision is the file
-        for version in (shown, source.loaded.version[0]):
-            with self.assertRaisesRegex(export.ExportRefused, "^The source changed"):
-                check(source, {"version": version})
-
     def test_a_file_that_cannot_be_written_is_left_as_it_is_and_read_converted_on_each_read(self) -> None:
         new = self.built["materials"]
         want = json.dumps(drawn(document.Loaded(new).structure()))

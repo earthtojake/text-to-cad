@@ -523,9 +523,6 @@ def _export(request: dict[str, Any], log: Callable[[str], None]) -> dict[str, An
             why = export.refused(source.path, destination)
             if why:
                 raise export.ExportRefused(why)
-    if request.get("expected") and "document" not in source_spec:
-        from cad._engine.export.viewer import check
-        check(source, request["expected"])  # a held document's revision is checked where it is held
     from cad._engine.progress import say
 
     destinations = [Path(destination) for destination in request["destinations"]]
@@ -535,9 +532,6 @@ def _export(request: dict[str, Any], log: Callable[[str], None]) -> dict[str, An
     prepared: list[tuple[Any, float]] = []
     for target in destinations:
         clock = time.perf_counter()
-        if request.get("original"):
-            prepared.append((None, 0.0))
-            continue
         prepared.append((export.prepare(source, None, target, tolerance, angle, zero), time.perf_counter() - clock))
     files = []
     for index, (target, (ready, drew)) in enumerate(zip(destinations, prepared)):
@@ -547,11 +541,7 @@ def _export(request: dict[str, Any], log: Callable[[str], None]) -> dict[str, An
         before = _stat(target)
         robot: list[dict[str, Any]] = []
         try:
-            if ready is None:
-                from cad._engine.export.viewer import original
-                size = original(source, target, request["expected"])
-            else:
-                size = ready.land(log, robot.append)
+            size = ready.land(log, robot.append)
         except Exception as error:
             if not index:
                 raise

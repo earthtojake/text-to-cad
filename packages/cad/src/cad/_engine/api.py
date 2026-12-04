@@ -842,7 +842,7 @@ def _by_occt(order: dict[str, Any], shown: Callable[[str], None],
     path = Path(order["source"]["path"])
     destinations = [Path(destination) for destination in order["destinations"]]
     if (path.suffix.lower() not in SOURCES or not destinations or any(key in order for key in (
-            "tolerance", "angle", "zero", "draw", "expected", "original", "check"))
+            "tolerance", "angle", "zero", "draw", "check"))
             or any(kind_of(target) not in _OCCT for target in destinations)):
         return None
     try:
