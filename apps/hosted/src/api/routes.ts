@@ -8,8 +8,10 @@ import { deleteFile, fileContent, getFile, listFiles, putFile } from "./files";
 import { missingPacks, putPack } from "./packs";
 import { deleteShare, listShares, makeShare, readShare, readSharePack, shareUploadGone, shareZip, shareZipPage } from "./shares";
 import { newUpload, putUpload } from "./uploads";
+import { documentPage, sharePage } from "../pages/viewer";
 
-/** `/v1/files`, `/v1/packs`, `/v1/uploads`, `/v1/documents` and `/v1/shares`, and a share's zip. */
+/** `/v1/files`, `/v1/packs`, `/v1/uploads`, `/v1/documents` and `/v1/shares`, a share's zip, and the viewer's pages of
+ * a document and a share. */
 export const STORAGE_ROUTES: Route[] = [
   { path: "/v1/files", methods: { GET: { access: "cad:read", handler: listFiles } } },
   // Before the file's own route, whose name would take `/content` too.
@@ -43,7 +45,11 @@ export const STORAGE_ROUTES: Route[] = [
     PUT: { access: "public", handler: shareUploadGone },
   } },
   { path: "/v1/shares/:id/zip", methods: { GET: { access: "public", handler: shareZip } } },
-  { path: "/s/:file", methods: { GET: { access: "public", handler: shareZipPage } } },
+  // The viewer's pages: an account's own document (the browser's session, else sign in first), and a share, or its
+  // zip (`/s/<id>.zip`).
+  { path: "/d/:id", methods: { GET: { access: "public", cookie: true, handler: documentPage } } },
+  { path: "/s/:file", methods: { GET: { access: "public", handler: (context) => (ID.test(context.params.file)
+    ? sharePage(context) : shareZipPage(context)) } } },
 ];
 
 /** The earlier share service's pages: `/<id>` (the viewer) and `/<id>.zip`. Last of the routes: any path of one

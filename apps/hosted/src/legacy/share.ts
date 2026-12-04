@@ -9,6 +9,9 @@ import type { Env } from "../env";
 import { limited, refuse } from "../http";
 import { hex, sha256Hex } from "../ids";
 import { zipAnswer, type Zipped } from "../api/zip";
+import { viewerPage } from "../pages/viewer";
+
+export { pageHeaders } from "../pages/viewer";
 
 export const FORMAT = "cad-share/3";
 /** A legacy share's id: 22 base64url characters (a new share's are too, and D1 is asked first). */
@@ -136,51 +139,10 @@ export async function legacyZip(request: Request, env: Env, id: string, now = Da
   });
 }
 
-/** `GET /<id>`: the viewer, whatever the fragment, which opens the share in the browser. */
-export async function legacyPage(request: Request, env: Env): Promise<Response> {
-  const index = await env.ASSETS.fetch(new Request(new URL("/index.html", request.url), { method: "GET" }));
-  if (!index.ok) return refuse("not_found", "The viewer is not deployed with this service.");
-  const html = await index.text();
-  const headers = new Headers(index.headers);
-  headers.delete("Content-Length");
-  headers.delete("ETag");
-  headers.set("Content-Type", "text/html; charset=utf-8");
-  headers.set("Cache-Control", "no-cache");
-  for (const [name, value] of Object.entries(await pageHeaders(html))) headers.set(name, value);
-  return new Response(html, { status: index.status, headers });
-}
-
-// ---- the page's policy -----------------------------------------------------------------------------
-
-// The page's content security policy: the viewer fetches from its own origin only. Each inline script of the HTML
-// served is allowed by its hash, never by 'unsafe-inline'.
-const CSP: Record<string, string[]> = {
-  "default-src": ["'self'"],
-  // 'wasm-unsafe-eval': the viewer's mesh decoders compile WebAssembly.
-  "script-src": ["'self'", "'wasm-unsafe-eval'"],
-  "style-src": ["'self'", "'unsafe-inline'"],
-  "img-src": ["'self'", "data:", "blob:"],
-  "font-src": ["'self'", "data:"],
-  "connect-src": ["'self'", "data:", "blob:"],
-  "worker-src": ["'self'", "blob:"],
-  "frame-ancestors": ["'none'"],
-  "base-uri": ["'none'"],
-  "form-action": ["'none'"],
-};
-
-/** The security headers of an HTML answer, its inline scripts allowed by their hashes. */
-export async function pageHeaders(html: string): Promise<Record<string, string>> {
-  const policy = structuredClone(CSP);
-  for (const [, attributes, text] of html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi)) {
-    if (/\bsrc\s*=/i.test(attributes) || text.length === 0) continue;
-    const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", UTF8.encode(text)));
-    policy["script-src"].push(`'sha256-${btoa(String.fromCharCode(...digest))}'`);
-  }
-  return {
-    "Content-Security-Policy": Object.entries(policy).map(([name, values]) => `${name} ${values.join(" ")}`).join("; "),
-    "Referrer-Policy": "no-referrer",
-    "X-Content-Type-Options": "nosniff",
-  };
+/** `GET /<id>`: the viewer, whatever the fragment, which opens the share in the browser, under the share service's
+ * page policy. */
+export function legacyPage(request: Request, env: Env): Promise<Response> {
+  return viewerPage(request, env);
 }
 
 // ---- where a share is, and its key -----------------------------------------------------------------
