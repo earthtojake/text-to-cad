@@ -247,22 +247,29 @@ def summary(*, seconds: float = STATUS_SECONDS) -> tuple[dict[str, Any], str | N
         found.update(signedIn=True, store=record["store"], id=person.get("id"), email=person.get("email"),
                      via=person.get("via"))
     asked: dict[str, Any] = {}
+    started = time.monotonic()
+    # The bound alone decides: each request's own timeout is well past it, so it never fires within the bound, and
+    # an answer or a failure that came after the bound is said as no answer within it, however the threads ran.
+    timeout = 2 * seconds + 1
 
     def ask() -> None:
-        started = time.monotonic()
         try:
-            given = credential(origin, timeout=seconds)
-            asked["account"] = account(origin, given.token, timeout=max(0.1, seconds - (time.monotonic() - started)))
+            given = credential(origin, timeout=timeout)
+            asked["account"] = account(origin, given.token, timeout=timeout)
         except Failure as failure:
             asked["why"] = str(failure)
         except Exception as error:  # noqa: BLE001 - said as usage not read, never as a failure of the command
             asked["why"] = str(error) or type(error).__name__
+        asked["seconds"] = time.monotonic() - started
 
     thread = threading.Thread(target=ask, name="cad-status-account", daemon=True)
     thread.start()
     thread.join(seconds)
+    took = asked.get("seconds")
+    if took is None or took > seconds:
+        return found, f"no answer in {seconds:g} s"
     if "account" not in asked:
-        return found, asked.get("why") or f"no answer in {seconds:g} s"
+        return found, asked["why"]
     remote = asked["account"]
     if env:
         found.update(id=remote.get("id"), email=remote.get("email"), via=via(remote))
