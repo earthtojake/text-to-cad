@@ -47,7 +47,7 @@ HOLES = xbf.param("holes", 4, min=2, max=8)              # an int default: whole
 BORE = xbf.param("bore", 3 + CLEARANCE)                  # CLEARANCE declared in spec.py
 ```
 
-`cad inspect model.xbf` lists them. The viewer saves one only where its default is a plain number in
+`cad inspect model.xbf` lists them. The viewer previews one only where its default is a plain number in
 the model's own script; any other is listed read-only, and changes where it is declared:
 
 ```text
@@ -58,8 +58,9 @@ parameters
   bore  3.2  float, in bracket.py, read-only: no plain number of its own in the code
 ```
 
-To change a value, edit its number in the script and run it. A save from the viewer rewrites numbers
-in the script and builds it again, so read a script again before you edit it.
+To change a value, edit its number in the script and run it. The viewer never writes a script: a person
+who tries other values there sends them to you with Quick Edit (its Params chip), and you set them in the
+code and run it.
 
 A copy of a model's xbf lists each parameter at the value it was built with, read-only.
 
