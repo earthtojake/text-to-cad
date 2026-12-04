@@ -631,8 +631,9 @@ Cloudflare cannot be deployed.
 every change to `apps/api` on `main`, and redeploys `main` on dispatch (`gh workflow run deploy-api.yml`).
 It follows no release.
 
-`Deploy Hosted` (`.github/workflows/deploy-hosted.yml`) deploys the hosted service (`apps/hosted`) on dispatch
-alone, to staging or production (`gh workflow run deploy-hosted.yml --ref main -f environment=staging`), each a
+`Deploy Hosted` (`.github/workflows/deploy-hosted.yml`) deploys the hosted service (`apps/hosted`) on dispatch,
+to staging or production (`gh workflow run deploy-hosted.yml --ref main -f environment=staging`), or on a push of any
+commit to `deploy/hosted-staging` or `deploy/hosted-production`, each a
 GitHub environment of its own (`hosted-staging`, `hosted-production`, which asks its reviewer first). It follows no
 release; its one-time set-up is in its [README](../../apps/hosted/README.md#set-up-once).
 

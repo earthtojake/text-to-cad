@@ -1,8 +1,10 @@
 name: Deploy Hosted
 
 # Deploys the hosted service (apps/hosted) to Cloudflare: the Worker, its machine's image, its database's migrations,
-# its secrets and its custom domains, in one of two environments. A dispatch deploys the ref it runs on; nothing
-# else starts it.
+# its secrets and its custom domains, in one of two environments. A dispatch deploys the ref it runs on (a dispatch
+# runs only from the default branch's copy of this file); a push to the branch deploy/hosted-staging or
+# deploy/hosted-production deploys the commit pushed, from any line of work, with that commit's copy. Nothing else
+# starts it.
 #
 #   staging     the Worker cad-fun-staging on staging.cad.fun and mcp.staging.cad.fun (wrangler.jsonc's env.staging),
 #               with the GitHub environment hosted-staging's secrets
@@ -13,13 +15,17 @@ name: Deploy Hosted
 # OAUTH_GOOGLE_CLIENT_ID, OAUTH_GOOGLE_CLIENT_SECRET (the Google web client's) and EXPORT_KEY (32 random bytes,
 # `openssl rand -base64 32`), which become the Worker's GITHUB_CLIENT_ID, GITHUB_CLIENT_SECRET, GOOGLE_CLIENT_ID,
 # GOOGLE_CLIENT_SECRET and EXPORT_KEY. Each of these the environment holds goes up with the deploy; each it does not
-# must be on the Worker already (Hosted Secrets, hosted-secrets.yml, writes them there alone), so once they are, the
-# environment's copies can be deleted. Nothing else is set by hand but what apps/hosted/README.md's "Set-up, once"
+# must be on the Worker already (set there by hand: the dashboard's Variables and Secrets, or `wrangler secret put`),
+# so they can live on the Worker alone, with none in GitHub. Nothing else is set by hand but what apps/hosted/README.md's "Set-up, once"
 # lists: every resource is named in wrangler.jsonc, and the deploy makes each the account has not (the D1 database,
 # the KV namespace, the R2 buckets), sets the files bucket's lifecycle rule, and attaches the custom domains, whose
 # DNS records and certificates Cloudflare makes.
 
 on:
+  push:
+    branches:
+      - deploy/hosted-staging
+      - deploy/hosted-production
   workflow_dispatch:
     inputs:
       environment:
@@ -36,20 +42,21 @@ permissions:
 
 # One deploy of an environment at a time, never cancelled half way; staging's never waits on production's.
 concurrency:
-  group: deploy-hosted-${{ inputs.environment }}
+  group: deploy-hosted-${{ inputs.environment || (github.ref_name == 'deploy/hosted-production' && 'production' || 'staging') }}
   cancel-in-progress: false
 
 env:
   # Wrangler, pinned: every command below runs this one.
   WRANGLER: wrangler@4.167.0
-  TARGET: ${{ inputs.environment }}
+  # The dispatch's input, or the branch pushed.
+  TARGET: ${{ inputs.environment || (github.ref_name == 'deploy/hosted-production' && 'production' || 'staging') }}
 
 jobs:
   deploy:
-    name: Deploy Hosted (${{ inputs.environment }})
+    name: Deploy Hosted (${{ inputs.environment || github.ref_name }})
     runs-on: ubuntu-latest
     # Production's environment asks its reviewer before the job starts.
-    environment: hosted-${{ inputs.environment }}
+    environment: hosted-${{ inputs.environment || (github.ref_name == 'deploy/hosted-production' && 'production' || 'staging') }}
     # OCCT's native and WebAssembly builds are 36 and 30 minutes where their caches are cold.
     timeout-minutes: 150
 
@@ -128,11 +135,6 @@ jobs:
           const origins = [names.ORIGIN, names.MCP_ORIGIN].map((origin) => new URL(origin).host).sort();
           if (JSON.stringify(domains) !== JSON.stringify(origins)) {
             throw new Error(`${file}: the custom domains ${domains} are not the origins ${origins}`);
-          }
-          // Hosted Secrets names the Worker itself, needing no checkout: the same name.
-          const named = readFileSync(".github/workflows/hosted-secrets.yml", "utf8");
-          if (!named.includes(`${process.env.TARGET}) echo "WORKER=${target.name}"`)) {
-            throw new Error(`hosted-secrets.yml names no Worker ${target.name} for ${process.env.TARGET}`);
           }
           for (const [name, value] of Object.entries(names)) console.log(`${name}=${value}`);
           EOF
@@ -256,7 +258,7 @@ jobs:
             missing=0
             for name in $absent; do
               if ! grep -qx "$name" <<<"$held"; then
-                echo "$WORKER holds no $name and hosted-$TARGET none to give it: run Hosted Secrets, or add it" >&2
+                echo "$WORKER holds no $name and hosted-$TARGET none to give it: set it on the Worker, or add it" >&2
                 missing=1
               fi
             done

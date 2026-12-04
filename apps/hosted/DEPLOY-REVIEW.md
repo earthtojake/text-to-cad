@@ -71,8 +71,8 @@ the two Vercel projects.
 
 ### GitHub environments `hosted-staging` and `hosted-production`
 
-Each environment holds its own value for every name below, until the Worker does: Hosted Secrets
-(`.github/workflows/hosted-secrets.yml`) copies them onto the Worker, after which they can be deleted from GitHub.
+Each environment may hold its own value for every name below; or none, where the Worker holds them, set by hand in
+the dashboard (Variables and Secrets) or with `wrangler secret put`.
 
 | GitHub env secret | Becomes the Worker secret | Who creates it, how |
 |---|---|---|
@@ -84,7 +84,6 @@ Each environment holds its own value for every name below, until the Worker does
 
 - **How the secrets reach the Worker:** the workflow writes them with `jq -n '{...$ENV...}'` into a `mktemp` file under `$RUNNER_TEMP` (mode 600). It passes the file to `wrangler deploy --secrets-file`, and a `trap` deletes it on exit. They never appear on a command line or in the log.
 - **Secrets on later deploys:** a deploy adds or updates those the environment holds. A secret left out of the file is kept, not deleted (source and `--help`). One the environment does not hold must already be on the Worker (`wrangler secret list`, names only), or the deploy stops before deploying, naming it.
-- **Moving them out of GitHub:** dispatch Hosted Secrets for the environment. It writes each secret the environment holds onto the Worker with `wrangler secret bulk` (the same 600-mode temp file), and deploys nothing else. Where the Worker does not exist yet, Wrangler creates it as an empty script (`export default { fetch() {} }`) on no route; the workflow turns its workers.dev subdomain off, and the first deploy replaces the script. It then lists the Worker's secret names and fails unless all five are there. After a green run, delete the five from the GitHub environment. To change one later, add just that one to the environment, run Hosted Secrets, and delete it again.
 - **Removed:** `COOKIE_KEY` (decision D1).
 
 ### Worker variables and secrets per Worker
@@ -100,7 +99,8 @@ Each environment holds its own value for every name below, until the Worker does
 ## 3. What Deploy Hosted does
 
 The workflow is `.github/workflows/deploy-hosted.yml`. It runs on dispatch, with input `environment` set to
-`staging` or `production`. It runs in the GitHub environment `hosted-<input>`, so production waits for its
+`staging` or `production`, or on a push to `deploy/hosted-staging` / `deploy/hosted-production` (that commit's copy of
+the workflow, so nothing need be on main). It runs in the GitHub environment `hosted-<input>`, so production waits for its
 reviewer. Concurrency is `deploy-hosted-<input>`, without cancellation. The job timeout is 150 min, because the
 OCCT native and wasm builds take 36 and 30 min when their caches are cold.
 
@@ -244,8 +244,7 @@ Containers Edit, and scope its zones to exactly `cad.fun` and `texttocad.dev`.
 7. **Fill in the environments:**
    - `hosted-staging`: the five secrets, staging's values.
    - `hosted-production`: the five secrets, production's values. Keep its required reviewer.
-   - *Then, optionally:* run Hosted Secrets for each (`gh workflow run hosted-secrets.yml --ref main -f environment=staging`, then `production`) and, once each is green, delete the five from that environment. The deploys below then keep what the Workers hold.
-8. **Deploy staging:** `gh workflow run deploy-hosted.yml --ref main -f environment=staging`. Then:
+8. **Deploy staging:** `gh workflow run deploy-hosted.yml --ref main -f environment=staging`, or push any commit to `deploy/hosted-staging` (`deploy/hosted-production` likewise), which needs nothing on main. Then:
    - sign in on `https://staging.cad.fun/signin` with GitHub, Google and an email code;
    - push a file with `cad`, with `CAD_REMOTE_URL` or the `remote` setting pointing at staging;
    - run a build so the container starts.

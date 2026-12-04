@@ -113,13 +113,12 @@ Google among them.
    with its own secrets: `OAUTH_GITHUB_CLIENT_ID` and `OAUTH_GITHUB_CLIENT_SECRET` (its OAuth app's),
    `OAUTH_GOOGLE_CLIENT_ID` and `OAUTH_GOOGLE_CLIENT_SECRET` (the web client's), and `EXPORT_KEY`, 32 random bytes
    made once for that environment alone (`openssl rand -base64 32`). They become the Worker's `GITHUB_CLIENT_ID`,
-   `GITHUB_CLIENT_SECRET`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` and `EXPORT_KEY`: Hosted Secrets
-   (`.github/workflows/hosted-secrets.yml`) writes them onto the Worker alone, deploying nothing else and making the
-   Worker, an empty script on no route, where there is none yet; a deploy writes each the environment holds. Each
-   the environment does not hold must be on the Worker already, so once they are, the environment's copies can be
-   deleted and the Worker is the one place they live. A changed one is written by Hosted Secrets, at once; a new
-   `EXPORT_KEY` ends the export links of the hour before.
-6. `gh workflow run deploy-hosted.yml --ref main -f environment=staging`; then `production`.
+   `GITHUB_CLIENT_SECRET`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` and `EXPORT_KEY`: a deploy writes each the
+   environment holds, and each it does not must be on the Worker already, set there by hand (the dashboard's
+   Variables and Secrets, or `wrangler secret put`), so they can live on the Worker alone. A new `EXPORT_KEY` ends
+   the export links of the hour before.
+6. `gh workflow run deploy-hosted.yml --ref main -f environment=staging`; then `production`. Or, from any commit,
+   before it is on main: `git push --force origin HEAD:deploy/hosted-staging` (`deploy/hosted-production`).
 
 No id of the account's resources is in the repository, and none is a setting: each is found by its name.
 
