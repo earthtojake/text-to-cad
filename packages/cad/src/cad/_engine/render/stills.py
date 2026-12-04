@@ -91,10 +91,12 @@ def read_shapes(where: Path, data: bytes, digest: str, state: tuple[str, int]) -
     return structure, shapes
 
 
-def open_shapes(where: Path, data: bytes, digest: str, state: tuple[str, int]) -> tuple[dict[str, Any], dict[str, bytes], Any]:
+def open_shapes(where: Path, data: bytes, digest: str, state: tuple[str, int],
+                fetch: bool = True) -> tuple[dict[str, Any], dict[str, Any], Any]:
     """``read_shapes``, with the document libcad read left open (``cad._libcad.Document``, the caller's to close): what
     an export writes from without reading the file again. Read from ``data`` alone, an ``.xbf``'s build closure with
-    it (its head's): no file is opened."""
+    it (its head's): no file is opened. Not ``fetch``: each part's index in the document by its key, in place of its
+    shape bytes, which the open document holds (``kept.Shapes``)."""
     import cad._libcad
 
     from cad._engine import serve
@@ -104,7 +106,10 @@ def open_shapes(where: Path, data: bytes, digest: str, state: tuple[str, int]) -
         doc = cad._libcad.open(data, format="step" if step else "xbf", stem=where.stem)
         try:
             found = json.loads(doc.structure())
-            shapes = {p["key"]: doc.shape_bytes(p["index"]) for p in found["prototypes"]}
+            shapes: dict[str, Any] = {}
+            for prototype in found["prototypes"]:
+                if prototype["key"] not in shapes:
+                    shapes[prototype["key"]] = doc.shape_bytes(prototype["index"]) if fetch else prototype["index"]
         except BaseException:
             doc.close()
             raise

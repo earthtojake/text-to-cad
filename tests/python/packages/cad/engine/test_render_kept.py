@@ -3,7 +3,8 @@ geometry keys are new, a file in the state held reads nothing, the parts kept on
 it meshed before, every still drawn from it is the same bytes as a file's still drawn in the process that asks
 (`stills.draw_each`), an inspection's reads mesh nothing and measure each part once by its geometry, and a version
 taken from a build's description and parts (`Kept.take`) is drawn, measured and exported as the file that build wrote,
-no file read, pulling and meshing only its new parts, while the file is in the state it was taken as."""
+no file read, pulling and meshing only its new parts, while the file is in the state it was taken as; a holder that
+keeps its document open keeps no shape bytes of its own (`Shapes`)."""
 
 from __future__ import annotations
 
@@ -121,6 +122,28 @@ class KeptTest(unittest.TestCase):
         self.assertSameAsAFilesStill(kept, self.stills())
         self.assertEqual(kept.update(), {"changed": False, "parts": 2, "meshed": 0,
                                          "reused": {"memory": 2, "disk": 0}})
+        self.assertSameAsAFilesStill(kept, self.stills()[:1])
+
+    def test_a_holder_that_keeps_its_document_open_keeps_no_shape_bytes_of_its_own(self) -> None:
+        from cad._engine.ids import stamp
+        from cad._engine.render.kept import Shapes
+        from cad._engine.render.stills import read_shapes
+
+        self.put(0)
+        kept = self.kept(open_document=True)
+        self.assertEqual(kept.update()["meshed"], 2)
+        first = kept.shapes
+        self.assertIsInstance(first, Shapes, "each part's bytes asked of the open document, libcad's copy")
+        stat = self.document.stat()
+        _structure, theirs = read_shapes(self.document, self.document.read_bytes(), "", (stamp(stat), stat.st_size))
+        self.assertEqual(dict(first), theirs, "the bytes the file answers")
+        self.assertEqual(next(reversed(first)), next(reversed(theirs)))
+        self.assertSameAsAFilesStill(kept, self.stills()[:1])
+        self.put(1)
+        self.assertEqual(kept.update()["meshed"], 1)
+        with self.assertRaises(KeyError):
+            first[next(iter(theirs))]  # the version before, let go of with its document
+        self.assertIsNone(first.get(next(iter(theirs))))
         self.assertSameAsAFilesStill(kept, self.stills()[:1])
 
     def test_what_a_still_allocated_is_given_back_on_its_thread_and_the_next_still_is_the_same(self) -> None:

@@ -269,10 +269,15 @@ class Reading:
         # Given even where it holds the version (a reader just started, which read it): the next version handed
         # finds them kept, and pays for none of them.
         shapes = self.kept.shapes  # replaced, never changed, by a new version: read as it is now
-        for key, shape in shapes.items():
-            if key not in self.pooled:
-                cad._libcad.part_give(shape, canonical=True)
-                self.pooled.add(key)  # a key a file's claims made is no part's: never given again
+        for key in list(shapes):
+            if key in self.pooled:
+                continue
+            try:
+                shape = shapes[key]
+            except KeyError:
+                break  # that version let go of meanwhile (``kept.Shapes``): the next is given at the next ``lacking``
+            cad._libcad.part_give(shape, canonical=True)
+            self.pooled.add(key)  # a key a file's claims made is no part's: never given again
         if holds:
             return {"holds": True}
         lacking = cad._libcad.parts_lacking(keys, canonical=True)

@@ -27,7 +27,9 @@ An export takes the version's meshes alone (``Kept.mesh``), no scene made; a sti
 a file's still in the process that asks (``stills.draw_each``): the same picture, byte for byte.
 
 **Memory.** What it holds of a document is its read (each part's shape bytes and the structure), each part's mesh
-and the stills' face groups: about the file's size again in meshes. A still draws on the holder's own thread, and
+and the stills' face groups: about the file's size again in meshes. A holder that keeps its document open (a
+reader's) keeps no shape bytes of its own: each part's are asked of the document as they are needed (``Shapes``),
+libcad's copy the one held. A still draws on the holder's own thread, and
 libcad's renderer keeps the samples of the last frame that thread drew (8 bytes a sample, 8 samples a pixel: 120 MB
 at 1600x1200) for its next still, and the process keeps the look's light as the renderer made it (its cube map and
 baked texels, and the bytes it was read back from: about 40 MB); ``idle`` (or ``draw(..., release=True)``) ends the
@@ -51,12 +53,14 @@ import hashlib
 import json
 import os
 import struct
+import threading
 import time
 from collections import OrderedDict
+from collections.abc import Iterator, Mapping
 from pathlib import Path
 from typing import Any
 
-__all__ = ["Kept", "Parts"]
+__all__ = ["Kept", "Parts", "Shapes"]
 
 #: The part file's own format: a change to what it holds is another number, so no earlier one is read.
 FORMAT = 1
@@ -186,6 +190,43 @@ def page_meshes(module: str, carried: str | None) -> str:
     return reader_folder(json.dumps(meshed_by("wasm")).encode("utf-8"))
 
 
+class Shapes(Mapping):
+    """Each part's shape bytes, by key, as the document libcad holds open answers them (``Document.shape_bytes``, of
+    each key's ``index``), fetched as they are asked for: libcad's one copy of them, none kept here. Closed with its
+    document (``close``, the holder's); a part asked of it then is none (a ``KeyError``), so a thread that reads it
+    while another lets the version go finds it gone, never a closed document."""
+
+    def __init__(self, document: Any, index: dict[str, int]) -> None:
+        self.document: Any = document
+        self.index = index
+        self.lock = threading.Lock()
+
+    def __getitem__(self, key: str) -> bytes:
+        at = self.index[key]
+        with self.lock:
+            if self.document is None:
+                raise KeyError(key)
+            return self.document.shape_bytes(at)
+
+    def __iter__(self) -> Iterator[str]:
+        return iter(self.index)
+
+    def __reversed__(self) -> Iterator[str]:
+        return reversed(self.index)
+
+    def __len__(self) -> int:
+        return len(self.index)
+
+    def __contains__(self, key: object) -> bool:
+        return key in self.index
+
+    def close(self) -> None:
+        with self.lock:
+            document, self.document = self.document, None
+        if document is not None:
+            document.close()
+
+
 class Kept:
     """The document at ``path`` held for reading (the module docstring): ``update`` takes the file's version now,
     or one taken from parts (``take``),
@@ -193,7 +234,9 @@ class Kept:
     or None for none; ``meshes``: the meshes in memory (a ``serve.MeshCache``; the process's own by default);
     ``prune``: the meshes of parts neither this version nor the one before holds dropped from them at each version (a
     holder's own cache, as a document's reader keeps it); ``open_document``: the document libcad read kept open for
-    ``export`` (a reader's), else closed once read. Not for two threads at once."""
+    ``export`` (a reader's), and each part's shape bytes asked of it as they are needed (``Shapes``: libcad's one copy
+    of them), else closed once read, each part's bytes kept here. Not for two threads at once, but for ``shapes``,
+    which another thread may read as it is (``Shapes``)."""
 
     def __init__(self, path: str | os.PathLike, *, parts: Parts | None = None, meshes: Any = None,
                  prune: bool = False, open_document: bool = False) -> None:
@@ -216,7 +259,7 @@ class Kept:
         self.document: Any = None
         self.open_document = open_document  # whether ``document`` is kept: else each version's is closed once read
         self.given: dict[int, bool] = {}  # the parts of ``document`` given their meshes, by index
-        self.shapes: dict[str, bytes] = {}  # each part's shape bytes, by key
+        self.shapes: Mapping[str, bytes] = {}  # each part's shape bytes, by key (``Shapes`` with ``open_document``)
         self.before: set[str] = set()  # what the version before's meshes are kept by (``_kept_by``)
         self.kept_by: dict[str, str] = {}  # what each part's mesh is kept by, by its key, once found
         self.facts: OrderedDict[str, Any] = OrderedDict()  # each part's facts as a whole, by its geometry
@@ -257,19 +300,24 @@ class Kept:
         clock = time.perf_counter()
         try:
             structure = parts_structure(self.path, document, version, closure)
-            shapes: dict[str, bytes] = {}
+            index: dict[str, int] = {}
             for prototype in structure["prototypes"]:
-                key = prototype["key"]
-                if key not in shapes:
-                    held = self.shapes.get(key)
-                    shapes[key] = held if held is not None else document.shape_bytes(prototype["index"])
+                index.setdefault(prototype["key"], prototype["index"])
+            shapes: Mapping[str, bytes]
+            if self.open_document:
+                shapes = Shapes(document, index)
+                pulled = sum(1 for key in index if key not in self.shapes)
+                # A part given by its key is that key's geometry: what it held kept by the key alone is carried.
+                carried = {key: by for key, by in self.kept_by.items() if key in index and by == key}
+            else:
+                shapes = {key: self.shapes.get(key) or document.shape_bytes(at) for key, at in index.items()}
+                pulled = sum(1 for key, shape in shapes.items() if self.shapes.get(key) is not shape)
+                carried = {key: by for key, by in self.kept_by.items()
+                           if key in shapes and shapes[key] is self.shapes.get(key)}
         except BaseException:
             document.close()
             raise
-        pulled = sum(1 for key, shape in shapes.items() if self.shapes.get(key) is not shape)
-        carried = {key: by for key, by in self.kept_by.items() if key in shapes and shapes[key] is self.shapes.get(key)}
-        if self.document is not None:
-            self.document.close()
+        self._let_go()
         if not self.open_document:
             document.close()
             document = None
@@ -297,10 +345,13 @@ class Kept:
             if self.structure is not None:
                 self.structure = {**self.structure, "version": version}
             return {"changed": False, "readMs": _ms(clock, time.perf_counter())}
-        structure, shapes, document = open_shapes(self.path, data, digest if step else "", (version, len(data)))
-        if self.document is not None:
-            self.document.close()
-        if not self.open_document:
+        structure, found, document = open_shapes(self.path, data, digest if step else "", (version, len(data)),
+                                                 fetch=not self.open_document)
+        self._let_go()
+        shapes: Mapping[str, bytes] = found
+        if self.open_document:
+            shapes = Shapes(document, found)
+        else:
             document.close()
             document = None
         self.document, self.given = document, {}
@@ -311,6 +362,14 @@ class Kept:
         self.structure = self.made = None  # not meshed yet
         self.summaries = {}
         return {"changed": True, "readMs": _ms(clock, time.perf_counter())}
+
+    def _let_go(self) -> None:
+        """The document of the version held closed, its ``Shapes`` with it."""
+        if isinstance(self.shapes, Shapes):
+            self.shapes.close()
+        elif self.document is not None:
+            self.document.close()
+        self.document = None
 
     def state(self) -> str:
         """The state what is read of the document now is of (``ids.stamp``): its file's."""
@@ -335,11 +394,11 @@ class Kept:
         # Each part's mesh is kept by what the file holds for its key (``serve._kept_by``): a key a file's claims made
         # of several geometries is another file's mesh in no cache, in memory or on disk.
         carried = self.kept_by
-        by = self.kept_by = {key: carried.get(key) or _kept_by(key, shape) for key, shape in shapes.items()}
+        by = self.kept_by = {key: carried.get(key) or _kept_by(key, shapes[key]) for key in shapes}
         made: dict[str, tuple[bytes, dict[str, str]]] = {}
         memory = disk = 0
         new: dict[str, bytes] = {}
-        for key, shape in shapes.items():
+        for key in shapes:
             buffer = self.meshes.get(by[key])
             if buffer is not None:
                 made[key] = (buffer, dict(self.meshes.unmeshed(by[key]) or {}))
@@ -350,7 +409,7 @@ class Kept:
                 made[key] = found_on_disk
                 disk += 1
                 continue
-            new[key] = shape
+            new[key] = shapes[key]
         keyed = time.perf_counter()
         # A part another process meshes meanwhile (a script's worker, behind its run: ``giving``) is read, not meshed.
         late: set[str] = set()
@@ -476,7 +535,10 @@ class Kept:
         for key in wanted:
             if key not in self.shapes:
                 raise KeyError("no such part")
-        by = {key: _held(_kept_by(key, self.shapes[key])) for key in wanted}
+        for key in wanted:
+            if key not in self.kept_by:
+                self.kept_by[key] = _kept_by(key, self.shapes[key])
+        by = {key: _held(self.kept_by[key]) for key in wanted}
         found = {key: self.facts[by[key]] for key in wanted if by[key] in self.facts}
         for key in found:
             self.facts.move_to_end(by[key])
