@@ -287,12 +287,14 @@ def _handed_bytes(shape: Any, name: str, animations: Any) -> bytes:
     return document.saved_bytes(tree, name)
 
 
-def _occurrences(path: Path) -> int | None:
-    """The part occurrences of the document at ``path``, as its structure lists them; None where it cannot be read."""
-    from cad._engine import document
+def _occurrences(data: bytes, stem: str) -> int | None:
+    """The part occurrences of the document ``data`` (an ``.xbf``'s bytes), as libcad's structure of it lists them;
+    None where it cannot be read."""
+    import cad._libcad
 
     try:
-        return len(document.Loaded(path).structure().get("instances") or [])
+        with cad._libcad.open(data, format="xbf", stem=stem) as document:
+            return len(json.loads(document.structure()).get("instances") or [])
     except Exception:  # noqa: BLE001 - a count left unsaid, never a failed save
         return None
 
@@ -353,7 +355,7 @@ def hand_over(shape: Any, name: Any, *, animations: Any = None, frame: Any = Non
     saved.parent.mkdir(parents=True, exist_ok=True)
     put(saved, lambda temporary: temporary.write_bytes(data), compare=True)
     _record_ids([{"ok": True, "id": ident, "source": {"xbf": str(saved)},
-                  "delta": {"parts": {"now": _occurrences(saved)}}}])
+                  "delta": {"parts": {"now": _occurrences(data, saved.stem)}}}])
     report = {"ok": True, "model": name, "id": ident, "url": None,
               "source": {"script": scope, "name": name, "xbf": str(saved)}, "kind": "shape", "bytes": len(data)}
     if frame is not None and frame.f_globals.get("__name__") == "__main__":
