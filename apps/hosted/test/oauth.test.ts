@@ -4,38 +4,9 @@ import { OAuthResourceServer } from "@cloudflare/workers-oauth-provider";
 import { describe, expect, it } from "vitest";
 
 import { authorization, type Props } from "../src/auth/provider";
-import { challenge } from "../src/auth/secrets";
+import { authorizeUrl, CALLBACK, consent, MCP, register } from "./apps";
 import { api, Browser, form, ORIGIN } from "./browser";
 import { person } from "./computer";
-
-const CALLBACK = "http://127.0.0.1:33418/callback";
-const MCP = "https://mcp.cad.fun/mcp";
-
-/** An MCP client of an earlier revision: it registers itself (RFC 7591). */
-async function register(name = "Some App"): Promise<string> {
-  const answer = await api("/oauth/register", { method: "POST", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ client_name: name, redirect_uris: [CALLBACK], token_endpoint_auth_method: "none",
-      grant_types: ["authorization_code", "refresh_token"], response_types: ["code"] }) });
-  expect(answer.status).toBe(201);
-  return (await answer.json<{ client_id: string }>()).client_id;
-}
-
-/** The authorization request a client sends the browser to, and the verifier it keeps. */
-async function authorizeUrl(client: string, scope = "cad:read cad:build", resource: string | null = MCP) {
-  const verifier = "v".repeat(20) + crypto.randomUUID();
-  const query = new URLSearchParams({ response_type: "code", client_id: client, redirect_uri: CALLBACK, scope,
-    state: "the-state", code_challenge: await challenge(verifier), code_challenge_method: "S256" });
-  if (resource) query.set("resource", resource);
-  return { path: `/oauth/authorize?${query}`, verifier };
-}
-
-/** The consent page's handle. */
-async function consent(browser: Browser, path: string): Promise<{ handle: string; text: string }> {
-  const page = await browser.fetch(path);
-  expect(page.status).toBe(200);
-  const text = await page.text();
-  return { handle: text.match(/name="handle" value="([^"]+)"/)![1], text };
-}
 
 describe("the authorization server", () => {
   it("says where its endpoints are, for the API and the MCP server, as issuer https://cad.fun", async () => {

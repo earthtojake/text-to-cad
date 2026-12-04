@@ -40,6 +40,11 @@ src/pages/                  # the sign-in, consent, device and account pages: pl
 src/storage.ts              # the storage interface, and its implementation over R2 and D1
 src/legacy/share.ts         # the share service's links, read and deleted until they expire
 src/sweep.ts                # the daily sweep
+src/mcp/server.ts           # the MCP server on mcp.cad.fun: its host (the protected resource), the protocol, scopes
+src/mcp/tools.ts            # its tools, each a route called as the token's account
+src/mcp/tasks.ts            # cad_build, its 200 s answer, and MCP tasks
+src/mcp/views.ts            # the views cad_show switches, kept by the account's object
+src/mcp/calls.ts            # what the tools share: a route called, its answer as a tool's result
 src/mcp/tools.generated.json  # the verb tools' catalogue, generated: never edited by hand
 src/objects/                # the Durable Objects: Account (queue, lease, meter), Builder (the container); runs.ts,
                             # what a build or a read sends the machine and keeps of its answer
@@ -47,7 +52,8 @@ src/tar.ts                  # the tar the Worker and the runner speak
 builder/                    # the machine's image (Dockerfile) and its runner (runner.py, the standard library alone)
 test/                       # Vitest in workerd; browser.ts and computer.ts drive the Worker as a browser and as cad,
                             # hosted.ts calls its routes as a test caller and packs files as cad does; main.ts is
-                            # the Worker with a stub machine, StubBuilder, that machine.ts drives
+                            # the Worker with a stub machine, StubBuilder, that machine.ts drives; mcp.ts speaks to
+                            # the MCP server as an app does, apps.ts gets an app its token
 ```
 
 ```bash

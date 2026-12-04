@@ -2,6 +2,7 @@ import { DurableObject } from "cloudflare:workers";
 
 import type { Env } from "../env";
 import { finished, refuse } from "../http";
+import { Views, type Shown } from "../mcp/views";
 import { machineOf, type Machine } from "./builder";
 import { endedEarly, MachineError, runBuild, runRead, type BuildError, type BuildJob, type BuildResult, type Job,
          type ReadJob, type ReadResult } from "./runs";
@@ -58,6 +59,7 @@ interface JobRow {
  *   are refused, and one waiting fails when its turn comes; one running finishes within its cap.
  * - **The cap**: the runner stops a run past its cap itself; a machine whose answer has not begun `timing.answerMs`
  *   after the cap is destroyed, and its run fails `timeout`.
+ * - **The views**: the CAD pages the account has open, for `cad_show` (`src/mcp/views.ts`).
  *
  * A build's row in D1 (`builds`) is its state as anyone reads it; the object writes it. A job the object held as it
  * went (a deploy) is lost with its machine's answer: a build that was running fails `machine` when the object starts
@@ -71,6 +73,8 @@ export class Account extends DurableObject<Env> {
   private waiters = new Map<string, Set<() => void>>();
   /** A read's outcome, for its caller. */
   private outcomes = new Map<string, ReadResult | Refused>();
+  /** The CAD pages the account has open (`src/mcp/views.ts`). */
+  private views = new Views();
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -165,6 +169,16 @@ export class Account extends DurableObject<Env> {
       }
     }
     return true;
+  }
+
+  /** A view reports in (`cad_sync`): what `cad_show` asked of it since, if anything. */
+  async syncView(view: string, shows: string | null): Promise<Shown | null> {
+    return this.views.sync(view, shows, timing.now());
+  }
+
+  /** A document asked of a view (`cad_show`): the view's id, or null where none is open. */
+  async showInView(shown: Shown, view: string | null): Promise<string | null> {
+    return this.views.show(shown, view, timing.now());
   }
 
   /** The machine's awake seconds this month, and the limit. */

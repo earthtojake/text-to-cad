@@ -33,7 +33,8 @@ router does. The session cookie is a caller only where a route takes it: on a `s
 else, and on a read (`GET`, `HEAD`) of a method marked `cookie` (a page's reads: `GET /v1/account` and the
 documents'). Everywhere else a caller is a bearer token's, and the cookie alone is `401`. `GET /` is a `302` to
 `https://www.texttocad.dev`; the routes of signing in are below (`src/auth/routes.ts`), the storage routes and the
-machine's are `src/api/routes.ts`'s, and the earlier share service's pages come last, since any path of one segment is theirs.
+machine's are `src/api/routes.ts`'s, and the earlier share service's pages come last, since any path of one segment is theirs. A
+request to `MCP_ORIGIN`'s host never reaches the router: it is the MCP server's (below).
 
 **Answers.** A refusal is `{"error": <word>, "hint": <a sentence>}` with its word's one status (`src/http.ts`,
 `REFUSALS`: `bad_request` and `bad_pack` 400 (and the earlier share service's `bad_id`, `bad_pack_id` and
@@ -308,10 +309,8 @@ consent page is the service's own, behind the session: the app's name and where 
 scopes, each kept or not. Access tokens live an hour; a refresh token rotates on each use, the one before good until
 the new one is used, and its grant ends 30 days after its last use. A refresh token used again after that (a copy
 someone kept) ends its whole grant: KV `refresh-used:<sha256(token)>` marks one that has worked. A grant's props are
-`{account}`. The MCP server, once built, is the provider's `OAuthResourceServer` on `mcp.cad.fun` with
-`authorization_servers: ["https://cad.fun"]`; it serves its metadata at
-`https://mcp.cad.fun/.well-known/oauth-protected-resource/mcp` (RFC 9728's path-inserted address) and checks tokens
-with the authorization server's `validateToken`.
+`{account}`. The MCP server (below) is the provider's `OAuthResourceServer` on `mcp.cad.fun`, with
+`authorization_servers: ["https://cad.fun"]`, and checks tokens with the authorization server's `validateToken`.
 
 **The device flow** (RFC 8628, `src/auth/device.ts`), which `cad login` signs in by, for the public client
 `cad-cli` alone (made on first use, no secret). `POST /oauth/device` keeps a flow for 10 minutes in KV under
@@ -339,6 +338,59 @@ and ends the browser's cookie: the provider's grants of the account are revoked 
 it again, then its `accounts` row is deleted, and with it, by the foreign keys, every identity, session, personal
 token, file, revision, pack and share of it, at once. Its objects in R2 are the sweep's; an upload link it made is
 `410 gone`.
+
+## The MCP server
+
+`https://mcp.cad.fun/mcp` (`src/mcp/`), for agent apps: Streamable HTTP, stateless. Each POST is one JSON-RPC message,
+answered as JSON in its own response (a notification `202`, nothing kept); there is no session and no stream of the
+server's own (`GET` and `DELETE` are `405`). The service speaks the protocol itself, with no SDK: revision 2026-07-28
+(`server/discover`; the revision in each request's `_meta` or `MCP-Protocol-Version`, and the server's `serverInfo` in
+each result's `_meta`) and before it 2025-11-25, 2025-06-18, 2025-03-26 and 2024-11-05 (`initialize`, which answers a
+revision it does not serve with 2025-11-25). `serverInfo` is `{"name": "cad", "title": "CAD", "version": <release>}`,
+and its instructions name the tools.
+
+**Its host** (`server.ts`): requests to `MCP_ORIGIN`'s host go to the authorization server's protected resource,
+`<MCP_ORIGIN>/mcp`, and nothing else is there (`404`). It serves its metadata (RFC 9728: the resource, its issuer
+`ORIGIN`, the scopes `cad:read` and `cad:build`) at `/.well-known/oauth-protected-resource/mcp` and at the bare
+`/.well-known/oauth-protected-resource`, and answers a call with no token it takes `401 unauthorized` with
+`WWW-Authenticate: Bearer resource_metadata="<that address>", scope="cad:read cad:build"`. It takes an access token the
+authorization server issued for this resource (one for the API is refused, as this one is by the API) and a personal
+token. Each tool and each task method checks its own scope: one the token lacks is `403` with `WWW-Authenticate:
+Bearer error="insufficient_scope", scope="<the scopes it has, and the one needed>"`, so the app asks the person again.
+
+**Its tools** (`tools.ts`) are the service's routes, called as the token's account on the service's own origin (every
+link they answer is `ORIGIN`'s). Every result has text content and `structuredContent`, and each tool an
+`outputSchema`; a refusal is a result with `isError: true`, its `structuredContent` the route's refusal (`{"error",
+"hint"}` and what else it said) with its `reason` (the command's own where it gave one, else the error), its text the
+hint.
+
+| Tool | Scope | What |
+|---|---|---|
+| `cad_build` | build | `{"name", "code"?, "inputs"?}`: `POST /v1/builds`; or `{"build"}` alone, to wait for an earlier one. Its result (`BuildResult`), its text each model's line then its link; a build that failed or was cancelled is an error. `execution.taskSupport: "optional"` |
+| `cad_inspect`, `cad_snapshot`, `cad_export`, `cad_dfm` | read | Listed from the catalogue as it gives them to the hosted server (`tools.generated.json`: titles, descriptions, annotations, the arguments marked `hosted` as the input schema), each its read's route. A snapshot answers `{"report"}`, each picture an `image` content item (PNG, base64) beside it; an export `{"download", "said"}` and a `resource_link` to the download |
+| `cad_open` | read | `{"source"}`: `{"link", "document", "name"}`, its text the link: the caller's own document at `<ORIGIN>/d/<id>`, a share at its `/s/<id>` |
+| `cad_show` | read | `{"source", "view"?}`: the view named, or the one heard from last, is asked to show it: `{"shown": true, "view"}`; with none open, `{"shown": false, "link"}`, its text "no view is open: call cad_open once, or give the person this link" |
+| `cad_list` | read | `{"prefix"?, "kind"?, "cursor"?}`: `GET /v1/files` |
+| `cad_delete` | build | `{"source"}`, a file of the caller's by name, id or `/d/` link, deleted as `DELETE /v1/files/<name>` deletes it: `{"deleted": <name>, "shares": <how many went with it>}` |
+| `cad_clone` | build | `{"link", "folder"?}`: `POST /v1/clone` |
+| `cad_sync` | read | A view's own call (`_meta.ui.visibility: ["app"]`): `{"view", "document"?, "watch"?}` → `{"show", "revisions"}`: what `cad_show` asked of it since (once), and the current revision of each document of the account it watches (32 at most) |
+
+**Views** (`views.ts`): the account's object keeps the CAD pages the account has open, in memory, each by the id it
+gives itself, with what it shows and when it was last heard from; one not heard from in 60 s is dropped, and 32 are kept
+at most. `cad_sync` is how a view says it is open and takes what `cad_show` asked of it.
+
+**Long builds** (`tasks.ts`). Called without `task`, `cad_build` waits for its build's end up to 200 s (below the 240 s
+some hosts cut a call at); one still running then answers `{"build", "state"}`, its text "still building: call
+cad_build with {"build": "<id>"} to wait for it", and that call waits up to 200 s more. Called with `task` (MCP's
+tasks, 2025-11-25), it answers `{"task"}` at once: the task is the build, its `taskId` the build's id, `pollInterval`
+2 s, `ttl` an hour. `tasks/get` reads the build's row (`queued` and `running` are `working`, the state its
+`statusMessage`; `done` is `completed`; `failed`, with its reason and message; `cancelled`); `tasks/result` waits as
+long as the build runs, held by the account's object 200 s at a time, and answers `cad_build`'s result with
+`_meta["io.modelcontextprotocol/related-task"]`; `tasks/cancel` (build) is `DELETE /v1/builds/<id>`, an error for one
+that ended; `tasks/list` is the account's builds, the newest 50. A task is its account's; any other id is `-32602`. A
+build refused before it was made (`bad_request`, `not_found`, `busy`, `quota_exceeded`) makes no task: the call is a
+JSON-RPC error carrying the refusal. No other tool runs as a task (`-32601`). No build runs past its 300 s, however it
+was called.
 
 ## What runs, what is kept
 
@@ -387,6 +439,11 @@ queue's order and size, the cap (its margin shortened through `timing`), cancell
 `timing` and the alarm run by hand) and the month's limit, and a lost submit's retry; the reads' tests, each verb's
 words, placement and answers, and the export link's signature and expiry under the tests' own `EXPORT_KEY`.
 
+The MCP server's tests post JSON-RPC to `https://mcp.cad.fun/mcp` through the Worker's own `fetch`, with a personal
+token of the account's (`test/mcp.ts`), and once with an access token an app was given by the authorization server
+(`test/apps.ts`): the host's metadata and challenges, the protocol, every tool's contract over the stub machine, the
+scopes, and tasks (`get`, `result`, `cancel`, `list`) and the 200 s answer, its wait shortened through `waiting`.
+
 ## The account on a computer
 
 `cad login`, `cad logout` and `cad status`'s account line (`packages/cad/src/cad/_account`; the CLI's side is in
@@ -400,11 +457,10 @@ keychain in memory.
 
 - The daily sweep of expired sessions, tokens and the provider's expired grants; remembering an app's consent
   (`COOKIE_KEY`); files and shares on `/account`, and deleting the account there.
-- The CAD app's page built for the hosted MCP server (`cad_open`'s view).
+- The CAD app's page built for the hosted MCP server: `cad_open` mounting it (`ui://cad/viewer`), and `cad_http`, its
+  way to the documents' routes. Until it is, a document is shown at its link, and no view calls `cad_sync`.
+- `cad_upload`, a file an app hands over put in the account through the MCP server.
 - R2's lifecycle rule that deletes `x/` after a day (a setting of the bucket); `GET /v1/account`'s usage counts
   the time the machine has been awake since its last run's end only once the object adds it (at its sleep).
-- The MCP server on `mcp.cad.fun` and tasks for long builds. Its verb tools' catalogue is made: read off the
-  commands' parsers, the one `cad mcp` lists its own from ([mcp.md](mcp.md)), each argument marked with the servers
-  that offer it, in the copy the Worker will import (`src/mcp/tools.generated.json`).
 - The end-to-end run under `wrangler dev`, and the deploy
   workflow.
