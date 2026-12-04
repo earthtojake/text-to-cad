@@ -12,9 +12,13 @@ runs), then one ``done`` (the build's reports) or ``failed`` (with ``kind`` wher
 writes is sent nowhere: a page serving it reads it from the disk, as it reads any file another program wrote. What
 the model prints goes to the worker's log.
 
-A worker whose resident memory alone is over the workers' memory cap after a build (``CAD_WORKER_RSS_MB``, by
-default a quarter of the machine's memory: ``rss_cap_mb``) is retired: its reports say so (``retired``) and it goes
-once it has answered; its documents are their ``.xbf`` files from then on, and the next build starts a fresh one.
+Once a build is answered, the worker asks the workers' memory rule (``record.shed_order``: their resident memory
+together over ``CAD_WORKER_RSS_MB``, by default a quarter of the machine's memory, ``rss_cap_mb``) whether it goes,
+as an idle worker asks it every ``TEND_SECONDS``, itself idle and just used (``sheds``). Where it does, its reports
+say so (``retired``) and it goes once it has answered; its documents are their ``.xbf`` files from then on, and the
+next build starts a fresh one. The rule keeps the last worker, so one alone stays warm however much it holds: retiring
+it would give back memory no other worker needs, and its next build would run every body again. While it builds, the
+memory ceiling holds it (``memory_ceiling_mb``).
 
 A ``build`` request carries its caller's environment (``env``), and the worker adopts it
 before it runs (``adopt``): its ``os.environ`` becomes the caller's, but for what started this
@@ -45,8 +49,8 @@ all of them -- a second on a large model, paid inside whichever call allocates w
 due. It is paid after the worker has answered and no request has come for ``COLLECT_IDLE``
 seconds, so a script calling its models one after another (each call a request) never waits
 on the collection its last call left; the worker says it collected (``{"collected": seconds}``).
-Only a worker over its memory cap after a build collects first, inside the build's answer, and
-measures again: the cap judges what the worker holds, not the cycles it has yet to collect.
+Only a worker the memory rule would retire after a build collects first, inside the build's answer,
+and measures again: the rule judges what the worker holds, not the cycles it has yet to collect.
 """
 
 from __future__ import annotations
@@ -62,7 +66,7 @@ import threading
 import time
 import traceback
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any, Callable, Iterable
 
 from cad._engine import frames
 
@@ -169,8 +173,7 @@ def _memory_status() -> Any:
 
 
 def rss_cap_mb() -> float | None:
-    """The resident memory the scripts' workers may hold together (``record.shed_order``), and so one of them
-    alone after a build or a frame:
+    """The resident memory the scripts' workers may hold together (``record.shed_order``):
     ``CAD_WORKER_RSS_MB`` (``0`` for no cap), else a quarter of the machine's memory, at
     least 2 GiB. None: no cap."""
     from cad._compat import env
@@ -349,26 +352,43 @@ def resident_of(pid: int | None) -> float | None:
         return None
 
 
-def retirement(reports: list[dict[str, Any]], resident: float | None, cap: float | None) -> bool:
-    """After a build: this worker's resident memory (``resident``) against its cap (``cap``,
-    ``rss_cap_mb``). Over it, each report says so (``retired``) and the worker is retired: it
-    goes once it has answered, and the next build is a fresh worker's -- a
-    restart, which takes a model's xbf when nothing changed."""
-    if resident is None or cap is None or resident <= cap:
+def sheds(entry: Any, resident: float | None, cap: float | None, pressure: bool, watched: bool,
+          others: Iterable[Any]) -> bool:
+    """Whether the workers' memory rule (``record.shed_order``, under ``cap``, halved under ``pressure``) retires this
+    worker once its build is answered: ``entry``, idle and just used, holding ``resident`` MiB, watched or not, beside
+    ``others`` (the record's workers as ``record.survey`` sees them; this one's own state there, a build's, is not
+    read). Never where it is the last worker, so never alone, however much it holds."""
+    from cad._engine import record
+
+    if resident is None or cap is None:
+        return False
+    mine = record.Seen(entry, {"state": record.IDLE, "rssMb": resident, "lastUsed": time.time()}, watched)
+    members = [each for each in others if each.entry.key != entry.key] + [mine]
+    return any(each.key == entry.key for each in record.shed_order(members, cap, pressure))
+
+
+def retirement(reports: list[dict[str, Any]], resident: float | None, cap: float | None,
+               goes: Callable[[float], bool]) -> bool:
+    """After a build: whether this worker, holding ``resident`` MiB, goes by the workers' memory rule (``goes``,
+    ``sheds``, under ``cap``, ``rss_cap_mb``). Where it does, each report says so (``retired``) and the worker is
+    retired: it goes once it has answered, and the next build is a fresh worker's -- a restart, which takes a
+    model's xbf when nothing changed."""
+    if resident is None or cap is None or not goes(resident):
         return False
     for report in reports:
-        report["retired"] = (f"the worker held {resident:.0f} MB after the build, over its {cap:.0f} MB cap "
-                             "(CAD_WORKER_RSS_MB): the next build starts a fresh one")
+        report["retired"] = (f"the workers held more than their {cap:.0f} MB cap together (CAD_WORKER_RSS_MB), this "
+                             f"one {resident:.0f} MB after the build, and it was the one to go: the next build starts "
+                             "a fresh one")
     return True
 
 
-def resident_after_build(cap: float | None) -> float | None:
+def resident_after_build(goes: Callable[[float], bool]) -> float | None:
     """This worker's resident memory after a build (``resident_mb``), measured again after a
-    collection where it is over its cap (``cap``): the cycles the build and the uncollected ones
-    before it left are not what the worker holds. Under the cap nothing is collected here: that is
+    collection where the memory rule would retire it holding that much (``goes``): the cycles the build and the
+    uncollected ones before it left are not what the worker holds. Otherwise nothing is collected here: that is
     paid once the worker is idle (the module docstring)."""
     resident = resident_mb()
-    if resident is not None and cap is not None and resident > cap:
+    if resident is not None and goes(resident):
         gc.collect()
         resident = resident_mb()
     return resident
@@ -756,6 +776,8 @@ class Serving:
         self.builds_waiting = 0
         self.busy = False
         self.retiring = threading.Event()
+        # The system's memory-pressure signal the memory rule halves its cap under (``_pressure``; ``serve`` sets it).
+        self.pressure: Callable[[], bool] = lambda: False
         self.kernel_ready = threading.Event()
         self.loader: threading.Thread | None = None  # the thread that loads the kernel (``load``)
         self.listener: Callable[[dict[str, Any]], None] | None = None
@@ -1031,9 +1053,10 @@ class Serving:
                                 profile=bool(request.get("profile")), run=request.get("run"), take=True)
             said.attach(reports)
             cap = rss_cap_mb()
-            resident = resident_after_build(cap)
-            if retirement(reports, resident, cap):
-                self.retiring.set()  # over its cap after the build: it answers, then goes
+            goes = self.sheds(cap)
+            resident = resident_after_build(goes)
+            if retirement(reports, resident, cap, goes):
+                self.retiring.set()  # first in the memory rule's order after the build: it answers, then goes
             self.book.built(reports, request)
             self.built += 1
             answer = {"done": reports, "worker": {"pid": os.getpid(), "fresh": fresh}, "release": self.release}
@@ -1125,6 +1148,21 @@ class Serving:
         """An idle worker's look around, every ``TEND_SECONDS``: its memory written; whether it goes now
         (``goes``)."""
         return goes(self, pressure)
+
+    def sheds(self, cap: float | None) -> Callable[[float], bool]:
+        """Whether the memory rule retires this worker once its build is answered, holding so much (``sheds``): the
+        record's workers, this one's lease and the system's memory pressure read once, here."""
+        if cap is None:
+            return lambda _resident: False
+        from cad._engine import record
+
+        now = time.time()
+        others, watched = record.survey(now), self.held.entry.watched(now)
+        try:
+            under = bool(self.pressure())
+        except Exception:  # noqa: BLE001 - a signal that cannot be read is no pressure
+            under = False
+        return lambda resident: sheds(self.held.entry, resident, cap, under, watched, others)
 
     def leave(self) -> None:
         """Gone: no request taken, what is in the line answered, nothing more handed on, and the entry let go (its
@@ -1250,7 +1288,7 @@ def serve(key: str, script: str) -> int:
     serving.loader = threading.Thread(target=serving.load, name="cad-kernel", daemon=True)
     serving.loader.start()
     threading.Thread(target=serving.watch_ceiling, name="cad-ceiling", daemon=True).start()
-    pressure = _pressure()
+    pressure = serving.pressure = _pressure()
     gc.disable()
     owed = False
     while True:
