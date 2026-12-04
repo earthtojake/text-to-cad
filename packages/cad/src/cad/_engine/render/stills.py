@@ -14,8 +14,8 @@ words; a still past what the renderer draws (``core.samples_for``); Preview seen
 as a page reads it and each part's shape bytes by its geometry key; the parts whose meshes are kept nowhere meshed at
 once on threads (each part's mesh the same bytes alone or not). What is kept of it is each part's mesh, by its key, in
 the cache folder (``kept.Parts``: ``parts/``): a file another version of which was drawn before meshes only its parts
-that are new, and a file unchanged meshes nothing. ``_reader`` names what reads and meshes, so a part kept by another
-reader is never read back.
+that are new, and a file unchanged meshes nothing. ``_reader`` names what decides a kept mesh's bytes, so a part kept
+by a mesher that would make other bytes is never read back.
 """
 
 from __future__ import annotations
@@ -28,10 +28,7 @@ import time
 from pathlib import Path
 from typing import Any
 
-__all__ = ["FORMAT", "draw_each", "measure_part", "mesh_parts", "meshed_structure", "read_shapes"]
-
-#: What the reader's name holds of the read itself: a change to what a part's kept mesh means is another number.
-FORMAT = 1
+__all__ = ["draw_each", "measure_part", "mesh_parts", "meshed_structure", "read_shapes"]
 
 DOCUMENTS = (".xbf", ".step", ".stp")
 DRAWING = ".dxf"
@@ -47,20 +44,41 @@ def _refused(text: str) -> Exception:
 # --- the read --------------------------------------------------------------------------------------------------
 
 
-def _reader() -> bytes:
-    """What names the reader that read a file, for its kept read's digest: the digest of libcad's sources its wheel
-    carries, its library's size and time (a checkout's library built again is another reader), and the tessellation."""
+def _wheel() -> bool:
+    """Whether this process's libcad is a wheel's, which carries the digest of the core's sources its library and
+    module were built from (``cad._libcad.SOURCES``), and not a checkout's, built again as its sources change."""
     import cad._libcad
 
-    from cad._engine.mesh_format import TESSELLATION, VERSION
+    return cad._libcad.SOURCES is not None
 
+
+def _library() -> list[Any]:
+    """What names the build of libcad this process has: the digest of the core's sources its wheel carries
+    (``cad._libcad.SOURCES``); in a checkout, which carries none, its library's size and time, so a library built
+    again is another."""
+    import cad._libcad
+
+    if _wheel():
+        return [cad._libcad.SOURCES]
     library = cad._libcad.library()
     try:
         stat = os.stat(library) if library is not None else None
     except OSError:
         stat = None
-    named = [FORMAT, cad._libcad.SOURCES, stat and stat.st_size, stat and stat.st_mtime_ns,
-             TESSELLATION, VERSION]
+    return [stat and stat.st_size, stat and stat.st_mtime_ns]
+
+
+def _reader() -> bytes:
+    """What names the folder the meshes this process makes are kept in (``kept.Parts``): only what decides a mesh's
+    bytes (``mesh_format.meshed_by``: libcad's library, the mesh's format, the mesher's number, the OCCT release and
+    the tessellation), so every install on a computer whose library meshes the same bytes keeps them in one folder,
+    whatever its release, its Python or how its files were laid down. In a checkout its library's size and time
+    besides (``_library``): one built again reads nothing an earlier build kept. Read without loading the library."""
+    from cad._engine.mesh_format import meshed_by
+
+    named = meshed_by("native")
+    if not _wheel():
+        named += _library()
     return json.dumps(named).encode("utf-8")
 
 

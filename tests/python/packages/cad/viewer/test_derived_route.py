@@ -1,6 +1,7 @@
 """What a page derived, kept on disk through ``/api/derived`` (``cad._viewer.derived``), against a live server of this
 test's own: a piece put is read back by its name and kind in one answer with the ones not held; it is kept in the
-pages' own folder of the cache and never where the command line's reader keeps its meshes; a mesh that reader kept is
+pages' own folders of the cache and never where the command line's reader keeps its meshes, a wheel's pages' meshes in
+the one every install that meshes alike shares; a mesh that reader kept is
 read by the name a page gives it, at the reader's tessellation alone, and a page's put never replaces it; a page of
 another module, a kind that is none and a put a cross-site form could send are refused; and the store opens nothing:
 it is files under the cache folder.
@@ -148,6 +149,43 @@ class DerivedRouteTestCase(unittest.TestCase):
         self.assertIsNone(reader.get("mesh/k1@0.25-28.5"))
         # Another module's pages keep theirs in another folder again.
         self.assertNotEqual(page_reader(OTHER), page_reader(MODULE))
+
+    def test_the_meshes_of_a_wheel_s_pages_are_kept_where_every_install_that_meshes_alike_keeps_them(self) -> None:
+        # An install from a wheel (its sources' digest) serving the module the wheel carries keeps its pages' meshes in
+        # the folder named by what decides their bytes (``kept.page_meshes``), which another release's install
+        # serving another module names alike and reads; a document's structure and an element's facts stay the
+        # module's own. A module the wheel does not carry (a build a viewer was pointed at), a checkout's, and
+        # another mesher's numbers keep their meshes apart.
+        import cad._libcad
+        from cad._engine import mesh_format
+        from cad._viewer import assets
+
+        wheel = self.served.base / "wheel"
+        (wheel / "viewer" / "libcad").mkdir(parents=True)
+
+        def carries(module: str) -> None:
+            (wheel / "viewer" / "libcad" / "manifest.json").write_text(
+                json.dumps({"module": {"wasm": "libcad.wasm", "sha256": module, "bytes": 1}}), encoding="utf-8")
+
+        carries(MODULE)
+        with mock.patch.object(cad._libcad, "SOURCES", "a" * 64), \
+                mock.patch.object(assets, "runtime_root", return_value=wheel):
+            shared = derived.Store(MODULE).meshes.reader
+            self.assertEqual(self.served.put("mesh", "k1@0.25-28.5", b"page mesh")[2], b'{"kept":true}')
+            self.served.put("structure", "xbf:arm:1-2-3", b"{}")
+            self.assertEqual({folder: len(names) for folder, names in self.served.files().items()},
+                             {shared: 1, page_reader(MODULE): 1})
+            with mock.patch.object(mesh_format, "MESHING", mesh_format.MESHING + 1):
+                self.assertNotEqual(derived.Store(MODULE).meshes.reader, shared)
+            self.assertEqual(derived.Store(OTHER).meshes.reader, page_reader(OTHER),
+                             "a module the wheel does not carry")
+            carries(OTHER)  # another release, whose wheel carries another module
+            with mock.patch.object(cad._libcad, "SOURCES", "b" * 64):
+                theirs = derived.Store(OTHER)
+                self.assertEqual(theirs.meshes.reader, shared)
+                self.assertEqual(theirs.get("mesh", "k1@0.25-28.5"), b"page mesh")
+                self.assertIsNone(theirs.get("structure", "xbf:arm:1-2-3"), "another module's structure is its own")
+        self.assertEqual(derived.Store(OTHER).meshes.reader, page_reader(OTHER), "a checkout's")
 
     def test_a_mesh_the_command_line_kept_is_read_by_the_page_s_name_and_never_written_over(self) -> None:
         from cad._engine.mesh_format import TESSELLATION

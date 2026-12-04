@@ -32,11 +32,14 @@ thread and gives both back, the light kept in the cache folder first, so the nex
 
 **The parts on disk** (``Parts``): each part's mesh and the faces its mesher left without triangles, one file a part
 under the cache folder (``parts/<reader>/<two>/<digest of the key>.part``; where the cache folder refuses the write,
-the spare one, ``places.spare_cache_dir``), its reader the digest of libcad's version, sources and library and the
-tessellation (``stills._reader``), so a mesh is read back only by the reader that would make it. Written whole beside
-its place and moved over it; a file not whole, or of another key, is no mesh. A process that starts with them meshes no
-part one before it meshed. ``cad cache prune`` removes another reader's folders, and the parts used longest ago past
-``PARTS_BYTES`` (``cad._cli.cache``).
+the spare one, ``places.spare_cache_dir``), its reader named only by what decides a mesh's bytes
+(``stills._reader``: libcad's library, the mesh's format, the mesher's number, the OCCT release and the tessellation,
+``mesh_format.meshed_by``), so a mesh is read back only by a mesher that would make the same bytes, and every install
+of cad on the computer that would -- any release, any Python, its files linked or copied -- reads and writes the one
+folder; a checkout's names its library's size and time besides, so a library built again reads nothing the one
+before kept. Written whole beside its place and moved over it; a file not whole, or of another key, is no mesh. A
+process that starts with them meshes no part one before it meshed. ``cad cache prune`` removes another reader's
+folders, and the parts used longest ago past ``PARTS_BYTES`` (``cad._cli.cache``).
 """
 
 from __future__ import annotations
@@ -62,8 +65,8 @@ FACTS_HELD = 4096
 
 class Parts:
     """Each part's mesh kept on disk by its key (the module docstring), under ``root`` (the cache folder's
-    ``parts``), in the folder of this process's reader; or of the reader ``reader`` names (``reader_folder``): a
-    page's (``cad._viewer.derived``), which keeps what it derived the same way, in a folder no command reads."""
+    ``parts``), in the folder of this process's reader; or of the reader ``reader`` names (``reader_folder``): the
+    pages' (``cad._viewer.derived``), which keep what they derived the same way, in folders no command reads."""
 
     def __init__(self, root: Path | None = None, reader: str | None = None) -> None:
         from cad._state.places import cache_dir, spare_cache_dir
@@ -147,9 +150,24 @@ def reader_folder(named: bytes) -> str:
 
 
 def page_reader(module: str) -> str:
-    """The folder the viewer's pages keep what they derived in (``cad._viewer.derived``), under ``parts``: a reader's
-    of its own, named by the module those pages read with (``module``, its SHA-256), which no command reads."""
+    """The folder the viewer's pages keep what they derived of a document in (``cad._viewer.derived``), under
+    ``parts``: a reader's of its own, named by the module those pages read with (``module``, its SHA-256), which no
+    command reads. Their meshes too, but where a wheel's module made them (``page_meshes``)."""
     return reader_folder(json.dumps(["page", module]).encode("utf-8"))
+
+
+def page_meshes(module: str, carried: str | None) -> str:
+    """The folder the viewer's pages of module ``module`` keep the meshes they made in: where it is ``carried``, the
+    module cad's wheel carries (built from the same core as its library, ``stills._wheel``), the one named by
+    what decides a mesh's bytes (``mesh_format.meshed_by``, made by the ``wasm`` mesher), which every install whose
+    module meshes the same bytes shares; else -- a checkout's module, built again as its sources change, or another
+    build a viewer was pointed at -- the module's own (``page_reader``)."""
+    from cad._engine.mesh_format import meshed_by
+    from cad._engine.render.stills import _wheel
+
+    if not _wheel() or module != carried:
+        return page_reader(module)
+    return reader_folder(json.dumps(meshed_by("wasm")).encode("utf-8"))
 
 
 class Kept:
