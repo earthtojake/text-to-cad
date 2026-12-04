@@ -34,7 +34,8 @@ src/auth/github.ts, google.ts, email.ts   # each way to sign in
 src/auth/accounts.ts        # which account a sign-in is, and the allow-list
 src/auth/sessions.ts        # the session cookie
 src/auth/tokens.ts          # personal tokens
-src/pages/                  # the sign-in, consent, device and account pages: plain HTML, no script
+src/pages/                  # the sign-in, consent, device and account pages: plain HTML, no script; and
+                            # viewer.ts, the viewer's pages of a document (/d/<id>) and a share (/s/<id>)
 src/storage.ts              # the storage interface, and its implementation over R2 and D1
 src/legacy/share.ts         # the share service's links, read and deleted until they expire
 src/sweep.ts                # the daily sweep

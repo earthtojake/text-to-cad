@@ -13,8 +13,8 @@ export { requestViewerJson, ViewerRequestError, serverErrorMessage, isEngineUnre
 
 export { openFilesDocument, openLocalDocument, LOCAL_DOCUMENT_KINDS } from './localFiles.js';
 export { provideXbfLookEnvironment } from '../lib/xbf/xbfLook.js';
-export { deriveShareBits, isShareSecret, openShare, openShareFiles, readShareAddress,
-  SHARE_DAMAGED, SHARE_FORMAT, SHARE_ID_PATTERN, SHARE_PREFETCH, SHARE_UNAVAILABLE, SHARE_UNSUPPORTED } from './share.js';
+export { deriveShareBits, FILE_FORMAT, HOSTED_POLL_MS, isShareSecret, openHosted, openShare, openShareFiles, readHostedAddress,
+  readShareAddress, SHARE_DAMAGED, SHARE_FORMAT, SHARE_ID_PATTERN, SHARE_PREFETCH, SHARE_UNAVAILABLE, SHARE_UNSUPPORTED } from './share.js';
 
 export { createViewCoreExports, VIEW_CORE_EXPORTS } from './libcad.js';
 

@@ -41,10 +41,11 @@ machine's are `src/api/routes.ts`'s, and the earlier share service's pages come 
 `method_not_allowed` 405, `conflict` and `missing_packs` 409, `gone` 410, `length_required` 411, `too_large` 413,
 `rate_limited` and `busy` 429), as the share service's are. Every answer carries `X-Robots-Tag: noindex, nofollow`,
 and `Cache-Control: no-store` unless it says otherwise. Only the authorization server's own endpoints (its
-metadata, `/oauth/token`, `/oauth/register`) carry CORS headers, for an MCP client in a browser. A page
-(`src/pages/`) is plain HTML with no script, under `Content-Security-Policy: default-src 'none'` (inline styles
-alone; forms post only to the service, the consent page's excepted, whose answer goes on to the app),
-`X-Frame-Options: DENY` and `Referrer-Policy: no-referrer`.
+metadata, `/oauth/token`, `/oauth/register`) carry CORS headers, for an MCP client in a browser. A page of
+its own (`src/pages/`) is plain HTML with no script, under `Content-Security-Policy: default-src 'none'` (inline
+styles alone; forms post only to the service, the consent page's excepted, whose answer goes on to the app),
+`X-Frame-Options: DENY` and `Referrer-Policy: no-referrer`; the viewer's pages are the built client's, under their
+own policy (below).
 
 **Names.** `src/api/names.ts`: a name is a path a share's files and its source both take (the rules of
 `sharing.name_key`, `sharing.collision_key` and `sharing.source_name`, which `cad`, the share service and the page
@@ -133,6 +134,27 @@ a plain gzip member's deflate stream taken as the entry's data with its trailer'
 inflated and stored), Zip64 where needed, made as it is read and holding two packs at most; `Content-Disposition:
 attachment; filename="<name>.zip"`, `Cad-Share-Document` the document's own file. A document's, a share's and an
 earlier link's zip are the share service's, byte for byte, for the same manifest and packs (tested so).
+
+## The pages of a document and a share
+
+`src/pages/viewer.ts` serves the viewer's built client (`ASSETS`, its `index.html`) at `GET /d/<id>`, a document of
+the account the browser is signed in to, and `GET /s/<id>`, a share, for anyone (`/s/<id>.zip` stays the share's zip).
+A browser with no session at `/d/<id>` (a bearer token is no browser) is sent to `/signin?next=/d/<id>`, which comes
+back. The page is the same for every id of the form: whose the document is, and whether the share is there, the page's
+own reads say (the documents' routes answer `404` to anyone but the owner, and the shares' to a share deleted). Each
+page gets `<base href="/">` first in its head, as the build's asset URLs are relative and the page is two segments
+deep, and runs under the earlier share service's page policy (`default-src 'self'`, `script-src 'self'
+'wasm-unsafe-eval'` and each inline script by its hash, `connect-src 'self' data: blob:`, `frame-ancestors 'none'`,
+...) with `base-uri 'self'` in place of `'none'`; `Cache-Control: no-cache`.
+
+The page (`apps/web`, `main.tsx`; its reader is `@cad/core`'s `openHosted`) reads a revision as a share is read now:
+the manifest (`GET /v1/documents/<id>/manifest` with the session's cookie, or `GET /v1/shares/<id>` with none), then
+the packs of the document's own file (`.../packs/<pack>`, which the browser keeps: a pack is immutable), then the
+document from its files as files in hand are read. A `/d/<id>` page follows rebuilds: while it is visible it asks for
+the manifest every 3 s with `If-None-Match: "<revision>"` (`304` while current), and once as soon as it is seen again;
+a new revision is read behind the one on screen and replaces it when it is drawn. A `/s/<id>` page shows its pinned
+revision and never asks again. The files a later revision names unchanged are never fetched again: they are read
+through the page's memory of files by their SHA-256.
 
 ## The earlier share service's links
 
@@ -369,7 +391,7 @@ keychain in memory.
 
 - The daily sweep of expired sessions, tokens and the provider's expired grants; remembering an app's consent
   (`COOKIE_KEY`); files and shares on `/account`, and deleting the account there.
-- The documents' and shares' pages (`/d/<id>`, `/s/<id>`), and `POST /v1/clone`.
+- `POST /v1/clone`; the CAD app's page built for the hosted MCP server (`cad_open`'s view).
 - R2's lifecycle rule that deletes `x/` after a day (a setting of the bucket); `GET /v1/account`'s usage counts
   the time the machine has been awake since its last run's end only once the object adds it (at its sleep).
 - The MCP server on `mcp.cad.fun` and tasks for long builds. Its verb tools' catalogue is made: read off the

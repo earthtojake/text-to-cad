@@ -83,6 +83,8 @@ export function createFileCache({ maxBytes = FILE_CACHE_BYTES, store = null } = 
       if (fetched && store && persist) void Promise.resolve().then(() => store.put(id, name, version, bytes)).catch(() => {});
       return bytes;
     },
+    /** Whether this memory holds the file `name` of document `id` at `version` now (its store is not asked). */
+    has(id, name, version) { return Boolean(version) && held.has(keyOf(id, name, version)); },
     /** Everything let go. */
     clear() { held.clear(); versions.clear(); total = 0; },
   };
