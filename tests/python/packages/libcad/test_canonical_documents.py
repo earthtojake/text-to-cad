@@ -310,6 +310,11 @@ class Saved(unittest.TestCase):
                     faces["names"] = ["named", *(faces.get("names") or [None])[1:]]
                 step("a face named", named)
                 step("a part painted a colour no other part is", lambda d: d["order"][parts[0]].update(color=[0.25, 0.5, 0.75, 1.0]))
+                # A colour within the kernel's colour tolerance of one the document holds is that colour's label: one
+                # label for the two, the first's, and the second's alone once the first is gone.
+                step("a face painted a colour within tolerance of its part's",
+                     lambda d: d["order"][parts[0]]["faces"].update(colors=[[1, [0.25003, 0.50002, 0.75, 1.0]]]))
+                step("and its part's colour gone", lambda d: d["order"][parts[0]].update(color=None))
                 if first["materials"]:
                     def material(d):
                         # A material no part had, listed first: every one is numbered anew, the parts' records alike.

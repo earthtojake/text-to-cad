@@ -308,15 +308,22 @@ bool same(const Conversion::Prototype& a, const Conversion& an, const Conversion
 }
 
 // The colours, materials and looks a conversion makes, each at its first use, in the order it makes them
-// (document._tables): a patch keeps the labels the kept document made of them, so it patches only where they agree.
+// (document._tables): a patch keeps the labels the kept document made of them, so it patches only where they agree. A
+// colour within the colour tool's tolerance of one it holds already is that one's label (XCAFDoc_ColorTool::AddColor),
+// so it makes none; `given` holds every colour asked, each once.
 struct Tables {
   std::vector<Rgba> colours;
   std::vector<std::string> physical;
   std::vector<std::pair<std::string, Rgba>> visual;
+  std::vector<Rgba> given;
 
   explicit Tables(const Conversion& conversion) {
     auto colour = [&](const Rgba& rgba) {
-      if (std::find(colours.begin(), colours.end(), rgba) == colours.end()) colours.push_back(rgba);
+      if (std::find(given.begin(), given.end(), rgba) != given.end()) return;
+      given.push_back(rgba);
+      const Quantity_ColorRGBA asked = quantity(rgba);
+      auto holds = [&](const Rgba& held) { return quantity(held).IsEqual(asked); };
+      if (std::none_of(colours.begin(), colours.end(), holds)) colours.push_back(rgba);
     };
     auto material = [&](int at, const Rgba& rgba) {
       const std::string& key = conversion.materials.at(at).key;
@@ -345,6 +352,18 @@ struct Tables {
   }
   bool operator==(const Tables& other) const {
     return colours == other.colours && physical == other.physical && visual == other.visual;
+  }
+
+  // Whether two colours either conversion asks are other values within the colour tool's tolerance: a label of one
+  // then stands for the other, which a renumbering's references, put back by value, cannot follow.
+  bool near(const Tables& other) const {
+    std::vector<Rgba> all = given;
+    for (const Rgba& rgba : other.given)
+      if (std::find(all.begin(), all.end(), rgba) == all.end()) all.push_back(rgba);
+    for (size_t a = 0; a < all.size(); ++a)
+      for (size_t b = a + 1; b < all.size(); ++b)
+        if (quantity(all[a]).IsEqual(quantity(all[b]))) return true;
+    return false;
   }
 };
 
@@ -473,7 +492,8 @@ struct KeptConversion::State {
   // prototype past the next's order cleared, the colours, materials and looks made again in the next's order where
   // that is another (renumber), then the references a whole conversion orders by its labels' places put back in that
   // order. `changed` is told whether any label was cleared or made. False, the document untouched, where only a whole
-  // conversion makes it: other records on the main label than its own.
+  // conversion makes it: other records on the main label than its own, or tables to renumber where two colours asked
+  // are other values the colour tool holds as one (Tables::near).
   bool patch(Conversion& next, std::vector<size_t>& dirty, bool& changed) {
     if (next.closure.has_value() != conversion.closure.has_value() ||
         next.animations.has_value() != conversion.animations.has_value() ||
@@ -481,6 +501,7 @@ struct KeptConversion::State {
       return false;
     Tables made(next);
     const bool renumbered = !(made == tables);
+    if (renumbered && made.near(tables)) return false;
     const std::vector<bool> shared = sharing(next);
     const size_t kept = conversion.order.size();
     // An assembly placing a prototype made again is made again: its components hold their prototypes' shapes.
