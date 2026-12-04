@@ -3,12 +3,16 @@
  * the methods it answers, each method with who may call it. The router answers what no route takes -- 404 for a
  * path no route has, 405 (with `Allow`) for a method its route has not -- asks who calls where a route needs an
  * account (401 for no one, 403 for a credential without the route's scope), and gives every answer the headers every
- * answer carries.
+ * answer carries. The browser's session cookie signs in a read of any route, and a change only on a route that takes
+ * a session; such a route takes nothing else.
  */
 
+import { LEGACY_ROUTES, STORAGE_ROUTES } from "./api/routes";
 import { authenticate, type Authenticate, type Caller, type Scope } from "./auth/authenticate";
+import { AUTH_ROUTES } from "./auth/routes";
 import type { Env } from "./env";
 import { finished, refuse } from "./http";
+import { sweep } from "./sweep";
 
 export { Account } from "./objects/account";
 export { Builder } from "./objects/builder";
@@ -22,13 +26,15 @@ export interface Context {
   url: URL;
   params: Record<string, string>;
   caller: Caller | null;
+  /** Asks who calls, for a public route that takes a caller where one comes (a share's delete). */
+  who: () => Promise<Caller | null>;
 }
 
 export type Handler = (context: Context) => Response | Promise<Response>;
 
-/** Who may call a method: anyone (`public`), any signed-in caller (`account`), or one whose credential carries a
- * scope. */
-export type Access = "public" | "account" | Scope;
+/** Who may call a method: anyone (`public`), any signed-in caller (`account`), one whose credential carries a
+ * scope, or only the browser signed in, by its session cookie (`session`). */
+export type Access = "public" | "account" | "session" | Scope;
 
 export interface Route {
   /** `/v1/files/:name+/content`: a `:word` is one segment, a `:word+` one or more, joined by `/`. */
@@ -40,7 +46,13 @@ export interface Route {
 export const ROUTES: Route[] = [
   // The service's own address leads to the project's site.
   { path: "/", methods: { GET: { access: "public", handler: () => Response.redirect("https://www.texttocad.dev", 302) } } },
+  ...AUTH_ROUTES,
+  ...STORAGE_ROUTES,
+  // Last: any path of one segment is the earlier share service's.
+  ...LEGACY_ROUTES,
 ];
+
+const READS = new Set(["GET", "HEAD"]);
 
 type Segment = { literal: string } | { param: string; rest: boolean };
 
@@ -104,21 +116,33 @@ export function router(routes: Route[], who: Authenticate = authenticate) {
         params[name] = texts.join("/");
       }
       let caller: Caller | null = null;
+      const asked = () => who(request, env);
       if (method.access !== "public") {
-        caller = await who(request, env);
+        caller = await asked();
+        // The cookie signs in a change only where the route takes a session.
+        if (caller?.via === "cookie" && !READS.has(request.method) && method.access !== "session") caller = null;
         if (!caller) {
           return finished(refuse("unauthorized", "Sign in to cad.fun first: cad login, or a token in CAD_TOKEN.",
                                  {}, { "WWW-Authenticate": "Bearer" }));
         }
-        if (method.access !== "account" && !caller.scopes.has(method.access)) {
+        if (method.access === "session" && caller.via !== "cookie") {
+          return finished(refuse("forbidden", `${url.pathname} answers only the browser signed in to cad.fun, at /account.`));
+        }
+        if (method.access !== "account" && method.access !== "session" && !caller.scopes.has(method.access)) {
           return finished(refuse("forbidden", `This needs the ${method.access} scope, which this credential does not carry.`));
         }
       }
-      const answer = finished(await method.handler({ request, env, ctx, url, params, caller }));
+      const answer = finished(await method.handler({ request, env, ctx, url, params, caller, who: asked }));
       return head ? new Response(null, answer) : answer;
     }
     return finished(refuse("not_found", `Nothing is at ${url.pathname}.`));
   };
 }
 
-export default { fetch: router(ROUTES) } satisfies ExportedHandler<Env>;
+export default {
+  fetch: router(ROUTES),
+  // Daily (wrangler.jsonc's `triggers`): what no account keeps any longer is deleted.
+  scheduled(controller, env, ctx) {
+    ctx.waitUntil(sweep(env, controller.scheduledTime));
+  },
+} satisfies ExportedHandler<Env>;

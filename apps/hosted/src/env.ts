@@ -22,6 +22,16 @@ export interface Env {
   LIMIT_PUBLIC: RateLimit;
   /** `open`, or `allowlist`: a new account only for an address in D1's allowlist. */
   SIGNUP: string;
+  /** The service's own origin, `https://cad.fun`: the authorization server's issuer, the API's base. */
+  ORIGIN: string;
+  /** The MCP server's origin, `https://mcp.cad.fun`. */
+  MCP_ORIGIN: string;
+  /** The GitHub OAuth app's, for signing in with GitHub; unset, the sign-in page offers no GitHub. */
+  GITHUB_CLIENT_ID?: string;
+  GITHUB_CLIENT_SECRET?: string;
+  /** The Google OAuth client's, for signing in with Google; unset, the sign-in page offers no Google. */
+  GOOGLE_CLIENT_ID?: string;
+  GOOGLE_CLIENT_SECRET?: string;
   FREE_BUILDER_SECONDS: string;
   FREE_STORED_BYTES: string;
   BUILD_SECONDS: string;

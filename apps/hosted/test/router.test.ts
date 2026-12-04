@@ -19,12 +19,14 @@ const ROUTES: Route[] = [
   } },
   { path: "/v1/account", methods: { GET: { access: "account", handler: echo("account") } } },
   { path: "/v1/builds/:id", methods: { GET: { access: "cad:read", handler: echo("build") } } },
+  { path: "/v1/own", methods: { GET: { access: "session", handler: echo("own") }, POST: { access: "session", handler: echo("own") } } },
 ];
 const handle = router(ROUTES, headerAuthenticate);
 
-async function call(path: string, init: RequestInit & { as?: string } = {}) {
+async function call(path: string, init: RequestInit & { as?: string; session?: string } = {}) {
   const headers = new Headers(init.headers);
   if (init.as) headers.set("Cad-Test-Account", init.as);
+  if (init.session) headers.set("Cad-Test-Session", init.session);
   return handle(new Request(`https://cad.fun${path}`, { ...init, headers }), env, createExecutionContext());
 }
 
@@ -82,6 +84,15 @@ describe("the router", () => {
     await refusal(await call("/v1/files/a.step", { method: "POST" }), 405, "method_not_allowed");
   });
 
+  it("lets the browser's session read any route, but change only on a route that takes a session, which takes nothing else", async () => {
+    expect((await call("/v1/files/a.step", { session: "a1" })).status).toBe(200);
+    await refusal(await call("/v1/files/a.step", { method: "PUT", session: "a1" }), 401, "unauthorized");
+    expect(await (await call("/v1/own", { method: "POST", session: "a1" })).json())
+      .toMatchObject({ route: "own", caller: { account: "a1", via: "cookie" } });
+    await refusal(await call("/v1/own", { as: "a1" }), 403, "forbidden");
+    await refusal(await call("/v1/own", { method: "POST" }), 401, "unauthorized");
+  });
+
   it("marks every answer, a handler's and a refusal, never indexed and kept by no cache unless it says so", async () => {
     const own = router([{ path: "/cached", methods: { GET: { access: "public",
       handler: () => new Response("x", { headers: { "Cache-Control": "public, max-age=60" } }) } } }]);
@@ -107,9 +118,12 @@ describe("the Worker", () => {
     expect(home.status).toBe(302);
     expect(home.headers.get("Location")).toBe("https://www.texttocad.dev/");
     expect(home.headers.get("X-Robots-Tag")).toBe("noindex, nofollow");
-    for (const path of ["/v1/account", "/v1/files", "/oauth/token", "/s/AAAAAAAAAAAAAAAAAAAAAA"]) {
+    for (const path of ["/nothing", "/v1/nothing", "/oauth/nothing", "/s/AAAAAAAAAAAAAAAAAAAAAA",
+                        "/s/AAAAAAAAAAAAAAAAAAAAAA.zip", "/v1/shares/AAAAAAAAAAAAAAAAAAAAAA"]) {
       await refusal(await exports.default.fetch(`https://cad.fun${path}`), 404, "not_found");
     }
+    // An account's routes ask who calls, and no one is signed in.
+    await refusal(await exports.default.fetch("https://cad.fun/v1/files"), 401, "unauthorized");
   });
 
   it("binds every resource the service uses", () => {
