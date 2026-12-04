@@ -766,7 +766,10 @@ def prepare(document: Any, kind: str | None, path: Any, tolerance: float | None 
     source = document if isinstance(document, Source) else document.source() if isinstance(document, Held) \
         else Source.read(document)
     if kind in LIBCAD and tolerance is None and angle is None and not isinstance(document, Source):
-        written = _by_libcad(source, kind, path)  # a file of the format before, converted by its read
+        # A file of the format before, converted in place by its read where it can be (``document.upgraded``), is
+        # libcad's to write now; one that could not be, and such bytes held in memory (no file to write over), stay
+        # of that format and are the kernel's writers' (``_libcad_document``).
+        written = _by_libcad(source, kind, path)
         if written is not None:
             return written
     why = refused(source.path, path) if source.mesh and source.path is not None else None
