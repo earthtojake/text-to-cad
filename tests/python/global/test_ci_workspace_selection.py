@@ -660,6 +660,9 @@ class ChangesRunWhatCanBreak(unittest.TestCase):
             "apps/share/src/worker.mjs": jobs_on("web_viewer", "hosted"),
             "apps/share/src/share-names.json": jobs_on("hosted"),
             "apps/hosted/src/worker.ts": jobs_on("hosted"),
+            # Its copy of the verb tools' catalogue is the catalogue's test's too, and their exchanges `cad mcp`'s.
+            "apps/hosted/src/mcp/tools.generated.json": jobs_on("hosted", "packages"),
+            "tests/mcp/verbs/cad_inspect.json": jobs_on("packages"),
             "apps/share/serve.mjs": jobs_on("web_viewer"),
             # The installer rehearsals: the installers, their folder and the workflows; a release.
             "scripts/install/install.sh": jobs_on("installer", "docs"),

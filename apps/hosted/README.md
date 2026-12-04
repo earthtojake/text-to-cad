@@ -7,7 +7,8 @@
 `@cloudflare/workers-oauth-provider` (pinned); for its tests, Vitest and `@cloudflare/vitest-plugin`, the share
 service's table of names (`apps/share/src/share-names.json`), which its names are held to, and the share service's
 Worker (`apps/share/src/worker.mjs`), which writes the earlier links its tests read and makes the zips its zips are
-held to. Its own code imports nothing of any other app or package.
+held to; and the verb tools' catalogue (`src/mcp/tools.generated.json`), which `scripts/generated/regenerate.py`
+writes from cad's command parsers. Its own code imports nothing of any other app or package.
 
 **DEPENDED ON BY** — nothing in the repo imports it.
 
@@ -34,6 +35,7 @@ src/pages/                  # the sign-in, consent, device and account pages: pl
 src/storage.ts              # the storage interface, and its implementation over R2 and D1
 src/legacy/share.ts         # the share service's links, read and deleted until they expire
 src/sweep.ts                # the daily sweep
+src/mcp/tools.generated.json  # the verb tools' catalogue, generated: never edited by hand
 src/objects/                # the Durable Objects: Account, Builder
 test/                       # Vitest in workerd; browser.ts and computer.ts drive the Worker as a browser and as cad,
                             # hosted.ts calls its routes as a test caller and packs files as cad does

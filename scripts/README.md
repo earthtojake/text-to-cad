@@ -12,7 +12,7 @@ step; nothing else belongs here (one-off helpers go in `tmp/`).
 | Build it and assert it is complete | `scripts/bundle/bundle.sh --check` |
 | Run code tests | `scripts/test/test.sh` |
 | Run docs checks | `scripts/test/test-docs.sh` |
-| Regenerate every file made from the code (the docs site's references and registry, @cad/core's types and look), or check them | `scripts/generated/regenerate.py`, `scripts/generated/regenerate.py --check` |
+| Regenerate every file made from the code (the docs site's references and registry, @cad/core's types and look, the hosted service's tool catalogue), or check them | `scripts/generated/regenerate.py`, `scripts/generated/regenerate.py --check` |
 | Check the release version and every stamp of it | `scripts/release/check-version.sh` |
 | Check the shipping contract | `scripts/github-workflows/check-builds.sh` |
 | Install this checkout into the agent apps to test it, and go back | `scripts/install/dev_install.py`, `scripts/install/dev_install.py --release` |
@@ -412,11 +412,12 @@ this edit still BUILD? It no longer has anything to say about the index.
 checkout's sources: the docs site's command and library references (`apps/docs/src/lib/docs/cli-reference.generated.json`,
 `library-reference.generated.json`) and its copy of the registry (`registry.generated.json`), and @cad/core's
 table of document types (`packages/core/src/lib/documentTypes.generated.js`) and copy of the engine's look
-(`packages/core/src/lib/xbf/look.generated.js`), each by its source's own module
+(`packages/core/src/lib/xbf/look.generated.js`), and the hosted service's copy of the verb tools' catalogue
+(`apps/hosted/src/mcp/tools.generated.json`), each by its source's own module
 (`python -m cad._cli.reference --docs`, `cad._internal.reference --docs`, `cad.registry --docs`,
-`cad.registry --js`, `cad._engine.render.look`'s `as_js`), in the Python the test runners take. `--check` writes
-nothing and names each stale file (exit 1). Run by hand after changing a command, a public name of the library, the
-registry or the look, which the tests that hold each file to its source ask for; tested by
+`cad.registry --js`, `cad._engine.render.look`'s `as_js`, `cad._mcp.catalog --json`), in the Python the test runners
+take. `--check` writes nothing and names each stale file (exit 1). Run by hand after changing a command, a public name
+of the library, the registry or the look, which the tests that hold each file to its source ask for; tested by
 `tests/python/global/test_regenerate.py`.
 
 `generated/kicad-goldens.mjs [--check]` — the KiCad reader's golden payloads, made again by the reader itself

@@ -1,0 +1,155 @@
+"""The verb tools are their commands: the catalogue (``cad._mcp.catalog``) is read off each command's parser, every
+argument it gives a tool is an option or a positional that parser reads, and every option it reads is an argument;
+``cad mcp`` lists the tools as the catalogue gives them, and the hosted service's Worker imports a copy that is it.
+A command that gains, loses or changes an option fails here until the copy is regenerated
+(``scripts/generated/regenerate.py``); what each tool answers is held by its exchanges (``stdio/test_verbs.py``)."""
+
+from __future__ import annotations
+
+import argparse
+import tempfile
+import unittest
+from pathlib import Path
+from typing import Any
+
+from cad._cli.verbs import build_parser
+from cad._mcp import catalog
+from cad._mcp.catalog import Refused, command_line
+from cad._mcp.protocol import RequestContext
+from cad._mcp.server import _REMOVED_TOOLS
+from cad._mcp.stdio.transport import initialize_params
+from tests.python.support.mcp_session import session
+from tests.python.support.paths import repo_path
+
+COPY = repo_path("apps", "hosted", "src", "mcp", "tools.generated.json")
+CODEX = {"protocolVersion": "2025-06-18", "capabilities": {},
+         "clientInfo": {"name": "codex-mcp-client", "version": "0.159.0"}}
+# A value of each kind, as a call gives it; a path where an argument names a file.
+_PATHS = {"source": "/models/part.xbf", "dst": "/models/out.step"}
+
+
+def sample(name: str, schema: dict[str, Any]) -> Any:
+    """A value ``schema`` takes."""
+    if schema["type"] == "array":
+        count = schema.get("minItems", 1)
+        return [sample(name, schema["items"]) for _ in range(max(count, 1))]
+    if "enum" in schema:
+        return schema["enum"][-1]
+    return {"boolean": True, "integer": 3, "number": 0.5}.get(schema["type"], _PATHS.get(name, f"{name}-value"))
+
+
+def parsed(action: argparse.Action, value: Any) -> Any:
+    """What the command's parser holds of an argument the tool was given ``value``."""
+    convert = action.type if callable(action.type) else str
+    if action.nargs == 0:
+        return value
+    if isinstance(value, list):
+        return [parsed(action, item) if isinstance(item, list) else convert(str(item)) for item in value]
+    return convert(value if isinstance(value, str) else str(value))
+
+
+class TheCatalogueIsTheCommands(unittest.TestCase):
+    def test_the_workers_copy_is_the_catalogue(self) -> None:
+        self.assertEqual(catalog.as_json(), COPY.read_text(encoding="utf-8"), "regenerate: scripts/generated/regenerate.py")
+
+    def test_every_argument_is_what_its_command_reads_and_every_option_an_argument(self) -> None:
+        for entry in catalog.catalog():
+            verb = entry["command"]
+            with self.subTest(tool=entry["name"]):
+                self.assertEqual(entry["name"], f"cad_{verb}")
+                parser = build_parser(verb)
+                flags = {flag: action for action in parser._actions for flag in action.option_strings}  # noqa: SLF001
+                options = {max(action.option_strings, key=len) for action in parser._actions  # noqa: SLF001
+                           if action.option_strings and not {"-h", "--json"} & set(action.option_strings)}
+                self.assertEqual({argument["flag"] for argument in entry["arguments"] if "flag" in argument}, options)
+                positionals = [action for action in parser._actions if not action.option_strings]  # noqa: SLF001
+                for server in catalog.SERVERS:
+                    offered = [argument for argument in entry["arguments"] if server in argument["servers"]]
+                    places = sorted(argument["position"] for argument in offered if "position" in argument)
+                    self.assertEqual(places, list(range(len(places))), server)
+                    self.assertEqual(offered[0]["name"], "source")
+                    # Every argument at once, on the command line the tool runs, read by the command's own parser.
+                    arguments = {argument["name"]: sample(argument["name"], argument["schema"]) for argument in offered}
+                    words = command_line(entry["name"], arguments, server)
+                    self.assertEqual((words[0], words[-1]), (verb, "--json"))
+                    taken = {argument["position"] for argument in offered if "position" in argument}
+                    for place, action in enumerate(positionals):  # what the server gives itself (hosted, the DST)
+                        if place not in taken and action.required:
+                            words.insert(1 + place, f"/given/{action.dest}")
+                    read = parser.parse_args(words[1:])
+                    for argument in offered:
+                        action = positionals[argument["position"]] if "position" in argument else flags[argument["flag"]]
+                        held = getattr(read, action.dest)
+                        given = arguments[argument["name"]]
+                        if action.nargs == argparse.ONE_OR_MORE:
+                            held = held[0]
+                        self.assertEqual(held, parsed(action, given), f"{server} {argument['name']}")
+
+    def test_a_call_the_tool_does_not_take_is_refused_in_words(self) -> None:
+        for arguments, said in (
+                ({}, "cad_inspect: missing source. cad_inspect takes source, optionally ref, query"),
+                ({"source": "/a.xbf", "colour": "red"}, "cad_inspect: unknown colour."),
+                ({"source": "/a.xbf", "query": "everything"}, "query is one of summary, structure, closure"),
+                ({"source": "/a.xbf", "interference": "yes"}, "interference is a boolean, not \"yes\""),
+                ({"source": "/a.xbf", "fit": [["a"]]}, "fit is an array of 2"),
+                ({"source": "-x.xbf"}, "source starts with a dash")):
+            with self.subTest(arguments=arguments), self.assertRaises(Refused) as refused:
+                command_line("cad_inspect", arguments)
+            self.assertIn(said, str(refused.exception))
+        # A null is an argument not given; a value is its own word, never read as an option.
+        self.assertEqual(command_line("cad_inspect", {"source": "/a.xbf", "ref": None, "pose": ["-x"]}),
+                         ["inspect", "/a.xbf", "--pose=-x", "--json"])
+
+    def test_each_server_offers_what_it_can_mean(self) -> None:
+        local = {tool["name"]: tool for tool in catalog.listed("local")}
+        hosted = {tool["name"]: tool for tool in catalog.listed("hosted")}
+        self.assertEqual(list(local), ["cad_inspect", "cad_snapshot", "cad_export", "cad_dfm"])
+        self.assertEqual(list(hosted), list(local))
+        # Locally a tool writes a file of the computer's; hosted, nothing of the computer's is named.
+        self.assertEqual(local["cad_export"]["inputSchema"]["required"], ["source", "dst"])
+        self.assertEqual(hosted["cad_export"]["inputSchema"]["required"], ["source", "format"])
+        self.assertEqual(hosted["cad_export"]["inputSchema"]["properties"]["format"]["enum"],
+                         ["step", "glb", "stl", "3mf", "dxf", "xbf"])
+        for name, tool in hosted.items():
+            properties = set(tool["inputSchema"]["properties"])
+            self.assertFalse(properties & {"dst", "out", "as", "packages", "urdf", "printer"}, name)
+            self.assertTrue(tool["annotations"]["readOnlyHint"], name)
+        self.assertFalse(local["cad_export"]["annotations"]["readOnlyHint"])
+        self.assertTrue(local["cad_inspect"]["annotations"]["readOnlyHint"])
+
+
+class CadMcpListsTheCatalogue(unittest.TestCase):
+    def test_the_codex_app_is_listed_the_verb_tools_as_the_catalogue_gives_them(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            server = session(Path(folder) / "state")
+            server.handle("initialize", initialize_params(CODEX), None)
+            tools = server.handle("tools/list", {}, None)["tools"]
+        verbs = [tool for tool in tools if tool["name"] in {"cad_inspect", "cad_snapshot", "cad_export", "cad_dfm"}]
+        self.assertEqual(verbs, catalog.listed("local"))
+        # The tools 0.11.10 removed are back, and answer as tools; the two 0.12 removed are still removed.
+        self.assertEqual(sorted(_REMOVED_TOOLS), ["cad_screenshot", "cad_view"])
+        self.assertFalse({"cad_view", "cad_screenshot"} & {tool["name"] for tool in tools})
+
+    def test_a_commands_refusal_is_counted_by_the_reason_the_command_named(self) -> None:
+        from cad._cli.errors import REASONS
+        from cad._mcp.server import _VERB_FAILURES
+        from cad._telemetry.recorder import FAILURES
+
+        self.assertLessEqual(set(_VERB_FAILURES), set(REASONS))
+        self.assertLessEqual(set(_VERB_FAILURES.values()), FAILURES)
+
+    def test_a_relative_source_or_dst_is_refused_before_anything_runs(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            server = session(Path(folder) / "state")
+            server.handle("initialize", initialize_params(CODEX), None)
+            context = RequestContext(1, {"threadId": "t"})
+            for arguments in ({"source": "part.stl", "dst": "/out.glb"}, {"source": "/part.stl", "dst": "out.glb"}):
+                with self.subTest(arguments=arguments):
+                    answered = server.handle("tools/call", {"name": "cad_export", "arguments": arguments}, context)
+                    self.assertTrue(answered["isError"])
+                    self.assertIn("is not an absolute path", answered["content"][0]["text"])
+                    self.assertNotIn("structuredContent", answered)
+
+
+if __name__ == "__main__":
+    unittest.main()

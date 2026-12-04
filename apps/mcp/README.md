@@ -102,14 +102,15 @@ presentation on any client, to test the page's tabs outside Codex, or no tools.
 <declared>; launcher: <host>)`, and `a view called back: <app> shows CAD views` at its first call back. The
 log is the viewer service's (`cad server start --foreground`, the kept spelling, shows it in a terminal; a started viewer writes it to its log file).
 
-No tool exports, inspects, draws a picture or reads a view for the agent: those are the `cad` command's, which the
-agent runs in its shell (`cad export model.xbf model.step`, `cad inspect model.xbf`, `cad snapshot
-model.xbf out.png`, a model by its `.xbf` and any other file by its path), and every presentation's instructions say so
-at initialize, an app offered no tools among them. What the person means comes with their message: the references
-they copy from the view or send with Quick Edit, which `cad inspect model.xbf '<ref>'` reads. The three tools
-0.11.10 removed (`cad_export`, `cad_snapshot`, `cad_inspect`) and the two 0.12 removed (`cad_view`, which said what a
-view showed and had selected, and `cad_screenshot`, its picture) are never listed, but a call by one of those
-names, from a session that still lists it, answers with the `cad` command that replaced it. No tool builds
+Beside its tabs, the Codex app's agent has the verb tools, `cad_inspect`, `cad_snapshot`, `cad_export` and `cad_dfm`:
+each runs its `cad` command with `--json` and answers that command's JSON, its arguments read off the command's parser
+([the CAD app's stdio side](../../docs/design/mcp.md)). An app offered no tools is told the commands, which its agent
+runs in its shell (`cad export model.xbf model.step`, `cad inspect model.xbf`, `cad snapshot model.xbf out.png`, a
+model by its `.xbf` and any other file by its path). No tool reads a view for the agent: what the person means comes
+with their message, the references they copy from the view or send with Quick Edit, which `cad_inspect` or `cad
+inspect model.xbf '<ref>'` reads. The two tools 0.12 removed (`cad_view`, which said what a view showed and had
+selected, and `cad_screenshot`, its picture) are never listed, but a call by either name, from a session that still
+lists it, answers with the `cad` command that replaced it. No tool builds
 source text: to build a shape, wrap the shape in a decorated function and run its script. The web
 viewer's Export is a browser download; this page has no Export, having no HTTP origin to download from.
 

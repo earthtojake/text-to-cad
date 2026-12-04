@@ -19,7 +19,9 @@ CAD view is verified. Every other app is offered none, and shows a model the way
 
 - *Tabs* (the Codex app). The host presents CAD as a sidebar page, a tab per thread and a file handler. The
   agent opens a tab once (``cad_open``) and then drives it (``cad_show``). Codex starts one ``cad mcp`` and MCP
-  session per thread, so a call that names no view reaches the thread's own tab.
+  session per thread, so a call that names no view reaches the thread's own tab. Beside them the agent has the verb
+  tools (``cad_inspect``, ``cad_snapshot``, ``cad_export``, ``cad_dfm``: ``catalog.py``), each its ``cad`` command
+  run with ``--json`` in a process of its own (``_verb``), which needs no view.
 - *No tools* (``text``): every other app, whatever it declares (Cursor, the Claude apps, Gemini CLI, ...), and
   Codex launched by a program that shows no views (``codex exec``, its terminal UI). Such an app shows a model
   with the link ``cad viewer`` prints.
@@ -47,6 +49,7 @@ import json
 import logging
 import os
 import secrets
+import subprocess
 import sys
 import threading
 import time
@@ -58,6 +61,7 @@ from cad.registry import DOCUMENT_TYPES
 from cad._viewer.scanner import VIEWER_EXTENSIONS
 
 from . import host
+from .catalog import listed
 from .protocol import INVALID_PARAMS, METHOD_NOT_FOUND, RequestContext, RpcError
 from .ui import MIME, RESOURCE_META, AppPage
 from .views import ViewRegistry
@@ -88,17 +92,22 @@ _OPENED_WITHIN = 60.0
 # came (its process gone mid-open) is ever let go, oldest first.
 _ASKED_KEPT = 16
 
-# What no tool does: the `cad` command's, which every host's agent runs in its shell.
+# What a session offered no tools runs instead: the `cad` command, which every host's agent runs in its shell.
 COMMANDS = ("To export a model, inspect it or snapshot it for yourself, run `cad export model.xbf model.step`, "
             "`cad inspect model.xbf` or `cad snapshot model.xbf out.png` in a shell, with the model's .xbf or any "
             "CAD file's path (`cad inspect part.step`).")
+# The verb tools (``catalog.py``), each its command run with --json.
+VERBS = ("To read a model, draw it into a PNG, write it in another format or check that it can be made, call "
+         "cad_inspect, cad_snapshot, cad_export or cad_dfm with the absolute path of its .xbf or of any CAD file: each "
+         "runs the `cad` command of its name with --json and answers that command's JSON, so `cad <verb> --help` "
+         "says what each takes.")
 
 INSTRUCTIONS = (
     f"CAD shows local CAD models ({FORMATS}) in a viewer tab beside the chat. "
     "To show a model, call cad_show with the absolute path of its .xbf (running its script writes it) or of any CAD "
     "file: it switches an open viewer and never opens a tab. "
     "Only when cad_show reports no open viewer, call cad_open, once. "
-    "Viewers follow every rebuild of a model and every save of a file, so never reopen after a rebuild. " + COMMANDS
+    "Viewers follow every rebuild of a model and every save of a file, so never reopen after a rebuild. " + VERBS
 )
 
 # What a page opened in the person's browser does after it opens, true of a document and of a file alike.
@@ -134,12 +143,31 @@ class ToolFailed(Exception):
     """A tool call that fails the way its caller should read: as the tool's result. ``reason`` is why, in
     telemetry's words (``cad._telemetry.recorder.FAILURES``), named where it is raised: never read from the message."""
 
-    def __init__(self, message: str, reason: str, *, refused: str | None = None) -> None:
+    def __init__(self, message: str, reason: str, *, refused: str | None = None,
+                 structured: dict[str, Any] | None = None) -> None:
         super().__init__(message)
         self.reason = reason
         # A page's call refused for its capability (``_app_only``): ``capability`` where it carried none or
         # another's, ``stale`` where it carried a past session's. The page reads it, never the words.
         self.refused = refused
+        # A verb tool's command's own refusal, its JSON as the command said it (``CommandRefused``).
+        self.structured = structured
+
+
+# A verb tool's command's refusal (``cad._cli.errors.REASONS``) as its call's failure is counted
+# (``cad._telemetry.recorder.FAILURES``): the caller's input, a file that is not there or of a type the verb does
+# not take, the viewer not reached, cad's own mistake (which the command reported itself); else the work's.
+_VERB_FAILURES = {"usage": "bad_request", "invalid_argument": "bad_request", "confirmation_required": "bad_request",
+                  "not_found": "no_file", "wrong_type": "not_cad", "not_running": "no_viewer",
+                  "other_release": "no_viewer", "engine_unavailable": "no_viewer", "internal_error": "bug"}
+
+
+class CommandRefused(ToolFailed):
+    """A verb tool's command's own refusal (``_verb``): what it printed, and its JSON (``answer``, its failure contract's
+    ``{"ok": false, "error", "reason"}``), counted by the reason the command named (``_VERB_FAILURES``)."""
+
+    def __init__(self, said: str, answer: dict[str, Any]) -> None:
+        super().__init__(said, _VERB_FAILURES.get(answer["reason"], "other"), structured=answer)
 
 
 def _object(properties: dict[str, Any] | None = None, required: list[str] | None = None) -> dict[str, Any]:
@@ -211,17 +239,9 @@ def _attention_block(lines: list[str]) -> str:
 
 # The tools a release removed, each answered by name with what does its work now: a session opened before the update
 # still lists them, and its agent reads this, not a bare "unknown tool". Never listed (``tools``); counted as any call
-# naming no tool of cad's (``_refused``). 0.11.10's go at the next minor release, 0.12's at the one after.
+# naming no tool of cad's (``_refused``). They go at the next minor release. (0.11.10 removed cad_export,
+# cad_snapshot and cad_inspect; 0.12 has them again, each its command run with --json: ``catalog.py``.)
 _REMOVED_TOOLS = {
-    "cad_export": "The cad_export tool was removed in cad 0.11.10. Export with the cad command instead: "
-                  "`cad export <file> <out>` for a CAD file, a model by its .xbf, its format by <out>'s suffix; "
-                  "`cad export --help` gives the details.",
-    "cad_snapshot": "The cad_snapshot tool was removed in cad 0.11.10. Draw a PNG with the cad command instead: "
-                    "`cad snapshot <file> <out.png>` for a CAD file, a model by its .xbf, or `cad snapshot --job "
-                    "<packet>` for a Quick Edit packet; `cad snapshot --help` gives the details.",
-    "cad_inspect": "The cad_inspect tool was removed in cad 0.11.10. Inspect with the cad command instead: "
-                   "`cad inspect <file> [ref]` for a CAD file, a model by its .xbf; `cad inspect --help` gives the "
-                   "details.",
     "cad_view": "The cad_view tool was removed in cad 0.12. What the user means comes with their message: the "
                 "references they copy from the viewer or send with Quick Edit. Read one with the cad command: "
                 "`cad inspect <file> <ref>`; `cad inspect --help` gives the details.",
@@ -477,6 +497,7 @@ class Server:
              "description": ("Show a model in the CAD viewer already open in this thread, switching it if another model "
                              "is showing. Never opens a tab. Reports whether a viewer took it; if none is open, call cad_open."),
              "inputSchema": _object({"source": _SOURCE, "view": _VIEW}, ["source"])},
+            *listed("local"),
             *self._page_tools(),
         ]
 
@@ -551,7 +572,9 @@ class Server:
             return result
         except ToolFailed as failure:
             reason = failure.reason
-            return _text(str(failure), {"refused": failure.refused} if failure.refused else None, error=True)
+            structured = failure.structured if failure.structured is not None else (
+                {"refused": failure.refused} if failure.refused else None)
+            return _text(str(failure), structured, error=True)
         except Exception as error:
             from cad._engine.serve import KernelProcessesUnavailable
 
@@ -913,6 +936,65 @@ class Server:
         if asked is not None:
             result["_meta"] = {OPEN: asked}
         return result
+
+    # the verb tools -------------------------------------------------------------
+
+    def _tool_cad_inspect(self, arguments, context):
+        return self._verb("cad_inspect", arguments)
+
+    def _tool_cad_snapshot(self, arguments, context):
+        return self._verb("cad_snapshot", arguments)
+
+    def _tool_cad_export(self, arguments, context):
+        return self._verb("cad_export", arguments)
+
+    def _tool_cad_dfm(self, arguments, context):
+        return self._verb("cad_dfm", arguments)
+
+    def _verb(self, name: str, arguments: dict[str, Any]) -> dict[str, Any]:
+        """A verb tool's call (``catalog.py``): its ``cad`` command run with ``--json``, as the agent's shell would run
+        it, in a process of its own, from the agent's folder (``caller.start``, where any other path an option names
+        is read from), and answered with what it printed -- its JSON as the result's structured content, and as its
+        text. A refusal of the command's own (``{"ok": false, "error", "reason"}``, its failure contract) is an
+        error result with that JSON. The source and the file it writes are named by absolute path, as every tool of
+        this server names a model; a document id or a share's link is the command's to read."""
+        from cad._cli.errors import REASONS
+        from cad._engine.ids import is_id
+
+        from .catalog import Refused, command_line
+
+        given = dict(arguments)
+        for key in ("source", "dst"):
+            value = given.get(key)
+            if not isinstance(value, str) or (key == "source" and (is_id(value.partition("#")[0])
+                                                                    or value.startswith(("http://", "https://")))):
+                continue
+            path = local_path(value)
+            if not os.path.isabs(path):
+                raise ToolFailed(f"{name}: {key} {value} is not an absolute path: name it by its absolute "
+                                 f"path{no_drive(path)}.", "relative_path")
+            given[key] = path
+        try:
+            words = command_line(name, given)
+        except Refused as refused:
+            raise ToolFailed(str(refused), "bad_request") from None
+        from cad._state.places import windowless
+
+        folder = self.caller.start if isinstance(self.caller.start, str) and os.path.isdir(self.caller.start) else None
+        done = subprocess.run([sys.executable, "-P", "-m", "cad._cli", *words], cwd=folder, stdin=subprocess.DEVNULL,
+                              capture_output=True, check=False, **windowless())
+        said = done.stdout.decode("utf-8", "replace").strip()
+        try:
+            answer = json.loads(said)
+        except ValueError:
+            answer = None
+        if not isinstance(answer, dict):
+            told = done.stderr.decode("utf-8", "replace").strip().splitlines()[-20:]
+            raise ToolFailed(f"cad {words[0]} answered no JSON (exit {done.returncode})"
+                             + (":\n" + "\n".join(told) if told else "."), "bug")
+        if answer.get("ok") is False and isinstance(answer.get("error"), str) and answer.get("reason") in REASONS:
+            raise CommandRefused(said, answer)
+        return _text(said, answer)
 
     # the page's tools -----------------------------------------------------------
 

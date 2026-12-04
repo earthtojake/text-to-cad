@@ -21,7 +21,8 @@ CODEX = {"protocolVersion": "2025-06-18", "clientInfo": {"name": "codex-mcp-clie
          "capabilities": {"extensions": {"io.modelcontextprotocol/ui": {"mimeTypes": ["text/html;profile=mcp-app"]}}}}
 CODEX_APP = {"host": "codex app-server", "renders": True}
 STL = b"solid t\nfacet normal 0 0 1\nouter loop\nvertex 0 0 0\nvertex 1 0 0\nvertex 0 1 0\nendloop\nendfacet\nendsolid t\n"
-TOOLS = ["cad_home", "cad_tab", "cad_file", "cad_open", "cad_show", "cad_sync", "cad_http"]
+TOOLS = ["cad_home", "cad_tab", "cad_file", "cad_open", "cad_show", "cad_inspect", "cad_snapshot", "cad_export", "cad_dfm",
+         "cad_sync", "cad_http"]
 
 
 class Analytics:

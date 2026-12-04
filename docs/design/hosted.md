@@ -275,6 +275,8 @@ keychain in memory.
 - The documents' and shares' pages (`/d/<id>`, `/s/<id>`), and `POST /v1/clone`.
 - The machine: its image and runner, the `Account` object's queue, lease and meters, builds, reads (`inspect`,
   `snapshot`, `dfm`, `export`) and export links.
-- The MCP server on `mcp.cad.fun`, its tools generated from the commands' parsers, tasks for long builds.
+- The MCP server on `mcp.cad.fun` and tasks for long builds. Its verb tools' catalogue is made: read off the
+  commands' parsers, the one `cad mcp` lists its own from ([mcp.md](mcp.md)), each argument marked with the servers
+  that offer it, in the copy the Worker will import (`src/mcp/tools.generated.json`).
 - The end-to-end run under `wrangler dev`, and the deploy
   workflow.

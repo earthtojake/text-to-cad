@@ -8,7 +8,7 @@
     "listChanged": false
    }
   },
-  "instructions": "CAD shows local CAD models (XBF, STEP, STL, GLB, 3MF, DXF, URDF, SRDF, KiCad PCB, KiCad schematic) in a viewer tab beside the chat. To show a model, call cad_show with the absolute path of its .xbf (running its script writes it) or of any CAD file: it switches an open viewer and never opens a tab. Only when cad_show reports no open viewer, call cad_open, once. Viewers follow every rebuild of a model and every save of a file, so never reopen after a rebuild. To export a model, inspect it or snapshot it for yourself, run `cad export model.xbf model.step`, `cad inspect model.xbf` or `cad snapshot model.xbf out.png` in a shell, with the model's .xbf or any CAD file's path (`cad inspect part.step`).",
+  "instructions": "CAD shows local CAD models (XBF, STEP, STL, GLB, 3MF, DXF, URDF, SRDF, KiCad PCB, KiCad schematic) in a viewer tab beside the chat. To show a model, call cad_show with the absolute path of its .xbf (running its script writes it) or of any CAD file: it switches an open viewer and never opens a tab. Only when cad_show reports no open viewer, call cad_open, once. Viewers follow every rebuild of a model and every save of a file, so never reopen after a rebuild. To read a model, draw it into a PNG, write it in another format or check that it can be made, call cad_inspect, cad_snapshot, cad_export or cad_dfm with the absolute path of its .xbf or of any CAD file: each runs the `cad` command of its name with --json and answers that command's JSON, so `cad <verb> --help` says what each takes.",
   "protocolVersion": "2025-06-18",
   "serverInfo": {
    "icons": [
@@ -526,6 +526,22 @@
    },
    "name": "cad_show",
    "title": "Show in CAD"
+  },
+  {
+   "catalogue": "local",
+   "name": "cad_inspect"
+  },
+  {
+   "catalogue": "local",
+   "name": "cad_snapshot"
+  },
+  {
+   "catalogue": "local",
+   "name": "cad_export"
+  },
+  {
+   "catalogue": "local",
+   "name": "cad_dfm"
   },
   {
    "_meta": {

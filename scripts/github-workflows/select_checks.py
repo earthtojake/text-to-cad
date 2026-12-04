@@ -219,6 +219,9 @@ RULES: tuple[Rule, ...] = (
     # the earlier share links that service's Worker writes, its zips held to that Worker's.
     Rule(("apps/hosted/**", "scripts/test/test-hosted.sh", "apps/share/src/share-names.json",
           "apps/share/src/worker.mjs"), select(flags=["hosted"])),
+    # ...and its copy of the verb tools' catalogue, held to the commands' parsers by the catalogue's own test.
+    Rule(("apps/hosted/src/mcp/tools.generated.json",),
+         select(packages=[f"{PACKAGES_SUITE}/cad/mcp/test_catalog.py"])),
     # ...but viewer-e2e's share gate opens a share from the Worker itself, through its local runner.
     Rule(("apps/share/src/worker.mjs", "apps/share/src/local.mjs", "apps/share/serve.mjs"), select(flags=["web_viewer"])),
     # js-core, beside docs: check-dependencies.mjs walks every app's source, and the web and mcp
@@ -286,6 +289,8 @@ RULES: tuple[Rule, ...] = (
     Rule((f"{POLICY_SUITE}/**",), _test_file(POLICY_SUITE, whole=POLICY_SUITE)),
     Rule((f"{SKILL_SUITES}/**",), _test_file(SKILL_SUITES)),
     Rule(("tests/browser/**",), select(flags=["web_viewer"])),
+    # The verb tools' exchanges, as data: `cad mcp` answers them in the packages' suite.
+    Rule(("tests/mcp/**",), select(packages=[f"{PACKAGES_SUITE}/cad/mcp/stdio/test_verbs.py"])),
 
     # The runners, and what each one feeds.
     Rule(("scripts/test/test-python.sh",), select(packages=[PACKAGES_SUITE], skills=[SKILL_SUITES])),
