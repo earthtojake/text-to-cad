@@ -1,6 +1,6 @@
-// topology.cpp: a part's faces, edges and vertices and what the kernel measures of each (mesh.Topology), how a pick
-// grows (Topology.groups), the part as a whole (mesh.measured), the checker's verdict (mesh.check), edge classes
-// (mesh.edge_class) and boxes (kernel/bounds.py).
+// topology.cpp: a part's faces, edges and vertices and what the kernel measures of each (mesh.Topology), the part as
+// a whole (mesh.measured), the checker's verdict (mesh.check), edge classes (mesh.edge_class) and boxes
+// (kernel/bounds.py).
 #include <algorithm>
 #include <cmath>
 #include <map>
@@ -207,36 +207,6 @@ void add_unique(std::vector<std::string>& list, const std::string& text) {
   if (std::find(list.begin(), list.end(), text) == list.end()) list.push_back(text);
 }
 
-// mesh._unit
-bool unit(double x, double y, double z, double out[3]) {
-  double size = std::sqrt(0.0 + x * x + y * y + z * z);
-  if (size < 1e-12) return false;
-  out[0] = x / size;
-  out[1] = y / size;
-  out[2] = z / size;
-  return true;
-}
-
-int root(std::map<int, int>& table, int item) {
-  while (table[item] != item) {
-    table[item] = table[table[item]];
-    item = table[item];
-  }
-  return item;
-}
-
-void named(Json& out, std::map<int, int>& table) {
-  std::map<int, int> smallest;
-  for (auto& [item, _] : table) {
-    int top = root(table, item);
-    auto found = smallest.find(top);
-    smallest[top] = found == smallest.end() ? item : std::min(found->second, item);
-  }
-  out.open();
-  for (auto& [item, _] : table) out.key(item).integer(smallest[root(table, item)]);
-  out.close();
-}
-
 }  // namespace
 
 std::vector<TopoDS_Face> unique_faces(const NCollection_List<TopoDS_Shape>& owners) {
@@ -303,7 +273,7 @@ Topology::Topology(const std::string& data) {
   });
 }
 
-// The regularity encoded on the part and its edges' faces mapped, once (edge(), and groups() under CAD_SHARED_PART).
+// The regularity encoded on the part and its edges' faces mapped, once (edge()).
 void Topology::encode() {
   if (encoded) return;
   CAD_TIMED(edge_encode, BRepLib::EncodeRegularity(shape, 1e-3));  // as the mesher classes edges
@@ -418,131 +388,6 @@ void Topology::vertex(Json& out, int ordinal) {
   out.key("tolerance").num(BRep_Tool::Tolerance(vertex)).close();
 }
 
-void Topology::groups(Json& out) {
-  static const double CHAIN_ALIGNMENT_COS = -std::cos(3.0 * (3.141592653589793 / 180.0));
-  CAD_SCOPE(groups_chains);
-#if defined(CAD_SHARED_PART)
-  encode();  // the edges' facts encoded and mapped it already: once is enough
-  const AncestorMap& owners_of = ancestors;
-#else
-  CAD_TIMED(groups_encode, BRepLib::EncodeRegularity(shape, 1e-3));
-  AncestorMap owners_of;
-  CAD_TIMED(groups_ancestors, TopExp::MapShapesAndAncestors(shape, TopAbs_EDGE, TopAbs_FACE, owners_of));
-#endif
-  // Each face's solid (the first that holds it): neither grouping crosses solids.
-  std::map<int, int> solid_of;
-  CAD_TIMED(groups_solids, {
-    const ShapeMap& solids = solid_map();
-    for (int at = 1; at <= solids.Extent(); ++at) {
-      ShapeMap held;
-      TopExp::MapShapes(solids.FindKey(at), TopAbs_FACE, held);
-      for (int i = 1; i <= held.Extent(); ++i) solid_of.emplace(faces.FindIndex(held.FindKey(i)), at);
-    }
-  });
-  auto solid = [&](int face) -> std::optional<int> {
-    auto found = solid_of.find(face);
-    return found == solid_of.end() ? std::nullopt : std::optional<int>(found->second);
-  };
-  std::map<int, int> parent;
-  for (int ordinal = 1; ordinal <= faces.Extent(); ++ordinal) parent[ordinal] = ordinal;
-
-  std::map<int, std::set<int>> edge_faces;
-  std::vector<int> tangent_order;  // the edges with tangents, in ordinal order
-  std::map<int, std::array<std::array<double, 3>, 2>> tangents;
-  std::map<int, std::array<int, 2>> ends;
-  {
-  CAD_SCOPE(groups_edges);
-  for (int ordinal = 1; ordinal <= edges.Extent(); ++ordinal) {
-    const TopoDS_Edge edge = TopoDS::Edge(edges.FindKey(ordinal));
-    int at = owners_of.FindIndex(edge);
-    std::vector<TopoDS_Face> owners;
-    if (at) owners = unique_faces(owners_of.FindFromIndex(at));
-    std::set<int>& mine = edge_faces[ordinal];
-    for (const TopoDS_Face& face : owners) mine.insert(faces.FindIndex(face));
-    if (BRep_Tool::Degenerated(edge)) continue;
-    if (owners.size() == 2 && edge_class(edge, owners) == TANGENT) {
-      int one = *mine.begin(), two = *mine.rbegin();
-      if (solid(one) == solid(two)) parent[root(parent, one)] = root(parent, two);
-    }
-    TopoDS_Vertex first = TopExp::FirstVertex(edge, false), last = TopExp::LastVertex(edge, false);
-    if (first.IsNull() || last.IsNull()) continue;
-    ends[ordinal] = {vertices.FindIndex(first), vertices.FindIndex(last)};
-    if (ends[ordinal][0] == ends[ordinal][1]) continue;
-    double into_first[3], into_last[3];
-    bool ok_first, ok_last;
-    try {
-      BRepAdaptor_Curve curve(edge);
-      gp_Pnt point;
-      gp_Vec vector;
-      curve.D1(curve.FirstParameter(), point, vector);
-      ok_first = unit(vector.X(), vector.Y(), vector.Z(), into_first);
-      curve.D1(curve.LastParameter(), point, vector);
-      ok_last = unit(-vector.X(), -vector.Y(), -vector.Z(), into_last);
-    } catch (const Standard_Failure&) {
-      continue;  // an edge with no tangent is in no chain
-    } catch (const std::exception&) {
-      continue;
-    }
-    if (ok_first && ok_last) {
-      tangents[ordinal] = {{{into_first[0], into_first[1], into_first[2]}, {into_last[0], into_last[1], into_last[2]}}};
-      tangent_order.push_back(ordinal);
-    }
-  }
-  }
-
-  std::map<int, std::vector<std::pair<int, int>>> at_vertex;
-  for (int ordinal : tangent_order)
-    for (int end = 0; end < 2; ++end) at_vertex[ends[ordinal][end]].push_back({ordinal, end});
-  std::map<int, int> solid_of_edge;
-  for (auto& [ordinal, owners] : edge_faces) {
-    int least = 0;
-    bool any = false;
-    for (int face : owners) {
-      auto s = solid(face);
-      int value = s ? *s : 0;
-      least = any ? std::min(least, value) : value;
-      any = true;
-    }
-    solid_of_edge[ordinal] = least;
-  }
-  auto shares_face = [&](int a, int b) {
-    for (int face : edge_faces[a])
-      if (edge_faces[b].count(face)) return true;
-    return false;
-  };
-  std::map<std::pair<int, int>, std::pair<int, int>> choice;
-  for (auto& [vertex, here] : at_vertex) {
-    for (auto [ordinal, end] : here) {
-      std::vector<std::pair<int, int>> candidates;
-      for (auto [other, other_end] : here)
-        if (other != ordinal && solid_of_edge[other] == solid_of_edge[ordinal] && shares_face(other, ordinal))
-          candidates.push_back({other, other_end});
-      if (candidates.size() > 1) {
-        const auto& direction = tangents[ordinal][end];
-        std::vector<std::pair<int, int>> aligned;
-        for (auto [other, other_end] : candidates) {
-          const auto& t = tangents[other][other_end];
-          double dot = 0.0 + direction[0] * t[0] + direction[1] * t[1] + direction[2] * t[2];
-          if (dot < CHAIN_ALIGNMENT_COS) aligned.push_back({other, other_end});
-        }
-        candidates = aligned;
-      }
-      if (candidates.size() == 1) choice[{ordinal, end}] = candidates[0];
-    }
-  }
-  std::map<int, int> chains;
-  for (int ordinal : tangent_order) chains[ordinal] = ordinal;
-  for (auto& [here, there] : choice) {
-    auto back = choice.find(there);
-    if (back != choice.end() && back->second == here) chains[root(chains, here.first)] = root(chains, there.first);
-  }
-  out.open().key("faces");
-  named(out, parent);
-  out.key("edges");
-  named(out, chains);
-  out.close();
-}
-
 void Topology::elements(Json& out, const std::set<int>& unmeshed) {
   out.open().key("faces").open();
   for (int ordinal = 1; ordinal <= faces.Extent(); ++ordinal) {
@@ -556,9 +401,7 @@ void Topology::elements(Json& out, const std::set<int>& unmeshed) {
   for (int ordinal = 1; ordinal <= edges.Extent(); ++ordinal) edge(out.key(ordinal), ordinal);
   out.close().key("vertices").open();
   for (int ordinal = 1; ordinal <= vertices.Extent(); ++ordinal) vertex(out.key(ordinal), ordinal);
-  out.close().key("groups");
-  groups(out);
-  out.close();
+  out.close().close();
 }
 
 // A face's box, once per topology (the part's box is their union under CAD_UNION_BOX).

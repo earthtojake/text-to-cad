@@ -4,7 +4,7 @@
 //   node tools/dump.mjs [--wasm dist/libcad.wasm] [--picks 100] [--exports] OUT_DIR FILE.xbf|FILE.step [...]
 //
 // Per document, in OUT_DIR/<file stem>/: structure.json, timing.json, parts/<index>/{key, shape.bin, mesh.xbm,
-// unmeshed.json, elements.json, groups.json, measure.json}, and with --exports exports/{step,stl,threemf,glb}. Parts
+// unmeshed.json, elements.json, measure.json}, and with --exports exports/{step,stl,threemf,glb}. Parts
 // sharing a key hold the same files. Each part's shape bytes are opened by themselves too (cad_open_shape) and must
 // answer what the document's part does, byte for byte (it exits 1 where one differs), as tools/smoke.py holds the
 // native build's. timing.json: seconds per stage (compile and instantiate, open, structure, then shape bytes,
@@ -69,7 +69,7 @@ for (const file of files) {
   const stages = { shape_bytes_s: 0, mesh_s: 0, elements_s: 0, measure_s: 0 };
   const done = new Map();
   const counts = [];
-  const names = ["shape.bin", "mesh.xbm", "unmeshed.json", "elements.json", "groups.json", "measure.json"];
+  const names = ["shape.bin", "mesh.xbm", "unmeshed.json", "elements.json", "measure.json"];
   for (const { index, key } of prototypes) {
     const folder = join(out, "parts", String(index));
     mkdirSync(folder, { recursive: true });
@@ -85,13 +85,12 @@ for (const file of files) {
       stages[stage] += (performance.now() - t) / 1000;
       writeFileSync(join(folder, name), body);
     }
-    writeFileSync(join(folder, "groups.json"), doc.groupsBytes(index));
     writeFileSync(join(folder, "unmeshed.json"), doc.unmeshedBytes(index));
     const part = core.openShape(doc.shapeBytes(index));
     try {
       const same = (a, b) => Buffer.from(a).equals(Buffer.from(b));
       for (const [call, name] of [["shapeBytes", "shape.bin"], ["mesh", "mesh.xbm"], ["unmeshedBytes", "unmeshed.json"],
-        ["elementsBytes", "elements.json"], ["groupsBytes", "groups.json"], ["measureBytes", "measure.json"]]) {
+        ["elementsBytes", "elements.json"], ["measureBytes", "measure.json"]]) {
         if (!same(part[call](0), readFileSync(join(folder, name)))) {
           throw new Error(`part ${index}'s shape bytes opened alone answer ${call} otherwise than the document`);
         }

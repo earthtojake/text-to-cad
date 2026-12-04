@@ -7,7 +7,7 @@
  * packages/cad/src/cad/_engine/mesh.py (shape bytes, meshing, the XBM2 buffer), mesh_format.py (the buffer's layout),
  * document.py (reading an .xbf: parts, keys, names, placements), kernel/bounds.py (boxes), and, of what cad's
  * processes that read a kernel file now ask the native library, the Python it replaced, kept in bench/ (reference.py's
- * reads, facts.py's element facts, groups and measures). It runs in a page (a Worker) and in those processes: a
+ * reads, facts.py's element facts and measures). It runs in a page (a Worker) and in those processes: a
  * document's reader, a command that reads a file itself.
  *
  * Memory. The host hands the core bytes in a buffer it takes with cad_alloc and gives back with cad_free. Every
@@ -84,7 +84,7 @@ CAD_API int32_t cad_open_xbf(const uint8_t *data, uint32_t size, const char *ste
 CAD_API int32_t cad_open_step(const uint8_t *data, uint32_t size, const char *stem, uint32_t stem_len);
 /* A part's shape bytes (what cad_shape_bytes answers) opened by themselves, as cad's engine hands a part to a
  * process of its own: a handle > 0, or 0, of one part, index 0, whose shape bytes are the bytes as given. It answers
- * cad_shape_bytes, cad_mesh, cad_unmeshed, cad_fact, cad_groups, cad_elements and cad_measure; it has no structure and no
+ * cad_shape_bytes, cad_mesh, cad_unmeshed, cad_fact, cad_elements and cad_measure; it has no structure and no
  * exports, which it refuses. */
 CAD_API int32_t cad_open_shape(const uint8_t *data, uint32_t size);
 /* The canonical form of a part's shape bytes (BinTools format 4, as cad_shape_bytes answers them; README.md, "The
@@ -181,9 +181,6 @@ CAD_API int32_t cad_give_mesh(int32_t doc, int32_t part, const uint8_t *data, ui
 
 /* One element's facts, JSON: mesh.Topology(bytes).face/edge/vertex(ordinal). What a pick asks. */
 CAD_API uint8_t *cad_fact(int32_t doc, int32_t part, int32_t kind, int32_t ordinal, uint32_t *out_len);
-
-/* A part's groups, JSON: mesh.Topology(bytes).groups() (each face's tangent group, each edge's chain). */
-CAD_API uint8_t *cad_groups(int32_t doc, int32_t part, uint32_t *out_len);
 
 /* A part's whole table, JSON: mesh.Topology(bytes).elements(), its faces the mesh leaves without triangles marked
  * (the part is meshed for it where it is not). What a view bundle holds; a page asks per pick. */

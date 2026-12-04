@@ -96,7 +96,6 @@ struct Topology {
   void face(Json& out, int ordinal, bool checked = true);  // a pick's face says its checker's verdict
   void edge(Json& out, int ordinal);
   void vertex(Json& out, int ordinal);
-  void groups(Json& out);
   // The whole table; under CAD_CHECK_UNMESHED a face says its verdict only if its mesh left it without triangles.
   void elements(Json& out, const std::set<int>& unmeshed);
 };

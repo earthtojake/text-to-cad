@@ -22,10 +22,9 @@ namespace cad::profile {
   X(face_gprop) X(face_gprop_freeform) X(face_adaptor) X(box_scan) X(box_analytic) X(box_analytic_torus) X(box_plain) X(box_support_setup) X(box_support_distance) \
   X(check_analyzer) X(check_probed)                                                                                    \
   X(edge_encode) X(edge_ancestors) X(edge_owners) X(edge_class) X(edge_gprop) X(edge_curve) X(edge_ends) X(vertex)    \
-  X(groups_encode) X(groups_ancestors) X(groups_solids) X(groups_edges) X(groups_chains)                              \
   X(measure_solids) X(measure_volume)                                                                                  \
   X(mesh_deflection) X(mesh_brepmesh) X(mesh_extract) X(mesh_assemble)                                                 \
-  X(elements_rest) X(groups_rest) X(measure_rest) X(mesh_rest) X(fact_rest) X(open_rest)
+  X(elements_rest) X(measure_rest) X(mesh_rest) X(fact_rest) X(open_rest)
 
 enum Id {
 #define CAD_ID(name) name,

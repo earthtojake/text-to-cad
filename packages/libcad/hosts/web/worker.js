@@ -25,9 +25,9 @@
 //          goes by where its file names none; format "step" for a STEP's bytes, "dxf" for a DXF's, a drawing that
 //          answers drawing alone; "stl", "3mf" or "glb" for a mesh file's, held as it is and answering exportBytes
 //          alone, written by cad_convert_mesh, `stem` its file's name). Refused while a document is open here.
-//   structureBytes|shapeBytes|mesh|groupsBytes|elementsBytes|measureBytes  { part } -> Uint8Array
+//   structureBytes|shapeBytes|mesh|elementsBytes|measureBytes  { part } -> Uint8Array
 //   factBytes { part, kind, ordinal } -> Uint8Array
-//   structure|groups|elements|measure|fact -> parsed JSON (same args as the *Bytes forms)
+//   structure|elements|measure|fact -> parsed JSON (same args as the *Bytes forms)
 //   exportBytes { format, release? }     -> Uint8Array: the document as a file (format: step, stl, threemf, glb; xbf
 //                                           for a STEP's, its writer record naming `release`); a mesh file's, it
 //                                           as another of the three mesh kinds (stl, threemf, glb)
@@ -48,8 +48,8 @@ let budget = 0;
 let core = null;
 let doc = null;
 
-const BINARY = new Set(["exportBytes", "structureBytes", "shapeBytes", "mesh", "groupsBytes", "elementsBytes", "measureBytes", "factBytes", "drawingBytes"]);
-const JSONOPS = new Set(["structure", "groups", "elements", "measure", "fact", "drawing"]);
+const BINARY = new Set(["exportBytes", "structureBytes", "shapeBytes", "mesh", "elementsBytes", "measureBytes", "factBytes", "drawingBytes"]);
+const JSONOPS = new Set(["structure", "elements", "measure", "fact", "drawing"]);
 
 const gone = () => Object.assign(new Error("no document is open in this worker"), { gone: true });
 

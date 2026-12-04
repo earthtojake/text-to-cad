@@ -5,10 +5,10 @@ bench/reference.py's layout: what tools/compare.py holds against cad's engine, a
     python tools/smoke.py --native libcad.so [--picks 100] [--exports] [--parts DIR] OUT_DIR FILE.xbf|FILE.step [...]
 
 Per document, in OUT_DIR/<file stem>/: structure.json, timing.json, parts/<index>/{key, shape.bin, mesh.xbm,
-unmeshed.json, elements.json, groups.json, measure.json}, and with --exports exports/{step,stl,threemf,glb}. Parts sharing
+unmeshed.json, elements.json, measure.json}, and with --exports exports/{step,stl,threemf,glb}. Parts sharing
 a key hold the same files, as the reference's do. Each part's shape bytes are opened by themselves too (cad_open_shape),
 as cad's engine hands a part to a process of its own, and must answer what the document's part does, byte for byte:
-its shape bytes, mesh, unmeshed faces, table, groups, measures and first face's facts (it exits 1 where one differs). timing.json holds seconds per stage (open, structure, then shape bytes, mesh,
+its shape bytes, mesh, unmeshed faces, table, measures and first face's facts (it exits 1 where one differs). timing.json holds seconds per stage (open, structure, then shape bytes, mesh,
 elements and measure summed over the distinct keys, each export) and cad_fact's median latency over random picks (all,
 a part's first, later ones). One thread.
 
@@ -46,7 +46,7 @@ class NativeCore:
         self.compile_s, self.instantiate_s = 0.0, time.perf_counter() - t
         self.ctypes = ctypes
         u32p = ctypes.POINTER(ctypes.c_uint32)
-        for name in ("cad_structure", "cad_shape_bytes", "cad_mesh", "cad_unmeshed", "cad_fact", "cad_groups", "cad_elements",
+        for name in ("cad_structure", "cad_shape_bytes", "cad_mesh", "cad_unmeshed", "cad_fact", "cad_elements",
                      "cad_measure", "cad_part_give_canonical", "cad_parts_lacking_canonical", *EXPORTS.values()):
             getattr(self.lib, name).restype = ctypes.c_void_p
         self.lib.cad_last_error.restype = ctypes.c_char_p
@@ -100,7 +100,7 @@ class NativeCore:
 
 
 # What each part's folder holds (bench/reference.py's PART_FILES).
-PART_FILES = ("shape.bin", "mesh.xbm", "unmeshed.json", "elements.json", "groups.json", "measure.json")
+PART_FILES = ("shape.bin", "mesh.xbm", "unmeshed.json", "elements.json", "measure.json")
 
 
 def alone(core, doc: int, index: int, folder: Path) -> None:
@@ -109,7 +109,7 @@ def alone(core, doc: int, index: int, folder: Path) -> None:
     part = core.open_shape(core.result("cad_shape_bytes", doc, index))
     try:
         for name, file in (("cad_shape_bytes", "shape.bin"), ("cad_mesh", "mesh.xbm"), ("cad_unmeshed", "unmeshed.json"),
-                           ("cad_elements", "elements.json"), ("cad_groups", "groups.json"), ("cad_measure", "measure.json")):
+                           ("cad_elements", "elements.json"), ("cad_measure", "measure.json")):
             if core.result(name, part, 0) != (folder / file).read_bytes():
                 raise RuntimeError(f"part {index}'s shape bytes opened alone answer {name} otherwise than the document")
         if core.result("cad_fact", part, 0, 0, 1) != core.result("cad_fact", doc, index, 0, 1):
@@ -147,7 +147,6 @@ def dump(core, path: Path, out: Path, picks: int, exports: bool = False, parts: 
                                   ("elements_s", "cad_elements", "elements.json"), ("measure_s", "cad_measure", "measure.json")):
             t = time.perf_counter(); body = core.result(name, doc, index); stages[stage] += time.perf_counter() - t
             (folder / file).write_bytes(body)
-        (folder / "groups.json").write_bytes(core.result("cad_groups", doc, index))
         (folder / "unmeshed.json").write_bytes(core.result("cad_unmeshed", doc, index))
         alone(core, doc, index, folder)
         elements = json.loads((folder / "elements.json").read_bytes())

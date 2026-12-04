@@ -6,7 +6,7 @@ it, for that wheel's platform, in `cad/_libcad/`.
 
 - **The module** (`libcad.wasm`): WebAssembly that the viewer's page runs in Workers, to read a kernel document
   itself, an `.xbf` or a STEP, and answer what the viewer reads of it: its structure, each part's mesh, an element's
-  facts, a part's groups and measures, and the document written as a STEP, an STL, a 3MF or a GLB; and to draw a DXF
+  facts, a part's measures, and the document written as a STEP, an STL, a 3MF or a GLB; and to draw a DXF
   (below, "A DXF").
 - **The native library** (`libcad.so`, `libcad.dylib`, `libcad.dll`): the same sources and the same
   functions, with OCCT linked in statically, exporting the ABI's functions alone. The Python package `cad._libcad` loads it with ctypes:
@@ -40,7 +40,7 @@ its stamping do not reach this file.
 In the core: reading an `.xbf` into the structure the engine serves (parts, their geometry keys, element names and
 colours, materials, frames and declarations, placements, the tree, the mechanism as `kinematics`, animations,
 parameters, the build closure); reading a STEP as the engine reads and serves the file (`src/occt/step_read.cpp`, below);
-meshing a part by cad's rule into the XBM2 buffer, one element's facts and a part's groups (what a pick asks), a
+meshing a part by cad's rule into the XBM2 buffer, one element's facts (what a pick asks), a
 part's whole table, a part's measures, and the whole document exported as `cad export` writes it: STEP (OCCT's STEP
 writer, then cad's settling of its bytes), STL, 3MF and GLB (`src/occt/step.cpp`, and the mesh writers in `src/mesh/`, which `src/occt/exports.cpp` hands a document to); an
 opened STEP written as the `.xbf` `cad export FILE.step OUT.xbf` writes (`cad_xbf`, `src/occt/xbf.cpp`, below); a
@@ -87,7 +87,7 @@ key (`cad_part_give`, `cad_parts_lacking`, `cad_parts_keep`, `cad_open_parts`; `
 names mostly the parts the last one named, so it hands over the few that changed and the description, and nothing is
 written to a file and read back. The document answers every call as the document opened from the `.xbf` the engine
 saves of the same build answers it, byte for byte: its structure, each part's shape bytes, mesh, unmeshed faces, facts,
-groups, table and measures, and its STEP, STL, 3MF and GLB. Under the canonical rule it is saved as the build's
+table and measures, and its STEP, STL, 3MF and GLB. Under the canonical rule it is saved as the build's
 `.xbf` too ("Two rules for a part's key"); under the other it is not written, like the file it answers for.
 
 A version is opened in this order:
@@ -246,7 +246,7 @@ a file read and saved again by the kernel claims keys its parts no longer make.
 - A part's key is the digest of the canonical form, which no read moves: the form snaps each number a read makes
   again to a grid, and what a read moves it by is about a ten-thousandth of a grid step.
 - Everything answered of the part is made of the shape read from those canonical bytes: its shape bytes
-  (`cad_shape_bytes` answers the canonical bytes themselves), mesh, facts, groups, table, measures and what every
+  (`cad_shape_bytes` answers the canonical bytes themselves), mesh, facts, table, measures and what every
   export writes of it. It is a function of the key alone, whichever bytes the part arrived in. A placement is
   treated the same: each datum a file or a description gives is made a placement as a reader makes one, then made
   the canonical placement of that (`canonical_placement`), so a document's matrices are the same bits from a file,
@@ -337,7 +337,7 @@ a colour no other is, another writer record, closure and mechanism, then the fir
 opened of that description alone saves. Then through generations (`Generations`): the build's
 parts given, the document opened from them and saved, the file opened and every part given again as the file holds
 it, three times over, every key holds, the file is the same bytes each time, and the structure, every part's shape
-bytes, mesh, facts, groups, table and measures and the STEP, STL, 3MF and GLB are the same bytes from parts and from
+bytes, mesh, facts, table and measures and the STEP, STL, 3MF and GLB are the same bytes from parts and from
 the file in every generation; the file the kernel's own reader read and saved again, three times, opens to the same
 answers and the keys it claims; each part's canonical bytes read ten times more by the kernel give its key; and a
 file's document writes the same STEP however often it is asked, and keeps its materials after.
@@ -373,7 +373,7 @@ ordinals are the engine's for the same file, and a reference the page shows reso
 Measured on the fixtures' STEPs and a large robot's (249 parts, 363 instances, 24 MB):
 
 - The core built natively (`tools/native.sh`, on the kernel cad's wheel carries) answers the engine byte for byte:
-  the structure, every part's shape bytes, mesh, table, groups and measure, and the STEP's four exports. The two
+  the structure, every part's shape bytes, mesh, table and measure, and the STEP's four exports. The two
   compute what they share in one plain order, each product and sum rounded on its own in index order (`src/mesh/glb.hpp`;
   the engine's `cad/_engine/arithmetic.py`, which calls no BLAS), and every build compiles the core with
   floating-point contraction off (`scripts/flags.sh`), so the bytes are the same on any CPU: the parity holds the
@@ -476,7 +476,7 @@ and the smaller is in effect:
   2 GB (1 GB where the device says nothing).
 - **The read's**, from its input's size: **256 MiB plus 24 times an `.xbf`'s size, 16 times a STEP's, or 32 times a
   DXF's**, so a small file never has the host's whole. Calibrated on every honest file measured, each read whole (open, every part's
-  mesh, table, groups and measure, every export): the 27 small ones (the 13 `.xbf` and 14 STEPs of cad's samples, up
+  mesh, table and measure, every export): the 27 small ones (the 13 `.xbf` and 14 STEPs of cad's samples, up
   to 0.9 MB) peak at 13 MB or less, under a twentieth of the floor; the robot's `.xbf` (9.7 MB) peaks at 128 MB, 13.2
   times its size, against a budget of 490 MB; its STEP (23 MB) at 170 MB, 7.4 times, against 622 MB; a 500 MB STEP
   at 4.6 times (2.3 GB, measured in a Chromium Worker). None of these is refused. A DXF's read holds its tags and
@@ -720,7 +720,7 @@ cad._libcad.library()        # the native library's path, None in a checkout bef
 doc = cad._libcad.open(data, format="xbf" | "step", stem="")      # raises cad._libcad.Refused(the core's line)
 part = cad._libcad.open_shape(doc.shape_bytes(i))   # one part's shape bytes by themselves: part 0, no structure, no export
 doc.structure(); doc.shape_bytes(i); doc.mesh(i); doc.unmeshed(i); doc.fact(i, "face" | "edge" | "vertex", ordinal)
-doc.groups(i); doc.elements(i); doc.measure(i); doc.export("step" | "stl" | "3mf" | "glb"); doc.close()   # or with
+doc.elements(i); doc.measure(i); doc.export("step" | "stl" | "3mf" | "glb"); doc.close()   # or with
 doc.xbf(release="")       # an opened STEP's .xbf, as `cad export FILE.step OUT.xbf` writes it
 cad._libcad.render(scene, payloads)   # a still: the scene's JSON and its payloads end to end (include/libcad.h, cad_render)
 key = cad._libcad.part_give(written)  # a part's shape as its maker wrote it, kept by the library: its geometry key
@@ -863,7 +863,7 @@ refuses another checkout in one line: a tag moved upstream builds nothing.
 site-packages). `scripts/test/test-libcad.sh` builds the fixture models (`tools/fixtures/`: parameters, frames,
 painted faces and materials; a mechanism with repeated parts; a single solid; a component of the kind a board's
 footprint names; a part whose geometry lies 2.4 m from the origin; a bladed impeller) with this checkout's engine, exports each to STEP with it, then holds the native build to the engine
-byte for byte for every `.xbf` and STEP (structure, shape bytes, meshes, tables, groups, measures and the four exports)
+byte for byte for every `.xbf` and STEP (structure, shape bytes, meshes, tables, measures and the four exports)
 and the module to the native build: its STEP export byte for byte, the rest within the parity bar
 (`tools/compare.py`), since the two builds of OCCT differ in the last bits of their floats, so a mesh can hold the same
 triangles in another order or, now and then, a node more or less inside a face. The bar: a position within 1e-6 of

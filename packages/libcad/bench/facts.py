@@ -1,6 +1,6 @@
 """A part's facts as cad's engine measured them in Python, on the kernel cad's wheel carries, before libcad answered
 them for the engine (``mesh.Topology``, ``mesh.measured`` until then): what the core's ``src/occt/topology.cpp`` follows,
-rule for rule, kept here as the reference the core is held to -- ``bench/reference.py``'s elements, groups and
+rule for rule, kept here as the reference the core is held to -- ``bench/reference.py``'s elements and
 measures, ``tools/accept.py``'s measures, and the engine's own test of its reads
 (``tests/python/packages/cad/engine/test_reads.py``). It is no part of cad: cad's engine asks libcad. The rules are
 ``mesh_format.FACTS_VERSION``'s; a change to them is made in the core and here together.
@@ -9,14 +9,10 @@ measures, ``tools/accept.py``'s measures, and the engine's own test of its reads
 """
 from __future__ import annotations
 
-import math
 from typing import Any
 
-from OCP.BRep import BRep_Tool
-from OCP.TopoDS import TopoDS
-
 from cad._engine.kernel.bounds import box_limits, optimal_box
-from cad._engine.mesh import BOUNDARY, CLASS_NAMES, TANGENT, _unique_faces, check, edge_class, read_shape, shape_bytes
+from cad._engine.mesh import BOUNDARY, CLASS_NAMES, _unique_faces, check, edge_class, read_shape, shape_bytes
 
 __all__ = ["Topology", "measured"]
 
@@ -33,16 +29,6 @@ def _point(point: Any) -> list[float]:
 # relative ``GPROP_EPS`` (BRepGProp's Eps form: its fixed Gauss points cost 3x as much and were 5e-4 off on trimmed
 # spheres), the part's box the union of its faces', a face checked in the whole table only where its mesh has none.
 GPROP_EPS = 1e-3
-
-# How nearly two edges must run on through a vertex, opposed, to continue one chain where more
-# than one could: a STEP's selector table's alignment.
-CHAIN_ALIGNMENT_DEG = 3.0
-CHAIN_ALIGNMENT_COS = -math.cos(math.radians(CHAIN_ALIGNMENT_DEG))
-
-
-def _unit(vector: tuple[float, float, float]) -> tuple[float, float, float] | None:
-    size = math.sqrt(sum(value * value for value in vector))
-    return None if size < 1e-12 else (vector[0] / size, vector[1] / size, vector[2] / size)
 
 
 class Topology:
@@ -143,103 +129,6 @@ class Topology:
             found["sweepRadians"] = abs(curve.LastParameter() - curve.FirstParameter())
         return found
 
-    def groups(self) -> dict[str, dict[str, int]]:
-        """How a pick of one face or edge grows, as a STEP's selector table says it: each face's
-        tangent group (faces joined across tangent edges of one solid) and each edge's chain (edges
-        that continue one another at a shared vertex: two edges of a common face of one solid,
-        where more than one could continue the one that runs on within ``CHAIN_ALIGNMENT_DEG``,
-        and only when each is the other's choice). Keyed by ordinal, as text; a group is the
-        smallest ordinal in it."""
-        from OCP.BRepAdaptor import BRepAdaptor_Curve
-        from OCP.BRepLib import BRepLib
-        from OCP.gp import gp_Pnt, gp_Vec
-        from OCP.TopAbs import TopAbs_EDGE, TopAbs_FACE, TopAbs_SOLID
-        from OCP.TopExp import TopExp
-        from OCP.collections import IndexedDataMap_TopoDS_Shape_List_TopoDS_Shape_TopTools_ShapeMapHasher, IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher
-
-        faces_map, edges_map, vertices_map = self.maps["face"], self.maps["edge"], self.maps["vertex"]
-        BRepLib.EncodeRegularity_s(self.shape, 1e-3)
-        ancestors = IndexedDataMap_TopoDS_Shape_List_TopoDS_Shape_TopTools_ShapeMapHasher()
-        TopExp.MapShapesAndAncestors_s(self.shape, TopAbs_EDGE, TopAbs_FACE, ancestors)
-        # Each face's solid (the first that holds it): neither grouping crosses solids.
-        solid_of: dict[int, int] = {}
-        solids = IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher()
-        TopExp.MapShapes_s(self.shape, TopAbs_SOLID, solids)
-        for at in range(1, solids.Extent() + 1):
-            held = IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher()
-            TopExp.MapShapes_s(solids.FindKey(at), TopAbs_FACE, held)
-            for index in range(1, held.Extent() + 1):
-                solid_of.setdefault(faces_map.FindIndex(held.FindKey(index)), at)
-
-        parent = {ordinal: ordinal for ordinal in range(1, faces_map.Extent() + 1)}
-
-        def root(table: dict[int, int], item: int) -> int:
-            while table[item] != item:
-                table[item] = table[table[item]]
-                item = table[item]
-            return item
-
-        edge_faces: dict[int, set[int]] = {}
-        tangents: dict[int, tuple[Any, Any]] = {}
-        ends: dict[int, tuple[int, int]] = {}
-        for ordinal in range(1, edges_map.Extent() + 1):
-            edge = TopoDS.Edge(edges_map.FindKey(ordinal))
-            at = ancestors.FindIndex(edge)
-            faces = _unique_faces(ancestors.FindFromIndex(at)) if at else []
-            owners = {faces_map.FindIndex(face) for face in faces}
-            edge_faces[ordinal] = owners
-            if BRep_Tool.Degenerated_s(edge):
-                continue
-            if len(faces) == 2 and edge_class(edge, faces) == TANGENT:
-                one, two = sorted(owners)
-                if solid_of.get(one) == solid_of.get(two):
-                    parent[root(parent, one)] = root(parent, two)
-            first, last = TopExp.FirstVertex_s(edge, False), TopExp.LastVertex_s(edge, False)
-            if first.IsNull() or last.IsNull():
-                continue
-            ends[ordinal] = (vertices_map.FindIndex(first), vertices_map.FindIndex(last))
-            if ends[ordinal][0] == ends[ordinal][1]:
-                continue
-            try:
-                curve, point, vector = BRepAdaptor_Curve(edge), gp_Pnt(), gp_Vec()
-                curve.D1(curve.FirstParameter(), point, vector)
-                into_first = _unit((vector.X(), vector.Y(), vector.Z()))
-                curve.D1(curve.LastParameter(), point, vector)
-                into_last = _unit((-vector.X(), -vector.Y(), -vector.Z()))
-            except Exception:  # noqa: BLE001 - an edge with no tangent is in no chain
-                continue
-            if into_first is not None and into_last is not None:
-                tangents[ordinal] = (into_first, into_last)
-
-        at_vertex: dict[int, list[tuple[int, int]]] = {}
-        for ordinal, pair in tangents.items():
-            for end, vertex in enumerate(ends[ordinal]):
-                at_vertex.setdefault(vertex, []).append((ordinal, end))
-        solid_of_edge = {ordinal: min((solid_of.get(face, 0) for face in owners), default=0) for ordinal, owners in edge_faces.items()}
-        choice: dict[tuple[int, int], tuple[int, int]] = {}
-        for here in at_vertex.values():
-            for ordinal, end in here:
-                candidates = [(other, other_end) for other, other_end in here if other != ordinal
-                              and solid_of_edge[other] == solid_of_edge[ordinal] and edge_faces[other] & edge_faces[ordinal]]
-                if len(candidates) > 1:
-                    direction = tangents[ordinal][end]
-                    candidates = [(other, other_end) for other, other_end in candidates
-                                  if sum(a * b for a, b in zip(direction, tangents[other][other_end])) < CHAIN_ALIGNMENT_COS]
-                if len(candidates) == 1:
-                    choice[(ordinal, end)] = candidates[0]
-        chains = {ordinal: ordinal for ordinal in tangents}
-        for here, there in choice.items():
-            if choice.get(there) == here:
-                chains[root(chains, here[0])] = root(chains, there[0])
-        # A group is named by its smallest member, so the answer does not hang on the union's order.
-        def named(table: dict[int, int]) -> dict[str, int]:
-            smallest: dict[int, int] = {}
-            for item in table:
-                top = root(table, item)
-                smallest[top] = min(smallest.get(top, item), item)
-            return {str(item): smallest[root(table, item)] for item in sorted(table)}
-        return {"faces": named(parent), "edges": named(chains)}
-
     def vertex(self, ordinal: int) -> dict[str, Any]:
         from OCP.BRep import BRep_Tool
 
@@ -250,16 +139,14 @@ class Topology:
     def elements(self, unmeshed: Any = ()) -> dict[str, Any]:
         """The part's whole table: every face's, edge's and vertex's facts (``face``, ``edge``,
         ``vertex``: each what asking for that one answers, but that a face says its checker's verdict only
-        where its mesh left it without triangles, ``unmeshed``'s ordinals), keyed by ordinal as text, and how
-        a pick grows (``groups``). A function of the part's shape bytes and its mesh."""
+        where its mesh left it without triangles, ``unmeshed``'s ordinals), keyed by ordinal as text. A function of the part's shape bytes and its mesh."""
         unmeshed = set(unmeshed)
         faces = {str(ordinal): self.face(ordinal, ordinal in unmeshed)
                  for ordinal in range(1, self.maps["face"].Extent() + 1)}
         return {"faces": faces,
                 **{plural: {str(ordinal): getattr(self, kind)(ordinal)
                             for ordinal in range(1, self.maps[kind].Extent() + 1)}
-                   for plural, kind in (("edges", "edge"), ("vertices", "vertex"))},
-                "groups": self.groups()}
+                   for plural, kind in (("edges", "edge"), ("vertices", "vertex"))}}
 
     def measured(self) -> dict[str, Any]:
         """The part measured as a whole (module ``measured``), its box the union of its faces' boxes (those
