@@ -440,6 +440,19 @@ def two():
 """
 
 
+class HeldTest(unittest.TestCase):
+    def test_a_held_document_prints_no_bytes_and_compares_none_of_what_was_read_of_them(self) -> None:
+        data = b"xbf bytes " * 100_000
+        held = export.Held(data, "plate", path=Path("plate.xbf"))
+        said = repr(held)
+        self.assertEqual(said, f"Held(name='plate', origin=None, path={Path('plate.xbf')!r})")
+        read = export.Held(data, "plate", path=Path("plate.xbf"))
+        read._opened, read._source = object(), object()
+        self.assertEqual(repr(read), said)
+        self.assertEqual(read, held, "what was read of the bytes is no part of the document")
+        self.assertNotEqual(export.Held(b"other bytes", "plate", path=Path("plate.xbf")), held)
+
+
 class RobotExportTest(unittest.TestCase):
     """``cad export`` of a robot description: ``--zero`` reaches the engine, and what the file holds is said
     after its line, on stderr, and under ``--json`` as the row's ``robot``."""

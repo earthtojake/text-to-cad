@@ -567,12 +567,13 @@ class Held:
     (``path``, an ``.xbf``'s or a STEP's, read once). The kernel reads them (``source``: ``build.held_source``, or
     ``Source.read`` of the file) only for an export libcad does not write (``_by_libcad``)."""
 
-    data: bytes
+    data: bytes = field(repr=False)  # megabytes: compared, never printed
     name: str
     origin: dict[str, Any] | None = None
     path: Path | None = None
-    _source: Source | None = None
-    _opened: Any = None  # libcad's document of the bytes and its structure, once read (``_libcad_document``)
+    # What is read of the bytes, once: neither printed nor compared.
+    _source: Source | None = field(default=None, repr=False, compare=False)
+    _opened: Any = field(default=None, repr=False, compare=False)  # libcad's document of the bytes and its structure
 
     @classmethod
     def file(cls, path: Any) -> "Held":
