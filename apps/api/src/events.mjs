@@ -55,6 +55,11 @@
  *             updated or skipped, so which agent apps a computer has is never sent. Which (`app`, the install's own
  *             key for it, checked by its shape), why (`INSTALL_FAILURES`), a word cad chose, and the whole seconds it
  *             took. Its row names the app `plugin_app`: a row's `app` is the batch's, the agent app running cad.
+ *   command   runs of one `cad` command with one set of options (schema 14's): its words (`command`: `export`, `kicad
+ *             drc`), the options its own parser matched on its command line, each by its long name, sorted and joined
+ *             by `,` (`flags`: `--json,--yes`; empty for none), how many such runs there were and how many failed, by
+ *             their exit status. Words and names checked by their shapes (`COMMAND`, `FLAG`), an open set as an app
+ *             is: never an option's value, a positional, a path or a word the command's parser does not take.
  *
  * cadgen 0.7.7 to 0.7.15 (schemas 1 and 2) send `tool`, `view` and `file`: one distinct file, once a day,
  * by a salted code. Its code goes no further: a batch's are read as `files`, one of each format they name.
@@ -99,6 +104,9 @@
  * it did not install a newer cad (`UPDATE_CAUSES`, by outcome; `none` where the attempt's record names none), never
  * uv's words; and two outcomes no schema before it sends, `lost` and `blocked`. A row of schema 12 or
  * earlier keeps its key, and carries no cause.
+ *
+ * Schema 14 is schema 13 with `command`, which no schema before it sends: each `cad` command that ran, with the names
+ * of the options it was given, where before only what a command built, exported or drew was counted.
  */
 
 import { createHash } from 'node:crypto';
@@ -318,6 +326,12 @@ const INSTALL_COLOURS = new Set(['24bit', '256', 'none']);
 const INSTALL_FAILURES = new Set(['timeout', 'command', 'network', 'exception', 'other']);
 const MAX_INSTALL_SECONDS = 100_000;
 const MAX_INSTALL_APPS = 64;
+// A `cad` command that ran, schema 14's (`cad_server/analytics.py`: `COMMAND`, `FLAG`, `MAX_FLAGS`): its words, a command
+// and, for an integration's operation, the operation; and the options its parser matched, each by its long name, at most
+// so many. Read by their shapes, never against a list: a release's new command or option is counted as any other.
+const COMMAND = /^[a-z][a-z0-9_-]{0,31}(?: [a-z][a-z0-9_-]{0,31})?$/;
+const FLAG = /^--[a-z0-9][a-z0-9-]{0,39}$/;
+const MAX_FLAGS = 32;
 // A batch's time, in whole seconds since 1970: any a clock can say (a wrong one included), never a fraction.
 export const MAX_AT = 100_000_000_000;
 // Ours: the namespace every row's id is made in (`idOf`).
@@ -343,6 +357,7 @@ export const FIELDS = {
   install: ['by', 'outcome', 'logo', 'colour', 'seconds', 'found', 'failed', 'count'],
   // `plugin_app`: the event's `app`, the app where the plugin's install failed (a row's `app` is the batch's)
   install_failure: ['plugin_app', 'reason', 'seconds', 'count'],
+  command: ['command', 'flags', 'count', 'failed'],
 };
 
 export class Invalid extends Error {}
@@ -583,6 +598,22 @@ const READERS = {
     return { key: `install_failure ${JSON.stringify([app, reason, took])}`,
       fields: { plugin_app: app, reason, seconds: took, count } };
   },
+  // The options as the client joins them: each a long name, each once, in order, none for a command line that gave none.
+  command(event, at) {
+    exactly(event, FIELDS.command, at);
+    const command = matches(event.command, COMMAND, `${at}.command`);
+    if (typeof event.flags !== 'string') fail(`${at}.flags is not a string`);
+    const flags = event.flags === '' ? [] : event.flags.split(',');
+    if (flags.length > MAX_FLAGS) fail(`${at}.flags names more than ${MAX_FLAGS} options`);
+    flags.forEach((flag, index) => {
+      matches(flag, FLAG, `${at}.flags[${index}]`);
+      if (index && flag <= flags[index - 1]) fail(`${at}.flags are not sorted, each once`);
+    });
+    const runs = some(event.count, `${at}.count`);
+    const failed = count(event.failed, `${at}.failed`);
+    if (failed > runs) fail(`${at} counts more failures than runs`);
+    return { key: `command ${JSON.stringify([command, event.flags])}`, fields: { command, flags: event.flags, count: runs, failed } };
+  },
 };
 
 // Before schema 3 only the apps sent, and the browser viewer said so by how it shows CAD.
@@ -648,6 +679,13 @@ const SCHEMAS = new Map([
   // Schema 12 with why an update did not install a newer cad (`cause`), and the updates that never said how they ended
   // (`lost`) or could not begin (`blocked`).
   [13, { fields: ['app', 'process', 'batch', 'at'], events: new Set([...NAMED_EVENTS, 'control', 'arrival', 'update', 'install', 'install_failure']), kinds: KINDS_8,
+    origin: batch => ({ channel: null, app: matches(batch.app, APP, 'app'),
+      legacy_channel: null, source: null, process: oneOf(batch.process, PROCESSES_6, 'process') }),
+    current: true, named: true, maxEvents: MAX_EVENTS_7, parts: true,
+    snapshotFailures: SNAPSHOT_FAILURES_9, buildFailures: BUILD_FAILURES_10, toolFailures: FAILURES_10, causes: true,
+    updateCauses: true }],
+  // Schema 13 with each `cad` command that ran, and the names of the options it was given.
+  [14, { fields: ['app', 'process', 'batch', 'at'], events: new Set([...NAMED_EVENTS, 'control', 'arrival', 'update', 'install', 'install_failure', 'command']), kinds: KINDS_8,
     origin: batch => ({ channel: null, app: matches(batch.app, APP, 'app'),
       legacy_channel: null, source: null, process: oneOf(batch.process, PROCESSES_6, 'process') }),
     current: true, named: true, maxEvents: MAX_EVENTS_7, parts: true,
