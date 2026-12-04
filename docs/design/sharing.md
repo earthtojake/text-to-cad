@@ -47,7 +47,7 @@ by -- a hidden or empty segment, a `..`, a suffix not of its kind -- is refused 
 - **Where.** The account on the remote this computer is signed in to (`cad login`; `CAD_REMOTE_URL` names another
   remote, **The account**), as a revision of the account's file: the same name pushed again is its next revision, and
   only what changed travels. With no sign-in the command fails `signin_required` (exit 2, `next` `cad login`), before
-  anything is uploaded.
+  anything is uploaded: it never starts a sign-in itself, which only `cad login` does.
 - **Who.** The account alone, signed in (its private link, `<origin>/d/<id>`). With `--share`, anyone with the
   share's link, `<origin>/s/<id>`: no account, no sign-in. They download its files and its source (unless
   `--no-source`) from the files' link, `<share link>.zip`, and a model's, an `.xbf`'s or a STEP's file from its

@@ -144,10 +144,12 @@ cad push FILE... [--name NAME] [--share] [--no-source] [--yes] [--json]
                                              a script, a robot description and a KiCad file are refused;
                                              --share makes its public link or moves it to this revision, the
                                              first share on a computer refused without --yes, the person's
-                                             yes; needs a sign-in (Sharing)
+                                             yes; needs a sign-in, failing signin_required naming cad login
+                                             without one (Sharing)
 cad clone LINK [FOLDER] [--json]             a share's, an own document's or an earlier share's files and
-                                             source downloaded by this process into FOLDER (./<name>; one
-                                             that holds files is refused), every entry kept inside it, the
+                                             source (LINK a link, never a bare id), downloaded by this process
+                                             into FOLDER (./<name>; one that holds files is refused), every
+                                             entry kept inside it, the
                                              file it is of added to the library with its link (and, of a
                                              document the account owns, its name there, which a push of it
                                              commits to again); a model's source only where its .xbf's build
@@ -236,7 +238,8 @@ command says which; `account.json` holds who is signed in either way, so knowing
 access token that expires within a minute, or that the remote refuses once, is refreshed under the state folder's
 lock and the rotated pair written back; a refused refresh removes the sign-in. `CAD_TOKEN`, a personal token, wins
 over anything kept and is never written or refreshed. A command that needs the account and has none fails
-`signin_required` (exit 2, `"userActionRequired": true`, `"next": ["cad login"]`); a refused `CAD_TOKEN` names the
+`signin_required` (exit 2, `"userActionRequired": true`, `"next": ["cad login"]`) and never signs in itself: only
+`cad login` starts the device flow; a refused `CAD_TOKEN` names the
 account page that makes a new one. `cad status` adds one line, `account   ada@example.com (GitHub) at
 https://cad.fun · free · builder 1.2 of 5 h this month · 34 MB of 1 GB`, or `not signed in to <remote> (cad login)`,
 or `usage not read (<why>)` after 2 s without an answer; `--json` adds `"account": {"remote", "signedIn", "id"?,
