@@ -21,6 +21,16 @@ names no geometry by digest (a STEP's), else the key and the digest of the bytes
 reader's tessellation finds exactly the meshes the reader kept by their own geometry, and a key a file's claims made
 of several geometries finds none, and is the page's to mesh and keep in its own folder.
 
+**What a file's reader wrote is read the same way.** The process that holds an ``.xbf`` for reading writes, of
+each version it read, the document's structure and each part's groups (``cad._engine.render.pieces``), in the same
+folder of the reader's, by the names a page asks for them by; a structure and a part's groups are looked for there
+first, so a page that opens a file its reader has read derives neither. These two the reader and the module make the
+same bytes, which is why they may stand for the page's own; a mesh they do not (the same points, some faces'
+triangles other ones or in another order), so none is written for a page, and the only meshes of the reader's a page
+is answered are the ones a command meshed for itself. Nothing ties the library to the module but the release that
+carries both: a checkout whose library was built from other sources than its module was is the one place the two
+could differ.
+
 **Whose pieces.** A request names its producer, the SHA-256 of the module that derived the piece or would read it; one
 that is not the module this viewer serves (a page an earlier release left open) is refused, so nothing a page of
 another module wrote is ever answered and the cache holds one page reader's folder.
@@ -46,6 +56,8 @@ ANSWER_BYTES = 32 * 2**20
 NONE = 0xFFFFFFFF
 LATER = 0xFFFFFFFE
 _LENGTH = struct.Struct("<I")
+#: The kinds a file's reader writes for the pages that open the file (``cad._engine.render.pieces``).
+_WRITTEN_BY_READERS = ("structure", "groups")
 
 
 def named(kind: Any, ident: Any) -> str:
@@ -54,7 +66,9 @@ def named(kind: Any, ident: Any) -> str:
         raise ValueError(f"a piece is one of {', '.join(KINDS)}: {kind!r} is none")
     if not isinstance(ident, str) or not ident or len(ident) > ID_LENGTH:
         raise ValueError(f"a piece is named by text of up to {ID_LENGTH} characters")
-    return f"{kind}/{ident}"
+    from cad._engine.render import pieces
+
+    return pieces.named(kind, ident)
 
 
 class Store:
@@ -81,16 +95,23 @@ class Store:
         return self._own or None
 
     def get(self, kind: str, ident: str) -> bytes | None:
-        """Piece ``ident`` of ``kind``: a mesh the command line's reader kept, else the pages' own; None for none."""
+        """Piece ``ident`` of ``kind``: a mesh the command line's reader kept, a structure or a part's groups a
+        file's reader wrote, else the pages' own; None for none."""
         name = named(kind, ident)
         if kind == "mesh":
             key, mark, tessellation = ident.rpartition("@")
-            # A name with a ``~`` is the reader's own for a claimed key's mesh, never a page's: it finds none here.
-            reader = self._reader() if mark and "~" not in key else None
+            # A name with a ``~`` is the reader's own for a claimed key's mesh, never a page's: it finds none here;
+            # nor does one with a ``/``, which is a reader's piece of another kind, never a part's key.
+            reader = self._reader() if mark and "~" not in key and "/" not in key else None
             if reader is not None and tessellation == reader[1]:
                 found = reader[0].get(key)
                 if found is not None:
                     return found[0]
+        elif kind in _WRITTEN_BY_READERS:
+            reader = self._reader()
+            found = reader[0].get(name) if reader is not None else None
+            if found is not None:
+                return found[0]
         found = self.page.get(name)
         return None if found is None else found[0]
 

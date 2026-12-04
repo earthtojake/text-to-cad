@@ -41,7 +41,7 @@ while [ "$#" -ne 0 ]; do
       fi
       if [ "$1" = "--out" ]; then out_dir="$2"; else only_gate="$2"; fi
       shift 2 ;;
-    # --only: one gate while working on it: format, frame, camera, prompt, names, kicad, share, step-share, dxf-share, local, live.
+    # --only: one gate while working on it: format, frame, camera, prompt, names, kicad, reader, share, step-share, dxf-share, local, live.
     *) echo "usage: $0 [--out SCREENSHOT_DIR] [--only GATE]" >&2; exit 2 ;;
   esac
 done

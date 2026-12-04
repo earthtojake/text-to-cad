@@ -415,7 +415,7 @@ imported file's with the link it came from), the page token and port, the teleme
 folder is `~/.cache/cad`, on Windows too, or the folder `CAD_CACHE_DIR` names: what the viewer service derived of a
 document (a file's count and picture, `documents/<id>/note.json`, which names the file; its kept checks;
 where a shared file's share keeps its files, `documents/<id>/stored.json`), the environments, bytecode, parts' hulls,
-the parts' meshes the stills keep and what the viewer's pages derived of the documents they showed (`parts/`, a
+the parts' meshes the stills keep, what a file's reader wrote of the document it holds for the pages that open it and what the viewer's pages derived of the documents they showed (`parts/`, a
 folder a reader: `/api/derived`, [wire format](wire-format.md)) and the integrations' private homes, all made again on demand. A file's folder goes with its file, and the hulls are
 held to
 a size, the least recently used first, a read counting as a use (`cad cache prune`). A model's document is its `.xbf`, which the viewer service keeps no copy of. On Windows neither
