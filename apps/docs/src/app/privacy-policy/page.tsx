@@ -549,7 +549,8 @@ export default function PrivacyPolicyPage() {
             changes becomes the next revision of your file of its name. cad.fun keeps a record of each build -- its module, its state,
             when it ran and for how long, and its result, with the last 20,000 characters of its output and its
             errors -- until you delete your account. An export answers a link with which anyone who has it can
-            download the exported file for an hour; cad.fun deletes the export’s record after a day.
+            download the exported file for an hour; cad.fun deletes the exported file and the export’s record after a
+            day.
           </li>
           <li>
             <strong>Your usage.</strong> cad.fun measures, for your account’s plan, how long your machine is
